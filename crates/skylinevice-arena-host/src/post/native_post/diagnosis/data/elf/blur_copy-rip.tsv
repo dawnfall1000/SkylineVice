@@ -1,0 +1,2 @@
+site	block	global	bytes	capstone_access	instruction
+062A0E7C	062A0E76	0E7BBC50	2	1	cmp si, word ptr [rip + 0x851adcd]

@@ -186,7 +186,7 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
         .level_count(1)
         .layer_count(1);
     let src_binding = NativeBinding::Image {
-        owner: "row181-terrain-atlas",
+        owner: "row181-terrain-atlas", dimensions: (1, 1),
         role: ImageRole::Sampled,
         image: src_handle,
         view: atlas.views.sampled.context("atlas sampled view missing")?,

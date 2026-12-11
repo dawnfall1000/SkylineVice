@@ -1,0 +1,4 @@
+va	name	kind	comment
+00240C50	ProjectRendererResourceAccess	function	Projects declared cells of the active generation; unlike 0023F890, does not establish coverage.
+001FDB60	ProjectRendererResourceAccessVisitor	function	Projection visitor: legacy ctx in RDI; low kind 5 selects pipe 1; modifier from flag.
+00220730	DeclareResourceAccessVisitor	function	Fresh declaration visitor: legacy ctx holder in RDI; staged byte from code and flag bit zero.

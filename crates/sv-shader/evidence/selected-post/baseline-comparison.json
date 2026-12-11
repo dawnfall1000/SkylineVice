@@ -1,0 +1,10 @@
+{
+  "baseline_stages": 522,
+  "candidate_stages": 522,
+  "baseline_pass": 341,
+  "candidate_pass": 499,
+  "pass_to_fail": [],
+  "new_passes": 158,
+  "candidate_options_differ": true,
+  "scope": "same source keys; candidate uses opt-in quad control and single-sample transform, not blanket default byte-equivalence claim"
+}

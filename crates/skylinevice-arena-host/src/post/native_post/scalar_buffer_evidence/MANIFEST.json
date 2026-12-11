@@ -1,0 +1,141 @@
+{
+  "authority": "canonical staged Git blobs; not checkout byte hashes",
+  "entries": [
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/HANDOFF.md",
+      "sha256": "79da287aeed46d9b8ef80c5c2060858da6cce2cd688dc048bfe350504afcf8ae"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/README.md",
+      "sha256": "9f35f5e1b4de56031afbb19d3619ae0517f8c023edacaef398cce82139202880"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/REVIEW.md",
+      "sha256": "b3a14651cc2f9ccf8fa7ab1d5edbde789efada2c815c578650da0e9920a1e092"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/activation.asm",
+      "sha256": "58e3300e9604d9683bc876bdcf3ab7e5207e08bdda3003710e689dc1cfc55dde"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/buffer-joins.tsv",
+      "sha256": "bde0b274f001f0f6e252d24efef3dd33e6d7392fe4e0fbd299a9799ca1b95055"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/collect-log.json",
+      "sha256": "b114247cbff781e16a29bc3fd53665e1ab6e44ef31bb64865980f4587cce3812"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/collect.py",
+      "sha256": "3b21d9e680b970192e919d3988e2a7e2a41511b8087d90f9d5ba6df13886fa6c"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/collect_contracts.py",
+      "sha256": "e6e7590f147ce8b12a25f0702f12cf782617731ed310b0622625d7ab71824c76"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/common-frame-writer.asm",
+      "sha256": "afd97859be9b234c7ff5a770b29f99a1fe850678408659c0dc8952cecb0f1493"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/cs2640.isa.txt",
+      "sha256": "d1e8790a2464ed1705833fd1f22717b2911adf49bc4a09ca2f1d5e6b7ce79c13"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/cs2641.isa.txt",
+      "sha256": "5a8dce8c3d88657d2b81362d744917731940f8cc5c5af1d4ccee5ebccba0be31"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/cs2642.isa.txt",
+      "sha256": "6ea722b7d7abec8325cffd5bb01e2b27c64a75ababd895521ce7d58c5c93a879"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/cs2644.isa.txt",
+      "sha256": "25159b7ca710c70d33597f29724e2b982ade1c86cd2cf6d57521439746fd4c29"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/cs2645.isa.txt",
+      "sha256": "8cf8e2e151e16f9b7f879a02f187dc7d754b81fde0aa272376f5803982f6c21b"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/cs2646.isa.txt",
+      "sha256": "0267796a4c8cfbab6a94d475ca2c4ca9da952d9df1abba110bf1529dd1bcc05f"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/elf-spans.json",
+      "sha256": "4cfdb9769f77e97362be44fde7b827793fec67481e235be927386c775971d4db"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/emitted-required-buffers.tsv",
+      "sha256": "d4c299073758eb972894882e83da39ae24beb5ec772037ff338085b4f6371daa"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/frame-bind.asm",
+      "sha256": "4260616702dede9bda352d8474e030ada1c0fafe4e1f009f914d115be0539c5f"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/frame-row-bind-primary.asm",
+      "sha256": "f00de7d4e31b4bac5fcc536f78ba2eeb5ce7d797b5197e582313b33abff7c774"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/frame-row-bind-secondary.asm",
+      "sha256": "bf013fb8ee87e1bc48656e39e77cd6b5cbee05fc92c0250adf241f4940921c56"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/frame-row-callback.asm",
+      "sha256": "b4ecfbb7c7f1a27b85dffad94559901096e936097602b0fcb1dd0547cbbd5d1a"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/frame-row-init.asm",
+      "sha256": "289386530c76d61a603ae9e0bee6150baa636b32f386c2cf213c9976ee860590"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/names-queue.tsv",
+      "sha256": "f76d88b10f06c1a7aaa39614c1a876ea5b68a5a8f088b1fa6f0728189f532f89"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/native-camera-packer.source.rs.txt",
+      "sha256": "264e21e358cea43b551db1ea0db355d9b3370d73b6608a13bf8a12f71762d523"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/native-camera.source.rs.txt",
+      "sha256": "d58778400e39bd3342365d67bf68d34d4e5c8bb4eeb7a3fe8eb2c051102a1571"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/native-job.source.rs.txt",
+      "sha256": "67a7c08b6bbeb4f09213916b3a35c6297107e967ab7b90229b1d21d93474a456"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/original-buffer-reads.tsv",
+      "sha256": "3ba085d24ae6f3417bebddeb76051eeb7eb2dca4d29028428346c9013d9b1516"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/original-shader-fingerprints.json",
+      "sha256": "ed3796961c4d0c4e699b6914d5625f66dd9b1c391c6b4ea93a6df9f3836df736"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/pool-producers.txt",
+      "sha256": "e948c0d4f43564b96fe369e6afd581f2db68f42c1148fd12b7afd2e5ac3320cb"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/pool-xrefs.txt",
+      "sha256": "91d9812881e09e80540d96efb3e9767d42027bd7bde4438258bdc593dac507d9"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/projection-p.asm",
+      "sha256": "bcf5da95b3f75170f3185bff58dbf1c3ea0deb4e2f9db6bfedf578beb61d946d"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/receipt.json",
+      "sha256": "e291ff672110f0f92d0e74474dcbb610fe7e4903c3715ffa21e5da2222b97d5d"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/verification.json",
+      "sha256": "01b3466408a76e33785b06ea222bdb0923565ac741c47f5cd6e2032e2a60420b"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/verify_evidence.py",
+      "sha256": "47cbaf564927bd54c1e8a9d6f9716a711c1e39aea7211bd9b2d0ce5accc1642f"
+    }
+  ]
+}

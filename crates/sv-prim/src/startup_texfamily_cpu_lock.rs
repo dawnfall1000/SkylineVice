@@ -282,6 +282,7 @@ pub unsafe fn lock_cpu(image: usize, backing: usize) -> u32 {
     });
     match unsafe { lock_with(image, backing, native) } {
         Lock::Staged(address) => {
+            super::invalidate_initial_content(image, backing);
             let d = native.unwrap().desc;
             let bpe = bytes_per_element(d.fmt, unsafe { rd(g(image, *FORMAT_BITS) + 4 * usize::from(d.fmt).wrapping_sub(1)) });
             eprintln!(

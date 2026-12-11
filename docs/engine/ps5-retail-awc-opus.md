@@ -1,6 +1,8 @@
 # PS5 retail AWC multichannel Opus: engine contract and native decode check
 
-The menu music bank is a multichannel streaming AWC whose stems are Opus. At run time the stock engine parses the container, walks its pages, and submits packet groups through its own AJM calls. The pinned AnyPS5 AJM provider, with the DecodeSplit adapter, decodes them using FFmpeg. AudioOut2 then mixes the result to SDL3. [AJM provider](ps5-retail-ajm.md) · [AudioOut2 → SDL3](ps5-retail-audio-out2.md)
+The menu music bank is a multichannel streaming AWC whose stems are Opus. At run time the stock engine parses the container, walks its pages, and submits packet groups through its own AJM calls. Current title imports route to native `sv-audio`: its AJM batch service decodes Opus using Rust, and the engine mixes the returned PCM before native AudioOut2 submits it to SDL3. See [current architecture](audio-native/README.md) and [API migration](audio-native/api-migration.md). The AnyPS5/FFmpeg provider and DecodeSplit adapter described in [historical AJM](ps5-retail-ajm.md) and [historical AudioOut2](ps5-retail-audio-out2.md) are no longer the runtime path.
+
+The addresses, bank measurements, r49 witness and FFmpeg comparisons below are historical contract evidence, not post-removal title-playback verification.
 
 `crates/sv-awc` is a CPU-only development tool. It does not take part in the runtime. It reproduces the engine's header walk and page framing and decodes every stem with a pure-Rust Opus decoder. This shows, before a boot, that the bank in the local dump meets every contract on the voice → AJM → AudioOut2 path. No title bytes are embedded; the tool reads the user's dump.
 

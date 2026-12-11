@@ -1,0 +1,2351 @@
+   0 00000 s_inst_prefetch          0x3
+   1 00004 v_lshl_add_u32           v36, s5, 3, v1
+   2 0000c v_lshl_add_u32           v35, s4, 3, v0
+   3 00014 s_load_dwordx2           s60, s[2], off 0x298 soff 125
+   4 0001c s_load_dwordx16          s20, s[2], off 0x70 soff 125
+   5 00024 s_load_dwordx8           s36, s[2], off 0xd0 soff 125
+   6 0002c v_cvt_f32_u32            v0, v36
+   7 00030 v_cvt_f32_u32            v1, v35
+   8 00034 s_waitcnt                0xc07f
+   9 00038 s_load_dwordx4           s48, s[60], off 0x20 soff 125
+  10 00040 s_load_dwordx4           s44, s[60], off 0x0 soff 125
+  11 00048 s_load_dwordx16          s4, s[2], off 0x110 soff 125
+  12 00050 v_add_f32                v0, 0.5, v0
+  13 00054 v_add_f32                v28, 0.5, v1
+  14 00058 s_waitcnt                0xc07f
+  15 0005c v_add_f32                v3, -1, s45 dpp249:868606f3
+  16 00064 v_add_f32                v2, -1, s44 dpp249:868606f3
+  17 0006c s_load_dwordx2           s106, s[60], off 0x40 soff 125
+  18 00074 v_mul_f32                v38, s51, v0
+  19 00078 v_mul_f32                v37, s50, v28
+  20 0007c v_cvt_i32_f32            v7, v3
+  21 00080 v_cvt_i32_f32            v2, v2
+  22 00084 s_waitcnt                0xc07f
+  23 00088 v_add_f32                v16, 0.5, vcc_lo dpp249:868606f0
+  24 00090 v_mul_f32                v46, s45, v38
+  25 00094 v_mul_f32                v44, s44, v37
+  26 00098 v_mul_f32                v29, s44, s50 dpp249:8686062c
+  27 000a0 s_load_dwordx4           s56, s[0], off 0x40 soff 125
+  28 000a8 v_add_f32                v3, 0.5, vcc_hi dpp249:868606f0
+  29 000b0 v_cvt_flr_i32_f32        v102, v46
+  30 000b4 v_cvt_flr_i32_f32        v101, v44
+  31 000b8 s_mov_b32                vcc_hi, 0xff7fffff
+  32 000c0 s_waitcnt                0xc07f
+  33 000c4 s_buffer_load_dwordx2    s56, s[56], off 0x0 soff 125
+  34 000cc v_mul_f32                v1, s45, s51 dpp249:8686062d
+  35 000d4 v_add_nc_u32             v6, -1, v102
+  36 000d8 v_add_nc_u32             v5, -1, v101
+  37 000dc v_min_i32                v8, v102, v7
+  38 000e0 v_add_nc_u32             v9, 1, v102
+  39 000e4 v_add_nc_u32             v4, 1, v101
+  40 000e8 v_min_i32                v6, v7, v6
+  41 000ec v_min_i32                v5, v2, v5
+  42 000f0 v_max_i32                v88, 0, v8
+  43 000f4 v_min_i32                v7, v7, v9
+  44 000f8 v_min_i32                v4, v2, v4
+  45 000fc v_max_i32                v90, 0, v6
+  46 00100 v_max_i32                v87, 0, v5
+  47 00104 image_load               f0000308 00032765   ; sr[12,13,14,15,16,17,18,19,126,127] sw[]
+  48 0010c v_max_i32                v63, 0, v7
+  49 00110 v_max_i32                v89, 0, v4
+  50 00114 v_cvt_f32_i32            v13, v88
+  51 00118 s_mov_b32                s62, 0x3c23d70a
+  52 00120 v_cvt_f32_i32            v14, v90
+  53 00124 v_cvt_f32_i32            v12, v87
+  54 00128 image_load               f000010a 00054057 0000005a   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  55 00134 image_load               f0000108 00053157   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  56 0013c image_load               f000010a 00051f57 0000003f   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  57 00148 image_load               f0000108 00053a59   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  58 00150 image_load               f0000f0a 00091857 0000005a   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  59 0015c image_load               f0000f08 00090857   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  60 00164 image_load               f0000f08 00090459   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  61 0016c image_load               f0000f0a 00095b59 0000003f   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  62 00178 v_cvt_f32_i32            v15, v63
+  63 0017c s_load_dwordx2           s68, s[60], off 0xb4 soff 125
+  64 00184 s_mov_b64                s54, 0x6500000
+  65 0018c s_movk_i32               s52, 0x92
+  66 00190 s_bfm_b32                s53, 12, 12
+  67 00194 s_load_dword             s58, s[60], off 0xa0 soff 125
+  68 0019c image_sample_lz          f09c0d08 01a72025   ; sr[28,29,30,31,32,33,34,35,52,53,54,55,126,127] sw[]
+  69 001a4 v_add_f32                v78, v14, v3
+  70 001a8 v_add_f32                v75, v13, v3
+  71 001ac v_cvt_f32_i32            v13, v89
+  72 001b0 v_add_f32                v45, v15, v3
+  73 001b4 v_add_f32                v47, v12, v16
+  74 001b8 v_mad_f32                v78, v1, v0, -v78
+  75 001c0 v_mad_f32                v75, v1, v0, -v75
+  76 001c8 s_mov_b32                s63, 0x3d4ccccd
+  77 001d0 v_mad_f32                v45, v1, v0, -v45
+  78 001d8 v_min_i32                v0, v101, v2
+  79 001dc v_mul_f32                v77, v78, v78
+  80 001e0 v_mad_f32                v47, v29, v28, -v47
+  81 001e8 v_mul_f32                v84, v75, v75
+  82 001ec v_mul_f32                v71, v45, v45
+  83 001f0 v_max_i32                v62, 0, v0
+  84 001f4 v_add_f32                v41, v13, v16
+  85 001f8 s_mov_b32                vcc_lo, 0x358637bd
+  86 00200 v_mov_b32                v82, v47 dpp249:0026062f
+  87 00208 v_mad_f32                v74, v47, v47, v71
+  88 00210 image_load               f000010a 00053d3e 0000005a   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  89 0021c image_load               f000010a 00052a3e 00000058   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  90 00228 image_load               f0000108 0005363e   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  91 00230 image_load               f000010a 00053959 00000058   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  92 0023c image_load               f000010a 00053759 0000003f   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+  93 00248 v_cvt_f32_i32            v17, v62
+  94 0024c image_load               f0000f08 0009003e   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  95 00254 image_load               f0000f0a 00090c3e 00000058   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  96 00260 image_load               f0000f0a 00096159 00000058   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  97 0026c image_load               f0000f0a 0009143e 0000005a   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+  98 00278 v_mad_f32                v41, v29, v28, -v41
+  99 00280 v_cmp_lt_f32             vcc, v47, vcc_lo
+ 100 00288 v_mov_b32                v81, 1
+ 101 0028c v_add_f32                v43, v17, v16
+ 102 00290 image_load               f0000f0a 00091057 0000003f   ; sr[36,37,38,39,40,41,42,43,126,127] sw[]
+ 103 0029c v_mad_f32                v68, v41, v41, v84
+ 104 002a4 v_mad_f32                v70, v41, v41, v77
+ 105 002ac s_not_b32                vcc_lo, vcc_lo
+ 106 002b0 v_mad_f32                v43, v29, v28, -v43
+ 107 002b8 v_mov_b32                v29, 0
+ 108 002bc v_mov_b32                v28, 0
+ 109 002c0 s_mov_b64                s66, 0x6500000
+ 110 002c8 s_movk_i32               s64, 0x92
+ 111 002cc v_mad_f32                v79, v43, v43, v77
+ 112 002d4 v_mac_f32                v77, v47, v47
+ 113 002d8 image_load               f0000108 0001351c   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+ 114 002e0 v_mad_f32                v80, v43, v43, v84
+ 115 002e8 v_mac_f32                v84, v47, v47
+ 116 002ec v_mad_f32                v76, v43, v43, v71
+ 117 002f4 v_mac_f32                v71, v41, v41
+ 118 002f8 s_bfm_b32                s65, 12, 12
+ 119 002fc s_waitcnt                0x7f73
+ 120 00300 v_cmp_lt_f32             vcc, vcc_hi, v64
+ 121 00308 s_waitcnt                0x7e
+ 122 0030c v_mul_f32                v28, s56, v9
+ 123 00310 v_mul_f32                v25, s56, v25
+ 124 00314 v_mul_f32                v8, s56, v8
+ 125 00318 v_mul_f32                v9, s56, v26
+ 126 0031c v_max_f32                v26, 0xff7fffff, v64
+ 127 00324 v_cndmask_b32            v29, 0, v87, vcc_hi
+ 128 0032c v_mul_f32                v64, s56, v24
+ 129 00330 v_cndmask_b32            v24, 0, v90, vcc_hi
+ 130 00338 v_max_f32                v51, 0, v28
+ 131 0033c v_cmp_gt_f32             vcc, v49, v26
+ 132 00344 v_max_f32                v26, v49, v26
+ 133 00348 v_max_f32                v28, v39, v40 dpp249:26260627
+ 134 00350 v_max_f32                v52, 0, v25
+ 135 00354 v_max_f32                v50, 0, v8
+ 136 00358 v_cndmask_b32            v29, v29, v87, vcc_hi
+ 137 00360 v_cndmask_b32            v24, v24, v88, vcc_hi
+ 138 00368 v_cmp_gt_f32             vcc, v31, v26
+ 139 00370 v_cmp_lt_f32             vcc, s62, v28
+ 140 00378 v_mul_f32                v8, 0.5, v51
+ 141 0037c v_max_f32                v49, 0, v64
+ 142 00380 v_max_f32                v60, 0, v9
+ 143 00384 v_cndmask_b32            v24, v24, v63, vcc_hi
+ 144 0038c s_waitcnt                0x3f7b
+ 145 00390 v_cmp_lt_f32             vcc, 0, v34
+ 146 00398 v_madmk_f32              v83, v50, v8, 0x3e800000
+ 147 003a0 v_mul_f32                v25, 0.5, v49
+ 148 003a4 v_mul_f32                v69, s56, v5
+ 149 003a8 v_max_f32                v5, v31, v26
+ 150 003ac v_mul_f32                v72, s56, v4
+ 151 003b0 v_cndmask_b32            v4, v29, v87, vcc_hi
+ 152 003b8 s_waitcnt                0x3f72
+ 153 003bc v_mul_f32                v9, s56, v22
+ 154 003c0 v_mul_f32                v29, s56, v93
+ 155 003c4 v_cmp_gt_f32             vcc, v61, v5
+ 156 003cc v_max_f32                v26, v61, v5
+ 157 003d0 v_mul_f32                v20, s56, v20
+ 158 003d4 v_mac_f32                v25, -0.5, v60
+ 159 003d8 v_max_f32                v69, 0, v69
+ 160 003dc v_cndmask_b32            v5, v4, v62, vcc_hi
+ 161 003e4 v_max_f32                v65, v42, v26
+ 162 003e8 v_cndmask_b32            v64, v24, v90, vcc_hi
+ 163 003f0 v_cmp_gt_f32             vcc, v42, v26
+ 164 003f8 v_cndmask_b32            v24, 0, 1, s4
+ 165 00400 s_waitcnt                0x3f71
+ 166 00404 v_mul_f32                v4, s56, v18
+ 167 00408 v_mul_f32                v26, s56, v17
+ 168 0040c v_mul_f32                v107, 0.5, v69
+ 169 00410 v_cndmask_b32            v61, v5, v62, vcc_hi
+ 170 00418 v_max_f32                v5, v54, v65
+ 171 0041c v_cndmask_b32            v64, v64, v88, vcc_hi
+ 172 00424 v_cmp_gt_f32             vcc, v54, v65
+ 173 0042c v_max_f32                v54, 0, v26
+ 174 00430 v_mul_f32                v26, s56, v16
+ 175 00434 v_mul_f32                v18, v39, v24
+ 176 00438 v_mul_f32                v17, v40, v24
+ 177 0043c v_cndmask_b32            v24, v61, v62, vcc_hi
+ 178 00444 v_cndmask_b32            v39, v64, v63, vcc_hi
+ 179 0044c v_cmp_gt_f32             vcc, v58, v5
+ 180 00454 v_max_f32                v5, v58, v5
+ 181 00458 v_mul_f32                v40, s56, v10
+ 182 0045c v_mul_f32                v62, 0.5, v54
+ 183 00460 v_mul_f32                v10, s56, v91
+ 184 00464 v_cndmask_b32            v16, v24, v89, vcc_hi
+ 185 0046c v_cndmask_b32            v58, v39, v90, vcc_hi
+ 186 00474 v_cmp_gt_f32             vcc, v57, v5
+ 187 0047c v_max_f32                v5, v57, v5
+ 188 00480 v_max_f32                v56, 0, v40
+ 189 00484 s_waitcnt                0x3f70
+ 190 00488 v_mad_f32                v24, s68, v53, s69
+ 191 00490 v_max_f32                v57, 0, v4
+ 192 00494 v_cndmask_b32            v39, v16, v89, vcc_hi
+ 193 0049c v_cndmask_b32            v40, v58, v88, vcc_hi
+ 194 004a4 v_cmp_gt_f32             vcc, v55, v5
+ 195 004ac v_mac_f32                v8, 0x3e800000, -v56, s0
+ 196 004b8 v_max_f32                v58, 0, v26
+ 197 004bc v_max_f32                v59, 0, v10
+ 198 004c0 v_mul_f32                v64, s56, v21
+ 199 004c4 v_cndmask_b32            v103, v39, v89, vcc_hi
+ 200 004cc v_cndmask_b32            v104, v40, v63, vcc_hi
+ 201 004d4 v_mul_f32                v22, 0.5, v58
+ 202 004d8 v_madmk_f32              v67, v50, v8, 0xbe800000
+ 203 004e0 v_max_f32                v64, 0, v64
+ 204 004e4 v_max_f32                v61, 0, v9
+ 205 004e8 v_mul_f32                v9, s56, v92
+ 206 004ec v_mac_f32                v22, -0.5, v57
+ 207 004f0 v_max_f32                v72, 0, v72
+ 208 004f4 v_mul_f32                v85, s56, v13
+ 209 004f8 v_mul_f32                v13, s56, v14
+ 210 004fc v_madmk_f32              v14, v56, v83, 0x3e800000
+ 211 00504 v_mul_f32                v83, s56, v1
+ 212 00508 v_mul_f32                v48, 0.5, v50
+ 213 0050c v_mul_f32                v86, s56, v2
+ 214 00510 v_mul_f32                v2, 0.5, v52
+ 215 00514 v_mad_f32                v1, v24, v14, 1
+ 216 0051c v_mul_f32                v90, s56, v6
+ 217 00520 v_mac_f32                v48, -0.5, v56
+ 218 00524 v_max_f32                v96, v55, v5
+ 219 00528 image_load               f0000308 00030467   ; sr[12,13,14,15,16,17,18,19,126,127] sw[]
+ 220 00530 v_madmk_f32              v8, v49, v2, 0x3e800000
+ 221 00538 v_max_f32                v55, 0, v9
+ 222 0053c v_mul_f32                v9, s56, v99
+ 223 00540 v_mac_f32                v2, 0x3e800000, -v60, s0
+ 224 0054c v_mul_f32                v110, 0.5, v72
+ 225 00550 v_madmk_f32              v28, v60, v8, 0x3e800000
+ 226 00558 v_mul_f32                v8, s56, v97
+ 227 0055c v_mul_f32                v21, 0.5, v55
+ 228 00560 v_max_f32                v63, 0, v9
+ 229 00564 v_madmk_f32              v87, v49, v2, 0xbe800000
+ 230 0056c v_mul_f32                v2, s56, v12
+ 231 00570 v_mad_f32                v12, v24, v28, 1
+ 232 00578 v_madmk_f32              v66, v59, v21, 0x3e800000
+ 233 00580 v_mul_f32                v26, s56, v27
+ 234 00584 v_mul_f32                v40, s56, v19
+ 235 00588 v_rcp_f32                v19, v1
+ 236 0058c v_madmk_f32              v1, v58, v62, 0x3e800000
+ 237 00594 v_mac_f32                v62, 0x3e800000, -v57, s0
+ 238 005a0 v_rcp_f32                v95, v12
+ 239 005a4 v_mul_f32                v30, s56, v11
+ 240 005a8 v_mul_f32                v11, v19, v14
+ 241 005ac v_madmk_f32              v12, v57, v1, 0x3e800000
+ 242 005b4 v_madmk_f32              v6, v58, v62, 0xbe800000
+ 243 005bc v_mul_f32                v9, v95, v25
+ 244 005c0 v_mul_f32                v25, 0.5, v59
+ 245 005c4 v_mul_f32                v27, s56, v23
+ 246 005c8 v_mad_f32                v1, v24, v12, 1
+ 247 005d0 v_mul_f32                v31, s56, v94
+ 248 005d4 v_mul_f32                v92, v9, v9
+ 249 005d8 v_mul_f32                v89, s56, v3
+ 250 005dc v_mul_f32                v3, v95, v87
+ 251 005e0 v_mul_f32                v87, s56, v0
+ 252 005e4 v_max_f32                v0, 0, v29
+ 253 005e8 v_mul_f32                v88, s56, v7
+ 254 005ec v_mul_f32                v7, s56, v98
+ 255 005f0 v_mul_f32                v98, v11, v11
+ 256 005f4 v_mul_f32                v91, v3, v3
+ 257 005f8 v_mac_f32                v21, 0x3e800000, -v0, s0
+ 258 00604 v_mac_f32                v25, -0.5, v0
+ 259 00608 v_max_f32                v62, 0, v7
+ 260 0060c v_madmk_f32              v23, v0, v66, 0x3e800000
+ 261 00614 v_mul_f32                v7, v19, v67
+ 262 00618 v_madmk_f32              v21, v59, v21, 0xbe800000
+ 263 00620 v_max_f32                v67, 0, v20
+ 264 00624 v_mul_f32                v73, 0.5, v62
+ 265 00628 v_mad_f32                v16, v24, v23, 1
+ 266 00630 v_mul_f32                v94, v7, v7
+ 267 00634 v_mul_f32                v93, s56, v100
+ 268 00638 v_mul_f32                v105, 0.5, v67
+ 269 0063c v_mad_f32                v109, 0x3e800000, -v63, v73
+ 270 00648 v_rcp_f32                v29, v16
+ 271 0064c v_mul_f32                v39, s56, v15
+ 272 00650 v_rcp_f32                v15, v1
+ 273 00654 v_mac_f32                v105, -0.5, v61
+ 274 00658 s_waitcnt                0x3f70
+ 275 0065c v_max_f32                v1, v4, v5 dpp249:26260604
+ 276 00664 v_mul_f32                v16, v15, v12
+ 277 00668 v_mul_f32                v6, v15, v6
+ 278 0066c v_cmp_lt_f32             vcc, s62, v1
+ 279 00674 v_max_f32                v1, 0, v8
+ 280 00678 v_mul_f32                v15, v15, v22
+ 281 0067c v_mul_f32                v99, v16, v16
+ 282 00680 v_mul_f32                v108, v6, v6
+ 283 00684 v_cndmask_b32            v10, 0, 1, vcc_hi
+ 284 0068c v_mul_f32                v12, v29, v23
+ 285 00690 v_mul_f32                v23, 0.5, v64
+ 286 00694 v_mul_f32                v8, v4, v10
+ 287 00698 v_mul_f32                v65, v5, v10
+ 288 0069c v_madmk_f32              v100, v67, v23, 0x3e800000
+ 289 006a4 v_mul_f32                v5, v95, v28
+ 290 006a8 v_mad_f32                v106, 0x3e800000, -v61, v23
+ 291 006b4 v_mul_f32                v4, s46, v8
+ 292 006b8 v_mul_f32                v10, s47, v65
+ 293 006bc v_madmk_f32              v111, v61, v100, 0x3e800000
+ 294 006c4 v_mul_f32                v97, v5, v5
+ 295 006c8 v_madmk_f32              v106, v67, v106, 0xbe800000
+ 296 006d0 v_mul_f32                v14, v4, v4
+ 297 006d4 v_mul_f32                v4, v19, v48
+ 298 006d8 v_mad_f32                v23, v24, v111, 1
+ 299 006e0 v_madmk_f32              v19, v1, v109, 0xbe800000
+ 300 006e8 v_mac_f32                v14, v10, v10
+ 301 006ec v_mul_f32                v95, v4, v4
+ 302 006f0 v_mul_f32                v10, v29, v25
+ 303 006f4 v_sqrt_f32               v14, v14
+ 304 006f8 v_cmp_gt_f32             vcc, v14, s58
+ 305 00700 v_mul_f32                v14, 0.5, v1
+ 306 00704 s_or_b32                 vcc_hi, vcc_hi, s20
+ 307 00708 v_mac_f32                v14, -0.5, v63
+ 308 0070c v_cndmask_b32            v8, v8, v18, vcc_hi
+ 309 00714 v_cndmask_b32            v66, v65, v17, vcc_hi
+ 310 0071c v_max_f32                v65, 0, v13
+ 311 00720 v_cndmask_b32            v48, v104, v102, vcc_hi
+ 312 00728 v_mul_f32                v28, s46, v8
+ 313 0072c v_mul_f32                v13, s47, v66
+ 314 00730 v_max_f32                v66, 0, v2
+ 315 00734 v_mul_f32                v8, v29, v21
+ 316 00738 v_cndmask_b32            v2, v96, v42, vcc_hi
+ 317 00740 v_mul_f32                v22, 0x45200000, v28
+ 318 00748 v_mul_f32                v20, 0x44b40000, v13
+ 319 00750 v_cndmask_b32            v29, v103, v101, vcc_hi
+ 320 00758 v_mul_f32                v21, v22, v22
+ 321 0075c v_mac_f32                v21, v20, v20
+ 322 00760 v_madmk_f32              v20, v1, v73, 0x3e800000
+ 323 00768 v_mul_f32                v73, v15, v15
+ 324 0076c v_sqrt_f32               v25, v21
+ 325 00770 v_madmk_f32              v20, v63, v20, 0x3e800000
+ 326 00778 v_max_f32                v25, 0x358637bd, v25
+ 327 00780 v_mad_f32                v100, v24, v20, 1
+ 328 00788 v_mul_f32                v101, s63, v25 dpp249:0686263f
+ 329 00790 v_rcp_f32                v100, v100
+ 330 00794 v_fma_f32                v101, 0xbecccccd, v101, 0xbecccccd
+ 331 007a0 v_mul_f32                v14, v100, v14
+ 332 007a4 v_mul_f32                v20, v100, v20
+ 333 007a8 v_mul_f32                v19, v100, v19
+ 334 007ac v_mul_f32                v77, v101, v77
+ 335 007b0 v_mul_f32                v84, v101, v84
+ 336 007b4 v_mul_f32                v103, v101, v74
+ 337 007b8 v_mul_f32                v74, v101, v79
+ 338 007bc v_mul_f32                v102, v101, v71
+ 339 007c0 v_mul_f32                v77, 0x3fb8aa3b, v77
+ 340 007c8 v_mul_f32                v84, 0x3fb8aa3b, v84
+ 341 007d0 v_rcp_f32                v71, v23
+ 342 007d4 v_mul_f32                v80, v101, v80
+ 343 007d8 v_mul_f32                v76, v101, v76
+ 344 007dc v_exp_f32                v100, v77
+ 345 007e0 v_mul_f32                v77, 0x3fb8aa3b, v74
+ 346 007e8 v_mul_f32                v74, 0x3fb8aa3b, v102
+ 347 007f0 v_mul_f32                v23, v71, v111
+ 348 007f4 v_mul_f32                v79, v101, v70
+ 349 007f8 v_mul_f32                v70, 0x3fb8aa3b, v80
+ 350 00800 v_exp_f32                v77, v77
+ 351 00804 v_mul_f32                v102, v100, v9
+ 352 00808 v_mul_f32                v80, 0x3fb8aa3b, v76
+ 353 00810 v_mul_f32                v76, v101, v68
+ 354 00814 v_mul_f32                v68, 0x3fb8aa3b, v103
+ 355 0081c v_mul_f32                v22, v71, v105
+ 356 00820 v_mul_f32                v105, v97, v100
+ 357 00824 v_mul_f32                v97, v100, v3
+ 358 00828 v_mul_f32                v21, v71, v106
+ 359 0082c v_exp_f32                v71, v68
+ 360 00830 v_exp_f32                v68, v84
+ 361 00834 v_mul_f32                v84, v23, v23
+ 362 00838 v_mul_f32                v79, 0x3fb8aa3b, v79
+ 363 00840 v_mul_f32                v96, v22, v22
+ 364 00844 v_mul_f32                v106, v92, v100
+ 365 00848 v_mul_f32                v92, v100, v5
+ 366 0084c v_add_f32                v103, v100, v68
+ 367 00850 v_mac_f32                v105, v68, v98
+ 368 00854 v_mac_f32                v102, v4, v68
+ 369 00858 v_mul_f32                v104, v91, v100
+ 370 0085c v_mad_f32                v91, v68, v7, v97
+ 371 00864 v_add_f32                v101, v103, v71
+ 372 00868 v_mac_f32                v105, v71, v99
+ 373 0086c v_mac_f32                v102, v15, v71
+ 374 00870 v_mac_f32                v106, v68, v95
+ 375 00874 v_mac_f32                v91, v6, v71
+ 376 00878 v_add_f32                v100, v101, v77
+ 377 0087c v_exp_f32                v95, v80
+ 378 00880 v_mac_f32                v104, v68, v94
+ 379 00884 v_mad_f32                v94, v84, v77, v105
+ 380 0088c v_mul_f32                v84, 0x3fb8aa3b, v76
+ 381 00894 v_mad_f32                v98, v77, v21, v91
+ 382 0089c v_mul_f32                v76, 0.5, v66
+ 383 008a0 v_mad_f32                v109, v77, v22, v102
+ 384 008a8 v_mac_f32                v106, v71, v73
+ 385 008ac v_mad_f32                v73, v68, v11, v92
+ 386 008b4 v_exp_f32                v92, v70
+ 387 008b8 v_max_f32                v70, 0, v86
+ 388 008bc v_max_f32                v68, 0, v90
+ 389 008c0 v_mac_f32                v76, -0.5, v65
+ 390 008c4 v_mac_f32                v73, v16, v71
+ 391 008c8 v_mul_f32                v90, v21, v21
+ 392 008cc v_mac_f32                v104, v71, v108
+ 393 008d0 v_max_f32                v71, 0, v85
+ 394 008d4 v_add_f32                v85, v100, v92
+ 395 008d8 v_mad_f32                v102, -0.5, v68, v110
+ 396 008e0 v_mad_f32                v111, v77, v23, v73
+ 397 008e8 v_max_f32                v73, 0, v87
+ 398 008ec v_mul_f32                v100, 0.5, v71
+ 399 008f0 v_mad_f32                v97, v96, v77, v106
+ 400 008f8 v_mad_f32                v99, v90, v77, v104
+ 401 00900 v_exp_f32                v91, v84
+ 402 00904 v_exp_f32                v90, v74
+ 403 00908 v_madmk_f32              v74, v72, v107, 0x3e800000
+ 404 00910 v_madmk_f32              v77, v66, v100, 0x3e800000
+ 405 00918 v_mac_f32                v100, 0x3e800000, -v65, s0
+ 406 00924 v_madmk_f32              v101, v68, v74, 0x3e800000
+ 407 0092c v_max_f32                v74, 0, v83
+ 408 00930 v_madmk_f32              v84, v65, v77, 0x3e800000
+ 409 00938 v_mul_f32                v83, 0.5, v73
+ 410 0093c v_madmk_f32              v77, v66, v100, 0xbe800000
+ 411 00944 v_mad_f32                v103, v24, v101, 1
+ 412 0094c v_mul_f32                v108, 0.5, v74
+ 413 00950 v_mad_f32                v96, v24, v84, 1
+ 414 00958 v_mad_f32                v100, 0x3e800000, -v68, v107
+ 415 00964 v_mac_f32                v83, -0.5, v70
+ 416 00968 v_rcp_f32                v107, v103
+ 417 0096c v_rcp_f32                v96, v96
+ 418 00970 v_madmk_f32              v105, v72, v100, 0xbe800000
+ 419 00978 v_mul_f32                v84, v96, v84
+ 420 0097c v_mul_f32                v76, v96, v76
+ 421 00980 v_mul_f32                v77, v96, v77
+ 422 00984 v_mul_f32                v100, v84, v84
+ 423 00988 v_mul_f32                v80, v76, v76
+ 424 0098c v_mul_f32                v106, v77, v77
+ 425 00990 v_mac_f32                v109, v76, v92
+ 426 00994 v_mad_f32                v103, v92, v77, v98
+ 427 0099c v_mad_f32                v110, v100, v92, v94
+ 428 009a4 v_exp_f32                v94, v79
+ 429 009a8 v_add_f32                v79, v85, v95
+ 430 009ac v_mul_f32                v85, v107, v101
+ 431 009b0 v_mad_f32                v101, v80, v92, v97
+ 432 009b8 v_mul_f32                v80, v107, v105
+ 433 009bc v_mad_f32                v106, v106, v92, v99
+ 434 009c4 v_add_f32                v86, v79, v94
+ 435 009c8 v_mul_f32                v79, v107, v102
+ 436 009cc v_mul_f32                v107, v85, v85
+ 437 009d0 v_mac_f32                v111, v84, v92
+ 438 009d4 v_madmk_f32              v92, v73, v108, 0x3e800000
+ 439 009dc v_mac_f32                v108, 0x3e800000, -v70, s0
+ 440 009e8 v_add_f32                v97, v86, v91
+ 441 009ec v_mul_f32                v105, v80, v80
+ 442 009f0 v_mul_f32                v99, v20, v20
+ 443 009f4 v_madmk_f32              v87, v70, v92, 0x3e800000
+ 444 009fc v_madmk_f32              v86, v73, v108, 0xbe800000
+ 445 00a04 v_mul_f32                v92, v8, v8
+ 446 00a08 v_mad_f32                v98, v24, v87, 1
+ 447 00a10 v_rcp_f32                v102, v98
+ 448 00a14 v_mul_f32                v98, v12, v12
+ 449 00a18 v_mul_f32                v87, v102, v87
+ 450 00a1c v_mul_f32                v83, v102, v83
+ 451 00a20 v_mul_f32                v86, v102, v86
+ 452 00a24 v_mul_f32                v102, v19, v19
+ 453 00a28 v_mul_f32                v108, v87, v87
+ 454 00a2c v_mad_f32                v96, v95, v83, v109
+ 455 00a34 v_mul_f32                v109, v86, v86
+ 456 00a38 v_mac_f32                v111, v87, v95
+ 457 00a3c v_mac_f32                v103, v86, v95
+ 458 00a40 v_mac_f32                v110, v95, v108
+ 459 00a44 v_mul_f32                v108, v83, v83
+ 460 00a48 v_mad_f32                v109, v109, v95, v106
+ 461 00a50 v_mac_f32                v111, v85, v94
+ 462 00a54 v_mad_f32                v100, v94, v80, v103
+ 463 00a5c v_mac_f32                v96, v79, v94
+ 464 00a60 v_mac_f32                v101, v95, v108
+ 465 00a64 v_mul_f32                v95, v14, v14
+ 466 00a68 v_mac_f32                v110, v94, v107
+ 467 00a6c v_mul_f32                v107, v79, v79
+ 468 00a70 v_mac_f32                v109, v94, v105
+ 469 00a74 v_mac_f32                v111, v20, v91
+ 470 00a78 v_mac_f32                v100, v19, v91
+ 471 00a7c v_mac_f32                v110, v91, v99
+ 472 00a80 v_mac_f32                v101, v94, v107
+ 473 00a84 v_mad_f32                v99, v91, v14, v96
+ 474 00a8c v_mul_f32                v94, v10, v10
+ 475 00a90 v_mac_f32                v109, v91, v102
+ 476 00a94 v_mac_f32                v111, v12, v90
+ 477 00a98 v_mac_f32                v101, v91, v95
+ 478 00a9c v_add_f32                v95, v97, v90
+ 479 00aa0 v_mac_f32                v110, v90, v98
+ 480 00aa4 v_mac_f32                v99, v10, v90
+ 481 00aa8 v_mac_f32                v100, v8, v90
+ 482 00aac v_mac_f32                v101, v90, v94
+ 483 00ab0 v_mac_f32                v109, v90, v92
+ 484 00ab4 v_max_f32                v96, 0, v26
+ 485 00ab8 v_max_f32                v26, 0x358637bd, v95
+ 486 00ac0 v_max_f32                v95, 0, v30
+ 487 00ac4 v_max_f32                v94, 0, v40
+ 488 00ac8 v_max_f32                v92, 0, v27
+ 489 00acc v_max_f32                v91, 0, v89
+ 490 00ad0 v_rcp_f32                v40, v26
+ 491 00ad4 v_max_f32                v90, 0, v88
+ 492 00ad8 v_max_f32                v89, 0, v93
+ 493 00adc v_max_f32                v88, 0, v31
+ 494 00ae0 v_max_f32                v93, 0, v39
+ 495 00ae4 v_mul_f32                v26, v40, v111
+ 496 00ae8 v_mul_f32                v31, v40, v110
+ 497 00aec v_mul_f32                v27, v40, v99
+ 498 00af0 v_mul_f32                v30, v40, v100
+ 499 00af4 v_mul_f32                v97, v40, v109
+ 500 00af8 v_mul_f32                v40, v40, v101
+ 501 00afc v_mac_f32                v31, v26, -v26, s0
+ 502 00b04 v_mac_f32                v97, v30, -v30, s0
+ 503 00b0c v_mac_f32                v40, v27, -v27, s0
+ 504 00b14 v_sqrt_f32               v39, v31 dpp249:0026061f
+ 505 00b1c v_sqrt_f32               v31, v97 dpp249:00260661
+ 506 00b24 v_sqrt_f32               v40, v40 dpp249:00260628
+ 507 00b2c s_mov_b32                exec_lo, vcc_lo
+ 508 00b30 s_cbranch_execz          -> 0xb6c
+ 509 00b34 v_min_f32                v82, 2, v82
+ 510 00b38 v_mul_f32                v97, 0x40490fdb, v82
+ 511 00b40 v_mul_f32                v98, 0x3fc90fdb, v82
+ 512 00b48 v_mul_f32                v81, 0.5, v82
+ 513 00b4c v_mul_f32                v82, 0x3e800000, v82
+ 514 00b54 v_mul_f32                v97, v97, v98
+ 515 00b58 v_sin_f32                v81, v81
+ 516 00b5c v_sin_f32                v82, v82
+ 517 00b60 v_rcp_f32                v97, v97
+ 518 00b64 v_mul_f32                v81, v81, v82
+ 519 00b68 v_mul_f32                v81, v81, v97
+ 520 00b6c s_mov_b32                exec_lo, -1
+ 521 00b70 s_mov_b32                vcc_lo, 0x358637bd
+ 522 00b78 v_min_f32                v82, 2, v78 dpp249:268606f4
+ 523 00b80 v_cmp_lt_f32             vcc, v78, vcc_lo
+ 524 00b88 v_mov_b32                v78, 1
+ 525 00b8c s_not_b32                vcc_lo, s4
+ 526 00b90 s_mov_b32                exec_lo, vcc_lo
+ 527 00b94 s_cbranch_execz          -> 0xbcc
+ 528 00b98 v_mul_f32                v98, 0x40490fdb, v82
+ 529 00ba0 v_mul_f32                v99, 0x3fc90fdb, v82
+ 530 00ba8 v_mul_f32                v97, 0.5, v82
+ 531 00bac v_mul_f32                v78, 0x3e800000, v82
+ 532 00bb4 v_mul_f32                v98, v98, v99
+ 533 00bb8 v_sin_f32                v97, v97
+ 534 00bbc v_sin_f32                v78, v78
+ 535 00bc0 v_rcp_f32                v98, v98
+ 536 00bc4 v_mul_f32                v78, v97, v78
+ 537 00bc8 v_mul_f32                v78, v78, v98
+ 538 00bcc s_mov_b32                exec_lo, -1
+ 539 00bd0 s_mov_b32                vcc_lo, 0x358637bd
+ 540 00bd8 v_mul_f32                v81, v81, v78
+ 541 00bdc v_cmp_lt_f32             vcc, v47, vcc_lo
+ 542 00be4 v_mov_b32                v78, v47 dpp249:0026062f
+ 543 00bec v_mov_b32                v97, 1
+ 544 00bf0 s_not_b32                vcc_lo, vcc_lo
+ 545 00bf4 s_mov_b32                exec_lo, vcc_lo
+ 546 00bf8 s_cbranch_execz          -> 0xc34
+ 547 00bfc v_min_f32                v97, 2, v78
+ 548 00c00 v_mul_f32                v98, 0x40490fdb, v97
+ 549 00c08 v_mul_f32                v99, 0x3fc90fdb, v97
+ 550 00c10 v_mul_f32                v78, 0.5, v97
+ 551 00c14 v_mul_f32                v97, 0x3e800000, v97
+ 552 00c1c v_mul_f32                v98, v98, v99
+ 553 00c20 v_sin_f32                v78, v78
+ 554 00c24 v_sin_f32                v97, v97
+ 555 00c28 v_rcp_f32                v98, v98
+ 556 00c2c v_mul_f32                v78, v78, v97
+ 557 00c30 v_mul_f32                v97, v78, v98
+ 558 00c34 s_mov_b32                exec_lo, -1
+ 559 00c38 s_mov_b32                vcc_lo, 0x358637bd
+ 560 00c40 v_min_f32                v78, 2, v75 dpp249:268606f4
+ 561 00c48 v_cmp_lt_f32             vcc, v75, vcc_lo
+ 562 00c50 v_mov_b32                v75, 1
+ 563 00c54 s_not_b32                vcc_lo, s5
+ 564 00c58 s_mov_b32                exec_lo, vcc_lo
+ 565 00c5c s_cbranch_execz          -> 0xc94
+ 566 00c60 v_mul_f32                v99, 0x40490fdb, v78
+ 567 00c68 v_mul_f32                v100, 0x3fc90fdb, v78
+ 568 00c70 v_mul_f32                v98, 0.5, v78
+ 569 00c74 v_mul_f32                v75, 0x3e800000, v78
+ 570 00c7c v_mul_f32                v99, v99, v100
+ 571 00c80 v_sin_f32                v98, v98
+ 572 00c84 v_sin_f32                v75, v75
+ 573 00c88 v_rcp_f32                v99, v99
+ 574 00c8c v_mul_f32                v75, v98, v75
+ 575 00c90 v_mul_f32                v75, v75, v99
+ 576 00c94 s_mov_b32                exec_lo, -1
+ 577 00c98 s_mov_b32                vcc_lo, 0x358637bd
+ 578 00ca0 v_mul_f32                v75, v97, v75
+ 579 00ca4 v_cmp_lt_f32             vcc, v47, vcc_lo
+ 580 00cac v_mov_b32                v97, v47 dpp249:0026062f
+ 581 00cb4 v_mov_b32                v47, 1
+ 582 00cb8 s_not_b32                vcc_lo, vcc_lo
+ 583 00cbc s_mov_b32                exec_lo, vcc_lo
+ 584 00cc0 s_cbranch_execz          -> 0xcfc
+ 585 00cc4 v_min_f32                v97, 2, v97
+ 586 00cc8 v_mul_f32                v98, 0x40490fdb, v97
+ 587 00cd0 v_mul_f32                v99, 0x3fc90fdb, v97
+ 588 00cd8 v_mul_f32                v47, 0.5, v97
+ 589 00cdc v_mul_f32                v97, 0x3e800000, v97
+ 590 00ce4 v_mul_f32                v98, v98, v99
+ 591 00ce8 v_sin_f32                v47, v47
+ 592 00cec v_sin_f32                v97, v97
+ 593 00cf0 v_rcp_f32                v98, v98
+ 594 00cf4 v_mul_f32                v47, v47, v97
+ 595 00cf8 v_mul_f32                v47, v47, v98
+ 596 00cfc s_mov_b32                exec_lo, -1
+ 597 00d00 s_mov_b32                vcc_lo, 0x358637bd
+ 598 00d08 v_min_f32                v97, 2, v45 dpp249:268606f4
+ 599 00d10 v_cmp_lt_f32             vcc, v45, vcc_lo
+ 600 00d18 v_mov_b32                v45, 1
+ 601 00d1c s_not_b32                vcc_lo, vcc_hi
+ 602 00d20 s_mov_b32                exec_lo, vcc_lo
+ 603 00d24 s_cbranch_execz          -> 0xd5c
+ 604 00d28 v_mul_f32                v99, 0x40490fdb, v97
+ 605 00d30 v_mul_f32                v100, 0x3fc90fdb, v97
+ 606 00d38 v_mul_f32                v98, 0.5, v97
+ 607 00d3c v_mul_f32                v45, 0x3e800000, v97
+ 608 00d44 v_mul_f32                v99, v99, v100
+ 609 00d48 v_sin_f32                v98, v98
+ 610 00d4c v_sin_f32                v45, v45
+ 611 00d50 v_rcp_f32                v99, v99
+ 612 00d54 v_mul_f32                v45, v98, v45
+ 613 00d58 v_mul_f32                v45, v45, v99
+ 614 00d5c s_mov_b32                exec_lo, -1
+ 615 00d60 s_mov_b32                vcc_lo, 0x358637bd
+ 616 00d68 v_mul_f32                v45, v47, v45
+ 617 00d6c v_cmp_lt_f32             vcc, v43, vcc_lo
+ 618 00d74 v_mov_b32                v98, v43 dpp249:0026062b
+ 619 00d7c v_mov_b32                v47, 1
+ 620 00d80 s_not_b32                vcc_lo, vcc_lo
+ 621 00d84 s_mov_b32                exec_lo, vcc_lo
+ 622 00d88 s_cbranch_execz          -> 0xdc4
+ 623 00d8c v_min_f32                v98, 2, v98
+ 624 00d90 v_mul_f32                v99, 0x40490fdb, v98
+ 625 00d98 v_mul_f32                v100, 0x3fc90fdb, v98
+ 626 00da0 v_mul_f32                v47, 0.5, v98
+ 627 00da4 v_mul_f32                v98, 0x3e800000, v98
+ 628 00dac v_mul_f32                v99, v99, v100
+ 629 00db0 v_sin_f32                v47, v47
+ 630 00db4 v_sin_f32                v98, v98
+ 631 00db8 v_rcp_f32                v99, v99
+ 632 00dbc v_mul_f32                v47, v47, v98
+ 633 00dc0 v_mul_f32                v47, v47, v99
+ 634 00dc4 s_mov_b32                exec_lo, -1
+ 635 00dc8 s_not_b32                vcc_lo, s4
+ 636 00dcc v_mov_b32                v98, 1
+ 637 00dd0 s_mov_b32                exec_lo, vcc_lo
+ 638 00dd4 s_cbranch_execz          -> 0xe0c
+ 639 00dd8 v_mul_f32                v100, 0x40490fdb, v82
+ 640 00de0 v_mul_f32                v101, 0x3fc90fdb, v82
+ 641 00de8 v_mul_f32                v99, 0.5, v82
+ 642 00dec v_mul_f32                v98, 0x3e800000, v82
+ 643 00df4 v_mul_f32                v100, v100, v101
+ 644 00df8 v_sin_f32                v99, v99
+ 645 00dfc v_sin_f32                v98, v98
+ 646 00e00 v_rcp_f32                v100, v100
+ 647 00e04 v_mul_f32                v98, v99, v98
+ 648 00e08 v_mul_f32                v98, v98, v100
+ 649 00e0c s_mov_b32                exec_lo, -1
+ 650 00e10 s_mov_b32                vcc_lo, 0x358637bd
+ 651 00e18 v_mul_f32                v47, v47, v98
+ 652 00e1c v_cmp_lt_f32             vcc, v43, vcc_lo
+ 653 00e24 v_mov_b32                v99, v43 dpp249:0026062b
+ 654 00e2c v_mov_b32                v98, 1
+ 655 00e30 s_not_b32                vcc_lo, vcc_lo
+ 656 00e34 s_mov_b32                exec_lo, vcc_lo
+ 657 00e38 s_cbranch_execz          -> 0xe74
+ 658 00e3c v_min_f32                v99, 2, v99
+ 659 00e40 v_mul_f32                v100, 0x40490fdb, v99
+ 660 00e48 v_mul_f32                v101, 0x3fc90fdb, v99
+ 661 00e50 v_mul_f32                v98, 0.5, v99
+ 662 00e54 v_mul_f32                v99, 0x3e800000, v99
+ 663 00e5c v_mul_f32                v100, v100, v101
+ 664 00e60 v_sin_f32                v98, v98
+ 665 00e64 v_sin_f32                v99, v99
+ 666 00e68 v_rcp_f32                v100, v100
+ 667 00e6c v_mul_f32                v98, v98, v99
+ 668 00e70 v_mul_f32                v98, v98, v100
+ 669 00e74 s_mov_b32                exec_lo, -1
+ 670 00e78 s_not_b32                vcc_lo, s5
+ 671 00e7c v_mov_b32                v99, 1
+ 672 00e80 s_mov_b32                exec_lo, vcc_lo
+ 673 00e84 s_cbranch_execz          -> 0xebc
+ 674 00e88 v_mul_f32                v101, 0x40490fdb, v78
+ 675 00e90 v_mul_f32                v102, 0x3fc90fdb, v78
+ 676 00e98 v_mul_f32                v100, 0.5, v78
+ 677 00e9c v_mul_f32                v99, 0x3e800000, v78
+ 678 00ea4 v_mul_f32                v101, v101, v102
+ 679 00ea8 v_sin_f32                v100, v100
+ 680 00eac v_sin_f32                v99, v99
+ 681 00eb0 v_rcp_f32                v101, v101
+ 682 00eb4 v_mul_f32                v99, v100, v99
+ 683 00eb8 v_mul_f32                v99, v99, v101
+ 684 00ebc s_mov_b32                exec_lo, -1
+ 685 00ec0 s_mov_b32                vcc_lo, 0x358637bd
+ 686 00ec8 v_mul_f32                v98, v98, v99
+ 687 00ecc v_cmp_lt_f32             vcc, v43, vcc_lo
+ 688 00ed4 v_mov_b32                v99, v43 dpp249:0026062b
+ 689 00edc v_mov_b32                v43, 1
+ 690 00ee0 s_not_b32                vcc_lo, vcc_lo
+ 691 00ee4 s_mov_b32                exec_lo, vcc_lo
+ 692 00ee8 s_cbranch_execz          -> 0xf24
+ 693 00eec v_min_f32                v99, 2, v99
+ 694 00ef0 v_mul_f32                v100, 0x40490fdb, v99
+ 695 00ef8 v_mul_f32                v101, 0x3fc90fdb, v99
+ 696 00f00 v_mul_f32                v43, 0.5, v99
+ 697 00f04 v_mul_f32                v99, 0x3e800000, v99
+ 698 00f0c v_mul_f32                v100, v100, v101
+ 699 00f10 v_sin_f32                v43, v43
+ 700 00f14 v_sin_f32                v99, v99
+ 701 00f18 v_rcp_f32                v100, v100
+ 702 00f1c v_mul_f32                v43, v43, v99
+ 703 00f20 v_mul_f32                v43, v43, v100
+ 704 00f24 s_mov_b32                exec_lo, -1
+ 705 00f28 s_not_b32                vcc_lo, vcc_hi
+ 706 00f2c v_mov_b32                v99, 1
+ 707 00f30 s_mov_b32                exec_lo, vcc_lo
+ 708 00f34 s_cbranch_execz          -> 0xf6c
+ 709 00f38 v_mul_f32                v101, 0x40490fdb, v97
+ 710 00f40 v_mul_f32                v102, 0x3fc90fdb, v97
+ 711 00f48 v_mul_f32                v100, 0.5, v97
+ 712 00f4c v_mul_f32                v99, 0x3e800000, v97
+ 713 00f54 v_mul_f32                v101, v101, v102
+ 714 00f58 v_sin_f32                v100, v100
+ 715 00f5c v_sin_f32                v99, v99
+ 716 00f60 v_rcp_f32                v101, v101
+ 717 00f64 v_mul_f32                v99, v100, v99
+ 718 00f68 v_mul_f32                v99, v99, v101
+ 719 00f6c s_mov_b32                exec_lo, -1
+ 720 00f70 s_mov_b32                vcc_lo, 0x358637bd
+ 721 00f78 v_mul_f32                v43, v43, v99
+ 722 00f7c v_cmp_lt_f32             vcc, v41, vcc_lo
+ 723 00f84 v_mov_b32                v100, v41 dpp249:00260629
+ 724 00f8c v_mov_b32                v99, 1
+ 725 00f90 s_not_b32                vcc_lo, vcc_lo
+ 726 00f94 s_mov_b32                exec_lo, vcc_lo
+ 727 00f98 s_cbranch_execz          -> 0xfd4
+ 728 00f9c v_min_f32                v100, 2, v100
+ 729 00fa0 v_mul_f32                v101, 0x40490fdb, v100
+ 730 00fa8 v_mul_f32                v102, 0x3fc90fdb, v100
+ 731 00fb0 v_mul_f32                v99, 0.5, v100
+ 732 00fb4 v_mul_f32                v100, 0x3e800000, v100
+ 733 00fbc v_mul_f32                v101, v101, v102
+ 734 00fc0 v_sin_f32                v99, v99
+ 735 00fc4 v_sin_f32                v100, v100
+ 736 00fc8 v_rcp_f32                v101, v101
+ 737 00fcc v_mul_f32                v99, v99, v100
+ 738 00fd0 v_mul_f32                v99, v99, v101
+ 739 00fd4 s_mov_b32                exec_lo, -1
+ 740 00fd8 s_not_b32                vcc_lo, s4
+ 741 00fdc v_mov_b32                v100, 1
+ 742 00fe0 s_mov_b32                exec_lo, vcc_lo
+ 743 00fe4 s_cbranch_execz          -> 0x101c
+ 744 00fe8 v_mul_f32                v101, 0x40490fdb, v82
+ 745 00ff0 v_mul_f32                v102, 0x3fc90fdb, v82
+ 746 00ff8 v_mul_f32                v100, 0.5, v82
+ 747 00ffc v_mul_f32                v82, 0x3e800000, v82
+ 748 01004 v_mul_f32                v101, v101, v102
+ 749 01008 v_sin_f32                v100, v100
+ 750 0100c v_sin_f32                v82, v82
+ 751 01010 v_rcp_f32                v101, v101
+ 752 01014 v_mul_f32                v82, v100, v82
+ 753 01018 v_mul_f32                v100, v82, v101
+ 754 0101c s_mov_b32                exec_lo, -1
+ 755 01020 s_mov_b32                vcc_lo, 0x358637bd
+ 756 01028 v_mul_f32                v82, v99, v100
+ 757 0102c v_cmp_lt_f32             vcc, v41, vcc_lo
+ 758 01034 v_mov_b32                v100, v41 dpp249:00260629
+ 759 0103c v_mov_b32                v99, 1
+ 760 01040 s_not_b32                vcc_lo, vcc_lo
+ 761 01044 s_mov_b32                exec_lo, vcc_lo
+ 762 01048 s_cbranch_execz          -> 0x1084
+ 763 0104c v_min_f32                v100, 2, v100
+ 764 01050 v_mul_f32                v101, 0x40490fdb, v100
+ 765 01058 v_mul_f32                v102, 0x3fc90fdb, v100
+ 766 01060 v_mul_f32                v99, 0.5, v100
+ 767 01064 v_mul_f32                v100, 0x3e800000, v100
+ 768 0106c v_mul_f32                v101, v101, v102
+ 769 01070 v_sin_f32                v99, v99
+ 770 01074 v_sin_f32                v100, v100
+ 771 01078 v_rcp_f32                v101, v101
+ 772 0107c v_mul_f32                v99, v99, v100
+ 773 01080 v_mul_f32                v99, v99, v101
+ 774 01084 s_mov_b32                exec_lo, -1
+ 775 01088 s_not_b32                vcc_lo, s5
+ 776 0108c v_mov_b32                v100, 1
+ 777 01090 s_mov_b32                exec_lo, vcc_lo
+ 778 01094 s_cbranch_execz          -> 0x10cc
+ 779 01098 v_mul_f32                v101, 0x40490fdb, v78
+ 780 010a0 v_mul_f32                v102, 0x3fc90fdb, v78
+ 781 010a8 v_mul_f32                v100, 0.5, v78
+ 782 010ac v_mul_f32                v78, 0x3e800000, v78
+ 783 010b4 v_mul_f32                v101, v101, v102
+ 784 010b8 v_sin_f32                v100, v100
+ 785 010bc v_sin_f32                v78, v78
+ 786 010c0 v_rcp_f32                v101, v101
+ 787 010c4 v_mul_f32                v78, v100, v78
+ 788 010c8 v_mul_f32                v100, v78, v101
+ 789 010cc s_mov_b32                exec_lo, -1
+ 790 010d0 s_mov_b32                vcc_lo, 0x358637bd
+ 791 010d8 v_mul_f32                v99, v99, v100
+ 792 010dc v_cmp_lt_f32             vcc, v41, vcc_lo
+ 793 010e4 v_mov_b32                v41, v41 dpp249:00260629
+ 794 010ec v_mov_b32                v100, 1
+ 795 010f0 s_not_b32                vcc_lo, vcc_lo
+ 796 010f4 s_mov_b32                exec_lo, vcc_lo
+ 797 010f8 s_cbranch_execz          -> 0x1134
+ 798 010fc v_min_f32                v78, 2, v41
+ 799 01100 v_mul_f32                v100, 0x40490fdb, v78
+ 800 01108 v_mul_f32                v101, 0x3fc90fdb, v78
+ 801 01110 v_mul_f32                v41, 0.5, v78
+ 802 01114 v_mul_f32                v78, 0x3e800000, v78
+ 803 0111c v_mul_f32                v100, v100, v101
+ 804 01120 v_sin_f32                v41, v41
+ 805 01124 v_sin_f32                v78, v78
+ 806 01128 v_rcp_f32                v100, v100
+ 807 0112c v_mul_f32                v41, v41, v78
+ 808 01130 v_mul_f32                v100, v41, v100
+ 809 01134 s_mov_b32                exec_lo, -1
+ 810 01138 s_not_b32                vcc_lo, vcc_hi
+ 811 0113c v_mov_b32                v101, 1
+ 812 01140 s_mov_b32                exec_lo, vcc_lo
+ 813 01144 s_cbranch_execz          -> 0x117c
+ 814 01148 v_mul_f32                v101, 0x40490fdb, v97
+ 815 01150 v_mul_f32                v102, 0x3fc90fdb, v97
+ 816 01158 v_mul_f32                v41, 0.5, v97
+ 817 0115c v_mul_f32                v78, 0x3e800000, v97
+ 818 01164 v_mul_f32                v97, v101, v102
+ 819 01168 v_sin_f32                v41, v41
+ 820 0116c v_sin_f32                v78, v78
+ 821 01170 v_rcp_f32                v97, v97
+ 822 01174 v_mul_f32                v41, v41, v78
+ 823 01178 v_mul_f32                v101, v41, v97
+ 824 0117c s_mov_b32                exec_lo, -1
+ 825 01180 s_load_dwordx16          s4, s[2], off 0x190 soff 125
+ 826 01188 v_mul_f32                v102, v3, v81
+ 827 0118c v_cvt_f32_i32            v29, v29
+ 828 01190 v_mul_f32                v96, v96, v81
+ 829 01194 v_add_f32                v41, v37, v28
+ 830 01198 v_add_f32                v28, v81, v75
+ 831 0119c v_mac_f32                v102, v75, v7
+ 832 011a0 v_cvt_f32_i32            v78, v48
+ 833 011a4 v_cndmask_b32            v48, 0, 1, s20
+ 834 011ac v_mad_f32                v103, v95, v75, v96
+ 835 011b4 v_add_f32                v97, v28, v45
+ 836 011b8 v_mac_f32                v102, v45, v6
+ 837 011bc v_mul_f32                v28, v100, v101
+ 838 011c0 v_mul_f32                v95, v9, v81
+ 839 011c4 v_mac_f32                v103, v45, v94
+ 840 011c8 v_add_f32                v97, v97, v47
+ 841 011cc v_mad_f32                v96, v21, v47, v102
+ 842 011d4 v_mul_f32                v104, s46, v29
+ 843 011d8 v_mul_f32                v29, v5, v81
+ 844 011dc v_mac_f32                v95, v75, v4
+ 845 011e0 v_add_f32                v94, v97, v98
+ 846 011e4 v_mac_f32                v96, v98, v77
+ 847 011e8 v_mac_f32                v103, v47, v92
+ 848 011ec v_mac_f32                v29, v75, v11
+ 849 011f0 v_mul_f32                v105, s47, v78
+ 850 011f4 v_add_f32                v92, v94, v43
+ 851 011f8 v_mad_f32                v94, v15, v45, v95
+ 852 01200 v_mad_f32                v81, v86, v43, v96
+ 853 01208 v_mad_f32                v75, v16, v45, v29
+ 854 01210 v_min_f32                v29, v9, v4
+ 855 01214 v_add_f32                v96, v92, v82
+ 856 01218 v_mac_f32                v94, v47, v22
+ 857 0121c v_mac_f32                v81, v82, v80
+ 858 01220 v_mac_f32                v75, v47, v23
+ 859 01224 v_min3_f32               v29, v22, v29, v15
+ 860 0122c v_mac_f32                v103, v98, v93
+ 861 01230 v_mac_f32                v94, v98, v76
+ 862 01234 v_mad_f32                v45, v19, v99, v81
+ 863 0123c v_mac_f32                v75, v98, v84
+ 864 01240 s_load_dwordx8           s36, s[2], off 0x150 soff 125
+ 865 01248 v_mac_f32                v103, v43, v91
+ 866 0124c v_add_f32                v91, v96, v99
+ 867 01250 v_mac_f32                v94, v43, v83
+ 868 01254 v_mac_f32                v75, v43, v87
+ 869 01258 v_min_f32                v43, v5, v11
+ 870 0125c v_max_f32                v11, v5, v11
+ 871 01260 v_mac_f32                v91, v101, v100
+ 872 01264 v_mac_f32                v94, v82, v79
+ 873 01268 v_mac_f32                v75, v82, v85
+ 874 0126c v_min3_f32               v43, v23, v43, v16
+ 875 01274 v_max3_f32               v11, v23, v11, v16
+ 876 0127c v_max_f32                v47, 1, v91
+ 877 01280 v_mac_f32                v45, v28, v8
+ 878 01284 v_mac_f32                v75, v99, v20
+ 879 01288 v_min3_f32               v23, v87, v43, v84
+ 880 01290 v_max3_f32               v43, v87, v11, v84
+ 881 01298 v_rcp_f32                v16, v47
+ 882 0129c v_max_f32                v47, v9, v4
+ 883 012a0 v_mac_f32                v75, v28, v12
+ 884 012a4 v_min3_f32               v9, v20, v23, v85
+ 885 012ac v_max3_f32               v20, v20, v43, v85
+ 886 012b4 v_min3_f32               v11, v83, v29, v76
+ 887 012bc v_max3_f32               v22, v22, v47, v15
+ 888 012c4 v_mul_f32                v4, v16, v75
+ 889 012c8 v_min_f32                v15, v3, v7
+ 890 012cc v_max_f32                v3, v3, v7
+ 891 012d0 v_mac_f32                v94, v99, v14
+ 892 012d4 v_max3_f32               v7, v83, v22, v76
+ 893 012dc v_mac_f32                v103, v82, v90
+ 894 012e0 s_waitcnt                0xc07f
+ 895 012e4 image_sample_lz          f09c0108 02014e68   ; sr[4,5,6,7,8,9,10,11,64,65,66,67,126,127] sw[]
+ 896 012ec s_load_dwordx4           s20, s[0], off 0x70 soff 125
+ 897 012f4 v_mac_f32                v94, v28, v10
+ 898 012f8 s_waitcnt                0xc07f
+ 899 012fc s_buffer_load_dword      s33, s[20], off 0x0 soff 125
+ 900 01304 v_mac_f32                v103, v99, v89
+ 901 01308 v_mul_f32                v84, s47, v17
+ 902 0130c s_load_dword             s54, s[60], off 0x90 soff 125
+ 903 01314 v_cmp_eq_f32             vcc, 0, v42
+ 904 0131c v_add_f32                v42, v38, v13
+ 905 01320 v_min3_f32               v13, 0x7f7fffff, v9, v12
+ 906 0132c v_max3_f32               v12, 0xff7fffff, v20, v12
+ 907 01338 v_min3_f32               v20, v21, v15, v6
+ 908 01340 v_mul_f32                v9, v16, v45
+ 909 01344 v_mac_f32                v103, v28, v88
+ 910 01348 v_cvt_f32_u32            v47, v48
+ 911 0134c v_min_f32                v15, v12, v4
+ 912 01350 v_max3_f32               v4, v21, v3, v6
+ 913 01358 v_max3_f32               v21, v14, v7, v79
+ 914 01360 v_min3_f32               v3, v86, v20, v77
+ 915 01368 v_mul_f32                v12, v16, v94
+ 916 0136c v_max_f32                v43, v13, v15
+ 917 01370 v_mad_f32                v15, s48, v41, -0.5
+ 918 01378 v_max3_f32               v13, 0xff7fffff, v21, v10
+ 919 01384 v_max3_f32               v22, v86, v4, v77
+ 920 0138c v_min3_f32               v20, v19, v3, v80
+ 921 01394 image_gather4_lz         f11c0108 02090425   ; sr[36,37,38,39,40,41,42,43,64,65,66,67,126,127] sw[]
+ 922 0139c s_load_dword             s52, s[60], off 0xa4 soff 125
+ 923 013a4 s_load_dword             s53, s[60], off 0x60 soff 125
+ 924 013ac v_max3_f32               v19, v19, v22, v80
+ 925 013b4 s_waitcnt                0xc07f
+ 926 013b8 s_cmp_lg_u32             0, s52
+ 927 013bc v_mul_f32                v3, v16, v103
+ 928 013c0 v_min3_f32               v16, v14, v11, v79
+ 929 013c8 v_floor_f32              v11, v15
+ 930 013cc v_mad_f32                v14, s49, v42, -0.5
+ 931 013d4 v_min_f32                v15, v13, v12
+ 932 013d8 v_rcp_f32                v12, s48
+ 933 013dc v_mul_f32                v79, s46, v18
+ 934 013e0 v_add_f32                v13, 0.5, v11
+ 935 013e4 v_min3_f32               v18, 0x7f7fffff, v16, v10
+ 936 013f0 v_min3_f32               v16, 0x7f7fffff, v20, v8
+ 937 013fc v_max3_f32               v20, 0xff7fffff, v19, v8
+ 938 01408 v_add_f32                v8, 0x40200000, v11
+ 939 01410 v_mad_f32                v10, s48, v41, -v13
+ 940 01418 v_mul_f32                v19, 0x45200000, v79
+ 941 01420 v_cvt_i32_f32            v28, v44
+ 942 01424 v_min_f32                v21, v20, v9
+ 943 01428 v_rcp_f32                v9, s49
+ 944 0142c v_mul_f32                v20, v10, v10
+ 945 01430 v_mul_f32                v8, v12, v8
+ 946 01434 v_max_f32                v44, v18, v15
+ 947 01438 v_floor_f32              v18, v14
+ 948 0143c v_add_f32                v15, -0.5, v11
+ 949 01440 v_mul_f32                v22, v10, v20
+ 950 01444 v_max_f32                v45, v16, v21
+ 951 01448 v_mad_f32                v16, v10, v20, v10
+ 952 01450 v_add_f32                v14, 0.5, v18
+ 953 01454 v_add_f32                v76, 0x40200000, v18
+ 954 0145c v_fmac_f32               v22, 0.5, v22
+ 955 01460 v_mad_f32                v21, v10, v20, -v20
+ 956 01468 v_mad_f32                v16, -0.5, v16, v20
+ 957 01470 v_mad_f32                v11, s49, v42, -v14
+ 958 01478 v_add_f32                v23, -0.5, v18
+ 959 0147c v_madmk_f32              v20, v20, v22, 0xc0200000
+ 960 01484 v_mul_f32                v92, v12, v15
+ 961 01488 v_mul_f32                v18, 0.5, v21
+ 962 0148c v_mul_f32                v75, v11, v11
+ 963 01490 v_mul_f32                v91, v9, v23
+ 964 01494 v_mul_f32                v19, v19, v19
+ 965 01498 s_waitcnt                0x3f71
+ 966 0149c v_mul_f32                v81, v32, v78
+ 967 014a0 v_cvt_i32_f32            v29, v46
+ 968 014a4 v_mul_f32                v77, v11, v75
+ 969 014a8 v_add_f32                v46, 1, v20
+ 970 014ac v_mad_f32                v20, v11, v75, v11
+ 971 014b4 v_mad_f32                v22, v11, v75, -v75
+ 972 014bc v_mul_f32                v11, v9, v76
+ 973 014c0 v_fmac_f32               v77, 0.5, v77
+ 974 014c4 v_add_f32                v48, v16, v46 dpp249:16160610
+ 975 014cc v_mad_f32                v23, -0.5, v20, v75
+ 976 014d4 v_mul_f32                v20, 0.5, v22
+ 977 014d8 v_mov_b32                v89, 0
+ 978 014dc v_madmk_f32              v76, v75, v77, 0xc0200000
+ 979 014e4 v_mac_f32                v48, -0.5, v21
+ 980 014e8 s_waitcnt                0x3f70
+ 981 014ec v_max3_f32               v4, v4, v5, v6
+ 982 014f4 v_mul_f32                v75, 0x44b40000, v84
+ 983 014fc v_mov_b32                v77, 0
+ 984 01500 v_add_f32                v10, 1, v76
+ 985 01504 v_add_f32                v17, 1, v48
+ 986 01508 v_max_f32                v48, v4, v7
+ 987 0150c v_mac_f32                v19, v75, v75
+ 988 01510 v_mov_b32                v76, 0
+ 989 01514 v_add_f32                v21, v23, v10 dpp249:16160617
+ 990 0151c v_add_f32                v15, v46, v17
+ 991 01520 v_cvt_f32_u32            v46, s53
+ 992 01524 v_sqrt_f32               v80, v19
+ 993 01528 s_cselect_b32            s4, exec_lo, 0
+ 994 0152c v_mac_f32                v21, -0.5, v22
+ 995 01530 v_rcp_f32                v22, v15
+ 996 01534 v_mul_f32                v87, v23, v15
+ 997 01538 v_mul_f32                v82, v20, v15
+ 998 0153c v_cmp_le_f32             vcc, 1, v80
+ 999 01540 v_add_f32                v21, 1, v21
+1000 01544 v_mac_f32                v13, v17, v22
+1001 01548 s_load_dwordx4           s48, s[60], off 0x30 soff 125
+1002 01550 s_cmp_eq_u32             vcc_lo, exec_lo
+1003 01554 v_add_f32                v10, v10, v21
+1004 01558 v_mul_f32                v90, v12, v13
+1005 0155c s_cselect_b32            vcc_lo, 1, 0
+1006 01560 s_cmp_eq_u32             s32, exec_lo
+1007 01564 v_rcp_f32                v13, v10
+1008 01568 v_mul_f32                v88, v16, v10
+1009 0156c v_mad_f32                v12, v16, v10, v87
+1010 01574 v_mul_f32                v86, v15, v10
+1011 01578 v_mul_f32                v85, v18, v10
+1012 0157c v_mac_f32                v14, v21, v13
+1013 01580 s_or_b32                 vcc_lo, vcc_lo, scc
+1014 01584 v_mac_f32                v12, v10, v15
+1015 01588 s_cmp_eq_u32             0, vcc_lo
+1016 0158c v_mul_f32                v93, v9, v14
+1017 01590 s_cselect_b32            vcc_lo, exec_lo, 0
+1018 01594 v_mad_f32                v9, v18, v10, v12
+1019 0159c s_and_b32                vcc_lo, s4, vcc_lo
+1020 015a0 image_sample_lz          f09c0f08 02035e5a   ; sr[12,13,14,15,16,17,18,19,64,65,66,67,126,127] sw[]
+1021 015a8 image_sample_lz          f09c0f0a 0203625a 0000000b   ; sr[12,13,14,15,16,17,18,19,64,65,66,67,126,127] sw[]
+1022 015b4 image_sample_lz          f09c0f08 0203665c   ; sr[12,13,14,15,16,17,18,19,64,65,66,67,126,127] sw[]
+1023 015bc image_sample_lz          f09c0f0a 02036a5a 0000005d   ; sr[12,13,14,15,16,17,18,19,64,65,66,67,126,127] sw[]
+1024 015c8 image_sample_lz          f09c0f0a 02035a08 0000005d   ; sr[12,13,14,15,16,17,18,19,64,65,66,67,126,127] sw[]
+1025 015d4 v_mac_f32                v9, v15, v20
+1026 015d8 v_rcp_f32                v83, v9
+1027 015dc s_waitcnt                0x3f74
+1028 015e0 v_mul_f32                v16, v94, v87
+1029 015e4 v_mul_f32                v17, v95, v87
+1030 015e8 v_mul_f32                v18, v96, v87
+1031 015ec s_waitcnt                0x3f72
+1032 015f0 v_mac_f32                v16, v88, v102
+1033 015f4 v_mac_f32                v17, v88, v103
+1034 015f8 v_mac_f32                v18, v88, v104
+1035 015fc s_waitcnt                0x3f71
+1036 01600 v_mac_f32                v16, v86, v106
+1037 01604 v_mac_f32                v17, v86, v107
+1038 01608 v_mac_f32                v18, v86, v108
+1039 0160c s_waitcnt                0x3f70
+1040 01610 v_mac_f32                v16, v85, v90
+1041 01614 v_mac_f32                v17, v85, v91
+1042 01618 v_mac_f32                v18, v85, v92
+1043 0161c v_mac_f32                v16, v82, v98
+1044 01620 v_mac_f32                v17, v82, v99
+1045 01624 v_mac_f32                v18, v82, v100
+1046 01628 v_mul_f32                v4, v83, v16
+1047 0162c v_mul_f32                v5, v83, v17
+1048 01630 v_mul_f32                v6, v83, v18
+1049 01634 v_max_f32                v4, 0, v4
+1050 01638 v_max_f32                v8, 0, v5
+1051 0163c v_max_f32                v6, 0, v6
+1052 01640 v_mul_f32                v5, s33, v4
+1053 01644 v_mul_f32                v4, s33, v8 dpp249:0686c621
+1054 0164c v_mul_f32                v6, s33, v6
+1055 01650 v_mul_f32                v13, 0.5, v5
+1056 01654 v_madmk_f32              v9, v5, v4, 0x3e800000
+1057 0165c v_mad_f32                v8, 0x3e800000, -v6, v4
+1058 01668 v_mac_f32                v13, -0.5, v6
+1059 0166c v_madmk_f32              v8, v5, v8, 0xbe800000
+1060 01674 v_madmk_f32              v5, v6, v9, 0x3e800000
+1061 0167c v_mad_f32                v6, v24, v5, 1
+1062 01684 v_rcp_f32                v9, v6
+1063 01688 v_mad_f32                v12, v9, v5, -v43
+1064 01690 v_mad_f32                v10, v9, v13, -v44
+1065 01698 v_mul_f32                v6, v9, v5
+1066 0169c v_mul_f32                v5, v9, v13
+1067 016a0 v_mul_f32                v4, v9, v8
+1068 016a4 v_mul_f32                v12, v53, v12 dpp249:26060635
+1069 016ac v_mul_f32                v10, v53, v10 dpp249:26060635
+1070 016b4 v_mad_f32                v8, v9, v8, -v45
+1071 016bc v_mul_f32                v9, v12, v12
+1072 016c0 v_mul_f32                v8, v53, v8 dpp249:26060635
+1073 016c8 v_mac_f32                v9, v10, v10
+1074 016cc v_mac_f32                v9, v8, v8
+1075 016d0 v_sqrt_f32               v8, v9 dpp249:0006a609
+1076 016d8 v_mul_f32                v8, v81, v8
+1077 016dc v_mac_f32                v78, -0.5, v8
+1078 016e0 v_min_f32                v9, s54, v78
+1079 016e4 v_sub_f32                v9, v9, v78
+1080 016e8 v_mad_f32                v8, v47, v9, v78
+1081 016f0 s_cbranch_vccz           -> 0x2cb4
+1082 016f4 v_mul_f32                v13, v24, v52
+1083 016f8 v_mul_f32                v77, v24, v60
+1084 016fc v_mul_f32                v78, v24, v50
+1085 01700 v_mul_f32                v76, v24, v51
+1086 01704 v_mul_f32                v9, v24, v56
+1087 01708 s_mov_b32                s16, 0x3c1dfb36
+1088 01710 s_mov_b32                s11, 0x40e4dc74
+1089 01718 s_mov_b32                s10, 0x40f92f1b
+1090 01720 s_mov_b32                s5, 0x3c09e661
+1091 01728 s_mov_b32                s6, 0x41031822
+1092 01730 v_mul_f32                v10, 0x3ed32d7c, v78
+1093 01738 v_mul_f32                v75, v24, v58
+1094 0173c s_mov_b32                s7, 0x42e80000
+1095 01744 s_mov_b32                s4, 0x3caaae29
+1096 0174c v_mul_f32                v60, v24, v57
+1097 01750 v_madmk_f32              v10, v76, v10, 0x3eb71437
+1098 01758 v_mul_f32                v58, v24, v67
+1099 0175c v_mul_f32                v19, v24, v64
+1100 01760 v_mul_f32                v57, v24, v61
+1101 01764 v_mul_f32                v56, v24, v66
+1102 01768 v_madmk_f32              v61, v9, v10, 0x3e38c49c
+1103 01770 v_mul_f32                v53, v24, v71
+1104 01774 v_mul_f32                v52, v24, v65
+1105 01778 v_mul_f32                v65, v97, v87
+1106 0177c v_mul_f32                v51, v24, v73
+1107 01780 v_cmp_lt_f32             vcc, s5, v61
+1108 01788 v_mul_f32                v50, v24, v74
+1109 0178c v_mul_f32                v22, v24, v70
+1110 01790 v_mac_f32                v65, v88, v105
+1111 01794 v_mul_f32                v21, v24, v72
+1112 01798 v_mul_f32                v20, v24, v69
+1113 0179c v_mul_f32                v18, v24, v68
+1114 017a0 v_mul_f32                v17, v24, v1
+1115 017a4 v_mac_f32                v65, v86, v109
+1116 017a8 v_mul_f32                v16, v24, v62
+1117 017ac v_mul_f32                v14, v24, v63
+1118 017b0 v_mul_f32                v63, 0x3e59c6ed, v78
+1119 017b8 v_mul_f32                v12, v24, v59
+1120 017bc v_mac_f32                v65, v85, v93
+1121 017c0 v_mul_f32                v10, v24, v0
+1122 017c4 v_mul_f32                v0, v24, v49
+1123 017c8 v_madmk_f32              v63, v76, v63, 0x3f371437
+1124 017d0 v_mul_f32                v49, v24, v54
+1125 017d4 s_waitcnt                0xc07f
+1126 017d8 v_cmp_neq_f32            vcc, 0, s51
+1127 017e0 v_add_f32                v1, v38, v84
+1128 017e4 v_mul_f32                v62, 0x3c9e6221, v0
+1129 017ec v_mul_f32                v54, 0x3e59c6ed, v0
+1130 017f4 v_mul_f32                v59, 0x3ed32d7c, v0
+1131 017fc v_add_f32                v0, v37, v79
+1132 01800 v_mad_f32                v7, v101, v82, v65
+1133 01808 v_madmk_f32              v62, v13, v62, 0x3df41aef
+1134 01810 v_madmk_f32              v54, v13, v54, 0x3f371437
+1135 01818 v_madmk_f32              v64, v13, v59, 0x3eb71437
+1136 01820 v_mul_f32                v59, 0x3c9e6221, v78
+1137 01828 v_mul_f32                v13, v24, v55
+1138 0182c v_madmk_f32              v55, v77, v62, 0x3f734721
+1139 01834 v_madmk_f32              v54, v77, v54, 0x3d93d07d
+1140 0183c v_madmk_f32              v23, v77, v64, 0x3e38c49c
+1141 01844 v_madmk_f32              v59, v76, v59, 0x3df41aef
+1142 0184c v_madak_f32              v7, v83, v7, 0x3eaaaaab
+1143 01854 v_mul_f32                v62, 0x3f6b1f0a, v55
+1144 0185c v_cmp_lt_f32             vcc, s16, v55
+1145 01864 v_mul_f32                v64, 0x3f86ae1d, v23
+1146 0186c v_madak_f32              v55, s11, v55, 0x3e0d3dcb
+1147 01874 v_madak_f32              v15, s10, v54, 0x3e0d3dcb
+1148 0187c v_log_f32                v62, v62 dpp249:0026063e
+1149 01884 v_cmp_lt_f32             vcc, 0x3c1118c2, v54
+1150 0188c v_log_f32                v54, v54 dpp249:00260636
+1151 01894 v_cmp_lt_f32             vcc, s5, v23
+1152 0189c v_madmk_f32              v59, v9, v59, 0x3f734721
+1153 018a4 v_mul_f32                v11, 0x3eaaaaab, v62
+1154 018ac v_max_f32                v89, 0x3eaaaaab, v7
+1155 018b4 v_mul_f32                v62, 0x3eaaaaab, v54
+1156 018bc v_madak_f32              v54, s6, v23, 0x3e0d3dcb
+1157 018c4 v_madmk_f32              v23, v9, v63, 0x3d93d07d
+1158 018cc v_log_f32                v9, v64 dpp249:00260640
+1159 018d4 v_exp_f32                v65, v11
+1160 018d8 v_exp_f32                v62, v62
+1161 018dc v_madak_f32              v11, s11, v59, 0x3e0d3dcb
+1162 018e4 v_cmp_lt_f32             vcc, s16, v59
+1163 018ec v_mul_f32                v64, 0x3eaaaaab, v9
+1164 018f4 v_cndmask_b32            v55, v55, v65, vcc_hi
+1165 018fc v_cndmask_b32            v63, v15, v62
+1166 01900 v_log_f32                v62, v23 dpp249:00260617
+1167 01908 v_mul_f32                v59, 0x3f6b1f0a, v59
+1168 01910 s_mov_b32                vcc_lo, 0x3c1118c2
+1169 01918 v_sub_f32                v9, v63, v55
+1170 0191c v_mul_f32                v55, 0x3eaaaaab, v62
+1171 01924 v_exp_f32                v62, v64
+1172 01928 v_log_f32                v64, v59 dpp249:0026063b
+1173 01930 v_madak_f32              v15, s7, v63, 0xc1800000
+1174 01938 v_cmp_lt_f32             vcc, vcc_lo, v23
+1175 01940 v_exp_f32                v55, v55
+1176 01944 v_cndmask_b32            v54, v54, v62, s8
+1177 0194c v_mul_f32                v62, 0x43480000, v9
+1178 01954 v_med3_f32               v9, 1, v80, 0x358637bd
+1179 01960 s_mov_b32                s8, 0xbccccccd
+1180 01968 v_sub_f32                v59, v54, v63
+1181 0196c v_madak_f32              v65, s8, v15, 0x40200000
+1182 01974 v_cmp_lt_f32             vcc, v63, v54
+1183 0197c v_mul_f32                v54, 0x3eaaaaab, v64
+1184 01984 v_mul_f32                v64, 0x43fa0000, v59
+1185 0198c v_max_f32                v65, 0, v65
+1186 01990 v_exp_f32                v67, v54
+1187 01994 v_max_f32                v59, v62, v64 dpp249:2626063e
+1188 0199c v_min_f32                v54, v62, v64 dpp249:2626063e
+1189 019a4 v_max_f32                v63, v64, v62
+1190 019a8 v_mul_f32                v69, v64, v64
+1191 019ac v_min_f32                v66, v64, v62
+1192 019b0 v_rcp_f32                v59, v59
+1193 019b4 v_cndmask_b32            v67, v11, v67, s9
+1194 019bc v_madak_f32              v11, s10, v23, 0x3e0d3dcb
+1195 019c4 v_mul_f32                v23, 0x3c9e6221, v75
+1196 019cc v_mac_f32                v69, v62, v62
+1197 019d0 v_mul_f32                v54, v59, v54
+1198 019d4 v_cmp_lt_f32             vcc, v64, v62
+1199 019dc v_mul_f32                v62, 0x3f86ae1d, v61
+1200 019e4 v_madmk_f32              v68, v49, v23, 0x3df41aef
+1201 019ec v_cmp_gt_f32             vcc, 0, v66
+1202 019f4 v_mul_f32                v64, v54, v54
+1203 019f8 v_madak_f32              v66, s6, v61, 0x3e0d3dcb
+1204 01a00 v_log_f32                v62, v62 dpp249:0026063e
+1205 01a08 v_sqrt_f32               v23, v69
+1206 01a0c s_mov_b32                s9, 0xc0490fdb
+1207 01a14 v_madak_f32              v61, s4, v64, 0xbdae5a36
+1208 01a1c v_cndmask_b32            v59, 0, s9 dpp249:86860680
+1209 01a24 v_cmp_le_f32             vcc, 0, v63
+1210 01a28 v_cndmask_b32            v63, v11, v55, s14
+1211 01a30 v_mul_f32                v23, v23, v65
+1212 01a34 v_madak_f32              v61, v61, v64, 0x3e3876e2
+1213 01a3c s_mov_b32                s14, 0x42652ee0
+1214 01a44 s_and_b32                s18, vcc_hi, vcc_lo
+1215 01a48 v_madak_f32              v11, s7, v63, 0xc1800000
+1216 01a50 v_sub_f32                v55, v63, v67
+1217 01a54 v_madak_f32              v69, v61, v64, 0xbea91cf3
+1218 01a5c v_madmk_f32              v67, v60, v68, 0x3f734721
+1219 01a64 v_mul_f32                v68, 0x3eaaaaab, v62
+1220 01a6c v_madak_f32              v65, s8, v11, 0x40200000
+1221 01a74 v_mul_f32                v62, 0x43480000, v55
+1222 01a7c v_cmp_lt_f32             vcc, s16, v67
+1223 01a84 v_exp_f32                v68, v68
+1224 01a88 v_max_f32                v55, 0, v65
+1225 01a8c v_madak_f32              v65, v69, v64, 0x3f7ff738
+1226 01a94 v_mul_f32                v64, 0x3f6b1f0a, v67
+1227 01a9c v_mul_f32                v69, 0x3ed32d7c, v75
+1228 01aa4 v_madak_f32              v61, s11, v67, 0x3e0d3dcb
+1229 01aac v_cndmask_b32            v67, v66, v68, s13
+1230 01ab4 v_mul_f32                v70, v54, v65
+1231 01ab8 v_log_f32                v71, v64 dpp249:00260640
+1232 01ac0 v_mul_f32                v66, 0x3e59c6ed, v75
+1233 01ac8 v_madmk_f32              v64, v49, v69, 0x3eb71437
+1234 01ad0 v_sub_f32                v68, v67, v63
+1235 01ad4 v_cmp_lt_f32             vcc, v63, v67
+1236 01adc v_madak_f32              v63, -2, v70, 0x3fc90fdb
+1237 01ae4 v_mul_f32                v69, 0x3eaaaaab, v71
+1238 01aec v_madmk_f32              v49, v49, v66, 0x3f371437
+1239 01af4 v_mul_f32                v67, 0x43fa0000, v68
+1240 01afc s_mov_b32                s13, 0x3dae147b
+1241 01b04 v_cndmask_b32            v70, 0, v63, s17
+1242 01b0c v_exp_f32                v66, v69
+1243 01b10 v_mul_f32                v63, 0x3c9e6221, v58
+1244 01b18 v_max_f32                v69, v62, v67 dpp249:2626063e
+1245 01b20 v_min_f32                v68, v62, v67 dpp249:2626063e
+1246 01b28 v_add_f32                v72, v70, v59
+1247 01b2c v_mul_f32                v73, v67, v67
+1248 01b30 v_min_f32                v59, v67, v62
+1249 01b34 v_rcp_f32                v70, v69
+1250 01b38 v_max_f32                v69, v67, v62
+1251 01b3c v_mac_f32                v72, v65, v54
+1252 01b40 v_mac_f32                v73, v62, v62
+1253 01b44 v_cmp_gt_f32             vcc, 0, v59
+1254 01b4c v_mul_f32                v54, v70, v68
+1255 01b50 v_cmp_lt_f32             vcc, v67, v62
+1256 01b58 v_cndmask_b32            v67, v72, -v72, s18
+1257 01b60 v_madmk_f32              v62, v60, v64, 0x3e38c49c
+1258 01b68 v_cndmask_b32            v59, 0, s9 dpp249:86860680
+1259 01b70 v_mul_f32                v65, v54, v54
+1260 01b74 v_cmp_le_f32             vcc, 0, v69
+1261 01b78 v_madak_f32              v68, s14, v67, 0x43b40000
+1262 01b80 v_mul_f32                v71, 0x42652ee0, v67
+1263 01b88 v_mul_f32                v64, 0x3f86ae1d, v62
+1264 01b90 v_cndmask_b32            v61, v61, v66, s15
+1265 01b98 v_madak_f32              v66, s4, v65, 0xbdae5a36
+1266 01ba0 s_mov_b32                s15, 0x3c0efa35
+1267 01ba8 v_madmk_f32              v63, v19, v63, 0x3df41aef
+1268 01bb0 v_log_f32                v64, v64 dpp249:00260640
+1269 01bb8 s_and_b32                s19, vcc_hi, vcc_lo
+1270 01bbc v_cmp_le_f32             vcc, 0, v67
+1271 01bc0 v_madak_f32              v69, v66, v65, 0x3e3876e2
+1272 01bc8 v_sqrt_f32               v67, v73
+1273 01bcc v_madmk_f32              v66, v60, v49, 0x3d93d07d
+1274 01bd4 v_cmp_lt_f32             vcc, s5, v62
+1275 01bdc v_cndmask_b32            v68, v68, v71
+1276 01be0 v_madak_f32              v62, s6, v62, 0x3e0d3dcb
+1277 01be8 v_madmk_f32              v63, v57, v63, 0x3f734721
+1278 01bf0 v_madak_f32              v60, s10, v66, 0x3e0d3dcb
+1279 01bf8 v_cmp_lt_f32             vcc, 0x3c1118c2, v66
+1280 01c00 v_log_f32                v66, v66 dpp249:00260642
+1281 01c08 v_mul_f32                v49, v67, v55
+1282 01c0c v_madak_f32              v55, v69, v65, 0xbea91cf3
+1283 01c14 v_madak_f32              v67, s15, v68, 0xbf490fdb
+1284 01c1c v_cmp_lt_f32             vcc, s16, v63
+1285 01c24 v_madak_f32              v55, v55, v65, 0x3f7ff738
+1286 01c2c v_mul_f32                v67, 0.15915494, v67
+1287 01c30 v_mul_f32                v65, 0x3eaaaaab, v64
+1288 01c38 v_mul_f32                v64, 0x3eaaaaab, v66
+1289 01c40 v_mul_f32                v68, v54, v55
+1290 01c44 v_sin_f32                v67, v67
+1291 01c48 v_exp_f32                v65, v65
+1292 01c4c v_exp_f32                v64, v64
+1293 01c50 v_madak_f32              v66, -2, v68, 0x3fc90fdb
+1294 01c58 v_mad_f32                v67, 0x3ded9168, |v67|, s13
+1295 01c64 v_cndmask_b32            v62, v62, v65, vcc_hi
+1296 01c6c v_cndmask_b32            v64, v60, v64
+1297 01c70 v_madak_f32              v60, s11, v63, 0x3e0d3dcb
+1298 01c78 v_cndmask_b32            v66, 0, v66, s17
+1299 01c80 v_mul_f32                v63, 0x3f6b1f0a, v63
+1300 01c88 v_mac_f32                v15, v67, v23
+1301 01c8c v_sub_f32                v61, v64, v61
+1302 01c90 v_sub_f32                v65, v62, v64
+1303 01c94 v_add_f32                v67, v66, v59
+1304 01c98 v_madak_f32              v70, s7, v64, 0xc1800000
+1305 01ca0 v_cmp_lt_f32             vcc, v64, v62
+1306 01ca8 v_mul_f32                v59, 0x43480000, v61
+1307 01cb0 v_mul_f32                v64, 0x3ed32d7c, v58
+1308 01cb8 v_mac_f32                v67, v55, v54
+1309 01cbc v_mul_f32                v55, 0x43fa0000, v65
+1310 01cc4 v_madak_f32              v66, s8, v70, 0x40200000
+1311 01ccc v_log_f32                v63, v63 dpp249:0026063f
+1312 01cd4 v_mul_f32                v61, 0x3e59c6ed, v58
+1313 01cdc v_madmk_f32              v58, v19, v64, 0x3eb71437
+1314 01ce4 v_max_f32                v65, v59, v55 dpp249:2626063b
+1315 01cec v_min_f32                v64, v59, v55 dpp249:2626063b
+1316 01cf4 v_max_f32                v62, 0, v66
+1317 01cf8 v_cndmask_b32            v66, v67, -v67, s19
+1318 01d00 v_madmk_f32              v61, v19, v61, 0x3f371437
+1319 01d08 v_cmp_lt_f32             vcc, v55, v59
+1320 01d10 v_cndmask_b32            v54, 0, s9 dpp249:86860680
+1321 01d18 v_madak_f32              v67, s14, v66, 0x43b40000
+1322 01d20 v_cmp_le_f32             vcc, 0, v66
+1323 01d24 v_mul_f32                v68, 0x42652ee0, v66
+1324 01d2c v_rcp_f32                v66, v65
+1325 01d30 v_min_f32                v65, v55, v59
+1326 01d34 v_madmk_f32              v61, v57, v61, 0x3d93d07d
+1327 01d3c v_madmk_f32              v57, v57, v58, 0x3e38c49c
+1328 01d44 v_cndmask_b32            v69, v67, v68
+1329 01d48 v_max_f32                v67, v55, v59
+1330 01d4c v_mul_f32                v58, 0x3c9e6221, v56
+1331 01d54 v_cmp_gt_f32             vcc, 0, v65
+1332 01d5c v_mul_f32                v65, 0x3eaaaaab, v63
+1333 01d64 v_mul_f32                v68, v55, v55
+1334 01d68 v_mul_f32                v55, v66, v64
+1335 01d6c v_madak_f32              v64, s15, v69, 0xbf490fdb
+1336 01d74 v_cmp_le_f32             vcc, 0, v67
+1337 01d78 v_madmk_f32              v58, v53, v58, 0x3df41aef
+1338 01d80 v_mac_f32                v68, v59, v59
+1339 01d84 v_mul_f32                v63, v55, v55
+1340 01d88 v_mul_f32                v66, 0.15915494, v64
+1341 01d8c v_exp_f32                v59, v65
+1342 01d90 s_and_b32                s17, vcc_hi, vcc_lo
+1343 01d94 v_cmp_lt_f32             vcc, 0x3c1118c2, v61
+1344 01d9c v_madak_f32              v64, s4, v63, 0xbdae5a36
+1345 01da4 v_sin_f32                v65, v66
+1346 01da8 v_cmp_lt_f32             vcc, s5, v57
+1347 01db0 v_cndmask_b32            v59, v60, v59, s18
+1348 01db8 v_sqrt_f32               v67, v68
+1349 01dbc v_madak_f32              v60, v64, v63, 0x3e3876e2
+1350 01dc4 v_mul_f32                v64, 0x3f86ae1d, v57
+1351 01dcc v_mul_f32                v19, v67, v62
+1352 01dd0 v_mad_f32                v62, 0x3ded9168, |v65|, s13
+1353 01ddc v_madak_f32              v60, v60, v63, 0xbea91cf3
+1354 01de4 v_mac_f32                v11, v62, v49
+1355 01de8 v_madak_f32              v60, v60, v63, 0x3f7ff738
+1356 01df0 v_log_f32                v62, v61 dpp249:0026063d
+1357 01df8 v_madak_f32              v49, s10, v61, 0x3e0d3dcb
+1358 01e00 v_madak_f32              v61, s6, v57, 0x3e0d3dcb
+1359 01e08 v_mul_f32                v57, 0x3ed32d7c, v56
+1360 01e10 v_mul_f32                v65, v55, v60
+1361 01e14 v_mul_f32                v63, 0x3eaaaaab, v62
+1362 01e1c v_log_f32                v62, v64 dpp249:00260640
+1363 01e24 v_mul_f32                v56, 0x3e59c6ed, v56
+1364 01e2c v_madmk_f32              v57, v53, v57, 0x3eb71437
+1365 01e34 v_madak_f32              v65, -2, v65, 0x3fc90fdb
+1366 01e3c v_exp_f32                v64, v63
+1367 01e40 v_mul_f32                v66, 0x3eaaaaab, v62
+1368 01e48 v_madmk_f32              v63, v52, v58, 0x3f734721
+1369 01e50 v_cndmask_b32            v62, v49, v64
+1370 01e54 v_cndmask_b32            v64, 0, v65, s19
+1371 01e5c v_exp_f32                v65, v66
+1372 01e60 v_madak_f32              v58, s11, v63, 0x3e0d3dcb
+1373 01e68 v_cmp_lt_f32             vcc, s16, v63
+1374 01e70 v_sub_f32                v59, v62, v59
+1375 01e74 v_add_f32                v64, v64, v54
+1376 01e78 v_madak_f32              v68, s7, v62, 0xc1800000
+1377 01e80 v_mul_f32                v54, 0x3f6b1f0a, v63
+1378 01e88 v_cndmask_b32            v63, v61, v65, vcc_hi
+1379 01e90 v_mul_f32                v61, 0x43480000, v59
+1380 01e98 v_mac_f32                v64, v60, v55
+1381 01e9c v_madak_f32              v60, s8, v68, 0x40200000
+1382 01ea4 v_log_f32                v54, v54 dpp249:00260636
+1383 01eac v_sub_f32                v55, v63, v62
+1384 01eb0 v_cmp_lt_f32             vcc, v62, v63
+1385 01eb8 v_cndmask_b32            v62, v64, -v64, s17
+1386 01ec0 v_max_f32                v59, 0, v60
+1387 01ec4 v_mul_f32                v60, 0x3eaaaaab, v54
+1388 01ecc v_mul_f32                v55, 0x43fa0000, v55
+1389 01ed4 v_cndmask_b32            v54, 0, s9 dpp249:86860680
+1390 01edc v_madak_f32              v65, s14, v62, 0x43b40000
+1391 01ee4 v_cmp_le_f32             vcc, 0, v62
+1392 01ee8 v_mul_f32                v66, 0x42652ee0, v62
+1393 01ef0 v_max_f32                v64, v61, v55 dpp249:2626063d
+1394 01ef8 v_min_f32                v62, v61, v55 dpp249:2626063d
+1395 01f00 v_mul_f32                v67, v55, v55
+1396 01f04 v_min_f32                v63, v55, v61
+1397 01f08 v_cndmask_b32            v66, v65, v66
+1398 01f0c v_rcp_f32                v64, v64
+1399 01f10 v_max_f32                v65, v55, v61
+1400 01f14 v_mac_f32                v67, v61, v61
+1401 01f18 v_cmp_lt_f32             vcc, v55, v61
+1402 01f20 v_cmp_gt_f32             vcc, 0, v63
+1403 01f28 v_mul_f32                v55, v64, v62
+1404 01f2c v_madak_f32              v62, s15, v66, 0xbf490fdb
+1405 01f34 v_exp_f32                v64, v60
+1406 01f38 v_cmp_le_f32             vcc, 0, v65
+1407 01f3c v_mul_f32                v60, v55, v55
+1408 01f40 v_mul_f32                v61, 0.15915494, v62
+1409 01f44 v_sqrt_f32               v62, v67
+1410 01f48 v_cndmask_b32            v58, v58, v64, s18
+1411 01f50 v_madmk_f32              v64, v53, v56, 0x3f371437
+1412 01f58 v_madak_f32              v63, s4, v60, 0xbdae5a36
+1413 01f60 v_madmk_f32              v56, v52, v57, 0x3e38c49c
+1414 01f68 v_sin_f32                v61, v61
+1415 01f6c v_mul_f32                v57, 0x3c9e6221, v51
+1416 01f74 s_and_b32                s17, vcc_hi, vcc_lo
+1417 01f78 v_mul_f32                v53, v62, v59
+1418 01f7c v_madak_f32              v62, v63, v60, 0x3e3876e2
+1419 01f84 v_madmk_f32              v59, v52, v64, 0x3d93d07d
+1420 01f8c v_mad_f32                v63, 0x3ded9168, |v61|, s13
+1421 01f98 v_madmk_f32              v61, v50, v57, 0x3df41aef
+1422 01fa0 v_madak_f32              v57, s6, v56, 0x3e0d3dcb
+1423 01fa8 v_madak_f32              v62, v62, v60, 0xbea91cf3
+1424 01fb0 v_log_f32                v23, v59 dpp249:0026063b
+1425 01fb8 v_madak_f32              v52, s10, v59, 0x3e0d3dcb
+1426 01fc0 v_cmp_lt_f32             vcc, 0x3c1118c2, v59
+1427 01fc8 v_cmp_lt_f32             vcc, s5, v56
+1428 01fd0 v_madak_f32              v59, v62, v60, 0x3f7ff738
+1429 01fd8 v_mul_f32                v60, 0x3f86ae1d, v56
+1430 01fe0 v_mul_f32                v62, 0x3eaaaaab, v23
+1431 01fe8 v_mac_f32                v70, v63, v19
+1432 01fec v_mul_f32                v56, v55, v59
+1433 01ff0 v_log_f32                v23, v60 dpp249:0026063c
+1434 01ff8 v_exp_f32                v62, v62
+1435 01ffc v_madmk_f32              v60, v22, v61, 0x3f734721
+1436 02004 v_mul_f32                v61, 0x3ed32d7c, v51
+1437 0200c v_madak_f32              v63, -2, v56, 0x3fc90fdb
+1438 02014 v_mul_f32                v56, 0x3e59c6ed, v51
+1439 0201c v_mul_f32                v51, 0x3eaaaaab, v23
+1440 02024 v_cmp_lt_f32             vcc, s16, v60
+1441 0202c v_madmk_f32              v23, v50, v61, 0x3eb71437
+1442 02034 v_cndmask_b32            v61, v52, v62
+1443 02038 v_cndmask_b32            v62, 0, v63, s19
+1444 02040 v_exp_f32                v51, v51
+1445 02044 v_madak_f32              v52, s11, v60, 0x3e0d3dcb
+1446 0204c v_mul_f32                v60, 0x3f6b1f0a, v60
+1447 02054 v_sub_f32                v58, v61, v58
+1448 02058 v_add_f32                v19, v62, v54
+1449 0205c v_cndmask_b32            v62, v57, v51, vcc_hi
+1450 02064 v_madak_f32              v65, s7, v61, 0xc1800000
+1451 0206c v_madmk_f32              v56, v50, v56, 0x3f371437
+1452 02074 v_mul_f32                v57, 0x43480000, v58
+1453 0207c v_mac_f32                v19, v59, v55
+1454 02080 v_sub_f32                v54, v62, v61
+1455 02084 v_cmp_lt_f32             vcc, v61, v62
+1456 0208c v_log_f32                v58, v60 dpp249:0026063c
+1457 02094 v_madak_f32              v59, s8, v65, 0x40200000
+1458 0209c v_cndmask_b32            v55, v19, -v19, s17
+1459 020a4 v_mul_f32                v60, 0x43fa0000, v54
+1460 020ac v_cndmask_b32            v54, 0, s9 dpp249:86860680
+1461 020b4 v_mul_f32                v58, 0x3eaaaaab, v58
+1462 020bc v_max_f32                v59, 0, v59
+1463 020c0 v_madak_f32              v62, s14, v55, 0x43b40000
+1464 020c8 v_cmp_le_f32             vcc, 0, v55
+1465 020cc v_mul_f32                v64, 0x42652ee0, v55
+1466 020d4 v_max_f32                v63, v57, v60 dpp249:26260639
+1467 020dc v_min_f32                v55, v60, v57
+1468 020e0 v_mul_f32                v61, v60, v60
+1469 020e4 v_max_f32                v50, v60, v57
+1470 020e8 v_cndmask_b32            v62, v62, v64
+1471 020ec v_rcp_f32                v63, v63
+1472 020f0 v_min_f32                v64, v57, v60 dpp249:26260639
+1473 020f8 v_mac_f32                v61, v57, v57
+1474 020fc v_cmp_gt_f32             vcc, 0, v55
+1475 02104 v_madak_f32              v62, s15, v62, 0xbf490fdb
+1476 0210c v_cmp_le_f32             vcc, 0, v50
+1477 02110 v_mul_f32                v55, v63, v64
+1478 02114 v_cmp_lt_f32             vcc, v60, v57
+1479 0211c v_sqrt_f32               v57, v61
+1480 02120 v_mul_f32                v61, 0.15915494, v62
+1481 02124 v_exp_f32                v60, v58
+1482 02128 v_mul_f32                v58, v55, v55
+1483 0212c v_mul_f32                v50, v57, v59
+1484 02130 v_sin_f32                v61, v61
+1485 02134 v_madmk_f32              v59, v22, v23, 0x3e38c49c
+1486 0213c v_madmk_f32              v57, v22, v56, 0x3d93d07d
+1487 02144 v_cndmask_b32            v23, v52, v60, s18
+1488 0214c v_madak_f32              v52, s4, v58, 0xbdae5a36
+1489 02154 v_mul_f32                v60, 0x3c9e6221, v21
+1490 0215c s_and_b32                s18, vcc_hi, vcc_lo
+1491 02160 v_log_f32                v49, v57 dpp249:00260639
+1492 02168 v_madak_f32              v56, s10, v57, 0x3e0d3dcb
+1493 02170 v_cmp_lt_f32             vcc, 0x3c1118c2, v57
+1494 02178 v_madmk_f32              v60, v20, v60, 0x3df41aef
+1495 02180 v_madak_f32              v57, s6, v59, 0x3e0d3dcb
+1496 02188 v_mul_f32                v62, 0x3eaaaaab, v49
+1497 02190 v_cmp_lt_f32             vcc, s5, v59
+1498 02198 v_mul_f32                v49, 0x3ed32d7c, v21
+1499 021a0 v_mul_f32                v21, 0x3e59c6ed, v21
+1500 021a8 v_mad_f32                v22, 0x3ded9168, |v61|, s13
+1501 021b4 v_madak_f32              v61, v52, v58, 0x3e3876e2
+1502 021bc v_exp_f32                v62, v62
+1503 021c0 v_mul_f32                v52, 0x3c9e6221, v17
+1504 021c8 v_madmk_f32              v21, v20, v21, 0x3f371437
+1505 021d0 v_mac_f32                v68, v22, v53
+1506 021d4 v_madak_f32              v53, v61, v58, 0xbea91cf3
+1507 021dc v_madak_f32              v53, v53, v58, 0x3f7ff738
+1508 021e4 v_mul_f32                v58, 0x3f86ae1d, v59
+1509 021ec v_mul_f32                v59, v55, v53
+1510 021f0 v_log_f32                v61, v58 dpp249:0026063a
+1511 021f8 v_madmk_f32              v58, v18, v60, 0x3f734721
+1512 02200 v_madak_f32              v60, -2, v59, 0x3fc90fdb
+1513 02208 v_mul_f32                v61, 0x3eaaaaab, v61
+1514 02210 v_cndmask_b32            v59, v56, v62
+1515 02214 v_madak_f32              v56, s11, v58, 0x3e0d3dcb
+1516 0221c v_cmp_lt_f32             vcc, s16, v58
+1517 02224 v_cndmask_b32            v60, 0, v60, s17
+1518 0222c v_exp_f32                v61, v61
+1519 02230 v_sub_f32                v62, v59, v23
+1520 02234 v_mul_f32                v58, 0x3f6b1f0a, v58
+1521 0223c v_madak_f32              v66, s7, v59, 0xc1800000
+1522 02244 v_add_f32                v19, v60, v54
+1523 02248 v_cndmask_b32            v57, v57, v61, vcc_hi
+1524 02250 v_mul_f32                v54, 0x43480000, v62
+1525 02258 v_madak_f32              v61, s8, v66, 0x40200000
+1526 02260 v_mac_f32                v19, v53, v55
+1527 02264 v_sub_f32                v53, v57, v59
+1528 02268 v_cmp_lt_f32             vcc, v59, v57
+1529 02270 v_log_f32                v59, v58 dpp249:0026063a
+1530 02278 v_max_f32                v57, 0, v61
+1531 0227c v_cndmask_b32            v58, v19, -v19, s18
+1532 02284 v_mul_f32                v55, 0x43fa0000, v53
+1533 0228c v_cndmask_b32            v53, 0, s9 dpp249:86860680
+1534 02294 v_mul_f32                v60, 0x3eaaaaab, v59
+1535 0229c v_madak_f32              v63, s14, v58, 0x43b40000
+1536 022a4 v_max_f32                v59, v54, v55 dpp249:26260636
+1537 022ac v_cmp_le_f32             vcc, 0, v58
+1538 022b0 v_mul_f32                v64, 0x42652ee0, v58
+1539 022b8 v_min_f32                v58, v54, v55 dpp249:26260636
+1540 022c0 v_mul_f32                v19, v55, v55
+1541 022c4 v_rcp_f32                v61, v59
+1542 022c8 v_min_f32                v59, v55, v54
+1543 022cc v_cndmask_b32            v63, v63, v64
+1544 022d0 v_exp_f32                v60, v60
+1545 022d4 v_mac_f32                v19, v54, v54
+1546 022d8 v_max_f32                v62, v55, v54
+1547 022dc v_cmp_lt_f32             vcc, v55, v54
+1548 022e4 v_mul_f32                v54, v61, v58
+1549 022e8 v_madak_f32              v61, s15, v63, 0xbf490fdb
+1550 022f0 v_cmp_gt_f32             vcc, 0, v59
+1551 022f8 v_sqrt_f32               v59, v19
+1552 022fc v_cmp_le_f32             vcc, 0, v62
+1553 02300 v_mul_f32                v58, v54, v54
+1554 02304 v_cndmask_b32            v55, v56, v60, s19
+1555 0230c v_mul_f32                v56, 0.15915494, v61
+1556 02310 v_madmk_f32              v60, v20, v49, 0x3eb71437
+1557 02318 s_and_b32                s18, vcc_hi, vcc_lo
+1558 0231c v_madak_f32              v20, s4, v58, 0xbdae5a36
+1559 02324 v_mul_f32                v49, v59, v57
+1560 02328 v_sin_f32                v59, v56
+1561 0232c v_madmk_f32              v56, v18, v21, 0x3d93d07d
+1562 02334 v_madmk_f32              v57, v18, v60, 0x3e38c49c
+1563 0233c v_madak_f32              v18, v20, v58, 0x3e3876e2
+1564 02344 v_mad_f32                v20, 0x3ded9168, |v59|, s13
+1565 02350 v_log_f32                v59, v56 dpp249:00260638
+1566 02358 v_madak_f32              v21, s10, v56, 0x3e0d3dcb
+1567 02360 v_madak_f32              v51, v18, v58, 0xbea91cf3
+1568 02368 v_cmp_lt_f32             vcc, 0x3c1118c2, v56
+1569 02370 v_madak_f32              v56, s6, v57, 0x3e0d3dcb
+1570 02378 v_cmp_lt_f32             vcc, s5, v57
+1571 02380 v_mul_f32                v57, 0x3f86ae1d, v57
+1572 02388 v_madak_f32              v51, v51, v58, 0x3f7ff738
+1573 02390 v_mac_f32                v65, v20, v50
+1574 02394 v_mul_f32                v50, 0x3eaaaaab, v59
+1575 0239c v_madmk_f32              v59, v16, v52, 0x3df41aef
+1576 023a4 v_log_f32                v60, v57 dpp249:00260639
+1577 023ac v_mul_f32                v52, 0x3ed32d7c, v17
+1578 023b4 v_mul_f32                v71, 0x3c23d70a, v65
+1579 023bc v_exp_f32                v58, v50
+1580 023c0 v_mul_f32                v50, v54, v51
+1581 023c4 v_cndmask_b32            v57, v21, v58
+1582 023c8 v_madmk_f32              v58, v14, v59, 0x3f734721
+1583 023d0 v_mul_f32                v59, 0x3e59c6ed, v17
+1584 023d8 v_madak_f32              v17, -2, v50, 0x3fc90fdb
+1585 023e0 v_mul_f32                v50, 0x3eaaaaab, v60
+1586 023e8 v_sub_f32                v55, v57, v55
+1587 023ec v_madak_f32              v67, s7, v57, 0xc1800000
+1588 023f4 v_madmk_f32              v59, v16, v59, 0x3f371437
+1589 023fc v_cndmask_b32            v60, 0, v17, s17
+1590 02404 v_exp_f32                v61, v50
+1591 02408 v_mul_f32                v17, 0x43480000, v55
+1592 02410 v_madak_f32              v55, s8, v67, 0x40200000
+1593 02418 v_madmk_f32              v16, v16, v52, 0x3eb71437
+1594 02420 v_add_f32                v19, v60, v53
+1595 02424 v_cndmask_b32            v56, v56, v61, vcc_hi
+1596 0242c v_madak_f32              v50, s11, v58, 0x3e0d3dcb
+1597 02434 v_max_f32                v55, 0, v55
+1598 02438 v_cmp_lt_f32             vcc, s16, v58
+1599 02440 v_mac_f32                v19, v51, v54
+1600 02444 v_sub_f32                v51, v56, v57
+1601 02448 v_mul_f32                v58, 0x3f6b1f0a, v58
+1602 02450 v_cmp_lt_f32             vcc, v57, v56
+1603 02458 v_madmk_f32              v54, v14, v59, 0x3d93d07d
+1604 02460 v_cndmask_b32            v53, v19, -v19, s18
+1605 02468 v_mul_f32                v52, 0x43fa0000, v51
+1606 02470 v_log_f32                v56, v58 dpp249:0026063a
+1607 02478 v_cndmask_b32            v51, 0, s9 dpp249:86860680
+1608 02480 v_madak_f32              v58, s14, v53, 0x43b40000
+1609 02488 v_max_f32                v61, v17, v52 dpp249:26260611
+1610 02490 v_min_f32                v57, v17, v52 dpp249:26260611
+1611 02498 v_mul_f32                v59, v52, v52
+1612 0249c v_mul_f32                v56, 0x3eaaaaab, v56
+1613 024a4 v_cmp_le_f32             vcc, 0, v53
+1614 024a8 v_mul_f32                v60, 0x42652ee0, v53
+1615 024b0 v_min_f32                v53, v52, v17
+1616 024b4 v_mac_f32                v59, v17, v17
+1617 024b8 v_exp_f32                v56, v56
+1618 024bc v_cmp_lt_f32             vcc, v52, v17
+1619 024c4 v_cndmask_b32            v60, v58, v60
+1620 024c8 v_rcp_f32                v58, v61
+1621 024cc v_max_f32                v61, v52, v17
+1622 024d0 v_cmp_gt_f32             vcc, 0, v53
+1623 024d8 v_sqrt_f32               v17, v59
+1624 024dc v_madak_f32              v60, s15, v60, 0xbf490fdb
+1625 024e4 v_mul_f32                v52, v58, v57
+1626 024e8 v_cmp_le_f32             vcc, 0, v61
+1627 024ec v_madak_f32              v57, s10, v54, 0x3e0d3dcb
+1628 024f4 v_cndmask_b32            v53, v50, v56, s19
+1629 024fc v_madmk_f32              v56, v14, v16, 0x3e38c49c
+1630 02504 v_mul_f32                v58, v52, v52
+1631 02508 v_mul_f32                v16, 0.15915494, v60
+1632 0250c s_and_b32                s18, vcc_hi, vcc_lo
+1633 02510 v_cmp_lt_f32             vcc, 0x3c1118c2, v54
+1634 02518 v_mul_f32                v23, 0x3f86ae1d, v56
+1635 02520 v_log_f32                v54, v54 dpp249:00260636
+1636 02528 v_sin_f32                v16, v16
+1637 0252c v_cmp_lt_f32             vcc, s5, v56
+1638 02534 v_mul_f32                v50, v17, v55
+1639 02538 v_madak_f32              v55, s4, v58, 0xbdae5a36
+1640 02540 v_log_f32                v23, v23 dpp249:00260617
+1641 02548 v_mad_f32                v17, 0x3ded9168, |v16|, s13
+1642 02554 v_cmp_neq_f32            vcc, 0, s49
+1643 0255c v_mad_f32                v14, 0x3c23d70a, v15, -v71
+1644 02568 v_madak_f32              v59, v55, v58, 0x3e3876e2
+1645 02570 v_mul_f32                v55, 0x3c9e6221, v12
+1646 02578 v_mul_f32                v23, 0x3eaaaaab, v23
+1647 02580 v_mac_f32                v66, v17, v49
+1648 02584 v_mad_f32                v16, 0x3c23d70a, v70, -v71
+1649 02590 v_madak_f32              v49, v59, v58, 0xbea91cf3
+1650 02598 v_mul_f32                v59, 0x3eaaaaab, v54
+1651 025a0 v_madmk_f32              v60, v13, v55, 0x3df41aef
+1652 025a8 v_madak_f32              v54, s6, v56, 0x3e0d3dcb
+1653 025b0 v_mul_f32                v56, 0x3ed32d7c, v12
+1654 025b8 v_madak_f32              v55, v49, v58, 0x3f7ff738
+1655 025c0 v_exp_f32                v59, v59
+1656 025c4 v_madmk_f32              v58, v10, v60, 0x3f734721
+1657 025cc v_exp_f32                v60, v23
+1658 025d0 v_mad_f32                v23, 0x3c23d70a, v68, -v71
+1659 025dc v_mul_f32                v49, v52, v55
+1660 025e0 v_cndmask_b32            v57, v57, v59
+1661 025e4 v_mul_f32                v59, 0x3e59c6ed, v12
+1662 025ec v_cndmask_b32            v60, v54, v60, vcc_hi
+1663 025f4 v_madak_f32              v54, s11, v58, 0x3e0d3dcb
+1664 025fc v_madak_f32              v49, -2, v49, 0x3fc90fdb
+1665 02604 v_sub_f32                v53, v57, v53
+1666 02608 v_madmk_f32              v59, v13, v59, 0x3f371437
+1667 02610 v_cmp_lt_f32             vcc, v57, v60
+1668 02618 v_madak_f32              v69, s7, v57, 0xc1800000
+1669 02620 v_cndmask_b32            v61, 0, v49, s17
+1670 02628 v_mul_f32                v49, 0x43480000, v53
+1671 02630 v_cmp_lt_f32             vcc, s16, v58
+1672 02638 v_mul_f32                v58, 0x3f6b1f0a, v58
+1673 02640 v_madak_f32              v53, s8, v69, 0x40200000
+1674 02648 v_add_f32                v17, v61, v51
+1675 0264c v_sub_f32                v51, v60, v57
+1676 02650 v_cmp_neq_f32            vcc, 0, s50
+1677 02658 v_log_f32                v57, v58 dpp249:0026063a
+1678 02660 v_max_f32                v53, 0, v53
+1679 02664 v_mac_f32                v17, v55, v52
+1680 02668 v_madmk_f32              v52, v13, v56, 0x3eb71437
+1681 02670 v_mul_f32                v56, 0x43fa0000, v51
+1682 02678 v_mul_f32                v62, 0x3eaaaaab, v57
+1683 02680 v_madmk_f32              v13, v10, v59, 0x3d93d07d
+1684 02688 v_cndmask_b32            v55, v17, -v17, s18
+1685 02690 v_cndmask_b32            v51, 0, s9 dpp249:86860680
+1686 02698 v_max_f32                v61, v49, v56 dpp249:26260631
+1687 026a0 v_min_f32                v58, v49, v56 dpp249:26260631
+1688 026a8 v_mul_f32                v17, v56, v56
+1689 026ac v_madak_f32              v59, s14, v55, 0x43b40000
+1690 026b4 v_cmp_le_f32             vcc, 0, v55
+1691 026b8 v_mul_f32                v60, 0x42652ee0, v55
+1692 026c0 v_madmk_f32              v55, v10, v52, 0x3e38c49c
+1693 026c8 v_mac_f32                v17, v49, v49
+1694 026cc v_cmp_lt_f32             vcc, v56, v49
+1695 026d4 v_exp_f32                v63, v62
+1696 026d8 v_rcp_f32                v62, v61
+1697 026dc v_cndmask_b32            v59, v59, v60
+1698 026e0 v_min_f32                v61, v56, v49
+1699 026e4 v_max_f32                v49, v56, v49
+1700 026e8 v_madak_f32              v10, s10, v13, 0x3e0d3dcb
+1701 026f0 v_mul_f32                v52, v62, v58
+1702 026f4 v_madak_f32              v58, s15, v59, 0xbf490fdb
+1703 026fc v_cmp_gt_f32             vcc, 0, v61
+1704 02704 v_cmp_le_f32             vcc, 0, v49
+1705 02708 v_cndmask_b32            v54, v54, v63, s16
+1706 02710 v_mul_f32                v56, v52, v52
+1707 02714 v_mul_f32                v59, 0.15915494, v58
+1708 02718 v_sqrt_f32               v58, v17
+1709 0271c s_and_b32                s10, vcc_hi, vcc_lo
+1710 02720 v_cmp_lt_f32             vcc, 0x3c1118c2, v13
+1711 02728 v_madak_f32              v49, s4, v56, 0xbdae5a36
+1712 02730 v_sin_f32                v57, v59
+1713 02734 v_cmp_lt_f32             vcc, s5, v55
+1714 0273c v_cmp_neq_f32            vcc, 0, s48
+1715 02744 v_mad_f32                v12, 0x3c23d70a, v66, -v71
+1716 02750 v_madak_f32              v59, v49, v56, 0x3e3876e2
+1717 02758 v_mul_f32                v49, v58, v53
+1718 0275c v_mul_f32                v53, 0x3f86ae1d, v55
+1719 02764 v_cmp_ngt_f32            vcc, v34, 0
+1720 0276c v_madak_f32              v58, v59, v56, 0xbea91cf3
+1721 02774 v_mad_f32                v59, 0x3ded9168, |v57|, s13
+1722 02780 v_log_f32                v57, v13 dpp249:0026060d
+1723 02788 v_madak_f32              v21, v58, v56, 0x3f7ff738
+1724 02790 v_madak_f32              v56, s6, v55, 0x3e0d3dcb
+1725 02798 v_mul_f32                v55, 0x3c23d70a, v15
+1726 027a0 v_mul_f32                v15, 0x3c23d70a, v70
+1727 027a8 v_mac_f32                v67, v59, v50
+1728 027ac v_mul_f32                v50, 0x3eaaaaab, v57
+1729 027b4 v_log_f32                v59, v53 dpp249:00260635
+1730 027bc v_mul_f32                v57, v52, v21
+1731 027c0 v_mul_f32                v53, 0x3c23d70a, v11
+1732 027c8 s_mov_b32                s6, 0x41200000
+1733 027d0 v_exp_f32                v58, v50
+1734 027d4 v_mul_f32                v50, 0x3eaaaaab, v59
+1735 027dc v_madak_f32              v59, -2, v57, 0x3fc90fdb
+1736 027e4 v_min_f32                v57, v55, v53
+1737 027e8 v_cndmask_b32            v58, v10, v58
+1738 027ec v_exp_f32                v60, v50
+1739 027f0 v_cndmask_b32            v59, 0, v59, s11
+1740 027f8 v_mul_f32                v50, 0x3c23d70a, v68
+1741 02800 v_sub_f32                v54, v58, v54
+1742 02804 v_cndmask_b32            v56, v56, v60, vcc_hi
+1743 0280c v_add_f32                v13, v59, v51
+1744 02810 v_max_f32                v59, v55, v53
+1745 02814 v_min3_f32               v57, v50, v57, v15
+1746 0281c v_mul_f32                v54, 0x43480000, v54
+1747 02824 v_sub_f32                v51, v56, v58
+1748 02828 v_mac_f32                v13, v21, v52
+1749 0282c v_cmp_lt_f32             vcc, v58, v56
+1750 02834 v_mul_f32                v21, 0x3c23d70a, v66
+1751 0283c v_madak_f32              v10, s7, v58, 0xc1800000
+1752 02844 v_mul_f32                v58, 0x43fa0000, v51
+1753 0284c v_cndmask_b32            v61, v13, -v13, s10
+1754 02854 v_cndmask_b32            v51, 0, s9 dpp249:86860680
+1755 0285c v_min3_f32               v57, v21, v57, v71
+1756 02864 v_madak_f32              v60, s8, v10, 0x40200000
+1757 0286c v_min_f32                v52, v54, v58 dpp249:26260636
+1758 02874 v_madak_f32              v62, s14, v61, 0x43b40000
+1759 0287c v_cmp_le_f32             vcc, 0, v61
+1760 02880 v_mul_f32                v63, 0x42652ee0, v61
+1761 02888 v_mul_f32                v13, v58, v58
+1762 0288c v_cmp_lt_f32             vcc, v58, v54
+1763 02894 v_max_f32                v60, 0, v60
+1764 02898 v_max3_f32               v56, v50, v59, v15
+1765 028a0 v_max_f32                v59, v54, v58 dpp249:26260636
+1766 028a8 v_cndmask_b32            v62, v62, v63
+1767 028ac v_mac_f32                v13, v54, v54
+1768 028b0 v_min_f32                v63, v58, v54
+1769 028b4 v_rcp_f32                v64, v59
+1770 028b8 v_max_f32                v59, v58, v54
+1771 028bc v_madak_f32              v62, s15, v62, 0xbf490fdb
+1772 028c4 v_madmk_f32              v58, v11, v55, 0x3c23d70a
+1773 028cc v_cmp_gt_f32             vcc, 0, v63
+1774 028d4 v_mul_f32                v52, v64, v52
+1775 028d8 v_cmp_le_f32             vcc, 0, v59
+1776 028dc v_mul_f32                v62, 0.15915494, v62
+1777 028e0 v_sqrt_f32               v61, v13
+1778 028e4 v_mul_f32                v13, v55, v55
+1779 028e8 v_mul_f32                v59, v52, v52
+1780 028ec s_and_b32                vcc_hi, vcc_hi, vcc_lo
+1781 028f0 v_cmp_lt_f32             vcc, 0, v48
+1782 028f4 v_sin_f32                v63, v62
+1783 028f8 v_mac_f32                v13, v53, v53
+1784 028fc v_madak_f32              v53, s4, v59, 0xbdae5a36
+1785 02904 v_mul_f32                v54, 0x3c23d70a, v67
+1786 0290c v_mad_f32                v63, 0x3ded9168, |v63|, s13
+1787 02918 v_mac_f32                v13, v15, v15
+1788 0291c v_madak_f32              v62, v53, v59, 0x3e3876e2
+1789 02924 v_mul_f32                v53, v61, v60
+1790 02928 v_max3_f32               v61, v21, v56, v71
+1791 02930 v_mac_f32                v69, v63, v49
+1792 02934 v_madmk_f32              v49, v70, v58, 0x3c23d70a
+1793 0293c v_madak_f32              v62, v62, v59, 0xbea91cf3
+1794 02944 v_mad_f32                v15, 0x3c23d70a, v67, -v71
+1795 02950 v_mad_f32                v55, v50, v50, v13
+1796 02958 v_mul_f32                v56, 0x3c23d70a, v69
+1797 02960 v_mad_f32                v50, 0x3c23d70a, v11, -v71
+1798 0296c v_madak_f32              v59, v62, v59, 0x3f7ff738
+1799 02974 v_madmk_f32              v62, v68, v49, 0x3c23d70a
+1800 0297c v_mad_f32                v19, 0x3c23d70a, v69, -v71
+1801 02988 v_max3_f32               v49, v56, v61, v54
+1802 02990 v_min3_f32               v22, v56, v57, v54
+1803 02998 v_mul_f32                v58, v52, v59
+1804 0299c v_mac_f32                v55, v71, v71
+1805 029a0 v_mul_f32                v11, s6, v33 dpp249:06862606
+1806 029a8 v_madak_f32              v57, -2, v58, 0x3fc90fdb
+1807 029b0 v_madmk_f32              v58, v65, v62, 0x3c23d70a
+1808 029b8 v_mac_f32                v55, v21, v21
+1809 029bc v_cndmask_b32            v20, 0, v57, s5
+1810 029c4 v_madmk_f32              v17, v66, v58, 0x3c23d70a
+1811 029cc s_load_dwordx8           s4, s[2], off 0x50 soff 125
+1812 029d4 v_mac_f32                v55, v54, v54
+1813 029d8 s_waitcnt                0xc07f
+1814 029dc image_sample_lz          f09c0108 02010000   ; sr[4,5,6,7,8,9,10,11,64,65,66,67,126,127] sw[]
+1815 029e4 v_add_f32                v20, v20, v51
+1816 029e8 v_madmk_f32              v13, v67, v17, 0x3c23d70a
+1817 029f0 v_cndmask_b32            v1, 0, 1 dpp249:86860680
+1818 029f8 v_cmp_lt_f32             vcc, 0, v32
+1819 029fc v_mac_f32                v55, v56, v56
+1820 02a00 v_mac_f32                v20, v59, v52
+1821 02a04 v_madmk_f32              v17, v69, v13, 0x3c23d70a
+1822 02a0c v_cndmask_b32            v21, 0, 1 dpp249:86860680
+1823 02a14 s_or_b32                 vcc_lo, s18, s19
+1824 02a18 v_cndmask_b32            v20, v20, -v20, vcc_hi
+1825 02a20 s_or_b32                 vcc_lo, vcc_lo, s17
+1826 02a24 s_movk_i32               s18, 0x1b0
+1827 02a28 s_or_b32                 vcc_lo, vcc_lo, s12
+1828 02a2c s_mov_b32                s12, 0x3f400000
+1829 02a34 v_madak_f32              v13, s14, v20, 0x43b40000
+1830 02a3c v_cmp_le_f32             vcc, 0, v20
+1831 02a44 v_mul_f32                v51, 0x42652ee0, v20
+1832 02a4c s_and_b32                vcc_lo, s32, vcc_lo
+1833 02a50 s_movk_i32               s14, 0xd8
+1834 02a54 v_cndmask_b32            v32, 0, 1 dpp249:86860680
+1835 02a5c v_cndmask_b32            v13, v13, v51, vcc_hi
+1836 02a64 s_mov_b32                vcc_hi, 0x40400000
+1837 02a6c v_cvt_f32_u32            v32, v32
+1838 02a70 v_madak_f32              v13, s15, v13, 0xbf490fdb
+1839 02a78 s_movk_i32               s15, 0x1ef
+1840 02a7c v_max3_f32               v9, v9, v32, v21
+1841 02a84 v_mul_f32                v51, 0.15915494, v13
+1842 02a88 v_med3_f32               v13, 0x3f733333, v8, 0
+1843 02a94 v_sin_f32                v51, v51
+1844 02a98 v_mad_f32                v21, 0x3ded9168, |v51|, s13
+1845 02aa4 v_mac_f32                v10, v21, v53
+1846 02aa8 v_mul_f32                v21, 0x3c23d70a, v10
+1847 02ab0 v_mad_f32                v71, 0x3c23d70a, v10, -v71
+1848 02abc v_madmk_f32              v17, v10, v17, 0x3c23d70a
+1849 02ac4 v_max3_f32               v18, 0xff7fffff, v49, v21
+1850 02ad0 v_min3_f32               v22, 0x7f7fffff, v22, v21
+1851 02adc v_mul_f32                v17, 0x3de38e39, v17
+1852 02ae4 v_mac_f32                v55, v21, v21
+1853 02ae8 v_sub_f32                v18, v18, v22
+1854 02aec v_mul_f32                v32, 0x3de38e39, v55
+1855 02af4 v_rcp_f32                v18, v18
+1856 02af8 v_mac_f32                v32, v17, -v17, s0
+1857 02b00 v_mul_f32                v21, v18, v14 dpp249:26060612
+1858 02b08 v_mul_f32                v20, v18, v50 dpp249:26060612
+1859 02b10 v_mul_f32                v12, v18, v12 dpp249:26060612
+1860 02b18 v_mul_f32                v14, v18, v16 dpp249:26060612
+1861 02b20 v_mul_f32                v15, v18, v15 dpp249:26060612
+1862 02b28 v_cmp_ge_f32             vcc, 0x3f400000, v21
+1863 02b30 v_mul_f32                v22, v18, v23 dpp249:26060612
+1864 02b38 v_cmp_ge_f32             vcc, s12, v12
+1865 02b40 v_mul_f32                v16, v18, v19 dpp249:26060612
+1866 02b48 v_cmp_ge_f32             vcc, s12, v15
+1867 02b50 v_cndmask_b32            v19, 18, 19 dpp249:86860692
+1868 02b58 v_cmp_ge_f32             vcc, s12, v22
+1869 02b60 v_mul_f32                v10, v18, v71 dpp249:26060612
+1870 02b68 v_cndmask_b32            v18, 16, 17 dpp249:86860690
+1871 02b70 v_cmp_ge_f32             vcc, 0x3f400000, v20
+1872 02b78 v_cmp_ge_f32             vcc, s12, v10
+1873 02b80 v_sqrt_f32               v10, v32 dpp249:00260620
+1874 02b88 v_cndmask_b32            v12, v18, v19
+1875 02b8c v_cmp_ge_f32             vcc, 0x3f400000, v16
+1876 02b94 v_mul_f32                v10, vcc_hi, v10 dpp249:0686266b
+1877 02b9c v_or_b32                 v15, 4, v12
+1878 02ba0 v_cmp_ge_f32             vcc, s12, v14
+1879 02ba8 v_cndmask_b32            v12, v12, v15, vcc_hi
+1880 02bb0 v_or_b32                 v14, 8, v12
+1881 02bb4 v_cndmask_b32            v12, v12, v14, s8
+1882 02bbc v_or_b32                 v14, 32, v12
+1883 02bc0 v_cndmask_b32            v12, v12, v14, s9
+1884 02bc8 v_or_b32                 v14, 64, v12
+1885 02bcc v_cndmask_b32            v12, v12, v14, s10
+1886 02bd4 v_or_b32                 v14, 0x80, v12
+1887 02bdc v_cndmask_b32            v12, v12, v14
+1888 02be0 v_or_b32                 v14, 0x100, v12
+1889 02be8 v_cndmask_b32            v15, v12, v14, s11
+1890 02bf0 v_and_b32                v16, 54, v15
+1891 02bf4 v_and_b32                v17, 27, v15
+1892 02bf8 v_and_b32                v12, 0xd8, v15
+1893 02c00 v_cmp_ne_u32             vcc, 16, v15
+1894 02c08 v_and_b32                v14, 0xffffffb0, v15
+1895 02c10 v_cmp_ne_u32             vcc, 54, v16
+1896 02c14 v_cmp_ne_u32             vcc, 27, v17
+1897 02c1c v_and_b32                v15, 0xffffffef, v15
+1898 02c24 v_cmp_ne_u32             vcc, s14, v12
+1899 02c2c v_cmp_ne_u32             vcc, s18, v14
+1900 02c34 s_and_b32                vcc_lo, s6, vcc_lo
+1901 02c38 s_and_b32                vcc_lo, vcc_lo, vcc_hi
+1902 02c3c v_cmp_ne_u32             vcc, s15, v15
+1903 02c44 s_and_b32                vcc_lo, vcc_lo, s7
+1904 02c48 s_and_b32                vcc_lo, vcc_lo, s4
+1905 02c4c s_and_b32                vcc_lo, vcc_lo, s5
+1906 02c50 s_and_b32                vcc_lo, vcc_lo, s16
+1907 02c54 v_cndmask_b32            v14, 0, 1 dpp249:86860680
+1908 02c5c v_cvt_f32_u32            v12, v14
+1909 02c60 v_cvt_f32_i32            v14, v14
+1910 02c64 v_mul_f32                v12, 0x3dcccccd, v12
+1911 02c6c v_mul_f32                v10, v14, v10 dpp249:0606260e
+1912 02c74 v_max3_f32               v1, v12, v11, v1
+1913 02c7c s_waitcnt                0x3f70
+1914 02c80 v_sub_f32                v0, v0, v10
+1915 02c84 v_max_f32                v1, v1, v9
+1916 02c88 v_mac_f32                v10, v0, v13
+1917 02c8c v_mac_f32                v89, v89, -v1, s0
+1918 02c94 v_max_f32                v1, 0, v89 dpp249:06862680
+1919 02c9c v_mul_f32                v76, v10, v1
+1920 02ca0 v_cmp_lt_f32             vcc, 0x3dcccccd, v76
+1921 02ca8 v_cndmask_b32            v77, 0, 1 dpp249:86860680
+1922 02cb0 v_max_f32                v46, v46, v77
+1923 02cb4 v_cmpx_ge_f32            exec, 1, v42
+1924 02cb8 v_cmpx_ge_f32            exec, 1, v41
+1925 02cbc v_cmpx_le_f32            exec, 0, v42
+1926 02cc0 v_cmpx_le_f32            exec, 0, v41
+1927 02cc4 s_cbranch_execz          -> 0x3140
+1928 02cc8 v_mad_f32                v1, 2, v37, -1
+1929 02cd0 s_load_dwordx4           s4, s[2], off 0x0 soff 125
+1930 02cd8 v_mad_f32                v0, -2, v38, 1
+1931 02ce0 s_waitcnt                0xc07f
+1932 02ce4 s_buffer_load_dwordx8    s36, s[4], off 0x0 soff 125
+1933 02cec s_buffer_load_dwordx4    s8, s[4], off 0x20 soff 125
+1934 02cf4 s_buffer_load_dword      s106, s[4], off 0x30 soff 125
+1935 02cfc s_load_dwordx8           s20, s[0], off 0xc0 soff 125
+1936 02d04 v_mul_f32                v9, s44, s46 dpp249:8686062c
+1937 02d0c s_waitcnt                0xc07f
+1938 02d10 v_add_f32                v10, 1, s39 dpp249:868606f2
+1939 02d18 v_mad_f32                v12, s10, v1, vcc_lo
+1940 02d20 v_mad_f32                v11, s43, v1, s9
+1941 02d28 v_mad_f32                v19, s40, v1, s42
+1942 02d30 s_load_dwordx2           s106, s[2], off 0x290 soff 125
+1943 02d38 v_sub_f32                v10, v10, v2
+1944 02d3c v_mac_f32                v12, s11, v0
+1945 02d40 v_mac_f32                v11, s8, v0
+1946 02d44 s_waitcnt                0xc07f
+1947 02d48 s_load_dwordx16          s4, s[106], off 0x160 soff 125
+1948 02d50 image_load               f0000108 0005071c   ; sr[20,21,22,23,24,25,26,27,126,127] sw[]
+1949 02d58 v_rcp_f32                v13, v10
+1950 02d5c v_mac_f32                v19, s41, v0
+1951 02d60 s_load_dwordx16          s20, s[106], off 0x1a0 soff 125
+1952 02d68 v_mul_f32                v1, s45, s47 dpp249:8686062d
+1953 02d70 s_load_dword             s106, s[60], off 0x5c soff 125
+1954 02d78 v_mul_f32                v0, s38, v13
+1955 02d7c s_waitcnt                0xc07f
+1956 02d80 s_bitcmp1_b32            vcc_lo, 2
+1957 02d84 s_mov_b32                s0, 0x41200000
+1958 02d8c s_cselect_b32            vcc_lo, 0x40200000, 2
+1959 02d94 v_cmp_lt_f32             vcc, 0, v34
+1960 02d9c v_mad_f32                v15, v0, v12, s50
+1961 02da4 v_mad_f32                v14, v0, v11, s49
+1962 02dac v_mul_f32                v13, v0, v12
+1963 02db0 v_mad_f32                v12, v0, v19, s48
+1964 02db8 v_mul_f32                v11, v0, v11
+1965 02dbc v_mad_f32                v17, s15, v15, s19
+1966 02dc4 v_mad_f32                v18, s12, v15, s16
+1967 02dcc v_mad_f32                v20, s31, v13, s35
+1968 02dd4 v_mad_f32                v15, s13, v15, s17
+1969 02ddc v_mul_f32                v10, v0, v19
+1970 02de0 v_mac_f32                v17, s11, v14
+1971 02de4 v_mad_f32                v21, s8, v14, v18
+1972 02dec v_mad_f32                v16, s28, v13, s32
+1973 02df4 v_mac_f32                v20, s27, v11
+1974 02df8 v_mad_f32                v18, s29, v13, s33
+1975 02e00 v_mac_f32                v17, s7, v12
+1976 02e04 v_mac_f32                v15, s9, v14
+1977 02e08 v_mac_f32                v21, s4, v12
+1978 02e0c v_mac_f32                v20, s23, v10
+1979 02e10 v_mac_f32                v16, s24, v11
+1980 02e14 v_rcp_f32                v13, v17
+1981 02e18 v_mac_f32                v15, s5, v12
+1982 02e1c v_mac_f32                v18, s25, v11
+1983 02e20 v_rcp_f32                v12, v20
+1984 02e24 v_mac_f32                v16, s20, v10
+1985 02e28 v_mul_f32                v14, v13, v21
+1986 02e2c v_mul_f32                v15, v13, v15
+1987 02e30 v_mac_f32                v18, s21, v10
+1988 02e34 v_mov_b32                v10, s0
+1989 02e38 v_mul_f32                v13, v12, v16
+1990 02e3c v_mad_f32                v14, 0.5, v14, 0.5
+1991 02e44 v_mad_f32                v15, -0.5, v15, 0.5
+1992 02e4c v_mul_f32                v11, v12, v18
+1993 02e50 s_mov_b32                s1, 0x3d4ccccd
+1994 02e58 v_mad_f32                v13, 0.5, v13, 0.5
+1995 02e60 v_sub_f32                v12, v37, v14
+1996 02e64 v_sub_f32                v15, v38, v15
+1997 02e68 v_mad_f32                v11, -0.5, v11, 0.5
+1998 02e70 v_cndmask_b32            v18, vcc_lo, 1, vcc_hi
+1999 02e78 v_sub_f32                v13, v41, v13
+2000 02e7c v_mul_f32                v14, s44, v12
+2001 02e80 v_mul_f32                v12, s45, v15
+2002 02e84 v_sub_f32                v15, v42, v11
+2003 02e88 v_mov_b32                v20, v5
+2004 02e8c v_mul_f32                v13, v9, v13
+2005 02e90 v_mul_f32                v11, s46, v14
+2006 02e94 v_mul_f32                v9, s47, v12
+2007 02e98 v_mul_f32                v15, v1, v15
+2008 02e9c s_waitcnt                0x3f70
+2009 02ea0 v_and_b32                v7, 23, v7
+2010 02ea4 v_mul_f32                v13, 0x45200000, v13
+2011 02eac v_mul_f32                v16, 0x45200000, v11
+2012 02eb4 v_mul_f32                v1, 0x44b40000, v9
+2013 02ebc v_mul_f32                v17, 0x44b40000, v15
+2014 02ec4 v_cmp_eq_u32             vcc, 16, v7
+2015 02ec8 v_mul_f32                v9, v13, v13
+2016 02ecc v_mul_f32                v16, v16, v16
+2017 02ed0 v_cndmask_b32            v15, 1, 0.5, vcc_hi
+2018 02ed8 v_mul_f32                v13, s0, v48 dpp249:06862600
+2019 02ee0 v_cndmask_b32            v7, 0x3e4ccccd, v10
+2020 02ee8 v_mac_f32                v9, v17, v17
+2021 02eec v_mac_f32                v16, v1, v1
+2022 02ef0 v_sub_f32                v17, v15, v18
+2023 02ef4 s_load_dword             s106, s[60], off 0xb0 soff 125
+2024 02efc s_mov_b32                vcc_hi, 0x3d888889
+2025 02f04 v_sqrt_f32               v9, v9
+2026 02f08 v_sqrt_f32               v11, v16
+2027 02f0c v_mul_f32                v16, v14, v14
+2028 02f10 s_mov_b32                s0, 0x3c23d70a
+2029 02f18 v_mul_f32                v0, vcc_hi, v0 dpp249:0686266b
+2030 02f20 v_max_f32                v1, 0x358637bd, v9
+2031 02f28 v_max_f32                v9, 0x358637bd, v11
+2032 02f30 v_mac_f32                v16, v12, v12
+2033 02f34 v_mul_f32                v12, s0, v25 dpp249:06862600
+2034 02f3c s_load_dword             s107, s[60], off 0x98 soff 125
+2035 02f44 v_mul_f32                v7, v7, v1 dpp249:06062607
+2036 02f4c v_mul_f32                v9, s1, v9 dpp249:06862601
+2037 02f54 v_sqrt_f32               v15, v16
+2038 02f58 v_mac_f32                v12, v12, -v0, s0
+2039 02f60 v_mov_b32                v0, v4
+2040 02f64 v_mov_b32                v21, v6
+2041 02f68 v_max_f32                v16, v7, v9
+2042 02f6c v_mul_f32                v14, v47, v15 dpp249:0606262f
+2043 02f74 v_mac_f32                v18, v17, v16
+2044 02f78 v_sub_f32                v11, 0.5, v18
+2045 02f7c v_mac_f32                v18, v11, v13
+2046 02f80 s_waitcnt                0xc07f
+2047 02f84 v_min_f32                v11, vcc_lo, v18
+2048 02f88 s_mov_b32                vcc_lo, exec_lo
+2049 02f8c v_sub_f32                v11, v11, v18
+2050 02f90 v_mac_f32                v18, v11, v33
+2051 02f94 v_sub_f32                v11, 0x3e800000, v18
+2052 02f9c v_mac_f32                v18, v11, v14
+2053 02fa0 v_sub_f32                v11, 0x3e800000, v18
+2054 02fa8 v_mac_f32                v18, v11, v12
+2055 02fac v_mul_f32                v13, vcc_hi, v18
+2056 02fb0 v_mad_f32                v11, -v39, v13, v26
+2057 02fb8 v_mad_f32                v16, v39, v13, v26
+2058 02fc0 v_mad_f32                v12, -v40, v13, v27
+2059 02fc8 v_mad_f32                v14, v40, v13, v27
+2060 02fd0 v_mad_f32                v10, -v31, v13, v30
+2061 02fd8 v_mad_f32                v13, v31, v13, v30
+2062 02fe0 v_sub_f32                v15, v16, v11
+2063 02fe4 v_add_f32                v11, v11, v16
+2064 02fe8 v_sub_f32                v16, v14, v12
+2065 02fec v_add_f32                v12, v12, v14
+2066 02ff0 v_sub_f32                v14, v13, v10
+2067 02ff4 v_madak_f32              v15, 0.5, v15, 0x322bcc77
+2068 02ffc v_add_f32                v13, v10, v13
+2069 03000 v_madak_f32              v17, 0.5, v16, 0x322bcc77
+2070 03008 v_mad_f32                v10, -0.5, v11, v6
+2071 03010 v_madak_f32              v16, 0.5, v14, 0x322bcc77
+2072 03018 v_rcp_f32                v19, v15
+2073 0301c v_mad_f32                v14, -0.5, v12, v5
+2074 03024 v_rcp_f32                v18, v17
+2075 03028 v_mad_f32                v15, -0.5, v13, v4
+2076 03030 v_rcp_f32                v17, v16
+2077 03034 v_mul_f32                v16, v19, v10
+2078 03038 v_mul_f32                v11, 0.5, v11
+2079 0303c v_mul_f32                v18, v18, v14
+2080 03040 v_mul_f32                v12, 0.5, v12
+2081 03044 v_mul_f32                v17, v17, v15
+2082 03048 v_mul_f32                v13, 0.5, v13
+2083 0304c v_max3_f32               v16, |v17|, |v16|, |v18|
+2084 03054 v_cmpx_lt_f32            exec, 1, v16
+2085 03058 s_cbranch_execz          -> 0x3078
+2086 0305c v_rcp_f32                v9, v16
+2087 03060 v_mad_f32                v0, v15, v9, v13
+2088 03068 v_mad_f32                v20, v14, v9, v12
+2089 03070 v_mad_f32                v21, v10, v9, v11
+2090 03078 s_mov_b32                exec_lo, vcc_lo
+2091 0307c s_mov_b32                vcc_lo, 0x43f9ffff
+2092 03084 v_mad_f32                v15, 0x41200000, -v25, 1 clamp
+2093 03090 v_mul_f32                v2, vcc_lo, v2 dpp249:0686266a
+2094 03098 s_load_dword             s106, s[60], off 0x94 soff 125
+2095 030a0 v_sub_f32                v14, v44, v27
+2096 030a4 s_waitcnt                0xc07f
+2097 030a8 v_sub_f32                v11, vcc_lo, s54 dpp249:8686066a
+2098 030b0 s_load_dword             s106, s[60], off 0x9c soff 125
+2099 030b8 v_mac_f32                v15, v15, -v2, s0
+2100 030c0 s_waitcnt                0xc07f
+2101 030c4 v_mul_f32                v2, vcc_lo, v8
+2102 030c8 v_sub_f32                v13, v43, v26
+2103 030cc v_sub_f32                v10, v45, v30
+2104 030d0 v_mul_f32                v12, v8, v46
+2105 030d4 v_mad_f32                v11, v15, v11, s54
+2106 030dc v_mul_f32                v15, 2, v1 dpp249:068626f4
+2107 030e4 v_mac_f32                v26, v13, v2
+2108 030e8 v_mac_f32                v27, v14, v2
+2109 030ec v_mac_f32                v30, v10, v2
+2110 030f0 v_mad_f32                v14, 0x3f7ae148, v2, -v11
+2111 030fc v_sub_f32                v9, v6, v21
+2112 03100 v_sub_f32                v1, v21, v26
+2113 03104 v_sub_f32                v6, v20, v27
+2114 03108 v_sub_f32                v7, v5, v20
+2115 0310c v_mac_f32                v11, v14, v77
+2116 03110 v_sub_f32                v5, v0, v30
+2117 03114 v_sub_f32                v0, v4, v0
+2118 03118 v_mac_f32                v12, v12, -v15, s0
+2119 03120 v_min_f32                v2, v2, v11
+2120 03124 v_mac_f32                v1, v9, v12
+2121 03128 v_mac_f32                v6, v7, v12
+2122 0312c v_max_f32                v2, 0, v2
+2123 03130 v_mac_f32                v5, v0, v12
+2124 03134 v_mac_f32                v26, v1, v2
+2125 03138 v_mac_f32                v27, v6, v2
+2126 0313c v_mac_f32                v30, v5, v2
+2127 03140 s_mov_b32                exec_lo, -1
+2128 03144 s_load_dword             s107, s[60], off 0x48 soff 125
+2129 0314c v_mad_f32                v0, -v26, v24, 1
+2130 03154 v_mov_b32                v4, 0
+2131 03158 v_mov_b32                v5, 0
+2132 0315c v_mov_b32                v6, 0
+2133 03160 v_mov_b32                v7, 0
+2134 03164 v_rcp_f32                v0, v0
+2135 03168 v_mov_b32                v8, 0
+2136 0316c v_mov_b32                v9, 0
+2137 03170 v_mov_b32                v10, 0
+2138 03174 v_mov_b32                v11, 0
+2139 03178 v_mul_f32                v2, v30, v0
+2140 0317c v_mul_f32                v12, v26, v0
+2141 03180 s_waitcnt                0xc07f
+2142 03184 s_cmp_lg_u32             0, vcc_hi
+2143 03188 s_mov_b32                s22, 0x5000000
+2144 03190 s_mov_b32                s23, 0
+2145 03194 v_mad_f32                v13, -v27, v0, -v2
+2146 0319c v_mad_f32                v14, v26, v0, -v2
+2147 031a4 v_mac_f32                v12, v0, v30
+2148 031a8 s_load_dwordx8           s4, s[2], off 0x10 soff 125
+2149 031b0 s_movk_i32               s20, 0x92
+2150 031b4 v_mac_f32                v13, v0, v26
+2151 031b8 v_mac_f32                v14, v0, v27
+2152 031bc v_mul_f32                v1, s57, v12
+2153 031c0 s_bfm_b32                s21, 12, 12
+2154 031c4 v_mul_f32                v2, s57, v13
+2155 031c8 v_mul_f32                v0, s57, v14
+2156 031cc s_cbranch_scc0           -> 0x33b0
+2157 031d0 s_waitcnt                0xc07f
+2158 031d4 image_load               f0000108 0001041c   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2159 031dc s_load_dwordx8           s12, s[2], off 0x30 soff 125
+2160 031e4 s_load_dword             s106, s[60], off 0x4c soff 125
+2161 031ec s_waitcnt                0xc07f
+2162 031f0 s_cmp_ge_i32             vcc_lo, 0
+2163 031f4 s_waitcnt                0x3f70
+2164 031f8 v_bfe_i32                v5, v4, 7, 1
+2165 03200 v_bfi_b32                v4, v5, v37, v41
+2166 03208 v_bfi_b32                v5, v5, v38, v42
+2167 03210 v_mul_f32                v4, s44, v4
+2168 03214 v_mul_f32                v5, s45, v5
+2169 03218 v_cvt_i32_f32            v4, v4
+2170 0321c v_cvt_i32_f32            v5, v5
+2171 03220 image_load               f0000108 00030504   ; sr[12,13,14,15,16,17,18,19,126,127] sw[]
+2172 03228 s_cbranch_scc0           -> 0x3254
+2173 0322c s_waitcnt                0x3f70
+2174 03230 v_cvt_f32_ubyte0         v4, v5
+2175 03234 s_mov_b32                vcc_lo, 0x3b808081
+2176 0323c v_mul_f32                v4, vcc_lo, v4 dpp249:0686266a
+2177 03244 v_mov_b32                v5, v4
+2178 03248 v_mov_b32                v6, v4
+2179 0324c v_mov_b32                v7, v4
+2180 03250 s_branch                 -> 0x32ac
+2181 03254 s_waitcnt                0x3f70
+2182 03258 v_bfe_u32                v6, v5, 8, 4
+2183 03260 v_bfe_u32                v7, v5, 12, 4
+2184 03268 v_and_b32                v4, 15, v5
+2185 0326c v_bfe_u32                v5, v5, 4, 4
+2186 03274 s_mov_b32                vcc_lo, 0x3d888889
+2187 0327c v_cvt_f32_u32            v6, v6
+2188 03280 v_cvt_f32_u32            v7, v7
+2189 03284 v_cvt_f32_u32            v4, v4
+2190 03288 v_cvt_f32_u32            v5, v5
+2191 0328c v_mul_f32                v6, vcc_lo, v6 dpp249:0686266a
+2192 03294 v_mul_f32                v7, vcc_lo, v7 dpp249:0686266a
+2193 0329c v_mul_f32                v4, vcc_lo, v4 dpp249:0686266a
+2194 032a4 v_mul_f32                v5, vcc_lo, v5 dpp249:0686266a
+2195 032ac s_cmp_lg_u32             0, s53
+2196 032b0 s_cbranch_scc1           -> 0x33ec
+2197 032b4 v_subrev_f32             v14, s46, v37
+2198 032b8 v_subrev_f32             v13, s47, v38
+2199 032bc s_load_dwordx8           s12, s[2], off 0x170 soff 125
+2200 032c4 v_add_f32                v12, s47, v38
+2201 032c8 v_add_f32                v16, s46, v37
+2202 032cc s_waitcnt                0xc07f
+2203 032d0 image_sample_lz          f09c0f0a 00a3140e 00000026   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+2204 032dc image_sample_lz          f09c0f0a 00a31825 0000000d   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+2205 032e8 image_sample_lz          f09c0f08 00a30825   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+2206 032f0 image_sample_lz          f09c0f0a 00a30c25 0000000c   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+2207 032fc image_sample_lz          f09c0f0a 00a31010 00000026   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+2208 03308 s_waitcnt                0x3f72
+2209 0330c v_max3_f32               v33, v8, v24, v20
+2210 03314 v_max3_f32               v31, v9, v25, v21
+2211 0331c v_max3_f32               v32, v10, v26, v22
+2212 03324 v_max3_f32               v30, v11, v27, v23
+2213 0332c v_min3_f32               v20, v8, v24, v20
+2214 03334 v_min3_f32               v24, v9, v25, v21
+2215 0333c v_min3_f32               v21, v10, v26, v22
+2216 03344 s_waitcnt                0x3f70
+2217 03348 v_max3_f32               v26, v33, v16, v12
+2218 03350 v_max3_f32               v25, v32, v18, v14
+2219 03358 v_min3_f32               v22, v11, v27, v23
+2220 03360 v_max3_f32               v27, v31, v17, v13
+2221 03368 v_max3_f32               v23, v30, v19, v15
+2222 03370 v_min_f32                v4, v26, v4
+2223 03374 v_min3_f32               v12, v20, v16, v12
+2224 0337c v_min3_f32               v13, v24, v17, v13
+2225 03384 v_min_f32                v5, v27, v5
+2226 03388 v_min_f32                v6, v25, v6
+2227 0338c v_min3_f32               v14, v21, v18, v14
+2228 03394 v_min_f32                v7, v23, v7
+2229 03398 v_min3_f32               v15, v22, v19, v15
+2230 033a0 v_max_f32                v4, v12, v4
+2231 033a4 v_max_f32                v5, v13, v5
+2232 033a8 v_max_f32                v6, v14, v6
+2233 033ac v_max_f32                v7, v15, v7
+2234 033b0 v_sub_f32                v4, v4, v8
+2235 033b4 v_sub_f32                v5, v5, v9
+2236 033b8 v_sub_f32                v6, v6, v10
+2237 033bc v_sub_f32                v7, v7, v11
+2238 033c0 s_load_dword             s106, s[60], off 0x54 soff 125
+2239 033c8 s_waitcnt                0xc07f
+2240 033cc v_mad_f32                v4, vcc_lo, v4, v8
+2241 033d4 v_mad_f32                v5, vcc_lo, v5, v9
+2242 033dc v_mad_f32                v6, vcc_lo, v6, v10
+2243 033e4 v_mad_f32                v7, vcc_lo, v7, v11
+2244 033ec v_mov_b32                v8, 0
+2245 033f0 v_mov_b32                v9, 0
+2246 033f4 v_mov_b32                v10, 0
+2247 033f8 v_mov_b32                v11, 0
+2248 033fc s_cmp_lg_u32             0, vcc_hi
+2249 03400 s_cbranch_scc0           -> 0x3560
+2250 03404 image_load               f0000108 0001081c   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2251 0340c s_load_dwordx8           s4, s[2], off 0xf0 soff 125
+2252 03414 s_load_dword             s106, s[60], off 0x50 soff 125
+2253 0341c s_waitcnt                0xc07f
+2254 03420 s_cmp_ge_i32             vcc_lo, 0
+2255 03424 s_waitcnt                0x3f70
+2256 03428 v_bfe_i32                v8, v8, 7, 1
+2257 03430 v_bfi_b32                v9, v8, v37, v41
+2258 03438 v_bfi_b32                v8, v8, v38, v42
+2259 03440 v_mul_f32                v9, s44, v9
+2260 03444 v_mul_f32                v8, s45, v8
+2261 03448 v_cvt_i32_f32            v9, v9
+2262 0344c v_cvt_i32_f32            v10, v8
+2263 03450 image_load               f0000108 00010909   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2264 03458 s_cbranch_scc0           -> 0x347c
+2265 0345c s_waitcnt                0x3f70
+2266 03460 v_cvt_f32_ubyte0         v8, v9
+2267 03464 s_mov_b32                vcc_lo, 0x3b808081
+2268 0346c v_mul_f32                v8, vcc_lo, v8 dpp249:0686266a
+2269 03474 v_mov_b32                v9, v8
+2270 03478 s_branch                 -> 0x34ac
+2271 0347c s_waitcnt                0x3f70
+2272 03480 v_and_b32                v8, 15, v9
+2273 03484 v_bfe_u32                v9, v9, 4, 4
+2274 0348c s_mov_b32                vcc_lo, 0x3d888889
+2275 03494 v_cvt_f32_u32            v8, v8
+2276 03498 v_cvt_f32_u32            v9, v9
+2277 0349c v_mul_f32                v8, vcc_lo, v8 dpp249:0686266a
+2278 034a4 v_mul_f32                v9, vcc_lo, v9 dpp249:0686266a
+2279 034ac s_cmp_lg_u32             0, s53
+2280 034b0 s_cbranch_scc1           -> 0x3584
+2281 034b4 v_subrev_f32             v14, s46, v37
+2282 034b8 v_subrev_f32             v13, s47, v38
+2283 034bc s_load_dwordx8           s4, s[2], off 0xb0 soff 125
+2284 034c4 v_add_f32                v12, s47, v38
+2285 034c8 v_add_f32                v18, s46, v37
+2286 034cc s_waitcnt                0xc07f
+2287 034d0 image_sample_lz          f09c030a 00a10e0e 00000026   ; sr[4,5,6,7,8,9,10,11,20,21,22,23,126,127] sw[]
+2288 034dc image_sample_lz          f09c030a 00a11025 0000000d   ; sr[4,5,6,7,8,9,10,11,20,21,22,23,126,127] sw[]
+2289 034e8 image_sample_lz          f09c0308 00a10a25   ; sr[4,5,6,7,8,9,10,11,20,21,22,23,126,127] sw[]
+2290 034f0 image_sample_lz          f09c030a 00a10c25 0000000c   ; sr[4,5,6,7,8,9,10,11,20,21,22,23,126,127] sw[]
+2291 034fc image_sample_lz          f09c030a 00a11212 00000026   ; sr[4,5,6,7,8,9,10,11,20,21,22,23,126,127] sw[]
+2292 03508 s_waitcnt                0x3f72
+2293 0350c v_max3_f32               v21, v10, v16, v14
+2294 03514 v_max3_f32               v20, v11, v17, v15
+2295 0351c v_min3_f32               v14, v10, v16, v14
+2296 03524 v_min3_f32               v15, v11, v17, v15
+2297 0352c s_waitcnt                0x3f70
+2298 03530 v_max3_f32               v16, v21, v18, v12
+2299 03538 v_max3_f32               v17, v20, v19, v13
+2300 03540 v_min3_f32               v12, v14, v18, v12
+2301 03548 v_min3_f32               v13, v15, v19, v13
+2302 03550 v_min_f32                v8, v16, v8
+2303 03554 v_min_f32                v9, v17, v9
+2304 03558 v_max_f32                v8, v12, v8
+2305 0355c v_max_f32                v9, v13, v9
+2306 03560 v_sub_f32                v8, v8, v10
+2307 03564 v_sub_f32                v9, v9, v11
+2308 03568 s_load_dword             s106, s[60], off 0x58 soff 125
+2309 03570 s_waitcnt                0xc07f
+2310 03574 v_mad_f32                v8, vcc_lo, v8, v10
+2311 0357c v_mad_f32                v9, vcc_lo, v9, v11
+2312 03584 s_load_dwordx8           s4, s[2], off 0x270 soff 125
+2313 0358c s_cmp_lg_u32             0, s52
+2314 03590 s_waitcnt                0xc07f
+2315 03594 image_store              f0200f08 00010023   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2316 0359c s_cbranch_scc0           -> 0x35b4
+2317 035a0 s_load_dwordx8           s4, s[2], off 0x230 soff 125
+2318 035a8 s_waitcnt                0xc07f
+2319 035ac image_store              f0200108 00014c23   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2320 035b4 s_load_dword             s106, s[60], off 0x68 soff 125
+2321 035bc s_waitcnt                0xc07f
+2322 035c0 s_cmp_lg_u32             0, vcc_lo
+2323 035c4 s_cbranch_scc0           -> 0x3658
+2324 035c8 v_med3_f32               v1, 0x477f8000, v1, 0
+2325 035d4 v_med3_f32               v0, 0x477f8000, v0, 0
+2326 035e0 v_med3_f32               v2, 0x477f8000, v2, 0
+2327 035ec s_load_dwordx8           s4, s[2], off 0x250 soff 125
+2328 035f4 v_max3_f32               v3, 0x37800000, v0, v1
+2329 03600 v_max_f32                v3, v3, v2
+2330 03604 v_add_nc_u32             v3, 0x7804000, v3
+2331 0360c v_and_b32                v10, 0x7f800000, v3
+2332 03614 v_lshl_add_u32           v3, v10, 4, 0x10000000
+2333 03620 v_add_f32                v2, v10, v2
+2334 03624 v_add_f32                v1, v10, v1
+2335 03628 v_add_f32                v0, v10, v0
+2336 0362c v_lshl_or_b32            v2, v2, 18, v3
+2337 03634 v_lshl_or_b32            v1, v1, 9, v2
+2338 0363c v_and_or_b32             v0, 0x1ff, v0, v1
+2339 03648 s_waitcnt                0xc07f
+2340 0364c image_store              f0200108 00010023   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2341 03654 s_branch                 -> 0x3670
+2342 03658 v_mov_b32                v3, v89
+2343 0365c s_load_dwordx8           s4, s[2], off 0x210 soff 125
+2344 03664 s_waitcnt                0xc07f
+2345 03668 image_store              f0200f08 00010023   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+2346 03670 s_load_dwordx16          s0, s[2], off 0x1d0 soff 125
+2347 03678 s_waitcnt                0xc07f
+2348 0367c image_store              f0200f08 00000423   ; sr[0,1,2,3,4,5,6,7,126,127] sw[]
+2349 03684 image_store              f0200308 00020823   ; sr[8,9,10,11,12,13,14,15,126,127] sw[]
+2350 0368c s_endpgm                 0x0

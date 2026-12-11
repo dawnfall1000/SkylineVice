@@ -28,6 +28,7 @@ mod plan;
 pub(crate) use plan::{plan_after_ngg, plan_wave32, wqm32};
 pub(crate) use plan::{CondSrc, ExecPlan};
 pub(crate) use plan::lane_facts;
+pub(crate) use plan::PerInvocationScalars;
 
 /// The lowering plan of every branch of a projected program: `prove` (all skips erased) when it holds, else the
 /// structured planner of `plan` (erase / per-lane or uniform arm predication / kill exits, r38-e1). Compute stages
@@ -781,6 +782,14 @@ pub(crate) fn prove(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<
                 written[idx] |= 3u128 << pair_key(dst);
             }
             slot_written[idx] = eff[idx].writes;
+        } else if i.name == "v_readfirstlane_b32" && st.exec == TRUE && crate::wave::uniform_same_epoch(prog, idx).is_ok() {
+            // r388: same-EXEC-epoch scalar-only slice, every invocation active: a numeric SGPR (`wave::uniform`)
+            clobber(&mut st, &mut bdd, a.swrite.trailing_zeros());
+            written[idx] |= a.swrite;
+        } else if i.name == crate::wave::reduce::NAME {
+            // r388: the synthetic wave reduction writes a numeric SGPR (`wave::reduce`), not a lane mask
+            clobber(&mut st, &mut bdd, i.w[0] & 0xff);
+            written[idx] |= a.swrite;
         } else if is_vector(i.enc) {
             if a.swrite != 0 {
                 if matches!(i.name, "v_readlane_b32" | "v_readfirstlane_b32") {

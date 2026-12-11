@@ -1,0 +1,1552 @@
+{
+  "source_commit": "556585bd60eb23357b2ca1a651e5cffffb08124e",
+  "root_ci_present": false,
+  "workspace_packages": [
+    {
+      "name": "skylinevice-arena-host",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "cdylib"
+          ],
+          "crate_types": [
+            "cdylib"
+          ],
+          "name": "skylinevice_arena",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "row180_named_scope_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\row180_named_scope_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_menu_providers_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_menu_providers_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_prim_misc_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_prim_misc_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_reader_chokes_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_reader_chokes_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_reader_draws_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_reader_draws_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_reader_pipelines_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_reader_pipelines_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_row180_c08_post_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_row180_c08_post_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_state_flush_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_state_flush_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_state_registry_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_state_registry_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_toolkit_ops_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_toolkit_ops_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_upscale_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-arena-host\\tests\\startup_upscale_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "skylinevice-color-picker",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-color-picker\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "skylinevice_color_picker",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-color-picker\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "gpu_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-color-picker\\tests\\gpu_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "reference_vs_isa",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-color-picker\\tests\\reference_vs_isa.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "skylinevice-native-streaming",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-native-streaming\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "skylinevice_native_streaming",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-native-streaming\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "stream_replay",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-native-streaming\\src\\bin\\stream_replay.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "skylinevice-render-capture",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-render-capture\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "skylinevice_render_capture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-render-capture\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-audio",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-audio\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "sv_audio",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-audio\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "device_regression",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-audio\\tests\\device_regression.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-av",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-av\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_av",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-av\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-core",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-core\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_core",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-core\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-pkgfs",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-pkgfs\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib",
+            "cdylib"
+          ],
+          "crate_types": [
+            "rlib",
+            "cdylib"
+          ],
+          "name": "sv_pkgfs",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-pkgfs\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "pkgfs",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-pkgfs\\src\\main.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-effects",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_effects",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "example"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "r43_j3_effect_readiness",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\examples\\r43_j3_effect_readiness.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": false
+        },
+        {
+          "kind": [
+            "example"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "r45_l1_fxdb_census",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\examples\\r45_l1_fxdb_census.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": false
+        },
+        {
+          "kind": [
+            "example"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "r63_effect_techniques",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\examples\\r63_effect_techniques.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": false
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "color_picker",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\tests\\color_picker.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "color_picker_dump",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-effects\\tests\\color_picker_dump.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-frame",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-frame\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "sv_frame",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-frame\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-vkcore",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-vkcore\\Cargo.toml",
+      "features": {
+        "test-support": []
+      },
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_vkcore",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-vkcore\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "vk_formats",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-vkcore\\tests\\vk_formats.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "vk_formats_fallback",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-vkcore\\tests\\vk_formats_fallback.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "vk_formats_usage_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-vkcore\\tests\\vk_formats_usage_probe.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-input",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-input\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "sv_input",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-input\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-input-remap",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-input-remap\\Cargo.toml",
+      "features": {
+        "c-abi": []
+      },
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_input_remap",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-input-remap\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-prim",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-prim\\Cargo.toml",
+      "features": {
+        "fixture-support": []
+      },
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "sv_prim",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-prim\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-stream-bridge",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-stream-bridge\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_stream_bridge",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-stream-bridge\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_surface_layout_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-stream-bridge\\tests\\startup_surface_layout_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "txd_surface_cpu_lock",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-stream-bridge\\tests\\txd_surface_cpu_lock.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "txd_tile_oracle",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-stream-bridge\\tests\\txd_tile_oracle.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-quality",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-quality\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_quality",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-quality\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-shader",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\Cargo.toml",
+      "features": {
+        "fxdb": [
+          "dep:sv-effects"
+        ],
+        "toolkit": [
+          "fxdb",
+          "dep:ps5-shader-input"
+        ]
+      },
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_shader",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "disasm",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\disasm.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "dump_prog",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\dump_prog.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "exec_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\exec_probe.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "io_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\io_probe.rs",
+          "edition": "2024",
+          "required-features": [
+            "fxdb"
+          ],
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "lower_all",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\lower_all.rs",
+          "edition": "2024",
+          "required-features": [
+            "fxdb"
+          ],
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "menu_pass_io",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\menu_pass_io.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "mesh_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\mesh_probe.rs",
+          "edition": "2024",
+          "required-features": [
+            "fxdb"
+          ],
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "ngg_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\ngg_probe.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "pk16_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\pk16_probe.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "reflect_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\reflect_probe.rs",
+          "edition": "2024",
+          "required-features": [
+            "fxdb"
+          ],
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "sga_code",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\sga_code.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "title_mesh_probe",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-shader\\src\\bin\\title_mesh_probe.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "ps5-shader-input",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\ps5-shader-input\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "ps5_shader_input",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\ps5-shader-input\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "ps5-shader-input",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\ps5-shader-input\\src\\main.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "sv-rt",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-rt\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "rlib"
+          ],
+          "crate_types": [
+            "rlib"
+          ],
+          "name": "sv_rt",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-rt\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_rt_sr_lower_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-rt\\tests\\startup_rt_sr_lower_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_rt_trace_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-rt\\tests\\startup_rt_trace_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "startup_rt_trace_srt_fixture",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-rt\\tests\\startup_rt_trace_srt_fixture.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        }
+      ]
+    },
+    {
+      "name": "skylinevice",
+      "manifest_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\Cargo.toml",
+      "features": {},
+      "targets": [
+        {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "skylinevice",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        {
+          "kind": [
+            "bin"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "skylinevice",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\src\\main.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": [
+            "custom-build"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "build-script-build",
+          "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\build.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": false
+        }
+      ]
+    }
+  ],
+  "standalone": [
+    {
+      "manifest": "crates/skylinevice-bvh-convert/Cargo.toml",
+      "packages": [
+        {
+          "name": "bvh-convert",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "lib"
+              ],
+              "crate_types": [
+                "lib"
+              ],
+              "name": "bvh_convert",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-bvh-convert\\src\\lib.rs",
+              "edition": "2021",
+              "doc": true,
+              "doctest": true,
+              "test": true
+            },
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "bvh-convert",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-bvh-convert\\src\\main.rs",
+              "edition": "2021",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            },
+            {
+              "kind": [
+                "test"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "bvh4_raster_join",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\skylinevice-bvh-convert\\tests\\bvh4_raster_join.rs",
+              "edition": "2021",
+              "doc": false,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "crates/overlay-fixture/Cargo.toml",
+      "packages": [
+        {
+          "name": "skylinevice-overlay-fixture",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "lib"
+              ],
+              "crate_types": [
+                "lib"
+              ],
+              "name": "skylinevice_overlay_fixture",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\overlay-fixture\\src\\lib.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": true,
+              "test": true
+            },
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "skylinevice-overlay-fixture",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\overlay-fixture\\src\\main.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            },
+            {
+              "kind": [
+                "test"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "controls_headless",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\overlay-fixture\\tests\\controls_headless.rs",
+              "edition": "2024",
+              "doc": false,
+              "doctest": false,
+              "test": true
+            },
+            {
+              "kind": [
+                "test"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "stub_title_overlay",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\overlay-fixture\\tests\\stub_title_overlay.rs",
+              "edition": "2024",
+              "doc": false,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "crates/ps5-wave-lowering/Cargo.toml",
+      "packages": [
+        {
+          "name": "ps5-wave-lowering-probe",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "ps5-wave-lowering-probe",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\ps5-wave-lowering\\src\\main.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "crates/sdk-fingerprints/Cargo.toml",
+      "packages": [
+        {
+          "name": "sdk-fingerprints",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "sdk-fingerprints",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sdk-fingerprints\\src\\main.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "crates/sdk-index/Cargo.toml",
+      "packages": [
+        {
+          "name": "scarlett-sdk-index",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "scarlett-sdk-index",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sdk-index\\src\\main.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "crates/sv-elfmap/Cargo.toml",
+      "packages": [
+        {
+          "name": "sv-elfmap",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "lib"
+              ],
+              "crate_types": [
+                "lib"
+              ],
+              "name": "sv_elfmap",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-elfmap\\src\\lib.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": true,
+              "test": true
+            },
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "elfmap",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-elfmap\\src\\main.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "crates/sv-awc/Cargo.toml",
+      "packages": [
+        {
+          "name": "sv-awc",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "lib"
+              ],
+              "crate_types": [
+                "lib"
+              ],
+              "name": "sv_awc",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-awc\\src\\lib.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": true,
+              "test": true
+            },
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "sv-awc-probe",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\crates\\sv-awc\\src\\bin\\sv-awc-probe.rs",
+              "edition": "2024",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "manifest": "tools/census/r43_j2/ripscan/Cargo.toml",
+      "packages": [
+        {
+          "name": "ripscan",
+          "features": {},
+          "targets": [
+            {
+              "kind": [
+                "bin"
+              ],
+              "crate_types": [
+                "bin"
+              ],
+              "name": "ripscan",
+              "src_path": "D:\\SkylineVice\\.worktrees\\t_c5f540f6\\tools\\census\\r43_j2\\ripscan\\src\\main.rs",
+              "edition": "2021",
+              "doc": true,
+              "doctest": false,
+              "test": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "platforms": [
+    {
+      "name": "Windows x64",
+      "ci_runner": "windows-2025",
+      "type": "Release",
+      "compiler": "VS clang-cl",
+      "ipo": true,
+      "qt": "6.10.3 win64_msvc2022_64"
+    },
+    {
+      "name": "macOS x86_64",
+      "ci_runner": "macos-15",
+      "type": "Release",
+      "compiler": "Xcode 26 clang",
+      "ipo": true,
+      "qt": "6.10.3 clang_64"
+    },
+    {
+      "name": "Linux x86_64",
+      "ci_runner": "ubuntu-24.04",
+      "type": "Release",
+      "compiler": "LLVM 23",
+      "ipo": true,
+      "qt": "6.10.3 linux_gcc_64"
+    }
+  ],
+  "cmake_explicit_executables": [
+    "archive_file_tests",
+    "bit_array_tests",
+    "build_flags_tests",
+    "ces_tests",
+    "common_tests",
+    "controller_settings_tests",
+    "dlss_tests",
+    "event_queue_lifetime_tests",
+    "font_tests",
+    "fsr_tests",
+    "gpu_blit_shader_tests",
+    "host_input_tests",
+    "image_page_table_tests",
+    "ime_dialog_tests",
+    "jpeg_dec_tests",
+    "jpeg_enc_tests",
+    "kyty_emulator",
+    "lru_cache_tests",
+    "macos_sse4a_tests",
+    "memory_tracker_tests",
+    "movrel_pruning_tests",
+    "occlusion_queries_tests",
+    "page_manager_tests",
+    "playgo_tests",
+    "png_enc_tests",
+    "psml_tests",
+    "resource_materialization_tests",
+    "resource_tracking_tests",
+    "rtc_tests",
+    "save_data_dialog_tests",
+    "save_data_memory_tests",
+    "scalar_provenance_tests",
+    "shader_structurize_tests",
+    "shader_vertex_metadata_tests",
+    "slot_vector_tests",
+    "splash_animation_tests",
+    "svtrace_tests",
+    "sync_on_address_tests",
+    "trophy_system_tests",
+    "vdecsw_tests",
+    "vr_tracker2_tests"
+  ],
+  "cmake_full_emulator_tests": [
+    "agc_tests",
+    "http_uri_parse_tests",
+    "kernel_event_flag_tests",
+    "kernel_file_system_tests",
+    "kernel_module_info_tests",
+    "kernel_thread_tests",
+    "net_resolver_tests",
+    "shader_cfg_tests",
+    "shader_recompiler_compute_tests",
+    "svtrace_probe_tests",
+    "user_service_tests",
+    "video_dec2_tests",
+    "virtual_memory_allocation_tests"
+  ],
+  "ctest_static_names": [
+    "archive_file",
+    "bit_array",
+    "buffer_cache_dirty_gc",
+    "buffer_cache_ranges",
+    "build_flags",
+    "ces",
+    "color_render_target_1d",
+    "command_scheduler_timeline",
+    "common",
+    "compute_meta_clear_classification",
+    "controller_settings",
+    "depth_bits",
+    "device_creation",
+    "emulator_present_mode_cli",
+    "emulator_present_mode_invalid",
+    "emulator_user_name_cli",
+    "emulator_user_name_too_long",
+    "event_queue_lifetime",
+    "gpu_command_lane",
+    "gpu_tiler",
+    "graphics_draw_offsets",
+    "graphics_pipeline_rasterization",
+    "guest_red_zone_patcher",
+    "host_image_allocation",
+    "host_input",
+    "http_uri_parse",
+    "image_page_table",
+    "image_transfer_layout",
+    "ime_dialog",
+    "jpeg_dec",
+    "jpeg_enc",
+    "kernel_file_system",
+    "lru_cache",
+    "macos_sse4a",
+    "memory_tracker",
+    "msaa_storage",
+    "occlusion_queries",
+    "page_manager",
+    "playgo",
+    "pm4_context_state",
+    "pm4_flip",
+    "png_enc",
+    "psml",
+    "pssr",
+    "resource_materialization",
+    "resource_tracking",
+    "rtc",
+    "save_data_dialog",
+    "save_data_memory",
+    "scalar_provenance",
+    "shader_cfg",
+    "shader_recompiler_alignbyte",
+    "shader_recompiler_compute",
+    "shader_recompiler_float_min_max",
+    "shader_recompiler_integer16_ternary",
+    "shader_recompiler_mad_u16",
+    "shader_recompiler_mul_hi24",
+    "shader_recompiler_quadmask",
+    "shader_recompiler_relaxed_float",
+    "shader_recompiler_tessellation",
+    "shader_recompiler_vop3_conversions",
+    "shader_vertex_metadata",
+    "srgb_texture",
+    "stream_buffer_ring",
+    "svtrace_probe_tests",
+    "sync_on_address",
+    "texture_cache_depth_readback",
+    "texture_cache_htile_clear",
+    "texture_cache_image_overlap",
+    "texture_cache_image_views",
+    "texture_cache_layered_image",
+    "texture_cache_storage_sampled",
+    "trinity_mode",
+    "trophy_system",
+    "user_service",
+    "vdecsw",
+    "video_out_flip_rate",
+    "video_out_hdr10_to_sdr",
+    "virtual_memory_allocation",
+    "vr_tracker2"
+  ],
+  "unregistered_fixture_note": "CMake also has EXCLUDE_FROM_ALL executables not depended on by kyty_tests and Qt fixtures not registered with CTest. Inventory separates these from completed CTest cases.",
+  "verified_manifest_revision": "68f3b59a8da7438dbb742b377924d78e063d4dfb"
+}

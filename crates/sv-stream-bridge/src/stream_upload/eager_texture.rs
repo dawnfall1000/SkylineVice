@@ -41,6 +41,27 @@ pub struct EagerImageParts {
     pub owner: DestinationOwner,
     pub image: vk::Image,
     pub view: vk::ImageView,
+    /// Device that owns `image`; used to create derived views of it.
+    pub device: ash::Device,
+}
+
+/// A view derived from an [`EagerTexture`]'s image. Destroys itself on drop; drop it
+/// before the texture it was derived from.
+pub struct EagerDerivedView {
+    device: ash::Device,
+    view: vk::ImageView,
+}
+
+impl EagerDerivedView {
+    pub fn view(&self) -> vk::ImageView {
+        self.view
+    }
+}
+
+impl Drop for EagerDerivedView {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_image_view(self.view, None) };
+    }
 }
 
 /// Device services injected by the renderer side, so stream-bridge depends on
@@ -73,10 +94,19 @@ pub struct EagerTexture {
     _owner: DestinationOwner,
     image: vk::Image,
     view: vk::ImageView,
+    device: ash::Device,
     upload_point: UploadPoint,
 }
 
 impl EagerTexture {
+    /// Create an additional view over this texture's image. The caller validated the
+    /// view type, format and range against the image (VkImageViewCreateInfo VUIDs).
+    pub fn create_derived_view(&self, info: vk::ImageViewCreateInfo<'_>) -> Result<EagerDerivedView> {
+        let view = unsafe { self.device.create_image_view(&info.image(self.image), None) }
+            .context("create derived eager texture view")?;
+        Ok(EagerDerivedView { device: self.device.clone(), view })
+    }
+
     pub fn image(&self) -> vk::Image {
         self.image
     }
@@ -307,6 +337,7 @@ pub fn realize_eager_texture_with_usage<H: EagerTextureHost>(
             _owner: texture.owner,
             image: texture.image,
             view: texture.view,
+            device: texture.device,
             upload_point,
         })
     })

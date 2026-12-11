@@ -11,9 +11,11 @@
 //! registry. A cell whose record the registry does not own (stock ran, or not created yet)
 //! resolves to `None`.
 //!
-//! The same file keeps the generic inverse of the stock heap-index arithmetic
-//! (`([view+18h] - [0E7911F8]) >> 5`) over registry tokens, used by native binders, and the stock
-//! default-tail publications.
+//! The same file keeps the inverse of the stock heap-index arithmetic
+//! (`([view+18h] - [0E7911F8]) >> 5`), used by native binders, and the stock default-tail
+//! publications. r405: native descriptor words are real slots of the console T32 heap (the texture
+//! alias pool the device stage publishes at `[0E7911F8]` / `[0E3840F8]`), so the inverse is O(1):
+//! `slot = [0E7911F8] + 32 * index`, then the registry entry of that slot.
 
 use crate::startup_prim_texfamily as tex;
 use anyhow::{Result, ensure};
@@ -21,8 +23,11 @@ use ash::vk;
 use std::sync::Arc;
 
 const PE_SHIFT: usize = 0x10000;
-/// `[0E7911F8]`: console descriptor heap base (null on PC; the stock arithmetic still subtracts it).
+/// `[0E7911F8]`: console T32 descriptor heap base (the texture alias pool base, published by the
+/// native device stage like stock 0851A516).
 pub const HEAP_BASE: usize = 0x0E79_11F8;
+/// `[0E3840F8]`: console T32 descriptor heap count (u32, stock 0851A51D).
+pub const HEAP_COUNT: usize = 0x0E38_40F8;
 /// Stock object layout used by every reader.
 pub const BACKING_INLINE_VIEW: usize = 0x28;
 pub const VIEW_DESCRIPTOR: usize = 0x18;
@@ -223,9 +228,8 @@ pub struct HeapIndexTarget {
 }
 
 /// Resolve the dword a stock reader computed as `([view+18h] - [0E7911F8]) >> 5` back to the
-/// registry view it came from. Exact inverse of the stock arithmetic over live tokens of `image`
-/// (tokens are 16-aligned and 48 bytes, so at most one live token maps to an index unless the
-/// 32-bit truncation aliases two distant tokens; that is refused, never guessed).
+/// registry view it came from: `slot = [0E7911F8] + 32 * index` inside `[0E3840F8]` slots, then
+/// the live registry entry of that slot (O(1)).
 pub fn resolve_heap_index(image: usize, index: u32) -> Option<HeapIndexTarget> {
     resolve_descriptor_index(image, index, HEAP_BASE, 5)
 }
@@ -234,47 +238,82 @@ pub fn resolve_heap_index(image: usize, index: u32) -> Option<HeapIndexTarget> {
 /// address lies outside `[[0E7911F8], +[0E3840F8]*32]` they compute `(addr - [0E7911A0]) >> 4`.
 pub const HEAP_BASE_16: usize = 0x0E79_11A0;
 
-/// Generic inverse of `(addr - [base_cell]) >> shift` (shift 5 or 4) over live registry tokens.
+/// The descriptor address `[base_cell] + (index << shift)` a stock index names (shift 5: the T32
+/// heap, bounded by `[0E3840F8]`; shift 4: the 16-byte buffer heap `[0E7911A0]`). `None` when the
+/// heap is not published or the index is outside the T32 heap.
+pub fn descriptor_address(heap_base: usize, heap_count: u32, index: u32, base_cell: usize, shift: u32) -> Option<usize> {
+    match shift {
+        5 if base_cell == HEAP_BASE => crate::startup_descriptor_heap::slot_of_index(index, heap_base, heap_count),
+        4 | 5 => (heap_base != 0).then(|| heap_base.wrapping_add((index as usize) << shift)),
+        _ => None,
+    }
+}
+
+/// Inverse of `(addr - [base_cell]) >> shift` (shift 5 or 4): the address, then the live registry
+/// entry of that slot. Native slots all lie in the T32 heap, so a shift-4 index (the range-checked
+/// readers' buffer form) never names a native view.
 pub fn resolve_descriptor_index(
     image: usize,
     index: u32,
     base_cell: usize,
     shift: u32,
 ) -> Option<HeapIndexTarget> {
-    if !matches!(shift, 4 | 5) {
+    if image == 0 {
         return None;
     }
     let heap_base: usize = unsafe { guest(image, base_cell) };
-    let hits = tex::records_with_token(image, |token| {
-        (token.wrapping_sub(heap_base) >> shift) as u32 == index
-    });
-    let [(hit_record, token)] = hits.as_slice() else {
-        if hits.len() > 1 {
-            eprintln!(
-                "SkylineVice heap index {index:#x}: {} live tokens alias; refused",
-                hits.len()
-            );
-        }
-        return None;
+    let heap_count: u32 = unsafe { guest(image, HEAP_COUNT) };
+    let token = descriptor_address(heap_base, heap_count, index, base_cell, shift)?;
+    let (image_base, record, backing, role, view, img, range) = tex::resolve_token(token)?;
+    (image_base == image).then(|| HeapIndexTarget {
+        record,
+        backing,
+        token,
+        role,
+        view,
+        image: img,
+        range,
+        default_kind: kind_of_backing(image, backing),
+    })
+}
+
+/// Rewrite released bindless elements once the submissions that may read them completed, with
+/// the engine black defaults of each view type (2D `BlackOpaque2d`, CUBE `BlackCube`) when their
+/// native views exist. Call with the completed timeline value of submissions that bind the set
+/// (`startup_bindless_heap::note_submitted` records those).
+pub fn bindless_retire_completed(image: usize, completed: u64) {
+    use crate::startup_bindless_heap as bindless;
+    if !bindless::is_active() {
+        return;
+    }
+    let default_of = |kind, want| {
+        let d = resolve_default(image, kind)?;
+        (tex::view_type_of(image, d.record)? == want).then(|| (d.view, d.image.clone() as bindless::Lease))
     };
-    let (image_base, record, backing, role, view, img, range) = tex::resolve_token(*token)?;
-    (image_base == image)
-        .then(|| HeapIndexTarget {
-            record,
-            backing,
-            token: *token,
-            role,
-            view,
-            image: img,
-            range,
-            default_kind: kind_of_backing(image, backing),
-        })
-        .filter(|t| t.record == *hit_record)
+    bindless::set_defaults(
+        default_of(DefaultKind::BlackOpaque2d, vk::ImageViewType::TYPE_2D),
+        default_of(DefaultKind::BlackCube, vk::ImageViewType::CUBE),
+    );
+    bindless::retire_completed(completed);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heap_index_inverse_is_the_stock_formula() {
+        let base = 0x7000_0000usize;
+        for index in [0u32, 1, 77, 131071] {
+            let slot = descriptor_address(base, 131072, index, HEAP_BASE, 5).unwrap();
+            assert_eq!(slot, base + 32 * index as usize);
+            assert_eq!(stock_heap_index(slot, base), index);
+        }
+        assert_eq!(descriptor_address(base, 131072, 131072, HEAP_BASE, 5), None, "outside [0E3840F8]");
+        assert_eq!(descriptor_address(0, 131072, 3, HEAP_BASE, 5), None, "heap not published");
+        assert_eq!(descriptor_address(0x5000, 0, 3, HEAP_BASE_16, 4), Some(0x5030));
+        assert_eq!(descriptor_address(base, 8, 3, HEAP_BASE, 6), None);
+    }
 
     #[test]
     fn stock_index_matches_014c42ae() {

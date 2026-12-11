@@ -1,0 +1,4 @@
+va	name	kind	comment
+01209E40	BindRetailInterfaceRotatingFrameConstantRows	function	bc-rows: entry replaced by shared native rotating-row replay; interface identity via wrapper_route selects graphics bank0 or compute bank+0x14; both renderer callbacks skipped per r422 policy; title stores retained.
+0A3DC5E8	RetailGraphicsContextInterfaceVtable	table	ROLE CORRECTION: historical Compute label is inverted. DCB span ctx+0x12610; sv-prim bind_tables entries wrapper_route returns GraphicsOnly; constructor modes1/2; 01209E40 tail bank0. Director-authorized correction; canonical rename pending next batch.
+0A3DC2C8	RetailComputeContextInterfaceVtable	table	ROLE CORRECTION: historical Gfx label is inverted. ACB packet methods; sv-prim bind_tables entries wrapper_route returns ComputeOnly; constructor mode0; 01209E40 tail masks+0x14,dwords+0x18,bytes+0xC. Director-authorized correction; canonical rename pending next batch.

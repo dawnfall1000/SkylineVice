@@ -1,0 +1,12 @@
+stage	pc	operation	dmask	ResourcePath	semantic	CPU_producer	native_constant_predicate	physical_format	descriptor_load_pc
+2640	00138	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	00058
+2646	00128	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00134	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0013C	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00148	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00210	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0021C	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00228	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00230	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0023C	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2644	00080	image_load	1	USER[2]+0x20	5DD25185	input08 depth wrapper default	original pixel loop/EXEC	Float	00018

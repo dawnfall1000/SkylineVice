@@ -1,0 +1,14 @@
+[
+  {
+    "url": "https://docs.vulkan.org/refpages/latest/refpages/source/ClipDistance.html",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "url": "https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceFeatures.html",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "url": "https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_shader_quad_control.html",
+    "error": "HTTP Error 403: Forbidden"
+  }
+]

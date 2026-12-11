@@ -230,7 +230,8 @@ impl Drop for PendingSampledImage {
 pub struct SampledImage {
     device: Device,
     image: vk::Image,
-    memory: vk::DeviceMemory,
+    // Returned to the shared sub-allocator after the image is destroyed.
+    allocation: Option<crate::vk_memory::MemoryAllocation>,
     view: vk::ImageView,
 }
 
@@ -271,25 +272,22 @@ impl SampledImage {
             let mut atlas = Self {
                 device: device.clone(),
                 image,
-                memory: vk::DeviceMemory::null(),
+                allocation: None,
                 view: vk::ImageView::null(),
             };
-            let requirements = device.get_image_memory_requirements(image);
-            let (index, _) =
-                memory_type(memory, requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-            atlas.memory = device
-                .allocate_memory(
-                    &vk::MemoryAllocateInfo::default()
-                        .allocation_size(requirements.size)
-                        .memory_type_index(index)
-                        .push_next(&mut dedicated),
-                    None,
+            atlas.allocation = Some(
+                crate::vk_memory::allocate_image(
+                    device,
+                    memory,
+                    image,
+                    crate::vk_memory::ResourceTiling::Optimal,
+                    |requirements| {
+                        memory_type(memory, *requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                            .map(|(index, _)| index)
+                    },
                 )
-                .context("allocate sampled image image memory")?;
-            device
-                .bind_image_memory(image, atlas.memory, 0)
-                .context("bind sampled image image memory")?;
+                .context("allocate sampled image image memory")?,
+            );
             atlas.view = device
                 .create_image_view(
                     &vk::ImageViewCreateInfo::default()
@@ -310,8 +308,8 @@ impl Drop for SampledImage {
         unsafe {
             self.device.destroy_image_view(self.view, None);
             self.device.destroy_image(self.image, None);
-            self.device.free_memory(self.memory, None);
         }
+        drop(self.allocation.take());
     }
 }
 

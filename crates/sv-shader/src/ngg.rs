@@ -36,7 +36,7 @@ pub mod cascade;
 mod entry_defs;
 pub mod mesh_output;
 pub mod mesh_lower;
-pub use mesh_lower::{MeshLowered, lower_mesh};
+pub use mesh_lower::{MESHLET_BASE_FIELD, MeshLowered, is_fast_launch, lower_mesh, lower_mesh_stage};
 pub mod meshlet;
 pub mod title_mesh;
 

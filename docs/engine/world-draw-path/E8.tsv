@@ -1,0 +1,1750 @@
+job	order	kind	detail	evidence
+011F9F10	1	state	[R] v8 = a1;	011F9F10.c:164
+011F9F10	2	state	[R] v209 = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	011F9F10.c:165
+011F9F10	3	state	[R] if ( !byte_B3F4EB0 )	011F9F10.c:166
+011F9F10	4	tls	[R] *((_DWORD *)&g_RetailVisibilityLaneByThread + *(unsigned __int8 *)(__readfsqword(0) - 324)) = 0;	011F9F10.c:168
+011F9F10	5	helper	[R] BeginRetailVisibilityPhaseTwo();	011F9F10.c:169
+011F9F10	6	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:171
+011F9F10	7	helper	[R] a2 = sub_0(a1);	011F9F10.c:172
+011F9F10	8	tls	[R] v9 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:173
+011F9F10	9	state	[R] if ( RetailFrameProgressMarkerMagic == 2104571122 )	011F9F10.c:174
+011F9F10	10	state	[R] v10 = byte_E3F5378;	011F9F10.c:176
+011F9F10	11	helper	[R] LOBYTE(v11) = *(_BYTE *)(v9 + 74129) + 1;	011F9F10.c:177
+011F9F10	12	state	[R] *(_BYTE *)(v9 + 74129) = v11;	011F9F10.c:178
+011F9F10	13	state	[R] v11 = (unsigned __int8)v11;	011F9F10.c:179
+011F9F10	14	state	[R] *(_BYTE *)(v9 + (unsigned __int8)v11 + 74125) = v10;	011F9F10.c:180
+011F9F10	15	state	[R] else	011F9F10.c:182
+011F9F10	16	state	[R] v11 = *(unsigned __int8 *)(v9 + 74129);	011F9F10.c:184
+011F9F10	17	state	[R] if ( *(_BYTE *)(v9 + v11 + 74125) )	011F9F10.c:186
+011F9F10	18	helper	[R] plt_sceAgcCbReleaseMem_8f68f40(	011F9F10.c:187
+011F9F10	19	state	[R] v9 + 75280,	011F9F10.c:188
+011F9F10	20	state	[R] 40,	011F9F10.c:189
+011F9F10	21	state	[R] 0,	011F9F10.c:190
+011F9F10	22	state	[R] 1,	011F9F10.c:191
+011F9F10	23	state	[R] 3,	011F9F10.c:192
+011F9F10	24	state	[R] RendererFrameRecordingBankLabels	011F9F10.c:193
+011F9F10	25	helper	[R] + 32LL * (unsigned int)(18 * HIDWORD(RendererFrameRecordingBankResetWord))	011F9F10.c:194
+011F9F10	26	state	[R] + 32LL * *(unsigned int *)((char *)&loc_1E838 + v9),	011F9F10.c:195
+011F9F10	27	state	[R] 1,	011F9F10.c:196
+011F9F10	28	state	[R] 2104571122,	011F9F10.c:197
+011F9F10	29	state	[R] 0,	011F9F10.c:198
+011F9F10	30	state	[R] 1,	011F9F10.c:199
+011F9F10	31	state	[R] 0,	011F9F10.c:200
+011F9F10	32	state	[R] 0);	011F9F10.c:201
+011F9F10	33	state	[R] v182 = v9;	011F9F10.c:202
+011F9F10	34	target	[R] BeginRetailEffectRenderPassJob(a1, 67, 0); Default scene targets via 011E3B20 (see E8.md).	011F9F10.c:203
+011F9F10	35	tls	[R] v12 = __readfsqword(0);	011F9F10.c:204
+011F9F10	36	tls	[R] *(_DWORD *)(v12 - 2620) = 1;	011F9F10.c:205
+011F9F10	37	helper	[R] PrepareRenderPhaseComputeInputs(a1, 67, v13, v14, v15, v16);	011F9F10.c:206
+011F9F10	38	state	[R] _ZF = ThirdFinishWeakCell == 0;	011F9F10.c:207
+011F9F10	39	tls	[R] *(_DWORD *)(v12 - 4816) = 4 - *(unsigned __int8 *)(v12 - 4899);	011F9F10.c:208
+011F9F10	40	state	[R] if ( !_ZF )	011F9F10.c:209
+011F9F10	41	helper	[R] a2 = sub_0(a1);	011F9F10.c:210
+011F9F10	42	tls	[R] v18 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:211
+011F9F10	43	state	[R] v19 = *(_QWORD *)(DeferredLightingFrameBufferRoot0 + 40);	011F9F10.c:212
+011F9F10	44	state	[R] v20 = *(_QWORD *)(v19 + 8);	011F9F10.c:213
+011F9F10	45	state	[R] v21 = *(_WORD *)(v20 + 18) - 1;	011F9F10.c:214
+011F9F10	46	state	[R] if ( (*(_WORD *)(v20 + 16) & 0x1F80) == 0x980 )	011F9F10.c:215
+011F9F10	47	state	[R] if ( v21 >= (unsigned __int16)RendererResourceRegistryCapacity )	011F9F10.c:217
+011F9F10	48	state	[R] goto LABEL_18;	011F9F10.c:218
+011F9F10	49	state	[R] v22 = *(unsigned int *)(v19 + 18) | ((unsigned __int64)*(unsigned __int16 *)(v19 + 22) << 32);	011F9F10.c:219
+011F9F10	50	state	[R] else	011F9F10.c:221
+011F9F10	51	state	[R] if ( v21 >= (unsigned __int16)RendererResourceRegistryCapacity )	011F9F10.c:223
+011F9F10	52	state	[R] goto LABEL_18;	011F9F10.c:224
+011F9F10	53	state	[R] v22 = 0xFFFFFFFFFFFFLL;	011F9F10.c:225
+011F9F10	54	state	[R] *(_BYTE *)(v18 + 74020) = 1;	011F9F10.c:227
+011F9F10	55	helper	[R] RecordResourceAccessBookkeeping(v18, 0, v20, v22, 131);	011F9F10.c:228
+011F9F10	56	state	[R] LABEL_18:	011F9F10.c:229
+011F9F10	57	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:230
+011F9F10	58	helper	[R] a2 = sub_0(v18);	011F9F10.c:231
+011F9F10	59	tls	[R] v23 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:232
+011F9F10	60	state	[R] BindRetailRotatingFrameConstantRows_1208090(v23, 0, a2);	011F9F10.c:233
+011F9F10	61	helper	[R] sub_1200E10();	011F9F10.c:234
+011F9F10	62	helper	[R] if ( (_QWORD)xmmword_D0B50D0 && HIDWORD(qword_D0B50C0) )	011F9F10.c:235
+011F9F10	63	state	[R] v81 = *(_DWORD *)(v8 + 8);	011F9F10.c:237
+011F9F10	64	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:238
+011F9F10	65	helper	[R] sub_0(v23);	011F9F10.c:239
+011F9F10	66	tls	[R] v82 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:240
+011F9F10	67	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:241
+011F9F10	68	helper	[R] sub_0(v23);	011F9F10.c:242
+011F9F10	69	tls	[R] v83 = *((_DWORD *)&xmmword_C036A60 + (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v82);	011F9F10.c:243
+011F9F10	70	helper	[R] sub_2C7050(0, 0);	011F9F10.c:244
+011F9F10	71	state	[R] v84 = 0;	011F9F10.c:245
+011F9F10	72	helper	[R] PublishFrameJobSelectedState(0);	011F9F10.c:246
+011F9F10	73	state	[R] if ( v81 != 35 && v81 != 83 && v81 - 65 > 0x11 )	011F9F10.c:247
+011F9F10	74	helper	[R] sub_369DE30(v81);	011F9F10.c:249
+011F9F10	75	state	[R] LABEL_250:	011F9F10.c:250
+011F9F10	76	state	[R] v23 = v83;	011F9F10.c:251
+011F9F10	77	helper	[R] sub_2C7050(v83, 0);	011F9F10.c:252
+011F9F10	78	state	[R] goto LABEL_22;	011F9F10.c:253
+011F9F10	79	state	[R] v179 = v8;	011F9F10.c:255
+011F9F10	80	state	[R] if ( qword_A3E9CC8 )	011F9F10.c:256
+011F9F10	81	helper	[R] sub_0(0);	011F9F10.c:257
+011F9F10	82	tls	[R] v85 = __readfsqword(0);	011F9F10.c:258
+011F9F10	83	state	[R] v86 = *(_QWORD *)(v85 - 32);	011F9F10.c:259
+011F9F10	84	state	[R] if ( !*(_BYTE *)(v86 + 1813) )	011F9F10.c:260
+011F9F10	85	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:262
+011F9F10	86	state	[R] _RSI = v198;	011F9F10.c:263
+011F9F10	87	state	[R] v84 = *(_QWORD *)(v85 - 32);	011F9F10.c:264
+011F9F10	88	state	[R] vmovups xmmword ptr [rsi], xmm0	011F9F10.c:267
+011F9F10	89	state	[R] vmovsd  xmm0, qword ptr cs:RendererViewportDefaultDepthLanes	011F9F10.c:268
+011F9F10	90	state	[R] vmovups xmmword ptr [rsi+10h], xmm0	011F9F10.c:269
+011F9F10	91	state	[R] vmovups xmm0, cs:xmmword_9AB6460	011F9F10.c:270
+011F9F10	92	state	[R] vmovups xmmword ptr [rsi+20h], xmm0	011F9F10.c:271
+011F9F10	93	state	[R] vxorps  xmm0, xmm0, xmm0	011F9F10.c:272
+011F9F10	94	state	[R] vmovups xmmword ptr [rsi+30h], xmm0	011F9F10.c:273
+011F9F10	95	helper	[R] ActivateViewportCameraConstants(v84);	011F9F10.c:275
+011F9F10	96	state	[R] _ZF = ThirdFinishWeakCell == 0;	011F9F10.c:277
+011F9F10	97	state	[R] v183 = v83;	011F9F10.c:278
+011F9F10	98	state	[R] *(_BYTE *)(v86 + 1813) = 1;	011F9F10.c:279
+011F9F10	99	state	[R] if ( _ZF )	011F9F10.c:280
+011F9F10	100	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:282
+011F9F10	101	state	[R] v90 = *(_WORD *)(_RAX + 74280);	011F9F10.c:283
+011F9F10	102	state	[R] v88 = *(_WORD *)((char *)&loc_1221E + _RAX);	011F9F10.c:284
+011F9F10	103	state	[R] v195 = *(_BYTE *)(_RAX + 74268);	011F9F10.c:285
+011F9F10	104	state	[R] v193 = v90;	011F9F10.c:286
+011F9F10	105	state	[R] else	011F9F10.c:288
+011F9F10	106	helper	[R] sub_0(v84);	011F9F10.c:290
+011F9F10	107	tls	[R] v87 = __readfsqword(0);	011F9F10.c:291
+011F9F10	108	state	[R] v193 = *(_WORD *)(*(_QWORD *)(v87 - 40) + 74280LL);	011F9F10.c:292
+011F9F10	109	helper	[R] sub_0(v84);	011F9F10.c:293
+011F9F10	110	state	[R] v88 = *(_WORD *)((char *)&loc_1221E + *(_QWORD *)(v87 - 40));	011F9F10.c:294
+011F9F10	111	helper	[R] sub_0(v84);	011F9F10.c:295
+011F9F10	112	state	[R] v195 = *(_BYTE *)(*(_QWORD *)(v87 - 40) + 74268LL);	011F9F10.c:296
+011F9F10	113	helper	[R] sub_0(v84);	011F9F10.c:297
+011F9F10	114	state	[R] _RAX = *(_QWORD *)(v87 - 40);	011F9F10.c:298
+011F9F10	115	state	[R] v90 = *(_WORD *)(_RAX + 74280);	011F9F10.c:299
+011F9F10	116	state	[R] if ( v90 != StartupColorMaskAllStateId )	011F9F10.c:301
+011F9F10	117	state	[R] *(_WORD *)(_RAX + 74280) = StartupColorMaskAllStateId;	011F9F10.c:303
+011F9F10	118	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	011F9F10.c:304
+011F9F10	119	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:306
+011F9F10	120	helper	[R] sub_0(v84);	011F9F10.c:308
+011F9F10	121	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:309
+011F9F10	122	state	[R] vbroadcastss xmm1, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	011F9F10.c:313
+011F9F10	123	state	[R] vcmpneqps xmm0, xmm1, xmmword ptr [rax+121C0h]	011F9F10.c:314
+011F9F10	124	state	[R] vtestps xmm0, xmm0	011F9F10.c:315
+011F9F10	125	state	[R] if ( !_ZF )	011F9F10.c:317
+011F9F10	126	state	[R] __asm { vmovups xmmword ptr [rax+121C0h], xmm1 }	011F9F10.c:319
+011F9F10	127	state	[R] vcmpneqps xmm0, xmm1, xmmword ptr [rax+12230h]	011F9F10.c:322
+011F9F10	128	state	[R] vtestps xmm0, xmm0	011F9F10.c:323
+011F9F10	129	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFBFFFFFFLL | ((unsigned __int8)!_ZF << 26);	011F9F10.c:325
+011F9F10	130	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:327
+011F9F10	131	helper	[R] sub_0(v84);	011F9F10.c:329
+011F9F10	132	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:330
+011F9F10	133	state	[R] if ( *(_QWORD *)(_RAX + 74256) != -1 )	011F9F10.c:332
+011F9F10	134	state	[R] *(_QWORD *)(_RAX + 74256) = -1;	011F9F10.c:334
+011F9F10	135	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	011F9F10.c:335
+011F9F10	136	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:337
+011F9F10	137	helper	[R] sub_0(v84);	011F9F10.c:339
+011F9F10	138	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:340
+011F9F10	139	state	[R] v95 = StartupRasterPreset1StateId;	011F9F10.c:342
+011F9F10	140	state	[R] if ( *(_BYTE *)(_RAX + 74268) != StartupRasterPreset1StateId )	011F9F10.c:343
+011F9F10	141	state	[R] *(_BYTE *)(_RAX + 74268) = StartupRasterPreset1StateId;	011F9F10.c:345
+011F9F10	142	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFF7FFFFLL	011F9F10.c:346
+011F9F10	143	state	[R] | ((unsigned __int8)(*(_BYTE *)(_RAX + 74380) != (unsigned __int8)v95) << 19);	011F9F10.c:347
+011F9F10	144	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:349
+011F9F10	145	helper	[R] sub_0(v84);	011F9F10.c:351
+011F9F10	146	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:352
+011F9F10	147	state	[R] v96 = word_D4FD800;	011F9F10.c:354
+011F9F10	148	state	[R] v191 = v88;	011F9F10.c:355
+011F9F10	149	state	[R] if ( *(_WORD *)((char *)&loc_1221E + _RAX) != word_D4FD800 )	011F9F10.c:356
+011F9F10	150	state	[R] *(_WORD *)((char *)&loc_1221E + _RAX) = word_D4FD800;	011F9F10.c:358
+011F9F10	151	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFEFFFFFLL	011F9F10.c:359
+011F9F10	152	state	[R] | ((unsigned __int8)(*(_WORD *)(_RAX + 74382) != (unsigned __int16)v96) << 20);	011F9F10.c:360
+011F9F10	153	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:362
+011F9F10	154	helper	[R] if ( HIDWORD(qword_D0B50C0) )	011F9F10.c:363
+011F9F10	155	state	[R] _RBX = 148;	011F9F10.c:365
+011F9F10	156	helper	[R] for ( i = 0; i < HIDWORD(qword_D0B50C0); ++i )	011F9F10.c:366
+011F9F10	157	state	[R] _R12 = xmmword_D0B50D0;	011F9F10.c:368
+011F9F10	158	state	[R] v101 = *(unsigned __int8 *)(xmmword_D0B50D0 + _RBX + 141);	011F9F10.c:369
+011F9F10	159	state	[R] v102 = (char *)&unk_9E1F310 + ((unsigned __int8)v101 & 0xF8);	011F9F10.c:370
+011F9F10	160	state	[R] if ( RetailTaaEnabled != 1 || (dword_BF0E558 & 0x10) == 0 )	011F9F10.c:371
+011F9F10	161	state	[R] goto LABEL_154;	011F9F10.c:372
+011F9F10	162	state	[R] if ( qword_A3E9C98 )	011F9F10.c:373
+011F9F10	163	helper	[R] sub_0(v84);	011F9F10.c:375
+011F9F10	164	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:376
+011F9F10	165	tls	[R] if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )	011F9F10.c:377
+011F9F10	166	state	[R] LABEL_152:	011F9F10.c:379
+011F9F10	167	state	[R] v104 = 92;	011F9F10.c:380
+011F9F10	168	state	[R] goto LABEL_153;	011F9F10.c:381
+011F9F10	169	helper	[R] sub_0(v84);	011F9F10.c:383
+011F9F10	170	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:384
+011F9F10	171	tls	[R] v103 = *(_DWORD *)(__readfsqword(0) - 240);	011F9F10.c:385
+011F9F10	172	state	[R] else	011F9F10.c:387
+011F9F10	173	tls	[R] v103 = *(_DWORD *)(__readfsqword(0) - 240);	011F9F10.c:389
+011F9F10	174	state	[R] if ( (v103 & 6) != 0 )	011F9F10.c:390
+011F9F10	175	state	[R] goto LABEL_152;	011F9F10.c:391
+011F9F10	176	state	[R] v104 = 88;	011F9F10.c:393
+011F9F10	177	state	[R] if ( (v103 & 0x20) != 0 )	011F9F10.c:394
+011F9F10	178	state	[R] goto LABEL_152;	011F9F10.c:395
+011F9F10	179	state	[R] LABEL_153:	011F9F10.c:396
+011F9F10	180	state	[R] v102 = (char *)&unk_9E1F310	011F9F10.c:397
+011F9F10	181	state	[R] + 256	011F9F10.c:398
+011F9F10	182	state	[R] * (*((_DWORD *)&g_TemporalAAEffect	011F9F10.c:399
+011F9F10	183	state	[R] + 19 * *(int *)((char *)&g_retailBootstrapSchedulerThreadRecord + v104)	011F9F10.c:400
+011F9F10	184	state	[R] + 72)	011F9F10.c:401
+011F9F10	185	state	[R] & 3)	011F9F10.c:402
+011F9F10	186	state	[R] + 8 * (v101 >> 3);	011F9F10.c:403
+011F9F10	187	state	[R] LABEL_154:	011F9F10.c:404
+011F9F10	188	state	[R] if ( *(_QWORD *)v102 )	011F9F10.c:405
+011F9F10	189	state	[R] v105 = (__int64 *)(_R12 + _RBX - 148);	011F9F10.c:407
+011F9F10	190	state	[R] v84 = *v105;	011F9F10.c:408
+011F9F10	191	state	[R] if ( *v105 )	011F9F10.c:409
+011F9F10	192	state	[R] v106 = (*(__int64 (__fastcall **)(__int64, _QWORD, double))(*(_QWORD *)v84 + 72LL))(	011F9F10.c:411
+011F9F10	193	state	[R] v84,	011F9F10.c:412
+011F9F10	194	state	[R] 0,	011F9F10.c:413
+011F9F10	195	state	[R] *(double *)&_XMM0);	011F9F10.c:414
+011F9F10	196	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:415
+011F9F10	197	state	[R] if ( (v106 & 0xFF00) != 0 )	011F9F10.c:416
+011F9F10	198	state	[R] v84 = *v105;	011F9F10.c:418
+011F9F10	199	state	[R] v107 = (*(__int64 (__fastcall **)(__int64, _QWORD, double))(*(_QWORD *)*v105 + 72LL))(	011F9F10.c:419
+011F9F10	200	state	[R] *v105,	011F9F10.c:420
+011F9F10	201	state	[R] 0,	011F9F10.c:421
+011F9F10	202	state	[R] *(double *)&_XMM0);	011F9F10.c:422
+011F9F10	203	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:423
+011F9F10	204	state	[R] if ( (v107 & 1) != 0 )	011F9F10.c:424
+011F9F10	205	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:426
+011F9F10	206	helper	[R] sub_0(v84);	011F9F10.c:427
+011F9F10	207	tls	[R] v108 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:428
+011F9F10	208	state	[R] v184 = *(unsigned __int8 *)(_R12 + _RBX + 52);	011F9F10.c:429
+011F9F10	209	state	[R] v109 = *(unsigned __int8 *)(_R12 + _RBX + 140) | (8 * v184);	011F9F10.c:430
+011F9F10	210	state	[R] if ( *(_DWORD *)(v108 + 74264) != v109 )	011F9F10.c:431
+011F9F10	211	state	[R] *(_DWORD *)(v108 + 74264) = v109;	011F9F10.c:433
+011F9F10	212	state	[R] *(_QWORD *)(v108 + 74672) = *(_QWORD *)(v108 + 74672) & 0xFFFFFFFFFDFFFFFFLL	011F9F10.c:434
+011F9F10	213	state	[R] | ((unsigned __int8)(*(_DWORD *)((char *)&loc_12288 + v108) != v109) << 25);	011F9F10.c:435
+011F9F10	214	state	[R] vpmovzxbd xmm1, dword ptr [r12+rbx+8]	011F9F10.c:439
+011F9F10	215	state	[R] vmovss  xmm0, dword ptr [r12+rbx+4]	011F9F10.c:440
+011F9F10	216	state	[R] vmovss  xmm2, dword ptr [r12+rbx+0Ch]	011F9F10.c:441
+011F9F10	217	state	[R] v112 = *(__int16 *)(_R12 + _RBX + 16);	011F9F10.c:443
+011F9F10	218	state	[R] v113 = *(unsigned __int16 *)(_R12 + _RBX + 18);	011F9F10.c:444
+011F9F10	219	state	[R] vmovss  [rbp+var_A4], xmm0	011F9F10.c:447
+011F9F10	220	state	[R] vmovss  [rbp+var_A8], xmm2	011F9F10.c:448
+011F9F10	221	state	[R] vmovdqa [rbp+var_E0], xmm1	011F9F10.c:449
+011F9F10	222	helper	[R] sub_2606350(	011F9F10.c:451
+011F9F10	223	state	[R] 1,	011F9F10.c:452
+011F9F10	224	state	[R] *(unsigned __int8 *)(_R12 + _RBX + 141),	011F9F10.c:453
+011F9F10	225	state	[R] 1,	011F9F10.c:454
+011F9F10	226	state	[R] 0,	011F9F10.c:455
+011F9F10	227	state	[R] *(unsigned __int8 *)(_R12 + _RBX + 141),	011F9F10.c:456
+011F9F10	228	state	[R] 0,	011F9F10.c:457
+011F9F10	229	state	[R] 0,	011F9F10.c:458
+011F9F10	230	state	[R] 0);	011F9F10.c:459
+011F9F10	231	state	[R] vcvtdq2ps xmm0, [rbp+var_E0]	011F9F10.c:462
+011F9F10	232	state	[R] vbroadcastss xmm1, cs:dword_9C7CBC8	011F9F10.c:463
+011F9F10	233	state	[R] vmulps  xmm1, xmm0, xmm1	011F9F10.c:467
+011F9F10	234	state	[R] vmovss  xmm0, [rbp+var_A4]	011F9F10.c:468
+011F9F10	235	helper	[R] sub_260EEA0(v112, 0, *(double *)&_XMM0, *(double *)&_XMM1);	011F9F10.c:470
+011F9F10	236	helper	[R] sub_260C740((unsigned __int8)v184, v113);	011F9F10.c:471
+011F9F10	237	state	[R] __asm { vmovss  xmm0, [rbp+var_A8] }	011F9F10.c:472
+011F9F10	238	helper	[R] sub_2F67D50(*(double *)&_XMM0);	011F9F10.c:473
+011F9F10	239	state	[R] v119 = _R12 + _RBX - 148;	011F9F10.c:474
+011F9F10	240	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:475
+011F9F10	241	helper	[R] *(double *)&_XMM0 = sub_0((unsigned __int8)v184);	011F9F10.c:476
+011F9F10	242	state	[R] v120 = (unsigned __int16)word_D0B517A;	011F9F10.c:477
+011F9F10	243	state	[R] if ( word_D0B517A )	011F9F10.c:478
+011F9F10	244	state	[R] v121 = (unsigned __int16)word_D0B517A >> 2;	011F9F10.c:480
+011F9F10	245	tls	[R] v122 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:481
+011F9F10	246	helper	[R] v123 = PublishTransientShaderConstantRecord(v122, (unsigned __int16)word_D0B517A, _RBX + _R12, 4);	011F9F10.c:482
+011F9F10	247	helper	[R] ReplaceLegacyConstantSlotRefAndRelease(v122, v120 >> 2, v123);	011F9F10.c:483
+011F9F10	248	state	[R] *(_WORD *)(v122 + 2 * v121 + 28800) = 0;	011F9F10.c:484
+011F9F10	249	state	[R] v119 = _R12 + _RBX - 148;	011F9F10.c:485
+011F9F10	250	state	[R] v84 = v119;	011F9F10.c:487
+011F9F10	251	helper	[R] sub_329990(v119, 65281, *(double *)&_XMM0);	011F9F10.c:488
+011F9F10	252	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:489
+011F9F10	253	state	[R] _RBX += 304;	011F9F10.c:494
+011F9F10	254	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:497
+011F9F10	255	helper	[R] sub_0(v84);	011F9F10.c:499
+011F9F10	256	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:500
+011F9F10	257	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:502
+011F9F10	258	state	[R] if ( *(_WORD *)(_RAX + 74280) != v193 )	011F9F10.c:503
+011F9F10	259	state	[R] *(_WORD *)(_RAX + 74280) = v193;	011F9F10.c:505
+011F9F10	260	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	011F9F10.c:506
+011F9F10	261	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:508
+011F9F10	262	helper	[R] sub_0(v84);	011F9F10.c:510
+011F9F10	263	state	[R] __asm { vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:511
+011F9F10	264	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:512
+011F9F10	265	state	[R] vmovaps xmm1, xmm0	011F9F10.c:516
+011F9F10	266	state	[R] vcmpneqps xmm0, xmm0, xmmword ptr [rax+121C0h]	011F9F10.c:517
+011F9F10	267	state	[R] vtestps xmm0, xmm0	011F9F10.c:518
+011F9F10	268	state	[R] if ( !_ZF )	011F9F10.c:520
+011F9F10	269	state	[R] __asm { vmovups xmmword ptr [rax+121C0h], xmm1 }	011F9F10.c:522
+011F9F10	270	state	[R] vcmpneqps xmm0, xmm1, xmmword ptr [rax+12230h]	011F9F10.c:525
+011F9F10	271	state	[R] vtestps xmm0, xmm0	011F9F10.c:526
+011F9F10	272	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFBFFFFFFLL | ((unsigned __int8)!_ZF << 26);	011F9F10.c:528
+011F9F10	273	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:530
+011F9F10	274	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:532
+011F9F10	275	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:533
+011F9F10	276	state	[R] if ( *(_QWORD *)(_RAX + 74256) != -1 )	011F9F10.c:535
+011F9F10	277	state	[R] *(_QWORD *)(_RAX + 74256) = -1;	011F9F10.c:537
+011F9F10	278	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	011F9F10.c:538
+011F9F10	279	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:540
+011F9F10	280	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:542
+011F9F10	281	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:543
+011F9F10	282	state	[R] if ( *(_WORD *)((char *)&loc_1221E + _RAX) != v191 )	011F9F10.c:545
+011F9F10	283	state	[R] *(_WORD *)((char *)&loc_1221E + _RAX) = v191;	011F9F10.c:547
+011F9F10	284	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFEFFFFFLL	011F9F10.c:548
+011F9F10	285	state	[R] | ((unsigned __int8)(*(_WORD *)(_RAX + 74382) != v191) << 20);	011F9F10.c:549
+011F9F10	286	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:551
+011F9F10	287	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:553
+011F9F10	288	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:554
+011F9F10	289	state	[R] if ( *(_DWORD *)(_RAX + 74264) != 255 )	011F9F10.c:556
+011F9F10	290	state	[R] *(_DWORD *)(_RAX + 74264) = 255;	011F9F10.c:558
+011F9F10	291	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFDFFFFFFLL	011F9F10.c:559
+011F9F10	292	state	[R] | ((unsigned __int8)(*(_DWORD *)((char *)&loc_12288 + _RAX) != 255) << 25);	011F9F10.c:560
+011F9F10	293	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:562
+011F9F10	294	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:564
+011F9F10	295	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:565
+011F9F10	296	state	[R] if ( *(_BYTE *)(_RAX + 74268) != v195 )	011F9F10.c:567
+011F9F10	297	state	[R] *(_BYTE *)(_RAX + 74268) = v195;	011F9F10.c:569
+011F9F10	298	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFF7FFFFLL	011F9F10.c:570
+011F9F10	299	state	[R] | ((unsigned __int8)(*(_BYTE *)(_RAX + 74380) != v195) << 19);	011F9F10.c:571
+011F9F10	300	state	[R] if ( qword_A3E9CC8 )	011F9F10.c:573
+011F9F10	301	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:574
+011F9F10	302	tls	[R] v127 = __readfsqword(0);	011F9F10.c:575
+011F9F10	303	state	[R] v128 = *(_QWORD *)(v127 - 32);	011F9F10.c:576
+011F9F10	304	state	[R] if ( !*(_BYTE *)(v128 + 1813) )	011F9F10.c:577
+011F9F10	305	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:579
+011F9F10	306	state	[R] _RSI = v198;	011F9F10.c:580
+011F9F10	307	state	[R] v84 = *(_QWORD *)(v127 - 32);	011F9F10.c:581
+011F9F10	308	state	[R] vmovups xmmword ptr [rsi], xmm0	011F9F10.c:584
+011F9F10	309	state	[R] vmovsd  xmm0, qword ptr cs:RendererViewportDefaultDepthLanes	011F9F10.c:585
+011F9F10	310	state	[R] vmovups xmmword ptr [rsi+10h], xmm0	011F9F10.c:586
+011F9F10	311	state	[R] vmovups xmm0, cs:xmmword_9AB6460	011F9F10.c:587
+011F9F10	312	state	[R] vmovups xmmword ptr [rsi+20h], xmm0	011F9F10.c:588
+011F9F10	313	state	[R] vxorps  xmm0, xmm0, xmm0	011F9F10.c:589
+011F9F10	314	state	[R] vmovups xmmword ptr [rsi+30h], xmm0	011F9F10.c:590
+011F9F10	315	helper	[R] ActivateViewportCameraConstants(v84);	011F9F10.c:592
+011F9F10	316	state	[R] _ZF = ThirdFinishWeakCell == 0;	011F9F10.c:594
+011F9F10	317	state	[R] *(_BYTE *)(v128 + 1813) = 1;	011F9F10.c:595
+011F9F10	318	state	[R] if ( _ZF )	011F9F10.c:596
+011F9F10	319	tls	[R] v159 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:598
+011F9F10	320	state	[R] v194 = *(_WORD *)(v159 + 74280);	011F9F10.c:599
+011F9F10	321	state	[R] v192 = *(_WORD *)((char *)&loc_1221E + v159);	011F9F10.c:600
+011F9F10	322	state	[R] v196 = *(_BYTE *)(v159 + 74268);	011F9F10.c:601
+011F9F10	323	helper	[R] sub_1201640(*(double *)&_XMM0, *(double *)&_XMM1);	011F9F10.c:602
+011F9F10	324	state	[R] else	011F9F10.c:604
+011F9F10	325	helper	[R] sub_0(v84);	011F9F10.c:606
+011F9F10	326	tls	[R] v129 = __readfsqword(0);	011F9F10.c:607
+011F9F10	327	state	[R] v194 = *(_WORD *)(*(_QWORD *)(v129 - 40) + 74280LL);	011F9F10.c:608
+011F9F10	328	helper	[R] sub_0(v84);	011F9F10.c:609
+011F9F10	329	state	[R] v192 = *(_WORD *)((char *)&loc_1221E + *(_QWORD *)(v129 - 40));	011F9F10.c:610
+011F9F10	330	helper	[R] v130 = sub_0(v84);	011F9F10.c:611
+011F9F10	331	state	[R] v196 = *(_BYTE *)(*(_QWORD *)(v129 - 40) + 74268LL);	011F9F10.c:612
+011F9F10	332	helper	[R] sub_1201640(v130, *(double *)&_XMM1);	011F9F10.c:613
+011F9F10	333	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:614
+011F9F10	334	state	[R] v131 = word_D4FD802;	011F9F10.c:616
+011F9F10	335	tls	[R] v132 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:617
+011F9F10	336	state	[R] if ( *(_WORD *)((char *)&loc_1221E + v132) != word_D4FD802 )	011F9F10.c:618
+011F9F10	337	state	[R] *(_WORD *)((char *)&loc_1221E + v132) = word_D4FD802;	011F9F10.c:620
+011F9F10	338	state	[R] *(_QWORD *)(v132 + 74672) = *(_QWORD *)(v132 + 74672) & 0xFFFFFFFFFFEFFFFFLL	011F9F10.c:621
+011F9F10	339	state	[R] | ((unsigned __int8)(*(_WORD *)(v132 + 74382) != (unsigned __int16)v131) << 20);	011F9F10.c:622
+011F9F10	340	helper	[R] if ( !HIDWORD(qword_D0B50C0) )	011F9F10.c:624
+011F9F10	341	state	[R] LABEL_223:	011F9F10.c:626
+011F9F10	342	helper	[R] sub_1200C70(*(double *)&_XMM0);	011F9F10.c:627
+011F9F10	343	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:628
+011F9F10	344	helper	[R] sub_0(v84);	011F9F10.c:629
+011F9F10	345	state	[R] v8 = v179;	011F9F10.c:630
+011F9F10	346	state	[R] v83 = v183;	011F9F10.c:631
+011F9F10	347	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:632
+011F9F10	348	state	[R] if ( *(_WORD *)(_RAX + 74280) != v194 )	011F9F10.c:633
+011F9F10	349	state	[R] *(_WORD *)(_RAX + 74280) = v194;	011F9F10.c:635
+011F9F10	350	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	011F9F10.c:636
+011F9F10	351	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:638
+011F9F10	352	helper	[R] sub_0(v84);	011F9F10.c:640
+011F9F10	353	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:641
+011F9F10	354	state	[R] vbroadcastss xmm1, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	011F9F10.c:645
+011F9F10	355	state	[R] vcmpneqps xmm0, xmm1, xmmword ptr [rax+121C0h]	011F9F10.c:646
+011F9F10	356	state	[R] vtestps xmm0, xmm0	011F9F10.c:647
+011F9F10	357	state	[R] if ( !_ZF )	011F9F10.c:649
+011F9F10	358	state	[R] __asm { vmovups xmmword ptr [rax+121C0h], xmm1 }	011F9F10.c:651
+011F9F10	359	state	[R] vcmpneqps xmm0, xmm1, xmmword ptr [rax+12230h]	011F9F10.c:654
+011F9F10	360	state	[R] vtestps xmm0, xmm0	011F9F10.c:655
+011F9F10	361	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFBFFFFFFLL | ((unsigned __int8)!_ZF << 26);	011F9F10.c:657
+011F9F10	362	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:659
+011F9F10	363	helper	[R] sub_0(v84);	011F9F10.c:661
+011F9F10	364	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:662
+011F9F10	365	state	[R] if ( *(_QWORD *)(_RAX + 74256) != -1 )	011F9F10.c:664
+011F9F10	366	state	[R] *(_QWORD *)(_RAX + 74256) = -1;	011F9F10.c:666
+011F9F10	367	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	011F9F10.c:667
+011F9F10	368	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:669
+011F9F10	369	helper	[R] sub_0(v84);	011F9F10.c:671
+011F9F10	370	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:672
+011F9F10	371	state	[R] if ( *(_WORD *)((char *)&loc_1221E + _RAX) != v192 )	011F9F10.c:674
+011F9F10	372	state	[R] *(_WORD *)((char *)&loc_1221E + _RAX) = v192;	011F9F10.c:676
+011F9F10	373	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFEFFFFFLL	011F9F10.c:677
+011F9F10	374	state	[R] | ((unsigned __int8)(*(_WORD *)(_RAX + 74382) != v192) << 20);	011F9F10.c:678
+011F9F10	375	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:680
+011F9F10	376	helper	[R] sub_0(v84);	011F9F10.c:682
+011F9F10	377	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:683
+011F9F10	378	state	[R] if ( *(_DWORD *)(_RAX + 74264) != 255 )	011F9F10.c:685
+011F9F10	379	state	[R] *(_DWORD *)(_RAX + 74264) = 255;	011F9F10.c:687
+011F9F10	380	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFDFFFFFFLL	011F9F10.c:688
+011F9F10	381	state	[R] | ((unsigned __int8)(*(_DWORD *)((char *)&loc_12288 + _RAX) != 255) << 25);	011F9F10.c:689
+011F9F10	382	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:691
+011F9F10	383	helper	[R] sub_0(v84);	011F9F10.c:693
+011F9F10	384	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:694
+011F9F10	385	state	[R] if ( *(_BYTE *)(_RAX + 74268) != v196 )	011F9F10.c:696
+011F9F10	386	state	[R] *(_BYTE *)(_RAX + 74268) = v196;	011F9F10.c:698
+011F9F10	387	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFF7FFFFLL	011F9F10.c:699
+011F9F10	388	state	[R] | ((unsigned __int8)(*(_BYTE *)(_RAX + 74380) != v196) << 19);	011F9F10.c:700
+011F9F10	389	state	[R] goto LABEL_250;	011F9F10.c:702
+011F9F10	390	state	[R] _RBX = 148;	011F9F10.c:704
+011F9F10	391	state	[R] v134 = 0;	011F9F10.c:705
+011F9F10	392	state	[R] while ( 1 )	011F9F10.c:706
+011F9F10	393	state	[R] _R12 = xmmword_D0B50D0;	011F9F10.c:708
+011F9F10	394	state	[R] v136 = *(unsigned __int8 *)(xmmword_D0B50D0 + _RBX + 141);	011F9F10.c:709
+011F9F10	395	state	[R] v137 = (char *)&unk_9E1F310 + ((unsigned __int8)v136 & 0xF8);	011F9F10.c:710
+011F9F10	396	state	[R] if ( RetailTaaEnabled != 1 || (dword_BF0E558 & 0x10) == 0 )	011F9F10.c:711
+011F9F10	397	state	[R] goto LABEL_209;	011F9F10.c:712
+011F9F10	398	state	[R] if ( qword_A3E9C98 )	011F9F10.c:713
+011F9F10	399	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:715
+011F9F10	400	tls	[R] if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )	011F9F10.c:716
+011F9F10	401	state	[R] LABEL_207:	011F9F10.c:718
+011F9F10	402	state	[R] v139 = 92;	011F9F10.c:719
+011F9F10	403	state	[R] goto LABEL_208;	011F9F10.c:720
+011F9F10	404	helper	[R] *(double *)&_XMM0 = sub_0(v84);	011F9F10.c:722
+011F9F10	405	tls	[R] v138 = *(_DWORD *)(__readfsqword(0) - 240);	011F9F10.c:723
+011F9F10	406	state	[R] else	011F9F10.c:725
+011F9F10	407	tls	[R] v138 = *(_DWORD *)(__readfsqword(0) - 240);	011F9F10.c:727
+011F9F10	408	state	[R] if ( (v138 & 6) != 0 )	011F9F10.c:728
+011F9F10	409	state	[R] goto LABEL_207;	011F9F10.c:729
+011F9F10	410	state	[R] v139 = 88;	011F9F10.c:731
+011F9F10	411	state	[R] if ( (v138 & 0x20) != 0 )	011F9F10.c:732
+011F9F10	412	state	[R] goto LABEL_207;	011F9F10.c:733
+011F9F10	413	state	[R] LABEL_208:	011F9F10.c:734
+011F9F10	414	state	[R] v137 = (char *)&unk_9E1F310	011F9F10.c:735
+011F9F10	415	state	[R] + 256	011F9F10.c:736
+011F9F10	416	state	[R] * (*((_DWORD *)&g_TemporalAAEffect	011F9F10.c:737
+011F9F10	417	state	[R] + 19 * *(int *)((char *)&g_retailBootstrapSchedulerThreadRecord + v139)	011F9F10.c:738
+011F9F10	418	state	[R] + 72)	011F9F10.c:739
+011F9F10	419	state	[R] & 3)	011F9F10.c:740
+011F9F10	420	state	[R] + 8 * (v136 >> 3);	011F9F10.c:741
+011F9F10	421	state	[R] LABEL_209:	011F9F10.c:742
+011F9F10	422	state	[R] if ( *(_QWORD *)v137 )	011F9F10.c:743
+011F9F10	423	state	[R] v140 = (__int64 *)(_R12 + _RBX - 148);	011F9F10.c:745
+011F9F10	424	state	[R] v84 = *v140;	011F9F10.c:746
+011F9F10	425	state	[R] if ( *v140 )	011F9F10.c:747
+011F9F10	426	state	[R] if ( ((*(__int64 (__fastcall **)(__int64, _QWORD, double))(*(_QWORD *)v84 + 72LL))(v84, 0, *(double *)&_XMM0)	011F9F10.c:749
+011F9F10	427	state	[R] & 0xFF00) != 0 )	011F9F10.c:750
+011F9F10	428	state	[R] v84 = *v140;	011F9F10.c:752
+011F9F10	429	state	[R] if ( ((*(__int64 (__fastcall **)(__int64, _QWORD))(*(_QWORD *)*v140 + 72LL))(*v140, 0) & 8) != 0 )	011F9F10.c:753
+011F9F10	430	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:755
+011F9F10	431	helper	[R] sub_0(v84);	011F9F10.c:756
+011F9F10	432	tls	[R] v141 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:757
+011F9F10	433	state	[R] v185 = *(unsigned __int8 *)(_R12 + _RBX + 52);	011F9F10.c:758
+011F9F10	434	state	[R] v142 = *(unsigned __int8 *)(_R12 + _RBX + 140) | (8 * v185);	011F9F10.c:759
+011F9F10	435	state	[R] if ( *(_DWORD *)(v141 + 74264) != v142 )	011F9F10.c:760
+011F9F10	436	state	[R] *(_DWORD *)(v141 + 74264) = v142;	011F9F10.c:762
+011F9F10	437	state	[R] *(_QWORD *)(v141 + 74672) = *(_QWORD *)(v141 + 74672) & 0xFFFFFFFFFDFFFFFFLL	011F9F10.c:763
+011F9F10	438	state	[R] | ((unsigned __int8)(*(_DWORD *)((char *)&loc_12288 + v141) != v142) << 25);	011F9F10.c:764
+011F9F10	439	state	[R] vpmovzxbd xmm1, dword ptr [r12+rbx+8]	011F9F10.c:768
+011F9F10	440	state	[R] vmovss  xmm0, dword ptr [r12+rbx+4]	011F9F10.c:769
+011F9F10	441	state	[R] vmovss  xmm2, dword ptr [r12+rbx+0Ch]	011F9F10.c:770
+011F9F10	442	state	[R] v145 = *(__int16 *)(_R12 + _RBX + 16);	011F9F10.c:772
+011F9F10	443	state	[R] v146 = *(unsigned __int16 *)(_R12 + _RBX + 18);	011F9F10.c:773
+011F9F10	444	state	[R] vmovss  [rbp+var_A4], xmm0	011F9F10.c:776
+011F9F10	445	state	[R] vmovss  [rbp+var_A8], xmm2	011F9F10.c:777
+011F9F10	446	state	[R] vmovdqa [rbp+var_E0], xmm1	011F9F10.c:778
+011F9F10	447	helper	[R] sub_2606350(	011F9F10.c:780
+011F9F10	448	state	[R] 1,	011F9F10.c:781
+011F9F10	449	state	[R] *(unsigned __int8 *)(_R12 + _RBX + 141),	011F9F10.c:782
+011F9F10	450	state	[R] 1,	011F9F10.c:783
+011F9F10	451	state	[R] 0,	011F9F10.c:784
+011F9F10	452	state	[R] *(unsigned __int8 *)(_R12 + _RBX + 141),	011F9F10.c:785
+011F9F10	453	state	[R] 0,	011F9F10.c:786
+011F9F10	454	state	[R] 0,	011F9F10.c:787
+011F9F10	455	state	[R] 0);	011F9F10.c:788
+011F9F10	456	state	[R] vcvtdq2ps xmm0, [rbp+var_E0]	011F9F10.c:791
+011F9F10	457	state	[R] vbroadcastss xmm1, cs:dword_9C7CBC8	011F9F10.c:792
+011F9F10	458	state	[R] vmulps  xmm1, xmm0, xmm1	011F9F10.c:796
+011F9F10	459	state	[R] vmovss  xmm0, [rbp+var_A4]	011F9F10.c:797
+011F9F10	460	helper	[R] sub_260EEA0(v145, 0, *(double *)&_XMM0, *(double *)&_XMM1);	011F9F10.c:799
+011F9F10	461	helper	[R] sub_260C740((unsigned __int8)v185, v146);	011F9F10.c:800
+011F9F10	462	state	[R] __asm { vmovss  xmm0, [rbp+var_A8] }	011F9F10.c:801
+011F9F10	463	helper	[R] sub_2F67D50(*(double *)&_XMM0);	011F9F10.c:802
+011F9F10	464	state	[R] v151 = _R12 + _RBX - 148;	011F9F10.c:803
+011F9F10	465	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:804
+011F9F10	466	helper	[R] *(double *)&_XMM0 = sub_0((unsigned __int8)v185);	011F9F10.c:805
+011F9F10	467	state	[R] v152 = (unsigned __int16)word_D0B517A;	011F9F10.c:806
+011F9F10	468	state	[R] if ( word_D0B517A )	011F9F10.c:807
+011F9F10	469	state	[R] v153 = (unsigned __int16)word_D0B517A >> 2;	011F9F10.c:809
+011F9F10	470	tls	[R] v154 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:810
+011F9F10	471	helper	[R] v155 = PublishTransientShaderConstantRecord(v154, (unsigned __int16)word_D0B517A, _RBX + _R12, 4);	011F9F10.c:811
+011F9F10	472	helper	[R] ReplaceLegacyConstantSlotRefAndRelease(v154, v152 >> 2, v155);	011F9F10.c:812
+011F9F10	473	state	[R] *(_WORD *)(v154 + 2 * v153 + 28800) = 0;	011F9F10.c:813
+011F9F10	474	state	[R] v151 = _R12 + _RBX - 148;	011F9F10.c:814
+011F9F10	475	state	[R] v84 = v151;	011F9F10.c:816
+011F9F10	476	helper	[R] sub_329990(v151, 65288, *(double *)&_XMM0);	011F9F10.c:817
+011F9F10	477	state	[R] ++v134;	011F9F10.c:822
+011F9F10	478	state	[R] _RBX += 304;	011F9F10.c:823
+011F9F10	479	helper	[R] if ( v134 >= HIDWORD(qword_D0B50C0) )	011F9F10.c:824
+011F9F10	480	state	[R] goto LABEL_223;	011F9F10.c:825
+011F9F10	481	state	[R] LABEL_22:	011F9F10.c:828
+011F9F10	482	state	[R] v198[0] = 0;	011F9F10.c:829
+011F9F10	483	state	[R] __asm { vmovups xmm0, cs:xmmword_9AB6910 }	011F9F10.c:830
+011F9F10	484	helper	[R] v25 = SHIDWORD(RetailUpdateThreadBufferIndex);	011F9F10.c:831
+011F9F10	485	state	[R] v198[2] = 0xFFFFFFFFLL;	011F9F10.c:832
+011F9F10	486	state	[R] v199 = -1;	011F9F10.c:833
+011F9F10	487	state	[R] v200 = v200 & 0xC0 | 8;	011F9F10.c:834
+011F9F10	488	state	[R] v201 = -1;	011F9F10.c:835
+011F9F10	489	state	[R] __asm { vmovups [rbp+var_64], xmm0 }	011F9F10.c:836
+011F9F10	490	state	[R] v203 = 0xFFFFFFFF00000000LL;	011F9F10.c:837
+011F9F10	491	state	[R] v204 = -1;	011F9F10.c:838
+011F9F10	492	state	[R] v205 = 256;	011F9F10.c:839
+011F9F10	493	state	[R] v206 = 1;	011F9F10.c:840
+011F9F10	494	state	[R] v207 = 0;	011F9F10.c:841
+011F9F10	495	state	[R] v208[0] = 0;	011F9F10.c:842
+011F9F10	496	state	[R] *(_QWORD *)((char *)v208 + 5) = 0;	011F9F10.c:843
+011F9F10	497	state	[R] v198[1] = sub_3E81B0;	011F9F10.c:844
+011F9F10	498	state	[R] v26 = *(unsigned int *)(v8 + 12);	011F9F10.c:845
+011F9F10	499	state	[R] v190 = *(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL);	011F9F10.c:846
+011F9F10	500	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:847
+011F9F10	501	helper	[R] sub_0(v23);	011F9F10.c:848
+011F9F10	502	tls	[R] v27 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:849
+011F9F10	503	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:850
+011F9F10	504	helper	[R] sub_0(v23);	011F9F10.c:851
+011F9F10	505	state	[R] _ZF = RetailPostCameraSecondWeakCell == 0;	011F9F10.c:852
+011F9F10	506	tls	[R] BYTE4(qword_B10CD00[160 * v27 + 155 + 160 * (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016)]) = 1;	011F9F10.c:853
+011F9F10	507	state	[R] if ( !_ZF )	011F9F10.c:854
+011F9F10	508	helper	[R] sub_0(v23);	011F9F10.c:855
+011F9F10	509	tls	[R] v28 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:856
+011F9F10	510	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:857
+011F9F10	511	helper	[R] sub_0(v23);	011F9F10.c:858
+011F9F10	512	state	[R] v29 = 338 * v25;	011F9F10.c:859
+011F9F10	513	tls	[R] v30 = *(unsigned __int8 *)(__readfsqword(0) - 1016);	011F9F10.c:860
+011F9F10	514	state	[R] if ( qword_A3E9DB8 )	011F9F10.c:861
+011F9F10	515	helper	[R] sub_0(v23);	011F9F10.c:862
+011F9F10	516	state	[R] v31 = &dword_D4B61A8[v29 + 130];	011F9F10.c:863
+011F9F10	517	tls	[R] v32 = *(_DWORD *)(*(_QWORD *)(__readfsqword(0) - 1048) + 28LL);	011F9F10.c:864
+011F9F10	518	state	[R] if ( v32 == 67 )	011F9F10.c:865
+011F9F10	519	state	[R] v33 = 1;	011F9F10.c:867
+011F9F10	520	state	[R] LABEL_34:	011F9F10.c:868
+011F9F10	521	state	[R] BYTE4(qword_C58F290[1708 * v28 + 1707 + 1708 * v30]) = v33;	011F9F10.c:869
+011F9F10	522	state	[R] goto LABEL_35;	011F9F10.c:870
+011F9F10	523	state	[R] if ( v32 != 73 )	011F9F10.c:872
+011F9F10	524	state	[R] v33 = 0;	011F9F10.c:874
+011F9F10	525	state	[R] goto LABEL_34;	011F9F10.c:875
+011F9F10	526	state	[R] LABEL_35:	011F9F10.c:877
+011F9F10	527	state	[R] v34 = *(_QWORD *)&v31[6 * v26 + 2];	011F9F10.c:878
+011F9F10	528	list	[R] P+0; EmitRetailComputeDispatchStateFlush_AF2A0(v34, 0, 1, v190, 1, -1, (__int64)v198, 0);	011F9F10.c:879
+011F9F10	529	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:880
+011F9F10	530	helper	[R] sub_0(v34);	011F9F10.c:881
+011F9F10	531	tls	[R] v35 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:882
+011F9F10	532	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:883
+011F9F10	533	helper	[R] sub_0(v34);	011F9F10.c:884
+011F9F10	534	tls	[R] v36 = &qword_B10CD00[160 * v35 + 160 * (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016)];	011F9F10.c:885
+011F9F10	535	helper	[R] sub_12039F0(v36);	011F9F10.c:886
+011F9F10	536	helper	[R] SubmitAndRolloverRendererCommandSpanAlt();	011F9F10.c:887
+011F9F10	537	state	[R] _ZF = RetailPostCameraSecondWeakCell == 0;	011F9F10.c:888
+011F9F10	538	state	[R] *((_BYTE *)v36 + 1244) = 0;	011F9F10.c:889
+011F9F10	539	state	[R] *((_BYTE *)v36 + 1176) = 0;	011F9F10.c:890
+011F9F10	540	state	[R] if ( !_ZF )	011F9F10.c:891
+011F9F10	541	helper	[R] sub_0(v36);	011F9F10.c:892
+011F9F10	542	tls	[R] v37 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:893
+011F9F10	543	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:894
+011F9F10	544	helper	[R] sub_0(v36);	011F9F10.c:895
+011F9F10	545	state	[R] v38 = &v31[6 * v26 + 2];	011F9F10.c:896
+011F9F10	546	tls	[R] v39 = 1708 * (v37 + *(unsigned __int8 *)(__readfsqword(0) - 1016));	011F9F10.c:897
+011F9F10	547	state	[R] if ( BYTE4(qword_C58F290[v39 + 1707]) == 1 )	011F9F10.c:898
+011F9F10	548	state	[R] v40 = &qword_C58F290[v39];	011F9F10.c:900
+011F9F10	549	state	[R] if ( *((_DWORD *)v40 + 1) )	011F9F10.c:901
+011F9F10	550	helper	[R] sub_3E77F0(v40);	011F9F10.c:902
+011F9F10	551	state	[R] *((_BYTE *)v40 + 13660) = 0;	011F9F10.c:903
+011F9F10	552	state	[R] v41 = *(_QWORD *)v38 + 40LL;	011F9F10.c:905
+011F9F10	553	list	[R] P+40; EmitRetailComputeDispatchStateFlush_AF2A0(v41, 0, 1, v190, 1, -1, (__int64)v198, 0);	011F9F10.c:906
+011F9F10	554	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:907
+011F9F10	555	helper	[R] sub_0(v41);	011F9F10.c:908
+011F9F10	556	tls	[R] v42 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:909
+011F9F10	557	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:910
+011F9F10	558	helper	[R] sub_0(v41);	011F9F10.c:911
+011F9F10	559	tls	[R] v43 = *(unsigned __int8 *)(__readfsqword(0) - 1016);	011F9F10.c:912
+011F9F10	560	state	[R] if ( qword_A3E9DB8 )	011F9F10.c:913
+011F9F10	561	helper	[R] sub_0(v41);	011F9F10.c:914
+011F9F10	562	tls	[R] v44 = *(_DWORD *)(*(_QWORD *)(__readfsqword(0) - 1048) + 28LL);	011F9F10.c:915
+011F9F10	563	state	[R] if ( v44 == 67 )	011F9F10.c:916
+011F9F10	564	state	[R] v45 = 1;	011F9F10.c:918
+011F9F10	565	state	[R] LABEL_55:	011F9F10.c:919
+011F9F10	566	state	[R] BYTE4(qword_C58F290[1708 * v42 + 1707 + 1708 * v43]) = v45;	011F9F10.c:920
+011F9F10	567	state	[R] goto LABEL_56;	011F9F10.c:921
+011F9F10	568	state	[R] if ( v44 != 73 )	011F9F10.c:923
+011F9F10	569	state	[R] v45 = 0;	011F9F10.c:925
+011F9F10	570	state	[R] goto LABEL_55;	011F9F10.c:926
+011F9F10	571	state	[R] LABEL_56:	011F9F10.c:928
+011F9F10	572	state	[R] v46 = *(_QWORD *)v38 + 80LL;	011F9F10.c:929
+011F9F10	573	list	[R] P+80; EmitRetailComputeDispatchStateFlush_AF2A0(v46, 0, 1, v190, 1, -1, (__int64)v198, 0);	011F9F10.c:930
+011F9F10	574	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:931
+011F9F10	575	helper	[R] sub_0(v46);	011F9F10.c:932
+011F9F10	576	tls	[R] v47 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:933
+011F9F10	577	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:934
+011F9F10	578	helper	[R] sub_0(v46);	011F9F10.c:935
+011F9F10	579	tls	[R] v48 = 1708 * (v47 + *(unsigned __int8 *)(__readfsqword(0) - 1016));	011F9F10.c:936
+011F9F10	580	state	[R] if ( BYTE4(qword_C58F290[v48 + 1707]) == 1 )	011F9F10.c:937
+011F9F10	581	state	[R] v49 = &qword_C58F290[v48];	011F9F10.c:939
+011F9F10	582	state	[R] if ( *((_DWORD *)v49 + 1) )	011F9F10.c:940
+011F9F10	583	helper	[R] sub_3E77F0(v49);	011F9F10.c:941
+011F9F10	584	state	[R] *((_BYTE *)v49 + 13660) = 0;	011F9F10.c:942
+011F9F10	585	state	[R] v50 = *(_QWORD *)v38 + 120LL;	011F9F10.c:944
+011F9F10	586	list	[R] P+120; EmitRetailComputeDispatchStateFlush_AF2A0(v50, 0, 1, v190, 1, -1, (__int64)v198, 0);	011F9F10.c:945
+011F9F10	587	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:946
+011F9F10	588	helper	[R] sub_0(v50);	011F9F10.c:947
+011F9F10	589	tls	[R] v51 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:948
+011F9F10	590	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:949
+011F9F10	591	helper	[R] sub_0(v50);	011F9F10.c:950
+011F9F10	592	tls	[R] v52 = *(unsigned __int8 *)(__readfsqword(0) - 1016);	011F9F10.c:951
+011F9F10	593	state	[R] if ( qword_A3E9DB8 )	011F9F10.c:952
+011F9F10	594	helper	[R] sub_0(v50);	011F9F10.c:953
+011F9F10	595	tls	[R] v53 = *(_DWORD *)(*(_QWORD *)(__readfsqword(0) - 1048) + 28LL);	011F9F10.c:954
+011F9F10	596	state	[R] if ( v53 == 67 )	011F9F10.c:955
+011F9F10	597	state	[R] v54 = 1;	011F9F10.c:957
+011F9F10	598	state	[R] LABEL_72:	011F9F10.c:958
+011F9F10	599	state	[R] BYTE4(qword_C58F290[1708 * v51 + 1707 + 1708 * v52]) = v54;	011F9F10.c:959
+011F9F10	600	state	[R] goto LABEL_73;	011F9F10.c:960
+011F9F10	601	state	[R] if ( v53 != 73 )	011F9F10.c:962
+011F9F10	602	state	[R] v54 = 0;	011F9F10.c:964
+011F9F10	603	state	[R] goto LABEL_72;	011F9F10.c:965
+011F9F10	604	state	[R] LABEL_73:	011F9F10.c:967
+011F9F10	605	state	[R] v55 = (__int64 *)(*(_QWORD *)v38 + 160LL);	011F9F10.c:968
+011F9F10	606	state	[R] v56 = 0;	011F9F10.c:969
+011F9F10	607	list	[R] P+160; EmitRetailComputeDispatchStateFlush_AF2A0((_DWORD)v55, 0, 1, v190, 1, -1, (__int64)v198, 0);	011F9F10.c:970
+011F9F10	608	state	[R] if ( RetailPostCameraSecondWeakCell )	011F9F10.c:971
+011F9F10	609	helper	[R] sub_0(v55);	011F9F10.c:972
+011F9F10	610	tls	[R] v57 = *(unsigned __int8 *)(__readfsqword(0) - 324);	011F9F10.c:973
+011F9F10	611	state	[R] if ( RetailPostCameraFirstWeakCell )	011F9F10.c:974
+011F9F10	612	helper	[R] sub_0(v55);	011F9F10.c:975
+011F9F10	613	tls	[R] v58 = 1708 * (v57 + *(unsigned __int8 *)(__readfsqword(0) - 1016));	011F9F10.c:976
+011F9F10	614	state	[R] if ( BYTE4(qword_C58F290[v58 + 1707]) == 1 )	011F9F10.c:977
+011F9F10	615	state	[R] v59 = &qword_C58F290[v58];	011F9F10.c:979
+011F9F10	616	helper	[R] if ( HIDWORD(qword_C58F290[v58]) )	011F9F10.c:980
+011F9F10	617	state	[R] v55 = &qword_C58F290[v58];	011F9F10.c:982
+011F9F10	618	helper	[R] sub_3E77F0(v59);	011F9F10.c:983
+011F9F10	619	state	[R] *((_BYTE *)v59 + 13660) = 0;	011F9F10.c:985
+011F9F10	620	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:987
+011F9F10	621	helper	[R] sub_0(v55);	011F9F10.c:989
+011F9F10	622	tls	[R] v60 = *(__int128 **)(__readfsqword(0) - 40);	011F9F10.c:990
+011F9F10	623	helper	[R] FlushRenderPhaseFrameConstants(v60);	011F9F10.c:991
+011F9F10	624	state	[R] __asm { vmovd   xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:992
+011F9F10	625	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	011F9F10.c:993
+011F9F10	626	helper	[R] *(double *)&_XMM0 = sub_0(v60);	011F9F10.c:994
+011F9F10	627	state	[R] else	011F9F10.c:996
+011F9F10	628	tls	[R] v60 = *(__int128 **)(__readfsqword(0) - 40);	011F9F10.c:998
+011F9F10	629	helper	[R] FlushRenderPhaseFrameConstants(v60);	011F9F10.c:999
+011F9F10	630	state	[R] __asm { vmovd   xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	011F9F10.c:1000
+011F9F10	631	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	011F9F10.c:1001
+011F9F10	632	state	[R] v62 = StartupRasterPreset1StateId;	011F9F10.c:1003
+011F9F10	633	tls	[R] v63 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:1004
+011F9F10	634	state	[R] if ( *(_BYTE *)(v63 + 74268) != StartupRasterPreset1StateId )	011F9F10.c:1005
+011F9F10	635	state	[R] *(_BYTE *)(v63 + 74268) = StartupRasterPreset1StateId;	011F9F10.c:1007
+011F9F10	636	state	[R] *(_QWORD *)(v63 + 74672) = *(_QWORD *)(v63 + 74672) & 0xFFFFFFFFFFF7FFFFLL	011F9F10.c:1008
+011F9F10	637	state	[R] | ((unsigned __int8)(*(_BYTE *)(v63 + 74380) != (unsigned __int8)v62) << 19);	011F9F10.c:1009
+011F9F10	638	state	[R] if ( !byte_B3F4EB0 )	011F9F10.c:1011
+011F9F10	639	tls	[R] v64 = __readfsqword(0);	011F9F10.c:1013
+011F9F10	640	tls	[R] v60 = &g_RetailVisibilityModeByThread;	011F9F10.c:1014
+011F9F10	641	state	[R] v65 = 4 * *(unsigned __int8 *)(v64 - 324);	011F9F10.c:1015
+011F9F10	642	tls	[R] *(_DWORD *)((char *)&g_RetailVisibilityLaneByThread + v65) = -1;	011F9F10.c:1016
+011F9F10	643	tls	[R] v56 = *(unsigned int *)(v64 - 4588);	011F9F10.c:1017
+011F9F10	644	tls	[R] *(_DWORD *)((char *)&g_RetailVisibilityModeByThread + v65) = 0;	011F9F10.c:1018
+011F9F10	645	tls	[R] *(_DWORD *)(v64 - 4816) = v56;	011F9F10.c:1019
+011F9F10	646	state	[R] _ZF = ThirdFinishWeakCell == 0;	011F9F10.c:1021
+011F9F10	647	tls	[R] *(_DWORD *)(__readfsqword(0) - 2620) = 0;	011F9F10.c:1022
+011F9F10	648	state	[R] if ( !_ZF )	011F9F10.c:1023
+011F9F10	649	helper	[R] *(double *)&_XMM0 = sub_0(v60);	011F9F10.c:1025
+011F9F10	650	tls	[R] v63 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:1026
+011F9F10	651	state	[R] v66 = word_C036A3C;	011F9F10.c:1028
+011F9F10	652	state	[R] if ( *(_WORD *)((char *)&loc_1221E + v63) != word_C036A3C )	011F9F10.c:1029
+011F9F10	653	state	[R] *(_WORD *)((char *)&loc_1221E + v63) = word_C036A3C;	011F9F10.c:1031
+011F9F10	654	state	[R] v67 = *(_QWORD *)(v63 + 74672);	011F9F10.c:1032
+011F9F10	655	state	[R] if ( *(_WORD *)(v63 + 74382) == v66 )	011F9F10.c:1033
+011F9F10	656	state	[R] v68 = v67 & 0xFFFFFFFFFFEFFFFFLL;	011F9F10.c:1034
+011F9F10	657	state	[R] else	011F9F10.c:1035
+011F9F10	658	state	[R] v68 = v67 | 0x100000;	011F9F10.c:1036
+011F9F10	659	state	[R] *(_QWORD *)(v63 + 74672) = v68;	011F9F10.c:1037
+011F9F10	660	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:1039
+011F9F10	661	helper	[R] *(double *)&_XMM0 = sub_0(v60);	011F9F10.c:1041
+011F9F10	662	tls	[R] v63 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:1042
+011F9F10	663	state	[R] if ( *(_DWORD *)(v63 + 74264) != 255 )	011F9F10.c:1044
+011F9F10	664	state	[R] *(_DWORD *)(v63 + 74264) = 255;	011F9F10.c:1046
+011F9F10	665	state	[R] v69 = *(_QWORD *)(v63 + 74672);	011F9F10.c:1047
+011F9F10	666	state	[R] if ( *(_DWORD *)((char *)&loc_12288 + v63) == 255 )	011F9F10.c:1048
+011F9F10	667	state	[R] v70 = v69 & 0xFFFFFFFFFDFFFFFFLL;	011F9F10.c:1049
+011F9F10	668	state	[R] else	011F9F10.c:1050
+011F9F10	669	state	[R] v70 = v69 | 0x2000000;	011F9F10.c:1051
+011F9F10	670	state	[R] *(_QWORD *)(v63 + 74672) = v70;	011F9F10.c:1052
+011F9F10	671	tls	[R] v71 = *(_DWORD *)(__readfsqword(0) - 4920);	011F9F10.c:1054
+011F9F10	672	state	[R] if ( v71 < 0 )	011F9F10.c:1055
+011F9F10	673	state	[R] if ( !ThirdFinishWeakCell )	011F9F10.c:1057
+011F9F10	674	tls	[R] v72 = __readfsqword(0);	011F9F10.c:1059
+011F9F10	675	state	[R] v73 = *(_QWORD *)(v72 - 40);	011F9F10.c:1060
+011F9F10	676	state	[R] *(_WORD *)(v73 + 75217) = 512;	011F9F10.c:1061
+011F9F10	677	state	[R] goto LABEL_102;	011F9F10.c:1062
+011F9F10	678	helper	[R] sub_0(v60);	011F9F10.c:1064
+011F9F10	679	tls	[R] v169 = __readfsqword(0);	011F9F10.c:1065
+011F9F10	680	state	[R] *(_WORD *)(*(_QWORD *)(v169 - 40) + 75217LL) = 512;	011F9F10.c:1066
+011F9F10	681	state	[R] else	011F9F10.c:1068
+011F9F10	682	state	[R] if ( !ThirdFinishWeakCell )	011F9F10.c:1070
+011F9F10	683	tls	[R] v72 = __readfsqword(0);	011F9F10.c:1072
+011F9F10	684	state	[R] v73 = *(_QWORD *)(v72 - 40);	011F9F10.c:1073
+011F9F10	685	state	[R] *(_BYTE *)(v73 + 75217) = 0;	011F9F10.c:1074
+011F9F10	686	state	[R] *(_BYTE *)(v73 + 75218) = v71;	011F9F10.c:1075
+011F9F10	687	state	[R] LABEL_102:	011F9F10.c:1076
+011F9F10	688	tls	[R] *(_DWORD *)(v72 - 4920) = -1;	011F9F10.c:1077
+011F9F10	689	state	[R] goto LABEL_103;	011F9F10.c:1078
+011F9F10	690	helper	[R] sub_0(v60);	011F9F10.c:1080
+011F9F10	691	tls	[R] v169 = __readfsqword(0);	011F9F10.c:1081
+011F9F10	692	state	[R] v170 = *(_QWORD *)(v169 - 40);	011F9F10.c:1082
+011F9F10	693	state	[R] *(_BYTE *)(v170 + 75217) = 0;	011F9F10.c:1083
+011F9F10	694	state	[R] *(_BYTE *)(v170 + 75218) = v71;	011F9F10.c:1084
+011F9F10	695	tls	[R] *(_DWORD *)(v169 - 4920) = -1;	011F9F10.c:1086
+011F9F10	696	helper	[R] *(double *)&_XMM0 = sub_0(v60);	011F9F10.c:1087
+011F9F10	697	tls	[R] v73 = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:1088
+011F9F10	698	state	[R] LABEL_103:	011F9F10.c:1089
+011F9F10	699	state	[R] v74 = v182;	011F9F10.c:1090
+011F9F10	700	state	[R] if ( *(_BYTE *)(v73 + 74284) == 1 )	011F9F10.c:1091
+011F9F10	701	state	[R] *(_BYTE *)(v73 + 74284) = 0;	011F9F10.c:1092
+011F9F10	702	state	[R] _ZF = qword_A3E9CC8 == 0;	011F9F10.c:1093
+011F9F10	703	tls	[R] *(_DWORD *)(__readfsqword(0) - 4600) = 0;	011F9F10.c:1094
+011F9F10	704	state	[R] if ( !_ZF )	011F9F10.c:1095
+011F9F10	705	helper	[R] sub_0(v60);	011F9F10.c:1097
+011F9F10	706	helper	[R] *(double *)&_XMM0 = sub_0(v60);	011F9F10.c:1098
+011F9F10	707	tls	[R] *(_QWORD *)(__readfsqword(0) - 32) = 0;	011F9F10.c:1100
+011F9F10	708	helper	[R] sub_1203FF0(*(double *)&_XMM0);	011F9F10.c:1101
+011F9F10	709	state	[R] if ( !byte_BF6DF00 && WORD6(xmmword_BF6DF04) == 511 )	011F9F10.c:1102
+011F9F10	710	state	[R] if ( ThirdFinishWeakCell )	011F9F10.c:1104
+011F9F10	711	helper	[R] sub_0(v60);	011F9F10.c:1105
+011F9F10	712	state	[R] __asm { vmovups xmm0, cs:RetailFirstFrameScissorDefault; RetailFirstFrameScissorDefault. Original four dwords 0,0,0x3FFF,0x3FFF. Native begin carries the same pending scissor. }	011F9F10.c:1106
+011F9F10	713	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	011F9F10.c:1107
+011F9F10	714	state	[R] vmovups [rbp+var_90], xmm0	011F9F10.c:1110
+011F9F10	715	state	[R] vmovdqu xmm0, [rbp+var_90]	011F9F10.c:1111
+011F9F10	716	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12200h]	011F9F10.c:1112
+011F9F10	717	state	[R] vptest  xmm0, xmm0	011F9F10.c:1113
+011F9F10	718	state	[R] if ( !_ZF )	011F9F10.c:1115
+011F9F10	719	state	[R] __asm { vmovups xmm0, [rbp+var_90] }	011F9F10.c:1117
+011F9F10	720	state	[R] _RCX = _RAX + 74240;	011F9F10.c:1118
+011F9F10	721	state	[R] vmovups xmmword ptr [rcx], xmm0	011F9F10.c:1121
+011F9F10	722	state	[R] vmovdqu xmm0, xmmword ptr [rax+12200h]	011F9F10.c:1122
+011F9F10	723	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12270h]	011F9F10.c:1123
+011F9F10	724	state	[R] v177 = *(_QWORD *)(_RAX + 74672);	011F9F10.c:1125
+011F9F10	725	state	[R] __asm { vptest  xmm0, xmm0 }	011F9F10.c:1126
+011F9F10	726	state	[R] if ( _ZF )	011F9F10.c:1127
+011F9F10	727	state	[R] v178 = v177 & 0xFFFFFFFFEFFFFFFFLL;	011F9F10.c:1128
+011F9F10	728	state	[R] else	011F9F10.c:1129
+011F9F10	729	state	[R] v178 = v177 | 0x10000000;	011F9F10.c:1130
+011F9F10	730	state	[R] *(_QWORD *)(_RAX + 74672) = v178;	011F9F10.c:1131
+011F9F10	731	state	[R] v74 = v182;	011F9F10.c:1133
+011F9F10	732	state	[R] if ( qword_A3E9E80 )	011F9F10.c:1135
+011F9F10	733	helper	[R] *(double *)&_XMM0 = sub_0(v60);	011F9F10.c:1136
+011F9F10	734	tls	[R] *(_BYTE *)(__readfsqword(0) - 4240) = 0;	011F9F10.c:1137
+011F9F10	735	helper	[R] EndRenderPhaseJob(*(double *)&_XMM0);	011F9F10.c:1138
+011F9F10	736	state	[R] if ( RetailFrameProgressMarkerMagic == 2104571122 )	011F9F10.c:1139
+011F9F10	737	state	[R] --*(_BYTE *)(v74 + 74129);	011F9F10.c:1140
+011F9F10	738	state	[R] result = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	011F9F10.c:1141
+011F9F10	739	state	[R] if ( *(_QWORD *)slot___stack_chk_guard_a3e9fa8 != v209 )	011F9F10.c:1142
+011F9F10	740	helper	[R] plt___stack_chk_fail_8f68a00(	011F9F10.c:1144
+011F9F10	741	state	[R] v60,	011F9F10.c:1145
+011F9F10	742	state	[R] v56,	011F9F10.c:1146
+011F9F10	743	state	[R] v75,	011F9F10.c:1147
+011F9F10	744	state	[R] v76,	011F9F10.c:1148
+011F9F10	745	state	[R] v77,	011F9F10.c:1149
+011F9F10	746	state	[R] *(double *)&_XMM0,	011F9F10.c:1150
+011F9F10	747	state	[R] *(double *)_XMM1.m128_u64,	011F9F10.c:1151
+011F9F10	748	state	[R] *(double *)_XMM2.m128_u64,	011F9F10.c:1152
+011F9F10	749	state	[R] a5,	011F9F10.c:1153
+011F9F10	750	state	[R] v78,	011F9F10.c:1154
+011F9F10	751	state	[R] v79,	011F9F10.c:1155
+011F9F10	752	state	[R] a8);	011F9F10.c:1156
+011F9F10	753	helper	[R] BUG();	011F9F10.c:1157
+011F9F10	754	state	[R] return result;	011F9F10.c:1159
+01203BA0	1	target	[R] BeginRetailEffectRenderPassJob(a1, 67, 0); Default scene targets via 011E3B20 (see E8.md).	01203BA0.c:29
+01203BA0	2	state	[R] if ( ThirdFinishWeakCell )	01203BA0.c:30
+01203BA0	3	helper	[R] a2 = sub_0(a1);	01203BA0.c:31
+01203BA0	4	tls	[R] v4 = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:32
+01203BA0	5	state	[R] BindRetailRotatingFrameConstantRows_1208090(v4, 0, a2);	01203BA0.c:33
+01203BA0	6	state	[R] if ( qword_A3E9C98 )	01203BA0.c:34
+01203BA0	7	helper	[R] a2 = sub_0(v4);	01203BA0.c:36
+01203BA0	8	tls	[R] if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) == 0 )	01203BA0.c:37
+01203BA0	9	helper	[R] a2 = sub_0(v4);	01203BA0.c:39
+01203BA0	10	tls	[R] v5 = *(_DWORD *)(__readfsqword(0) - 240);	01203BA0.c:40
+01203BA0	11	state	[R] LABEL_5:	01203BA0.c:41
+01203BA0	12	state	[R] v6 = 88;	01203BA0.c:42
+01203BA0	13	state	[R] if ( (v5 & 0x20) == 0 )	01203BA0.c:43
+01203BA0	14	state	[R] goto LABEL_7;	01203BA0.c:44
+01203BA0	15	state	[R] else	01203BA0.c:47
+01203BA0	16	tls	[R] v5 = *(_DWORD *)(__readfsqword(0) - 240);	01203BA0.c:49
+01203BA0	17	state	[R] if ( (v5 & 6) == 0 )	01203BA0.c:50
+01203BA0	18	state	[R] goto LABEL_5;	01203BA0.c:51
+01203BA0	19	state	[R] v6 = 92;	01203BA0.c:53
+01203BA0	20	state	[R] LABEL_7:	01203BA0.c:54
+01203BA0	21	state	[R] if ( *((_BYTE *)&unk_DCC8350 + *(int *)((char *)&g_retailBootstrapSchedulerThreadRecord + v6) + 9665) == 1 )	01203BA0.c:55
+01203BA0	22	state	[R] if ( RetailPostCameraSecondWeakCell )	01203BA0.c:57
+01203BA0	23	helper	[R] a2 = sub_0(v4);	01203BA0.c:58
+01203BA0	24	tls	[R] BindRenderPhaseDefaultState(1840LL * *(unsigned __int8 *)(__readfsqword(0) - 324) + a1 + 9344, a2);	01203BA0.c:59
+01203BA0	25	state	[R] v7 = *(unsigned int *)(a1 + 12);	01203BA0.c:61
+01203BA0	26	helper	[R] sub_1200460(v7);	01203BA0.c:62
+01203BA0	27	state	[R] __asm { vmovups xmm0, cs:xmmword_9AB6910 }	01200460.c:51
+01203BA0	28	state	[R] _R12 = v87;	01200460.c:52
+01203BA0	29	state	[R] v145 = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	01200460.c:53
+01203BA0	30	state	[R] v87[0] = 0;	01200460.c:54
+01203BA0	31	state	[R] v87[2] = 0xFFFFFFFFLL;	01200460.c:55
+01203BA0	32	state	[R] v88 = -63233;	01200460.c:56
+01203BA0	33	state	[R] __asm { vmovups xmmword ptr [r12+1Ch], xmm0 }	01200460.c:57
+01203BA0	34	state	[R] v89 = 0xFFFFFFFF00000000LL;	01200460.c:58
+01203BA0	35	state	[R] v90 = -1;	01200460.c:59
+01203BA0	36	state	[R] v91 = 256;	01200460.c:60
+01203BA0	37	state	[R] v92 = 1;	01200460.c:61
+01203BA0	38	state	[R] v93 = 0;	01200460.c:62
+01203BA0	39	state	[R] v94[0] = 0;	01200460.c:63
+01203BA0	40	state	[R] *(_QWORD *)((char *)v94 + 5) = 0;	01200460.c:64
+01203BA0	41	state	[R] v87[1] = sub_648E750;	01200460.c:65
+01203BA0	42	state	[R] v4 = *(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL);	01200460.c:66
+01203BA0	43	helper	[R] v5 = &dword_D4B61A8[338 * SHIDWORD(qword_E6B6FE8)];	01200460.c:67
+01203BA0	44	helper	[R] sub_1200E10();	01200460.c:68
+01203BA0	45	state	[R] v6 = 3LL * a1;	01200460.c:69
+01203BA0	46	state	[R] v7 = *(_QWORD *)&v5[6 * a1 + 132] + 1240LL;	01200460.c:70
+01203BA0	47	list	[R] P+1240; EmitRetailComputeDispatchStateFlush_AF2A0(v7, 0, 1, v4, 1, -1, (__int64)v87, 0);	01200460.c:71
+01203BA0	48	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	01200460.c:72
+01203BA0	49	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	01200460.c:73
+01203BA0	50	state	[R] if ( qword_A3E9CC0 )	01200460.c:74
+01203BA0	51	helper	[R] *(double *)&_XMM0 = sub_0(v7, 0, v9, v10, v11);	01200460.c:75
+01203BA0	52	state	[R] v12 = StartupRasterPreset1StateId;	01200460.c:76
+01203BA0	53	state	[R] v13 = &v5[2 * v6 + 132];	01200460.c:77
+01203BA0	54	tls	[R] v14 = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:78
+01203BA0	55	state	[R] if ( *(_BYTE *)(v14 + 74268) != StartupRasterPreset1StateId )	01200460.c:79
+01203BA0	56	state	[R] *(_BYTE *)(v14 + 74268) = StartupRasterPreset1StateId;	01200460.c:81
+01203BA0	57	state	[R] *(_QWORD *)(v14 + 74672) = *(_QWORD *)(v14 + 74672) & 0xFFFFFFFFFFF7FFFFLL	01200460.c:82
+01203BA0	58	state	[R] | ((unsigned __int8)(*(_BYTE *)(v14 + 74380) != (unsigned __int8)v12) << 19);	01200460.c:83
+01203BA0	59	helper	[R] sub_1201640(*(double *)&_XMM0);	01200460.c:85
+01203BA0	60	state	[R] v15 = (_OWORD *)(*(_QWORD *)v13 + 1280LL);	01200460.c:86
+01203BA0	61	list	[R] P+1280; EmitRetailComputeDispatchStateFlush_AF2A0((_DWORD)v15, 3, 1, v4, 1, -1, (__int64)v87, 0);	01200460.c:87
+01203BA0	62	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	01200460.c:88
+01203BA0	63	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	01200460.c:89
+01203BA0	64	helper	[R] sub_1200C70();	01200460.c:90
+01203BA0	65	helper	[R] sub_12078D0();	01200460.c:91
+01203BA0	66	state	[R] vmovss  xmm0, cs:InitialAuxiliaryClearOne	01200460.c:94
+01203BA0	67	state	[R] vmovsd  xmm1, qword ptr cs:RendererViewportDefaultDepthLanes	01200460.c:95
+01203BA0	68	state	[R] vmovups xmm2, cs:xmmword_9AB6460	01200460.c:96
+01203BA0	69	state	[R] vmovups xmm3, cs:xmmword_9AB2320	01200460.c:97
+01203BA0	70	state	[R] vmovups [rbp+var_770], xmm0	01200460.c:98
+01203BA0	71	state	[R] vmovups [rbp+var_760], xmm1	01200460.c:99
+01203BA0	72	state	[R] vmovups [rbp+var_750], xmm2	01200460.c:100
+01203BA0	73	state	[R] vmovups [rbp+var_740], xmm3	01200460.c:101
+01203BA0	74	state	[R] vmovups [rbp+var_730], xmm0	01200460.c:102
+01203BA0	75	state	[R] vmovups [rbp+var_720], xmm1	01200460.c:103
+01203BA0	76	state	[R] vmovups [rbp+var_710], xmm2	01200460.c:104
+01203BA0	77	state	[R] vmovups [rbp+var_700], xmm3	01200460.c:105
+01203BA0	78	state	[R] vmovups [rbp+var_6F0], xmm0	01200460.c:106
+01203BA0	79	state	[R] vmovups [rbp+var_6E0], xmm1	01200460.c:107
+01203BA0	80	state	[R] vmovups [rbp+var_6D0], xmm2	01200460.c:108
+01203BA0	81	state	[R] vmovups [rbp+var_6C0], xmm3	01200460.c:109
+01203BA0	82	state	[R] vmovups [rbp+var_6B0], xmm0	01200460.c:110
+01203BA0	83	state	[R] vmovups [rbp+var_6A0], xmm1	01200460.c:111
+01203BA0	84	state	[R] vmovups [rbp+var_690], xmm2	01200460.c:112
+01203BA0	85	state	[R] vmovups [rbp+var_680], xmm3	01200460.c:113
+01203BA0	86	state	[R] vmovups [rbp+var_670], xmm0	01200460.c:114
+01203BA0	87	state	[R] vmovups [rbp+var_660], xmm1	01200460.c:115
+01203BA0	88	state	[R] vmovups [rbp+var_650], xmm2	01200460.c:116
+01203BA0	89	state	[R] vmovups [rbp+var_640], xmm3	01200460.c:117
+01203BA0	90	state	[R] vmovups [rbp+var_630], xmm0	01200460.c:118
+01203BA0	91	state	[R] vmovups [rbp+var_620], xmm1	01200460.c:119
+01203BA0	92	state	[R] vmovups [rbp+var_610], xmm2	01200460.c:120
+01203BA0	93	state	[R] vmovups [rbp+var_600], xmm3	01200460.c:121
+01203BA0	94	state	[R] vmovups [rbp+var_5F0], xmm0	01200460.c:122
+01203BA0	95	state	[R] vmovups [rbp+var_5E0], xmm1	01200460.c:123
+01203BA0	96	state	[R] vmovups [rbp+var_5D0], xmm2	01200460.c:124
+01203BA0	97	state	[R] vmovups [rbp+var_5C0], xmm3	01200460.c:125
+01203BA0	98	state	[R] vmovups [rbp+var_5B0], xmm0	01200460.c:126
+01203BA0	99	state	[R] vmovups [rbp+var_5A0], xmm1	01200460.c:127
+01203BA0	100	state	[R] vmovups [rbp+var_590], xmm2	01200460.c:128
+01203BA0	101	state	[R] vmovups [rbp+var_580], xmm3	01200460.c:129
+01203BA0	102	state	[R] vmovups [rbp+var_570], xmm0	01200460.c:130
+01203BA0	103	state	[R] vmovups [rbp+var_560], xmm1	01200460.c:131
+01203BA0	104	state	[R] vmovups [rbp+var_550], xmm2	01200460.c:132
+01203BA0	105	state	[R] vmovups [rbp+var_540], xmm3	01200460.c:133
+01203BA0	106	state	[R] vmovups [rbp+var_530], xmm0	01200460.c:134
+01203BA0	107	state	[R] vmovups [rbp+var_520], xmm1	01200460.c:135
+01203BA0	108	state	[R] vmovups [rbp+var_510], xmm2	01200460.c:136
+01203BA0	109	state	[R] vmovups [rbp+var_500], xmm3	01200460.c:137
+01203BA0	110	state	[R] vmovups [rbp+var_4F0], xmm0	01200460.c:138
+01203BA0	111	state	[R] vmovups [rbp+var_4E0], xmm1	01200460.c:139
+01203BA0	112	state	[R] vmovups [rbp+var_4D0], xmm2	01200460.c:140
+01203BA0	113	state	[R] vmovups [rbp+var_4C0], xmm3	01200460.c:141
+01203BA0	114	state	[R] vmovups [rbp+var_4B0], xmm0	01200460.c:142
+01203BA0	115	state	[R] vmovups [rbp+var_4A0], xmm1	01200460.c:143
+01203BA0	116	state	[R] vmovups [rbp+var_490], xmm2	01200460.c:144
+01203BA0	117	state	[R] vmovups [rbp+var_480], xmm3	01200460.c:145
+01203BA0	118	state	[R] vmovups [rbp+var_470], xmm0	01200460.c:146
+01203BA0	119	state	[R] vmovups [rbp+var_460], xmm1	01200460.c:147
+01203BA0	120	state	[R] vmovups [rbp+var_450], xmm2	01200460.c:148
+01203BA0	121	state	[R] vmovups [rbp+var_440], xmm3	01200460.c:149
+01203BA0	122	state	[R] vmovups [rbp+var_430], xmm0	01200460.c:150
+01203BA0	123	state	[R] vmovups [rbp+var_420], xmm1	01200460.c:151
+01203BA0	124	state	[R] vmovups [rbp+var_410], xmm2	01200460.c:152
+01203BA0	125	state	[R] vmovups [rbp+var_400], xmm3	01200460.c:153
+01203BA0	126	state	[R] vmovups [rbp+var_3F0], xmm0	01200460.c:154
+01203BA0	127	state	[R] vmovups [rbp+var_3E0], xmm1	01200460.c:155
+01203BA0	128	state	[R] vmovups [rbp+var_3D0], xmm2	01200460.c:156
+01203BA0	129	state	[R] vmovups [rbp+var_3C0], xmm3	01200460.c:157
+01203BA0	130	state	[R] vmovups [rbp+var_3B0], xmm0	01200460.c:158
+01203BA0	131	state	[R] vmovups [rbp+var_3A0], xmm1	01200460.c:159
+01203BA0	132	state	[R] vbroadcastss xmm1, cs:dword_9C7E004	01200460.c:160
+01203BA0	133	state	[R] vmovups [rbp+var_390], xmm2	01200460.c:161
+01203BA0	134	state	[R] vbroadcastss xmm2, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	01200460.c:162
+01203BA0	135	state	[R] vmovups [rbp+var_380], xmm3	01200460.c:163
+01203BA0	136	state	[R] vbroadcastss xmm3, cs:dword_9C7B9D4	01200460.c:164
+01203BA0	137	state	[R] vrcpps  xmm0, xmm1	01200460.c:165
+01203BA0	138	state	[R] vfnmadd213ps xmm1, xmm0, xmm2	01200460.c:166
+01203BA0	139	state	[R] vfmadd132ps xmm1, xmm0, xmm0	01200460.c:167
+01203BA0	140	state	[R] vxorps  xmm0, xmm0, xmm0	01200460.c:168
+01203BA0	141	state	[R] vmulps  xmm1, xmm1, xmm0	01200460.c:169
+01203BA0	142	state	[R] vroundps xmm1, xmm1, 3	01200460.c:170
+01203BA0	143	state	[R] vmulps  xmm3, xmm1, xmm3	01200460.c:171
+01203BA0	144	state	[R] vcvttps2dq xmm1, xmm1	01200460.c:172
+01203BA0	145	state	[R] vpackssdw xmm1, xmm1, xmm1	01200460.c:173
+01203BA0	146	state	[R] vinsertps xmm1, xmm3, xmm1, 34h ; '4'	01200460.c:174
+01203BA0	147	state	[R] vmovups [rbp+var_370], xmm1	01200460.c:175
+01203BA0	148	state	[R] vmovups [rbp+var_300], xmm1	01200460.c:176
+01203BA0	149	state	[R] vmovups [rbp+var_2F0], xmm1	01200460.c:177
+01203BA0	150	state	[R] vxorps  xmm1, xmm1, xmm1	01200460.c:178
+01203BA0	151	state	[R] vmovups [rbp+var_D0], ymm1	01200460.c:179
+01203BA0	152	state	[R] vmovups [rbp+var_F0], ymm1	01200460.c:180
+01203BA0	153	state	[R] vmovups [rbp+var_110], ymm1	01200460.c:181
+01203BA0	154	state	[R] vmovups [rbp+var_130], ymm1	01200460.c:182
+01203BA0	155	state	[R] v136 = 0;	01200460.c:184
+01203BA0	156	state	[R] v135 = -1;	01200460.c:185
+01203BA0	157	state	[R] v140[28] = 1;	01200460.c:186
+01203BA0	158	state	[R] v137 = 0;	01200460.c:187
+01203BA0	159	state	[R] v141 = 256;	01200460.c:188
+01203BA0	160	state	[R] vmovlps [rbp+var_80], xmm2	01200460.c:191
+01203BA0	161	state	[R] vbroadcasti128 ymm2, cs:xmmword_9AC1760	01200460.c:192
+01203BA0	162	state	[R] vmovdqu [rbp+var_A0], ymm2	01200460.c:193
+01203BA0	163	state	[R] vmovdqu xmmword ptr [rbp+var_78], xmm0	01200460.c:194
+01203BA0	164	state	[R] vmovdqu xmmword ptr [rbp+var_78+0Ch], xmm0	01200460.c:195
+01203BA0	165	tls	[R] if ( *(_QWORD *)(__readfsqword(0) - 40) )	01200460.c:197
+01203BA0	166	state	[R] *(_QWORD *)v86 = 0;	01200460.c:199
+01203BA0	167	state	[R] vmovsd  xmm3, cs:RendererConfiguredOutputExtent	01200460.c:202
+01203BA0	168	state	[R] vmovq   xmm1, qword ptr [rax+12574h]	01200460.c:203
+01203BA0	169	state	[R] vpcmpeqd xmm2, xmm1, xmm0	01200460.c:204
+01203BA0	170	state	[R] vblendvps xmm1, xmm1, xmm3, xmm2	01200460.c:205
+01203BA0	171	state	[R] vcvtdq2ps xmm1, xmm1	01200460.c:206
+01203BA0	172	state	[R] vunpcklpd xmm1, xmm1, cs:RendererViewportDefaultDepthLanes; RendererViewportDefaultDepthLanes. Supplies final float lanes 0.0 and 1.0 of the CPU viewport default vector written at 0x08544327.	01200460.c:207
+01203BA0	173	state	[R] vmovups [rbp+var_7D8+8], xmm1	01200460.c:208
+01203BA0	174	state	[R] vbroadcastss xmm1, cs:dword_9C7B784	01200460.c:209
+01203BA0	175	state	[R] v142 = __PAIR128__(*(unsigned __int64 *)&v86[8], 0);	01200460.c:211
+01203BA0	176	state	[R] __asm { vmovsd  xmm2, qword ptr [rbp+var_58] }	01200460.c:212
+01203BA0	177	state	[R] v143 = *(_QWORD *)&v86[16];	01200460.c:213
+01203BA0	178	state	[R] vmovsd  xmm3, qword ptr [rbp+var_58+8]	01200460.c:216
+01203BA0	179	state	[R] vaddps  xmm2, xmm2, xmm1	01200460.c:217
+01203BA0	180	state	[R] vcvttps2dq xmm2, xmm2	01200460.c:218
+01203BA0	181	state	[R] vaddps  xmm1, xmm3, xmm1	01200460.c:219
+01203BA0	182	state	[R] vcvttps2dq xmm1, xmm1	01200460.c:220
+01203BA0	183	state	[R] vpextrd rax, xmm1, 1	01200460.c:221
+01203BA0	184	state	[R] vpsrad  xmm3, xmm1, 1	01200460.c:222
+01203BA0	185	state	[R] vcvtdq2ps xmm4, xmm3	01200460.c:223
+01203BA0	186	state	[R] __asm { vblendps xmm0, xmm0, xmm4, 1 }	01200460.c:225
+01203BA0	187	state	[R] vmovups [rbp+var_570], xmm0	01200460.c:228
+01203BA0	188	state	[R] vcvtsi2ss xmm0, xmm5, eax	01200460.c:229
+01203BA0	189	state	[R] vinsertps xmm0, xmm0, xmm0, 1Dh	01200460.c:230
+01203BA0	190	state	[R] vmovups [rbp+var_560], xmm0	01200460.c:231
+01203BA0	191	state	[R] vpaddd  xmm0, xmm3, xmm2	01200460.c:232
+01203BA0	192	state	[R] vcvtdq2ps xmm0, xmm0	01200460.c:233
+01203BA0	193	state	[R] vinsertps xmm0, xmm0, dword ptr [rbp+var_48], 20h ; ' '	01200460.c:234
+01203BA0	194	state	[R] vinsertps xmm0, xmm0, cs:InitialAuxiliaryClearOne, 30h ; '0'; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	01200460.c:235
+01203BA0	195	state	[R] vmovups [rbp+var_540], xmm0	01200460.c:236
+01203BA0	196	state	[R] if ( qword_A3E9CC8 )	01200460.c:238
+01203BA0	197	helper	[R] *(double *)&_XMM0 = sub_0(v15, 3, v17, *(_QWORD *)&v86[8], v19);	01200460.c:239
+01203BA0	198	state	[R] v18 = v95;	01200460.c:240
+01203BA0	199	tls	[R] if ( *(_OWORD **)(__readfsqword(0) - 32) == v95 )	01200460.c:241
+01203BA0	200	state	[R] vmovdqu xmm0, [rbp+var_7D8]	01200460.c:245
+01203BA0	201	state	[R] vmovq   xmm1, [rbp+var_7C8]	01200460.c:246
+01203BA0	202	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:248
+01203BA0	203	state	[R] vmovq   xmm2, qword ptr [rax+121F8h]	01200460.c:251
+01203BA0	204	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+121E8h]	01200460.c:252
+01203BA0	205	state	[R] vpxor   xmm1, xmm1, xmm2	01200460.c:253
+01203BA0	206	state	[R] vpor    xmm0, xmm1, xmm0	01200460.c:254
+01203BA0	207	state	[R] vptest  xmm0, xmm0	01200460.c:255
+01203BA0	208	state	[R] if ( !_ZF )	01200460.c:257
+01203BA0	209	state	[R] _RCX = _RAX + 74216;	01200460.c:259
+01203BA0	210	state	[R] *(_QWORD *)(_RAX + 74232) = *(_QWORD *)&v86[16];	01200460.c:260
+01203BA0	211	state	[R] vmovups xmm0, [rbp+var_7D8]	01200460.c:263
+01203BA0	212	state	[R] vmovups xmmword ptr [rcx], xmm0	01200460.c:264
+01203BA0	213	state	[R] vmovdqu xmm0, xmmword ptr [rax+121E8h]	01200460.c:268
+01203BA0	214	state	[R] vmovq   xmm1, qword ptr [rax+121F8h]	01200460.c:269
+01203BA0	215	state	[R] vmovq   xmm2, qword ptr [rax+12268h]	01200460.c:270
+01203BA0	216	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12258h]	01200460.c:271
+01203BA0	217	state	[R] vpxor   xmm1, xmm1, xmm2	01200460.c:272
+01203BA0	218	state	[R] vpor    xmm0, xmm1, xmm0	01200460.c:273
+01203BA0	219	state	[R] vptest  xmm0, xmm0	01200460.c:274
+01203BA0	220	state	[R] v17 = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFF7FFFFFFLL;	01200460.c:276
+01203BA0	221	state	[R] v18 = (_OWORD *)(v17 | ((unsigned __int8)!_ZF << 27));	01200460.c:277
+01203BA0	222	state	[R] *(_QWORD *)(_RAX + 74672) = v18;	01200460.c:278
+01203BA0	223	state	[R] if ( qword_A3E9CC8 )	01200460.c:282
+01203BA0	224	helper	[R] *(double *)&_XMM0 = sub_0(v15, 3, v17, v18, v19);	01200460.c:283
+01203BA0	225	tls	[R] v41 = *(_QWORD *)(__readfsqword(0) - 32);	01200460.c:284
+01203BA0	226	state	[R] v144 = v41;	01200460.c:285
+01203BA0	227	state	[R] if ( v41 )	01200460.c:286
+01203BA0	228	state	[R] v15 = v95;	01200460.c:288
+01203BA0	229	helper	[R] *(double *)&_XMM0 = plt_memcpy_8f67840(v95, v41, 1840);	01200460.c:289
+01203BA0	230	state	[R] if ( qword_A3E9CC0 )	01200460.c:291
+01203BA0	231	helper	[R] *(double *)&_XMM0 = sub_0(v15, v41, v17, v18, v19);	01200460.c:292
+01203BA0	232	tls	[R] v42 = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:293
+01203BA0	233	state	[R] if ( *(_BYTE *)(v42 + 74284) == 1 )	01200460.c:294
+01203BA0	234	state	[R] *(_BYTE *)(v42 + 74284) = 0;	01200460.c:295
+01203BA0	235	state	[R] v43 = 0;	01200460.c:296
+01203BA0	236	tls	[R] *(_DWORD *)(__readfsqword(0) - 4600) = 0;	01200460.c:297
+01203BA0	237	helper	[R] sub_11EB4F0(0, 0, *(double *)&_XMM0, *(double *)&_XMM1);	01200460.c:298
+01203BA0	238	state	[R] if ( v144 )	01200460.c:299
+01203BA0	239	helper	[R] plt_memcpy_8f67840(v144, v95, 1840);	01200460.c:301
+01203BA0	240	helper	[R] UpdateCameraConstantBinding(v144);	01200460.c:302
+01203BA0	241	state	[R] v43 = v144;	01200460.c:303
+01203BA0	242	helper	[R] ActivateCameraForRendererWorker(v43, 1);	01200460.c:305
+01203BA0	243	state	[R] v44 = *(_QWORD *)v13 + 1360LL;	01200460.c:306
+01203BA0	244	list	[R] P+1360; EmitRetailComputeDispatchStateFlush_AF2A0(v44, 2, 1, v4, 1, -1, (__int64)v87, 0);	01200460.c:307
+01203BA0	245	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	01200460.c:308
+01203BA0	246	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	01200460.c:309
+01203BA0	247	state	[R] if ( qword_A3E9CC0 )	01200460.c:310
+01203BA0	248	helper	[R] *(double *)&_XMM0 = sub_0(v44, 2, v46, v47, v48);	01200460.c:311
+01203BA0	249	state	[R] v49 = StartupRasterPreset1StateId;	01200460.c:312
+01203BA0	250	tls	[R] v50 = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:313
+01203BA0	251	state	[R] if ( *(_BYTE *)(v50 + 74268) != StartupRasterPreset1StateId )	01200460.c:314
+01203BA0	252	state	[R] *(_BYTE *)(v50 + 74268) = StartupRasterPreset1StateId;	01200460.c:316
+01203BA0	253	state	[R] *(_QWORD *)(v50 + 74672) = *(_QWORD *)(v50 + 74672) & 0xFFFFFFFFFFF7FFFFLL	01200460.c:317
+01203BA0	254	state	[R] | ((unsigned __int8)(*(_BYTE *)(v50 + 74380) != (unsigned __int8)v49) << 19);	01200460.c:318
+01203BA0	255	state	[R] result = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	01200460.c:320
+01203BA0	256	state	[R] if ( ThirdFinishWeakCell )	01203BA0.c:63
+01203BA0	257	helper	[R] sub_0(v7);	01203BA0.c:65
+01203BA0	258	tls	[R] v8 = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:66
+01203BA0	259	helper	[R] FlushRenderPhaseFrameConstants(v8);	01203BA0.c:67
+01203BA0	260	helper	[R] a2 = sub_0(v8);	01203BA0.c:68
+01203BA0	261	state	[R] else	01203BA0.c:70
+01203BA0	262	tls	[R] v8 = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:72
+01203BA0	263	helper	[R] FlushRenderPhaseFrameConstants(v8);	01203BA0.c:73
+01203BA0	264	state	[R] v9 = word_C036A3C;	01203BA0.c:75
+01203BA0	265	tls	[R] v10 = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:76
+01203BA0	266	state	[R] if ( *(_WORD *)((char *)&loc_1221E + v10) != word_C036A3C )	01203BA0.c:77
+01203BA0	267	state	[R] *(_WORD *)((char *)&loc_1221E + v10) = word_C036A3C;	01203BA0.c:79
+01203BA0	268	state	[R] v11 = *(_QWORD *)(v10 + 74672);	01203BA0.c:80
+01203BA0	269	state	[R] if ( *(_WORD *)(v10 + 74382) == v9 )	01203BA0.c:81
+01203BA0	270	state	[R] v12 = v11 & 0xFFFFFFFFFFEFFFFFLL;	01203BA0.c:82
+01203BA0	271	state	[R] else	01203BA0.c:83
+01203BA0	272	state	[R] v12 = v11 | 0x100000;	01203BA0.c:84
+01203BA0	273	state	[R] *(_QWORD *)(v10 + 74672) = v12;	01203BA0.c:85
+01203BA0	274	state	[R] if ( ThirdFinishWeakCell )	01203BA0.c:87
+01203BA0	275	helper	[R] a2 = sub_0(v8);	01203BA0.c:89
+01203BA0	276	tls	[R] v10 = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:90
+01203BA0	277	state	[R] if ( *(_DWORD *)(v10 + 74264) != 255 )	01203BA0.c:92
+01203BA0	278	state	[R] *(_DWORD *)(v10 + 74264) = 255;	01203BA0.c:94
+01203BA0	279	state	[R] v13 = *(_QWORD *)(v10 + 74672);	01203BA0.c:95
+01203BA0	280	state	[R] if ( *(_DWORD *)((char *)&loc_12288 + v10) == 255 )	01203BA0.c:96
+01203BA0	281	state	[R] v14 = v13 & 0xFFFFFFFFFDFFFFFFLL;	01203BA0.c:97
+01203BA0	282	state	[R] else	01203BA0.c:98
+01203BA0	283	state	[R] v14 = v13 | 0x2000000;	01203BA0.c:99
+01203BA0	284	state	[R] *(_QWORD *)(v10 + 74672) = v14;	01203BA0.c:100
+01203BA0	285	tls	[R] v15 = *(_DWORD *)(__readfsqword(0) - 4920);	01203BA0.c:102
+01203BA0	286	state	[R] if ( v15 < 0 )	01203BA0.c:103
+01203BA0	287	state	[R] if ( !ThirdFinishWeakCell )	01203BA0.c:105
+01203BA0	288	tls	[R] v16 = __readfsqword(0);	01203BA0.c:107
+01203BA0	289	state	[R] v17 = *(_QWORD *)(v16 - 40);	01203BA0.c:108
+01203BA0	290	state	[R] *(_WORD *)(v17 + 75217) = 512;	01203BA0.c:109
+01203BA0	291	state	[R] goto LABEL_26;	01203BA0.c:110
+01203BA0	292	helper	[R] sub_0(v8);	01203BA0.c:112
+01203BA0	293	tls	[R] v20 = __readfsqword(0);	01203BA0.c:113
+01203BA0	294	state	[R] *(_WORD *)(*(_QWORD *)(v20 - 40) + 75217LL) = 512;	01203BA0.c:114
+01203BA0	295	state	[R] else	01203BA0.c:116
+01203BA0	296	state	[R] if ( !ThirdFinishWeakCell )	01203BA0.c:118
+01203BA0	297	tls	[R] v16 = __readfsqword(0);	01203BA0.c:120
+01203BA0	298	state	[R] v17 = *(_QWORD *)(v16 - 40);	01203BA0.c:121
+01203BA0	299	state	[R] *(_BYTE *)(v17 + 75217) = 0;	01203BA0.c:122
+01203BA0	300	state	[R] *(_BYTE *)(v17 + 75218) = v15;	01203BA0.c:123
+01203BA0	301	state	[R] LABEL_26:	01203BA0.c:124
+01203BA0	302	tls	[R] *(_DWORD *)(v16 - 4920) = -1;	01203BA0.c:125
+01203BA0	303	state	[R] goto LABEL_27;	01203BA0.c:126
+01203BA0	304	helper	[R] sub_0(v8);	01203BA0.c:128
+01203BA0	305	tls	[R] v20 = __readfsqword(0);	01203BA0.c:129
+01203BA0	306	state	[R] v21 = *(_QWORD *)(v20 - 40);	01203BA0.c:130
+01203BA0	307	state	[R] *(_BYTE *)(v21 + 75217) = 0;	01203BA0.c:131
+01203BA0	308	state	[R] *(_BYTE *)(v21 + 75218) = v15;	01203BA0.c:132
+01203BA0	309	tls	[R] *(_DWORD *)(v20 - 4920) = -1;	01203BA0.c:134
+01203BA0	310	helper	[R] a2 = sub_0(v8);	01203BA0.c:135
+01203BA0	311	tls	[R] v17 = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:136
+01203BA0	312	state	[R] LABEL_27:	01203BA0.c:137
+01203BA0	313	state	[R] if ( *(_BYTE *)(v17 + 74284) == 1 )	01203BA0.c:138
+01203BA0	314	state	[R] *(_BYTE *)(v17 + 74284) = 0;	01203BA0.c:139
+01203BA0	315	state	[R] _ZF = qword_A3E9CC8 == 0;	01203BA0.c:140
+01203BA0	316	tls	[R] *(_DWORD *)(__readfsqword(0) - 4600) = 0;	01203BA0.c:141
+01203BA0	317	state	[R] if ( !_ZF )	01203BA0.c:142
+01203BA0	318	helper	[R] sub_0(v8);	01203BA0.c:144
+01203BA0	319	helper	[R] a2 = sub_0(v8);	01203BA0.c:145
+01203BA0	320	tls	[R] *(_QWORD *)(__readfsqword(0) - 32) = 0;	01203BA0.c:147
+01203BA0	321	helper	[R] sub_1203FF0(a2);	01203BA0.c:148
+01203BA0	322	state	[R] if ( !byte_BF6DF00 && WORD6(xmmword_BF6DF04) == 511 )	01203BA0.c:149
+01203BA0	323	state	[R] if ( ThirdFinishWeakCell )	01203BA0.c:151
+01203BA0	324	helper	[R] sub_0(v8);	01203BA0.c:152
+01203BA0	325	state	[R] __asm { vmovups xmm0, cs:RetailFirstFrameScissorDefault; RetailFirstFrameScissorDefault. Original four dwords 0,0,0x3FFF,0x3FFF. Native begin carries the same pending scissor. }	01203BA0.c:153
+01203BA0	326	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01203BA0.c:154
+01203BA0	327	state	[R] vmovups [rbp+var_30], xmm0	01203BA0.c:157
+01203BA0	328	state	[R] vmovdqu xmm0, [rbp+var_30]	01203BA0.c:158
+01203BA0	329	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12200h]	01203BA0.c:159
+01203BA0	330	state	[R] vptest  xmm0, xmm0	01203BA0.c:160
+01203BA0	331	state	[R] if ( !_ZF )	01203BA0.c:162
+01203BA0	332	state	[R] __asm { vmovups xmm0, [rbp+var_30] }	01203BA0.c:164
+01203BA0	333	state	[R] _RCX = _RAX + 74240;	01203BA0.c:165
+01203BA0	334	state	[R] vmovups xmmword ptr [rcx], xmm0	01203BA0.c:168
+01203BA0	335	state	[R] vmovdqu xmm0, xmmword ptr [rax+12200h]	01203BA0.c:169
+01203BA0	336	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12270h]	01203BA0.c:170
+01203BA0	337	state	[R] v31 = *(_QWORD *)(_RAX + 74672);	01203BA0.c:172
+01203BA0	338	state	[R] __asm { vptest  xmm0, xmm0 }	01203BA0.c:173
+01203BA0	339	state	[R] if ( _ZF )	01203BA0.c:174
+01203BA0	340	state	[R] v32 = v31 & 0xFFFFFFFFEFFFFFFFLL;	01203BA0.c:175
+01203BA0	341	state	[R] else	01203BA0.c:176
+01203BA0	342	state	[R] v32 = v31 | 0x10000000;	01203BA0.c:177
+01203BA0	343	state	[R] *(_QWORD *)(_RAX + 74672) = v32;	01203BA0.c:178
+01203BA0	344	state	[R] if ( qword_A3E9E80 )	01203BA0.c:181
+01203BA0	345	helper	[R] sub_0(v8);	01203BA0.c:182
+01203BA0	346	tls	[R] *(_BYTE *)(__readfsqword(0) - 4240) = 0;	01203BA0.c:183
+01203BA0	347	state	[R] if ( *v2 != v34 )	01203BA0.c:184
+01203BA0	348	helper	[R] plt___stack_chk_fail_8f68a00(v8);	01203BA0.c:186
+01203BA0	349	helper	[R] BUG();	01203BA0.c:187
+01203BA0	350	helper	[R] return EndRenderPhaseJob();	01203BA0.c:189
+01205290	1	target	[R] BeginRetailEffectRenderPassJob(a1, 67, 0); Default scene targets via 011E3B20 (see E8.md).	01205290.c:63
+01205290	2	state	[R] if ( ThirdFinishWeakCell )	01205290.c:64
+01205290	3	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(a1);	01205290.c:65
+01205290	4	state	[R] v4 = 0;	01205290.c:66
+01205290	5	tls	[R] v5 = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:67
+01205290	6	state	[R] BindRetailRotatingFrameConstantRows_1208090(v5, 0);	01205290.c:68
+01205290	7	state	[R] if ( RetailPostCameraSecondWeakCell )	01205290.c:69
+01205290	8	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v5);	01205290.c:70
+01205290	9	tls	[R] v6 = *(unsigned __int8 *)(__readfsqword(0) - 324);	01205290.c:71
+01205290	10	state	[R] if ( qword_A3E9C98 )	01205290.c:72
+01205290	11	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v5);	01205290.c:74
+01205290	12	tls	[R] if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) == 0 )	01205290.c:75
+01205290	13	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v5);	01205290.c:77
+01205290	14	tls	[R] v7 = *(_DWORD *)(__readfsqword(0) - 240);	01205290.c:78
+01205290	15	state	[R] LABEL_7:	01205290.c:79
+01205290	16	state	[R] v8 = 88;	01205290.c:80
+01205290	17	state	[R] if ( (v7 & 0x20) == 0 )	01205290.c:81
+01205290	18	state	[R] goto LABEL_9;	01205290.c:82
+01205290	19	state	[R] else	01205290.c:85
+01205290	20	tls	[R] v7 = *(_DWORD *)(__readfsqword(0) - 240);	01205290.c:87
+01205290	21	state	[R] if ( (v7 & 6) == 0 )	01205290.c:88
+01205290	22	state	[R] goto LABEL_7;	01205290.c:89
+01205290	23	state	[R] v8 = 92;	01205290.c:91
+01205290	24	state	[R] LABEL_9:	01205290.c:92
+01205290	25	state	[R] if ( !*((_BYTE *)&unk_DCC8350 + *(int *)((char *)&g_retailBootstrapSchedulerThreadRecord + v8) + 9665) )	01205290.c:93
+01205290	26	state	[R] _R15 = v48;	01205290.c:95
+01205290	27	state	[R] _R14 = a1 + 1840 * v6 + 1984;	01205290.c:96
+01205290	28	state	[R] v4 = _R14;	01205290.c:97
+01205290	29	helper	[R] plt_memcpy_8f67840(v48, _R14, 1840);	01205290.c:98
+01205290	30	state	[R] v59 = *(_QWORD *)(_R14 + 128);	01205290.c:99
+01205290	31	state	[R] v62 = *(_DWORD *)(_R14 + 148);	01205290.c:100
+01205290	32	state	[R] v61 = *(_QWORD *)(_R14 + 140);	01205290.c:101
+01205290	33	state	[R] v64 = *(_QWORD *)(_R14 + 156);	01205290.c:102
+01205290	34	state	[R] v65 = *(_DWORD *)(_R14 + 164);	01205290.c:103
+01205290	35	state	[R] v68 = *(_DWORD *)(_R14 + 180);	01205290.c:104
+01205290	36	state	[R] v67 = *(_QWORD *)(_R14 + 172);	01205290.c:105
+01205290	37	state	[R] __asm { vmovss  xmm0, dword ptr [r14+0BCh] }	01205290.c:106
+01205290	38	state	[R] v70 = 1;	01205290.c:107
+01205290	39	state	[R] v49 = *(_QWORD *)(_R14 + 128);	01205290.c:108
+01205290	40	state	[R] v50 = 0;	01205290.c:109
+01205290	41	state	[R] v51 = *(_QWORD *)(_R14 + 140);	01205290.c:110
+01205290	42	state	[R] v52 = *(_DWORD *)(_R14 + 148);	01205290.c:111
+01205290	43	state	[R] v53 = 0;	01205290.c:112
+01205290	44	state	[R] v54 = *(_QWORD *)(_R14 + 156);	01205290.c:113
+01205290	45	state	[R] v55 = *(_DWORD *)(_R14 + 164);	01205290.c:114
+01205290	46	state	[R] v56 = 0;	01205290.c:115
+01205290	47	state	[R] v57 = *(_QWORD *)(_R14 + 172);	01205290.c:116
+01205290	48	state	[R] v12 = *(unsigned int *)(_R14 + 180);	01205290.c:117
+01205290	49	state	[R] v58 = (unsigned int)v12;	01205290.c:118
+01205290	50	state	[R] __asm { vmovss  dword ptr [r15+0BCh], xmm0 }	01205290.c:119
+01205290	51	state	[R] v60 = 0;	01205290.c:120
+01205290	52	state	[R] v63 = 0;	01205290.c:121
+01205290	53	state	[R] v66 = 0;	01205290.c:122
+01205290	54	state	[R] v69 = 0;	01205290.c:123
+01205290	55	state	[R] __asm { vmovss  dword ptr [r15+2FCh], xmm0 }	01205290.c:124
+01205290	56	state	[R] ((void (__fastcall *)(_OWORD *, __int64, __int64, __int64, __int64, __int64))ComputeDerivedCameraMatrices)(	01205290.c:125
+01205290	57	state	[R] v48,	01205290.c:126
+01205290	58	state	[R] _R14,	01205290.c:127
+01205290	59	state	[R] v13,	01205290.c:128
+01205290	60	state	[R] v12,	01205290.c:129
+01205290	61	state	[R] v14,	01205290.c:130
+01205290	62	state	[R] v15);	01205290.c:131
+01205290	63	helper	[R] UpdateRendererForActiveCamera(v48);	01205290.c:132
+01205290	64	helper	[R] BindRenderPhaseDefaultState(v48);	01205290.c:133
+01205290	65	state	[R] if ( ThirdFinishWeakCell )	01205290.c:134
+01205290	66	helper	[R] sub_0(v48);	01205290.c:135
+01205290	67	state	[R] v16 = ClearDepthTestStateId;	01205290.c:136
+01205290	68	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:137
+01205290	69	state	[R] if ( *(_WORD *)((char *)&loc_1221E + _RAX) != ClearDepthTestStateId )	01205290.c:138
+01205290	70	state	[R] *(_WORD *)((char *)&loc_1221E + _RAX) = ClearDepthTestStateId;	01205290.c:140
+01205290	71	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFFEFFFFFLL	01205290.c:141
+01205290	72	state	[R] | ((unsigned __int8)(*(_WORD *)(_RAX + 74382) != (unsigned __int16)v16) << 20);	01205290.c:142
+01205290	73	state	[R] if ( ThirdFinishWeakCell )	01205290.c:144
+01205290	74	helper	[R] sub_0(v48);	01205290.c:146
+01205290	75	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:147
+01205290	76	state	[R] if ( *(_DWORD *)(_RAX + 74264) != 255 )	01205290.c:149
+01205290	77	state	[R] *(_DWORD *)(_RAX + 74264) = 255;	01205290.c:151
+01205290	78	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFDFFFFFFLL	01205290.c:152
+01205290	79	state	[R] | ((unsigned __int8)(*(_DWORD *)((char *)&loc_12288 + _RAX) != 255) << 25);	01205290.c:153
+01205290	80	state	[R] if ( ThirdFinishWeakCell )	01205290.c:155
+01205290	81	helper	[R] sub_0(v48);	01205290.c:157
+01205290	82	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:158
+01205290	83	state	[R] if ( *(_WORD *)(_RAX + 74280) != StartupColorMaskNoneStateId )	01205290.c:160
+01205290	84	state	[R] *(_WORD *)(_RAX + 74280) = StartupColorMaskNoneStateId;	01205290.c:162
+01205290	85	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	01205290.c:163
+01205290	86	state	[R] if ( ThirdFinishWeakCell )	01205290.c:165
+01205290	87	helper	[R] sub_0(v48);	01205290.c:167
+01205290	88	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:168
+01205290	89	state	[R] vbroadcastss xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	01205290.c:172
+01205290	90	state	[R] vcmpneqps xmm1, xmm0, xmmword ptr [rax+121C0h]	01205290.c:173
+01205290	91	state	[R] vtestps xmm1, xmm1	01205290.c:174
+01205290	92	state	[R] if ( !_ZF )	01205290.c:176
+01205290	93	state	[R] __asm { vmovups xmmword ptr [rax+121C0h], xmm0 }	01205290.c:178
+01205290	94	state	[R] vcmpneqps xmm0, xmm0, xmmword ptr [rax+12230h]	01205290.c:181
+01205290	95	state	[R] vtestps xmm0, xmm0	01205290.c:182
+01205290	96	state	[R] *(_QWORD *)(_RAX + 74672) = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFFBFFFFFFLL | ((unsigned __int8)!_ZF << 26);	01205290.c:184
+01205290	97	state	[R] if ( ThirdFinishWeakCell )	01205290.c:186
+01205290	98	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v48);	01205290.c:188
+01205290	99	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:189
+01205290	100	state	[R] if ( *(_QWORD *)(_RAX + 74256) != -1 )	01205290.c:191
+01205290	101	state	[R] *(_QWORD *)(_RAX + 74256) = -1;	01205290.c:193
+01205290	102	state	[R] *(_BYTE *)(_RAX + 74674) |= 0x20u;	01205290.c:194
+01205290	103	helper	[R] sub_1200460(*(unsigned int *)(a1 + 12));	01205290.c:196
+01205290	104	state	[R] __asm { vmovups xmm0, cs:xmmword_9AB6910 }	01200460.c:51
+01205290	105	state	[R] _R12 = v87;	01200460.c:52
+01205290	106	state	[R] v145 = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	01200460.c:53
+01205290	107	state	[R] v87[0] = 0;	01200460.c:54
+01205290	108	state	[R] v87[2] = 0xFFFFFFFFLL;	01200460.c:55
+01205290	109	state	[R] v88 = -63233;	01200460.c:56
+01205290	110	state	[R] __asm { vmovups xmmword ptr [r12+1Ch], xmm0 }	01200460.c:57
+01205290	111	state	[R] v89 = 0xFFFFFFFF00000000LL;	01200460.c:58
+01205290	112	state	[R] v90 = -1;	01200460.c:59
+01205290	113	state	[R] v91 = 256;	01200460.c:60
+01205290	114	state	[R] v92 = 1;	01200460.c:61
+01205290	115	state	[R] v93 = 0;	01200460.c:62
+01205290	116	state	[R] v94[0] = 0;	01200460.c:63
+01205290	117	state	[R] *(_QWORD *)((char *)v94 + 5) = 0;	01200460.c:64
+01205290	118	state	[R] v87[1] = sub_648E750;	01200460.c:65
+01205290	119	state	[R] v4 = *(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL);	01200460.c:66
+01205290	120	helper	[R] v5 = &dword_D4B61A8[338 * SHIDWORD(qword_E6B6FE8)];	01200460.c:67
+01205290	121	helper	[R] sub_1200E10();	01200460.c:68
+01205290	122	state	[R] v6 = 3LL * a1;	01200460.c:69
+01205290	123	state	[R] v7 = *(_QWORD *)&v5[6 * a1 + 132] + 1240LL;	01200460.c:70
+01205290	124	list	[R] P+1240; EmitRetailComputeDispatchStateFlush_AF2A0(v7, 0, 1, v4, 1, -1, (__int64)v87, 0);	01200460.c:71
+01205290	125	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	01200460.c:72
+01205290	126	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	01200460.c:73
+01205290	127	state	[R] if ( qword_A3E9CC0 )	01200460.c:74
+01205290	128	helper	[R] *(double *)&_XMM0 = sub_0(v7, 0, v9, v10, v11);	01200460.c:75
+01205290	129	state	[R] v12 = StartupRasterPreset1StateId;	01200460.c:76
+01205290	130	state	[R] v13 = &v5[2 * v6 + 132];	01200460.c:77
+01205290	131	tls	[R] v14 = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:78
+01205290	132	state	[R] if ( *(_BYTE *)(v14 + 74268) != StartupRasterPreset1StateId )	01200460.c:79
+01205290	133	state	[R] *(_BYTE *)(v14 + 74268) = StartupRasterPreset1StateId;	01200460.c:81
+01205290	134	state	[R] *(_QWORD *)(v14 + 74672) = *(_QWORD *)(v14 + 74672) & 0xFFFFFFFFFFF7FFFFLL	01200460.c:82
+01205290	135	state	[R] | ((unsigned __int8)(*(_BYTE *)(v14 + 74380) != (unsigned __int8)v12) << 19);	01200460.c:83
+01205290	136	helper	[R] sub_1201640(*(double *)&_XMM0);	01200460.c:85
+01205290	137	state	[R] v15 = (_OWORD *)(*(_QWORD *)v13 + 1280LL);	01200460.c:86
+01205290	138	list	[R] P+1280; EmitRetailComputeDispatchStateFlush_AF2A0((_DWORD)v15, 3, 1, v4, 1, -1, (__int64)v87, 0);	01200460.c:87
+01205290	139	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	01200460.c:88
+01205290	140	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	01200460.c:89
+01205290	141	helper	[R] sub_1200C70();	01200460.c:90
+01205290	142	helper	[R] sub_12078D0();	01200460.c:91
+01205290	143	state	[R] vmovss  xmm0, cs:InitialAuxiliaryClearOne	01200460.c:94
+01205290	144	state	[R] vmovsd  xmm1, qword ptr cs:RendererViewportDefaultDepthLanes	01200460.c:95
+01205290	145	state	[R] vmovups xmm2, cs:xmmword_9AB6460	01200460.c:96
+01205290	146	state	[R] vmovups xmm3, cs:xmmword_9AB2320	01200460.c:97
+01205290	147	state	[R] vmovups [rbp+var_770], xmm0	01200460.c:98
+01205290	148	state	[R] vmovups [rbp+var_760], xmm1	01200460.c:99
+01205290	149	state	[R] vmovups [rbp+var_750], xmm2	01200460.c:100
+01205290	150	state	[R] vmovups [rbp+var_740], xmm3	01200460.c:101
+01205290	151	state	[R] vmovups [rbp+var_730], xmm0	01200460.c:102
+01205290	152	state	[R] vmovups [rbp+var_720], xmm1	01200460.c:103
+01205290	153	state	[R] vmovups [rbp+var_710], xmm2	01200460.c:104
+01205290	154	state	[R] vmovups [rbp+var_700], xmm3	01200460.c:105
+01205290	155	state	[R] vmovups [rbp+var_6F0], xmm0	01200460.c:106
+01205290	156	state	[R] vmovups [rbp+var_6E0], xmm1	01200460.c:107
+01205290	157	state	[R] vmovups [rbp+var_6D0], xmm2	01200460.c:108
+01205290	158	state	[R] vmovups [rbp+var_6C0], xmm3	01200460.c:109
+01205290	159	state	[R] vmovups [rbp+var_6B0], xmm0	01200460.c:110
+01205290	160	state	[R] vmovups [rbp+var_6A0], xmm1	01200460.c:111
+01205290	161	state	[R] vmovups [rbp+var_690], xmm2	01200460.c:112
+01205290	162	state	[R] vmovups [rbp+var_680], xmm3	01200460.c:113
+01205290	163	state	[R] vmovups [rbp+var_670], xmm0	01200460.c:114
+01205290	164	state	[R] vmovups [rbp+var_660], xmm1	01200460.c:115
+01205290	165	state	[R] vmovups [rbp+var_650], xmm2	01200460.c:116
+01205290	166	state	[R] vmovups [rbp+var_640], xmm3	01200460.c:117
+01205290	167	state	[R] vmovups [rbp+var_630], xmm0	01200460.c:118
+01205290	168	state	[R] vmovups [rbp+var_620], xmm1	01200460.c:119
+01205290	169	state	[R] vmovups [rbp+var_610], xmm2	01200460.c:120
+01205290	170	state	[R] vmovups [rbp+var_600], xmm3	01200460.c:121
+01205290	171	state	[R] vmovups [rbp+var_5F0], xmm0	01200460.c:122
+01205290	172	state	[R] vmovups [rbp+var_5E0], xmm1	01200460.c:123
+01205290	173	state	[R] vmovups [rbp+var_5D0], xmm2	01200460.c:124
+01205290	174	state	[R] vmovups [rbp+var_5C0], xmm3	01200460.c:125
+01205290	175	state	[R] vmovups [rbp+var_5B0], xmm0	01200460.c:126
+01205290	176	state	[R] vmovups [rbp+var_5A0], xmm1	01200460.c:127
+01205290	177	state	[R] vmovups [rbp+var_590], xmm2	01200460.c:128
+01205290	178	state	[R] vmovups [rbp+var_580], xmm3	01200460.c:129
+01205290	179	state	[R] vmovups [rbp+var_570], xmm0	01200460.c:130
+01205290	180	state	[R] vmovups [rbp+var_560], xmm1	01200460.c:131
+01205290	181	state	[R] vmovups [rbp+var_550], xmm2	01200460.c:132
+01205290	182	state	[R] vmovups [rbp+var_540], xmm3	01200460.c:133
+01205290	183	state	[R] vmovups [rbp+var_530], xmm0	01200460.c:134
+01205290	184	state	[R] vmovups [rbp+var_520], xmm1	01200460.c:135
+01205290	185	state	[R] vmovups [rbp+var_510], xmm2	01200460.c:136
+01205290	186	state	[R] vmovups [rbp+var_500], xmm3	01200460.c:137
+01205290	187	state	[R] vmovups [rbp+var_4F0], xmm0	01200460.c:138
+01205290	188	state	[R] vmovups [rbp+var_4E0], xmm1	01200460.c:139
+01205290	189	state	[R] vmovups [rbp+var_4D0], xmm2	01200460.c:140
+01205290	190	state	[R] vmovups [rbp+var_4C0], xmm3	01200460.c:141
+01205290	191	state	[R] vmovups [rbp+var_4B0], xmm0	01200460.c:142
+01205290	192	state	[R] vmovups [rbp+var_4A0], xmm1	01200460.c:143
+01205290	193	state	[R] vmovups [rbp+var_490], xmm2	01200460.c:144
+01205290	194	state	[R] vmovups [rbp+var_480], xmm3	01200460.c:145
+01205290	195	state	[R] vmovups [rbp+var_470], xmm0	01200460.c:146
+01205290	196	state	[R] vmovups [rbp+var_460], xmm1	01200460.c:147
+01205290	197	state	[R] vmovups [rbp+var_450], xmm2	01200460.c:148
+01205290	198	state	[R] vmovups [rbp+var_440], xmm3	01200460.c:149
+01205290	199	state	[R] vmovups [rbp+var_430], xmm0	01200460.c:150
+01205290	200	state	[R] vmovups [rbp+var_420], xmm1	01200460.c:151
+01205290	201	state	[R] vmovups [rbp+var_410], xmm2	01200460.c:152
+01205290	202	state	[R] vmovups [rbp+var_400], xmm3	01200460.c:153
+01205290	203	state	[R] vmovups [rbp+var_3F0], xmm0	01200460.c:154
+01205290	204	state	[R] vmovups [rbp+var_3E0], xmm1	01200460.c:155
+01205290	205	state	[R] vmovups [rbp+var_3D0], xmm2	01200460.c:156
+01205290	206	state	[R] vmovups [rbp+var_3C0], xmm3	01200460.c:157
+01205290	207	state	[R] vmovups [rbp+var_3B0], xmm0	01200460.c:158
+01205290	208	state	[R] vmovups [rbp+var_3A0], xmm1	01200460.c:159
+01205290	209	state	[R] vbroadcastss xmm1, cs:dword_9C7E004	01200460.c:160
+01205290	210	state	[R] vmovups [rbp+var_390], xmm2	01200460.c:161
+01205290	211	state	[R] vbroadcastss xmm2, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	01200460.c:162
+01205290	212	state	[R] vmovups [rbp+var_380], xmm3	01200460.c:163
+01205290	213	state	[R] vbroadcastss xmm3, cs:dword_9C7B9D4	01200460.c:164
+01205290	214	state	[R] vrcpps  xmm0, xmm1	01200460.c:165
+01205290	215	state	[R] vfnmadd213ps xmm1, xmm0, xmm2	01200460.c:166
+01205290	216	state	[R] vfmadd132ps xmm1, xmm0, xmm0	01200460.c:167
+01205290	217	state	[R] vxorps  xmm0, xmm0, xmm0	01200460.c:168
+01205290	218	state	[R] vmulps  xmm1, xmm1, xmm0	01200460.c:169
+01205290	219	state	[R] vroundps xmm1, xmm1, 3	01200460.c:170
+01205290	220	state	[R] vmulps  xmm3, xmm1, xmm3	01200460.c:171
+01205290	221	state	[R] vcvttps2dq xmm1, xmm1	01200460.c:172
+01205290	222	state	[R] vpackssdw xmm1, xmm1, xmm1	01200460.c:173
+01205290	223	state	[R] vinsertps xmm1, xmm3, xmm1, 34h ; '4'	01200460.c:174
+01205290	224	state	[R] vmovups [rbp+var_370], xmm1	01200460.c:175
+01205290	225	state	[R] vmovups [rbp+var_300], xmm1	01200460.c:176
+01205290	226	state	[R] vmovups [rbp+var_2F0], xmm1	01200460.c:177
+01205290	227	state	[R] vxorps  xmm1, xmm1, xmm1	01200460.c:178
+01205290	228	state	[R] vmovups [rbp+var_D0], ymm1	01200460.c:179
+01205290	229	state	[R] vmovups [rbp+var_F0], ymm1	01200460.c:180
+01205290	230	state	[R] vmovups [rbp+var_110], ymm1	01200460.c:181
+01205290	231	state	[R] vmovups [rbp+var_130], ymm1	01200460.c:182
+01205290	232	state	[R] v136 = 0;	01200460.c:184
+01205290	233	state	[R] v135 = -1;	01200460.c:185
+01205290	234	state	[R] v140[28] = 1;	01200460.c:186
+01205290	235	state	[R] v137 = 0;	01200460.c:187
+01205290	236	state	[R] v141 = 256;	01200460.c:188
+01205290	237	state	[R] vmovlps [rbp+var_80], xmm2	01200460.c:191
+01205290	238	state	[R] vbroadcasti128 ymm2, cs:xmmword_9AC1760	01200460.c:192
+01205290	239	state	[R] vmovdqu [rbp+var_A0], ymm2	01200460.c:193
+01205290	240	state	[R] vmovdqu xmmword ptr [rbp+var_78], xmm0	01200460.c:194
+01205290	241	state	[R] vmovdqu xmmword ptr [rbp+var_78+0Ch], xmm0	01200460.c:195
+01205290	242	tls	[R] if ( *(_QWORD *)(__readfsqword(0) - 40) )	01200460.c:197
+01205290	243	state	[R] *(_QWORD *)v86 = 0;	01200460.c:199
+01205290	244	state	[R] vmovsd  xmm3, cs:RendererConfiguredOutputExtent	01200460.c:202
+01205290	245	state	[R] vmovq   xmm1, qword ptr [rax+12574h]	01200460.c:203
+01205290	246	state	[R] vpcmpeqd xmm2, xmm1, xmm0	01200460.c:204
+01205290	247	state	[R] vblendvps xmm1, xmm1, xmm3, xmm2	01200460.c:205
+01205290	248	state	[R] vcvtdq2ps xmm1, xmm1	01200460.c:206
+01205290	249	state	[R] vunpcklpd xmm1, xmm1, cs:RendererViewportDefaultDepthLanes; RendererViewportDefaultDepthLanes. Supplies final float lanes 0.0 and 1.0 of the CPU viewport default vector written at 0x08544327.	01200460.c:207
+01205290	250	state	[R] vmovups [rbp+var_7D8+8], xmm1	01200460.c:208
+01205290	251	state	[R] vbroadcastss xmm1, cs:dword_9C7B784	01200460.c:209
+01205290	252	state	[R] v142 = __PAIR128__(*(unsigned __int64 *)&v86[8], 0);	01200460.c:211
+01205290	253	state	[R] __asm { vmovsd  xmm2, qword ptr [rbp+var_58] }	01200460.c:212
+01205290	254	state	[R] v143 = *(_QWORD *)&v86[16];	01200460.c:213
+01205290	255	state	[R] vmovsd  xmm3, qword ptr [rbp+var_58+8]	01200460.c:216
+01205290	256	state	[R] vaddps  xmm2, xmm2, xmm1	01200460.c:217
+01205290	257	state	[R] vcvttps2dq xmm2, xmm2	01200460.c:218
+01205290	258	state	[R] vaddps  xmm1, xmm3, xmm1	01200460.c:219
+01205290	259	state	[R] vcvttps2dq xmm1, xmm1	01200460.c:220
+01205290	260	state	[R] vpextrd rax, xmm1, 1	01200460.c:221
+01205290	261	state	[R] vpsrad  xmm3, xmm1, 1	01200460.c:222
+01205290	262	state	[R] vcvtdq2ps xmm4, xmm3	01200460.c:223
+01205290	263	state	[R] __asm { vblendps xmm0, xmm0, xmm4, 1 }	01200460.c:225
+01205290	264	state	[R] vmovups [rbp+var_570], xmm0	01200460.c:228
+01205290	265	state	[R] vcvtsi2ss xmm0, xmm5, eax	01200460.c:229
+01205290	266	state	[R] vinsertps xmm0, xmm0, xmm0, 1Dh	01200460.c:230
+01205290	267	state	[R] vmovups [rbp+var_560], xmm0	01200460.c:231
+01205290	268	state	[R] vpaddd  xmm0, xmm3, xmm2	01200460.c:232
+01205290	269	state	[R] vcvtdq2ps xmm0, xmm0	01200460.c:233
+01205290	270	state	[R] vinsertps xmm0, xmm0, dword ptr [rbp+var_48], 20h ; ' '	01200460.c:234
+01205290	271	state	[R] vinsertps xmm0, xmm0, cs:InitialAuxiliaryClearOne, 30h ; '0'; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1).	01200460.c:235
+01205290	272	state	[R] vmovups [rbp+var_540], xmm0	01200460.c:236
+01205290	273	state	[R] if ( qword_A3E9CC8 )	01200460.c:238
+01205290	274	helper	[R] *(double *)&_XMM0 = sub_0(v15, 3, v17, *(_QWORD *)&v86[8], v19);	01200460.c:239
+01205290	275	state	[R] v18 = v95;	01200460.c:240
+01205290	276	tls	[R] if ( *(_OWORD **)(__readfsqword(0) - 32) == v95 )	01200460.c:241
+01205290	277	state	[R] vmovdqu xmm0, [rbp+var_7D8]	01200460.c:245
+01205290	278	state	[R] vmovq   xmm1, [rbp+var_7C8]	01200460.c:246
+01205290	279	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:248
+01205290	280	state	[R] vmovq   xmm2, qword ptr [rax+121F8h]	01200460.c:251
+01205290	281	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+121E8h]	01200460.c:252
+01205290	282	state	[R] vpxor   xmm1, xmm1, xmm2	01200460.c:253
+01205290	283	state	[R] vpor    xmm0, xmm1, xmm0	01200460.c:254
+01205290	284	state	[R] vptest  xmm0, xmm0	01200460.c:255
+01205290	285	state	[R] if ( !_ZF )	01200460.c:257
+01205290	286	state	[R] _RCX = _RAX + 74216;	01200460.c:259
+01205290	287	state	[R] *(_QWORD *)(_RAX + 74232) = *(_QWORD *)&v86[16];	01200460.c:260
+01205290	288	state	[R] vmovups xmm0, [rbp+var_7D8]	01200460.c:263
+01205290	289	state	[R] vmovups xmmword ptr [rcx], xmm0	01200460.c:264
+01205290	290	state	[R] vmovdqu xmm0, xmmword ptr [rax+121E8h]	01200460.c:268
+01205290	291	state	[R] vmovq   xmm1, qword ptr [rax+121F8h]	01200460.c:269
+01205290	292	state	[R] vmovq   xmm2, qword ptr [rax+12268h]	01200460.c:270
+01205290	293	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12258h]	01200460.c:271
+01205290	294	state	[R] vpxor   xmm1, xmm1, xmm2	01200460.c:272
+01205290	295	state	[R] vpor    xmm0, xmm1, xmm0	01200460.c:273
+01205290	296	state	[R] vptest  xmm0, xmm0	01200460.c:274
+01205290	297	state	[R] v17 = *(_QWORD *)(_RAX + 74672) & 0xFFFFFFFFF7FFFFFFLL;	01200460.c:276
+01205290	298	state	[R] v18 = (_OWORD *)(v17 | ((unsigned __int8)!_ZF << 27));	01200460.c:277
+01205290	299	state	[R] *(_QWORD *)(_RAX + 74672) = v18;	01200460.c:278
+01205290	300	state	[R] if ( qword_A3E9CC8 )	01200460.c:282
+01205290	301	helper	[R] *(double *)&_XMM0 = sub_0(v15, 3, v17, v18, v19);	01200460.c:283
+01205290	302	tls	[R] v41 = *(_QWORD *)(__readfsqword(0) - 32);	01200460.c:284
+01205290	303	state	[R] v144 = v41;	01200460.c:285
+01205290	304	state	[R] if ( v41 )	01200460.c:286
+01205290	305	state	[R] v15 = v95;	01200460.c:288
+01205290	306	helper	[R] *(double *)&_XMM0 = plt_memcpy_8f67840(v95, v41, 1840);	01200460.c:289
+01205290	307	state	[R] if ( qword_A3E9CC0 )	01200460.c:291
+01205290	308	helper	[R] *(double *)&_XMM0 = sub_0(v15, v41, v17, v18, v19);	01200460.c:292
+01205290	309	tls	[R] v42 = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:293
+01205290	310	state	[R] if ( *(_BYTE *)(v42 + 74284) == 1 )	01200460.c:294
+01205290	311	state	[R] *(_BYTE *)(v42 + 74284) = 0;	01200460.c:295
+01205290	312	state	[R] v43 = 0;	01200460.c:296
+01205290	313	tls	[R] *(_DWORD *)(__readfsqword(0) - 4600) = 0;	01200460.c:297
+01205290	314	helper	[R] sub_11EB4F0(0, 0, *(double *)&_XMM0, *(double *)&_XMM1);	01200460.c:298
+01205290	315	state	[R] if ( v144 )	01200460.c:299
+01205290	316	helper	[R] plt_memcpy_8f67840(v144, v95, 1840);	01200460.c:301
+01205290	317	helper	[R] UpdateCameraConstantBinding(v144);	01200460.c:302
+01205290	318	state	[R] v43 = v144;	01200460.c:303
+01205290	319	helper	[R] ActivateCameraForRendererWorker(v43, 1);	01200460.c:305
+01205290	320	state	[R] v44 = *(_QWORD *)v13 + 1360LL;	01200460.c:306
+01205290	321	list	[R] P+1360; EmitRetailComputeDispatchStateFlush_AF2A0(v44, 2, 1, v4, 1, -1, (__int64)v87, 0);	01200460.c:307
+01205290	322	state	[R] __asm { vmovss  xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	01200460.c:308
+01205290	323	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	01200460.c:309
+01205290	324	state	[R] if ( qword_A3E9CC0 )	01200460.c:310
+01205290	325	helper	[R] *(double *)&_XMM0 = sub_0(v44, 2, v46, v47, v48);	01200460.c:311
+01205290	326	state	[R] v49 = StartupRasterPreset1StateId;	01200460.c:312
+01205290	327	tls	[R] v50 = *(_QWORD *)(__readfsqword(0) - 40);	01200460.c:313
+01205290	328	state	[R] if ( *(_BYTE *)(v50 + 74268) != StartupRasterPreset1StateId )	01200460.c:314
+01205290	329	state	[R] *(_BYTE *)(v50 + 74268) = StartupRasterPreset1StateId;	01200460.c:316
+01205290	330	state	[R] *(_QWORD *)(v50 + 74672) = *(_QWORD *)(v50 + 74672) & 0xFFFFFFFFFFF7FFFFLL	01200460.c:317
+01205290	331	state	[R] | ((unsigned __int8)(*(_BYTE *)(v50 + 74380) != (unsigned __int8)v49) << 19);	01200460.c:318
+01205290	332	state	[R] result = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	01200460.c:320
+01205290	333	state	[R] v5 = _R14;	01205290.c:197
+01205290	334	helper	[R] BindRenderPhaseDefaultState(_R14);	01205290.c:198
+01205290	335	state	[R] if ( ThirdFinishWeakCell )	01205290.c:200
+01205290	336	helper	[R] sub_0(v5);	01205290.c:202
+01205290	337	tls	[R] v21 = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:203
+01205290	338	helper	[R] FlushRenderPhaseFrameConstants(v21);	01205290.c:204
+01205290	339	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v21);	01205290.c:205
+01205290	340	state	[R] else	01205290.c:207
+01205290	341	tls	[R] v21 = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:209
+01205290	342	helper	[R] FlushRenderPhaseFrameConstants(v21);	01205290.c:210
+01205290	343	state	[R] v22 = word_C036A3C;	01205290.c:212
+01205290	344	tls	[R] v23 = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:213
+01205290	345	state	[R] if ( *(_WORD *)((char *)&loc_1221E + v23) != word_C036A3C )	01205290.c:214
+01205290	346	state	[R] *(_WORD *)((char *)&loc_1221E + v23) = word_C036A3C;	01205290.c:216
+01205290	347	state	[R] v24 = *(_QWORD *)(v23 + 74672);	01205290.c:217
+01205290	348	state	[R] if ( *(_WORD *)(v23 + 74382) == v22 )	01205290.c:218
+01205290	349	state	[R] v25 = v24 & 0xFFFFFFFFFFEFFFFFLL;	01205290.c:219
+01205290	350	state	[R] else	01205290.c:220
+01205290	351	state	[R] v25 = v24 | 0x100000;	01205290.c:221
+01205290	352	state	[R] *(_QWORD *)(v23 + 74672) = v25;	01205290.c:222
+01205290	353	state	[R] if ( ThirdFinishWeakCell )	01205290.c:224
+01205290	354	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v21);	01205290.c:226
+01205290	355	tls	[R] v23 = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:227
+01205290	356	state	[R] if ( *(_DWORD *)(v23 + 74264) != 255 )	01205290.c:229
+01205290	357	state	[R] *(_DWORD *)(v23 + 74264) = 255;	01205290.c:231
+01205290	358	state	[R] v26 = *(_QWORD *)(v23 + 74672);	01205290.c:232
+01205290	359	state	[R] if ( *(_DWORD *)((char *)&loc_12288 + v23) == 255 )	01205290.c:233
+01205290	360	state	[R] v27 = v26 & 0xFFFFFFFFFDFFFFFFLL;	01205290.c:234
+01205290	361	state	[R] else	01205290.c:235
+01205290	362	state	[R] v27 = v26 | 0x2000000;	01205290.c:236
+01205290	363	state	[R] *(_QWORD *)(v23 + 74672) = v27;	01205290.c:237
+01205290	364	tls	[R] v28 = *(_DWORD *)(__readfsqword(0) - 4920);	01205290.c:239
+01205290	365	state	[R] if ( v28 < 0 )	01205290.c:240
+01205290	366	state	[R] if ( !ThirdFinishWeakCell )	01205290.c:242
+01205290	367	tls	[R] v29 = __readfsqword(0);	01205290.c:244
+01205290	368	state	[R] v30 = *(_QWORD *)(v29 - 40);	01205290.c:245
+01205290	369	state	[R] *(_WORD *)(v30 + 75217) = 512;	01205290.c:246
+01205290	370	state	[R] goto LABEL_46;	01205290.c:247
+01205290	371	helper	[R] sub_0(v21);	01205290.c:249
+01205290	372	tls	[R] v36 = __readfsqword(0);	01205290.c:250
+01205290	373	state	[R] *(_WORD *)(*(_QWORD *)(v36 - 40) + 75217LL) = 512;	01205290.c:251
+01205290	374	state	[R] else	01205290.c:253
+01205290	375	state	[R] if ( !ThirdFinishWeakCell )	01205290.c:255
+01205290	376	tls	[R] v29 = __readfsqword(0);	01205290.c:257
+01205290	377	state	[R] v30 = *(_QWORD *)(v29 - 40);	01205290.c:258
+01205290	378	state	[R] *(_BYTE *)(v30 + 75217) = 0;	01205290.c:259
+01205290	379	state	[R] *(_BYTE *)(v30 + 75218) = v28;	01205290.c:260
+01205290	380	state	[R] LABEL_46:	01205290.c:261
+01205290	381	tls	[R] *(_DWORD *)(v29 - 4920) = -1;	01205290.c:262
+01205290	382	state	[R] goto LABEL_47;	01205290.c:263
+01205290	383	helper	[R] sub_0(v21);	01205290.c:265
+01205290	384	tls	[R] v36 = __readfsqword(0);	01205290.c:266
+01205290	385	state	[R] v37 = *(_QWORD *)(v36 - 40);	01205290.c:267
+01205290	386	state	[R] *(_BYTE *)(v37 + 75217) = 0;	01205290.c:268
+01205290	387	state	[R] *(_BYTE *)(v37 + 75218) = v28;	01205290.c:269
+01205290	388	tls	[R] *(_DWORD *)(v36 - 4920) = -1;	01205290.c:271
+01205290	389	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v21);	01205290.c:272
+01205290	390	tls	[R] v30 = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:273
+01205290	391	state	[R] LABEL_47:	01205290.c:274
+01205290	392	state	[R] if ( *(_BYTE *)(v30 + 74284) == 1 )	01205290.c:275
+01205290	393	state	[R] *(_BYTE *)(v30 + 74284) = 0;	01205290.c:276
+01205290	394	state	[R] _ZF = qword_A3E9CC8 == 0;	01205290.c:277
+01205290	395	tls	[R] *(_DWORD *)(__readfsqword(0) - 4600) = 0;	01205290.c:278
+01205290	396	state	[R] if ( !_ZF )	01205290.c:279
+01205290	397	helper	[R] sub_0(v21);	01205290.c:281
+01205290	398	helper	[R] *(double *)_XMM0.m128_u64 = sub_0(v21);	01205290.c:282
+01205290	399	tls	[R] *(_QWORD *)(__readfsqword(0) - 32) = 0;	01205290.c:284
+01205290	400	helper	[R] sub_1203FF0(*(double *)_XMM0.m128_u64);	01205290.c:285
+01205290	401	state	[R] if ( !byte_BF6DF00 && WORD6(xmmword_BF6DF04) == 511 )	01205290.c:286
+01205290	402	state	[R] if ( ThirdFinishWeakCell )	01205290.c:288
+01205290	403	helper	[R] sub_0(v21);	01205290.c:289
+01205290	404	state	[R] __asm { vmovups xmm0, cs:RetailFirstFrameScissorDefault; RetailFirstFrameScissorDefault. Original four dwords 0,0,0x3FFF,0x3FFF. Native begin carries the same pending scissor. }	01205290.c:290
+01205290	405	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	01205290.c:291
+01205290	406	state	[R] vmovups [rbp+var_760], xmm0	01205290.c:294
+01205290	407	state	[R] vmovdqu xmm0, [rbp+var_760]	01205290.c:295
+01205290	408	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12200h]	01205290.c:296
+01205290	409	state	[R] vptest  xmm0, xmm0	01205290.c:297
+01205290	410	state	[R] if ( !_ZF )	01205290.c:299
+01205290	411	state	[R] __asm { vmovups xmm0, [rbp+var_760] }	01205290.c:301
+01205290	412	state	[R] _RCX = _RAX + 74240;	01205290.c:302
+01205290	413	state	[R] vmovups xmmword ptr [rcx], xmm0	01205290.c:305
+01205290	414	state	[R] vmovdqu xmm0, xmmword ptr [rax+12200h]	01205290.c:306
+01205290	415	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12270h]	01205290.c:307
+01205290	416	state	[R] v46 = *(_QWORD *)(_RAX + 74672);	01205290.c:309
+01205290	417	state	[R] __asm { vptest  xmm0, xmm0 }	01205290.c:310
+01205290	418	state	[R] if ( _ZF )	01205290.c:311
+01205290	419	state	[R] v47 = v46 & 0xFFFFFFFFEFFFFFFFLL;	01205290.c:312
+01205290	420	state	[R] else	01205290.c:313
+01205290	421	state	[R] v47 = v46 | 0x10000000;	01205290.c:314
+01205290	422	state	[R] *(_QWORD *)(_RAX + 74672) = v47;	01205290.c:315
+01205290	423	state	[R] if ( qword_A3E9E80 )	01205290.c:318
+01205290	424	helper	[R] sub_0(v21);	01205290.c:319
+01205290	425	tls	[R] *(_BYTE *)(__readfsqword(0) - 4240) = 0;	01205290.c:320
+01205290	426	helper	[R] EndRenderPhaseJob();	01205290.c:321
+01205290	427	state	[R] result = *v2;	01205290.c:322
+01205290	428	state	[R] if ( *v2 != v71 )	01205290.c:323
+01205290	429	helper	[R] plt___stack_chk_fail_8f68a00(v21, v4, v31, v32, v33, v34);	01205290.c:325
+01205290	430	helper	[R] BUG();	01205290.c:326
+01205290	431	state	[R] return result;	01205290.c:328
+06456190	1	state	[R] v3 = (__int64 *)slot___stack_chk_guard_a3e9fa8;	06456190.c:16
+06456190	2	state	[R] v11 = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	06456190.c:17
+06456190	3	state	[R] if ( qword_A3E9CC0 )	06456190.c:18
+06456190	4	helper	[R] a3 = sub_0(a1, a2);	06456190.c:19
+06456190	5	tls	[R] v4 = *(_QWORD **)(__readfsqword(0) - 40);	06456190.c:20
+06456190	6	helper	[R] SwitchRetailLegacyCommandRange(v4, 40);	06456190.c:21
+06456190	7	state	[R] if ( (_QWORD)xmmword_E676600 && (byte_BF032F6 & 1) != 0 )	06456190.c:22
+06456190	8	state	[R] v5 = byte_BF032E0;	06456190.c:24
+06456190	9	state	[R] if ( qword_A3E9CC0 )	06456190.c:25
+06456190	10	helper	[R] a3 = sub_0(v4, (_BYTE *)&loc_27 + 1);	06456190.c:26
+06456190	11	tls	[R] v6 = *(_QWORD *)(__readfsqword(0) - 40);	06456190.c:27
+06456190	12	state	[R] if ( v5 )	06456190.c:28
+06456190	13	state	[R] v4 = *((_QWORD **)&g_hairNamedScope082D9447 + 1);	06456190.c:30
+06456190	14	state	[R] if ( *v3 == v11 )	06456190.c:31
+06456190	15	helper	[R] return DcbWaitFrameEpochAndTicket(*((_QWORD *)&g_hairNamedScope082D9447 + 1), v6, 0, sub_6453D20, a3);	06456190.c:32
+06456190	16	state	[R] call___stack_chk_fail_64562b4:	06456190.c:33
+06456190	17	helper	[R] plt___stack_chk_fail_8f68a00(v4);	06456190.c:34
+06456190	18	helper	[R] BUG();	06456190.c:35
+06456190	19	state	[R] v4 = v10;	06456190.c:37
+06456190	20	state	[R] v10[0] = &v9;	06456190.c:38
+06456190	21	state	[R] v10[1] = sub_123540;	06456190.c:39
+06456190	22	state	[R] v9 = v6;	06456190.c:40
+06456190	23	state	[R] v8 = v6;	06456190.c:41
+06456190	24	state	[R] v10[2] = sub_47CB90;	06456190.c:42
+06456190	25	state	[R] v10[3] = NullVirtual_ret;	06456190.c:43
+06456190	26	state	[R] v10[4] = &v8;	06456190.c:44
+06456190	27	state	[R] v10[5] = sub_8541D90;	06456190.c:45
+06456190	28	state	[R] v10[6] = sub_47CB90;	06456190.c:46
+06456190	29	state	[R] v10[7] = NullVirtual_ret;	06456190.c:47
+06456190	30	helper	[R] sub_6453D20();	06456190.c:48
+06456190	31	state	[R] result = *v3;	06456190.c:50
+06456190	32	state	[R] if ( *v3 != v11 )	06456190.c:51
+06456190	33	state	[R] goto call___stack_chk_fail_64562b4;	06456190.c:52
+06456190	34	state	[R] return result;	06456190.c:53
+012031A0	1	state	[R] v1 = (__int64 *)slot___stack_chk_guard_a3e9fa8;	012031A0.c:84
+012031A0	2	state	[R] v90 = *(_QWORD *)slot___stack_chk_guard_a3e9fa8;	012031A0.c:85
+012031A0	3	state	[R] if ( !byte_B3F4EB0 )	012031A0.c:86
+012031A0	4	tls	[R] *((_DWORD *)&g_RetailVisibilityLaneByThread + *(unsigned __int8 *)(__readfsqword(0) - 324)) = 1;	012031A0.c:88
+012031A0	5	helper	[R] BeginRetailVisibilityPhaseTwo();	012031A0.c:89
+012031A0	6	target	[R] BeginRetailEffectRenderPassJob(a1, 68, 0); Default scene targets via 011E3B20 (see E8.md).	012031A0.c:91
+012031A0	7	tls	[R] v3 = __readfsqword(0);	012031A0.c:92
+012031A0	8	tls	[R] *(_DWORD *)(v3 - 2620) = 1;	012031A0.c:93
+012031A0	9	helper	[R] PrepareRenderPhaseComputeInputs();	012031A0.c:94
+012031A0	10	tls	[R] *(_DWORD *)(v3 - 4816) = 4 - *(unsigned __int8 *)(v3 - 4899);	012031A0.c:95
+012031A0	11	helper	[R] sub_1200E10();	012031A0.c:96
+012031A0	12	state	[R] if ( ThirdFinishWeakCell )	012031A0.c:97
+012031A0	13	helper	[R] sub_0(a1, 68, v4, v5, v6, v7);	012031A0.c:98
+012031A0	14	tls	[R] v8 = *(_QWORD *)(__readfsqword(0) - 40);	012031A0.c:99
+012031A0	15	state	[R] BindRetailRotatingFrameConstantRows_1208090(v8, 0);	012031A0.c:100
+012031A0	16	state	[R] __asm { vmovups xmm0, cs:xmmword_9AB6910 }	012031A0.c:101
+012031A0	17	state	[R] v12 = RenderJobQueue;	012031A0.c:102
+012031A0	18	state	[R] v81[0] = 0;	012031A0.c:103
+012031A0	19	state	[R] v81[2] = 0xFFFFFFFFLL;	012031A0.c:104
+012031A0	20	state	[R] v82 = -63233;	012031A0.c:105
+012031A0	21	state	[R] __asm { vmovups [rbp+var_64], xmm0 }	012031A0.c:106
+012031A0	22	state	[R] v84 = 0xFFFFFFFF00000000LL;	012031A0.c:107
+012031A0	23	state	[R] v85 = -1;	012031A0.c:108
+012031A0	24	state	[R] v86 = 256;	012031A0.c:109
+012031A0	25	state	[R] v87 = 1;	012031A0.c:110
+012031A0	26	state	[R] v88 = 0;	012031A0.c:111
+012031A0	27	state	[R] v89[0] = 0;	012031A0.c:112
+012031A0	28	state	[R] *(_QWORD *)((char *)v89 + 5) = 0;	012031A0.c:113
+012031A0	29	state	[R] v81[1] = sub_1203830;	012031A0.c:114
+012031A0	30	helper	[R] v13 = SHIDWORD(RetailUpdateThreadBufferIndex);	012031A0.c:115
+012031A0	31	state	[R] v14 = *(unsigned int *)(a1 + 12);	012031A0.c:116
+012031A0	32	helper	[R] v15 = 338LL * SHIDWORD(RetailUpdateThreadBufferIndex);	012031A0.c:117
+012031A0	33	state	[R] v16 = *(unsigned int *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL);	012031A0.c:118
+012031A0	34	state	[R] if ( RetailPostCameraSecondWeakCell )	012031A0.c:119
+012031A0	35	state	[R] v59 = *(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL);	012031A0.c:121
+012031A0	36	helper	[R] sub_0(v8, RenderJobQueue, SHIDWORD(RetailUpdateThreadBufferIndex), v16, v9, v10);	012031A0.c:122
+012031A0	37	state	[R] v16 = v59;	012031A0.c:123
+012031A0	38	state	[R] v17 = &dword_D4B61A8[v15 + 130];	012031A0.c:125
+012031A0	39	tls	[R] v18 = *(unsigned __int8 *)(__readfsqword(0) - 324);	012031A0.c:126
+012031A0	40	state	[R] if ( RetailPostCameraFirstWeakCell )	012031A0.c:127
+012031A0	41	state	[R] v60 = v16;	012031A0.c:129
+012031A0	42	helper	[R] sub_0(v8, v12, v13, v16, v9, v10);	012031A0.c:130
+012031A0	43	helper	[R] LODWORD(v16) = v60;	012031A0.c:131
+012031A0	44	state	[R] v19 = 0;	012031A0.c:133
+012031A0	45	tls	[R] BYTE4(qword_B10CD00[160 * v18 + 155 + 160 * (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016)]) = 1;	012031A0.c:134
+012031A0	46	state	[R] v20 = *(_QWORD *)&v17[6 * v14 + 2] + 240LL;	012031A0.c:135
+012031A0	47	list	[R] P+240; EmitRetailComputeDispatchStateFlush_AF2A0(v20, 0, 1, v16, 1, -1, (__int64)v81, 0);	012031A0.c:136
+012031A0	48	state	[R] if ( RetailPostCameraSecondWeakCell )	012031A0.c:137
+012031A0	49	helper	[R] sub_0(v20, 0, v21, v22, v23, v24);	012031A0.c:138
+012031A0	50	tls	[R] v25 = *(unsigned __int8 *)(__readfsqword(0) - 324);	012031A0.c:139
+012031A0	51	state	[R] if ( RetailPostCameraFirstWeakCell )	012031A0.c:140
+012031A0	52	helper	[R] sub_0(v20, 0, v21, v22, v23, v24);	012031A0.c:141
+012031A0	53	tls	[R] v26 = &qword_B10CD00[160 * v25 + 160 * (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016)];	012031A0.c:142
+012031A0	54	helper	[R] sub_12039F0(v26);	012031A0.c:143
+012031A0	55	helper	[R] SubmitAndRolloverRendererCommandSpanAlt();	012031A0.c:144
+012031A0	56	state	[R] _ZF = ThirdFinishWeakCell == 0;	012031A0.c:145
+012031A0	57	state	[R] *((_BYTE *)v26 + 1244) = 0;	012031A0.c:146
+012031A0	58	state	[R] *((_BYTE *)v26 + 1176) = 0;	012031A0.c:147
+012031A0	59	state	[R] if ( _ZF )	012031A0.c:148
+012031A0	60	tls	[R] v32 = *(__int128 **)(__readfsqword(0) - 40);	012031A0.c:150
+012031A0	61	helper	[R] FlushRenderPhaseFrameConstants(v32);	012031A0.c:151
+012031A0	62	state	[R] __asm { vmovd   xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	012031A0.c:152
+012031A0	63	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	012031A0.c:153
+012031A0	64	state	[R] else	012031A0.c:155
+012031A0	65	helper	[R] sub_0(v26, 0, v27, v28, v29, v30);	012031A0.c:157
+012031A0	66	tls	[R] v32 = *(__int128 **)(__readfsqword(0) - 40);	012031A0.c:158
+012031A0	67	helper	[R] FlushRenderPhaseFrameConstants(v32);	012031A0.c:159
+012031A0	68	state	[R] __asm { vmovd   xmm0, cs:InitialAuxiliaryClearOne; InitialAuxiliaryClearOne. Shared binary32 1.0 constant. The auxiliary target producer broadcasts it when constructing white (1,1,1,1). }	012031A0.c:160
+012031A0	69	helper	[R] FinishRenderPhaseComputePass(*(double *)&_XMM0);	012031A0.c:161
+012031A0	70	helper	[R] *(double *)&_XMM0 = sub_0(v32, 0, v33, v34, v35, v36);	012031A0.c:162
+012031A0	71	state	[R] v41 = StartupRasterPreset1StateId;	012031A0.c:164
+012031A0	72	tls	[R] v42 = *(_QWORD *)(__readfsqword(0) - 40);	012031A0.c:165
+012031A0	73	state	[R] if ( *(_BYTE *)(v42 + 74268) != StartupRasterPreset1StateId )	012031A0.c:166
+012031A0	74	state	[R] *(_BYTE *)(v42 + 74268) = StartupRasterPreset1StateId;	012031A0.c:168
+012031A0	75	state	[R] v37 = *(_QWORD *)(v42 + 74672) & 0xFFFFFFFFFFF7FFFFLL	012031A0.c:169
+012031A0	76	state	[R] | ((unsigned __int8)(*(_BYTE *)(v42 + 74380) != (unsigned __int8)v41) << 19);	012031A0.c:170
+012031A0	77	state	[R] *(_QWORD *)(v42 + 74672) = v37;	012031A0.c:171
+012031A0	78	state	[R] if ( !byte_B3F4EB0 )	012031A0.c:173
+012031A0	79	tls	[R] v43 = __readfsqword(0);	012031A0.c:175
+012031A0	80	tls	[R] v32 = &g_RetailVisibilityModeByThread;	012031A0.c:176
+012031A0	81	state	[R] v37 = 4 * (unsigned int)*(unsigned __int8 *)(v43 - 324);	012031A0.c:177
+012031A0	82	tls	[R] *(_DWORD *)((char *)&g_RetailVisibilityLaneByThread + (unsigned int)v37) = -1;	012031A0.c:178
+012031A0	83	tls	[R] v19 = *(unsigned int *)(v43 - 4588);	012031A0.c:179
+012031A0	84	tls	[R] *(_DWORD *)((char *)&g_RetailVisibilityModeByThread + (unsigned int)v37) = 0;	012031A0.c:180
+012031A0	85	tls	[R] *(_DWORD *)(v43 - 4816) = v19;	012031A0.c:181
+012031A0	86	state	[R] _ZF = ThirdFinishWeakCell == 0;	012031A0.c:183
+012031A0	87	tls	[R] v44 = __readfsqword(0);	012031A0.c:184
+012031A0	88	tls	[R] *(_DWORD *)(v44 - 2620) = 0;	012031A0.c:185
+012031A0	89	state	[R] if ( !_ZF )	012031A0.c:186
+012031A0	90	helper	[R] *(double *)&_XMM0 = sub_0(v32, v19, v37, v44, v38, v39);	012031A0.c:188
+012031A0	91	tls	[R] v42 = *(_QWORD *)(__readfsqword(0) - 40);	012031A0.c:189
+012031A0	92	state	[R] v45 = (unsigned __int16)word_C036A3C;	012031A0.c:191
+012031A0	93	state	[R] if ( *(_WORD *)((char *)&loc_1221E + v42) != word_C036A3C )	012031A0.c:192
+012031A0	94	state	[R] *(_WORD *)((char *)&loc_1221E + v42) = word_C036A3C;	012031A0.c:194
+012031A0	95	state	[R] v46 = *(_QWORD *)(v42 + 74672);	012031A0.c:195
+012031A0	96	state	[R] if ( *(_WORD *)(v42 + 74382) == (_WORD)v45 )	012031A0.c:196
+012031A0	97	state	[R] v44 = v46 & 0xFFFFFFFFFFEFFFFFLL;	012031A0.c:197
+012031A0	98	state	[R] else	012031A0.c:198
+012031A0	99	state	[R] v44 = v46 | 0x100000;	012031A0.c:199
+012031A0	100	state	[R] *(_QWORD *)(v42 + 74672) = v44;	012031A0.c:200
+012031A0	101	state	[R] if ( ThirdFinishWeakCell )	012031A0.c:202
+012031A0	102	helper	[R] *(double *)&_XMM0 = sub_0(v32, v19, v45, v44, v38, v39);	012031A0.c:204
+012031A0	103	tls	[R] v42 = *(_QWORD *)(__readfsqword(0) - 40);	012031A0.c:205
+012031A0	104	state	[R] if ( *(_DWORD *)(v42 + 74264) != 255 )	012031A0.c:207
+012031A0	105	state	[R] *(_DWORD *)(v42 + 74264) = 255;	012031A0.c:209
+012031A0	106	state	[R] v47 = *(_QWORD *)(v42 + 74672);	012031A0.c:210
+012031A0	107	state	[R] if ( *(_DWORD *)((char *)&loc_12288 + v42) == 255 )	012031A0.c:211
+012031A0	108	state	[R] v44 = v47 & 0xFFFFFFFFFDFFFFFFLL;	012031A0.c:212
+012031A0	109	state	[R] else	012031A0.c:213
+012031A0	110	state	[R] v44 = v47 | 0x2000000;	012031A0.c:214
+012031A0	111	state	[R] *(_QWORD *)(v42 + 74672) = v44;	012031A0.c:215
+012031A0	112	tls	[R] v48 = *(_DWORD *)(__readfsqword(0) - 4920);	012031A0.c:217
+012031A0	113	state	[R] if ( v48 < 0 )	012031A0.c:218
+012031A0	114	state	[R] if ( !ThirdFinishWeakCell )	012031A0.c:220
+012031A0	115	tls	[R] v49 = __readfsqword(0);	012031A0.c:222
+012031A0	116	state	[R] v50 = *(_QWORD *)(v49 - 40);	012031A0.c:223
+012031A0	117	state	[R] *(_WORD *)(v50 + 75217) = 512;	012031A0.c:224
+012031A0	118	state	[R] goto LABEL_34;	012031A0.c:225
+012031A0	119	helper	[R] sub_0(v32, v19, v45, v44, v38, v39);	012031A0.c:227
+012031A0	120	tls	[R] v64 = __readfsqword(0);	012031A0.c:228
+012031A0	121	state	[R] v65 = *(_QWORD *)(v64 - 40);	012031A0.c:229
+012031A0	122	state	[R] *(_WORD *)(v65 + 75217) = 512;	012031A0.c:230
+012031A0	123	state	[R] else	012031A0.c:232
+012031A0	124	state	[R] if ( !ThirdFinishWeakCell )	012031A0.c:234
+012031A0	125	tls	[R] v49 = __readfsqword(0);	012031A0.c:236
+012031A0	126	state	[R] v50 = *(_QWORD *)(v49 - 40);	012031A0.c:237
+012031A0	127	state	[R] *(_BYTE *)(v50 + 75217) = 0;	012031A0.c:238
+012031A0	128	state	[R] *(_BYTE *)(v50 + 75218) = v48;	012031A0.c:239
+012031A0	129	state	[R] LABEL_34:	012031A0.c:240
+012031A0	130	tls	[R] *(_DWORD *)(v49 - 4920) = -1;	012031A0.c:241
+012031A0	131	state	[R] goto LABEL_35;	012031A0.c:242
+012031A0	132	helper	[R] sub_0(v32, v19, v45, v44, v38, v39);	012031A0.c:244
+012031A0	133	tls	[R] v64 = __readfsqword(0);	012031A0.c:245
+012031A0	134	state	[R] v65 = *(_QWORD *)(v64 - 40);	012031A0.c:246
+012031A0	135	state	[R] *(_BYTE *)(v65 + 75217) = 0;	012031A0.c:247
+012031A0	136	state	[R] *(_BYTE *)(v65 + 75218) = v48;	012031A0.c:248
+012031A0	137	tls	[R] *(_DWORD *)(v64 - 4920) = -1;	012031A0.c:250
+012031A0	138	helper	[R] *(double *)&_XMM0 = sub_0(v32, v19, v61, v65, v62, v63);	012031A0.c:251
+012031A0	139	tls	[R] v50 = *(_QWORD *)(__readfsqword(0) - 40);	012031A0.c:252
+012031A0	140	state	[R] LABEL_35:	012031A0.c:253
+012031A0	141	state	[R] if ( *(_BYTE *)(v50 + 74284) == 1 )	012031A0.c:254
+012031A0	142	state	[R] *(_BYTE *)(v50 + 74284) = 0;	012031A0.c:255
+012031A0	143	state	[R] _ZF = qword_A3E9CC8 == 0;	012031A0.c:256
+012031A0	144	tls	[R] *(_DWORD *)(__readfsqword(0) - 4600) = 0;	012031A0.c:257
+012031A0	145	state	[R] if ( !_ZF )	012031A0.c:258
+012031A0	146	helper	[R] sub_0(v32, v19, v45, v49, v38, v39);	012031A0.c:260
+012031A0	147	helper	[R] *(double *)&_XMM0 = sub_0(v32, v19, v66, v67, v68, v69);	012031A0.c:261
+012031A0	148	tls	[R] *(_QWORD *)(__readfsqword(0) - 32) = 0;	012031A0.c:263
+012031A0	149	helper	[R] sub_1203FF0(*(double *)&_XMM0);	012031A0.c:264
+012031A0	150	state	[R] if ( !byte_BF6DF00 && WORD6(xmmword_BF6DF04) == 511 )	012031A0.c:265
+012031A0	151	state	[R] if ( ThirdFinishWeakCell )	012031A0.c:267
+012031A0	152	helper	[R] sub_0(v32, v19, v51, v52, v53, v54);	012031A0.c:268
+012031A0	153	state	[R] __asm { vmovups xmm0, cs:RetailFirstFrameScissorDefault; RetailFirstFrameScissorDefault. Original four dwords 0,0,0x3FFF,0x3FFF. Native begin carries the same pending scissor. }	012031A0.c:269
+012031A0	154	tls	[R] _RAX = *(_QWORD *)(__readfsqword(0) - 40);	012031A0.c:270
+012031A0	155	state	[R] vmovups [rbp+var_90], xmm0	012031A0.c:273
+012031A0	156	state	[R] vmovdqu xmm0, [rbp+var_90]	012031A0.c:274
+012031A0	157	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12200h]	012031A0.c:275
+012031A0	158	state	[R] vptest  xmm0, xmm0	012031A0.c:276
+012031A0	159	state	[R] if ( !_ZF )	012031A0.c:278
+012031A0	160	state	[R] __asm { vmovups xmm0, [rbp+var_90] }	012031A0.c:280
+012031A0	161	state	[R] _RCX = _RAX + 74240;	012031A0.c:281
+012031A0	162	state	[R] vmovups xmmword ptr [rcx], xmm0	012031A0.c:284
+012031A0	163	state	[R] vmovdqu xmm0, xmmword ptr [rax+12200h]	012031A0.c:285
+012031A0	164	state	[R] vpxor   xmm0, xmm0, xmmword ptr [rax+12270h]	012031A0.c:286
+012031A0	165	state	[R] v79 = *(_QWORD *)(_RAX + 74672);	012031A0.c:288
+012031A0	166	state	[R] __asm { vptest  xmm0, xmm0 }	012031A0.c:289
+012031A0	167	state	[R] if ( _ZF )	012031A0.c:290
+012031A0	168	state	[R] v52 = v79 & 0xFFFFFFFFEFFFFFFFLL;	012031A0.c:291
+012031A0	169	state	[R] else	012031A0.c:292
+012031A0	170	state	[R] v52 = v79 | 0x10000000;	012031A0.c:293
+012031A0	171	state	[R] *(_QWORD *)(_RAX + 74672) = v52;	012031A0.c:294
+012031A0	172	state	[R] if ( qword_A3E9E80 )	012031A0.c:297
+012031A0	173	helper	[R] sub_0(v32, v19, v51, v52, v53, v54);	012031A0.c:298
+012031A0	174	tls	[R] *(_BYTE *)(__readfsqword(0) - 4240) = 0;	012031A0.c:299
+012031A0	175	helper	[R] EndRenderPhaseJob();	012031A0.c:300
+012031A0	176	state	[R] result = *v1;	012031A0.c:301
+012031A0	177	state	[R] if ( *v1 != v90 )	012031A0.c:302
+012031A0	178	helper	[R] plt___stack_chk_fail_8f68a00(v32, v19, v55, v56, v57);	012031A0.c:304
+012031A0	179	helper	[R] BUG();	012031A0.c:305
+012031A0	180	state	[R] return result;	012031A0.c:307

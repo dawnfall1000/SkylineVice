@@ -1,9 +1,87 @@
+// Shared target selection/stack owner (bc-targets); no console context or BF18A50 mirror.
+#[path = "renderer_target_state.rs"]
+mod target_state;
+pub use target_state::{Bound, BoundSource, TargetMetrics, TargetView, ThreadRenderState, with_thread_render_state};
+
+// Native compute-item record of the lane (t_c2645562); replaces the item fields of the null context.
+#[path = "renderer_compute_item.rs"]
+mod compute_item;
+pub use compute_item::{
+    COMPUTE_ITEM_KEY_TAG, ComputeItemRecord, DispatchItem, ITEM_MAX_CONSTANT_BYTES, ITEM_USER_DWORDS, ItemCheckpoint, PendingConstant,
+    ProgramSource, SelectedProgram, close_compute_item, compute_item_key, has_compute_item, with_compute_item,
+};
+
 use std::fmt;
 use std::num::NonZeroUsize;
 use std::thread::{self, ThreadId};
 
 #[path = "renderer_mode_zero.rs"]
 pub mod mode_zero;
+
+// ------------------------------------------------------------ native thread id
+//
+// S1 LC1 / 4.2: the per-context id the stock renderer reads from `ctx+0x12110`
+// (readers: game-core `0816F555`, MIXED pass code) is replaced by a native
+// per-thread slot index. No guest context exists and nothing is written to the
+// title TLS (`[fs:0]-0x28` stays null). Unlike the stock 10-context limit
+// (`RendererContextFreeIdBitmap 0E3CF388`, seed 0x3FF), the allocator has no
+// limit: ids are unique among live renderer threads and reused after a thread
+// exits (lowest free id first).
+
+static FREE_THREAD_IDS: std::sync::Mutex<ThreadIds> = std::sync::Mutex::new(ThreadIds { next: 0, free: Vec::new() });
+
+struct ThreadIds {
+    next: u32,
+    free: Vec<u32>,
+}
+
+impl ThreadIds {
+    fn take(&mut self) -> u32 {
+        if let Some(index) = self.free.iter().enumerate().min_by_key(|(_, id)| **id).map(|(i, _)| i) {
+            return self.free.swap_remove(index);
+        }
+        let id = self.next;
+        self.next += 1;
+        id
+    }
+
+    fn give(&mut self, id: u32) {
+        debug_assert!(!self.free.contains(&id));
+        self.free.push(id);
+    }
+}
+
+struct ThreadIdSlot(std::cell::Cell<Option<u32>>);
+
+impl Drop for ThreadIdSlot {
+    fn drop(&mut self) {
+        if let Some(id) = self.0.take() {
+            FREE_THREAD_IDS.lock().unwrap_or_else(|e| e.into_inner()).give(id);
+        }
+    }
+}
+
+thread_local! {
+    static THREAD_ID: ThreadIdSlot = const { ThreadIdSlot(std::cell::Cell::new(None)) };
+}
+
+/// Native renderer thread id (replacement of the stock context id `ctx+0x12110`).
+/// Allocated on first use, returned to the pool when the thread exits.
+pub fn thread_context_id() -> u32 {
+    THREAD_ID.with(|slot| match slot.0.get() {
+        Some(id) => id,
+        None => {
+            let id = FREE_THREAD_IDS.lock().unwrap_or_else(|e| e.into_inner()).take();
+            slot.0.set(Some(id));
+            id
+        }
+    })
+}
+
+/// The id of this thread if it already has one (no allocation).
+pub fn current_thread_context_id() -> Option<u32> {
+    THREAD_ID.try_with(|slot| slot.0.get()).ok().flatten()
+}
 
 /// Logical dimensions from the title configuration or a native attachment view.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -276,6 +354,49 @@ mod tests {
 
     fn extent(width: u32, height: u32) -> Extent {
         Extent::new(width, height).unwrap()
+    }
+
+    #[test]
+    fn lc_thread_ids_unique_among_live_threads_and_reused() {
+        use std::sync::{Arc, Barrier};
+        let mine = thread_context_id();
+        assert_eq!(thread_context_id(), mine, "stable per thread");
+        assert_eq!(current_thread_context_id(), Some(mine));
+        // Twelve live threads (more than the stock 10-context bitmap): all distinct.
+        let gate = Arc::new(Barrier::new(13));
+        let workers: Vec<_> = (0..12)
+            .map(|_| {
+                let gate = gate.clone();
+                thread::spawn(move || {
+                    let id = thread_context_id();
+                    gate.wait();
+                    id
+                })
+            })
+            .collect();
+        gate.wait();
+        let mut ids: Vec<u32> = workers.into_iter().map(|w| w.join().unwrap()).collect();
+        ids.push(mine);
+        let unique: std::collections::HashSet<_> = ids.iter().copied().collect();
+        assert_eq!(unique.len(), ids.len(), "live ids are unique: {ids:?}");
+        // Reuse after exit (the pool itself; other test threads share the process pool).
+        let mut pool = ThreadIds { next: 0, free: Vec::new() };
+        let (a, b, c) = (pool.take(), pool.take(), pool.take());
+        assert_eq!((a, b, c), (0, 1, 2));
+        pool.give(b);
+        pool.give(a);
+        assert_eq!(pool.take(), 0, "lowest free id first");
+        assert_eq!(pool.take(), 1);
+        assert_eq!(pool.take(), 3, "no limit");
+        // A thread that never asked owns no id.
+        assert_eq!(thread::spawn(current_thread_context_id).join().unwrap(), None);
+    }
+
+    #[test]
+    fn lc_thread_id_needs_no_title_memory() {
+        // The id lives in Rust TLS only: no image, no guest pointer, no `[fs:0]-0x28` write.
+        let f: fn() -> u32 = thread_context_id;
+        assert!(f() < u32::MAX);
     }
 
     #[test]

@@ -10,6 +10,8 @@ Branch integration: [receipt](history/branch-integration-2026-12-11.md) and [led
 
 Canonical knowledge synchronization: [2026-12-11 reconciliation matrix, source snapshots and IDA receipts](engine/metadata-reconciliation-2026-12-11/README.md). This is a source-pinned, scoped synchronization, not proof that all unmerged renderer work or the full pseudo-C corpus is current.
 
+Status audit: [ingame-recon.md](ingame-recon.md): path from launch to the user's savegame in 3D as of 2026-12-10 (save location and format, stage status, blockers for the save path and the renderer).
+
 ## design/ (decisions and target designs)
 
 - [renderer-cut-rework.md](design/renderer-cut-rework.md): rule set for the renderer cut: one native owner per primitive for every caller, admission by arguments. Current.
@@ -26,19 +28,24 @@ Canonical knowledge synchronization: [2026-12-11 reconciliation matrix, source s
 - [boot-howto.md](howto/boot-howto.md): build, gate, plan export and unattended Kyty boot; reading a stop.
 - [load-savegame.md](howto/load-savegame.md): select an ASAV with `-SaveGame`, isolated title-owned loading, preflight checks and the renderer handoff.
 - [discovery-boots.md](howto/discovery-boots.md): what discovery boots were, and their status on Kyty.
+- [debug-view.md](howto/debug-view.md): `SKYLINEVICE_DEBUG_VIEW`, show a scene target (G-buffer, motion) on the primary.
 - [kyty-trace.md](howto/kyty-trace.md): svtrace, the ground-truth tracer and probes.
 - [input-native-abi.md](howto/input-native-abi.md): native input ABI and Kyty user identities.
 - [title-symbols.md](howto/title-symbols.md): dump configuration and the hook symbol table.
 - [vulkan-capture-harness.md](howto/vulkan-capture-harness.md): frame capture and replay harness.
+- [Vulkan validation on a title boot](howto/vulkan-validation.md): switch, log format, symbolised call sites, open findings.
 - [native-stream-replay.md](howto/native-stream-replay.md): opt-in comparison of a sequential reader and the bounded IOCP reader over local archives (the `stream_replay` tool).
 - [ps5-pkg-format.md](howto/ps5-pkg-format.md): FIH v3 package layout read by `crates/sv-pkgfs`.
 - [perf-optimizations-2026-12-10.md](perf-optimizations-2026-12-10.md): measured speed-ups of the Python test suite and the gate build, with the commands used.
 
 ## engine/ (engine contracts that remain true)
 
+- [renderer-world-interface.md](engine/renderer-world-interface.md): real-title world lists, native material/item entry cuts and current limitations; not a rendered-world milestone.
+- [world-draw-path/implementation-status.md](engine/world-draw-path/implementation-status.md): te3ff implementation and verification receipts, open console-frontier gates.
 - [ps5-ampr-memory.md](engine/ps5-ampr-memory.md): AMPR memory producer; the current native libSceAmpr provider (r152) section.
 - [ps5-startup-apr-app-owner.md](engine/ps5-startup-apr-app-owner.md): APR command bank and streaming-memory owner contract.
 - [ps5-world-streaming-evidence.md](engine/ps5-world-streaming-evidence.md): observed world-streaming behaviour of the retail title.
+- [ps5-streamed-texture-assets.md](engine/ps5-streamed-texture-assets.md): streamed world textures: formats that load, reduced mip chains, consumer lookup, logged placeholder textures.
 - [ps5-main-menu-content.md](engine/ps5-main-menu-content.md): main-menu ordered UI layers and movie load.
 - [ps5-r94-ordered-content.md](engine/ps5-r94-ordered-content.md), [ps5-r94-scaleform-cpu-uploads.md](engine/ps5-r94-scaleform-cpu-uploads.md), [ps5-r94b-user-identity-and-prompt.md](engine/ps5-r94b-user-identity-and-prompt.md), [ps5-r99-scaleform-format-catalogue.md](engine/ps5-r99-scaleform-format-catalogue.md): Scaleform content, CPU texture updates, user identity, format catalogue.
 - [ps5-rage-script-engine.md](engine/ps5-rage-script-engine.md): RAGE scripting in the PS5 retail build.
@@ -47,7 +54,7 @@ Canonical knowledge synchronization: [2026-12-11 reconciliation matrix, source s
 - [ps5-bvh8-rayquery.md](engine/ps5-bvh8-rayquery.md): BVH8 ray-query contract (dormant ray tracing).
 - [ps5-instance-culling-contract.md](engine/ps5-instance-culling-contract.md), [ps5-instance-culling-bindless.md](engine/ps5-instance-culling-bindless.md): InstanceCulling producer contract and descriptor-array ABI.
 - [ps5-startup-sampler-default.md](engine/ps5-startup-sampler-default.md), [ps5-startup-slot-buffer.md](engine/ps5-startup-slot-buffer.md): default sampler and startup slot table.
-- [ps5-retail-audio-out2.md](engine/ps5-retail-audio-out2.md), [ps5-retail-awc-opus.md](engine/ps5-retail-awc-opus.md), [ps5-retail-ajm.md](engine/ps5-retail-ajm.md): audio output, AWC/Opus and AJM contracts (provider text is AnyPS5-era; Kyty HLE now owns the provider side).
+- [ps5-retail-audio-out2.md](engine/ps5-retail-audio-out2.md), [ps5-retail-awc-opus.md](engine/ps5-retail-awc-opus.md), [ps5-retail-ajm.md](engine/ps5-retail-ajm.md): historical audio output, AWC/Opus and AJM contracts. Current ownership, downstream migration and QA: [engine-native PCL / SDL3 audio](engine/audio-native/README.md); the Kyty audio layer has been removed. Exact downstream entry points, old settings and missing equivalents: [API/config migration](engine/audio-native/api-migration.md).
 
 - [native-world-resource-contract](engine/native-world-resource-contract/README.md): constructor-proved registry receivers, Type30 predecessors and image-map lifetime; static evidence, not installed ownership.
 - [terrain texture contract](engine/terrain-texture-contract-handoff.md) and [save-launch names](engine/save-launch-names-queue.tsv): source-specific contracts; queue dispositions are recorded in the reconciliation matrix.

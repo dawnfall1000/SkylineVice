@@ -238,34 +238,6 @@ void ConfigurationEditDialog::Init(const Configuration& info) {
 	}
 	keyboard_player->setCurrentIndex(
 	    qMax(0, keyboard_player->findData(info.controller.keyboard_player)));
-	auto* microphone = m_ui->comboBox_audio_input_device;
-	microphone->clear();
-	microphone->addItem(tr("None"), QString {});
-	microphone->setToolTip(tr("Microphone used by games. None supplies silence."));
-	if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-		int                device_count = 0;
-		SDL_AudioDeviceID* devices      = SDL_GetAudioRecordingDevices(&device_count);
-		for (int i = 0; i < device_count; i++) {
-			if (const auto* device = SDL_GetAudioDeviceName(devices[i]); device != nullptr) {
-				const auto name = QString::fromUtf8(device);
-				if (microphone->findData(name) < 0) {
-					microphone->addItem(name, name);
-				}
-			}
-		}
-		SDL_free(devices);
-		SDL_QuitSubSystem(SDL_INIT_AUDIO);
-	} else {
-		microphone->setToolTip(tr("Microphones could not be listed: %1")
-		                           .arg(QString::fromUtf8(SDL_GetError())));
-	}
-	if (microphone->findData(info.audio_input_device) < 0) {
-		microphone->addItem(tr("%1 (unavailable)").arg(info.audio_input_device),
-		                    info.audio_input_device);
-	}
-	microphone->setCurrentIndex(microphone->findData(info.audio_input_device));
-	m_ui->checkBox_audio_3d->setChecked(info.audio_3d_enabled);
-	m_ui->comboBox_audio_output->setCurrentIndex(static_cast<int>(info.audio_output));
 	m_ui->comboBox_screen_resolution->setCurrentText(info.screen_resolution);
 	ListInit(m_ui->comboBox_present_mode, info.present_mode);
 	m_ui->comboBox_gpu->clear();
@@ -541,10 +513,6 @@ void ConfigurationEditDialog::resizeEvent(QResizeEvent* event) {
 static void UpdateInfo(Configuration& info, Ui::ConfigurationEditDialog& ui, bool global_settings) {
 	info.user_name = ui.lineEdit_user_name->text().trimmed();
 	info.user_id   = ui.spinBox_user_id->value();
-	info.audio_input_device = ui.comboBox_audio_input_device->currentData().toString();
-	info.audio_3d_enabled = ui.checkBox_audio_3d->isChecked();
-	info.audio_output =
-	    static_cast<Configuration::AudioOutput>(ui.comboBox_audio_output->currentIndex());
 	if (global_settings) {
 		info.controller.color = ui.button_controller_color->property("controllerColor").toString();
 		info.controller.vibration_intensity = ui.slider_controller_vibration->value();

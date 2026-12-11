@@ -112,6 +112,7 @@ pub(super) struct State {
     producer: usize,
     child: Child,
     published: Option<Publication>,
+    pending_tail: Option<[f32; 6]>,
 }
 
 unsafe fn read<T: Copy>(address: usize) -> T {
@@ -295,6 +296,7 @@ impl State {
 /// admitted ordered parent (the viewport the stock `00514F10` stores at
 /// `ctx+121E8`, bit-checked at `00515217`).
 pub(crate) fn published_viewport(image: usize, parent: usize) -> Result<[f32; 6]> {
+    let target = ordered_ui_target(image, parent)?;
     WORKER_CONTEXT.with_borrow(|context| {
         let ui = context
             .first_frame
@@ -302,12 +304,60 @@ pub(crate) fn published_viewport(image: usize, parent: usize) -> Result<[f32; 6]
             .and_then(|frame| frame.regular_ui.as_ref())
             .context("missing ordered UI state")?;
         ui.ordered_content.require_scope(image, parent)?;
-        let state = ui.ordered_content.child_viewport.as_ref().context("ordered draw without a child viewport")?;
+        if let Some((owner, stock)) = ui.ordered_content.bound_viewport {
+            if owner == target {
+                return Ok(stock);
+            }
+        }
+        let state = ui.ordered_content.child_viewport.as_ref().filter(|s| s.target == target)
+            .context("ordered draw without a viewport for its bound target")?;
         Ok(state.published.as_ref().context("ordered draw before the child viewport publication")?.viewport)
     })
 }
 
-/// Called only at the two checked windows in 00514670, after stock begin
+fn publish_tail<T>(
+    slot: &mut Option<(T, [f32; 6])>,
+    target: T,
+    stock: [f32; 6],
+    expected: Option<[f32; 6]>,
+    observe: impl FnOnce([f32; 6], [f32; 6]),
+) {
+    if let Some(expected) = expected {
+        if stock.map(f32::to_bits) != expected.map(f32::to_bits) {
+            observe(stock, expected);
+        }
+    }
+    *slot = Some((target, stock));
+}
+
+fn viewport_tail(image: usize, hal: usize, caller_frame: usize, tail: usize) -> Result<u32> {
+    ensure!(tail != 0, "missing 00514F10 frame");
+    let scope = WORKER_CONTEXT.with_borrow(|cx| {
+        cx.first_frame.as_ref().and_then(|frame| frame.regular_ui.as_ref())
+            .and_then(|ui| ui.ordered_content.scope_for_restore())
+            .filter(|s| s.image == image && s.receiver.get() == hal)
+    }).context("00515217: no open native Scaleform target scope for HAL")?;
+    let target = ordered_ui_target(image, scope.child_rbp)?;
+    let rect: [f32; 4] = unsafe { read(tail - 0x30) };
+    let depth: [f32; 2] = unsafe { read(tail - 0x20) };
+    let stock = [rect[0], rect[1], rect[2], rect[3], depth[0], depth[1]];
+    WORKER_CONTEXT.with_borrow_mut(|cx| -> Result<()> {
+        let content = &mut cx.first_frame.as_mut().and_then(|frame| frame.regular_ui.as_mut())
+            .context("00515217: native Scaleform recording ended")?.ordered_content;
+        let expected = content.child_viewport.as_mut()
+            .filter(|s| s.producer == caller_frame && s.target == target)
+            .and_then(|s| s.pending_tail.take());
+        publish_tail(&mut content.bound_viewport, target, stock, expected, |stock, expected| {
+            sv_core::startup_guard_log::observe_once("ordered Scaleform viewport differs from child publication", 0x0051_5217, || {
+                format!("HAL {hal:#x}: stock {stock:?}, child {expected:?}; using stock viewport")
+            });
+        });
+        Ok(())
+    })?;
+    Ok(1)
+}
+
+/// Op 2 owns the shared console viewport tail. Ops 0/1 are called only at the two checked windows in 00514670, after stock begin
 /// succeeded. Stock failure at 00514755/00514C80 and all other callers are
 /// outside this bridge. Op 0 supplies local integer inputs to the stock
 /// writer; op 1 publishes only after that writer has run.
@@ -320,7 +370,10 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
     op: u32,
     tail: usize,
 ) -> u32 {
-    effect_bridge_result("ordered Scaleform child viewport", || {
+    effect_bridge_result("ordered Scaleform viewport", || {
+        if op == 2 {
+            return viewport_tail(image, hal, rbp, tail);
+        }
         ensure!(
             image != 0 && hal != 0 && rbp != 0,
             "missing ordered child identity"
@@ -372,11 +425,13 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
             match op {
                 0 => {
                     unsafe { source.prepare(rbp) };
+                    content.bound_viewport = None;
                     content.child_viewport = Some(State {
                         target,
                         producer: rbp,
                         child: source,
                         published: None,
+                        pending_tail: None,
                     });
                 }
                 1 => {
@@ -397,31 +452,11 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
                         .device
                         .zip(published.view)
                         .map(|(device, view)| compose(device, view, published.adjust));
+                    state.pending_tail = Some(published.viewport);
                     state.published = Some(published);
                     content.child_viewport = Some(state);
                 }
-                2 => {
-                    // r78: 00515217 in the stock 00514F10 (initialised HAL). The
-                    // CPU part computed the integer viewport as f32 x, y, w, h at
-                    // [tail-0x30] and the depth lanes at [tail-0x20]; they must be
-                    // the native publication of op 1 bit for bit.
-                    ensure!(tail != 0, "missing 00514F10 frame");
-                    let state = content
-                        .child_viewport
-                        .as_ref()
-                        .context("viewport tail without child viewport inputs")?;
-                    let published = state.published.as_ref().context("viewport tail before publication")?;
-                    ensure!(state.producer == rbp && state.child == source && state.target == target,
-                        "viewport tail belongs to another child");
-                    let rect: [f32; 4] = unsafe { read(tail - 0x30) };
-                    let depth: [f32; 2] = unsafe { read(tail - 0x20) };
-                    let stock = [rect[0], rect[1], rect[2], rect[3], depth[0], depth[1]];
-                    ensure!(
-                        stock.iter().zip(published.viewport.iter()).all(|(a, b)| a.to_bits() == b.to_bits()),
-                        "stock viewport {stock:?} differs from the native publication {:?}",
-                        published.viewport
-                    );
-                }
+
                 _ => anyhow::bail!("unknown ordered child viewport operation {op}"),
             }
             Ok(1)
@@ -433,6 +468,25 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_viewport_tail_publishes_without_child() {
+        let stock = [3., 6., 800., 480., 0.125, 0.875];
+        let mut slot = None;
+        publish_tail(&mut slot, 13, stock, None, |_, _| panic!("no child to compare"));
+        assert_eq!(slot, Some((13, stock)));
+    }
+
+    #[test]
+    fn shared_viewport_tail_child_mismatch_does_not_refuse() {
+        let stock = [13., 7., 192., 106., 0., 1.];
+        let child = [0., 0., 192., 106., 0., 1.];
+        let mut slot = Some((11, child));
+        let mut diagnostic = None;
+        publish_tail(&mut slot, 13, stock, Some(child), |a, b| diagnostic = Some((a, b)));
+        assert_eq!(diagnostic, Some((stock, child)));
+        assert_eq!(slot, Some((13, stock)));
+    }
 
     #[test]
     fn compose_identity_view_keeps_device_rows() {

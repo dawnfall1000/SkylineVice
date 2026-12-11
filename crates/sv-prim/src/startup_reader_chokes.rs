@@ -36,6 +36,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
+use sv_frame::resource_access::{AccessState, PlannedBarrier, SubRange, Want};
 
 /// Resolved ELF VA of a named retail symbol, as the `u32` site key the thunks pass.
 macro_rules! v {
@@ -217,6 +218,9 @@ const VIEW_BODY: usize = 0x20; // colour/depth attachment: register record
 const BACKING_FLAGS: usize = 0x0E; // u16; 0x60 = creation clear requested
 const TXF1: u32 = 0x3146_5854;
 
+#[path = "startup_reader_image_access.rs"]
+pub(crate) mod image_access;
+
 pub type Lease = Arc<dyn Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -237,6 +241,8 @@ pub enum NativeBinding {
         extent: vk::Extent3D,
         usage: vk::ImageUsageFlags,
         range: vk::ImageSubresourceRange,
+        /// Full backing counts (not the view endpoint).
+        dimensions: (u32, u32),
         /// Creation clear value when the backing requested one (flags & 0x60).
         clear: Option<[f32; 4]>,
         lease: Lease,
@@ -378,7 +384,7 @@ mod owners {
                 texfamily::Role::DepthAttachment => ImageRole::Depth,
             };
             return Ok(Some(NativeBinding::Image {
-                owner: "texfamily",
+                owner: "texfamily", dimensions: (img.mips, img.layers),
                 role,
                 image: img.image,
                 view,
@@ -389,6 +395,26 @@ mod owners {
                 clear,
                 lease: img.clone(),
             }));
+        }
+        // Streamed world textures: the embedded sampled view record of a backing seen at
+        // 0133FEE0, matched by address only. Its native image over the resident levels, or the
+        // logged placeholder of the same view shape when the texels are not held natively.
+        if field == Field::Descriptor {
+            if let Some(streamed) = texfamily::streamed_binding(image, record)? {
+                return Ok(Some(NativeBinding::Image {
+                    owner: if streamed.placeholder { texfamily::PLACEHOLDER_OWNER } else { texfamily::STREAMED_OWNER },
+                    role: ImageRole::Sampled,
+                    image: streamed.image.image,
+                    view: streamed.view,
+                    format: streamed.format,
+                    extent: streamed.image.extent,
+                    usage: streamed.image.usage,
+                    range: streamed.range,
+                    dimensions: (streamed.image.mips, streamed.image.layers),
+                    clear: None,
+                    lease: streamed.image.clone(),
+                }));
+            }
         }
         if let Some(raw) = rawview::acquire(image, record)? {
             let format = match raw.shape.class {
@@ -490,6 +516,29 @@ fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
     Ok(Probe::Stock)
 }
 
+/// Native binding behind a class-A context slot (`ctx+0x40+8*slot` holding `record`), for bind
+/// builders that know the context. A record that is the context's own inline buffer record
+/// (`00936560` / `01342DE0`, see `startup_ctx_inline_buffer`) is uploaded from the CPU bytes its
+/// descriptor names; every other record resolves through [`resolve_binding`]. The caller has
+/// already honoured the stock pending-constants word `ctx+0x6200+2*slot` (nonzero = CPU constants
+/// source, tested first by the stock flush `0008E4E4`); `00933580` / `009252B0` clear it.
+///
+/// # Safety
+/// `ctx` is the live renderer context the slot word was read from.
+pub unsafe fn resolve_slot_binding(image: usize, ctx: usize, slot: u16, record: usize) -> Result<Option<NativeBinding>> {
+    if let Some(binding) = unsafe { crate::startup_ctx_inline_buffer::bind(image, ctx, slot, record) }? {
+        return Ok(Some(binding));
+    }
+    resolve_binding(image, record)
+}
+
+/// S3 §3: the native form of [`resolve_slot_binding`]'s inline arm: `Bound::Inline` carries the
+/// CPU array directly (no `ctx+0x1E840+32*slot` address test); its bytes are uploaded now.
+pub fn resolve_inline(image: usize, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<NativeBinding> {
+    // SAFETY: bind_cpu reads the CPU range only after the committed-memory check.
+    unsafe { crate::startup_ctx_inline_buffer::bind_cpu(image, buffer) }
+}
+
 /// Native binding behind a guest view record, for the lowered draw/copy owners.
 pub fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
     Ok(match probe(image, record, Field::Descriptor)? {
@@ -544,17 +593,16 @@ pub fn try_with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>)
 
 // -------------------------------------------------------- image state
 
-#[derive(Clone, Copy, Debug)]
-struct Tracked {
-    layout: vk::ImageLayout,
-    stage: vk::PipelineStageFlags2,
-    access: vk::AccessFlags2,
-}
+/// One subresource's (or a whole image's) layout and last use.
+type Tracked = AccessState;
 
 #[derive(Default)]
 struct State {
-    /// Whole-image layout per (image base, VkImage). Absent = never written.
-    images: HashMap<(usize, u64), Tracked>,
+    /// S1 RA 2.2.3: per-subresource state per (image base, VkImage), a
+    /// [`sv_frame::resource_access::SubresourceTracker`] over (mip, layer) with the aspect fixed by the
+    /// image format. Whole-image owners use it as one cell until a ranged
+    /// declaration fixes the mip/layer counts. Absent = never written.
+    images: HashMap<(usize, u64), image_access::ImageTracker>,
     partial_uploads: HashSet<(usize, u64)>,
     /// Native attachments published by RT-EMIT per (image base, ctx).
     targets: HashMap<(usize, usize), Targets>,
@@ -577,12 +625,78 @@ pub struct UnloweredRead {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
-fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Result<T> {
-    let mut guard = STATE.lock().ok().context("reader choke state poisoned")?;
-    Ok(f(guard.get_or_insert_with(State::default)))
+/// S1 LP 1.2: VkImages whose tracker state is dropped by their lease `Drop`
+/// ([`release_lease_image`]), not at unpublish ([`forget_vk_image`]).
+static LEASE_OWNED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
+/// Lease drops that found the state lock held (a `Drop` inside a state
+/// closure, or another thread): applied first thing by the next lock holder.
+static PENDING_FORGET: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+fn forget_handle(s: &mut State, raw: u64) {
+    s.images.retain(|k, _| k.1 != raw);
+    s.partial_uploads.retain(|k| k.1 != raw);
 }
 
-fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
+fn drain_pending_forgets(s: &mut State) {
+    let pending = std::mem::take(&mut *PENDING_FORGET.lock().unwrap_or_else(|e| e.into_inner()));
+    for raw in pending {
+        forget_handle(s, raw);
+    }
+}
+
+fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Result<T> {
+    let mut guard = STATE.lock().ok().context("reader choke state poisoned")?;
+    let state = guard.get_or_insert_with(State::default);
+    drain_pending_forgets(state);
+    Ok(f(state))
+}
+
+/// Mark a VkImage as lease-owned: its tracker state lives until the lease's last `Drop`
+/// calls [`release_lease_image`] (S1 LP 1.2 / test LP-9), so an alias that still records
+/// after its root was unpublished keeps the right old layout.
+pub fn mark_lease_owned(vk_image: vk::Image) {
+    LEASE_OWNED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashSet::new)
+        .insert(vk::Handle::as_raw(vk_image));
+}
+
+pub fn is_lease_owned(vk_image: vk::Image) -> bool {
+    LEASE_OWNED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|set| set.contains(&vk::Handle::as_raw(vk_image)))
+}
+
+/// Called from the owner's `Drop` right before the VkImage is destroyed: forget its
+/// layout under every image base. Never blocks on the state lock (a `Drop` may run
+/// inside a state closure); a held lock defers the forget to the next lock holder.
+pub fn release_lease_image(vk_image: vk::Image) {
+    let raw = vk::Handle::as_raw(vk_image);
+    if let Some(set) = LEASE_OWNED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        set.remove(&raw);
+    }
+    match STATE.try_lock() {
+        Ok(mut guard) => {
+            if let Some(state) = guard.as_mut() {
+                drain_pending_forgets(state);
+                forget_handle(state, raw);
+            }
+        }
+        Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+            if let Some(state) = poisoned.into_inner().as_mut() {
+                forget_handle(state, raw);
+            }
+        }
+        Err(std::sync::TryLockError::WouldBlock) => {
+            PENDING_FORGET.lock().unwrap_or_else(|e| e.into_inner()).push(raw);
+        }
+    }
+}
+
+pub(crate) fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
     match format {
         vk::Format::D16_UNORM | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32 => vk::ImageAspectFlags::DEPTH,
         vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT => {
@@ -602,6 +716,8 @@ pub fn float_clear_supported(format: vk::Format) -> bool {
         && !name.contains("SCALED")
 }
 
+/// Whole-image transition (every run of the image moves to `to`; one barrier per
+/// distinct run, each with its own old layout).
 fn transition(
     rec: &mut Recording<'_>,
     state_key: (usize, u64),
@@ -610,38 +726,48 @@ fn transition(
     discard: bool,
     to: Tracked,
 ) -> Result<()> {
-    let from = with_state(|s| {
+    transition_range(rec, state_key, image, aspect, None, None, discard, Want::State(to)).map(|_| ())
+}
+
+/// S1 RA 2.2.3 tracker update: plan the barriers of `want` over `range` (None =
+/// whole image) against the per-subresource state, commit it and record one
+/// `VkImageMemoryBarrier2` per distinct run (`vkCmdPipelineBarrier2`).
+/// `dims` (mips, layers) fixes the subresource grid; a partial range needs it.
+#[allow(clippy::too_many_arguments)]
+fn transition_range(
+    rec: &mut Recording<'_>,
+    state_key: (usize, u64),
+    image: vk::Image,
+    aspect: vk::ImageAspectFlags,
+    dims: Option<(u32, u32)>,
+    range: Option<SubRange>,
+    discard: bool,
+    want: Want,
+) -> Result<usize> {
+    let planned = with_state(|s| -> Result<Vec<PlannedBarrier>> {
         ensure!(!s.partial_uploads.contains(&state_key), "native image has a partial subresource upload");
-        Ok::<_, anyhow::Error>(s.images.get(&state_key).copied())
+        if want == Want::OrderOnly && !s.images.contains_key(&state_key) {
+            return Ok(Vec::new()); // an engine declaration never invents a first use
+        }
+        let tracker = s.images.entry(state_key).or_default();
+        if let Some((mips, layers)) = dims {
+            tracker.set_dims(mips, layers)?;
+        }
+        Ok(tracker.plan(range, want, discard, aspect)?)
     })??;
-    let (old, src_stage, src_access) = match from {
-        _ if discard => (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::ALL_COMMANDS, vk::AccessFlags2::NONE),
-        Some(t) => (t.layout, t.stage, t.access),
-        None => (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::TOP_OF_PIPE, vk::AccessFlags2::NONE),
-    };
-    let barrier = vk::ImageMemoryBarrier2::default()
-        .src_stage_mask(src_stage)
-        .src_access_mask(src_access)
-        .dst_stage_mask(to.stage)
-        .dst_access_mask(to.access)
-        .old_layout(old)
-        .new_layout(to.layout)
-        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .image(image)
-        .subresource_range(vk::ImageSubresourceRange {
-            aspect_mask: aspect,
-            base_mip_level: 0,
-            level_count: vk::REMAINING_MIP_LEVELS,
-            base_array_layer: 0,
-            layer_count: vk::REMAINING_ARRAY_LAYERS,
-        });
+    record_image_barriers(rec, image, aspect, &planned);
+    Ok(planned.len())
+}
+
+fn record_image_barriers(rec: &mut Recording<'_>, image: vk::Image, aspect: vk::ImageAspectFlags, planned: &[PlannedBarrier]) {
+    if planned.is_empty() {
+        return;
+    }
+    let barriers: Vec<_> = planned.iter().map(|b| b.image_barrier(image, aspect)).collect();
     unsafe {
         rec.device
-            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier]));
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().image_memory_barriers(&barriers));
     }
-    with_state(|s| s.images.insert(state_key, to))?;
-    Ok(())
 }
 
 fn attachment_state(role: ImageRole) -> Tracked {
@@ -659,15 +785,14 @@ fn attachment_state(role: ImageRole) -> Tracked {
     }
 }
 
-/// First use of a native attachment on the active recording: creation clear
-/// (or discard) of the whole image, then the attachment layout. Later
-/// selections only re-establish the attachment layout.
 /// Prepare a directly owned color attachment for a dynamic-rendering scope.
 pub fn begin_color_image_attachment(rec: &mut Recording<'_>, image: usize, color: &NativeBinding) -> Result<()> {
     ensure!(matches!(color, NativeBinding::Image { role: ImageRole::Color, .. }), "not a color attachment");
     prepare_attachment(rec, image, color)
 }
 
+/// Initialize a native attachment on first use; synchronize later uses even
+/// when the whole image is already in its attachment layout.
 fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding) -> Result<()> {
     let NativeBinding::Image { role, image, format, usage, clear, lease, .. } = binding else {
         bail!("buffer bound as attachment");
@@ -717,12 +842,10 @@ fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &Nati
         }
         return transition(rec, key, *image, aspect, true, attachment_state(*role));
     }
-    let want = attachment_state(*role);
-    let current = with_state(|s| s.images.get(&key).copied())?.context("tracked image vanished")?;
-    if current.layout != want.layout {
-        transition(rec, key, *image, aspect, false, want)?;
-    }
-    Ok(())
+    ensure!(with_state(|s| s.images.contains_key(&key))?, "tracked image vanished");
+    // Separate rendering scopes need a STORE -> LOAD/write dependency even
+    // without a layout change. The tracker emits a barrier for write states.
+    transition(rec, key, *image, aspect, false, attachment_state(*role))
 }
 
 // ------------------------------------------------------------- operations
@@ -826,6 +949,15 @@ pub unsafe fn current_targets(image: usize, ctx: usize) -> Result<Targets> {
 /// Opens a LOAD/STORE dynamic rendering scope over the live native targets.
 /// The caller records its draws and calls `cmd_end_rendering`.
 pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
+    unsafe { begin_rendering_impl(rec, image, ctx, false) }
+}
+
+/// Like `begin_rendering`, but preserve both selected depth/stencil aspects.
+pub unsafe fn begin_mesh_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
+    unsafe { begin_rendering_impl(rec, image, ctx, true) }
+}
+
+unsafe fn begin_rendering_impl(rec: &mut Recording<'_>, image: usize, ctx: usize, attachment_aspects: bool) -> Result<vk::Extent2D> {
     ensure!(rec.dynamic_rendering, "dynamic rendering unavailable");
     let targets = unsafe { current_targets(image, ctx)? };
     let mut colors = Vec::new();
@@ -876,15 +1008,60 @@ pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize)
         }
         None => None,
     };
+    // te3ff (d): inside a native job scope the selected depth view of a combined depth/stencil
+    // format is also the stencil attachment (opaque world passes test/replace stencil). Every
+    // pipeline provider derives `stencilAttachmentFormat` from the depth format the same way
+    // (`depth_aspects`), and Vulkan requires the render pass's stencil attachment to match it.
+    // Outside the scope the begin info stays as before.
+    let stencil = match &targets.depth {
+        Some((_, binding)) if crate::startup_reader_draws::in_block_scope(ctx) && stencil_attachment_view(binding) => depth,
+        _ => None,
+    };
     let mut info = vk::RenderingInfo::default()
         .render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent })
         .layer_count(layers)
         .color_attachments(&colors);
     if let Some(depth) = depth.as_ref() {
-        info = info.depth_attachment(depth);
+        // Scoped world passes use the destination's actual depth/stencil aspects.
+        // Keep the historical depth-only reader behavior outside the state block.
+        if attachment_aspects {
+            if let Some((_, NativeBinding::Image { range, .. })) = targets.depth.as_ref() {
+                if range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH) {
+                    info = info.depth_attachment(depth);
+                }
+                if range.aspect_mask.contains(vk::ImageAspectFlags::STENCIL) {
+                    info = info.stencil_attachment(depth);
+                }
+            }
+        } else {
+            info = info.depth_attachment(depth);
+        }
+    }
+    if let Some(stencil) = stencil.as_ref() {
+        info = info.stencil_attachment(stencil);
     }
     unsafe { rec.device.cmd_begin_rendering(rec.command, &info) };
     Ok(extent)
+}
+
+/// The depth view's format has a stencil aspect, so in a dynamic rendering scope the same view
+/// is bound as `pStencilAttachment` (VUID-VkRenderingInfo-pDepthAttachment-06085: depth and
+/// stencil attachments with views must use the same view; LOAD/STORE and
+/// DEPTH_STENCIL_ATTACHMENT_OPTIMAL apply to both aspects).
+pub fn stencil_attachment_format(format: vk::Format) -> bool {
+    aspect_of(format).contains(vk::ImageAspectFlags::STENCIL) && aspect_of(format).contains(vk::ImageAspectFlags::DEPTH)
+}
+
+/// A selected depth attachment that is also bound as the stencil attachment inside a native job
+/// scope: combined depth/stencil format and a view range that includes the stencil aspect.
+/// Pipeline providers of block-scope draws set `stencilAttachmentFormat` from the same test.
+pub fn stencil_attachment_view(binding: &NativeBinding) -> bool {
+    match binding {
+        NativeBinding::Image { format, range, .. } => {
+            stencil_attachment_format(*format) && range.aspect_mask.contains(vk::ImageAspectFlags::STENCIL)
+        }
+        _ => false,
+    }
 }
 
 /// MATERIALIZE guard: `record` is the stock register record (view+20 or the
@@ -1034,7 +1211,12 @@ pub fn retire_image(image: usize) -> Result<()> {
 }
 
 /// A retired VkImage must not keep a stale layout if its handle is reused.
+/// A lease-owned image ([`mark_lease_owned`]) keeps its layout until its lease
+/// drops ([`release_lease_image`]): unpublish is not destruction (S1 LP).
 pub fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
+    if is_lease_owned(vk_image) {
+        return Ok(());
+    }
     with_state(|s| {
         let key = (image, vk::Handle::as_raw(vk_image));
         s.images.remove(&key);
@@ -1050,6 +1232,8 @@ pub enum ImageUse {
     Sampled,
     /// Sampled by a compute shader (e.g. the ColorPicker reduction).
     ComputeSampled,
+    /// Sampled access in GENERAL because an overlapping descriptor requires it.
+    ComputeSampledGeneral,
     Storage,
     ComputeStorageWrite,
     /// Storage image read/modify/write (e.g. a Weathering tile flag atomic).
@@ -1059,12 +1243,242 @@ pub enum ImageUse {
     ClearDst,
 }
 
+/// Decision for the first read of an image by [`use_image`] (GPU-free).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstRead {
+    /// A producer is tracked (or the use is not a read): normal transition.
+    Tracked,
+    /// No tracked producer: initialise to the owner's clear value, then read.
+    Initialise,
+    /// Read of an image bound as a written attachment of the open scope (hazard).
+    FeedbackLoop,
+    /// Initialisation needed but a rendering scope is open and no pre-pass hook exists.
+    ScopeOpen,
+}
+
+pub fn first_read_decision(tracked: bool, read: bool, scope_open: bool, attachment_of_open_scope: bool) -> FirstRead {
+    if !read {
+        return FirstRead::Tracked;
+    }
+    if scope_open && attachment_of_open_scope {
+        return FirstRead::FeedbackLoop;
+    }
+    if tracked {
+        return FirstRead::Tracked;
+    }
+    if scope_open {
+        return FirstRead::ScopeOpen;
+    }
+    FirstRead::Initialise
+}
+
+fn feedback_message(image: &vk::Image) -> String {
+    format!("native image {image:?} is read while bound as a written attachment of the open rendering scope (feedback loop)")
+}
+
+fn scope_open_message(image: &vk::Image) -> String {
+    format!(
+        "native image {image:?} was read before any tracked producer wrote it while a rendering scope is open: \
+         its first-use clear cannot be recorded (no pre-pass transfer hook)"
+    )
+}
+
+/// r306: last-resort refusal of [`FirstRead::ScopeOpen`]. Every registered fresh target is
+/// initialised by the frame-begin drain; what remains is an image created after this frame's
+/// drain and read inside the already open scope, or one its creating owner never registered.
+fn scope_open_refusal(image_base: usize, image: &vk::Image) -> String {
+    let pending = pending_contains((image_base, vk::Handle::as_raw(*image)));
+    let why = if pending {
+        "it was created after this frame's pre-pass first-init drain and read within the same already open scope"
+    } else {
+        "its creating owner did not register it for first initialisation (register_fresh_target)"
+    };
+    format!("{}: {why}", scope_open_message(image))
+}
+
+fn usage_name(usage: ImageUse) -> &'static str {
+    match usage {
+        ImageUse::Sampled => "Sampled",
+        ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral => "ComputeSampled",
+        ImageUse::TransferSrc => "TransferSrc",
+        _ => "other",
+    }
+}
+
+fn in_open_scope(image_base: usize, image: vk::Image) -> Result<bool> {
+    with_state(|s| {
+        s.targets.iter().any(|(k, t)| {
+            k.0 == image_base
+                && t.color.iter().flatten().chain(t.depth.iter()).any(|(_, b)| {
+                    matches!(b, NativeBinding::Image { image: i, .. } if *i == image)
+                })
+        })
+    })
+}
+
+/// The value an unwritten image is initialised with (GPU-free mapping of the owner's clear).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InitClear {
+    ColorFloat([f32; 4]),
+    /// Integer colour format: only the all-zero value is exact.
+    ColorZeroUint,
+    DepthStencil { depth: f32, stencil: u32 },
+}
+
+pub fn init_clear_value(format: vk::Format, clear: Option<[f32; 4]>) -> Result<InitClear> {
+    let value = clear.unwrap_or([0.0; 4]);
+    let aspect = aspect_of(format);
+    if aspect.contains(vk::ImageAspectFlags::COLOR) {
+        if float_clear_supported(format) {
+            return Ok(InitClear::ColorFloat(value));
+        }
+        ensure!(
+            value.iter().all(|c| *c == 0.0),
+            "first-use clear of {format:?} to {value:?} needs the title's packed clear conversion"
+        );
+        return Ok(InitClear::ColorZeroUint);
+    }
+    ensure!(aspect.contains(vk::ImageAspectFlags::DEPTH), "stencil-only first-use clear of {format:?} is not lowered");
+    ensure!((0.0..=1.0).contains(&value[0]), "invalid first-use depth clear {}", value[0]);
+    ensure!(value[1] >= 0.0 && value[1] <= 255.0, "invalid first-use stencil clear {}", value[1]);
+    Ok(InitClear::DepthStencil { depth: value[0], stencil: value[1] as u32 })
+}
+
+/// First read of an image no tracked producer wrote: stock samples the target's initial contents,
+/// i.e. its creation clear. Records UNDEFINED -> TRANSFER_DST, a clear of every mip/layer, and
+/// registers the clear as the image's first tracked write. Outside any rendering scope only.
+fn initialise_unwritten(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, reader: &'static str) -> Result<()> {
+    let NativeBinding::Image { image, format, extent, usage, clear, lease, .. } = binding else {
+        bail!("native buffer used as an image");
+    };
+    ensure!(!rec.dynamic_rendering, "{}", scope_open_message(image));
+    ensure!(
+        usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
+        "native image {image:?} ({format:?}) was read before any tracked producer wrote it and lacks TRANSFER_DST for its first-use clear"
+    );
+    let value = init_clear_value(*format, *clear)?;
+    let key = (image_base, vk::Handle::as_raw(*image));
+    let aspect = aspect_of(*format);
+    (rec.retain)(lease.clone())?;
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: aspect,
+        base_mip_level: 0,
+        level_count: vk::REMAINING_MIP_LEVELS,
+        base_array_layer: 0,
+        layer_count: vk::REMAINING_ARRAY_LAYERS,
+    };
+    let dst = Tracked {
+        layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        stage: vk::PipelineStageFlags2::CLEAR,
+        access: vk::AccessFlags2::TRANSFER_WRITE,
+    };
+    // Both aspects of a depth-stencil image are in one barrier and one clear.
+    transition(rec, key, *image, aspect, true, dst)?;
+    unsafe {
+        match value {
+            InitClear::ColorFloat(c) => rec.device.cmd_clear_color_image(
+                rec.command, *image, dst.layout, &vk::ClearColorValue { float32: c }, &[range]),
+            InitClear::ColorZeroUint => rec.device.cmd_clear_color_image(
+                rec.command, *image, dst.layout, &vk::ClearColorValue { uint32: [0; 4] }, &[range]),
+            InitClear::DepthStencil { depth, stencil } => rec.device.cmd_clear_depth_stencil_image(
+                rec.command, *image, dst.layout, &vk::ClearDepthStencilValue { depth, stencil }, &[range]),
+        }
+    }
+    let (f, e) = (*format, *extent);
+    sv_core::startup_guard_log::observe_once("native-image-first-read-init", vk::Handle::as_raw(*image), || {
+        format!("image {image:?} {f:?} {}x{} first read by {reader} before any tracked producer: initialised to {value:?} (owner clear {clear:?})", e.width, e.height)
+    });
+    Ok(())
+}
+
+/// Apply one disjoint compute region. `to` is the union of real accesses in
+/// this region, not a layout-derived storage classification. The binding is a
+/// narrowed view of the original lease; every clear and barrier stays in it.
+pub(crate) fn use_compute_image(
+    rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding,
+    to: AccessState, sampled: bool,
+) -> Result<()> {
+    let NativeBinding::Image { image, format, dimensions, range, usage, clear, lease, role, .. } = binding else {
+        bail!("native buffer used as a compute image");
+    };
+    // `Recording::dynamic_rendering` is the capability flag (every frame recorder sets it);
+    // native passes begin and end their own rendering scope inside one call, so no
+    // scope is open here. Refusing on the flag stopped every compute bind (r443a 0287118D).
+    let range = image_access::resolve_range(*range, *dimensions)?;
+    ensure!(aspect_of(*format).contains(range.aspect_mask), "compute view has invalid format aspect");
+    let selected = image_access::rect(range)?;
+    (rec.retain)(lease.clone())?;
+    let key = (image_base, vk::Handle::as_raw(*image));
+    // The creation queue can carry a clear/format that a sampled alias does
+    // not repeat. Snapshot it before the state lock; never drain/clear siblings.
+    let pending = first_init::pending_target(key)?;
+    if let Some((_, pending_lease)) = &pending { (rec.retain)(pending_lease.clone())?; }
+    let (missing, fresh) = with_state(|s| -> Result<_> {
+        ensure!(!s.partial_uploads.contains(&key), "native image has a partial subresource upload");
+        let t = s.images.entry(key).or_default();
+        t.set_dims(dimensions.0, dimensions.1)?;
+        if let Some((target, _)) = &pending { t.fresh = Some(*target); }
+        let missing = if sampled || t.fresh.is_some() || (*role != ImageRole::Sampled && clear.is_some()) {
+            t.missing(selected, range.aspect_mask)
+        } else { Vec::new() };
+        Ok((missing, t.fresh))
+    })??;
+    // Layout transitions must include both DS aspects without
+    // separateDepthStencilLayouts; clear contents and defined coverage do not.
+    let backing_format = fresh.map_or(*format, |t| t.format);
+    let backing_usage = fresh.map_or(*usage, |t| t.usage);
+    let layout_aspect = aspect_of(backing_format);
+    for (r, aspect) in missing {
+        ensure!(backing_usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
+            "native compute image {image:?} needs TRANSFER_DST for its first-use clear");
+        let value = if let Some(t) = fresh { fresh_clear_value(t.format, t.clear)? }
+            else { init_clear_value(*format, *clear)? };
+        let dst = AccessState { layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR, access: vk::AccessFlags2::TRANSFER_WRITE };
+        let planned = with_state(|s| s.images.get_mut(&key).expect("compute tracker")
+            .plan(Some(r), Want::State(dst), false, aspect))??;
+        record_image_barriers(rec, *image, layout_aspect, &planned);
+        let sub = vk::ImageSubresourceRange { aspect_mask: aspect, base_mip_level: r.mip0,
+            level_count: r.mips, base_array_layer: r.layer0, layer_count: r.layers };
+        unsafe {
+            match value {
+                InitClear::ColorFloat(c) => rec.device.cmd_clear_color_image(rec.command, *image,
+                    dst.layout, &vk::ClearColorValue { float32: c }, &[sub]),
+                InitClear::ColorZeroUint => rec.device.cmd_clear_color_image(rec.command, *image,
+                    dst.layout, &vk::ClearColorValue { uint32: [0; 4] }, &[sub]),
+                InitClear::DepthStencil { depth, stencil } => rec.device.cmd_clear_depth_stencil_image(
+                    rec.command, *image, dst.layout, &vk::ClearDepthStencilValue { depth, stencil }, &[sub]),
+            }
+        }
+    }
+    let planned = with_state(|s| s.images.get_mut(&key).expect("compute tracker")
+        .plan(Some(selected), Want::State(to), false, range.aspect_mask))??;
+    record_image_barriers(rec, *image, layout_aspect, &planned);
+    Ok(())
+}
+
 /// Puts a native image in the layout `usage` needs on the active recording,
 /// ordered after its last tracked use. A never-tracked attachment first gets
 /// its first-use initialisation (creation clear or discard); a read of an image
-/// that no tracked producer wrote is refused (its producer must `adopt_layout`).
+/// that no tracked producer wrote first initialises it to the owner's clear value (zero when none);
+/// a read of a written attachment of the open scope is refused (feedback loop).
 /// Record outside any rendering scope.
 pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
+    if matches!(usage, ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral
+        | ImageUse::ComputeStorageWrite | ImageUse::ComputeStorageReadWrite) {
+        let sampled = matches!(usage, ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral);
+        let mut to = if sampled { image_access::sampled_state() } else { image_access::storage_state() };
+        if usage == ImageUse::ComputeSampledGeneral { to.layout = vk::ImageLayout::GENERAL; }
+        if usage == ImageUse::ComputeStorageWrite { to.access = vk::AccessFlags2::SHADER_STORAGE_WRITE; }
+        return use_compute_image(rec, image_base, binding, to, sampled);
+    }
+    use_graphics_image(rec, image_base, binding, usage, vk::PipelineStageFlags2::VERTEX_SHADER)
+}
+
+pub(crate) fn use_graphics_image(
+    rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse,
+    pre_raster: vk::PipelineStageFlags2,
+) -> Result<()> {
     let NativeBinding::Image { role, image, format, lease, .. } = binding else {
         bail!("native buffer used as an image");
     };
@@ -1075,25 +1489,39 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
             "native image {image:?} read/modified before any tracked producer wrote it");
         if *role != ImageRole::Sampled {
             prepare_attachment(rec, image_base, binding)?;
-        } else {
-            ensure!(!read, "native image {image:?} read before any tracked producer wrote it");
+        } else if read {
+            match first_read_decision(false, true, rec.dynamic_rendering, in_open_scope(image_base, *image)?) {
+                // r306: a registered fresh target is initialised from its queue entry (owner's
+                // clear); anything else keeps r304's binding-clear initialisation.
+                FirstRead::Initialise => {
+                    if !drain_one(rec, key)? {
+                        initialise_unwritten(rec, image_base, binding, usage_name(usage))?
+                    }
+                }
+                FirstRead::FeedbackLoop => bail!("{}", feedback_message(image)),
+                FirstRead::ScopeOpen => bail!("{}", scope_open_refusal(image_base, image)),
+                FirstRead::Tracked => {}
+            }
         }
+    } else if read && rec.dynamic_rendering && in_open_scope(image_base, *image)? {
+        bail!("{}", feedback_message(image));
     }
     (rec.retain)(lease.clone())?;
     let to = match usage {
         ImageUse::Sampled => Tracked {
             layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-            stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            stage: pre_raster | vk::PipelineStageFlags2::FRAGMENT_SHADER,
             access: vk::AccessFlags2::SHADER_SAMPLED_READ,
         },
-        ImageUse::ComputeSampled => Tracked {
-            layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral => Tracked {
+            layout: if usage == ImageUse::ComputeSampledGeneral { vk::ImageLayout::GENERAL }
+                else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL },
             stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
             access: vk::AccessFlags2::SHADER_SAMPLED_READ,
         },
         ImageUse::Storage => Tracked {
             layout: vk::ImageLayout::GENERAL,
-            stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            stage: pre_raster | vk::PipelineStageFlags2::FRAGMENT_SHADER,
             access: vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE,
         },
         ImageUse::ComputeStorageWrite => Tracked {
@@ -1121,13 +1549,10 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
             access: vk::AccessFlags2::TRANSFER_WRITE,
         },
     };
-    let current = with_state(|s| s.images.get(&key).copied())?;
-    match current {
-        // Read after read in the same layout: no hazard, keep the producer's state.
-        Some(t) if read && t.layout == to.layout && !t.access.intersects(WRITES) => Ok(()),
-        Some(_) => transition(rec, key, *image, aspect_of(*format), false, to),
-        None => transition(rec, key, *image, aspect_of(*format), true, to),
-    }
+    // Read after read in the same layout: no barrier (the tracker accumulates the readers);
+    // anything else: one barrier per distinct run. Never tracked: discard.
+    let tracked = with_state(|s| s.images.get(&key).is_some_and(|t| t.is_tracked()))?;
+    transition_range(rec, key, *image, aspect_of(*format), None, None, !tracked, Want::State(to)).map(|_| ())
 }
 
 const WRITES: vk::AccessFlags2 = vk::AccessFlags2::from_raw(
@@ -1144,7 +1569,7 @@ pub fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLay
     with_state(|s| {
         let key = (image_base, vk::Handle::as_raw(vk_image));
         s.partial_uploads.remove(&key);
-        s.images.insert(key, Tracked { layout, stage, access });
+        s.images.entry(key).or_default().set_all(Some(Tracked { layout, stage, access }));
     })
 }
 
@@ -1157,8 +1582,62 @@ pub fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()
     })
 }
 
+/// Whole-image layout of a tracked image (`None` = never tracked). A ranged image
+/// with mixed layouts reports its first tracked subresource's layout.
 pub fn tracked_upload_layout(image_base: usize, vk_image: vk::Image) -> Result<Option<vk::ImageLayout>> {
-    with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).map(|t| t.layout))
+    with_state(|s| {
+        s.images
+            .get(&(image_base, vk::Handle::as_raw(vk_image)))
+            .and_then(|t| t.uniform().map(|u| u.layout).or_else(|| t.first_layout()))
+    })
+}
+
+// --------------------------------------------- S1 RA: ranged access interface
+
+/// Distinct runs of a tracked image (diagnostics, tests): `(mip0, mips, layer0, layers, layout)`.
+pub fn tracked_runs(image_base: usize, vk_image: vk::Image) -> Result<Vec<(u32, u32, u32, u32, Option<vk::ImageLayout>)>> {
+    with_state(|s| {
+        s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).map_or_else(Vec::new, |t| {
+            t.runs().into_iter().map(|r| (r.mip0, r.mips, r.layer0, r.layers, r.value.map(|v| v.layout))).collect()
+        })
+    })
+}
+
+/// Any subresource of the image has a tracked state.
+pub fn image_tracked(image_base: usize, vk_image: vk::Image) -> Result<bool> {
+    with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).is_some_and(|t| t.is_tracked()))
+}
+
+/// S1 RA: apply one declaration to a native image on the active recording, at
+/// replay time. `dims` = the image's (mips, layers); `range` None = whole.
+/// Retains `lease` on the recording. Returns the number of barriers recorded.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_image_access(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    vk_image: vk::Image,
+    format: vk::Format,
+    dims: Option<(u32, u32)>,
+    range: Option<SubRange>,
+    want: Want,
+    lease: &Lease,
+) -> Result<usize> {
+    let aspect = aspect_of(format);
+    if let Some(r) = range {
+        let depth = aspect.intersects(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+        ensure!(
+            depth == (r.aspect == sv_frame::resource_access::AspectClass::DepthStencil),
+            "declared {:?} range on a {format:?} image",
+            r.aspect
+        );
+    }
+    (rec.retain)(lease.clone())?;
+    transition_range(rec, (image_base, vk::Handle::as_raw(vk_image)), vk_image, aspect, dims, range, false, want)
+}
+
+/// First-use initialisation of a registered fresh target (frame-begin queue entry), if any.
+pub fn drain_first_init_of(rec: &mut Recording<'_>, image_base: usize, vk_image: vk::Image) -> Result<bool> {
+    drain_one(rec, (image_base, vk::Handle::as_raw(vk_image)))
 }
 
 /// Native attachment behind a colour/depth view record (+0x20 body token), by identity.
@@ -1214,3 +1693,253 @@ pub unsafe extern "sysv64" fn skylinevice_reader_choke_read_slot(image: usize, s
 #[path = "startup_reader_deferred.rs"]
 pub mod startup_reader_deferred;
 
+/// r306: creation-time registration and frame-begin drain of native targets without initial data.
+#[path = "startup_reader_first_init.rs"]
+mod first_init;
+pub use first_init::{
+    DrainReport, Dropped, FreshTarget, InitMethod, InitRecorder, VkInit, drain_pending_first_init, drain_pending_with,
+    fresh_clear_value, init_method, pending_count, purge_first_init, register_fresh_target,
+};
+use first_init::{drain_one, pending_contains};
+
+
+#[cfg(test)]
+mod attachment_sync_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static BARRIERS: RefCell<Vec<(Tracked, Tracked)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "system" fn capture_barriers(_: vk::CommandBuffer, dependency: *const vk::DependencyInfo<'_>) {
+        // The recorder keeps the dependency and its barrier slice alive for this call.
+        let dependency = unsafe { &*dependency };
+        for i in 0..dependency.image_memory_barrier_count as usize {
+            let barrier = unsafe { &*dependency.p_image_memory_barriers.add(i) };
+            BARRIERS.with(|out| {
+                out.borrow_mut().push((
+                    Tracked { layout: barrier.old_layout, stage: barrier.src_stage_mask, access: barrier.src_access_mask },
+                    Tracked { layout: barrier.new_layout, stage: barrier.dst_stage_mask, access: barrier.dst_access_mask },
+                ));
+            });
+        }
+    }
+
+    #[test]
+    fn same_layout_attachment_reuse_records_store_to_load_dependency() {
+        // No driver or Vulkan objects: capture the barrier the production path records.
+        let device = unsafe {
+            Device::load_with(
+                |name| match name.to_bytes() {
+                    b"vkCmdPipelineBarrier2" => capture_barriers as *const std::ffi::c_void,
+                    _ => std::ptr::null(),
+                },
+                vk::Device::null(),
+            )
+        };
+        let mut retain = |_: Lease| Ok(());
+        let mut rec = Recording {
+            device: &device,
+            command: vk::CommandBuffer::null(),
+            frame: 0,
+            key: None,
+            dynamic_rendering: true,
+            retain: &mut retain,
+        };
+        const BASE: usize = 0x7_7700_3000;
+        let image: vk::Image = vk::Handle::from_raw(0x9_0005);
+        for (role, format, usage, layout, stage, access) in [
+            (
+                ImageRole::Color,
+                vk::Format::R8G8B8A8_UNORM,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                vk::AccessFlags2::COLOR_ATTACHMENT_READ | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+            ),
+            (
+                ImageRole::Depth,
+                vk::Format::D32_SFLOAT_S8_UINT,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+                vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            ),
+        ] {
+            let binding = NativeBinding::Image {
+                owner: "test",
+                role,
+                image,
+                view: vk::ImageView::null(),
+                format,
+                extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
+                usage,
+                range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(aspect_of(format))
+                    .level_count(1)
+                    .layer_count(1),
+                dimensions: (1, 1),
+                clear: None,
+                lease: Arc::new(()),
+            };
+            prepare_attachment(&mut rec, BASE, &binding).unwrap();
+            BARRIERS.with(|out| out.borrow_mut().clear());
+            prepare_attachment(&mut rec, BASE, &binding).unwrap();
+            let actual = BARRIERS.with(|out| out.take());
+            retire_image(BASE).unwrap();
+            let expected = Tracked { layout, stage, access };
+            assert_eq!(actual.as_slice(), &[(expected, expected)], "{role:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod lease_tracker_tests {
+    use super::*;
+
+    const BASE: usize = 0x7_7700_0000;
+
+    #[test]
+    fn lp9_forget_runs_on_lease_drop_not_on_unpublish() {
+        let handle: vk::Image = vk::Handle::from_raw(0x9_0001);
+        let plain: vk::Image = vk::Handle::from_raw(0x9_0002);
+        mark_lease_owned(handle);
+        adopt_layout(BASE, handle, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        adopt_layout(BASE, plain, vk::ImageLayout::GENERAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        // Unpublish (owner retire observer) keeps the lease-owned layout.
+        forget_vk_image(BASE, handle).unwrap();
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL));
+        // Non-lease images keep the old immediate forget.
+        forget_vk_image(BASE, plain).unwrap();
+        assert_eq!(tracked_upload_layout(BASE, plain).unwrap(), None);
+        // The lease Drop forgets it.
+        release_lease_image(handle);
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), None);
+        assert!(!is_lease_owned(handle));
+    }
+
+    #[test]
+    fn lease_drop_inside_the_state_lock_is_deferred_not_deadlocked() {
+        const BASE: usize = super::lease_tracker_tests::BASE + 0x1000;
+        let handle: vk::Image = vk::Handle::from_raw(0x9_0003);
+        mark_lease_owned(handle);
+        adopt_layout(BASE, handle, vk::ImageLayout::GENERAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        with_state(|_| release_lease_image(handle)).unwrap();
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), None, "applied by the next lock holder");
+    }
+
+    #[test]
+    fn whole_image_api_keeps_working_over_ranged_state() {
+        const BASE: usize = super::lease_tracker_tests::BASE + 0x2000;
+        let handle: vk::Image = vk::Handle::from_raw(0x9_0004);
+        adopt_layout(BASE, handle, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        assert!(image_tracked(BASE, handle).unwrap());
+        assert_eq!(tracked_runs(BASE, handle).unwrap(), vec![(0, 1, 0, 1, Some(vk::ImageLayout::TRANSFER_DST_OPTIMAL))]);
+        // A ranged plan on the same entry (as the declare path does) splits it.
+        with_state(|s| {
+            let t = s.images.get_mut(&(BASE, vk::Handle::as_raw(handle))).unwrap();
+            t.set_dims(2, 1).unwrap();
+            let range = SubRange { mip0: 1, mips: 1, layer0: 0, layers: 1, aspect: sv_frame::resource_access::AspectClass::Color };
+            t.plan(Some(range), Want::State(sv_frame::resource_access::NativeAccess::Sampled.state()), false, vk::ImageAspectFlags::COLOR).unwrap()
+        })
+        .unwrap();
+        assert_eq!(tracked_runs(BASE, handle).unwrap().len(), 2);
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), Some(vk::ImageLayout::TRANSFER_DST_OPTIMAL));
+        retire_image(BASE).unwrap();
+        assert!(!image_tracked(BASE, handle).unwrap());
+    }
+}
+
+#[cfg(test)]
+mod first_read_tests {
+    use super::*;
+
+    #[test]
+    fn untracked_read_initialises_then_reads() {
+        assert_eq!(first_read_decision(false, true, false, false), FirstRead::Initialise);
+    }
+
+    #[test]
+    fn tracked_producer_is_unchanged() {
+        assert_eq!(first_read_decision(true, true, false, false), FirstRead::Tracked);
+        assert_eq!(first_read_decision(true, true, true, false), FirstRead::Tracked);
+    }
+
+    #[test]
+    fn attachment_of_open_scope_is_a_feedback_loop() {
+        assert_eq!(first_read_decision(true, true, true, true), FirstRead::FeedbackLoop);
+        assert_eq!(first_read_decision(false, true, true, true), FirstRead::FeedbackLoop);
+    }
+
+    #[test]
+    fn open_scope_without_hook_is_named_missing_piece() {
+        assert_eq!(first_read_decision(false, true, true, false), FirstRead::ScopeOpen);
+    }
+
+    #[test]
+    fn writes_never_take_the_read_path() {
+        assert_eq!(first_read_decision(false, false, false, false), FirstRead::Tracked);
+    }
+
+    #[test]
+    fn depth_stencil_clear_value_mapping() {
+        assert_eq!(
+            init_clear_value(vk::Format::D32_SFLOAT_S8_UINT, Some([0.5, 3.0, 0.0, 0.0])).unwrap(),
+            InitClear::DepthStencil { depth: 0.5, stencil: 3 }
+        );
+        assert_eq!(
+            init_clear_value(vk::Format::D32_SFLOAT_S8_UINT, None).unwrap(),
+            InitClear::DepthStencil { depth: 0.0, stencil: 0 }
+        );
+        assert!(init_clear_value(vk::Format::D32_SFLOAT, Some([2.0, 0.0, 0.0, 0.0])).is_err());
+    }
+
+    #[test]
+    fn colour_clear_value_mapping() {
+        assert_eq!(init_clear_value(vk::Format::R8G8B8A8_UNORM, None).unwrap(), InitClear::ColorFloat([0.0; 4]));
+        assert_eq!(
+            init_clear_value(vk::Format::R8G8B8A8_UNORM, Some([1.0, 0.5, 0.0, 1.0])).unwrap(),
+            InitClear::ColorFloat([1.0, 0.5, 0.0, 1.0])
+        );
+        assert_eq!(init_clear_value(vk::Format::R32_UINT, None).unwrap(), InitClear::ColorZeroUint);
+        assert!(init_clear_value(vk::Format::R32_UINT, Some([1.0, 0.0, 0.0, 0.0])).is_err());
+    }
+}
+
+#[cfg(test)]
+mod stencil_attachment_tests {
+    use super::*;
+
+    fn depth_view(format: vk::Format, aspect: vk::ImageAspectFlags) -> NativeBinding {
+        NativeBinding::Image {
+            owner: "test",
+            role: ImageRole::Depth,
+            image: vk::Image::null(),
+            view: vk::ImageView::null(),
+            format,
+            extent: vk::Extent3D { width: 8, height: 8, depth: 1 },
+            usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            range: vk::ImageSubresourceRange { aspect_mask: aspect, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 },
+            dimensions: (1, 1),
+            clear: None,
+            lease: Arc::new(()),
+        }
+    }
+
+    /// te3ff (d): the scene depth target D32_SFLOAT_S8_UINT (both aspects in the view) is also the
+    /// stencil attachment; depth-only formats, stencil-only formats and depth-only views are not.
+    #[test]
+    fn stencil_attachment_selected_by_format_and_view_aspects() {
+        let both = vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL;
+        for format in [vk::Format::D32_SFLOAT_S8_UINT, vk::Format::D24_UNORM_S8_UINT, vk::Format::D16_UNORM_S8_UINT] {
+            assert!(stencil_attachment_format(format), "{format:?}");
+            assert!(stencil_attachment_view(&depth_view(format, both)), "{format:?}");
+            assert!(!stencil_attachment_view(&depth_view(format, vk::ImageAspectFlags::DEPTH)), "{format:?} depth-only view");
+        }
+        for format in [vk::Format::D32_SFLOAT, vk::Format::D16_UNORM, vk::Format::S8_UINT, vk::Format::R8G8B8A8_UNORM] {
+            assert!(!stencil_attachment_format(format), "{format:?}");
+            assert!(!stencil_attachment_view(&depth_view(format, both)), "{format:?}");
+        }
+    }
+}

@@ -39,7 +39,7 @@ def preflight():
     windows = {va: sig for va, sig, *_ in (*ui.CALLS, *ui.LEGACY_FRONTIERS, *ui.RING_FRONTIERS,
                                            *ui.FLUSH_FRONTIERS, *ui.EMIT_SIDE_FRONTIERS)}
     windows.update({va: sig for va, sig, *_ in (ui.TEMP_ACQUIRE, ui.TEMP_BEGIN_SITE, ui.RESTORE_POP_SITE,
-                                                 ui.RESTORE_POSITION_SITE)})
+                                                 ui.RESTORE_POSITION_SITE, ui.CHILD_VIEWPORT_TAIL)})
     windows.update({
         0x018E46CB: "e8b0080000",
         0x00513D50: ui.RING_PROLOGUE,
@@ -102,6 +102,7 @@ def preflight():
         0x08EF3E00: "c6878002000001",                     # ctx transform setter: dirty byte +0x280 only
     })
     owned = ((viewport.SITE - ui.SHIFT, viewport.ORIGINAL), ui.RETURN, ui.SURFACE_DRAW,
+             ui.CHILD_VIEWPORT_TAIL,
              *ui.CALLS, *ui.LEGACY_FRONTIERS, *ui.RING_FRONTIERS)
     occupied = sorted((va, va + len(bytes.fromhex(sig))) for va, sig, *_ in (*owned, *batches.CALLS))
     assert all(end <= right for (_, end), (right, _) in zip(occupied, occupied[1:])), occupied
@@ -366,15 +367,19 @@ def thunk_fixture():
         # r78: item vcalls are admitted only for the mapped complex-mesh methods.
         for row in ui.RING_VCALLS:
             va, sig, targets = row
-            put(code, ui.build_ring_vcall(code, row).finish())
+            built = ui.build_ring_vcall(code, row, log_iat=iat).finish()
+            assert b"\x0f\x0b" not in bytes(built), hex(va)      # r333: no UD2 arm
+            put(code, built)
             link = va + ui.SHIFT + len(bytes.fromhex(sig))
             put(link, rip(link, "e9", exit_))
             for target in targets:
                 word(raxcell, base + target + ui.SHIFT)
                 got = invoke(0, parent=0x00512F20)
                 assert got == (0, 0, 0), (hex(target), got)
+            # r333: any other target logs (op 4, site, target) once and runs stock.
             word(raxcell, base + 0x1234)
-            assert invoke(0, parent=0x00512F20) == (1, 0, 0)
+            assert invoke(0, parent=0x00512F20) == (0, 1, 0), hex(va)
+            assert [field(f"a{i}") for i in range(4)] == [base, ui.VCALL_TARGET_OP, va, base + 0x1234], hex(va)
             assert invoke(0, parent=0) == (0, 0, 0)
             word(raxcell, 0x69)
 
@@ -389,7 +394,7 @@ def thunk_fixture():
         for rows, reg in ((ui.FLUSH_FRONTIERS, "rbx"), (ui.EMIT_SIDE_FRONTIERS, "r14")):
             for row in rows:
                 va, sig, kind, arg = row
-                t = ui.build_null_frontier(code, row, hal_reg=reg, log_iat=iat if kind == "unlock" else None)
+                t = ui.build_null_frontier(code, row, hal_reg=reg, log_iat=iat if kind in ("unlock", "vcall") else None)
                 if kind == "call":
                     t.fixups = [(offset, stock if dest == arg + ui.SHIFT else dest) for offset, dest in t.fixups]
                 put(code, t.finish())
@@ -412,7 +417,23 @@ def thunk_fixture():
                     for target in arg:
                         word(raxcell, base + target + ui.SHIFT)
                         assert invoke(0, parent=0) == (0, 0, 0), (hex(va), hex(target))
+                    # r333: a non-listed target is logged (op 4: site, target) and the
+                    # thunk continues into the stock instructions that hold `call rax`.
                     word(raxcell, base + 0x1234)
+                    assert invoke(0, parent=0) == (0, 1, 0), hex(va)
+                    assert [field(f"a{i}") for i in range(4)] == [base, ui.VCALL_TARGET_OP, va, base + 0x1234], hex(va)
+                    body = bytes(t.finish())
+                    assert b"\x0f\x0b" not in body, hex(va)
+                    stock_tail = bytes.fromhex(sig) + b"\xe9"
+                    at = body.rindex(stock_tail)
+                    jmp = at + len(stock_tail)
+                    resume = t.base + jmp + 4 + struct.unpack_from("<i", body, jmp)[0]
+                    assert resume == va + ui.SHIFT + len(bytes.fromhex(sig)), hex(va)   # then 005129B1/`call rax`
+                    word(receiver + 0x9BA0, 1)
+                    assert invoke(0, parent=0) == (0, 0, 0), hex(va)
+                    word(receiver + 0x9BA0, 0)
+                    word(raxcell, 0x69)
+                    continue
                 assert invoke(0, parent=0) == (1, 0, 0), hex(va)
                 word(receiver + 0x9BA0, 1)
                 assert invoke(0, parent=0) == (0, 0, passed), hex(va)
@@ -437,6 +458,27 @@ def thunk_fixture():
             word(addr, base + receiver)
             assert invoke(0) == (0, 0, base + link if callee is not None else 0)
             word(addr, original)
+
+        # 00515217: any null-context caller publishes the stock viewport via op 2.
+        site, signature, epilogue = ui.CHILD_VIEWPORT_TAIL
+        t = ui.build_child_viewport_tail(code, iat).finish()
+        assert bytes.fromhex("48394508") not in t  # no cmp [rbp+8],rax
+        put(code, t)
+        link = site + ui.SHIFT + len(bytes.fromhex(signature))
+        script(link, [("488905", fields["stock_rax"]), ("e9", exit_)])
+        put(epilogue + ui.SHIFT, rip(epilogue + ui.SHIFT, "e9", exit_))
+        word(rdicell, base + receiver)
+        word(rbp, 0x4321)  # frame-cookie for telemetry only; no child-local dereference
+        for parent in (0x00514B57, 0x0050CC71, 0x005117BB):
+            assert invoke(1, parent=parent) == (0, 1, 0)
+            assert [field(f"a{i}") for i in range(6)] == [base, base + receiver, 0, 0x4321, 2, base + rbp]
+        assert invoke(2, parent=0x0050CC71) == (1, 1, 0)
+        word(receiver + 0x9BA0, 0x9876)
+        assert invoke(2, parent=0x005117BB) == (0, 0, 0)
+        assert field("stock_rax") == 0x9876
+        word(receiver + 0x9BA0, 0)
+        word(rbp, 0)
+        word(rdicell, 0)
 
         # ---- package 12c: temporary target producer, setup, ctx skip, block A, typed draw ----
         def capture_link(at):

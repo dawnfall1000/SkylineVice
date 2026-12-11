@@ -29,6 +29,24 @@ mod composite;
 #[path = "startup_bink_ui_frame.rs"]
 pub(crate) mod bink_ui_frame;
 pub(crate) use composite::prebuild_fade_pipeline;
+/// r436 alternate output 05308C40, cut K2 (05308F72): stock binds the selected colour
+/// (`011EBD40(ctx, 1, &r15, 1)`) and depth (`011EB9D0(ctx, rbx, 1, 0)`) and stores the
+/// target-bound flag `+0x1222C = 1` (05309009). The absent context's CPU fields are the
+/// native thread render state: same explicit binding, flag set.
+pub(crate) unsafe fn alternate_output_bind(image: usize, color: usize, depth: usize) -> anyhow::Result<()> {
+    let slot = color;
+    let has_color = usize::from(color != 0);
+    unsafe {
+        composite::dispatch(image as *const u8, composite::op::BIND,
+            [std::ptr::from_ref(&slot).addr(), depth, has_color | 4, 0])
+    }
+    .map(|_| ())
+}
+/// r436 alternate output, cut K7 (053093BE): stock `if (+0x1222C == 1) +0x1222C = 0`.
+/// Returns the previous flag.
+pub(crate) unsafe fn alternate_output_take_dirty(image: usize) -> anyhow::Result<bool> {
+    unsafe { composite::dispatch(image as *const u8, composite::op::TAKE_DIRTY, [0; 4]) }.map(|flag| flag != 0)
+}
 // Movie draws target the same ordered UI pass as the surrounding layer.
 // r106: given the regular pass selection (colour title, depth title or 0),
 // an explicit rebind this frame wins; otherwise the selection itself.
@@ -197,6 +215,7 @@ struct RecordScope {
 pub(super) struct OrderedUiContent {
     scope: Option<RecordScope>,
     child_viewport: Option<child_viewport::State>,
+    bound_viewport: Option<(OrderedUiTarget, [f32; 6])>,
     // Clip rows handed to 08D05150 at 08D05372, consumed by its draw window.
     surface_fill: Option<surface_fill::Pending>,
     // Native 0050E380 begin receipt; never a legacy context cell.
@@ -241,6 +260,7 @@ impl OrderedUiContent {
         self.require_scope(image, child_rbp)?;
         self.scope = None;
         self.child_viewport = None;
+        self.bound_viewport = None;
         self.surface_fill = None;
         self.child_begin = None;
         Ok(true)

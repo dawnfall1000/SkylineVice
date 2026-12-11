@@ -8,7 +8,7 @@ use crate::startup_recording_labels::{BANKS as SLOT_COUNT, RecordingLabels};
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct FrameGeneration {
     owner: u64,
     epoch: u32,
@@ -17,6 +17,13 @@ pub struct FrameGeneration {
 }
 
 impl FrameGeneration {
+    /// A recording identity no frame owner minted, for host-only unit tests of consumers that
+    /// compare keys (compute-item recording checks). Never handed to a recorder.
+    #[doc(hidden)]
+    pub const fn synthetic(owner: u64, generation: u64) -> Self {
+        Self { owner, epoch: 0, slot: 0, generation }
+    }
+
     pub fn epoch(self) -> u32 {
         self.epoch
     }
@@ -121,6 +128,7 @@ pub struct FrameCommands {
     slots: [Slot; SLOT_COUNT],
     recording_labels: Option<Arc<RecordingLabels>>,
     active: Option<RecordingFrame>,
+    declaration_coverage: Option<crate::resource_access::CoverageScope>,
     poisoned: bool,
 }
 
@@ -151,6 +159,7 @@ impl FrameCommands {
             slots: std::array::from_fn(|_| Slot::default()),
             recording_labels: None,
             active: None,
+            declaration_coverage: None,
             poisoned: false,
         };
         unsafe {
@@ -255,6 +264,7 @@ impl FrameCommands {
             unsafe { labels.record_epoch(frame.command, index, epoch) };
             slot.retained.push(labels.clone());
         }
+        self.declaration_coverage = Some(crate::resource_access::CoverageScope::begin(frame.key()));
         self.active = Some(frame);
         Ok(Some(frame))
     }
@@ -286,6 +296,7 @@ impl FrameCommands {
     pub unsafe fn abort(&mut self, frame: FrameGeneration) -> Result<()> {
         let recording = self.require_active(frame)?;
         self.active = None;
+        self.declaration_coverage = None;
         if let Err(error) = unsafe {
             self.device
                 .reset_command_buffer(recording.command, vk::CommandBufferResetFlags::empty())
@@ -331,6 +342,7 @@ impl FrameCommands {
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
         if let Err(error) = unsafe { self.device.begin_command_buffer(slot.command, &begin) } {
             self.poisoned = true;
+            self.declaration_coverage = None;
             return Err(error).context("reopen primary command buffer after prefix");
         }
         // Execution completion protects host reuse. The new GPU command buffer
@@ -402,6 +414,9 @@ impl FrameCommands {
             })()
         };
         self.active = None;
+        if !segment || submitted.is_err() {
+            self.declaration_coverage = None;
+        }
         if submitted.is_err() {
             self.poisoned = true;
         }
@@ -553,6 +568,23 @@ impl Drop for FrameCommands {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn declaration_coverage_same_slot_reuse_and_closed_scope() {
+        use crate::resource_access::{CoverageScope, Range, project_declaration, stamp_declaration};
+        let first = FrameGeneration { owner: u64::MAX, epoch: 1, slot: 1, generation: 1 };
+        let second = FrameGeneration { generation: 2, ..first };
+        let resource = (1, 2, 3);
+        let lease: Arc<dyn Send + Sync> = Arc::new(42);
+        let scope = CoverageScope::begin(first);
+        stamp_declaration(first, resource, &lease, Range::Whole);
+        assert_eq!(project_declaration(first, resource, &lease, Range::Whole, None), vec![Range::Whole]);
+        drop(scope);
+        let _new_scope = CoverageScope::begin(second);
+        stamp_declaration(first, resource, &lease, Range::Whole);
+        assert!(project_declaration(first, resource, &lease, Range::Whole, None).is_empty());
+        assert!(project_declaration(second, resource, &lease, Range::Whole, None).is_empty());
+    }
     use ash::Entry;
     use crate::worker_recording::{NextFrame, NextFrameRefusal};
     use std::num::NonZeroU32;

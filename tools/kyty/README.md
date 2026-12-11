@@ -5,11 +5,11 @@ AnyPS5 is only used to regenerate the stock PE the attach plan is exported from)
 (`/app0/sce_module/libc.prx`, `libSceNpCppWebApi.prx`, original SELF files) and serves the
 system libraries from its HLE. Before title code runs, the bridge applies the SkylineVice
 attach plan and loads `skylinevice_arena.dll`, which keeps its engine-level renderer and
-input replacements and owns the window, swapchain and pad input through SDL3.
+input replacements and owns the window, swapchain and pad input through SDL3. Native title audio (engine-native PCL / `sv-audio` over SDL3) also belongs to the arena; Kyty supplies guest TLS/threads and files, not the removed audio provider. See [architecture](../../docs/engine/audio-native/README.md) and [verified API/config migration](../../docs/engine/audio-native/api-migration.md).
 
 | Path | Role |
 |---|---|
-| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0010) |
+| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0014) |
 | `tools/kyty/patches/` | every Kyty change, Kyty-root relative, applied in name order |
 | `tools/kyty/bridge/` | `sv_kyty_bridge.{h,cpp}`: plan loader/applier, dry-run, host exports for the DLL |
 | `tools/kyty/export_kyty_plan.py` | attached PE -> `.svkp` plan (checked writes, relinker spans, TLS lowerings, arena imports) |
@@ -82,13 +82,27 @@ export. Rebuild Kyty and restage the arena together; see the [input ABI](../../d
    based, so the reporter cannot fault) a block `mem <reg>=<value>:` (0x40 bytes before to 0xC0 after, 8 qwords per line,
    address prefix, duplicates of an already printed 16-byte-aligned window skipped) and `page <reg> @<value & ~0x3FFF>:`
    (first 0x40 bytes of its 16 KiB page, where the title's slab allocator keeps its header).
+11. `0011-native-audio-consumers` — redirects all 61 title audio imports to the native Rust owner, provides explicit lifecycle/guest-worker hooks, migrates launcher preview to FFmpeg and removes base audio registrations.
+12. `0012-remove-retired-audio` — deletes the retired sources, internal tests/targets, audio-only dependencies, configuration and CI references. Keeps SDL3 and FFmpeg for live consumers; see [removal verification](../../docs/engine/audio-native/removal-status.md).
+13. `0013-audio-qa-build-support` — standalone fixture/launcher no-session trace support and save-data fixture ABI repair, plus the fixed IR payload budget across Debug/Release builds; no production audio-algorithm replacement.
+14. `0014-svtrace-hle` — svtrace channel `hle`, the HLE import-call tracer: `src/trace/svtraceHle.{h,cpp}`
+   (per-import JIT thunks, entry/exit stubs, per-thread rings and shadow stacks, `hle-<seq>.json` dumps,
+   `control-hle` thread), `loader/runtimeLinker.cpp` (`RelocateRecord` binds resolved HLE function imports
+   through `SvTrace::Hle::Wrap` when the channel is on), `trace/svtrace.h` (`Channel::Hle`),
+   `trace/svtraceControl.cpp`/`svtraceInternal.h` (`hle` channel name, `hle-dump` control verb),
+   `trace/svtraceStack.cpp` (chains see through the exit stub), `common/assert.cpp` (fatal dump before the
+   flush), `CMakeLists.txt` and `tests/SvTraceTests.cpp` (`SvTraceHle.*`). Depends on 0008 and 0010. Off
+   unless `KYTY_SVTRACE_CHANNELS` names `hle`: nothing is wrapped. The bridge's dry-run import census
+   unwraps the thunks (`SvTrace::Hle::Unwrap`).
+
+Native audio uses the matching arena DLL and attach plan. A no-plan executable from this patched tree no longer provides title audio; preserve a separate pristine executable for historical comparison. Native AvPlayer requires staged FFmpeg 7.x shared DLLs; see [migration/deployment](../../docs/engine/audio-native/migration-status.md).
 
 ### Which patches are generic and which are SkylineVice
 
 | Class | Patches | Rule |
 |---|---|---|
 | Generic HLE/platform fixes (candidates to upstream; carry no SkylineVice names) | 0001 core HLE gaps, 0002 net/NP HLE gaps, 0004 libc.prx kernel imports, 0005 win32 stat/size follow symlinks | A missing or wrong console service is fixed here, as a normal Kyty HLE change. |
-| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008) | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible, so Kyty without those defines is upstream behaviour. |
+| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008), 0011 native audio consumers, 0012 retired audio removal, 0013 standalone QA/launcher build support, 0014 svtrace hle channel (depends on 0008, 0010) | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible. Audio removal is intentionally unconditional; no-plan title audio is no longer an upstream-compatible path. |
 
 Patch rules: one concern per patch; a new patch gets the next number and a name that says what it does; never edit
 `third_party/KytyPS5` without the matching patch (`vendor_kyty.py check` must stay green, it is the only guard);
@@ -118,7 +132,7 @@ Design, event schema and file layout: [docs/howto/kyty-trace.md](../../docs/howt
 | run-kyty | Variable | Meaning |
 |---|---|---|
 | `-Trace <dir>` | `KYTY_SVTRACE` | output directory; unset: tracer off (imports are not even wrapped) |
-| `-TraceChannels` | `KYTY_SVTRACE_CHANNELS` | `agc,gpu,probe,res,shader,image` or `all` (default `agc,gpu,probe,res`) |
+| `-TraceChannels` | `KYTY_SVTRACE_CHANNELS` | `agc,gpu,probe,res,shader,image` or `all` (default `agc,gpu,probe,res`); `hle` (HLE import-call tracer) only when named |
 | `-TraceFrames` | `KYTY_SVTRACE_FRAMES` | frames per capture (default 2) |
 | `-TraceAt` | `KYTY_SVTRACE_AT` | flip indices that start a capture (the core counts flips from 0) |
 | `-TraceProbes` | `KYTY_SVTRACE_PROBES` | probe spec file |
@@ -134,6 +148,11 @@ outside captures), `shaders/<fnv1a64>.bin` (channel `shader`). Events carry a gl
 `agc.call` reserves its seq when the call starts and is written when it returns, so sort by
 `seq` (files are in commit order).
 
+HLE import calls (channel `hle`, patch `0014-svtrace-hle`): every guest call into a Kyty HLE import is
+recorded with entry and exit per thread; dumps `hle-<seq>.json` on `hle-dump` (control or `control-hle`),
+every `KYTY_SVTRACE_HLE_EVERY_MS`, and on the fatal path. Read with `tools/kyty/trace/svtrace_hle.py`.
+See [kyty-trace.md](../../docs/howto/kyty-trace.md#hle-import-calls-channel-hle).
+
 Unit tests (standalone, no title): `pwsh tools/kyty/build-kyty.ps1 ... -Targets svtrace_tests`, then
 `<build>/svtrace_tests.exe`.
 
@@ -145,7 +164,7 @@ the `.svsym` sidecar beside the selected `.svkp` before it binds the DLL.
 
 Environment read by the bridge (`sv_kyty_bridge.h`): `SKYLINEVICE_KYTY_PLAN` (enables it),
 `SKYLINEVICE_KYTY_ARENA`, `SKYLINEVICE_KYTY_DRY_RUN=1`, `SKYLINEVICE_KYTY_DUMP`,
-`SKYLINEVICE_KYTY_PRESENTER=kyty` (diagnostic). Without a plan Kyty is upstream behaviour.
+`SKYLINEVICE_KYTY_PRESENTER=kyty` (diagnostic). Without a plan the bridge is inactive, but this patched tree no longer contains the upstream title audio layer. See [native audio architecture and migration](../../docs/engine/audio-native/README.md).
 
 `pe_base = kyty base_vaddr - 0x10000`; `.svboot`/`.svtext` are copied to `pe_base + RVA`
 inside Kyty's program mapping, so every RIP-relative edge is the one the attachment verified.

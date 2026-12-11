@@ -46,6 +46,52 @@ impl RegularUiState {
     pub(super) fn take_primary_write(&mut self) -> Option<RegularPrimaryWrite> {
         self.primary_write.take()
     }
+
+    /// r436: the UI scope of the alternate-output callback 05308C40 (cut K2 at 05308F72). Stock
+    /// draws no mode-15 rectangle there (no 0113CF44 prepass): the scope opens directly in the
+    /// output state the regular route reaches after `skylinevice_prepare_regular_ui_output`
+    /// (default image binding published, not restored, no terminal write yet).
+    pub(crate) fn alternate_output(frame: FrameGeneration, output: (SemanticId, vk::ImageView)) -> Self {
+        Self {
+            frame,
+            stack: 0,
+            _blit: None,
+            output: Some(output),
+            ordered_viewports: [None; 2],
+            ordered_content: startup_ui_context::OrderedUiContent::default(),
+            restored: false,
+            projection_activation: None,
+            primary_write: None,
+        }
+    }
+}
+
+/// The UI default image binding (white texture under the immediate effect's semantic 0)
+/// published by the UI output state of both output callbacks.
+pub(crate) fn ui_default_output() -> anyhow::Result<(SemanticId, vk::ImageView)> {
+    with_effect_view(false, |view| {
+        let owner = view.owner;
+        let effects = view
+            .effects
+            .as_ref()
+            .context("missing mounted effects")?;
+        let im = view.im.as_ref().context("missing immediate effect")?;
+        let prepared = im
+            .post_present
+            .as_ref()
+            .context("missing immediate output semantics")?;
+        let semantic = prepared.semantics[0].context("missing UI default image semantic")?;
+        let white = view
+            .white
+            .context("missing default white texture")?;
+        ensure!(
+            effects.renderer == owner
+                && semantic == im.semantic
+                && white != vk::ImageView::null(),
+            "regular UI default image semantic or backing changed"
+        );
+        Ok((semantic, white))
+    })
 }
 
 /// # Safety
@@ -216,9 +262,12 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_finish_mode(
     mode: u32,
 ) -> bool {
     effect_bridge("regular finish mode", || {
+        // r436: per-frame native marker (regular admitted or alternate output 05308C40).
         ensure!(
-            mode == 0xc0 && unsafe { regular_frame_admitted(image) },
-            "unexpected regular finish mode"
+            mode == 0xc0 && unsafe { crate::startup_frame_admission::output_frame_admitted(image) },
+            "unexpected regular finish mode {mode:#x}: frame admission marker {:?}, title admission word {}",
+            crate::startup_frame_admission::current(),
+            unsafe { sv_core::startup_title_memory::regular_frame_admitted(image) }
         );
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing regular renderer")?;
@@ -260,10 +309,21 @@ pub unsafe extern "sysv64" fn skylinevice_restore_regular_ui_attachments(
     image: *const u8,
     tls: *const u8,
 ) -> bool {
-    effect_bridge("regular UI attachment restore", || {
+    effect_bridge("regular UI attachment restore", || unsafe { restore_regular_ui_attachments(image, tls) })
+}
+
+/// Close the UI scope (regular D122 bridge; alternate output K7 cut 053093BE).
+///
+/// # Safety
+/// `image` is the mapped title and `tls` this worker's title TLS pointer (`TLS + 0x1340`).
+pub(crate) unsafe fn restore_regular_ui_attachments(
+    image: *const u8,
+    tls: *const u8,
+) -> anyhow::Result<()> {
+    {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         ensure!(
-            unsafe { regular_frame_admitted(image) }
+            unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
                 && [
                     (sv_core::sym!("ThirdFinishWeakCell") + 0x10000),
                     (sv_core::sym!("ArenaAttachGlobal1411") + 0x10000),
@@ -315,7 +375,7 @@ pub unsafe extern "sysv64" fn skylinevice_restore_regular_ui_attachments(
             }
             Ok(())
         })
-    })
+    }
 }
 
 /// # Safety
@@ -336,29 +396,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_ui_output(
         ensure!(auxiliary_index <= 1, "invalid rotating UI auxiliary index");
         let one = unsafe { image.add((sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2") + 0x10000)).cast::<u32>().read_unaligned() };
         ensure!(one == 1.0_f32.to_bits(), "unexpected UI output constants");
-        let (semantic, white) = with_effect_view(false, |view| {
-            let owner = view.owner;
-            let effects = view
-                .effects
-                .as_ref()
-                .context("missing mounted effects")?;
-            let im = view.im.as_ref().context("missing immediate effect")?;
-            let prepared = im
-                .post_present
-                .as_ref()
-                .context("missing immediate output semantics")?;
-            let semantic = prepared.semantics[0].context("missing UI default image semantic")?;
-            let white = view
-                .white
-                .context("missing default white texture")?;
-            ensure!(
-                effects.renderer == owner
-                    && semantic == im.semantic
-                    && white != vk::ImageView::null(),
-                "regular UI default image semantic or backing changed"
-            );
-            Ok((semantic, white))
-        })?;
+        let (semantic, white) = ui_default_output()?;
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let frame = context.first_frame.as_mut().context("missing regular UI recording")?;
             let state = frame.regular_ui.as_mut().context("missing rectangle completion")?;

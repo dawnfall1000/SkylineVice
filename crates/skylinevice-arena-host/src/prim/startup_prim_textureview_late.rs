@@ -243,7 +243,7 @@ pub(crate) fn volume_binding(image: usize, record: usize) -> Result<Option<Nativ
             };
             (placed.backing.clone(), view, format, range, placed.role, Arc::new(placed))
         };
-    let PlacedHandle::Image { image, extent, depth, usage, .. } = root.handle else {
+    let PlacedHandle::Image { image, extent, depth, usage, mip_levels, layers, .. } = root.handle else {
         return Ok(None);
     };
     if range.aspect_mask != vk::ImageAspectFlags::COLOR || role != ViewRole::Storage
@@ -259,7 +259,7 @@ pub(crate) fn volume_binding(image: usize, record: usize) -> Result<Option<Nativ
         return Ok(None);
     }
     Ok(Some(NativeBinding::Image {
-        owner: "row252-volume-storage",
+        owner: "row252-volume-storage", dimensions: (mip_levels, layers),
         role: ImageRole::Sampled, // shader texture, not an attachment; see usage below
         image, view, format, range,
         extent: vk::Extent3D { width: extent.width, height: extent.height, depth },

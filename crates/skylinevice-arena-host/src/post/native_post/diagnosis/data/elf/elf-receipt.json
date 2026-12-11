@@ -1,0 +1,323 @@
+{
+  "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "ranges": [
+    {
+      "name": "outer",
+      "start": "03837D00",
+      "end": "03859A8F",
+      "sha256": "cee5f7a795106d87bbc442fc3cf4269215a8726ceb1eccb1d4b7c0a7f98cf7d0",
+      "instructions": 26199,
+      "blocks": 5471,
+      "calls": 1567,
+      "tuple_accesses": 276
+    },
+    {
+      "name": "blur",
+      "start": "062A1300",
+      "end": "062A372E",
+      "sha256": "1401771855dff7ed3e2235ab57f79624aadfe462c20a730f56de507732466db1",
+      "instructions": 1928,
+      "blocks": 350,
+      "calls": 59,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "blur_draw",
+      "start": "062A0980",
+      "end": "062A0E34",
+      "sha256": "26d83f0235fb2ff11cac7531f9f01b3c44420855b8e77a813728c293589ca4b2",
+      "instructions": 242,
+      "blocks": 52,
+      "calls": 10,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "callback_prefix",
+      "start": "0113C130",
+      "end": "0113DCFD",
+      "sha256": "d2ad62784154b1ea7899defa41463c45e4faea1ce0924cc13799c241c3302edd",
+      "instructions": 1418,
+      "blocks": 338,
+      "calls": 152,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "compose",
+      "start": "02F5F0C0",
+      "end": "02F5FB76",
+      "sha256": "3a5e5c6c91b0258a61cce79cb6c54e2be42892d17775ff575f28d059f70b27d4",
+      "instructions": 523,
+      "blocks": 120,
+      "calls": 42,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "blur_init",
+      "start": "03944BD0",
+      "end": "03945C6B",
+      "sha256": "5c2bedcc3a5f857760abe2eab263b29aabf541464e4067d00c3f175bb8af4084",
+      "instructions": 879,
+      "blocks": 306,
+      "calls": 19,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "blur_pyramid",
+      "start": "062B3420",
+      "end": "062B3D3B",
+      "sha256": "b90dea95d7ea151fc6c6c3f6cf14e36541e7b255e07e4446d8d602582b758621",
+      "instructions": 502,
+      "blocks": 74,
+      "calls": 31,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "turbulent",
+      "start": "062BA480",
+      "end": "062BABDF",
+      "sha256": "130e3869f63b8e4262bf66b1ec5afa4d81fc6896a11e65348d951ee864054ec6",
+      "instructions": 379,
+      "blocks": 94,
+      "calls": 19,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "final_raster",
+      "start": "012DE6D0",
+      "end": "012DE84F",
+      "sha256": "65c70de8db9e1763714fc19bce137006769dbc7be9575604205ae68d3f592f5b",
+      "instructions": 94,
+      "blocks": 14,
+      "calls": 7,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "final_draw",
+      "start": "0197AF70",
+      "end": "0197B398",
+      "sha256": "ca28f65a114e4b36d3f8c8e3d40b9de36840b82603c1efdae8613031a41f1c68",
+      "instructions": 225,
+      "blocks": 50,
+      "calls": 12,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "overlay_constants",
+      "start": "062BB670",
+      "end": "062BB914",
+      "sha256": "d2b2ea1f3962b32811f931de60ddecd27bf73e7a6aeaf3c9a252b31d408aaa22",
+      "instructions": 143,
+      "blocks": 14,
+      "calls": 6,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "index_buffer_init",
+      "start": "02992DC0",
+      "end": "02992E83",
+      "sha256": "f234c9e4dad4db347b1158722b7880d1fd595ebf3572caeb26260a6ed0da9c9f",
+      "instructions": 48,
+      "blocks": 7,
+      "calls": 4,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "structured_root",
+      "start": "014C9990",
+      "end": "014C9D34",
+      "sha256": "114aa88a0d5c2b4e4e2d3b40ced071ded10ed6c1e6be38a513f69c1f36bba098",
+      "instructions": 245,
+      "blocks": 39,
+      "calls": 14,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "resolve_selector",
+      "start": "062EA570",
+      "end": "062EA5AA",
+      "sha256": "380924fce9844b254bcb6e06ea2fd412822ab3f7855940a6f8974d095735892b",
+      "instructions": 14,
+      "blocks": 5,
+      "calls": 0,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "blur_prepare",
+      "start": "062B3070",
+      "end": "062B341C",
+      "sha256": "27155fc3e4c7cae096f0ddfd664f613c1f1acbf7bbe5225112f132ad8890eb5e",
+      "instructions": 205,
+      "blocks": 47,
+      "calls": 5,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "blur_copy",
+      "start": "062A0E40",
+      "end": "062A0F4E",
+      "sha256": "dab6509f843c01f9a066fffe07d678bd42adc41c1307ad035355b387631ba466",
+      "instructions": 82,
+      "blocks": 15,
+      "calls": 3,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "blur_hdr_copy",
+      "start": "062A0F50",
+      "end": "062A12F3",
+      "sha256": "962b8f9168aa28e6e857dc2c13e1eb995c7fce64be438fdd525bae51fab6f8b3",
+      "instructions": 204,
+      "blocks": 34,
+      "calls": 8,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "post_targets",
+      "start": "03FCFED0",
+      "end": "03FD193A",
+      "sha256": "3911321480effc07b5c73515c81d479c02bbdd4c306af00a24cb11b7aa0799b8",
+      "instructions": 1578,
+      "blocks": 200,
+      "calls": 81,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "luminance_init",
+      "start": "029936B0",
+      "end": "02993F8F",
+      "sha256": "e922c946ea06269188ce6caad168720d1cadfb46a87421334b1cb3db1cceba95",
+      "instructions": 494,
+      "blocks": 35,
+      "calls": 57,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "luminance_release",
+      "start": "03865E40",
+      "end": "03866189",
+      "sha256": "d0774b7f4e7dfa8fd2d1250fc867dc4a4136590e41da74c73138019a5566abfc",
+      "instructions": 155,
+      "blocks": 47,
+      "calls": 23,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "luminance_levels_release",
+      "start": "03865B70",
+      "end": "03865E39",
+      "sha256": "9dc4bb3cd4148653a63eccb69cebc9a017cf50ad5855d3279b72f8eacf4fba41",
+      "instructions": 161,
+      "blocks": 51,
+      "calls": 16,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "post_release",
+      "start": "03865290",
+      "end": "038652E4",
+      "sha256": "11d0a8f26e5c17086da25c9e625221836fc3a02bc62670a4ce18fcfccafc2b6e",
+      "instructions": 24,
+      "blocks": 5,
+      "calls": 6,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "frame_advance",
+      "start": "0626AB70",
+      "end": "0626AC24",
+      "sha256": "94f21915dcceeadb0fe40b04e95d348f6470d4a25f2b2d13e08b0c2972d1ac4f",
+      "instructions": 41,
+      "blocks": 8,
+      "calls": 1,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "footage",
+      "start": "06493D50",
+      "end": "06495662",
+      "sha256": "a3b3deb29cd0d8e1966af0d402ff9fb0cd2a40ade508377bf18790003fc7247a",
+      "instructions": 1239,
+      "blocks": 241,
+      "calls": 43,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "footage_init",
+      "start": "029A17C0",
+      "end": "029A203D",
+      "sha256": "5900701eebbc351937b0eead8df74d272eb12ef033c5ffe2d2c47d97c43d1ef3",
+      "instructions": 567,
+      "blocks": 198,
+      "calls": 26,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "footage_layers",
+      "start": "064939E0",
+      "end": "06493D48",
+      "sha256": "c6650630c212ab511de73fd98d8fd358d4aecd0b0fb4b1195a7cbf4ae6992de6",
+      "instructions": 186,
+      "blocks": 29,
+      "calls": 13,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "footage_embed_init",
+      "start": "03E8D5D0",
+      "end": "03E8D68B",
+      "sha256": "bc68b59c1fa380edd1c94a13909b98967767e16b54d0290c679c97d09eefcb38",
+      "instructions": 56,
+      "blocks": 8,
+      "calls": 4,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "lut_bake",
+      "start": "06492830",
+      "end": "064939D1",
+      "sha256": "51d1354e06c56974e659c077d29e8dbd97b338897cc934fd5a2d78548811a525",
+      "instructions": 851,
+      "blocks": 207,
+      "calls": 33,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "lut_init",
+      "start": "029A0700",
+      "end": "029A0DE9",
+      "sha256": "d73dd0f893c4f3e0261c9052a37044344cfe09f4a5066ef5300a4b154751b7a5",
+      "instructions": 413,
+      "blocks": 139,
+      "calls": 29,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "mask_fullscreen",
+      "start": "0646CA00",
+      "end": "0646D2B3",
+      "sha256": "2cd23958228ecad05f28b7aa7ea8e693fb57a38b59eff88827533e92024b5d75",
+      "instructions": 422,
+      "blocks": 116,
+      "calls": 27,
+      "tuple_accesses": 0
+    },
+    {
+      "name": "mask_init",
+      "start": "029A0F70",
+      "end": "029A146E",
+      "sha256": "803daf8727b03fd427e86d01ee90e2d6f9d72832f3b8cfa33e6de6acfe92d153",
+      "instructions": 302,
+      "blocks": 94,
+      "calls": 25,
+      "tuple_accesses": 0
+    }
+  ],
+  "blur_dispatch_table": "09D2EF8C",
+  "blur_dispatch_targets": [
+    "062A21D7",
+    "062A23D1",
+    "062A22E3",
+    "062A23BA",
+    "062A22C3"
+  ]
+}

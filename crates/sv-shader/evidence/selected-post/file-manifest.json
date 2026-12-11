@@ -1,0 +1,165 @@
+{
+  "scope": "checkpoint files; UTF8/LF-normalized text identity; raw shader payloads excluded",
+  "files": [
+    {
+      "path": "Cargo.lock",
+      "sha256_utf8_lf": "79a90e8c2994c00eeba2fc2009a06d2d215953dbcc4ef26c3aa56f378bc27c7f",
+      "normalized_bytes": 28046
+    },
+    {
+      "path": "crates/sv-shader/Cargo.toml",
+      "sha256_utf8_lf": "5e2d0612195fabc443bf6c53581453352d0843b6dd6d54ff118a327e1035f7ef",
+      "normalized_bytes": 1005
+    },
+    {
+      "path": "crates/sv-shader/src/api.rs",
+      "sha256_utf8_lf": "bce8978f00cc14701d319d6c3294c0d070f7f5f2d5e37cc5551ed3c309a0bc6c",
+      "normalized_bytes": 17699
+    },
+    {
+      "path": "crates/sv-shader/src/io.rs",
+      "sha256_utf8_lf": "15ababe9473a263e3bf164a2a45c4ce4f074ca845ece52b3d04ad09b27a6b2de",
+      "normalized_bytes": 31077
+    },
+    {
+      "path": "crates/sv-shader/src/io_clip.rs",
+      "sha256_utf8_lf": "be3556948c79b1a1ea606eff6744626c1ee818d2943133460889eebe529c996a",
+      "normalized_bytes": 14372
+    },
+    {
+      "path": "crates/sv-shader/src/lib.rs",
+      "sha256_utf8_lf": "f412ab9fe9d81bc297f8541110dd55e9364b0681e0ff119abb89011f35307bbd",
+      "normalized_bytes": 2209
+    },
+    {
+      "path": "crates/sv-shader/src/post_mask.rs",
+      "sha256_utf8_lf": "7357492450b7ebaaef1c52ad215698f33d6d762e6632e2b4d519b7041c671141",
+      "normalized_bytes": 11349
+    },
+    {
+      "path": "crates/sv-shader/src/bin/post_probe.rs",
+      "sha256_utf8_lf": "e9b2167d1c7ef88e8830e46553c924b5466218da4c18081ae7a21d40f42ecaf8",
+      "normalized_bytes": 2835
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/baseline-comparison.json",
+      "sha256_utf8_lf": "d4ac8f03128df6eb7c95f2120ca7a7626afe87d835d0893a9c141aade6278c81",
+      "normalized_bytes": 323
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/default-control.json",
+      "sha256_utf8_lf": "aebe0767fb094b11a2060460ce4562c1c5405abfda15300834c262f36e14097a",
+      "normalized_bytes": 371
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/default-lower-report.tsv",
+      "sha256_utf8_lf": "1dfc3a1fb37fb0d7b24e948897fcbf73adfc962b66a96ddea6e7d04ecdf378d6",
+      "normalized_bytes": 264134
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/elf-receipt.json",
+      "sha256_utf8_lf": "1809e0d19cca5a1340154d353a7c654d9428e13d32b5ee3d0fc8a295e216e6e4",
+      "normalized_bytes": 8659
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/lower-report.tsv",
+      "sha256_utf8_lf": "cda0b2ba708e0699f8e7ced69fb4d6c227a15dd3cb220bbe527663e611cd4a9c",
+      "normalized_bytes": 347062
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/native-accesses.tsv",
+      "sha256_utf8_lf": "c6e70daa0c5b57f65ec134d89790284b4dd198fc8f84033d7810b13f1d1ee7b4",
+      "normalized_bytes": 682135
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/ps27-exec-proof.txt",
+      "sha256_utf8_lf": "b90581cede967c5ec92cd94ade4fb20933a97cb1c7b4c1ef55f4f75ad1ed8117",
+      "normalized_bytes": 788
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/ps44-level0.txt",
+      "sha256_utf8_lf": "81f418a6be19ea3982305337fb067540e8b94af31875d7eb59c06bfed387b5e9",
+      "normalized_bytes": 1865
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/ps44-level1.txt",
+      "sha256_utf8_lf": "cd24f30b6bdcef2e69d95a583d9d8b4094472fe9625bd0dcc0c39fdf599f6ac6",
+      "normalized_bytes": 1565
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/ps46-level0.txt",
+      "sha256_utf8_lf": "264ba9090952d1161cb0bcf390fcbd21fb45ab76a77d96a1e2597d0dc09a15b8",
+      "normalized_bytes": 1750
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/ps46-level1.txt",
+      "sha256_utf8_lf": "882587d2e78c82a4e57dde022ba8b8e9194a2ba0f0374863130807fa2a41ad9a",
+      "normalized_bytes": 1565
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/README.md",
+      "sha256_utf8_lf": "a2b26c0723546dc1528a65df7cef02b3aa775c19ec87d0c19433338f0b912716",
+      "normalized_bytes": 14463
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/receipt.json",
+      "sha256_utf8_lf": "fad6bd0390c2fedd098e302db857f5bbec992e2391b19d48745288da2cec6a26",
+      "normalized_bytes": 10516
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/reproduce.py",
+      "sha256_utf8_lf": "9a6894591fffa3e1604d9941245ca0a305895037a17592daaa6c0c58c1b2cae4",
+      "normalized_bytes": 7260
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/review.md",
+      "sha256_utf8_lf": "8d72e204cb2e36bbd5056a7adc6ecc55e3cb2af85a4b46f33baa17c85395bedb",
+      "normalized_bytes": 3584
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/selected-lower.tsv",
+      "sha256_utf8_lf": "19b14ad88987e40146045c4c8466d4fa3cb5ea92730960334220d27792b50554",
+      "normalized_bytes": 4565
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/source-identities.tsv",
+      "sha256_utf8_lf": "41fcf5d76b0a0546d7eca170c9e9bff442c643b94244dd73fd016e3b9f3d0009",
+      "normalized_bytes": 126112
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/spec-reviewed.md",
+      "sha256_utf8_lf": "6236eb0ef27bd837b8e9a751a4f73a941e73aa33f755b38f9e5dddf62e945b47",
+      "normalized_bytes": 2234
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/spec-source-receipt.json",
+      "sha256_utf8_lf": "19cd7152bc6d01f88e3fd02e6f6459655dc41784e0189f8fd9c4e04cd53ca1ee",
+      "normalized_bytes": 443
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/spec-source-success.json",
+      "sha256_utf8_lf": "6b860c81490677109a1852c39dabf2fd3c70af5d49d2687e684110212c3113c7",
+      "normalized_bytes": 1543
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/stage-contracts.tsv",
+      "sha256_utf8_lf": "85c1061fe45a12fd2f4a3d09b7cd5741baf3648231ea59155298b31821dc75de",
+      "normalized_bytes": 420509
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/variant-accesses.tsv",
+      "sha256_utf8_lf": "fc4fb7ca81b22fbd9c7f107d4242144aaf0036456ad99aef780f85ea0087c55b",
+      "normalized_bytes": 6521
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/variant-descriptors.tsv",
+      "sha256_utf8_lf": "cc7d932e9f86d72868c11d1e9a723f168bc5bb251f81c3b1de7c6d2830fa81e0",
+      "normalized_bytes": 2899
+    },
+    {
+      "path": "crates/sv-shader/evidence/selected-post/variant-receipt.tsv",
+      "sha256_utf8_lf": "c6a12abe713e48b69404b2359a45e73613050e04aa45964f4aefd6f70e47cc0f",
+      "normalized_bytes": 821
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+callee	class	reason	evidence_site	patched_sites	stock_spans
+000012D0	stock-ok	Shared context-free RET; not renderer (31c0c3 starts at +1, not entry)	chunks/plumbing-a.tsv:000012D0; verified stock/stage RVA 000112D0=c3		000012D0:c3
+002F20C0	covered-inside	Require BOTH inline storage arm and registration/attached-view retirement	chunks/lifecycle-other.tsv:002F20C0; t_310ebed0	002F2164;002F2630	
+00C87990	covered-inside	Console storage arm and downstream retirement/unlink cuts; not a claim of lifetime success	chunks/lifecycle-texbacking.md:5-11	00C87A17;002F2630;03E93650;03E93563	
+00C95770	covered-inside	Console storage arm plus default destroy and transient tail cuts	chunks/lifecycle-bufferroot.md:5-9	00C957FA;002F2630;002F0BE0;08516C96	
+011DE090	pending	Stock body still requires absent renderer context; never allowlist as stock-ok	chunks/technique-pass.tsv:011DE090; director decision		
+01BCBCD0	covered-inside	Entry+8 owner is insufficient without existing-object residual arm cut	chunks/lifecycle-other.tsv:01BCBCD0; director conservative scope	01BCBCD8;01BCBD6D	
+0260EEA0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0260EEA0		
+02611150	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:02611150		
+02611960	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:02611960		
+02F67D50	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:02F67D50		
+02F98FD0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:02F98FD0		
+0323F010	stock-ok	Not renderer: allocator TLS -64 only; tls_ctx_loads=0	chunks/binds-2.tsv:0323F010		
+03519030	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:03519030		
+035A8B10	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:035A8B10		
+035E2600	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:035E2600		
+036DD1C0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:036DD1C0		
+036DD280	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:036DD280		
+03954E50	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:03954E50		
+0395AD50	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0395AD50		
+040D4180	covered-inside	CPU constructor only safe with existing-object storage arm and registry owner installed	chunks/lifecycle-other.tsv:040D4180; director conservative scope	040D425A;01BCB3A0	
+0468DF30	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0468DF30		
+059AB4B0	stock-ok	Not renderer: allocator/semaphore/event constructor; allocator TLS only	chunks/binds-2.tsv:059AB4B0		
+05E78140	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:05E78140		
+0633D990	pending	Stock tail still dereferences context despite five installed inner cuts	chunks/technique-pass.tsv:0633D990; director decision		
+0642FBE0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0642FBE0		
+064325E0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:064325E0		
+064337A0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:064337A0		
+06527AB0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:06527AB0		
+06554720	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:06554720		
+065597C0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:065597C0		
+0671D290	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0671D290		
+06720450	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:06720450		
+069966C0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:069966C0		
+06ABC670	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:06ABC670		
+0853E3E0	pending	No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage	chunks/phase-job-2.tsv:0853E3E0		

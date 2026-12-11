@@ -2,6 +2,8 @@
 
 #include "trace/svtraceInternal.h"
 
+#include "trace/svtraceHle.h"
+
 #ifndef SVTRACE_STANDALONE
 #include "trace/svtraceProbe.h"
 #endif
@@ -78,12 +80,14 @@ std::string_view Token(std::string_view& s) {
 	return token;
 }
 
-constexpr std::array<std::pair<const char*, Channel>, 6> kChannelNames {{{"agc", Channel::Agc},
+// "hle" (svtraceHle.cpp) is opt-in only: "all" keeps meaning the six capture channels (63).
+constexpr std::array<std::pair<const char*, Channel>, 7> kChannelNames {{{"agc", Channel::Agc},
                                                                           {"gpu", Channel::Gpu},
                                                                           {"probe", Channel::Probe},
                                                                           {"res", Channel::Res},
                                                                           {"shader", Channel::Shader},
-                                                                          {"image", Channel::Image}}};
+                                                                          {"image", Channel::Image},
+                                                                          {"hle", Channel::Hle}}};
 
 std::string ChannelsJson(uint32_t mask) {
 	std::string out = "[";
@@ -286,6 +290,11 @@ bool ParseControlLine(std::string_view line, ControlCommand& out) {
 		out.kind = ControlCommand::Kind::Stop;
 		return true;
 	}
+	if (verb == "hle-dump") {
+		out.kind = ControlCommand::Kind::HleDump;
+		out.arg  = std::string(rest);
+		return true;
+	}
 	if (verb == "mark") {
 		out.kind = ControlCommand::Kind::Mark;
 		out.arg  = std::string(rest);
@@ -377,6 +386,12 @@ void ApplyControl(const std::vector<ControlCommand>& commands, bool from_flip) {
 				break;
 			}
 			case ControlCommand::Kind::Mark: Mark(c.arg); break;
+			case ControlCommand::Kind::HleDump: {
+				// Same dump as <dir>/control-hle (svtraceHle.cpp); no-op unless the hle channel is on.
+				const std::string reason = c.arg.empty() ? std::string("control") : c.arg;
+				Hle::Dump(reason.c_str());
+				break;
+			}
 			case ControlCommand::Kind::ProbesReload:
 			case ControlCommand::Kind::ProbeOn:
 			case ControlCommand::Kind::ProbeOff: {

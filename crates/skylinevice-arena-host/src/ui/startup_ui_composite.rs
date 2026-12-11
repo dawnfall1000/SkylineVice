@@ -25,11 +25,7 @@
 //!   target. Its blend id is `HIWORD(0AF0AD80)`, the id the map warmup stores
 //!   at `0363B432` for the SRC_ALPHA / ONE_MINUS_SRC_ALPHA recipe.
 
-use std::{
-    cell::RefCell,
-    sync::{Arc, Mutex},
-    thread::ThreadId,
-};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -119,111 +115,16 @@ pub(crate) mod op {
     /// Absent-context frontiers of the shared post passes: p0 = TLS pointer,
     /// p1 = the gate's ELF VA (see `absent_frontier`). Always refuses.
     pub const ABSENT_CONTEXT: u32 = 11;
+    /// Regular fade callback: inspect the scope flag; the stock caller owns the push.
+    pub const FADE_PEEK_DIRTY: u32 = 12;
+    /// Regular fade callback: mark the already selected attachment's scope dirty.
+    pub const FADE_MARK_DIRTY: u32 = 13;
+    /// Deferred W3 frontier: log ELF site (p0) and requested mode byte (p1) before UD2.
+    pub const STOP_STARTUP_CALLBACK: u32 = 14;
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Bound {
-    color: usize,
-    depth: usize,
-    /// r106: true once this thread rebound the target in this frame through a
-    /// patched site (053084E0 at 018E45CC, the fade binds, the wrapped movie).
-    /// False after the frame reset: the context then still holds the regular
-    /// selection (011EBDD0 / 0113CC76), which never passes through here.
-    /// Carried through push/pop with the binding.
-    explicit: bool,
-}
-
-/// r106: where the binding a draw targets comes from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum BoundSource {
-    /// A rebind recorded on this thread in this frame.
-    Explicit,
-    /// No rebind since the frame began: the regular pass selection.
-    RegularSelection,
-}
-
-impl BoundSource {
-    pub(super) fn describe(self) -> &'static str {
-        match self {
-            Self::Explicit => "explicit rebind",
-            Self::RegularSelection => "regular selection",
-        }
-    }
-}
-
-/// Native replacement for the CPU fields of the absent legacy context.
-#[derive(Debug, Default)]
-struct ThreadRenderState {
-    thread: Option<ThreadId>,
-    frame: Option<FrameGeneration>,
-    range: Option<u32>,
-    dirty: bool,
-    bound: Bound,
-    saved: Vec<(Bound, bool)>,
-    wrapped_movie: Option<(usize, bool)>,
-}
-
-impl ThreadRenderState {
-    fn reset_for(&mut self, frame: FrameGeneration) -> Result<()> {
-        if self.frame != Some(frame) {
-            ensure!(
-                self.saved.is_empty() && self.wrapped_movie.is_none(),
-                "native thread render state: unbalanced saved binding at frame change"
-            );
-            self.start_frame(Some(frame));
-        }
-        Ok(())
-    }
-
-    /// New frame: no binding, no rebind (`explicit` false), nothing saved.
-    fn start_frame(&mut self, frame: Option<FrameGeneration>) {
-        *self = Self {
-            thread: self.thread,
-            frame,
-            ..Self::default()
-        };
-    }
-
-    fn take_dirty(&mut self) -> bool {
-        std::mem::take(&mut self.dirty)
-    }
-
-    /// `0648E6C0`: clear the flag and remember the old binding and flag.
-    fn push(&mut self) {
-        let old = self.take_dirty();
-        self.saved.push((self.bound, old));
-    }
-
-    /// `011DA9C0`: restore the binding and the flag saved by the push.
-    fn pop(&mut self) -> Result<()> {
-        let (bound, dirty) = self
-            .saved
-            .pop()
-            .context("restore without a saved render-target binding")?;
-        self.bound = bound;
-        self.dirty = dirty;
-        Ok(())
-    }
-
-    fn bind(&mut self, color: usize, depth: usize, dirty: bool) {
-        self.bound = Bound { color, depth, explicit: true };
-        self.dirty |= dirty;
-    }
-
-    /// r106: the binding the absent context holds for a draw: the explicit
-    /// rebind when one happened this frame, else the regular pass selection.
-    fn effective(&self, pass_color: usize, pass_depth: usize) -> ((usize, usize), BoundSource) {
-        if self.bound.explicit {
-            ((self.bound.color, self.bound.depth), BoundSource::Explicit)
-        } else {
-            ((pass_color, pass_depth), BoundSource::RegularSelection)
-        }
-    }
-}
-
-thread_local! {
-    static STATE: RefCell<ThreadRenderState> = RefCell::new(ThreadRenderState::default());
-}
+use sv_frame::renderer_context::{Bound, ThreadRenderState, with_thread_render_state};
+pub(super) use sv_frame::renderer_context::BoundSource;
 
 fn active_frame() -> Result<FrameGeneration> {
     WORKER_CONTEXT.with_borrow(|context| {
@@ -241,7 +142,7 @@ fn active_frame() -> Result<FrameGeneration> {
 
 fn with_state<T>(work: impl FnOnce(&mut ThreadRenderState) -> Result<T>) -> Result<T> {
     let frame = active_frame()?;
-    STATE.with_borrow_mut(|state| {
+    with_thread_render_state(|state| {
         let thread = std::thread::current().id();
         ensure!(
             state.thread.is_none_or(|owner| owner == thread),
@@ -320,6 +221,22 @@ pub(super) unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -
             Ok(0)
         }),
         op::TAKE_DIRTY => with_state(|state| Ok(u32::from(state.take_dirty()))),
+        op::FADE_PEEK_DIRTY => with_state(|state| Ok(u32::from(state.dirty))),
+        op::FADE_MARK_DIRTY => with_state(|state| {
+            state.dirty = true;
+            Ok(0)
+        }),
+        op::STOP_STARTUP_CALLBACK => {
+            sv_core::startup_guard_log::observe_once(
+                "startup callback 05309A50 absent context",
+                p[1] as u64,
+                || format!(
+                    "RenderRetailStartupCallback: site={:08X} callback_mode={} (requested AL byte); W3 native target/state/clear/finish unavailable; stopping before context access",
+                    p[0], p[1],
+                ),
+            );
+            Ok(2)
+        }
         op::PEEK_PUSH => with_state(|state| {
             let dirty = state.dirty;
             if dirty {
@@ -583,7 +500,7 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
         Ok(())
     })?;
     if target != 0 {
-        ensure!(unsafe { regular_frame_admitted(image) }, "wrapped movie outside the regular frame");
+        ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "wrapped movie outside the regular frame");
         let clear = flags & 1 != 0 && [sv_core::sym!("UiCompositeWrappedMovieClearGate0E799700"), sv_core::sym!("UiCompositeWrappedMovieClearGate0E7586B2"), sv_core::sym!("UiCompositeWrappedMovieClearGate0E799701")]
             .into_iter().all(|va| unsafe { image.add(va + SHIFT).read() == 0 });
         with_startup_device(|_, _, device| {
@@ -818,7 +735,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
     let bound = if ctx != 0 {
         // A live title context can target the same engine view recorded natively.
         // Replay foreign frames and targets; do not infer native admission from TLS alone.
-        if !unsafe { regular_frame_admitted(image) }
+        if !unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
             || !WORKER_CONTEXT.with_borrow(|worker| worker.first_frame.as_ref().is_some_and(|frame| {
                 frame.commands.active().is_some_and(|recording| {
                     frame.regular_ui.as_ref().is_some_and(|ui| ui.frame == recording.key() && !ui.restored)
@@ -835,8 +752,8 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
         }
         bound
     } else {
-        ensure!(unsafe { regular_frame_admitted(image) }, "fade outside an admitted regular frame");
-        STATE.with_borrow(|state| state.bound)
+        ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "fade outside an admitted regular frame");
+        with_state(|state| Ok(state.bound))?
     };
     let fade = f32::from_bits(qword(fade_value()));
     let Some(alpha) = fade_alpha(fade) else {

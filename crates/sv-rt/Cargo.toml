@@ -9,6 +9,7 @@ crate-type = ["rlib"]
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 anyhow = "1"
+bvh-convert = { path = "../skylinevice-bvh-convert" }
 ash = "0.38"
 sv-vkcore = { path = "../sv-vkcore" }
 sv-effects = { path = "../sv-effects" }

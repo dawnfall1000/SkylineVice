@@ -1,0 +1,18 @@
+name	kind	va	bytes	alias	requirement
+WorldVisibilityJob69	queued-callback	011FD3C0	554889e54157415641554154534883ec	RunVisibilityComputePhaseJob_69	register exact VA; no entry patch
+WorldVisibilityJob70	queued-callback	01200FF0	554889e54157415641554154534883ec	RunVisibilityComputePhaseJob_70	register exact VA; no entry patch
+WorldVisibilityJob71	queued-callback	011FC350	554889e54157415641554154534883ec	RunVisibilityComputePhaseJob_71	register exact VA; no entry patch
+WorldDeferredJob67	queued-callback	011F9F10	554889e54157415641554154534881ec		separate real queue edge; owner not supplied by69-71
+RenderJobWorkerCallJobBody	existing-hook	08BD23B0	498b7c2410418b74241841ff542408		reuse dispatcher; parent owns installation
+RenderJobWorkerContextProloguePlus18	existing-hook	08BD1FE9	4c8bb0d8ffffff	RenderJobWorkerContextPrologue+0x18	reuse no-context prologue
+RenderJobWorkerJobBodyReturn	existing-hook	08BD23BF	48833da1798101007405e832dc42f7		reuse existing mixed-tail bypass
+CaptureLiveMountedFxdbLogicalSize	existing-hook	0854807D	8b9d14feffff4863f0		existing loader owner; not a new patch
+HandOffLiveMountedFxdbReadResult	existing-hook	085480CB	41894728418947244c8db54cfeffff4c		existing hook spans prefix; do not independently replay
+WorldCompositeProxySlot6	abi-evidence	003E85D0	554889e54157415641554154534883e4	ProxyDrawCompositeScopedResources	void(self,DrawParams); not stock-safe
+WorldTypedResourceTypeId	abi-evidence	0673A640	8b058e5ba105c3		u32(payload), type30; not resource readiness
+WorldTypedResourceAssign	abi-evidence	06738BD0	488b461048894708c3		payload+8=qword[source+10]; writer00CCB2C0 via00CCDFC0 joined; CPU exclusion still open
+WorldPhaseRecordTable	global	0D4B61A8			indexed by render bank and phase slot
+RetailRenderThreadBufferIndex	global	0E6B6FEC		RetailUpdateThreadBufferIndex+4	signed render bank; not update bank at+0
+RenderJobQueue	global	0E6B70A0			queue pointer cell
+g_RetailTechniqueGroupCount	global	0E3F2080			u32 count; plain store after complete row
+g_RetailTechniqueGroupRows	global	0E3F2090			20*u32 per0x50-byte row

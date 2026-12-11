@@ -4,9 +4,11 @@
 #include "trace/svtrace.h"
 #include "trace/svtraceAgc.h"
 #include "trace/svtraceAgcDecode.h"
+#include "trace/svtraceHle.h"
 #include "trace/svtraceInternal.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -211,13 +214,20 @@ TEST(SvTraceControl, Lines) {
 	EXPECT_FALSE(Internal::ParseControlLine("# comment", c));
 	EXPECT_FALSE(Internal::ParseControlLine("   ", c));
 	EXPECT_FALSE(Internal::ParseControlLine("explode", c));
+	ASSERT_TRUE(Internal::ParseControlLine("hle-dump stall at frame end", c));
+	EXPECT_EQ(c.kind, Internal::ControlCommand::Kind::HleDump);
+	EXPECT_EQ(c.arg, "stall at frame end");
+	ASSERT_TRUE(Internal::ParseControlLine("hle-dump", c));
+	EXPECT_EQ(c.kind, Internal::ControlCommand::Kind::HleDump);
+	EXPECT_EQ(c.arg, "");
 }
 
 TEST(SvTraceControl, ChannelsAndAt) {
 	EXPECT_EQ(Internal::ParseChannels("agc,gpu,probe,res"), 1u | 2u | 4u | 8u);
 	EXPECT_EQ(Internal::ParseChannels("shader, image"), 16u | 32u);
 	EXPECT_EQ(Internal::ParseChannels("agcx,gpus"), 0u); // exact names only
-	EXPECT_EQ(Internal::ParseChannels("all"), 63u);
+	EXPECT_EQ(Internal::ParseChannels("all"), 63u); // hle is opt-in only
+	EXPECT_EQ(Internal::ParseChannels("probe,hle"), 4u | 64u);
 	EXPECT_EQ(Internal::ParseAtList("120, 300,x,,7"), (std::vector<uint64_t> {120, 300, 7}));
 }
 
@@ -557,7 +567,7 @@ TEST(SvTraceWriter, ControlCaptureAndCAbi) {
 	const auto meta = Slurp(cap / "meta.json");
 	EXPECT_NE(meta.find("\"status\":\"done\""), std::string::npos) << meta;
 	EXPECT_NE(meta.find("\"mode\":\"stock\""), std::string::npos) << meta;
-	EXPECT_NE(meta.find("\"channels\":[\"agc\",\"gpu\",\"probe\",\"res\"]"), std::string::npos) << meta;
+	EXPECT_NE(meta.find("\"channels\":[\"agc\",\"gpu\",\"probe\",\"res\",\"hle\"]"), std::string::npos) << meta;
 	EXPECT_NE(meta.find("\"elf_sha256\":"), std::string::npos);
 	EXPECT_NE(meta.find("\"modules\":["), std::string::npos);
 	// The mark landed in the capture or (if taken before it started) in probes.jsonl.
@@ -665,6 +675,181 @@ TEST(SvTraceAgcThunk, CallEventChainAndAttribution) {
 #endif
 }
 
+
+// ---- HLE import-call tracer (channel hle, svtraceHle.cpp) ----
+
+namespace {
+
+struct HleSeen {
+	uint64_t a[6]    = {};
+	double   x[8]    = {};
+	uint64_t s[2]    = {};
+	uint64_t ret     = 0;
+	uint64_t real    = 0;
+};
+HleSeen g_hle_seen;
+
+// Six integer, eight vector and two stack arguments: everything the thunk must pass through.
+extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) uint64_t
+HleTestTarget(uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, double x0, double x1,
+              double x2, double x3, double x4, double x5, double x6, double x7, uint64_t s0, uint64_t s1) {
+	g_hle_seen = HleSeen {{a0, a1, a2, a3, a4, a5}, {x0, x1, x2, x3, x4, x5, x6, x7}, {s0, s1}};
+	g_hle_seen.ret  = reinterpret_cast<uint64_t>(__builtin_return_address(0));
+	g_hle_seen.real = Hle::RealReturn(g_hle_seen.ret, 0);
+	return a0 + a5 + s1;
+}
+
+struct HlePair {
+	uint64_t lo;
+	uint64_t hi;
+};
+extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) HlePair HleTestPair(uint64_t a) { return {a, ~a}; }
+extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) double HleTestDouble(double a, double b) { return a * b; }
+
+using TargetFn = uint64_t(__attribute__((sysv_abi))*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                                                      double, double, double, double, double, double, double, double,
+                                                      uint64_t, uint64_t);
+using PairFn   = HlePair(__attribute__((sysv_abi))*)(uint64_t);
+using DoubleFn = double(__attribute__((sysv_abi))*)(double, double);
+
+uint64_t                 g_nested_thunk = 0;
+extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) uint64_t HleTestNested(uint64_t depth) {
+	if (depth == 0) {
+		return 7;
+	}
+	return reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(g_nested_thunk)(depth - 1) + 1;
+}
+
+std::atomic<int>  g_block_state {0};
+extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) uint64_t HleTestBlock(uint64_t a) {
+	g_block_state.store(1);
+	while (g_block_state.load() != 2) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	return a;
+}
+
+// An hle-N.json whose reason is `reason`, else empty.
+std::filesystem::path HleDumpWithReason(const std::string& reason) {
+	std::error_code ec;
+	for (const auto& entry: std::filesystem::directory_iterator(g_root, ec)) {
+		const auto name = entry.path().filename().string();
+		if (name.rfind("hle-", 0) == 0 && entry.path().extension() == ".json" &&
+		    Slurp(entry.path()).find("\"reason\":\"" + reason + "\"") != std::string::npos) {
+			return entry.path();
+		}
+	}
+	return {};
+}
+
+} // namespace
+
+TEST(SvTraceHle, WrapPolicy) {
+	ASSERT_TRUE(Hle::On());
+	const auto target = reinterpret_cast<uint64_t>(&HleTestTarget);
+	const auto thunk  = Hle::Wrap(target, "AbCdEfGhIjk[libTest][libTest][Func]", "Test::HleTestTarget");
+	EXPECT_NE(thunk, target);
+	EXPECT_EQ(Hle::Wrap(target, "other", "other"), thunk); // one thunk per target
+	EXPECT_EQ(Hle::Unwrap(thunk), target);
+	EXPECT_EQ(Hle::Unwrap(target), target);
+	// Outside the host image (LLE guest code, JIT stubs): not wrapped.
+	static uint8_t heap_like[16];
+	auto           outside = std::make_unique<uint8_t[]>(16);
+	EXPECT_EQ(Hle::Wrap(reinterpret_cast<uint64_t>(outside.get()), "x", "x"),
+	          reinterpret_cast<uint64_t>(outside.get()));
+	(void)heap_like;
+	EXPECT_EQ(Hle::Wrap(0, "x", "x"), 0u);
+	EXPECT_EQ(Hle::RealReturn(0x1234, 0), 0x1234u);
+}
+
+TEST(SvTraceHle, ThunkPreservesArgumentsAndResults) {
+	ASSERT_TRUE(Hle::On());
+	auto* fn = reinterpret_cast<TargetFn>(
+	    Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestTarget), "AbCdEfGhIjk[libTest][libTest][Func]", "Test::HleTestTarget"));
+	const uint64_t r = fn(1, 2, 3, 0xffff'ffff'ffff'fff4ull, 5, 6, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 0x7777, 0x8888);
+	EXPECT_EQ(r, 1u + 6u + 0x8888u);
+	EXPECT_EQ(g_hle_seen.a[0], 1u);
+	EXPECT_EQ(g_hle_seen.a[1], 2u);
+	EXPECT_EQ(g_hle_seen.a[2], 3u);
+	EXPECT_EQ(g_hle_seen.a[3], 0xffff'ffff'ffff'fff4ull);
+	EXPECT_EQ(g_hle_seen.a[4], 5u);
+	EXPECT_EQ(g_hle_seen.a[5], 6u);
+	for (int i = 0; i < 8; i++) {
+		EXPECT_EQ(g_hle_seen.x[i], 0.5 + i) << i;
+	}
+	EXPECT_EQ(g_hle_seen.s[0], 0x7777u);
+	EXPECT_EQ(g_hle_seen.s[1], 0x8888u);
+	// The callee sees the exit stub as its return address; RealReturn maps it back to the caller.
+	EXPECT_EQ(g_hle_seen.ret, Hle::ExitStub());
+	EXPECT_NE(g_hle_seen.real, Hle::ExitStub());
+	EXPECT_NE(g_hle_seen.real, 0u);
+
+	auto* pair = reinterpret_cast<PairFn>(
+	    Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestPair), "PaIrPaIrPaI[libTest][libTest][Func]", "Test::HleTestPair"));
+	const HlePair p = pair(0x1122334455667788ull);
+	EXPECT_EQ(p.lo, 0x1122334455667788ull); // rax
+	EXPECT_EQ(p.hi, ~0x1122334455667788ull); // rdx
+	auto* dbl = reinterpret_cast<DoubleFn>(
+	    Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestDouble), "DoUbLeDoUbL[libTest][libTest][Func]", "Test::HleTestDouble"));
+	EXPECT_EQ(dbl(1.25, 4.0), 5.0); // xmm0
+
+	g_nested_thunk = Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestNested), "NeStEdNeStE[libTest][libTest][Func]",
+	                           "Test::HleTestNested");
+	EXPECT_EQ(reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(g_nested_thunk)(20), 27u);
+	// Deeper than the 256-entry shadow stack: the excess calls run unwrapped (no exit capture).
+	EXPECT_EQ(reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(g_nested_thunk)(300), 307u);
+	EXPECT_EQ(Hle::RealReturn(Hle::ExitStub(), 0), Hle::ExitStub()); // nothing in flight here
+
+	std::thread other([fn] { EXPECT_EQ(fn(10, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2), 13u); });
+	other.join();
+}
+
+TEST(SvTraceHle, DumpShowsInFlightAndEvents) {
+	ASSERT_TRUE(Hle::On());
+	auto* block = reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(Hle::Wrap(
+	    reinterpret_cast<uint64_t>(&HleTestBlock), "BlOcKbLoCkB[libTest][libTest][Func]", "Test::HleTestBlock"));
+	g_block_state.store(0);
+	std::thread blocked([block] { EXPECT_EQ(block(0xabcdef), 0xabcdefu); });
+	while (g_block_state.load() != 1) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	const auto path = Hle::Dump("unit test");
+	g_block_state.store(2);
+	blocked.join();
+	ASSERT_FALSE(path.empty());
+	const auto json = Slurp(path);
+	EXPECT_NE(json.find("\"format\":\"svtrace-hle-1\""), std::string::npos);
+	EXPECT_NE(json.find("\"reason\":\"unit test\""), std::string::npos);
+	// The blocked thread is inside HleTestBlock with its argument.
+	const auto in_flight = json.find("\"in_flight\":[{\"id\":");
+	ASSERT_NE(in_flight, std::string::npos) << json.substr(0, 4000);
+	const auto blocked_entry = json.find("\"name\":\"libTest::Test::HleTestBlock\",\"entered_tsc\":");
+	EXPECT_NE(blocked_entry, std::string::npos);
+	EXPECT_NE(json.find("\"args\":[\"abcdef\",", blocked_entry), std::string::npos);
+	// Earlier calls: entry and exit events and per-import counts.
+	EXPECT_NE(json.find("\"k\":\"exit\",\"id\":"), std::string::npos);
+	EXPECT_NE(json.find("\"k\":\"enter-noexit\""), std::string::npos); // the 300-deep recursion
+	EXPECT_NE(json.find("\"nid\":\"AbCdEfGhIjk\",\"library\":\"libTest\",\"module\":\"libTest\""), std::string::npos);
+	EXPECT_EQ(json.find("\"calls\":0}"), std::string::npos) << "every wrapped test import was called";
+
+	// Main control file verb and control-hle (polled every 250 ms by the hle thread).
+	{
+		std::ofstream out(g_root / "control-hle", std::ios::binary);
+		out << "# comment\nhle-dump from control-hle\n";
+	}
+	std::filesystem::path found;
+	for (int i = 0; i < 300 && found.empty(); i++) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		found = HleDumpWithReason("from control-hle");
+	}
+	EXPECT_FALSE(found.empty()) << "control-hle was not taken within 3 s";
+	Internal::ApplyControl({Internal::ControlCommand {Internal::ControlCommand::Kind::HleDump, 0, "main control"}},
+	                       false);
+	EXPECT_FALSE(HleDumpWithReason("main control").empty());
+	EXPECT_EQ(sv_trace_hle_dump("abi"), 1);
+	EXPECT_FALSE(HleDumpWithReason("abi").empty());
+}
+
 int main(int argc, char** argv) {
 	g_root = std::filesystem::temp_directory_path() /
 	         ("svtrace-tests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -672,11 +857,13 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
 	_putenv_s("KYTY_SVTRACE", g_root.string().c_str());
 	_putenv_s("KYTY_SVTRACE_AT", "20");
+	_putenv_s("KYTY_SVTRACE_CHANNELS", "agc,gpu,probe,res,hle");
 	_putenv_s("KYTY_SVTRACE_MODE", "");
 	_putenv_s("SKYLINEVICE_KYTY_PLAN", "");
 #else
 	setenv("KYTY_SVTRACE", g_root.string().c_str(), 1);
 	setenv("KYTY_SVTRACE_AT", "20", 1);
+	setenv("KYTY_SVTRACE_CHANNELS", "agc,gpu,probe,res,hle", 1);
 #endif
 	testing::InitGoogleTest(&argc, argv);
 	const int result = RUN_ALL_TESTS();

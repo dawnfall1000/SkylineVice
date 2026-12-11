@@ -1,0 +1,523 @@
+archive_offset	key	stage	ordinal	before_lower	after_lower	before_spirv_val	after_spirv_val
+0x40000	00e9fc7fa63bb4f9	CS	36	pass	pass	pass	pass
+0x40000	0413d5fc8490f1b3	PS	62	pass	pass	pass	pass
+0x40000	048d185024856a88	PS	71	pass	pass	pass	pass
+0x40000	04dfbebe973092bf	PS	1910	pass	pass	pass	pass
+0x40000	04e95521bd27da51	PS	6029	pass	pass	pass	pass
+0x40000	052fd939e94ce7cd	CS	2637	pass	pass	pass	pass
+0x40000	0531641e3b43dcd8	PS	1932	pass	pass	pass	pass
+0x40000	053f5c3ade3256dd	CS	39	pass	pass	pass	pass
+0x40000	059d7e7f08b83d32	CS	2646	pass	pass	pass	pass
+0x40000	05fbf2fc1b366865	PS	72	pass	pass	pass	pass
+0x40000	0663d03e3e931aaa	VS	1815	pass	pass	pass	pass
+0x40000	079a2bd56655ade7	PS	1928	pass	pass	pass	pass
+0x40000	07d5ecfd3d4073d5	PS	58	pass	pass	pass	pass
+0x40000	081e87d7e7ff6386	PS	44	pass	pass	pass	pass
+0x40000	09847184525cb347	PS	1917	pass	pass	pass	pass
+0x40000	0c208b3d3a26c6b5	PS	1896	pass	pass	pass	pass
+0x40000	0cd45fcfa71cde51	CS	53	pass	pass	pass	pass
+0x40000	0ce3613a79c5f663	CS	957	pass	pass	pass	pass
+0x40000	0d0b72bf75a3c3c2	PS	1919	pass	pass	pass	pass
+0x40000	0d9a35592f9ef257	CS	357	pass	pass	pass	pass
+0x40000	0ef15792e86accdb	CS	950	pass	pass	pass	pass
+0x40000	0fbb9476c6ae58d7	PS	1930	pass	pass	pass	pass
+0x40000	10c8b5e34fbc03a3	PS	407	pass	pass	pass	pass
+0x40000	10fc36b1f4871663	VS	1816	pass	pass	pass	pass
+0x40000	1122f37372fa7f66	CS	2638	pass	pass	pass	pass
+0x40000	126b8141d63b20fe	PS	1911	pass	pass	pass	pass
+0x40000	127fa7f7562a5013	PS	1898	pass	pass	pass	pass
+0x40000	12d9f411e08a9c9d	PS	405	pass	pass	pass	pass
+0x40000	132ec2245f56a844	PS	1916	pass	pass	pass	pass
+0x40000	1669bddbb9b978d4	PS	608	pass	pass	pass	pass
+0x40000	16de548a207d026b	CS	47	pass	pass	pass	pass
+0x40000	190883a626d6cbbf	PS	1935	pass	pass	pass	pass
+0x40000	1c5c6d0a5fbef7b5	CS	41	pass	pass	pass	pass
+0x40000	1ccdbc810ef85528	VS	270	pass	pass	pass	pass
+0x40000	1ce084afd7d62cbf	CS	959	pass	pass	pass	pass
+0x40000	1d5a03f4047b0470	PS	6024	pass	pass	pass	pass
+0x40000	1d7947eb014c2738	PS	1903	pass	pass	pass	pass
+0x40000	2264b3f94fba25f3	PS	1890	pass	pass	pass	pass
+0x40000	23b680e1b51222aa	PS	397	pass	pass	pass	pass
+0x40000	23e8f4f682faa2c8	PS	1892	pass	pass	pass	pass
+0x40000	258440955510767a	PS	1914	pass	pass	pass	pass
+0x40000	284242d52237c8e9	PS	1915	pass	pass	pass	pass
+0x40000	286be0a1ad7a3788	CS	51	pass	pass	pass	pass
+0x40000	28f3e3012af835ce	PS	1934	pass	pass	pass	pass
+0x40000	2aeee7fe922332ff	PS	6	pass	pass	pass	pass
+0x40000	2c857ee66f7739ca	CS	355	pass	pass	pass	pass
+0x40000	2d604f37615d87a0	CS	46	pass	pass	pass	pass
+0x40000	2dfb71005b798669	CS	944	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8dc: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8dc: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	2eafaed16a9121c9	VS	1820	pass	pass	pass	pass
+0x40000	2f218ce4a3501d07	PS	1908	pass	pass	pass	pass
+0x40000	3046672b7cb19b00	PS	67	pass	pass	pass	pass
+0x40000	3105a4706306f1e3	CS	360	pass	pass	pass	pass
+0x40000	3164931b2a68241c	CS	943	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x9a0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x9a0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	317a791a82464ac5	PS	1907	pass	pass	pass	pass
+0x40000	335a73d82649dcd5	CS	946	pass	pass	pass	pass
+0x40000	336db6b7697ac3da	PS	57	pass	pass	pass	pass
+0x40000	34715b79f376d880	VS	1814	pass	pass	pass	pass
+0x40000	375891ed8e3f7a47	PS	404	pass	pass	pass	pass
+0x40000	38ee0393257c598d	PS	34	pass	pass	pass	pass
+0x40000	3a93fcdf2af0c586	VS	1817	pass	pass	pass	pass
+0x40000	3ab8d8558f549ded	CS	358	pass	pass	pass	pass
+0x40000	3b1fb491485d8070	PS	47	pass	pass	pass	pass
+0x40000	3b20e2b3c11bbfbd	VS	6269	pass	pass	pass	pass
+0x40000	3d77ffa58da2d33d	PS	1889	pass	pass	pass	pass
+0x40000	3e62780027573955	PS	1899	pass	pass	pass	pass
+0x40000	424ef90934fc366b	PS	401	pass	pass	pass	pass
+0x40000	42911c70ea6cce45	PS	33	pass	pass	pass	pass
+0x40000	45ddedddccb53749	CS	2641	pass	pass	pass	pass
+0x40000	488442875337d75b	VS	1819	pass	pass	pass	pass
+0x40000	489aa04ce2a7d2ee	PS	6028	pass	pass	pass	pass
+0x40000	493902315bcc8973	VS	1823	pass	pass	pass	pass
+0x40000	4969f2d1eb767a0b	PS	1913	pass	pass	pass	pass
+0x40000	4a583333cab0f8aa	CS	2643	pass	pass	pass	pass
+0x40000	4b5fc4b6d27b741c	PS	52	pass	pass	pass	pass
+0x40000	4b7f971019696c9f	PS	6019	pass	pass	pass	pass
+0x40000	4fae241d2cfe2426	CS	48	pass	pass	pass	pass
+0x40000	504273d5a72eeac7	VS	271	pass	pass	pass	pass
+0x40000	517b8282827401ef	PS	6026	pass	pass	pass	pass
+0x40000	52d9b807ef7ceb6f	CS	44	pass	pass	pass	pass
+0x40000	550003eeb3090a0c	PS	1895	pass	pass	pass	pass
+0x40000	55d30e461c231395	PS	26	FAIL wave prepare: unsupported v_cmpx_gt_f32 (Some(VOPC)) at 0x104: 1-26: needs exact Wave64 lane semantics (v_cmpx_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp	FAIL wave prepare: unsupported v_cmpx_gt_f32 (Some(VOPC)) at 0x104: 1-26: needs exact Wave64 lane semantics (v_cmpx_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp	-	-
+0x40000	5735c3fa82c39f39	PS	1926	pass	pass	pass	pass
+0x40000	57ebbe1fa02aebd0	PS	6027	pass	pass	pass	pass
+0x40000	588dc1a552f74f12	PS	402	FAIL paired vertex lowering: ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered 	FAIL paired vertex lowering: ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered 	-	-
+0x40000	58fa9ff8b42e5a29	PS	50	pass	pass	pass	pass
+0x40000	5a55d5836fc9e898	PS	1906	pass	pass	pass	pass
+0x40000	5e2a9c489bf1aae6	PS	1900	pass	pass	pass	pass
+0x40000	5e654396c355e7b9	CS	2639	pass	pass	pass	pass
+0x40000	5f457ac004f20455	CS	40	pass	pass	pass	pass
+0x40000	6053ab20f6d6dd57	PS	59	pass	pass	pass	pass
+0x40000	60f3eea392de91cd	VS	1821	pass	pass	pass	pass
+0x40000	615af0f06afbf9d6	CS	945	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x934: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x934: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	61cca3c5d1cbface	PS	398	pass	pass	pass	pass
+0x40000	62241cbf767e349e	PS	37	pass	pass	pass	pass
+0x40000	6227532482c68f9d	CS	43	pass	pass	pass	pass
+0x40000	62b9f47c6f33844d	PS	1920	pass	pass	pass	pass
+0x40000	64ffbfa8a1e52108	PS	6018	pass	pass	pass	pass
+0x40000	65a0d46317d11f62	PS	6034	pass	pass	pass	pass
+0x40000	6716f9c5026a7bc7	PS	35	pass	pass	pass	pass
+0x40000	678253416060f77b	CS	936	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5bc: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5bc: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	6987c55955c1de3c	PS	55	pass	pass	pass	pass
+0x40000	69cc0d9a85b10de0	PS	1921	pass	pass	pass	pass
+0x40000	6b575732a2675a07	CS	2636	pass	pass	pass	pass
+0x40000	6b94c9130e117a1a	PS	1893	pass	pass	pass	pass
+0x40000	6c41abe9d839e0f4	CS	49	pass	pass	pass	pass
+0x40000	6e3b76b896edc8f4	PS	6032	pass	pass	pass	pass
+0x40000	6ee14a761aacef7d	PS	40	pass	pass	pass	pass
+0x40000	7134f0e2e27e5fe8	PS	61	pass	pass	pass	pass
+0x40000	714d4fe08c696c31	CS	54	pass	pass	pass	pass
+0x40000	7266706cd550f665	CS	2644	pass	pass	pass	pass
+0x40000	734c34ed9656097d	PS	27	FAIL wave prepare: unsupported v_cmp_neq_f32 (Some(VOPC)) at 0x58: 1-27: needs exact Wave64 lane semantics (v_cmp_neq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_neq_f32 (Some(VOPC)) at 0x58: 1-27: needs exact Wave64 lane semantics (v_cmp_neq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0x40000	74a75e4d7a6e353f	PS	1897	pass	pass	pass	pass
+0x40000	75ecb14bdf0d8f10	CS	2640	pass	pass	pass	pass
+0x40000	768058f6ef0e594d	PS	1929	pass	pass	pass	pass
+0x40000	795dd9fb4998145e	CS	35	pass	pass	pass	pass
+0x40000	79f6406babbb85c2	PS	65	pass	pass	pass	pass
+0x40000	7b1fce86776fddec	VS	1825	pass	pass	pass	pass
+0x40000	7c8de8b75e2e6d6c	PS	54	pass	pass	pass	pass
+0x40000	7ccb99347e5995a9	PS	64	pass	pass	pass	pass
+0x40000	7d08776a3fc54ff8	PS	1902	pass	pass	pass	pass
+0x40000	7e9e09c2dfda28fa	CS	57	pass	pass	pass	pass
+0x40000	802b663021047ef9	PS	1927	pass	pass	pass	pass
+0x40000	80831a48647f7979	PS	6020	pass	pass	pass	pass
+0x40000	81b2fe9d54061e3b	CS	52	pass	pass	pass	pass
+0x40000	8416c045e11af327	PS	1918	pass	pass	pass	pass
+0x40000	858df64420308631	CS	37	pass	pass	pass	pass
+0x40000	86778369a23abff8	PS	1901	pass	pass	pass	pass
+0x40000	87acc57f068e18df	PS	48	pass	pass	pass	pass
+0x40000	8944794fbc39b754	VS	523	pass	pass	pass	pass
+0x40000	89ea2e65da829983	CS	2642	pass	pass	pass	pass
+0x40000	8c36e0e0d52d00c4	CS	953	pass	pass	pass	pass
+0x40000	8c810ae7ee5b4e1e	PS	8	pass	pass	pass	pass
+0x40000	8d4e3f1641c46457	PS	38	pass	pass	pass	pass
+0x40000	8f06179501195789	PS	70	pass	pass	pass	pass
+0x40000	8f4c7cb0333cb43b	PS	1905	pass	pass	pass	pass
+0x40000	8f56ba28d83f6910	CS	940	FAIL ngg prepare: code address s[0:1] is read by buffer_load_dwordx3 at 0x638: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[0:1] is read by buffer_load_dwordx3 at 0x638: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	906feb62428c61a5	CS	941	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8c0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8c0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	934f26e7a2020f36	PS	45	pass	pass	pass	pass
+0x40000	93bc81e6f9e98b96	PS	1904	pass	pass	pass	pass
+0x40000	95a4cb6a471947f9	CS	947	pass	pass	pass	pass
+0x40000	9769df9cfbd0a26f	CS	951	pass	pass	pass	pass
+0x40000	983f9d7fcc4c8c42	CS	55	pass	pass	pass	pass
+0x40000	986ca14af47114d6	PS	39	pass	pass	pass	pass
+0x40000	98b2309467fffd4f	PS	6021	pass	pass	pass	pass
+0x40000	9a37df363c6b99bc	VS	1818	pass	pass	pass	pass
+0x40000	9d6a6180dd9a701c	PS	6031	pass	pass	pass	pass
+0x40000	9d86c6fe989509db	PS	53	pass	pass	pass	pass
+0x40000	9ea5df63fce14c04	CS	960	pass	pass	pass	pass
+0x40000	9f4f023aa9ebfd51	PS	60	pass	pass	pass	pass
+0x40000	9fc9306a2f02f1ce	PS	42	pass	pass	pass	pass
+0x40000	a008b3210b704279	PS	1933	pass	pass	pass	pass
+0x40000	a00e7892c689ef8a	PS	46	pass	pass	pass	pass
+0x40000	a3468264b668d23f	PS	29	pass	pass	pass	pass
+0x40000	a60775e9f5fdc178	PS	56	pass	pass	pass	pass
+0x40000	a7336ca16a12e53e	CS	948	pass	pass	pass	pass
+0x40000	a9466f6761ca2236	VS	1822	pass	pass	pass	pass
+0x40000	a96e75fd6183fe60	PS	396	pass	pass	pass	pass
+0x40000	aa85d0194f217f80	PS	7	pass	pass	pass	pass
+0x40000	abeadc821d57e97d	CS	45	pass	pass	pass	pass
+0x40000	ad23c44fdde16fd7	PS	63	pass	pass	pass	pass
+0x40000	adae66a072e837bc	PS	6022	pass	pass	pass	pass
+0x40000	aeca163b23fde295	PS	28	pass	pass	pass	pass
+0x40000	b045c4a631e8f483	PS	1922	pass	pass	pass	pass
+0x40000	b08e416addf9e2fd	CS	38	pass	pass	pass	pass
+0x40000	b3e90f63ef23d3a8	CS	958	pass	pass	pass	pass
+0x40000	b885a14a2b98adfd	CS	33	pass	pass	pass	pass
+0x40000	bb5dfb23fb459fbb	PS	1923	pass	pass	pass	pass
+0x40000	c05c135f05733efe	CS	942	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8b4: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8b4: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	c215f4c9e9930e60	PS	403	pass	pass	pass	pass
+0x40000	c4a687a9c28ea64a	CS	356	pass	pass	pass	pass
+0x40000	c6be6902586e0f43	PS	6025	pass	pass	pass	pass
+0x40000	c75680383ee983a3	PS	66	pass	pass	pass	pass
+0x40000	c97b1f37241a14d0	PS	68	pass	pass	pass	pass
+0x40000	c9f964be323776f1	CS	949	pass	pass	pass	pass
+0x40000	cc79bab0e60cf789	PS	1924	pass	pass	pass	pass
+0x40000	cd46298ab1e2d1f4	PS	51	pass	pass	pass	pass
+0x40000	cedc56b5ed4ff5a0	CS	937	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5b0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5b0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	cfe29f719a609330	PS	43	pass	pass	pass	pass
+0x40000	d0c6279f70121a76	PS	36	pass	pass	pass	pass
+0x40000	d0e4a7ddfd61ec39	CS	952	pass	pass	pass	pass
+0x40000	d184f4bca8799a65	CS	955	pass	pass	pass	pass
+0x40000	d3003b81ac33af5c	CS	34	pass	pass	pass	pass
+0x40000	d44182436305e9e9	PS	32	pass	pass	pass	pass
+0x40000	d53c8c4770951dc0	CS	954	pass	pass	pass	pass
+0x40000	d6282b28f2535e36	VS	273	FAIL ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered as a native MeshEXT work	FAIL ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered as a native MeshEXT work	-	-
+0x40000	d6c6e66cb1c4cbfc	PS	49	pass	pass	pass	pass
+0x40000	da050c019519ea26	CS	361	pass	pass	pass	pass
+0x40000	da4a429c9e924503	CS	2645	pass	pass	pass	pass
+0x40000	db0928cbb39a1194	CS	935	pass	pass	pass	pass
+0x40000	dec82b21419757ff	PS	1912	pass	pass	pass	pass
+0x40000	df3f70f40ae1a336	CS	956	pass	pass	pass	pass
+0x40000	dffd2bb6e56ff171	PS	6033	pass	pass	pass	pass
+0x40000	e1124f14ff663fd6	PS	30	FAIL wave prepare: unsupported v_cmpx_le_i32 (Some(VOPC)) at 0x124: 1-30: needs exact Wave64 lane semantics (v_cmpx_le_i32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp	FAIL wave prepare: unsupported v_cmpx_le_i32 (Some(VOPC)) at 0x124: 1-30: needs exact Wave64 lane semantics (v_cmpx_le_i32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp	-	-
+0x40000	e2b5ad9b24b2edf6	PS	31	FAIL wave prepare: unsupported v_cmpx_gt_f32 (Some(VOPC)) at 0x104: 1-31: needs exact Wave64 lane semantics (v_cmpx_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp	FAIL wave prepare: unsupported v_cmpx_gt_f32 (Some(VOPC)) at 0x104: 1-31: needs exact Wave64 lane semantics (v_cmpx_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp	-	-
+0x40000	e350b9167534b9d3	PS	1909	pass	pass	pass	pass
+0x40000	e3551e90bc4958a3	VS	303	pass	pass	pass	pass
+0x40000	e398bb8d86244af2	PS	1894	pass	pass	pass	pass
+0x40000	e4bf64e69afbca28	PS	69	pass	pass	pass	pass
+0x40000	e4fc43a2d1b29103	PS	1891	pass	pass	pass	pass
+0x40000	e8754a8520316c44	CS	359	pass	pass	pass	pass
+0x40000	e8e9b0534293d3b3	CS	50	pass	pass	pass	pass
+0x40000	e9b2b17f97c41bd7	PS	400	pass	pass	pass	pass
+0x40000	ea1528d57e4d12f1	CS	42	pass	pass	pass	pass
+0x40000	ea2cfe029f159ce6	PS	1931	pass	pass	pass	pass
+0x40000	ea9866dc57a1ca28	PS	6030	FAIL io: lowering exp at 0x2fc: unsupported exp (Some(EXP)) at 0x2fc: MRT0/format 7/mask 0x3 packing	FAIL io: lowering exp at 0x2fc: unsupported exp (Some(EXP)) at 0x2fc: MRT0/format 7/mask 0x3 packing	-	-
+0x40000	ecb5782010590d23	VS	1824	pass	pass	pass	pass
+0x40000	ed08c55f82a22346	CS	938	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x69c: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x69c: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0x40000	eee00e0b7ea11e6f	VS	1826	pass	pass	pass	pass
+0x40000	f15d9b9502a7bc2a	VS	3	pass	pass	pass	pass
+0x40000	f25b8bc480b45309	PS	406	pass	pass	pass	pass
+0x40000	f372089c1d21130c	PS	25	pass	pass	pass	pass
+0x40000	f480daa65bc7e905	PS	6023	pass	pass	pass	pass
+0x40000	f53de7fd5309b766	PS	1925	pass	pass	pass	pass
+0x40000	f59977fc32feb091	PS	41	pass	pass	pass	pass
+0x40000	f66e72541d3decf5	CS	56	pass	pass	pass	pass
+0x40000	fa4c92cec1cedf79	VS	272	FAIL ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered as a native MeshEXT work	FAIL ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered as a native MeshEXT work	-	-
+0x40000	fc9f1ff1c6367437	PS	399	pass	pass	pass	pass
+0x40000	ffb9caf1493aa1fc	CS	939	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5d8: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5d8: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0xe980000	004278671dee5251	CS	35	pass	pass	pass	pass
+0xe980000	006671cdd641e556	PS	552	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-552: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-552: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	0146497e16c857c1	PS	54	pass	pass	pass	pass
+0xe980000	0258c0573efb6864	PS	502	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-502: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-502: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	0348247b41ef45b1	PS	543	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-543: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-543: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	037cb3e466c436df	PS	468	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-468: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-468: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	03b5926f62eaf159	VS	325	pass	pass	pass	pass
+0xe980000	03c15f4153f8d35a	VS	20	pass	pass	pass	pass
+0xe980000	09dcae8e2d31f258	PS	528	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-528: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-528: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	09e8a87f54e9d870	VS	8	pass	pass	pass	pass
+0xe980000	0b63b02a45565a2b	PS	537	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-537: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-537: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	0c883a2f9ea2d46f	PS	464	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-464: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-464: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	0cff132846c1e4c2	PS	494	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-494: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-494: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	0d3eeadd1d0d227e	PS	76	pass	pass	pass	pass
+0xe980000	0d982674933dcdb8	VS	22	pass	pass	pass	pass
+0xe980000	0e1f191a9e611d38	VS	33	pass	pass	pass	pass
+0xe980000	0eb3e16ac39eb3c2	PS	489	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-489: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-489: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	10508bb5c070a3d9	PS	75	FAIL wave prepare: unsupported v_cmp_lt_f32 (Some(VOPC)) at 0x34: 1-75: needs exact Wave64 lane semantics (v_cmp_lt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_lt	FAIL wave prepare: unsupported v_cmp_lt_f32 (Some(VOPC)) at 0x34: 1-75: needs exact Wave64 lane semantics (v_cmp_lt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_lt	-	-
+0xe980000	10f7263d4cd6e50a	PS	481	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-481: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-481: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	11636c0755a0ecfc	PS	508	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-508: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-508: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	134bfb465b1ad51a	PS	474	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-474: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-474: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	18340ce37a451095	VS	13	pass	pass	pass	pass
+0xe980000	1b898fb967e46df4	PS	534	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-534: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-534: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	1cd8d30b6733c06a	PS	51	pass	pass	pass	pass
+0xe980000	1cfdb44c46db2a27	PS	444	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-444: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-444: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	1e2d96e22c5f19e2	CS	28	pass	pass	pass	pass
+0xe980000	1e4c59379995d8d2	PS	56	pass	pass	pass	pass
+0xe980000	1e8b12f444eead26	PS	564	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-564: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-564: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	1eb549e4b540c68f	PS	490	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-490: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-490: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	20cc4307ebcab42a	PS	561	FAIL wave prepare: unsupported v_cmp_ge_f32 (Some(VOPC)) at 0xac: 1-561: needs exact Wave64 lane semantics (v_cmp_ge_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_ge_f32 (Some(VOPC)) at 0xac: 1-561: needs exact Wave64 lane semantics (v_cmp_ge_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	21624f561e3b63eb	PS	430	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb0: 1-430: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb0: 1-430: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	22c65d1005b50350	PS	431	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-431: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-431: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	22e8f56a20fc2f01	PS	462	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-462: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-462: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	2504c83b5510b7c5	PS	503	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-503: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-503: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	25085224ab95b898	VS	18	pass	pass	pass	pass
+0xe980000	2630b44729a58fe9	PS	70	pass	pass	pass	pass
+0xe980000	263c3666695b04cb	VS	36	pass	pass	pass	pass
+0xe980000	275f4bb37d0b352a	PS	12	pass	pass	pass	pass
+0xe980000	27b88503967c65df	PS	427	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-427: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-427: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	27cc77da15d57045	VS	326	pass	pass	pass	pass
+0xe980000	27fe2a81c15528db	PS	443	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-443: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-443: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	28b1311614e8b30c	PS	50	pass	pass	pass	pass
+0xe980000	28f5ba5433c02889	VS	332	pass	pass	pass	pass
+0xe980000	2a38dcf455d84f48	PS	523	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-523: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-523: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	2cc63eff7b926ad1	PS	13	pass	pass	pass	pass
+0xe980000	2cc9689ce695135b	VS	35	pass	pass	pass	pass
+0xe980000	2e259cb3f1a48c44	CS	5	pass	pass	pass	pass
+0xe980000	2f0ef5e76f3ca7c1	VS	6	pass	pass	pass	pass
+0xe980000	2fd5ce5881376061	PS	40	pass	pass	pass	pass
+0xe980000	2fed38b4cf0eef22	PS	32	pass	pass	pass	pass
+0xe980000	34150d508e1f1ef2	PS	466	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-466: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-466: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	3497a15e96d263e9	PS	11	FAIL wave finish: unsupported s_quadmask_b64 (Some(SOP1)) at 0x40: Wave64 partition not proven: numeric read of projected wave-mask word s106	FAIL wave finish: unsupported s_quadmask_b64 (Some(SOP1)) at 0x40: Wave64 partition not proven: numeric read of projected wave-mask word s106	-	-
+0xe980000	350ea22a8191348b	PS	436	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-436: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-436: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	350fea549a7a1676	PS	498	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-498: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-498: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	3530aade9a561c9f	CS	25	pass	pass	pass	pass
+0xe980000	35a22228d0a8e8b0	CS	23	pass	pass	pass	pass
+0xe980000	36da1cae40f7f948	PS	460	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-460: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-460: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	38fb972891d28a2d	CS	31	pass	pass	pass	pass
+0xe980000	3a6be2099e76d3e7	PS	457	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-457: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-457: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	3a8b2c461f38729e	PS	471	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-471: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-471: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	3b4782b15a41a461	PS	558	pass	pass	pass	pass
+0xe980000	3b9ede95e292ff7b	VS	25	pass	pass	pass	pass
+0xe980000	3c8a438eca967df9	VS	7	pass	pass	pass	pass
+0xe980000	3e98f6e1f967fb26	VS	21	pass	pass	pass	pass
+0xe980000	3f5ac209e9790202	PS	15	pass	pass	pass	pass
+0xe980000	41ee847c53cfbcdf	PS	52	pass	pass	pass	pass
+0xe980000	42250cf202fc3d49	PS	556	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-556: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-556: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	43bdc1529de741c9	CS	7	pass	pass	pass	pass
+0xe980000	43e62fabce702b63	PS	521	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-521: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-521: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	44333882d2f7922d	PS	23	pass	pass	pass	pass
+0xe980000	46e0b6f6fa92ab1b	PS	501	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-501: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-501: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	47b9dea012015771	PS	447	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-447: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-447: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	4952f4b15c46c058	PS	41	pass	pass	pass	pass
+0xe980000	4bad7dcc67cf117b	CS	10	pass	pass	pass	pass
+0xe980000	4c2f728e749c2968	PS	509	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-509: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-509: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	4c31e32b9080b3a7	PS	69	pass	pass	pass	pass
+0xe980000	4c5cf2efdc63d17f	PS	28	pass	pass	pass	pass
+0xe980000	4d7090aa2a2d438d	PS	545	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-545: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-545: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	4e89decb8119d0d6	PS	21	pass	pass	pass	pass
+0xe980000	4ea8d9ed82ac3521	CS	40	pass	pass	pass	pass
+0xe980000	4eebf58027ebc113	CS	0	pass	pass	pass	pass
+0xe980000	4f50b3f9d1a45c00	CS	13	pass	pass	pass	pass
+0xe980000	4ff6813e00401f55	PS	36	pass	pass	pass	pass
+0xe980000	500fedc9beabcfaa	CS	34	pass	pass	pass	pass
+0xe980000	50270e9015568d17	VS	24	pass	pass	pass	pass
+0xe980000	50ee4a5902357216	PS	484	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-484: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-484: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	52ab9acb10d50114	PS	493	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-493: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-493: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	52ef6fc286465031	PS	547	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-547: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-547: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	53ec321a3315a997	PS	433	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-433: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-433: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	548cc25613cb9ecb	PS	473	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-473: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-473: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	55e446c0e37f897a	PS	511	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-511: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-511: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	571c2e7d36cec75f	PS	35	pass	pass	pass	pass
+0xe980000	576c6abccb482e99	PS	45	pass	pass	pass	pass
+0xe980000	57ebfc085a770f4a	VS	331	pass	pass	pass	pass
+0xe980000	581f92e9043c5cf0	PS	446	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-446: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-446: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	5900ac3bc3f0b38d	PS	487	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-487: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-487: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	59e011a874e8e287	PS	424	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-424: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-424: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	59ec3cf397f0fbab	PS	30	pass	pass	pass	pass
+0xe980000	5b797daac521aeee	VS	28	FAIL ngg prepare: unsupported v_mad_f32 (Some(VOP3)) at 0x324: NGG entry register v0 has no proven definition or native vertex equivalent	FAIL ngg prepare: unsupported v_mad_f32 (Some(VOP3)) at 0x324: NGG entry register v0 has no proven definition or native vertex equivalent	-	-
+0xe980000	5be70157891f0e85	CS	39	pass	pass	pass	pass
+0xe980000	5c98feecb3dcf4f9	PS	557	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-557: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-557: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	5cb9b6275bb04ddf	PS	73	pass	pass	pass	pass
+0xe980000	5d43a1eb67860857	CS	18	pass	pass	pass	pass
+0xe980000	5de0759016210873	PS	67	pass	pass	pass	pass
+0xe980000	5f40516bb82db5b1	PS	559	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x124: 1-559: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x124: 1-559: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	5f770c322fe7fc8d	PS	74	pass	pass	pass	pass
+0xe980000	5fa1608814ffa378	PS	465	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-465: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-465: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	617adf26171a9c2f	PS	57	pass	pass	pass	pass
+0xe980000	61af3985070ce6f9	PS	467	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-467: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-467: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	639925737929e989	PS	24	pass	pass	pass	pass
+0xe980000	63ca7fdc12c1b0df	VS	329	pass	pass	pass	pass
+0xe980000	65378a941f2aae9c	PS	31	pass	pass	pass	pass
+0xe980000	661a9bb8a1819ede	CS	29	pass	pass	pass	pass
+0xe980000	663d39100e91f8e7	PS	491	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-491: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-491: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	66e7d70a2407a131	PS	71	pass	pass	pass	pass
+0xe980000	676b154398624269	PS	562	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x8c: 1-562: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x8c: 1-562: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	68a1200992ce3ed7	CS	15	pass	pass	pass	pass
+0xe980000	694599b456659477	PS	29	pass	pass	pass	pass
+0xe980000	69c1819190196f3f	PS	49	pass	pass	pass	pass
+0xe980000	69dbd21bf7af7ed5	PS	507	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-507: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-507: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	6b29fc6c9af2d33b	PS	497	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-497: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-497: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	6c16c3fe8bf6af31	PS	423	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-423: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-423: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	6c54d4c228b698ba	PS	46	pass	pass	pass	pass
+0xe980000	6c5d87251a3ff96b	PS	435	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-435: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-435: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	6d0c8d0fbedf767f	PS	476	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-476: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-476: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	6d8692d7b33274a4	PS	527	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-527: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-527: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	6ddb0f2ffb48f13c	PS	480	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-480: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-480: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	6f5c495facf3bd5e	PS	463	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-463: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-463: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	702cf6f9541dcf05	CS	21	pass	pass	pass	pass
+0xe980000	715622a40beb9fa6	PS	550	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-550: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-550: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	723ff9a0263d0673	CS	37	pass	pass	pass	pass
+0xe980000	72a5007e78dd2d33	PS	483	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-483: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-483: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	73422e4eca5f95ba	CS	1	pass	pass	pass	pass
+0xe980000	73c4ee635569957b	PS	22	pass	pass	pass	pass
+0xe980000	76d319fb69465ae6	PS	425	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-425: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-425: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	79224b81736c42eb	CS	17	pass	pass	pass	pass
+0xe980000	7a13f45f92b5d9dc	CS	32	pass	pass	pass	pass
+0xe980000	7a18efb6f2b67025	PS	479	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-479: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-479: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	7b081f204897bbae	PS	448	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-448: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-448: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	7ca083592d5f5b22	PS	439	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-439: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-439: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	7caca39ae049136c	PS	8	pass	pass	pass	pass
+0xe980000	7ce7d03389cc07cb	PS	531	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-531: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-531: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	80ce6d1667715c5b	PS	64	pass	pass	pass	pass
+0xe980000	8157261e4d999234	VS	3	pass	pass	pass	pass
+0xe980000	81ce36815701beb0	CS	16	pass	pass	pass	pass
+0xe980000	83a20538c599bcb9	PS	440	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-440: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-440: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	845664416224f50f	PS	470	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-470: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-470: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	86098cac3998f662	PS	516	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-516: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-516: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	861390ef2276b14f	PS	512	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-512: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-512: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	862735fe0782a810	PS	65	pass	pass	pass	pass
+0xe980000	864a2546bf1bc39a	CS	20	pass	pass	pass	pass
+0xe980000	868f0311d348d7bd	PS	26	FAIL ngg prepare: code address s[0:1] is read by buffer_load_dwordx3 at 0x5d8: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	FAIL ngg prepare: code address s[0:1] is read by buffer_load_dwordx3 at 0x5d8: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)	-	-
+0xe980000	86b5d86aa76e9962	PS	432	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-432: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-432: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	88ab5976a2149ab4	PS	535	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-535: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-535: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	8928921f0dda54e0	PS	43	pass	pass	pass	pass
+0xe980000	89b92b7e868d5156	PS	546	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-546: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-546: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	8c2c8d6051888018	PS	461	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-461: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-461: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	8dd6ba1ae4ea13cb	CS	36	pass	pass	pass	pass
+0xe980000	91225ee87ec80323	PS	33	pass	pass	pass	pass
+0xe980000	91510f2c67828dec	PS	492	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-492: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-492: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	92219f4954127bf8	PS	514	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-514: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-514: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	9298f95fc8c750a3	PS	496	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-496: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-496: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	92c368383780af3d	CS	27	pass	pass	pass	pass
+0xe980000	93f9a8b74762e96f	PS	72	pass	pass	pass	pass
+0xe980000	94308070922288b8	PS	525	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-525: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-525: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	94740e9a60cc3229	PS	434	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-434: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-434: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	95bc0a76efa413cb	VS	29	pass	pass	pass	pass
+0xe980000	964a73704cd7941d	PS	544	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-544: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-544: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	97f8e5d9c6cae01f	PS	485	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-485: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-485: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	981fff4045396e69	VS	14	FAIL memory prepare: 0xec: unsupported: shader reformats V# from load at 0x88: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset	FAIL memory prepare: 0xec: unsupported: shader reformats V# from load at 0x88: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset	-	-
+0xe980000	98e7493810952a6f	PS	68	pass	pass	pass	pass
+0xe980000	99a1581b85bad8b4	PS	513	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-513: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-513: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	9aa370e427165faf	CS	19	pass	pass	pass	pass
+0xe980000	9b4c62b005b21cfe	VS	333	pass	pass	pass	pass
+0xe980000	9b8b1cce77d66dc1	PS	454	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-454: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-454: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	9bfba999583170eb	PS	478	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-478: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-478: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	9c0dfb72d5571dff	CS	33	pass	pass	pass	pass
+0xe980000	9ce511d51f91b78c	VS	5	pass	pass	pass	pass
+0xe980000	9dcc21e31683e6d3	VS	323	pass	pass	pass	pass
+0xe980000	9dddc20bcdd71e4b	CS	12	pass	pass	pass	pass
+0xe980000	9eabb1e9f05f77f7	CS	14	pass	pass	pass	pass
+0xe980000	9eeea8683db8d360	CS	22	pass	pass	pass	pass
+0xe980000	9f65a68d65eed9d7	VS	34	pass	pass	pass	pass
+0xe980000	a04ebdb35bd03b3a	PS	458	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-458: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-458: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	a0b537adfdcb29ee	PS	505	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-505: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-505: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	a1199277a3bd743f	VS	1	pass	pass	pass	pass
+0xe980000	a2c0f63e620c8b05	PS	445	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-445: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-445: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	a36b45fbc23c28b3	PS	506	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-506: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-506: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	a52d3fc602c604ae	CS	24	pass	pass	pass	pass
+0xe980000	a53acb5db8973f9a	PS	530	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-530: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-530: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	a566e7cfb32f8a02	PS	451	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-451: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-451: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	a6d9d9a076d6fdd2	PS	438	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-438: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-438: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	a73e604cdb1bbc70	PS	428	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x114: 1-428: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x114: 1-428: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	a8ff3fd1d9635cec	PS	469	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-469: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-469: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	a906a465e83b9da1	VS	10	pass	pass	pass	pass
+0xe980000	a91aca76918a4d0f	VS	324	pass	pass	pass	pass
+0xe980000	a9b16fdca2816111	VS	38	pass	pass	pass	pass
+0xe980000	ab95e98f0f27312c	VS	19	pass	pass	pass	pass
+0xe980000	ab97afcaa9f1b212	VS	37	pass	pass	pass	pass
+0xe980000	abbd6ecccb3f9864	PS	37	pass	pass	pass	pass
+0xe980000	abc8b63bcf0942a1	PS	515	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-515: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-515: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	abf853f544740bb1	PS	38	pass	pass	pass	pass
+0xe980000	ac117a59b57affc0	PS	536	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-536: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-536: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	ac46a9c7b08bbf41	PS	48	pass	pass	pass	pass
+0xe980000	ad00da8c04051e92	PS	510	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-510: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-510: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	adbfe25acc5b363e	VS	322	pass	pass	pass	pass
+0xe980000	add19431c051b642	PS	475	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-475: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-475: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	ae57d0b7e9fa045f	VS	4	pass	pass	pass	pass
+0xe980000	af520f2a5c6480bd	PS	455	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-455: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-455: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	b09c272cc85223a0	PS	62	pass	pass	pass	pass
+0xe980000	b15ceab9abd13610	PS	541	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-541: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-541: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	b3b6aa006ed3d6ae	CS	30	pass	pass	pass	pass
+0xe980000	b5ce4d0087955d2c	PS	517	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-517: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-517: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	b6bfdb50861fdd0d	CS	38	pass	pass	pass	pass
+0xe980000	b705150396a498d7	PS	53	pass	pass	pass	pass
+0xe980000	b776c5ff0250330f	PS	453	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-453: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-453: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	b7782f829ac7e230	PS	42	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x48: 1-42: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_eq	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x48: 1-42: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_eq	-	-
+0xe980000	b849b4824746a4be	PS	499	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-499: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-499: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	b936e38986859f80	VS	2	pass	pass	pass	pass
+0xe980000	b972aaa73fbfb2ad	PS	34	FAIL wave finish: unsupported s_quadmask_b64 (Some(SOP1)) at 0x64: Wave64 partition not proven: numeric read of projected wave-mask word s106	FAIL wave finish: unsupported s_quadmask_b64 (Some(SOP1)) at 0x64: Wave64 partition not proven: numeric read of projected wave-mask word s106	-	-
+0xe980000	ba4102d3fd5c8757	PS	539	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-539: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-539: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	baf16666c6424b2d	PS	66	pass	pass	pass	pass
+0xe980000	bbafa845996393c0	CS	41	pass	pass	pass	pass
+0xe980000	bbbab1c15d0ee4a1	PS	553	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-553: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-553: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	bbdfa4ddc6fe13a8	PS	9	pass	pass	pass	pass
+0xe980000	bc5950925cef5a63	PS	524	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-524: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-524: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	bd59f85f2eec89fc	PS	549	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-549: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-549: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	bd66dc69a31078c6	VS	327	pass	pass	pass	pass
+0xe980000	be3b573ec31cd377	CS	11	pass	pass	pass	pass
+0xe980000	bf68ec45e2d42f93	PS	77	pass	pass	pass	pass
+0xe980000	bf8dac25c35cae4b	CS	2	pass	pass	pass	pass
+0xe980000	bf97c6ef7ecde167	PS	477	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-477: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-477: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	bfb023408f1c0e07	PS	14	pass	pass	pass	pass
+0xe980000	bfc5abf277e405d5	PS	58	pass	pass	pass	pass
+0xe980000	c217c2000f88777a	PS	540	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-540: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-540: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	c30b1f9a9ecca345	PS	532	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-532: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-532: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	c580af8e29ed2797	PS	459	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-459: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-459: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	c5ab658655b928be	VS	16	pass	pass	pass	pass
+0xe980000	c638e04689962f6e	PS	551	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-551: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-551: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	c644ecff85bf7703	VS	9	pass	pass	pass	pass
+0xe980000	c647a7b6ee47d1cc	PS	504	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-504: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-504: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	c6d403c0b281f3e5	PS	450	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-450: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-450: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	c7c1129d90cd79f7	PS	522	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-522: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-522: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	c8f90f242e8b0630	PS	25	pass	pass	pass	pass
+0xe980000	c9c2ccedb7d98e40	PS	452	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-452: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-452: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	cacde4fb566627eb	PS	482	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-482: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-482: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	cc20870a383a51a8	PS	442	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-442: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-442: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	ccbbbbfa690d2af5	PS	61	pass	pass	pass	pass
+0xe980000	cd5e77c4f157f635	VS	31	pass	pass	pass	pass
+0xe980000	ce8a76365566e7c7	PS	16	pass	pass	pass	pass
+0xe980000	d241d5aae7049849	PS	59	pass	pass	pass	pass
+0xe980000	d3b6778d6c7568e3	VS	30	pass	pass	pass	pass
+0xe980000	d44266c7f022caf5	PS	60	pass	pass	pass	pass
+0xe980000	d4caebdf07801cb4	PS	538	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-538: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-538: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	d562f6351cb29ba7	VS	12	FAIL memory prepare: 0xec: unsupported: shader reformats V# from load at 0x88: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset	FAIL memory prepare: 0xec: unsupported: shader reformats V# from load at 0x88: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset	-	-
+0xe980000	d7a9b880e16b1b68	PS	548	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-548: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-548: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	d7ffa9c0d14cd517	PS	19	pass	pass	pass	pass
+0xe980000	d861f1c5aa72f6e3	PS	488	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-488: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-488: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	d9fb1dced572f4ff	PS	55	pass	pass	pass	pass
+0xe980000	dba7a15ece5e9deb	CS	3	pass	pass	pass	pass
+0xe980000	deff746d6e70d6a2	PS	554	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-554: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-554: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	df2a148c5fee5b22	PS	429	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-429: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-429: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	e07c8988c4856ddf	VS	32	pass	pass	pass	pass
+0xe980000	e0b0478c708b3c6c	PS	20	pass	pass	pass	pass
+0xe980000	e0c1c04a6d534e32	PS	563	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x7c: 1-563: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x7c: 1-563: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	e12bd01b9379034e	PS	39	FAIL wave prepare: unsupported v_cmp_eq_f32 (Some(VOPC)) at 0x58: 1-39: needs exact Wave64 lane semantics (v_cmp_eq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_eq	FAIL wave prepare: unsupported v_cmp_eq_f32 (Some(VOPC)) at 0x58: 1-39: needs exact Wave64 lane semantics (v_cmp_eq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_eq	-	-
+0xe980000	e15cc94c80026cef	VS	17	pass	pass	pass	pass
+0xe980000	e1db986ab9e5fa54	PS	63	pass	pass	pass	pass
+0xe980000	e291004de6839fe7	CS	6	pass	pass	pass	pass
+0xe980000	e2e6c66652c72efa	PS	542	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-542: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-542: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	e322779b2686154f	PS	449	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-449: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-449: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	e3551e90bc4958a3	VS	23	pass	pass	pass	pass
+0xe980000	e445bdecff6bba35	PS	520	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-520: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-520: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	e4a77aac957dcb57	PS	441	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-441: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-441: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	e57359a608c0b461	CS	8	pass	pass	pass	pass
+0xe980000	e5f627a041bbb8cf	PS	456	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-456: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-456: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	e6a3a86b09949cde	PS	519	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-519: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-519: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	e8b0599c050721d1	CS	4	pass	pass	pass	pass
+0xe980000	e95b8b33928027c5	PS	426	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-426: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-426: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	e98e9d253f60a5ed	VS	15	pass	pass	pass	pass
+0xe980000	ec7ef869aae5f80c	PS	17	pass	pass	pass	pass
+0xe980000	ee6d4750730d3a55	PS	10	pass	pass	pass	pass
+0xe980000	ee9a66440ede0836	VS	328	pass	pass	pass	pass
+0xe980000	ef11c83553734fc7	PS	44	pass	pass	pass	pass
+0xe980000	ef3c8c749b377a8d	PS	472	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-472: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-472: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	efb47b92e2408ff7	PS	555	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-555: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-555: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	f0805fae55b61869	PS	518	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-518: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-518: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	f0ce6f25b7ca024b	PS	526	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-526: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-526: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	f1c49d634b413f22	CS	26	pass	pass	pass	pass
+0xe980000	f21c6ce27141f76e	PS	529	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-529: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-529: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	f266ce11266e35c2	VS	26	pass	pass	pass	pass
+0xe980000	f535cd32827a9f11	PS	533	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-533: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-533: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_	-	-
+0xe980000	f6f80bf856362bd9	VS	27	pass	pass	pass	pass
+0xe980000	f76d148bbd6e37b7	PS	437	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-437: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-437: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	f771e9d6727be62a	PS	486	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-486: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-486: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	f88d0778dacb99fe	CS	9	pass	pass	pass	pass
+0xe980000	f9822c3c025debc4	VS	330	pass	pass	pass	pass
+0xe980000	f9e5ab423457150b	VS	11	pass	pass	pass	pass
+0xe980000	fce7b6e421e7a28b	PS	560	FAIL wave prepare: unsupported v_cmp_ge_f32 (Some(VOPC)) at 0xf0: 1-560: needs exact Wave64 lane semantics (v_cmp_ge_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	FAIL wave prepare: unsupported v_cmp_ge_f32 (Some(VOPC)) at 0xf0: 1-560: needs exact Wave64 lane semantics (v_cmp_ge_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g	-	-
+0xe980000	fd3d099e4be7a870	PS	47	pass	pass	pass	pass
+0xe980000	fdb0c40f828f097c	PS	27	pass	pass	pass	pass
+0xe980000	fe3befc4ffc1ff1d	PS	500	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-500: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-500: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	ffd035188e712d19	PS	495	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-495: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-495: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e	-	-
+0xe980000	ffe66e13a0b32ee3	PS	18	pass	pass	pass	pass

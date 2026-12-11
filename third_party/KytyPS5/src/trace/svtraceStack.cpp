@@ -1,5 +1,6 @@
 #include "trace/svtrace.h"
 
+#include "trace/svtraceHle.h"
 #include "trace/svtraceInternal.h"
 
 #include <cinttypes>
@@ -319,8 +320,10 @@ void CaptureChain(uint64_t rip, uint64_t rsp, uint64_t rbp, Chain& out) {
 			break;
 		}
 		const auto* words = reinterpret_cast<const uint64_t*>(frame);
-		const auto  ret   = ToGuest(words[1]);
-		if (!ret.valid || !Internal::LooksLikeReturn(words[1])) {
+		// A slot of a call into a traced HLE import holds the hle exit stub (svtraceHle.h).
+		const uint64_t ret_va = Hle::RealReturn(words[1], frame + 8);
+		const auto     ret    = ToGuest(ret_va);
+		if (!ret.valid || !Internal::LooksLikeReturn(ret_va)) {
 			break;
 		}
 		out.at[out.count++] = ret;
@@ -341,7 +344,7 @@ void CaptureChain(uint64_t rip, uint64_t rsp, uint64_t rbp, Chain& out) {
 		if (!stack.Contains(slot, 8)) {
 			break;
 		}
-		const uint64_t value = *reinterpret_cast<const uint64_t*>(slot);
+		const uint64_t value = Hle::RealReturn(*reinterpret_cast<const uint64_t*>(slot), slot);
 		const auto     g     = ToGuest(value);
 		if (g.valid && Internal::LooksLikeReturn(value)) {
 			out.at[out.count++] = g;
@@ -363,11 +366,11 @@ void CaptureChain(void* return_address, void* frame, Chain& out) {
 	// The slot is above the frame address in both layouts ([frame + 8] classic, higher on Win64).
 	for (uint64_t slot = fp + 8; slot < fp + 0x1000 && stack.Contains(slot - 8, 16); slot += 8) {
 		if (*reinterpret_cast<const uint64_t*>(slot) == ret) {
-			CaptureChain(ret, slot + 8, *reinterpret_cast<const uint64_t*>(slot - 8), out);
+			CaptureChain(Hle::RealReturn(ret, slot), slot + 8, *reinterpret_cast<const uint64_t*>(slot - 8), out);
 			return;
 		}
 	}
-	if (const auto first = ToGuest(ret); first.valid) {
+	if (const auto first = ToGuest(Hle::RealReturn(ret, 0)); first.valid) {
 		out.at[out.count++] = first;
 	}
 }

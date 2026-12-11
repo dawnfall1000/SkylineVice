@@ -32,10 +32,10 @@ uint32_t      ParseChannels(std::string_view list);
 std::vector<uint64_t> ParseAtList(std::string_view list);
 
 struct ControlCommand {
-	enum class Kind { Capture, ProbesReload, ProbeOn, ProbeOff, Stop, Mark };
+	enum class Kind { Capture, ProbesReload, ProbeOn, ProbeOff, Stop, Mark, HleDump };
 	Kind        kind   = Kind::Mark;
 	int         frames = 0; // capture: 0 = default
-	std::string arg;        // probe name or mark text
+	std::string arg;        // probe name, mark text or hle-dump reason
 };
 // One control-file line; false for blank, comment or unknown lines.
 bool ParseControlLine(std::string_view line, ControlCommand& out);

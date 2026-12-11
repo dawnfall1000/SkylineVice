@@ -1,0 +1,144 @@
+"""S1 1.3.5 console storage branch cuts of release and constructor arms (texfamily `free` which 6..10).
+
+GPU-free and boot-free: checks every window and anchor against the retail ELF, runs the texfamily
+installer on a synthetic reader over the ELF, and decodes the five emitted thunks (selector, export
+call, refusal and stock paths, the relocated RIP-relative replay and both rejoin jumps).
+
+    py -3.12 test_ps5_release_console_branches.py [eboot.elf]
+"""
+
+from pathlib import Path as _SV_Path
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+import os
+import struct
+import sys
+from pathlib import Path
+
+import installers.prim.attach_ps5_prim_texfamily as edge
+from installers.symbols import sym
+
+PE = 0x10000
+SCENE, IAT = 0x10010000, 0x10020000
+
+
+def elf_reader(elf):
+    phoff, = struct.unpack_from("<Q", elf, 32)
+    entsize, count = struct.unpack_from("<HH", elf, 54)
+    loads = [struct.unpack_from("<IIQQQQ", elf, phoff + entsize * i) for i in range(count)]
+
+    def read(rva, size):
+        va = rva - PE
+        for kind, _, offset, start, _, filesz in loads:
+            if kind == 1 and start <= va and va + size <= start + filesz:
+                return elf[offset + va - start:offset + va - start + size]
+        raise ValueError(f"not file-backed: {va:#x}")
+
+    return read
+
+
+def find_rel(code, base, opcode, target):
+    """Offsets of `opcode rel32` in `code` (at RVA `base`) whose target is `target`."""
+    hits, op = [], bytes.fromhex(opcode)
+    start = 0
+    while (i := code.find(op, start)) >= 0:
+        end = i + len(op) + 4
+        if end <= len(code):
+            disp, = struct.unpack_from("<i", code, i + len(op))
+            if base + end + disp == target:
+                hits.append(i)
+        start = i + 1
+    return hits
+
+
+def main():
+    default = _SV_ROOT / "_decomp/ps5-retail/eboot.elf"
+    if not default.is_file():
+        default = Path("D:/SkylineVice/_decomp/ps5-retail/eboot.elf")
+    elf_path = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SKYLINEVICE_ELF", default))
+    read = elf_reader(elf_path.read_bytes())
+
+    # Spec addresses (S1 1.3.5) and windows.
+    expected = {
+        sym("ReleaseRetailBufferRootConsoleStorageBranch"): (0x00C957FA, 6, 0x00C9582C),
+        sym("ReleaseTextureBackingReferenceConsoleStorageBranch"): (0x00C87A17, 7, 0x00C87A49),
+        0x002F2164: (0x002F2164, 8, 0x002F2196),
+    }
+    expected.update({
+        0x002F2164: (0x002F2164, 8, 0x002F2196),
+        0x01BCBD6D: (0x01BCBD6D, 9, 0x01BCBFD3),
+        0x040D425A: (0x040D425A, 10, 0x040D4522),
+    })
+    assert len(edge.CONSOLE_STORAGE_BRANCHES) == 5
+    for elf, which, window, ptr_move, relocation, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
+        va, want_which, want_rejoin = expected[elf]
+        assert (elf, which, rejoin) == (va, want_which, want_rejoin), hex(elf)
+        assert ptr_move == ("4c89e1" if which == 10 else "4889d9") and relocation == (6, 10)
+        assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
+        # The relocated read is RendererLegacyStorageBaseInput.
+        disp, = struct.unpack_from("<i", bytes.fromhex(window), 6)
+        assert elf + 10 + disp == sym("RendererLegacyStorageBaseInput"), hex(elf + 10 + disp)
+    for elf, window in edge.CONSOLE_STORAGE_ANCHORS:
+        assert read(elf + PE, len(window) // 2) == bytes.fromhex(window), hex(elf)
+    # The segment-arm compare reads base + 0x18 (RendererLegacyStorageOffsetInput), as the native
+    # decision does; the bucket arm loads [0E7911C0] / [0E7911B0].
+    for elf, _, _, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES:
+        cmp = read(elf + 10 + PE, 7)
+        disp, = struct.unpack_from("<i", cmp, 3)
+        assert elf + 17 + disp == sym("RendererLegacyStorageBaseInput") + 0x18
+        if elf in (0x01BCBD6D, 0x040D425A):
+            continue  # These constructor arms branch to separate bucket tails (anchored rejoin).
+        for off, cell in ((0x1C, 0x10), (0x25, 0x0)):
+            mov = read(elf + off + PE, 7)
+            assert mov[:3] == bytes.fromhex("488b3d"), (hex(elf), mov.hex())
+            disp, = struct.unpack_from("<i", mov, 3)
+            assert elf + off + 7 + disp == sym("RenderConfigurationBucketAllocator") + cell, hex(elf + off)
+
+    # No other texfamily window overlaps the new ones.
+    spans = sorted([(e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES]
+                   + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES]
+                   + [(e, e + len(w) // 2) for e, _, w, _, _ in edge.CPU_LOCKS]
+                   + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.STATE_PROMOTIONS]
+                   + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES])
+    assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
+
+    # Install on the stock bytes and decode the five thunks.
+    scene, iats, patches = bytearray(), {}, {}
+
+    def patch(site, stock, entry, opcode):
+        assert site not in patches
+        patches[site] = (entry, opcode, stock)
+
+    edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, read)
+    free_iat = iats[edge.EXPORT_FREE]
+    entries = sorted(entry for entry, _, _ in patches.values())
+    for elf, which, window, ptr_move, _, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
+        entry, opcode, stock = patches[elf + PE]
+        assert opcode == b"\xe9" and stock == window
+        nxt = next((e for e in entries if e > entry), SCENE + len(scene))
+        code = bytes(scene[entry - SCENE:nxt - SCENE])
+        assert code.find(bytes.fromhex(ptr_move)) >= 0, "RCX = object (RBX or R12)"
+        assert code.find(b"\xba" + which.to_bytes(4, "little")) >= 0, f"EDX = {which}"
+        assert len(find_rel(code, entry, "ff15", free_iat)) == 1, "one call through the free export"
+        assert code.find(bytes.fromhex("85c00f84")) >= 0 and code.find(bytes.fromhex("83f8010f85")) >= 0, "0/1/2 dispatch"
+        assert len(find_rel(code, entry, "e9", rejoin + PE)) == 1, "native rejoin after both console arms"
+        # Stock path: `mov rax,rsi; sub rax,[RendererLegacyStorageBaseInput]` relocated, then resume at +10.
+        replay = find_rel(code, entry, "4889f0482b05", sym("RendererLegacyStorageBaseInput") + PE)
+        assert len(replay) == 1, "relocated replay"
+        assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
+        assert code.endswith(bytes.fromhex("0f0b")), "refusal ends in the focused UD2"
+    print(f"console storage branches: 5 cuts, {len(edge.CONSOLE_STORAGE_ANCHORS)} anchors match {elf_path.name}; "
+          f"{len(patches)} texfamily windows installed without overlap")
+
+
+if __name__ == "__main__":
+    main()

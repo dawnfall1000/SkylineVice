@@ -1,16 +1,17 @@
 # SkylineVice progress
 
+> **Audio provenance note (December 10, 2026):** the dated r188 “with audio” observations below predate removal of the Kyty audio layer; they do not certify playback through the current native `sv-audio` / SDL3 owner. The dated status/patch counts are historical. See [current audio architecture](docs/engine/audio-native/README.md) and [consolidated verification](docs/engine/audio-native/verification.md) for measured coverage and unresolved acceptance gates.
+
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-08)
+## Status (2026-12-11)
 
-- **Goal:** the PS5 retail main menu in a visible Windows window through normal title startup, with audible title audio and SDL3 controller input.
-- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/0001..0010`); the switch landed 2026-12-07. Replaced at the engine: renderer and GPU memory, and input. Branch: `main` only; workers use worktrees under `D:/SkylineVice-wt`.
-- **Last good boot:** r188 (unattended, ~41 s from launch): native landing screen, full intro movie with audio, the title's loading screen. Capture `target/r188-shot31.png`.
-- **Current stop:** world loading. The row-180 primary UINT16 three-lane buffer (`06AAD200`, stock map `0133E600`) needs a CPU-writable native backing; being moved into the shared primitive owners (branch `r197/u16lanes`, handoff `target/wk-r197-u16lanes/handoff.md`).
-- **Design in force:** [renderer cut rework](docs/design/renderer-cut-rework.md): phase 1 (universal primitive owners) merged, phase 2 (module migration, deleting callsite arms and global-load fences) running.
-- **Next:** (1) finish phase 2 along the loading path; (2) a draw that samples a streamed texture, pixels verified; (3) the main menu frame, then audio and input confirmation.
-- **How to build, boot, probe:** entry-point table in [AGENTS.md](AGENTS.md#entry-points), boot flow in [docs/howto/boot-howto.md](docs/howto/boot-howto.md).
+- **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
+- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). All work merged to `main` on 2026-12-11 (integration branch `integ/final`); worktrees and merged branches removed.
+- **Last boot:** r452a: landing, 450-frame intro, loading, world loading; the world frame now begins (job 62 `06F684C0` stock) and ends (job 64 `06F705E0` stock). Stop: UD2 stamp at `0131FDAA` (post-default root map inside job 62).
+- **Root cause of the old frame-end stall:** the native frame-graph dispatcher skipped the world frame begin/end jobs 62/64. See [stall-frame-end.md](docs/engine/boundary-coverage/stall-frame-end.md).
+- **Next:** [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md): post-default roots migration to the shared bank-ring owners, type-62 body null-context reads, review findings of the batch-2 branches, Scaleform mask owner at `022ED9F0`.
+- **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
 
@@ -23,6 +24,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-11 (r440-r452)
+- Frame-end stall root-caused: world frames are the job list 62 (begin, `RunInitialFrameSetup` at `06F684EA`) ... 64 (end); the native dispatcher skipped both. Fixed in steps: type 64 head cuts, null-context `RendererCopyRegion` on the active recording, grid-root copies via the root front, stock camera ops without a native primary, type 62 stock with the non-admitted begin.
+- Kyty HLE import tracer (`tools/kyty/trace/svtrace_hle.py`, Kyty `src/trace`) used for the diagnosis; cdb snapshots retired for stalls.
+- Batch 2 (compute-item scope handoff, constants by return VA, slot-ref continuations, hair/decal regions, Scaleform mask) implemented and independently reviewed; open findings in [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md).
+- Contracts: [null-ctx constants/release](docs/engine/boundary-coverage/contracts/null-ctx-constants-and-release.md), [hair 025FE830 + Scaleform mask](docs/engine/boundary-coverage/contracts/hair-025FE830-and-scaleform-mask-gaps.md).
 
 ### 2026-12-08 (r205 and later)
 - Cut rework decided; phase 1 merged: `025D58D0` grid buffer, `0135DB40`/`014CCAA0` buffer views, `0386A690`/`01BC6540`/`0386BC10` keyed targets, `01BCBCD0` family texture admit by engine arguments for every caller. Census: 4276 patched sites before the rework. [Design](docs/design/renderer-cut-rework.md).

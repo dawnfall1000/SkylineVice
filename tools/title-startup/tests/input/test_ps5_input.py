@@ -138,7 +138,12 @@ def native_run(scene, iats, patches, entries):
 
 
 def main():
-    read = elf_reader(ELF.read_bytes())
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--elf", type=_SV_Path, default=ELF)
+    args = parser.parse_args()
+    read = elf_reader(args.elf.read_bytes())
     spans = sorted((s, s + 5) for s, _, _ in edge.PATCHES)
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "call windows overlap"
     assert len({s for s, _, _ in edge.PATCHES}) == len(edge.PATCHES)
@@ -152,7 +157,7 @@ def main():
     again = install(read)
     assert out[0] == again[0] and out[2] == again[2]
     assert len(out[1]) == len(edge.STUBS) == len(edge.EXPORTS)
-    assert len(out[2]) == len(edge.SITES) == 28
+    assert len(out[2]) == len(edge.SITES) == 32
     stubs = native_run(*out)
     print(f"{len(edge.PATCHES)} call sites match the retail ELF and target their import stub; "
           f"{len(out[0])} stub bytes; {stubs} stubs executed against the recording sv_input stub; "

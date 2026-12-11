@@ -710,7 +710,7 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
         .context("missing stock Bink white 3D LUT owner")?;
         // r209: the stock White3d record of its engine cell, resolved through the registry.
         NativeBinding::Image {
-            owner: "retail_default_white_3d",
+            owner: "retail_default_white_3d", dimensions: (owner.image.mips, owner.image.layers),
             role: ImageRole::Sampled,
             image: owner.vk_image(),
             view: owner.sampled_view(),

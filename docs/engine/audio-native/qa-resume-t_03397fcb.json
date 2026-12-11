@@ -1,0 +1,72 @@
+{
+  "task": "t_03397fcb",
+  "date": "2026-12-11",
+  "tested_witness_revision": "0c60a3b498bbdf89f1f1f48cbec7a4568c783a5e",
+  "production_runtime_revision": "6242b5df621103a8a70121a9c0883abfcd5aeb53",
+  "scope": "48 kHz stereo float legacy AudioOut through native sv-audio/SDL3/WASAPI; digital output, not title/acoustic parity",
+  "positive": {
+    "status": "PASS_DIGITAL_LOOPBACK",
+    "tests": {
+      "observable_control_and_native": true,
+      "native_matches_control": true,
+      "master-quarter": true,
+      "port-asymmetric": true,
+      "mute": true
+    },
+    "ratios": {
+      "master-quarter": [
+        0.24999999995877698,
+        0.24999999995877698
+      ],
+      "port-asymmetric": [
+        0.24999999999987682,
+        0.49999999999975364
+      ],
+      "mute": [
+        0.0,
+        0.0
+      ]
+    },
+    "binary_sha256": "70d6a82b933ef7a948967226e8dbde9aa49d3ac9d4cd5e8f5fa29463738c67b8",
+    "restored": true,
+    "default_endpoint_unchanged": true
+  },
+  "control_amplitudes": [
+    0.0006324589546361524,
+    0.0006324589546361524
+  ],
+  "native_amplitudes": [
+    0.000632458954649788,
+    0.000632458954649788
+  ],
+  "endpoint_before": {
+    "db": -96.0,
+    "mute": 1
+  },
+  "endpoint_during": {
+    "db": -30.0,
+    "mute": 0
+  },
+  "negative": {
+    "status": "FAIL",
+    "observable_control_and_native": false,
+    "amplitudes": [
+      3.1698035353842966e-07,
+      3.1698035353842966e-07
+    ],
+    "restored": true
+  },
+  "fresh_audio_units": {
+    "passed": 104,
+    "failed": 0,
+    "ignored": 3
+  },
+  "fresh_AR01": "FAIL, exit 101; retained unbounded off-rate queue",
+  "all_acceptance_met": false,
+  "title_certified": false,
+  "microphone_accessed": false,
+  "raw_system_capture_published": false,
+  "source_checks": "boundary/migration/removal/vendor/whitespace PASS at 07c65592",
+  "new_target": "device_loopback; one explicitly ignored device test, not executed by default",
+  "whole_workspace_rerun": false
+}

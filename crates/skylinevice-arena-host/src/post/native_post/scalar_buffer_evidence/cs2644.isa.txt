@@ -1,0 +1,188 @@
+   0 00000 s_inst_prefetch          0x3
+   1 00004 v_lshl_add_u32           v4, v1, 3, v0
+   2 0000c s_lshl_b32               s12, s4, 3
+   3 00010 s_lshl_b32               s13, s5, 3
+   4 00014 s_mov_b64                s44, exec_lo
+   5 00018 s_load_dwordx8           s4, s[2], off 0x20 soff 125
+   6 00020 v_cmpx_gt_i32            exec, 0x64, v4
+   7 00028 s_cbranch_execz          -> 0x9c
+   8 0002c v_mul_hi_i32             v2, 0x66666667, v4, s0
+   9 00038 v_ashrrev_i32            v2, 2, v2
+  10 0003c v_ashrrev_i32            v3, 31, v2
+  11 00040 v_sub_nc_u32             v5, v2, v3
+  12 00044 v_lshlrev_b32            v2, 1, v5
+  13 00048 v_add3_u32               v3, s13, -1, v5
+  14 00050 v_lshlrev_b32            v5, 2, v5
+  15 00054 v_lshl_add_u32           v2, v2, 2, v2
+  16 0005c v_lshl_add_u32           v5, v5, 2, v5
+  17 00064 v_sub_nc_u32             v6, v4, v2
+  18 00068 v_add_nc_u32             v4, 64, v4
+  19 0006c v_add3_u32               v2, s12, -1, v6
+  20 00074 v_lshl_add_u32           v5, v6, 1, v5
+  21 0007c s_waitcnt                0xc07f
+  22 00080 image_load               f0000108 00010202   ; sr[4,5,6,7,8,9,10,11,126,127] sw[]
+  23 00088 s_waitcnt                0x3f70
+  24 0008c v_cvt_f16_f32            v2, v2
+  25 00090 ds_write_b16             d87c0000 00000205   ; sr[124,126,127] sw[]
+  26 00098 s_branch                 -> 0x20
+  27 0009c s_mov_b64                exec_lo, s44
+  28 000a0 s_load_dwordx2           s106, s[2], off 0xe0 soff 125
+  29 000a8 s_waitcnt                0xc07f
+  30 000ac s_load_dwordx2           s4, s[106], off 0x8 soff 125
+  31 000b4 s_load_dword             s47, s[106], off 0x5c soff 125
+  32 000bc s_load_dword             s46, s[106], off 0xac soff 125
+  33 000c4 v_add_nc_u32             v10, s12, v0
+  34 000c8 v_add_nc_u32             v11, s13, v1
+  35 000cc s_load_dwordx16          s12, s[2], off 0x40 soff 125
+  36 000d4 s_waitcnt                0xc07f
+  37 000d8 v_mul_f32                v4, 0.5, s5 dpp249:868606f0
+  38 000e0 v_mul_f32                v3, 0.5, s4 dpp249:868606f0
+  39 000e8 v_cvt_f32_u32            v2, v10
+  40 000ec v_cvt_f32_u32            v7, v11
+  41 000f0 image_load               f0000308 0003050a   ; sr[12,13,14,15,16,17,18,19,126,127] sw[]
+  42 000f8 s_mov_b32                s43, 0
+  43 000fc s_movk_i32               s40, 0x92
+  44 00100 v_add_f32                v2, 0.5, v2
+  45 00104 v_add_f32                v8, 0.5, v7
+  46 00108 s_bfm_b32                s41, 12, 12
+  47 0010c s_lshl_b32               s42, 5, 24
+  48 00110 s_load_dwordx8           s28, s[0], off 0x140 soff 125
+  49 00118 v_mad_f32                v3, s4, v2, -v3
+  50 00120 v_mad_f32                v4, s5, v8, -v4
+  51 00128 v_mul_u32_u24            v7, 20, v1
+  52 0012c v_mul_f32                v22, s5, v8
+  53 00130 v_mul_f32                v21, s4, v2
+  54 00134 s_mov_b32                vcc_lo, 0x3c23d70a
+  55 0013c s_mov_b32                s48, 0x3e800000
+  56 00144 v_lshl_add_u32           v8, v0, 1, v7
+  57 0014c v_mad_f32                v18, 0.5, s5, v22
+  58 00154 v_mad_f32                v17, 0.5, s4, v21
+  59 0015c s_mov_b64                s38, 0x6500000
+  60 00164 s_movk_i32               s36, 0x92
+  61 00168 ds_read_u16_d16          da980000 00000008   ; sr[124,126,127] sw[]
+  62 00170 ds_read_u16_d16_hi       da9c0002 09000008   ; sr[124,126,127] sw[]
+  63 00178 ds_read_u16_d16          da980004 09000008   ; sr[124,126,127] sw[]
+  64 00180 ds_read_u16_d16_hi       da9c0014 00000008   ; sr[124,126,127] sw[]
+  65 00188 s_waitcnt                0xc17f
+  66 0018c v_max3_f16               v0, v9, v0, v9
+  67 00194 ds_read_u16_d16          da980016 0e000008   ; sr[124,126,127] sw[]
+  68 0019c ds_read_u16_d16_hi       da9c0018 0f000008   ; sr[124,126,127] sw[]
+  69 001a4 ds_read_u16_d16          da980028 0f000008   ; sr[124,126,127] sw[]
+  70 001ac ds_read_u16_d16          da98002c 0c000008   ; sr[124,126,127] sw[]
+  71 001b4 s_waitcnt                0xc37f
+  72 001b8 v_max3_f16               v16, v14, v0, v0
+  73 001c0 s_waitcnt                0x3f70
+  74 001c4 v_mul_f32                v14, s4, v5
+  75 001c8 v_mul_f32                v0, s5, v6
+  76 001cc v_max_f32                v6, v5, v6 dpp249:26260605
+  77 001d4 ds_read_u16_d16_hi       da9c002a 05000008   ; sr[124,126,127] sw[]
+  78 001dc s_waitcnt                0xc27f
+  79 001e0 v_max3_f16               v5, v15, v16, v15
+  80 001e8 s_bfm_b32                s37, 12, 12
+  81 001ec s_load_dwordx16          s52, s[2], off 0x80 soff 125
+  82 001f4 v_cmp_lt_f32             vcc, vcc_lo, v6
+  83 001f8 s_waitcnt                0xc07f
+  84 001fc image_gather4_lz         f11c0808 01470103   ; sr[28,29,30,31,32,33,34,35,40,41,42,43,126,127] sw[]
+  85 00204 image_gather4_lz         f11c0808 01470611   ; sr[28,29,30,31,32,33,34,35,40,41,42,43,126,127] sw[]
+  86 0020c s_bitcmp1_b32            s47, 0
+  87 00210 s_load_dwordx8           s68, s[2], off 0xc0 soff 125
+  88 00218 s_cselect_b64            s8, s44, 0
+  89 0021c s_bitcmp1_b32            s47, 1
+  90 00220 s_nop                    0x0
+  91 00224 s_cselect_b64            s10, s44, 0
+  92 00228 s_waitcnt                0x3f71
+  93 0022c v_mul_f32                v1, 0x437f0000, v1
+  94 00234 v_mul_f32                v15, 0x437f0000, v2
+  95 0023c v_mul_f32                v17, 0x437f0000, v3
+  96 00244 v_mul_f32                v18, 0x437f0000, v4
+  97 0024c s_waitcnt                0x3f70
+  98 00250 v_mul_f32                v8, 0x437f0000, v8
+  99 00258 v_cvt_u32_f32            v16, v1
+ 100 0025c v_cvt_u32_f32            v15, v15
+ 101 00260 v_cvt_u32_f32            v20, v17
+ 102 00264 v_cvt_u32_f32            v18, v18
+ 103 00268 v_max3_f16               v9, v12, v5, v5
+ 104 00270 v_and_b32                v23, 32, v16
+ 105 00274 v_and_b32                v16, 64, v16
+ 106 00278 v_cndmask_b32            v1, 0, 1 dpp249:86860680
+ 107 00280 v_and_b32                v13, 32, v18
+ 108 00284 image_gather4_lz         f11c0108 01250215   ; sr[20,21,22,23,24,25,26,27,36,37,38,39,126,127] sw[]
+ 109 0028c v_cmp_ne_u32             vcc, 0, v23
+ 110 00290 v_cmp_ne_u32             vcc, 0, v16
+ 111 00298 v_mad_f32                v17, v14, v1, v21
+ 112 002a0 v_and_b32                v21, 32, v15
+ 113 002a4 v_and_b32                v14, 32, v20
+ 114 002a8 v_and_b32                v15, 64, v15
+ 115 002ac v_cndmask_b32            v16, 0, 0.5 dpp249:86860680
+ 116 002b4 v_and_b32                v20, 64, v20
+ 117 002b8 v_cmp_ne_u32             vcc, 0, v21
+ 118 002c0 v_cmp_ne_u32             vcc, 0, v14
+ 119 002c4 v_cmp_ne_u32             vcc, 0, v13
+ 120 002cc v_and_b32                v13, 64, v18
+ 121 002d0 v_mul_f32                v18, 0x437f0000, v6
+ 122 002d8 v_cndmask_b32            v12, 0, 1, s0
+ 123 002e0 v_cndmask_b32            v23, 0, 0.5, s2
+ 124 002e8 v_cmp_ne_u32             vcc, 0, v15
+ 125 002f0 v_cmp_ne_u32             vcc, 0, v20
+ 126 002f8 v_cvt_u32_f32            v15, v18
+ 127 002fc v_cvt_u32_f32            v18, v8
+ 128 00300 v_add_f32                v8, v16, v12
+ 129 00304 v_cndmask_b32            v16, 0, 0.5 dpp249:86860680
+ 130 0030c v_cndmask_b32            v14, 0, 1, s2
+ 131 00314 v_cmp_ne_u32             vcc, 0, v13
+ 132 0031c v_and_b32                v12, 32, v15
+ 133 00320 v_and_b32                v15, 64, v15
+ 134 00324 v_cndmask_b32            v20, 0, 0.5, s4
+ 135 0032c v_mac_f32                v22, v1, v0
+ 136 00330 v_mul_f32                v0, 0x437f0000, v7
+ 137 00338 v_add_f32                v7, v23, v14
+ 138 0033c v_add_f32                v14, v8, v16
+ 139 00340 v_cndmask_b32            v8, 0, s48, s2
+ 140 00348 v_cmp_ne_u32             vcc, 0, v15
+ 141 0034c v_cvt_u32_f32            v0, v0
+ 142 00350 v_cndmask_b32            v15, 0, s48, s28
+ 143 00358 v_cmp_ne_u32             vcc, 0, v12
+ 144 00360 v_and_b32                v13, 32, v18
+ 145 00364 v_add_f32                v7, v7, v20
+ 146 00368 image_sample_lz          f09c010a 012d1111 00000016   ; sr[36,37,38,39,52,53,54,55,56,57,58,59,126,127] sw[]
+ 147 00374 v_add_f32                v12, v14, v15
+ 148 00378 v_and_b32                v14, 64, v18
+ 149 0037c v_cndmask_b32            v15, 0, 0.5, s2
+ 150 00384 v_cmp_ne_u32             vcc, 0, v13
+ 151 0038c v_add_f32                v7, v7, v8
+ 152 00390 v_and_b32                v8, 32, v0
+ 153 00394 v_cvt_f32_f16            v19, v9
+ 154 00398 v_cndmask_b32            v9, 0, 0.5 dpp249:86860680
+ 155 003a0 v_cmp_ne_u32             vcc, 0, v14
+ 156 003a4 v_add_f32                v12, v12, v15
+ 157 003a8 v_cndmask_b32            v13, 0, 0.5, s6
+ 158 003b0 v_max_f32                v1, 0xff7fffff, v19
+ 159 003b8 v_add_f32                v7, v7, v9
+ 160 003bc v_and_b32                v9, 64, v0
+ 161 003c0 v_cndmask_b32            v0, 0, 0.5 dpp249:86860680
+ 162 003c8 v_cmp_ne_u32             vcc, 0, v8
+ 163 003cc v_sub_f32                v6, 1, v1
+ 164 003d0 s_waitcnt                0x3f71
+ 165 003d4 v_max3_f32               v2, v2, v3, v4
+ 166 003dc v_cmp_ne_u32             vcc, 0, v9
+ 167 003e4 v_cndmask_b32            v9, 0, s48 dpp249:86860680
+ 168 003ec v_max_f32                v2, v2, v5
+ 169 003f0 v_cndmask_b32            v8, 0, s48, s2
+ 170 003f8 v_add_f32                v9, v12, v9
+ 171 003fc v_add_f32                v7, v7, v8
+ 172 00400 v_add_f32                v8, v9, v13
+ 173 00404 v_add_f32                v0, v7, v0
+ 174 00408 v_mul_f32                v8, 0x3e924925, v8
+ 175 00410 v_mul_f32                v7, 0x3e924925, v0
+ 176 00418 v_cndmask_b32            v0, 0, v8, s8
+ 177 00420 v_cndmask_b32            v3, 0, v7, s10
+ 178 00428 image_store              f0200f08 000f000a   ; sr[60,61,62,63,64,65,66,67,126,127] sw[]
+ 179 00430 s_waitcnt                0x3f70
+ 180 00434 v_add_f32                v1, 0x3eaaaaab, v17
+ 181 0043c v_mul_f32                v0, v6, v1
+ 182 00440 v_min_f32                v3, s46, v0
+ 183 00444 v_mac_f32                v3, v1, -v6, s0
+ 184 0044c v_mac_f32                v0, v3, v2
+ 185 00450 s_waitcnt                0xc07f
+ 186 00454 image_store              f0200108 0011000a   ; sr[68,69,70,71,72,73,74,75,126,127] sw[]
+ 187 0045c s_endpgm                 0x0

@@ -1,0 +1,939 @@
+ordinal	bits	set	binding	source	kind	loads	queries	reads	writes	buffer_reads	buffer_writes	format	emitted_image_format	effective_view	role
+2640	0	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	0	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	0	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	0	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	0	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	0	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	0	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	0	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	0	0	14	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	15	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	16	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	0	0	17	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	0	0	18	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	1	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	1	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	1	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	1	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	1	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	1	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	1	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	1	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	1	0	14	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	15	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	1	0	16	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	1	0	17	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	1	0	18	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	2	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	2	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	2	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	2	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	2	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	2	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	2	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	2	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	2	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	16	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	2	0	17	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	18	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	2	0	19	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	2	0	20	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	3	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	3	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	3	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	3	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	3	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	3	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	3	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	3	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	3	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	16	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	3	0	17	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	3	0	18	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	3	0	19	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	3	0	20	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	4	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	4	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	4	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	4	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	4	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	4	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	4	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	4	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	4	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	4	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	4	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	4	0	18	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	19	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	20	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	4	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	4	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	4	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	5	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	5	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	5	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	5	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	5	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	5	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	5	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	5	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	5	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	5	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	5	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	5	0	18	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	19	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	20	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	5	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	5	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	5	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	5	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	6	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	6	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	6	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	6	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	6	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	6	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	6	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	6	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	6	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	6	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	6	0	17	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	18	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	6	0	19	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	20	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	21	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	6	0	22	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	23	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	6	0	24	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	6	0	25	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	6	0	26	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	7	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	7	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	7	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	7	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	7	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	7	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	7	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	7	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	7	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	7	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	7	0	17	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	18	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	7	0	19	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	20	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	21	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	7	0	22	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	7	0	23	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	7	0	24	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	7	0	25	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	7	0	26	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	12	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	12	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	12	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	12	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	12	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	12	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	12	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	12	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	12	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	12	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	12	0	16	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	12	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	18	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	12	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	12	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	13	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	13	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	13	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	13	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	13	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	13	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	13	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	13	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	13	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	13	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	13	0	16	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	13	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	18	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	13	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	13	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	13	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	14	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	14	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	14	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	14	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	14	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	14	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	14	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	14	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	14	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	14	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	14	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	14	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	14	0	20	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	14	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	14	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	15	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	15	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	15	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	15	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	15	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	15	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	15	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	15	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	15	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	15	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2640	15	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2640	15	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	15	0	20	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	15	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	15	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	15	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	20	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	20	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	20	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	20	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	20	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	20	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	20	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	20	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	20	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	20	0	15	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	16	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	18	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	20	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	20	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	20	0	22	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	21	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	21	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	21	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	21	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	21	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	21	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	21	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	21	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	21	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	21	0	15	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	16	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	18	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	21	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	21	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	21	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	21	0	22	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	22	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	22	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	22	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	22	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	22	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	22	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	22	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	22	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	22	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	22	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	17	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	22	0	20	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	22	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	22	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	22	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	23	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	38	0	None	0	None	buffer/sampler
+2640	23	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	23	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	23	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	23	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	23	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	23	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	23	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	23	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	23	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	17	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	23	0	20	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	23	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	23	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	23	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	23	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2640	28	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	28	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	28	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	28	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	28	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	28	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	28	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	28	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	28	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	28	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	16	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	17	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	28	0	18	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	28	0	19	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	29	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	29	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	29	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	29	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	29	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	29	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	29	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	29	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	29	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	29	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	16	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	29	0	17	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	29	0	18	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	29	0	19	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2640	30	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	30	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	30	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	30	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	30	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	30	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	30	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	30	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	30	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	30	0	16	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	17	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	30	0	18	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	30	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	30	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2640	31	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	36	0	None	0	None	buffer/sampler
+2640	31	0	1	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2640	31	0	3	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	4	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	5	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2640	31	0	6	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	7	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2640	31	0	8	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	9	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2640	31	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2640	31	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2640	31	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2640	31	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2640	31	0	16	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	17	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2640	31	0	18	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2640	31	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2640	31	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2640	31	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	0	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	0	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	0	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	0	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	0	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	0	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	0	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	0	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	0	0	14	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	15	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	16	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	0	0	17	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	0	0	18	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	1	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	1	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	1	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	1	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	1	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	1	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	1	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	1	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	1	0	14	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	15	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	1	0	16	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	1	0	17	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	1	0	18	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	2	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	2	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	2	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	2	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	2	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	2	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	2	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	2	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	2	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	16	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	2	0	17	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	18	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	2	0	19	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	2	0	20	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	3	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	3	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	3	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	3	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	3	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	3	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	3	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	3	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	3	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	16	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	3	0	17	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	3	0	18	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	3	0	19	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	3	0	20	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	4	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	4	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	4	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	4	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	4	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	4	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	4	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	4	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	4	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	4	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	4	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	4	0	18	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	19	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	20	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	4	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	4	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	4	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	5	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	5	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	5	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	5	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	5	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	5	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	5	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	5	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	5	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	5	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	5	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	5	0	18	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	19	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	20	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	5	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	5	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	5	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	5	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	6	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	6	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	6	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	6	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	6	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	6	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	6	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	6	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	6	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	6	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	6	0	17	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	18	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	6	0	19	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	20	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	21	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	6	0	22	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	23	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	6	0	24	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	6	0	25	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	6	0	26	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	7	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	7	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	7	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	7	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	7	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	7	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	7	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	7	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	7	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	7	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	7	0	17	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	18	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	7	0	19	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	20	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	21	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	7	0	22	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	7	0	23	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	7	0	24	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	7	0	25	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	7	0	26	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	12	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	12	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	12	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	12	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	12	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	12	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	12	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	12	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	12	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	12	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	12	0	16	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	12	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	18	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	12	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	12	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	13	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	13	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	13	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	13	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	13	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	13	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	13	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	13	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	13	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	13	0	15	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	13	0	16	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	13	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	18	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	13	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	13	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	13	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	14	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	14	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	14	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	14	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	14	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	14	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	14	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	14	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	14	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	14	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	14	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	14	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	14	0	20	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	14	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	14	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	15	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	15	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	15	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	15	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	15	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	15	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	15	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	15	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	15	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	15	0	16	USER[2]+0x30	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed history X
+2646	15	0	17	USER[2]+0xf0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed history X
+2646	15	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	15	0	20	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	15	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	15	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	15	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	20	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	20	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	20	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	20	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	20	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	20	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	20	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	20	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	20	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	20	0	15	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	16	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	18	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	20	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	20	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	20	0	22	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	21	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	21	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	21	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	21	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	21	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	21	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	21	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	21	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	21	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	21	0	15	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	16	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	17	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	18	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	21	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	21	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	21	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	21	0	22	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	22	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	22	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	22	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	22	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	22	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	22	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	22	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	22	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	22	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	22	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	17	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	22	0	20	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	22	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	22	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	22	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	23	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	31	0	None	0	None	buffer/sampler
+2646	23	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	23	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	23	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	23	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	23	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	23	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	23	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	23	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	23	0	16	USER[2]+0x170	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	17	USER[2]+0xb0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	18	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	19	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	23	0	20	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	23	0	21	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	23	0	22	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	23	0	23	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	23	0	24	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	10	0	0	0	0	0	None	0	None	buffer/sampler
+2646	28	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	28	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	28	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	28	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	28	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	28	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	28	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	28	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	28	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	28	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	16	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	17	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	28	0	18	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	28	0	19	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	29	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	29	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	29	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	29	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	29	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	29	0	11	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	29	0	12	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	29	0	13	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	29	0	14	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	29	0	15	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	16	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	29	0	17	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	29	0	18	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	29	0	19	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	8	0	0	0	0	0	None	0	None	buffer/sampler
+2646	30	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	30	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	30	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	30	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	30	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	30	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	30	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	30	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	30	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	30	0	16	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	17	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	30	0	18	USER[2]+0x210	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(PrimaryOutputFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	30	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	30	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2646	31	0	0	USER[2][0x298]+0x0	StorageBuffer	0	0	0	0	29	0	None	0	None	buffer/sampler
+2646	31	0	1	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2646	31	0	2	USER[2]+0x130	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	2	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	3	USER[2]+0x70	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	4	USER[2]+0xd0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	9	9	9	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	5	USER[2]+0x90	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	6	USER[2]+0x110	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	7	USER[2]+0x190	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	8	USER[0]+0x70	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2646	31	0	9	USER[2]+0x150	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	R8_UNORM scene gather; misleading Uint symbol stays Float
+2646	31	0	10	USER[2]+0x1b0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	0	5	0	0	0	None	0	Some(PrimaryHistoryFloat)	Float previous primary; integer mode RGB9E5 sampled alias, not Uint
+2646	31	0	11	USER[2]+0x50	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(Exact(R8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	12	USER[2]+0x0	StorageBuffer	0	0	0	0	13	0	None	0	None	buffer/sampler
+2646	31	0	13	USER[2][0x290]+0x0	StorageBuffer	0	0	0	0	32	0	None	0	None	buffer/sampler
+2646	31	0	14	USER[0]+0xc0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(StencilAspectUint)	common AAB0CCB1 Uint stencil-only selected producer view
+2646	31	0	15	USER[2]+0x10	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	2	2	2	0	0	0	None	0	Some(StencilAspectUint)	BF6DF40 Uint stencil-only view
+2646	31	0	16	USER[2]+0x270	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba16Float)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	17	USER[2]+0x230	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM optional history output
+2646	31	0	18	USER[2]+0x250	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R32Uint)	33	Some(Exact(R32Uint))	R32_UINT packed RGB9E5 bits; same mutable backing as Float sampled alias
+2646	31	0	19	USER[2]+0x1d0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2646	31	0	20	USER[2]+0x1f0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unconditional last-binder nested output
+2646	31	0	21	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	9	0	0	0	0	0	None	0	None	buffer/sampler
+2641	0	0	0	USER[0]+0x60	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2641	0	0	1	USER[2]+0x0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2641	0	0	2	USER[2][0x80]+0x0	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2641	0	0	3	USER[2]+0x40	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R16Uint)	38	Some(Exact(R16Uint))	R16_UINT packed entity output
+2641	0	0	4	USER[2]+0x20	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(Exact(Rg8Unorm))	unchanged source-selected Float image; consumer proves exact effective format
+2641	0	0	5	USER[2]+0x60	StorageImage { dim: D2, arrayed: false, comp: Uint }	1	1	0	1	0	0	Some(R8Uint)	39	Some(Exact(R8Uint))	R8_UINT packed entity output
+2642	0	0	0	USER[2][0x80]+0x0	StorageBuffer	0	0	0	0	6	0	None	0	None	buffer/sampler
+2642	0	0	1	USER[2]+0x0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R16Uint))	R16_UINT packed entity input
+2642	0	0	2	USER[2]+0x20	SampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }	1	1	1	0	0	0	None	0	Some(Exact(R8Uint))	R8_UINT packed entity input
+2642	0	0	3	USER[2]+0x40	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2642	0	0	4	USER[2]+0x60	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(Rg8Unorm)	13	Some(Exact(Rg8Unorm))	RG8_UNORM unpacked entity output
+2644	0	0	0	USER[2]+0x20	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2644	0	0	1	USER[2][0xe0]+0x0	StorageBuffer	0	0	0	0	4	0	None	0	None	buffer/sampler
+2644	0	0	2	USER[2]+0x40	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2644	0	0	3	USER[0]+0x140	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	2	0	2	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2644	0	0	4	USER[2]+0x60	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2644	0	0	5	USER[2]+0x80	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	0	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2644	0	0	6	USER[2]+0xa0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(Rgba8Unorm)	unchanged source-selected Float image; consumer proves exact effective format
+2644	0	0	7	USER[2]+0xc0	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	Some(R8Unorm)	15	Some(Exact(R8Unorm))	R8_UNORM prepared render history output
+2644	0	0	8	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 83886080, 0]) }	2	0	0	0	0	0	None	0	None	buffer/sampler
+2644	0	0	9	USER[65535][0xffffffff]+0x0	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	2	0	0	0	0	0	None	0	None	buffer/sampler
+2645	0	0	0	USER[2]+0x20	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	1	1	1	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2645	0	0	1	USER[2]+0x0	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	5	5	5	0	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format
+2645	0	0	2	USER[0]+0x40	StorageBuffer	0	0	0	0	2	0	None	0	None	buffer/sampler
+2645	0	0	3	USER[2][0x60]+0x0	StorageBuffer	0	0	0	0	1	0	None	0	None	buffer/sampler
+2645	0	0	4	USER[2]+0x40	StorageImage { dim: D2, arrayed: false, comp: Float }	1	1	0	1	0	0	None	0	Some(SourceSelectedFloat)	unchanged source-selected Float image; consumer proves exact effective format

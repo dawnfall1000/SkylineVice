@@ -1,0 +1,165 @@
+{
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "acceptance": "INCOMPLETE; full lighting/cascade recorders unadmitted",
+  "private_target": "D:\\SkylineVice\\.worktrees\\t_8f8a6199\\target\\build",
+  "checks": {
+    "shader_analysis_build": 0,
+    "host_lib_and_tests_cargo_check": 0,
+    "tests_executed": false,
+    "gpu_executed": false,
+    "title_boot": false
+  },
+  "stage_counts": {
+    "links": 320,
+    "unique_stages": 169,
+    "lower_pass": 153,
+    "spirv_val_pass": 153
+  },
+  "effects": {
+    "cascadeshadows_classify": {
+      "stages": 11,
+      "lower_pass": 11,
+      "spirv_val_pass": 11,
+      "lower_failures": []
+    },
+    "cascadeshadows_processing": {
+      "stages": 8,
+      "lower_pass": 8,
+      "spirv_val_pass": 8,
+      "lower_failures": []
+    },
+    "cascadeshadows_rendering": {
+      "stages": 96,
+      "lower_pass": 84,
+      "spirv_val_pass": 84,
+      "lower_failures": [
+        {
+          "stage": "PS",
+          "ordinal": 92,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ne_u32 (Some(VOPC)) at 0x34: 1-92: needs exact Wave64 lane semantics (v_cmpx_ne_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmpx"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 93,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x3c: 1-93: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmpx"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 94,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x4c: 1-94: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmpx"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 109,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ne_u32 (Some(VOPC)) at 0x40: 1-109: needs exact Wave64 lane semantics (v_cmpx_ne_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 110,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x3c: 1-110: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 111,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x4c: 1-111: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 126,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ne_u32 (Some(VOPC)) at 0x34: 1-126: needs exact Wave64 lane semantics (v_cmpx_ne_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 127,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x4c: 1-127: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 128,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x4c: 1-128: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 143,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ne_u32 (Some(VOPC)) at 0x40: 1-143: needs exact Wave64 lane semantics (v_cmpx_ne_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 144,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x3c: 1-144: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        },
+        {
+          "stage": "PS",
+          "ordinal": 145,
+          "reason": "FAIL wave prepare: unsupported v_cmpx_ge_u32 (Some(VOPC)) at 0x4c: 1-145: needs exact Wave64 lane semantics (v_cmpx_ge_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+        }
+      ]
+    },
+    "deferred_lighting": {
+      "stages": 27,
+      "lower_pass": 27,
+      "spirv_val_pass": 27,
+      "lower_failures": []
+    },
+    "deferred_tiled": {
+      "stages": 27,
+      "lower_pass": 23,
+      "spirv_val_pass": 23,
+      "lower_failures": [
+        {
+          "stage": "CS",
+          "ordinal": 283,
+          "reason": "FAIL memory prepare: 0x16c: descriptor provenance: base dwords [Other, Other] are not a user pointer/descriptor or a proven scalar-load run"
+        },
+        {
+          "stage": "CS",
+          "ordinal": 284,
+          "reason": "FAIL memory prepare: 0x3a0: descriptor provenance: base dwords [Other, Other] are not a user pointer/descriptor or a proven scalar-load run"
+        },
+        {
+          "stage": "CS",
+          "ordinal": 285,
+          "reason": "FAIL control flow of 5-285: branch target 0x468 at 0x48 is not an instruction (decode stopped at 0x190: MIMG opcode 0xe5 (f1949f05) is not in the table)"
+        },
+        {
+          "stage": "CS",
+          "ordinal": 286,
+          "reason": "FAIL control flow of 5-286: branch target 0x6e4 at 0x4c is not an instruction (decode stopped at 0x3d0: MIMG opcode 0xe5 (f1949f05) is not in the table)"
+        }
+      ]
+    }
+  },
+  "authored_tests": {
+    "crates/skylinevice-arena-host/src/post/native_lighting/worklists_tests.rs": {
+      "current": 25,
+      "baseline": 0,
+      "added": 25
+    },
+    "crates/skylinevice-arena-host/src/post/native_lighting/tests.rs": {
+      "current": 12,
+      "baseline": 11,
+      "added": 1
+    },
+    "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_bounds.rs": {
+      "current": 5,
+      "baseline": 2,
+      "added": 3
+    },
+    "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_laser_fallback.rs": {
+      "current": 4,
+      "baseline": 1,
+      "added": 3
+    }
+  },
+  "hashes": {
+    "docs\\engine\\native-lighting-implementation\\inventory.tsv": "df0a4c71016ea27e44179d574a63537c9f9222ef4e02551b1bdc6497c9da73be",
+    "docs\\engine\\native-lighting-implementation\\lower-report.tsv": "fe9250bfcd47c0dd2be98fb3905e15bf3454bdfc22674b6b00cbf7e90dc4231b",
+    "docs\\engine\\native-lighting-implementation\\semantic-routes.tsv": "cc20fbbde6e9b5c8269f38f37d35908cd2a40cb3f52524c08d2983cf4ea898bb",
+    "target\\lighting-closure\\host-check-final.log": "3bad0d841438c92789c11b444b81355bb3cdd7c1641aaafacdbd35f9268ed97d",
+    "target/lighting-closure/host-check-final.log": "3bad0d841438c92789c11b444b81355bb3cdd7c1641aaafacdbd35f9268ed97d"
+  },
+  "reproduction": {
+    "extract_semantically_identical_json": true,
+    "inventory_and_route_bytes_identical": true
+  }
+}

@@ -2,9 +2,11 @@
 //! Query whole engine scene subsets, never an RDNA node or shader address.
 //! See docs/engine/ps5-bvh8-rayquery.md for the required producer/consumer proofs.
 
+use crate::startup_rt_bind::{tlas_layout_binding, write_tlas};
 use crate::startup_rt_scene::TraceScene;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
+use sv_vkcore::vk_device::RayTracingCaps;
 
 const SPIRV: &[u8] = include_bytes!("../shaders/rt/bvh8_rayquery.spv");
 pub const ARCHIVE_MEMBER: u32 = 0x40000;
@@ -165,15 +167,18 @@ pub struct Pipeline {
     handle: vk::Pipeline,
     local: [u32; 3],
     limits: vk::PhysicalDeviceLimits,
+    caps: RayTracingCaps,
 }
 
 impl Pipeline {
     /// # Safety
     /// Device and limits must be from the same Vulkan 1.2 physical/logical
     /// device pair, with accelerationStructure, rayQuery and bufferDeviceAddress
-    /// enabled. Retain the device and pipeline through the last GPU use.
+    /// enabled (`caps` is that device's negotiated answer). Retain the device and
+    /// pipeline through the last GPU use.
     pub unsafe fn new(
         device: &Device,
+        caps: RayTracingCaps,
         limits: vk::PhysicalDeviceLimits,
         local: [u32; 3],
     ) -> Result<Self> {
@@ -200,22 +205,16 @@ impl Pipeline {
             handle: vk::Pipeline::null(),
             local,
             limits,
+            caps,
         };
-        let bindings = [
-            vk::DescriptorType::ACCELERATION_STRUCTURE_KHR,
-            vk::DescriptorType::STORAGE_BUFFER,
-            vk::DescriptorType::STORAGE_BUFFER,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(i, ty)| {
+        let buffer = |binding| {
             vk::DescriptorSetLayoutBinding::default()
-                .binding(i as u32)
-                .descriptor_type(ty)
+                .binding(binding)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                 .descriptor_count(1)
                 .stage_flags(vk::ShaderStageFlags::COMPUTE)
-        })
-        .collect::<Vec<_>>();
+        };
+        let bindings = [tlas_layout_binding(caps, 0, vk::ShaderStageFlags::COMPUTE), buffer(1), buffer(2)];
         let push = [vk::PushConstantRange::default()
             .stage_flags(vk::ShaderStageFlags::COMPUTE)
             .size(16)];
@@ -330,15 +329,6 @@ impl Pipeline {
                 || h.offset + h.range <= r.offset,
             "BVH8 ray and hit ranges overlap"
         );
-        let structures = [scene.tlas];
-        let mut as_info = vk::WriteDescriptorSetAccelerationStructureKHR::default()
-            .acceleration_structures(&structures);
-        let mut as_write = vk::WriteDescriptorSet::default()
-            .dst_set(set)
-            .dst_binding(0)
-            .descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR)
-            .push_next(&mut as_info);
-        as_write.descriptor_count = 1;
         let ranges = [[r], [h]];
         let bind_buffer = |i: usize| {
             vk::WriteDescriptorSet::default()
@@ -355,8 +345,9 @@ impl Pipeline {
         ];
         let push = push.map(u32::to_ne_bytes).concat();
         unsafe {
+            write_tlas(&self.device, self.caps, set, 0, scene.tlas)?;
             self.device
-                .update_descriptor_sets(&[as_write, bind_buffer(0), bind_buffer(1)], &[]);
+                .update_descriptor_sets(&[bind_buffer(0), bind_buffer(1)], &[]);
             self.device
                 .cmd_bind_pipeline(cb, vk::PipelineBindPoint::COMPUTE, self.handle);
             self.device.cmd_bind_descriptor_sets(

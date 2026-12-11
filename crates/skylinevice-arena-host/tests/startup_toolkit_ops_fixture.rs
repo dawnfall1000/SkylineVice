@@ -223,7 +223,7 @@ pub extern "C" fn fixture_add_image(image_base: usize, record: usize, format: i3
         gpu.images.push((image, memory, view, format, range));
         let lease: Lease = Arc::new(Handle);
         let binding = NativeBinding::Image {
-            owner: "fixture",
+            owner: "fixture", dimensions: (mips, layers),
             role: match role { 1 => ImageRole::Depth, 2 => ImageRole::Sampled, _ => ImageRole::Color },
             image,
             view,
@@ -249,7 +249,7 @@ fn binding_of(index: usize) -> Result<NativeBinding> {
     let (image, _, view, format, range) = gpu.images[index];
     let aspect_depth = range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH);
     Ok(NativeBinding::Image {
-        owner: "fixture",
+        owner: "fixture", dimensions: (range.level_count, range.layer_count),
         role: if aspect_depth { ImageRole::Depth } else { ImageRole::Color },
         image, view, format,
         extent: vk::Extent3D { width: 64, height: 32, depth: 1 },

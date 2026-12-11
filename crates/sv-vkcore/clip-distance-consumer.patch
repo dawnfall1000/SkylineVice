@@ -1,0 +1,12 @@
+diff --git a/crates/skylinevice-arena-host/src/prim/startup_sv_pixel_binding.rs b/crates/skylinevice-arena-host/src/prim/startup_sv_pixel_binding.rs
+--- a/crates/skylinevice-arena-host/src/prim/startup_sv_pixel_binding.rs
++++ b/crates/skylinevice-arena-host/src/prim/startup_sv_pixel_binding.rs
+@@ -176,5 +176,8 @@
+ /// Final check on the logical device that will own the module.
+ pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFeatures) -> Result<()> {
++    if lowered.requires_clip_distance() {
++        enabled.check_clip_distance().with_context(|| format!("{} requires native clip planes", lowered.key))?;
++    }
+     if lowered.requires_fragment_pixel_interlock() {
+         enabled.check_fragment_pixel_interlock()?;
+     }

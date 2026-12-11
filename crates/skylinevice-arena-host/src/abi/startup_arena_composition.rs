@@ -143,6 +143,8 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= crate::startup_ui_menu_graphics::retire_device();
     live |= crate::startup_output::startup_regular_ui::startup_ui_context::bink_ui_frame::retire_device();
     live |= crate::startup_water_draws::retire_device();
+    live |= crate::world_pass_provider::retire_device();
+    live |= crate::native_geometry::mesh_route::retire_device();
     live |= crate::startup_terrain_raster::pass::retire_device();
     live |= crate::startup_state_registry::retire_device(device);
     live |= startup_ambient_compute::retire_device();

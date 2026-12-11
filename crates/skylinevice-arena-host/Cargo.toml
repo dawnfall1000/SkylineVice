@@ -12,6 +12,7 @@ anyhow = "1"
 ash = "0.38"
 png = "0.18"
 sv-av = { path = "../sv-av" }
+sv-audio = { path = "../sv-audio" }
 sv-input = { path = "../sv-input" }
 sv-quality = { path = "../sv-quality" }
 sv-core = { path = "../sv-core" }
@@ -21,6 +22,7 @@ sv-effects = { path = "../sv-effects" }
 sv-shader = { path = "../sv-shader", features = ["fxdb"] }
 sv-frame = { path = "../sv-frame" }
 sv-prim = { path = "../sv-prim" }
+sv-rt = { path = "../sv-rt" }
 sv-input-remap = { path = "../sv-input-remap", features = ["c-abi"] }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }
 skylinevice-color-picker = { path = "../skylinevice-color-picker" }

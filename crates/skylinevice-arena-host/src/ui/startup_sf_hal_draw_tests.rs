@@ -265,7 +265,10 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
             count: replay.indices.len() as u32,
             first_index: 0,
         };
-        let (draw, blend) = native_draw(&mut route, &device, ready, &pass.stages, &user, &slots, &batch, &constants, None, &mut |bytes| {
+        let mut no_bank = || -> Result<crate::startup_sf_publish::null_texture::SamplerBank> { anyhow::bail!("untextured fixture has no sampler bank") };
+        let mut no_zero = |_: &sv_shader::DescKind| -> Result<crate::startup_reader_chokes::NativeBinding> { anyhow::bail!("untextured fixture has no zero slot") };
+        let mut inputs = DrawInputs { image: 0, words: vec![], bank: &mut no_bank, zero: &mut no_zero };
+        let (draw, blend) = native_draw(&mut route, &device, ready, &pass.stages, &user, &slots, &batch, &constants, None, &mut inputs, &mut |bytes| {
             let (buffer, _) = host_buffer(bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)?;
             Ok(BufferSlice { buffer, offset: 0, range: bytes.len() as u64, lease: lease.clone() })
         })?;
@@ -856,13 +859,138 @@ fn r93_dumped_menu_batch_replays_to_the_stock_backdrop() -> Result<()> {
     Ok(())
 }
 
-/// r124: the textured arm serves exactly one FRAGMENT scalar dword (r123a: 4).
+fn fake_binding(binding: u32, ty: vk::DescriptorType, source: binder::Source) -> binder::PlannedBinding {
+    binder::PlannedBinding {
+        binding,
+        ty,
+        stages: vk::ShaderStageFlags::FRAGMENT,
+        slot: None,
+        immutable: None,
+        source,
+        detail: sv_shader::BindingDetail::Single,
+        kind: sv_shader::DescKind::StorageBuffer,
+    }
+}
+
+fn fake_plan(bindings: Vec<binder::PlannedBinding>, values: Vec<(vk::ShaderStageFlags, u16)>) -> binder::BindPlan {
+    binder::BindPlan::fixture(bindings, vec![], vec![], vec![], values)
+}
+
+fn images() -> Vec<binder::PlannedBinding> {
+    let block = |field| binder::Source::Block { dword: 2, field, class: binder::Class::Image32 };
+    vec![
+        fake_binding(0, vk::DescriptorType::SAMPLED_IMAGE, block(6)),
+        fake_binding(1, vk::DescriptorType::SAMPLED_IMAGE, block(2)),
+    ]
+}
+
+fn bank_bindings() -> Vec<binder::PlannedBinding> {
+    vec![
+        fake_binding(2, vk::DescriptorType::SAMPLER, binder::Source::GlobalSamplers),
+        fake_binding(3, vk::DescriptorType::STORAGE_BUFFER, binder::Source::GlobalSamplerCount),
+    ]
+}
+
+/// A pass whose scalar user dwords start at `base` (`pass+0x56`) with `count` dwords.
+fn value_user(base: u8, count: u8) -> binder::PassUserData {
+    binder::PassUserData { value_range: Some((base, count)), ..Default::default() }
+}
+
+const BANK: crate::startup_sf_publish::null_texture::SamplerBank =
+    crate::startup_sf_publish::null_texture::SamplerBank { manager: 0x5000, ids: [7, 8, 9, 10, 11, 12] };
+
+/// r302 / r321: the plan kinds, read from the plan itself.
 #[test]
-fn textured_uniform_dword_is_the_one_fragment_scalar() {
-    use ash::vk::ShaderStageFlags as S;
-    assert_eq!(textured_uniform_dword(&[(S::FRAGMENT, 4)]).unwrap(), 4);
-    for shape in [&[][..], &[(S::VERTEX, 4)], &[(S::FRAGMENT, 4), (S::FRAGMENT, 5)], &[(S::FRAGMENT, 4), (S::VERTEX, 0)]] {
-        let e = textured_uniform_dword(shape).unwrap_err().to_string();
-        assert!(e.contains("not exactly one FRAGMENT dword"), "{shape:?}: {e}");
+fn textured_plan_kinds_are_read_from_the_plan() {
+    const F: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+    const V: vk::ShaderStageFlags = vk::ShaderStageFlags::VERTEX;
+    // the bank with any number of value dwords, in any stage, indexes it.
+    for values in [vec![(F, 4)], vec![(F, 4), (F, 5)], vec![(V, 4)], vec![(F, 4), (V, 0)]] {
+        assert_eq!(textured_kind(&fake_plan([images(), bank_bindings()].concat(), values)).unwrap(), TexturedKind::Sampler);
+    }
+    // no sampler binding: sampler-less, with or without scalar dwords (plain values).
+    assert_eq!(textured_kind(&fake_plan(images(), vec![])).unwrap(), TexturedKind::SamplerLess);
+    assert_eq!(textured_kind(&fake_plan(images(), vec![(F, 4)])).unwrap(), TexturedKind::SamplerLess);
+    // set_ui_vertex_rows requires a fragment-only plan: one FRAGMENT stage, push_offset 0.
+    let fragment_stage = binder::StagePlan {
+        flags: F, remap: vec![], push_offset: 0, push_dwords: 0, user: vec![], user_at: 0, strides: vec![], meshlet_base: None,
+    };
+    let mut b = binder::BindPlan::fixture(images(), vec![], vec![fragment_stage], vec![], vec![(F, 4)]);
+    b.set_sampler_less_textured().expect("scalar dwords are plain values of a sampler-less plan");
+    assert!(b.set_sampler_less_textured().is_err(), "marked twice");
+    b.set_ui_vertex_rows([0; 64]).expect("a sampler-less textured plan is a textured UI plan");
+    assert!(fake_plan(images(), vec![]).set_ui_vertex_rows([0; 64]).is_err());
+    let mut with_sampler = fake_plan([images(), vec![fake_binding(2, vk::DescriptorType::COMBINED_IMAGE_SAMPLER, binder::Source::Owner("x".into()))]].concat(), vec![(F, 4)]);
+    assert!(with_sampler.set_sampler_less_textured().is_err());
+    // (c) a sampler binding with no dword to index it is the one remaining refusal.
+    for plan in [
+        fake_plan([images(), bank_bindings()].concat(), vec![]),
+        fake_plan([images(), vec![fake_binding(2, vk::DescriptorType::COMBINED_IMAGE_SAMPLER, binder::Source::Owner("x".into()))]].concat(), vec![]),
+    ] {
+        let e = textured_kind(&plan).unwrap_err().to_string();
+        assert!(e.contains("no user value dword to index it") && e.contains("bindings (0 SAMPLED_IMAGE"), "{e}");
+    }
+    // a static (immutable) sampler needs no index.
+    let fixed = fake_plan([images(), vec![fake_binding(2, vk::DescriptorType::SAMPLER, binder::Source::StaticSampler([0; 4]))]].concat(), vec![]);
+    assert_eq!(textured_kind(&fixed).unwrap(), TexturedKind::SamplerLess);
+}
+
+/// r321 (G3): a multi-dword plan gets consecutive HAL words from the pass value base
+/// (01A1FFA0.c:1562-1637); dwords outside the published words push 0 and are named.
+#[test]
+fn multi_dword_plan_takes_consecutive_hal_words() {
+    const F: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+    const V: vk::ShaderStageFlags = vk::ShaderStageFlags::VERTEX;
+    let plan = fake_plan(images(), vec![(F, 4), (F, 5), (V, 4), (F, 7), (F, 2)]);
+    let words = [0x11, 0x22, 0x33];
+    let mut calls = 0;
+    let mut bank = || { calls += 1; Ok(BANK) };
+    let out = user_values(&plan, &value_user(4, 4), &words, &TexturedKind::SamplerLess, &mut bank).unwrap();
+    assert_eq!(calls, 0);
+    assert_eq!(out.values.get(&(F, 4)), Some(&0x11));
+    assert_eq!(out.values.get(&(F, 5)), Some(&0x22));
+    assert_eq!(out.values.get(&(V, 4)), Some(&0x11), "stock publishes the same words to VS and PS");
+    // dword 7 is word 3, past [HAL+9B60] = 3; dword 2 is below the base.
+    assert_eq!((out.values.get(&(F, 7)), out.values.get(&(F, 2))), (Some(&0), Some(&0)));
+    assert_eq!(out.unpublished, vec![(F, 7), (F, 2)]);
+    assert!(out.samplers.is_empty() && out.bank.is_none());
+    // a pass without a value range publishes nothing.
+    let none = user_values(&plan, &binder::PassUserData::default(), &words, &TexturedKind::SamplerLess, &mut || Ok(BANK)).unwrap();
+    assert_eq!(none.unpublished.len(), 5);
+}
+
+/// r321 (G3): in a bank plan every published word the bank holds is a sampler index
+/// (kinds 9/10 store a second id, 08CF5660.c:28); other words stay plain values.
+#[test]
+fn bank_plan_samplers_are_the_words_the_bank_holds() {
+    const F: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+    let mut plan = fake_plan([images(), bank_bindings()].concat(), vec![(F, 4), (F, 5), (F, 6)]);
+    let words = [9, 12, 0xdead];
+    let out = user_values(&plan, &value_user(4, 3), &words, &TexturedKind::Sampler, &mut || Ok(BANK)).unwrap();
+    assert_eq!(out.samplers.iter().map(|(s, d, id, _)| (*s, *d, *id)).collect::<Vec<_>>(), vec![(F, 4, 9), (F, 5, 12)]);
+    assert_eq!(out.values.get(&(F, 6)), Some(&0xdead));
+    plan.set_bank_samplers(out.samplers.clone()).unwrap();
+    // no published word is a bank id: named refusal.
+    let plan = fake_plan([images(), bank_bindings()].concat(), vec![(F, 4)]);
+    let e = format!("{:#}", user_values(&plan, &value_user(4, 2), &[0xdead, 0], &TexturedKind::Sampler, &mut || Ok(BANK)).unwrap_err());
+    assert!(e.contains("carries a bank sampler id"), "{e}");
+    // a missing bank owner is named only for a plan that indexes the bank.
+    let e = format!("{:#}", user_values(&plan, &value_user(4, 2), &[9], &TexturedKind::Sampler, &mut || anyhow::bail!("no six-entry sampler-bank owner")).unwrap_err());
+    assert!(e.contains("indexes the global sampler bank") && e.contains("no six-entry"), "{e}");
+}
+
+/// r321 (G4): a sampler-less plan never touches the sampler manager, with or without values.
+#[test]
+fn sampler_less_plan_never_touches_the_manager() {
+    const F: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+    for values in [vec![], vec![(F, 4)]] {
+        let plan = fake_plan(images(), values);
+        let kind = textured_kind(&plan).unwrap();
+        assert_eq!(kind, TexturedKind::SamplerLess);
+        let mut bank = || -> Result<crate::startup_sf_publish::null_texture::SamplerBank> {
+            panic!("a sampler-less plan resolved the sampler manager")
+        };
+        let out = user_values(&plan, &value_user(4, 2), &[9, 1], &kind, &mut bank).unwrap();
+        assert!(out.bank.is_none() && out.samplers.is_empty());
     }
 }

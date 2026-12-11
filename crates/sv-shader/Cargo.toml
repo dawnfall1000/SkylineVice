@@ -10,6 +10,7 @@ crate-type = ["rlib"]
 
 [dependencies]
 anyhow = "1"
+sha2 = "0.10.9"
 
 # FXDB adapter (`sv_shader::fxdb`): builds a `StageInput` from a mounted `sv_effects` readiness stage.
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
@@ -40,4 +41,8 @@ required-features = ["fxdb"]
 
 [[bin]]
 name = "mesh_probe"
+required-features = ["fxdb"]
+
+[[bin]]
+name = "post_probe"
 required-features = ["fxdb"]

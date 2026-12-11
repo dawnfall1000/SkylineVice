@@ -1,0 +1,2654 @@
+site	block	global	bytes	capstone_access	instruction
+03837D18	03837D00	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x6bb2289]
+03837D26	03837D00	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb1f92], 0
+03837D49	03837D3B	0E3F5374	4	1	cmp dword ptr [rip + 0xabbd621], 0xab728afb
+03837D62	03837D5C	0E3F5378	1	1	mov cl, byte ptr [rip + 0xabbd610]
+03837D85	03837D7C	0E3F5374	4	1	cmp dword ptr [rip + 0xabbd5e5], 0xab728afb
+03837DA2	03837D9C	0E3F5378	1	1	mov cl, byte ptr [rip + 0xabbd5d0]
+03837DD0	03837DD0	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab87036]
+03837E0C	03837DD0	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab87005]
+03837E4D	03837E4D	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab86fb9]
+03837E89	03837E4D	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab86f88]
+03837ED4	03837EB2	0E6B6FEC	4	1	movsxd rcx, dword ptr [rip + 0xae7f111]
+03837EE7	03837EB2	0CD4E270	8	1	lea rcx, [rip + 0x9516382]
+03837F04	03837EB2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb1db4], 0
+03837F54	03837F1A	09DC8D70	8	1	lea rax, [rip + 0x6590e15]
+03837F5B	03837F1A	09DC8DE8	8	1	lea rsi, [rip + 0x6590e86]
+03837FAB	03837F1A	09AB9CA0	16	1	vmovups xmm0, xmmword ptr [rip + 0x6281ced]
+03837FBB	03837F1A	09AAD7D0	8	1	vmovsd xmm0, qword ptr [rip + 0x627580d]
+03837FFD	03837F1A	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x64422d7]
+03838035	03838035	0CD260DC	4	1	vmovss xmm0, dword ptr [rip + 0x94ee09f]
+0383803F	0383803F	09C7BF1C	4	1	vmovss xmm0, dword ptr [rip + 0x6443ed5]
+03838075	03838047	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb1c43], 0
+038380DD	038380DD	0B3CFB48	1	1	cmp byte ptr [rip + 0x7b97a64], 1
+03838101	03838101	0BF0E630	8	1	mov rbx, qword ptr [rip + 0x86d6528]
+03838111	03838111	0B3CFAD0	8	1	mov rcx, qword ptr [rip + 0x7b979b8]
+03838121	03838121	0B3CFB40	4	1	cmp dword ptr [rip + 0x7b97a18], 2
+03838137	0383812E	0BF0E628	8	1	mov rdx, qword ptr [rip + 0x86d64ea]
+03838165	03838165	09C94C48	8	1	vmovsd xmm1, qword ptr [rip + 0x645cadb]
+03838174	03838165	0B3CFAE0	4	1	mov r8d, dword ptr [rip + 0x7b97965]
+03838189	03838189	0B3CFAD8	8	1	mov r9, qword ptr [rip + 0x7b97948]
+0383820B	038381F0	0E7BBBB4	1	1	mov al, byte ptr [rip + 0xaf839a3]
+03838243	03838243	0BF0E640	4	1	mov eax, dword ptr [rip + 0x86d63f7]
+03838249	03838243	09AB3C40	8	1	lea rcx, [rip + 0x627b9f0]
+0383825C	03838253	0BF0E644	32	1	vmovupd ymm0, ymmword ptr [rip + 0x86d63e0]
+038382AD	038382AD	0B3CFB10	4	1	mov ecx, dword ptr [rip + 0x7b9785d]
+038382B7	038382B7	0B3CFB08	8	1	mov rsi, qword ptr [rip + 0x7b9784a]
+0383831A	038382E7	0BF0E630	8	1	mov rbx, qword ptr [rip + 0x86d630f]
+03838334	0383832A	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf83915]
+03838366	0383833D	0BF0E630	8	1	mov rbx, qword ptr [rip + 0x86d62c3]
+0383837B	0383836D	0B3CFB40	4	1	mov eax, dword ptr [rip + 0x7b977bf]
+03838392	03838392	0B3CFAF8	4	1	mov ecx, dword ptr [rip + 0x7b97760]
+038383A0	038383A0	0B3CFAF0	8	1	mov rsi, qword ptr [rip + 0x7b97749]
+038383E3	038383DD	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf83866]
+03838447	03838447	0B3CFB40	4	1	mov eax, dword ptr [rip + 0x7b976f3]
+03838452	03838452	0B3CFB28	4	1	mov ecx, dword ptr [rip + 0x7b976d0]
+0383845C	0383845C	0B3CFB20	8	1	mov rsi, qword ptr [rip + 0x7b976bd]
+038384CD	038384C8	0BF0E67C	4	1	div dword ptr [rip + 0x86d61a9]
+038384D3	038384C8	0B3CFAD0	8	1	mov rcx, qword ptr [rip + 0x7b975f6]
+0383865C	0383865C	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736b9c6]
+03838697	03838697	0AFA9500	1	1	mov al, byte ptr [rip + 0x7770e63]
+038386A5	038386A5	0AF08870	1	2	mov byte ptr [rip + 0x76d01c4], 1
+038386AC	038386A5	0AFAB5B0	8	1	mov rbx, qword ptr [rip + 0x7772efd]
+038386E5	038386D9	0BF0DE50	1	1	mov cl, byte ptr [rip + 0x86d5765]
+038386EB	038386D9	0BF0DE50	1	2	mov byte ptr [rip + 0x86d575e], 1
+03838705	038386D9	0BF0E388	1	1	mov al, byte ptr [rip + 0x86d5c7d]
+0383870B	038386D9	0E6B6FEC	4	1	movsxd rcx, dword ptr [rip + 0xae7e8da]
+03838721	038386D9	0CD4E270	8	1	lea rcx, [rip + 0x9515b48]
+0383873B	0383873B	0AFA9500	1	1	mov al, byte ptr [rip + 0x7770dbf]
+03838749	03838749	0AF08870	1	2	mov byte ptr [rip + 0x76d0120], 1
+03838750	03838749	0AFAB5B0	8	1	mov rbx, qword ptr [rip + 0x7772e59]
+03838790	03838790	0C62C3EC	1	1	cmp byte ptr [rip + 0x8df3c55], 1
+0383879D	0383879D	0C62C43C	4	1	vmovss xmm0, dword ptr [rip + 0x8df3c97]
+038387B7	038387B7	0D6FABE0	8	1	mov rax, qword ptr [rip + 0x9ec2422]
+038387BE	038387B7	0D6FABC0	8	1	mov rcx, qword ptr [rip + 0x9ec23fb]
+038387C5	038387B7	0BF6DF00	1	1	cmp byte ptr [rip + 0x8735734], 0
+038387CC	038387B7	0C62C417	1	1	mov r15b, byte ptr [rip + 0x8df3c44]
+038387D3	038387B7	0D6FABF8	8	1	mov rdx, qword ptr [rip + 0x9ec241e]
+038387FC	038387FC	0BF6DF11	1	1	cmp byte ptr [rip + 0x873570e], 1
+03838805	03838805	0BF6DF10	1	1	cmp byte ptr [rip + 0x8735704], 0xff
+0383880E	0383880E	0BF1A428	8	1	mov rsi, qword ptr [rip + 0x86e1c13]
+03838815	0383880E	0BF1A508	8	1	mov rdi, qword ptr [rip + 0x86e1cec]
+03838863	03838821	0E6B6FEC	4	1	movsxd rax, dword ptr [rip + 0xae7e782]
+0383886A	03838821	0CD4E270	8	1	lea rcx, [rip + 0x95159ff]
+03838878	03838821	0BF0C5F1	1	1	cmp byte ptr [rip + 0x86d3d72], 1
+038388BF	038388BF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb13f9], 0
+03838923	03838923	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb1395], 0
+0383892B	03838923	0BF1A428	8	1	mov rbx, qword ptr [rip + 0x86e1af6]
+03838948	03838942	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf83301]
+03838982	03838982	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb1336], 0
+038389B7	03838999	0BF1A3A0	8	1	mov rdi, qword ptr [rip + 0x86e19e2]
+038389BE	03838999	0BF1A3A8	8	1	mov rcx, qword ptr [rip + 0x86e19e3]
+038389C5	03838999	0BF0F148	8	1	mov rdx, qword ptr [rip + 0x86d677c]
+038389CC	03838999	0BF0F150	8	1	mov rsi, qword ptr [rip + 0x86d677d]
+038389D7	03838999	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x64418fd]
+038389EB	03838999	09D1B790	1	1	vpbroadcastb xmm4, byte ptr [rip + 0x64e2d9c]
+03838A29	03838999	09C7C51C	4	1	vmovss xmm0, dword ptr [rip + 0x6443aeb]
+03838A3F	03838999	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86e19e2]
+03838A5B	03838999	0C62C3F4	4	1	vmovss xmm1, dword ptr [rip + 0x8df3991]
+03838A63	03838999	0C62C430	4	1	vmulss xmm1, xmm1, dword ptr [rip + 0x8df39c5]
+03838A6F	03838999	0D6FABB4	4	1	vcvtsi2ss xmm1, xmm6, dword ptr [rip + 0x9ec213d]
+03838A81	03838999	09C7DDF8	4	1	vmulss xmm1, xmm1, dword ptr [rip + 0x644536f]
+03838AAA	03838999	0C62C43C	4	1	vmulss xmm0, xmm1, dword ptr [rip + 0x8df398a]
+03838AB2	03838999	09D1B78E	2	1	vpbroadcastw xmm3, word ptr [rip + 0x64e2cd3]
+03838ACD	03838999	0C62C434	4	1	vmovss xmm0, dword ptr [rip + 0x8df395f]
+03838B01	03838999	09AB8360	16	1	vpshufb xmm0, xmm0, xmmword ptr [rip + 0x627f856]
+03838B22	03838999	09C7A320	4	1	vpbroadcastd xmm1, dword ptr [rip + 0x64417f5]
+03838B4F	03838999	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6441784]
+03838B74	03838999	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bb111c], 0
+03838BAB	03838BAB	0E6B6F90	8	1	lea rax, [rip + 0xae7e3de]
+03838BB7	03838BAB	0BF0E5F2	8	1	lea rdx, [rip + 0x86d5a34]
+03838BBE	03838BAB	0BF1A428	8	1	mov r13, qword ptr [rip + 0x86e1863]
+03838BC5	03838BAB	0D6FABE0	8	1	mov r12, qword ptr [rip + 0x9ec2014]
+03838BD0	03838BAB	0DCC8350	8	1	lea rcx, [rip + 0xa48f779]
+03838BDC	03838BAB	0D6FABF8	8	1	mov rdx, qword ptr [rip + 0x9ec2015]
+03838BFF	03838BAB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb10b9], 0
+03838C0D	03838C0D	0B3D1840	4	1	vmovd xmm1, dword ptr [rip + 0x7b98c2b]
+03838C15	03838C0D	09C7A2DC	4	1	vbroadcastss xmm2, dword ptr [rip + 0x64416be]
+03838C1E	03838C0D	09C7E294	4	1	vmulss xmm0, xmm0, dword ptr [rip + 0x644566e]
+03838C3A	03838C0D	0B3D1844	4	1	vpinsrd xmm1, xmm1, dword ptr [rip + 0x7b98c00], 1
+03838C71	03838C71	0B3D18C0	4	1	vmovss xmm1, dword ptr [rip + 0x7b98c47]
+03838C79	03838C79	09C7DDC0	4	1	vbroadcastss xmm2, dword ptr [rip + 0x644513e]
+03838C8A	03838C79	09C7BE34	4	1	vucomiss xmm1, dword ptr [rip + 0x64431a2]
+03838CA1	03838CA1	0B3D17DA	2	1	movzx eax, word ptr [rip + 0x7b98b32]
+03838CA8	03838CA1	0B3D18C0	4	1	vmovss dword ptr [rip + 0x7b98c10], xmm0
+03838CB2	03838CA1	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf82f97]
+03838CBB	03838CBB	0B3D17C8	8	1	lea rdx, [rip + 0x7b98b06]
+03838CEB	03838CE3	0B3D17C8	8	1	lea rax, [rip + 0x7b98ad6]
+03838D4D	03838CE3	0B3D17DA	2	1	movzx eax, word ptr [rip + 0x7b98a86]
+03838D56	03838CE3	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf82ef3]
+03838D5F	03838D5F	0B3D17C8	8	1	lea rdx, [rip + 0x7b98a62]
+03838D87	03838D87	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb0f31], 0
+03838DA1	03838D96	0B3D1848	8	1	cmp qword ptr [rip + 0x7b98a9f], 0
+03838DA9	03838D96	0B3D1848	8	1	lea rdx, [rip + 0x7b98a98]
+03838DFF	03838D96	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb0eb9], 0
+03838E30	03838E30	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb0e88], 0
+03838E4F	03838E4F	0B3D181A	2	1	movzx eax, word ptr [rip + 0x7b989c4]
+03838E62	03838E60	0B3D17C8	8	1	lea rcx, [rip + 0x7b9895f]
+03838E76	03838E76	0B3D17C8	8	1	lea rcx, [rip + 0x7b9894b]
+03838EB6	03838EAD	0B3D1820	2	1	movzx eax, word ptr [rip + 0x7b98963]
+03838F07	03838F03	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf82d42]
+03838F63	03838F63	0B3D1824	2	1	movzx eax, word ptr [rip + 0x7b988ba]
+03838FA8	03838FA8	0B3D1850	8	1	mov rax, qword ptr [rip + 0x7b988a1]
+03838FBE	03838FB8	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf82c8b]
+03838FF0	03838FC7	0B3D1850	8	1	mov rax, qword ptr [rip + 0x7b98859]
+03838FF7	03838FF7	0B3D1838	2	1	movzx ecx, word ptr [rip + 0x7b9883a]
+0383902B	0383902B	0B3D1810	8	1	mov r10, qword ptr [rip + 0x7b987de]
+03839032	0383902B	0B3D1840	4	1	mov esi, dword ptr [rip + 0x7b98808]
+03839038	0383902B	0B3D1844	4	1	mov edx, dword ptr [rip + 0x7b98806]
+0383903E	0383902B	0B3D1818	1	1	movzx ecx, byte ptr [rip + 0x7b987d3]
+038391D6	038391D6	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736ae4c]
+03839211	03839211	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb0aa7], 0
+0383923B	0383922B	0B3D181A	2	1	movzx eax, word ptr [rip + 0x7b985d8]
+03839249	03839247	0B3D17C8	8	1	lea rcx, [rip + 0x7b98578]
+0383925D	0383925D	0B3D17C8	8	1	lea rcx, [rip + 0x7b98564]
+038392A7	038392A1	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf829a2]
+038392D7	038392D7	0B3D1820	2	1	movzx eax, word ptr [rip + 0x7b98542]
+0383931C	0383931C	0B3D1822	2	1	movzx eax, word ptr [rip + 0x7b984ff]
+03839375	03839370	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf828d4]
+038393D9	038393D9	0B3D1824	2	1	movzx eax, word ptr [rip + 0x7b98444]
+0383941E	0383941E	0B3D1860	8	1	mov rax, qword ptr [rip + 0x7b9843b]
+03839434	0383942E	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf82815]
+03839466	0383943D	0B3D1860	8	1	mov rax, qword ptr [rip + 0x7b983f3]
+0383946D	0383946D	0B3D183A	2	1	movzx ecx, word ptr [rip + 0x7b983c6]
+038394A1	038394A1	0B3D1848	8	1	mov rax, qword ptr [rip + 0x7b983a0]
+038394B7	038394B1	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf82792]
+038394E5	038394C0	0B3D1848	8	1	mov rax, qword ptr [rip + 0x7b9835c]
+038394F0	038394F0	0B3D182A	2	1	movzx eax, word ptr [rip + 0x7b98333]
+03839539	03839539	0B3D18C4	1	1	movzx ebx, byte ptr [rip + 0x7b98384]
+03839540	03839539	0B3D18B0	8	1	lea r14, [rip + 0x7b98369]
+0383955A	03839554	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf826ef]
+03839590	03839590	0B3D1838	2	1	movzx ecx, word ptr [rip + 0x7b982a1]
+038395CB	038395CB	0B3D18C5	1	1	movzx ebx, byte ptr [rip + 0x7b982f3]
+038395D2	038395CB	0B3D18A0	8	1	lea r14, [rip + 0x7b982c7]
+038395EC	038395E6	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf8265d]
+03839622	03839622	0B3D1828	2	1	movzx eax, word ptr [rip + 0x7b981ff]
+03839634	03839634	0B3D1828	2	1	movzx eax, word ptr [rip + 0x7b981ed]
+03839640	03839640	0E769EF0	8	1	mov rcx, qword ptr [rip + 0xaf308a9]
+03839684	03839684	0B3D1810	8	1	mov r10, qword ptr [rip + 0x7b98185]
+0383968B	03839684	0B3D1840	4	1	mov esi, dword ptr [rip + 0x7b981af]
+03839691	03839684	0B3D1844	4	1	mov edx, dword ptr [rip + 0x7b981ad]
+03839697	03839684	0B3D1818	1	1	movzx ecx, byte ptr [rip + 0x7b9817a]
+0383982C	0383982C	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736a7f6]
+0383987F	03839867	0BF0E1C0	8	1	lea rdx, [rip + 0x86d493a]
+03839886	03839867	0B3D1858	8	1	mov rax, qword ptr [rip + 0x7b97fcb]
+03839895	03839867	0BF6DEF8	8	1	mov rax, qword ptr [rip + 0x873465c]
+038398C0	038398BB	0C31F240	8	1	mov r14, qword ptr [rip + 0x8ae5979]
+038398D6	038398D6	0BF6DEF8	8	1	mov rcx, qword ptr [rip + 0x873461b]
+038398EA	038398EA	0BF03520	8	1	vmovsd xmm0, qword ptr [rip + 0x86c9c2e]
+038398F2	038398EA	0BF1A428	8	1	vmovsd xmm1, qword ptr [rip + 0x86e0b2e]
+038398FA	038398EA	0BF034E8	8	1	mov rbx, qword ptr [rip + 0x86c9be7]
+03839935	03839935	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bb035b], 0
+0383997F	0383997F	0E6B6F90	8	1	lea rax, [rip + 0xae7d60a]
+03839986	0383997F	0DCC8350	8	1	lea rdx, [rip + 0xa48e9c3]
+038399CC	038399BC	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x644244b]
+03839A86	03839A81	0BF0E5F2	8	1	lea rcx, [rip + 0x86d4b65]
+03839AA4	03839A81	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bb0214], 0
+03839ABC	03839AB3	0B3D183E	1	1	movzx esi, byte ptr [rip + 0x7b97d7b]
+03839ACF	03839AB3	0BF1A3D0	8	1	mov rax, qword ptr [rip + 0x86e08fa]
+03839AFA	03839AB3	0C31F240	8	1	mov rdx, qword ptr [rip + 0x8ae573f]
+03839B16	03839AB3	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64407bd]
+03839B63	03839B63	0BF6DEF8	8	1	mov rdi, qword ptr [rip + 0x873438e]
+03839B8E	03839B8E	0B3D17DA	2	1	movzx eax, word ptr [rip + 0x7b97c45]
+03839B97	03839B8E	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf820b2]
+03839BA0	03839BA0	0B3D17C8	8	1	lea rdx, [rip + 0x7b97c21]
+03839BD1	03839BC9	0B3D17C8	8	1	lea rax, [rip + 0x7b97bf0]
+03839C2C	03839BC9	0B3D17DA	2	1	movzx eax, word ptr [rip + 0x7b97ba7]
+03839C35	03839BC9	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf82014]
+03839C3E	03839C3E	0B3D17C8	8	1	lea rdx, [rip + 0x7b97b83]
+03839C67	03839C67	0BF0E718	8	1	mov rax, qword ptr [rip + 0x86d4aaa]
+03839C82	03839C7C	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf81fc7]
+03839CAD	03839CAD	0D6FABE0	8	1	mov rax, qword ptr [rip + 0x9ec0f2c]
+03839CC3	03839CB9	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81f86]
+03839CF1	03839CF1	0BF1A3A0	8	1	mov rax, qword ptr [rip + 0x86e06a8]
+03839D02	03839CF1	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81f47]
+03839D30	03839D0B	0BF1A3A0	8	1	mov rax, qword ptr [rip + 0x86e0669]
+03839D37	03839D37	0B3D181C	2	1	movzx ecx, word ptr [rip + 0x7b97ade]
+03839D85	03839D85	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86e069c]
+03839D96	03839D85	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81eb3]
+03839DC4	03839D9F	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86e065d]
+03839DCB	03839DCB	0B3D1820	2	1	movzx ecx, word ptr [rip + 0x7b97a4e]
+03839E28	03839E1E	0BF1A3F0	8	1	lea r12, [rip + 0x86e05c1]
+03839E42	03839E38	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf81e07]
+03839E77	03839E77	0B3D181E	2	1	movzx eax, word ptr [rip + 0x7b979a0]
+03839E8B	03839E8B	0E769EF0	8	1	mov rcx, qword ptr [rip + 0xaf3005e]
+03839EA2	03839E9A	0B3D181E	2	1	movzx eax, word ptr [rip + 0x7b97975]
+03839EE7	03839EE7	0B3D1824	2	1	movzx eax, word ptr [rip + 0x7b97936]
+03839EF3	03839EF3	0D6FABE0	8	1	mov rcx, qword ptr [rip + 0x9ec0ce6]
+03839F48	03839F40	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf81d01]
+03839F79	03839F79	0B3D1826	2	1	movzx eax, word ptr [rip + 0x7b978a6]
+03839FC8	03839FC3	0BF1A3E0	8	1	lea rbx, [rip + 0x86e0411]
+03839FE2	03839FD8	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81c67]
+0383A01C	0383A01C	0B3D1830	2	1	movzx ecx, word ptr [rip + 0x7b9780d]
+0383A054	0383A054	0B3D1832	2	1	movzx ecx, word ptr [rip + 0x7b977d7]
+0383A088	0383A088	0B3D1808	1	1	cmp byte ptr [rip + 0x7b97779], 1
+0383A095	0383A095	0B3D2138	8	1	mov rax, qword ptr [rip + 0x7b9809c]
+0383A0AF	0383A0AF	0B3D1890	8	1	mov rax, qword ptr [rip + 0x7b977da]
+0383A0C5	0383A0BF	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81b84]
+0383A0F7	0383A0CE	0B3D1890	8	1	mov rax, qword ptr [rip + 0x7b97792]
+0383A0FE	0383A0FE	0B3D183C	2	1	movzx ecx, word ptr [rip + 0x7b97737]
+0383A13E	0383A13E	0B3D1810	8	1	mov rax, qword ptr [rip + 0x7b976cb]
+0383A145	0383A13E	0B3D1818	1	1	movzx ecx, byte ptr [rip + 0x7b976cc]
+0383A17E	0383A17E	0BF1A3B8	8	1	mov rax, qword ptr [rip + 0x86e0233]
+0383A198	0383A18E	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81ab1]
+0383A1CA	0383A1A1	0BF1A3B8	8	1	mov rax, qword ptr [rip + 0x86e01e7]
+0383A1D3	0383A1D3	0B3D1810	8	1	mov rax, qword ptr [rip + 0x7b97636]
+0383A1DA	0383A1D3	0B3D1818	1	1	movzx ecx, byte ptr [rip + 0x7b97637]
+0383A211	0383A211	0B3D1834	2	1	movzx ecx, word ptr [rip + 0x7b9761c]
+0383A245	0383A22C	0BF1A3B8	8	1	mov rax, qword ptr [rip + 0x86e016c]
+0383A24C	0383A24C	0B3D1836	2	1	movzx ecx, word ptr [rip + 0x7b975e3]
+0383A280	0383A280	0B3D1810	8	1	mov rax, qword ptr [rip + 0x7b97589]
+0383A287	0383A280	0B3D1818	1	1	movzx edx, byte ptr [rip + 0x7b9758a]
+0383A427	0383A427	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7369bfb]
+0383A462	0383A462	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baf856], 0
+0383A471	0383A471	0BF1A3D0	8	1	mov rax, qword ptr [rip + 0x86dff58]
+0383A4A5	0383A471	0B3D1808	1	1	cmp byte ptr [rip + 0x7b9735c], 1
+0383A4B2	0383A4B2	0B3D2138	8	1	mov rax, qword ptr [rip + 0x7b97c7f]
+0383A4DC	0383A4CC	0B3D1888	8	1	mov rax, qword ptr [rip + 0x7b973a5]
+0383A4F2	0383A4EC	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81757]
+0383A520	0383A4FB	0B3D1888	8	1	mov rax, qword ptr [rip + 0x7b97361]
+0383A52B	0383A52B	0B3D182E	2	1	movzx eax, word ptr [rip + 0x7b972fc]
+0383A574	0383A574	0B3D1870	8	1	mov rax, qword ptr [rip + 0x7b972f5]
+0383A58A	0383A584	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf816bf]
+0383A5BC	0383A593	0B3D1870	8	1	mov rax, qword ptr [rip + 0x7b972ad]
+0383A5C3	0383A5C3	0B3D183A	2	1	movzx ecx, word ptr [rip + 0x7b97270]
+0383A5F7	0383A5F7	0B3D1810	8	1	mov rax, qword ptr [rip + 0x7b97212]
+0383A5FE	0383A5F7	0B3D1818	1	1	movzx ecx, byte ptr [rip + 0x7b97213]
+0383A78B	0383A78B	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7369897]
+0383A7C6	0383A7C6	0B3D1868	8	1	mov rax, qword ptr [rip + 0x7b9709b]
+0383A7DC	0383A7D6	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf8146d]
+0383A80A	0383A7E5	0B3D1868	8	1	mov rax, qword ptr [rip + 0x7b97057]
+0383A815	0383A815	0B3D182C	2	1	movzx eax, word ptr [rip + 0x7b97010]
+0383A85E	0383A85E	0B3D1880	8	1	mov rax, qword ptr [rip + 0x7b9701b]
+0383A874	0383A86E	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf813d5]
+0383A8A6	0383A87D	0B3D1880	8	1	mov rax, qword ptr [rip + 0x7b96fd3]
+0383A8AD	0383A8AD	0B3D183A	2	1	movzx ecx, word ptr [rip + 0x7b96f86]
+0383A8E1	0383A8E1	0B3D1810	8	1	mov rax, qword ptr [rip + 0x7b96f28]
+0383A8E8	0383A8E1	0B3D1818	1	1	movzx ecx, byte ptr [rip + 0x7b96f29]
+0383AA65	0383AA65	0ABA4028	4	1	mov eax, dword ptr [rip + 0x73695bd]
+0383AAAE	0383AAAE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baf20a], 0
+0383AABD	0383AABD	0D6FABC8	8	1	mov rax, qword ptr [rip + 0x9ec0104]
+0383AAD3	0383AACD	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81176]
+0383AB0D	0383AB0D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baf1ab], 0
+0383AB1C	0383AB1C	0D6FABD0	8	1	mov rax, qword ptr [rip + 0x9ec00ad]
+0383AB32	0383AB2C	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf81117]
+0383AB6C	0383AB6C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baf14c], 0
+0383AB89	0383AB7B	0BF0E0F0	8	1	lea r12, [rip + 0x86d3560]
+0383AB90	0383AB7B	0BF0E070	8	1	lea rbx, [rip + 0x86d34d9]
+0383ABA9	0383AB7B	0A3E9C98	8	1	cmp qword ptr [rip + 0x6baf0e7], 0
+0383ABDA	0383ABDA	0E6B6F90	8	1	lea rcx, [rip + 0xae7c3af]
+0383ABE1	0383ABDA	0DCC8350	8	1	lea rdx, [rip + 0xa48d768]
+0383AC2D	0383AC1D	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64411ea]
+0383AC4B	0383AC42	09C7E280	4	1	vbroadcastss xmm6, dword ptr [rip + 0x644362c]
+0383AC54	0383AC42	0BF0DC94	4	1	mov ecx, dword ptr [rip + 0x86d303a]
+0383AC5A	0383AC42	0E7BB964	4	1	mov r14d, dword ptr [rip + 0xaf80d03]
+0383ADB5	0383ADB5	0E769EF0	8	1	mov rax, qword ptr [rip + 0xaf2f134]
+0383ADF2	0383ADD8	0BF0DCAA	2	1	movzx esi, word ptr [rip + 0x86d2eb1]
+0383AE0A	0383ADD8	0BF0DC78	8	1	mov rax, qword ptr [rip + 0x86d2e67]
+0383AE35	0383ADD8	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643f49e]
+0383AE79	0383ADD8	09C88E20	32	1	vpblendd ymm0, ymm0, ymmword ptr [rip + 0x644df9d], 0xcc
+0383AF0D	0383AF0D	0BF0DCAE	2	1	movzx eax, word ptr [rip + 0x86d2d9a]
+0383AF14	0383AF0D	0E769EF0	8	1	mov rcx, qword ptr [rip + 0xaf2efd5]
+0383AF74	0383AF74	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baed44], 0
+0383AF7C	0383AF74	0BF0DC78	8	1	mov r14, qword ptr [rip + 0x86d2cf5]
+0383AFE8	0383AF8A	0BF0DCA0	8	1	mov rax, qword ptr [rip + 0x86d2cb1]
+0383AFEF	0383AF8A	0BF0DCB8	8	1	mov rcx, qword ptr [rip + 0x86d2cc2]
+0383AFF6	0383AF8A	0BF0DCA9	1	1	movzx r8d, byte ptr [rip + 0x86d2cab]
+0383B11B	0383B11B	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7368f07]
+0383B244	0383B244	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baea74], 0
+0383B280	0383B280	0BF0DC90	4	1	movsxd rax, dword ptr [rip + 0x86d2a09]
+0383B28F	0383B280	0BF0D930	8	1	lea r14, [rip + 0x86d269a]
+0383B2AD	0383B2A7	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf8099c]
+0383B2DB	0383B2B6	0BF0DC90	4	1	mov eax, dword ptr [rip + 0x86d29af]
+0383B33C	0383B2E1	0BF0DCAC	2	1	movzx eax, word ptr [rip + 0x86d2969]
+0383B38E	0383B38E	0BF0DCA0	8	1	mov rax, qword ptr [rip + 0x86d290b]
+0383B395	0383B38E	0BF0DCC0	8	1	mov rcx, qword ptr [rip + 0x86d2924]
+0383B39C	0383B38E	0BF0DCA8	1	1	movzx r8d, byte ptr [rip + 0x86d2904]
+0383B4C8	0383B4C8	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7368b5a]
+0383B5F1	0383B5F1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bae6c7], 0
+0383B645	0383B63F	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf80604]
+0383B68B	0383B64E	0BF0DCAE	2	1	movzx eax, word ptr [rip + 0x86d261c]
+0383B699	0383B699	0BF0DCAE	2	1	movzx eax, word ptr [rip + 0x86d260e]
+0383B6E3	0383B6E3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bae5d5], 0
+0383B6EB	0383B6E3	0BF0DC78	8	1	mov r14, qword ptr [rip + 0x86d2586]
+0383B75A	0383B6F9	0BF0DCA0	8	1	mov rax, qword ptr [rip + 0x86d253f]
+0383B761	0383B6F9	0BF0DCC8	8	1	mov rcx, qword ptr [rip + 0x86d2560]
+0383B768	0383B6F9	0BF0DCA8	1	1	movzx r8d, byte ptr [rip + 0x86d2538]
+0383B88D	0383B88D	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7368795]
+0383B9BD	0383B9BD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bae2fb], 0
+0383B9F0	0383B9EC	0BF0DC94	4	2	mov dword ptr [rip + 0x86d229e], ebx
+0383B9F6	0383B9F6	0BF0DC78	8	1	mov rax, qword ptr [rip + 0x86d227b]
+0383BA30	0383BA2B	0C31F240	8	1	mov rax, qword ptr [rip + 0x8ae3809]
+0383BA44	0383BA44	0BF6DEF8	8	1	mov rax, qword ptr [rip + 0x87324ad]
+0383BA58	0383BA58	0D6FF330	8	1	mov rcx, qword ptr [rip + 0x9ec38d1]
+0383BA64	0383BA58	0BF1A428	8	1	vmovsd xmm2, qword ptr [rip + 0x86de9bc]
+0383BA6C	0383BA58	09ABDC50	8	1	vmovsd xmm4, qword ptr [rip + 0x62821dc]
+0383BA74	0383BA58	09AB8420	8	1	vmovsd xmm3, qword ptr [rip + 0x627c9a4]
+0383BA7E	0383BA58	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bae212], 0
+0383BA8F	0383BA58	0BF034E8	8	1	mov rcx, qword ptr [rip + 0x86c7a52]
+0383BAA1	0383BA58	0BF03520	8	1	vmovsd xmm1, qword ptr [rip + 0x86c7a77]
+0383BB28	0383BB28	0E6B6F90	8	1	lea rdx, [rip + 0xae7b461]
+0383BB2F	0383BB28	0DCC8350	8	1	lea rsi, [rip + 0xa48c81a]
+0383BB7D	0383BB6D	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x644029a]
+0383BBB4	0383BB92	0BF6DEF8	8	1	mov r14, qword ptr [rip + 0x873233d]
+0383BC31	0383BC31	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bae087], 0
+0383BC7F	0383BC7F	0E7691C6	1	1	mov al, byte ptr [rip + 0xaf2d541]
+0383BC92	0383BC92	0E7693F0	2	1	movzx eax, word ptr [rip + 0xaf2d757]
+0383BCB3	0383BCB3	0E7BB7C0	2	1	movzx eax, word ptr [rip + 0xaf7fb06]
+0383BD38	0383BD32	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7ff11]
+0383BDFC	0383BDFC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6badebc], 0
+0383BE28	0383BE06	0BF0DC78	8	1	mov rax, qword ptr [rip + 0x86d1e49]
+0383BE2F	0383BE06	0BF0DC98	8	1	mov rdx, qword ptr [rip + 0x86d1e62]
+0383BE76	0383BE59	0BF0DC78	8	1	mov rax, qword ptr [rip + 0x86d1dfb]
+0383BE7D	0383BE59	0BF0DC98	8	1	mov rdx, qword ptr [rip + 0x86d1e14]
+0383BEBF	0383BEA0	0D7000C8	8	1	mov rax, qword ptr [rip + 0x9ec4202]
+0383BEE2	0383BEA0	0A3E9C98	8	1	cmp qword ptr [rip + 0x6baddae], 0
+0383BF14	0383BF14	0BED1F81	1	1	cmp byte ptr [rip + 0x8696066], 0
+0383BF21	0383BF21	0BED1F80	1	1	cmp byte ptr [rip + 0x8696058], 0
+0383BF2E	0383BF2E	0BED1F82	1	1	cmp byte ptr [rip + 0x869604d], 0
+0383BF3B	0383BF3B	0BED1F83	1	1	cmp byte ptr [rip + 0x8696041], 0
+0383BF48	0383BF48	0BED1F84	1	1	cmp byte ptr [rip + 0x8696035], 0
+0383BF55	0383BF55	0BED1F85	1	1	cmp byte ptr [rip + 0x8696029], 0
+0383BF62	0383BF62	0BED1F86	1	1	cmp byte ptr [rip + 0x869601d], 1
+0383C124	0383C11C	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643f657]
+0383C218	0383C210	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643f563]
+0383C244	0383C23C	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643f537]
+0383C395	0383C395	0AFA9500	8	1	lea rdi, [rip + 0x776d164]
+0383C3AE	0383C3A9	0AFA9500	8	1	lea rdi, [rip + 0x776d14b]
+0383C3BF	0383C3BF	0AFA9500	8	1	lea rdi, [rip + 0x776d13a]
+0383C3D8	0383C3D3	0AFA9500	8	1	lea rdi, [rip + 0x776d121]
+0383C4A7	0383C4A7	0E6B6F90	8	1	lea rcx, [rip + 0xae7aae2]
+0383C4B2	0383C4A7	0BED1F90	8	1	lea rcx, [rip + 0x8695ad7]
+0383C4C8	0383C4C8	0D4E5ED8	8	1	mov rax, qword ptr [rip + 0x9ca9a09]
+0383C4DC	0383C4DC	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bad7b4], 0
+0383C4FC	0383C4FC	0BED1F81	1	1	cmp byte ptr [rip + 0x8695a7e], 0
+0383C505	0383C505	0BED1F80	1	1	cmp byte ptr [rip + 0x8695a74], 0
+0383C50E	0383C50E	0BED1F82	1	1	cmp byte ptr [rip + 0x8695a6d], 0
+0383C517	0383C517	0BED1F83	1	1	cmp byte ptr [rip + 0x8695a65], 0
+0383C520	0383C520	0BED1F84	1	1	cmp byte ptr [rip + 0x8695a5d], 0
+0383C527	0383C527	0D6FF320	8	1	mov rax, qword ptr [rip + 0x9ec2df2]
+0383C52E	0383C527	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bad762], 0
+0383C552	0383C552	0BED1F81	1	1	cmp byte ptr [rip + 0x8695a28], 0
+0383C55B	0383C55B	0BED1F80	1	1	cmp byte ptr [rip + 0x8695a1e], 0
+0383C564	0383C564	0BED1F82	1	1	cmp byte ptr [rip + 0x8695a17], 0
+0383C56D	0383C56D	0BED1F83	1	1	cmp byte ptr [rip + 0x8695a0f], 0
+0383C576	0383C576	0BED1F84	1	1	cmp byte ptr [rip + 0x8695a07], 0
+0383C57D	0383C57D	0BF6DD28	8	1	mov rax, qword ptr [rip + 0x87317a4]
+0383C584	0383C57D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad734], 0
+0383C5AC	0383C5A4	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7f69d]
+0383C5E6	0383C5E6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad6d2], 0
+0383C612	0383C60C	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7f637]
+0383C666	0383C666	0BF0E5F4	4	1	mov eax, dword ptr [rip + 0x86d1f88]
+0383C66C	0383C666	0BF0D488	8	1	lea r15, [rip + 0x86d0e15]
+0383C68B	0383C689	0BF0D488	4	1	movsxd r14, dword ptr [rip + 0x86d0df6]
+0383C6C8	0383C689	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad5f0], 0
+0383C70A	0383C702	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad5ae], 0
+0383C779	0383C743	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad53f], 0
+0383C7BF	0383C7B7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad4f9], 0
+0383C89E	0383C891	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad41a], 0
+0383C9BA	0383C9B2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad2fe], 0
+0383CA0A	0383C9F1	0BF0D5F8	4	1	vmovss xmm0, dword ptr [rip + 0x86d0be6]
+0383CA12	0383C9F1	0BF0D5F4	4	1	vmovss xmm3, dword ptr [rip + 0x86d0bda]
+0383CA2C	0383CA2C	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x643d8a8]
+0383CA51	0383CA2C	0BF0D5F0	4	1	vmovss xmm1, dword ptr [rip + 0x86d0b97]
+0383CA75	0383CA2C	0BF0D5E4	4	1	vmovss dword ptr [rip + 0x86d0b67], xmm0
+0383CA82	0383CA2C	09C7A2E8	4	1	vucomiss xmm0, dword ptr [rip + 0x643d85e]
+0383CA90	0383CA90	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x643d844]
+0383CAE4	0383CAE4	0BF0D5E8	4	1	vmovss dword ptr [rip + 0x86d0afc], xmm0
+0383CAF5	0383CAE4	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x643d7df]
+0383CB1D	0383CAE4	0BF0E5F4	4	1	mov eax, dword ptr [rip + 0x86d1ad1]
+0383CB23	0383CAE4	0BF0D5EC	4	1	vmovss dword ptr [rip + 0x86d0ac1], xmm0
+0383CB32	0383CB32	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bad186], 0
+0383CB3C	0383CB32	0BF0F080	8	1	lea rcx, [rip + 0x86d253d]
+0383CB48	0383CB32	0BF0E5F4	4	2	mov dword ptr [rip + 0x86d1aa6], edx
+0383CB5E	0383CB32	0BF0E718	8	2	mov qword ptr [rip + 0x86d1bb3], rax
+0383CB9D	0383CB9D	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bad0f3], 0
+0383CBA5	0383CB9D	0BF1A428	8	1	mov r12, qword ptr [rip + 0x86dd87c]
+0383CBAC	0383CB9D	0D6FABF8	8	1	mov r15, qword ptr [rip + 0x9ebe045]
+0383CBCF	0383CBCF	0BED1F81	1	1	cmp byte ptr [rip + 0x86953ab], 0
+0383CBD8	0383CBD8	0BED1F80	1	1	cmp byte ptr [rip + 0x86953a1], 0
+0383CBE1	0383CBE1	0BED1F82	1	1	cmp byte ptr [rip + 0x869539a], 0
+0383CBEA	0383CBEA	0BED1F83	1	1	cmp byte ptr [rip + 0x8695392], 0
+0383CBF3	0383CBF3	0BED1F84	1	1	cmp byte ptr [rip + 0x869538a], 0
+0383CBFC	0383CBFC	0BED1F85	1	1	cmp byte ptr [rip + 0x8695382], 0
+0383CC05	0383CC05	0BED1F86	1	1	cmp byte ptr [rip + 0x869537a], 1
+0383CC12	0383CC12	0D6FF320	8	1	mov rax, qword ptr [rip + 0x9ec2707]
+0383CC26	0383CC26	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x643d6ae]
+0383CCD0	0383CCD0	0E6B6F90	8	1	lea rcx, [rip + 0xae7a2b9]
+0383CCDB	0383CCD0	0BED1F90	8	1	lea rcx, [rip + 0x86952ae]
+0383CCFD	0383CCFD	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bacf93], 0
+0383CD1D	0383CD1D	0BED1F81	1	1	cmp byte ptr [rip + 0x869525d], 0
+0383CD2A	0383CD2A	0BED1F80	1	1	cmp byte ptr [rip + 0x869524f], 0
+0383CD37	0383CD37	0BED1F82	1	1	cmp byte ptr [rip + 0x8695244], 0
+0383CD44	0383CD44	0BED1F83	1	1	cmp byte ptr [rip + 0x8695238], 0
+0383CD51	0383CD51	0BED1F84	1	1	cmp byte ptr [rip + 0x869522c], 0
+0383CD5E	0383CD5E	0BED1F85	1	1	cmp byte ptr [rip + 0x8695220], 0
+0383CD67	0383CD67	0BED1F86	1	1	cmp byte ptr [rip + 0x8695218], 1
+0383CDC4	0383CDC4	0E6B6F90	8	1	lea rcx, [rip + 0xae7a1c5]
+0383CDCF	0383CDC4	0BED1F90	8	1	lea rcx, [rip + 0x86951ba]
+0383CDEE	0383CDE5	0D6FF328	8	1	mov rcx, qword ptr [rip + 0x9ec2533]
+0383CE0E	0383CE0E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baceaa], 0
+0383CE70	0383CE1D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bace48], 0
+0383CEE6	0383CED4	09C7DBD0	4	1	vmaxss xmm1, xmm1, dword ptr [rip + 0x6440ce2]
+0383CEF5	0383CED4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bacdc3], 0
+0383CF36	0383CED4	09C7B784	4	1	vmulss xmm0, xmm0, dword ptr [rip + 0x643e846]
+0383CF60	0383CF60	0BF0DD4C	2	1	movzx esi, word ptr [rip + 0x86d0de5]
+0383CFB1	0383CFB1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bacd07], 0
+0383CFC0	0383CFC0	0BF0DD50	2	1	movzx eax, word ptr [rip + 0x86d0d89]
+0383D029	0383D029	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bacc8f], 0
+0383D038	0383D038	0BF0DD52	2	1	movzx eax, word ptr [rip + 0x86d0d13]
+0383D03F	0383D038	0BF0DDA0	8	1	mov rcx, qword ptr [rip + 0x86d0d5a]
+0383D0A3	0383D0A3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bacc15], 0
+0383D0B2	0383D0B2	0BF0DD54	2	1	movzx eax, word ptr [rip + 0x86d0c9b]
+0383D11A	0383D11A	0A3E9CC0	8	1	mov r13, qword ptr [rip + 0x6bacb9f]
+0383D121	0383D11A	0A3E9CC8	8	1	mov r12, qword ptr [rip + 0x6bacba0]
+0383D186	0383D17D	0BF0DDC0	8	1	mov rsi, qword ptr [rip + 0x86d0c33]
+0383D199	0383D17D	0BF0DD40	8	1	mov rbx, qword ptr [rip + 0x86d0ba0]
+0383D1B3	0383D1A5	0BF0DD48	1	1	movzx edx, byte ptr [rip + 0x86d0b8e]
+0383D1DB	0383D1D2	0BF0DD48	1	1	movzx edx, byte ptr [rip + 0x86d0b66]
+0383D2E1	0383D2E1	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7366d41]
+0383D51A	0383D51A	0BF0DD4E	2	1	movzx esi, word ptr [rip + 0x86d082d]
+0383D5FD	0383D5FD	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x643ccd7]
+0383D613	0383D613	09C7A2E8	4	1	vucomiss xmm0, dword ptr [rip + 0x643cccd]
+0383D63A	0383D63A	0BF0DDA8	8	1	mov rsi, qword ptr [rip + 0x86d0767]
+0383D646	0383D63A	0BF0DD40	8	1	mov rbx, qword ptr [rip + 0x86d06f3]
+0383D660	0383D657	0BF0DD49	1	1	movzx edx, byte ptr [rip + 0x86d06e2]
+0383D6BA	0383D6AA	0BF0DD70	8	1	mov rax, qword ptr [rip + 0x86d06af]
+0383D718	0383D718	0BF0DD88	8	1	mov rax, qword ptr [rip + 0x86d0669]
+0383D751	0383D73C	0BF0DD88	8	1	mov rax, qword ptr [rip + 0x86d0630]
+0383D777	0383D777	0ABA4028	4	1	mov eax, dword ptr [rip + 0x73668ab]
+0383D7F1	0383D7E1	0BF0DD78	8	1	mov rax, qword ptr [rip + 0x86d0580]
+0383D84F	0383D84F	0BF0DD90	8	1	mov rax, qword ptr [rip + 0x86d053a]
+0383D888	0383D873	0BF0DD90	8	1	mov rax, qword ptr [rip + 0x86d0501]
+0383D8AE	0383D8AE	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7366774]
+0383D934	0383D924	0BF0DD80	8	1	mov rax, qword ptr [rip + 0x86d0445]
+0383D990	0383D990	0BF0DD98	8	1	mov rax, qword ptr [rip + 0x86d0401]
+0383D9CB	0383D9B6	0BF0DD98	8	1	mov rax, qword ptr [rip + 0x86d03c6]
+0383D9F3	0383D9F3	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736662f]
+0383DB23	0383DB23	0BF0DDB0	8	1	mov rsi, qword ptr [rip + 0x86d0286]
+0383DB2F	0383DB23	0BF0DD40	8	1	mov rbx, qword ptr [rip + 0x86d020a]
+0383DB49	0383DB40	0BF0DD4A	1	1	movzx edx, byte ptr [rip + 0x86d01fa]
+0383DB9F	0383DB8F	0BF0DD70	8	1	mov rax, qword ptr [rip + 0x86d01ca]
+0383DBFB	0383DBFB	0BF0DD88	8	1	mov rax, qword ptr [rip + 0x86d0186]
+0383DC33	0383DC1E	0BF0DD88	8	1	mov rax, qword ptr [rip + 0x86d014e]
+0383DC5B	0383DC5B	0ABA4028	4	1	mov eax, dword ptr [rip + 0x73663c7]
+0383DCD7	0383DCC7	0BF0DD78	8	1	mov rax, qword ptr [rip + 0x86d009a]
+0383DD33	0383DD33	0BF0DD90	8	1	mov rax, qword ptr [rip + 0x86d0056]
+0383DD6B	0383DD56	0BF0DD90	8	1	mov rax, qword ptr [rip + 0x86d001e]
+0383DD92	0383DD92	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7366290]
+0383DE0F	0383DDFF	0BF0DD80	8	1	mov rax, qword ptr [rip + 0x86cff6a]
+0383DE6B	0383DE6B	0BF0DD98	8	1	mov rax, qword ptr [rip + 0x86cff26]
+0383DEA3	0383DE8E	0BF0DD98	8	1	mov rax, qword ptr [rip + 0x86cfeee]
+0383DECA	0383DECA	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7366158]
+0383E19F	0383E19F	09ABEEE0	8	1	vmovsd xmm0, qword ptr [rip + 0x6280d39]
+0383E1AC	0383E1AC	0BF0DDB8	8	1	mov rsi, qword ptr [rip + 0x86cfc05]
+0383E1B8	0383E1AC	0BF0DD40	8	1	mov rbx, qword ptr [rip + 0x86cfb81]
+0383E1D2	0383E1C4	0BF0DD4B	1	1	movzx edx, byte ptr [rip + 0x86cfb72]
+0383E1FA	0383E1F1	0BF0DD4B	1	1	movzx edx, byte ptr [rip + 0x86cfb4a]
+0383E300	0383E300	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7365d22]
+0383E6AD	0383E6AD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bab60b], 0
+0383E6ED	0383E6E5	09C7A2DC	4	1	vucomiss xmm0, dword ptr [rip + 0x643bbe7]
+0383E6F9	0383E6F9	09ABEEE0	8	1	vmovsd xmm0, qword ptr [rip + 0x62807df]
+0383E710	0383E710	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bab5a8], 0
+0383E73F	0383E73F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bab579], 0
+0383E765	0383E75F	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7d4e4]
+0383E7A7	0383E7A7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bab511], 0
+0383E7CD	0383E7C7	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7d47c]
+0383E80F	0383E80F	0BF1A428	8	1	mov r15, qword ptr [rip + 0x86dbc12]
+0383E84E	0383E846	0D6FF3F0	8	1	mov rax, qword ptr [rip + 0x9ec0b9b]
+0383E874	0383E874	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bab41c], 0
+0383E898	0383E898	0BED1F81	1	1	cmp byte ptr [rip + 0x86936e2], 0
+0383E8A1	0383E8A1	0BED1F80	1	1	cmp byte ptr [rip + 0x86936d8], 0
+0383E8AA	0383E8AA	0BED1F82	1	1	cmp byte ptr [rip + 0x86936d1], 0
+0383E8B3	0383E8B3	0BED1F83	1	1	cmp byte ptr [rip + 0x86936c9], 0
+0383E8BC	0383E8BC	0BED1F84	1	1	cmp byte ptr [rip + 0x86936c1], 0
+0383E8C5	0383E8C5	0BED1F85	1	1	cmp byte ptr [rip + 0x86936b9], 0
+0383E8CE	0383E8CE	0BED1F86	1	1	cmp byte ptr [rip + 0x86936b1], 1
+0383E8DB	0383E8DB	0D6FF320	8	1	mov r14, qword ptr [rip + 0x9ec0a3e]
+0383EAF2	0383EAF2	0E6B6F90	8	1	lea rcx, [rip + 0xae78497]
+0383EAFD	0383EAF2	0BED1F90	8	1	lea rcx, [rip + 0x869348c]
+0383EB16	0383EB16	0A3E9C98	8	1	cmp qword ptr [rip + 0x6bab17a], 0
+0383EB36	0383EB36	0BED1F81	1	1	cmp byte ptr [rip + 0x8693444], 0
+0383EB43	0383EB43	0BED1F80	1	1	cmp byte ptr [rip + 0x8693436], 0
+0383EB50	0383EB50	0BED1F82	1	1	cmp byte ptr [rip + 0x869342b], 0
+0383EB5D	0383EB5D	0BED1F83	1	1	cmp byte ptr [rip + 0x869341f], 0
+0383EB6A	0383EB6A	0BED1F84	1	1	cmp byte ptr [rip + 0x8693413], 0
+0383EB77	0383EB77	0BED1F85	1	1	cmp byte ptr [rip + 0x8693407], 0
+0383EB80	0383EB80	0BED1F86	1	1	cmp byte ptr [rip + 0x86933ff], 1
+0383EBDD	0383EBDD	0E6B6F90	8	1	lea rcx, [rip + 0xae783ac]
+0383EBE8	0383EBDD	0BED1F90	8	1	lea rcx, [rip + 0x86933a1]
+0383EBFE	0383EBFE	0BF6DD28	8	1	mov rcx, qword ptr [rip + 0x872f123]
+0383EC21	0383EC21	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bab097], 0
+0383EC40	0383EC30	0E7691C6	1	1	mov al, byte ptr [rip + 0xaf2a580]
+0383EC7A	0383EC7A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6bab03e], 0
+0383EC99	0383EC99	0E7BB7C0	2	1	movzx eax, word ptr [rip + 0xaf7cb20]
+0383ECEF	0383ECD7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baafc9], 0
+0383ED71	0383ED71	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baaf47], 0
+0383EE01	0383EDB3	09C7A2DC	4	1	vpbroadcastd xmm1, dword ptr [rip + 0x643b4d2]
+0383EE1B	0383EDB3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baae9d], 0
+0383EE32	0383EDB3	09AC2430	16	1	vpcmpeqd xmm0, xmm0, xmmword ptr [rip + 0x62835f6]
+0383EEA9	0383EEA4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baae0f], 0
+0383EF54	0383EF54	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baad64], 0
+0383F064	0383F064	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7364fbe]
+0383F09F	0383F09F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baac19], 0
+0383F14D	0383F14D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baab6b], 0
+0383F1B1	0383F1B1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baab07], 0
+0383F240	0383F240	09C7B784	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643c53b]
+0383F249	0383F240	09C7BE20	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643cbce]
+0383F252	0383F240	09C7C770	4	1	vbroadcastss xmm2, dword ptr [rip + 0x643d515]
+0383F270	0383F240	09C7B9AC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643c733]
+0383F298	0383F294	09C7E294	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643eff3]
+0383F2A1	0383F294	09C7DDD0	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643eb26]
+0383F2B8	0383F294	09C7A094	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643add3]
+0383F2C1	0383F294	09C7B52C	4	1	vbroadcastss xmm5, dword ptr [rip + 0x643c262]
+0383F2CA	0383F294	09C7B0B4	4	1	vbroadcastss xmm6, dword ptr [rip + 0x643bde1]
+0383F2D3	0383F294	09C7CE18	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643db3c]
+0383F30B	0383F294	09AAA150	16	1	vpsubd xmm2, xmm1, xmmword ptr [rip + 0x626ae3d]
+0383F325	0383F294	09C7B528	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643c1fa]
+0383F33C	0383F294	09C7AE70	4	1	vbroadcastss xmm6, dword ptr [rip + 0x643bb2b]
+0383F34E	0383F294	09C7A098	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643ad41]
+0383F35C	0383F294	09C7E008	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643eca3]
+0383F36A	0383F294	09C7A2DC	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643af69]
+0383F55C	0383F294	09C7D9A8	4	1	vucomiss xmm1, dword ptr [rip + 0x643e444]
+0383F564	0383F294	09C7C76C	4	1	vmovss xmm1, dword ptr [rip + 0x643d200]
+0383F56E	0383F56E	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x643ad66]
+0383F583	0383F57A	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x643ad51]
+0383F58B	0383F57A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baa72d], 0
+0383F593	0383F57A	09C7A2E8	4	1	vcmpltss xmm0, xmm0, dword ptr [rip + 0x643ad4c]
+0383F60D	0383F607	09C7A2E8	4	1	vucomiss xmm0, dword ptr [rip + 0x643acd3]
+0383F626	0383F626	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baa692], 0
+0383F6D7	0383F6D7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baa5e1], 0
+0383F7E7	0383F7E7	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736483b]
+0383F825	0383F825	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6baa493], 0
+0383F9CA	0383F9CA	09C7B784	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643bdb1]
+0383F9D3	0383F9CA	09C7BE20	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643c444]
+0383F9DC	0383F9CA	09C7C770	4	1	vbroadcastss xmm2, dword ptr [rip + 0x643cd8b]
+0383FA05	0383F9CA	09C7B9AC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643bf9e]
+0383FA27	0383FA23	09C7E294	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643e864]
+0383FA30	0383FA23	09C7DDD0	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643e397]
+0383FA44	0383FA23	09C7A094	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643a647]
+0383FA4D	0383FA23	09C7B52C	4	1	vbroadcastss xmm5, dword ptr [rip + 0x643bad6]
+0383FA56	0383FA23	09C7B0B4	4	1	vbroadcastss xmm6, dword ptr [rip + 0x643b655]
+0383FA5F	0383FA23	09C7CE18	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643d3b0]
+0383FA92	0383FA23	09AAA150	16	1	vpsubd xmm2, xmm1, xmmword ptr [rip + 0x626a6b6]
+0383FAAC	0383FA23	09C7B528	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643ba73]
+0383FAC3	0383FA23	09C7AE70	4	1	vbroadcastss xmm6, dword ptr [rip + 0x643b3a4]
+0383FAD5	0383FA23	09C7A098	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643a5ba]
+0383FAE3	0383FA23	09C7E008	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643e51c]
+0383FAF1	0383FA23	09C7A2DC	4	1	vbroadcastss xmm8, dword ptr [rip + 0x643a7e2]
+0383FC9E	0383FA23	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x643a636]
+0383FCCA	0383FA23	09C7A2E8	4	1	vcmpltss xmm1, xmm0, dword ptr [rip + 0x643a615]
+0383FCE9	0383FA23	09C7D9A8	4	1	vucomiss xmm1, dword ptr [rip + 0x643dcb7]
+0383FCF1	0383FA23	09C7C76C	4	1	vmovss xmm1, dword ptr [rip + 0x643ca73]
+0383FCFB	0383FCFB	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x643a5d9]
+0383FD07	0383FD07	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9fb1], 0
+0383FD76	0383FD76	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9f42], 0
+0383FE2A	0383FE2A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9e8e], 0
+0383FF3A	0383FF3A	0ABA4028	4	1	mov eax, dword ptr [rip + 0x73640e8]
+0383FF78	0383FF78	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9d40], 0
+0384011D	0384011D	09C7BE20	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643bcfa]
+038401D6	03840143	09C7D9A8	4	1	vucomiss xmm1, dword ptr [rip + 0x643d7ca]
+038401DE	03840143	09C7C76C	4	1	vmovss xmm1, dword ptr [rip + 0x643c586]
+038401E8	038401E8	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x643a0ec]
+03840214	03840214	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x643a0c0]
+03840235	03840235	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9a83], 0
+038402A4	038402A4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9a14], 0
+03840358	03840358	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9960], 0
+03840468	03840468	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7363bba]
+038404A6	038404A6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9812], 0
+03840639	03840639	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba967f], 0
+03840672	03840672	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9646], 0
+03840698	03840692	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7b5b1]
+038406DA	038406DA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba95de], 0
+03840733	038406E4	0B3D14E8	8	1	lea rcx, [rip + 0x7b90dae]
+038407A0	03840756	0B3D14E8	8	1	lea rcx, [rip + 0x7b90d41]
+038407E4	038407E4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba94d4], 0
+038407EC	038407E4	0BF6DF20	8	1	mov r14, qword ptr [rip + 0x872d72d]
+038407F3	038407E4	0BF6DF30	8	1	mov r15, qword ptr [rip + 0x872d736]
+03840880	03840811	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba9438], 0
+038408AF	038408AF	0BF6DD28	8	1	mov rsi, qword ptr [rip + 0x872d472]
+038408C0	038408BB	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8adcbd9]
+038408E4	038408E4	0E6B6FEC	4	1	movsxd rax, dword ptr [rip + 0xae76701]
+038408EB	038408E4	0CD4E270	8	1	lea rcx, [rip + 0x950d97e]
+03840910	03840910	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba93a8], 0
+03840918	03840910	0BF0E710	8	1	mov r15, qword ptr [rip + 0x86cddf1]
+0384091F	03840910	0BF1A3A0	8	1	mov r12, qword ptr [rip + 0x86d9a7a]
+0384093E	0384092D	0BF03728	2	1	movzx esi, word ptr [rip + 0x86c2de3]
+03840960	0384092D	09ABEEE0	8	1	vmovsd xmm1, qword ptr [rip + 0x627e578]
+03840978	0384092D	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643995b]
+038409FF	038409FF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba92b9], 0
+03840A1E	03840A18	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7b22b]
+03840A64	03840A27	0BF037C4	2	1	movzx eax, word ptr [rip + 0x86c2d59]
+03840A72	03840A72	0BF037C4	2	1	movzx eax, word ptr [rip + 0x86c2d4b]
+03840ABC	03840ABC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba91fc], 0
+03840B1F	03840ACB	0BF03AD0	8	1	mov rsi, qword ptr [rip + 0x86c2faa]
+03840B33	03840ACB	0BF037C0	1	1	movzx edx, byte ptr [rip + 0x86c2c86]
+03840B3A	03840ACB	0BF037B8	8	1	mov rdi, qword ptr [rip + 0x86c2c77]
+03840C83	03840C83	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736339f]
+03840D9E	03840D9E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba8f1a], 0
+03840DD5	03840DCD	0BF0E1E0	1	1	mov al, byte ptr [rip + 0x86cd405]
+03840DED	03840DE8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba8ecb], 0
+03840E05	03840DFC	0BF0E718	8	1	mov rcx, qword ptr [rip + 0x86cd90c]
+03840E21	03840DFC	0C31F240	8	1	mov r14, qword ptr [rip + 0x8ade418]
+03840E47	03840E37	0BF1A3D0	8	1	lea rdx, [rip + 0x86d9582]
+03840E4E	03840E37	0BF1A3F0	8	1	lea rsi, [rip + 0x86d959b]
+03840E55	03840E37	0BF1A3C0	8	1	lea rdi, [rip + 0x86d9564]
+03840E5C	03840E37	0BF1A428	8	1	mov r15, qword ptr [rip + 0x86d95c5]
+03840E63	03840E37	0C62C210	8	1	mov rbx, qword ptr [rip + 0x8deb3a6]
+03840E72	03840E37	0BF1A3B0	8	1	lea rsi, [rip + 0x86d9537]
+03840E94	03840E37	0BF034E8	8	1	vmovsd xmm0, qword ptr [rip + 0x86c264c]
+03840E9C	03840E37	0BF03520	8	1	vmovsd xmm1, qword ptr [rip + 0x86c267c]
+03840EAF	03840EAF	0BF6DEF8	8	1	mov rax, qword ptr [rip + 0x872d042]
+03840ED0	03840EC3	09ABDC50	8	1	vmovsd xmm0, qword ptr [rip + 0x627cd78]
+03840EE1	03840EC3	0E769EF0	8	1	mov rcx, qword ptr [rip + 0xaf29008]
+03840EF0	03840EC3	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba8da0], 0
+03840F01	03840EC3	09AB8420	8	1	vmovsd xmm0, qword ptr [rip + 0x6277517]
+03840F82	03840F82	0E6B6F90	8	1	lea rdx, [rip + 0xae76007]
+03840F89	03840F82	0DCC8350	8	1	lea rsi, [rip + 0xa4873c0]
+03840FD7	03840FC7	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x643ae40]
+0384105B	03840FEC	0BF6DEF8	8	1	mov rdi, qword ptr [rip + 0x872ce96]
+038410A4	038410A4	0E6B7048	8	1	mov rax, qword ptr [rip + 0xae75f9d]
+038410AB	038410A4	0E6B7038	8	1	or rax, qword ptr [rip + 0xae75f86]
+038410BD	038410B8	0BF0E5F2	8	1	lea rcx, [rip + 0x86cd52e]
+038410CE	038410CE	0E3BDD41	1	1	cmp byte ptr [rip + 0xab7cc6c], 0
+038410DB	038410DB	0B3D2128	1	1	cmp byte ptr [rip + 0x7b91046], 0
+038410E8	038410E8	0B3D2130	4	1	cmp dword ptr [rip + 0x7b91041], 2
+038410F1	038410F1	0B3D2138	8	1	mov rdi, qword ptr [rip + 0x7b91040]
+03841108	03841108	0BF0E354	4	1	movsxd rax, dword ptr [rip + 0x86cd245]
+0384110F	03841108	0BF0E2D0	8	1	lea rcx, [rip + 0x86cd1ba]
+03841187	03841183	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba8b31], 0
+038411E2	038411A2	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x64390f2]
+038411EA	038411A2	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x64390ea]
+0384121C	038411A2	0BF0F06E	2	1	movzx esi, word ptr [rip + 0x86cde4b]
+03841271	0384126D	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf7a9d8]
+038412CD	038412CD	0BF0F06A	2	1	movzx eax, word ptr [rip + 0x86cdd96]
+03841317	03841312	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf7a932]
+03841375	03841375	0BF0F06C	2	1	movzx eax, word ptr [rip + 0x86cdcf0]
+038413BA	038413BA	0BF0F060	8	1	mov rax, qword ptr [rip + 0x86cdc9f]
+038413C1	038413BA	0BF0F070	8	1	mov rcx, qword ptr [rip + 0x86cdca8]
+038413C8	038413BA	0BF0F068	1	1	movzx r8d, byte ptr [rip + 0x86cdc98]
+038414DF	038414DF	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7362b43]
+038416A5	038416A5	0B3CEDE0	4	1	mov eax, dword ptr [rip + 0x7b8d735]
+038416AB	038416A5	0BE44DA0	4	1	vmovss xmm0, dword ptr [rip + 0x86036ed]
+038416B3	038416A5	0A918B7C	4	1	vmovss xmm2, dword ptr [rip + 0x70d74c1]
+038416BB	038416A5	0A918B80	4	1	vmovss xmm1, dword ptr [rip + 0x70d74bd]
+038416C3	038416A5	0B3CEDC4	8	1	lea rcx, [rip + 0x7b8d6fa]
+038416CD	038416A5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba85eb], 0
+03841702	03841702	0B3CEDD4	2	1	movzx esi, word ptr [rip + 0x7b8d6cb]
+03841753	03841753	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba853d], 0
+03841777	03841777	0BED1F81	1	1	cmp byte ptr [rip + 0x8690803], 0
+03841780	03841780	0BED1F80	1	1	cmp byte ptr [rip + 0x86907f9], 0
+03841789	03841789	0BED1F82	1	1	cmp byte ptr [rip + 0x86907f2], 0
+03841792	03841792	0BED1F83	1	1	cmp byte ptr [rip + 0x86907ea], 0
+0384179B	0384179B	0BED1F84	1	1	cmp byte ptr [rip + 0x86907e2], 0
+038417A4	038417A4	0BED1F85	1	1	cmp byte ptr [rip + 0x86907da], 0
+038417AD	038417AD	0BED1F86	1	1	cmp byte ptr [rip + 0x86907d2], 1
+038417BA	038417BA	0D6FF320	8	1	mov r15, qword ptr [rip + 0x9ebdb5f]
+038417FF	038417F7	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6438ad4]
+03841A99	03841A99	0B3D212C	4	1	cmp dword ptr [rip + 0x7b9068c], 0
+03841AA9	03841AA2	0B3D212C	4	2	mov dword ptr [rip + 0x7b9067d], eax
+03841AB2	03841AA2	0B3D2128	1	1	or al, byte ptr [rip + 0x7b90670]
+03841ABC	03841ABC	0E0E7658	1	1	mov al, byte ptr [rip + 0xa8a5b96]
+03841ACF	03841ACF	0E0E7658	8	1	lea rdi, [rip + 0xa8a5b82]
+03841AEA	03841AE3	0E0E7658	8	1	lea rdi, [rip + 0xa8a5b67]
+03841AF1	03841AE3	0E0E7650	1	2	setne byte ptr [rip + 0xa8a5b58]
+03841B07	03841B02	0B3D212C	4	2	mov dword ptr [rip + 0x7b9061f], eax
+03841B62	03841B62	0E6B6F90	8	1	lea rcx, [rip + 0xae75427]
+03841B6D	03841B62	0BED1F90	8	1	lea rcx, [rip + 0x869041c]
+03841B86	03841B86	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba810a], 0
+03841BAE	03841BAE	0BED1F81	1	1	cmp byte ptr [rip + 0x86903cc], 0
+03841BB7	03841BB7	0BED1F80	1	1	cmp byte ptr [rip + 0x86903c2], 0
+03841BC0	03841BC0	0BED1F82	1	1	cmp byte ptr [rip + 0x86903bb], 0
+03841BC9	03841BC9	0BED1F83	1	1	cmp byte ptr [rip + 0x86903b3], 0
+03841BD2	03841BD2	0BED1F84	1	1	cmp byte ptr [rip + 0x86903ab], 0
+03841BDB	03841BDB	0BED1F85	1	1	cmp byte ptr [rip + 0x86903a3], 0
+03841BE4	03841BE4	0BED1F86	1	1	cmp byte ptr [rip + 0x869039b], 1
+03841BED	03841BED	0BF6DD28	8	1	mov r12, qword ptr [rip + 0x872c134]
+03841C45	03841C45	0E6B6F90	8	1	lea rcx, [rip + 0xae75344]
+03841C50	03841C45	0BED1F90	8	1	lea rcx, [rip + 0x8690339]
+03841C65	03841C65	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba8053], 0
+03841C6D	03841C65	0D6FF328	8	1	mov rbx, qword ptr [rip + 0x9ebd6b4]
+03841D13	03841CF4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba7fa5], 0
+03841D29	03841CF4	0B3CEDC8	8	1	mov rbx, qword ptr [rip + 0x7b8d098]
+03841D40	03841D32	0B3CEDD8	8	1	mov rcx, qword ptr [rip + 0x7b8d091]
+03841D47	03841D32	0A9036A4	1	1	movzx r8d, byte ptr [rip + 0x70c1955]
+03841D7C	03841D73	0B3CEDD8	8	1	mov rcx, qword ptr [rip + 0x7b8d055]
+03841D83	03841D73	0A9036A4	1	1	movzx r8d, byte ptr [rip + 0x70c1919]
+03841E96	03841E96	0ABA4028	4	1	mov eax, dword ptr [rip + 0x736218c]
+03841ECF	03841ECF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba7de9], 0
+03841FC9	03841FC9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba7cef], 0
+03841FFC	03841FFC	0E3BDD41	1	1	cmp byte ptr [rip + 0xab7bd3e], 0
+03842009	03842009	0B3D2128	1	1	cmp byte ptr [rip + 0x7b90118], 0
+03842016	03842016	0B3D2130	4	1	cmp dword ptr [rip + 0x7b90113], 2
+03842024	03842024	0E3BDD41	1	1	cmp byte ptr [rip + 0xab7bd16], 0
+03842031	03842031	0B3D2128	1	1	cmp byte ptr [rip + 0x7b900f0], 0
+0384203E	0384203E	0B3D2130	4	1	cmp dword ptr [rip + 0x7b900eb], 2
+0384204B	0384204B	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba7c45], 0
+0384207A	0384207A	0E6B6F90	8	1	lea rax, [rip + 0xae74f0f]
+038420D7	038420D7	0BF1A428	8	1	mov rdx, qword ptr [rip + 0x86d834a]
+038420DE	038420D7	0D6FABF8	8	1	mov rsi, qword ptr [rip + 0x9eb8b13]
+038420ED	038420D7	0E79118C	4	1	vmovss xmm0, dword ptr [rip + 0xaf4f097]
+038420F5	038420D7	09C7A08C	4	1	vmulss xmm0, xmm0, dword ptr [rip + 0x6437f8f]
+0384212D	038420D7	0BF0E718	8	1	mov rsi, qword ptr [rip + 0x86cc5e4]
+03842134	038420D7	0D6FABE0	8	1	mov rdx, qword ptr [rip + 0x9eb8aa5]
+0384214F	038420D7	0E769EF0	8	1	lea rdx, [rip + 0xaf27d9a]
+0384215A	038420D7	0BF6DF28	8	1	mov rsi, qword ptr [rip + 0x872bdc7]
+03842171	038420D7	0BF0E5F2	8	1	lea rcx, [rip + 0x86cc47a]
+0384218E	038420D7	0BF0E5F0	8	1	lea rcx, [rip + 0x86cc45b]
+038421A3	038420D7	0DCC8350	8	1	lea rcx, [rip + 0xa4861a6]
+038421C5	038420D7	09C7E294	4	1	vmulss xmm0, xmm0, dword ptr [rip + 0x643c0c7]
+038421CD	038420D7	0BF0E0F0	8	1	lea rax, [rip + 0x86cbf1c]
+038421DD	038420D7	0BF6DF20	8	1	mov rax, qword ptr [rip + 0x872bd3c]
+03842225	038420D7	0BF6DF30	8	1	mov rsi, qword ptr [rip + 0x872bd04]
+0384222C	038420D7	0BF6DF38	8	1	mov rdx, qword ptr [rip + 0x872bd05]
+0384224B	0384224B	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba7a45], 0
+0384226F	0384226F	0BED1F81	1	1	cmp byte ptr [rip + 0x868fd0b], 0
+03842278	03842278	0BED1F80	1	1	cmp byte ptr [rip + 0x868fd01], 0
+03842281	03842281	0BED1F82	1	1	cmp byte ptr [rip + 0x868fcfa], 0
+0384228A	0384228A	0BED1F83	1	1	cmp byte ptr [rip + 0x868fcf2], 0
+03842293	03842293	0BED1F84	1	1	cmp byte ptr [rip + 0x868fcea], 0
+0384229C	0384229C	0BED1F85	1	1	cmp byte ptr [rip + 0x868fce2], 0
+038422A5	038422A5	0BED1F86	1	1	cmp byte ptr [rip + 0x868fcda], 1
+038422B2	038422B2	0BF6DF40	8	1	mov rax, qword ptr [rip + 0x872bc87]
+038422CC	038422CC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba79ec], 0
+038422EC	038422DB	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf7995d]
+03842367	03842367	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba7929], 0
+03842375	03842375	0BF0E718	8	1	mov rdx, qword ptr [rip + 0x86cc39c]
+0384237C	03842375	0BF03ABC	4	1	movsxd rsi, dword ptr [rip + 0x86c1739]
+03842383	03842375	0BF03520	8	1	mov rax, qword ptr [rip + 0x86c1196]
+0384238A	03842375	0E769EF0	8	1	lea rcx, [rip + 0xaf27b5f]
+038423BD	03842375	0BF0E070	8	1	lea rcx, [rip + 0x86cbcac]
+038423CF	03842375	0BF03728	8	1	lea rax, [rip + 0x86c1352]
+038423DF	03842375	0BF0E0F0	8	1	lea rdx, [rip + 0x86cbd0a]
+038423E6	03842375	0BF0E190	8	1	lea rax, [rip + 0x86cbda3]
+0384241A	03842375	0BF0E1B8	8	1	lea rdx, [rip + 0x86cbd97]
+03842438	03842375	0BF0E110	8	1	lea rdx, [rip + 0x86cbcd1]
+03842461	03842375	0BF0E5F0	8	1	lea rax, [rip + 0x86cc188]
+03842478	03842375	0BF0E5F2	8	1	lea rax, [rip + 0x86cc173]
+0384248E	0384248E	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba7802], 0
+038424B2	038424B2	0BED1F81	1	1	cmp byte ptr [rip + 0x868fac8], 0
+038424BB	038424BB	0BED1F80	1	1	cmp byte ptr [rip + 0x868fabe], 0
+038424C4	038424C4	0BED1F82	1	1	cmp byte ptr [rip + 0x868fab7], 0
+038424CD	038424CD	0BED1F83	1	1	cmp byte ptr [rip + 0x868faaf], 0
+038424D6	038424D6	0BED1F84	1	1	cmp byte ptr [rip + 0x868faa7], 0
+038424DF	038424DF	0BED1F85	1	1	cmp byte ptr [rip + 0x868fa9f], 0
+038424E8	038424E8	0BED1F86	1	1	cmp byte ptr [rip + 0x868fa97], 1
+038424F5	038424F5	0BF6DF20	8	1	mov rax, qword ptr [rip + 0x872ba24]
+03842625	03842625	0B3D212C	4	1	cmp dword ptr [rip + 0x7b8fb00], 0
+03842635	0384262E	0B3D212C	4	2	mov dword ptr [rip + 0x7b8faf1], eax
+0384263E	0384262E	0B3D2128	1	1	or al, byte ptr [rip + 0x7b8fae4]
+0384264C	0384264C	0E0E7658	1	1	mov al, byte ptr [rip + 0xa8a5006]
+03842664	03842664	0E0E7658	8	1	lea rdi, [rip + 0xa8a4fed]
+0384267F	03842678	0E0E7658	8	1	lea rdi, [rip + 0xa8a4fd2]
+03842686	03842678	0E0E7650	1	2	setne byte ptr [rip + 0xa8a4fc3]
+03842697	03842697	0B3D212C	4	1	cmp dword ptr [rip + 0x7b8fa8e], 0
+038426A7	038426A0	0B3D212C	4	2	mov dword ptr [rip + 0x7b8fa7f], eax
+038426B0	038426A0	0B3D2128	1	1	or al, byte ptr [rip + 0x7b8fa72]
+038426BA	038426BA	0E0E7658	1	1	mov al, byte ptr [rip + 0xa8a4f98]
+038426DC	038426D7	0B3D212C	4	2	mov dword ptr [rip + 0x7b8fa4a], eax
+038426EC	038426E7	0B3D212C	4	2	mov dword ptr [rip + 0x7b8fa3a], eax
+03842776	0384276E	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x6439005]
+038427ED	038427ED	0E6B6F90	8	1	lea rcx, [rip + 0xae7479c]
+038427F8	038427ED	0BED1F90	8	1	lea rcx, [rip + 0x868f791]
+03842879	03842879	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba743f], 0
+0384288F	0384288F	0BF03ABC	4	1	movsxd rcx, dword ptr [rip + 0x86c1226]
+0384289B	0384288F	0BF03728	8	1	lea rax, [rip + 0x86c0e86]
+038428B5	038428AF	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf79394]
+038428F3	038428EC	0B3D2138	8	1	mov rsi, qword ptr [rip + 0x7b8f83e]
+03842910	038428EC	0B3D2140	1	2	mov byte ptr [rip + 0x7b8f82a], cl
+03842926	0384291D	0B3D2138	8	1	mov rax, qword ptr [rip + 0x7b8f80b]
+0384295E	0384295E	0B3D2140	1	1	cmp byte ptr [rip + 0x7b8f7db], 0
+03842975	03842975	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba7343], 0
+038429AF	03842984	0D6FABB0	4	1	vmovd xmm0, dword ptr [rip + 0x9eb81f9]
+038429B7	03842984	09C7A2DC	4	1	vbroadcastss xmm3, dword ptr [rip + 0x643791c]
+038429CA	03842984	0D6FF360	4	1	vmovd xmm1, dword ptr [rip + 0x9ebc98e]
+038429D2	03842984	0B3D3156	2	1	movzx esi, word ptr [rip + 0x7b9077d]
+038429D9	03842984	0D6FABB4	4	1	vpinsrd xmm0, xmm0, dword ptr [rip + 0x9eb81d1], 1
+038429E3	03842984	0D6FF364	4	1	vpinsrd xmm1, xmm1, dword ptr [rip + 0x9ebc977], 1
+03842A1B	03842984	09AB0F20	16	1	vmovups xmm2, xmmword ptr [rip + 0x626e4fd]
+03842A30	03842984	09AAC190	16	1	vmovups xmm2, xmmword ptr [rip + 0x6269758]
+03842AC3	03842AC3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba71f5], 0
+03842AE2	03842AD2	0B3D3160	8	1	mov rax, qword ptr [rip + 0x7b90677]
+03842AF8	03842AF2	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf79151]
+03842B29	03842B01	0B3D3160	8	1	mov rax, qword ptr [rip + 0x7b90630]
+03842B34	03842B01	0B3D3148	2	1	movzx eax, word ptr [rip + 0x7b9060d]
+03842B42	03842B42	0B3D3148	2	1	movzx eax, word ptr [rip + 0x7b905ff]
+03842BA3	03842B9D	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf790a6]
+03842BDD	03842BDD	0B3D3146	2	1	movzx ecx, word ptr [rip + 0x7b90562]
+03842C11	03842C11	0B3D3170	8	1	mov rax, qword ptr [rip + 0x7b90558]
+03842C27	03842C21	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf79022]
+03842C58	03842C30	0B3D3170	8	1	mov rax, qword ptr [rip + 0x7b90511]
+03842C63	03842C30	0B3D3152	2	1	movzx eax, word ptr [rip + 0x7b904e8]
+03842C71	03842C71	0B3D3152	2	1	movzx eax, word ptr [rip + 0x7b904da]
+03842CD2	03842CCC	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf78f77]
+03842D0C	03842D0C	0B3D3150	2	1	movzx ecx, word ptr [rip + 0x7b9043d]
+03842D40	03842D40	0B3D3130	4	1	mov esi, dword ptr [rip + 0x7b903ea]
+03842D46	03842D40	0B3D3134	4	1	mov edx, dword ptr [rip + 0x7b903e8]
+03842D85	03842D85	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6f0b], 0
+03842DA5	03842DA5	0BED1F81	1	1	cmp byte ptr [rip + 0x868f1d5], 0
+03842DAE	03842DAE	0BED1F80	1	1	cmp byte ptr [rip + 0x868f1cb], 0
+03842DB7	03842DB7	0BED1F82	1	1	cmp byte ptr [rip + 0x868f1c4], 0
+03842DC0	03842DC0	0BED1F83	1	1	cmp byte ptr [rip + 0x868f1bc], 0
+03842DC9	03842DC9	0BED1F84	1	1	cmp byte ptr [rip + 0x868f1b4], 0
+03842DD0	03842DD0	0BF6DF20	8	1	mov rax, qword ptr [rip + 0x872b149]
+03842DD7	03842DD0	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6eb9], 0
+03842DFB	03842DFB	0BED1F81	1	1	cmp byte ptr [rip + 0x868f17f], 0
+03842E04	03842E04	0BED1F80	1	1	cmp byte ptr [rip + 0x868f175], 0
+03842E0D	03842E0D	0BED1F82	1	1	cmp byte ptr [rip + 0x868f16e], 0
+03842E16	03842E16	0BED1F83	1	1	cmp byte ptr [rip + 0x868f166], 0
+03842E1F	03842E1F	0BED1F84	1	1	cmp byte ptr [rip + 0x868f15e], 0
+03842E26	03842E26	0BF6DF30	8	1	mov rax, qword ptr [rip + 0x872b103]
+03842E61	03842E61	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6e2f], 0
+03842E81	03842E81	0BED1F81	1	1	cmp byte ptr [rip + 0x868f0f9], 0
+03842E8A	03842E8A	0BED1F80	1	1	cmp byte ptr [rip + 0x868f0ef], 0
+03842E93	03842E93	0BED1F82	1	1	cmp byte ptr [rip + 0x868f0e8], 0
+03842E9C	03842E9C	0BED1F83	1	1	cmp byte ptr [rip + 0x868f0e0], 0
+03842EA5	03842EA5	0BED1F84	1	1	cmp byte ptr [rip + 0x868f0d8], 0
+03842EAC	03842EAC	0BF6DF20	8	1	mov rax, qword ptr [rip + 0x872b06d]
+03842EB3	03842EAC	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6ddd], 0
+03842ED7	03842ED7	0BED1F81	1	1	cmp byte ptr [rip + 0x868f0a3], 0
+03842EE0	03842EE0	0BED1F80	1	1	cmp byte ptr [rip + 0x868f099], 0
+03842EE9	03842EE9	0BED1F82	1	1	cmp byte ptr [rip + 0x868f092], 0
+03842EF2	03842EF2	0BED1F83	1	1	cmp byte ptr [rip + 0x868f08a], 0
+03842EFB	03842EFB	0BED1F84	1	1	cmp byte ptr [rip + 0x868f082], 0
+03842F02	03842F02	0BF6DF30	8	1	mov rax, qword ptr [rip + 0x872b027]
+038430BE	038430BE	0E6B6F90	8	1	lea rcx, [rip + 0xae73ecb]
+038430C9	038430BE	0BED1F90	8	1	lea rcx, [rip + 0x868eec0]
+038430E8	038430E8	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6ba8], 0
+03843108	03843108	0BED1F81	1	1	cmp byte ptr [rip + 0x868ee72], 0
+03843111	03843111	0BED1F80	1	1	cmp byte ptr [rip + 0x868ee68], 0
+0384311A	0384311A	0BED1F82	1	1	cmp byte ptr [rip + 0x868ee61], 0
+03843123	03843123	0BED1F83	1	1	cmp byte ptr [rip + 0x868ee59], 0
+0384312C	0384312C	0BED1F84	1	1	cmp byte ptr [rip + 0x868ee51], 0
+03843135	03843135	0BED1F85	1	1	cmp byte ptr [rip + 0x868ee49], 0
+0384313E	0384313E	0BED1F86	1	1	cmp byte ptr [rip + 0x868ee41], 1
+03843147	03843147	0BF6DF28	8	1	mov rax, qword ptr [rip + 0x872adda]
+038431A7	038431A7	0E6B6F90	8	1	lea rcx, [rip + 0xae73de2]
+038431B2	038431A7	0BED1F90	8	1	lea rcx, [rip + 0x868edd7]
+038431D0	038431D0	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6ac0], 0
+038431F0	038431F0	0BED1F81	1	1	cmp byte ptr [rip + 0x868ed8a], 0
+038431F9	038431F9	0BED1F80	1	1	cmp byte ptr [rip + 0x868ed80], 0
+03843202	03843202	0BED1F82	1	1	cmp byte ptr [rip + 0x868ed79], 0
+0384320B	0384320B	0BED1F83	1	1	cmp byte ptr [rip + 0x868ed71], 0
+03843214	03843214	0BED1F84	1	1	cmp byte ptr [rip + 0x868ed69], 0
+0384321D	0384321D	0BED1F85	1	1	cmp byte ptr [rip + 0x868ed61], 0
+03843226	03843226	0BED1F86	1	1	cmp byte ptr [rip + 0x868ed59], 1
+0384322F	0384322F	0BF6DF30	8	1	mov rax, qword ptr [rip + 0x872acfa]
+0384328F	0384328F	0E6B6F90	8	1	lea rcx, [rip + 0xae73cfa]
+0384329A	0384328F	0BED1F90	8	1	lea rcx, [rip + 0x868ecef]
+038432B8	038432B8	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba69d8], 0
+038432D8	038432D8	0BED1F81	1	1	cmp byte ptr [rip + 0x868eca2], 0
+038432E1	038432E1	0BED1F80	1	1	cmp byte ptr [rip + 0x868ec98], 0
+038432EA	038432EA	0BED1F82	1	1	cmp byte ptr [rip + 0x868ec91], 0
+038432F3	038432F3	0BED1F83	1	1	cmp byte ptr [rip + 0x868ec89], 0
+038432FC	038432FC	0BED1F84	1	1	cmp byte ptr [rip + 0x868ec81], 0
+03843305	03843305	0BED1F85	1	1	cmp byte ptr [rip + 0x868ec79], 0
+0384330E	0384330E	0BED1F86	1	1	cmp byte ptr [rip + 0x868ec71], 1
+0384331B	0384331B	0BF6DF40	8	1	mov rax, qword ptr [rip + 0x872ac1e]
+038433BA	038433BA	0E6B6F90	8	1	lea rcx, [rip + 0xae73bcf]
+038433C5	038433BA	0BED1F90	8	1	lea rcx, [rip + 0x868ebc4]
+03843448	03843448	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba6870], 0
+03843460	03843457	0E3F5374	4	1	cmp dword ptr [rip + 0xabb1f0a], 0xb72c0ff9
+0384347A	03843473	0E3F5378	1	1	mov cl, byte ptr [rip + 0xabb1ef8]
+038434A9	038434A9	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab7b95d]
+038434E5	038434A9	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab7b92c]
+03843523	03843523	0BF0E440	4	1	vmovss xmm1, dword ptr [rip + 0x86caf15]
+0384352F	03843523	0BF0E389	1	1	and r14b, byte ptr [rip + 0x86cae53]
+03843536	03843523	0E79118C	4	1	vmovss xmm2, dword ptr [rip + 0xaf4dc4e]
+0384353E	03843523	0E6B6FEC	4	1	movsxd r12, dword ptr [rip + 0xae73aa7]
+0384354A	03843523	0BF0E444	4	1	vmovss dword ptr [rip + 0x86caef2], xmm1
+03843558	03843523	0BF0E448	4	1	vmovss xmm0, dword ptr [rip + 0x86caee8]
+03843560	03843523	0BF0E44C	4	1	vmovss dword ptr [rip + 0x86caee4], xmm0
+03843568	03843523	0BF0E45C	4	1	vmovss xmm0, dword ptr [rip + 0x86caeec]
+03843570	03843523	0BF0E460	4	1	vmovss dword ptr [rip + 0x86caee8], xmm0
+03843578	03843523	0BF0E450	1	1	cmp byte ptr [rip + 0x86caed1], 1
+03843581	03843581	09C7BE20	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6438896]
+03843597	03843581	0BF0E454	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x86caeb5]
+038435A4	03843581	0BF0E444	4	1	vmovss dword ptr [rip + 0x86cae98], xmm0
+038435BE	03843581	0BF0E458	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x86cae92]
+038435DA	03843581	0BF0E44C	4	1	vmovss dword ptr [rip + 0x86cae6a], xmm0
+038435E2	038435E2	0A3E9CC8	8	1	cmp qword ptr [rip + 0x6ba66de], 0
+038435F7	038435EC	0BF0E444	4	1	vmovss xmm1, dword ptr [rip + 0x86cae45]
+03843611	038435FF	09C7BE20	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6438806]
+0384363D	038435FF	0BF0E49C	4	1	vmovss xmm0, dword ptr [rip + 0x86cae57]
+0384364E	038435FF	0BF0E498	4	1	vmovss xmm0, dword ptr [rip + 0x86cae42]
+03843669	038435FF	0BF0E4A0	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x86cae2f]
+03843676	038435FF	0BF0E53E	1	1	cmp byte ptr [rip + 0x86caec1], 0
+0384367F	0384367F	09C95448	8	1	vmovddup xmm1, qword ptr [rip + 0x6451dc1]
+038436D1	0384367F	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x6436c03]
+038436FA	038436FA	09C7B784	4	1	vmovss xmm0, dword ptr [rip + 0x6438082]
+03843702	03843702	0BF0E444	4	1	vmovss dword ptr [rip + 0x86cad3a], xmm0
+03843710	03843702	0BF0E494	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x86cad7c]
+0384371D	03843702	0BF0E388	1	1	cmp byte ptr [rip + 0x86cac64], 1
+0384372A	0384372A	0BF0E718	8	1	mov rcx, qword ptr [rip + 0x86cafe7]
+03843762	0384372A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba6556], 0
+03843776	03843771	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6436b5d]
+03843788	03843771	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba6508], 0
+038437DD	038437DD	0E6B6F90	8	1	lea rax, [rip + 0xae737ac]
+038437E4	038437DD	0DCC8350	8	1	lea rdx, [rip + 0xa484b65]
+0384384D	0384383D	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64385ca]
+0384386C	03843862	0BF0E2D0	8	1	lea rcx, [rip + 0x86caa5d]
+038438F6	03843862	09AADAB0	16	1	vmulps xmm0, xmm4, xmmword ptr [rip + 0x626a1b2]
+03843910	03843862	0BF0E444	4	1	vinsertps xmm1, xmm1, dword ptr [rip + 0x86cab2a], 0x20
+0384391A	03843862	0BF0E44C	4	1	vinsertps xmm1, xmm1, dword ptr [rip + 0x86cab28], 0x30
+0384392D	03843862	0BF0E48C	4	1	vmovss xmm1, dword ptr [rip + 0x86cab57]
+03843939	03843862	0BF0E4B4	16	1	vunpcklpd xmm0, xmm0, xmmword ptr [rip + 0x86cab73]
+03843941	03843862	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x6436993]
+03843952	03843862	0BF0E490	4	1	vmovss xmm0, dword ptr [rip + 0x86cab36]
+03843973	03843862	0BF0E460	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x86caae3], 0x30
+0384398C	03843862	0BF0E4AC	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x86cab18]
+038439A8	03843862	0BF0E4B0	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x86cab00]
+038439B5	03843862	0BF0E4A8	4	1	vmovss xmm1, dword ptr [rip + 0x86caaeb]
+038439BD	03843862	0BF0E4A4	4	1	vmovss xmm2, dword ptr [rip + 0x86caadf]
+038439C5	03843862	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x643690f]
+038439CD	03843862	0BF0E58B	1	1	mov r12b, byte ptr [rip + 0x86cabb7]
+03843A00	03843862	0AFA9500	1	1	mov al, byte ptr [rip + 0x7765afa]
+03843A0E	03843A0E	0AF08870	1	2	mov byte ptr [rip + 0x76c4e5b], 1
+03843A15	03843A0E	0AFAB5B0	8	1	mov r13, qword ptr [rip + 0x7767b94]
+03843A48	03843A42	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x643688c]
+03843A5B	03843A5B	09C7B580	4	1	vmovss xmm0, dword ptr [rip + 0x6437b1d]
+03843A63	03843A63	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x6436871]
+03843A74	03843A74	0BF0E57C	4	1	vinsertps xmm1, xmm1, dword ptr [rip + 0x86caafe], 0x10
+03843A7E	03843A74	0BF0E2D0	8	1	lea r12, [rip + 0x86ca84b]
+03843A96	03843A74	0BF0E464	16	1	vmovups xmm1, xmmword ptr [rip + 0x86ca9c6]
+03843AC2	03843AC2	0BF0E474	16	1	vmovups xmm0, xmmword ptr [rip + 0x86ca9aa]
+03843ADA	03843AC2	0BF0E480	2	2	mov word ptr [rip + 0x86ca99d], 0
+03843B27	03843B25	0BF0E480	1	2	mov byte ptr [rip + 0x86ca952], 1
+03843B63	03843B61	0BF0E481	1	2	mov byte ptr [rip + 0x86ca917], 1
+03843B7C	03843B7C	0BF0E484	8	1	vmovq xmm1, qword ptr [rip + 0x86ca900]
+03843B92	03843B7C	09C7A2DC	4	1	vpbroadcastd xmm1, dword ptr [rip + 0x6436741]
+03843BC1	03843BC1	09AC0B70	16	1	vmovups xmm0, xmmword ptr [rip + 0x627cfa7]
+03843BD3	03843BD3	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba60bd], 0
+03843BDB	03843BD3	0BF0E484	4	2	mov dword ptr [rip + 0x86ca8a3], eax
+03843BEA	03843BD3	0BF0E488	4	2	mov dword ptr [rip + 0x86ca898], ecx
+03843C17	03843C17	0E6B6F90	8	1	lea rax, [rip + 0xae73372]
+03843C26	03843C17	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba606a], 0
+03843C8E	03843C8E	0E6B6F90	8	1	lea rax, [rip + 0xae732fb]
+03843CC3	03843C8E	0AFA9500	1	1	mov al, byte ptr [rip + 0x7765837]
+03843CD1	03843CD1	0AF08870	1	2	mov byte ptr [rip + 0x76c4b98], 1
+03843CD8	03843CD1	0AFAB5B0	8	1	mov rbx, qword ptr [rip + 0x77678d1]
+03843D14	03843D14	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x64365c0]
+03843D1C	03843D14	09AB6460	16	1	vmovups xmm2, xmmword ptr [rip + 0x627273c]
+03843D55	03843D55	0BF0E30A	2	1	movzx esi, word ptr [rip + 0x86ca5ae]
+03843D94	03843D94	0BF0E354	4	1	movsxd rax, dword ptr [rip + 0x86ca5b9]
+03843DB2	03843DAD	0BF0E340	8	1	mov rcx, qword ptr [rip + 0x86ca587]
+03843DB9	03843DAD	0BF0E348	8	1	mov rdi, qword ptr [rip + 0x86ca588]
+03843DC0	03843DAD	0BF0E38B	1	1	mov sil, byte ptr [rip + 0x86ca5c4]
+03843DE3	03843DAD	0E77D1F8	8	1	mov rax, qword ptr [rip + 0xaf3940e]
+03843DEA	03843DAD	0BF0E38A	1	2	mov byte ptr [rip + 0x86ca599], 0
+03843E08	03843E03	0E77D1F8	8	1	mov rbx, qword ptr [rip + 0xaf393e9]
+03843E0F	03843E03	0E769EF0	8	1	mov r12, qword ptr [rip + 0xaf260da]
+03843E1A	03843E03	0BF0E38A	1	2	mov byte ptr [rip + 0x86ca569], 0
+03843E35	03843E29	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf77e14]
+03843E3C	03843E29	0BF0E38B	1	2	mov byte ptr [rip + 0x86ca549], al
+03843E9D	03843E9D	0BF0E2DE	2	1	movzx eax, word ptr [rip + 0x86ca43a]
+03843EEF	03843EEF	0BF0E2E0	2	1	movzx eax, word ptr [rip + 0x86ca3ea]
+03843F40	03843F40	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86d64e1]
+03843F56	03843F50	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf77cf3]
+03843F84	03843F84	0BF0E2DA	2	1	movzx eax, word ptr [rip + 0x86ca34f]
+03843FDE	03843FDA	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf77c6b]
+03844015	03844015	0BF0E2DC	2	1	movzx ecx, word ptr [rip + 0x86ca2c0]
+03844021	03844021	0E77D1F8	8	1	mov rax, qword ptr [rip + 0xaf391d0]
+03844059	03844059	0BF0E2DC	2	1	movzx ecx, word ptr [rip + 0x86ca27c]
+0384409F	0384409F	0BF0E2E6	2	1	movzx eax, word ptr [rip + 0x86ca240]
+038440E9	038440E9	0BF0E2E8	2	1	movzx eax, word ptr [rip + 0x86ca1f8]
+038440F5	038440F5	0BF034E8	8	1	mov rcx, qword ptr [rip + 0x86bf3ec]
+0384413D	0384413D	0BF0E310	8	1	cmp qword ptr [rip + 0x86ca1cb], 0
+0384414D	0384413D	0BF0E55E	1	1	or al, byte ptr [rip + 0x86ca40b]
+03844160	03844160	0BF0E350	4	1	movsxd rax, dword ptr [rip + 0x86ca1e9]
+03844167	03844160	0BF0E2D0	8	1	lea rcx, [rip + 0x86ca162]
+03844185	0384417F	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf77ac4]
+038441B7	0384418E	0BF0E350	4	1	movsxd rax, dword ptr [rip + 0x86ca192]
+038441BE	0384418E	0BF0E2D0	8	1	lea rcx, [rip + 0x86ca10b]
+038441CD	038441CD	0BF0E302	2	1	movzx ecx, word ptr [rip + 0x86ca12e]
+03844201	03844201	0BF0E2D0	8	1	mov rax, qword ptr [rip + 0x86ca0c8]
+03844208	03844201	0BF0E2D9	1	1	movzx ecx, byte ptr [rip + 0x86ca0ca]
+038443A8	038443A8	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735fc7a]
+038443F3	038443EE	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf77856]
+0384445E	0384445E	0BF0E2E2	2	1	movzx ecx, word ptr [rip + 0x86c9e7d]
+038444A4	038444A4	0BF0E2EA	2	1	movzx eax, word ptr [rip + 0x86c9e3f]
+038444B0	038444B0	0E769EF0	8	1	mov rcx, qword ptr [rip + 0xaf25a39]
+038444F4	038444F4	0BF0E310	8	1	cmp qword ptr [rip + 0x86c9e14], 0
+03844502	03844502	0BF0E350	4	1	movsxd rax, dword ptr [rip + 0x86c9e47]
+03844509	03844502	0BF0E2D0	8	1	lea rcx, [rip + 0x86c9dc0]
+03844518	03844502	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf77731]
+03844576	0384455E	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf776d3]
+0384457D	0384457D	0BF0E354	4	1	movsxd rcx, dword ptr [rip + 0x86c9dd0]
+03844584	0384457D	0BF0E2D0	8	1	lea rdx, [rip + 0x86c9d45]
+038445EA	038445EA	0BF0E2EE	2	1	movzx eax, word ptr [rip + 0x86c9cfd]
+038445F6	038445F6	0BF0E350	4	1	movsxd rcx, dword ptr [rip + 0x86c9d53]
+038445FD	038445F6	0BF0E2D0	8	1	lea rdx, [rip + 0x86c9ccc]
+0384464A	0384464A	0BF0E2F0	2	1	movzx eax, word ptr [rip + 0x86c9c9f]
+03844656	03844656	0BF0E354	4	1	movsxd rcx, dword ptr [rip + 0x86c9cf7]
+0384465D	03844656	0BF0E2D0	8	1	lea rdx, [rip + 0x86c9c6c]
+038446AE	038446AA	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf7759b]
+0384470A	038446F2	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf7753f]
+0384476A	0384476A	0BF0E2E4	2	1	movzx eax, word ptr [rip + 0x86c9b73]
+038447AF	038447AF	0BF0E2EC	2	1	movzx eax, word ptr [rip + 0x86c9b36]
+03844821	0384481B	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf77428]
+0384484F	0384484F	0BF0E2F8	2	1	movzx eax, word ptr [rip + 0x86c9aa2]
+038448A8	038448A2	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf773a1]
+038448D6	038448D6	0BF0E2FC	2	1	movzx eax, word ptr [rip + 0x86c9a1f]
+0384491F	0384491F	0BF0E2F6	2	1	movzx eax, word ptr [rip + 0x86c99d0]
+03844972	03844972	0BF0E2FA	2	1	movzx eax, word ptr [rip + 0x86c9981]
+038449E3	038449DD	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf77266]
+03844A0E	03844A0E	0BF0E2FE	2	1	movzx eax, word ptr [rip + 0x86c98e9]
+03844A67	03844A63	0BF0E38B	1	2	mov byte ptr [rip + 0x86c991e], al
+03844A6D	03844A63	0BF0E2F2	2	1	movzx eax, word ptr [rip + 0x86c987e]
+03844AC6	03844ABE	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf77183]
+03844B2C	03844B2C	0BF0E2F4	2	1	movzx ecx, word ptr [rip + 0x86c97c1]
+03844B72	03844B72	0BF0E556	1	1	cmp byte ptr [rip + 0x86c99dd], 0
+03844B79	03844B72	0BF0E350	4	1	movsxd rdx, dword ptr [rip + 0x86c97d0]
+03844B8E	03844B86	0BF0E302	2	1	movzx ecx, word ptr [rip + 0x86c976d]
+03844B9A	03844B9A	0BF0E2D0	8	1	lea rsi, [rip + 0x86c972f]
+03844BD1	03844BD1	0BF0E304	2	1	movzx ecx, word ptr [rip + 0x86c972c]
+03844C12	03844C12	0BF0E306	2	1	movzx ecx, word ptr [rip + 0x86c96ed]
+03844C46	03844C46	0BF0E308	2	1	movzx ecx, word ptr [rip + 0x86c96bb]
+03844C7A	03844C7A	0BF0E2D0	8	1	mov rcx, qword ptr [rip + 0x86c964f]
+03844C81	03844C7A	0BF0E2D9	1	1	movzx edx, byte ptr [rip + 0x86c9651]
+03844D1F	03844D1F	0BF0E2D0	8	1	lea r12, [rip + 0x86c95aa]
+03844D3E	03844D3E	0BF0E481	1	1	mov cl, byte ptr [rip + 0x86c973d]
+03844D44	03844D3E	0BF0E480	1	1	cmp byte ptr [rip + 0x86c9735], 1
+03844E59	03844E59	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735f1c9]
+03844FBB	03844F8E	0BF6DF00	1	1	cmp byte ptr [rip + 0x8728f3e], 0
+03844FC8	03844FC8	0BF6DF11	1	1	cmp byte ptr [rip + 0x8728f42], 1
+03844FD5	03844FD5	0BF6DF10	1	1	cmp byte ptr [rip + 0x8728f34], 0xff
+03844FE2	03844FE2	0BF6DF1D	1	1	cmp byte ptr [rip + 0x8728f34], 1
+03845005	03845005	0BF6DF14	4	1	vmovss xmm0, dword ptr [rip + 0x8728f07]
+0384500D	03845005	09C7C534	4	1	vmovss xmm2, dword ptr [rip + 0x643751f]
+03845015	03845005	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x64352bf]
+0384503B	03845005	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x6436740]
+03845048	03845005	09C7BC04	4	1	vbroadcastss xmm4, dword ptr [rip + 0x6436bb3]
+0384507E	0384507E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba4c3a], 0
+038450C8	038450BF	0BF0E2D0	8	1	mov rdx, qword ptr [rip + 0x86c9201]
+038450CF	038450BF	0BF0E2D8	1	1	movzx r8d, byte ptr [rip + 0x86c9201]
+038451F2	038451F2	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735ee30]
+03845314	0384530B	0BF6DF00	1	1	cmp byte ptr [rip + 0x8728be5], 0
+03845329	03845329	0BF6DF11	1	1	cmp byte ptr [rip + 0x8728be1], 1
+03845332	03845332	0BF6DF10	1	1	cmp byte ptr [rip + 0x8728bd7], 0xff
+0384533B	0384533B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba497d], 0
+03845353	0384534A	09ABF440	16	1	vmovups xmm0, xmmword ptr [rip + 0x627a0e5]
+038453EA	038453E1	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf7685f]
+0384542B	03845401	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf7681e]
+038454B5	038454B5	0BF0E5E8	8	1	mov r14, qword ptr [rip + 0x86c912c]
+038454BC	038454B5	0BF0E2F6	2	1	movzx eax, word ptr [rip + 0x86c8e33]
+0384550F	0384550F	0BF0E2FA	2	1	movzx eax, word ptr [rip + 0x86c8de4]
+03845565	03845565	0BF0E340	16	1	vmovups xmm0, xmmword ptr [rip + 0x86c8dd3]
+038455C6	03845565	0BF0E2D0	8	1	mov rcx, qword ptr [rip + 0x86c8d03]
+038455CD	03845565	0BF0E2D8	1	1	movzx r8d, byte ptr [rip + 0x86c8d03]
+038456ED	038456ED	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735e935]
+0384592E	0384592E	0E3F5374	4	1	cmp dword ptr [rip + 0xabafa3c], 0xb72c0ff9
+03845938	0384592E	0BF0E389	1	2	mov byte ptr [rip + 0x86c8a4b], al
+0384595B	0384595B	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba4335], 0
+0384597F	0384597F	0BED1F81	1	1	cmp byte ptr [rip + 0x868c5fb], 0
+03845988	03845988	0BED1F80	1	1	cmp byte ptr [rip + 0x868c5f1], 0
+03845991	03845991	0BED1F82	1	1	cmp byte ptr [rip + 0x868c5ea], 0
+0384599A	0384599A	0BED1F83	1	1	cmp byte ptr [rip + 0x868c5e2], 0
+038459A3	038459A3	0BED1F84	1	1	cmp byte ptr [rip + 0x868c5da], 0
+038459AC	038459AC	0BED1F85	1	1	cmp byte ptr [rip + 0x868c5d2], 0
+038459B5	038459B5	0BED1F86	1	1	cmp byte ptr [rip + 0x868c5ca], 1
+038459C2	038459C2	0BF6DF20	8	1	mov r14, qword ptr [rip + 0x8728557]
+038459FA	038459F2	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64348d9]
+03845A89	03845A81	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x643484a]
+03845CBA	03845CB2	09C7B784	4	1	vbroadcastss xmm5, dword ptr [rip + 0x6435ac1]
+03845E09	03845E09	0AFA9500	8	1	lea rdi, [rip + 0x77636f0]
+03845E22	03845E1D	0AFA9500	8	1	lea rdi, [rip + 0x77636d7]
+03845E33	03845E33	0AFA9500	8	1	lea rdi, [rip + 0x77636c6]
+03845E4C	03845E47	0AFA9500	8	1	lea rdi, [rip + 0x77636ad]
+03845EB0	03845EB0	0E6B6F90	8	1	lea rcx, [rip + 0xae710d9]
+03845EBB	03845EB0	0BED1F90	8	1	lea rcx, [rip + 0x868c0ce]
+03845ED4	03845ED4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3de4], 0
+03845F26	03845EEB	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64343ad]
+03845F7B	03845EEB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3d3d], 0
+03845F9A	03845F8A	0E7BB878	8	1	mov rax, qword ptr [rip + 0xaf758d7]
+03845FF6	03845FEF	0E7BB8E0	8	1	lea rcx, [rip + 0xaf758e3]
+03845FFD	03845FEF	0E7BB8B0	8	1	lea rdi, [rip + 0xaf758ac]
+03846004	03845FEF	0E7BB880	8	1	lea rax, [rip + 0xaf75875]
+03846038	03845FEF	0E7BB910	8	1	lea rcx, [rip + 0xaf758d1]
+0384603F	03845FEF	09AAAF20	8	1	vmovsd xmm0, qword ptr [rip + 0x6264ed9]
+03846047	03845FEF	09AC0B70	16	1	vmovups xmm1, xmmword ptr [rip + 0x627ab21]
+03846059	03845FEF	09AABED0	16	1	vmovups xmm2, xmmword ptr [rip + 0x6265e6f]
+0384607C	03845FEF	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6434257]
+038460B4	03845FEF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3c04], 0
+038460E3	038460E3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3bd5], 0
+03846103	038460FB	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf75b46]
+0384613D	0384613D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3b7b], 0
+03846166	0384614C	0BF6DF00	1	1	cmp byte ptr [rip + 0x8727d93], 0
+0384616F	0384616F	0BF6DF11	1	1	cmp byte ptr [rip + 0x8727d9b], 1
+03846178	03846178	0BF6DF10	1	1	cmp byte ptr [rip + 0x8727d91], 0xff
+03846196	03846196	0BF1A428	8	1	mov rsi, qword ptr [rip + 0x86d428b]
+038461A2	038461A2	0E676600	8	1	mov rax, qword ptr [rip + 0xae30457]
+038461B2	038461B2	0BF032F6	1	1	test byte ptr [rip + 0x86bd13d], 1
+038461BB	038461BB	0E6B6FEC	4	1	mov ecx, dword ptr [rip + 0xae70e2b]
+038461C1	038461BB	0BF0332C	8	1	lea rdx, [rip + 0x86bd164]
+038461CE	038461CE	0BF0332E	1	1	cmp byte ptr [rip + 0x86bd159], 1
+038461D7	038461D7	0BF0332F	1	1	test byte ptr [rip + 0x86bd151], 1
+038461E0	038461E0	0C2FD0A0	8	1	test qword ptr [rip + 0x8ab6eb9], rax
+038461E9	038461E9	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86d4238]
+038461F0	038461E9	0D6FABF8	8	1	mov r8, qword ptr [rip + 0x9eb4a01]
+0384621C	0384621C	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x64340b8]
+03846224	0384621C	0BEFFFE8	8	1	lea rdi, [rip + 0x86b9dbd]
+03846238	03846238	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3a80], 0
+03846261	03846247	0BF0E718	8	1	mov rcx, qword ptr [rip + 0x86c84b0]
+038462E5	038462E5	0BF0F158	8	1	mov rdx, qword ptr [rip + 0x86c8e6c]
+038462EC	038462E5	0BF0F160	8	1	mov rcx, qword ptr [rip + 0x86c8e6d]
+03846309	038462E5	0BF0F168	8	1	mov rdx, qword ptr [rip + 0x86c8e58]
+03846310	038462E5	0BF0F170	8	1	mov rcx, qword ptr [rip + 0x86c8e59]
+0384631F	038462E5	0BF0F178	8	1	mov rdx, qword ptr [rip + 0x86c8e52]
+03846326	038462E5	0BF0F180	8	1	mov rcx, qword ptr [rip + 0x86c8e53]
+03846335	038462E5	0BF0F188	8	1	mov rdx, qword ptr [rip + 0x86c8e4c]
+0384633C	038462E5	0BF0F190	8	1	mov rcx, qword ptr [rip + 0x86c8e4d]
+0384634B	038462E5	0BF0F198	8	1	mov rdx, qword ptr [rip + 0x86c8e46]
+03846352	038462E5	0BF0F1A0	8	1	mov rcx, qword ptr [rip + 0x86c8e47]
+03846361	038462E5	0BF0F1A8	8	1	mov rdx, qword ptr [rip + 0x86c8e40]
+03846368	038462E5	0BF0F1B0	8	1	mov rcx, qword ptr [rip + 0x86c8e41]
+03846377	038462E5	0BF0F1B8	8	1	mov rdx, qword ptr [rip + 0x86c8e3a]
+0384637E	038462E5	0BF0F1C0	8	1	mov rcx, qword ptr [rip + 0x86c8e3b]
+0384638D	038462E5	0BF0F1C8	8	1	mov rdx, qword ptr [rip + 0x86c8e34]
+03846394	038462E5	0BF0F1D0	8	1	mov rcx, qword ptr [rip + 0x86c8e35]
+038463E3	038462E5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba38d6], r14
+03846415	0384640F	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf75834]
+0384646C	0384646C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba384c], 0
+038464A1	0384649D	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba37ef], 0
+038464A9	0384649D	0BF1A428	8	1	mov rcx, qword ptr [rip + 0x86d3f78]
+038464F6	038464F6	0E6B6F90	8	1	lea rax, [rip + 0xae70a93]
+038464FD	038464F6	0DCC8350	8	1	lea rdx, [rip + 0xa481e4c]
+03846543	03846533	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64358d4]
+03846561	03846558	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba3757], 0
+0384656F	03846558	09C943F0	8	1	vpbroadcastq xmm2, qword ptr [rip + 0x644de78]
+03846587	03846558	0D6FF360	4	1	vmovd xmm0, dword ptr [rip + 0x9eb8dd1]
+0384658F	03846558	0D6FF364	4	1	vpinsrd xmm0, xmm0, dword ptr [rip + 0x9eb8dcb], 1
+038465B4	03846558	09C7A2DC	4	1	vbroadcastss xmm2, dword ptr [rip + 0x6433d1f]
+038465C1	03846558	09C7B30C	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6434d42]
+038465F7	03846558	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x6433cdd]
+03846612	03846558	09C7C51C	4	1	vmovss xmm0, dword ptr [rip + 0x6435f02]
+0384662F	03846558	0C62C3F4	4	1	vmovss xmm2, dword ptr [rip + 0x8de5dbd]
+03846637	03846558	0C62C430	4	1	vmulss xmm2, xmm2, dword ptr [rip + 0x8de5df1]
+03846643	03846558	0D6FABB4	4	1	vcvtsi2ss xmm2, xmm5, dword ptr [rip + 0x9eb4569]
+03846653	03846558	09C7DDF8	4	1	vmulss xmm2, xmm2, dword ptr [rip + 0x643779d]
+03846668	03846558	0C62C43C	4	1	vmulss xmm1, xmm1, dword ptr [rip + 0x8de5dcc]
+03846676	03846558	0C62C434	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x8de5db4], 0x28
+038466A6	03846690	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf755a3]
+03846717	038466FE	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf75532]
+03846761	03846761	0C62C1BE	2	1	movzx eax, word ptr [rip + 0x8de5a56]
+038467B3	038467B3	0C62C1E0	8	1	mov rbx, qword ptr [rip + 0x8de5a26]
+038467C9	038467C3	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf75480]
+038467FC	038467D2	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de59bd]
+0384680A	0384680A	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de59af]
+03846855	03846855	0C62C1F0	8	1	mov rbx, qword ptr [rip + 0x8de5994]
+0384686B	03846865	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf753de]
+0384689E	03846874	0C62C1C2	2	1	movzx eax, word ptr [rip + 0x8de591d]
+038468AC	038468AC	0C62C1C2	2	1	movzx eax, word ptr [rip + 0x8de590f]
+038468FB	038468F7	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf7534e]
+03846958	03846958	0C62C1BA	2	1	movzx eax, word ptr [rip + 0x8de585b]
+0384699E	0384699E	0C62C1BC	2	1	movzx eax, word ptr [rip + 0x8de5817]
+038469F8	038469F2	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf75251]
+03846A27	03846A01	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x64338ac]
+03846A34	03846A01	0C62C1C4	2	1	movzx eax, word ptr [rip + 0x8de5789]
+03846A47	03846A47	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643388c]
+03846A50	03846A47	0C62C1C4	2	1	movzx eax, word ptr [rip + 0x8de576d]
+03846A95	03846A72	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x643383e]
+03846ACC	03846ACC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba31ec], 0
+03846AD4	03846ACC	0C62C1D8	8	1	mov r14, qword ptr [rip + 0x8de56fd]
+03846B61	03846B58	0C62C419	1	1	cmp byte ptr [rip + 0x8de58b1], 1
+03846B79	03846B79	0C62C200	8	1	mov rbx, qword ptr [rip + 0x8de5680]
+03846B8F	03846B89	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf750ba]
+03846BC2	03846BC2	0C62C1C8	2	1	movzx eax, word ptr [rip + 0x8de55ff]
+03846BF6	03846BF6	0C62C208	8	1	mov rbx, qword ptr [rip + 0x8de560b]
+03846C0C	03846C06	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7503d]
+03846C3F	03846C3F	0C62C1CA	2	1	movzx eax, word ptr [rip + 0x8de5584]
+03846C73	03846C73	0C62C210	8	1	mov rbx, qword ptr [rip + 0x8de5596]
+03846C89	03846C83	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf74fc0]
+03846CBC	03846CBC	0C62C1CC	2	1	movzx eax, word ptr [rip + 0x8de5509]
+03846CF0	03846CF0	0C62C1B8	1	1	movzx edx, byte ptr [rip + 0x8de54c1]
+03846D12	03846CF0	0C62C200	8	1	mov rcx, qword ptr [rip + 0x8de54e7]
+03846D19	03846CF0	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf74f30]
+03846D60	03846D60	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86d36c1]
+03846D76	03846D70	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf74ed3]
+03846DA5	03846DA5	0C62C1D0	8	1	mov rdx, qword ptr [rip + 0x8de5424]
+03846DAC	03846DA5	0C62C1B8	1	1	movzx ecx, byte ptr [rip + 0x8de5405]
+03846DB3	03846DA5	0C62C440	8	1	mov r9, qword ptr [rip + 0x8de5686]
+03846DD0	03846DA5	0C62C1D0	8	1	mov rbx, qword ptr [rip + 0x8de53f9]
+03846DD7	03846DA5	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf74e72]
+03846E21	03846DFB	0C62C1D0	8	1	mov rbx, qword ptr [rip + 0x8de53a8]
+03846E28	03846DFB	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf74e21]
+03846E6C	03846E42	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de534d]
+03846F09	03846F09	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba2daf], 0
+03846F11	03846F09	0C62C1F0	8	1	mov r14, qword ptr [rip + 0x8de52d8]
+03847006	03847006	0C62C1D8	8	1	mov rcx, qword ptr [rip + 0x8de51cb]
+0384700D	03847006	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf74c3c]
+0384704E	03847028	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf74bfb]
+03847055	03847055	0C62C1F0	8	1	mov rcx, qword ptr [rip + 0x8de5194]
+038470C0	038470A7	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf74b89]
+038470C7	038470C7	0C62C208	8	1	mov rcx, qword ptr [rip + 0x8de513a]
+03847109	03847109	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de50b0]
+03847154	03847154	0C62C1D8	8	1	mov rdx, qword ptr [rip + 0x8de507d]
+0384715B	03847154	0C62C1B8	1	1	movzx ecx, byte ptr [rip + 0x8de5056]
+03847162	03847154	0C62C448	8	1	mov r9, qword ptr [rip + 0x8de52df]
+0384717F	03847154	0C62C1D8	8	1	mov rax, qword ptr [rip + 0x8de5052]
+03847195	0384718F	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf74ab4]
+038471C4	038471C4	0C62C208	8	1	mov rbx, qword ptr [rip + 0x8de503d]
+038471DF	038471D8	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf74a6a]
+03847214	038471F8	0C62C208	8	1	mov rbx, qword ptr [rip + 0x8de4fed]
+0384722B	03847224	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf74a1e]
+03847260	03847260	0C62C1CA	2	1	movzx eax, word ptr [rip + 0x8de4f63]
+03847294	03847294	0C62C1B8	1	1	movzx edx, byte ptr [rip + 0x8de4f1d]
+038472B6	03847294	0C62C208	8	1	mov rax, qword ptr [rip + 0x8de4f4b]
+038472BD	03847294	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf7498c]
+0384732C	03847313	0E7BBC50	2	1	movzx eax, word ptr [rip + 0xaf7491d]
+03847333	03847333	0C62C210	8	1	mov rcx, qword ptr [rip + 0x8de4ed6]
+0384739A	0384739A	0C62C1D8	8	1	mov rbx, qword ptr [rip + 0x8de4e37]
+038473A1	0384739A	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf748a8]
+038473EB	038473C5	0C62C1D8	8	1	mov rbx, qword ptr [rip + 0x8de4de6]
+038473F2	038473C5	0E7BBC50	2	1	movzx ecx, word ptr [rip + 0xaf74857]
+03847428	03847403	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6432eab]
+0384747A	03847450	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de4d3f]
+03847488	03847488	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de4d31]
+038474D3	038474D3	0C62C1E0	8	1	mov rdx, qword ptr [rip + 0x8de4d06]
+038474DA	038474D3	0C62C1B8	1	1	movzx ecx, byte ptr [rip + 0x8de4cd7]
+038474E1	038474D3	0C62C458	8	1	mov r9, qword ptr [rip + 0x8de4f70]
+038474FE	038474D3	0C62C1E0	8	1	mov rax, qword ptr [rip + 0x8de4cdb]
+03847514	0384750E	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf74735]
+03847543	03847543	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6432d90]
+038475BA	038475BA	0C62C1E0	8	1	mov rbx, qword ptr [rip + 0x8de4c1f]
+038475D0	038475CA	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf74679]
+03847603	038475D9	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de4bb6]
+03847611	03847611	0C62C1C0	2	1	movzx eax, word ptr [rip + 0x8de4ba8]
+03847662	0384765C	0C62C1F8	8	1	mov rax, qword ptr [rip + 0x8de4b8f]
+0384769F	0384765C	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6432c34]
+038476C3	0384765C	0C62C1E8	8	1	mov rdx, qword ptr [rip + 0x8de4b1e]
+038476CA	0384765C	0C62C1B8	1	1	movzx ecx, byte ptr [rip + 0x8de4ae7]
+038476D1	0384765C	0C62C460	8	1	mov r9, qword ptr [rip + 0x8de4d88]
+038476E9	0384765C	0C62C1E8	8	1	mov rax, qword ptr [rip + 0x8de4af8]
+038476FF	038476F9	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf7454a]
+03847733	03847733	0BF0F1D8	8	1	mov rcx, qword ptr [rip + 0x86c7a9e]
+03847742	03847733	0BF0F1E0	8	1	mov r8, qword ptr [rip + 0x86c7a97]
+03847749	03847733	0ADB8DD0	8	1	cmp qword ptr [rip + 0x757167f], 0
+03847751	03847733	0BF0D450	1	1	mov al, byte ptr [rip + 0x86c5cf9]
+03847757	03847733	0BF0E710	8	1	mov rdi, qword ptr [rip + 0x86c6fb2]
+03847776	03847733	0BF0F1E8	8	1	mov rsi, qword ptr [rip + 0x86c7a6b]
+038477A7	038477A7	0D826A14	1	1	test byte ptr [rip + 0x9fdf266], 0xc
+038477CD	038477CD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba24eb], 0
+038477DC	038477DC	0BF03750	8	1	mov rax, qword ptr [rip + 0x86bbf6d]
+038477F2	038477EC	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf74457]
+0384782C	038477FB	0BF03750	8	1	mov rax, qword ptr [rip + 0x86bbf1d]
+0384784D	03847837	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba246b], 0
+03847855	03847837	0BF0E718	8	1	mov r14, qword ptr [rip + 0x86c6ebc]
+0384787C	0384787C	0C57D778	8	1	mov r15, qword ptr [rip + 0x8d35ef5]
+0384788C	0384788C	0BF0E700	4	1	cmp dword ptr [rip + 0x86c6e6d], 2
+03847899	03847899	0BF0E6B8	4	1	mov ecx, dword ptr [rip + 0x86c6e19]
+038478A7	038478A7	0BF0E6B0	8	1	mov rsi, qword ptr [rip + 0x86c6e02]
+038478EB	038478E5	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7435e]
+03847948	03847948	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba2370], 0
+03847957	03847957	0C57D778	8	1	mov rax, qword ptr [rip + 0x8d35e1a]
+03847966	03847957	0BF0D488	8	1	lea rbx, [rip + 0x86c5b1b]
+0384797C	03847976	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf742cd]
+038479BA	038479BA	0BF037A8	8	1	mov r8, qword ptr [rip + 0x86bbde7]
+038479E6	038479BA	0BF0D450	1	1	cmp byte ptr [rip + 0x86c5a63], 1
+038479EF	038479EF	0A91CCDA	1	1	movzx ecx, byte ptr [rip + 0x70d52e4]
+038479F6	038479EF	0B3D16C0	8	1	mov r9, qword ptr [rip + 0x7b89cc3]
+03847A2D	03847A25	0A91CCDA	1	1	movzx ecx, byte ptr [rip + 0x70d52a6]
+03847A36	03847A36	0B3D16B0	8	1	mov r9, qword ptr [rip + 0x7b89c73]
+03847A65	03847A65	0B3D16A0	8	1	mov r9, qword ptr [rip + 0x7b89c34]
+03847A9B	03847A92	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba221d], 0
+03847ABA	03847AB4	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7418f]
+03847AF8	03847AF8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba21c0], 0
+03847B24	03847B1B	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf74125]
+03847B32	03847B1B	0C57D778	8	1	mov rax, qword ptr [rip + 0x8d35c3f]
+03847BA4	03847BA4	0BF0F158	8	1	mov rcx, qword ptr [rip + 0x86c75ad]
+03847BB3	03847BA4	0BF0F160	8	1	mov rdx, qword ptr [rip + 0x86c75a6]
+03847BC8	03847BA4	0BF0F168	8	1	mov rcx, qword ptr [rip + 0x86c7599]
+03847BD3	03847BA4	0BF0F170	8	1	mov rdx, qword ptr [rip + 0x86c7596]
+03847BDE	03847BA4	0BF0F178	8	1	mov rcx, qword ptr [rip + 0x86c7593]
+03847BE9	03847BA4	0BF0F180	8	1	mov rdx, qword ptr [rip + 0x86c7590]
+03847BF4	03847BA4	0BF0F188	8	1	mov rcx, qword ptr [rip + 0x86c758d]
+03847C0B	03847BA4	0BF0E1E4	16	1	vmovups xmm2, xmmword ptr [rip + 0x86c65d1]
+03847C13	03847BA4	0BF0E1F4	16	1	vmovups xmm3, xmmword ptr [rip + 0x86c65d9]
+03847C1B	03847BA4	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x64326b9]
+03847C23	03847BA4	0BF0E1F0	4	1	vmovss xmm11, dword ptr [rip + 0x86c65c5]
+03847C2B	03847BA4	09C7B0AC	4	1	vmovss xmm5, dword ptr [rip + 0x6433479]
+03847C3C	03847BA4	09C7DBD0	4	1	vmovss xmm9, dword ptr [rip + 0x6435f8c]
+03847C50	03847BA4	09C7C290	4	1	vmaxss xmm0, xmm0, dword ptr [rip + 0x6434638]
+03847C65	03847BA4	0BF0E1F8	4	1	vmovss xmm4, dword ptr [rip + 0x86c658b]
+03847C75	03847BA4	0BF0E1EC	4	1	vfmadd231ss xmm7, xmm0, dword ptr [rip + 0x86c656e]
+03847C9B	03847BA4	09C7B0AC	4	1	vbroadcastss xmm6, dword ptr [rip + 0x6433408]
+03847CA4	03847BA4	09C7DBD0	4	1	vbroadcastss xmm7, dword ptr [rip + 0x6435f23]
+03847CFB	03847CFB	0BF0E1FC	4	1	vfmadd132ss xmm0, xmm4, dword ptr [rip + 0x86c64f8]
+03847E30	03847D65	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1e88], 0
+03847EEB	03847EBE	0BF0D820	8	1	lea rdi, [rip + 0x86c592e]
+03847EFD	03847EBE	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba1d93], 0
+03847F2C	03847F2C	0E6B6F90	8	1	lea rax, [rip + 0xae6f05d]
+03847F37	03847F2C	0DCC8350	8	1	lea rcx, [rip + 0xa480412]
+03847F4C	03847F4C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1d6c], 0
+03847F70	03847F56	0BEFFF98	8	1	mov rdi, qword ptr [rip + 0x86b8021]
+03847FAD	03847F98	0BEFFF98	8	1	mov rdi, qword ptr [rip + 0x86b7fe4]
+03847FE8	03847FE8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1cd0], 0
+03847FF7	03847FF7	0BF0F1F0	8	1	mov rax, qword ptr [rip + 0x86c71f2]
+0384800D	03848007	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf73c3c]
+03848047	03848047	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1c71], 0
+03848070	03848056	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba1c20], 0
+0384809F	0384809F	0E6B6F90	8	1	lea rax, [rip + 0xae6eeea]
+038480A6	0384809F	0DCC8350	8	1	lea rdx, [rip + 0xa4802a3]
+038480EC	038480DC	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x6433d2b]
+03848101	03848101	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1bb7], 0
+03848143	03848129	0D6FF3F0	8	1	mov rdi, qword ptr [rip + 0x9eb72a6]
+03848151	03848129	0D6FF3F0	8	1	mov rbx, qword ptr [rip + 0x9eb7298]
+0384826E	03848129	0D6FF3F0	8	1	mov rdi, qword ptr [rip + 0x9eb717b]
+03848275	03848129	0BF0F200	8	1	mov rcx, qword ptr [rip + 0x86c6f84]
+0384828E	03848129	0D6FF3F0	8	1	mov rax, qword ptr [rip + 0x9eb715b]
+038482B0	03848129	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1a08], 0
+038482D9	038482BF	0BF0D600	1	1	cmp byte ptr [rip + 0x86c5320], 1
+038482E6	038482E6	0B3CF8F8	1	1	cmp byte ptr [rip + 0x7b8760b], 1
+038482F3	038482F3	0B3CF8F9	1	1	test byte ptr [rip + 0x7b875ff], 1
+0384832B	03848327	0BF0F168	8	1	mov rcx, qword ptr [rip + 0x86c6e36]
+0384833A	03848327	0BF03750	8	1	mov rdx, qword ptr [rip + 0x86bb40f]
+03848359	03848327	0BF0F158	8	1	mov rcx, qword ptr [rip + 0x86c6df8]
+0384838A	03848327	0BF0D820	8	1	lea rdi, [rip + 0x86c548f]
+0384839C	03848327	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba191c], 0
+038483CF	038483C9	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf7387a]
+03848409	03848409	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba18af], 0
+03848418	03848418	0BF0F168	8	1	mov rax, qword ptr [rip + 0x86c6d49]
+0384842E	03848428	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf7381b]
+03848468	03848468	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1850], 0
+03848477	03848477	0BF03750	8	1	mov rax, qword ptr [rip + 0x86bb2d2]
+0384848D	03848487	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf737bc]
+038484C7	038484C7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba17f1], 0
+038484D6	038484D6	0BF0F158	8	1	mov rax, qword ptr [rip + 0x86c6c7b]
+038484EC	038484E6	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf7375d]
+03848526	03848526	0BF0D600	1	1	cmp byte ptr [rip + 0x86c50d3], 1
+03848533	03848533	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba1785], 0
+03848542	03848542	0B3CF8F8	1	1	cmp byte ptr [rip + 0x7b873af], 1
+0384854F	0384854F	0B3CF8F9	1	1	test byte ptr [rip + 0x7b873a3], 1
+03848565	0384855C	0B3CF8B0	8	1	mov rdi, qword ptr [rip + 0x7b87344]
+03848585	03848585	0B3CED90	1	1	cmp byte ptr [rip + 0x7b86804], 0
+038485A9	038485A3	0B3CF8B8	4	1	cmp dword ptr [rip + 0x7b87309], eax
+038485BB	038485B5	0B3CF8BC	4	1	cmp dword ptr [rip + 0x7b872fb], ecx
+038485C7	038485C7	0B3CF8A8	8	1	mov rdx, qword ptr [rip + 0x7b872da]
+038485D6	038485C7	0B3CF8C0	4	1	cmp dword ptr [rip + 0x7b872e4], esi
+038485E6	038485E2	0B3CF8C4	4	1	cmp dword ptr [rip + 0x7b872d8], edx
+038485F2	038485F2	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6431ce1]
+0384868A	038485F2	0B3CED88	4	1	cmp dword ptr [rip + 0x7b866f7], 2
+038486A1	038486A1	0B3CED58	4	1	mov ecx, dword ptr [rip + 0x7b866b1]
+038486AB	038486AB	0B3CED50	8	1	mov rsi, qword ptr [rip + 0x7b8669e]
+0384870E	038486DB	0B3CED88	4	1	cmp dword ptr [rip + 0x7b86673], 2
+0384871B	0384871B	0B3CED70	4	1	mov esi, dword ptr [rip + 0x7b8664f]
+0384872A	0384872A	0B3CED68	8	1	mov rdi, qword ptr [rip + 0x7b86637]
+03848798	0384876B	0B3CED88	4	1	mov ecx, dword ptr [rip + 0x7b865ea]
+038487BD	038487BD	0B3CED70	4	1	mov esi, dword ptr [rip + 0x7b865ad]
+038487CC	038487CC	0B3CED68	8	1	mov rdi, qword ptr [rip + 0x7b86595]
+03848839	0384880C	0B3CED88	4	1	mov ecx, dword ptr [rip + 0x7b86549]
+03848850	03848850	0B3CED70	4	1	mov ecx, dword ptr [rip + 0x7b8651a]
+0384885A	0384885A	0B3CED68	8	1	mov rsi, qword ptr [rip + 0x7b86507]
+038488DE	038488CC	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7336b]
+03848910	03848910	0B3CED88	4	1	cmp dword ptr [rip + 0x7b86471], 2
+03848919	03848919	0B3CED40	4	1	mov ecx, dword ptr [rip + 0x7b86421]
+03848923	03848923	0B3CED38	8	1	mov rsi, qword ptr [rip + 0x7b8640e]
+0384894A	0384894A	0B3CED18	8	1	mov rcx, qword ptr [rip + 0x7b863c7]
+03848988	03848988	0B3CED18	8	1	mov rcx, qword ptr [rip + 0x7b86389]
+0384898F	03848988	0B3CED28	4	1	mov edi, dword ptr [rip + 0x7b86393]
+0384899E	0384899E	0B3CED20	8	1	mov r8, qword ptr [rip + 0x7b8637b]
+03848B14	03848B14	0B3CF8C0	4	1	mov esi, dword ptr [rip + 0x7b86da6]
+03848B1A	03848B14	0B3CF8C4	4	1	mov edx, dword ptr [rip + 0x7b86da4]
+03848B45	03848B45	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735b4dd]
+03848B9A	03848B9A	0B3CF980	4	1	cmp dword ptr [rip + 0x7b86ddf], 2
+03848BA3	03848BA3	0B3CF968	4	1	mov esi, dword ptr [rip + 0x7b86dbf]
+03848BAD	03848BAD	0B3CF960	8	1	mov rdi, qword ptr [rip + 0x7b86dac]
+03848C1A	03848C1A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba109e], 0
+03848C22	03848C1A	0B3CF8E8	8	1	mov r14, qword ptr [rip + 0x7b86cbf]
+03848C8A	03848C30	0B3CF980	4	1	cmp dword ptr [rip + 0x7b86cef], 2
+03848C91	03848C30	0B3CF900	8	1	mov rsi, qword ptr [rip + 0x7b86c68]
+03848C98	03848C30	0B3CF910	8	1	mov rcx, qword ptr [rip + 0x7b86c71]
+03848CA1	03848CA1	0B3CF920	4	1	mov edi, dword ptr [rip + 0x7b86c79]
+03848CAB	03848CAB	0B3CF918	8	1	mov r9, qword ptr [rip + 0x7b86c66]
+03848DFE	03848DFE	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735b224]
+03848F27	03848F27	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0d91], 0
+03848F6D	03848F56	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6431366]
+03848F7B	03848F56	0B3CF8E8	8	1	mov rax, qword ptr [rip + 0x7b86966]
+03848F82	03848F56	0B3CF8F0	8	1	mov rdi, qword ptr [rip + 0x7b86967]
+03848F89	03848F56	0B3CF988	8	1	lea r12, [rip + 0x7b869f8]
+03848FCA	03848F56	09AC30D0	16	1	vmovups xmm0, xmmword ptr [rip + 0x627a0fe]
+03848FDC	03848F56	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x9505275]
+03849017	03848F56	09C8EF00	32	1	vmovups ymm1, ymmword ptr [rip + 0x6445ee1]
+0384905F	03848F56	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x95051f2]
+03849099	03849099	0C31D4A8	8	1	mov rax, qword ptr [rip + 0x8ad4408]
+038490B4	038490AF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0c04], 0
+038490C4	038490AF	0CD26108	4	1	vmovss dword ptr [rip + 0x94dd03c], xmm0
+038490EA	038490D3	0B3CF8F8	1	1	test byte ptr [rip + 0x7b86807], 1
+038490F1	038490D3	0B3CF8F9	1	1	movzx edx, byte ptr [rip + 0x7b86801]
+038490F8	038490D3	0CD4E250	8	1	mov rax, qword ptr [rip + 0x9505151]
+038490FF	038490D3	0BF03750	8	1	mov rbx, qword ptr [rip + 0x86ba64a]
+03849106	038490D3	0B3CF8A8	8	1	mov r15, qword ptr [rip + 0x7b8679b]
+0384910D	038490D3	0B3CF8E8	8	1	mov r14, qword ptr [rip + 0x7b867d4]
+0384911F	038490D3	0BF0D600	1	1	cmp byte ptr [rip + 0x86c44da], 0
+0384914C	0384914C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0b6c], 0
+03849169	03849163	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf72ae0]
+038491A5	038491A5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0b13], 0
+038491E8	038491E8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0ad0], 0
+03849205	038491FF	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf72a44]
+03849241	03849241	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0a77], 0
+0384927E	0384927E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0a3a], 0
+0384929B	03849295	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf729ae]
+038492D5	038492D5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba09e3], 0
+03849301	03849301	0E6B6FEC	4	1	movsxd rax, dword ptr [rip + 0xae6dce4]
+03849310	03849301	0CD4E270	8	1	lea rcx, [rip + 0x9504f59]
+0384931E	03849301	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba099a], 0
+03849390	0384936C	0BF0E688	4	1	vmovss xmm2, dword ptr [rip + 0x86c52f0]
+038493BA	0384936C	0BF0E68C	4	1	vmovss xmm1, dword ptr [rip + 0x86c52ca]
+038493D6	0384936C	0A3E9C98	8	1	cmp qword ptr [rip + 0x6ba08ba], 0
+03849405	03849405	0E6B6F90	8	1	lea rax, [rip + 0xae6db84]
+0384940C	03849405	0DCC8350	8	1	lea rdx, [rip + 0xa47ef3d]
+03849452	03849442	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64329c5]
+0384946B	03849467	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba084d], 0
+038494D5	038494CF	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf72774]
+0384950F	0384950F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba07a9], 0
+0384957D	03849566	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba073b], 0
+03849597	03849566	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6430d3c]
+038495C1	038495C1	0BF0E768	8	1	mov rcx, qword ptr [rip + 0x86c51a0]
+038495D5	038495C1	0BF0E798	1	1	cmp byte ptr [rip + 0x86c51bc], 0
+038495E3	038495C1	0E769EF0	8	1	lea rax, [rip + 0xaf20906]
+03849603	03849603	0BF0E700	4	1	cmp dword ptr [rip + 0x86c50f6], 2
+0384960C	0384960C	0BF0E6E8	4	1	mov esi, dword ptr [rip + 0x86c50d6]
+03849616	03849616	0BF0E6E0	8	1	mov rdi, qword ptr [rip + 0x86c50c3]
+0384968A	03849685	0BF0E7F4	4	1	vmovss xmm1, dword ptr [rip + 0x86c5162]
+03849692	03849685	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0626], 0
+038496C4	038496BB	0BF03750	8	1	mov rcx, qword ptr [rip + 0x86ba085]
+038496E0	038496BB	0E6B6FEC	4	1	movsxd rax, dword ptr [rip + 0xae6d905]
+038496EC	038496BB	0CD4E270	8	1	lea rcx, [rip + 0x9504b7d]
+03849702	038496BB	09C7AEA0	4	1	vmulss xmm1, xmm1, dword ptr [rip + 0x6431796]
+03849756	03849756	09C79E64	4	1	vmovss xmm0, dword ptr [rip + 0x6430706]
+03849770	03849768	09C7B784	4	1	vmovss xmm1, dword ptr [rip + 0x643200c]
+03849778	03849768	0E7BBBB4	4	1	mov ecx, dword ptr [rip + 0xaf72436]
+03849796	03849796	09C7C28C	4	1	vmovss xmm3, dword ptr [rip + 0x6432aee]
+0384979E	0384979E	0CD260B8	4	1	mov edi, dword ptr [rip + 0x94dc914]
+038497B6	038497B2	09C7C2A8	4	1	vmovss xmm2, dword ptr [rip + 0x6432aea]
+038497BE	038497B2	09C7A2DC	4	1	vmovss xmm5, dword ptr [rip + 0x6430b16]
+038497D3	038497CE	09C7E280	4	1	vfmadd213ss xmm4, xmm2, dword ptr [rip + 0x6434aa4]
+0384980F	03849804	09ABEEE0	16	1	vblendps xmm2, xmm2, xmmword ptr [rip + 0x62756c7], 0xe
+03849851	03849804	09AB6460	16	1	vmovups xmm4, xmmword ptr [rip + 0x626cc07]
+03849868	03849804	0BF0D710	8	1	lea rdi, [rip + 0x86c3ea1]
+0384987A	03849804	09ABBD40	16	1	vblendvps xmm0, xmm4, xmmword ptr [rip + 0x62724bc], xmm0
+038498A3	03849804	09C7A2DC	4	1	vmovss xmm4, dword ptr [rip + 0x6430a31]
+0384990A	03849804	0BF0D820	8	1	lea rdi, [rip + 0x86c3f0f]
+03849947	03849804	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0371], 0
+03849983	0384997A	0BF0F168	8	1	mov rcx, qword ptr [rip + 0x86c57de]
+0384999F	0384997A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0319], 0
+038499A9	0384997A	09E1ED40	8	1	lea rcx, [rip + 0x65d5390]
+03849AC9	03849AB7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba01ef], 0
+03849AE8	03849AB7	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64307eb]
+03849B6F	03849B66	0C62C1E8	8	1	mov rcx, qword ptr [rip + 0x8de2672]
+03849B8B	03849B66	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba012d], 0
+03849BA3	03849B95	0C62C1F8	8	1	mov rax, qword ptr [rip + 0x8de264e]
+03849BE2	03849B95	0C62C1E0	8	1	mov rax, qword ptr [rip + 0x8de25f7]
+03849C0E	03849C05	0C62C1F8	8	1	mov rax, qword ptr [rip + 0x8de25e3]
+03849C43	03849C05	0C62C1E0	8	1	mov rax, qword ptr [rip + 0x8de2596]
+03849C68	03849C5F	0C62C1F0	8	1	mov rcx, qword ptr [rip + 0x8de2581]
+03849C84	03849C5F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6ba0034], 0
+03849CAD	03849C93	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9ffe3], 0
+03849CD1	03849CD1	0BED1F81	1	1	cmp byte ptr [rip + 0x86882a9], 0
+03849CDE	03849CDE	0BED1F80	1	1	cmp byte ptr [rip + 0x868829b], 0
+03849CEB	03849CEB	0BED1F82	1	1	cmp byte ptr [rip + 0x8688290], 0
+03849CF8	03849CF8	0BED1F83	1	1	cmp byte ptr [rip + 0x8688284], 0
+03849D05	03849D05	0BED1F84	1	1	cmp byte ptr [rip + 0x8688278], 0
+03849D12	03849D12	0BED1F85	1	1	cmp byte ptr [rip + 0x868826c], 0
+03849D1F	03849D1F	0BED1F86	1	1	cmp byte ptr [rip + 0x8688260], 1
+03849DC1	03849DB9	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x64319ba]
+03849DED	03849DE5	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x643198e]
+03849E19	03849E11	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x6431962]
+03849FD0	03849FD0	0E6B6F90	8	1	lea rcx, [rip + 0xae6cfb9]
+03849FDB	03849FD0	0BED1F90	8	1	lea rcx, [rip + 0x8687fae]
+03849FF1	03849FF1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9fcc7], 0
+0384A06F	0384A068	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf71bda]
+0384A0A9	0384A0A9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9fc0f], 0
+0384A0D1	0384A0CA	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf71b78]
+0384A1D3	0384A1D3	0BF0E1D0	8	1	mov r12, qword ptr [rip + 0x86c3ff6]
+0384A20A	0384A205	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9faae], 0
+0384A212	0384A205	0D6FF3F0	8	1	mov r15, qword ptr [rip + 0x9eb51d7]
+0384A27C	0384A22F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9fa3c], 0
+0384A29E	0384A299	09C7A2DC	4	1	vpbroadcastd xmm2, dword ptr [rip + 0x6430035]
+0384A2C1	0384A299	09AC2430	16	1	vpcmpeqd xmm1, xmm0, xmmword ptr [rip + 0x6278167]
+0384A2C9	0384A299	09AB42B0	16	1	vpcmpeqd xmm0, xmm0, xmmword ptr [rip + 0x6269fdf]
+0384A530	0384A530	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7359af2]
+0384A604	0384A604	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f6b4], 0
+0384A656	0384A650	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf715f3]
+0384A692	0384A692	0D6FF3F0	8	1	mov rdi, qword ptr [rip + 0x9eb4d57]
+0384A6E8	0384A6DF	09C7CA38	4	1	vmovss xmm1, dword ptr [rip + 0x6432348]
+0384A6F0	0384A6DF	09C7B30C	4	1	vfmadd213ss xmm1, xmm0, dword ptr [rip + 0x6430c13]
+0384A6F9	0384A6DF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f5bf], 0
+0384A724	0384A716	0BF0F0F8	8	1	mov rdx, qword ptr [rip + 0x86c49cd]
+0384A78E	0384A785	0BF0F0F8	8	1	mov rdx, qword ptr [rip + 0x86c4963]
+0384A80E	0384A7E8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f4aa], 0
+0384A816	0384A7E8	0C57D770	8	1	mov rbx, qword ptr [rip + 0x8d32f53]
+0384A847	0384A824	0C31D4A8	8	1	mov rbx, qword ptr [rip + 0x8ad2c5a]
+0384A8AA	0384A8AA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f40e], 0
+0384A8CF	0384A8C9	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf7137a]
+0384A909	0384A909	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f3af], 0
+0384A987	0384A987	0BF03750	8	1	mov rbx, qword ptr [rip + 0x86b8dc2]
+0384A99F	0384A99F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f319], 0
+0384A9BD	0384A9B7	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf7128c]
+0384A9F7	0384A9F7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f2c1], 0
+0384AA24	0384AA24	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f294], 0
+0384AA33	0384AA33	0BF0F158	8	1	mov rax, qword ptr [rip + 0x86c471e]
+0384AA49	0384AA43	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf71200]
+0384AA80	0384AA80	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f238], 0
+0384AA98	0384AA8A	0BF0F158	8	1	mov rcx, qword ptr [rip + 0x86c46b9]
+0384AAC4	0384AABB	0BF0F158	8	1	mov rcx, qword ptr [rip + 0x86c468d]
+0384AAE9	0384AAE0	0E3F5374	4	1	cmp dword ptr [rip + 0xabaa881], 0xc5447aac
+0384AB02	0384AAFC	0E3F5378	1	1	mov cl, byte ptr [rip + 0xabaa870]
+0384AB2D	0384AB2D	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab742d9]
+0384AB69	0384AB2D	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab742a8]
+0384ABA1	0384AB92	0BF6DF00	1	1	cmp byte ptr [rip + 0x8723358], 0
+0384ABAE	0384ABAE	0BF6DF11	1	1	cmp byte ptr [rip + 0x872335c], 1
+0384ABBB	0384ABBB	0BF6DF10	1	1	cmp byte ptr [rip + 0x872334e], 0xff
+0384ABC8	0384ABC8	0D6FF360	4	1	mov ecx, dword ptr [rip + 0x9eb4792]
+0384ABCE	0384ABC8	0D6FF364	4	1	mov eax, dword ptr [rip + 0x9eb4790]
+0384ABD4	0384ABC8	0BF6DF1D	1	1	cmp byte ptr [rip + 0x8723342], 1
+0384ABFB	0384ABFB	0BF6DF14	4	1	vmovss xmm0, dword ptr [rip + 0x8723311]
+0384AC03	0384ABFB	09C7C534	4	1	vmovss xmm2, dword ptr [rip + 0x6431929]
+0384AC0B	0384ABFB	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x642f6c9]
+0384AC2C	0384ABFB	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64311eb]
+0384AC3E	0384ABFB	09C7BC04	4	1	vbroadcastss xmm4, dword ptr [rip + 0x6430fbd]
+0384AC5C	0384ABFB	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x6430b1f]
+0384AC65	0384ABFB	09C7B784	4	1	vaddss xmm2, xmm2, dword ptr [rip + 0x6430b17]
+0384ACA3	0384ACA3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9f015], 0
+0384ACE6	0384ACDE	0A91CCDA	1	1	movzx ecx, byte ptr [rip + 0x70d1fed]
+0384ACED	0384ACDE	0B3D1540	8	1	lea rdx, [rip + 0x7b8684c]
+0384AD2C	0384ACDE	0BF0BFC0	4	1	mov ecx, dword ptr [rip + 0x86c128e]
+0384AD32	0384ACDE	0BF0BFC4	1	1	mov al, byte ptr [rip + 0x86c128c]
+0384AD5B	0384AD5B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ef5d], 0
+0384AD79	0384AD73	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70ed0]
+0384ADB5	0384ADB5	0BF6DF00	1	1	cmp byte ptr [rip + 0x8723144], 0
+0384ADBE	0384ADBE	0BF6DF11	1	1	cmp byte ptr [rip + 0x872314c], 1
+0384ADC7	0384ADC7	0BF6DF10	1	1	cmp byte ptr [rip + 0x8723142], 0xff
+0384ADD0	0384ADD0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9eee8], 0
+0384ADE8	0384ADDF	09ABF440	16	1	vmovups xmm0, xmmword ptr [rip + 0x6274650]
+0384AE1C	0384AE1C	0E3F5374	4	1	cmp dword ptr [rip + 0xabaa54e], 0xc5447aac
+0384AE33	0384AE2E	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8ad2666]
+0384AE3A	0384AE2E	0CD4E250	8	1	mov rsi, qword ptr [rip + 0x950340f]
+0384AE41	0384AE2E	0BF0F208	8	1	mov rdx, qword ptr [rip + 0x86c43c0]
+0384AE57	0384AE2E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ee61], 0
+0384AE80	0384AE66	0BF1A428	8	1	mov rax, qword ptr [rip + 0x86cf5a1]
+0384AE87	0384AE66	0BF0F138	8	1	mov r15, qword ptr [rip + 0x86c42aa]
+0384AE8E	0384AE66	0D6FABB0	4	1	mov ecx, dword ptr [rip + 0x9eafd1c]
+0384AE98	0384AE66	0BF0F130	8	1	mov rax, qword ptr [rip + 0x86c4291]
+0384AEA3	0384AE66	0D6FF360	4	1	cmp ecx, dword ptr [rip + 0x9eb44b7]
+0384AEAF	0384AEAF	0D6FF364	4	1	mov ecx, dword ptr [rip + 0x9eb44af]
+0384AEB5	0384AEAF	0D6FABB4	4	1	cmp dword ptr [rip + 0x9eafcf9], ecx
+0384AEC1	0384AEC1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9edf7], 0
+0384AEE2	0384AEDA	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70d67]
+0384AF1C	0384AF1C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ed9c], 0
+0384AF37	0384AF30	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70d12]
+0384AF71	0384AF71	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ed47], 0
+0384AFE9	0384AF80	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ecd0], rbx
+0384B004	0384AFFC	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70c45]
+0384B03E	0384B03E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ec7a], 0
+0384B06A	0384B063	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70bdf]
+0384B0C2	0384B0A2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ebf6], 0
+0384B0FE	0384B0F6	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70b4b]
+0384B138	0384B138	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9eb80], 0
+0384B156	0384B150	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf70af3]
+0384B196	0384B196	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9eb22], 0
+0384B1A5	0384B1A5	0BF0E700	4	1	cmp dword ptr [rip + 0x86c3554], 2
+0384B1B2	0384B1B2	0BF0E6D0	4	1	mov ecx, dword ptr [rip + 0x86c3518]
+0384B1BC	0384B1BC	0BF0E6C8	8	1	mov rsi, qword ptr [rip + 0x86c3505]
+0384B23B	0384B23B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ea7d], 0
+0384B24A	0384B24A	0BF0E700	4	1	cmp dword ptr [rip + 0x86c34af], 2
+0384B257	0384B257	0BF0E6E8	4	1	mov ecx, dword ptr [rip + 0x86c348b]
+0384B265	0384B265	0BF0E6E0	8	1	mov rsi, qword ptr [rip + 0x86c3474]
+0384B2EA	0384B2EA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e9ce], 0
+0384B302	0384B2F9	0BF0E700	4	1	cmp dword ptr [rip + 0x86c33f7], 2
+0384B312	0384B312	0BF0E6B8	4	1	mov ecx, dword ptr [rip + 0x86c33a0]
+0384B31C	0384B31C	0BF0E6B0	8	1	mov rsi, qword ptr [rip + 0x86c338d]
+0384B374	0384B374	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e944], 0
+0384B37C	0384B374	0BF0E708	8	1	mov rbx, qword ptr [rip + 0x86c3385]
+0384B39A	0384B39A	0A91CCDA	1	1	movzx eax, byte ptr [rip + 0x70d1939]
+0384B508	0384B4F0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e7b0], 0
+0384B558	0384B558	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7358aca]
+0384B596	0384B596	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e722], 0
+0384B5A5	0384B5A5	0BF0F130	8	1	mov rax, qword ptr [rip + 0x86c3b84]
+0384B5C8	0384B5C2	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf70681]
+0384B602	0384B602	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e6b6], 0
+0384B60A	0384B602	0BF0F140	8	1	mov rbx, qword ptr [rip + 0x86c3b2f]
+0384B707	0384B707	0D42AE18	1	1	cmp byte ptr [rip + 0x9bdf70a], 0
+0384B710	0384B710	0CD25CD8	4	1	cmp dword ptr [rip + 0x94da5c1], 0
+0384B719	0384B719	0CD26168	4	1	cmp dword ptr [rip + 0x94daa48], 0
+0384B730	0384B727	0D6FF330	8	1	mov rcx, qword ptr [rip + 0x9eb3bf9]
+0384B7BB	0384B793	0D6FF330	8	1	mov rcx, qword ptr [rip + 0x9eb3b6e]
+0384B7D8	0384B7D8	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9e4b8], 0
+0384B7FC	0384B7FC	0BED1F81	1	1	cmp byte ptr [rip + 0x868677e], 0
+0384B809	0384B809	0BED1F80	1	1	cmp byte ptr [rip + 0x8686770], 0
+0384B816	0384B816	0BED1F82	1	1	cmp byte ptr [rip + 0x8686765], 0
+0384B823	0384B823	0BED1F83	1	1	cmp byte ptr [rip + 0x8686759], 0
+0384B830	0384B830	0BED1F84	1	1	cmp byte ptr [rip + 0x868674d], 0
+0384B83D	0384B83D	0BED1F85	1	1	cmp byte ptr [rip + 0x8686741], 0
+0384B84A	0384B84A	0BED1F86	1	1	cmp byte ptr [rip + 0x8686735], 1
+0384BA0A	0384BA0A	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9e286], 0
+0384BA3C	0384BA3C	0E6B6F90	8	1	lea rax, [rip + 0xae6b54d]
+0384BA43	0384BA3C	0BED1F90	8	1	lea r12, [rip + 0x8686546]
+0384BA61	0384BA61	0BED2060	4	1	mov eax, dword ptr [rip + 0x86865f9]
+0384BA67	0384BA61	0BED2000	8	1	lea rcx, [rip + 0x8686592]
+0384BA6E	0384BA61	09C7BE20	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64303a9]
+0384BAC4	0384BAB7	0BED2170	8	1	mov rsi, qword ptr [rip + 0x86866a5]
+0384BB08	0384BAB7	09C7D8A0	4	1	vbroadcastss xmm2, dword ptr [rip + 0x6431d8f]
+0384BB11	0384BAB7	09C7B0AC	4	1	vbroadcastss xmm3, dword ptr [rip + 0x642f592]
+0384BB1A	0384BAB7	09C7A2DC	4	1	vbroadcastss xmm4, dword ptr [rip + 0x642e7b9]
+0384BB23	0384BAB7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e195], 0
+0384BB65	0384BAB7	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x642fc16]
+0384BB72	0384BAB7	09C7A2DC	4	1	vmovss xmm4, dword ptr [rip + 0x642e762]
+0384BB90	0384BAB7	09C7A0BC	4	1	vbroadcastss xmm4, dword ptr [rip + 0x642e523]
+0384BC3B	0384BC3B	0E7693F0	2	1	movzx edx, word ptr [rip + 0xaf1d7ae]
+0384BC47	0384BC3B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9e071], 0
+0384BC5F	0384BC56	09ABF440	16	1	vmovups xmm0, xmmword ptr [rip + 0x62737d9]
+0384BCD1	0384BCD1	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9dfbf], 0
+0384BD00	0384BD00	0E6B6F90	8	1	lea rax, [rip + 0xae6b289]
+0384BD18	0384BD00	0E6B6FEC	4	1	movsxd rcx, dword ptr [rip + 0xae6b2cd]
+0384BD2D	0384BD00	0CD4E270	8	1	lea rcx, [rip + 0x950253c]
+0384BD41	0384BD00	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9df4f], 0
+0384BD89	0384BD89	0E6B6F90	8	1	lea rax, [rip + 0xae6b200]
+0384BD90	0384BD89	0BF6DF20	8	1	mov rdx, qword ptr [rip + 0x8722189]
+0384BDA0	0384BD89	0BF6DF30	8	1	mov rcx, qword ptr [rip + 0x8722189]
+0384BDAB	0384BD89	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9dee5], 0
+0384BE1E	0384BE1E	0BED1F81	1	1	cmp byte ptr [rip + 0x868615c], 0
+0384BE27	0384BE27	0BED1F80	1	1	cmp byte ptr [rip + 0x8686152], 0
+0384BE30	0384BE30	0BED1F82	1	1	cmp byte ptr [rip + 0x868614b], 0
+0384BE39	0384BE39	0BED1F83	1	1	cmp byte ptr [rip + 0x8686143], 0
+0384BE42	0384BE42	0BED1F84	1	1	cmp byte ptr [rip + 0x868613b], 0
+0384BE49	0384BE49	0D6FF328	8	1	mov rcx, qword ptr [rip + 0x9eb34d8]
+0384BEBE	0384BE9E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ddfa], 0
+0384BF11	0384BF11	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9dda7], 0
+0384BF29	0384BF29	0C31D4A8	8	1	mov rcx, qword ptr [rip + 0x8ad1578]
+0384BF3A	0384BF3A	0C31D4A8	8	1	mov rax, qword ptr [rip + 0x8ad1567]
+0384BF41	0384BF3A	0CD4E250	8	1	mov rsi, qword ptr [rip + 0x9502308]
+0384BF54	0384BF54	0E7BBBB4	1	1	cmp byte ptr [rip + 0xaf6fc59], 1
+0384BF61	0384BF61	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9dd57], 0
+0384BF6F	0384BF6F	0E7BB968	4	1	mov eax, dword ptr [rip + 0xaf6f9f3]
+0384BF79	0384BF6F	0E7BBB58	8	1	add rax, qword ptr [rip + 0xaf6fbd8]
+0384BF8F	0384BF80	0E7911F8	8	1	sub rax, qword ptr [rip + 0xaf45262]
+0384BF9A	0384BF80	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9dd1e], 0
+0384BFB0	0384BFB0	0BF0BFB0	8	1	mov rdx, qword ptr [rip + 0x86bfff9]
+0384BFC2	0384BFBC	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6fc87]
+0384BFF9	0384BFF9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9dcbf], 0
+0384C037	0384C008	0BF0BFB0	8	1	mov rax, qword ptr [rip + 0x86bff72]
+0384C080	0384C008	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9dc39], r14
+0384C08E	0384C08E	0BF0BFB0	8	1	mov rdx, qword ptr [rip + 0x86bff1b]
+0384C0A0	0384C09A	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6fba9]
+0384C0EC	0384C0EC	0C31D4A8	8	1	mov rax, qword ptr [rip + 0x8ad13b5]
+0384C0F3	0384C0EC	0CD4E250	8	1	mov rdi, qword ptr [rip + 0x9502156]
+0384C16A	0384C16A	0E6B6F90	8	1	lea rdx, [rip + 0xae6ae1f]
+0384C175	0384C16A	0BED1F90	8	1	lea rdx, [rip + 0x8685e14]
+0384C18B	0384C18B	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9db05], 0
+0384C1BA	0384C1BA	0E6B6F90	8	1	lea rax, [rip + 0xae6adcf]
+0384C1C5	0384C1BA	0BED1F90	8	1	lea rdx, [rip + 0x8685dc4]
+0384C201	0384C201	0BF6DF20	8	1	mov rax, qword ptr [rip + 0x8721d18]
+0384C208	0384C201	0BF6DF30	8	1	mov rdx, qword ptr [rip + 0x8721d21]
+0384C260	0384C260	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9da58], 0
+0384C289	0384C26F	0E7BBBB4	1	1	cmp byte ptr [rip + 0xaf6f924], 1
+0384C296	0384C296	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9da22], 0
+0384C2A4	0384C2A4	0E7BB968	4	1	mov eax, dword ptr [rip + 0xaf6f6be]
+0384C2AE	0384C2A4	0E7BBB58	8	1	add rax, qword ptr [rip + 0xaf6f8a3]
+0384C2B8	0384C2B5	0E7BB968	4	1	mov eax, dword ptr [rip + 0xaf6f6aa]
+0384C2BE	0384C2B5	0E7BBB60	8	1	mov rcx, qword ptr [rip + 0xaf6f89b]
+0384C2F4	0384C2EF	0BF1A620	8	1	mov rax, qword ptr [rip + 0x86ce325]
+0384C2FF	0384C2EF	0D6FABB0	4	1	mov edx, dword ptr [rip + 0x9eae8ab]
+0384C333	0384C2EF	0CD4E260	4	1	cmp edx, dword ptr [rip + 0x9501f27]
+0384C33B	0384C33B	0D6FABB4	4	1	mov ecx, dword ptr [rip + 0x9eae873]
+0384C341	0384C33B	0CD4E264	4	1	cmp ecx, dword ptr [rip + 0x9501f1d]
+0384C34E	0384C34E	0CD26080	8	1	mov rdx, qword ptr [rip + 0x94d9d2b]
+0384C355	0384C34E	0BF0F210	8	1	mov rsi, qword ptr [rip + 0x86c2eb4]
+0384C377	0384C377	0E3BDD41	1	1	cmp byte ptr [rip + 0xab719c3], 0
+0384C38C	0384C38C	0B3D2128	1	1	cmp byte ptr [rip + 0x7b85d95], 0
+0384C399	0384C399	0B3D2130	4	1	cmp dword ptr [rip + 0x7b85d90], 1
+0384C3A3	0384C3A3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d915], 0
+0384C3D7	0384C3BA	0BF0E53F	1	1	cmp byte ptr [rip + 0x86c2161], 1
+0384C3EC	0384C3EC	0BF0E544	4	1	vmovss xmm0, dword ptr [rip + 0x86c2150]
+0384C402	0384C402	0BF0E541	1	1	cmp byte ptr [rip + 0x86c2138], 1
+0384C40B	0384C40B	0BF0E388	1	1	cmp byte ptr [rip + 0x86c1f76], 1
+0384C418	0384C418	0E3BDD41	1	1	cmp byte ptr [rip + 0xab71922], 0
+0384C425	0384C425	0B3D2128	1	1	cmp byte ptr [rip + 0x7b85cfc], 0
+0384C432	0384C432	0B3D2130	4	1	cmp dword ptr [rip + 0x7b85cf7], 2
+0384C476	0384C476	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d842], 0
+0384C54A	0384C4C8	0BF6DF00	1	1	cmp byte ptr [rip + 0x87219af], 0
+0384C557	0384C557	0BF6DF11	1	1	cmp byte ptr [rip + 0x87219b3], 1
+0384C564	0384C564	0BF6DF10	1	1	cmp byte ptr [rip + 0x87219a5], 0xff
+0384C571	0384C571	0BF6DF1D	1	1	cmp byte ptr [rip + 0x87219a5], 1
+0384C594	0384C594	0BF6DF14	4	1	vmovss xmm0, dword ptr [rip + 0x8721978]
+0384C59C	0384C594	09C7C534	4	1	vmovss xmm2, dword ptr [rip + 0x642ff90]
+0384C5A4	0384C594	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x642dd30]
+0384C5CA	0384C594	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x642f1b1]
+0384C5D7	0384C594	09C7BC04	4	1	vbroadcastss xmm4, dword ptr [rip + 0x642f624]
+0384C60D	0384C60D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d6ab], 0
+0384C648	0384C648	0BF0E540	1	1	mov al, byte ptr [rip + 0x86c1ef2]
+0384C64E	0384C648	0B3D18D8	8	1	lea rcx, [rip + 0x7b85283]
+0384C655	0384C648	0B3D18C8	8	1	lea rdx, [rip + 0x7b8526c]
+0384C66E	0384C66E	0B3D18E0	8	1	lea rcx, [rip + 0x7b8526b]
+0384C675	0384C66E	0B3D18D0	8	1	lea rsi, [rip + 0x7b85254]
+0384C6E7	0384C6E7	0BF0E2D0	8	1	mov rdx, qword ptr [rip + 0x86c1be2]
+0384C6EE	0384C6E7	0BF0E2D8	1	1	movzx r8d, byte ptr [rip + 0x86c1be2]
+0384C81F	0384C81F	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7357803]
+0384C955	0384C955	0BF6DF00	1	1	cmp byte ptr [rip + 0x87215a4], 0
+0384C96E	0384C96E	0BF6DF11	1	1	cmp byte ptr [rip + 0x872159c], 1
+0384C977	0384C977	0BF6DF10	1	1	cmp byte ptr [rip + 0x8721592], 0xff
+0384C980	0384C980	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d338], 0
+0384C998	0384C98F	09ABF440	16	1	vmovups xmm0, xmmword ptr [rip + 0x6272aa0]
+0384C9CC	0384C9CC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d2ec], 0
+0384CA71	0384CA71	0C31D4A8	8	1	mov rdi, qword ptr [rip + 0x8ad0a30]
+0384CA92	0384CA92	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d226], 0
+0384CC09	0384CC09	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9d0af], 0
+0384CC11	0384CC09	0BF0E1D0	8	1	mov r15, qword ptr [rip + 0x86c15b8]
+0384CC93	0384CC86	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8ad0806]
+0384CC9A	0384CC86	0BF0F208	8	1	mov r8, qword ptr [rip + 0x86c2567]
+0384CCCC	0384CC86	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cfec], 0
+0384CD25	0384CD25	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cf93], 0
+0384CD62	0384CD62	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cf56], 0
+0384CD81	0384CD81	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642d552]
+0384CDD0	0384CDD0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cee8], 0
+0384CE0B	0384CE0B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cead], 0
+0384CE64	0384CE64	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ce54], 0
+0384CF63	0384CF63	0BF0E1D0	8	1	mov rbx, qword ptr [rip + 0x86c1266]
+0384CFBF	0384CF86	0BF0F240	8	1	mov rax, qword ptr [rip + 0x86c227a]
+0384CFC6	0384CF86	0BF0F220	32	1	vmovups ymm0, ymmword ptr [rip + 0x86c2252]
+0384CFCE	0384CF86	0BF0F250	32	1	vmovups ymm1, ymmword ptr [rip + 0x86c227a]
+0384CFDE	0384CF86	0BF0F280	32	1	vmovups ymm2, ymmword ptr [rip + 0x86c229a]
+0384CFEE	0384CF86	0B3D14D8	8	1	lea rcx, [rip + 0x7b844e3]
+0384D005	0384CF86	0BF0F270	8	1	mov rax, qword ptr [rip + 0x86c2264]
+0384D015	0384CF86	0BF0F2B0	32	1	vmovups ymm1, ymmword ptr [rip + 0x86c2293]
+0384D021	0384CF86	0BF0F2A0	8	1	mov rax, qword ptr [rip + 0x86c2278]
+0384D031	0384CF86	0BF0F2D0	8	1	mov rax, qword ptr [rip + 0x86c2298]
+0384D049	0384CF86	0C31D4A8	8	1	mov rdi, qword ptr [rip + 0x8ad0458]
+0384D071	0384D061	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cc47], 0
+0384D079	0384D061	0BF0D488	8	1	lea r12, [rip + 0x86c0408]
+0384D0D5	0384D0CF	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6eb74]
+0384D175	0384D175	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cb43], 0
+0384D191	0384D18B	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6eab8]
+0384D1D0	0384D1C8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9cae8], 0
+0384D21D	0384D217	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6ea2c]
+0384D2CB	0384D2C5	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6e97e]
+0384D30A	0384D302	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c9ae], 0
+0384D357	0384D351	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6e8f2]
+0384D405	0384D3FF	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6e844]
+0384D43C	0384D43C	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9c854], 0
+0384D46B	0384D46B	0E6B6F90	8	1	lea rax, [rip + 0xae69b1e]
+0384D47A	0384D46B	0CD4E270	8	1	lea rcx, [rip + 0x9500def]
+0384D4B2	0384D4B2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c806], 0
+0384D4D0	0384D4CA	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6e779]
+0384D50A	0384D50A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c7ae], 0
+0384D544	0384D519	09C7B784	4	1	vmovss xmm3, dword ptr [rip + 0x642e238]
+0384D54C	0384D519	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x642cd88]
+0384D554	0384D519	09C7A128	4	1	vmovss xmm4, dword ptr [rip + 0x642cbcc]
+0384D55C	0384D519	09C7B9A8	4	1	vmovss xmm5, dword ptr [rip + 0x642e444]
+0384D588	0384D519	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642cd4b]
+0384D5AA	0384D519	09C7B2D8	4	1	vfmadd213ss xmm0, xmm0, dword ptr [rip + 0x642dd25]
+0384D5DB	0384D519	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x642ccf9]
+0384D5E3	0384D519	09C7B88C	4	1	vmovss xmm3, dword ptr [rip + 0x642e2a1]
+0384D5F0	0384D519	09C7BE20	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642e827]
+0384D601	0384D519	09C7D7DC	4	1	vmovss xmm2, dword ptr [rip + 0x64301d3]
+0384D60D	0384D519	09C7BF20	4	1	vfmadd213ss xmm3, xmm2, dword ptr [rip + 0x642e90a]
+0384D627	0384D519	09C7D534	4	1	vfmsub213ss xmm5, xmm2, dword ptr [rip + 0x642ff04]
+0384D68B	0384D662	0BF6DF00	1	1	cmp byte ptr [rip + 0x872086e], 0
+0384D698	0384D698	0BF6DF11	1	1	cmp byte ptr [rip + 0x8720872], 1
+0384D6A5	0384D6A5	0BF6DF10	1	1	cmp byte ptr [rip + 0x8720864], 0xff
+0384D6B2	0384D6B2	0BF6DF1D	1	1	cmp byte ptr [rip + 0x8720864], 1
+0384D6D5	0384D6D5	09C7C534	4	1	vmovss xmm3, dword ptr [rip + 0x642ee57]
+0384D6E1	0384D6D5	0BF6DF14	4	1	vmovss xmm1, dword ptr [rip + 0x872082b]
+0384D707	0384D6D5	09C7BC04	4	1	vbroadcastss xmm4, dword ptr [rip + 0x642e4f4]
+0384D714	0384D6D5	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x642e067]
+0384D746	0384D746	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c572], 0
+0384D789	0384D781	0B3D1530	8	1	mov r9, qword ptr [rip + 0x7b83da0]
+0384D799	0384D799	0B3D1538	8	1	mov rcx, qword ptr [rip + 0x7b83d98]
+0384D7AA	0384D7AA	0A91CCDA	1	1	movzx ecx, byte ptr [rip + 0x70cf529]
+0384D7DD	0384D7AA	0BF6DF00	1	1	cmp byte ptr [rip + 0x872071c], 0
+0384D7E6	0384D7E6	0BF6DF11	1	1	cmp byte ptr [rip + 0x8720724], 1
+0384D7EF	0384D7EF	0BF6DF10	1	1	cmp byte ptr [rip + 0x872071a], 0xff
+0384D7F8	0384D7F8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c4c0], 0
+0384D810	0384D807	09ABF440	16	1	vmovups xmm0, xmmword ptr [rip + 0x6271c28]
+0384D983	0384D97E	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8acfb16]
+0384D98A	0384D97E	0BF0F208	8	1	mov r8, qword ptr [rip + 0x86c1877]
+0384D9D3	0384D9CE	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8acfac6]
+0384D9DA	0384D9CE	0BF0F208	8	1	mov r8, qword ptr [rip + 0x86c1827]
+0384DA11	0384DA11	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c2a7], 0
+0384DA19	0384DA11	0BF0F208	8	1	mov r14, qword ptr [rip + 0x86c17e8]
+0384DA20	0384DA11	0BF0F228	8	1	mov rax, qword ptr [rip + 0x86c1801]
+0384DA27	0384DA11	0BF0F2D8	8	1	mov rcx, qword ptr [rip + 0x86c18aa]
+0384DAD4	0384DAD4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c1e4], 0
+0384DAF2	0384DAEC	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6e157]
+0384DB2C	0384DB2C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c18c], 0
+0384DB3B	0384DB3B	0BF0EFBC	2	1	movzx eax, word ptr [rip + 0x86c147a]
+0384DB95	0384DB95	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9c123], 0
+0384DB9D	0384DB95	0BF0EFB0	8	1	mov rbx, qword ptr [rip + 0x86c140c]
+0384DBB4	0384DBA6	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86c141d]
+0384DBBB	0384DBA6	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86c13f8]
+0384DBF0	0384DBE7	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86c13e1]
+0384DBF7	0384DBE7	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86c13bc]
+0384DD0B	0384DD0B	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7356317]
+0384DD45	0384DD45	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9bf73], 0
+0384DE57	0384DE57	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9be61], 0
+0384DF2C	0384DF26	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6dd1d]
+0384DF6C	0384DF63	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9bd4c], 0
+0384DF90	0384DF90	0BF0EFBE	2	1	movzx esi, word ptr [rip + 0x86c1027]
+0384DFE1	0384DFE1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9bcd7], 0
+0384E044	0384E000	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9bc74], 0
+0384E063	0384E063	0BF0EFBC	2	1	movzx eax, word ptr [rip + 0x86c0f52]
+0384E0C7	0384E0C7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9bbf1], 0
+0384E0CF	0384E0C7	0BF0EFB0	8	1	mov rbx, qword ptr [rip + 0x86c0eda]
+0384E0E6	0384E0D8	0BF0EFD0	8	1	mov rcx, qword ptr [rip + 0x86c0ee3]
+0384E0ED	0384E0D8	0BF0EFBA	1	1	movzx r8d, byte ptr [rip + 0x86c0ec5]
+0384E122	0384E119	0BF0EFD0	8	1	mov rcx, qword ptr [rip + 0x86c0ea7]
+0384E129	0384E119	0BF0EFBA	1	1	movzx r8d, byte ptr [rip + 0x86c0e89]
+0384E23D	0384E23D	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7355de5]
+0384E277	0384E277	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ba41], 0
+0384E389	0384E389	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b92f], 0
+0384E45E	0384E458	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6d7eb]
+0384E4AA	0384E4AA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b80e], 0
+0384E505	0384E4C1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b7b3], 0
+0384E52C	0384E52C	0BF0EFBC	2	1	movzx eax, word ptr [rip + 0x86c0a89]
+0384E596	0384E590	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642bd3d]
+0384E59F	0384E590	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b719], 0
+0384E5C4	0384E5C4	0BF0EFBE	2	1	movzx esi, word ptr [rip + 0x86c09f3]
+0384E615	0384E615	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b6a3], 0
+0384E61D	0384E615	0BF0EFB0	8	1	mov rbx, qword ptr [rip + 0x86c098c]
+0384E634	0384E626	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86c099d]
+0384E63B	0384E626	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86c0978]
+0384E670	0384E667	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86c0961]
+0384E677	0384E667	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86c093c]
+0384E78B	0384E78B	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7355897]
+0384E7C5	0384E7C5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b4f3], 0
+0384E8D7	0384E8D7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b3e1], 0
+0384E9AC	0384E9A6	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6d29d]
+0384E9F2	0384E9E3	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642b8e1]
+0384EA00	0384E9E3	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94ff851]
+0384EA3A	0384E9E3	09AC30D0	16	1	vmovups xmm0, xmmword ptr [rip + 0x627468e]
+0384EA78	0384E9E3	09C8EF00	32	1	vmovups ymm1, ymmword ptr [rip + 0x6440480]
+0384EAAD	0384E9E3	0B3D14D8	8	1	lea r15, [rip + 0x7b82a24]
+0384EABF	0384E9E3	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94ff792]
+0384EAE0	0384E9E3	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94ff771]
+0384EB0C	0384E9E3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b1ad], r13
+0384EB7F	0384EB7F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b139], 0
+0384EB9D	0384EB97	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6d0ac]
+0384EBD7	0384EBD7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b0e1], 0
+0384EBE6	0384EBE6	0BF0EFBC	2	1	movzx eax, word ptr [rip + 0x86c03cf]
+0384EC47	0384EC42	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642b68c]
+0384EC50	0384EC42	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9b068], 0
+0384EC75	0384EC75	0BF0EFBE	2	1	movzx esi, word ptr [rip + 0x86c0342]
+0384ECCB	0384ECCB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9afed], 0
+0384ECD3	0384ECCB	0BF0EFB0	8	1	mov rbx, qword ptr [rip + 0x86c02d6]
+0384ECEA	0384ECDC	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86c02e7]
+0384ECF1	0384ECDC	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86c02c2]
+0384ED26	0384ED1D	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86c02ab]
+0384ED2D	0384ED1D	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86c0286]
+0384EE41	0384EE41	0ABA4028	4	1	mov eax, dword ptr [rip + 0x73551e1]
+0384EE7B	0384EE7B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ae3d], 0
+0384EF8D	0384EF8D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ad2b], 0
+0384F062	0384F05C	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6cbe7]
+0384F099	0384F099	0CD4E260	4	1	vcvtsi2ss xmm0, xmm2, dword ptr [rip + 0x94ff1bf]
+0384F0AA	0384F099	09C7D9A8	4	1	vmovss xmm4, dword ptr [rip + 0x642e8f6]
+0384F0B2	0384F099	0CD4E264	4	1	vcvtsi2ss xmm1, xmm3, dword ptr [rip + 0x94ff1aa]
+0384F0BE	0384F099	09C7BE20	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642cd59]
+0384F0E5	0384F0DD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9abd3], 0
+0384F151	0384F108	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ab67], 0
+0384F177	0384F16E	0E7691C6	1	1	mov cl, byte ptr [rip + 0xaf1a049]
+0384F1B8	0384F1B8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9ab00], 0
+0384F1D7	0384F1D7	0E7BB7C0	2	1	movzx ecx, word ptr [rip + 0xaf6c5e2]
+0384F215	0384F215	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9aaa3], 0
+0384F234	0384F234	0E7693F0	2	1	movzx ecx, word ptr [rip + 0xaf1a1b5]
+0384F252	0384F252	0BF01020	1	1	mov al, byte ptr [rip + 0x86b1dc8]
+0384F260	0384F260	09C7A2DC	4	1	vbroadcastss ymm0, dword ptr [rip + 0x642b073]
+0384F269	0384F260	0BF00FC0	8	1	lea rdi, [rip + 0x86b1d50]
+0384F278	0384F260	0BF00FE0	32	1	vmovups ymmword ptr [rip + 0x86b1d60], ymm0
+0384F285	0384F260	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9aa33], 0
+0384F2A4	0384F294	0E7BB878	8	1	mov rax, qword ptr [rip + 0xaf6c5cd]
+0384F300	0384F2F9	0E7BB8E0	8	1	lea rcx, [rip + 0xaf6c5d9]
+0384F307	0384F2F9	0E7BB8B0	8	1	lea r8, [rip + 0xaf6c5a2]
+0384F30E	0384F2F9	0E7BB880	8	1	lea rax, [rip + 0xaf6c56b]
+0384F33F	0384F2F9	09C7B784	4	1	vmovss xmm0, dword ptr [rip + 0x642c43d]
+0384F34D	0384F2F9	09C7B9A8	4	1	vmovss xmm2, dword ptr [rip + 0x642c653]
+0384F355	0384F2F9	09C7B0AC	4	1	vmovss xmm4, dword ptr [rip + 0x642bd4f]
+0384F35D	0384F2F9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a95b], 0
+0384F365	0384F2F9	0E7BB910	8	1	lea rbx, [rip + 0xaf6c5a4]
+0384F3AE	0384F38B	09C7B9A8	4	1	vmovss xmm2, dword ptr [rip + 0x642c5f2]
+0384F3C5	0384F3BC	09AAAF20	8	1	vmovsd xmm0, qword ptr [rip + 0x625bb53]
+0384F3CD	0384F3BC	09AC0B70	16	1	vmovups xmm6, xmmword ptr [rip + 0x627179b]
+0384F3D5	0384F3BC	09ABEEE0	8	1	vmovsd xmm5, qword ptr [rip + 0x626fb03]
+0384F3DD	0384F3BC	09C7B0AC	4	1	vfmadd213ss xmm2, xmm1, dword ptr [rip + 0x642bcc6]
+0384F3F0	0384F3BC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a8c8], 0
+0384F42C	0384F3BC	09C7B0AC	4	1	vmovss xmm4, dword ptr [rip + 0x642bc78]
+0384F462	0384F44E	09C7B0AC	4	1	vmovss xmm4, dword ptr [rip + 0x642bc42]
+0384F483	0384F47D	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x642ae51]
+0384F490	0384F47D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a828], 0
+0384F4C6	0384F47D	09AB6700	16	1	vmovups xmm2, xmmword ptr [rip + 0x6267232]
+0384F4CE	0384F47D	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642ae05]
+0384F50C	0384F4F2	0BF00FC0	8	1	lea rdi, [rip + 0x86b1aad]
+0384F54C	0384F544	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642ad87]
+0384F5B1	0384F5AC	0BF00FC0	8	1	lea rdi, [rip + 0x86b1a08]
+0384F5F2	0384F5F2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a6c6], 0
+0384F64D	0384F609	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a66b], 0
+0384F677	0384F671	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6c5d2]
+0384F6B1	0384F6B1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a607], 0
+0384F6C0	0384F6C0	0BF0EFBC	2	1	movzx eax, word ptr [rip + 0x86bf8f5]
+0384F71A	0384F71A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a59e], 0
+0384F722	0384F71A	0BF0EFB0	8	1	mov rbx, qword ptr [rip + 0x86bf887]
+0384F739	0384F72B	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86bf898]
+0384F740	0384F72B	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86bf873]
+0384F775	0384F76C	0BF0EFD8	8	1	mov rcx, qword ptr [rip + 0x86bf85c]
+0384F77C	0384F76C	0BF0EFBB	1	1	movzx r8d, byte ptr [rip + 0x86bf837]
+0384F890	0384F890	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7354792]
+0384F8CA	0384F8CA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a3ee], 0
+0384F9DC	0384F9DC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9a2dc], 0
+0384FAB1	0384FAAB	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6c198]
+0384FB07	0384FAF6	0BF0F228	8	1	mov rax, qword ptr [rip + 0x86bf71a]
+0384FB0E	0384FAF6	0BF0F2D8	8	1	mov rcx, qword ptr [rip + 0x86bf7c3]
+0384FC3F	0384FC3F	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9a051], 0
+0384FC57	0384FC4E	0D749250	1	1	movzx edx, byte ptr [rip + 0x9ef95f2]
+0384FC99	0384FC88	0D748E10	8	1	lea rdi, [rip + 0x9ef9170]
+0384FCA0	0384FC88	09C7A2DC	4	1	vmovss xmm5, dword ptr [rip + 0x642a634]
+0384FCA8	0384FC88	09C7A128	4	1	vmovss xmm6, dword ptr [rip + 0x642a478]
+0384FCB0	0384FC88	09C7B9A8	4	1	vmovss xmm8, dword ptr [rip + 0x642bcf0]
+0384FCD6	0384FC88	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b99fe2], 0
+0384FCFF	0384FC88	0D749228	8	1	vmovsd xmm1, qword ptr [rip + 0x9ef9521]
+0384FD21	0384FC88	09C7BC04	4	1	vaddss xmm2, xmm1, dword ptr [rip + 0x642bedb]
+0384FD32	0384FC88	0D749238	8	1	vmovsd xmm0, qword ptr [rip + 0x9ef94fe]
+0384FD46	0384FC88	0D74923C	4	1	vfmadd132ss xmm4, xmm0, dword ptr [rip + 0x9ef94ed]
+0384FD53	0384FC88	0D749248	8	1	vmovsd xmm1, qword ptr [rip + 0x9ef94ed]
+0384FD64	0384FC88	0D749240	8	1	vmovsd xmm0, qword ptr [rip + 0x9ef94d4]
+0384FD71	0384FC88	09C7B784	4	1	vfmadd213ss xmm4, xmm2, dword ptr [rip + 0x642ba0a]
+0384FD7A	0384FC88	09C7BE20	4	1	vbroadcastss xmm2, dword ptr [rip + 0x642c09d]
+0384FD83	0384FC88	09C7D7DC	4	1	vmovss xmm3, dword ptr [rip + 0x642da51]
+0384FD93	0384FC88	09C7B88C	4	1	vmovss xmm4, dword ptr [rip + 0x642baf1]
+0384FD9F	0384FC88	09C7BF20	4	1	vfmadd213ss xmm4, xmm3, dword ptr [rip + 0x642c178]
+0384FDB9	0384FC88	09C7D534	4	1	vfmsub213ss xmm8, xmm3, dword ptr [rip + 0x642d772]
+0384FE07	0384FDFD	0D749128	2	1	movzx esi, word ptr [rip + 0x9ef931a]
+0384FE64	0384FE64	0BF1A428	8	1	mov r12, qword ptr [rip + 0x86ca5bd]
+0384FEAE	0384FE98	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b99e0a], 0
+0384FF03	0384FF03	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b99db5], 0
+0384FF8A	0384FF82	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642a349]
+03850014	0385000C	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642a2bf]
+0385009E	03850096	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642a235]
+03850128	03850120	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642a1ab]
+038501B2	038501AA	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642a121]
+0385023C	03850234	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642a097]
+0385047A	0385047A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9983e], 0
+038504D9	038504BE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b997df], 0
+038504ED	038504BE	0D749108	8	1	mov rbx, qword ptr [rip + 0x9ef8c14]
+03850508	038504FA	0D749188	8	1	mov rcx, qword ptr [rip + 0x9ef8c79]
+0385050F	038504FA	0D74911A	1	1	movzx r8d, byte ptr [rip + 0x9ef8c03]
+038505C8	038505C0	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6429d0b]
+0385065D	03850655	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6429c76]
+038506F2	038506EA	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6429be1]
+03850787	0385077F	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6429b4c]
+0385081C	03850814	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6429ab7]
+0385088B	03850882	0D749188	8	1	mov rcx, qword ptr [rip + 0x9ef88f6]
+03850892	03850882	0D74911A	1	1	movzx r8d, byte ptr [rip + 0x9ef8880]
+038509A6	038509A6	0ABA4028	4	1	mov eax, dword ptr [rip + 0x735367c]
+038509E0	038509E0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b992d8], 0
+03850AF2	03850AF2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b991c6], 0
+03850B93	03850B93	0D748EF8	4	1	mov r8d, dword ptr [rip + 0x9ef835e]
+03850BDF	03850BA3	0D748F00	8	1	mov rdx, qword ptr [rip + 0x9ef831a]
+03850C4F	03850C45	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b99069], 0
+03850C75	03850C6F	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6afd4]
+03850CC4	03850CC4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98ff4], 0
+03850D26	03850CE4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98f92], 0
+03850D6C	03850D66	0E7BBC50	2	1	cmp di, word ptr [rip + 0xaf6aedd]
+03850DBD	03850DB6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98efb], 0
+03850DD0	03850DD0	0D74912C	2	1	movzx eax, word ptr [rip + 0x9ef8355]
+03850E40	03850E34	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6429493]
+03850E49	03850E34	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98e6f], 0
+03850E74	03850E74	0D74912A	2	1	movzx esi, word ptr [rip + 0x9ef82af]
+03850EC5	03850EC5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98df3], 0
+03850ECD	03850EC5	0D749108	8	1	mov rbx, qword ptr [rip + 0x9ef8234]
+03850EE4	03850ED6	0D749178	8	1	mov rcx, qword ptr [rip + 0x9ef828d]
+03850EEB	03850ED6	0D749118	1	1	movzx r8d, byte ptr [rip + 0x9ef8225]
+03850F20	03850F17	0D749178	8	1	mov rcx, qword ptr [rip + 0x9ef8251]
+03850F27	03850F17	0D749118	1	1	movzx r8d, byte ptr [rip + 0x9ef81e9]
+0385103B	0385103B	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7352fe7]
+03851075	03851075	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98c43], 0
+03851192	03851192	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98b26], 0
+03851277	03851271	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6a9d2]
+03851302	038512C0	09AC30D0	16	1	vmovups xmm0, xmmword ptr [rip + 0x6271dc6]
+0385130A	038512C0	09C8EF00	32	1	vmovups ymm2, ymmword ptr [rip + 0x643dbee]
+0385131C	038512C0	0B3D14D8	8	1	lea r15, [rip + 0x7b801b5]
+0385139E	0385139E	0D748EF8	4	1	mov esi, dword ptr [rip + 0x9ef7b54]
+038513E7	038513AC	0D748F00	8	1	mov rdx, qword ptr [rip + 0x9ef7b12]
+0385144A	0385144A	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6428e89]
+03851464	0385144A	0D74921C	4	1	cmp dword ptr [rip + 0x9ef7db1], 0
+0385147A	0385144A	09C7B784	4	1	vmovss xmm0, dword ptr [rip + 0x642a302]
+038514C6	038514C6	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94fcd8b]
+038514EA	038514C6	0D74921C	4	1	cmp r14d, dword ptr [rip + 0x9ef7d2b]
+038514F3	038514F3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b987c5], 0
+03851577	03851577	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98741], 0
+03851595	0385158F	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6a6b4]
+038515CF	038515CF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b986e9], 0
+038515DE	038515DE	0D74912C	2	1	movzx eax, word ptr [rip + 0x9ef7b47]
+03851646	0385163A	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6428c8d]
+0385164F	0385163A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98669], 0
+03851679	03851679	0D74912A	2	1	movzx esi, word ptr [rip + 0x9ef7aaa]
+038516CA	038516CA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b985ee], 0
+038516D2	038516CA	0D749108	8	1	mov rbx, qword ptr [rip + 0x9ef7a2f]
+038516E9	038516DB	0D749190	8	1	mov rcx, qword ptr [rip + 0x9ef7aa0]
+038516F0	038516DB	0D74911B	1	1	movzx r8d, byte ptr [rip + 0x9ef7a23]
+03851725	0385171C	0D749190	8	1	mov rcx, qword ptr [rip + 0x9ef7a64]
+0385172C	0385171C	0D74911B	1	1	movzx r8d, byte ptr [rip + 0x9ef79e7]
+03851845	03851845	0ABA4028	4	1	mov eax, dword ptr [rip + 0x73527dd]
+0385187F	0385187F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98439], 0
+03851991	03851991	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98327], 0
+03851A66	03851A60	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6a1e3]
+03851ACA	03851ACA	0D748EF8	4	1	mov r8d, dword ptr [rip + 0x9ef7427]
+03851B16	03851ADA	0D748F00	8	1	mov rdx, qword ptr [rip + 0x9ef73e3]
+03851B8A	03851B7C	0D749238	16	1	vcmpltps xmm0, xmm3, xmmword ptr [rip + 0x9ef76a5]
+03851BB7	03851B9E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98101], 0
+03851C27	03851C21	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6a022]
+03851C61	03851C61	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b98057], 0
+03851C70	03851C70	0D74912C	2	1	movzx eax, word ptr [rip + 0x9ef74b5]
+03851CED	03851CED	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97fcb], 0
+03851D01	03851CFC	0D74912E	2	1	movzx eax, word ptr [rip + 0x9ef7426]
+03851D18	03851D18	0D748EF8	4	1	mov edi, dword ptr [rip + 0x9ef71da]
+03851D61	03851D26	0D748F00	8	1	mov rsi, qword ptr [rip + 0x9ef7198]
+03851E1D	03851E1D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97e9b], 0
+03851E31	03851E2C	0D749130	2	1	movzx eax, word ptr [rip + 0x9ef72f8]
+03851E48	03851E48	0D748EF8	4	1	mov edi, dword ptr [rip + 0x9ef70aa]
+03851E91	03851E56	0D748F00	8	1	mov rsi, qword ptr [rip + 0x9ef7068]
+03851F4D	03851F4D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97d6b], 0
+03851F61	03851F5C	0D749132	2	1	movzx eax, word ptr [rip + 0x9ef71ca]
+03851F78	03851F78	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x642835b]
+03851F81	03851F78	0D748EF8	4	1	mov edi, dword ptr [rip + 0x9ef6f71]
+03851FCA	03851F8F	0D748F00	8	1	mov rsi, qword ptr [rip + 0x9ef6f2f]
+03852034	03852034	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x642829f]
+03852084	03852062	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x642824f]
+038520A3	03852098	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97c15], 0
+038520D3	038520D3	0D74912A	2	1	movzx esi, word ptr [rip + 0x9ef7050]
+03852124	03852124	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97b94], 0
+03852187	03852143	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97b31], 0
+0385219B	03852143	0D749108	8	1	mov rbx, qword ptr [rip + 0x9ef6f66]
+038521B2	038521A4	0D7491B0	8	1	mov rcx, qword ptr [rip + 0x9ef6ff7]
+038521B9	038521A4	0D74911F	1	1	movzx r8d, byte ptr [rip + 0x9ef6f5e]
+038521EE	038521E5	0D7491B0	8	1	mov rcx, qword ptr [rip + 0x9ef6fbb]
+038521F5	038521E5	0D74911F	1	1	movzx r8d, byte ptr [rip + 0x9ef6f22]
+03852309	03852309	0ABA4028	4	1	mov eax, dword ptr [rip + 0x7351d19]
+03852343	03852343	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97975], 0
+03852455	03852455	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97863], 0
+038524EE	038524CD	09C7A2DC	4	1	vbroadcastss xmm2, dword ptr [rip + 0x6427de5]
+03852526	038524CD	0B3D1240	16	1	vmovups xmm0, xmmword ptr [rip + 0x7b7ed12]
+03852572	038524CD	09AC30D0	16	1	vmovups xmm0, xmmword ptr [rip + 0x6270b56]
+03852594	038524CD	09C8EF00	32	1	vmovups ymm0, ymmword ptr [rip + 0x643c964]
+038525EA	038524CD	09C7B784	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6429191]
+03852642	038524CD	0D749230	8	1	vmovsd xmm0, qword ptr [rip + 0x9ef6be6]
+03852653	038524CD	09C7A2DC	4	1	vinsertps xmm0, xmm1, dword ptr [rip + 0x6427c7f], 0x10
+0385268F	038524CD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9762a], r13
+038526A6	0385269D	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94fbbab]
+038526AD	0385269D	0B3D14D8	8	1	lea r8, [rip + 0x7b7ee24]
+038526D0	0385269D	0D749218	4	1	cmp dword ptr [rip + 0x9ef6b41], 0
+038526E1	038526E1	0D7491B8	8	1	lea r15, [rip + 0x9ef6ad0]
+038526FB	038526FB	0E7BBBB4	1	1	cmp byte ptr [rip + 0xaf694b2], 0
+03852702	038526FB	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94fbb4f]
+0385270C	038526FB	0D7491E8	8	1	lea rcx, [rip + 0x9ef6ad5]
+03852736	038526FB	0D749218	4	1	cmp r14d, dword ptr [rip + 0x9ef6adb]
+0385273F	0385273F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97579], 0
+03852757	0385274E	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94fbafa]
+03852783	0385274E	0B3D14D8	8	1	lea r8, [rip + 0x7b7ed4e]
+038528B6	038528B6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97402], 0
+03852981	03852981	0C31D4A8	8	1	mov rdi, qword ptr [rip + 0x8acab20]
+038529C6	038529A4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b972f2], 0
+03852AC4	03852AC4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b971f4], 0
+03852ACC	03852AC4	0BF0E1D0	8	1	mov r15, qword ptr [rip + 0x86bb6fd]
+03852B4E	03852B41	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8aca94b]
+03852B55	03852B41	0BF0F208	8	1	mov r8, qword ptr [rip + 0x86bc6ac]
+03852B87	03852B41	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b97131], 0
+03852BE0	03852BE0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b970d8], 0
+03852C18	03852C18	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b970a0], 0
+03852C37	03852C37	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642769c]
+03852C8B	03852C8B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9702d], 0
+03852CC6	03852CC6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b96ff2], 0
+03852D1F	03852D1F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b96f99], 0
+03852E28	03852E28	0BF0E1D0	8	1	mov rbx, qword ptr [rip + 0x86bb3a1]
+03852EE2	03852EE2	0BF0E1D0	8	1	mov rcx, qword ptr [rip + 0x86bb2e7]
+03852F1A	03852EF1	0BF0F2E0	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc3be]
+03852F2A	03852EF1	0BF0F300	8	1	mov rax, qword ptr [rip + 0x86bc3cf]
+03852F31	03852EF1	0B3D14D8	8	1	lea rcx, [rip + 0x7b7e5a0]
+03852F4D	03852EF1	0BF0F330	8	1	mov rax, qword ptr [rip + 0x86bc3dc]
+03852F58	03852EF1	0BF0F310	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc3b0]
+03852F84	03852EF1	0BF0D45C	4	1	mov eax, dword ptr [rip + 0x86ba4d2]
+03852F8A	03852EF1	0BF0D454	4	1	mov ecx, dword ptr [rip + 0x86ba4c4]
+03852F98	03852F98	0BF0D454	4	1	mov eax, dword ptr [rip + 0x86ba4b6]
+03852FA2	03852FA2	0E76F238	4	1	mov eax, dword ptr [rip + 0xaf1c290]
+03852FAE	03852FA2	0BF0D458	4	2	mov dword ptr [rip + 0x86ba4a4], eax
+03852FB4	03852FB4	0BF0D454	4	1	mov eax, dword ptr [rip + 0x86ba49a]
+03852FBA	03852FB4	0BF0D45C	4	2	mov dword ptr [rip + 0x86ba49c], eax
+03852FC0	03852FC0	0BF0D458	4	1	mov ecx, dword ptr [rip + 0x86ba492]
+03852FCA	03852FCA	0E76F238	4	1	mov edx, dword ptr [rip + 0xaf1c268]
+03852FD0	03852FCA	09C7BC48	4	1	vbroadcastss xmm3, dword ptr [rip + 0x6428c6f]
+03852FDF	03852FCA	09C7DBFC	4	1	vmulss xmm1, xmm0, dword ptr [rip + 0x642ac15]
+03852FE7	03852FCA	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x64272ed]
+03852FF3	03852FCA	09C7BC48	4	1	vcmpltss xmm1, xmm1, dword ptr [rip + 0x6428c4c]
+0385300A	0385300A	0BF0D460	4	1	vmovss dword ptr [rip + 0x86ba44e], xmm1
+03853014	03853014	0BF0D460	4	1	vmovss xmm1, dword ptr [rip + 0x86ba444]
+0385302A	0385302A	0BF1A628	8	1	mov rax, qword ptr [rip + 0x86c75f7]
+03853074	0385302A	0BF0F2E0	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc264]
+0385307C	0385302A	0BF0F300	8	1	mov rax, qword ptr [rip + 0x86bc27d]
+0385308B	0385302A	0BF0F330	8	1	mov rax, qword ptr [rip + 0x86bc29e]
+03853098	0385302A	0BF0F310	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc270]
+038530E0	0385302A	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94fb171]
+038530FC	0385302A	0B3D14D8	8	1	lea rax, [rip + 0x7b7e3d5]
+0385310D	0385310D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b96bab], 0
+0385315C	0385315C	0D6FF3F0	8	1	mov r14, qword ptr [rip + 0x9eac28d]
+038531A9	0385315C	0D6FF3F0	8	1	mov rdi, qword ptr [rip + 0x9eac240]
+038531B0	0385315C	0BF0F208	8	1	mov rcx, qword ptr [rip + 0x86bc051]
+038531C9	0385315C	0D6FF3F0	8	1	mov rax, qword ptr [rip + 0x9eac220]
+038531DF	0385315C	0BF0D710	8	1	lea rdi, [rip + 0x86ba52a]
+038531FF	0385315C	09C7AEA0	4	1	vmulss xmm1, xmm0, dword ptr [rip + 0x6427c99]
+03853212	03853212	09C79E64	4	1	vmovss xmm0, dword ptr [rip + 0x6426c4a]
+0385322E	03853225	09C7B784	4	1	vmovss xmm1, dword ptr [rip + 0x642854e]
+03853236	03853225	09C7C2A8	4	1	vmovss xmm5, dword ptr [rip + 0x642906a]
+0385323E	03853225	0E7BBBB4	4	1	mov ecx, dword ptr [rip + 0xaf68970]
+0385325D	0385325D	09C7C28C	4	1	vmovss xmm3, dword ptr [rip + 0x6429027]
+03853265	03853265	0CD260B8	4	1	mov edi, dword ptr [rip + 0x94d2e4d]
+03853279	03853279	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x642705b]
+0385328D	0385328D	09C7E280	4	1	vfmadd213ss xmm5, xmm2, dword ptr [rip + 0x642afea]
+038532C0	038532B2	09ABEEE0	16	1	vblendps xmm2, xmm2, xmmword ptr [rip + 0x626bc16], 0xe
+038532CA	038532B2	0D6FF3F0	8	1	mov rdi, qword ptr [rip + 0x9eac11f]
+038532FC	038532B2	09AB6460	16	1	vmovups xmm3, xmmword ptr [rip + 0x626315c]
+03853323	038532B2	09ABBD40	16	1	vblendvps xmm0, xmm3, xmmword ptr [rip + 0x6268a13], xmm0
+0385332D	038532B2	09C7A2DC	4	1	vmovss xmm3, dword ptr [rip + 0x6426fa7]
+0385337D	038532B2	09C7A2E8	4	1	vucomiss xmm0, dword ptr [rip + 0x6426f63]
+0385339E	0385339E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9691a], 0
+038533D1	038533CB	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf68878]
+03853413	0385340B	0B3D1520	8	1	mov r9, qword ptr [rip + 0x7b7e106]
+03853423	03853423	0B3D1528	8	1	mov rcx, qword ptr [rip + 0x7b7e0fe]
+03853514	0385350F	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x8ac9f85]
+0385351B	0385350F	0BF0F208	8	1	mov r8, qword ptr [rip + 0x86bbce6]
+038535D0	038535D0	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b966c0], 0
+038535E8	038535DF	0D519C10	4	1	mov edx, dword ptr [rip + 0x9cc6622]
+03853607	038535DF	0D4FD810	8	1	lea rdx, [rip + 0x9caa202]
+03853655	0385364B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b96663], 0
+0385366C	0385364B	0BF0F130	8	1	mov rbx, qword ptr [rip + 0x86bbabd]
+03853733	0385372B	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6426ba0]
+038537BD	038537B5	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6426b16]
+0385384C	03853844	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6426a87]
+0385399A	0385395F	0A3E9CC8	8	1	cmp qword ptr [rip + 0x6b96326], 0
+038539DE	038539A9	0D6FF360	4	1	vcvtsi2ss xmm0, xmm4, dword ptr [rip + 0x9eab97a]
+038539F2	038539A9	09C7B784	4	1	vbroadcastss xmm2, dword ptr [rip + 0x6427d89]
+038539FF	038539A9	0D6FF364	4	1	vcvtsi2ss xmm1, xmm5, dword ptr [rip + 0x9eab95d]
+03853A10	038539A9	09ABEEE0	8	1	vmovsd xmm0, qword ptr [rip + 0x626b4c8]
+03853AC4	038539A9	09C7A2DC	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x642680e], 0x30
+03853ADC	03853ADC	0A3E9CC8	8	1	cmp qword ptr [rip + 0x6b961e4], 0
+03853BC0	03853BAE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b960f8], 0
+03853BD2	03853BD2	0D519BF4	2	1	movzx eax, word ptr [rip + 0x9cc601b]
+03853BE7	03853BDE	0E769EE8	8	1	mov rdx, qword ptr [rip + 0xaf162fa]
+03853C34	03853C34	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b96084], 0
+03853C43	03853C43	0D519BF6	2	1	movzx eax, word ptr [rip + 0x9cc5fac]
+03853C58	03853C4F	0BF1A428	8	1	mov rdx, qword ptr [rip + 0x86c67c9]
+03853CA9	03853CA9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9600f], 0
+03853CC8	03853CB8	0E7691C2	1	1	mov al, byte ptr [rip + 0xaf154f4]
+03853D02	03853D02	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b95fb6], 0
+03853D21	03853D21	0E7691C4	2	1	movzx eax, word ptr [rip + 0xaf1549c]
+03853D5F	03853D5F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b95f59], 0
+03853D7E	03853D7E	0E7691C8	2	1	movzx eax, word ptr [rip + 0xaf15443]
+03853DA4	03853D9C	09C7CBC8	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6428e1b]
+03853DAD	03853D9C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b95f0b], 0
+03853E3F	03853E31	0E7BBA84	8	1	lea rbx, [rip + 0xaf67c3e]
+03853EA3	03853E88	0E7BBA88	8	1	lea rbx, [rip + 0xaf67bde]
+03853F16	03853F0E	0E7BBA84	4	1	cmove eax, dword ptr [rip + 0xaf67b67]
+03854026	0385401E	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64262ad]
+038540BB	038540B3	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6426218]
+03854228	03854220	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64260ab]
+03854494	0385448A	0E7BBA88	8	1	lea rbx, [rip + 0xaf675ed]
+038544AA	0385449B	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x6425e2a]
+038544C3	0385449B	0E7BBBB4	1	1	cmp byte ptr [rip + 0xaf676ea], 1
+03854502	03854502	0B3D2B50	1	1	mov al, byte ptr [rip + 0x7b7e648]
+03854518	03854518	0B3D2B48	4	1	vmovss xmm0, dword ptr [rip + 0x7b7e628]
+03854520	03854518	0CD26110	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x94d1be8]
+0385452A	0385452A	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x6425daa]
+0385453A	0385453A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9577e], 0
+03854552	03854552	0D519BF0	2	1	movzx esi, word ptr [rip + 0x9cc5697]
+038545C7	038545C7	0D519BE8	8	1	lea rax, [rip + 0x9cc561a]
+038545E9	038545E9	0D519BC8	8	1	lea rax, [rip + 0x9cc55d8]
+0385461A	038545FC	09C7A2DC	4	1	vbroadcastss xmm13, dword ptr [rip + 0x6425cb9]
+03854623	038545FC	09C7B784	4	1	vbroadcastss xmm7, dword ptr [rip + 0x6427158]
+0385462C	038545FC	09C7A094	4	1	vbroadcastss xmm9, dword ptr [rip + 0x6425a5f]
+03854635	038545FC	09C7B0B4	4	1	vbroadcastss xmm10, dword ptr [rip + 0x6426a76]
+0385463E	038545FC	09C7B52C	4	1	vbroadcastss xmm11, dword ptr [rip + 0x6426ee5]
+03854647	038545FC	09C7AE70	4	1	vbroadcastss xmm12, dword ptr [rip + 0x6426820]
+03854650	038545FC	09C7E008	4	1	vbroadcastss xmm14, dword ptr [rip + 0x64299af]
+03854667	038545FC	09AB70E0	8	1	lea rcx, [rip + 0x6262a72]
+03854769	038545FC	09C7D760	4	1	vbroadcastss xmm8, dword ptr [rip + 0x6428fee]
+038547E1	038545FC	09C7A524	4	1	vbroadcastss xmm4, dword ptr [rip + 0x6425d3a]
+038547F6	038545FC	09C7C770	4	1	vpbroadcastd xmm6, dword ptr [rip + 0x6427f71]
+03854814	038545FC	09C7B528	4	1	vbroadcastss xmm8, dword ptr [rip + 0x6426d0b]
+0385482C	038545FC	09C7CE18	4	1	vbroadcastss xmm10, dword ptr [rip + 0x64285e3]
+0385483E	038545FC	09C7A098	4	1	vbroadcastss xmm10, dword ptr [rip + 0x6425851]
+03854856	038545FC	09C7BE20	4	1	vbroadcastss xmm9, dword ptr [rip + 0x64275c1]
+03854876	038545FC	09C7B9AC	4	1	vpbroadcastd xmm8, dword ptr [rip + 0x642712d]
+03854899	038545FC	09AB6460	16	1	vmovups xmm8, xmmword ptr [rip + 0x6261bbf]
+038548B1	038545FC	09ABEEE0	8	1	vmovsd xmm6, qword ptr [rip + 0x626a627]
+03854917	038545FC	09C7E004	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64296e4]
+038549D0	038549D0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b952e8], 0
+038549D8	038549D0	0D519C08	8	1	mov rbx, qword ptr [rip + 0x9cc5229]
+03854A76	03854A49	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b95242], 0
+03854A98	03854A8F	0D519C08	8	1	mov rbx, qword ptr [rip + 0x9cc5169]
+03854A9F	03854A8F	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b951f1], 0
+03854ACA	03854ACA	0E7C53C8	8	1	mov rax, qword ptr [rip + 0xaf708f7]
+03854AD3	03854AD3	0E7C53BC	8	1	lea rax, [rip + 0xaf708e2]
+03854B0B	03854B05	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6713e]
+03854B32	03854B32	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b95186], 0
+03854B4A	03854B41	0D519C08	8	1	mov r14, qword ptr [rip + 0x9cc50b7]
+03854B51	03854B41	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b9513f], 0
+03854B7C	03854B7C	0E7C53C8	8	1	mov rax, qword ptr [rip + 0xaf70845]
+03854B85	03854B85	0E7C53BC	8	1	lea rax, [rip + 0xaf70830]
+03854BFE	03854BFE	09C7C770	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6427b69]
+03854C07	03854BFE	09C7BE20	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6427210]
+03854C10	03854BFE	09C7B9AC	4	1	vbroadcastss xmm2, dword ptr [rip + 0x6426d93]
+03854C3F	03854BFE	09C95290	8	1	vmovddup xmm1, qword ptr [rip + 0x6440649]
+03854C5F	03854C5F	0A3E9CC8	8	1	cmp qword ptr [rip + 0x6b95061], 0
+03854CB2	03854C92	09AAAED0	16	1	vpshufb xmm2, xmm1, xmmword ptr [rip + 0x6256215]
+03854CC1	03854C92	0A3E9CC8	8	1	cmp qword ptr [rip + 0x6b94fff], 0
+03854CD2	03854C92	09AABB80	16	1	vfmadd132ps xmm13, xmm1, xmmword ptr [rip + 0x6256ea5]
+03854CFB	03854CF5	09C7DDD0	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64290cc]
+03854D0A	03854CF5	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x6426a71]
+03854D13	03854CF5	09C7B0B4	4	1	vbroadcastss xmm4, dword ptr [rip + 0x6426398]
+03854D1C	03854CF5	09C7CE18	4	1	vbroadcastss xmm5, dword ptr [rip + 0x64280f3]
+03854D25	03854CF5	09C7A098	4	1	vbroadcastss xmm7, dword ptr [rip + 0x642536a]
+03854D2E	03854CF5	09C7E008	4	1	vbroadcastss xmm8, dword ptr [rip + 0x64292d1]
+03854D43	03854CF5	09C7A094	4	1	vbroadcastss xmm3, dword ptr [rip + 0x6425348]
+03854D5D	03854CF5	09C7B528	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64267c2]
+03854D6B	03854CF5	09C7B52C	4	1	vbroadcastss xmm3, dword ptr [rip + 0x64267b8]
+03854D7D	03854CF5	09C7AE70	4	1	vbroadcastss xmm4, dword ptr [rip + 0x64260ea]
+03854D8B	03854CF5	09C7A2DC	4	1	vbroadcastss xmm7, dword ptr [rip + 0x6425548]
+03854DE9	03854CF5	09AAA150	16	1	vpsubd xmm0, xmm2, xmmword ptr [rip + 0x625535f]
+03854E0C	03854CF5	09AB7EE0	16	1	vmulps xmm0, xmm0, xmmword ptr [rip + 0x62630cc]
+03854E3B	03854E1D	09C7A2DC	4	1	vbroadcastss xmm11, dword ptr [rip + 0x6425498]
+03854E44	03854E1D	09C7B784	4	1	vbroadcastss xmm10, dword ptr [rip + 0x6426937]
+03854FFF	03854E1D	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x64252d5]
+03855180	03855180	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94b38], 0
+0385518F	0385518F	0D519BF2	2	1	movzx esi, word ptr [rip + 0x9cc4a5c]
+038551DB	038551DB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94add], 0
+038551F3	038551E5	0D519BF8	8	1	mov rbx, qword ptr [rip + 0x9cc49fe]
+03855223	0385521A	0D519BF8	8	1	mov rbx, qword ptr [rip + 0x9cc49ce]
+0385523C	0385523C	0D6FF340	8	1	mov rcx, qword ptr [rip + 0x9eaa0fd]
+03855243	0385523C	0D6FF340	8	1	lea rax, [rip + 0x9eaa0f6]
+03855250	03855250	0D6FF350	8	1	mov rcx, qword ptr [rip + 0x9eaa0f9]
+03855257	03855250	0D6FF350	8	1	lea rax, [rip + 0x9eaa0f2]
+0385526C	0385526C	0D519C00	1	1	movzx r8d, byte ptr [rip + 0x9cc498c]
+0385528F	0385526C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94a29], 0
+038552E8	038552E8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b949d0], 0
+0385532D	0385532D	0ABA4028	4	1	mov eax, dword ptr [rip + 0x734ecf5]
+0385536A	0385536A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9494e], 0
+038554C2	038554C2	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x6424e12]
+038554D9	038554C2	09ABEEE0	8	1	vmovsd xmm0, qword ptr [rip + 0x62699ff]
+038554EA	038554C2	09AB6460	16	1	vmovups xmm0, xmmword ptr [rip + 0x6260f6e]
+038555BC	038555AF	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b946fc], 0
+03855605	03855605	0C31D4A8	8	1	mov rdi, qword ptr [rip + 0x8ac7e9c]
+03855628	03855628	0C31D4A8	8	1	mov rdi, qword ptr [rip + 0x8ac7e79]
+0385566F	03855657	0CD4D074	4	1	mov eax, dword ptr [rip + 0x94f79ff]
+03855682	0385567E	0CD4D070	8	1	lea rbx, [rip + 0x94f79e7]
+038556C4	038556C4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b945f4], 0
+038556DC	038556D3	0E7691C6	1	1	mov cl, byte ptr [rip + 0xaf13ae4]
+0385571D	0385571D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9459b], 0
+0385573C	0385573C	0E7BB7C0	2	1	movzx ecx, word ptr [rip + 0xaf6607d]
+0385577A	0385577A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9453e], 0
+038557DA	038557DA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b944de], 0
+038557F9	038557F9	0E7691C8	2	1	movzx ecx, word ptr [rip + 0xaf139c8]
+03855817	03855817	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b944a1], 0
+03855836	03855836	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6424a9d]
+03855885	03855885	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94433], 0
+038558C0	038558C0	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6424a13]
+038558C9	038558C0	0CD4D074	4	1	mov eax, dword ptr [rip + 0x94f77a5]
+038558D7	038558D7	0CD2B490	8	1	lea r12, [rip + 0x94d5bb2]
+038558F5	038558F5	0CD4CEE0	4	1	movsxd rdx, dword ptr [rip + 0x94f75e4]
+0385598F	03855985	0CD4D074	4	1	mov eax, dword ptr [rip + 0x94f76df]
+03855995	03855995	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x642493e]
+038559AC	038559AC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9430c], 0
+038559BB	038559B6	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6424918]
+038559CD	038559C4	0E7693F0	2	1	movzx ecx, word ptr [rip + 0xaf13a1c]
+038559F2	038559F2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b942c6], 0
+03855A0A	038559FC	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x64248c9]
+03855A64	03855A64	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94254], 0
+03855A9F	03855A9F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94219], 0
+03855ABE	03855ABE	0E7691C2	1	1	mov cl, byte ptr [rip + 0xaf136fe]
+03855AF8	03855AF8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b941c0], 0
+03855B17	03855B17	0E7BB7C0	2	1	movzx ecx, word ptr [rip + 0xaf65ca2]
+03855B55	03855B55	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b94163], 0
+03855BCA	03855BCA	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b940c6], 0
+03855BDE	03855BD4	0C0664EC	4	1	cmp dword ptr [rip + 0x8810907], 2
+03855BF6	03855BF6	0C0664EC	4	1	cmp dword ptr [rip + 0x88108ef], 2
+03855C10	03855C10	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b940a8], 0
+03855C26	03855C1F	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf66023]
+03855C60	03855C60	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b94030], 0
+03855C6F	03855C6F	0C0664EC	4	1	cmp dword ptr [rip + 0x8810876], 2
+03855C7C	03855C7C	0E7BB964	4	1	mov eax, dword ptr [rip + 0xaf65ce2]
+03855C82	03855C7C	0C0664F0	8	1	mov rdx, qword ptr [rip + 0x8810867]
+03855C89	03855C7C	0C0664EC	4	2	mov dword ptr [rip + 0x8810859], 3
+03855C93	03855C7C	0BF6DBE8	4	2	mov dword ptr [rip + 0x8717f4f], eax
+03855CA2	03855CA2	0C062280	16	1	vmovups xmm0, xmmword ptr [rip + 0x880c5d6]
+03855CAA	03855CA2	0C05FDC4	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x880a110], 0x10
+03855CB4	03855CA2	0C0600F4	4	1	vbroadcastss ymm1, dword ptr [rip + 0x880a437]
+03855CBD	03855CA2	0C05FED4	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x880a20d], 0x20
+03855CC7	03855CA2	0C05FFE4	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x880a313], 0x30
+03855CD7	03855CA2	0C060204	4	1	vbroadcastss ymm1, dword ptr [rip + 0x880a524]
+03855CE6	03855CA2	0C060314	4	1	vbroadcastss ymm1, dword ptr [rip + 0x880a625]
+03855CF5	03855CA2	0C060424	4	1	vbroadcastss ymm1, dword ptr [rip + 0x880a726]
+03855D18	03855D18	0C060534	4	1	vmovss xmm1, dword ptr [rip + 0x880a814]
+03855D2E	03855D2E	0C060644	4	1	vmovss xmm1, dword ptr [rip + 0x880a90e]
+03855D40	03855D40	0C060754	4	1	vmovss xmm0, dword ptr [rip + 0x880aa0c]
+03855D56	03855D56	0C0610E4	4	1	cmp dword ptr [rip + 0x880b387], 0
+03855D63	03855D63	0C061984	4	1	cmp dword ptr [rip + 0x880bc1a], 0
+03855D70	03855D70	0C05FDAC	1	1	cmp byte ptr [rip + 0x880a035], 0
+03855D7D	03855D7D	0C062224	4	1	cmp dword ptr [rip + 0x880c4a0], 0
+03855D8A	03855D8A	0C062990	4	1	cmp dword ptr [rip + 0x880cbff], 0
+03855D97	03855D97	0C0630A0	4	1	cmp dword ptr [rip + 0x880d302], 0
+03855DA4	03855DA4	0C0645F0	4	1	vmovss xmm0, dword ptr [rip + 0x880e844]
+03855DB6	03855DB6	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x642451d]
+03855DCC	03855DB6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93eec], 0
+03855E2C	03855E1C	0C0646A2	2	1	movzx eax, word ptr [rip + 0x880e86f]
+03855E40	03855E40	0C0646A4	1	1	mov al, byte ptr [rip + 0x880e85e]
+03855E7A	03855E7A	0C0646A0	2	1	movzx eax, word ptr [rip + 0x880e81f]
+03855EB5	03855EB5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93e03], 0
+03855ED1	03855EC3	0E3F5374	4	1	cmp dword ptr [rip + 0xab9f499], 0x5efaf509
+03855EEE	03855EE8	0E3F5378	1	1	mov cl, byte ptr [rip + 0xab9f484]
+03855F0B	03855F0B	0CD4E260	4	1	mov r14d, dword ptr [rip + 0x94f834e]
+03855F12	03855F0B	0CD4E264	4	1	mov ebx, dword ptr [rip + 0x94f834c]
+03855F18	03855F0B	0B3D2138	8	1	mov rdi, qword ptr [rip + 0x7b7c219]
+03855FBE	03855FBE	0E7BBBB4	1	1	cmp byte ptr [rip + 0xaf65bef], 0
+03855FC8	03855FBE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93cf0], 0
+03856000	03855FFA	0E7BBC50	2	1	cmp di, word ptr [rip + 0xaf65c49]
+0385604D	0385604A	0B3D1540	8	1	lea rdx, [rip + 0x7b7b4ec]
+03856085	03856085	0B3D2138	8	1	mov rdi, qword ptr [rip + 0x7b7c0ac]
+03856095	03856095	0CD4E260	4	1	mov r15d, dword ptr [rip + 0x94f81c4]
+0385609C	03856095	0CD4E264	4	1	mov r14d, dword ptr [rip + 0x94f81c1]
+038560E1	038560E1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93bd7], 0
+038560F9	038560F0	0E3F5374	4	1	cmp dword ptr [rip + 0xab9f271], 0x89fa3b68
+03856117	03856110	0E3F5378	1	1	mov cl, byte ptr [rip + 0xab9f25b]
+0385613F	03856136	0E3F5374	4	1	cmp dword ptr [rip + 0xab9f22b], 0x5efaf509
+0385615C	03856156	0E3F5378	1	1	mov cl, byte ptr [rip + 0xab9f216]
+03856187	03856187	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab68c7f]
+038561C0	03856187	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab68c51]
+038561F9	038561F9	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab68c0d]
+03856232	038561F9	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab68bdf]
+03856277	03856271	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf659d2]
+038562B8	038562B8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93a00], 0
+038562DE	038562D8	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf6596b]
+0385631C	0385631C	0E3F5374	4	1	cmp dword ptr [rip + 0xab9f04e], 0x5efaf509
+03856337	03856337	0E3F5374	4	1	cmp dword ptr [rip + 0xab9f033], 0x5efaf509
+03856349	03856349	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9396f], 0
+03856358	03856358	0BF0F0F0	8	1	mov rax, qword ptr [rip + 0x86b8d91]
+03856376	03856370	0E7BBC50	2	1	cmp dx, word ptr [rip + 0xaf658d3]
+038563B6	0385637F	0BF0F0F0	8	1	mov rax, qword ptr [rip + 0x86b8d33]
+038563C1	038563C1	0B3D16E0	8	1	mov r9, qword ptr [rip + 0x7b7b318]
+038563E6	038563C1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b938d2], 0
+03856408	03856402	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf65841]
+0385643F	0385643F	0C042D18	4	1	mov edi, dword ptr [rip + 0x87ec8d3]
+03856445	0385643F	0CD74850	4	1	mov r15d, dword ptr [rip + 0x951e404]
+0385644C	0385643F	0D6FF360	4	1	mov r12d, dword ptr [rip + 0x9ea8f0d]
+03856453	0385643F	0D6FF364	4	1	mov r13d, dword ptr [rip + 0x9ea8f0a]
+0385646D	0385646D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9384b], 0
+038564A6	038564A0	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf657a3]
+038564FE	038564FA	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6423dd5]
+03856507	038564FA	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b937b1], 0
+03856589	03856589	0E3BEE0C	4	1	mov eax, dword ptr [rip + 0xab6887d]
+038565CF	03856589	0E3BEE18	8	1	add rax, qword ptr [rip + 0xab68842]
+038565ED	038565ED	0B3D2138	8	1	mov rdi, qword ptr [rip + 0x7b7bb44]
+03856605	038565ED	0E3F5374	4	1	cmp dword ptr [rip + 0xab9ed65], 0x89fa3b68
+03856644	0385663B	0E769EF0	8	1	mov rdx, qword ptr [rip + 0xaf138a5]
+0385665C	0385663B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9365c], 0
+03856664	0385663B	0BF0F0F0	8	1	mov r14, qword ptr [rip + 0x86b8a85]
+038566BA	03856672	09C943F0	8	1	vpbroadcastq xmm1, qword ptr [rip + 0x643dd2d]
+038566CA	03856672	09ABD7E0	8	1	vmovsd xmm3, qword ptr [rip + 0x626710e]
+03856706	03856672	0BF0E708	8	1	mov rdx, qword ptr [rip + 0x86b7ffb]
+0385670D	03856672	0B3D1518	8	1	mov rcx, qword ptr [rip + 0x7b7ae04]
+03856714	03856672	0A91CCDA	1	1	movzx r8d, byte ptr [rip + 0x70c65be]
+03856737	03856672	09AAAF20	8	1	vmovsd xmm2, qword ptr [rip + 0x62547e1]
+03856754	03856672	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93564], 0
+0385678B	0385678B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9352d], 0
+0385679A	0385679A	0BF0F0F0	8	1	mov rax, qword ptr [rip + 0x86b894f]
+038567B0	038567AA	0E7BBC50	2	1	cmp dx, word ptr [rip + 0xaf65499]
+038567F0	038567B9	0BF0F0F0	8	1	mov rax, qword ptr [rip + 0x86b88f9]
+038567FB	038567FB	0B3D16D0	8	1	mov r9, qword ptr [rip + 0x7b7aece]
+03856833	03856833	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93485], 0
+0385686B	03856865	0E7BBC50	2	1	cmp di, word ptr [rip + 0xaf653de]
+038568B8	038568B5	0BF0F0F0	8	1	mov rdx, qword ptr [rip + 0x86b8831]
+038568BF	038568B5	0B3D1518	8	1	mov r9, qword ptr [rip + 0x7b7ac52]
+038568E9	038568B5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b933cf], 0
+038568F8	038568F8	0BF0F0F0	8	1	mov rax, qword ptr [rip + 0x86b87f1]
+0385690E	03856908	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6533b]
+03856988	0385695F	09ABEEE0	8	1	vmovsd xmm3, qword ptr [rip + 0x6268550]
+03856990	0385695F	0E799701	1	1	test byte ptr [rip + 0xaf42d6a], 1
+03856997	0385695F	0E7586B2	1	1	mov al, byte ptr [rip + 0xaf01d15]
+038569E8	0385695F	0E79961C	4	1	vmovss xmm1, dword ptr [rip + 0xaf42c2c]
+038569FA	038569FA	0D7000C8	8	1	mov rcx, qword ptr [rip + 0x9ea96c7]
+03856A09	03856A09	0E799700	1	1	cmp byte ptr [rip + 0xaf42cf0], 0
+03856A21	03856A21	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93297], 0
+03856A39	03856A39	0BF03728	2	1	movzx esi, word ptr [rip + 0x86acce8]
+03856A8A	03856A8A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9322e], 0
+03856A99	03856A99	0BF037CC	2	1	movzx eax, word ptr [rip + 0x86acd2c]
+03856AA0	03856A99	0BF03750	8	1	mov rcx, qword ptr [rip + 0x86acca9]
+03856B08	03856B08	0E3BDD41	1	1	cmp byte ptr [rip + 0xab67232], 0
+03856B15	03856B15	0B3D2128	1	1	cmp byte ptr [rip + 0x7b7b60c], 0
+03856B22	03856B22	0B3D2130	4	1	cmp dword ptr [rip + 0x7b7b607], 2
+03856B31	03856B31	0E3BDD41	1	1	cmp byte ptr [rip + 0xab67209], 0
+03856B3E	03856B3E	0B3D2128	1	1	cmp byte ptr [rip + 0x7b7b5e3], 0
+03856B4B	03856B4B	0B3D2130	4	1	cmp dword ptr [rip + 0x7b7b5de], 6
+03856B60	03856B60	0E3BDD41	1	1	cmp byte ptr [rip + 0xab671da], 0
+03856B6D	03856B6D	0B3D2128	1	1	cmp byte ptr [rip + 0x7b7b5b4], 0
+03856B7A	03856B7A	0B3D2130	4	1	cmp dword ptr [rip + 0x7b7b5af], 5
+03856B87	03856B87	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93131], 0
+03856B96	03856B96	0BF037CE	2	1	movzx eax, word ptr [rip + 0x86acc31]
+03856B9D	03856B96	0BF03A78	8	1	mov rcx, qword ptr [rip + 0x86aced4]
+03856C05	03856C05	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b930b3], 0
+03856C14	03856C14	0BF03A90	8	1	mov rax, qword ptr [rip + 0x86ace75]
+03856C2A	03856C24	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf6501f]
+03856C68	03856C68	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b93050], 0
+03856C77	03856C77	0BF037E6	2	1	movzx eax, word ptr [rip + 0x86acb68]
+03856C92	03856C89	0BF03A90	8	1	mov rdx, qword ptr [rip + 0x86acdf7]
+03856CC7	03856CC7	0BF03ABC	4	1	movsxd rax, dword ptr [rip + 0x86acdee]
+03856CD7	03856CC7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92fe1], 0
+03856CE6	03856CE6	0BF03728	8	1	lea r12, [rip + 0x86aca3b]
+03856D01	03856CFB	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf64f48]
+03856D3F	03856D3F	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92f79], 0
+03856D5E	03856D4E	0BF037D4	2	1	movzx eax, word ptr [rip + 0x86aca6f]
+03856D96	03856D96	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92f22], 0
+03856DB5	03856DB5	0BF03ABC	4	1	movsxd rax, dword ptr [rip + 0x86acd00]
+03856DCC	03856DC6	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf64e7d]
+03856DF3	03856DF3	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92ec5], 0
+03856E02	03856E02	0BF037F0	2	1	movzx eax, word ptr [rip + 0x86ac9e7]
+03856E25	03856E0E	0BF03ABC	4	1	movsxd rcx, dword ptr [rip + 0x86acc90]
+03856E69	03856E69	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92e4f], 0
+03856E71	03856E69	0BF037B8	8	1	mov r14, qword ptr [rip + 0x86ac940]
+03856EA2	03856E7F	0BF037C0	1	1	movzx eax, byte ptr [rip + 0x86ac917]
+03856FDE	03856FDE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92cda], 0
+0385702C	0385702C	0ABA4028	4	1	mov eax, dword ptr [rip + 0x734cff6]
+03857065	03857065	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92c53], 0
+03857084	0385707E	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf64bc5]
+038570BB	038570BB	0E3BDD41	1	1	cmp byte ptr [rip + 0xab66c7f], 0
+038570C8	038570C8	0B3D2128	1	1	cmp byte ptr [rip + 0x7b7b059], 0
+038570D5	038570D5	0B3D2130	4	1	cmp dword ptr [rip + 0x7b7b054], 5
+038570E2	038570E2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92bd6], 0
+038570FA	038570F1	0E7BBC50	2	1	movzx esi, word ptr [rip + 0xaf64b4f]
+03857108	038570F1	0BF03A90	8	1	mov rax, qword ptr [rip + 0x86ac981]
+03857165	03857165	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92b53], 0
+038571AE	038571A5	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x6423125]
+038571B7	038571A5	0A91CCDB	1	1	mov cl, byte ptr [rip + 0x70c5b1e]
+038571F8	038571F8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92ac0], 0
+03857210	03857202	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x64230c3]
+03857220	03857220	0A91CCDC	2	1	movzx ecx, word ptr [rip + 0x70c5ab5]
+0385723E	0385723E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92a7a], 0
+03857256	03857248	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x642307d]
+038572B0	038572B0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92a08], 0
+038572EB	038572EB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b929cd], 0
+0385730A	0385730A	0A91CCDE	2	1	movzx ecx, word ptr [rip + 0x70c59cd]
+03857348	03857348	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92970], 0
+038573A8	038573A8	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92910], 0
+038573D9	038573D9	0A3E9D68	8	1	cmp qword ptr [rip + 0x6b92987], 0
+03857400	03857400	0A3E9CD0	8	1	cmp qword ptr [rip + 0x6b928c8], 0
+03857428	03857428	0A3E9CD8	8	1	cmp qword ptr [rip + 0x6b928a8], 0
+0385743F	03857436	0A3E9CD0	8	1	cmp qword ptr [rip + 0x6b92889], 0
+03857457	03857454	0C036A00	8	1	lea rcx, [rip + 0x87df5a2]
+03857467	03857467	0C036A00	8	1	lea rcx, [rip + 0x87df592]
+03857473	03857473	0E7BBAAC	1	1	cmp byte ptr [rip + 0xaf64632], 1
+03857488	03857488	0E7BBB68	8	1	mov rax, qword ptr [rip + 0xaf646d9]
+0385748F	03857488	0E7BB968	4	1	mov ecx, dword ptr [rip + 0xaf644d3]
+03857495	03857488	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92823], 0
+038575A9	038575A9	0E3F5374	4	1	cmp dword ptr [rip + 0xab9ddc1], 0xab728afb
+038575B3	038575A9	0BF0DE51	1	2	mov byte ptr [rip + 0x86b6897], 0
+038575C2	038575C2	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x6b929df]
+03857743	03857743	0C064600	8	1	lea rdi, [rip + 0x880ceb6]
+0385774A	03857743	0C05FDA0	8	1	lea rcx, [rip + 0x880864f]
+03857912	03857901	0C0646A2	2	1	movzx ecx, word ptr [rip + 0x880cd89]
+0385792D	0385792D	0C0646A4	1	1	mov cl, byte ptr [rip + 0x880cd71]
+03857967	03857967	0C0646A0	2	1	movzx ecx, word ptr [rip + 0x880cd32]
+038579CB	03857993	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b922ed], 0
+038579FD	038579E8	0AFA9500	1	1	mov al, byte ptr [rip + 0x7751afd]
+03857A0B	03857A0B	0A92F2AC	4	1	vmovss xmm0, dword ptr [rip + 0x70d7899]
+03857A13	03857A0B	09C88EA0	32	1	vmovups ymm1, ymmword ptr [rip + 0x6431485]
+03857A1B	03857A0B	0AFAB5E0	8	1	mov rax, qword ptr [rip + 0x7753bbe]
+03857A22	03857A0B	0AF08870	1	2	mov byte ptr [rip + 0x76b0e47], 1
+03857A42	03857A0B	0E7BBBB4	1	1	cmp byte ptr [rip + 0xaf6416b], 0
+03857A67	03857A0B	0CD4E260	4	1	vcvtsi2ss xmm0, xmm2, dword ptr [rip + 0x94f67f1]
+03857A6F	03857A0B	09C7BE20	4	1	vbroadcastss xmm2, dword ptr [rip + 0x64243a8]
+03857A78	03857A0B	09C94888	8	1	vmovsd xmm4, qword ptr [rip + 0x643ce08]
+03857A84	03857A0B	0CD4E264	4	1	vcvtsi2ss xmm1, xmm5, dword ptr [rip + 0x94f67d8]
+03857A90	03857A0B	09C7DDF0	4	1	vmovss xmm1, dword ptr [rip + 0x6426358]
+03857AAE	03857AAE	09C7DDF0	4	1	vucomiss xmm0, dword ptr [rip + 0x642633a]
+03857AB8	03857AB8	09C7A2DC	4	1	vinsertps xmm1, xmm0, dword ptr [rip + 0x642281a], 0x10
+03857AC7	03857AB8	09ABF5A0	8	1	vmovsd xmm1, qword ptr [rip + 0x6267ad1]
+03857AD1	03857AD1	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x6422803]
+03857ADD	03857AD1	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x64227f6]
+03857AEC	03857AD1	09AB2940	8	1	vmovsd xmm1, qword ptr [rip + 0x625ae4c]
+03857B08	03857B08	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b921b0], 0
+03857B2C	03857B23	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x64227a8]
+03857B3F	03857B23	0E7BB878	8	1	mov rax, qword ptr [rip + 0xaf63d32]
+03857B5D	03857B5D	09C7A2DC	4	1	vbroadcastss xmm2, dword ptr [rip + 0x6422776]
+03857BBB	03857BB4	0E7BB8E0	8	1	lea rcx, [rip + 0xaf63d1e]
+03857BC2	03857BB4	0E7BB8B0	8	1	lea rdi, [rip + 0xaf63ce7]
+03857BC9	03857BB4	0E7BB880	8	1	lea rax, [rip + 0xaf63cb0]
+03857BFD	03857BB4	0E7BB910	8	1	lea rcx, [rip + 0xaf63d0c]
+03857C04	03857BB4	09AAAF20	8	1	vmovsd xmm0, qword ptr [rip + 0x6253314]
+03857C1C	03857BB4	09ABD7E0	8	1	vmovsd xmm2, qword ptr [rip + 0x6265bbc]
+03857C36	03857BB4	09C7B0AC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x642346d]
+03857C94	03857BB4	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b92024], 0
+03857E91	03857E91	0B3D2B50	8	1	lea rdi, [rip + 0x7b7acb8]
+03857EAA	03857EA5	0B3D2B50	8	1	lea rdi, [rip + 0x7b7ac9f]
+03857EB1	03857EA5	0B3D2B48	4	1	vmovss dword ptr [rip + 0x7b7ac8f], xmm0
+03858104	03858104	0B3D212C	4	1	cmp dword ptr [rip + 0x7b7a021], 0
+03858114	0385810D	0B3D212C	4	2	mov dword ptr [rip + 0x7b7a012], eax
+0385811D	0385810D	0B3D2128	1	1	or al, byte ptr [rip + 0x7b7a005]
+0385812B	0385812B	0E0E7658	1	1	mov al, byte ptr [rip + 0xa88f527]
+0385814D	0385814D	0BF01020	8	1	lea rdi, [rip + 0x86a8ecc]
+03858161	03858161	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x6422172]
+0385816A	03858161	0BF01020	8	1	lea rdi, [rip + 0x86a8eaf]
+03858175	03858161	0BF00FC0	32	1	vmovups ymmword ptr [rip + 0x86a8e43], ymm0
+0385817D	03858161	0BF00FE0	8	1	vmovlps qword ptr [rip + 0x86a8e5b], xmm1
+03858185	03858161	0BF00FE8	4	2	mov dword ptr [rip + 0x86a8e59], 0x3f800000
+0385818F	03858161	0BF00FEC	32	1	vmovups ymmword ptr [rip + 0x86a8e55], ymm0
+03858197	03858161	0BF0100C	4	2	mov dword ptr [rip + 0x86a8e6b], 0
+038581AB	038581AB	0B3D212C	4	1	cmp dword ptr [rip + 0x7b79f7a], 0
+038581BB	038581B4	0B3D212C	4	2	mov dword ptr [rip + 0x7b79f6b], eax
+038581C4	038581B4	0B3D2128	1	1	or al, byte ptr [rip + 0x7b79f5e]
+038581D2	038581D2	0E0E7658	1	1	mov al, byte ptr [rip + 0xa88f480]
+038581E0	038581E0	0E0E7658	8	1	lea rdi, [rip + 0xa88f471]
+038581FB	038581F4	0E0E7658	8	1	lea rdi, [rip + 0xa88f456]
+03858202	038581F4	0E0E7650	1	2	setne byte ptr [rip + 0xa88f447]
+03858213	03858213	0B3D212C	4	1	cmp dword ptr [rip + 0x7b79f12], 0
+03858223	0385821C	0B3D212C	4	2	mov dword ptr [rip + 0x7b79f03], eax
+0385822C	0385821C	0B3D2128	1	1	or al, byte ptr [rip + 0x7b79ef6]
+0385823A	0385823A	0E0E7658	1	1	mov al, byte ptr [rip + 0xa88f418]
+03858248	03858248	0E0E7650	1	1	cmp byte ptr [rip + 0xa88f401], 1
+03858255	03858255	0B3D212C	1	1	test byte ptr [rip + 0x7b79ed0], 0x10
+03858267	03858267	0B3D212C	4	1	cmp dword ptr [rip + 0x7b79ebe], 0
+03858277	03858270	0B3D212C	4	2	mov dword ptr [rip + 0x7b79eaf], eax
+03858280	03858270	0B3D2128	1	1	or al, byte ptr [rip + 0x7b79ea2]
+0385828E	0385828E	0E0E7658	1	1	mov al, byte ptr [rip + 0xa88f3c4]
+0385829C	0385829C	0E0E7650	1	1	cmp byte ptr [rip + 0xa88f3ad], 1
+038582A9	038582A9	0B3D212C	1	1	test byte ptr [rip + 0x7b79e7c], 0x10
+038583A5	038583A5	0B3D212C	4	1	cmp dword ptr [rip + 0x7b79d80], 0
+038583B5	038583AE	0B3D212C	4	2	mov dword ptr [rip + 0x7b79d71], eax
+038583BE	038583AE	0B3D2128	1	1	or al, byte ptr [rip + 0x7b79d64]
+038583CC	038583CC	0E0E7658	1	1	mov al, byte ptr [rip + 0xa88f286]
+038583DA	038583DA	0E0E7650	1	1	cmp byte ptr [rip + 0xa88f26f], 1
+038583E7	038583E7	0B3D212C	1	1	test byte ptr [rip + 0x7b79d3e], 0x10
+038583F3	038583F3	0B3D212C	4	1	cmp dword ptr [rip + 0x7b79d32], 0
+03858403	038583FC	0B3D212C	4	2	mov dword ptr [rip + 0x7b79d23], eax
+0385840C	038583FC	0B3D2128	1	1	or al, byte ptr [rip + 0x7b79d16]
+0385841A	0385841A	0E0E7658	1	1	mov al, byte ptr [rip + 0xa88f238]
+0385842D	0385842D	0E0E7658	8	1	lea rdi, [rip + 0xa88f224]
+03858448	03858441	0E0E7658	8	1	lea rdi, [rip + 0xa88f209]
+0385844F	03858441	0E0E7650	1	2	setne byte ptr [rip + 0xa88f1fa]
+0385847C	03858477	0B3D212C	4	2	mov dword ptr [rip + 0x7b79caa], eax
+0385848C	03858487	0B3D212C	4	2	mov dword ptr [rip + 0x7b79c9a], eax
+0385849C	03858497	0B3D212C	4	2	mov dword ptr [rip + 0x7b79c8a], eax
+038584AC	038584A7	0B3D212C	4	2	mov dword ptr [rip + 0x7b79c7a], eax
+038584BC	038584B7	0B3D212C	4	2	mov dword ptr [rip + 0x7b79c6a], eax
+038584CC	038584C7	0B3D212C	4	2	mov dword ptr [rip + 0x7b79c5a], eax
+038584D7	038584D7	0E384158	1	1	cmp byte ptr [rip + 0xab2bc7a], 1
+038584E4	038584E4	0A3E9DB8	8	1	cmp qword ptr [rip + 0x6b918cc], 0
+03858517	03858517	0BF1A5B0	8	1	lea rax, [rip + 0x86c2092]
+03858583	0385857D	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf636c6]
+0385862D	03858623	0BF0D488	8	1	lea r12, [rip + 0x86b4e54]
+0385867B	03858675	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf635ce]
+03858786	0385875E	09ABEEE0	8	1	vmovsd xmm2, qword ptr [rip + 0x6266752]
+0385878E	0385875E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9152a], 0
+038587E8	038587E8	0BF03728	2	1	movzx esi, word ptr [rip + 0x86aaf39]
+03858839	03858839	0BF03ABC	4	1	movsxd rax, dword ptr [rip + 0x86ab27c]
+03858849	03858839	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b9146f], 0
+03858858	03858858	0BF03728	8	1	lea r12, [rip + 0x86aaec9]
+03858873	0385886D	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf633d6]
+038588B1	038588B1	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b91407], 0
+038588D0	038588C0	0BF037D4	2	1	movzx eax, word ptr [rip + 0x86aaefd]
+03858908	03858908	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b913b0], 0
+03858910	03858908	0BF037B8	8	1	mov r14, qword ptr [rip + 0x86aaea1]
+0385892E	0385892E	0BF037C0	1	1	movzx eax, byte ptr [rip + 0x86aae8b]
+03858A54	03858A54	09C7B9AC	4	1	vbroadcastss ymm0, dword ptr [rip + 0x6422f4f]
+03858A5D	03858A54	0C036A00	32	1	vorps ymm1, ymm0, ymmword ptr [rip + 0x87ddf9b]
+03858A6F	03858A54	0C036A00	32	1	vmovups ymmword ptr [rip + 0x87ddf89], ymm1
+03858A77	03858A54	0C036A20	16	1	vorps xmm0, xmm0, xmmword ptr [rip + 0x87ddfa1]
+03858A7F	03858A54	0C036A20	16	1	vmovups xmmword ptr [rip + 0x87ddf99], xmm0
+03858A87	03858A54	0C036A30	8	3	or qword ptr [rip + 0x87ddfa2], rax
+03858A8E	03858A54	0C036A38	1	3	or byte ptr [rip + 0x87ddfa3], 2
+03858AA8	03858A9A	0A3E9CD0	8	1	cmp qword ptr [rip + 0x6b91220], 0
+03858AC6	03858ABD	0C036A00	8	1	lea r15, [rip + 0x87ddf33]
+03858B29	03858B1B	0C036A00	8	1	lea r12, [rip + 0x87dded0]
+03858C2E	03858C2E	0CD4E258	8	1	mov rdi, qword ptr [rip + 0x94f5623]
+03858C41	03858C2E	0BED2150	8	1	lea rax, [rip + 0x8679508]
+03858C88	03858C88	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b91030], 0
+03858CBB	03858CB5	0E7BBC50	2	1	cmp cx, word ptr [rip + 0xaf62f8e]
+03858CF5	03858CF5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b90fc3], 0
+03858E16	03858E16	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b90ea2], 0
+03858E64	03858E64	0ABA4028	4	1	mov eax, dword ptr [rip + 0x734b1be]
+03858E9D	03858E9D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b90e1b], 0
+03858EC0	03858EBA	0E7BBC50	2	1	cmp ax, word ptr [rip + 0xaf62d89]
+03858F43	03858F43	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b90d75], 0
+03858F4B	03858F43	0D6FF3F0	8	1	mov rbx, qword ptr [rip + 0x9ea649e]
+03858FDB	03858FDB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b90cdd], 0
+03858FE3	03858FDB	0D6FF3F0	8	1	mov rbx, qword ptr [rip + 0x9ea6406]
+03859015	03859015	0AFA9500	8	1	lea rdi, [rip + 0x77504e4]
+0385902E	03859029	0AFA9500	8	1	lea rdi, [rip + 0x77504cb]
+03859054	03859054	0A3E9C98	8	1	cmp qword ptr [rip + 0x6b90c3c], 0
+0385905C	03859054	0CD4E258	8	1	mov rbx, qword ptr [rip + 0x94f51f5]
+038590B0	038590B0	0BED1F81	1	1	cmp byte ptr [rip + 0x8678eca], 0
+038590B9	038590B9	0BED1F80	1	1	cmp byte ptr [rip + 0x8678ec0], 0
+038590C2	038590C2	0BED1F82	1	1	cmp byte ptr [rip + 0x8678eb9], 0
+038590CB	038590CB	0BED1F83	1	1	cmp byte ptr [rip + 0x8678eb1], 0
+038590D4	038590D4	0BED1F84	1	1	cmp byte ptr [rip + 0x8678ea9], 0
+038590DD	038590DD	0BED1F85	1	1	cmp byte ptr [rip + 0x8678ea1], 0
+038590E6	038590E6	0BED1F86	1	1	cmp byte ptr [rip + 0x8678e99], 1
+038590F3	038590F3	0D6FF328	8	1	mov rcx, qword ptr [rip + 0x9ea622e]
+03859316	03859316	0E7C53C8	8	1	mov rax, qword ptr [rip + 0xaf6c0ab]
+03859341	03859341	0E7C53C8	8	1	mov rax, qword ptr [rip + 0xaf6c080]
+03859456	03859456	0E7C53BC	8	1	lea rax, [rip + 0xaf6bf5f]
+03859481	03859481	0E7C53BC	8	1	lea rax, [rip + 0xaf6bf34]
+03859668	03859668	0E0E7658	8	1	lea rdi, [rip + 0xa88dfe9]
+03859683	0385967C	0E0E7658	8	1	lea rdi, [rip + 0xa88dfce]
+0385968A	0385967C	0E0E7650	1	2	setne byte ptr [rip + 0xa88dfbf]
+0385969B	0385969B	0E0E7658	8	1	lea rdi, [rip + 0xa88dfb6]
+038596B6	038596AF	0E0E7658	8	1	lea rdi, [rip + 0xa88df9b]
+038596BD	038596AF	0E0E7650	1	2	setne byte ptr [rip + 0xa88df8c]
+038596CE	038596CE	0E0E7658	8	1	lea rdi, [rip + 0xa88df83]
+038596E9	038596E2	0E0E7658	8	1	lea rdi, [rip + 0xa88df68]
+038596F0	038596E2	0E0E7650	1	2	setne byte ptr [rip + 0xa88df59]
+03859725	03859725	0E0E7658	8	1	lea rdi, [rip + 0xa88df2c]
+03859740	03859739	0E0E7658	8	1	lea rdi, [rip + 0xa88df11]
+03859747	03859739	0E0E7650	1	2	setne byte ptr [rip + 0xa88df02]
+0385979F	0385979F	0E0E7658	8	1	lea rdi, [rip + 0xa88deb2]
+038597BA	038597B3	0E0E7658	8	1	lea rdi, [rip + 0xa88de97]
+038597C1	038597B3	0E0E7650	1	2	setne byte ptr [rip + 0xa88de88]
+038598CC	038598CC	0E384158	1	1	cmp byte ptr [rip + 0xab2a885], 1
+038598D9	038598D9	0A3E9DB8	8	1	cmp qword ptr [rip + 0x6b904d7], 0
+038598FF	038598FF	0BF1A5B0	8	1	lea rax, [rip + 0x86c0caa]
+03859931	03859923	0C036A00	8	1	lea r15, [rip + 0x87dd0c8]
+038599E3	038599E3	0E6B6F90	8	1	lea rcx, [rip + 0xae5d5a6]
+03859A00	03859A00	0BED2140	8	1	lea rax, [rip + 0x8678739]
+03859A30	03859A00	0A3E9CC0	8	1	cmp qword ptr [rip + 0x6b90288], 0

@@ -487,7 +487,7 @@ fn draw_fixture(with_depth: bool) -> Result<()> {
             .color_write_mask(vk::ColorComponentFlags::RGBA);
         let lease: Lease = Arc::new(());
         let source_binding = NativeBinding::Image {
-            owner: "fixture",
+            owner: "fixture", dimensions: (1, 1),
             role: ImageRole::Sampled,
             image: source,
             view: source_view,

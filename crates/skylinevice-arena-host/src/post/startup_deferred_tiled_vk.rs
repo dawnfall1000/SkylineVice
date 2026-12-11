@@ -119,6 +119,9 @@ pub(crate) fn lower_pass_with_features(
         .map(|id: StageId| {
             let input = sv_shader::fxdb::pass_stage_input(db, &picked.stages, id)?;
             let mut hints = sv_shader::reflect::ReflectOptions::default();
+            if id.family == 1 && matches!(id.ordinal, 343 | 344) {
+                hints.comp_hints.insert(ResourcePath::user(0, 0x20).key(), Comp::Uint);
+            }
             if id.family == 5 && id.ordinal == 277 {
                 // 062F8FAB..062F9056 supplies the three full aliases at B9AAB00/08/10.
                 // 041FD1AF/22D/2A1 build R32_UINT, not the offline default Float.
@@ -136,6 +139,74 @@ pub(crate) fn lower_pass_with_features(
                 .with_context(|| format!("lower deferred tiled {pass:?} stage {id:?}"))
         })
         .collect()
+}
+
+/// Validate array shape before constructing any Vulkan object. A zero-entry table
+/// cannot be padded with an unrelated dummy image; omit the selected operation
+/// by its source gate or provide a real leased element-zero view.
+fn dynamic_source_supported(d: &Descriptor) -> bool {
+    !d.source.dynamic
+        || matches!(
+            d.detail,
+            BindingDetail::RuntimeSampledImageArray { .. }
+                | BindingDetail::RuntimeSampledImageCount { .. }
+        )
+}
+fn checked_array_count(bytes: &[u8], capacity: u32) -> Result<u32> {
+    ensure!(
+        bytes.len() == 4 && capacity > 0,
+        "native sampled array count/capacity shape invalid"
+    );
+    let live = u32::from_le_bytes(bytes.try_into()?);
+    ensure!(
+        live <= capacity,
+        "native sampled array live count exceeds allocated descriptor capacity"
+    );
+    Ok(live)
+}
+fn descriptor_counts(
+    stage: usize,
+    descriptors: &[Descriptor],
+    arrays: &BTreeMap<(usize, u32), u32>,
+) -> Result<BTreeMap<u32, u32>> {
+    let mut counts = BTreeMap::new();
+    for d in descriptors {
+        let count = if matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. }) {
+            let n = *arrays
+                .get(&(stage, d.binding))
+                .context("missing finite sampled array capacity")?;
+            ensure!(
+                n > 0,
+                "empty native sampled array (no dummy descriptor allowed)"
+            );
+            n
+        } else {
+            ensure!(
+                !arrays.contains_key(&(stage, d.binding)),
+                "capacity for non-array binding"
+            );
+            1
+        };
+        ensure!(
+            counts.insert(d.binding, count).is_none(),
+            "duplicate descriptor binding"
+        );
+        if let BindingDetail::RuntimeSampledImageCount { array_binding } = d.detail {
+            ensure!(
+                descriptors.iter().any(|a| a.binding == array_binding
+                    && matches!(a.detail, BindingDetail::RuntimeSampledImageArray { .. })),
+                "sampled count has no matching native array"
+            );
+        }
+    }
+    ensure!(
+        arrays
+            .keys()
+            .filter(|(s, _)| *s == stage)
+            .all(|(_, b)| counts.contains_key(b)),
+        "capacity for unknown descriptor"
+    );
+    Ok(counts)
 }
 
 fn ty(kind: &DescKind) -> vk::DescriptorType {
@@ -248,6 +319,7 @@ pub(crate) struct TiledPipeline {
     limits: vk::PhysicalDeviceLimits,
     point: vk::PipelineBindPoint,
     portal: bool,
+    vertex_bindings: Vec<vk::VertexInputBindingDescription>,
 }
 
 struct LayoutStage {
@@ -257,6 +329,7 @@ struct LayoutStage {
     push: sv_shader::PushLayout,
     bindings: Vec<Descriptor>,
     samplers: BTreeMap<u32, vk::Sampler>,
+    counts: BTreeMap<u32, u32>,
 }
 
 impl Drop for TiledPipeline {
@@ -297,7 +370,7 @@ fn check_device(
             continue;
         }
         match stage.spirv[i + 1] {
-            1 | 46 | 47 | 50 => {} // Shader, SampledBuffer, ImageBuffer, ImageQuery.
+            1 | 43 | 46 | 47 | 50 => {} // Shader, SampledBuffer, ImageBuffer, ImageQuery.
             55 => ensure!(
                 enabled.shader_storage_image_read_without_format != 0,
                 "tiled stage needs shaderStorageImageReadWithoutFormat"
@@ -319,6 +392,9 @@ fn check_device(
             // build_with_features already checked the module against the
             // *enabled* feature pair on the device creating this pipeline.
             5087 if stage.requires_fragment_quad_control => {} // QuadControlKHR
+            // ShaderNonUniform, RuntimeDescriptorArray, SampledImageArrayNonUniformIndexing:
+            // checked against the enabled pair by check_enabled_features in build_with_arrays.
+            5301 | 5302 | 5307 => {}
             cap => bail!("unadmitted tiled SPIR-V capability {cap}"),
         }
     }
@@ -355,17 +431,28 @@ fn check_device(
     Ok(())
 }
 
-fn static_sampler(device: &Device, words: [u32; 4]) -> Result<vk::Sampler> {
+/// Pure admission rule for the fixed S# mapping: NEAREST/LINEAR filters and
+/// mip mode, plain address modes, no reduction/aniso/unnormalized/approximation,
+/// bounded LOD bias, and a non-inverted LOD range.
+fn sampler_params_admitted(p: &sv_shader::reflect::SamplerParams, max_bias: f32) -> bool {
+    !p.approximate
+        && !p.unnormalized
+        && p.anisotropy.is_none()
+        && p.reduction == 0
+        && p.address.into_iter().all(|a| (0..=2).contains(&a))
+        && p.mip_lod_bias.abs() <= max_bias
+        && (0..=1).contains(&p.mag_filter)
+        && (0..=1).contains(&p.min_filter)
+        && (0..=1).contains(&p.mipmap_mode)
+        && p.min_lod <= p.max_lod
+}
+
+fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32) -> Result<vk::Sampler> {
     // These are the exact fixed S# words used by the admitted depth/cone/water
     // stages. Refuse when an FXDB update needs reduced/compare/aniso sampling.
     let p = sv_shader::reflect::SamplerDesc::from_words(words).params(false, false);
     ensure!(
-        !p.approximate
-            && !p.unnormalized
-            && p.anisotropy.is_none()
-            && p.reduction == 0
-            && [83_886_080, 173_015_040, 105_906_176].contains(&words[2])
-            && [words[0], words[1], words[3]] == [146, 16_773_120, 0],
+        sampler_params_admitted(&p, max_bias),
         "unadmitted tiled static sampler {words:08x?}"
     );
     Ok(unsafe {
@@ -396,7 +483,15 @@ impl TiledPipeline {
         stages: &[Lowered],
         proxy: Option<&ProxyRaster<'_>>,
     ) -> Result<Arc<Self>> {
-        Self::build_with_features(instance, physical, device, enabled, Default::default(), stages, proxy)
+        Self::build_with_features(
+            instance,
+            physical,
+            device,
+            enabled,
+            Default::default(),
+            stages,
+            proxy,
+        )
     }
 
     pub(crate) fn build_with_features(
@@ -408,8 +503,42 @@ impl TiledPipeline {
         stages: &[Lowered],
         proxy: Option<&ProxyRaster<'_>>,
     ) -> Result<Arc<Self>> {
+        Self::build_with_arrays(
+            instance,
+            physical,
+            device,
+            enabled,
+            enabled_shader_features,
+            stages,
+            proxy,
+            &BTreeMap::new(),
+        )
+    }
+
+    /// Finite, fully populated native arrays; counts are part of pipeline identity.
+    /// No UPDATE_AFTER_BIND, partially-bound slots or descriptor-heap mirroring.
+    pub(crate) fn build_with_arrays(
+        instance: &Instance,
+        physical: vk::PhysicalDevice,
+        device: &Device,
+        enabled: &vk::PhysicalDeviceFeatures,
+        enabled_shader_features: EnabledShaderFeatures,
+        stages: &[Lowered],
+        proxy: Option<&ProxyRaster<'_>>,
+        arrays: &BTreeMap<(usize, u32), u32>,
+    ) -> Result<Arc<Self>> {
+        ensure!(
+            arrays.keys().all(|(stage, _)| *stage < stages.len()),
+            "array capacity for missing stage"
+        );
         for stage in stages {
             startup_sv_pixel_binding::check_enabled_features(stage, enabled_shader_features)?;
+            ensure!(
+                instruction_offsets(&stage.spirv)?
+                    .into_iter()
+                    .all(|i| !matches!(stage.spirv[i] & 0xffff, 89 | 90 | 93 | 94 | 97)),
+                "tiled comparison sampling requires a typed comparison sampler owner"
+            );
         }
         let point = match (stages, proxy) {
             ([cs], None) if cs.stage == Stage::Compute && cs.workgroup.is_some() => {
@@ -441,6 +570,7 @@ impl TiledPipeline {
             stages: Vec::new(),
             limits,
             point,
+            vertex_bindings: proxy.map_or_else(Vec::new, |p| p.vertex_bindings.to_vec()),
             portal: stages
                 .iter()
                 .map(|s| (s.key.family, s.key.ordinal))
@@ -468,7 +598,7 @@ impl TiledPipeline {
             let mut used = BTreeSet::new();
             for d in &stage.descriptors {
                 ensure!(
-                    d.set == 0 && used.insert(d.binding) && !d.source.dynamic,
+                    d.set == 0 && used.insert(d.binding) && dynamic_source_supported(d),
                     "unexpected tiled descriptor identity {d:?}"
                 );
                 ensure!(
@@ -477,10 +607,24 @@ impl TiledPipeline {
                         BindingDetail::Single
                             | BindingDetail::AtomicImageR32Uint
                             | BindingDetail::TexelStoreChannels { .. }
+                            | BindingDetail::RuntimeSampledImageArray { .. }
+                            | BindingDetail::RuntimeSampledImageCount { .. }
                     ),
                     "unported tiled descriptor detail {d:?}"
                 );
             }
+            let counts = descriptor_counts(index, &stage.descriptors, arrays)?;
+            let sampled = stage
+                .descriptors
+                .iter()
+                .filter(|d| matches!(d.kind, DescKind::SampledImage { .. }))
+                .try_fold(0u32, |n, d| n.checked_add(counts[&d.binding]))
+                .context("sampled descriptor count overflow")?;
+            ensure!(
+                sampled <= limits.max_per_stage_descriptor_sampled_images
+                    && sampled <= limits.max_descriptor_set_sampled_images,
+                "native sampled descriptor array exceeds enabled device layout limits"
+            );
             let spirv = relocate(stage, index as u32, next)?;
             let bindings: Vec<_> = stage
                 .descriptors
@@ -488,11 +632,18 @@ impl TiledPipeline {
                 .map(|d| {
                     vk::DescriptorSetLayoutBinding::default()
                         .binding(d.binding)
-                        .descriptor_count(1)
+                        .descriptor_count(counts[&d.binding])
                         .descriptor_type(ty(&d.kind))
                         .stage_flags(flags)
                 })
                 .collect();
+            let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
+            let mut support = vk::DescriptorSetLayoutSupport::default();
+            unsafe { device.get_descriptor_set_layout_support(&layout_info, &mut support) };
+            ensure!(
+                support.supported != 0,
+                "tiled descriptor array layout unsupported"
+            );
             let set = unsafe {
                 device.create_descriptor_set_layout(
                     &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
@@ -506,15 +657,17 @@ impl TiledPipeline {
                 push: stage.push.clone(),
                 bindings: stage.descriptors.clone(),
                 samplers: BTreeMap::new(),
+                counts,
             });
             for d in &stage.descriptors {
                 if let DescKind::Sampler {
                     static_words: Some(words),
                 } = d.kind
                 {
-                    this.stages[index]
-                        .samplers
-                        .insert(d.binding, static_sampler(device, words)?);
+                    this.stages[index].samplers.insert(
+                        d.binding,
+                        static_sampler(device, words, limits.max_sampler_lod_bias)?,
+                    );
                 }
             }
             if size != 0 {
@@ -564,7 +717,10 @@ impl TiledPipeline {
                 "proxy must rasterize even without color writes"
             );
             for s in stages {
-                startup_sv_pixel_binding::check_lowered_rasterization(s, vk::SampleCountFlags::TYPE_1)?;
+                startup_sv_pixel_binding::check_lowered_rasterization(
+                    s,
+                    vk::SampleCountFlags::TYPE_1,
+                )?;
             }
             let attributes: BTreeSet<_> = p.vertex_attributes.iter().map(|a| a.location).collect();
             let expected: BTreeSet<_> = stages[0]
@@ -677,11 +833,21 @@ pub(crate) enum Resource {
     Sampler(vk::Sampler),
 }
 
+#[derive(Clone)]
 pub(crate) struct Binding {
     pub(crate) source: ResourcePath,
     pub(crate) binding: u32,
     pub(crate) resource: Resource,
     pub(crate) lease: Lease,
+}
+
+/// Immutable proof joining a native array's ordinal order and its actual GPU
+/// count-buffer bytes. This is frame-local transport, not a second registry.
+pub(crate) struct SampledArrayProof {
+    pub stage: usize,
+    pub binding: u32,
+    pub ordered_views: Vec<vk::ImageView>,
+    pub count: sv_prim::bind_tables::RingSlice,
 }
 
 pub(crate) struct StageBindings<'a> {
@@ -691,13 +857,15 @@ pub(crate) struct StageBindings<'a> {
     pub(crate) push: &'a [u32],
 }
 
-struct BoundPass {
+pub(crate) struct PreparedTiledBindings {
     pipeline: Arc<TiledPipeline>,
     pool: vk::DescriptorPool,
     sets: Vec<vk::DescriptorSet>,
     _leases: Vec<Lease>,
+    resources: Vec<Vec<Binding>>,
+    pushes: Vec<Vec<u32>>,
 }
-impl Drop for BoundPass {
+impl Drop for PreparedTiledBindings {
     fn drop(&mut self) {
         unsafe {
             self.pipeline
@@ -827,10 +995,17 @@ fn check_resource(
     Ok(())
 }
 
-fn write(device: &Device, set: vk::DescriptorSet, d: &Descriptor, resource: Resource) {
+fn write(
+    device: &Device,
+    set: vk::DescriptorSet,
+    d: &Descriptor,
+    element: u32,
+    resource: Resource,
+) {
     let write = vk::WriteDescriptorSet::default()
         .dst_set(set)
         .dst_binding(d.binding)
+        .dst_array_element(element)
         .descriptor_type(ty(&d.kind));
     unsafe {
         match resource {
@@ -850,7 +1025,110 @@ fn write(device: &Device, set: vk::DescriptorSet, d: &Descriptor, resource: Reso
 }
 
 impl TiledPipeline {
-    fn bind(self: &Arc<Self>, updates: &[StageBindings<'_>]) -> Result<Arc<BoundPass>> {
+    pub(crate) fn prepare_bindings(
+        self: &Arc<Self>,
+        updates: &[StageBindings<'_>],
+    ) -> Result<Arc<PreparedTiledBindings>> {
+        ensure!(
+            self.stages
+                .iter()
+                .flat_map(|s| &s.bindings)
+                .all(|d| !matches!(
+                    d.detail,
+                    BindingDetail::RuntimeSampledImageArray { .. }
+                        | BindingDetail::RuntimeSampledImageCount { .. }
+                )),
+            "sampled arrays require checked immutable count/order proofs via prepare_array_bindings"
+        );
+        self.prepare_bindings_inner(updates)
+    }
+
+    /// # Safety
+    /// Count ring slices are immutable copy-at-publish data for this complete
+    /// prepared pass. `ordered_views` is the dense/source slot order used by its
+    /// shader/remap producer; all entries are real leased resources, not padding.
+    pub(crate) unsafe fn prepare_array_bindings(
+        self: &Arc<Self>,
+        updates: &[StageBindings<'_>],
+        proofs: &[SampledArrayProof],
+    ) -> Result<Arc<PreparedTiledBindings>> {
+        let expected = self
+            .stages
+            .iter()
+            .flat_map(|s| &s.bindings)
+            .filter(|d| matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. }))
+            .count();
+        ensure!(
+            proofs.len() == expected,
+            "missing/excess native sampled array proofs"
+        );
+        for (stage_index, stage) in self.stages.iter().enumerate() {
+            for array in stage
+                .bindings
+                .iter()
+                .filter(|d| matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. }))
+            {
+                let mut matching = proofs
+                    .iter()
+                    .filter(|p| p.stage == stage_index && p.binding == array.binding);
+                let proof = matching.next().context("missing sampled array proof")?;
+                ensure!(matching.next().is_none(), "duplicate sampled array proof");
+                let capacity = stage.counts[&array.binding];
+                ensure!(
+                    proof.ordered_views.len() == capacity as usize && proof.count.range == 4,
+                    "native sampled array capacity/count range differs from pipeline identity"
+                );
+                checked_array_count(unsafe { proof.count.bytes() }, capacity)?;
+                let update = updates
+                    .get(stage_index)
+                    .context("missing sampled array stage")?;
+                let actual: Vec<_> = update
+                    .bindings
+                    .iter()
+                    .filter(|b| b.binding == array.binding && b.source == array.source)
+                    .map(|b| match b.resource {
+                        Resource::Image { info, .. } => Some(info.image_view),
+                        _ => None,
+                    })
+                    .collect();
+                ensure!(
+                    actual.len() == proof.ordered_views.len()
+                        && actual
+                            .iter()
+                            .zip(&proof.ordered_views)
+                            .all(|(a, b)| *a == Some(*b)),
+                    "sampled descriptor element order differs from native ordinal producer"
+                );
+                let count = stage
+                    .bindings
+                    .iter()
+                    .find(|d| {
+                        d.detail
+                            == BindingDetail::RuntimeSampledImageCount {
+                                array_binding: array.binding,
+                            }
+                    })
+                    .context("sampled array count reflection missing")?;
+                let count_binding = update
+                    .bindings
+                    .iter()
+                    .find(|b| b.binding == count.binding && b.source == count.source)
+                    .context("sampled count binding missing")?;
+                ensure!(
+                    matches!(count_binding.resource,Resource::Buffer(info) if info.buffer==proof.count.buffer
+                    && info.offset==proof.count.offset && info.range==4)
+                        && Arc::ptr_eq(&count_binding.lease, &proof.count.lease),
+                    "sampled count descriptor does not name checked immutable count slice"
+                );
+            }
+        }
+        self.prepare_bindings_inner(updates)
+    }
+
+    fn prepare_bindings_inner(
+        self: &Arc<Self>,
+        updates: &[StageBindings<'_>],
+    ) -> Result<Arc<PreparedTiledBindings>> {
         ensure!(
             updates.len() == self.stages.len(),
             "incomplete tiled pass stage bindings"
@@ -864,36 +1142,40 @@ impl TiledPipeline {
                 "tiled stage {i} push size differs from reflection"
             );
             ensure!(
-                update.bindings.len() + stage.samplers.len() == stage.bindings.len(),
+                update.bindings.len() + stage.samplers.len()
+                    == stage.counts.values().map(|n| *n as usize).sum::<usize>(),
                 "wrong tiled stage {i} resource count"
             );
             for d in &stage.bindings {
-                *totals.entry(ty(&d.kind).as_raw()).or_default() += 1;
-                let resource = if let Some(&sampler) = stage.samplers.get(&d.binding) {
-                    Resource::Sampler(sampler)
-                } else {
-                    let mut matches = update
-                        .bindings
-                        .iter()
-                        .filter(|b| b.binding == d.binding && b.source == d.source);
-                    let b = matches.next().with_context(|| {
-                        format!(
-                            "missing tiled stage {i} binding {} ({})",
-                            d.binding,
-                            d.source.key()
-                        )
+                let count = stage.counts[&d.binding];
+                let total = totals.entry(ty(&d.kind).as_raw()).or_default();
+                *total = total
+                    .checked_add(count)
+                    .context("tiled descriptor pool total overflow")?;
+                let mut matches = update
+                    .bindings
+                    .iter()
+                    .filter(|b| b.binding == d.binding && b.source == d.source);
+                for element in 0..count {
+                    let resource = if let Some(&sampler) = stage.samplers.get(&d.binding) {
+                        Resource::Sampler(sampler)
+                    } else {
+                        let b = matches.next().with_context(|| {
+                            format!(
+                                "missing tiled stage {i} binding {} ({})",
+                                d.binding,
+                                d.source.key()
+                            )
+                        })?;
+                        leases.push(b.lease.clone());
+                        b.resource
+                    };
+                    check_resource(d, resource, &self.limits).with_context(|| {
+                        format!("tiled stage {i} binding {} {}", d.binding, d.source.key())
                     })?;
-                    ensure!(
-                        matches.next().is_none(),
-                        "duplicate tiled descriptor binding"
-                    );
-                    leases.push(b.lease.clone());
-                    b.resource
-                };
-                check_resource(d, resource, &self.limits).with_context(|| {
-                    format!("tiled stage {i} binding {} {}", d.binding, d.source.key())
-                })?;
-                writes.push((i, d, resource));
+                    writes.push((i, d, element, resource));
+                }
+                ensure!(matches.next().is_none(), "excess tiled array elements");
             }
         }
         let sizes: Vec<_> = totals
@@ -913,11 +1195,13 @@ impl TiledPipeline {
                 None,
             )?
         };
-        let mut bound = BoundPass {
+        let mut bound = PreparedTiledBindings {
             pipeline: self.clone(),
             pool,
             sets: Vec::new(),
             _leases: leases,
+            resources: updates.iter().map(|s| s.bindings.to_vec()).collect(),
+            pushes: updates.iter().map(|u| u.push.to_vec()).collect(),
         };
         let layouts: Vec<_> = self.stages.iter().map(|s| s.set).collect();
         bound.sets = unsafe {
@@ -927,10 +1211,21 @@ impl TiledPipeline {
                     .set_layouts(&layouts),
             )?
         };
-        for (i, d, r) in writes {
-            write(device, bound.sets[i], d, r);
+        for (i, d, element, r) in writes {
+            write(device, bound.sets[i], d, element, r);
         }
         Ok(Arc::new(bound))
+    }
+
+    /// Pipeline kind is immutable, used by full-plan admission.
+    pub(crate) fn is_compute(&self) -> bool {
+        self.point == vk::PipelineBindPoint::COMPUTE
+    }
+    pub(crate) fn stage_count(&self) -> usize {
+        self.stages.len()
+    }
+    pub(crate) fn vertex_bindings(&self) -> &[vk::VertexInputBindingDescription] {
+        &self.vertex_bindings
     }
 
     /// # Safety
@@ -944,13 +1239,18 @@ impl TiledPipeline {
         bindings: &StageBindings<'_>,
         groups: [u32; 3],
     ) -> Result<()> {
+        // `Recording::dynamic_rendering` describes device capability, not an
+        // open rendering scope (the active frame recorder sets it to true).
+        // Scope exclusion is the unsafe caller's contract above: the frame
+        // owner closes native raster scopes before returning across a guest
+        // cut or invoking the next context-free pass. Testing this capability
+        // flag here incorrectly refused every compute dispatch on that owner.
         ensure!(
             self.point == vk::PipelineBindPoint::COMPUTE
-                && !rec.dynamic_rendering
                 && rec.device.handle() == self.device.handle(),
             "tiled dispatch is not on its owning compute recording"
         );
-        let bound = self.bind(std::slice::from_ref(bindings))?;
+        let bound = self.prepare_bindings(std::slice::from_ref(bindings))?;
         let push: Vec<_> = bindings.push.iter().flat_map(|x| x.to_le_bytes()).collect();
         let work = DirectCompute {
             pipeline: self.pipeline,
@@ -968,7 +1268,7 @@ impl TiledPipeline {
     fn encode_graphics_bindings(
         &self,
         rec: &Recording<'_>,
-        bound: &BoundPass,
+        bound: &PreparedTiledBindings,
         bindings: &[StageBindings<'_>; 2],
     ) {
         let cmd = rec.command;
@@ -1010,12 +1310,13 @@ impl TiledPipeline {
                 && instances != 0,
             "wrong deferred portal pipeline/recording or no admitted instances"
         );
-        let bound = self.bind(bindings)?;
+        let bound = self.prepare_bindings(bindings)?;
         (rec.retain)(bound.clone())?;
         (rec.retain)(stream)?;
         self.encode_graphics_bindings(rec, &bound, bindings);
         unsafe {
-            rec.device.cmd_draw(rec.command, PORTAL_VERTEX_COUNT, instances, 0, 0);
+            rec.device
+                .cmd_draw(rec.command, PORTAL_VERTEX_COUNT, instances, 0, 0);
         }
         Ok(())
     }
@@ -1049,7 +1350,7 @@ impl TiledPipeline {
                 && u64::from(indices) * 2 <= index.range,
             "invalid tiled proxy UINT16 index slice"
         );
-        let bound = self.bind(bindings)?;
+        let bound = self.prepare_bindings(bindings)?;
         (rec.retain)(bound.clone())?;
         (rec.retain)(index.lease)?;
         self.encode_graphics_bindings(rec, &bound, bindings);
@@ -1060,5 +1361,429 @@ impl TiledPipeline {
             device.cmd_draw_indexed(cmd, indices, instances, 0, 0, 0);
         }
         Ok(())
+    }
+}
+
+fn validate_indirect_span(
+    arguments: &crate::startup_reader_draws::BufferSlice,
+    usage: vk::BufferUsageFlags,
+    byte_offset: u64,
+) -> Result<()> {
+    ensure!(
+        usage
+            .contains(vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER),
+        "indirect producer allocation lacks STORAGE_BUFFER|INDIRECT_BUFFER usage"
+    );
+    ensure!(
+        arguments.buffer != vk::Buffer::null()
+            && arguments.range != vk::WHOLE_SIZE
+            && arguments.offset.checked_add(arguments.range).is_some()
+            && arguments
+                .offset
+                .checked_add(byte_offset)
+                .is_some_and(|o| o.is_multiple_of(4))
+            && byte_offset
+                .checked_add(12)
+                .is_some_and(|end| end <= arguments.range),
+        "invalid selected indirect argument range"
+    );
+    Ok(())
+}
+
+impl PreparedTiledBindings {
+    pub(crate) fn resources(&self, stage: usize) -> &[Binding] {
+        &self.resources[stage]
+    }
+    pub(crate) fn validate_dispatch(&self, rec: &Recording<'_>, groups: [u32; 3]) -> Result<()> {
+        self.validate_recording(rec, false)?;
+        self.validate_grid(groups)
+    }
+    pub(crate) fn validate_indirect(
+        &self,
+        rec: &Recording<'_>,
+        arguments: &crate::startup_reader_draws::BufferSlice,
+        usage: vk::BufferUsageFlags,
+        byte_offset: u64,
+    ) -> Result<()> {
+        self.validate_recording(rec, false)?;
+        validate_indirect_span(arguments, usage, byte_offset)
+    }
+    pub(crate) fn is_compute(&self) -> bool {
+        self.pipeline.is_compute()
+    }
+
+    pub(crate) fn validate_recording(&self, rec: &Recording<'_>, graphics: bool) -> Result<()> {
+        ensure!(
+            rec.device.handle() == self.pipeline.device.handle()
+                && rec.command != vk::CommandBuffer::null(),
+            "foreign or absent tiled recording"
+        );
+        ensure!(
+            graphics != self.pipeline.is_compute(),
+            "tiled pipeline kind mismatch"
+        );
+        Ok(())
+    }
+
+    pub(crate) fn validate_grid(&self, groups: [u32; 3]) -> Result<()> {
+        ensure!(
+            self.is_compute()
+                && groups
+                    .into_iter()
+                    .zip(self.pipeline.limits.max_compute_work_group_count)
+                    .all(|(n, limit)| n > 0 && n <= limit),
+            "empty/oversized selected dispatch"
+        );
+        Ok(())
+    }
+
+    /// # Safety
+    /// Compatible source-selected rendering scope and vertex streams are open.
+    pub(crate) unsafe fn draw_vertices(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        vertices: u32,
+        instances: u32,
+    ) -> Result<()> {
+        self.validate_recording(rec, true)?;
+        ensure!(vertices > 0 && instances > 0, "empty selected raster draw");
+        (rec.retain)(self.clone())?;
+        self.encode(rec);
+        unsafe { rec.device.cmd_draw(rec.command, vertices, instances, 0, 0) };
+        Ok(())
+    }
+
+    fn encode(&self, rec: &Recording<'_>) {
+        unsafe {
+            rec.device
+                .cmd_bind_pipeline(rec.command, self.pipeline.point, self.pipeline.pipeline);
+            rec.device.cmd_bind_descriptor_sets(
+                rec.command,
+                self.pipeline.point,
+                self.pipeline.layout,
+                0,
+                &self.sets,
+                &[],
+            );
+            for (s, push) in self.pipeline.stages.iter().zip(&self.pushes) {
+                if !push.is_empty() {
+                    let bytes: Vec<_> = push.iter().flat_map(|x| x.to_le_bytes()).collect();
+                    rec.device.cmd_push_constants(
+                        rec.command,
+                        self.pipeline.layout,
+                        s.flags,
+                        s.offset,
+                        &bytes,
+                    );
+                }
+            }
+        }
+    }
+
+    /// # Safety
+    /// The caller owns an OUTSIDE-rendering scope, synchronized resources and
+    /// same-queue producer dependencies. `dynamic_rendering` in older adapters
+    /// means device capability, not scope state, and is intentionally not used.
+    pub(crate) unsafe fn dispatch(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        groups: [u32; 3],
+    ) -> Result<()> {
+        self.validate_recording(rec, false)?;
+        self.validate_grid(groups)?;
+        (rec.retain)(self.clone())?;
+        self.encode(rec);
+        unsafe {
+            rec.device
+                .cmd_dispatch(rec.command, groups[0], groups[1], groups[2])
+        };
+        Ok(())
+    }
+
+    /// # Safety
+    /// As `dispatch`, plus INDIRECT_BUFFER usage, initialized valid XYZ counts
+    /// and storage-write -> DRAW_INDIRECT/INDIRECT_COMMAND_READ visibility.
+    /// `byte_offset` is relative to the leased argument slice, not its buffer.
+    pub(crate) unsafe fn dispatch_indirect(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        arguments: crate::startup_reader_draws::BufferSlice,
+        usage: vk::BufferUsageFlags,
+        byte_offset: u64,
+    ) -> Result<()> {
+        self.validate_indirect(rec, &arguments, usage, byte_offset)?;
+        (rec.retain)(self.clone())?;
+        (rec.retain)(arguments.lease)?;
+        let barrier = vk::BufferMemoryBarrier2::default()
+            .buffer(arguments.buffer)
+            .offset(arguments.offset + byte_offset)
+            .size(12)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::DRAW_INDIRECT)
+            .dst_access_mask(vk::AccessFlags2::INDIRECT_COMMAND_READ);
+        unsafe {
+            rec.device.cmd_pipeline_barrier2(
+                rec.command,
+                &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+            );
+        }
+        self.encode(rec);
+        unsafe {
+            rec.device.cmd_dispatch_indirect(
+                rec.command,
+                arguments.buffer,
+                arguments.offset + byte_offset,
+            )
+        };
+        Ok(())
+    }
+
+    /// # Safety
+    /// Called within the producer's compatible attachmentless rendering scope.
+    /// Its viewport/scissor and exact vertex stream are already bound.
+    pub(crate) unsafe fn draw_indexed(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        index: crate::startup_reader_draws::BufferSlice,
+        indices: u32,
+        instances: u32,
+    ) -> Result<()> {
+        self.validate_recording(rec, true)?;
+        ensure!(
+            indices > 0
+                && instances > 0
+                && index.buffer != vk::Buffer::null()
+                && index.offset.is_multiple_of(2)
+                && u64::from(indices) * 2 <= index.range,
+            "empty or invalid selected proxy draw"
+        );
+        (rec.retain)(self.clone())?;
+        (rec.retain)(index.lease)?;
+        self.encode(rec);
+        unsafe {
+            rec.device.cmd_bind_index_buffer(
+                rec.command,
+                index.buffer,
+                index.offset,
+                vk::IndexType::UINT16,
+            );
+            rec.device
+                .cmd_draw_indexed(rec.command, indices, instances, 0, 0, 0);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tiled_indirect_span_usage_alignment_and_overflow() {
+        use ash::vk::Handle;
+        let mut a = crate::startup_reader_draws::BufferSlice {
+            buffer: vk::Buffer::from_raw(1),
+            offset: 0,
+            range: 800,
+            lease: Arc::new(()),
+        };
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER;
+        assert!(validate_indirect_span(&a, usage, 17 * 32).is_ok());
+        assert!(validate_indirect_span(&a, usage, 17 * 32 + 2).is_err());
+        assert!(validate_indirect_span(&a, usage, 800).is_err());
+        assert!(validate_indirect_span(&a, vk::BufferUsageFlags::STORAGE_BUFFER, 0).is_err());
+        assert!(validate_indirect_span(&a, vk::BufferUsageFlags::INDIRECT_BUFFER, 0).is_err());
+        a.offset = u64::MAX - 4;
+        a.range = 8;
+        assert!(validate_indirect_span(&a, usage, 0).is_err());
+    }
+    use sv_shader::reflect::SamplerParams;
+
+    fn path(byte: u32, dynamic: bool) -> ResourcePath {
+        ResourcePath {
+            user_sgpr: 0,
+            chain: vec![],
+            byte,
+            dynamic,
+        }
+    }
+
+    fn scalar(binding: u32) -> Descriptor {
+        Descriptor {
+            set: 0,
+            binding,
+            kind: DescKind::StorageBuffer,
+            source: path(0x10 * binding, false),
+            writable: false,
+            detail: BindingDetail::Single,
+        }
+    }
+
+    fn array(binding: u32) -> Descriptor {
+        Descriptor {
+            set: 0,
+            binding,
+            kind: DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                comp: Comp::Float,
+            },
+            source: path(0x100, true),
+            writable: false,
+            detail: BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32,
+                dim: ImageDim::D2,
+            },
+        }
+    }
+
+    fn count(binding: u32, array_binding: u32) -> Descriptor {
+        Descriptor {
+            set: 0,
+            binding,
+            kind: DescKind::StorageBuffer,
+            source: path(0x200, false),
+            writable: false,
+            detail: BindingDetail::RuntimeSampledImageCount { array_binding },
+        }
+    }
+
+    #[test]
+    fn tiled_descriptor_counts_associate_arrays_and_scalars() {
+        let descriptors = [scalar(0), array(1), count(2, 1)];
+        let arrays = BTreeMap::from([((0usize, 1u32), 4u32)]);
+        let counts = descriptor_counts(0, &descriptors, &arrays).unwrap();
+        assert_eq!(counts, BTreeMap::from([(0, 1), (1, 4), (2, 1)]));
+    }
+
+    #[test]
+    fn tiled_descriptor_counts_reject_missing_zero_and_unknown_capacity() {
+        // Array without a capacity.
+        assert!(descriptor_counts(0, &[array(1)], &BTreeMap::new()).is_err());
+        // Zero-entry array: no dummy descriptor allowed.
+        let zero = BTreeMap::from([((0usize, 1u32), 0u32)]);
+        assert!(descriptor_counts(0, &[array(1)], &zero).is_err());
+        // Capacity supplied for a non-array binding.
+        let scalar_cap = BTreeMap::from([((0usize, 0u32), 2u32)]);
+        assert!(descriptor_counts(0, &[scalar(0)], &scalar_cap).is_err());
+        // Capacity for a binding the stage does not declare.
+        let unknown = BTreeMap::from([((0usize, 1u32), 2u32), ((0usize, 7u32), 2u32)]);
+        assert!(descriptor_counts(0, &[array(1)], &unknown).is_err());
+        // Capacity for another stage is not this stage's unknown binding.
+        let other_stage = BTreeMap::from([((0usize, 1u32), 2u32), ((1usize, 7u32), 2u32)]);
+        assert!(descriptor_counts(0, &[array(1)], &other_stage).is_ok());
+        // Count without a matching native array.
+        assert!(descriptor_counts(0, &[count(2, 9)], &BTreeMap::new()).is_err());
+        // Duplicate binding.
+        assert!(descriptor_counts(0, &[scalar(0), scalar(0)], &BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn tiled_dynamic_source_requires_native_array_detail() {
+        // Static source: always supported.
+        assert!(dynamic_source_supported(&scalar(0)));
+        // Dynamic source with a plain detail: refused.
+        let mut dynamic_scalar = scalar(0);
+        dynamic_scalar.source = path(0, true);
+        assert!(!dynamic_source_supported(&dynamic_scalar));
+        // Dynamic source on native array and count details: supported.
+        assert!(dynamic_source_supported(&array(1)));
+        assert!(dynamic_source_supported(&count(2, 1)));
+    }
+
+    #[test]
+    fn tiled_array_count_shape_and_overflow() {
+        assert_eq!(checked_array_count(&7u32.to_le_bytes(), 8).unwrap(), 7);
+        // Zero live entries is valid.
+        assert_eq!(checked_array_count(&0u32.to_le_bytes(), 1).unwrap(), 0);
+        // Wrong byte lengths.
+        assert!(checked_array_count(&[1, 2, 3], 8).is_err());
+        assert!(checked_array_count(&[0, 0, 0, 0, 0], 8).is_err());
+        // Zero capacity.
+        assert!(checked_array_count(&0u32.to_le_bytes(), 0).is_err());
+        // Live count above capacity.
+        assert!(checked_array_count(&9u32.to_le_bytes(), 8).is_err());
+        // Largest u32 count: accepted only at u32::MAX capacity.
+        assert_eq!(
+            checked_array_count(&u32::MAX.to_le_bytes(), u32::MAX).unwrap(),
+            u32::MAX
+        );
+        assert!(checked_array_count(&u32::MAX.to_le_bytes(), u32::MAX - 1).is_err());
+    }
+
+    #[test]
+    fn tiled_static_sampler_params_admit_only_nearest_linear_ranges() {
+        let base = SamplerParams {
+            mag_filter: 1,
+            min_filter: 1,
+            mipmap_mode: 1,
+            address: [0, 1, 2],
+            mip_lod_bias: 0.0,
+            anisotropy: None,
+            compare_op: 0,
+            min_lod: 0.0,
+            max_lod: 4.0,
+            border_color: 0,
+            unnormalized: false,
+            reduction: 0,
+            approximate: false,
+        };
+        let max_bias = 15.0;
+        assert!(sampler_params_admitted(&base, max_bias));
+        // Equal LOD bounds are a valid range.
+        assert!(sampler_params_admitted(
+            &SamplerParams {
+                min_lod: 2.0,
+                max_lod: 2.0,
+                ..base
+            },
+            max_bias
+        ));
+        assert!(!sampler_params_admitted(
+            &SamplerParams {
+                mag_filter: 2,
+                ..base
+            },
+            max_bias
+        ));
+        assert!(!sampler_params_admitted(
+            &SamplerParams {
+                min_filter: -1,
+                ..base
+            },
+            max_bias
+        ));
+        assert!(!sampler_params_admitted(
+            &SamplerParams {
+                mipmap_mode: 2,
+                ..base
+            },
+            max_bias
+        ));
+        assert!(!sampler_params_admitted(
+            &SamplerParams {
+                min_lod: 3.0,
+                max_lod: 2.0,
+                ..base
+            },
+            max_bias
+        ));
+        assert!(!sampler_params_admitted(
+            &SamplerParams {
+                mip_lod_bias: 16.0,
+                ..base
+            },
+            max_bias
+        ));
+        assert!(!sampler_params_admitted(
+            &SamplerParams {
+                address: [3, 0, 0],
+                ..base
+            },
+            max_bias
+        ));
     }
 }

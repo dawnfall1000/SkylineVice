@@ -13,6 +13,9 @@ pub enum Stage {
     Primitive,
     Hull,
     Domain,
+    /// Native MeshEXT stage lowered from a retail fast-launch NGG program (`ngg::lower_mesh_stage`).
+    /// Only produced as `Lowered::stage`; never an input stage (the lowering runs it as `Compute`).
+    Mesh,
 }
 
 impl Stage {
@@ -28,6 +31,7 @@ impl Stage {
             Stage::Geometry => 3,
             Stage::Pixel => 4,
             Stage::Compute => 5,
+            Stage::Mesh => 5365,
         }
     }
 }
@@ -230,7 +234,10 @@ pub enum BindingDetail {
     RuntimeUniformTexelCount { array_binding: u32 },
     /// A sampled-image descriptor array backed by engine image views, ordered by T# slot.
     /// Requires runtimeDescriptorArray and shaderSampledImageArrayNonUniformIndexing.
-    RuntimeSampledImageArray { entry_bytes: u32 },
+    /// r388: `dim` is the view type of every element (`D2`: `VK_IMAGE_VIEW_TYPE_2D`; `Cube`: `VK_IMAGE_VIEW_TYPE_CUBE`,
+    /// element `i` = the engine view of table slot `i` as a cube). A table sampled with two dimensions in one program
+    /// has one binding (and one count binding) per dimension over the same table.
+    RuntimeSampledImageArray { entry_bytes: u32, dim: ImageDim },
     /// A read-only SSBO containing one u32: the number of live views in `array_binding`.
     /// Element zero of the descriptor array must be valid even when this count is zero.
     RuntimeSampledImageCount { array_binding: u32 },
@@ -326,6 +333,12 @@ pub struct Lowered {
 }
 
 impl Lowered {
+    /// A module declaring ClipDistance requires enabled VkPhysicalDeviceFeatures::shaderClipDistance.
+    /// This is a pipeline admission requirement, separate from successful CPU spirv-val validation.
+    pub fn requires_clip_distance(&self) -> bool {
+        self.has_capability(32)
+    }
+
     /// Check the enabled device features before creating a pipeline from a quad-loop fragment variant.
     pub fn check_quad_control(&self, quad_control: bool, maximal_reconvergence: bool) -> anyhow::Result<()> {
         anyhow::ensure!(

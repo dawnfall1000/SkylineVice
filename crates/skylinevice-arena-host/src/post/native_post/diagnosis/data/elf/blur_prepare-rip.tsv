@@ -1,0 +1,6 @@
+site	block	global	bytes	capstone_access	instruction
+062B321F	062B321F	09D2EFB0	8	1	lea rdx, [rip + 0x3a7bd8a]
+062B324A	062B324A	09D2EFC4	8	1	lea rdx, [rip + 0x3a7bd73]
+062B3278	062B3278	09D2EFD8	8	1	lea rdx, [rip + 0x3a7bd59]
+062B32A6	062B32A6	09D2EFEC	8	1	lea rdx, [rip + 0x3a7bd3f]
+062B32D4	062B32D4	09D2F000	8	1	lea rdx, [rip + 0x3a7bd25]

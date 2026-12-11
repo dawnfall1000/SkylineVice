@@ -14,39 +14,18 @@
 //!   publishes for the mounted declaration (`retain_effect_stubbed`): `+C68` technique words, `+C70`
 //!   24-byte pass rows, `+C60` zeroed stage shells, `+C80` hashes, `+CF8` count. Stock code then runs
 //!   unmodified up to the dispatch; no console stage object exists.
-//! * **Dispatch.** `skylinevice_menu_emit(DISPATCH)` asks this owner before replaying stock. The shell
-//!   at `ctx+0x10` names the exact mounted compute stage ([`native_compute_stage`]); the stage is
-//!   lowered by `sv-shader` (`binder::lower_pass`), joined with its FXDB slot link
-//!   (`link_compute_stage`) by the shared binder (`binder::plan`), and recorded as a native Vulkan
-//!   compute pipeline. Buffers are the native owners' (`classify_slot` over the live ctx slot tables
-//!   `ctx+0x40/+0x39C0/+0x5540`); user values come from the compute mirror at `ctx+0x1E6A8`.
+//! * **Dispatch.** `skylinevice_menu_emit(DISPATCH)` asks the generic scheduled compute-item owner
+//!   ([`crate::startup_compute_items::dispatch`]) before replaying stock. The shell at `ctx+0x10`
+//!   names the exact mounted compute stage; that owner lowers it, joins its FXDB slot link and
+//!   records it natively. This file only keeps the decal reader table and the reader gate.
 //! * **Refusals.** A reader whose program does not lower, whose bindings the binder cannot serve, or
 //!   that needs a graphics bind (`011DE090`) stays the named refusal it was. The check runs when the
 //!   reader is reached ([`reader_root`]), so a refused program stops at its first instruction exactly
-//!   as before. At dispatch every unserved input is a typed error (`STOP`), never a stock console
-//!   dispatch.
-//!
-//! Not served here: typed-buffer strides (`BindPlan::stages[].strides`), image/sampler descriptors,
-//! indirect dispatch, and the vbuffer graphics resolve pass (VS 6741 / PS 6792).
+//!   as before.
 
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_native_pass_slots::{engine_semantic_id, link_compute_stage};
 use crate::startup_output::startup_row180_effect_hooks::retain_effect_stubbed;
-use crate::startup_output::startup_row180_passtables::native_compute_stage;
-use crate::startup_reader_chokes::{Lease, Recording};
-use crate::startup_reader_draws::{DescriptorResource, DescriptorWrite, SlotKey};
-use crate::startup_sv_pixel_binding::binder::{self, BindPlan, Layouts, LoweredStage, PassUserData};
 use anyhow::{Context, Result, bail, ensure};
-use ash::{Device, vk};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-
-const STOCK: u32 = 0;
-const NATIVE: u32 = 1;
-/// Compute mirror of the user-data setters (`startup_ctx_interface::Lane::Compute`).
-const CTX_COMPUTE_MIRROR: usize = 0x1e6a8;
-const CTX_STAGE: usize = 0x10;
-const USER_DWORDS: usize = 16;
 
 /// Registry names, indexed like `startup_projected_decals::EFFECTS`.
 const NAMES: [&str; 3] = [
@@ -113,114 +92,6 @@ static READERS: std::sync::LazyLock<[Reader; 28]> = std::sync::LazyLock::new(|| 
     reader(sv_core::sym!("Row188189Row188189Anchor85") as u32, VBUFFER, VBUFFER_RESOLVE, &[8]),
 ]);
 
-/// CPU side of one program: lowered SPIR-V and its bind plan. Built once per mounted stage.
-struct Route {
-    name: &'static str,
-    id: StageId,
-    stage: LoweredStage,
-    plan: BindPlan,
-    keys: Vec<SlotKey>,
-    gpu: Mutex<Option<Arc<Gpu>>>,
-}
-
-/// Device objects of one route; retired with the device ([`retire_device`]).
-struct Gpu {
-    device: Device,
-    layouts: Layouts,
-    pipeline: vk::Pipeline,
-    max_groups: [u32; 3],
-}
-
-impl Drop for Gpu {
-    fn drop(&mut self) {
-        unsafe { self.device.destroy_pipeline(self.pipeline, None) };
-    }
-}
-
-struct PoolLease {
-    device: Device,
-    pool: vk::DescriptorPool,
-}
-
-impl Drop for PoolLease {
-    fn drop(&mut self) {
-        unsafe { self.device.destroy_descriptor_pool(self.pool, None) };
-    }
-}
-
-type RouteKey = (usize, usize, StageId);
-static ROUTES: Mutex<Option<HashMap<RouteKey, Result<Arc<Route>, String>>>> = Mutex::new(None);
-
-fn effect_index(name: &str) -> Option<usize> {
-    NAMES.iter().position(|&n| n == name)
-}
-
-/// Enabled shader features of the renderer device (CPU lowering policy).
-fn enabled_features() -> Result<crate::vk_device::EnabledShaderFeatures> {
-    let guard = crate::vk_device::lock_renderer_pool()?;
-    let pool = guard
-        .as_ref()
-        .context("no renderer device for the projected-decal compute lowering")?;
-    Ok(pool.enabled_shader_features)
-}
-
-fn build_route(
-    image: usize,
-    effect: usize,
-    ready: &Arc<EffectReadiness>,
-    id: StageId,
-) -> Result<Arc<Route>> {
-    let name = NAMES[effect];
-    ensure!(id.family == 5, "{name}: stage {}-{} is not compute", id.family, id.ordinal);
-    let enabled = enabled_features()?;
-    let pass = PassStages::Compute(id);
-    let mut stages = binder::lower_pass(ready, &pass, enabled)
-        .with_context(|| format!("{name} CS {} does not lower", id.ordinal))?;
-    ensure!(stages.len() == 1, "{name} CS {}: expected one compute stage", id.ordinal);
-    let stage = stages.remove(0);
-    ensure!(stage.flags == vk::ShaderStageFlags::COMPUTE, "{name}: lowered stage is not compute");
-    ensure!(stage.lowered.workgroup.is_some(), "{name} CS {}: lowered program has no workgroup", id.ordinal);
-    let entry = ready
-        .effect(name)
-        .with_context(|| format!("{name}: effect left the mounted readiness"))?;
-    let link = link_compute_stage(ready, entry, name, id, &mut |class, hash| {
-        engine_semantic_id(image, class, hash)
-    })?;
-    let user = PassUserData::from_link_bytes(link.user)?;
-    let keys = link.keys();
-    let plan = binder::plan(&user, &keys, &[stage.program()])
-        .with_context(|| format!("{name} CS {}: binder join", id.ordinal))?;
-    ensure!(
-        plan.owner_claims.is_empty(),
-        "{name} CS {}: bindings no engine slot serves: {:?}",
-        id.ordinal,
-        plan.owner_claims
-    );
-    ensure!(
-        plan.stages.iter().all(|s| s.strides.is_empty()),
-        "{name} CS {}: typed buffer strides need an owner (push fields {:?})",
-        id.ordinal,
-        plan.stages.iter().map(|s| s.strides.clone()).collect::<Vec<_>>()
-    );
-    Ok(Arc::new(Route { name, id, stage, plan, keys, gpu: Mutex::new(None) }))
-}
-
-fn route(image: usize, effect: usize, ready: &Arc<EffectReadiness>, id: StageId) -> Result<Arc<Route>> {
-    let key = (image, effect, id);
-    {
-        let routes = ROUTES.lock().ok().context("projected-decal routes poisoned")?;
-        if let Some(known) = routes.as_ref().and_then(|m| m.get(&key)) {
-            return known.clone().map_err(anyhow::Error::msg);
-        }
-    }
-    let built = build_route(image, effect, ready, id).map_err(|e| format!("{e:#}"));
-    let mut routes = ROUTES.lock().ok().context("projected-decal routes poisoned")?;
-    routes
-        .get_or_insert_with(HashMap::new)
-        .insert(key, built.clone());
-    built.map_err(anyhow::Error::msg)
-}
-
 /// The compute stage of `pass` of `technique` in the mounted effect.
 fn pass_stage(ready: &EffectReadiness, effect: usize, technique: u32, pass: u16) -> Result<StageId> {
     let name = NAMES[effect];
@@ -260,294 +131,16 @@ pub(crate) fn reader_root(image: usize, site: u32) -> Result<usize> {
     for &pass in passes {
         let id = pass_stage(&ready, reader.effect, reader.technique, pass)
             .with_context(|| format!("ELF {site:#010x}"))?;
-        route(image, reader.effect, &ready, id)
-            .map(drop)
+        crate::startup_compute_items::check_route(image, name, &ready, id)
             .with_context(|| format!("ELF {site:#010x} {name} pass {pass} refused"))?;
     }
     retain_effect_stubbed(image, name)
         .with_context(|| format!("ELF {site:#010x}: native {name} effect object"))
 }
 
-fn float_modes_supported(spirv: &[u32], fp: &vk::PhysicalDeviceFloatControlsProperties<'_>) -> Result<()> {
-    let mut at = 5;
-    while at < spirv.len() {
-        let word = spirv[at];
-        let (count, opcode) = ((word >> 16) as usize, word & 0xffff);
-        ensure!(count != 0 && at + count <= spirv.len(), "malformed SPIR-V");
-        // OpExecutionMode %entry mode ... ; float controls are 4459..=4463 with a width operand.
-        if opcode == 16 && count >= 4 && (4459..=4463).contains(&spirv[at + 2]) {
-            let (mode, width) = (spirv[at + 2], spirv[at + 3]);
-            let ok = match (mode, width) {
-                (4459, 16) => fp.shader_denorm_preserve_float16 == vk::TRUE,
-                (4459, 32) => fp.shader_denorm_preserve_float32 == vk::TRUE,
-                (4459, 64) => fp.shader_denorm_preserve_float64 == vk::TRUE,
-                (4460, 16) => fp.shader_denorm_flush_to_zero_float16 == vk::TRUE,
-                (4460, 32) => fp.shader_denorm_flush_to_zero_float32 == vk::TRUE,
-                (4460, 64) => fp.shader_denorm_flush_to_zero_float64 == vk::TRUE,
-                (4461, 16) => fp.shader_signed_zero_inf_nan_preserve_float16 == vk::TRUE,
-                (4461, 32) => fp.shader_signed_zero_inf_nan_preserve_float32 == vk::TRUE,
-                (4461, 64) => fp.shader_signed_zero_inf_nan_preserve_float64 == vk::TRUE,
-                (4462, 16) => fp.shader_rounding_mode_rte_float16 == vk::TRUE,
-                (4462, 32) => fp.shader_rounding_mode_rte_float32 == vk::TRUE,
-                (4462, 64) => fp.shader_rounding_mode_rte_float64 == vk::TRUE,
-                (4463, 16) => fp.shader_rounding_mode_rtz_float16 == vk::TRUE,
-                (4463, 32) => fp.shader_rounding_mode_rtz_float32 == vk::TRUE,
-                (4463, 64) => fp.shader_rounding_mode_rtz_float64 == vk::TRUE,
-                _ => false,
-            };
-            ensure!(ok, "float execution mode {mode} (width {width}) is not supported by this device");
-        }
-        at += count;
-    }
-    Ok(())
-}
-
-/// # Safety
-/// `device` is the recording's device.
-unsafe fn build_gpu(device: &Device, route: &Route) -> Result<Gpu> {
-    let (limits, fp) = {
-        let guard = crate::vk_device::lock_renderer_pool()?;
-        let pool = guard.as_ref().context("missing renderer for the projected-decal pass")?;
-        ensure!(pool.device.handle() == device.handle(), "projected-decal pass has a different Vulkan owner");
-        let mut fp = vk::PhysicalDeviceFloatControlsProperties::default();
-        let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut fp);
-        unsafe { pool.owner.instance.get_physical_device_properties2(pool.physical, &mut props) };
-        let limits = props.properties.limits;
-        (limits, fp)
-    };
-    let lowered = &route.stage.lowered;
-    let [x, y, z] = lowered.workgroup.context("lowered compute program has no workgroup")?;
-    ensure!(
-        x <= limits.max_compute_work_group_size[0]
-            && y <= limits.max_compute_work_group_size[1]
-            && z <= limits.max_compute_work_group_size[2]
-            && u64::from(x) * u64::from(y) * u64::from(z) <= u64::from(limits.max_compute_work_group_invocations)
-            && lowered.uses_lds_dwords.saturating_mul(4) <= limits.max_compute_shared_memory_size,
-        "{} CS {} exceeds device workgroup/shared-memory limits",
-        route.name,
-        route.id.ordinal
-    );
-    float_modes_supported(&lowered.spirv, &fp)?;
-    let programs = [route.stage.program()];
-    let code = binder::relocated_modules(&route.plan, &programs)?;
-    let (_, words) = code.first().context("missing relocated compute module")?;
-    let layouts = unsafe { binder::create_layouts(device, &route.plan)? };
-    let module = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(words), None)? };
-    let mut subgroup = lowered
-        .required_subgroup_size
-        .map(|size| vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo::default().required_subgroup_size(size));
-    let mut stage = vk::PipelineShaderStageCreateInfo::default()
-        .stage(vk::ShaderStageFlags::COMPUTE)
-        .module(module)
-        .name(c"main");
-    if let Some(subgroup) = subgroup.as_mut() {
-        stage = stage.push_next(subgroup);
-    }
-    let info = vk::ComputePipelineCreateInfo::default()
-        .stage(stage)
-        .layout(layouts.pipeline_layout);
-    let result = unsafe { device.create_compute_pipelines(vk::PipelineCache::null(), &[info], None) };
-    unsafe { device.destroy_shader_module(module, None) };
-    let pipeline = match result {
-        Ok(handles) => handles[0],
-        Err((partial, error)) => {
-            for pipeline in partial {
-                unsafe { device.destroy_pipeline(pipeline, None) };
-            }
-            return Err(error).with_context(|| format!("{} CS {} compute pipeline", route.name, route.id.ordinal));
-        }
-    };
-    Ok(Gpu { device: device.clone(), layouts, pipeline, max_groups: limits.max_compute_work_group_count })
-}
-
-fn gpu(route: &Route, device: &Device) -> Result<Arc<Gpu>> {
-    let mut slot = route.gpu.lock().ok().context("projected-decal gpu slot poisoned")?;
-    if let Some(gpu) = slot.as_ref() {
-        ensure!(gpu.device.handle() == device.handle(), "projected-decal pipeline belongs to another device");
-        return Ok(gpu.clone());
-    }
-    let built = Arc::new(unsafe { build_gpu(device, route)? });
-    *slot = Some(built.clone());
-    Ok(built)
-}
-
-/// Device teardown: drop every cached route (and with it its pipeline) while the device is idle.
+/// Device teardown (kept for the composition's retire list): the routes live in the generic owner.
 pub(crate) fn retire_device() -> bool {
-    let mut routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
-    routes.take().is_some_and(|m| !m.is_empty())
-}
-
-unsafe fn rd<T: Copy>(address: usize) -> T {
-    unsafe { (address as *const T).read_unaligned() }
-}
-
-/// Shared dispatch entry hook (`startup_menu_emitters::dispatch`, no scoped pass). `STOCK` = not a
-/// projected-decal stage: the caller continues with the stock emitter. `NATIVE` = recorded (or no
-/// work). An error is a focused stop; a decal stage never falls back to console packets.
-///
-/// # Safety
-/// `ctx` is the live renderer context of the calling thread; `image` the mapped title image.
-pub(crate) unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
-    if crate::startup_projected_decals::skylinevice_startup_projected_decals_native
-        .load(std::sync::atomic::Ordering::Acquire)
-        == 0
-    {
-        return Ok(STOCK);
-    }
-    let stage = unsafe { rd::<usize>(ctx + CTX_STAGE) };
-    let Some((name, ready, id, true)) = native_compute_stage(image, stage) else {
-        return Ok(STOCK);
-    };
-    let Some(effect) = effect_index(name) else {
-        return Ok(STOCK);
-    };
-    let route = route(image, effect, &ready, id)?;
-    if !unsafe { crate::startup_menu_emitters::compute_pending_state_ok(image, ctx)? } {
-        // 00920C63 takes the no-packet return.
-        return Ok(NATIVE);
-    }
-    let mirror: [u32; USER_DWORDS] =
-        std::array::from_fn(|k| unsafe { rd::<u32>(ctx + CTX_COMPUTE_MIRROR + 4 * k) });
-    let push = route
-        .plan
-        .push(|_, dword| mirror.get(usize::from(dword)).copied())
-        .with_context(|| format!("{} CS {} push values", route.name, route.id.ordinal))?;
-    let targets = &route.plan.slots;
-    let writes = unsafe { crate::startup_reader_draws::compute_descriptors(image, ctx, &route.keys, targets)? };
-    ensure!(
-        crate::startup_output::deferred_recorder(image, ctx, &mut |rec| unsafe {
-            record(rec, &route, &writes, &push, groups)
-        })?,
-        "projected-decal compute has no active recording for this context"
-    );
-    Ok(NATIVE)
-}
-
-unsafe fn record(
-    rec: &mut Recording<'_>,
-    route: &Arc<Route>,
-    writes: &[DescriptorWrite],
-    push: &[(vk::ShaderStageFlags, u32, Vec<u8>)],
-    groups: [u32; 3],
-) -> Result<()> {
-    ensure!(!rec.dynamic_rendering, "projected-decal compute inside a rendering scope");
-    let gpu = gpu(route, rec.device)?;
-    ensure!(
-        groups.into_iter().zip(gpu.max_groups).all(|(g, max)| g <= max),
-        "{} CS {}: group count {groups:?} exceeds device limits {:?}",
-        route.name,
-        route.id.ordinal,
-        gpu.max_groups
-    );
-    let device = rec.device;
-    (rec.retain)(gpu.clone() as Lease)?;
-    let mut sets = Vec::new();
-    if gpu.layouts.set_layout != vk::DescriptorSetLayout::null() {
-        let mut sizes: Vec<vk::DescriptorPoolSize> = Vec::new();
-        for write in writes {
-            match sizes.iter_mut().find(|s| s.ty == write.ty) {
-                Some(size) => size.descriptor_count += 1,
-                None => sizes.push(vk::DescriptorPoolSize { ty: write.ty, descriptor_count: 1 }),
-            }
-        }
-        if gpu.layouts.samplers.len() != 0 {
-            sizes.push(vk::DescriptorPoolSize {
-                ty: vk::DescriptorType::SAMPLER,
-                descriptor_count: u32::try_from(gpu.layouts.samplers.len())?,
-            });
-        }
-        ensure!(!sizes.is_empty(), "projected-decal set layout without descriptor writes");
-        let pool = unsafe {
-            device.create_descriptor_pool(
-                &vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),
-                None,
-            )?
-        };
-        (rec.retain)(Arc::new(PoolLease { device: device.clone(), pool }))?;
-        sets = unsafe {
-            device.allocate_descriptor_sets(
-                &vk::DescriptorSetAllocateInfo::default()
-                    .descriptor_pool(pool)
-                    .set_layouts(&[gpu.layouts.set_layout]),
-            )?
-        };
-        let mut buffers: Vec<(u32, vk::DescriptorType, vk::DescriptorBufferInfo)> = Vec::new();
-        let mut texels: Vec<(u32, vk::DescriptorType, vk::BufferView)> = Vec::new();
-        for write in writes {
-            ensure!(write.set == 0, "projected-decal descriptor in set {}", write.set);
-            match &write.resource {
-                DescriptorResource::Buffer(slice) => {
-                    (rec.retain)(slice.lease.clone())?;
-                    buffers.push((
-                        write.binding,
-                        write.ty,
-                        vk::DescriptorBufferInfo { buffer: slice.buffer, offset: slice.offset, range: slice.range },
-                    ));
-                }
-                DescriptorResource::Texel(texel) => {
-                    (rec.retain)(texel.lease.clone())?;
-                    texels.push((write.binding, write.ty, texel.view));
-                }
-                _ => bail!("projected-decal compute admits buffer descriptors only (binding {})", write.binding),
-            }
-        }
-        let mut updates = Vec::new();
-        for (binding, ty, info) in &buffers {
-            updates.push(
-                vk::WriteDescriptorSet::default()
-                    .dst_set(sets[0])
-                    .dst_binding(*binding)
-                    .descriptor_type(*ty)
-                    .buffer_info(std::slice::from_ref(info)),
-            );
-        }
-        for (binding, ty, view) in &texels {
-            updates.push(
-                vk::WriteDescriptorSet::default()
-                    .dst_set(sets[0])
-                    .dst_binding(*binding)
-                    .descriptor_type(*ty)
-                    .texel_buffer_view(std::slice::from_ref(view)),
-            );
-        }
-        unsafe { device.update_descriptor_sets(&updates, &[]) };
-    }
-    let before = vk::MemoryBarrier2::default()
-        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
-        .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
-        .dst_access_mask(
-            vk::AccessFlags2::SHADER_STORAGE_READ
-                | vk::AccessFlags2::SHADER_STORAGE_WRITE
-                | vk::AccessFlags2::UNIFORM_READ
-                | vk::AccessFlags2::SHADER_SAMPLED_READ,
-        );
-    let after = vk::MemoryBarrier2::default()
-        .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
-        .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
-        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-        .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE);
-    unsafe {
-        let cb = rec.command;
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[before]));
-        device.cmd_bind_pipeline(cb, vk::PipelineBindPoint::COMPUTE, gpu.pipeline);
-        if !sets.is_empty() {
-            device.cmd_bind_descriptor_sets(
-                cb,
-                vk::PipelineBindPoint::COMPUTE,
-                gpu.layouts.pipeline_layout,
-                0,
-                &sets,
-                &[],
-            );
-        }
-        for (stages, offset, bytes) in push {
-            device.cmd_push_constants(cb, gpu.layouts.pipeline_layout, *stages, *offset, bytes);
-        }
-        device.cmd_dispatch(cb, groups[0], groups[1], groups[2]);
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[after]));
-    }
-    Ok(())
+    crate::startup_compute_items::retire_device()
 }
 
 #[cfg(test)]
@@ -579,15 +172,5 @@ mod tests {
                 sv_core::sym!("Row188189Row188189Anchor77") as u32
             ]
         );
-    }
-
-    #[test]
-    fn float_mode_scan_rejects_unsupported_width() {
-        // OpExecutionMode %1 DenormFlushToZero 32
-        let spirv = [0x0723_0203, 0x0001_0600, 0, 8, 0, (4 << 16) | 16, 1, 4460, 32];
-        let none = vk::PhysicalDeviceFloatControlsProperties::default();
-        assert!(float_modes_supported(&spirv, &none).is_err());
-        let ok = vk::PhysicalDeviceFloatControlsProperties::default().shader_denorm_flush_to_zero_float32(true);
-        assert!(float_modes_supported(&spirv, &ok).is_ok());
     }
 }

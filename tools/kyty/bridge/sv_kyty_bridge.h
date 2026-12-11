@@ -7,8 +7,9 @@
 // between the title, .svboot, .svtext and skylinevice_arena.dll identical to
 // the PE the attachment produced and verified.
 //
-// Every hook is inert unless SKYLINEVICE_KYTY_PLAN names a plan; Kyty then
-// behaves exactly like upstream. Environment (see tools/kyty/README.md):
+// Without a plan there is no title audio: Kyty's audio HLE is not registered.
+// All attached plans must supply the complete native audio import set.
+// Environment (see tools/kyty/README.md):
 //   SKYLINEVICE_KYTY_PLAN       plan file; enables the bridge
 //   SKYLINEVICE_KYTY_ARENA      skylinevice_arena.dll path (default: the plan's DLL name)
 //   SKYLINEVICE_KYTY_DRY_RUN=1  map, apply and verify the plan, then exit before any title code
@@ -51,10 +52,14 @@ uint64_t MainProgramMapSize(uint64_t reserved_end);
 // RuntimeLinker::Execute after RelocateAll and before game patches, TLS, libc
 // init and the entry point. Verifies the image identity and every expected
 // byte, loads skylinevice_arena.dll, binds the plan's import table, lowers the
-// TLS fixups to Kyty's TCB slot and applies the text writes. Returns false
-// (after logging why) on any mismatch; the caller must not run the title then.
-// In dry-run mode it re-verifies the attached image and exits the process.
+// TLS fixups to Kyty's TCB slot and applies the text writes. Initializes native audio
+// after applying the plan. Returns false on failure; the caller must not run the title.
+// In dry-run mode it re-verifies the attached image and exits without starting audio.
 bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint32_t tcb_gs_offset);
+
+// Only from normal KytyClose, before clearing guest modules and kernel state.
+// Never from the emergency or DLL detach paths.
+void ShutdownNativeAudio();
 
 // Host main thread when ExternalPresenter(): Kyty has no window loop to run.
 [[noreturn]] void ParkHostMainThread();

@@ -1,0 +1,27 @@
+job_va	job_type	order	gate	operation	inputs_or_arguments	writes_or_outputs	confidence	evidence
+012059F0	74	01	always; magic/label subgates	prologue	P; BeginRetailEffectRenderPassJob(P,74,0); BindRetailRotatingFrameConstantRows(C,0)	marker/label; TLS -2620=1	R	012059F0.c:221-269
+012059F0	74	02	V nonnull; valid registry index	count view access	C,0,*(V+8),packed(V+18,V+22),133; V=*(BF6DF98)	resource access; C+74020=1	R	012059F0.c:270-281
+012059F0	74	03	always	EyeCapFlagClear pass 0	*(B9AAA10); u8[B9AAAF4]; n=u32[*(BF6DFA0)+8]; groups=(u32(n+63)>>6,1,1)	storage texel buffer USER[0]+0x1190; BF6DF98 backing inferred	R+I	012059F0.c:282-368; 0252BD20.c:84-131; 041FD000.c:2114-2117; wk-r404/lower-report.tsv:2009
+012059F0	74	04	always	phase list address and mask	P+12; D4B61A8; hi32(RetailUpdateThreadBufferIndex); *(RenderJobQueue+1312)+140	R=*(base+528+24*k); flags=u16[P+24064]	R	012059F0.c:369-373,641
+012059F0	74	05	flags&0x80	fill setup/access	four BF03180 aliases (mode 1,133); temporal input root (mode 0,131)	C+74284 1->0; TLS -4600=0; access bookkeeping	R	012059F0.c:378-462
+012059F0	74	06a	flags&0x80; nonzero word; changed	storage bind	B3EF9B0; BF03180+0	storage slot V0	R	012059F0.c:463-472
+012059F0	74	06b	flags&0x80; nonzero word; changed	storage bind	B3EF9B2; BF03180+8	storage slot V1	R	012059F0.c:473-482
+012059F0	74	06c	flags&0x80; nonzero word; changed	storage bind	B3EF9B4; BF03180+16	storage slot V2	R	012059F0.c:483-493
+012059F0	74	06d	flags&0x80; nonzero word; changed	storage bind	B3EF9B6; BF03180+24	storage slot V3	R	012059F0.c:494-503
+012059F0	74	06e	flags&0x80; nonzero word; changed	storage unbind	B3EF9B8; null	storage slot cleared	R	012059F0.c:504-513
+012059F0	74	06f	flags&0x80; nonzero word; changed	sampled bind	B3EF9BA; *(D6FABF8)	sampled depth slot	R	012059F0.c:514-526
+012059F0	74	06g	flags&0x80; nonzero word; changed	sampled bind	B3EF9BC; *(tex+40)	sampled texture slot	R	012059F0.c:527-539
+012059F0	74	07	flags&0x80	Deferred2GBufFill pass 2	*(0B3EDCD8); u8[A90E14C]; qword_9ABD090 lanes,1/w,1/h; tex+56 extent; groups=((w+7)>>3,(h+7)>>3,1)	G-buffer storage fixup; rollover; 011E3B20	R+I	012059F0.c:541-639; 0299DD60.c:23-55; wk-r404/lower-report.tsv:840
+012059F0	74	08	flags&0x100	kind-3 list	01201640; AF2A0(R+1040,3,1,mask,1,-1,&K,0); K=(06456150,0648E750,...)	list callbacks; Finish; 01200C70	R	012059F0.c:641-663
+012059F0	74	09	flags&0x100	kind-3 list	01201640; AF2A0(R+1160,3,1,mask,1,-1,&K,0)	list callbacks; Finish; 01200C70	R	012059F0.c:664-670
+012059F0	74	10	always	camera/target activation	camera from TLS -32; 011EB4F0(0,0); ActivateCameraForRendererWorker(camera,1)	select D6FFDC0+D6FFDE0 and depth; camera constants	R	012059F0.c:672-889; 011EB4F0.c:36-137
+012059F0	74	11	V nonnull; valid registry index	companion view access	C,1,*(V+8),packed(V+18,V+22),133; V=*(BF6DF98)	resource access	R	012059F0.c:890-904
+012059F0	74	12	always	kind-2 setup	G=(0,0648E750,...); 012078D0	TLS handler 064562C0; pending graphics state	R	012059F0.c:905-933
+012059F0	74	13	always	kind-2 list	AF2A0(R+720,2,1,mask,1,-1,&G,0)	direct draw eligible under G-buffer MRTs	R	012059F0.c:934; ELF 01206A82
+012059F0	74	14	always	kind-2 list	AF2A0(R+760,2,1,mask,1,-1,&G,0)	direct draw eligible under G-buffer MRTs	R	012059F0.c:935; ELF 01206AB1
+012059F0	74	15	always	kind-2 list	AF2A0(R+800,2,1,mask,1,-1,&G,0)	direct draw eligible; Finish	R	012059F0.c:936-939
+012059F0	74	16	always	kind-2 list	preset reset; 012078D0; G+76=1; AF2A0(R+840,2,1,mask,1,-1,&G,0)	direct draw eligible; Finish	R	012059F0.c:940-955
+012059F0	74	17	always	kind-2 list	preset reset; 012078D0; G+76=0; AF2A0(R+1040,2,1,mask,1,-1,&G,0)	direct draw eligible; Finish; preset reset	R	012059F0.c:956-983
+012059F0	74	18	always	camera/targets restore	clear TLS callback record and marker; 011E3B20; ActivateCameraForRendererWorker(camera,1)	normal targets; camera constants	R	012059F0.c:984-1214
+012059F0	74	19	valid root access; flush always	flag root and constants	(C,0,*(BF6DFA0),0xFFFFFFFFFFFF,131); FlushRenderPhaseFrameConstants(C)	access bookkeeping and frame constants	R	012059F0.c:1215-1235
+012059F0	74	20	always; scissor/magic subgates	epilogue	word_C036A3C; stencil 255; TLS -4920; 01203FF0; scissor default; EndRenderPhaseJob	pending state; TLS reset; marker unwind; guard check	R	012059F0.c:1236-1357

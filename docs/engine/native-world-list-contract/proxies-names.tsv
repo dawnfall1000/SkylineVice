@@ -1,0 +1,43 @@
+va	name	kind	comment
+003E85D0	ProxyDrawCompositeScopedResources	func	composite resource and child dispatch; retail RELA slot +0x30 at 0A34D1F0; E2 section 003E85D0; ELF 003E8B6F/003E9C0D/003EC56D; :11-25,1088,1859,5914; preserve meaningful existing name as appropriate
+018E9340	ProxyDrawExtendedTransformPair	func	extended transform pair; retail RELA slot +0x30 at 0A34D3D0; :7-16; 018E93A0.c:34-93; ELF 018E93F8/018E9527; preserve meaningful existing name as appropriate
+044960C0	RetailInt41VirtualTrap	func	Original ELF CD 41 C3: int 0x41; ret. Inherited ReturnZeroForRetailAuxiliaryVirtual name is misleading; preserve it as a historical alias/comment, not a CPU-safe permission. Three E2 slot6 address points; never invoke stock or count as explicit-empty.
+06342480	ProxyDrawSharedScene	func	shared scene wrapper; retail RELA slot +0x30 at 0A38B988,0A38C3E8; :3-6; ELF 06342490/0634249B/063424B5; preserve meaningful existing name as appropriate
+06344EB0	ProxyDrawSelectEmbeddedOrModelTransform	func	embedded instance or transform-based model; retail RELA slot +0x30 at 0A34C720,0A34CC00; :18-86; E3 map; preserve meaningful existing name as appropriate
+063487D0	TranslateBillboardDrawRecord	func	billboard record/material/visibility; retail RELA slot +0x30 at 0A34D778,0A34D958; ELF 063489F8/0634A296/0634A2AA/0634A537; :777-818; preserve meaningful existing name as appropriate
+0634FD60	ProxyDrawTransformPair	func	capture two transform records before draw; retail RELA slot +0x30 at 0A1B81E8,0A1B86D8,0A1B8D58; :19-91; ELF 0634FDA8; preserve meaningful existing name as appropriate
+0634FFD0	ProxyDrawCarriedCandidate	func	carried-model pre/body/post; retail RELA slot +0x30 at 0A1B8878; :6-8; 06344070.c:143-284; preserve meaningful existing name as appropriate
+063509E0	ProxyDrawScopedTransientModel	func	pass-scoped transient model; retail RELA slot +0x30 at 0A34DB18; ELF 06350A1F/06350A53/06350E46/06351015/06351023; preserve meaningful existing name as appropriate
+06353AD0	ProxyDrawScopedTransformPair	func	TLS callback scope and transformed model; retail RELA slot +0x30 at 0A1B8A18; ELF 06353B24-06353B73/06353CBC-06353CF3; preserve meaningful existing name as appropriate
+06353EC0	ProxyDrawScopedCarriedCandidate	func	TLS callback scope and carried model; retail RELA slot +0x30 at 0A1B8BB8; :7-35; ELF 06353F1B/06353F35; preserve meaningful existing name as appropriate
+06353FE0	ProxyDrawScopedSharedScene	func	TLS callback scope and technique-aware shared scene; retail RELA slot +0x30 at 0A38BB28; :7-35; ELF 06353FE0-0635409B; preserve meaningful existing name as appropriate
+063540A0	ProxyDrawSharedSceneTechniqueScope	func	shared scene with optional technique override; retail RELA slot +0x30 at 0A38C768; ELF 063540AB-06354226; preserve meaningful existing name as appropriate
+06354370	ProxyDrawModelExtended180	func	extended model candidate and geometry lanes; retail RELA slot +0x30 at 0A34C8C0; :168-229,363-436,589-732,784-1188; ELF 06354F21; preserve meaningful existing name as appropriate
+0636E880	ProxyDrawModelExtended1A8	func	extended model candidate and geometry lanes; retail RELA slot +0x30 at 0A38C928; :203-265,331-481,842-1097; ELF 0636F412; preserve meaningful existing name as appropriate
+0637BE10	ProxyPublishDistanceAndEnvironmentDrawState	func	distance fade and environment state; retail RELA slot +0x30 at 0A1B9C68; :65-195; ELF 0637BFAA/0637C0B4/0637C1B6/0637C447/0637C5A9; preserve meaningful existing name as appropriate
+0637C7F0	ProxyDrawAttachedResources	func	attached resource selection and technique draw; retail RELA slot +0x30 at 0A1B8F18; ELF 0637C82B/0637D224/0637D272; :641-657; preserve meaningful existing name as appropriate
+0637D800	ProxyDrawModelRangeWithState	func	gated range draw with engine view publication; retail RELA slot +0x30 at 0A34CA60; :39-124; ELF 0637D849/0637D963; preserve meaningful existing name as appropriate
+0638A010	ProxyDrawSharedAlternateGate	func	alternate scene with early job filter; retail RELA slot +0x30 at 0A38BEA8; ELF 0638A01D-0638A050; preserve meaningful existing name as appropriate
+0638A060	ProxyDrawSharedAlternateScene	func	shared alternate model/material driver; retail RELA slot +0x30 at 0A38C068; :396-415,596-664,732-1050; ELF 0638A223/0638A30E/0638B474/0638B55D; preserve meaningful existing name as appropriate
+0638F950	ProxyDrawBoundCompanionGeometry	func	companion geometry/material and explicit draw; retail RELA slot +0x30 at 0A1B90B8; :104-118; ELF 0638F9A3/0638F9B7/0638FEB5/063900DF; preserve meaningful existing name as appropriate
+06390870	ProxyDrawByThreadSceneMode	func	choose alternate scene by thread state; retail RELA slot +0x30 at 0A38C5A8; :6-15; ELF 063908E9/06390914; preserve meaningful existing name as appropriate
+063A7970	ProxyDrawIndexedPartsByLod	func	multi-part proxy selection with LOD and candidate metadata; retail RELA slot +0x30 at 0A1B9258; :125-160,217,248-370,418-650; ELF 063A84B3; preserve meaningful existing name as appropriate
+063BFBD0	RetailRenderPhaseDrawableJob	func	drawable list for selected pass; retail RELA slot +0x30 at 0A1B93F8; :65-126,210-236,342-382; preserve meaningful existing name as appropriate
+063DFB60	ProxyDrawAlternateTechniqueScope	func	alternate scene with optional technique override; retail RELA slot +0x30 at 0A38BCE8; ELF 063DFB60-063DFCD9; preserve meaningful existing name as appropriate
+063DFD20	ProxyDrawThreadSceneTechniqueScope	func	thread-selected scene with optional technique override; retail RELA slot +0x30 at 0A38C228; :18-90; ELF 063DFE06-063DFF77; preserve meaningful existing name as appropriate
+003126A8	ProxyGeometryEffectPredicateCall	loc	Optional TLS fs0-0xAC8 effect identity predicate, AL false skips.
+00312707	ProxyGeometryIndexPredicateCall	loc	Optional TLS fs0-0xA50 index predicate, AL false skips.
+06354F21	ProxyExtended180PreModelOptionalSlot	loc	RELA 0A34CA08 -> 000012D0 ret on matching E2 address point.
+0636F412	ProxyExtended1A8PreModelOptionalSlot	loc	RELA 0A38CA70 -> 000012D0 ret on matching E2 address point.
+028AC9A0	ProxyPublishPreDrawState	func	Mixed pre-draw state producer; shared vptr+0x80; first renderer access transitive via 06555940.
+0634FAB0	ProxyRestorePostDrawState	func	Mixed post-draw reset; fn 0634FAB0..0634FD02 from pooled IDA and ELF.
+07D0F0E0	GeometryEffectMatchesLaneSelection	func	Effect pointer equality against C62C178 lane slot.
+07D0EF30	GeometryIndexInLaneLodMask	func	LOD slot/mask predicate from TLS model/part list and C62C150.
+0673A640	GetProxyResourceExtensionTypeId	func	Leaf mov eax,[C1501D4];ret; RELA 0A1C60F0, constructor06733030 publishes vptr0A1C60E0. Startup0672F852/5C writes ID30. No proxy slot6 identity implied.
+06738BD0	PublishProxyResourceExtensionIdentity	func	Copies full qword source+10 to payload+8; ELF06738BD0..D8. Zero is a real override; lookup028ACFD0 takes first matching type.
+06733030	CreateProxyResourceIdentityExtension	func	Constructs16-byte payload/vptr0A1C60E0 and prepends payload+oldhead node at record+10; sets type presence bit. Preserve existing meaningful name as alias.
+0617AFC0	GetRopeConfigVariantRow	func	Leaf returns1+u8[self+70]; 03820BE0 constructs vptr0A34CE98, RELA+50 selects this getter; consumed0637D224. Constructor zero is not a permanent value.
+07D12110	IsPrimaryDeferredProxyChildEligible	func	Factory063E0F90 publishes0A2603C8; +D8 predicate requires child+18 nonnull,+3C!=2 and !(child+29C&8); consumed0638B2B9. 00D53660 comparison is a different address point.
+07D151E0	HasDeferredProxyChildTypeTwoRecord	func	Factory-joined +D8 eligibility for alternate children; child+18 nonnull,+3C!=2 and matching+70 list record with(+8C&7)==2. Not proof of a draw.
+00CFAB70	CollectDeferredProxyChildRows18C	func	Feeds00CFABB0 with child count/vector+18C/+190; factory063E13A0 publishes0A38AF20; +108 collection operation, not a GPU draw.
+00CFAB30	CollectDeferredProxyChildRows124	func	Feeds00CFABB0 with child count/vector+124/+128; factories063E14E0/063E15F0 publish0A38B6A0/0A38B820; ordered deferred nodes must remain live through replay003E77F0.

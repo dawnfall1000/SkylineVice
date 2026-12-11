@@ -13,7 +13,8 @@
 
 namespace SvTrace {
 
-enum class Channel : uint32_t { Agc = 1, Gpu = 2, Probe = 4, Res = 8, Shader = 16, Image = 32 };
+// Hle (64): HLE import-call tracer (svtraceHle.h); never part of the default set or of "all".
+enum class Channel : uint32_t { Agc = 1, Gpu = 2, Probe = 4, Res = 8, Shader = 16, Image = 32, Hle = 64 };
 
 extern std::atomic<uint32_t> g_active_channels; // channels of the capture in progress, else 0
 extern std::atomic<bool>     g_probes_on;

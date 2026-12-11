@@ -1,0 +1,6 @@
+va	name	kind	comment
+009308D0	ReplaceLegacyConstantSlotRefAndRelease	function	t_38861195: reads old C3 ref [rdi+8*rsi+DAC0] at 009308DE before any test; PC entry cut: live ctx replays stock, null ctx = named stop unless the caller continuation is lowered (slot-ref-continuations.tsv)
+0092E0D0	ReplaceLegacyTextureSlotRefAndRelease	function	t_38861195: reads old C0 ref [rdi+8*rsi+E780] at 0092E0DE before any test; PC entry cut as 009308D0
+03182B5E	DecalHitDetectionTypedViewSlotRefRelease	code	t_38861195: 0092E0D0 after the 03182B50 00090C10 upload (null TLS ctx r15 from 03182B42); pending clear 03182B63, rejoin 03182B6E; C0 routed to the decal compute item
+0196DB02	CameraConstantSlotRefReleaseBackwardRejoin	code	t_38861195: 009308D0 call whose pending clear lies behind JMP 0196D6FD (rejoin 0196D708)
+02600395	InlineTypedViewOldRefLoad_2600395	code	t_38861195: inlined 0092E0D0 old-ref load after 0260038D; replace 026003CB, pending clear 026003D3, rejoin 026003DE; 026003C9 enters legacy retirement

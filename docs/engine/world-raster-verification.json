@@ -1,0 +1,69 @@
+{
+  "task": "t_7c316d3d",
+  "source_revision": "498a9517aa200b3e106f37a1483de7655949fa44",
+  "baseline": "38c22329403a4bb743425815d5c5bee0ede1e1bf",
+  "branch": "skylinevice/t_7c316d3d-join-title-fxdb-and-native-world-inputs",
+  "private_target": "D:/SkylineVice/.worktrees/t_7c316d3d/target/check",
+  "verification": [
+    {
+      "command": "cargo check -p skylinevice-arena-host --lib --target-dir D:/SkylineVice/.worktrees/t_7c316d3d/target/check",
+      "exit_code": 0,
+      "log": "target-check-final-lib.log"
+    },
+    {
+      "command": "cargo check -p skylinevice-arena-host --tests --target-dir D:/SkylineVice/.worktrees/t_7c316d3d/target/check",
+      "exit_code": 0,
+      "log": "target-check-final.log"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "environment": {
+    "CMAKE_GENERATOR": "Ninja",
+    "PATH_prepend": "C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja"
+  },
+  "authored_tests": {
+    "bridge": 16,
+    "pass_link_publication_new": 1,
+    "executed": false
+  },
+  "review": {
+    "read_only_reviewer": "Reviewer-Claude",
+    "changes_addressed": [
+      "original binding+stage owner claims",
+      "bounded shape-keyed pipeline cache; generation stays in geometry join",
+      "actual vertex/target/blend format features",
+      "readiness-qualified native pass link cache and current publication checks",
+      "sampler image/epoch/spec snapshot check",
+      "texel provider device match",
+      "count*stride range checks"
+    ],
+    "post_fix_independent_review": false
+  },
+  "title_boot": false,
+  "gpu_executed": false,
+  "live_hooks_installed": false,
+  "title_shader_device_validation": false,
+  "gameplay_accepted": false,
+  "unproved_contracts": [
+    "actual title material/list/technique/camera publications and index extrema",
+    "real title selected shaders/pipelines and scene resources",
+    "native single-sample optimal-tiled target owner and device/feature identity",
+    "renderer coverage gate and B0-B8 live startup/presentation/soak",
+    "engine vertex formats 0x16/0x1A; unknown shader/inline/fixed-state routes; static sampler comparison; differing required subgroup width"
+  ],
+  "handoff": "docs/engine/world-raster-bridge.md",
+  "hashes_sha256": {
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_raster.rs": "24b93d72fad1b3d3c7532d1dbb7dd37af4567bc0613d0e4c4d0afc1caf081e2c",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_raster/tests.rs": "ba1e9c6aa3353928bdf215717b0aebad15afa28e53fe62cecf824fd4be74044b",
+    "crates/skylinevice-arena-host/src/prim/startup_native_pass_slots.rs": "d6a9d9e30cf1ee1f1857d86805af93119d4ecc2e29529c547092124fcd313b67",
+    "crates/skylinevice-arena-host/src/prim/startup_sv_binder.rs": "94e822139eb263d813b51cc475466d9b7340fd607b11dc984c22f1ceca064858",
+    "crates/sv-prim/src/startup_state_registry.rs": "2596b47d0352de93850e2ea22459e1beb938416013a4f0236421f01a4daebc62",
+    "crates/sv-prim/src/startup_reader_draws.rs": "c072a0dabdf1f15820f44de67cc14d6bcf9daf11e9f2e24f17d32fa776b57f66",
+    "docs/engine/world-raster-bridge.md": "319aeafb1fcc8ad729afd3e62ebc116403ea61e3131be07e06f1bba5e8c9f8d4",
+    "target-check-final.log": "99ff692cbe6a5ff34fbc5009ae61b08016ea2f7aa6fb87d3146af7b29760b103",
+    "target-check-final-lib.log": "81de94331e2a75fc09a7cad7010177eb4fc586f0fd31da4486b81822caf00215"
+  }
+}

@@ -37,6 +37,50 @@ use sv_stream_bridge::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_la
 
 const PE: usize = 0x10000;
 
+// Fixed-size telemetry: no retained asset names, pointers or error strings. Counters are
+// process cumulative and saturating; callers compare snapshots around a scene lifecycle.
+use std::sync::atomic::{AtomicU64, Ordering};
+static CALLS: AtomicU64 = AtomicU64::new(0);
+static RELEASES: AtomicU64 = AtomicU64::new(0);
+static LAYOUT_FAILURES: AtomicU64 = AtomicU64::new(0);
+static ALLOCATION_FAILURES: AtomicU64 = AtomicU64::new(0);
+static READ_FAILURES: AtomicU64 = AtomicU64::new(0);
+static UPLOAD_FAILURES: AtomicU64 = AtomicU64::new(0);
+static UPLOADED_MIPS: AtomicU64 = AtomicU64::new(0);
+static UPLOADED_BYTES: AtomicU64 = AtomicU64::new(0);
+
+fn count(counter: &AtomicU64, amount: u64) {
+    let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(amount)));
+}
+
+/// Upload requests accepted by the existing queue, not GPU completions. File I/O completion,
+/// publication and last GPU use remain distinct events. Snapshot fields are individually atomic,
+/// not a transaction across concurrent producers. No counter reset races with live requests.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamedUploadStats {
+    pub calls: u64,
+    pub content_releases: u64,
+    pub layout_failures: u64,
+    pub allocation_failures: u64,
+    pub source_read_failures: u64,
+    pub upload_failures: u64,
+    pub submitted_mips: u64,
+    pub submitted_bytes: u64,
+}
+
+pub fn upload_stats() -> StreamedUploadStats {
+    StreamedUploadStats {
+        calls: CALLS.load(Ordering::Relaxed),
+        content_releases: RELEASES.load(Ordering::Relaxed),
+        layout_failures: LAYOUT_FAILURES.load(Ordering::Relaxed),
+        allocation_failures: ALLOCATION_FAILURES.load(Ordering::Relaxed),
+        source_read_failures: READ_FAILURES.load(Ordering::Relaxed),
+        upload_failures: UPLOAD_FAILURES.load(Ordering::Relaxed),
+        submitted_mips: UPLOADED_MIPS.load(Ordering::Relaxed),
+        submitted_bytes: UPLOADED_BYTES.load(Ordering::Relaxed),
+    }
+}
+
 /// The backing record fields read at 0133FEE0 (offsets in the 0x80-byte record).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamedRecord {
@@ -143,15 +187,48 @@ pub const STREAMED_VIEW_SELECTOR: u16 = 2;
 
 /// Sampled Vulkan format and component mapping of a streamed texture: the TXD sampled mapping
 /// (`resolve_txd_sampled_view`), as streamed textures are sampled-only resident chains.
+///
+/// Two streamed formats outside the TXD set come from the same base table rows
+/// (`RenderConfigurationFormatMap` 09E8DF00 + 8 * (fmt - 2): base format, routing word) and the
+/// shared `vk_formats` table: 0x5B = (0x82, 0xF2E), the sRGB twin of 0x57 (base 0x38, same
+/// 0xF2E routing: B and R exchanged), stored like 0x1D (base 0x82); 0x60 = (0xB4, 0x3AC), the
+/// signed twin of BC6H 0x5F (base 0xB3, same 0x3AC routing: alpha one), 16-byte 4x4 blocks.
+/// Inference from the table rows, not a traced stock selector call. 0x0B = (0x41, 0xFAC) stays unmapped: with the eight
+/// bytes per texel the shared table gives it, the planner's footprint of the r167a 128x4 record
+/// is not 0x1000 bytes, so its storage geometry is not established.
 pub fn sampled_view(fmt: u8) -> Result<crate::startup_txd_view::TxdSampledView> {
-    crate::startup_txd_view::resolve_txd_sampled_view(fmt, STREAMED_VIEW_FLAGS, STREAMED_VIEW_SELECTOR)
+    use ash::vk::{ComponentMapping, ComponentSwizzle as C, Format as F};
+    match fmt {
+        0x60 => Ok(crate::startup_txd_view::TxdSampledView {
+            format: F::BC6H_SFLOAT_BLOCK,
+            components: ComponentMapping { r: C::R, g: C::G, b: C::B, a: C::ONE },
+        }),
+        0x5b => Ok(crate::startup_txd_view::TxdSampledView {
+            format: F::R8G8B8A8_SRGB,
+            components: ComponentMapping { r: C::B, g: C::G, b: C::R, a: C::A },
+        }),
+        _ => crate::startup_txd_view::resolve_txd_sampled_view(fmt, STREAMED_VIEW_FLAGS, STREAMED_VIEW_SELECTOR),
+    }
 }
 
-/// Kinds/formats the native owner can serve: 2D or 2D array, single sample, a TXD sampled
-/// mapping and a verified storage geometry.
+/// Kinds/formats the native owner can serve: 2D/arrays and full-allocation 3D surfaces,
+/// single sample, a sampled mapping and verified storage geometry. Volumes use the shared
+/// planner's slab equations (covered by the Kyty tiler oracle), never array-layer arithmetic.
+/// Volumes with D>0 and streamed cubes remain explicitly unserved.
+///
+/// Cubes were tried (boot t7431a) and withdrawn: the planner strides whole per-face chains
+/// (face `n` at `n * chain`), but with three dropped levels only a prefix of the record is
+/// committed and the smallest level of face 1 (512x512x6 BC6H: chain + 0x56000) or face 3
+/// (BC1: chain + 0x81000) is already unreadable, so the resident levels of all six faces lie
+/// together at the front. Whole cube records (no dropped level) also carry a size rounded up
+/// to 64 KiB (0x102000 -> 0x110000, 0x204000 -> 0x210000) that the exact footprint check
+/// rejects. The cube chain order has to be established before cubes are admitted.
 pub fn lowerable(d: &Desc, hw_format: u32) -> Result<(), &'static str> {
-    if d.kind != 1 || d.samples != 0 {
-        return Err("kind/samples not a thin 2D (array) texture");
+    if d.kind == 2 {
+        return Err("cube chain layout not established");
+    }
+    if !matches!(d.kind, 1 | 3) || d.samples != 0 {
+        return Err("kind/samples not a single-sample 2D (array) or 3D texture");
     }
     if sampled_view(d.fmt).is_err() {
         return Err("engine format has no TXD sampled mapping");
@@ -184,6 +261,62 @@ pub fn plan(d: &Desc, hw_format: u32, bytes: u64) -> Result<TxdLayout> {
     Ok(layout)
 }
 
+/// The description of the chain that remains when the top `k` levels of `d` are gone.
+pub fn reduced_desc(d: &Desc, k: u32) -> Option<Desc> {
+    let mips = u32::from(d.mips).checked_sub(k).filter(|&m| m >= 1)?;
+    let mut r = *d;
+    r.w = (d.w >> k).max(1);
+    r.h = (d.h >> k).max(1);
+    r.mips = mips as u8;
+    Some(r)
+}
+
+/// Layout of the resident chain and the number `k` of top levels of the description that the
+/// stored chain does not contain at all (level `L` of the texture is level `L - k` of the
+/// layout).
+///
+/// `k == 0` is the r172 shape: the record's `count * bytes` spans the whole chain although the
+/// top `dropped` levels are unbacked. `k > 0`: `CreateRetailStreamingTextureBacking` 03004DA0
+/// (0300605x..030060Dx) moved data address, count, element size and totals (+8, +12, +24, +84,
+/// +88, +92) of a freshly created smaller backing into the texture's record and released the
+/// donor; the record keeps the full description, so its bytes are one complete chain for the
+/// description without its top `k` levels (boot t1333i: nine such records, each matching
+/// exactly one `k <= dropped`, e.g. 512x512 BC1 8 levels with 0xB000 bytes = the 256x256
+/// 7-level chain). `k` is found by footprint: `dropped` first, then every smaller `k`; several
+/// matching `k` are accepted only when they place every resident level identically.
+pub fn plan_resident(d: &Desc, hw_format: u32, bytes: u64, dropped: u32) -> Result<(TxdLayout, u32)> {
+    // Equal footprints do NOT prove volume storage identity: a reduced thick mip-tail
+    // allocation can occupy the same block as the original yet use different tail origins.
+    // Until the title supplies the allocation's actual base level, admit volumes only at D=0.
+    ensure!(d.kind != 3 || dropped == 0, "partially resident volume allocation base level is not established");
+    let whole = match plan(d, hw_format, bytes) {
+        Ok(layout) => return Ok((layout, 0)),
+        Err(error) => error,
+    };
+    if d.kind == 3 {
+        return Err(whole.context("reduced-allocation volume chain layout is not established"));
+    }
+    let mips = u32::from(d.mips);
+    let last = dropped.min(mips.saturating_sub(1));
+    let mut hits: Vec<(TxdLayout, u32)> = (1..=last)
+        .rev()
+        .filter_map(|k| Some((plan(&reduced_desc(d, k)?, hw_format, bytes).ok()?, k)))
+        .collect();
+    if hits.is_empty() {
+        return Err(whole.context(format!("no chain without 1..={last} top levels has {bytes:#x} bytes either")));
+    }
+    let resident = dropped.min(mips);
+    let (first, k0) = hits.remove(0);
+    for (other, k) in &hits {
+        let same = (resident..mips).all(|level| first.mips.get((level - k0) as usize) == other.mips.get((level - k) as usize));
+        ensure!(
+            same,
+            "{bytes:#x} bytes fit the chain without {k0} and without {k} top levels, which place the resident levels differently"
+        );
+    }
+    Ok((first, k0))
+}
+
 fn hw_format(image: usize, fmt: u8) -> Option<u32> {
     let index = usize::from(fmt).checked_sub(2)?;
     let at = image + PE + sv_core::sym!("RenderConfigurationFormatMap") + 8 * index;
@@ -200,6 +333,7 @@ pub fn creation_lowerable(image: usize, d: &Desc) -> Result<(), &'static str> {
 /// Hook body at the entry of 0133FEE0 (`skylinevice_streamed_texture_view`). Never refuses:
 /// stock 0133FEE0 continues unchanged afterwards.
 pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) -> Result<()> {
+    count(&CALLS, 1);
     ensure!(image != 0 && backing != 0 && request != 0, "missing 0133FEE0 arguments");
     let ret_elf = ret.wrapping_sub(image + PE);
     if caller_index(ret_elf).is_none() {
@@ -221,7 +355,8 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     let bytes = record.bytes();
     if bytes == 0 {
         // Pages released (03004DA0 zeroes +8/+84/+92 and +12 & 0xFFF): drop the content.
-        if tex::streamed_update(image, backing, |s| s.valid = false) {
+        if tex::invalidate_streamed_content(image, backing) {
+            count(&RELEASES, 1);
             sv_core::startup_guard_log::observe_once("streamed texture content released", 1, || {
                 format!("backing {backing:#x} (caller {ret_elf:#010x}): zero bytes, native content invalid")
             });
@@ -230,43 +365,83 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     }
     let d = record.desc;
     let hw = hw_format(image, d.fmt).unwrap_or(0);
+    // A sampled slot naming this texture gets the placeholder of its shape whenever the texels
+    // are not held natively; the placeholder is made here, never at bind time.
+    let unserved = |why: String| {
+        // Never expose an older real image behind a failed replacement. Existing upload/draw
+        // leases retain the withdrawn generation; subsequent content gets a fresh image.
+        tex::invalidate_streamed_content(image, backing);
+        tex::streamed_register_view(image, backing, record.inline_view, &d, Some(why));
+        if let Some(shape) = tex::PlaceholderShape::of(&d) {
+            if let Err(error) = tex::ensure_placeholder(image, shape) {
+                sv_core::startup_guard_log::observe_once("placeholder texture error", shape as u64, || format!("{error:#}"));
+            }
+        }
+    };
     if let Err(why) = lowerable(&d, hw) {
         sv_core::startup_guard_log::observe_once("streamed texture without a native image", u64::from(d.fmt) << 8 | u64::from(d.kind), || {
-            format!("fmt {:#x} (base {hw:#x}) kind {} {}x{}x{}: {why}; stock only", d.fmt, d.kind, d.w, d.h, d.cnt)
+            format!("fmt {:#x} (base {hw:#x}) kind {} {}x{}x{}: {why}; placeholder", d.fmt, d.kind, d.w, d.h, d.cnt)
         });
+        unserved(why.to_string());
         return Ok(());
     }
     let sampled = sampled_view(d.fmt)?;
-    let (native, fresh) = match tex::streamed_backing_for(image, backing, &d, sampled.format, sampled.components)? {
-        Ok(pair) => pair,
-        Err(reason) => {
-            sv_core::startup_guard_log::observe_once("streamed texture native image unavailable", u64::from(d.fmt) << 8 | u64::from(d.mips), || {
-                format!(
-                    "fmt {:#x} -> {:?} {}x{}x{} mips {} tile mode {}: {reason}; stock only",
-                    d.fmt, sampled.format, d.w, d.h, d.cnt, d.mips, d.tile
-                )
-            });
-            return Ok(());
-        }
-    };
     let mips = u32::from(d.mips);
-    let previous = if fresh { None } else { tex::streamed_state(image, backing) };
-    let layout = match plan(&d, hw, bytes) {
-        Ok(layout) => layout,
+    // Reject an unverified layout BEFORE allocating a device image. Unsupported content is
+    // explicitly unserved, not a repeatedly allocated, permanently empty real resource.
+    let (layout, skipped) = match plan_resident(&d, hw, bytes, request.dropped_levels) {
+        Ok(planned) => planned,
         Err(error) => {
-            // Not detilable by the shared TXD path: the native image exists without content;
-            // never a refusal.
-            tex::streamed_publish(image, backing, native, empty_state(previous, request.dropped_levels, mips));
+            count(&LAYOUT_FAILURES, 1);
+            // The console layout is not proven. Withdraw native content; never upload guesses.
             sv_core::startup_guard_log::observe_once("streamed texture without content (layout not served)", u64::from(d.fmt) << 8 | u64::from(d.tile), || {
                 format!(
-                    "backing {backing:#x}: desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} samples {} mips {} f11 {:#x} f13 {:#x}, base format {hw:#x}, {bytes:#x} bytes, dropped levels {}: {error:#}; native image published without content",
+                    "backing {backing:#x}: desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} samples {} mips {} f11 {:#x} f13 {:#x}, base format {hw:#x}, {bytes:#x} bytes, dropped levels {}: {error:#}; no native content published",
                     d.w, d.h, d.cnt, d.kind, d.fmt, d.tile, d.samples, d.mips, d.f11, d.f13, request.dropped_levels
                 )
             });
+            unserved(format!("layout not served ({error:#})"));
             return Ok(());
         }
     };
-    ensure!(record.data != 0, "streamed backing {backing:#x} has {bytes:#x} bytes but no data address");
+    if skipped != 0 {
+        sv_core::startup_guard_log::observe_once("streamed texture reduced chain", u64::from(d.fmt) << 16 | u64::from(skipped) << 8 | u64::from(request.dropped_levels), || {
+            format!(
+                "backing {backing:#x}: {}x{}x{} fmt {:#x} mips {} tile mode {}: {bytes:#x} bytes are the chain without the top {skipped} levels (dropped levels {})",
+                d.w, d.h, d.cnt, d.fmt, d.mips, d.tile, request.dropped_levels
+            )
+        });
+    }
+    // 0133FEE0 is a content-publication producer, never a draw-time lookup. Its record may
+    // move or replace texels without changing shape or even source address. With no proved
+    // source-content revision, use copy-on-publication: withdraw aliases and upload current
+    // resident bytes into a fresh native generation. Old recorded readers retain their leases.
+    // This also means UNDEFINED upload barriers never discard an in-flight generation.
+    tex::invalidate_streamed_content(image, backing);
+    let allocated = tex::streamed_backing_for(image, backing, &d, sampled.format, sampled.components)
+        .map_err(|error| {
+            count(&ALLOCATION_FAILURES, 1);
+            unserved(format!("allocation failed ({error:#})"));
+            error
+        })?;
+    let (native, fresh) = match allocated {
+        Ok(pair) => pair,
+        Err(reason) => {
+            count(&ALLOCATION_FAILURES, 1);
+            sv_core::startup_guard_log::observe_once("streamed texture native image unavailable", u64::from(d.fmt) << 8 | u64::from(d.mips), || {
+                format!("backing {backing:#x} fmt {:#x} -> {:?} {}x{}x{} mips {}: {reason}; placeholder",
+                    d.fmt, sampled.format, d.w, d.h, d.cnt, d.mips)
+            });
+            unserved(reason);
+            return Ok(());
+        }
+    };
+    let previous = if fresh { None } else { tex::streamed_state(image, backing) };
+    if record.data == 0 {
+        count(&READ_FAILURES, 1);
+        unserved("nonempty streamed texture has no source data address".to_owned());
+        anyhow::bail!("streamed backing {backing:#x} has {bytes:#x} bytes but no data address");
+    }
     // r172: only levels >= D are resident; count*bytes is the size of the WHOLE chain, whose top
     // D levels lie in address space the title never backed. Upload the newly resident levels
     // (those below what is already uploaded), reading only their source spans.
@@ -279,11 +454,12 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
         // Smallest levels first: a failure keeps every level above it contiguous with the
         // already uploaded ones.
         for level in step.upload.clone().rev() {
-            match read_level(&layout, level, record.data, &mut source) {
+            match read_level(&layout, level - skipped, record.data, &mut source) {
                 Ok(()) => first = level,
                 Err((at, len, error)) => {
+                    count(&READ_FAILURES, 1);
                     let pages = first_unreadable_page(at, len);
-                    sv_core::startup_guard_log::observe_once("streamed texture data unreadable", record.data as u64, || {
+                    sv_core::startup_guard_log::observe_once("streamed texture data unreadable", u64::from(d.fmt) << 8 | u64::from(d.tile), || {
                         format!(
                             "{error:#}: backing {backing:#x} caller {ret_elf:#010x} desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} mips {} \
                              dropped levels {} level {level} span {at:#x}+{len:#x} (chain {bytes:#x} at {:#x}); {pages}; level {level} and above not published",
@@ -297,20 +473,31 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     }
     let uploaded = first..step.upload.end;
     if !uploaded.is_empty() {
-        let chain = detile_levels(&layout, uploaded.clone(), &source)?;
+        let chain = detile_levels(&layout, uploaded.start - skipped..uploaded.end - skipped, &source)?;
         drop(source);
-        let upload = tex::streamed_upload().context("native streamed texture uploader unavailable")?;
+        let upload = tex::streamed_upload().ok_or_else(|| {
+            count(&UPLOAD_FAILURES, 1);
+            unserved("native streamed texture uploader unavailable".to_owned());
+            anyhow::anyhow!("native streamed texture uploader unavailable")
+        })?;
         if let Err(error) = upload(image, &native.image, uploaded.start, &chain, uploaded.start == 0) {
-            if fresh {
-                tex::retire_backing(image, backing);
-            } else {
-                tex::streamed_update(image, backing, |s| s.valid = false);
-            }
+            count(&UPLOAD_FAILURES, 1);
+            unserved(format!("upload failed ({error:#})"));
             return Err(error.context(format!("streamed texture upload for backing {backing:#x}")));
         }
+        count(&UPLOADED_MIPS, chain.len() as u64);
+        for bytes in &chain { count(&UPLOADED_BYTES, bytes.len() as u64); }
     }
     let state = after_call(previous, request.dropped_levels, mips, uploaded.start.min(step.upload.end));
     tex::streamed_publish(image, backing, native, state);
+    tex::streamed_register_view(image, backing, record.inline_view, &d, None);
+    // The same texture needs the placeholder once its pages are released or while no level
+    // is resident.
+    if let Some(shape) = tex::PlaceholderShape::of(&d) {
+        if let Err(error) = tex::ensure_placeholder(image, shape) {
+            sv_core::startup_guard_log::observe_once("placeholder texture error", shape as u64, || format!("{error:#}"));
+        }
+    }
     sv_core::startup_guard_log::observe_once("streamed texture uploaded", u64::from(d.fmt) << 8 | u64::from(d.tile), || {
         format!(
             "first {:#x} mode {} call: backing {backing:#x} {}x{}x{} mips {} chain {bytes:#x} bytes, dropped levels {}, uploaded levels {uploaded:?}, sampled levels {:?} (caller {ret_elf:#010x})",
@@ -329,17 +516,16 @@ pub struct ResidencyStep {
 /// Levels newly resident at this call: `[D, already uploaded)`; nothing when D grew or stayed
 /// (only the view range shrinks). Content uploaded earlier is kept (same backing, same texture).
 pub fn residency(previous: Option<StreamedState>, dropped: u32, mips: u32) -> ResidencyStep {
-    let uploaded_from = previous.map_or(mips, |s| s.uploaded_from).min(mips);
+    let uploaded_from = previous.filter(|s| s.valid).map_or(mips, |s| s.uploaded_from).min(mips);
     let d = dropped.min(mips);
     ResidencyStep { upload: d..uploaded_from.max(d) }
 }
 
 /// The source span of `level` for every layer: `(start, len)` relative to the chain base.
 pub fn level_spans(layout: &TxdLayout, level: u32) -> Vec<(usize, usize)> {
-    let mip = &layout.mips[level as usize];
-    (0..layout.array_layers as usize)
-        .map(|layer| (layer * layout.source_layer_or_slab_stride + mip.source_offset, mip.source_bytes))
-        .collect()
+    // Legacy inspection API: callers must supply a validated mip index. The producer uses
+    // the fallible shared method directly, so invalid input never escapes its error path.
+    layout.source_mip_spans(level).expect("validated streamed mip spans")
 }
 
 /// Highest source byte any of `levels` needs (exclusive), for the first layer.
@@ -349,10 +535,12 @@ pub fn read_end(layout: &TxdLayout, levels: std::ops::Range<u32>) -> usize {
 
 /// Read one level's source spans (all layers) into `source`; failure = (address, len, error).
 fn read_level(layout: &TxdLayout, level: u32, data: usize, source: &mut [u8]) -> std::result::Result<(), (usize, usize, anyhow::Error)> {
-    for (start, len) in level_spans(layout, level) {
-        let dst = &mut source[start..start + len];
-        if let Err(error) = sv_core::startup_title_memory::read_title_memory((data + start) as *const u8, dst) {
-            return Err((data + start, len, error));
+    let spans = layout.source_mip_spans(level).map_err(|why| (data, 0, anyhow::anyhow!(why)))?;
+    for (start, len) in spans {
+        let at = data.checked_add(start).ok_or_else(|| (data, len, anyhow::anyhow!("streamed source address overflow")))?;
+        let dst = source.get_mut(start..start + len).ok_or_else(|| (at, len, anyhow::anyhow!("short streamed source staging")))?;
+        if let Err(error) = sv_core::startup_title_memory::read_title_memory(at as *const u8, dst) {
+            return Err((at, len, error));
         }
     }
     Ok(())
@@ -423,7 +611,7 @@ fn first_unreadable_page(address: usize, len: usize) -> String {
 /// State after a call: D recorded, `uploaded_from` lowered to the levels uploaded now, the view
 /// reset when the sampled range changed.
 pub fn after_call(previous: Option<StreamedState>, dropped: u32, mips: u32, uploaded_from: u32) -> StreamedState {
-    let base = previous.unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
+    let base = previous.filter(|s| s.valid).unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
     let mut next = StreamedState {
         valid: true,
         dropped_levels: dropped.min(mips),
@@ -439,7 +627,7 @@ pub fn after_call(previous: Option<StreamedState>, dropped: u32, mips: u32, uplo
 
 /// State of a published image whose texels the shared detile path cannot serve.
 pub fn empty_state(previous: Option<StreamedState>, dropped: u32, mips: u32) -> StreamedState {
-    let base = previous.unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
+    let base = previous.filter(|s| s.valid).unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
     StreamedState { valid: false, dropped_levels: dropped.min(mips), view: ash::vk::ImageView::null(), ..base }
 }
 
@@ -575,18 +763,129 @@ mod tests {
         // BC5 samples two channels (the TXD route), not RGBA.
         let bc5 = sampled_view(0x53).unwrap().components;
         assert_eq!((bc5.b, bc5.a), (ash::vk::ComponentSwizzle::ZERO, ash::vk::ComponentSwizzle::ONE));
-        // 0x0B (base 0x41) is the one dump format without a mapping or geometry.
+        // 0x5B (base 0x82) comes from its base table row (streamed only); 0x0B (base 0x41)
+        // has no established storage geometry.
         assert!(sampled_view(0x0b).is_err());
+        let bgra = sampled_view(0x5b).unwrap();
+        assert_eq!(bgra.format, F::R8G8B8A8_SRGB);
+        let twin = sampled_view(0x57).unwrap().components;
+        assert_eq!((bgra.components.r, bgra.components.g, bgra.components.b, bgra.components.a), (twin.r, twin.g, twin.b, twin.a));
+        // 0x60 (base 0xB4): signed BC6H, routed and stored like 0x5F (t7431b: 256x256).
+        let signed = sampled_view(0x60).unwrap();
+        assert_eq!((signed.format, signed.components.a), (F::BC6H_SFLOAT_BLOCK, ash::vk::ComponentSwizzle::ONE));
+        let d = Desc { w: 256, h: 256, cnt: 1, kind: 1, fmt: 0x60, tile: 5, samples: 0, mips: 7, f11: 0x4000, f13: 0 };
+        assert_eq!(lowerable(&d, 0xB4), Ok(()));
+        assert_eq!(plan(&d, 0xB4, 0x16000).unwrap().source_bytes, plan(&Desc { fmt: 0x5f, ..d }, 0xB3, 0x16000).unwrap().source_bytes);
+        assert!(sampled_view(0x02).is_err());
     }
 
     #[test]
-    fn format_0x0b_has_no_verified_geometry() {
+    fn format_0x5b_and_volume_shapes_are_lowerable_cubes_and_0x0b_are_not() {
         // r167a 128x4 fmt 0x0B, base format 0x41: not in the verified storage table.
         let d = decode_desc(&hex::<16>("800004000100010b0500010040000100"));
         assert!(lowerable(&d, 0x41).is_err());
-        let mut cube = d;
-        cube.kind = 2;
-        assert!(lowerable(&cube, 0xB5).is_err());
+        assert_eq!(lowerable(&Desc { fmt: 0x5b, ..d }, 0x82), Ok(()));
+        // t1333i: 64x64x6 BC7 cube (kind 2): placeholder (chain order not established).
+        let cube = Desc { w: 64, h: 64, cnt: 6, kind: 2, fmt: 0x62, tile: 5, samples: 0, mips: 7, f11: 0x4000, f13: 0 };
+        assert_eq!(lowerable(&cube, 0xB5), Err("cube chain layout not established"));
+        // t7431a: the planner strides whole per-face chains; the 512x512x6 BC6H record with
+        // three dropped levels had face 1's smallest level (chain + 0x56000) uncommitted.
+        let big = Desc { w: 512, h: 512, cnt: 6, kind: 2, fmt: 0x5f, tile: 5, samples: 0, mips: 10, f11: 0x4000, f13: 0 };
+        let layout = plan_txd_surface_bytes(&big, 0xB3);
+        assert_eq!((layout.array_layers, layout.source_bytes), (6, 0x204000));
+        assert_eq!(level_spans(&layout, 9)[1].0, 0x56000);
+        // t1333i: 32x64x32 fmt 0x0A volume shape: served only at D=0 with exact allocation layout.
+        let volume = Desc { w: 32, h: 64, cnt: 32, kind: 3, fmt: 0x0a, tile: 5, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert!(lowerable(&volume, 0x47).is_ok());
+        assert_eq!(tex::PlaceholderShape::of(&volume), Some(tex::PlaceholderShape::D3));
+        assert_eq!(tex::PlaceholderShape::of(&cube), Some(tex::PlaceholderShape::Cube));
+        assert_eq!(tex::PlaceholderShape::of(&Desc { cnt: 12, ..cube }), None);
+        assert_eq!(tex::PlaceholderShape::of(&d), Some(tex::PlaceholderShape::D2));
+        assert_eq!(tex::PlaceholderShape::of(&Desc { cnt: 32, ..d }), Some(tex::PlaceholderShape::D2Array));
+    }
+
+    fn plan_txd_surface_bytes(d: &Desc, hw: u8) -> TxdLayout {
+        sv_stream_bridge::startup_txd_layout::plan_txd_surface(TxdSourceDesc {
+            kind: d.kind,
+            hw_format: hw,
+            tile_mode: d.tile,
+            width: u32::from(d.w),
+            height: u32::from(d.h),
+            depth_or_layers: u32::from(d.cnt),
+            mip_levels: u32::from(d.mips),
+            footprint: 0,
+        })
+        .unwrap()
+    }
+
+    /// Boot t1333i "tiled footprint differs from original record" lines: the record's bytes
+    /// are the chain of the description without its top k levels, k <= dropped levels.
+    #[test]
+    fn reduced_chains_of_boot_t1333i_resolve_to_one_skip_count() {
+        // (w, h, engine fmt, base fmt, mips, record bytes, dropped levels, expected k)
+        for (w, h, fmt, hw, mips, bytes, dropped, k) in [
+            (512u16, 512u16, 0x48u8, 0xaau32, 8u8, 0xb000u64, 3u32, 1u32),
+            (512, 512, 0x47, 0xa9, 8, 0xb000, 3, 1),
+            (512, 256, 0x63, 0xb6, 7, 0xc000, 3, 1),
+            (512, 256, 0x62, 0xb5, 7, 0x4000, 3, 2),
+            (256, 256, 0x50, 0xaf, 7, 0x3000, 1, 1),
+            (512, 1024, 0x53, 0xb1, 8, 0x3000, 3, 3),
+            (256, 256, 0x1c, 0x38, 7, 0x2000, 3, 3),
+            (256, 256, 0x5f, 0xb3, 8, 0x6000, 1, 1),
+            (512, 512, 0x4e, 0xae, 8, 0x2000, 3, 3),
+        ] {
+            let d = Desc { w, h, cnt: 1, kind: 1, fmt, tile: 5, samples: 0, mips, f11: 0x4000, f13: 0 };
+            assert!(plan(&d, hw, bytes).is_err(), "{w}x{h} {fmt:#x}");
+            let (layout, skipped) = plan_resident(&d, hw, bytes, dropped).unwrap_or_else(|e| panic!("{w}x{h} {fmt:#x}: {e:#}"));
+            assert_eq!(skipped, k, "{w}x{h} {fmt:#x}");
+            assert_eq!((layout.mips.len() as u32, layout.source_bytes as u64), (u32::from(mips) - k, bytes));
+            // Level L of the texture is level L - k of the layout: same extent.
+            let level = dropped.min(u32::from(mips) - 1);
+            let m = &layout.mips[(level - k) as usize];
+            assert_eq!((m.extent[0], m.extent[1]), ((u32::from(w) >> level).max(1), (u32::from(h) >> level).max(1)));
+            // Resident levels detile from a source of exactly the record's bytes.
+            let source = vec![0x5a; layout.source_bytes];
+            let chain = detile_levels(&layout, dropped - k..u32::from(mips) - k, &source).unwrap();
+            assert_eq!(chain.len() as u32, u32::from(mips) - dropped);
+        }
+    }
+
+    #[test]
+    fn whole_chain_keeps_skip_zero_and_a_foreign_size_is_refused() {
+        // r172 shape: the whole 256x256 BC1 chain with one unbacked top level.
+        let d = decode_desc(&hex::<16>("00010001010001470500070040000100"));
+        let (layout, skipped) = plan_resident(&d, 0xA9, 0xB000, 1).unwrap();
+        assert_eq!((skipped, layout.mips.len()), (0, 7));
+        // A size that is no chain of this description for any k <= dropped.
+        assert!(plan_resident(&d, 0xA9, 0xB000 - 0x1000, 1).is_err());
+        // One 4 KiB block fits the 64x64 (k = 2) and the 32x32 (k = 3) chain, which place the
+        // resident levels differently: not guessed. At D = 2 only k = 2 is a candidate.
+        let ambiguous = plan_resident(&d, 0xA9, 0x1000, 3).map(|(_, k)| k).unwrap_err();
+        assert!(format!("{ambiguous:#}").contains("place the resident levels differently"), "{ambiguous:#}");
+        assert_eq!(plan_resident(&d, 0xA9, 0x1000, 2).unwrap().1, 2);
+        // k never exceeds the dropped level count.
+        assert!(plan_resident(&d, 0xA9, 0x1000, 1).is_err());
+        assert_eq!(reduced_desc(&d, 7), None);
+        let r = reduced_desc(&d, 2).unwrap();
+        assert_eq!((r.w, r.h, r.mips), (64, 64, 5));
+    }
+
+    #[test]
+    fn view_registration_follows_the_backing_lifecycle() {
+        // GPU-free: no placeholder image exists, so an unserved view stays a stock view (None)
+        // and a served view without a native image likewise; the registration is by address.
+        let (image, backing, view) = (0x7_1671_0000usize, 0x10_3000_0180usize, 0x10_3000_01E0usize);
+        let d = Desc { w: 64, h: 64, cnt: 6, kind: 2, fmt: 0x62, tile: 5, samples: 0, mips: 7, f11: 0, f13: 0 };
+        assert!(tex::streamed_binding(image, view).unwrap().is_none());
+        tex::streamed_register_view(image, backing, view, &d, Some("kind not served".into()));
+        assert!(tex::streamed_binding(image, view).unwrap().is_none());
+        assert!(tex::streamed_binding(image, backing).unwrap().is_none());
+        // A null embedded view is never registered.
+        tex::streamed_register_view(image, backing + 0x100, 0, &d, None);
+        assert!(tex::streamed_binding(image, 0).unwrap().is_none());
+        // Release of the backing (002F2630 retire cut) forgets the view.
+        tex::retire_backing(image, backing);
+        assert!(tex::streamed_binding(image, view).unwrap().is_none());
     }
 
     #[test]
@@ -692,6 +991,65 @@ mod tests {
         cached.view = ash::vk::Handle::from_raw(0x1234);
         assert_eq!(after_call(Some(cached), 3, 10, 10).view, cached.view);
         assert_eq!(after_call(Some(cached), 1, 10, 1).view, ash::vk::ImageView::null());
+    }
+
+    #[test]
+    fn count_saturates_without_retaining_per_asset_state() {
+        let counter = AtomicU64::new(u64::MAX - 1);
+        count(&counter, 9);
+        assert_eq!(counter.load(Ordering::Relaxed), u64::MAX);
+    }
+
+    #[test]
+    fn invalid_content_never_reuses_uploaded_levels_or_a_cached_view() {
+        let old = StreamedState { valid: false, uploaded_from: 1, uploads: 7,
+            view: ash::vk::Handle::from_raw(0x1234), ..Default::default() };
+        assert_eq!(residency(Some(old), 3, 9).upload, 3..9);
+        let next = after_call(Some(old), 3, 9, 5);
+        assert_eq!((next.uploaded_from, next.uploads, next.view), (5, 1, ash::vk::ImageView::null()));
+        assert_eq!(next.sampled_levels(9), 5..9);
+    }
+
+    #[test]
+    fn same_footprint_volume_tail_collision_is_not_accepted_as_residency_proof() {
+        let full = Desc { w: 16, h: 16, cnt: 8, kind: 3, fmt: 0x0a, tile: 9,
+            samples: 0, mips: 5, f11: 0, f13: 0 };
+        let reduced = Desc { w: 8, h: 8, cnt: 4, mips: 4, ..full };
+        let a = plan_txd_surface_bytes(&full, 0x47);
+        let b = plan_txd_surface_bytes(&reduced, 0x47);
+        assert_eq!(a.source_bytes, b.source_bytes);
+        assert_ne!(a.mips[1].tail_origin, b.mips[0].tail_origin);
+        assert!(plan_resident(&full, 0x47, a.source_bytes as u64, 1).is_err());
+        assert!(plan_resident(&full, 0x47, a.source_bytes as u64, 0).is_ok());
+    }
+
+    #[test]
+    fn full_allocation_volume_uses_all_depth_slabs_and_rejects_reduced_guessing() {
+        use sv_stream_bridge::startup_txd_layout::plan_txd_surface;
+        // RGBA16F and R16F volume shapes already seen in the title. Footprints come from
+        // the existing surface planner, not fabricated runtime records.
+        for (w, h, depth, fmt, hw) in [(32, 64, 32, 0x0a, 0x47), (256, 32, 8, 0x36, 0x0e)] {
+            for tile in [0, 5, 9] {
+                let desc = Desc { w, h, cnt: depth, kind: 3, fmt, tile, samples: 0, mips: 6, f11: 0, f13: 0 };
+                assert!(lowerable(&desc, hw).is_ok());
+                let layout = plan_txd_surface(TxdSourceDesc { kind: 3, hw_format: hw as u8, tile_mode: tile,
+                    width: w as u32, height: h as u32, depth_or_layers: depth as u32, mip_levels: 6, footprint: 0 }).unwrap();
+                let (same, skipped) = plan_resident(&desc, hw, layout.source_bytes as u64, 0).unwrap();
+                assert!(plan_resident(&desc, hw, layout.source_bytes as u64, 2).is_err());
+                assert_eq!(skipped, 0);
+                assert_eq!(same.array_layers, 1);
+                let spans = same.source_mip_spans(0).unwrap();
+                assert!(!spans.is_empty());
+                if tile == 0 { assert_eq!(spans.len(), depth as usize, "linear volume has one span per slice"); }
+                let source = vec![0x6d; same.source_bytes];
+                let chain = detile_levels(&same, 2..6, &source).unwrap();
+                for (i, bytes) in chain.iter().enumerate() {
+                    assert_eq!(bytes.len(), same.mips[i + 2].tight_layer_bytes);
+                    assert!(bytes.iter().all(|&b| b == 0x6d));
+                }
+                assert!(plan_resident(&desc, hw, layout.source_bytes as u64 - 1, 2).is_err());
+            }
+        }
     }
 
     #[test]

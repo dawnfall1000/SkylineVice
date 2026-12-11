@@ -1,0 +1,114 @@
+{
+  "schema": 2,
+  "task": "t_f72de62d",
+  "source_revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "status": "partial-native-services-tested-live-integration-incomplete",
+  "title_boot_performed": false,
+  "gameplay_accepted": false,
+  "live_list_sink_installed": false,
+  "title_shaders_gpu_validated": false,
+  "new_gpu_run": false,
+  "canonical_ida_modified": false,
+  "coherent_prerequisites_integrated": {
+    "list_contract": "88abcde0",
+    "lighting_post_contract": "da9d7533",
+    "raster_bridge": "3e1fbb7b",
+    "bridge_receipt": "c8069528"
+  },
+  "test_groups": {
+    "world_item": 8,
+    "world_list": 38,
+    "world_material": 19,
+    "world_raster": 16,
+    "world_scissor": 17,
+    "world_select": 16
+  },
+  "test_logs": {
+    "resume-world-final.log": {
+      "sha256": "1259695fe81bb9d81b3c74e2b2cd420c1f8c2254fca62d7b04f7bf839229b63d",
+      "results": [
+        "ok. 114 passed; 0 failed; 0 ignored; 0 measured; 776 filtered out; finished in 0.02s"
+      ]
+    },
+    "resume-passlink-final.log": {
+      "sha256": "18c3b16f7c0cbf8456cb3c489bdf49be55c8624c0f25fd62e6f1bbde8344a43a",
+      "results": [
+        "ok. 6 passed; 0 failed; 0 ignored; 0 measured; 884 filtered out; finished in 0.00s"
+      ]
+    },
+    "resume-effects-final.log": {
+      "sha256": "39238175c60ecbedf8def21c54782b30fde14a03b4b4b95eecb8ccd94f5995c3",
+      "results": [
+        "ok. 30 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    }
+  },
+  "stage": {
+    "cycle": "target/gameplay-stage/cycles/gameplay-native-list",
+    "source_revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+    "retarget_rows": 2902,
+    "stock_byte_mismatches": 0,
+    "unmapped_elf": 0,
+    "staged_patch_mismatches": 0,
+    "window_overlaps": [],
+    "unresolved_armed": [],
+    "pe_sha256": "fc5af48d2deda930102f0b501949b6f50883b2b2f2f111543508f78c4c51f41a",
+    "dll_sha256": "9e57d9d9cc14e3bfa18ba8fcb3c1ee7782f802bd5b38a5713932010a67a15f6a",
+    "logs": {
+      "build.log": "d25ded9853424601e235df74dbcdffbb2f84aad64c51742cab5d12254f4759bf",
+      "audit.log": "db7db723c89cae57b8b537f939c31b9f199c1ce0e851d691dc2b8e314ac97d36",
+      "loader.log": "e1106077130422be9a2b5ccd6ce28266ed6e2af852dea0d8874491f51d5abd93",
+      "cycle.txt": "b5b71dc9bc55b884a78c4d539be47f2958a09d2d7a0ac91baa09840f9cdceaf2"
+    }
+  },
+  "coverage": {
+    "uncovered_candidates": 2414,
+    "unique_entries": 274,
+    "contains_inside_cut_false_positives": true,
+    "milestone_closed": false,
+    "sha256": "8dafe4470027c6fd0719888c113a14cbc15f1872beff40147bcb2a77544f0efc"
+  },
+  "review": {
+    "list_scissor": "Reviewer-Codex",
+    "selector": "Reviewer-Claude",
+    "review_fixes": "LOD forwarding, full header spans, phase save consumption, shared subpass scope, narrowed selector bounds, exact signed rewrite refusal, snapshot stage reread, explicit abort, owner refusal accounting",
+    "independent_second_full_pass": false,
+    "remaining_adapter_issue": "NativeListSink begin_stage still receives initial call.list metadata in reread mode; t_ecf3cb67 owns correction/regression before live wiring",
+    "scissor_test_limit": "FMA/upper-threshold tests not independently discriminating of all incorrect implementations"
+  },
+  "rt_integration": {
+    "commits_attempted": [
+      "71a4409662f2763d006eb526715bbe37041047a4",
+      "7b25a207"
+    ],
+    "result": "cherry-pick aborted cleanly; no RT source imported",
+    "reason": "coherent baseline retains older dormant timeline-only registry; missing Completion::External, frame leases and scene facade APIs inherited by upstream conversion branch",
+    "assigned_prerequisite": "t_acad2de6"
+  },
+  "prerequisite_tasks": {
+    "native_jobs_proxy_visibility": "t_ecf3cb67",
+    "lighting_shadow": "t_8f8a6199",
+    "temporal_post_output": "t_5586e7e1",
+    "coherent_rt_base": "t_acad2de6"
+  },
+  "hotspots": [
+    "crates/skylinevice-arena-host/src/sched/startup_row180_passtables.rs"
+  ],
+  "sources_sha256": {
+    "crates/skylinevice-arena-host/src/prim/native_geometry/mod.rs": "926a063af4f0835fdeab57257e47a7e87fc871fb347403ef63b43f3fa9ed01cf",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_list.rs": "23124d557d99d0c36b255ee7e9ff09d137525ab8913e805aced908fd2da97719",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_list/tests.rs": "7b7ce3632183cfb93ae9779f76ddbc5ecfcbe508144abe5b8833377ba532222d",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_select.rs": "ecc8fc7e032f36f7948e107cf6c6669cf5f0a6c9ec12a8e065e37bd43c360d86",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_select/tests.rs": "a964333babfbd984ad3f4ce66107a409c28f72a3dafcd4731be9d09b4dfffc26",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_scissor.rs": "fc131f4eba89252dad10706962d10fcd3dc874579c179633e27194a94f5682d2",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_scissor/tests.rs": "e984f98811f8757c5d99b8292c27f2d32994264b401ab4a2c402da562b8d05c4",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_raster.rs": "a2550da28da61c467cc634759d26f8c4f8ac33c30b972dfc250f2d27655ab5d1",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_raster/tests.rs": "be239d47d97c427d9806bb7eb710c00bafbbe556935969a8b661523573df872d",
+    "crates/sv-effects/src/startup_effect_readiness.rs": "b23fef9a7d35d57e0cb8bd751cd6464afbc6b1b0e9a6b51cce3e88a453a3d2cb"
+  }
+}

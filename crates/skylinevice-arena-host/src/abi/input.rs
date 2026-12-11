@@ -87,3 +87,26 @@ engine_exports! { unsafe
     sv_input_user_get_login_user_id_list => user_get_login_user_id_list(out: *mut [i32; 4]);
     sv_input_user_get_event => user_get_event(out: *mut [i32; 2]);
 }
+
+// Engine keyboard lane (the three keyboard calls of the title's frame poll), PS5 SysV64.
+
+/// # Safety
+/// Non-null `param` must be readable for the 0x20-byte keyboard open parameter block.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn sv_input_ime_keyboard_open(user: i32, param: *const u8) -> i32 {
+    // SAFETY: the engine installer retargets the verified console call with its arguments.
+    unsafe { sv_input::ime::keyboard_open(user, param) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn sv_input_ime_keyboard_close(user: i32) -> i32 {
+    sv_input::ime::keyboard_close(user)
+}
+
+/// # Safety
+/// `handler` must be the SysV64 event handler the title registered at open.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn sv_input_ime_update(handler: usize) -> i32 {
+    // SAFETY: the lane calls the handler only when it equals the registered one.
+    unsafe { sv_input::ime::update(handler) }
+}

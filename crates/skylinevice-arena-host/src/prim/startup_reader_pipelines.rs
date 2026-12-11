@@ -511,6 +511,34 @@ unsafe fn engine_ids(ctx: usize) -> EngineIds {
     }
 }
 
+/// Fixed-state records selected by the same interner IDs as the reader draws.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct InternerState {
+    pub color_key: [u8; COLOR_RECORD],
+    pub depth_key: [u8; DEPTH_RECORD],
+    pub raster_key: [u8; RASTER_RECORD],
+    pub write_mask: u64,
+    pub stencil_reference: u32,
+    pub blend_constants: [u32; 4],
+}
+
+/// # Safety
+/// `image` and `ctx` describe the live title image and draw context.
+pub(crate) unsafe fn interner_state(image: usize, ctx: usize) -> Result<InternerState> {
+    let ids = unsafe { engine_ids(ctx) };
+    ensure!((ids.color as usize) < POOL_IDS && (ids.depth as usize) < POOL_IDS,
+        "state id outside the interner pools: color {}, depth {}", ids.color, ids.depth);
+    let at = |va: usize| image + PE_SHIFT + va;
+    Ok(unsafe { InternerState {
+        color_key: rd(at(*COLOR_TABLE) + ids.color as usize * COLOR_RECORD),
+        depth_key: rd(at(*DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD),
+        raster_key: rd(at(*RASTER_TABLE) + ids.raster as usize * RASTER_RECORD),
+        write_mask: rd(ctx + CTX_WRITE_MASK),
+        stencil_reference: rd(ctx + CTX_STENCIL_REF),
+        blend_constants: rd(ctx + CTX_BLEND_CONSTANTS),
+    } })
+}
+
 pub(crate) fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {
     let [enable, src, dst, op, src_a, dst_a, op_a, mask] = slot;
     ensure!(enable <= 1 && (context_mask | mask) <= 15, "invalid blend enable or write mask");
@@ -643,7 +671,7 @@ pub(crate) fn rectangles(pending_viewport: [f32; 6], pending_scissor: [i32; 4], 
     ))
 }
 
-unsafe fn ctx_rectangles(ctx: usize, extent: vk::Extent2D) -> Result<(vk::Viewport, vk::Rect2D)> {
+pub(crate) unsafe fn ctx_rectangles(ctx: usize, extent: vk::Extent2D) -> Result<(vk::Viewport, vk::Rect2D)> {
     unsafe {
         let v: [f32; 6] = std::array::from_fn(|i| rd(ctx + CTX_VIEWPORT + 4 * i));
         let s: [i32; 4] = std::array::from_fn(|i| rd(ctx + CTX_SCISSOR + 4 * i));
@@ -1105,7 +1133,10 @@ fn f32_bytes(values: &[f32]) -> Vec<u8> {
 unsafe fn stream_zero(image: usize, ctx: usize, stride: u32, attributes: &[(u32, vk::Format, u32)]) -> Result<BufferSlice> {
     unsafe {
         let count = rd::<u32>(ctx + CTX_STREAM_COUNT);
-        ensure!(count == 1, "draw expects one vertex stream, the context has {count}");
+        if count != 1 {
+            let declaration = rd::<usize>(ctx + CTX_VERTEX_RECIPE);
+            bail!("draw expects one vertex stream, got {count} for declaration record {declaration:#x}");
+        }
         let record = rd::<usize>(ctx + CTX_STREAM_PTRS);
         ensure!(record != 0, "vertex stream 0 has no record");
         let word = rd::<u64>(ctx + CTX_STREAM_WORDS);
@@ -1321,6 +1352,39 @@ pub(crate) fn explain_pass(image: usize, pass: usize) -> Result<Option<String>> 
             None => format!("{} has no lowering", describe_unlowered(s, &located)),
         }))
     })
+}
+
+#[cfg(test)]
+#[test]
+fn world_fetch_formats_match_shared_vulkan_table_and_title_widths() {
+    use sv_shader::fetch::{Fetch, FetchSource, authored_attributes};
+    use vk::Format as F;
+
+    let fetches = [Fetch { location: 0, source: FetchSource::EngineSemantic(0), components: 4 }];
+    // E13.tsv: RetailEngineSelectorStrideBits (09E8DC40), indexed by selector - 1.
+    for (selector, format, bits, alignment) in [
+        (0x16, F::A2B10G10R10_SNORM_PACK32, 32, 4),
+        (0x18, F::A2B10G10R10_UNORM_PACK32, 32, 4),
+        (0x1a, F::B10G11R11_UFLOAT_PACK32, 32, 4),
+        (0x1f, F::R8G8B8A8_SNORM, 32, 1),
+        (0x28, F::R32_SFLOAT, 32, 4),
+        (0x36, F::R16_SFLOAT, 16, 2),
+        (0x37, F::R16_UNORM, 16, 2),
+        (0x38, F::R16_UNORM, 16, 2),
+        (0x3a, F::R16_SNORM, 16, 2),
+        (0x3d, F::R8_UNORM, 8, 1),
+        (0x3f, F::R8_SNORM, 8, 1),
+    ] {
+        let bytes = bits / 8;
+        let words = [selector << 7];
+        let attributes = authored_attributes(&fetches, 0, &words, &[bytes]).unwrap();
+        let mapped = crate::vk_formats::engine_format_to_vk(attributes[0].engine_format, 0).unwrap();
+        assert_eq!(mapped.format, format, "selector {selector:#x}");
+        assert_eq!(mapped.bytes_per_block, bytes, "selector {selector:#x}");
+        let error = authored_attributes(&fetches, 0, &words, &[bytes - alignment]).unwrap_err();
+        assert!(error.to_string().contains(&format!("element bytes {bytes}, alignment {alignment}")));
+    }
+    assert!(crate::vk_formats::engine_format_to_vk(0x17, 0).is_none());
 }
 
 pub(crate) fn describe(call: DrawCall) -> &'static str {

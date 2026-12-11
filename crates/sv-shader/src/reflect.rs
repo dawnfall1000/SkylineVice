@@ -774,6 +774,8 @@ pub struct ReflectedBinding {
     pub needs_stride: bool,
     /// `buffer_*_format_*` / typed binding: the bound `VkFormat` numeric class must equal `kind`'s `Comp`.
     pub format_from_binding: bool,
+    /// Explicit native storage-view proof; absent means all four channels may exist.
+    pub storage_format: Option<StorageImageFormat>,
     /// Static sampler words (only for `DescKind::Sampler { static_words: Some(_) }`).
     pub sampler: Option<SamplerDesc>,
     /// Sampler used by `image_sample_c*`/`gather4_c*`: it must compare depth. Image: sampled through such an op.
@@ -831,7 +833,11 @@ impl Reflection {
                 } else if b.origin.dynamic && matches!(&b.kind, DescKind::StorageImage { .. }) {
                     crate::api::BindingDetail::RuntimeR16UintImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
-                    crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
+                    let dim = match b.kind {
+                        DescKind::SampledImage { dim, .. } => dim,
+                        _ => ApiDim::D2,
+                    };
+                    crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES, dim }
                 } else if b.origin.dynamic && matches!(b.kind, DescKind::Sampler { .. }) && bindless::sampler_table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeSamplerArray { entry_bytes: bindless::SAMPLER_ENTRY_BYTES }
                 } else {
@@ -869,6 +875,47 @@ impl Reflection {
 pub enum StorageImageFormat {
     Rg32Uint,
     R16Uint,
+    R32Float,
+    R32Uint,
+    R8Uint,
+    R8Unorm,
+    Rg8Unorm,
+}
+
+impl StorageImageFormat {
+    /// Numeric class required of both the SPIR-V declaration and the native view.
+    /// UNORM views expose floating-point values, not their packed integer bits.
+    pub const fn comp(self) -> Comp {
+        match self {
+            Self::Rg32Uint | Self::R16Uint | Self::R32Uint | Self::R8Uint => Comp::Uint,
+            Self::R32Float | Self::R8Unorm | Self::Rg8Unorm => Comp::Float,
+        }
+    }
+
+    /// Channels physically present in the proved identity-mapped native view.
+    pub const fn physical_component_mask(self) -> u8 {
+        match self {
+            Self::Rg32Uint | Self::Rg8Unorm => 0x3,
+            Self::R16Uint | Self::R32Float | Self::R32Uint | Self::R8Uint | Self::R8Unorm => 0x1,
+        }
+    }
+
+    /// SPIR-V Image Format enumerant (not a Vulkan format number).
+    pub(crate) const fn spirv_format(self) -> u32 {
+        match self {
+            Self::Rg32Uint => 35,
+            Self::R16Uint => 38,
+            Self::R32Float => 3,
+            Self::R32Uint => 33,
+            Self::R8Uint => 39,
+            Self::R8Unorm => 15,
+            Self::Rg8Unorm => 13,
+        }
+    }
+
+    pub(crate) const fn extended_formats(self) -> bool {
+        !matches!(self, Self::R32Float | Self::R32Uint)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -879,7 +926,11 @@ pub struct ReflectOptions {
     /// Numeric class of a storage/sampled image or texel buffer where the instruction stream does not say
     /// (loads/stores), keyed by `Origin::key()`.
     pub comp_hints: BTreeMap<String, Comp>,
-    /// Storage-only SPIR-V image formats keyed by `Origin::key()`.
+    /// Proved identity-mapped native storage formats keyed by EXACT `Origin::key()`.
+    /// Also selects storage declarations for load-only descriptors. Supply matching
+    /// `comp_hints` for integer views (except the legacy auto-UINT R16 array).
+    /// A sampled view over the same backing is a separate descriptor/contract.
+    /// Include these contracts in the caller's immutable shader/pipeline cache key.
     pub storage_formats: BTreeMap<String, StorageImageFormat>,
     /// Typed R8_UINT MUBUF access on an engine-owned packed byte SSBO.
     pub packed_r8_uint: BTreeSet<String>,
@@ -923,6 +974,8 @@ struct LoadFacts {
 enum View {
     Default,
     RuntimeTexel,
+    /// r388: a runtime-indexed T# table sampled as a cube (its own binding next to a 2D use of the same table)
+    RuntimeCube,
 }
 
 type Resource = (Origin, View);
@@ -1477,7 +1530,15 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     let r16 = opts.storage_formats.get(&o.key()) == Some(&StorageImageFormat::R16Uint);
                     let index = index_at(site, site.syms[0], &o, 1, img.srsrc).map_err(|why|
                         unsup(&format!("runtime-indexed descriptor {} needs an aligned dominating T# table load: {why}", o.key())))?;
-                    let supported_image_use =
+                    // r388: a runtime-indexed cube sample (tl.bin 0x2f38 `image_sample_lz`, dim 3): explicit LOD, or
+                    // implicit LOD in a pixel stage; no compare/offset/bias/clamp/derivatives/unnormalized coordinates
+                    let cube_sample = img.dim == ImageDim::Cube && !r16 && match img.kind {
+                        ImageKind::Sample(m) => (m.lz || m.lod || input.stage == crate::api::Stage::Pixel)
+                            && !m.compare && !m.offset && !m.bias && !m.clamp
+                            && m.deriv == crate::mem::model::Deriv::None && !m.g16 && !img.unorm,
+                        _ => false,
+                    };
+                    let supported_image_use = cube_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -1536,7 +1597,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     e.compare |= mods.is_some_and(|m| m.compare);
                     e.unorm |= img.unorm;
                 }
-                let res = (o, View::Default);
+                let view = if o.dynamic && img.dim == ImageDim::Cube { View::RuntimeCube } else { View::Default };
+                let res = (o, view);
                 site_keys.push((pc, Some(res.clone()), samp_key));
                 let acc = accs.entry(res).or_default();
                 if !acc.is_image {
@@ -1623,13 +1685,34 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             if written && a.sampled {
                 return Err(ReflectError::Conflict { key, what: "written and sampled through the same descriptor".into() });
             }
+            let storage_format = opts.storage_formats.get(&key).copied();
             let comp = if a.atomic_img || r16_array {
                 Comp::Uint
             } else {
                 opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float)
             };
+            if let Some(format) = storage_format {
+                let conflict = if comp != format.comp()
+                    || opts.comp_hints.get(&key).is_some_and(|c| *c != format.comp()) {
+                    Some("storage format and component hint disagree")
+                } else if a.sampled || ms {
+                    Some("typed storage format requires non-MS storage operations, not sampling")
+                } else if a.atomic_img && format != StorageImageFormat::R32Uint {
+                    Some("image atomics require R32_UINT")
+                } else if format == StorageImageFormat::R32Float
+                    && (o.dynamic || dim != ImageDim::D2) {
+                    Some("R32Float requires a static non-MS D2 storage view")
+                } else if o.dynamic && !r16_array {
+                    Some("runtime storage formats require the existing R16_UINT array contract")
+                } else {
+                    None
+                };
+                if let Some(what) = conflict {
+                    return Err(ReflectError::Conflict { key, what: what.into() });
+                }
+            }
             let dim = api_dim(spv_dim);
-            let kind = if written || r16_array {
+            let kind = if written || r16_array || storage_format.is_some() {
                 DescKind::StorageImage { dim, arrayed, comp }
             } else {
                 DescKind::SampledImage { dim, arrayed, ms, comp }
@@ -1642,6 +1725,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 first_pc: a.first_pc,
                 needs_stride: false,
                 format_from_binding: false,
+                storage_format,
                 sampler: None,
                 compare: a.compare,
                 unnormalized: a.unorm,
@@ -1676,6 +1760,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 first_pc: a.first_pc,
                 needs_stride: a.idxen && !packed_r8,
                 format_from_binding: a.texel && !packed_r8,
+                storage_format: None,
                 sampler: None,
                 compare: false,
                 unnormalized: false,
@@ -1713,6 +1798,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             first_pc: e.first_pc,
             needs_stride: false,
             format_from_binding: false,
+            storage_format: None,
             sampler,
             compare: e.compare,
             unnormalized: e.unorm,
@@ -2308,6 +2394,7 @@ mod tests {
             first_pc: 0,
             needs_stride: false,
             format_from_binding: false,
+            storage_format: None,
             sampler: None,
             compare: false,
             unnormalized: false,

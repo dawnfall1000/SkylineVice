@@ -66,6 +66,19 @@ impl OwnedImageView {
             view: unsafe { attachment.create_view(usage) }?,
         })
     }
+
+    /// The sampled view of an attachment: the depth plane alone for a depth format
+    /// (combined depth/stencil included), the attachment's own range otherwise.
+    pub unsafe fn create_sampled(attachment: &OwnedAttachment) -> Result<Self> {
+        let own = attachment.spec.range.aspect_mask;
+        let aspect = if own.contains(vk::ImageAspectFlags::DEPTH) { vk::ImageAspectFlags::DEPTH } else { own };
+        Ok(Self {
+            device: attachment.device.clone(),
+            view: unsafe {
+                attachment.create_view_with_aspect(attachment.spec.format, vk::ImageUsageFlags::SAMPLED, aspect)
+            }?,
+        })
+    }
 }
 
 impl Drop for OwnedImageView {
@@ -78,7 +91,8 @@ pub struct OwnedAttachment {
     pub device: Device,
     pub spec: AttachmentSpec,
     pub image: vk::Image,
-    memory: vk::DeviceMemory,
+    // Returned to the shared sub-allocator after the image is destroyed.
+    allocation: Option<crate::vk_memory::MemoryAllocation>,
     pub view: vk::ImageView,
 }
 
@@ -150,12 +164,16 @@ impl OwnedAttachment {
                 device: device.clone(),
                 spec,
                 image: device.create_image(info, None).context("create image")?,
-                memory: vk::DeviceMemory::null(),
+                allocation: None,
                 view: vk::ImageView::null(),
             };
-            let requirements = device.get_image_memory_requirements(attachment.image);
             let memory = instance.get_physical_device_memory_properties(physical);
-            let index = memory
+            let tiling = if info.tiling == vk::ImageTiling::LINEAR {
+                crate::vk_memory::ResourceTiling::Linear
+            } else {
+                crate::vk_memory::ResourceTiling::Optimal
+            };
+            let select = |requirements: &vk::MemoryRequirements| memory
                 .memory_types_as_slice()
                 .iter()
                 .enumerate()
@@ -171,18 +189,11 @@ impl OwnedAttachment {
                         )
                 })
                 .map(|(index, _)| index as u32)
-                .context("no compatible device-local attachment memory type")?;
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(attachment.image);
-            let allocate = vk::MemoryAllocateInfo::default()
-                .allocation_size(requirements.size)
-                .memory_type_index(index)
-                .push_next(&mut dedicated);
-            attachment.memory = device
-                .allocate_memory(&allocate, None)
-                .context("allocate image memory")?;
-            device
-                .bind_image_memory(attachment.image, attachment.memory, 0)
-                .context("bind image memory")?;
+                .context("no compatible device-local attachment memory type");
+            attachment.allocation = Some(
+                crate::vk_memory::allocate_image(device, &memory, attachment.image, tiling, select)
+                    .context("allocate image memory")?,
+            );
             attachment.view = attachment
                 .create_view(view_usage)
                 .context("create attachment view")?;
@@ -202,12 +213,24 @@ impl OwnedAttachment {
         format: vk::Format,
         usage: vk::ImageUsageFlags,
     ) -> ash::prelude::VkResult<vk::ImageView> {
+        unsafe { self.create_view_with_aspect(format, usage, self.spec.range.aspect_mask) }
+    }
+
+    /// A view of one aspect selection of the image. A sampled view of a combined
+    /// depth/stencil image names exactly one plane (VUID-VkDescriptorImageInfo-imageView-01976),
+    /// while its attachment view names both.
+    pub unsafe fn create_view_with_aspect(
+        &self,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        aspect: vk::ImageAspectFlags,
+    ) -> ash::prelude::VkResult<vk::ImageView> {
         let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(usage);
         let view = vk::ImageViewCreateInfo::default()
             .image(self.image)
             .view_type(vk::ImageViewType::TYPE_2D)
             .format(format)
-            .subresource_range(self.spec.range)
+            .subresource_range(self.spec.range.aspect_mask(aspect))
             .push_next(&mut view_usage);
         unsafe { self.device.create_image_view(&view, None) }
     }
@@ -218,8 +241,8 @@ impl Drop for OwnedAttachment {
         unsafe {
             self.device.destroy_image_view(self.view, None);
             self.device.destroy_image(self.image, None);
-            self.device.free_memory(self.memory, None);
         }
+        drop(self.allocation.take());
     }
 }
 

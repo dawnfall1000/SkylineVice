@@ -62,7 +62,7 @@ impl Lane {
         }
     }
 
-    fn mirror(self) -> usize {
+    pub(crate) const fn mirror(self) -> usize {
         match self {
             Self::Graphics => 0x1e248,
             Self::Compute => 0x1e6a8,

@@ -1,0 +1,10 @@
+registers=[(1c4, 0), (1c5, 4), (1b3, 2), (1b4, 2), (1b6, 1), (1b8, 1000000), (203, 10), (8f, f), (310, 0), (8, 0), (9, 0), (6, 21000400), (6, 3760fece), (a, 22c0106), (b, 4)] inputs=[0] outputs=[] wave32=false
+variant=VariantIdentity { transform: "retail-blur-mask-pyramid-level-v1", source_sha256: "675c18d6181b6afa22fb43a64a40fb37bbe96619297ce63e1e9f7318b3063137", transformed_sha256: "a6693d969cd6ec4c5e6292341de12cbab7e6763a9848db11bd3ddcee4a3556ab", level_nonzero: true }
+stage=Pixel wave=Subgroup single_sample=false quad_control=false
+descriptor	0	0	StorageBuffer	USER[0][0x88]+0x0	Single	writable=false
+descriptor	0	1	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	USER[0]+0x20	Single	writable=false
+descriptor	0	2	SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }	USER[0]+0x60	Single	writable=false
+descriptor	0	3	Sampler { static_words: Some([146, 16773120, 105906176, 0]) }	USER[65535][0xffffffff]+0x0	Single	writable=false
+inputs=[IoSlot { location: 0, semantic: 0, components: 4, builtin: None, flat: false }]
+outputs=[IoSlot { location: 0, semantic: 0, components: 4, builtin: None, flat: false }]
+notes=["proved lane-local wave projection: no packed subgroup masks", "perspective-center requires the native rasterizer to evaluate this undecorated input at pixel center; Vulkan does not guarantee that location", "retail-blur-mask-pyramid-level-v1 source=675c18d6181b6afa22fb43a64a40fb37bbe96619297ce63e1e9f7318b3063137 transformed=a6693d969cd6ec4c5e6292341de12cbab7e6763a9848db11bd3ddcee4a3556ab level_nonzero=true"]

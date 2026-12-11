@@ -28,6 +28,7 @@
 #include "sv_kyty_bridge.h"
 #endif
 #include "trace/svtrace.h"
+#include "trace/svtraceHle.h"
 #include "trace/svtraceProbe.h"
 
 #include <algorithm>
@@ -937,6 +938,20 @@ static bool RelocateRecord(uint32_t index, Elf64_Rela* r, Program* program, bool
 		} else {
 			value   = RegisterStubbedImport(index, program, ri);
 			stubbed = true;
+		}
+	} else if (ri.type == SymbolType::Func && !ri.bind_self && SvTrace::Hle::On()) {
+		// svtrace channel "hle": a resolved function import whose target is Kyty HLE (inside the
+		// emulator image; Wrap leaves LLE guest targets alone) is bound to a per-import thunk that
+		// records entry and exit per thread. One thunk per target, so every relocation of the same
+		// function (GOT, PLT, data pointers) still sees one address.
+		const auto type = r->GetType();
+		if (type == R_X86_64_JUMP_SLOT || type == R_X86_64_GLOB_DAT ||
+		    (type == R_X86_64_64 && r->r_addend == 0)) {
+			SvTrace::Hle::SetAllocator([](uint64_t size) {
+				return Libs::LibKernel::Memory::AllocateRuntimeMemory(
+				    0, size, Common::VirtualMemory::Mode::ExecuteReadWrite, "svtrace_hle_thunk");
+			});
+			value = SvTrace::Hle::Wrap(value, ri.name, ri.dbg_name);
 		}
 	}
 

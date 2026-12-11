@@ -1,0 +1,9 @@
+block	end	successors	instructions
+0626AB70	0626ABC8	je:0626ABDA|not-je:0626ABC8	0626AB70 push rbp ; 0626AB71 mov rbp, rsp ; 0626AB74 mov eax, dword ptr [rip + 0x5ca37d6] ; 0626AB7A mov ecx, 1 ; 0626AB7F xor byte ptr [rip + 0x5c65eca], 1 ; 0626AB86 xor byte ptr [rip + 0x60a9293], 1 ; 0626AB8D xor byte ptr [rip + 0x5ca28f4], 1 ; 0626AB94 xor byte ptr [rip + 0x5c98f21], 1 ; 0626AB9B xor byte ptr [rip + 0x74de6ae], 1 ; 0626ABA2 mov rdi, qword ptr [rip + 0x516758f] ; 0626ABA9 sub ecx, eax ; 0626ABAB mov dword ptr [rip + 0x5ca379f], ecx ; 0626ABB1 mov dword ptr [rip + 0x5ca379d], eax ; 0626ABB7 mov al, byte ptr [rip + 0x5ca3980] ; 0626ABBD mov byte ptr [rip + 0x5ca397b], al ; 0626ABC3 test rdi, rdi ; 0626ABC6 je 0x626abda
+0626ABC8	0626ABD1	jne:0626ABDA|not-jne:0626ABD1	0626ABC8 cmp byte ptr [rip + 0x5167571], 0 ; 0626ABCF jne 0x626abda
+0626ABD1	0626ABDA	next:0626ABDA	0626ABD1 mov rax, qword ptr [rdi] ; 0626ABD4 call qword ptr [rax + 0x88]
+0626ABDA	0626ABF9	jne:0626AC20|not-jne:0626ABF9	0626ABDA mov al, byte ptr [rip + 0x5166ce4] ; 0626ABE0 mov cl, 1 ; 0626ABE2 sub cl, al ; 0626ABE4 cmp byte ptr [rip + 0x852eb15], 0 ; 0626ABEB mov byte ptr [rip + 0x5166cd4], al ; 0626ABF1 mov byte ptr [rip + 0x5166ccd], cl ; 0626ABF7 jne 0x626ac20
+0626ABF9	0626AC02	jne:0626AC20|not-jne:0626AC02	0626ABF9 cmp byte ptr [rip + 0x84edab2], 0 ; 0626AC00 jne 0x626ac20
+0626AC02	0626AC0B	jne:0626AC20|not-jne:0626AC0B	0626AC02 cmp byte ptr [rip + 0x852eaf8], 0 ; 0626AC09 jne 0x626ac20
+0626AC0B	0626AC20	next:0626AC20	0626AC0B mov rax, qword ptr [rip + 0x75352ee] ; 0626AC12 mov ecx, dword ptr [rax + 8] ; 0626AC15 mov dword ptr [rax + 0xc], ecx ; 0626AC18 not ecx ; 0626AC1A and ecx, 1 ; 0626AC1D mov dword ptr [rax + 8], ecx
+0626AC20	0626AC24		0626AC20 mov al, 1 ; 0626AC22 pop rbp ; 0626AC23 ret

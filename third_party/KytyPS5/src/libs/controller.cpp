@@ -8,7 +8,6 @@
 #include "common/stringUtils.h"
 #include "common/threads.h"
 #include "kernel/pthread.h"
-#include "libs/dualSenseHaptics.h"
 #include "libs/errno.h"
 #include "libs/libs.h"
 #include "libs/padData.h"
@@ -477,7 +476,6 @@ void Shutdown() {
 
 void EmergencyShutdown() {
 	Common::LockGuard lock(g_router_mutex);
-	DualSenseHaptics::Shutdown();
 	std::vector<SDL_Gamepad*> pads;
 	for (const auto& [id, player]: g_pad_players) {
 		if (auto* pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(id))) {
@@ -879,12 +877,6 @@ void GameController::ApplyVibration() {
 	const auto scale       = duration != 0 ? GetSettingScale(Setting::VibrationIntensity) : 0.0f;
 	const auto large_motor = Scale(m_vibration[0], scale);
 	const auto small_motor = Scale(m_vibration[1], scale);
-	// The DualSense haptics backend drives a single pad, so only player 1 uses it.
-	if (m_player == 0 &&
-	    DualSenseHaptics::SetVibration(m_active_id, large_motor, small_motor, duration)) {
-		return;
-	}
-
 	if (m_active_id == HOST_INPUT_CONTROLLER_ID) {
 		return;
 	}
@@ -1072,9 +1064,6 @@ static void RefreshPlayers() {
 	for (int player = 0; player < Config::MAX_PLAYERS; player++) {
 		const int previous = g_players[player]->GetActiveControllerId();
 		if (previous != active[player]) {
-			if (player == 0) {
-				(void)DualSenseHaptics::SetVibration(previous, 0, 0, 0);
-			}
 			if (auto* pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(previous))) {
 				StopHostPad(pad);
 			}

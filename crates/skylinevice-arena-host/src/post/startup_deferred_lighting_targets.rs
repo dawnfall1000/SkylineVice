@@ -128,7 +128,16 @@ impl DeferredLightingTarget {
         device: &Device,
         slot: DeferredLightingSlot,
     ) -> Result<Arc<Self>> {
-        let spec = slot.spec();
+        let mut spec = slot.spec();
+        // r306: the first-init clear at frame begin (`register_fresh_target`) is a transfer
+        // clear. TRANSFER_DST is added only where the format supports it for optimal tiling, so
+        // the format validation below is unchanged; without it the drain clears through a
+        // one-time dynamic rendering instance (COLOR_ATTACHMENT is always present).
+        // SAFETY: `physical` is the device's own physical device.
+        let features = unsafe { instance.get_physical_device_format_properties(physical, spec.format) }.optimal_tiling_features;
+        if features.contains(vk::FormatFeatureFlags::TRANSFER_DST) {
+            spec.usage |= vk::ImageUsageFlags::TRANSFER_DST;
+        }
         let mips = slot.mip_levels();
         let color = vk::ImageUsageFlags::COLOR_ATTACHMENT;
         let sampled = vk::ImageUsageFlags::SAMPLED;
@@ -244,7 +253,7 @@ impl DeferredLightingTarget {
     /// attachment's `AttachmentSpec` carries the one-mip extent; the chain length is the slot's.
     pub(crate) fn mip_binding(self: &Arc<Self>) -> NativeBinding {
         NativeBinding::Image {
-            owner: "deferred-lighting child",
+            owner: "deferred-lighting child", dimensions: (self.slot.mip_levels(), 1),
             role: ImageRole::Color,
             image: self.base.image,
             view: vk::ImageView::null(),
@@ -259,6 +268,32 @@ impl DeferredLightingTarget {
             clear: None,
             lease: self.clone() as Lease,
         }
+    }
+
+    /// r306: the child images receive no initial data; queue the first initialisation to the
+    /// slot's clear tuple (ELF 0x09AB9640) for the next frame begin, before any scope reads them.
+    fn register_fresh(self: &Arc<Self>, image: usize) -> Result<()> {
+        let spec = self.base.spec;
+        let clear = match spec.clear {
+            StartupClear::Color(c) => Some(c),
+            StartupClear::UintColor(_) => None,
+            StartupClear::Depth(d) => Some([d, 0.0, 0.0, 0.0]),
+        };
+        let lease: Lease = self.clone();
+        crate::startup_reader_chokes::register_fresh_target(
+            crate::startup_reader_chokes::FreshTarget {
+                owner: "deferred-lighting child",
+                image_base: image,
+                image: self.base.image,
+                image_type: vk::ImageType::TYPE_2D,
+                format: spec.format,
+                extent: vk::Extent3D { width: spec.extent.width, height: spec.extent.height, depth: 1 },
+                range: color_mips(0, self.slot.mip_levels()),
+                usage: spec.usage,
+                clear,
+            },
+            &lease,
+        )
     }
 
     pub(crate) fn retain_for_recording(
@@ -358,7 +393,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_lighting_targets(
             }
             let mut generation = DeferredLightingTargets::default();
             for slot in SLOTS {
-                generation.publish(unsafe { DeferredLightingTarget::create(instance, physical, device, slot) }?)?;
+                let target = unsafe { DeferredLightingTarget::create(instance, physical, device, slot) }?;
+                target.register_fresh(image)?;
+                generation.publish(target)?;
             }
             owners.insert(key, generation);
             eprintln!("SkylineVice retained deferred-lighting child images 31/1c/3d (mips {:?})", SLOTS.map(DeferredLightingSlot::mip_levels));

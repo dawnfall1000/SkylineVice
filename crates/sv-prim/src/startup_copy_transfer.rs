@@ -1,6 +1,7 @@
 //! Transfer arms of RendererCopyRegion (ELF 0026A900), before console-address/DMA preparation.
 use super::{
-    chokes, owners, rd, upload, CopyImage, NativeBinding, Region, CTX_DEFERRED, OBJECT_KIND,
+    chokes, deferred_pending, owners, rd, record_without_context, upload, ActiveRecorder, CopyImage,
+    NativeBinding, Region, OBJECT_KIND,
 };
 use crate::startup_prim_misc;
 use crate::startup_prim_rawview::RootBacking;
@@ -9,11 +10,17 @@ use crate::startup_toolkit_ops::{self as toolkit, BufferRange};
 use anyhow::{ensure, Context, Result};
 use ash::vk;
 
+/// A context copy records on that context's deferred frame owner; a null-context copy
+/// (native render job) on the thread's active native recording, refused by name without one.
 fn record_on_owner(
     image: usize,
     ctx: usize,
+    active: ActiveRecorder,
     work: &mut dyn FnMut(&mut chokes::Recording<'_>) -> Result<()>,
 ) -> Result<()> {
+    if ctx == 0 {
+        return record_without_context(image, active, work);
+    }
     ensure!(
         crate::host_services::deferred_recorder(image, ctx, work)?,
         "copy has no frame recording for this context"
@@ -31,6 +38,13 @@ fn bounds(offset: u64, size: u64, capacity: u64) -> Result<()> {
 
 pub fn buffer_root(image: usize, object: usize) -> Result<Option<RootBacking>> {
     if let Some(root) = crate::host_services::copy_buffer_root(image, object) {
+        return Ok(Some(root));
+    }
+    // Every native root registry (grid roots of any caller, rawview pool, ...)
+    // through the single root front: a RendererCopyRegion between two native
+    // grid roots (type 64 06F70870, r447b: Row189 template rotation) has no
+    // G5/C08 identity and otherwise fell to the texture path.
+    if let Some(root) = crate::startup_prim_rawview::resolve_root(image, object)? {
         return Ok(Some(root));
     }
     Ok(
@@ -192,6 +206,7 @@ fn texture_box(region: &Region, extent: vk::Extent3D) -> Result<(vk::Offset3D, v
 unsafe fn image_upload(
     image: usize,
     ctx: usize,
+    active: ActiveRecorder,
     src: usize,
     d: &Region,
     target: CopyImage,
@@ -255,7 +270,7 @@ unsafe fn image_upload(
         staging.offset % u64::from(bpp.max(4)) == 0 && staging.range >= packed.len() as u64,
         "invalid staging slice"
     );
-    record_on_owner(image, ctx, &mut |rec| {
+    record_on_owner(image, ctx, active, &mut |rec| {
         ensure!(
             full || chokes::tracked_upload_layout(image, *handle)?.is_some(),
             "partial upload into an uninitialized image"
@@ -290,6 +305,7 @@ pub(super) unsafe fn try_copy(
     src: usize,
     d: &Region,
     s: &Region,
+    active: ActiveRecorder,
 ) -> Result<bool> {
     let cpu = s.kind == 1;
     let d_root = buffer_root(image, d.object)?;
@@ -322,12 +338,12 @@ pub(super) unsafe fn try_copy(
                     "CPU texture upload format has no byte identity"
                 );
                 ensure!(
-                    unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0,
+                    !unsafe { deferred_pending(ctx) },
                     "CPU texture upload with pending deferred operations"
                 );
                 let target = unsafe { owners::copy_image(image, d.object)? }
                     .context("texture backing retired during copy")?;
-                unsafe { image_upload(image, ctx, src, d, target, format.bytes_per_block)? };
+                unsafe { image_upload(image, ctx, active, src, d, target, format.bytes_per_block)? };
                 return Ok(true);
             }
         }
@@ -339,7 +355,7 @@ pub(super) unsafe fn try_copy(
         "misc buffer copy selected a texture destination"
     );
     ensure!(
-        unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0,
+        !unsafe { deferred_pending(ctx) },
         "buffer copy with pending deferred operations"
     );
     let to = d_root.context("native buffer copy has a stock destination")?;
@@ -395,7 +411,7 @@ pub(super) unsafe fn try_copy(
         (copy_window(&from, offset, size)?, size, from.lease)
     };
     let target = validate_buffer_copy(&to, dst_offset, &source, size)?;
-    record_on_owner(image, ctx, &mut |rec| {
+    record_on_owner(image, ctx, active, &mut |rec| {
         record_buffer_copy(rec, &source, &target, size, &source_lease, &to.lease)
     })?;
     Ok(true)

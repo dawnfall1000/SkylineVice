@@ -4,6 +4,11 @@ The analysis (target/handoff-row180-stops2.md) shows neither `0092E0D0` nor the 
 `02557FE4` faults on a native texfamily token, so nothing is hooked. This installer byte-checks
 the windows the disposition relies on, in the buffer the arena attach has already patched, so a
 later installer that starts patching them fails the attach instead of silently invalidating it.
+
+Exception (t_38861195): `attach_ps5_slot_ref_continuations.py` installs after this check and
+entry-cuts the 0092E0D0 prologue for the null-context case only; a live context replays these
+exact bytes, so the live-context disposition above still holds (ordered by
+`CHECKED_PROLOGUE_DEPENDENCIES` in attach_ps5_arena.py).
 """
 
 from pathlib import Path as _SV_Path

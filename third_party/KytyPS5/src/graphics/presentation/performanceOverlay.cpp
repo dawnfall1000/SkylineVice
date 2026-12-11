@@ -728,17 +728,12 @@ void DrawMemoryAndIo(const Snapshot& shown) {
 		Row("Pressure", PressureName(host.memory_pressure), PressureColor(host.memory_pressure));
 		ImGui::EndTable();
 	}
-	if (BeginSection("I/O & audio")) {
+	if (BeginSection("I/O")) {
 		Row("Disk read / write", Throughput(host.disk_read_per_s.value_or(0.0)) + " / " +
 		                             Throughput(host.disk_write_per_s.value_or(0.0)));
 		Row("Guest file read / write", Throughput(Rate(shown, Counter::GuestFileReadBytes)) +
 		                                   " / " +
 		                                   Throughput(Rate(shown, Counter::GuestFileWriteBytes)));
-		const auto underruns = Rate(shown, Counter::AudioUnderruns);
-		Row("Audio underruns",
-		    Fmt("%.0f/s  (%llu total)", underruns,
-		        static_cast<unsigned long long>(Total(shown, Counter::AudioUnderruns))),
-		    underruns > 0.0 ? BAD : GOOD);
 		ImGui::EndTable();
 	}
 }

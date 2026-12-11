@@ -1,0 +1,70 @@
+{
+  "elf": "D:\\SkylineVice\\_decomp\\ps5-retail\\eboot.elf",
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "ranges": [
+    {
+      "name": "activation",
+      "start": "00136AE0",
+      "end": "0013990B",
+      "file_offset": 1288928,
+      "instructions": 2099,
+      "sha256": "59a1c597e8f42462346306d675163d001a19dc3b844396cc1ab988cdea446636"
+    },
+    {
+      "name": "projection-p",
+      "start": "01969FC0",
+      "end": "0196B01E",
+      "file_offset": 26664896,
+      "instructions": 773,
+      "sha256": "0e4f5fe0ce9b5e04ddf0df8aed982d0c13dc191064b57a3aa0d46d2fdbad0656"
+    },
+    {
+      "name": "frame-bind",
+      "start": "0318C870",
+      "end": "0318D9C1",
+      "file_offset": 51972208,
+      "instructions": 870,
+      "sha256": "fec19a8e33d3a4c8dd3ef5f0ab9e7e7e9e0ae471aa61d086b9c31b1a1a3b4db3"
+    },
+    {
+      "name": "frame-row-init",
+      "start": "0652AB20",
+      "end": "0652BE05",
+      "file_offset": 106097440,
+      "instructions": 748,
+      "sha256": "3f72f246c24ab6e2a9416ab1ef22ee0582282e56f9abf8ed1dcb1f0a5c749e8b"
+    },
+    {
+      "name": "frame-row-callback",
+      "start": "0654C590",
+      "end": "0654D064",
+      "file_offset": 106235280,
+      "instructions": 472,
+      "sha256": "1edef85697d17d22fe634aa5d6ebefa7b0a7a35fec75338cae4c058c7913b1ab"
+    },
+    {
+      "name": "frame-row-bind-primary",
+      "start": "065492A0",
+      "end": "0654ABD9",
+      "file_offset": 106222240,
+      "instructions": 1361,
+      "sha256": "3bb5e35cd8490568e1784be1cce72d07548092c8e9cc615a736d177222563259"
+    },
+    {
+      "name": "frame-row-bind-secondary",
+      "start": "0654ABE0",
+      "end": "0654C589",
+      "file_offset": 106228704,
+      "instructions": 1390,
+      "sha256": "e8e355f0545621fb4cad691045c02ec7c91c20880784755349e3e6865b4851b1"
+    },
+    {
+      "name": "common-frame-writer",
+      "start": "0131FD30",
+      "end": "013362C9",
+      "file_offset": 20069680,
+      "instructions": 13850,
+      "sha256": "4359515df9987175e18da7e683c43a667fa7d989bbafbc3cbe2fbd8da81247c2"
+    }
+  ]
+}

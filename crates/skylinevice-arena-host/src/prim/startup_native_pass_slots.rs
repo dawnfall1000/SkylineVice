@@ -247,6 +247,15 @@ pub(crate) fn user_layout(flag_words: &[u64], present: [bool; PASS_TABLES]) -> [
     out
 }
 
+/// The linked value window `(first dword, count)` of a layout: bytes 6/7, i.e. compute stage
+/// `+0xF6`/`+0xF7` (graphics `pass+0x56`/`+0x57`), which [`user_layout`] places after the table
+/// pointers, the bank pair and both inline ranges. This is the base the CN-C scalar writers
+/// `WriteComputeScalarArguments 001537B0` / `SetAcbShUserDataRangeShadowed 00855100` add to their
+/// `base` argument (`a4 + [stage+0xF6]`). `None` = the stage links no value dwords.
+pub(crate) fn linked_scalar_window(layout: &[u8; USER_LAYOUT_BYTES]) -> Option<(u8, u8)> {
+    (layout[6] != NONE).then_some((layout[6], layout[7]))
+}
+
 /// User dwords the layout occupies (pointers, inline ranges and value dwords).
 pub(crate) fn user_dwords(layout: &[u8; USER_LAYOUT_BYTES]) -> u16 {
     let mut end = 0u16;
@@ -419,18 +428,25 @@ pub(crate) fn engine_semantic_id(image: usize, class: u8, hash: u32) -> u16 {
 
 // ------------------------------------------------------------------ the owner
 
-static LINKS: std::sync::LazyLock<Mutex<HashMap<(usize, usize), Arc<NativePassLink>>>> =
+struct CachedLink<R> {
+    readiness: std::sync::Weak<R>,
+    link: Arc<NativePassLink>,
+}
+
+static LINKS: std::sync::LazyLock<Mutex<HashMap<(usize, usize), CachedLink<EffectReadiness>>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
-static COMPUTE_LINKS: std::sync::LazyLock<Mutex<HashMap<(usize, usize), Arc<NativePassLink>>>> =
+static COMPUTE_LINKS: std::sync::LazyLock<Mutex<HashMap<(usize, usize), CachedLink<EffectReadiness>>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn cached(
-    cache: &Mutex<HashMap<(usize, usize), Arc<NativePassLink>>>,
+fn cached<R>(
+    cache: &Mutex<HashMap<(usize, usize), CachedLink<R>>>,
     key: (usize, usize),
+    readiness: &Arc<R>,
     build: impl FnOnce() -> Result<NativePassLink>,
 ) -> Result<Arc<NativePassLink>> {
-    if let Some(link) = cache.lock().ok().context("native pass link cache poisoned")?.get(&key) {
-        return Ok(Arc::clone(link));
+    let matches = |entry: &CachedLink<R>| entry.readiness.upgrade().is_some_and(|r| Arc::ptr_eq(&r, readiness));
+    if let Some(entry) = cache.lock().ok().context("native pass link cache poisoned")?.get(&key).filter(|e| matches(e)) {
+        return Ok(Arc::clone(&entry.link));
     }
     let link = Arc::new(build()?);
     if !link.misses.is_empty() {
@@ -444,7 +460,12 @@ fn cached(
         );
         return Ok(link);
     }
-    cache.lock().ok().context("native pass link cache poisoned")?.insert(key, Arc::clone(&link));
+    let mut guard = cache.lock().ok().context("native pass link cache poisoned")?;
+    // Another builder of this publication may have won while the lock was released.
+    if let Some(entry) = guard.get(&key).filter(|e| matches(e)) {
+        return Ok(entry.link.clone());
+    }
+    guard.insert(key, CachedLink { readiness: Arc::downgrade(readiness), link: link.clone() });
     Ok(link)
 }
 
@@ -454,7 +475,7 @@ pub(crate) fn native_pass_link(image: usize, pass: usize) -> Result<Option<Arc<N
     let Some((name, ready, effect_ordinal, ordinal)) = passtables::native_pass_identity(image, pass) else {
         return Ok(None);
     };
-    cached(&LINKS, (image, pass), || {
+    cached(&LINKS, (image, pass), &ready, || {
         let effect = ready
             .effects()
             .iter()
@@ -471,11 +492,35 @@ pub(crate) fn native_compute_link(image: usize, stage: usize) -> Result<Option<A
     let Some((name, ready, id, _shell)) = passtables::native_compute_stage(image, stage) else {
         return Ok(None);
     };
-    cached(&COMPUTE_LINKS, (image, stage), || {
+    cached(&COMPUTE_LINKS, (image, stage), &ready, || {
         let effect = ready.effect(name).with_context(|| format!("{name}: effect left the mounted readiness"))?;
         link_compute_stage(&ready, effect, name, id, &mut |class, hash| engine_semantic_id(image, class, hash))
     })
     .map(Some)
+}
+
+type TypedLayoutKey = (usize, usize, &'static str, StageId);
+static TYPED_COMPUTE_LAYOUTS: std::sync::LazyLock<Mutex<HashMap<TypedLayoutKey, [u8; USER_LAYOUT_BYTES]>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The `0851FA08` user layout (stage `+0xF0..+0xFB`) of compute stage `id` of the mounted effect
+/// `name` in `ready`: the typed-program form of [`native_compute_link`] (compute items select by
+/// readiness + stage id, never by a stage address). The layout depends only on the linked
+/// stage's metadata and which tables exist, so it is cached even when a semantic id misses.
+pub(crate) fn compute_stage_layout(
+    image: usize,
+    ready: &Arc<EffectReadiness>,
+    name: &'static str,
+    id: StageId,
+) -> Result<[u8; USER_LAYOUT_BYTES]> {
+    let key = (image, Arc::as_ptr(ready) as usize, name, id);
+    if let Some(layout) = TYPED_COMPUTE_LAYOUTS.lock().ok().context("compute layout cache poisoned")?.get(&key) {
+        return Ok(*layout);
+    }
+    let effect = ready.effect(name).with_context(|| format!("{name}: effect left the mounted readiness"))?;
+    let link = link_compute_stage(ready, effect, name, id, &mut |class, hash| engine_semantic_id(image, class, hash))?;
+    TYPED_COMPUTE_LAYOUTS.lock().ok().context("compute layout cache poisoned")?.insert(key, link.user);
+    Ok(link.user)
 }
 
 /// `pass+0x50..+0x5B` for a native pass handle (what `startup_sv_binder::PassUserData::read` reads
@@ -534,6 +579,24 @@ mod tests {
             }
         }
         r
+    }
+
+    #[test]
+    fn link_cache_replaces_same_handle_after_readiness_publication() -> Result<()> {
+        let cache = Mutex::new(HashMap::new());
+        let ready = Arc::new(());
+        let weak = Arc::downgrade(&ready);
+        let link = || NativePassLink { effect: "fixture", ordinal: 1, tables: vec![], user: [0; USER_LAYOUT_BYTES], misses: vec![] };
+        let first = cached(&cache, (1, 2), &ready, || Ok(link()))?;
+        let hit = cached(&cache, (1, 2), &ready, || bail!("must hit"))?;
+        assert!(Arc::ptr_eq(&first, &hit));
+        drop(ready);
+        assert!(weak.upgrade().is_none(), "link cache must not pin retired readiness");
+        let replacement = Arc::new(());
+        let next = cached(&cache, (1, 2), &replacement, || Ok(link()))?;
+        assert!(!Arc::ptr_eq(&first, &next));
+        assert_eq!(cache.lock().map_err(|_| anyhow::anyhow!("poison"))?.len(), 1);
+        Ok(())
     }
 
     #[test]

@@ -42,6 +42,12 @@ CUTS = (
     # destructor. Native rejoin is the primary-slot retirement cut above
     # (064E6DC5); the skipped stock store is RetailSceneColorAttachment (0BF1A3A0).
     (sym("SceneRetireCutsAnchor13"), "488b1dfc36a305", sym("ReadRetailSceneFullSizeTailGroupForRetirement"), ((sym("RetailSceneColorAttachment"), False),), ""),
+    # Scene13 sampled R32_FLOAT + writable companion. Overwrite exactly one
+    # complete 7-byte MOV, not the carrier's 16-byte fingerprint (which splits
+    # the next 11-byte store). Cold replay resumes at that store, 064E713E.
+    # Native service replays it BEFORE alias/root unpublication under the lock.
+    # RBX is zero at the original 71B1 join; preserve that continuation contract.
+    (sym("SceneRetireCutsSite12"), "488b1df232a305", sym("SceneRetireCutsAnchor3"), (), "bb00000000"),
 )
 
 
@@ -78,6 +84,7 @@ _SPAN_DIGESTS = (
     '1aa852cf733dc4a01b1157bbd66fa1a4ba3e98ed784fa132e5b552afde498f7a',
     'eb62bdabec4a8feda4185f2880ff3e32b3989a26eb3ec1baf6aeac619c0e5485',
     'ef895a655aa3151848950900fa4303fdce0c2ff04ac6edb418a696e54dac68f7',
+    '86191e9d036553310c798895df3c30acd5f0c9dfa34220e621ebaefec57f4ce5',
 )
 
 

@@ -194,7 +194,7 @@ fn spline_bake_stock_request_readback() -> Result<()> {
                     groups,
                 )?;
                 let src = NativeBinding::Image {
-                    owner: "spline fixture",
+                    owner: "spline fixture", dimensions: (1, 1),
                     role: ImageRole::Sampled,
                     image: lut.image(),
                     view: lut.sampled_view(),

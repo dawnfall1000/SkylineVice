@@ -652,7 +652,7 @@ pub(crate) unsafe fn color_picker_target(
             vk::ImageUsageFlags::COLOR_ATTACHMENT)
     };
     Ok(Some(NativeBinding::Image {
-        owner: "ColorPicker G4", role, image: texture.image, view, format,
+        owner: "ColorPicker G4", role, image: texture.image, view, format, dimensions: (1, 1),
         extent: vk::Extent3D { width: 560, height: 16, depth: 1 },
         usage: attachment | vk::ImageUsageFlags::SAMPLED,
         range: vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(1).layer_count(1),

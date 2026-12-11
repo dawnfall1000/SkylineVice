@@ -410,7 +410,31 @@ pub(crate) fn prebuild(
 
 pub(crate) fn retire_device() -> bool {
     let bank = PIPELINES.lock().unwrap_or_else(|e| e.into_inner()).take();
-    bank.is_some() | feedback::retire() | indirection::retire()
+    bank.is_some() | feedback::retire() | indirection::retire() | crate::native_terrain_vt::retire()
+}
+
+/// r425: the pending indirection clear of the I block cut (`0354D2FD`, `native_terrain_vt`): the
+/// same recorder the retired `0354D31B` arm used, on the cut's recording (no renderer context).
+/// `Ok(None)` when 0C36C2D0 has no native paged backing; otherwise `(side, mips)` recorded.
+pub(crate) fn record_pending_clear_at_cut(rec: &mut Recording<'_>, image: usize) -> Result<Option<(u32, u32)>> {
+    let Some(page) = terrain::terrain_paged_backing(image)? else { return Ok(None) };
+    let (side, mips) = (page.side, page.mips);
+    record_clear(rec, image, page)?;
+    trace_recorded(sv_core::sym!("WitnessR25WitnessGenTerrainIndirectionClear58") as u32, "terrain_indirection_clear", 0, rec.frame, side, mips);
+    Ok(Some((side, mips)))
+}
+
+/// r425: one nonempty remap (`remap`) or update batch of the I block cut, dispatched with the
+/// FXDB 2691..2694 recipes of the retired `0354D6F4` / `0354E126` arms. `run` supplies the cut's
+/// recording; `Ok(false)` = no recording.
+pub(crate) unsafe fn indirection_batch_at_cut(
+    image: usize,
+    batch: usize,
+    count: u32,
+    remap: bool,
+    run: &mut dyn FnMut(&mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>,
+) -> Result<bool> {
+    unsafe { indirection::route_with(image, batch, count, remap, run) }
 }
 
 struct Pipeline {
@@ -703,7 +727,7 @@ fn record_clear(rec: &mut Recording<'_>, base: usize, page: PagedBacking) -> Res
         .collect();
     unsafe { rec.device.update_descriptor_sets(&writes, &[]) };
     let binding = NativeBinding::Image {
-        owner: "row181-terrain-clear",
+        owner: "row181-terrain-clear", dimensions: (mips, 1),
         role: ImageRole::Sampled,
         image,
         view: package.view[0],

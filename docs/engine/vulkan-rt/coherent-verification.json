@@ -1,0 +1,101 @@
+{
+  "task": "t_acad2de6",
+  "source_revision": "8f594c4578b95336fae855d4e187369246d0a992",
+  "coherent_base": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "selective_sources": [
+    "2a62b4f8",
+    "71a4409662f2763d006eb526715bbe37041047a4",
+    "7b25a207"
+  ],
+  "disallowed_histories_merged": false,
+  "native_context_mirror_imported": false,
+  "host_title_globals_read": false,
+  "title_hooks_installed": false,
+  "interface": "docs/engine/vulkan-rt/coherent-uplift.md",
+  "implementation": [
+    "Shared addressed allocator and negotiated native AS/rayQuery capability",
+    "Existing Registry Completion::External, Frame leases, bounded builds/refit/compaction/TLAS reuse",
+    "BVH4 checked producer adapter and labelled static geometry reconstruction",
+    "Coherent old-BLAS attribute/remap/source-lease deferral",
+    "Pending-publication withdrawal prevents commit resurrection",
+    "Typed host NativeRtScene -> FrameCommands retain-before-submit/poll",
+    "Selected capability before injected producer read; AlphaTested/deformed named refusals",
+    "GPU table source-ID consumer and analytic fixtures authored"
+  ],
+  "checks": {
+    "cargo_check_rt_tests": 0,
+    "cargo_check_full_host_tests": 0,
+    "cargo_check_vkcore_tests": 0,
+    "shader_manifest": true,
+    "spirv_val_vulkan12": {
+      "bvh8_rayquery": 0,
+      "rt_debug_rays": 0,
+      "rt_source_remap": 0
+    },
+    "clean_committed_source": true,
+    "diff_check": "git -c core.whitespace=cr-at-eol diff HEAD^ HEAD --check; exit0 (preserved pre-existing CRLF blob in vk_memory)",
+    "private_target": "D:\\SkylineVice\\.worktrees\\t_acad2de6\\target\\check",
+    "warnings": "Existing repository warnings and DrivePool hard-link cache warnings remain; not warning-free."
+  },
+  "executed_tests": false,
+  "gpu_executed": false,
+  "title_boot": false,
+  "gameplay_accepted": false,
+  "live_fallback_verified": false,
+  "cpu_suites_authored": {
+    "startup_rt_baked::tests": 8,
+    "native_rt_scene::tests": 3,
+    "startup_rt_source_remap::tests": 4,
+    "startup_rt_scene::tests": 6,
+    "startup_rt_scene_collect::tests": 7,
+    "startup_rt_scene_publish::tests": 2,
+    "host_native_rt_scene_seam": 1
+  },
+  "gpu_suite_authored": {
+    "test": "startup_rt_lifecycle_fixture::rtx_baked_reconstruction",
+    "expected_exact_count": 1,
+    "requires": "VK_LAYER_KHRONOS_validation + synchronization validation + RTX5080, zero errors through device teardown",
+    "coverage": [
+      "analytic plane hits/misses",
+      "winding",
+      "distinct instance material",
+      "nonzero source geometry",
+      "source-ID GPU table lookup",
+      "identity-remap branch",
+      "old-BLAS changed-revision deferral against distinct blocker",
+      "mask/camera changes",
+      "eviction population",
+      "withdrawal before commit"
+    ]
+  },
+  "review": {
+    "main": "Independent Reviewer-Claude read-only main Registry/device/host lifetime review",
+    "gpu": "Independent Reviewer-Codex read-only GPU remap/fixture review of Claude implementation",
+    "corrected": [
+      "stale GPU fixture revisions",
+      "missing shader checker dependency",
+      "table domain and recorder constraints",
+      "nondistinct blocker/material/source tests",
+      "withdrawal/commit cache resurrection",
+      "retain-error resource backup",
+      "direct Registry duplicate-key admission"
+    ],
+    "second_full_independent_postfix_review": false
+  },
+  "hotspots": [
+    "crates/sv-vkcore/src/vk_device.rs",
+    "crates/sv-vkcore/src/vk_memory.rs"
+  ],
+  "support_scope_extension": "Necessary minimal shared capability/allocator API hunks reported to parent and own card; no whole-file old vkcore restore.",
+  "parent_commands": [
+    "python -B tools/shaders/check_baked_rt.py",
+    "python -B tools/shaders/check_baked_rt.py --gpu --vulkan-sdk D:/VulkanSDK/1.4.363.1"
+  ],
+  "remaining": [
+    "Parent register new host module/job lifecycle and inject real same-generation selected scene rows/material/transforms from current list pipeline",
+    "No old 1.0 scene globals/native_rtupdate allowed; parent uses named 1.002 producer identities",
+    "Execute authored CPU/GPU fixtures on integrated committed source",
+    "Install actual selected engine RT/GI consumer contract and gate milestone coverage before title boot",
+    "BVH8 packed semantics and AlphaTested/deformed producer contracts remain named gaps, never silently waived"
+  ]
+}

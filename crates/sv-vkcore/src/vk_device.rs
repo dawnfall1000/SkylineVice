@@ -55,10 +55,15 @@ pub struct RendererInstance {
     pub instance: Instance,
     surface_capabilities2: bool,
     surface_maintenance1: bool,
+    /// Validation/debug-utils messenger (`vk_debug`); `None` unless requested and available.
+    debug: Option<crate::vk_debug::DebugMessenger>,
 }
 
 impl Drop for RendererInstance {
     fn drop(&mut self) {
+        if let Some(debug) = self.debug.take() {
+            debug.destroy();
+        }
         unsafe { self.instance.destroy_instance(None) };
     }
 }
@@ -74,9 +79,269 @@ pub struct EnabledShaderFeatures {
     sampled_image_array_non_uniform_indexing: bool,
     sampler_filter_minmax: bool,
     sampler_mirror_clamp_to_edge: bool,
+    descriptor_indexing: DescriptorIndexing,
+    mesh_shader: MeshShaderSupport,
+    ray_tracing: RayTracingSupport,
+    clip_distance: bool,
+}
+
+/// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DescriptorIndexing {
+    pub partially_bound: bool,
+    pub update_unused_while_pending: bool,
+    pub sampled_image_update_after_bind: bool,
+}
+
+/// Mesh work of one meshlet draw: workgroup 128 invocations (two Wave64 waves), up to 128 vertices and
+/// 128 triangles (`ngg::mesh_lower` LANES / MAX_VERTICES / MAX_PRIMITIVES).
+pub const MESH_WORKGROUP_INVOCATIONS: u32 = 128;
+pub const MESH_MAX_OUTPUT_VERTICES: u32 = 128;
+pub const MESH_MAX_OUTPUT_PRIMITIVES: u32 = 128;
+/// Largest PARAM count of the lowered fast-launch census (r385 report section 3.1): 10 vec4 params plus position.
+pub const MESH_MAX_PARAMS: u32 = 10;
+
+/// The `VkPhysicalDeviceMeshShaderPropertiesEXT` limits the meshlet draw checks per pipeline and per draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MeshShaderCaps {
+    pub max_work_group_count: [u32; 3],
+    pub max_work_group_total_count: u32,
+    pub max_work_group_invocations: u32,
+    pub max_work_group_size_x: u32,
+    pub max_output_vertices: u32,
+    pub max_output_primitives: u32,
+    pub max_output_memory_size: u32,
+    pub max_output_components: u32,
+    pub max_shared_memory_size: u32,
+    pub per_vertex_granularity: u32,
+    pub per_primitive_granularity: u32,
+}
+
+impl MeshShaderCaps {
+    /// Conservative output storage of one meshlet workgroup with `params` vec4 PARAM outputs: every
+    /// per-vertex location (position + params) as 16 bytes over the granularity-padded vertex count, and the
+    /// triangle index triple padded to 16 bytes over the padded primitive count (spec "Mesh Shader Output").
+    pub fn output_bytes(&self, params: u32) -> u64 {
+        let pad = |n: u32, g: u32| u64::from(n.next_multiple_of(g.max(1)));
+        pad(MESH_MAX_OUTPUT_VERTICES, self.per_vertex_granularity) * 16 * u64::from(1 + params)
+            + pad(MESH_MAX_OUTPUT_PRIMITIVES, self.per_primitive_granularity) * 16
+    }
+
+    /// Per-pipeline limits of one lowered mesh stage (`params` vec4 outputs, `lds_bytes` workgroup storage).
+    pub fn check_stage(&self, params: u32, lds_bytes: u32) -> Result<()> {
+        ensure!(self.output_bytes(params) <= u64::from(self.max_output_memory_size),
+            "mesh stage with {params} params needs {} output bytes, above maxMeshOutputMemorySize {}",
+            self.output_bytes(params), self.max_output_memory_size);
+        ensure!(4 * (1 + params) <= self.max_output_components,
+            "mesh stage with {params} params needs {} output components, above maxMeshOutputComponents {}",
+            4 * (1 + params), self.max_output_components);
+        ensure!(lds_bytes <= self.max_shared_memory_size,
+            "mesh stage needs {lds_bytes} workgroup bytes, above maxMeshSharedMemorySize {}", self.max_shared_memory_size);
+        Ok(())
+    }
+}
+
+/// Whether `VK_EXT_mesh_shader` is enabled on this device, or the named reason it is not (logged once at
+/// device init). There is no emulation: meshlet geometry draws are refused by this reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeshShaderSupport {
+    Enabled(MeshShaderCaps),
+    Refused(&'static str),
+}
+
+impl Default for MeshShaderSupport {
+    fn default() -> Self {
+        MeshShaderSupport::Refused("VK_EXT_mesh_shader was not negotiated on this device")
+    }
+}
+
+impl MeshShaderSupport {
+    /// Device-init decision from the advertised extension, the `meshShader` feature and the limits the
+    /// meshlet workgroup needs (one 128-invocation workgroup, 128 vertices / 128 triangles, 10 params).
+    pub fn negotiate(advertised: bool, mesh_shader: vk::Bool32, caps: MeshShaderCaps) -> Self {
+        let refuse = MeshShaderSupport::Refused;
+        if !advertised {
+            return refuse("device lacks VK_EXT_mesh_shader");
+        }
+        if mesh_shader != vk::TRUE {
+            return refuse("VK_EXT_mesh_shader without the meshShader feature");
+        }
+        if caps.max_work_group_invocations < MESH_WORKGROUP_INVOCATIONS {
+            return refuse("maxMeshWorkGroupInvocations below 128");
+        }
+        if caps.max_work_group_size_x < MESH_WORKGROUP_INVOCATIONS {
+            return refuse("maxMeshWorkGroupSize[0] below 128");
+        }
+        if caps.max_output_vertices < MESH_MAX_OUTPUT_VERTICES {
+            return refuse("maxMeshOutputVertices below 128");
+        }
+        if caps.max_output_primitives < MESH_MAX_OUTPUT_PRIMITIVES {
+            return refuse("maxMeshOutputPrimitives below 128");
+        }
+        if caps.output_bytes(MESH_MAX_PARAMS) > u64::from(caps.max_output_memory_size) {
+            return refuse("maxMeshOutputMemorySize below 128 vertices x 11 vec4 + 128 triangles");
+        }
+        if caps.max_work_group_count[0] == 0 || caps.max_work_group_total_count == 0 {
+            return refuse("maxMeshWorkGroupCount[0] or maxMeshWorkGroupTotalCount is zero");
+        }
+        MeshShaderSupport::Enabled(caps)
+    }
+}
+
+/// The `VkPhysicalDeviceAccelerationStructurePropertiesKHR` limits the native RT scene owner checks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RayTracingCaps {
+    pub min_scratch_offset_alignment: u32,
+    pub max_instance_count: u64,
+    pub max_primitive_count: u64,
+    pub max_geometry_count: u64,
+}
+
+impl RayTracingCaps {
+    /// Reads the limits from a physical device that advertises `VK_KHR_acceleration_structure`.
+    ///
+    /// # Safety
+    /// `physical` belongs to `instance` and advertises the extension (the properties struct is
+    /// only defined then).
+    pub unsafe fn query(instance: &Instance, physical: vk::PhysicalDevice) -> Self {
+        let mut props = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
+        let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
+        unsafe { instance.get_physical_device_properties2(physical, &mut all) };
+        Self {
+            min_scratch_offset_alignment: props.min_acceleration_structure_scratch_offset_alignment,
+            max_instance_count: props.max_instance_count,
+            max_primitive_count: props.max_primitive_count,
+            max_geometry_count: props.max_geometry_count,
+        }
+    }
+}
+
+/// Whether acceleration structures and ray query are enabled on this device, or the named reason
+/// they are not (logged once at device init). There is no software traversal: with `Refused` the
+/// native RT scene owner cannot be created; selected RT requests receive a named error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RayTracingSupport {
+    Enabled(RayTracingCaps),
+    Refused(&'static str),
+}
+
+impl Default for RayTracingSupport {
+    fn default() -> Self {
+        RayTracingSupport::Refused("ray tracing was not negotiated on this device")
+    }
+}
+
+/// Offline negative-probe reason only. The coherent device init never applies env RT overrides.
+pub const RAY_TRACING_DISABLED_BY_ENV: &str = "disabled by SKYLINEVICE_RT=0";
+
+/// What device init found for ray tracing, before the decision.
+#[derive(Clone, Copy, Debug)]
+pub struct RayTracingProbe {
+    /// `VK_KHR_acceleration_structure` and `VK_KHR_deferred_host_operations` advertised.
+    pub accel_ext: bool,
+    /// `VK_KHR_ray_query` advertised.
+    pub ray_query_ext: bool,
+    pub buffer_address: bool,
+    pub acceleration_structure: vk::Bool32,
+    pub ray_query: vk::Bool32,
+    /// `R32G32B32_SFLOAT` has `ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR` buffer features.
+    pub float3_vertex_format: bool,
+    pub caps: RayTracingCaps,
+}
+
+impl RayTracingSupport {
+    /// Device-init decision. Acceleration structures without ray query have no consumer, so
+    /// `Enabled` needs both; each missing piece has its own reason.
+    pub fn negotiate(probe: RayTracingProbe) -> Self {
+        let refuse = RayTracingSupport::Refused;
+        if !probe.accel_ext {
+            return refuse("device lacks VK_KHR_acceleration_structure or VK_KHR_deferred_host_operations");
+        }
+        if !probe.ray_query_ext {
+            return refuse("device lacks VK_KHR_ray_query");
+        }
+        if !probe.buffer_address {
+            return refuse("bufferDeviceAddress feature is off");
+        }
+        if probe.acceleration_structure != vk::TRUE {
+            return refuse("VK_KHR_acceleration_structure without the accelerationStructure feature");
+        }
+        if probe.ray_query != vk::TRUE {
+            return refuse("VK_KHR_ray_query without the rayQuery feature");
+        }
+        if !probe.float3_vertex_format {
+            return refuse("R32G32B32_SFLOAT lacks ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR");
+        }
+        let caps = probe.caps;
+        if caps.max_instance_count == 0 || caps.max_primitive_count == 0 || caps.max_geometry_count == 0 {
+            return refuse("an acceleration-structure count limit is zero");
+        }
+        if !caps.min_scratch_offset_alignment.is_power_of_two() {
+            return refuse("minAccelerationStructureScratchOffsetAlignment is not a power of two");
+        }
+        RayTracingSupport::Enabled(caps)
+    }
+
+    /// Offline capability-probe helper only; NOT applied by native device initialization.
+    pub fn with_env_override(self, value: Option<&str>) -> Self {
+        match value.map(str::trim) {
+            Some("0") => RayTracingSupport::Refused(RAY_TRACING_DISABLED_BY_ENV),
+            _ => self,
+        }
+    }
+
+    pub fn is_enabled(self) -> bool {
+        matches!(self, RayTracingSupport::Enabled(_))
+    }
 }
 
 impl EnabledShaderFeatures {
+    /// Runtime "ray tracing supported" flag of this device.
+    pub fn ray_tracing_support(self) -> RayTracingSupport {
+        self.ray_tracing
+    }
+
+    /// The enabled acceleration-structure limits, or the named device-init refusal.
+    pub fn require_ray_tracing(self) -> Result<RayTracingCaps> {
+        match self.ray_tracing {
+            RayTracingSupport::Enabled(caps) => Ok(caps),
+            RayTracingSupport::Refused(why) => anyhow::bail!("ray tracing is unavailable: {why}"),
+        }
+    }
+
+    /// The enabled mesh-shader limits, or the named device-init refusal.
+    pub fn mesh_shader(self) -> Result<MeshShaderCaps> {
+        match self.mesh_shader {
+            MeshShaderSupport::Enabled(caps) => Ok(caps),
+            MeshShaderSupport::Refused(why) => anyhow::bail!("meshlet geometry needs VK_EXT_mesh_shader: {why}"),
+        }
+    }
+
+    pub fn mesh_shader_support(self) -> MeshShaderSupport {
+        self.mesh_shader
+    }
+
+    /// Whether shaderClipDistance was enabled on this logical device. This is
+    /// captured from the final VkDeviceCreateInfo core mask, not support alone.
+    pub fn shader_clip_distance(self) -> bool {
+        self.clip_distance
+    }
+
+    /// Call for every lowered stage declaring SPIR-V capability 32 (ClipDistance),
+    /// before creating its shader module/pipeline. Stages without that capability
+    /// must not be required to pass this check. Keep existing device-epoch checks:
+    /// an enabled-feature snapshot is valid only for its owning logical device.
+    pub fn check_clip_distance(self) -> Result<()> {
+        ensure!(self.clip_distance,
+            "SPIR-V ClipDistance capability (32) requires enabled shaderClipDistance on this logical device");
+        Ok(())
+    }
+
+    fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
+        self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
+        self
+    }
+
     pub fn check_explicit_gather_lod(self) -> Result<()> {
         ensure!(self.explicit_gather_lod, "runtime-LOD gather requires VK_AMD_texture_gather_bias_lod");
         Ok(())
@@ -105,7 +370,17 @@ impl EnabledShaderFeatures {
             enabled.shader_sampled_image_array_non_uniform_indexing == vk::TRUE;
         self.sampler_filter_minmax = enabled.sampler_filter_minmax == vk::TRUE;
         self.sampler_mirror_clamp_to_edge = enabled.sampler_mirror_clamp_to_edge == vk::TRUE;
+        self.descriptor_indexing = DescriptorIndexing {
+            partially_bound: enabled.descriptor_binding_partially_bound == vk::TRUE,
+            update_unused_while_pending: enabled.descriptor_binding_update_unused_while_pending == vk::TRUE,
+            sampled_image_update_after_bind: enabled.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
+        };
         self
+    }
+
+    /// Descriptor-indexing binding features enabled on this device.
+    pub fn descriptor_indexing(self) -> DescriptorIndexing {
+        self.descriptor_indexing
     }
 
     pub fn runtime_descriptor_array(self) -> bool {
@@ -176,6 +451,9 @@ impl Drop for RendererPool {
         if let Some(mut resources) = self.resources.take() {
             resources.retire(&self.device);
         }
+        // Every pooled resource is retired above; release the sub-allocator's
+        // blocks before the device goes away.
+        crate::vk_memory::retire_device(&self.device);
         unsafe {
             self.device.destroy_semaphore(self.timeline, None);
             self.device.free_memory(self.memory, None);
@@ -272,19 +550,29 @@ impl RendererPool {
             if surface_maintenance1 {
                 extensions.push(ext::surface_maintenance1::NAME.as_ptr());
             }
+            let mut debug_plan = crate::vk_debug::DebugPlan::probe(&entry);
+            let layers = debug_plan.layers();
+            if debug_plan.debug_utils {
+                extensions.push(ext::debug_utils::NAME.as_ptr());
+            }
+            let mut instance_info = vk::InstanceCreateInfo::default()
+                .application_info(&app)
+                .enabled_layer_names(&layers)
+                .enabled_extension_names(&extensions);
+            if debug_plan.debug_utils {
+                // Covers vkCreateInstance itself; the persistent messenger follows below.
+                instance_info = instance_info.push_next(&mut debug_plan.create_info);
+            }
             let instance = entry
-                .create_instance(
-                    &vk::InstanceCreateInfo::default()
-                        .application_info(&app)
-                        .enabled_extension_names(&extensions),
-                    None,
-                )
+                .create_instance(&instance_info, None)
                 .context("create renderer Vulkan instance")?;
+            let debug = debug_plan.attach(&entry, &instance);
             let owner = RendererInstance {
                 entry,
                 instance,
                 surface_capabilities2,
                 surface_maintenance1,
+                debug,
             };
             let mut candidates = owner.instance.enumerate_physical_devices()?;
             candidates.sort_by_key(|&physical| {
@@ -420,7 +708,70 @@ pub fn with_startup_device<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{EnabledShaderFeatures, TITLE_PAGE_BYTES, startup_ranges, vk};
+    use super::{
+        EnabledShaderFeatures, MESH_MAX_PARAMS, MeshShaderCaps, MeshShaderSupport, RAY_TRACING_DISABLED_BY_ENV,
+        RayTracingCaps, RayTracingProbe, RayTracingSupport, TITLE_PAGE_BYTES, negotiate_core_features, startup_ranges,
+        vk,
+    };
+
+    /// Spec minimum `VkPhysicalDeviceAccelerationStructurePropertiesKHR` values (required limits table).
+    fn ray_probe() -> RayTracingProbe {
+        RayTracingProbe {
+            accel_ext: true,
+            ray_query_ext: true,
+            buffer_address: true,
+            acceleration_structure: vk::TRUE,
+            ray_query: vk::TRUE,
+            float3_vertex_format: true,
+            caps: RayTracingCaps {
+                min_scratch_offset_alignment: 256,
+                max_instance_count: (1 << 24) - 1,
+                max_primitive_count: (1 << 29) - 1,
+                max_geometry_count: (1 << 24) - 1,
+            },
+        }
+    }
+
+    #[test]
+    fn ray_tracing_negotiation_names_each_refusal() {
+        let probe = ray_probe();
+        assert_eq!(RayTracingSupport::negotiate(probe), RayTracingSupport::Enabled(probe.caps));
+        let refused = |s: RayTracingSupport| match s {
+            RayTracingSupport::Refused(why) => why,
+            other => panic!("{other:?}"),
+        };
+        let cases: [(RayTracingProbe, &str); 8] = [
+            (RayTracingProbe { accel_ext: false, ..probe }, "VK_KHR_acceleration_structure"),
+            (RayTracingProbe { ray_query_ext: false, ..probe }, "lacks VK_KHR_ray_query"),
+            (RayTracingProbe { buffer_address: false, ..probe }, "bufferDeviceAddress"),
+            (RayTracingProbe { acceleration_structure: vk::FALSE, ..probe }, "accelerationStructure feature"),
+            (RayTracingProbe { ray_query: vk::FALSE, ..probe }, "rayQuery feature"),
+            (RayTracingProbe { float3_vertex_format: false, ..probe }, "R32G32B32_SFLOAT"),
+            (RayTracingProbe { caps: RayTracingCaps { max_instance_count: 0, ..probe.caps }, ..probe }, "limit is zero"),
+            (
+                RayTracingProbe { caps: RayTracingCaps { min_scratch_offset_alignment: 0, ..probe.caps }, ..probe },
+                "power of two",
+            ),
+        ];
+        for (case, needle) in cases {
+            let why = refused(RayTracingSupport::negotiate(case));
+            assert!(why.contains(needle), "{why:?} lacks {needle:?}");
+        }
+    }
+
+    #[test]
+    fn ray_tracing_env_override_and_accessors() {
+        let enabled = RayTracingSupport::negotiate(ray_probe());
+        assert_eq!(enabled.with_env_override(None), enabled);
+        assert_eq!(enabled.with_env_override(Some("1")), enabled);
+        assert_eq!(enabled.with_env_override(Some(" 0 ")), RayTracingSupport::Refused(RAY_TRACING_DISABLED_BY_ENV));
+        // Never negotiated (default device features): refused by name, the non-RT path.
+        let features = EnabledShaderFeatures::default();
+        assert!(!features.ray_tracing_support().is_enabled());
+        assert!(format!("{:#}", features.require_ray_tracing().unwrap_err()).contains("ray tracing is unavailable"));
+        let features = EnabledShaderFeatures { ray_tracing: enabled, ..features };
+        assert_eq!(features.require_ray_tracing().unwrap(), ray_probe().caps);
+    }
 
     #[test]
     fn fragment_quad_control_requires_both_enabled_extensions_and_features() {
@@ -438,6 +789,62 @@ mod tests {
     }
 
     #[test]
+    fn clip_distance_negotiation_and_admission_follow_core_support() {
+        for supported in [false, true] {
+            let available = vk::PhysicalDeviceFeatures::default().shader_clip_distance(supported);
+            let core = negotiate_core_features(&available);
+            assert_eq!(core.shader_clip_distance == vk::TRUE, supported);
+            let enabled = EnabledShaderFeatures::default().with_enabled_core_features(&core);
+            assert_eq!(enabled.shader_clip_distance(), supported);
+            assert_eq!(enabled.check_clip_distance().is_ok(), supported);
+            if !supported {
+                let error = enabled.check_clip_distance().unwrap_err().to_string();
+                assert!(error.contains("ClipDistance capability (32)"));
+                assert!(error.contains("enabled shaderClipDistance"));
+            }
+            // Enabling ClipDistance must not accidentally request CullDistance.
+            assert_eq!(core.shader_cull_distance, vk::FALSE);
+        }
+    }
+
+    #[test]
+    fn clip_distance_admission_uses_final_mask_not_reported_support() {
+        let available = vk::PhysicalDeviceFeatures::default().shader_clip_distance(true);
+        let mut core = negotiate_core_features(&available);
+        assert_eq!(core.shader_clip_distance, vk::TRUE);
+        // Model DeviceExtras disabling a supported feature before vkCreateDevice.
+        core.shader_clip_distance = vk::FALSE;
+        let disabled = EnabledShaderFeatures::default().with_enabled_core_features(&core);
+        assert!(!disabled.shader_clip_distance());
+        assert!(disabled.check_clip_distance().is_err());
+        // Replacing an old snapshot with a new device mask must not latch `true`.
+        let old = disabled.with_enabled_core_features(&negotiate_core_features(&available));
+        assert!(old.check_clip_distance().is_ok());
+        assert!(old.with_enabled_core_features(&core).check_clip_distance().is_err());
+        assert!(EnabledShaderFeatures::default().check_clip_distance().is_err());
+    }
+
+    #[test]
+    fn clip_distance_absence_preserves_unrelated_feature_negotiation() {
+        let available = vk::PhysicalDeviceFeatures::default()
+            .depth_clamp(true)
+            .sampler_anisotropy(true)
+            .shader_storage_image_read_without_format(true);
+        let core = negotiate_core_features(&available);
+        assert_eq!(core.shader_clip_distance, vk::FALSE);
+        assert_eq!(core.depth_clamp, vk::TRUE);
+        assert_eq!(core.sampler_anisotropy, vk::TRUE);
+        assert_eq!(core.shader_storage_image_read_without_format, vk::TRUE);
+        // An optional missing ClipDistance feature must not reject device creation
+        // or alter admission of unrelated quad/reconvergence shader stages.
+        let enabled = EnabledShaderFeatures::negotiate(true, vk::TRUE, true, vk::TRUE)
+            .with_enabled_core_features(&core);
+        assert!(enabled.fragment_quad_control());
+        assert!(enabled.maximal_reconvergence());
+        assert!(!enabled.shader_clip_distance());
+    }
+
+    #[test]
     fn rounds_both_banks_and_rejects_overflow_or_overcommit() {
         let page = TITLE_PAGE_BYTES;
         assert_eq!(
@@ -448,6 +855,74 @@ mod tests {
         assert!(startup_ranges(u64::MAX, 1, u64::MAX).is_err());
         assert!(startup_ranges(u64::MAX - (page - 1), page, u64::MAX).is_err());
     }
+
+    /// Spec minimum `VkPhysicalDeviceMeshShaderPropertiesEXT` values (limits.md, mesh table).
+    fn spec_minimum_mesh() -> MeshShaderCaps {
+        MeshShaderCaps {
+            max_work_group_count: [65535; 3],
+            max_work_group_total_count: 1 << 22,
+            max_work_group_invocations: 128,
+            max_work_group_size_x: 128,
+            max_output_vertices: 256,
+            max_output_primitives: 256,
+            max_output_memory_size: 32768,
+            max_output_components: 128,
+            max_shared_memory_size: 28672,
+            per_vertex_granularity: 1,
+            per_primitive_granularity: 1,
+        }
+    }
+
+    #[test]
+    fn mesh_shader_negotiation_names_each_refusal() {
+        let caps = spec_minimum_mesh();
+        assert_eq!(MeshShaderSupport::negotiate(true, vk::TRUE, caps), MeshShaderSupport::Enabled(caps));
+        let refused = |s: MeshShaderSupport| match s {
+            MeshShaderSupport::Refused(why) => why,
+            other => panic!("{other:?}"),
+        };
+        assert!(refused(MeshShaderSupport::negotiate(false, vk::TRUE, caps)).contains("lacks VK_EXT_mesh_shader"));
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::FALSE, caps)).contains("meshShader feature"));
+        let low = MeshShaderCaps { max_work_group_invocations: 64, ..caps };
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::TRUE, low)).contains("maxMeshWorkGroupInvocations"));
+        let low = MeshShaderCaps { max_output_primitives: 127, ..caps };
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::TRUE, low)).contains("maxMeshOutputPrimitives"));
+        let low = MeshShaderCaps { max_output_memory_size: 16384, ..caps };
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::TRUE, low)).contains("maxMeshOutputMemorySize"));
+        // 128 x 16 x 11 + 128 x 16 = 24576 bytes fits the 32768 minimum; 32-granularity changes nothing at 128.
+        assert_eq!(caps.output_bytes(MESH_MAX_PARAMS), 24576);
+        assert_eq!(MeshShaderCaps { per_vertex_granularity: 96, ..caps }.output_bytes(0), 192 * 16 + 128 * 16);
+        assert!(caps.check_stage(4, 148 * 4).is_ok());
+        assert!(caps.check_stage(40, 0).is_err(), "output components");
+        let features = EnabledShaderFeatures::default();
+        assert!(format!("{:#}", features.mesh_shader().unwrap_err()).contains("VK_EXT_mesh_shader"));
+    }
+}
+
+/// Opportunistically enable core shader features reported by the physical device.
+/// ClipDistance is not a device-wide requirement: only stages declaring that
+/// capability need it (Vulkan features-shaderClipDistance).
+fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::PhysicalDeviceFeatures {
+    vk::PhysicalDeviceFeatures::default()
+        .depth_clamp(available.depth_clamp != 0)
+        .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
+        .image_cube_array(available.image_cube_array != 0)
+        .texture_compression_bc(available.texture_compression_bc != 0)
+        .shader_storage_image_extended_formats(
+            available.shader_storage_image_extended_formats == vk::TRUE,
+        )
+        .fragment_stores_and_atomics(available.fragment_stores_and_atomics == vk::TRUE)
+        .shader_storage_image_read_without_format(
+            available.shader_storage_image_read_without_format == vk::TRUE,
+        )
+        .shader_storage_image_write_without_format(
+            available.shader_storage_image_write_without_format == vk::TRUE,
+        )
+        .sampler_anisotropy(available.sampler_anisotropy == vk::TRUE)
+        // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
+        .shader_storage_image_array_dynamic_indexing(
+            available.shader_storage_image_array_dynamic_indexing == vk::TRUE,
+        )
 }
 
 unsafe fn try_open_pool<P, F: PresentTimingFeature>(
@@ -526,12 +1001,15 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 .iter()
                 .any(|e| e.extension_name_as_c_str() == Ok(name))
         };
-        let ray_extensions = [
+        // Ray tracing = acceleration structures + ray query in compute (docs/engine/vulkan-rt/design.md
+        // D1/D2). VK_KHR_ray_tracing_pipeline is not enabled: no title-path consumer has hit/miss stages.
+        // VK_KHR_deferred_host_operations is enabled only as a dependency of VK_KHR_acceleration_structure.
+        let accel_extensions = [
             khr::acceleration_structure::NAME,
-            khr::ray_tracing_pipeline::NAME,
             khr::deferred_host_operations::NAME,
         ];
-        let ray_candidate = ray_extensions.iter().copied().all(supports);
+        let accel_candidate = accel_extensions.iter().copied().all(supports);
+        let ray_query_candidate = accel_candidate && supports(khr::ray_query::NAME);
         let timing_extensions = [
             c"VK_EXT_present_timing",
             c"VK_KHR_present_id2",
@@ -558,21 +1036,44 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let interlock_ext = c"VK_EXT_fragment_shader_interlock";
         let gather_ext = c"VK_AMD_texture_gather_bias_lod";
         let interlock_candidate = supports(interlock_ext);
+        let mesh_candidate = supports(ext::mesh_shader::NAME);
+        let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
+        let mesh_caps = if mesh_candidate {
+            let mut props = vk::PhysicalDeviceMeshShaderPropertiesEXT::default();
+            let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
+            instance.get_physical_device_properties2(physical, &mut all);
+            MeshShaderCaps {
+                max_work_group_count: props.max_mesh_work_group_count,
+                max_work_group_total_count: props.max_mesh_work_group_total_count,
+                max_work_group_invocations: props.max_mesh_work_group_invocations,
+                max_work_group_size_x: props.max_mesh_work_group_size[0],
+                max_output_vertices: props.max_mesh_output_vertices,
+                max_output_primitives: props.max_mesh_output_primitives,
+                max_output_memory_size: props.max_mesh_output_memory_size,
+                max_output_components: props.max_mesh_output_components,
+                max_shared_memory_size: props.max_mesh_shared_memory_size,
+                per_vertex_granularity: props.mesh_output_per_vertex_granularity,
+                per_primitive_granularity: props.mesh_output_per_primitive_granularity,
+            }
+        } else {
+            MeshShaderCaps::default()
+        };
         let mut interlock = vk::PhysicalDeviceFragmentShaderInterlockFeaturesEXT::default();
         let mut v12 = vk::PhysicalDeviceVulkan12Features::default();
         let mut v13 = vk::PhysicalDeviceVulkan13Features::default();
         let mut acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
-        let mut ray_pipeline = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
+        let mut ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
         let mut timing = F::default();
         let maintenance_candidate = owner.surface_maintenance1 && supports(ext::swapchain_maintenance1::NAME);
         let mut maintenance1 = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
         let mut features = vk::PhysicalDeviceFeatures2::default()
             .push_next(&mut v12)
             .push_next(&mut v13);
-        if ray_candidate {
-            features = features
-                .push_next(&mut acceleration)
-                .push_next(&mut ray_pipeline);
+        if accel_candidate {
+            features = features.push_next(&mut acceleration);
+        }
+        if ray_query_candidate {
+            features = features.push_next(&mut ray_query);
         }
         if relative_present_timing.is_ok() {
             features = features.push_next(&mut timing);
@@ -589,27 +1090,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if interlock_candidate {
             features = features.push_next(&mut interlock);
         }
+        if mesh_candidate {
+            features = features.push_next(&mut mesh);
+        }
         instance.get_physical_device_features2(physical, &mut features);
-        let depth_clamp = features.features.depth_clamp != 0;
-        let mut core_features = vk::PhysicalDeviceFeatures::default()
-            .depth_clamp(depth_clamp)
-            .image_cube_array(features.features.image_cube_array != 0)
-            .texture_compression_bc(features.features.texture_compression_bc != 0)
-            .shader_storage_image_extended_formats(
-                features.features.shader_storage_image_extended_formats == vk::TRUE,
-            )
-            .fragment_stores_and_atomics(features.features.fragment_stores_and_atomics == vk::TRUE)
-            .shader_storage_image_read_without_format(
-                features.features.shader_storage_image_read_without_format == vk::TRUE,
-            )
-            .shader_storage_image_write_without_format(
-                features.features.shader_storage_image_write_without_format == vk::TRUE,
-            )
-            .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE)
-            // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
-            .shader_storage_image_array_dynamic_indexing(
-                features.features.shader_storage_image_array_dynamic_indexing == vk::TRUE,
-            );
+        let mut core_features = negotiate_core_features(&features.features);
         if relative_present_timing.is_ok() && timing.relative_time() == vk::FALSE {
             relative_present_timing = Err("Vulkan device does not support presentAtRelativeTime");
         }
@@ -619,10 +1104,19 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         );
         ensure!(v13.dynamic_rendering != 0, "{name} lacks dynamic rendering");
         let buffer_address = v12.buffer_device_address != 0;
-        let ray_enabled = ray_candidate
-            && buffer_address
-            && acceleration.acceleration_structure != 0
-            && ray_pipeline.ray_tracing_pipeline != 0;
+        let ray_tracing = RayTracingSupport::negotiate(RayTracingProbe {
+            accel_ext: accel_candidate,
+            ray_query_ext: ray_query_candidate,
+            buffer_address,
+            acceleration_structure: acceleration.acceleration_structure,
+            ray_query: ray_query.ray_query,
+            float3_vertex_format: instance
+                .get_physical_device_format_properties(physical, vk::Format::R32G32B32_SFLOAT)
+                .buffer_features
+                .contains(vk::FormatFeatureFlags::ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR),
+            caps: if accel_candidate { RayTracingCaps::query(instance, physical) } else { RayTracingCaps::default() },
+        }); // Native capability only: selected RT/GI work cannot be waived by an env toggle.
+        let ray_enabled = ray_tracing.is_enabled();
         let mut enabled_shader_features = EnabledShaderFeatures::negotiate(
             reconvergence_candidate,
             reconvergence.shader_maximal_reconvergence,
@@ -633,9 +1127,22 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             && interlock.fragment_shader_pixel_interlock == vk::TRUE
             && core_features.fragment_stores_and_atomics == vk::TRUE;
         enabled_shader_features.explicit_gather_lod = supports(gather_ext);
+        // Meshlet geometry (fast-launch NGG stages as MeshEXT): only `meshShader` is enabled; task shaders,
+        // multiview and primitive shading rate are not used. Absent support is a named refusal, not a failure.
+        enabled_shader_features.mesh_shader = MeshShaderSupport::negotiate(mesh_candidate, mesh.mesh_shader, mesh_caps);
+        enabled_shader_features.ray_tracing = ray_tracing;
+        let mesh_enabled = matches!(enabled_shader_features.mesh_shader, MeshShaderSupport::Enabled(_));
+        let mut enable_mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true);
         let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
             .vulkan_memory_model(
                 enabled_shader_features.fragment_quad_control() && v12.vulkan_memory_model == vk::TRUE,
+            )
+            // Lowered atomics use Device scope; with vulkanMemoryModel enabled that needs this
+            // feature too (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
+            .vulkan_memory_model_device_scope(
+                enabled_shader_features.fragment_quad_control()
+                    && v12.vulkan_memory_model == vk::TRUE
+                    && v12.vulkan_memory_model_device_scope == vk::TRUE,
             )
             .timeline_semaphore(true)
             .buffer_device_address(buffer_address)
@@ -647,11 +1154,23 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .sampler_mirror_clamp_to_edge(v12.sampler_mirror_clamp_to_edge == vk::TRUE)
             .shader_storage_image_array_non_uniform_indexing(
                 v12.shader_storage_image_array_non_uniform_indexing != 0,
+            )
+            // r405: the bindless heap set (sv_prim::startup_bindless_heap) checks these at init.
+            .descriptor_binding_partially_bound(v12.descriptor_binding_partially_bound == vk::TRUE)
+            .descriptor_binding_update_unused_while_pending(
+                v12.descriptor_binding_update_unused_while_pending == vk::TRUE,
+            )
+            .descriptor_binding_sampled_image_update_after_bind(
+                v12.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
             );
         let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
             .synchronization2(true)
             .dynamic_rendering(true);
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        if mesh_enabled {
+            // Requires VK_KHR_spirv_1_4 (core since Vulkan 1.2; the pool requires 1.3).
+            device_extensions.push(ext::mesh_shader::NAME.as_ptr());
+        }
         if enabled_shader_features.fragment_pixel_interlock {
             device_extensions.push(interlock_ext.as_ptr());
         }
@@ -680,9 +1199,12 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut extras = probe(instance, physical, family)?;
         device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
-        let enabled_shader_features = enabled_shader_features.with_enabled_vulkan12(&enabled12);
+        let enabled_shader_features = enabled_shader_features
+            .with_enabled_core_features(&core_features)
+            .with_enabled_vulkan12(&enabled12);
         if ray_enabled {
-            device_extensions.extend(ray_extensions.iter().map(|name| name.as_ptr()));
+            device_extensions.extend(accel_extensions.iter().map(|name| name.as_ptr()));
+            device_extensions.push(khr::ray_query::NAME.as_ptr());
         }
         if relative_present_timing.is_ok() {
             device_extensions.extend(timing_extensions.iter().map(|name| name.as_ptr()));
@@ -691,8 +1213,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         enable_timing.enable_relative_time();
         let mut enable_acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
             .acceleration_structure(true);
-        let mut enable_ray =
-            vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default().ray_tracing_pipeline(true);
+        let mut enable_ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
         let mut device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queues)
             .enabled_extension_names(&device_extensions)
@@ -708,6 +1229,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if enabled_shader_features.fragment_pixel_interlock {
             device_info = device_info.push_next(&mut enabled_interlock);
         }
+        if mesh_enabled {
+            device_info = device_info.push_next(&mut enable_mesh);
+        }
         if let Some(features) = extras.decompression.as_mut() {
             device_info = device_info.push_next(features);
         }
@@ -717,7 +1241,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if ray_enabled {
             device_info = device_info
                 .push_next(&mut enable_acceleration)
-                .push_next(&mut enable_ray);
+                .push_next(&mut enable_ray_query);
         }
         if relative_present_timing.is_ok() {
             device_info = device_info.push_next(&mut enable_timing);
@@ -728,6 +1252,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
+        // Device API version is 1.3 (checked above): the sub-allocator may query
+        // VkMemoryDedicatedRequirements and uses this device's nonCoherentAtomSize.
+        crate::vk_memory::register_device(&device, &properties.limits, vk::API_VERSION_1_3);
         let mut address_flags =
             vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
         let mut info = vk::MemoryAllocateInfo::default()
@@ -747,6 +1274,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     Ok(timeline) => timeline,
                     Err(error) => {
                         device.free_memory(memory, None);
+                        crate::vk_memory::retire_device(&device);
                         device.destroy_device(None);
                         return Err(error).context("create renderer timeline");
                     }
@@ -754,6 +1282,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 if let Err(error) = install(&device) {
                     device.destroy_semaphore(timeline, None);
                     device.free_memory(memory, None);
+                    crate::vk_memory::retire_device(&device);
                     device.destroy_device(None);
                     return Err(error).context("install engine completion timelines");
                 }
@@ -761,18 +1290,39 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     "SkylineVice Vulkan renderer pool: {capacity} bytes on {name}, type {index}"
                 );
                 eprintln!(
-                    "SkylineVice Vulkan queue features: timeline, synchronization2, dynamic rendering, ray tracing {ray_enabled}, buffer device address {buffer_address}, sampler anisotropy {} (limit {}x)",
+                    "SkylineVice Vulkan queue features: timeline, synchronization2, dynamic rendering, buffer device address {buffer_address}, sampler anisotropy {} (limit {}x)",
                     core_features.sampler_anisotropy == vk::TRUE,
                     properties.limits.max_sampler_anisotropy,
                 );
                 eprintln!(
-                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}",
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}",
                     enabled_shader_features.fragment_quad_control(),
                     enabled_shader_features.maximal_reconvergence(),
                     core_features.fragment_stores_and_atomics == vk::TRUE,
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
+                    enabled_shader_features.shader_clip_distance(),
                 );
+                match enabled_shader_features.ray_tracing {
+                    RayTracingSupport::Enabled(caps) => eprintln!(
+                        "SkylineVice Vulkan ray tracing: enabled (accelerationStructure + rayQuery; maxInstanceCount {}, maxPrimitiveCount {}, maxGeometryCount {}, scratch alignment {})",
+                        caps.max_instance_count, caps.max_primitive_count, caps.max_geometry_count,
+                        caps.min_scratch_offset_alignment,
+                    ),
+                    RayTracingSupport::Refused(why) => eprintln!(
+                        "SkylineVice Vulkan ray tracing: unavailable ({why}); selected RT work requires a supported native owner (no software traversal)"
+                    ),
+                }
+                match enabled_shader_features.mesh_shader {
+                    MeshShaderSupport::Enabled(caps) => eprintln!(
+                        "SkylineVice Vulkan mesh shader: enabled (meshShader; maxMeshWorkGroupInvocations {}, output vertices/primitives {}/{}, output memory {} B, group count x {})",
+                        caps.max_work_group_invocations, caps.max_output_vertices, caps.max_output_primitives,
+                        caps.max_output_memory_size, caps.max_work_group_count[0],
+                    ),
+                    MeshShaderSupport::Refused(why) => eprintln!(
+                        "SkylineVice Vulkan mesh shader: refused ({why}); meshlet geometry draws are refused by this reason (no emulation)"
+                    ),
+                }
                 Ok((
                     device,
                     family,
@@ -787,6 +1337,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 ))
             }
             Err(error) => {
+                crate::vk_memory::retire_device(&device);
                 device.destroy_device(None);
                 Err(error)
                     .with_context(|| format!("{name} could not allocate renderer pool memory"))

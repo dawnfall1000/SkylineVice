@@ -1,0 +1,14 @@
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling cpufeatures v0.2.17
+   Compiling anyhow v1.0.105
+   Compiling generic-array v0.14.7
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling sv-pkgfs v0.1.0 (D:\SkylineVice\.worktrees\t_d6dd10b6\crates\sv-pkgfs)
+   Compiling sv-core v0.1.0 (D:\SkylineVice\.worktrees\t_d6dd10b6\crates\sv-core)
+   Compiling sv-effects v0.1.0 (D:\SkylineVice\.worktrees\t_d6dd10b6\crates\sv-effects)
+   Compiling sv-shader v0.1.0 (D:\SkylineVice\.worktrees\t_d6dd10b6\crates\sv-shader)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.03s

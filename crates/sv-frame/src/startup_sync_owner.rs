@@ -449,6 +449,12 @@ pub trait SyncRecorder {
     fn dispatch(&mut self, _prepared: &mut dyn AcbPrepared) -> Result<bool> {
         Ok(false)
     }
+    /// S1 RA: apply a worker's resource-access declaration to the active
+    /// recording (`sv_prim::startup_resource_access::replay`). Ok(false): not
+    /// recorded. Default: no access replayer (a logged access then refuses).
+    fn access(&mut self, _op: &crate::resource_access::AccessOp) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 #[derive(Default)]
@@ -607,8 +613,15 @@ fn bridge(stage: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
     }
 }
 
+/// Set in `kind` when the hook sits on the import's PLT entry (r260) rather than
+/// on a call site: the caller's return address then precedes the stack arguments.
+pub const KIND_IMPORT: u32 = 0x8000_0000;
+
 struct Frame {
     spill: *mut u64,
+    /// Bytes between the saved original RSP and the first stack argument:
+    /// 0 at a call site, 8 at an import entry (the return address).
+    stack_bias: usize,
 }
 
 impl Frame {
@@ -637,7 +650,7 @@ impl Frame {
         unsafe { self.word(0x10) }
     }
     unsafe fn stack(&self, n: usize) -> u64 {
-        unsafe { self.word(0xd0 + 8 * n) }
+        unsafe { self.word(0xd0 + self.stack_bias + 8 * n) }
     }
     unsafe fn set_rax(&self, value: u64) {
         unsafe { self.spill.add(0x40 / 8).write(value) }
@@ -659,6 +672,15 @@ pub unsafe fn sync_site(
     site: u32,
     recorder: &mut dyn SyncRecorder,
 ) -> u32 {
+    let import = kind & KIND_IMPORT != 0;
+    let kind = kind & !KIND_IMPORT;
+    if import && !spill.is_null() {
+        // Every caller of the import arrives here; an unseen call site is logged once and handled like the rest.
+        let ret = unsafe { spill.add(0xd0 / 8).read() };
+        sv_core::startup_guard_log::observe_once("sync-import-caller", (u64::from(kind) << 32) | u64::from(site), || {
+            format!("{} import entered from ELF {site:#010x} (return {ret:#x})", kind_name(kind))
+        });
+    }
     if kind == K_ACB_DISPATCH_ENTRY {
         // The resolver runs before any owner lock is taken.
         return bridge("acb dispatch", || unsafe { acb::dispatch_entry(image, spill, site, recorder) });
@@ -668,7 +690,7 @@ pub unsafe fn sync_site(
         if !unsafe { native_labels(image) } {
             return Ok(0);
         }
-        let f = Frame { spill };
+        let f = Frame { spill, stack_bias: if import { 8 } else { 0 } };
         with_state(|state| {
             if state.seen.insert((kind, site)) {
                 eprintln!("SkylineVice sync owner: first native {} at ELF {site:#010x}", kind_name(kind));
@@ -1019,6 +1041,9 @@ pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
                             ensure!(recorder.barrier(&plan)?, "replayed worker barrier not recorded")
                         }
                         LoggedOp::Label { packet, address, value } => state.board.upsert(packet, address, value),
+                        LoggedOp::Access(access) => {
+                            ensure!(recorder.access(&access)?, "replayed resource-access declaration not recorded")
+                        }
                         LoggedOp::Dispatch(token) => {
                             let prepared = state
                                 .prepared
@@ -1041,6 +1066,12 @@ pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
         }
         replay
     })
+}
+
+/// S1 RA 2.2.4: append a worker's resource-access declaration to the log of
+/// its command context `buffer`; [`flush_worker_logs`] replays it in log order.
+pub fn log_worker_access(buffer: u64, op: crate::resource_access::AccessOp) -> Result<()> {
+    with_state(|state| state.logs.push(buffer, LoggedOp::Access(op)))
 }
 
 /// Number of operations waiting in off-thread logs (diagnostics, tests).
@@ -1228,6 +1259,37 @@ mod tests {
         fn run_with(&mut self, image: &[u8], kind: u32, site: u32, rec: &mut dyn SyncRecorder) -> u32 {
             unsafe { sync_site(image.as_ptr(), self.words.as_mut_ptr(), kind, site, rec) }
         }
+    }
+
+    #[test]
+    fn import_entry_reads_stack_arguments_after_the_return_address() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        let mut rec = Mock { active: true, barriers: vec![], worker: false };
+        let label = 0x7000_0030u64;
+        // A call-site hook sees [select, data, ...] at the saved RSP; a PLT hook sees
+        // [return address, select, data, ...].
+        let mut c = Call::new().regs(0x1000, 0x14, 0, 1, 0, label);
+        c.words[0xd0 / 8] = 0x9_0000_1234; // return address
+        for (i, v) in [1u64, 0x55, 0, 1, 0, 0].iter().enumerate() {
+            c.words[0xd0 / 8 + 1 + i] = *v;
+        }
+        assert_eq!(c.run(&image, K_RELEASE | KIND_IMPORT, 0x3fffff0, &mut rec), 1);
+        assert_ne!(c.rax(), 0);
+        with_state(|s| {
+            assert_eq!(s.board.pending(), 1);
+            Ok(())
+        })
+        .unwrap();
+        // The same words read as a call site would take the return address for `select`
+        // and shift data: the flag is what selects the +8 bias.
+        let f = Frame { spill: c.words.as_mut_ptr(), stack_bias: 8 };
+        assert_eq!(unsafe { f.stack(0) }, 1);
+        assert_eq!(unsafe { f.stack(1) }, 0x55);
+        let f = Frame { spill: c.words.as_mut_ptr(), stack_bias: 0 };
+        assert_eq!(unsafe { f.stack(0) }, 0x9_0000_1234);
+        *state() = None;
     }
 
     fn native_image() -> Vec<u8> {
