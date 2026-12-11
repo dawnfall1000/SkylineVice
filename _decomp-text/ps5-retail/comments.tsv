@@ -60913,12 +60913,15 @@ va	kind	text
 0132D6C4	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 01332A22	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 01332B48	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+01333A9B	line_rpt	world62 [d448fc967faa:12] | Static ELF. RDX selected by 0021EC00 result, before C036978 mapping clear at 01333ABA. Extent 800h does not prove complete initialization.
 01333ABA	line_rpt	EndLaterFirstRootCpuWriteMapping. Static release of active mapping publication; paired write-active clear at 0x01333AC5.
 01333AE8	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 01333C28	line_rpt	MapRetailSecondRootBeforeLaterSourceCopy. Selects actual child via 0x0133E600 before copying refreshed CPU data.
 01333C64	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840\nRefreshRetailSecondRootWithFullCpuSpan. Later static writer copies 0x140 bytes from the CPU source. No such update witnessed in latest replay.
+01333C9C	line_rpt	world62 [d448fc967faa:13] | Static ELF. RDX selected after 140h memcpy at 01333C64. Null skips child check.
 01334099	line_rpt	MapRetailThirdRootBeforeLaterCpuWrites. Later static writer maps one child before populating all 0x21C bytes.\nMapThirdRootForLaterCpuPack. Static later third-root pack maps a selected range before writing fields. Payload remains pending at startup root handoff.
 0133451C	line_rpt	FinishRetailThirdRootFullCpuPayload. Final eight bytes at offset 0x214. Serial slot reuse still requires retirement.
+0133454F	line_rpt	world62 [d448fc967faa:14] | Static ELF. RDX selected after final qword store at +214h. Null skips child check.
 0133456C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01334654	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
 01334962	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -268830,6 +268833,9 @@ va	kind	text
 06F6A04E	line_rpt	RecordHairKeyBank128Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A05D	line_rpt	RecordHairKeyBank150Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A06C	line_rpt	RecordHairKeyBank320Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
+06F6A442	line_rpt	world62 [d448fc967faa:2] | Static ELF. Save 16 bytes from TLS renderer +12200 at rsp+1B0 before comparing against RetailFirstFrameScissorDefault.
+06F6A47C	line_rpt	world62 [d448fc967faa:3] | Static ELF. XOR current rectangle with 09ABF440. Nonzero vptest branches to 06F6BF83.
+06F6BF8C	line_rpt	world62 [d448fc967faa:4] | Static ELF. Store through rcx, compare against +12270 and update bit 28 at +123B0. Static unequal path.
 06F6C49B	line_rpt	RecordCRendererKeyBufferTransfer. Static inference from stock code. Transfer record for the CRenderer key buffer. Source: target/handoff-crenderer-init.md.
 06F6CBC1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F6D386	line	switch 4 cases
@@ -268838,10 +268844,15 @@ va	kind	text
 06F6D3B2	line_rpt	jumptable 0000000006F6D39B case 1
 06F6D3BD	line_rpt	jumptable 0000000006F6D39B default case
 06F6D5CC	line_rpt	close_20261211 [147ec515e598:2] | RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8), rejoin 06F6D5ED; native compute-item runner window (t_9035cb1c)
+06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.
 06F6DC8B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 06F6DD9E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+06F6E539	line_rpt	world62 [d448fc967faa:6] | Static ELF. C12 semantic AX from 0D173B64, RCX record 0D173B90. Rejoin 06F6E55B before CPU array and pass A.
 06F6E5ED	line_rpt	close_20261211 [7368a16b8196:2] | t_4d7717fa: inline VFX triangle-clip select A (effect r15 = [0D173B58], pass record [effect+C70]+24*(start+2)); ctx+0x12198 store; null ctx -> scope StageShadow.selected_pass_record
 06F6E603	line_rpt	close_20261211 [7368a16b8196:3] | t_4d7717fa: ctx+0x10 bound compute stage compare; equal -> 06F6EA6C, rebind 06F6EA64
+06F6E70A	line_rpt	world62 [d448fc967faa:7] | Static ELF. C12 semantic SI, record RAX from ring +58 indexed by remainder. Rejoin 06F6E72E.
+06F6E828	line_rpt	world62 [d448fc967faa:8] | Static ELF. C12 semantic AX from 0D173B62, RCX record 0D178208. Rejoin 06F6E84A.
+06F6E881	line_rpt	world62 [d448fc967faa:9] | Static ELF. C12 semantic AX from 0D173B64, RCX record 0D173B90. Rejoin 06F6E8A3 before CPU array and pass B.
 06F6E933	line_rpt	close_20261211 [7368a16b8196:4] | t_4d7717fa: inline VFX triangle-clip select B (effect rbx, technique first pass); ctx+0x12198 store
 06F6E949	line_rpt	close_20261211 [7368a16b8196:5] | t_4d7717fa: ctx+0x10 compare; equal -> 06F6EB6C table gate, rebind 06F6EB64
 06F6EA64	line_rpt	close_20261211 [7368a16b8196:6] | t_4d7717fa: ctx+0x10 = stage, ctx+0x20 |= dirty; then 06F6EA6C groups = ebx >> 6
@@ -268852,6 +268863,8 @@ va	kind	text
 06F6F3CF	line_rpt	jumptable 0000000006F6D39B case 4
 06F6F6F2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F6F710	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+06F6F8E6	line_rpt	world62 [d448fc967faa:10] | Static ELF. C12 semantic 0D665048, record 0D6634C0. Rejoin 06F6F909. Domain unverified.
+06F6FE81	line_rpt	world62 [d448fc967faa:11] | Static ELF. C12 semantic 0D665048, record 0D6634C8. Rejoin 06F6FEA4. Domain unverified.
 06F7041C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06F7043F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06F705C9	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -358556,8 +358569,9 @@ va	kind	text
 0D173990	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_vegetation" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C5FB67; 3 code readers)
 0D173B58	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_triangleClip" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C5A092; 6 code readers)\nclose_20261211 [f9d112ab4898:6] | effect object of 082043C0 (name existing in pseudo-C; address from rmap evidence)
 0D173B60	line_rpt	close_20261211 [f9d112ab4898:7] | byte_D173B60: technique index 082043C0 selects
-0D173B62	line_rpt	close_20261211 [f9d112ab4898:8] 0D173B68 (+0x6) Role/alias: VfxTriangleClipBufferSemantic. | WORD3(xmmword_D173B62): CPU structured buffer semantic id bound by 082043C0 (52-byte records)
-0D178200	line_rpt	r66 [r62-s5ba] ELF 0D178208 (+0x8): Role/alias: g_stageIndexBufferView.
+0D173B62	line_rpt	close_20261211 [f9d112ab4898:8] 0D173B68 (+0x6) Role/alias: VfxTriangleClipBufferSemantic. | WORD3(xmmword_D173B62): CPU structured buffer semantic id bound by 082043C0 (52-byte records)\nworld62 [d448fc967faa:17] | Static ELF. Word read at 06F6E810. Slot is semantic shifted right two.\nworld62 [d448fc967faa:15] 0D173B64 (+0x2) Role/alias: WorldFrameSharedViewSemantic. | Static ELF. Word used at 06F6D86F, 06F6E521 and 06F6E869. Zero skips bind.
+0D173B88	line_rpt	world62 [d448fc967faa:16] 0D173B90 (+0x8) Role/alias: WorldFrameSharedViewRecord. | Static ELF. Pointer paired with 0D173B64 in three inline C12 publications.
+0D178200	line_rpt	r66 [r62-s5ba] ELF 0D178208 (+0x8): Role/alias: g_stageIndexBufferView.\nworld62 [d448fc967faa:18] 0D178208 (+0x8) Role/alias: HairPassBSecondaryViewRecord. | Static ELF. Pointer read at 06F6E81C for 06F6E828.
 0D178270	line_rpt	r66 [r62-s686] Authored vertex/index pair; publishes at 03C6ABBC/03C6AC7E, read by 0814D188/1E9 into ctx+122B0/+124C8; release xrefs 0814872D/8739.
 0D3F8E10	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_decal_standard_new" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C6AE41; 17 code readers)
 0D41F8D8	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_trail" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C655F1; 12 code readers)
@@ -358581,9 +358595,10 @@ va	kind	text
 0D51BD90	line_rpt	r66 [r62-s569] Inferred from 081D8040 stores.
 0D65C1C0	line_rpt	r108 [symtab] ELF 0D65C1C4 (+0x4): Role/alias: Row189ReadersListCount. symtab: sched/attach_ps5_row189_readers.py:31 (0x0D65C1C4 ELF VA)
 0D65C1D0	line_rpt	ScheduledComputeSharedInputObject. Selected object's nested pointer supplies record +0x04 relative to the legacy aggregate base when present.
-0D6634B0	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs:25 (ELF VA)\nr108 [symtab] ELF 0D6634B8 (+0x8): Role/alias: PostHazePair4Root. symtab: skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs:26 (ELF VA)\nr108 [symtab] ELF 0D6634C0 (+0x10): Role/alias: PostHazePair3Alias.\nr108 [symtab] ELF 0D6634C8 (+0x18): Role/alias: PostHazePair4Alias.
+0D6634B0	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs:25 (ELF VA)\nr108 [symtab] ELF 0D6634B8 (+0x8): Role/alias: PostHazePair4Root. symtab: skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs:26 (ELF VA)\nr108 [symtab] ELF 0D6634C0 (+0x10): Role/alias: PostHazePair3Alias.\nr108 [symtab] ELF 0D6634C8 (+0x18): Role/alias: PostHazePair4Alias.\nworld62 [d448fc967faa:20] 0D6634C0 (+0x10) Role/alias: WorldFrameLateViewRecordA. | Static ELF. Pointer read at 06F6F8DA for 06F6F8E6.\nworld62 [d448fc967faa:21] 0D6634C8 (+0x18) Role/alias: WorldFrameLateViewRecordB. | Static ELF. Pointer read at 06F6FE75 for 06F6FE81.
 0D665038	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "vehicle_deform" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 064D8004; 3 code readers)\nr108 [symtab] Role/alias: Row180VehicleEffectsDeformRoot. symtab: skylinevice-arena-host/src/sched/startup_row180_vehicle_effects.rs (DeformRoot; r74-rust-3)
 0D665040	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_vehicle_effects.rs (DeformSelector; r74-rust-3)
+0D665048	line_rpt	world62 [d448fc967faa:19] | Static ELF. Word shared by 06F6F8C7 and 06F6FE62.
 0D6663E0	line_rpt	g_retailSceneReconstructionDepth11Alias. Stock stores the second reconstruction depth view. Verified RIP-relative publication at ELF 0x04239036.\nrmap r63: rmap[sweep-90|verified] render.post: Stock stores the second reconstruction depth view. Verified RIP-relative publication at ELF 0x04239036. (evidence: ELF RIP xref 04239036; IDA refs 0092DD75, 011D9959, 011DA6EC, 011DB1EB)
 0D6FABB4	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:5483 (0x0d70_abb4 PE RVA)
 0D6FABB8	line_rpt	g_retailSceneReconstructionDepth10Alias. Stock stores the third reconstruction depth view. Verified RIP-relative publication at ELF 0x0423905B.\nrmap r63: rmap[sweep-90|verified] render.post: Stock stores the third reconstruction depth view. Verified RIP-relative publication at ELF 0x0423905B. (evidence: ELF RIP xref 0423905B; IDA refs 001FD28E, 0021A981, 011EB7BE, 02609DD4 (draw_row181_sphere_record0))\nr340 [renderer-decomp/names-queue.tsv] | Existing name retained; load 08D2EAE1, +8 backing consumed at 08D2EB03 alongside sampled alias. [rdecomp chunk29]

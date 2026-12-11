@@ -1,0 +1,21 @@
+va	name	kind	comment
+06F6A442	SaveWorldFrameScissor	code	Static ELF. Save 16 bytes from TLS renderer +12200 at rsp+1B0 before comparing against RetailFirstFrameScissorDefault.
+06F6A47C	CompareWorldFrameScissor	code	Static ELF. XOR current rectangle with 09ABF440. Nonzero vptest branches to 06F6BF83.
+06F6BF8C	SetWorldFrameDefaultScissor	code	Static ELF. Store through rcx, compare against +12270 and update bit 28 at +123B0. Static unequal path.
+06F6D897	BindWorldFrameSharedView	code	Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.
+06F6E539	BindHairPassASharedView	code	Static ELF. C12 semantic AX from 0D173B64, RCX record 0D173B90. Rejoin 06F6E55B before CPU array and pass A.
+06F6E70A	BindHairPassBRotatingView	code	Static ELF. C12 semantic SI, record RAX from ring +58 indexed by remainder. Rejoin 06F6E72E.
+06F6E828	BindHairPassBSecondaryView	code	Static ELF. C12 semantic AX from 0D173B62, RCX record 0D178208. Rejoin 06F6E84A.
+06F6E881	BindHairPassBSharedView	code	Static ELF. C12 semantic AX from 0D173B64, RCX record 0D173B90. Rejoin 06F6E8A3 before CPU array and pass B.
+06F6F8E6	BindWorldFrameLateViewA	code	Static ELF. C12 semantic 0D665048, record 0D6634C0. Rejoin 06F6F909. Domain unverified.
+06F6FE81	BindWorldFrameLateViewB	code	Static ELF. C12 semantic 0D665048, record 0D6634C8. Rejoin 06F6FEA4. Domain unverified.
+01333A9B	CheckFirstRootChildAfterFrameWrites	code	Static ELF. RDX selected by 0021EC00 result, before C036978 mapping clear at 01333ABA. Extent 800h does not prove complete initialization.
+01333C9C	CheckSecondRootChildAfterFrameCopy	code	Static ELF. RDX selected after 140h memcpy at 01333C64. Null skips child check.
+0133454F	CheckThirdRootChildAfterFramePack	code	Static ELF. RDX selected after final qword store at +214h. Null skips child check.
+0D173B64	WorldFrameSharedViewSemantic	data	Static ELF. Word used at 06F6D86F, 06F6E521 and 06F6E869. Zero skips bind.
+0D173B90	WorldFrameSharedViewRecord	data	Static ELF. Pointer paired with 0D173B64 in three inline C12 publications.
+0D173B62	HairPassBSecondaryViewSemantic	data	Static ELF. Word read at 06F6E810. Slot is semantic shifted right two.
+0D178208	HairPassBSecondaryViewRecord	data	Static ELF. Pointer read at 06F6E81C for 06F6E828.
+0D665048	WorldFrameLateViewSemantic	data	Static ELF. Word shared by 06F6F8C7 and 06F6FE62.
+0D6634C0	WorldFrameLateViewRecordA	data	Static ELF. Pointer read at 06F6F8DA for 06F6F8E6.
+0D6634C8	WorldFrameLateViewRecordB	data	Static ELF. Pointer read at 06F6FE75 for 06F6FE81.
