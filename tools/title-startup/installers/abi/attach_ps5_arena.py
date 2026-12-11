@@ -167,6 +167,7 @@ from installers.sched.attach_ps5_hair_transfer_cuts import install_hair_transfer
 from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPUTE_ITEMS, RUNNER_EXPORTS as HAIR_COMPUTE_ITEM_RUNNERS, install_hair_compute_items
 from installers.sched.attach_ps5_hair_region_cuts import EXPORTS as HAIR_REGION_CUTS, install_hair_region_cuts, install_hair_cpu_array_bind
 from installers.ui.attach_ps5_frame_callback_cuts import install_frame_callback_cuts
+from installers.prim.attach_ps5_render_state_publish import EXPORTS as RENDER_STATE_PUBLISH, install_render_state_publish
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.prim.attach_ps5_boundary_constant_upload import EXPORTS as BOUNDARY_CONSTANT_UPLOAD, install_boundary_constant_upload
@@ -721,6 +722,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + FRAME_GRAPH_JOB_SCOPE  # t_44dcb2dd stock-replayed job recording-scope bracket (08BD23B0 stock_body); append only
         + HAIR_COMPUTE_ITEM_RUNNERS  # t_9035cb1c compute-item runner scopes (hair pairs, decal trail); append only
         + HAIR_REGION_CUTS  # t_4d7717fa hair 06F684C0 / decal 03180380 null-context regions, 08542A00 and 00933580 entries; append only
+        + RENDER_STATE_PUBLISH  # te3ff 00090520/00090C10/08535B30 publishers + 0023F890/0023CC20 bookkeeping on the thread render state block; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4717,6 +4719,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_menu_emitters(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # t_74ef6494: PublishTransientShaderConstantRecord 00090520 (class-3 constants, owned host copy).
     install_transient_constants(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # te3ff: entry cuts of the console-frontier publishers and bookkeeping (native state block only).
+    # After transient_constants / boundary_constant_upload / resource_access: where those already
+    # own 00090520 / 00090C10 / 0023F890 the block thunk chains in front of them (non-block contexts
+    # go to that owner); the other entries replay stock.
+    install_render_state_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p7 state-flush entries 00129BB0/002EC680: after reader_draws, before keyedtarget.
     install_state_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_agc_cells(scene_code, scene_code_rva, app_retarget, read_instructions)
