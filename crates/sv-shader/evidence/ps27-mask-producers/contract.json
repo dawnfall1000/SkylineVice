@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "schema": "skylinevice.ps27-mask-producers",
+  "task": "t_40e45da7",
+  "source_closure_commit": "676dc2f4",
+  "source_receipt": "source-receipt.json",
+  "shader_acceptance": false,
+  "quad_uniformity": "unknown",
+  "counterexample": "OPEN",
+  "scope": "Selected original scene, staging, ordered-UI and prepared-footage routes; no executed-frame or arbitrary raw-caller census",
+  "stage": {
+    "member": "0x40000",
+    "effect": "BlurFilters",
+    "configuration": 8,
+    "selector": 2,
+    "pass": 2,
+    "ps": 27,
+    "ps_key": "734c34ed9656097d",
+    "vs": 3,
+    "vs_key": "f15d9b9502a7bc2a"
+  },
+  "binding": {
+    "mask_semantic": "0E3738BB",
+    "mask_user_offset": "0x0",
+    "mask_site": "0x84",
+    "colour_semantic": "CA9160AC",
+    "colour_user_offset": "0x40",
+    "colour_sites": [
+      "0x10c",
+      "0x1d0"
+    ],
+    "raw_identity": "062A156A..1571 -> 062A1FCA R15 -> [R15+0x28] at 062A20A5 -> config8 at 062A2A9D..2ABD"
+  },
+  "resolver": {
+    "entry": "062B3070",
+    "layer_bytes": 272,
+    "layer_count": 5,
+    "kind_offset": "0xa4",
+    "mask_offset": "0xa8",
+    "aux_offset": "0xb0",
+    "map": {
+      "2": 3,
+      "3": 4,
+      "4": 5,
+      "5": 7
+    },
+    "kind4_aux_arg": 6,
+    "null_rule": "Absent resolved pointer zeros strength (+4) for nonzero kind; kind0 keeps its strength but mask is null"
+  },
+  "routes": [
+    {
+      "mode": 0,
+      "prepare_calls": [
+        "0384072A",
+        "03840797"
+      ],
+      "layer_calls": [
+        "0384074A",
+        "038407B7"
+      ],
+      "kinds": [
+        {
+          "kind": 2,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg3 zero"
+        },
+        {
+          "kind": 3,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg4 zero"
+        },
+        {
+          "kind": 4,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg5 = frame R12 from RSP+0x40; early root D6FF320 backing",
+          "aux": "arg6 = frame RSP+0xe0; early BF6DD28 backing or null",
+          "writer_join": "inferred",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "scene-phase60"
+          ],
+          "last_writer_generation": "unknown"
+        },
+        {
+          "kind": 5,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg7 zero"
+        }
+      ]
+    },
+    {
+      "mode": 1,
+      "prepare_calls": [
+        "0384CFB6"
+      ],
+      "layer_calls": [
+        "0384D044"
+      ],
+      "kinds": [
+        {
+          "kind": 2,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg3 = optional 06493D50 return at 0384CCC3",
+          "writer_join": "inferred",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "composite",
+            "noise",
+            "forwarded-input-unknown",
+            "prior-generation-unknown",
+            "copy-entity-mask"
+          ],
+          "last_writer_generation": "unknown"
+        },
+        {
+          "kind": 3,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg4 zero"
+        },
+        {
+          "kind": 4,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg5 = later frame RSP+0x40",
+          "aux": "arg6 = later frame RSP+0xe0",
+          "writer_join": "inferred",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "scene-phase60",
+            "later-entity-pair"
+          ],
+          "last_writer_generation": "unknown"
+        },
+        {
+          "kind": 5,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg7 = [BF0E1D0 wrapper+8] only if NoiseOnly call returned true",
+          "writer_join": "proved",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "noise"
+          ],
+          "last_writer_generation": "unknown"
+        }
+      ]
+    },
+    {
+      "mode": 2,
+      "prepare_calls": [
+        "03852F11"
+      ],
+      "layer_calls": [
+        "03852F7F"
+      ],
+      "kinds": [
+        {
+          "kind": 2,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg3 = optional 06493D50 return at 03852B7E",
+          "writer_join": "inferred",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "composite",
+            "noise",
+            "forwarded-input-unknown",
+            "prior-generation-unknown",
+            "copy-entity-mask"
+          ],
+          "last_writer_generation": "unknown"
+        },
+        {
+          "kind": 3,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg4 = optional [BF0E1D0 wrapper+8] at 03852EE9",
+          "writer_join": "inferred",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "copy-entity-mask",
+            "composite",
+            "noise",
+            "prior-generation-unknown",
+            "ordered-ui-alias"
+          ],
+          "last_writer_generation": "unknown",
+          "gate_gap": "CopyEntityMask additionally requires both source sampled records; later resolver kind3 selection does not repeat those record gates."
+        },
+        {
+          "kind": 4,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "args5 and 6 zero"
+        },
+        {
+          "kind": 5,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg7 = [BF0E1D0 wrapper+8] only if NoiseOnly call returned true",
+          "writer_join": "proved",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "noise"
+          ],
+          "last_writer_generation": "unknown"
+        }
+      ]
+    },
+    {
+      "mode": 4,
+      "prepare_calls": [
+        "018E5770"
+      ],
+      "layer_calls": [
+        "018E57D8"
+      ],
+      "kinds": [
+        {
+          "kind": 2,
+          "routing": "proved",
+          "admission": "conditional",
+          "mask": "arg3 = optional 06493D50 return at 018E5536; normally BF0E1D0 backing on the draw arm, otherwise forwarded input or null",
+          "writer_join": "inferred",
+          "content_and_generation": "unknown",
+          "writer_ids": [
+            "composite",
+            "ordered-ui-alias",
+            "forwarded-input-unknown",
+            "prior-generation-unknown",
+            "copy-entity-mask"
+          ],
+          "last_writer_generation": "unknown"
+        },
+        {
+          "kind": 3,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg4 zero"
+        },
+        {
+          "kind": 4,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "args5 and 6 zero"
+        },
+        {
+          "kind": 5,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg7 zero"
+        }
+      ]
+    },
+    {
+      "mode": 6,
+      "prepare_calls": [
+        "062BC845"
+      ],
+      "layer_calls": [
+        "062BC8C5"
+      ],
+      "kinds": [
+        {
+          "kind": 2,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg3 zero"
+        },
+        {
+          "kind": 3,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg4 zero"
+        },
+        {
+          "kind": 4,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "args5 and 6 zero"
+        },
+        {
+          "kind": 5,
+          "routing": "proved",
+          "admission": "excluded",
+          "reason": "arg7 zero"
+        }
+      ]
+    }
+  ],
+  "all_listed_modes_other_kinds": {
+    "kind0": "proved null mask, config8 excluded even if strength is positive",
+    "kind1_and_other": "proved default null mask and strength zero, config8 excluded"
+  },
+  "writers": {
+    "composite": {
+      "status": "proved conditional writer and forwarder, not one universal last writer",
+      "entry": "06493D50",
+      "target": "arg4 wrapper",
+      "sample_input": "arg5 wrapper",
+      "draw": "064951A0",
+      "return_after_draw": "064954BE [arg4+8]",
+      "without_write": "fast return at 064955EE uses [params+0x90], empty inputs or count return null",
+      "shader_resolution": "dynamic table/state; postfx PS1889 is a catalogue example, not a universal selected stage"
+    },
+    "ordered-ui-alias": {
+      "status": "proved wrapper alias on composite draw arm; actual write sequence unknown",
+      "evidence": [
+        "018E5117..5131 D=BF0E1D0",
+        "018E5360..5536 arg4=BF0E1D0",
+        "062B3773 layer0",
+        "062A2403 config9",
+        "062A2ABD config8 writes current D"
+      ],
+      "obligation": "Resolve prior overwrites and any same-backing/range source/destination overlap or console copy/export substitution explicitly"
+    },
+    "noise": {
+      "status": "proved conditional writer",
+      "root": "BF0E1D0",
+      "draw": "062BB0A3",
+      "shader": "TurbulentDisplace NoiseOnly selector27/pass27/PS6739 key0a426aebd47211aa; VS3",
+      "shader_join": "03946197 hash ADDB8567 -> 039461B3 CD28263 -> 062BAF7C/062BAF88",
+      "content": "procedural scalar replicated at PS6739 0x76c..0x774; no spatial/result bound derived"
+    },
+    "copy-entity-mask": {
+      "status": "proved conditional writer",
+      "root": "BF0E1D0",
+      "draw": "0384A51A",
+      "shader": "postfx_lut CopyEntityMask selector9/pass14/PS1935 key190883a626d6cbbf; VS3",
+      "shader_join": "029A093E hash DB66CC5F -> [owner+98C1] -> 0384A3CF/0384A3DC",
+      "weights": "one-hot select 1..6 (four channels from RSP+40 backing and two from RSP+E0 backing); all-zero finite case for other selectors",
+      "content": "weighted sampled channels, clamped and replicated; not a byte copy/constant clear",
+      "last_writer_limit": "later mode2 Composite or NoiseOnly can target this same wrapper independently of current kind3 layer"
+    },
+    "scene-phase60": {
+      "status": "proved attachment selection, requested clear/setup, geometry and filter routes; generation join incomplete",
+      "roots": [
+        "D6FF320",
+        "BF6DD28"
+      ],
+      "aliases": [
+        "BED1CA0",
+        "BED1CA8"
+      ],
+      "evidence": [
+        "0386A0E0",
+        "0645DB4B..0645DCA2",
+        "064607C5 -> 06462240",
+        "06460829 -> 06463960"
+      ],
+      "content": "creator metadata is not the final texel contents; exact last output pass/texels not established"
+    },
+    "later-entity-pair": {
+      "status": "inferred per-mode1 generation, proved multiple read/selection and intervening writer sites",
+      "roots": [
+        "BF6DF20",
+        "BF6DF30"
+      ],
+      "aliases": [
+        "BF6DF28",
+        "BF6DF38"
+      ],
+      "evidence": [
+        "0386A0E0",
+        "038407EC..408DF",
+        "03842DD0..42F0D",
+        "038458C2..458CA",
+        "03846457",
+        "0384C21F -> 0646CA00"
+      ],
+      "content": "Bink/setup routes and sampled transfer do not establish constant image or complete last-writer ordering"
+    },
+    "forwarded-input-unknown": {
+      "status": "unknown",
+      "source": "064955EE forwards params+0x90; backing/writer need not be the working root"
+    },
+    "prior-generation-unknown": {
+      "status": "unknown",
+      "source": "Absent draw or incomplete footprint can retain older texels; allocation identity is not generation proof"
+    }
+  },
+  "predicate": {
+    "sample": "0x84 explicit level-zero normalized candidate; RGB dmask=7; s20..23 [00000092,00fff000,06500000,00000000]",
+    "uv": "perspective pair interpolated from VS3, then mask-specific multiply/add at 0x74 and 0x7c",
+    "processed_input": "clamp(R or weighted RGB), optional inversion, times params+0xbc; finite-path formula and exact compare in README",
+    "threshold_bits": "38d1b717",
+    "bypass": "ordered threshold > processed input",
+    "blur": "remaining original WQM lanes at 0x114, exact equality is not bypass for finite input",
+    "positive_requirements": [
+      "each admitted route's actual writer generation/subresource and valid/defined texels",
+      "actual view, UV transform, extent, quad footprints including helpers, interpolation and clamp effects",
+      "prove same side of f0, or prove/seed every required operand under actual A0 contract",
+      "retain previously participating parked values; same f0 side alone is insufficient if loop retirements differ"
+    ],
+    "negative_requirements_open": [
+      "select actual writer/config and scalar values",
+      "two realizable neighboring writer outputs and original address/filter alignment within one WQM quad crossing exact threshold",
+      "separate source feasibility from title reachability"
+    ]
+  },
+  "do_not": [
+    "invent a constant mask",
+    "skip config8",
+    "substitute zero seeds",
+    "recompute parked values",
+    "relax existing refusal"
+  ],
+  "parent_owns": [
+    "PS5 opcode A0 operand layout",
+    "implicit derivative lane pairing and inactive/never-written operand rule",
+    "hardware handling of undefined/NaN gradient",
+    "target convergence and fixed-LOD equivalence"
+  ],
+  "writer_join_definition": "Proved denotes a conditional draw-event join only, not full footprint coverage or a last-writer generation. Inferred denotes candidate writer linkage; actual sampled generation remains unknown."
+}
