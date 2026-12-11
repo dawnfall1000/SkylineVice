@@ -702,6 +702,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + RESOURCE_ACCESS  # bc-access: four S1 engine entries; append only
         + HAIR_COMPUTE_ITEMS  # bc-hair: scheduled compute-item entries 08542770/082043C0/085425C0/001537B0/00855100/02499A20 region; append only
         + CAMERA_CACHE_CUTS  # bc-camera: CPU camera stores + native mirror cuts; append only
+        + (b"skylinevice_rotating_rows_bind_1209e40",)  # bc-rows: append only, preserve existing export/IAT order
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")

@@ -86,6 +86,67 @@ impl Rig {
     }
 }
 
+#[test]
+fn interface_bank_selection_never_reads_the_absent_context() {
+    let image = 0x1_0000_0000;
+    for (va, compute) in [(0x0A3D_C5E8, false), (0x0A3D_C2C8, true)] {
+        // Only one qword: there is deliberately no readable context field at +8.
+        let vtable = image + PE_BIAS + va;
+        let interface = &vtable as *const usize as usize;
+        assert_eq!(unsafe { interface_wrapper(image, interface) }, Ok(Wrapper::Rows1209E40 { compute }));
+    }
+    assert_eq!(unsafe { interface_wrapper(image, 0) }, Err(Refusal::NullInterface));
+    let vtable = 0x1234usize;
+    assert_eq!(unsafe { interface_wrapper(image, &vtable as *const usize as usize) }, Err(Refusal::UnknownInterface { vtable }));
+}
+
+#[test]
+fn interface_wrappers_skip_callbacks_and_replay_both_banks() {
+    // Literal vtable -> literal stock tail offsets, independent of tail_bank().
+    for (va, compute, mask_off, dword_off, byte_off) in [(0x0A3D_C5E8, false, 0, 0, 0), (0x0A3D_C2C8, true, 0x14, 0x18, 0xC)] {
+        for (full, bound, pure) in [(false, false, false), (true, false, false), (false, true, false), (false, false, true)] {
+            let mut rig = Rig::new();
+            let row = if pure { 50 } else { 10 };
+            rig.row(row, ROW_A, ROW_B);
+            rig.put(TOGGLE, 1u32);
+            rig.put(BOUND + row, u8::from(bound));
+            if full { rig.put(BITSET, 1u32 << row); }
+            if pure { rig.put(CALLBACKS + 8 * row, PURE); }
+            let image = 0x1_0000_0000;
+            let vtable = image + PE_BIAS + va;
+            let wrapper = unsafe { interface_wrapper(image, &vtable as *const usize as usize) }.unwrap();
+            assert_eq!(wrapper, Wrapper::Rows1209E40 { compute });
+            let k = 2usize;
+            rig.put(MASKS + 4 * k, u32::MAX);
+            rig.put(MASKS + 0x14 + 4 * k, u32::MAX);
+            rig.put(DWORDS + 4 * k, 0x1234u32);
+            rig.put(DWORDS + 0x18 + 4 * k, 0x5678u32);
+            rig.put(BYTES + k, 0x12u8);
+            rig.put(BYTES + 0xC + k, 0x34u8);
+            let replay = rig.wrap(wrapper, row as u32, Some(k as u32));
+            assert_eq!(replay.code, Code::Return, "no deferred sub_120A6B0");
+            assert_eq!(replay.rax, 0x1011 << 1, "toggle1 row class");
+            assert_eq!(replay.callback, if bound { Callback::NotReached } else if pure { Callback::PureFalse } else { Callback::Skipped { address: SKIPPED + row } });
+            assert_eq!(replay.lanes.small, !bound && !pure);
+            assert_eq!(replay.lanes.upload, full);
+            assert_eq!(rig.get::<u8>(BOUND + row), 1);
+            assert_eq!(rig.get::<u32>(MASKS + mask_off + 4 * k), !TAIL_PHASES.iter().fold(0, |a, b| a | b));
+            assert_eq!(rig.get::<u32>(DWORDS + dword_off + 4 * k), 0);
+            assert_eq!(rig.get::<u8>(BYTES + byte_off + k), 0);
+            if compute {
+                let expected = if full { !TAIL_PHASES.iter().fold(0, |a, b| a | b) } else if bound || pure { u32::MAX } else { !ROOT_PHASES.iter().fold(0, |a, (b, _)| a | b) };
+                assert_eq!(rig.get::<u32>(MASKS + 4 * k), expected);
+                assert_eq!(rig.get::<u32>(DWORDS + 4 * k), 0x1234);
+                assert_eq!(rig.get::<u8>(BYTES + k), 0x12);
+            } else {
+                assert_eq!(rig.get::<u32>(MASKS + 0x14 + 4 * k), u32::MAX);
+                assert_eq!(rig.get::<u32>(DWORDS + 0x18 + 4 * k), 0x5678);
+                assert_eq!(rig.get::<u8>(BYTES + 0xC + k), 0x34);
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ leaves
 
 #[test]

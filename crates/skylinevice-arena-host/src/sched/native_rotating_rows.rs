@@ -36,8 +36,11 @@
 //! `byte_BF04DB0`/`E3D1BE0`/`E63A7E0`/bank-`+0x14` stores; the thunk calls it after them. The two
 //! sets of cells are disjoint and nothing runs in between on this thread.
 //!
-//! `sub_1209E40` 01209E40 is not owned here: its graphics/compute bank choice reads the context
-//! (`[[a1+8]+0x12192]`, see the r422 handoff).
+//! `sub_1209E40` 01209E40 is also entry-cut. Its interface vtable selects the graphics
+//! (0A3DC5E8) or compute (0A3DC2C8) tail bank without reading the absent context at
+//! `[[a1+8]+0x12192]`. The full path's bank-0 phase clears are replayed before the bound
+//! byte, then the selected bank's tail stores, preserving stock order. Neither callback
+//! site nor any context write in the original body executes.
 
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -177,6 +180,9 @@ pub enum Refusal {
     NullRecord,
     /// `call qword_9ED2AE0[i]` of a null entry.
     NullCallback,
+    /// No interface object / unproved bank: native binding would target the wrong bank.
+    NullInterface,
+    UnknownInterface { vtable: usize },
 }
 
 /// `SelectRetailFrameRotatingRootBindings` 01209740: for each root phase that is set in
@@ -413,9 +419,11 @@ pub fn mark_native_frame(req: &LaneRequest, cells_pool: usize, third_cell: usize
 
 // ------------------------------------------------------------------ wrappers
 
-/// The three wrappers this module owns (01209E40 is not: see the module docs).
+/// The four wrapper entries this module owns.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Wrapper {
+    /// `sub_1209E40`: interface-selected bank, both tails replayed here.
+    Rows1209E40 { compute: bool },
     /// `BindRetailRotatingFrameConstantRows_1208090` 01208090 (graphics bank, inline tail).
     Rows1208090,
     /// `sub_120ACB0` 0120ACB0 (graphics bank, tail `sub_120A6B0`).
@@ -427,6 +435,7 @@ pub enum Wrapper {
 impl Wrapper {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Rows1209E40 { .. } => "sub_1209E40 01209E40",
             Self::Rows1208090 => "BindRetailRotatingFrameConstantRows 01208090",
             Self::Rows120ACB0 => "sub_120ACB0 0120ACB0",
             Self::Rows249F9E0 => "sub_249F9E0 0249F9E0",
@@ -435,9 +444,28 @@ impl Wrapper {
     /// Byte offsets of the tail cells (masks, `E3D1BE0`, `E63A7E0`) from the bank-0 cell of `k`.
     fn tail_bank(self) -> (usize, usize, usize) {
         match self {
-            Self::Rows249F9E0 => (0x14, 0x18, 0xC),
+            Self::Rows249F9E0 | Self::Rows1209E40 { compute: true } => (0x14, 0x18, 0xC),
             _ => (0, 0, 0),
         }
+    }
+}
+
+/// Resolve the diagnosed interface identity, never dereferencing its removed context (+8).
+///
+/// # Safety
+/// `interface` is the title interface object; only its first qword must be readable.
+pub unsafe fn interface_wrapper(image: usize, interface: usize) -> Result<Wrapper, Refusal> {
+    if interface == 0 {
+        return Err(Refusal::NullInterface);
+    }
+    let vtable: usize = unsafe { rd(interface) };
+    use sv_prim::bind_tables::{Route, entries::wrapper_route};
+
+    let route = vtable.checked_sub(image + PE_BIAS).and_then(|va| u32::try_from(va).ok()).and_then(wrapper_route);
+    match route {
+        Some(Route::GraphicsOnly) => Ok(Wrapper::Rows1209E40 { compute: false }),
+        Some(Route::ComputeOnly) => Ok(Wrapper::Rows1209E40 { compute: true }),
+        _ => Err(Refusal::UnknownInterface { vtable }),
     }
 }
 
@@ -550,7 +578,7 @@ pub unsafe fn replay_wrapper(wrapper: Wrapper, cells: &RowCells, row_index: u32,
                             Err(refusal) => return out.refuse(refusal),
                         }
                         match wrapper {
-                            Wrapper::Rows1208090 => {
+                            Wrapper::Rows1208090 | Wrapper::Rows1209E40 { .. } => {
                                 if let Some(k) = index {
                                     clear_tail(cells.masks + 4 * k as usize);
                                 }
@@ -709,6 +737,20 @@ unsafe fn wrapper_export(wrapper: Wrapper, image: usize, ctx: usize, row_index: 
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_rotating_rows_bind_1208090(image: usize, ctx: usize, row_index: usize, _a3: usize, out: *mut u64) -> u64 {
     unsafe { wrapper_export(Wrapper::Rows1208090, image, ctx, row_index, out) }
+}
+
+/// Entry cut at 01209E40 (`rdi` = interface, `esi` = row index).
+///
+/// # Safety
+/// As [`interface_wrapper`] and [`skylinevice_rotating_rows_select`].
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_rotating_rows_bind_1209e40(image: usize, interface: usize, row_index: usize, _a3: usize, out: *mut u64) -> u64 {
+    unsafe { out.write(0) };
+    let wrapper = match unsafe { interface_wrapper(image, interface) } {
+        Ok(wrapper) => wrapper,
+        Err(reason) => return refuse("sub_1209E40 01209E40", Some(row_index as u32), 0, reason),
+    };
+    unsafe { wrapper_export(wrapper, image, 0, row_index, out) }
 }
 
 /// Entry cut at 0120ACB0 (`rdi` = ctx, `esi` = row index).
