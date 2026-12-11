@@ -1,0 +1,49 @@
+; SPIR-V
+; Version: 1.6
+; Generator: Khronos Glslang Reference Front End; 11
+; Bound: 27
+; Schema: 0
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main" %gl_FragDepth %initializedDepth %gl_FragCoord
+               OpExecutionMode %main OriginUpperLeft
+               OpExecutionMode %main DepthReplacing
+               OpSource GLSL 450
+               OpSourceExtension "GL_EXT_samplerless_texture_functions"
+               OpName %main "main"
+               OpName %gl_FragDepth "gl_FragDepth"
+               OpName %initializedDepth "initializedDepth"
+               OpName %gl_FragCoord "gl_FragCoord"
+               OpDecorate %gl_FragDepth BuiltIn FragDepth
+               OpDecorate %initializedDepth Binding 0
+               OpDecorate %initializedDepth DescriptorSet 0
+               OpDecorate %gl_FragCoord BuiltIn FragCoord
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+      %float = OpTypeFloat 32
+%_ptr_Output_float = OpTypePointer Output %float
+%gl_FragDepth = OpVariable %_ptr_Output_float Output
+          %9 = OpTypeImage %float 2D 0 0 0 1 Unknown
+%_ptr_UniformConstant_9 = OpTypePointer UniformConstant %9
+%initializedDepth = OpVariable %_ptr_UniformConstant_9 UniformConstant
+    %v4float = OpTypeVector %float 4
+%_ptr_Input_v4float = OpTypePointer Input %v4float
+%gl_FragCoord = OpVariable %_ptr_Input_v4float Input
+    %v2float = OpTypeVector %float 2
+        %int = OpTypeInt 32 1
+      %v2int = OpTypeVector %int 2
+      %int_0 = OpConstant %int 0
+       %uint = OpTypeInt 32 0
+     %uint_0 = OpConstant %uint 0
+       %main = OpFunction %void None %3
+          %5 = OpLabel
+         %12 = OpLoad %9 %initializedDepth
+         %17 = OpLoad %v4float %gl_FragCoord
+         %18 = OpVectorShuffle %v2float %17 %17 0 1
+         %21 = OpConvertFToS %v2int %18
+         %23 = OpImageFetch %v4float %12 %21 Lod %int_0
+         %26 = OpCompositeExtract %float %23 0
+               OpStore %gl_FragDepth %26
+               OpReturn
+               OpFunctionEnd

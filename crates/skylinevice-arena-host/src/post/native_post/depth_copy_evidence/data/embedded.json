@@ -1,0 +1,54 @@
+{
+  "effect_sha256": "64bdc14f70c1542148ffcbdd13e34fef76e7be256379d8c122829f7c77501899",
+  "parsed": 144512,
+  "trailing_hex": "0100000000",
+  "stage_counts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    125
+  ],
+  "techniques": 125,
+  "selected": {
+    "table_index": 120,
+    "technique": "CS_CopySubresourceTex_1_Dst2d_Src2d",
+    "technique_word": "013C13B5",
+    "technique_file_offset": 125077,
+    "pass_index": 120,
+    "pass_file_offset": 127981,
+    "pass_compute_one_based": 121,
+    "stage_ordinal": 120,
+    "stage_name": "CS_CopySubresourceTex_1_Dst2d_Src2d_b61d65bc_Wrapped",
+    "wrapper_offset": 119767,
+    "code_sha256": "2ddf2ca40737f90dce18fb33366d4b262561aeb78fff620db0f9ea522d57e6a2"
+  },
+  "stage": {
+    "family": 5,
+    "ordinal": 120,
+    "name": "CS_CopySubresourceTex_1_Dst2d_Src2d_b61d65bc_Wrapped",
+    "flags": 60,
+    "wrapper_offset": 119767,
+    "wrapper_len": 640,
+    "wrapper_sha256": "7959d03c9ad020849c90b084c4c97b97c11baad3cba638008bc4de727ed6a52f",
+    "header_sha256": "cdc80d40d75a93783e6dacd1a70a73bdb395b5671fd45754996524a7be10c73f",
+    "code_sha256": "2ddf2ca40737f90dce18fb33366d4b262561aeb78fff620db0f9ea522d57e6a2",
+    "code_bytes": 320,
+    "metadata_sha256": "12ffac6ecc46bc4a775a7989bbf60db10ddac997f726dfe75c066dee559eb72c",
+    "extension_bytes": 81
+  },
+  "not_selected_depth_stencil": {
+    "table_index": 124,
+    "technique": "CS_CopySubresourceTex_DS_Dst2d_Src2d",
+    "technique_word": "013E1445",
+    "technique_file_offset": 125093,
+    "pass_index": 124,
+    "pass_file_offset": 128077,
+    "pass_compute_one_based": 125,
+    "stage_ordinal": 124,
+    "stage_name": "CS_CopySubresourceTex_DS_Dst2d_Src2d_10daf673_Wrapped",
+    "wrapper_offset": 123480,
+    "code_sha256": "fc1b8f870d24f0b91eb286f7a397e23bc74d78a11770f20dc0637ca29c926f25"
+  }
+}

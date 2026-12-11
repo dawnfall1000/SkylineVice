@@ -1,0 +1,10 @@
+va	name	kind	comment
+0384AFE4	CopyFullSceneDepthScalarToDisplaySuffix	site	Equal render/display extents arm reached0384AE66: dst[[BF0F130]+8],src[[BF1A428]+8]. Records+38=0 select mip0/layer0; +18=-1 is buffer byte count. Original0026A900 selects scalar depth-bit copy, not DS. See depth_copy_evidence CONTRACT.
+0026B1F3	ReadCopyDestinationTextureSubresourceSelector	site	Reads destination record+38, not +18. Selected caller0384AFE4 zeroes+38; mip0/layer0/plane0, one mip iteration. Existing meaningful names preserved.
+0026B2D9	ReadCopySourceTextureSubresourceSelector	site	Reads source record+38; selected value0 gives mip0/layer0. Source general path drops plane quotient; selected scalar depth descriptor is main plane.
+0026B6B9	SelectTextureCopyComponentsFromDestinationFormat	site	Selected dst28h: dword09E8D0F4[27h]=1 -> program0. DS program4 only when BOTH dst/src14h or76h. Source14h component count2 does not force stencil copy.
+0026B794	SelectEmbeddedTextureCopyProgramByShapes	site	Original table0E3BDE30 index25*dstShape+5*srcShape+component. Selected two nonarray2D shapes4 plus component0 ->120 -> embedded scalar copy stage120.
+0026C0CC	CheckPostCopyDestinationMetadataSize	site	Conditional toolkit suffix08534F70 requires destination packed metadata size nonzero. Selected creator03FD144C clears desc+0B;00256670 third size0 ->01BCCD55 size gatezero. Do not infer this draw harmless on other creators.
+0394A2EE	PublishEmbeddedTextureCopyProgram	site	125-entry loop joins technique.firstPass->24B pass byte5->one-based compute stage. Selected table120 -> firstPass120 -> byte5=121 -> serialized stage120. No mounted SGD5 ordinal substitution.
+0AAFC0E0	EmbeddedCopySubresourceTextureEffect	data	Serialized Sh0601 effect,144517 bytes,SHA25664bdc14f70c1542148ffcbdd13e34fef76e7be256379d8c122829f7c77501899.125 compute stages. Selected index120=CS_CopySubresourceTex_1_Dst2d_Src2d;124 DS not selected. Preserve existing labels as aliases.
+09E8D0F4	EngineFormatPhysicalComponentCounts	data	Existing engine_format_components_table retained. DWORD elements, not bytes: engine14h entry2,engine28h entry1.0026B6B9 indexes by destination format-1.
