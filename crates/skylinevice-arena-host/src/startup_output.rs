@@ -4271,11 +4271,18 @@ pub(crate) fn rotating_roots_for_draw(image: usize, ctx: usize) -> Option<Startu
     })
 }
 
+/// Use only the calling thread's active recording; never open a new frame at
+/// a declaration/projection entry or enqueue for a future frame.
+pub(crate) fn try_resource_access_recording(image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+    reader_recorder(image, work)
+}
+
 fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
-    let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
-    WORKER_CONTEXT.with_borrow_mut(|context| {
+    WORKER_CONTEXT.with(|cell| {
+        let mut context = cell.try_borrow_mut().context("native frame recorder is already borrowed")?;
         let Some(frame) = context.first_frame.as_mut() else { return Ok(false) };
         let Some(active) = frame.commands.active() else { return Ok(false) };
+        let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
         let key = active.key();
         let commands = &mut frame.commands;
         let mut retain = |lease| commands.retain(key, lease);

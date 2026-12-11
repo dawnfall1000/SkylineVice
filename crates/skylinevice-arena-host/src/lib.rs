@@ -377,6 +377,10 @@ pub(crate) mod startup_frame_graph_jobs_prologue;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "sched/native_mainview/mod.rs"]
 pub(crate) mod native_mainview;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/startup_resource_access_bridge.rs"]
+mod startup_resource_access_bridge;
 #[path = "sched/native_render_phase.rs"]
 pub(crate) mod native_render_phase;
 // r415: SwitchRetailLegacyCommandRange 011F5120, ResetCameraAndDefaultConstantBinding 011E0630,

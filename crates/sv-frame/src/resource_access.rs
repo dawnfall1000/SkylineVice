@@ -28,7 +28,11 @@
 
 use ash::vk;
 use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
+
+use crate::FrameGeneration;
 
 // ------------------------------------------------------------------ records
 
@@ -125,6 +129,101 @@ impl SubRange {
 pub enum Range {
     Whole,
     Sub(SubRange),
+}
+
+// CPU declaration eligibility, independent of Vulkan layout and completion.
+// FrameCommands owns the scope. Native jobs record into that same primary.
+type Publication = dyn Send + Sync;
+type ResourceKey = (usize, u64, u64); // title image, engine backing, native handle
+
+#[derive(Default)]
+struct CoveredCells {
+    whole: bool,
+    cells: HashSet<(u32, u32)>,
+}
+
+fn cells_in(r: SubRange) -> impl Iterator<Item = (u32, u32)> {
+    (r.layer0..r.end_layer()).flat_map(move |layer| (r.mip0..r.end_mip()).map(move |mip| (layer, mip)))
+}
+
+impl CoveredCells {
+    fn stamp(&mut self, range: Range) {
+        match range {
+            Range::Whole => {
+                self.whole = true;
+                self.cells.clear();
+            }
+            Range::Sub(r) if !self.whole => self.cells.extend(cells_in(r)),
+            Range::Sub(_) => {}
+        }
+    }
+
+    fn project(&self, requested: Range, sub: Option<SubRange>) -> Vec<Range> {
+        if self.whole {
+            return vec![requested];
+        }
+        let Some(r) = sub else { return Vec::new() };
+        let hits: Vec<_> = cells_in(r).filter(|cell| self.cells.contains(cell)).collect();
+        if hits.len() as u64 == u64::from(r.layers) * u64::from(r.mips) && !hits.is_empty() {
+            return vec![requested];
+        }
+        hits.into_iter().map(|(layer0, mip0)| Range::Sub(SubRange {
+            layer0, mip0, mips: 1, layers: 1, aspect: r.aspect,
+        })).collect()
+    }
+}
+
+#[derive(Default)]
+struct Coverage(HashMap<ResourceKey, (Weak<Publication>, CoveredCells)>);
+
+impl Coverage {
+    fn stamp(&mut self, key: ResourceKey, lease: &Arc<Publication>, range: Range) {
+        let publication = Arc::downgrade(lease);
+        let entry = self.0.entry(key).or_insert_with(|| (publication.clone(), CoveredCells::default()));
+        if !entry.0.ptr_eq(&publication) {
+            *entry = (publication, CoveredCells::default());
+        }
+        entry.1.stamp(range);
+    }
+
+    fn project(&self, key: ResourceKey, lease: &Arc<Publication>, requested: Range, sub: Option<SubRange>) -> Vec<Range> {
+        self.0.get(&key)
+            .filter(|(publication, _)| publication.ptr_eq(&Arc::downgrade(lease)))
+            .map_or_else(Vec::new, |(_, cells)| cells.project(requested, sub))
+    }
+}
+
+static RECORDING_COVERAGE: LazyLock<Mutex<HashMap<FrameGeneration, Coverage>>> = LazyLock::new(Default::default);
+
+/// The CPU eligibility scope survives a prefix submit/resume, but not a final
+/// submit, abort or owner drop. The actual command recorder owns the GPU leases.
+pub(crate) struct CoverageScope(FrameGeneration);
+
+impl CoverageScope {
+    pub(crate) fn begin(key: FrameGeneration) -> Self {
+        RECORDING_COVERAGE.lock().unwrap_or_else(|e| e.into_inner()).insert(key, Coverage::default());
+        Self(key)
+    }
+}
+
+impl Drop for CoverageScope {
+    fn drop(&mut self) {
+        RECORDING_COVERAGE.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+    }
+}
+
+/// Stamp only after an operation records successfully on this generation.
+pub fn stamp_declaration(frame: FrameGeneration, key: ResourceKey, lease: &Arc<Publication>, range: Range) {
+    if let Some(coverage) = RECORDING_COVERAGE.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&frame) {
+        coverage.stamp(key, lease, range);
+    }
+}
+
+/// Intersect the request with earlier declarations without adding coverage.
+/// `sub` is the concrete image footprint, including for whole-image requests.
+pub fn project_declaration(frame: FrameGeneration, key: ResourceKey, lease: &Arc<Publication>, requested: Range, sub: Option<SubRange>) -> Vec<Range> {
+    RECORDING_COVERAGE.lock().unwrap_or_else(|e| e.into_inner()).get(&frame)
+        .map_or_else(Vec::new, |coverage| coverage.project(key, lease, requested, sub))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -305,6 +404,34 @@ pub fn engine_class(a5: u32) -> Result<EngineClass, AccessError> {
         .find(|(raw, _)| u32::from(*raw) == a5)
         .map(|(_, class)| *class)
         .ok_or(AccessError::UnknownKind { a5 })
+}
+
+/// Projection at 00240C50 has its own admission, not the declaration table.
+pub fn decode_projection(raw: u16, pipe: u8) -> Result<EngineAccess, AccessError> {
+    match raw {
+        0x21 | 0x25 | 0x9C => decode_access_fields(u32::from(raw), pipe),
+        a5 => Err(AccessError::UnknownKind { a5: u32::from(a5) }),
+    }
+}
+
+/// The 001FDB60 visitor's own code/flag encoding and pipe split.
+pub fn decode_projection_visitor(code: u16, flag: u8) -> Result<EngineAccess, AccessError> {
+    let raw = code | if flag == 0 { 0x80 } else if flag & 1 != 0 { 0xA0 }
+        else if flag & 2 != 0 { 0x20 } else { 0x40 };
+    match (code, flag) {
+        (1 | 5 | 0x85, 0) | (0x25, 2) | (0x45, 4) =>
+            decode_access_fields(u32::from(raw), u8::from(code & 31 == 5)),
+        _ => Err(AccessError::UnknownKind { a5: u32::from(raw) }),
+    }
+}
+
+/// 00220730 does not apply the generic dispatcher's low-kind remap.
+pub fn decode_declaration_visitor(code: u16, flag: u8) -> EngineAccess {
+    let kind = (code & 31) as u8;
+    let v7 = code | (u16::from(flag & 1) << 5);
+    let flags = ACTION_FLAGS[kind as usize] | if v7 & 0x20 != 0 { 0x2000_0000 } else { 0x1000_0000 };
+    let staged = (v7 | 0x80) as u8;
+    EngineAccess { raw: u16::from(staged), kind, flags, pipe: Pipe::Compute, entry: u16::from(staged) }
 }
 
 /// Vulkan state of a subresource or buffer after an access.
@@ -786,6 +913,54 @@ impl BufferTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cells(mip0: u32, mips: u32, layer0: u32, layers: u32) -> SubRange {
+        SubRange { mip0, mips, layer0, layers, aspect: AspectClass::Color }
+    }
+
+    #[test]
+    fn declaration_coverage_projection_does_not_stamp_or_expand() {
+        let mut coverage = Coverage::default();
+        let lease: Arc<Publication> = Arc::new(1);
+        let key = (1, 2, 3);
+        let full = cells(0, 3, 0, 2);
+        let a = Range::Sub(cells(2, 1, 0, 1));
+        let b = Range::Sub(cells(0, 1, 1, 1));
+        assert!(coverage.project(key, &lease, Range::Whole, Some(full)).is_empty());
+        coverage.stamp(key, &lease, b);
+        coverage.stamp(key, &lease, a);
+        assert_eq!(coverage.project(key, &lease, Range::Whole, Some(full)), vec![a, b]);
+        assert_eq!(coverage.project(key, &lease, Range::Whole, Some(full)), vec![a, b]);
+        assert_eq!(coverage.project(key, &lease, b, Some(cells(0, 1, 1, 1))), vec![b]);
+        let replacement: Arc<Publication> = Arc::new(2);
+        assert!(coverage.project(key, &replacement, Range::Whole, Some(full)).is_empty());
+        coverage.stamp(key, &replacement, a);
+        assert_eq!(coverage.project(key, &replacement, Range::Whole, Some(full)), vec![a]);
+        coverage.stamp(key, &replacement, Range::Whole);
+        assert_eq!(coverage.project(key, &replacement, Range::Whole, Some(full)), vec![Range::Whole]);
+        assert_eq!(coverage.project(key, &replacement, a, Some(cells(2, 1, 0, 1))), vec![a]);
+        assert_eq!(Arc::strong_count(&replacement), 1); // only the recorder, not coverage, retains owners
+    }
+
+    #[test]
+    fn declaration_coverage_projection_and_visitor_decoders_are_separate() {
+        for (raw, kind) in [(0x21, 1), (0x25, 5), (0x9C, 28)] {
+            let op = decode_projection(raw, 1).unwrap();
+            assert_eq!((op.raw, op.kind, op.pipe), (raw, kind, Pipe::Compute));
+        }
+        assert!(decode_access(0x25, 1).is_err());
+        assert!(decode_projection(0x85, 1).is_err());
+        for (code, flag, raw, pipe) in [(0x85, 0, 0x85, Pipe::Compute), (0x25, 2, 0x25, Pipe::Compute),
+                                        (0x45, 4, 0x45, Pipe::Compute), (1, 0, 0x81, Pipe::Graphics)] {
+            let op = decode_projection_visitor(code, flag).unwrap();
+            assert_eq!((op.raw, op.pipe), (raw, pipe));
+        }
+        assert!(decode_projection_visitor(0xFFFF, 0).is_err());
+        for (flag, raw, flags) in [(0, 0x85, 0x1000_0005), (1, 0xA5, 0x2000_0005), (2, 0x85, 0x1000_0005)] {
+            let op = decode_declaration_visitor(5, flag);
+            assert_eq!((op.raw, op.entry, op.flags, op.pipe), (raw, raw, flags, Pipe::Compute));
+        }
+    }
 
     fn texture(mips: u8, slices: u16, format: u8) -> ResourceRecord {
         ResourceRecord { flags: 0x980, id: 7, slices, kind: 1, format, mips }

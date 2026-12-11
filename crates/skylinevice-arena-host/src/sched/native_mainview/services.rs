@@ -56,6 +56,12 @@ pub fn with_job_recording(work: &mut dyn FnMut(&mut crate::startup_reader_chokes
     crate::startup_reader_chokes::with_recording(env.image, work)
 }
 
+/// Active primary opened by the JobCtx segment source; no implicit begin.
+pub(crate) fn try_job_resource_access_recording(work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+    let env = job_env()?;
+    crate::startup_output::try_resource_access_recording(env.image, work)
+}
+
 // ------------------------------------------------------------------------- segments
 
 /// Segment source: the regular frame recording, begun early when the first job needs it.

@@ -1,13 +1,10 @@
 //! S1 RA1: the one shared native `declare()` (spec
 //! `docs/engine/native-renderer-spec/S1/spec.md` 2.2).
 //!
-//! Every native bind/draw/dispatch/copy/clear owner, the replaced title
-//! declaration entries (`0023F890`, `00240C50`, `00240EF0`, `062FDC60`,
-//! `064137D0`) and the 58 wrapper declare slots funnel here. A declaration is
-//! either recorded now (the caller owns the primary recording) or appended to
-//! its worker's `ContextLog` and applied when `flush_worker_logs` replays it
-//! (`SyncRecorder::access` -> [`replay`]). The tracker state changes only when
-//! the declaration is applied, so layout follows recording order.
+//! The live S1 entries declare (`0023F890`, `00220730`) or project earlier
+//! declarations (`00240C50`, `001FDB60`) on the active native recording. A
+//! projection only orders already covered subresources and never stamps them.
+//! Legacy `Sink::Log` remains separate; these entries do not enqueue into it.
 //!
 //! Resolution: the key is the engine object address. Built in: texfamily
 //! backings (image) and raw-view roots (buffer); other owners register an
@@ -16,7 +13,7 @@
 //! regardless of its `+0x12` id, see the handoff note on id 0).
 
 use crate::startup_reader_chokes::{self as chokes, Lease, Recording};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -140,22 +137,100 @@ pub unsafe fn declare_engine(image: usize, sink: Sink<'_, '_>, lane: u8, a2: u8,
     if record == 0 {
         return Ok(Declared::Ignored(Ignore::NullRecord));
     }
-    let (access, _class) = ra::decode_access(a5, a2)?;
+    let (access, _) = ra::decode_access(a5, a2)?;
     let fields = unsafe { ResourceRecord::read(record) };
-    if resolve(image, record as u64).is_none() {
-        return Ok(Declared::Ignored(if fields.id == 0 { Ignore::IdZero } else { Ignore::UnknownKey }));
+    let key = record as u64;
+    let Some(found) = resolve(image, key) else { return Ok(ignored(fields, key, access)) };
+    let range = engine_range(&fields, packed, &found)?;
+    let op = AccessOp { lane, key, range, access: Access::Engine(access) };
+    match sink {
+        Sink::Record(rec) => apply_declaration(rec, image, &op, found),
+        Sink::Log(buffer) => declare(image, Sink::Log(buffer), op),
     }
-    let range = if fields.is_typed_texture() {
-        let sub = ra::decode_range(packed, &fields)?;
-        if sub.mip0 == 0 && sub.layer0 == 0 && sub.mips == fields.total_mips() && sub.layers == fields.total_layers() {
-            Range::Whole
-        } else {
-            Range::Sub(sub)
-        }
-    } else {
-        Range::Whole
+}
+
+fn engine_range(fields: &ResourceRecord, packed: u64, found: &Resolved) -> Result<Range> {
+    if !fields.is_typed_texture() {
+        return Ok(Range::Whole);
+    }
+    let sub = ra::decode_range(packed, fields)?;
+    let Resolved::Image { mips, layers, .. } = found else {
+        bail!("typed resource record resolved to a native buffer");
     };
-    declare(image, sink, AccessOp { lane, key: record as u64, range, access: Access::Engine(access) })
+    // In particular, a stock single-cell sentinel must not expand to a
+    // multi-cell native image when its physical extent is larger.
+    if sub.mip0 == 0 && sub.layer0 == 0 && sub.mips == *mips && sub.layers == *layers {
+        Ok(Range::Whole)
+    } else {
+        Ok(Range::Sub(sub))
+    }
+}
+
+fn ignored(fields: ResourceRecord, key: u64, access: ra::EngineAccess) -> Declared {
+    if fields.id == 0 {
+        Declared::Ignored(Ignore::IdZero)
+    } else {
+        sv_core::startup_guard_log::observe_once("resource access unknown backing", key, || {
+            format!("resource-access backing {key:#x} ({access:?}) has no native owner")
+        });
+        Declared::Ignored(Ignore::UnknownKey)
+    }
+}
+
+/// Fresh-coverage visitor 00220730; no guest holder or pending ring.
+/// # Safety
+/// `record` is null or a readable stock resource record.
+pub unsafe fn declare_visitor_engine(image: usize, rec: &mut Recording<'_>, record: usize, packed: u64, code: u16, flag: u8) -> Result<Declared> {
+    if !ra::declare_enabled() {
+        return Ok(Declared::Disabled);
+    }
+    if record == 0 {
+        return Ok(Declared::Ignored(Ignore::NullRecord));
+    }
+    let access = ra::decode_declaration_visitor(code, flag);
+    ensure!((code, flag) == (5, 0), "undeclared 00220730 visitor tuple {code:#x}/{flag:#x} ({access:?})");
+    let fields = unsafe { ResourceRecord::read(record) };
+    let key = record as u64;
+    let Some(found) = resolve(image, key) else { return Ok(ignored(fields, key, access)) };
+    let range = engine_range(&fields, packed, &found)?;
+    let op = AccessOp { lane: 1, key, range, access: Access::Engine(access) };
+    apply_declaration(rec, image, &op, found)
+}
+
+/// Layout-neutral order on earlier coverage only. `access` comes from one of
+/// the projection-specific decoders, not the ordinary declare table.
+/// # Safety
+/// `record` is null or a readable stock resource record.
+pub unsafe fn project_engine(image: usize, rec: &mut Recording<'_>, record: usize, packed: u64, access: ra::EngineAccess) -> Result<Declared> {
+    if !ra::declare_enabled() {
+        return Ok(Declared::Disabled);
+    }
+    let Some(frame) = rec.key else { return Ok(Declared::Recorded { barriers: 0 }) };
+    if record == 0 {
+        return Ok(Declared::Ignored(Ignore::NullRecord));
+    }
+    let fields = unsafe { ResourceRecord::read(record) };
+    let key = record as u64;
+    let Some(found) = resolve(image, key) else { return Ok(ignored(fields, key, access)) };
+    let requested = engine_range(&fields, packed, &found)?;
+    let (handle, lease) = found.identity();
+    let footprint = match (&found, requested) {
+        (Resolved::Image { owner, mips, layers, .. }, Range::Sub(r)) => Some(check_range(owner, r, *mips, *layers)?),
+        (Resolved::Image { mips, layers, format, .. }, Range::Whole) => Some(SubRange {
+            mip0: 0, mips: *mips, layer0: 0, layers: *layers,
+            aspect: if chokes::aspect_of(*format).contains(vk::ImageAspectFlags::COLOR) {
+                ra::AspectClass::Color
+            } else {
+                ra::AspectClass::DepthStencil
+            },
+        }),
+        (Resolved::Buffer { .. }, _) => None,
+    };
+    let mut barriers = 0;
+    for range in ra::project_declaration(frame, (image, key, handle), lease, requested, footprint) {
+        barriers += apply_resolved(rec, image, &found, range, Want::OrderOnly, None)?;
+    }
+    Ok(Declared::Recorded { barriers })
 }
 
 fn want_of(access: Access) -> Result<Want> {
@@ -178,17 +253,41 @@ pub fn replay(rec: &mut Recording<'_>, image: usize, op: &AccessOp) -> Result<De
         });
         return Ok(Declared::Ignored(Ignore::UnknownKey));
     };
-    let want = want_of(op.access)?;
+    apply_declaration(rec, image, op, found)
+}
+
+impl Resolved {
+    fn identity(&self) -> (u64, &Lease) {
+        use ash::vk::Handle;
+        match self {
+            Self::Image { image, lease, .. } => (image.as_raw(), lease),
+            Self::Buffer { buffer, lease, .. } => (buffer.as_raw(), lease),
+        }
+    }
+}
+
+fn apply_declaration(rec: &mut Recording<'_>, image: usize, op: &AccessOp, found: Resolved) -> Result<Declared> {
+    let native = match op.access { Access::Native(access) => Some(access), _ => None };
+    let barriers = apply_resolved(rec, image, &found, op.range, want_of(op.access)?, native)?;
+    if let Some(frame) = rec.key {
+        let (handle, lease) = found.identity();
+        let range = match found { Resolved::Buffer { .. } => Range::Whole, _ => op.range };
+        ra::stamp_declaration(frame, (image, op.key, handle), lease, range);
+    }
+    Ok(Declared::Recorded { barriers })
+}
+
+fn apply_resolved(rec: &mut Recording<'_>, image: usize, found: &Resolved, range: Range, want: Want, native: Option<ra::NativeAccess>) -> Result<usize> {
     match found {
         Resolved::Image { owner, image: vk_image, format, mips, layers, lease } => {
-            let range = match op.range {
+            let range = match range {
                 Range::Whole => None,
-                Range::Sub(sub) => Some(check_range(owner, sub, mips, layers)?),
+                Range::Sub(sub) => Some(check_range(owner, sub, *mips, *layers)?),
             };
-            if let Access::Native(n) = op.access {
-                if n.is_read() && !chokes::image_tracked(image, vk_image)? {
+            if let Some(n) = native {
+                if n.is_read() && !chokes::image_tracked(image, *vk_image)? {
                     // S1 2.2.3: unwritten-before-read keeps the first-init path.
-                    if !chokes::drain_first_init_of(rec, image, vk_image)? {
+                    if !chokes::drain_first_init_of(rec, image, *vk_image)? {
                         bail!(
                             "{owner} image {vk_image:?} declared {n:?} before any tracked producer wrote it: \
                              bind it through use_image for its first-use initialisation"
@@ -196,19 +295,18 @@ pub fn replay(rec: &mut Recording<'_>, image: usize, op: &AccessOp) -> Result<De
                     }
                 }
             }
-            let barriers = chokes::apply_image_access(rec, image, vk_image, format, Some((mips, layers)), range, want, &lease)?;
-            Ok(Declared::Recorded { barriers })
+            chokes::apply_image_access(rec, image, *vk_image, *format, Some((*mips, *layers)), range, want, lease)
         }
         Resolved::Buffer { buffer, lease, .. } => {
-            (rec.retain)(lease)?;
+            (rec.retain)(lease.clone())?;
             let planned = {
                 let mut all = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
                 all.get_or_insert_with(HashMap::new)
-                    .entry((image, vk::Handle::as_raw(buffer)))
+                    .entry((image, vk::Handle::as_raw(*buffer)))
                     .or_default()
                     .plan(want)
             };
-            let Some(planned) = planned else { return Ok(Declared::Recorded { barriers: 0 }) };
+            let Some(planned) = planned else { return Ok(0) };
             let barrier = planned.memory_barrier();
             unsafe {
                 rec.device.cmd_pipeline_barrier2(
@@ -216,7 +314,7 @@ pub fn replay(rec: &mut Recording<'_>, image: usize, op: &AccessOp) -> Result<De
                     &vk::DependencyInfo::default().memory_barriers(std::slice::from_ref(&barrier)),
                 );
             }
-            Ok(Declared::Recorded { barriers: 1 })
+            Ok(1)
         }
     }
 }
