@@ -1,11 +1,19 @@
 # Source-pinned selected TAA2/U shader adapter
 
-**Correction after 4de2ce67:** see [OPTIONAL-HISTORY-CORRECTION.md](OPTIONAL-HISTORY-CORRECTION.md).
-Main sampled USER2+50 is universally `SourceSelectedFloat`, requiring the recorder's
+**Current correction:** see [DEPTH-ASPECT-CORRECTION.md](DEPTH-ASPECT-CORRECTION.md).
+`TRANSFORM` is now `taa2-original-cfg-typed-v3`. Main2640/2646 USER2+70 and
+prepare2644 USER2+20 carry `DepthAspectFloat` for their actual input176+08 / BF1A428
+DEPTH-only Float view. Main USER0+C0 / USER2+10 remain separate Uint stencil views.
+No generic numeric/aspect admission is relaxed. The v3 compile-only receipts are in
+`depth-aspect-correction/`; no v3 lowering/validator/test/GPU acceptance is claimed.
+
+**Prior optional-history correction after 4de2ce67:** see
+[OPTIONAL-HISTORY-CORRECTION.md](OPTIONAL-HISTORY-CORRECTION.md).
+Main sampled USER2+50 remains universally `SourceSelectedFloat`, requiring the recorder's
 actual real-R8-history or reset existing-black-owner proof on each publication. Storage230
-remains exactly R8_UNORM. `TRANSFORM` is now `taa2-original-cfg-typed-v2`; the historical
-44-module receipts below and `file-manifest.json` describe the original v1 release, not
-new v2 validation. The correction's compile-only receipts are separate.
+remains exactly R8_UNORM. That correction's v2 compile-only receipts are separate.
+The historical 44-module receipts below and `file-manifest.json` describe the original
+v1 release, not v2 or v3 validation.
 
 ## Scope and dependencies
 
