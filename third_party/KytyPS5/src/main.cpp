@@ -39,10 +39,6 @@ static void PrintUsage() {
 	    "  --user-name <name>                   Local user name (1-16 bytes). Default: Kyty.\n");
 	::printf("  --user-id <num>                      Local user ID. Default: %d.\n",
 	         Config::DEFAULT_USER_ID);
-	::printf("  --mic <name>                        Capture from this microphone; omit for silence.\n");
-	::printf("  --audio-3d                          Enable 3D audio support for games.\n");
-	::printf("  --audio-output <value>              Report TV, AVReceiver (7.1), SoundBar (5.1),\n"
-	         "                                      or Headphones to games. Default: TV.\n");
 	::printf("  --controller-color <#RRGGBB>        Override the controller lightbar color.\n");
 	::printf("  --controller-volume <0-100>         DualSense speaker volume. Default: 50.\n");
 	::printf("  --controller-vibration <0-100>      DualSense vibration intensity. Default: 100.\n");
@@ -200,7 +196,6 @@ struct Flag {
 static constexpr Flag FLAGS[] = {
     {"--rd", &ConfigOptions::renderdoc_enabled},
     {"--fullscreen", &ConfigOptions::fullscreen_enabled},
-    {"--audio-3d", &ConfigOptions::audio_3d_enabled},
     {"--hdr", &ConfigOptions::hdr_enabled},
     {"--hide-cursor", &ConfigOptions::hide_cursor_enabled},
     {"--stretch", &ConfigOptions::stretch_enabled},
@@ -391,13 +386,6 @@ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_he
 		} else if (arg == "--user-id") {
 			if (!ParseUserId(value, options.config.user_id)) {
 				::printf("invalid user ID: %s\n", value.c_str());
-				return false;
-			}
-		} else if (arg == "--mic") {
-			options.config.audio_input_device = value;
-		} else if (arg == "--audio-output") {
-			if (!ParseEnum(value, options.config.audio_output)) {
-				::printf("invalid audio output: %s\n", value.c_str());
 				return false;
 			}
 		} else if (arg == "--controller-color") {

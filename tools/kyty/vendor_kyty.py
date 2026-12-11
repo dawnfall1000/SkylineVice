@@ -96,7 +96,10 @@ def build_base(upstream, scratch, before=None):
 def walk(root, skip):
     for dirpath, dirnames, filenames in os.walk(root):
         rel = Path(dirpath).relative_to(root)
-        dirnames[:] = [d for d in dirnames if (rel / d).as_posix() not in skip and d != ".git"]
+        # Dependency checkouts can survive removal from PINNED. They are not
+        # vendored files; do not compare or delete a user's ignored clones.
+        dirnames[:] = [d for d in dirnames if (rel / d).as_posix() not in skip
+                      and d != ".git" and not (Path(dirpath) / d / ".git").exists()]
         for f in filenames:
             yield (rel / f).as_posix()
 

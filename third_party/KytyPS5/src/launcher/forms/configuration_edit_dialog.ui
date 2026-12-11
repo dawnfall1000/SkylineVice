@@ -81,44 +81,6 @@
            </layout>
           </widget>
          </item>
-         <item row="2" column="0">
-          <widget class="QGroupBox" name="audio_group">
-           <property name="title"><string>Audio</string></property>
-           <layout class="QFormLayout" name="audioLayout">
-            <property name="fieldGrowthPolicy">
-             <enum>QFormLayout::AllNonFixedFieldsGrow</enum>
-            </property>
-            <item row="0" column="0">
-             <widget class="QLabel" name="label_audio_input_device">
-              <property name="text"><string>Microphone:</string></property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QComboBox" name="comboBox_audio_input_device"/>
-            </item>
-            <item row="1" column="0">
-             <widget class="QLabel" name="label_audio_output">
-              <property name="text"><string>Output:</string></property>
-             </widget>
-            </item>
-            <item row="1" column="1">
-             <widget class="QComboBox" name="comboBox_audio_output">
-              <property name="toolTip"><string>Audio device games see: TV, AV amplifier (7.1), sound bar (5.1) or headphones.</string></property>
-              <item><property name="text"><string>TV</string></property></item>
-              <item><property name="text"><string>AV Amplifier</string></property></item>
-              <item><property name="text"><string>Sound Bar</string></property></item>
-              <item><property name="text"><string>Headphones</string></property></item>
-             </widget>
-            </item>
-            <item row="2" column="1">
-             <widget class="QCheckBox" name="checkBox_audio_3d">
-              <property name="text"><string>3D audio</string></property>
-              <property name="toolTip"><string>Allow games to select their 3D audio mix.</string></property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-         </item>
          <item row="0" column="1" rowspan="3">
           <widget class="QGroupBox" name="graphics_group">
            <property name="title">

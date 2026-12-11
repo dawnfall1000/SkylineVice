@@ -17,7 +17,7 @@ All **61 audited imports and 122 direct call/jump sites** now route to the nativ
 
 Removed Kyty's audio lifecycle initialization and `InitAudio_1` / `InitVoice_1` registrations. The launcher preview uses FFmpeg instead of Kyty AJM, retaining SDL3 playback. Controller rumble retains its existing SDL fallback instead of the retired audio-haptics helper; native title haptics belong to `sv-audio` / `sv-input`.
 
-**No production audio-layer source was deleted.** Seven internal old-layer tests were relocated intact into `third_party/KytyPS5/src/libs/retired_audio_tests`; the AudioPropagation case was split out of the unrelated kernel-filesystem suite into that directory. CMake targets were preserved with updated paths. The deletion card should remove these retained internal tests with the old layer.
+The subsequent deletion phase removed the retired production layer, its eight internal test sources, CMake targets and audio-only OpenAL Soft/LibAtrac9/C Opus dependencies. SDL3 and FFmpeg remain for live consumers. See [removal report](removal-status.md) for build evidence and remaining QA.
 
 ## Lifecycle and threading
 
@@ -70,4 +70,4 @@ The implementation is ready for downstream removal and verification; **audio par
 7. Mount resolution returns a host filename. Package-backed AvPlayer sources must use title file callbacks or gain a package-aware base opener; a virtual member cannot be opened with a host-file path alone.
 8. The launcher preview's FFmpeg ATRAC9 RIFF support and encoder-delay behavior need the optional launcher regression run.
 
-`t_f4f902a9` removes the now-unreferenced layer and internal tests/build dependencies. `t_03397fcb` owns clean builds, playback regression and the final documentation/parity claim. This implementation handoff is not those runtime results.
+`t_f4f902a9` removed the now-unreferenced layer and internal tests/build dependencies. `t_03397fcb` owns clean builds, playback regression and the final documentation/parity claim. This implementation handoff is not those runtime results.

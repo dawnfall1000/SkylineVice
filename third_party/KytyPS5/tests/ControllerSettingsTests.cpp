@@ -21,9 +21,7 @@ struct Rumble {
 };
 Uint64                             now = 1000;
 std::vector<Rumble>                rumble;
-std::vector<Rumble>                haptics;
 std::vector<std::array<Uint8, 32>> effects;
-bool                               haptics_handles_rumble = false;
 std::array<Rumble, 6>               pad_rumble {};
 std::vector<int>                    closed_pads;
 std::array<std::array<Uint8, 3>, 6> pad_colors {};
@@ -102,6 +100,13 @@ bool GetBooleanProperty(SDL_PropertiesID pad, const char* name, bool) {
 #undef SDL_GetBooleanProperty
 
 #include "graphics/presentation/vrInput.h"
+#include "trace/svtrace.h"
+
+// Standalone controller fixture: no trace session is opened. Assertion failures
+// still abort in common; only their optional trace flush has no sink here.
+namespace SvTrace {
+void Flush() {}
+} // namespace SvTrace
 
 namespace Libs::Vr {
 // No headset runtime: each Sense controller reads the first player.
@@ -109,14 +114,6 @@ VrControllerInput OpenXrGetController(int) {
 	return {};
 }
 } // namespace Libs::Vr
-
-namespace Libs::Controller::DualSenseHaptics {
-bool SetVibration(int, uint8_t large_motor, uint8_t small_motor, uint32_t duration_ms) {
-	haptics.push_back({large_motor, small_motor, duration_ms});
-	return haptics_handles_rumble;
-}
-void Shutdown() {}
-} // namespace Libs::Controller::DualSenseHaptics
 
 namespace Libs::LibKernel {
 uint64_t KYTY_SYSV_ABI KernelGetProcessTime() {
@@ -136,7 +133,6 @@ using namespace Libs::Controller;
 struct Controller {
 	Controller() {
 		now                    = 1000;
-		haptics_handles_rumble = false;
 		Initialize();
 		Check(PadInit() == 0 && PadOpen(Config::GetUserId(), 0, 0, nullptr) == 1,
 		      "the standard controller port did not open");
@@ -148,7 +144,6 @@ struct Controller {
 		          GetSettingScale(Setting::TriggerEffectIntensity) == 1.0f,
 		      "controller initialization retained old settings");
 		rumble.clear();
-		haptics.clear();
 		effects.clear();
 	}
 	~Controller() { Shutdown(); }
@@ -390,28 +385,27 @@ void TestMaskedTriggersAndValidation() {
 	effect = LastEffect();
 	Check(ZoneStrength(effect.left_trigger, 2) == 6 && effect.right_trigger[3] == 5,
 	      "restoring strong intensity did not recover original trigger strengths");
-	Check(rumble.empty() && haptics.empty(), "trigger intensity resent vibration");
+	Check(rumble.empty(), "trigger intensity resent vibration");
 }
 
 void TestIndependentOutputsAndPadSwitch() {
 	Controller controller;
-	haptics_handles_rumble = true;
 	SetRumble(200, 100);
 	now += 100;
 	CycleSetting(Setting::VibrationIntensity);
 	CycleSetting(Setting::VibrationIntensity);
-	Check(rumble.empty() && haptics.back().large == 66 && haptics.back().small == 33 &&
-	          haptics.back().duration == 65435,
-	      "haptics rumble did not receive scaled motors and remaining duration");
+	Check(!rumble.empty() && rumble.back().large == 66 * 257 && rumble.back().small == 33 * 257 &&
+	          rumble.back().duration == 65435,
+	      "SDL rumble did not receive scaled motors and remaining duration");
 	PadTriggerEffectParam param {};
 	param.trigger_mask       = 1;
 	param.command[0].mode    = 1;
 	param.command[0].data[1] = 8;
 	Check(PadSetTriggerEffect(1, &param) == 0, "trigger request failed");
-	const auto vibration_calls = haptics.size();
+	const auto vibration_calls = rumble.size();
 	const auto trigger_calls   = effects.size();
 	CycleSetting(Setting::SpeakerVolume);
-	Check(haptics.size() == vibration_calls && effects.size() == trigger_calls,
+	Check(rumble.size() == vibration_calls && effects.size() == trigger_calls,
 	      "speaker volume resent controller effects");
 	Connect(2);
 	Disconnect(1);
@@ -420,13 +414,13 @@ void TestIndependentOutputsAndPadSwitch() {
 	Disconnect(2);
 	Connect(2);
 	Check(GetActiveControllerId() == 2, "active controller did not change");
-	haptics.clear();
+	rumble.clear();
 	effects.clear();
 	CycleSetting(Setting::VibrationIntensity);
 	CycleSetting(Setting::TriggerEffectIntensity);
 	CycleSetting(Setting::TriggerEffectIntensity);
 	Check(effects.empty(), "previous controller's trigger effects leaked to new pad");
-	for (const auto& request: haptics) {
+	for (const auto& request: rumble) {
 		Check(request.large == 0 && request.small == 0,
 		      "previous controller's vibration leaked to new pad");
 	}
@@ -434,12 +428,12 @@ void TestIndependentOutputsAndPadSwitch() {
 	Check(PadSetTriggerEffect(1, &param) == 0, "replacement pad trigger request failed");
 	EmergencyShutdown();
 	Check(GetActiveControllerId() == -1, "released controller remained active");
-	haptics.clear();
+	rumble.clear();
 	effects.clear();
 	CycleSetting(Setting::VibrationIntensity);
 	CycleSetting(Setting::TriggerEffectIntensity);
 	Check(effects.empty(), "released controller received a trigger request");
-	for (const auto& request: haptics) {
+	for (const auto& request: rumble) {
 		Check(request.large == 0 && request.small == 0,
 		      "released controller retained a cached vibration");
 	}
@@ -565,13 +559,13 @@ void TestDedicatedKeyboardOutputs() {
 	Check(PadReadState(3, &data) == OK && data.buttons == PAD_BUTTON_CROSS &&
 	          pad_rumble[2].large == 100 * 257 && pad_rumble[2].small == 50 * 257,
 	      "keyboard reassignment reset an unaffected player's input or output");
-	haptics_handles_rumble = true;
 	SetRumble(200, 100);
 	for (int mode = 0; mode < 4; mode++) {
 		CycleKeyboardPlayer();
 	}
-	Check(GetActiveControllerId() == HOST_INPUT_CONTROLLER_ID && haptics.back().large == 0 &&
-	          haptics.back().small == 0 && haptics.back().duration == 0,
+	Check(GetActiveControllerId() == HOST_INPUT_CONTROLLER_ID && !rumble.empty() &&
+	          rumble.back().large == 0 &&
+	          rumble.back().small == 0 && rumble.back().duration == 0,
 	      "moving player one's pad retained its DualSense vibration request");
 	Shutdown();
 	Config::Load(Config::ConfigOptions {});

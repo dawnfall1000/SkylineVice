@@ -1,58 +1,8 @@
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
-# Spatial audio renders synchronously to memory. SDL owns playback.
-function(kyty_add_openal)
-	set(LIBTYPE STATIC)
-	set(ALSOFT_UTILS OFF)
-	set(ALSOFT_EXAMPLES OFF)
-	set(ALSOFT_INSTALL OFF)
-	set(ALSOFT_ENABLE_MODULES OFF)
-	# Clang cannot infer nonblocking on libstdc++ 16 std::variant::emplace.
-	set(HAVE_WFUNCTION_EFFECTS OFF)
-	set(ALSOFT_EAX OFF)
-	set(ALSOFT_RTKIT OFF)
-	foreach(backend PIPEWIRE PULSEAUDIO ALSA OSS SOLARIS SNDIO WASAPI DSOUND WINMM JACK
-	                COREAUDIO OBOE OPENSL PORTAUDIO WAVE)
-		set(ALSOFT_BACKEND_${backend} OFF)
-	endforeach()
-	if(MSVC)
-		string(APPEND CMAKE_CXX_FLAGS " /EHsc /GR")
-	else()
-		string(APPEND CMAKE_CXX_FLAGS " -fexceptions -frtti")
-	endif()
-	# OpenAL builds its private copy of fmt.
-	get_directory_property(kyty_includes INCLUDE_DIRECTORIES)
-	set_directory_properties(PROPERTIES INCLUDE_DIRECTORIES "")
-	add_subdirectory(openal-soft EXCLUDE_FROM_ALL)
-	set_directory_properties(PROPERTIES INCLUDE_DIRECTORIES "${kyty_includes}")
-endfunction()
-kyty_add_openal()
-install(FILES openal-soft/COPYING openal-soft/BSD-3Clause openal-soft/LICENSE-pffft
-	DESTINATION licenses/openal-soft)
-
 add_subdirectory(cpuinfo)
 
 include(FetchContent)
-
-# The Bluetooth DualSense transports speaker audio as fixed-size Opus packets.
-set(kyty_build_testing_saved "${BUILD_TESTING}")
-set(BUILD_TESTING OFF)
-set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
-set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
-if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
-	# Opus assumes MSVC accepts SSE4.1 intrinsics without per-file flags, but
-	# clang-cl rejects them in its baseline x64 files. Its AVX2 dispatch also
-	# depends on the SSE4.1 declarations, so retain the x64 SSE2 baseline only.
-	set(OPUS_X86_MAY_HAVE_SSE4_1 OFF CACHE BOOL "" FORCE)
-	set(OPUS_X86_MAY_HAVE_AVX2 OFF CACHE BOOL "" FORCE)
-endif()
-FetchContent_Declare(opus
-	GIT_REPOSITORY https://github.com/xiph/opus.git
-	GIT_TAG ddbe48383984d56acd9e1ab6a090c54ca6b735a6
-	GIT_SHALLOW FALSE)
-FetchContent_MakeAvailable(opus)
-set(BUILD_TESTING "${kyty_build_testing_saved}")
-install(FILES "${opus_SOURCE_DIR}/COPYING" DESTINATION "licenses/opus")
 
 # Headsets are driven through OpenXR. Only the static loader is built; the runtime that serves it
 # (for example SteamVR, Monado or Virtual Desktop) comes from the user's system.
@@ -144,7 +94,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(zstd zarchive_source)
 
 # Keep the fetched libraries' install rules out of the package.
-foreach(kyty_dir "${opus_SOURCE_DIR}" "${openxr_SOURCE_DIR}" "${xbyak_SOURCE_DIR}" "${zydis_SOURCE_DIR}"
+foreach(kyty_dir "${openxr_SOURCE_DIR}" "${xbyak_SOURCE_DIR}" "${zydis_SOURCE_DIR}"
 		"${zstd_SOURCE_DIR}/build/cmake")
 	set_property(DIRECTORY "${kyty_dir}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 endforeach()
@@ -246,13 +196,6 @@ if (NOT TARGET FFmpeg::ffmpeg)
 	endif()
 	add_subdirectory(ffmpeg-core)
 	add_library(FFmpeg::ffmpeg ALIAS ffmpeg)
-endif()
-
-file(GLOB LIBATRAC9_SOURCES LibAtrac9/C/src/*.c)
-add_library(LibAtrac9 STATIC ${LIBATRAC9_SOURCES})
-target_include_directories(LibAtrac9 PUBLIC LibAtrac9/C/src)
-if(MSVC)
-	target_compile_options(LibAtrac9 PRIVATE /W0)
 endif()
 
 set(TRACY_STATIC ON CACHE BOOL "" FORCE)

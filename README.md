@@ -1,6 +1,6 @@
 # SkylineVice
 
-SkylineVice is a private, educational work-in-progress Windows runtime for the PS5 retail title. The title's original ELF runs on a vendored KytyPS5 (the executing base). Two subsystems are replaced at the engine: the **renderer** (resources, descriptors, views, command spans, shader/state, GPU memory) with a Rust/Vulkan implementation, and **input** with native SDL3. Streamed memory and its I/O run as stock title code over a native libSceAmpr provider. Everything else (kernel, threads, files, libc, audio, save data, system services) is Kyty. No game data, shaders or generated title variants are in this repository; they stay local.
+SkylineVice is a private, educational work-in-progress Windows runtime for the PS5 retail title. The title's original ELF runs on a vendored KytyPS5 (the executing base). Two subsystems are replaced at the engine: the **renderer** (resources, descriptors, views, command spans, shader/state, GPU memory) with a Rust/Vulkan implementation, and **input** with native SDL3. Streamed memory and its I/O run as stock title code over a native libSceAmpr provider. Title audio imports route to the native Rust `sv-audio` owner over SDL3 (output, AJM, ACM, AvPlayer and Voice); see [migration status](docs/engine/audio-native/migration-status.md). Everything else (kernel, threads, files, libc, save data, system services) is Kyty. No game data, shaders or generated title variants are in this repository; they stay local.
 
 ## Status
 
@@ -10,13 +10,13 @@ Native rendering shows the landing screen, the full intro movie with audio and t
 
 | Path | Contents |
 |---|---|
-| `crates/` | Rust workspace: `skylinevice-arena-host` (the DLL attached to Kyty), `sv-prim`, `sv-frame`, `sv-vkcore`, `sv-shader` (renderer), `sv-input`, `sv-stream-bridge` (native libSceAmpr provider), `sv-pkgfs` (package reader), `sv-av`, `sv-core`, `sv-effects`, `sv-quality`, and dev tools |
+| `crates/` | Rust workspace: `skylinevice-arena-host` (the DLL attached to Kyty), `sv-prim`, `sv-frame`, `sv-vkcore`, `sv-shader` (renderer), `sv-input`, `sv-audio`, `sv-stream-bridge` (native libSceAmpr provider), `sv-pkgfs` (package reader), `sv-av`, `sv-core`, `sv-effects`, `sv-quality`, and dev tools |
 | `tools/boot/` | build gate, boot and capture scripts ([how-to](docs/howto/boot-howto.md)) |
 | `tools/kyty/` | Kyty build, plan export, vendoring, patch stack, bridge ([README](tools/kyty/README.md)) |
 | `tools/title-startup/` | installers that attach the arena to the stock PE, and the Python tests |
 | `tools/census/`, `tools/ida/` | census and IDA scripts; `tools/ida/query/` read-only query helpers |
 | `docs/` | `design/`, `howto/`, `engine/`, `history/`; index in [docs/README.md](docs/README.md) |
-| `third_party/KytyPS5/` | vendored KytyPS5 at `d3e3251` plus `tools/kyty/patches/0001..0010` |
+| `third_party/KytyPS5/` | vendored KytyPS5 at `d3e3251` plus `tools/kyty/patches/0001..0012` |
 | `external/` | submodules: `AnyPS5` (only to regenerate the stock PE), `ReScaleFrame` (reference) |
 | `community-site/` | separate community knowledge site |
 

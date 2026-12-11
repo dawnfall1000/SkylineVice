@@ -192,53 +192,6 @@ option(KYTY_BUILD_LAUNCHER "Build Qt launcher" ON)
 config_compiler_and_linker()
 
 add_subdirectory("${KYTY_THIRD_PARTY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty")
-if(TARGET OpenAL AND CLANG)
-	function(kyty_patch_openal_source rel_path out_name search_str replace_str)
-		set(_orig "${KYTY_THIRD_PARTY_DIR}/openal-soft/${rel_path}")
-		set(_patched "${CMAKE_CURRENT_BINARY_DIR}/${out_name}")
-		file(READ "${_orig}" _src)
-		string(REPLACE "${search_str}" "${replace_str}" _src "${_src}")
-		file(WRITE "${_patched}.tmp" "${_src}")
-		execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-			"${_patched}.tmp" "${_patched}"
-		)
-		file(REMOVE "${_patched}.tmp")
-		set_source_files_properties("${_orig}"
-			DIRECTORY "${KYTY_THIRD_PARTY_DIR}/openal-soft"
-			PROPERTIES HEADER_FILE_ONLY TRUE
-		)
-		target_sources(OpenAL PRIVATE "${_patched}")
-	endfunction()
-
-	set(_kyty_openal_fix_header "${CMAKE_CURRENT_BINARY_DIR}/openal_nonblocking_fix.h")
-	file(GENERATE OUTPUT "${_kyty_openal_fix_header}" CONTENT
-		"#pragma once\n#include \"opthelpers.h\"\n#undef NONBLOCKING\n#define NONBLOCKING\n"
-	)
-	if(KYTY_CLANG_CL)
-		target_compile_options(OpenAL PRIVATE
-			$<$<COMPILE_LANGUAGE:CXX>:/FI${_kyty_openal_fix_header}>
-		)
-		# MSVC STL 14.52+ breaks template argument deduction for &std::unique_ptr::operator* in views::transform.
-		target_include_directories(OpenAL PRIVATE "${KYTY_THIRD_PARTY_DIR}/openal-soft/alc")
-		kyty_patch_openal_source("alc/alc.cpp" "openal_alc_patched.cpp"
-			"std::views::transform(&ContextBase::EffectSlotCluster::operator*)"
-			"std::views::transform([](auto &c) -> auto& { return *c; })"
-		)
-	else()
-		target_compile_options(OpenAL PRIVATE
-			"$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${_kyty_openal_fix_header}>"
-		)
-		if(LINUX)
-			# Clang <= 19 with libstdc++ 14 rejects is_constructible_v on std::array of a nested struct with NSDMIs.
-			foreach(_effect_name IN ITEMS chorus distortion pshifter fshifter)
-				kyty_patch_openal_source("alc/effects/${_effect_name}.cpp" "openal_${_effect_name}_patched.cpp"
-					"mUpsampler.emplace()"
-					"mUpsampler.emplace(decltype(mUpsampler)::value_type{})"
-				)
-			endforeach()
-		endif()
-	endif()
-endif()
 add_subdirectory("${KYTY_SOURCE_DIR}/common" "${CMAKE_CURRENT_BINARY_DIR}/common")
 # SkylineVice: .pkg archives through sv-pkgfs (crates/sv-pkgfs; cargo-built DLL + import library).
 set(SKYLINEVICE_PKGFS_INCLUDE "" CACHE PATH "sv-pkgfs include directory (sv_pkgfs.h)")
@@ -395,17 +348,7 @@ if (KYTY_CLANG_CL)
 	set_source_files_properties(${kyty_emulator_src} PROPERTIES COMPILE_FLAGS "-Wno-pragma-pack -Wno-deprecated-declarations -D_TIMESPEC_DEFINED")
 endif()
 
-# Keep the renderer's OpenAL headers and compile definitions private.
-set(spatial_renderer_src
-	"${KYTY_SOURCE_DIR}/libs/spatialRenderer.cpp"
-	"${KYTY_SOURCE_DIR}/libs/audio3d.cpp"
-	"${KYTY_SOURCE_DIR}/libs/audioSpeakerArray.cpp"
-)
-list(REMOVE_ITEM kyty_emulator_src ${spatial_renderer_src})
-add_library(kyty_spatial_audio STATIC ${spatial_renderer_src})
-target_link_libraries(kyty_spatial_audio PRIVATE common OpenAL::OpenAL)
-
-set(kyty_emulator_link_libraries common Vulkan::Headers SPIRV-Tools-static SDL3::SDL3-static kyty_spatial_audio imgui xxhash FFmpeg::ffmpeg fmt::fmt nlohmann_json::nlohmann_json LibAtrac9 kyty_git_version Zydis::Zydis xbyak::xbyak opus OpenXR::openxr_loader libzstd_static)
+set(kyty_emulator_link_libraries common Vulkan::Headers SPIRV-Tools-static SDL3::SDL3-static imgui xxhash FFmpeg::ffmpeg fmt::fmt nlohmann_json::nlohmann_json kyty_git_version Zydis::Zydis xbyak::xbyak OpenXR::openxr_loader libzstd_static)
 
 # Linux system libraries.
 if(LINUX)
@@ -524,16 +467,6 @@ add_executable(trophy_system_tests EXCLUDE_FROM_ALL
 target_link_libraries(trophy_system_tests common Vulkan::Headers)
 target_include_directories(trophy_system_tests PRIVATE ${inc_headers})
 
-add_kyty_full_emulator_test(audio_propagation_tests
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioPropagationTests.cpp")
-
-add_executable(avplayer_file_tests EXCLUDE_FROM_ALL
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AvPlayerFileTests.cpp"
-	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
-)
-target_link_libraries(avplayer_file_tests common FFmpeg::ffmpeg ZArchive::zarchive)
-target_include_directories(avplayer_file_tests PRIVATE ${inc_headers})
-
 add_executable(vdecsw_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/VdecswTests.cpp"
 	"${KYTY_SOURCE_DIR}/libs/videoDec2Decoder.cpp"
@@ -626,38 +559,6 @@ add_executable(shader_structurize_tests EXCLUDE_FROM_ALL
 target_link_libraries(shader_structurize_tests common kyty_test_gtest)
 target_include_directories(shader_structurize_tests PRIVATE ${inc_headers})
 
-add_executable(audio_out2_port_tests EXCLUDE_FROM_ALL
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioOut2PortTests.cpp"
-	"${KYTY_SOURCE_DIR}/libs/libAudio2.cpp"
-	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
-)
-target_link_libraries(audio_out2_port_tests common fmt::fmt kyty_spatial_audio)
-target_include_directories(audio_out2_port_tests PRIVATE ${inc_headers})
-
-add_executable(audio_out_timing_tests EXCLUDE_FROM_ALL "${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioOutTimingTests.cpp")
-target_link_libraries(audio_out_timing_tests common fmt::fmt SDL3::SDL3-static kyty_spatial_audio)
-target_include_directories(audio_out_timing_tests PRIVATE ${inc_headers})
-
-add_executable(ngs2_sampler_tests EXCLUDE_FROM_ALL
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/Ngs2SamplerTests.cpp"
-	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
-)
-target_link_libraries(ngs2_sampler_tests common fmt::fmt LibAtrac9)
-target_include_directories(ngs2_sampler_tests PRIVATE ${inc_headers})
-
-add_executable(ajm_resample_tests EXCLUDE_FROM_ALL
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AjmResampleTests.cpp"
-	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
-)
-target_link_libraries(ajm_resample_tests common fmt::fmt FFmpeg::ffmpeg LibAtrac9 opus)
-target_include_directories(ajm_resample_tests PRIVATE ${inc_headers})
-
-add_executable(pad_haptics_tests EXCLUDE_FROM_ALL
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/PadHapticsTests.cpp"
-)
-target_link_libraries(pad_haptics_tests common fmt::fmt SDL3::SDL3-static opus kyty_spatial_audio)
-target_include_directories(pad_haptics_tests PRIVATE ${inc_headers})
-
 add_executable(controller_settings_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/ControllerSettingsTests.cpp"
 	"${KYTY_SOURCE_DIR}/libs/padVr.cpp"
@@ -713,14 +614,6 @@ add_executable(rtc_tests EXCLUDE_FROM_ALL
 	"${KYTY_SOURCE_DIR}/loader/timer.cpp")
 target_link_libraries(rtc_tests common kyty_test_gtest)
 target_include_directories(rtc_tests PRIVATE ${inc_headers})
-
-add_executable(voice_tests EXCLUDE_FROM_ALL
-	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/VoiceTests.cpp"
-	"${KYTY_SOURCE_DIR}/libs/libVoice.cpp"
-	"${KYTY_SOURCE_DIR}/loader/symbolDatabase.cpp"
-	"${KYTY_SOURCE_DIR}/loader/timer.cpp")
-target_link_libraries(voice_tests common kyty_test_gtest)
-target_include_directories(voice_tests PRIVATE ${inc_headers})
 
 add_executable(playgo_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/PlayGoTests.cpp"
@@ -899,7 +792,6 @@ if(BUILD_TESTING)
 	add_test(NAME build_flags COMMAND $<TARGET_FILE:build_flags_tests>)
 	add_test(NAME archive_file COMMAND $<TARGET_FILE:archive_file_tests>)
 	add_test(NAME trophy_system COMMAND $<TARGET_FILE:trophy_system_tests>)
-	add_test(NAME avplayer_file COMMAND $<TARGET_FILE:avplayer_file_tests>)
 	add_test(NAME vdecsw COMMAND $<TARGET_FILE:vdecsw_tests>)
 	add_test(NAME bit_array COMMAND $<TARGET_FILE:bit_array_tests>)
 	add_test(NAME lru_cache COMMAND $<TARGET_FILE:lru_cache_tests>)
@@ -910,11 +802,6 @@ if(BUILD_TESTING)
 	add_test(NAME event_queue_lifetime COMMAND $<TARGET_FILE:event_queue_lifetime_tests>)
 	add_test(NAME kernel_file_system COMMAND $<TARGET_FILE:kernel_file_system_tests>)
 	add_test(NAME sync_on_address COMMAND $<TARGET_FILE:sync_on_address_tests>)
-	add_test(NAME audio_out2_port COMMAND $<TARGET_FILE:audio_out2_port_tests>)
-	add_test(NAME audio_out_timing COMMAND $<TARGET_FILE:audio_out_timing_tests>)
-	add_test(NAME ngs2_sampler COMMAND $<TARGET_FILE:ngs2_sampler_tests>)
-	add_test(NAME ajm_resample COMMAND $<TARGET_FILE:ajm_resample_tests>)
-	add_test(NAME pad_haptics COMMAND $<TARGET_FILE:pad_haptics_tests>)
 	add_test(NAME controller_settings COMMAND $<TARGET_FILE:controller_settings_tests>)
 	add_test(NAME host_input COMMAND $<TARGET_FILE:host_input_tests>)
 	add_test(NAME save_data_memory COMMAND $<TARGET_FILE:save_data_memory_tests>)
@@ -926,7 +813,6 @@ if(BUILD_TESTING)
 	add_test(NAME save_data_dialog COMMAND $<TARGET_FILE:save_data_dialog_tests>)
 	add_test(NAME http_uri_parse COMMAND $<TARGET_FILE:http_uri_parse_tests>)
 	add_test(NAME rtc COMMAND $<TARGET_FILE:rtc_tests>)
-	add_test(NAME voice COMMAND $<TARGET_FILE:voice_tests>)
 	add_test(NAME playgo COMMAND $<TARGET_FILE:playgo_tests>)
 	add_test(NAME vr_tracker2 COMMAND $<TARGET_FILE:vr_tracker2_tests>)
 	add_test(NAME user_service COMMAND $<TARGET_FILE:user_service_tests>)
@@ -1022,7 +908,6 @@ if(BUILD_TESTING)
 		build_flags_tests
 		archive_file_tests
 		trophy_system_tests
-		avplayer_file_tests
 		vdecsw_tests
 		bit_array_tests
 		lru_cache_tests
@@ -1035,11 +920,6 @@ if(BUILD_TESTING)
 		sync_on_address_tests
 		shader_recompiler_compute_tests
 		virtual_memory_allocation_tests
-		audio_out2_port_tests
-		audio_out_timing_tests
-		ngs2_sampler_tests
-		ajm_resample_tests
-		pad_haptics_tests
 		controller_settings_tests
 		host_input_tests
 		save_data_memory_tests
@@ -1051,7 +931,6 @@ if(BUILD_TESTING)
 		save_data_dialog_tests
 		http_uri_parse_tests
 		rtc_tests
-		voice_tests
 		playgo_tests
 		vr_tracker2_tests
 		user_service_tests
