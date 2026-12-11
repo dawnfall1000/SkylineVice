@@ -1,4 +1,4 @@
-//! Recorder-private temporal scalar sources. Authority: native_post/scalar_buffer_evidence.
+//! Recorder-private temporal scalar sources. Authority: docs/engine/temporal-scalars/source-evidence.
 //! No shortened class-0 publication: the 52-byte camera row is private to this adapter.
 //! P is the effective PRIMARY/gfx binding, never a recomputation at resolve time.
 
