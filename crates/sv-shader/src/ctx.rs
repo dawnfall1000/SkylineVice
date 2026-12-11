@@ -430,6 +430,11 @@ impl<'a> Ctx<'a> {
         self.projection.plan.as_ref().and_then(|p| p.exec.as_ref())
     }
 
+    /// r388: predicate (bool id) of the predicated arm the current instruction lies in, if any.
+    pub(crate) fn current_arm(&self) -> Option<u32> {
+        self.arm
+    }
+
     pub(crate) fn in_fragment_quad_loop(&self) -> bool {
         self.loop_ids.last().is_some_and(|l| l.live_var.is_some())
     }

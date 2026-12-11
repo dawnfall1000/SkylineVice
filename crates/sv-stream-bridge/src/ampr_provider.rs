@@ -106,11 +106,67 @@ unsafe extern "system" {
 
 /// Committed, writable host memory for the whole span (the reference's
 /// `IsValidGuestRange(.., write)`).
+///
+/// VirtualQuery derives `RegionSize` by walking page-table state from the queried page to the
+/// end of the region, so on a multi-GiB guest heap each call costs milliseconds; the AMPR
+/// command path validates every command-buffer header, which put whole seconds of VirtualQuery
+/// on the render thread during world streaming (boot r401b samples). Positive answers are
+/// therefore remembered per 64 KiB granule. Granules only ever leave the cache through
+/// [`forget_writable`], which the window's decommit calls; guest heap granules handed to the
+/// title stay committed for the process lifetime (the base never decommits title heap).
 pub fn writable(address: u64, bytes: u64) -> bool {
     if address == 0 || address.checked_add(bytes).is_none() {
         return false;
     }
     let end = address + bytes;
+    let first = address >> GRANULE_SHIFT;
+    let last = (end - 1) >> GRANULE_SHIFT;
+    if let Ok(known) = WRITABLE_GRANULES.lock() {
+        if (first..=last).all(|g| known.contains(&g)) {
+            return true;
+        }
+    }
+    if !query_writable(address, end) {
+        return false;
+    }
+    if let Ok(mut known) = WRITABLE_GRANULES.lock() {
+        if known.len() > (1 << 20) {
+            known.clear();
+        }
+        // Only granules the queried span covered completely are known to be writable.
+        let full_first = (address + GRANULE - 1) >> GRANULE_SHIFT;
+        let full_last_excl = end >> GRANULE_SHIFT;
+        for g in full_first..full_last_excl {
+            known.insert(g);
+        }
+        // A partially covered granule is remembered only if the whole granule checks out.
+        for g in [first, last] {
+            if !known.contains(&g) && query_writable(g << GRANULE_SHIFT, (g + 1) << GRANULE_SHIFT) {
+                known.insert(g);
+            }
+        }
+    }
+    true
+}
+
+const GRANULE_SHIFT: u32 = 16;
+const GRANULE: u64 = 1 << GRANULE_SHIFT;
+static WRITABLE_GRANULES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u64>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+
+/// Drop cached writability for `[address, address + bytes)` (called before a decommit).
+pub fn forget_writable(address: u64, bytes: u64) {
+    if bytes == 0 {
+        return;
+    }
+    if let Ok(mut known) = WRITABLE_GRANULES.lock() {
+        for g in (address >> GRANULE_SHIFT)..=((address + bytes - 1) >> GRANULE_SHIFT) {
+            known.remove(&g);
+        }
+    }
+}
+
+fn query_writable(address: u64, end: u64) -> bool {
     let mut at = address;
     while at < end {
         let mut info = std::mem::MaybeUninit::<MemoryBasicInformation>::zeroed();
@@ -287,6 +343,7 @@ impl Window {
         for (start, end) in self.runs(va, size, true) {
             let address = self.base + start as u64 * AMM_PAGE;
             let bytes = (end - start) as u64 * AMM_PAGE;
+            forget_writable(address, bytes);
             if unsafe { VirtualFree(address as *mut c_void, bytes as usize, MEM_DECOMMIT) } == 0 {
                 return Err(err::EFAULT);
             }
@@ -301,6 +358,7 @@ impl Window {
 
 impl Drop for Window {
     fn drop(&mut self) {
+        forget_writable(self.base, self.end() - self.base);
         unsafe { VirtualFree(self.allocation as *mut c_void, 0, MEM_RELEASE) };
     }
 }

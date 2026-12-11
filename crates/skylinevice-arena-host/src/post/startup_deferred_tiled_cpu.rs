@@ -4,7 +4,6 @@ use crate::startup_deferred_cpu_recipes::{FixedDescriptor, PipelineState};
 use crate::startup_deferred_tiled::{DeferredTiled, deferred_tiled};
 use sv_effects::startup_effect_semantics::SemanticId;
 use sv_core::startup_guard_log::effect_bridge_result;
-use sv_frame::startup_scene_registry::startup_scene_read_only_depth_format;
 use anyhow::{Context, Result, ensure};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -269,11 +268,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
         );
         let selector = declaration.selectors()[0];
         let depth_slot = sv_core::sym!("g_retailSceneReconstructionDepth11Alias");
-        let depth_publication = unsafe { global(image, depth_slot) };
-        let depth_format = match startup_scene_read_only_depth_format(depth_publication)? {
-            Some(format) => format,
-            None => unsafe { wrapper_format(image, depth_slot) }?,
-        };
+        // r290: the cell holds the stock 01BCA250 record (texfamily), whose +0x13 is the
+        // request format byte normalized by 08517230 (0 -> backing format 0x14).
+        let depth_format = unsafe { wrapper_format(image, depth_slot) }?;
         let first = PipelineState {
             layout: unsafe {
                 global(

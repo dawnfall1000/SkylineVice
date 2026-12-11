@@ -41,6 +41,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};
 
+use crate::bind_tables;
 use crate::startup_reader_chokes as chokes;
 use chokes::{ImageRole, ImageUse, Lease, NativeBinding, Recording};
 
@@ -84,6 +85,11 @@ const SLOT_COUNT: usize = 0x800; // 11-bit slot index
 /// choke. Only the CPU slot identity is published, never a descriptor or
 /// Vulkan handle. An ordinary engine rebinding of the same slot supersedes it.
 /// `token` must be admitted by the shared early resolver, even after retirement.
+///
+/// S3 §3 adapter: the native form is [`bind_graphics_storage_native`] (no `ctx`). While stock
+/// binds still write the title context, this keeps writing the title slot exactly as before and
+/// mirrors the bind into the context's native tables (`bind_tables::context`, keyed by the
+/// title context identity) so S5's native dispatcher finds the same state.
 pub unsafe fn bind_graphics_storage(ctx: usize, semantic: u16, token: usize) -> Result<()> {
     if semantic == 0 {
         return Ok(());
@@ -100,8 +106,21 @@ pub unsafe fn bind_graphics_storage(ctx: usize, semantic: u16, token: usize) -> 
             dirty.write_unaligned(dirty.read_unaligned() | (1 << (semantic & 3)));
         }
     }
+    if slot < bind_tables::table::C0_SLOTS {
+        if let Some(key) = bind_tables::ContextKey::title(ctx) {
+            bind_tables::context::with_tables(key, false, |tables| bind_graphics_storage_native(tables, semantic, token))?;
+        }
+    }
     Ok(())
 }
+
+/// S3 §3: `bind(gfx, c0, semantic, NativeToken(token))`, no title memory. The token is
+/// resolved at draw time through the registered owner resolvers and the early resolver.
+pub fn bind_graphics_storage_native(tables: &mut bind_tables::BindTables, semantic: u16, token: usize) -> Result<bool> {
+    let token = std::num::NonZeroUsize::new(token).context("null graphics storage token")?;
+    tables.gfx.bind_token(semantic, token)
+}
+
 /// Linked pass and colour recipe installed by 011DE090.
 #[doc(hidden)]
 pub const CTX_PASS: usize = 0x121D8;
@@ -230,7 +249,42 @@ unsafe fn classify_record(image: usize, record: usize) -> Classified {
     }
 }
 
+/// S3 §3: the reader choke over the native bind tables. The slot entry comes from the
+/// context's native [`bind_tables::BindTables`] when S5 marked that context authoritative, and
+/// otherwise from the title context words through the transitional [`title_entry`] adapter (to be
+/// deleted with the title-memory reads); the resolution rules are one function,
+/// [`bind_tables::resolve`], in the stock order (TXD hook, pending-len, owner resolvers, null F
+/// default address, record / inline / transient).
 unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
+    let native = bind_tables::ContextKey::title(ctx).and_then(|k| bind_tables::context::authoritative_entry(k, key, false));
+    let resolver = ReaderResolver { image, ctx, title: native.is_none() };
+    let entry = match native {
+        Some(entry) => entry,
+        None => Some(unsafe { title_entry(ctx, key) }),
+    };
+    classified(bind_tables::resolve(&resolver, key, entry.as_ref()))
+}
+
+fn classified(r: bind_tables::Resolution) -> Classified {
+    use bind_tables::Resolution as R;
+    match r {
+        R::Null => Classified::View(SlotView::Null),
+        // 0008EB28: a null F slot binds the stock global default address.
+        R::DefaultAddress | R::Stock => Classified::Stock,
+        R::Native(b) => Classified::View(SlotView::Native(b)),
+        R::Cpu { ptr, len } => Classified::View(SlotView::Cpu { ptr, len }),
+        R::Unresolved(why) => Classified::Unresolved(why),
+    }
+}
+
+/// Transitional adapter: the entry the title context holds for `key` (slot word and, for tables
+/// A and F, the pending CPU-constant cell `0008E4E4` / `0008EB66`). The word is kept as a record
+/// identity; the context-inline record of `00936560` / `01342DE0` is recognised by
+/// [`ReaderResolver::record`] (it needs the context address).
+///
+/// # Safety
+/// `ctx` is the live title renderer context.
+unsafe fn title_entry(ctx: usize, key: SlotKey) -> bind_tables::SlotEntry {
     let slot = key.slot as usize;
     let (table, pending) = match key.table {
         Table::A => (CTX_SLOTS_AB, Some(CTX_PENDING_A)),
@@ -239,36 +293,47 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
         Table::F => (CTX_SLOTS_F, Some(CTX_PENDING_F)),
     };
     let word = unsafe { rd::<usize>(ctx + table + 8 * slot) };
-    #[cfg(not(reader_chokes_fixture))]
-    if key.table == Table::B {
-        let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
-        match unsafe { crate::host_services::take_txd_sample(image, ctx, pass, key, word) } {
-            Ok(Some(binding)) => return Classified::View(SlotView::Native(binding)),
-            Ok(None) => (),
-            Err(error) => return Classified::Unresolved(format!("{error:#}")),
+    let pending = pending.map_or(0, |cells| unsafe { rd::<u16>(ctx + cells + 2 * slot) });
+    bind_tables::SlotEntry { bound: bind_tables::Bound::record(word), pending, sampler: bind_tables::table::NO_SAMPLER }
+}
+
+/// The owners `classify_slot` consults.
+struct ReaderResolver {
+    image: usize,
+    ctx: usize,
+    /// The entry came from the title context (inline records are context addresses).
+    title: bool,
+}
+
+impl bind_tables::SlotResolver for ReaderResolver {
+    fn sampled_hook(&self, key: SlotKey, word: usize) -> Result<Option<NativeBinding>> {
+        #[cfg(not(reader_chokes_fixture))]
+        {
+            let pass = unsafe { rd::<usize>(self.ctx + CTX_PASS) };
+            unsafe { crate::host_services::take_txd_sample(self.image, self.ctx, pass, key, word) }
+        }
+        #[cfg(reader_chokes_fixture)]
+        {
+            let _ = (key, word);
+            Ok(None)
         }
     }
-    if let Some(sizes) = pending {
-        // 0008E4E4/0008EB66: a nonzero pending size means the slot holds the
-        // CPU source of constants the stock copies into the ring. It is not
-        // a view record and must not be resolved as one.
-        let len = unsafe { rd::<u16>(ctx + sizes + 2 * slot) } as usize;
-        if len != 0 {
-            return if word == 0 {
-                Classified::Unresolved("pending constants without a source".into())
-            } else {
-                Classified::View(SlotView::Cpu { ptr: word, len })
-            };
+
+    fn owner_view(&self, key: SlotKey, word: usize) -> Option<SlotView> {
+        owner_slot_view(self.image, self.ctx, key, word)
+    }
+
+    fn record(&self, key: SlotKey, record: usize) -> Result<Option<NativeBinding>> {
+        if self.title && key.table == Table::A {
+            // r311: the context-inline buffer record of 00936560 / 01342DE0 needs the context.
+            return unsafe { chokes::resolve_slot_binding(self.image, self.ctx, key.slot, record) };
         }
+        chokes::resolve_binding(self.image, record)
     }
-    if let Some(view) = owner_slot_view(image, ctx, key, word) {
-        return Classified::View(view);
+
+    fn inline(&self, _key: SlotKey, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<Option<NativeBinding>> {
+        chokes::resolve_inline(self.image, buffer).map(Some)
     }
-    if key.table == Table::F && word == 0 {
-        // 0008EB28: a null F slot binds the stock global default address.
-        return Classified::Stock;
-    }
-    unsafe { classify_record(image, word) }
 }
 
 /// Owner resolver for an engine slot record the generic classifier cannot name: the owner that
@@ -480,7 +545,8 @@ pub fn register_texel_provider(provider: TexelProvider) -> Result<()> {
     Ok(())
 }
 
-fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
+/// Resolve through the existing leased texel-view owner without a guest context.
+pub fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
     let provider = TEXEL_PROVIDER
         .lock()
         .ok()
@@ -597,6 +663,9 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
                     | vk::AccessFlags2::INDEX_READ
                     | vk::AccessFlags2::UNIFORM_READ
                     | vk::AccessFlags2::SHADER_STORAGE_READ
+                    // Storage descriptors may be written by either graphics stage.
+                    // Include WAW visibility as well as read-after-write visibility.
+                    | vk::AccessFlags2::SHADER_STORAGE_WRITE
                     | vk::AccessFlags2::SHADER_SAMPLED_READ,
             );
         unsafe {

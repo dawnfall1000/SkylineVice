@@ -628,9 +628,10 @@ impl Pipeline {
             let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut fp);
             instance.get_physical_device_properties2(physical, &mut props);
             let limits = props.properties.limits;
+            // The fp32 flush mode is declared by the lowering only where the device has it
+            // (sv_shader::builder::device_fp32_denorm_flush), so it is not a requirement here.
             ensure!(
-                fp.shader_denorm_flush_to_zero_float32 == vk::TRUE
-                    && fp.shader_signed_zero_inf_nan_preserve_float32 == vk::TRUE,
+                fp.shader_signed_zero_inf_nan_preserve_float32 == vk::TRUE,
                 "CS 1409 float32 execution modes unsupported by this device"
             );
             ensure!(

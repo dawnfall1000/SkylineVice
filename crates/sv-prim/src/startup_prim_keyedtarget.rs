@@ -759,7 +759,8 @@ fn memory_type(
 pub struct NativeTexture {
     device: Device,
     image: vk::Image,
-    memory: vk::DeviceMemory,
+    /// Range of the shared device sub-allocator (r398), returned after the image is destroyed.
+    memory: Option<sv_vkcore::vk_memory::MemoryAllocation>,
     views: Vec<vk::ImageView>,
     handles: KeyedViews,
     /// See `VkRecipe::quantise_bits`; `[0; 4]` when the image has the engine's own grid.
@@ -794,10 +795,8 @@ impl Drop for NativeTexture {
             if self.image != vk::Image::null() {
                 self.device.destroy_image(self.image, None);
             }
-            if self.memory != vk::DeviceMemory::null() {
-                self.device.free_memory(self.memory, None);
-            }
         }
+        drop(self.memory.take());
     }
 }
 
@@ -925,7 +924,7 @@ pub unsafe fn create_texture(
             image: device
                 .create_image(&info, None)
                 .context("create keyed image")?,
-            memory: vk::DeviceMemory::null(),
+            memory: None,
             views: Vec::new(),
             handles: KeyedViews {
                 sampled: None,
@@ -942,25 +941,23 @@ pub unsafe fn create_texture(
             sampled_swizzle: vkr.sampled_swizzle,
             sampled_aspect: vkr.sampled_aspect,
         };
-        let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(texture.image);
-        texture.memory = device
-            .allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(requirements.size)
-                    .memory_type_index(memory_type(
+        texture.memory = Some(
+            sv_vkcore::vk_memory::allocate_image(
+                device,
+                &memory,
+                texture.image,
+                sv_vkcore::vk_memory::ResourceTiling::Optimal,
+                |requirements| {
+                    memory_type(
                         &memory,
                         requirements.memory_type_bits,
                         vk::MemoryPropertyFlags::DEVICE_LOCAL,
-                    )?)
-                    .push_next(&mut dedicated),
-                None,
+                    )
+                },
             )
-            .context("allocate keyed image memory")?;
-        device
-            .bind_image_memory(texture.image, texture.memory, 0)
-            .context("bind keyed image memory")?;
+            .context("allocate keyed image memory")?,
+        );
         let make = |texture: &mut NativeTexture,
                     format: vk::Format,
                     swizzle: vk::ComponentMapping,
@@ -1040,7 +1037,8 @@ const KEYED_BUFFER_USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
 pub struct NativeBuffer {
     device: Device,
     buffer: vk::Buffer,
-    memory: vk::DeviceMemory,
+    /// Range of the shared device sub-allocator (r398), returned after the buffer is destroyed.
+    memory: Option<sv_vkcore::vk_memory::MemoryAllocation>,
     size: vk::DeviceSize,
 }
 
@@ -1050,10 +1048,8 @@ impl Drop for NativeBuffer {
             if self.buffer != vk::Buffer::null() {
                 self.device.destroy_buffer(self.buffer, None);
             }
-            if self.memory != vk::DeviceMemory::null() {
-                self.device.free_memory(self.memory, None);
-            }
         }
+        drop(self.memory.take());
     }
 }
 
@@ -1086,28 +1082,20 @@ pub unsafe fn create_buffer(
                     None,
                 )
                 .context("create keyed buffer")?,
-            memory: vk::DeviceMemory::null(),
+            memory: None,
             size,
         };
-        let requirements = device.get_buffer_memory_requirements(native.buffer);
         let memory = instance.get_physical_device_memory_properties(physical);
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().buffer(native.buffer);
-        native.memory = device
-            .allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(requirements.size)
-                    .memory_type_index(memory_type(
-                        &memory,
-                        requirements.memory_type_bits,
-                        vk::MemoryPropertyFlags::DEVICE_LOCAL,
-                    )?)
-                    .push_next(&mut dedicated),
-                None,
-            )
-            .context("allocate keyed buffer memory")?;
-        device
-            .bind_buffer_memory(native.buffer, native.memory, 0)
-            .context("bind keyed buffer memory")?;
+        native.memory = Some(
+            sv_vkcore::vk_memory::allocate_buffer(device, &memory, native.buffer, |requirements| {
+                memory_type(
+                    &memory,
+                    requirements.memory_type_bits,
+                    vk::MemoryPropertyFlags::DEVICE_LOCAL,
+                )
+            })
+            .context("allocate keyed buffer memory")?,
+        );
         Ok(native)
     }
 }
@@ -1439,6 +1427,9 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         sampled_aspect: texture.sampled_aspect,
     };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
+    // r306: a keyed transient texture never receives initial data; queue its first
+    // initialisation (zero: the stock transient has no creation clear) for the next frame begin.
+    register_fresh_keyed(image, &recipe, &info, handle, &lease);
     unsafe {
         (hooks.publish_texture)(
             image,
@@ -1456,6 +1447,41 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         Generation { caller, generation, image: handle, info },
     );
     Ok(())
+}
+
+/// r306: creation-time registration of a keyed texture in the shared pending first-init queue
+/// (`startup_reader_chokes::register_fresh_target`). Every keyed image has TRANSFER_DST
+/// (`vk_recipe`). A registration failure is logged once; creation continues.
+fn register_fresh_keyed(image: usize, recipe: &TextureRecipe, info: &KeyedImageInfo, handle: vk::Image, lease: &Arc<dyn Send + Sync>) {
+    let aspect = match info.format {
+        vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT => {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        }
+        vk::Format::D16_UNORM | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32 => vk::ImageAspectFlags::DEPTH,
+        _ => vk::ImageAspectFlags::COLOR,
+    };
+    let target = crate::startup_reader_chokes::FreshTarget {
+        owner: "keyedtarget",
+        image_base: image,
+        image: handle,
+        image_type: if recipe.dimension == 3 { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D },
+        format: info.format,
+        extent: info.extent,
+        range: vk::ImageSubresourceRange {
+            aspect_mask: aspect,
+            base_mip_level: 0,
+            level_count: info.mips,
+            base_array_layer: 0,
+            layer_count: info.layers,
+        },
+        usage: info.usage,
+        clear: None,
+    };
+    if let Err(error) = crate::startup_reader_chokes::register_fresh_target(target, lease) {
+        sv_core::startup_guard_log::observe_once("keyedtarget fresh target registration", vk::Handle::as_raw(handle), || {
+            format!("keyed image {handle:?} {:?}: first-init registration failed: {error:#}", info.format)
+        });
+    }
 }
 
 struct BufferCall {
@@ -2312,6 +2338,44 @@ mod tests {
         assert_eq!(srgb_storage_sibling(0x1d, F::R8G8B8A8_SRGB), Some(F::R8G8B8A8_UNORM));
         assert_eq!(srgb_storage_sibling(0x1c, F::R8G8B8A8_UNORM), None);
         assert_eq!(srgb_storage_sibling(0x55, F::R5G6B5_UNORM_PACK16), None);
+    }
+
+    /// r390: stock `0649AA30` (decoration blend manager) creates its images through the shared
+    /// factories. Colour: `03868860(1, 2, ..., flags 0x1A8)`, 2048², engine 0x1D/0x1C, 12 mips
+    /// (keyedextra publishes through `publish_texture`). Depth: `0386A690(0x20001, ..., flags
+    /// 0x148)` at return `0649ADAB`, 2048 >> k, engine 0x14, 1 mip (argument rule). The recipes
+    /// keep what the retired dedicated owner created: SAMPLED|COLOR_ATTACHMENT|STORAGE, the sRGB
+    /// root MUTABLE_FORMAT|EXTENDED_USAGE with the {SRGB, UNORM} list; D32S8 depth attachment.
+    #[test]
+    fn r390_decoration_manager_images_reach_the_shared_owner() {
+        use vk::{Format as F, ImageCreateFlags as C, ImageUsageFlags as U};
+        let color = U::SAMPLED | U::COLOR_ATTACHMENT | U::STORAGE;
+        for (fmt, root) in [(0x1d, F::R8G8B8A8_SRGB), (0x1c, F::R8G8B8A8_UNORM)] {
+            let d = desc(2048, 2048, 1, 1, fmt, 12);
+            let vkr = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0x1a8).unwrap()).unwrap();
+            assert_eq!((vkr.format, vkr.mips, vkr.extent.width, vkr.layers), (root, 12, 2048, 1));
+            assert!(vkr.usage.contains(color | U::TRANSFER_SRC), "{fmt:#x} {:?}", vkr.usage);
+            assert_eq!(vkr.storage_format, Some(F::R8G8B8A8_UNORM));
+            let plan = plan_image(&vkr, false, r221_features, |_| true).unwrap();
+            if root == F::R8G8B8A8_SRGB {
+                assert_eq!(plan.flags, C::MUTABLE_FORMAT | C::EXTENDED_USAGE);
+                assert_eq!(plan.view_formats[..2], [F::R8G8B8A8_SRGB, F::R8G8B8A8_UNORM]);
+            }
+            assert_eq!(plan.storage, Some(ViewPlan { format: F::R8G8B8A8_UNORM, usage: U::STORAGE }));
+            assert_eq!(plan.attachment, Some(ViewPlan { format: root, usage: U::COLOR_ATTACHMENT }));
+        }
+        for k in 0..5u16 {
+            let d = desc(2048 >> k, 2048 >> k, 1, 1, 0x14, 1);
+            let vkr = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0x148).unwrap()).unwrap();
+            assert_eq!(vkr.format, F::D32_SFLOAT_S8_UINT);
+            assert!(vkr.usage.contains(U::SAMPLED | U::DEPTH_STENCIL_ATTACHMENT));
+            assert!(!vkr.usage.intersects(U::STORAGE | U::COLOR_ATTACHMENT));
+        }
+        // The depth call is a plain title caller: admitted by its arguments, no arm owns it.
+        let ret = sv_core::sym!("PrimKeyedtargetAddress0649ADAB") as u32;
+        assert_eq!(ret, 0x0649_adab);
+        let image = 0x4000_0000usize;
+        assert_eq!(unsafe { title_caller(image, texture_entry_site(), image + PE + ret as usize, 0) }, Some(ret));
     }
 
     #[test]

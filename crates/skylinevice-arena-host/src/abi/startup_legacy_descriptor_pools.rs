@@ -9,13 +9,16 @@
 //! Without them every first pop sees "exhausted" (`head == count`) and the
 //! title asserts (`int 0x41` at 00C82A04, boot r145b1). Per AGENTS.md "Let the
 //! game's code run" the pools simply exist; native owners stay keyed by the
-//! engine object and never read these descriptors.
+//! engine object; their own descriptor words are slots of the texture pool (r405).
 //!
 //! Stock layout per pool (`N` = capacity word, `S` = stride):
 //! `base = alloc(N*(S+4), align)`, `memset(base, 0, N*S)`, head = 0, stride = S,
 //! count = N, in use = 0, free list `u32 [base + N*S + 4*i] = i + 1` (an empty
 //! pool therefore has `head == count`). The peak word is only raised by pops.
-//! The buffer pool base is mirrored to `[0E7911A0]` (0851A4D4).
+//! The buffer pool base is mirrored to `[0E7911A0]` (0851A4D4). r405: the texture pool is the
+//! console T32 descriptor heap: `[0E7911F8] = base`, `[0E3840F8] = [0E7BBAF4]` (0851A4F1..0851A51D),
+//! published right after both pools exist; native texture views take real slots of it
+//! (`sv_prim::startup_descriptor_heap`).
 //!
 //! Memory: allocated through the title allocator `005D0100` (the same call
 //! stock makes at 0851A3E1 / 0851A46F, on the same renderer worker, at the same
@@ -218,15 +221,78 @@ impl PoolGuest for LiveGuest {
 /// base is the stock `[0E546058]` (r152: the native AMPR provider's window).
 pub(crate) const STREAMING_WINDOW_BYTES: usize = 0x6_1700_0000;
 
-/// Create both pools (texture first, as stock) and log one line.
+/// Console T32 descriptor heap cells (r405): the texture alias pool IS the heap.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HeapSpec {
+    /// qword `ConsoleDescriptorHeapBase_T32` (`0E7911F8`).
+    pub base: usize,
+    /// u32 `ConsoleDescriptorHeapCount_T32` (`0E3840F8`).
+    pub count: usize,
+}
+
+impl HeapSpec {
+    pub(crate) fn t32() -> Self {
+        use sv_core::sym;
+        Self { base: sym!("ConsoleDescriptorHeapBase_T32"), count: sym!("ConsoleDescriptorHeapCount_T32") }
+    }
+}
+
+/// Stock 0851A4F1..0851A51D: `[0E7911F8] = [0E3BEC30]` (qword) and `[0E3840F8] = [0E7BBAF4]`
+/// (dword), right after both pools exist. Refused by name when a cell is already populated.
+pub(crate) fn publish_t32_heap(guest: &mut impl PoolGuest, texture: &PoolSpec, heap: &HeapSpec) -> Result<(usize, u32)> {
+    let base = guest.cell_u64(texture.base);
+    let count = guest.cell_u32(texture.capacity);
+    ensure!(base != 0, "console T32 heap: texture alias pool [{:08X}] does not exist", texture.base);
+    let (old_base, old_count) = (guest.cell_u64(heap.base), guest.cell_u32(heap.count));
+    ensure!(
+        old_base == 0 && old_count == 0,
+        "console T32 heap: [{:08X}] = {old_base:#x} / [{:08X}] = {old_count} already published",
+        heap.base, heap.count
+    );
+    guest.set_u64(heap.base, base);
+    guest.set_u32(heap.count, count);
+    Ok((base as usize, count))
+}
+
+/// Create both pools (texture first, as stock), publish the T32 heap cells, and log one line.
 pub(crate) fn create_legacy_descriptor_pools(guest: &mut impl PoolGuest) -> Result<(BuiltPool, BuiltPool)> {
-    let texture = build_pool(guest, &PoolSpec::texture())?;
+    let texture_spec = PoolSpec::texture();
+    let texture = build_pool(guest, &texture_spec)?;
     let buffer = build_pool(guest, &PoolSpec::buffer())?;
+    let (heap_base, heap_count) = publish_t32_heap(guest, &texture_spec, &HeapSpec::t32())?;
     sv_core::startup_guard_log::log_now(&format!(
-        "SkylineVice legacy descriptor pools created (stock 0851A3B4..0851A4DB, title allocator 005D0100): texture alias base {:#x} count {} ({:#x} bytes), buffer descriptor base {:#x} count {} ({:#x} bytes, mirrored to 0E7911A0)",
+        "SkylineVice legacy descriptor pools created (stock 0851A3B4..0851A51D, title allocator 005D0100): texture alias base {:#x} count {} ({:#x} bytes, published as console T32 heap 0E7911F8 = {heap_base:#x} / 0E3840F8 = {heap_count}), buffer descriptor base {:#x} count {} ({:#x} bytes, mirrored to 0E7911A0)",
         texture.base, texture.count, texture.bytes, buffer.base, buffer.count, buffer.bytes
     ));
     Ok((texture, buffer))
+}
+
+/// Run the title's own packet-size cache `CacheDcbEventPacketSizes` (ELF 03E47C10, r261) once.
+/// Stock calls it from `InitializeAgcDeviceState` (08517CA0), which never runs here; it takes no
+/// arguments, touches no console context and only calls ten `sceAgc*GetSize` imports, so the stock
+/// code simply runs. It is the only writer of the nine packet-size words that 58 title functions
+/// read for command-space reservation. No guard on the values.
+///
+/// # Safety
+/// `pe_base` must be the attached title image base with Kyty's AGC imports bound, called on the
+/// renderer worker before any title frame code runs.
+pub(crate) unsafe fn cache_dcb_event_packet_sizes(pe_base: usize) {
+    let at = |va: usize| pe_base + 0x10000 + va;
+    // SAFETY: stock function, SysV ABI, no arguments (prologue verified by the symbol row).
+    unsafe {
+        let run = std::mem::transmute::<usize, unsafe extern "sysv64" fn()>(at(sv_core::sym!("CacheDcbEventPacketSizes")));
+        run();
+    }
+    // SAFETY: title data cells inside the mapped image.
+    let u16_at = |va: usize| unsafe { (at(va) as *const u16).read_unaligned() };
+    sv_core::startup_guard_log::log_now(&format!(
+        "SkylineVice AGC packet sizes cached by title CacheDcbEventPacketSizes (03E47C10): EventWrite7={} EventWrite15={} EventWrite16={} StallParser={} AcquireMem={} CondExec={} Jump={} QueueEndOfPipeAction={} Rewind={}",
+        u16_at(sv_core::sym!("DcbEventWriteSizeType7")), u16_at(sv_core::sym!("DcbEventWriteSizeType15")),
+        u16_at(sv_core::sym!("DcbEventWriteSizeType16")), u16_at(sv_core::sym!("DcbStallCommandBufferParserSize")),
+        u16_at(sv_core::sym!("DcbAcquireMemPacketSize")), u16_at(sv_core::sym!("DcbCondExecPacketSize")),
+        u16_at(sv_core::sym!("DcbJumpPacketSize")), u16_at(sv_core::sym!("DcbQueueEndOfPipeActionSize")),
+        u16_at(sv_core::sym!("DcbRewindPacketSize"))
+    ));
 }
 
 #[cfg(test)]
@@ -424,6 +490,26 @@ mod tests {
         g.window = None;
         build_pool(&mut g, &texture()).unwrap();
         assert!(format!("{:#}", build_pool(&mut g, &texture()).unwrap_err()).contains("already"));
+    }
+
+    #[test]
+    fn t32_heap_is_published_like_stock_after_both_pools() {
+        let mut g = Fake::new();
+        g.set_u32(0x0E7B_BAF4, 1000);
+        g.set_u32(0x0E7B_BAF8, 1500);
+        let heap = HeapSpec { base: 0x0E79_11F8, count: 0x0E38_40F8 };
+        assert!(publish_t32_heap(&mut g, &texture(), &heap).is_err(), "no pool yet");
+        let built = build_pool(&mut g, &texture()).unwrap();
+        build_pool(&mut g, &buffer()).unwrap();
+        // 0851A4F1 mov rcx,[0E3BEC30]; 0851A4F8 mov edx,[0E7BBAF4]; 0851A516 / 0851A51D stores.
+        assert_eq!(publish_t32_heap(&mut g, &texture(), &heap).unwrap(), (built.base, 1000));
+        assert_eq!(g.cell_u64(0x0E79_11F8) as usize, built.base);
+        assert_eq!(g.cell_u32(0x0E38_40F8), 1000);
+        assert_eq!(g.cell_u64(0x0E79_11A0), g.cell_u64(0x0E3B_EC80), "buffer mirror unchanged");
+        let e = format!("{:#}", publish_t32_heap(&mut g, &texture(), &heap).unwrap_err());
+        assert!(e.contains("already published"), "{e}");
+        let t = HeapSpec::t32();
+        assert_eq!((t.base, t.count), (0x0E79_11F8, 0x0E38_40F8));
     }
 
     #[test]

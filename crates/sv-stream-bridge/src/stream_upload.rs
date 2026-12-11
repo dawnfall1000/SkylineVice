@@ -88,6 +88,6 @@ mod gpu_check;
 #[path = "stream_upload/eager_texture.rs"]
 mod eager_texture;
 pub use eager_texture::{
-    EagerImageParts, EagerTexture, EagerTextureDesc, EagerTextureHost, EagerTextureKind,
+    EagerDerivedView, EagerImageParts, EagerTexture, EagerTextureDesc, EagerTextureHost, EagerTextureKind,
     EagerTextureMip, realize_eager_texture, realize_eager_texture_with_usage,
 };

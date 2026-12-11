@@ -43,7 +43,6 @@ impl PoolResources for ArenaResources {
             eprintln!("SkylineVice release engine completion timelines: {error:#}");
         }
         crate::startup_arena_composition::retire_prim_owners(device);
-        crate::startup_row180_ph_g5::retire_device();
         self.scheduler.row180_g5_slices.retire();
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.scheduler.row180_compute_graph.clear();
@@ -106,6 +105,16 @@ fn open_renderer_pool(capacity: u64) -> Result<RendererPool> {
         capacity,
         |instance, physical, family| {
             let plan = DevicePlan::probe(instance, physical, vk::API_VERSION_1_3, family)?;
+            // Lowered title shaders may declare the fp32 flush mode only where the device has it.
+            let mut float_controls = vk::PhysicalDeviceFloatControlsProperties::default();
+            let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut float_controls);
+            unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+            let fp32_flush = float_controls.shader_denorm_flush_to_zero_float32 == vk::TRUE;
+            sv_shader::builder::set_device_fp32_denorm_flush(fp32_flush);
+            sv_core::startup_guard_log::observe_once("device_fp32_denorm_flush", u64::from(fp32_flush), || {
+                format!("shaderDenormFlushToZeroFloat32 {fp32_flush}: lowered shaders {} DenormFlushToZero 32",
+                    if fp32_flush { "declare" } else { "omit" })
+            });
             Ok(DeviceExtras {
                 plan,
                 extensions: plan.extension_names(),

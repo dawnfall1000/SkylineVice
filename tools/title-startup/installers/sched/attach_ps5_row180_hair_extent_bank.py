@@ -70,8 +70,6 @@ FENCES = {
     sym("Row180NamedScopesNonemptyAnchor50"): ("803d2309e10801", "e95eace60c9090"),
     sym("Row180NamedScopesNonemptyAnchor48"): ("48833d12452c0a00", "e9d779e30f909090"),
     sym("Row180NamedScopesNonemptyAnchor49"): ("803d1c9fdd0b01", "e96c72e30f9090"),
-    sym("Row180SmhGuardsAnchor4"): ("4c8b25c0be3e08", "e9294fcd099090"),
-    sym("Row180SmhGuardsAnchor12"): ("554889e54157", "e99120ae0990"),
     sym("Row180NamedScopesRetireAnchor51"): ("488b3d8712a205", "e90defa7099090"),
 }
 TLS_SITE = sym("Row180HairExtentBankTlsSite")
@@ -213,7 +211,7 @@ def _emit(base, export_iat_rva):
 
 def install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva,
                                     app_retarget, read_bytes):
-    """Append detours after the named-scope and SMH installers. Fail closed."""
+    """Append detours after the named-scope installers. Fail closed."""
     for site, raw in (PATCHES | ANCHORS | {TLS_SITE: TLS_PE}).items():
         _check(read_bytes, site, raw)
     for site, (stock, _) in FENCES.items():

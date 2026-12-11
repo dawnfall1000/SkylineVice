@@ -1,0 +1,87 @@
+# Boundary coverage census (2026-12-10)
+
+Why: boots r410..r435 fell back into crash-by-crash discovery (each boot stopped at the next
+renderer function still reached with the null renderer context `[fs:0]-0x28`). This census makes
+the remaining stops visible statically, before a boot. Rule (AGENTS.md "Boot gate"): every
+UNCOVERED edge on the milestone path gets an owner in one batch before the next boot.
+
+## Inputs and tool
+
+- `tools/census/boundary_coverage.py` joins `docs/engine/renderer-boundary/boundary_edges.tsv`
+  (5,116 game-core -> renderer call sites into 462 entries) with the byte diff of the staged PE
+  (`target/stage/retail.exe`) against the converted stock PE. Status per edge: caller-native-job,
+  caller-entry-cut, site-arm, callee-entry-cut, UNCOVERED.
+- Result at integ/r267 after r435b: 1,133 caller-native-job, 1,018 caller-entry-cut, 478
+  callee-entry-cut, 73 site-arm, **2,414 UNCOVERED** into **274** renderer entry points.
+  Largest: ReleaseRetailBufferRoot 00C95770 (847 sites), ReleaseTextureBackingReference 00C87990
+  (337), RecordResourceAccessBookkeeping 0023F890 (194), BindWeatheringVariantRenderConfig
+  0633D990 (64), 002CDFE0 (63), CreateRetailTextureBacking 01BCBCD0 (44),
+  PrepareGeometryMeshletDispatch 00312A10 (38).
+- Limitation: only the first 5 bytes of caller/site/callee are compared, so an entry whose console
+  half is cut inside its body reads UNCOVERED; the fan-out records that as `covered_inside`.
+
+## Fan-out (17 read-only agents, shared brief `BRIEF.md`)
+
+Chunks by callee subsystem (`chunks/<chunk>.tsv` + `.md`): lifecycle-bufferroot,
+lifecycle-texbacking, lifecycle-other, resource-access, plumbing-a, plumbing-b-1/2, phase-job-1/2,
+draw-dispatch, state-targets, binds-1/2, constants, technique-pass, unknown, plus `indirect`
+(callbacks, stock-run job bodies, vtable slots, not in boundary_edges.tsv).
+
+`join.tsv` = all returned rows with a `chunk` column (columns: callee, callee_name, edges,
+covered_inside, reached, stock_effect, title_stores, native_action, cut, files_to_touch,
+confidence, evidence).
+
+All 17 chunks returned (2026-12-10). `join.tsv`: 711 rows = 274 direct callees (one row per
+renderer entry point from `boundary_edges.tsv`) + 437 indirect (callbacks, vtable slots, job
+bodies). Direct callees by native_action: new-owner 142, existing-owner 63, cpu-replay 44,
+skip-logonce 23, not-renderer 2. Indirect rows are heuristic (field counts, `[I]`, low confidence):
+cpu-replay 227, stock-ok 75, new-owner 61, existing-owner 57, skip-logonce 15, needs-read 2.
+
+### Key findings (per chunk `.md` for evidence)
+
+- **Census false positives (covered inside the body):** ReleaseRetailBufferRoot 00C95770 (847
+  edges, console arm cut at 00C957FA), ReleaseTextureBackingReference 00C87990 (337, cut at
+  00C87A17), CreateRetailTextureBacking 01BCBCD0 (44, cut at entry+8), BindWeatheringVariantRenderConfig
+  0633D990 (64, readers + console callees cut), NullVirtual_ret 000012D0 (29, `xor eax,eax; ret`),
+  0323F010 / 059AB4B0 (allocator TLS, not the renderer context), and 25 phase-job callees whose
+  context accesses are all under `if (ctx)` (phase-job-2 Groups A/B). About 1,300 of the 2,414
+  UNCOVERED edges are in this class: teach `boundary_coverage.py` an allowlist + inside-cut rule.
+- **Real gaps reached in world today** (stock-run code with no cut): the fade overlay 0113EB20,
+  RenderRetailStartupCallback 05309A50 (0 patched bytes), RunHairKeyBankTransferCallback 06F684C0,
+  the stock terrain job (06445EB0 feedback clear, 036640F0), the stock decal job (010D8140,
+  08542770, 085425C0), camera activation (040A7040, 002EB080 active-camera arm), exposure compute
+  01FED3A0, sub_1209E40 (the uncut rotating-row wrapper: give it the r422 skip policy),
+  08D55630 (menu lifecycle 4), 002F20C0 inline console-storage arm (third copy of the arm cut in
+  00C95770/00C87990), resource-access declarations 0023F890 / 00240C50 (declare_engine adapter).
+- **One owner per family** (state-targets W1): SelectRenderPhaseColorTargets 011EBD40,
+  SelectRenderPhaseDepthTarget 011EB9D0, push/pop 0648E6C0 / 011DA9C0 as one entry-cut family on a
+  native thread render state (40 edges); a generic compute-item dispatch owner for 08542770,
+  082043C0, 063EE530, 02499A20 (plumbing-b-2 T3); a drawable draw-list job owner
+  (06345080/06345A20/06344070, phase-job-2).
+- **Not reached today** (behind skipped job bodies / native dispatcher): the S4 model path
+  (002E8490, 003324B0, 02601860, 040094A0 (TLS shim at entry: no entry cut), 084E2CB0, 085277B0,
+  0638A060), jobs 13/65, technique-pass from MainView rows.
+- Each chunk `.md` lists disjoint worker tasks and open questions with the static fact that
+  closes them.
+
+## Next step (not started)
+
+1. Fold `covered_inside` and `stock-ok` back into `boundary_coverage.py` (so the census stops
+   reporting them) and rerun it on the next staged PE.
+2. Group the `cpu-replay`, `existing-owner` and `new-owner` rows by `files_to_touch` into disjoint
+   worker tasks (one per entry-point family), dispatch them in one wide batch, integrate, rerun the
+   census, then boot once.
+
+## Related branch state
+
+- `r436/altout` (S8 alternate-output callback 05308C40 native owner, offscreen UI + composite)
+  merged into integ/r267 unbuilt and unbooted; its handoff is `target/wk-r436-altout/handoff.md`.
+
+### r436/altout round 2 (a05f27bb, merged)
+
+UI-only frame route draws offscreen (mode 0: regular colour/depth targets; mode 1: scene colour
+[0BF1A5C0] + the callback's depth) cleared to [AFAD5D8], then the regular composite copies it to
+the primary. 011EE4D0 stores replayed at K5 (C353120=0, A96CC44=1, per-context float rows +0x0/+0xC
+via shared `set_frame_context_float`). Open: mode 0 after the handoff drain has no offscreen target
+(named refusal at K2); a non-empty deferred quad bank (06E38DB0, no native owner) is logged and
+skipped. Handoff: target/wk-r436-altout/handoff.md.
