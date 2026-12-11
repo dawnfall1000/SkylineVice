@@ -1,0 +1,17 @@
+va	name	kind	comment
+00329E30	LookupOrRegisterRetailTechniqueGroup	function	Preserve existing meaningful name; EDI unfinished u32 name accumulator, EAX first matching/append row; 20 hashes precede plain count store0032AC9A, no lock. Source: profile-closure.md.
+0851BF33	RegisterInitialProfileSeed0	instruction	Call00329E30 with seedF3136C1C; first of four bootstrap operations beforemode0; asserts lowbyteID0. Code site, not a table.
+0851BF41	RegisterInitialProfileSeed1	instruction	Call00329E30 with seed74CE311E afterseed0; asserts lowbyteID1. Code site, not a table.
+0851BF4F	RegisterInitialDrawProfileSeed2	instruction	Call00329E30 with seedFD37C39E; draw repeats this seed in06542BA0, expected profileID2. Not a technique ordinal.
+0851BF5D	RegisterInitialProfileSeed3	instruction	Call00329E30 with seedBA24D58E afterdraw; expected lowbyteID3, beforemode0.
+0851FCD6	SampleEffectProfilePrefixCount	instruction	One per-effect count sample into r14d aftertechnique inputs, before selectors/publication; zero-technique and FFtail use saved count. Not a global/table address.
+0D6FF2D8	BillboardParameterBufferMap	global	Primary opaqueu64-key map:0x110-byte groups/0x10-byte entries. Resolves structured buffer root, not texture. Source:type30-closure.md.
+0D6FF2C8	BillboardParameterBufferDefault	global	Primary map miss uses this cell CONTENTS as default root; foundnull does not retry default.03828380 publishes seeded count256/stride80 root here.
+0D6FF2D0	BillboardParameterBufferSemantic	global	Primary u16 semantic, zero disablesbinding; distinct from second image semanticCC65B58.
+0CC65B38	BillboardImageMapCount	global	Independent second output's u32 groupcount; storage atCC65B40, 0x190-byte groups/0x18-byte entries. CC65B30 is a sibling-map root, not this table.
+0CC65B40	BillboardImageMapStorage	global	Independent image-map storage pointer used by028AC9A0; do not alias siblingCC65B50 storage. Source:type30-closure.md and review correction.
+0CC65B20	BillboardImageDefaultRoot	global	Independent second output default root, created through064D9620->04090E10->04091160. Native lease/retirement closure still pending.
+0CC65B58	BillboardImageSemantic	global	Independent second output u16 semantic used by028AC9A0; sibling-map semantic isCC65B5A, not this cell.
+03F66D10	ResetFrameCountersAndUpdatePtfxIfNeeded	function	Installed object vptr0A3B7F98+50=RELA0A3B7FE8 targets this function, NOT RET. Resets counters and conditionally enters03F66DD0; full lifetime side-path still pending.
+053CCF40	InvokeStoredAssetRecordCallback	function	Invoker installed at assetrecord+158 by01BD8663; tail-dispatches stored aligned callable payload, including06047BC0. +158 is not directly06047BC0.
+0627AC30	RunDeferredWorldGraphDependent	function	Candidate descriptive role only: configured dependency on deletionrow75C4824A through042E8B21; NOT0627ABD0. Can submit asyncwork; no renderreceipt proven. Preserve meaningful analyst name.

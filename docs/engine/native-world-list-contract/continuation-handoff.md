@@ -1,6 +1,14 @@
 # Continued constructor prerequisite: execution handoff
 
-Task `t_b41a619e` remains **incomplete**, not a completed documentation substitute. The coherent runtime is still exact `7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542`; this work extends research `cbb36190` without importing legacy geometry. There were no runtime/installer/main-tree edits, tests, builds, GPU/window fixtures, or boots. The next work is assigned as concrete prerequisite tasks and dependency-linked into this card so the dispatcher resumes it automatically; no human architecture decision is requested. Exact task IDs are recorded in the board handoff/continuation receipt.
+Task `t_b41a619e` remains **incomplete**, not a completed documentation substitute. The coherent runtime is still exact `7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542`; this work extends research `cbb36190` without importing legacy geometry. There were no runtime/installer/main-tree edits, tests, builds, GPU/window fixtures, or boots. The next work is assigned as concrete prerequisite tasks and dependency-linked into this card so the dispatcher resumes it automatically; no human architecture decision is requested. Exact routed prerequisites (all verified running after creation):
+
+| Task | Exclusive role/output |
+|---|---|
+| `t_37f7eab5` | CPU publication/writer source-domain closure; `docs/engine/native-world-lifetime-contract/` |
+| `t_8db6b2d0` | Complete type30 predecessor and image-map lease closure; `docs/engine/native-world-resource-contract/` |
+| `t_6308c669` | Actual serialized registrar/admission service; `sched/native_world_profiles.rs` and private compile harness |
+
+Each is a **parent dependency into this card**, not a child gated on its completion. Completing those prerequisites automatically requeues this card; the existing world jobs/proxies/visibility/QA children are not released by this partial handoff.
 
 ## Findings now usable
 

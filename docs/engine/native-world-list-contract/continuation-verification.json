@@ -1,0 +1,69 @@
+{
+  "task": "t_b41a619e",
+  "state": "incomplete-autonomous-prerequisite-handoff",
+  "base": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "research_commit": "1da32d59cb0568dfc97aeed306f6173daad4a7b8",
+  "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "created_cards": [
+    "t_37f7eab5",
+    "t_8db6b2d0",
+    "t_6308c669"
+  ],
+  "dependency_direction": "created cards -> t_b41a619e; existing implementation/QA children remain gated",
+  "created_cards_read_back": "all three running; each lists child t_b41a619e",
+  "counts": {
+    "continued_spans": 34,
+    "source_hashes": 55,
+    "registrar_edges": 208,
+    "registrar_calls": 207,
+    "registrar_tail_jumps": 1,
+    "registrar_owners": 28,
+    "unproved_direct_edges": 0,
+    "continued_hook_requests": 13,
+    "supplemental_names": 16,
+    "original_candidate_address_points": 33,
+    "original_candidate_targets": 26
+  },
+  "static_checks": [
+    "recover-frontier-evidence.py original ELF/FDE instruction-start extraction exited0",
+    "recover-consumer-abi.py refreshed original evidence/hook note exited0",
+    "git diff --check passed before research commit"
+  ],
+  "review": {
+    "reviewer": "Reviewer-Claude",
+    "scope": "independent source/ELF static check",
+    "corrections_applied": [
+      "post-drain+50 target03F66D10 notRET",
+      "second image table countCC65B38/storageCC65B40 notsiblingCC65B30",
+      "invoker053CCF40 vs storedcallback06047BC0",
+      "FDE-aligned evidence-span starts and checked real FDE ends",
+      "207calls+1tailjump/28owners",
+      "registration-map insertion notqueueexecution"
+    ],
+    "second_full_postfix_review": false
+  },
+  "full_consumer_contract_closed": false,
+  "production_title_producer_borrow": false,
+  "whole_chain_installed": false,
+  "nonempty_title_submission_verified": false,
+  "runtime_files_edited": false,
+  "shared_installers_edited": false,
+  "main_tree_edited": false,
+  "canonical_ida_modified": false,
+  "tests_executed": false,
+  "builds_executed": false,
+  "title_boot": false,
+  "gpu_or_window_fixture": false,
+  "reports": [
+    "continuation-handoff.md",
+    "lifetime-closure.md",
+    "scheduler-closure.md",
+    "type30-closure.md",
+    "profile-closure.md"
+  ],
+  "source_frontiers": [
+    "complete CPU publisher/writer/rebind ownership including post-drainPtFx path",
+    "complete heterogeneous type30 predecessors and independent image output lease",
+    "shared registrar service and parent-owned source-event/reader/cold-route wiring"
+  ]
+}

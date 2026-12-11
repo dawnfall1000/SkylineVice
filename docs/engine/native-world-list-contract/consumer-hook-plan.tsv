@@ -10,7 +10,7 @@ CaptureLiveMountedFxdbLogicalSize	existing-hook	0854807D	8b9d14feffff4863f0		exi
 HandOffLiveMountedFxdbReadResult	existing-hook	085480CB	41894728418947244c8db54cfeffff4c		existing hook spans prefix; do not independently replay
 WorldCompositeProxySlot6	abi-evidence	003E85D0	554889e54157415641554154534883e4	ProxyDrawCompositeScopedResources	void(self,DrawParams); not stock-safe
 WorldTypedResourceTypeId	abi-evidence	0673A640	8b058e5ba105c3		u32(payload), type30; not resource readiness
-WorldTypedResourceAssign	abi-evidence	06738BD0	488b461048894708c3		payload+8=qword[source+10]; writer caller unresolved
+WorldTypedResourceAssign	abi-evidence	06738BD0	488b461048894708c3		payload+8=qword[source+10]; writer00CCB2C0 via00CCDFC0 joined; CPU exclusion still open
 WorldPhaseRecordTable	global	0D4B61A8			indexed by render bank and phase slot
 RetailRenderThreadBufferIndex	global	0E6B6FEC		RetailUpdateThreadBufferIndex+4	signed render bank; not update bank at+0
 RenderJobQueue	global	0E6B70A0			queue pointer cell

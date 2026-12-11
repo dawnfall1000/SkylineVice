@@ -2,7 +2,7 @@
   "kind": "read-only-static-evidence",
   "base": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
   "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
-  "extractor_sha256": "84c4418bb1b9a88765bd7fd99d9e147e1b05074482360aba0545f2b04896d744",
+  "extractor_sha256": "2585ddcec8d866305940c9435de7a71048c067e58366878c17a8fa9c40028513",
   "reader_sha256": "72de5fef614e7765a14875254de3b5c1020b7b064309837ea812e983ee008017",
   "runtime_observed": false,
   "tests_builds_boots_executed": false,
@@ -1127,7 +1127,7 @@
       "va": "06738BD0",
       "bytes": "488b461048894708c3",
       "alias": "",
-      "requirement": "payload+8=qword[source+10]; writer caller unresolved"
+      "requirement": "payload+8=qword[source+10]; writer00CCB2C0 via00CCDFC0 joined; CPU exclusion still open"
     },
     {
       "name": "WorldPhaseRecordTable",
