@@ -42,21 +42,37 @@
 //! Unsupported frontier (explicit refusals, never a dummy binding): global sampler banks and
 //! runtime descriptor arrays, texel buffers, inline-buffer and other owner claims, push stride
 //! fields, depth-compare sampling, unnormalized / min-max / (without the feature) anisotropic
-//! samplers, sampler uses without a proved `OpSampledImage` pairing, required subgroup sizes,
+//! samplers, sampler uses without a proved `OpSampledImage` pairing, required subgroup sizes
+//! (generic programs; temporal programs need enabled `subgroupSizeControl` and its limits),
 //! non-2D / arrayed / multisampled / non-optimal images, storage views over several mips,
-//! storage images with a declared (non-Unknown) SPIR-V format, `REMAINING_*` view ranges,
-//! buffer slices with a nonzero shader offset, and view formats outside [`format_comp`]'s table.
+//! storage images with a declared (non-Unknown) SPIR-V format outside the typed table of
+//! [`spirv_storage_format`] (generic programs never admit a typed format), `REMAINING_*` view
+//! ranges, buffer slices with a nonzero shader offset, and view formats / aspects outside
+//! [`view_comp`]'s table.
+//!
+//! Source-pinned temporal recipes ([`ComputeProgram::prepare_temporal`]): the actual mounted
+//! stage bytes go through `sv_shader::temporal::adapt` (the sole stage transformer; no second
+//! one here), and the adapted lowered stage enters the same linker / plan / relocation /
+//! layout / pipeline machinery as [`ComputeProgram::prepare`]. Its final manifest (required
+//! bindings, typed storage formats, format/aspect proofs) is joined to the plan, and every
+//! dispatch goes through [`ComputeProgram::record_temporal`], which re-verifies the mounted
+//! readiness publication, logical-device identity and constant A against the immutable program.
 #![allow(dead_code)] // Consumed by the PO branch builders once every substep is enumerated.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use ash::vk;
 use sv_frame::FrameGeneration;
 use sv_frame::resource_access::{AccessState, NativeAccess};
 use sv_prim::startup_direct_compute::DirectCompute;
 use sv_shader::reflect::SamplerDesc as ShaderSamplerDesc;
+use sv_shader::reflect::StorageImageFormat;
+use sv_shader::temporal::{
+    DeviceIdentity, FormatProof, MountedTemporalLease, MountedTemporalReadiness,
+    SelectedTemporalProgram, TemporalBindingPublication, ViewFormatRequirement,
+};
 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim};
 
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry, PassStages, StageId};
@@ -589,9 +605,17 @@ pub(crate) struct RequiredBinding {
     pub writable: bool,
     /// Storage image declared with SPIR-V format `Unknown` (formatless load/store).
     pub formatless_storage: bool,
+    /// Storage image declared with a typed SPIR-V format (parsed from the final relocated
+    /// module, [`spirv_storage_format`]). The view format must be exactly that format's
+    /// compatible `VkFormat`. Always `None` for generic programs and for formatless storage.
+    pub typed_storage: Option<StorageImageFormat>,
     /// Storage image: the relocated module reads the binding (`OpImageRead`, texel pointer, or
     /// any use not proved to be a pure write / size query). Conservatively `true` if unproved.
     pub storage_reads: bool,
+    /// Temporal programs only: the adapter's immutable format / numeric-class / aspect proof for
+    /// this binding (`sv_shader::temporal::FormatProof`), validated against the actual effective
+    /// view at admission. `None` for generic programs and unproved temporal bindings.
+    pub format_proof: Option<FormatProof>,
 }
 
 /// A pass-block sampler the caller must supply.
@@ -660,6 +684,9 @@ pub(crate) struct Contract {
     /// Enabled `shaderStorageImageReadWithoutFormat` / `...WriteWithoutFormat`.
     pub storage_read_without_format: bool,
     pub storage_write_without_format: bool,
+    /// Enabled `shaderStorageImageExtendedFormats` (required for typed storage formats of the
+    /// SPIR-V `StorageImageExtendedFormats` set: every typed format except R32f / R32ui).
+    pub storage_image_extended_formats: bool,
     /// Enabled `samplerAnisotropy`.
     pub sampler_anisotropy: bool,
     pub device_epoch: u64,
@@ -805,6 +832,141 @@ pub(crate) fn format_comp(format: vk::Format) -> Option<Comp> {
         | F::R32G32B32A32_SINT => Comp::Sint,
         _ => return None,
     })
+}
+
+/// Depth-only formats of [`format_comp`]'s table (DEPTH aspect only).
+fn depth_only(format: vk::Format) -> bool {
+    matches!(
+        format,
+        vk::Format::D16_UNORM | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32
+    )
+}
+
+/// Combined depth/stencil formats: DEPTH aspect is UNORM/SFLOAT, STENCIL aspect is UINT.
+fn combined_depth_stencil(format: vk::Format) -> bool {
+    matches!(
+        format,
+        vk::Format::D16_UNORM_S8_UINT
+            | vk::Format::D24_UNORM_S8_UINT
+            | vk::Format::D32_SFLOAT_S8_UINT
+    )
+}
+
+/// Numeric class a shader sees through a view of `format` restricted to the single `aspect`
+/// (the view's `subresourceRange.aspectMask`). A depth/stencil view's numeric type is that of
+/// the selected aspect: DEPTH of D16/D24/D32 (combined or not) reads Float, STENCIL of
+/// S8_UINT or a combined format reads Uint (Vulkan "Interpretation of Numeric Format", and
+/// VUID-VkDescriptorImageInfo-imageView-01976: a shader view selects exactly one of them).
+/// Colour formats admit only COLOR; any other pairing is `None` (refused), never guessed.
+pub(crate) fn view_comp(format: vk::Format, aspect: vk::ImageAspectFlags) -> Option<Comp> {
+    if aspect == vk::ImageAspectFlags::COLOR {
+        if depth_only(format) {
+            return None;
+        }
+        format_comp(format)
+    } else if aspect == vk::ImageAspectFlags::DEPTH {
+        (depth_only(format) || combined_depth_stencil(format)).then_some(Comp::Float)
+    } else if aspect == vk::ImageAspectFlags::STENCIL {
+        (format == vk::Format::S8_UINT || combined_depth_stencil(format)).then_some(Comp::Uint)
+    } else {
+        None
+    }
+}
+
+/// Typed SPIR-V `Image Format` enumerant (`OpTypeImage` operand 7) -> the shared typed storage
+/// format. Exactly the formats the shared typed-format lowering emits; `0` (Unknown) and every
+/// other enumerant is `None`.
+pub(crate) fn spirv_storage_format(spirv_format: u32) -> Option<StorageImageFormat> {
+    Some(match spirv_format {
+        3 => StorageImageFormat::R32Float,
+        13 => StorageImageFormat::Rg8Unorm,
+        15 => StorageImageFormat::R8Unorm,
+        33 => StorageImageFormat::R32Uint,
+        35 => StorageImageFormat::Rg32Uint,
+        38 => StorageImageFormat::R16Uint,
+        39 => StorageImageFormat::R8Uint,
+        _ => return None,
+    })
+}
+
+/// The one compatible `VkFormat` of a typed storage format (Vulkan "Compatibility Between SPIR-V
+/// Image Formats and Vulkan Formats": R32f, Rg8, R8, R32ui, Rg32ui, R16ui, R8ui).
+pub(crate) fn storage_format_vk(format: StorageImageFormat) -> vk::Format {
+    match format {
+        StorageImageFormat::R32Float => vk::Format::R32_SFLOAT,
+        StorageImageFormat::Rg8Unorm => vk::Format::R8G8_UNORM,
+        StorageImageFormat::R8Unorm => vk::Format::R8_UNORM,
+        StorageImageFormat::R32Uint => vk::Format::R32_UINT,
+        StorageImageFormat::Rg32Uint => vk::Format::R32G32_UINT,
+        StorageImageFormat::R16Uint => vk::Format::R16_UINT,
+        StorageImageFormat::R8Uint => vk::Format::R8_UINT,
+    }
+}
+
+/// Typed format of the SPIR-V `StorageImageExtendedFormats` set (everything here except R32f and
+/// R32ui, which belong to the base `Shader` set).
+pub(crate) fn storage_format_extended(format: StorageImageFormat) -> bool {
+    !matches!(
+        format,
+        StorageImageFormat::R32Float | StorageImageFormat::R32Uint
+    )
+}
+
+/// The adapter's view obligation against the actual effective view (format + single aspect).
+/// Producer-selected Float roles (`Primary*`, `SourceSelectedFloat`) are checked for class and
+/// COLOR aspect only: the exact selected format is the producer's proof, not this module's.
+pub(crate) fn check_format_proof(
+    proof: &FormatProof,
+    format: vk::Format,
+    aspect: vk::ImageAspectFlags,
+) -> Result<()> {
+    let role = proof.role;
+    let have = view_comp(format, aspect);
+    ensure!(
+        have == Some(proof.comp),
+        "{role} ({:?}): proof reads {:?}, the view {format:?} aspect {aspect:?} reads {have:?}",
+        proof.source,
+        proof.comp
+    );
+    let exact = |want: vk::Format| {
+        ensure!(
+            aspect == vk::ImageAspectFlags::COLOR && format == want,
+            "{role} ({:?}): needs a COLOR {want:?} view, the view is {format:?} aspect {aspect:?}",
+            proof.source
+        );
+        Ok(())
+    };
+    match &proof.effective_view {
+        ViewFormatRequirement::Exact(f) => exact(storage_format_vk(*f)),
+        ViewFormatRequirement::Rgba8Unorm => exact(vk::Format::R8G8B8A8_UNORM),
+        ViewFormatRequirement::Rgba16Float => exact(vk::Format::R16G16B16A16_SFLOAT),
+        ViewFormatRequirement::DepthAspectFloat => {
+            ensure!(
+                aspect == vk::ImageAspectFlags::DEPTH && have == Some(Comp::Float),
+                "{role}: requires exact DEPTH-only Float view"
+            );
+            Ok(())
+        }
+        ViewFormatRequirement::StencilAspectUint => {
+            ensure!(
+                aspect == vk::ImageAspectFlags::STENCIL
+                    && (format == vk::Format::S8_UINT || combined_depth_stencil(format)),
+                "{role} ({:?}): needs a STENCIL-aspect Uint view of the depth/stencil backing, the view is {format:?} aspect {aspect:?}",
+                proof.source
+            );
+            Ok(())
+        }
+        ViewFormatRequirement::PrimaryHistoryFloat
+        | ViewFormatRequirement::PrimaryOutputFloat
+        | ViewFormatRequirement::SourceSelectedFloat => {
+            ensure!(
+                aspect == vk::ImageAspectFlags::COLOR && have == Some(Comp::Float),
+                "{role} ({:?}): needs a COLOR Float view, the view is {format:?} aspect {aspect:?}",
+                proof.source
+            );
+            Ok(())
+        }
+    }
 }
 
 fn rect(range: &vk::ImageSubresourceRange) -> (u32, u32, u32, u32) {
@@ -994,7 +1156,8 @@ impl Contract {
                 .iter()
                 .find(|a| self.required[a.required].planned.binding == image_binding)
                 .with_context(|| format!("image binding {image_binding} sampled through sampler {sampler_binding} is not a slot-served binding"))?;
-            let NativeBinding::Image { format, .. } = &input.resources[a.input].1.binding else {
+            let NativeBinding::Image { format, range, .. } = &input.resources[a.input].1.binding
+            else {
                 bail!(
                     "binding {image_binding} sampled through sampler {sampler_binding} is not an image"
                 )
@@ -1026,8 +1189,9 @@ impl Contract {
             );
             if mode.linear {
                 ensure!(
-                    format_comp(*format) == Some(Comp::Float),
-                    "{what}: linear filtering of integer view format {format:?}"
+                    view_comp(*format, range.aspect_mask) == Some(Comp::Float),
+                    "{what}: linear filtering of integer view format {format:?} (aspect {:?})",
+                    range.aspect_mask
                 );
                 ensure!(
                     features(*format)
@@ -1089,9 +1253,12 @@ impl Contract {
                     "binding extent {extent:?}, the owner created {:?}",
                     f.extent
                 );
+                // The binding carries the view's EFFECTIVE usage (as `TargetRef::descriptor_binding`
+                // publishes it), which the backing usage must contain.
                 ensure!(
-                    f.usage == *usage && f.usage.contains(f.view_usage),
-                    "binding usage {usage:?}, the owner created {:?}",
+                    *usage == f.view_usage && f.usage.contains(f.view_usage),
+                    "binding usage {usage:?}, the owner's effective view usage is {:?} over backing usage {:?}",
+                    f.view_usage,
                     f.usage
                 );
                 ensure!(
@@ -1136,8 +1303,10 @@ impl Contract {
                     aspect.as_raw().count_ones() == 1,
                     "view aspect {aspect:?} is not a single aspect"
                 );
-                let have = format_comp(*format).with_context(|| {
-                    format!("view format {format:?} has no admitted numeric class")
+                let have = view_comp(*format, aspect).with_context(|| {
+                    format!(
+                        "view format {format:?} (aspect {aspect:?}) has no admitted numeric class"
+                    )
                 })?;
                 let feats = features(*format);
                 let (dim, arrayed, comp) = match &planned.kind {
@@ -1169,8 +1338,11 @@ impl Contract {
                 );
                 ensure!(
                     comp == have,
-                    "shader reads {comp:?} texels, the view format {format:?} is {have:?}"
+                    "shader reads {comp:?} texels, the view format {format:?} (aspect {aspect:?}) is {have:?}"
                 );
+                if let Some(proof) = &required.format_proof {
+                    check_format_proof(proof, *format, aspect)?;
+                }
                 if planned.ty == vk::DescriptorType::SAMPLED_IMAGE {
                     ensure!(
                         access == ComputeAccess::SampledRead,
@@ -1233,30 +1405,60 @@ impl Contract {
                             "{format:?} lacks STORAGE_IMAGE_ATOMIC format support"
                         );
                     }
-                    ensure!(
-                        required.formatless_storage,
-                        "storage image with a declared SPIR-V format is not admitted"
-                    );
-                    if access.reads() {
-                        ensure!(
-                            self.storage_read_without_format
-                                && feats
-                                    .contains(vk::FormatFeatureFlags2::STORAGE_READ_WITHOUT_FORMAT),
-                            "{format:?} has no formatless storage read on this device (feature {}, format bit {})",
-                            self.storage_read_without_format,
-                            feats.contains(vk::FormatFeatureFlags2::STORAGE_READ_WITHOUT_FORMAT)
-                        );
-                    }
-                    if access.writes() {
-                        ensure!(
-                            self.storage_write_without_format
-                                && feats.contains(
-                                    vk::FormatFeatureFlags2::STORAGE_WRITE_WITHOUT_FORMAT
-                                ),
-                            "{format:?} has no formatless storage write on this device (feature {}, format bit {})",
-                            self.storage_write_without_format,
-                            feats.contains(vk::FormatFeatureFlags2::STORAGE_WRITE_WITHOUT_FORMAT)
-                        );
+                    match (required.typed_storage, required.formatless_storage) {
+                        // Typed declaration: the view format must be the SPIR-V format's one
+                        // compatible VkFormat (numeric class follows); no formatless feature is
+                        // involved. Extended-set formats need the enabled extended-format feature.
+                        (Some(typed), false) => {
+                            let want = storage_format_vk(typed);
+                            ensure!(
+                                *format == want,
+                                "storage image declared {typed:?} needs a {want:?} view (SPIR-V image format compatibility), the view is {format:?}"
+                            );
+                            ensure!(
+                                typed.comp() == comp,
+                                "storage image declared {typed:?} ({:?}) is reflected as {comp:?}",
+                                typed.comp()
+                            );
+                            ensure!(
+                                !storage_format_extended(typed)
+                                    || self.storage_image_extended_formats,
+                                "storage image declared {typed:?} (StorageImageExtendedFormats) without enabled shaderStorageImageExtendedFormats"
+                            );
+                        }
+                        // Formatless: the read / write-without-format features and format bits
+                        // are required exactly for what the final module emits.
+                        (None, true) => {
+                            if required.storage_reads {
+                                ensure!(
+                                    self.storage_read_without_format
+                                        && feats.contains(
+                                            vk::FormatFeatureFlags2::STORAGE_READ_WITHOUT_FORMAT
+                                        ),
+                                    "{format:?} has no formatless storage read on this device (feature {}, format bit {})",
+                                    self.storage_read_without_format,
+                                    feats.contains(
+                                        vk::FormatFeatureFlags2::STORAGE_READ_WITHOUT_FORMAT
+                                    )
+                                );
+                            }
+                            if required.writable {
+                                ensure!(
+                                    self.storage_write_without_format
+                                        && feats.contains(
+                                            vk::FormatFeatureFlags2::STORAGE_WRITE_WITHOUT_FORMAT
+                                        ),
+                                    "{format:?} has no formatless storage write on this device (feature {}, format bit {})",
+                                    self.storage_write_without_format,
+                                    feats.contains(
+                                        vk::FormatFeatureFlags2::STORAGE_WRITE_WITHOUT_FORMAT
+                                    )
+                                );
+                            }
+                        }
+                        (typed, formatless) => bail!(
+                            "storage image with a declared SPIR-V format is not admitted (typed {typed:?}, formatless {formatless})"
+                        ),
                     }
                 }
                 let state = access.image_state().expect("image access");
@@ -1835,6 +2037,370 @@ pub(crate) struct ProgramIdentity {
     pub workgroup: [u32; 3],
 }
 
+/// Mounted catalogue identity of a source-pinned temporal stage, supplied by the actual mounted
+/// readiness owner (FXDB archive / member and its mount / readiness publication generations).
+/// Never a reference-catalogue ordinal, a pass pointer or a numeric stage selector.
+#[derive(Clone)]
+pub(crate) struct TemporalMount {
+    archive: String,
+    member: String,
+    mount_generation: u64,
+    readiness_publication: u64,
+    owner: Arc<EffectReadiness>,
+}
+impl std::fmt::Debug for TemporalMount {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TemporalMount")
+            .field("archive", &self.archive)
+            .field("member", &self.member)
+            .field("mount_generation", &self.mount_generation)
+            .field("readiness_publication", &self.readiness_publication)
+            .finish()
+    }
+}
+impl PartialEq for TemporalMount {
+    fn eq(&self, b: &Self) -> bool {
+        self.archive == b.archive
+            && self.member == b.member
+            && self.mount_generation == b.mount_generation
+            && self.readiness_publication == b.readiness_publication
+            && Arc::ptr_eq(&self.owner, &b.owner)
+    }
+}
+impl Eq for TemporalMount {}
+impl TemporalMount {
+    /// # Safety
+    /// The mount owner acquired these exact archive/member/publication identities and readiness
+    /// Arc in ONE serialized snapshot of the live mount. Reference-catalogue labels are invalid.
+    pub unsafe fn attest(
+        archive: String,
+        member: String,
+        mount_generation: u64,
+        readiness_publication: u64,
+        owner: Arc<EffectReadiness>,
+    ) -> Result<Self> {
+        ensure!(
+            !archive.is_empty()
+                && !member.is_empty()
+                && mount_generation != 0
+                && readiness_publication != 0,
+            "MissingPublication: actual temporal mount identity"
+        );
+        Ok(Self {
+            archive,
+            member,
+            mount_generation,
+            readiness_publication,
+            owner,
+        })
+    }
+    pub fn validate(&self, current: &Arc<EffectReadiness>) -> Result<()> {
+        ensure!(
+            Arc::ptr_eq(&self.owner, current),
+            "GenerationChanged: temporal mount/readiness acquisition"
+        );
+        Ok(())
+    }
+}
+
+/// Logical-device facts a temporal program needs beyond [`ComputeDevice`].
+#[derive(Clone, Debug)]
+pub(crate) struct TemporalDevice {
+    /// The owning logical device's epoch (must equal [`ComputeDevice::epoch`]) and the digest of
+    /// its FINAL enabled feature mask (not physical support). Pinned into the program at prepare
+    /// and re-verified at every [`ComputeProgram::record_temporal`].
+    pub identity: DeviceIdentity,
+    /// Enabled `subgroupSizeControl` (Vulkan 1.3 or VK_EXT_subgroup_size_control) on this
+    /// logical device. Required only when the adapted module carries a required subgroup size.
+    pub subgroup_size_control: bool,
+}
+
+/// `VkPhysicalDeviceSubgroupSizeControlProperties` of the program's physical device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SubgroupSizeLimits {
+    pub min: u32,
+    pub max: u32,
+    pub max_compute_workgroup_subgroups: u32,
+    pub stages: vk::ShaderStageFlags,
+}
+
+/// A compute stage created with `VkPipelineShaderStageRequiredSubgroupSizeCreateInfo`:
+/// VUID-VkPipelineShaderStageCreateInfo-pNext-02755 (enabled `subgroupSizeControl`, COMPUTE in
+/// `requiredSubgroupSizeStages`), -02756 (local size <= size * `maxComputeWorkgroupSubgroups`)
+/// and VUID-VkPipelineShaderStageRequiredSubgroupSizeCreateInfo-requiredSubgroupSize-02760..02762
+/// (power of two within `[minSubgroupSize, maxSubgroupSize]`).
+pub(crate) fn check_required_subgroup_size(
+    size: u32,
+    workgroup: [u32; 3],
+    enabled: bool,
+    limits: &SubgroupSizeLimits,
+) -> Result<()> {
+    ensure!(
+        enabled,
+        "required subgroup size {size} without enabled subgroupSizeControl (VUID-VkPipelineShaderStageCreateInfo-pNext-02755)"
+    );
+    ensure!(
+        limits.stages.contains(vk::ShaderStageFlags::COMPUTE),
+        "required subgroup size {size}: requiredSubgroupSizeStages {:?} lacks COMPUTE (VUID-VkPipelineShaderStageCreateInfo-pNext-02755)",
+        limits.stages
+    );
+    ensure!(
+        size.is_power_of_two() && limits.min <= size && size <= limits.max,
+        "required subgroup size {size} is not a power of two within [{}, {}] (VUID-VkPipelineShaderStageRequiredSubgroupSizeCreateInfo-requiredSubgroupSize-02760..02762)",
+        limits.min,
+        limits.max
+    );
+    let invocations = workgroup
+        .iter()
+        .try_fold(1u64, |a, &n| a.checked_mul(u64::from(n)))
+        .context("workgroup invocation overflow")?;
+    ensure!(
+        invocations <= u64::from(size) * u64::from(limits.max_compute_workgroup_subgroups),
+        "workgroup {workgroup:?} ({invocations} invocations) exceeds required subgroup size {size} x maxComputeWorkgroupSubgroups {} (VUID-VkPipelineShaderStageCreateInfo-pNext-02756)",
+        limits.max_compute_workgroup_subgroups
+    );
+    Ok(())
+}
+
+/// Constant-A obligation of one [`ComputeProgram::record_temporal`].
+pub(crate) enum TemporalConstants<'a> {
+    /// Non-main temporal recipe: it consumes no A. Its actual B / local records are the
+    /// recorder's obligation and are never fabricated as an A snapshot.
+    NotMain,
+    /// The bound upload is exactly the immutable A snapshot the program was adapted from
+    /// (`SelectedTemporalProgram::verify_bound_a`).
+    Bound {
+        a: &'a [u8],
+        publication: &'a TemporalBindingPublication,
+    },
+    /// A fresh A upload reusing this immutable program, which must have the same canonical
+    /// variant (`SelectedTemporalProgram::verify_variant`).
+    Cached {
+        a: &'a [u8],
+        publication: &'a TemporalBindingPublication,
+    },
+}
+
+/// The source-pinned temporal program a [`ComputeProgram`] executes and the mount it pinned.
+/// The selected program retains the mounted readiness lease (owner Arc) for the program's life.
+struct TemporalProgram {
+    selected: Arc<SelectedTemporalProgram>,
+    mount: TemporalMount,
+}
+
+/// One lowered compute stage handed to the shared preparation machinery.
+enum StageLowering {
+    /// Generic mounted lowering (`binder::lower_pass`).
+    Generic(binder::LoweredStage),
+    /// `sv_shader::temporal::adapt` over the actual mounted stage bytes, with the mounted stage
+    /// header facts the binder join needs (same derivation as `binder::lower_pass`).
+    Temporal {
+        selected: SelectedTemporalProgram,
+        vertex_tables: Vec<u16>,
+        user_end: u16,
+    },
+}
+
+impl StageLowering {
+    fn lowered(&self) -> &sv_shader::Lowered {
+        match self {
+            Self::Generic(stage) => stage.lowered.as_ref(),
+            Self::Temporal { selected, .. } => selected.lowered(),
+        }
+    }
+
+    fn program(&self) -> binder::StageProgram<'_> {
+        match self {
+            Self::Generic(stage) => stage.program(),
+            Self::Temporal {
+                selected,
+                vertex_tables,
+                user_end,
+            } => binder::StageProgram {
+                flags: vk::ShaderStageFlags::COMPUTE,
+                lowered: selected.lowered(),
+                vertex_tables: vertex_tables.clone(),
+                user_end: *user_end,
+            },
+        }
+    }
+
+    fn manifest(&self) -> Option<&[sv_shader::temporal::RequiredBinding]> {
+        match self {
+            Self::Generic(_) => None,
+            Self::Temporal { selected, .. } => Some(selected.required_bindings()),
+        }
+    }
+}
+
+/// Mounted temporal readiness identity of the selected stage. The metadata digest is computed
+/// from the actual mounted `StageInput` (the adapter re-checks it against its pinned sources).
+fn temporal_identity(
+    selection: &ComputeSelection,
+    selected: &SelectedPass,
+    mount: &TemporalMount,
+    input: &sv_shader::StageInput<'_>,
+) -> Result<MountedTemporalReadiness> {
+    ensure!(
+        !mount.archive.is_empty()
+            && !mount.member.is_empty()
+            && mount.mount_generation != 0
+            && mount.readiness_publication != 0,
+        "MissingPublication: temporal mounted archive/member/mount/readiness publication"
+    );
+    Ok(MountedTemporalReadiness {
+        archive: mount.archive.clone(),
+        member: mount.member.clone(),
+        effect: selection.effect.to_owned(),
+        technique: selected.technique_hash,
+        relative_recipe: u32::try_from(selection.relative_pass)
+            .context("temporal relative recipe overflow")?,
+        mount_generation: mount.mount_generation,
+        readiness_publication: mount.readiness_publication,
+        stage_metadata_sha256: sv_shader::temporal::metadata_sha256(input),
+    })
+}
+
+/// The CURRENT mounted readiness publication of a temporal selection, as
+/// [`ComputeProgram::record_temporal`] expects it: resolved from the actual mounted catalogue
+/// (`readiness`, which the lease retains as its owner) and the mount owner's current identity.
+/// A republished readiness Arc, another mount / publication generation or other stage metadata
+/// fails `verify_context` against a program prepared earlier.
+pub(crate) fn temporal_lease(
+    selection: &ComputeSelection,
+    readiness: &Arc<EffectReadiness>,
+    mount: &TemporalMount,
+) -> Result<MountedTemporalLease> {
+    mount.validate(readiness)?;
+    let name = selection.effect;
+    let effect = readiness
+        .effect(name)
+        .with_context(|| format!("{name} is not in the mounted catalogue"))?;
+    let selected = select_compute_pass(effect, readiness.catalog().bytes(), selection)?;
+    let pass = &effect.passes[selected.absolute_pass].stages;
+    let input = sv_shader::fxdb::pass_stage_input(readiness, pass, selected.stage)
+        .with_context(|| format!("{name}: mounted temporal stage input"))?;
+    Ok(MountedTemporalLease::new(
+        temporal_identity(selection, &selected, mount, &input)?,
+        Arc::clone(readiness),
+    ))
+}
+
+/// The selected descriptor set of the adapted module must be exactly the adapter's final
+/// manifest: same (set, binding, kind, detail, source, writable) for every declaration, no
+/// extra or missing binding, and every declaration relocated by the plan (and nothing else).
+fn check_temporal_layout(
+    lowered: &sv_shader::Lowered,
+    manifest: &[sv_shader::temporal::RequiredBinding],
+    remap: &[(u32, u32)],
+) -> Result<()> {
+    ensure!(
+        lowered.descriptors.len() == manifest.len(),
+        "temporal module declares {} descriptors, its final manifest {}",
+        lowered.descriptors.len(),
+        manifest.len()
+    );
+    for d in &lowered.descriptors {
+        let entries: Vec<_> = manifest
+            .iter()
+            .filter(|r| r.descriptor.set == d.set && r.descriptor.binding == d.binding)
+            .collect();
+        let [entry] = entries.as_slice() else {
+            bail!(
+                "temporal binding {}.{} ({:?}) has {} manifest entries",
+                d.set,
+                d.binding,
+                d.source,
+                entries.len()
+            )
+        };
+        ensure!(
+            entry.descriptor == *d,
+            "temporal binding {}.{}: manifest {:?}, module {:?} (wrong kind / detail / source)",
+            d.set,
+            d.binding,
+            entry.descriptor,
+            d
+        );
+        ensure!(
+            remap.iter().any(|&(local, _)| local == d.binding),
+            "temporal binding {} ({:?}) is not relocated by the plan",
+            d.binding,
+            d.source
+        );
+    }
+    for &(local, relocated) in remap {
+        ensure!(
+            manifest.iter().any(|r| r.descriptor.binding == local),
+            "plan relocates binding {local} -> {relocated}, which the temporal manifest does not declare"
+        );
+    }
+    Ok(())
+}
+
+/// The manifest entries behind one relocated slot binding (all its local aliases) against the
+/// final relocated module's own scans. A manifest write / texel read the scans do not see is a
+/// refusal (never under-declared); a conservative scan read stays a read. Returns the binding's
+/// single format proof; a storage binding's proved typed format must equal the emitted one.
+fn join_temporal_binding(
+    binding: u32,
+    locals: &[u32],
+    manifest: &[sv_shader::temporal::RequiredBinding],
+    ty: vk::DescriptorType,
+    writable: bool,
+    storage_reads: bool,
+    typed_storage: Option<StorageImageFormat>,
+) -> Result<Option<FormatProof>> {
+    let entries: Vec<_> = manifest
+        .iter()
+        .filter(|r| locals.contains(&r.descriptor.binding))
+        .collect();
+    ensure!(
+        !entries.is_empty(),
+        "binding {binding}: no entry in the temporal manifest (missing selected binding)"
+    );
+    let writes = entries
+        .iter()
+        .any(|r| r.access.writes != 0 || r.access.buffer_writes != 0);
+    ensure!(
+        !writes || writable,
+        "binding {binding}: the temporal manifest writes it, the reflected module is not writable"
+    );
+    if ty == vk::DescriptorType::STORAGE_IMAGE {
+        let reads = entries.iter().any(|r| r.access.texel_reads != 0);
+        ensure!(
+            !reads || storage_reads,
+            "binding {binding}: the temporal manifest reads texels the final-module scan does not see"
+        );
+    }
+    let mut proof: Option<&FormatProof> = None;
+    for e in &entries {
+        if let Some(p) = &e.format_proof {
+            match proof {
+                Some(q) => {
+                    ensure!(
+                        p == q,
+                        "binding {binding}: aliases carry different format proofs {q:?} / {p:?}"
+                    );
+                }
+                None => proof = Some(p),
+            }
+        }
+    }
+    ensure!(
+        proof.is_none() || entries.iter().all(|e| e.format_proof.is_some()),
+        "binding {binding}: only some aliases carry a format proof"
+    );
+    if ty == vk::DescriptorType::STORAGE_IMAGE {
+        let proved = proof.and_then(|p| p.storage_format);
+        ensure!(
+            proved == typed_storage,
+            "binding {binding}: the temporal manifest proves storage format {proved:?}, the final module declares {typed_storage:?}"
+        );
+    }
+    Ok(proof.cloned())
+}
+
 /// A prepared native compute recipe. Owned by the caller (no global cache); a recording retains it.
 pub(crate) struct ComputeProgram {
     pipeline: vk::Pipeline,
@@ -1849,6 +2415,9 @@ pub(crate) struct ComputeProgram {
     readiness: Arc<EffectReadiness>,
     /// Actual selected original paths, keyed by relocated descriptor binding.
     reflected_paths: BTreeMap<u32, Vec<sv_shader::ResourcePath>>,
+    /// Source-pinned temporal program (`prepare_temporal`), `None` for generic recipes. Its
+    /// mounted readiness lease is retained with the program (and every recording retaining it).
+    temporal: Option<TemporalProgram>,
     /// Dropped last: the device outlives the pipeline and layouts above.
     owner: Lease,
 }
@@ -1868,6 +2437,11 @@ fn block_sampler_claim(local: u32, what: &str) -> String {
     format!("binding {local}: {what}")
 }
 
+/// Lowers the selected stage for [`ComputeProgram::prepare_common`]:
+/// `(readiness, selected pass, pass stages, diagnostic name)`.
+type LowerStage<'a> = dyn FnMut(&Arc<EffectReadiness>, &SelectedPass, &PassStages, &str) -> Result<StageLowering>
+    + 'a;
+
 impl ComputeProgram {
     /// Resolve, link, lower, plan and build the selected compute recipe.
     ///
@@ -1880,6 +2454,118 @@ impl ComputeProgram {
         image: usize,
         device: ComputeDevice,
         semantic: &mut dyn FnMut(u8, u32) -> u16,
+    ) -> Result<Arc<Self>> {
+        let enabled = device.enabled;
+        Self::prepare_common(
+            selection,
+            readiness,
+            image,
+            device,
+            semantic,
+            None,
+            &mut |readiness, _, pass, what| {
+                let stages = binder::lower_pass(readiness, pass, enabled)
+                    .with_context(|| what.to_owned())?;
+                let [stage]: [binder::LoweredStage; 1] =
+                    stages
+                        .try_into()
+                        .map_err(|stages: Vec<binder::LoweredStage>| {
+                            anyhow!("{what}: lowered to {} stages", stages.len())
+                        })?;
+                ensure!(
+                    stage.flags == vk::ShaderStageFlags::COMPUTE,
+                    "{what}: lowered stage is {:?}",
+                    stage.flags
+                );
+                Ok(StageLowering::Generic(stage))
+            },
+        )
+    }
+
+    /// Resolve, link and build a source-pinned temporal (TAA2 / TAA2U) compute recipe.
+    ///
+    /// The actual mounted stage bytes and metadata of the selected recipe (from `readiness`, the
+    /// full mounted catalogue) go through `sv_shader::temporal::adapt`; its final adapted lowered
+    /// stage — not the generic `binder::lower_pass` result — enters the same native stage linker,
+    /// slot plan, relocation, layouts and pipeline as [`Self::prepare`]. The adapter's lease
+    /// retains `readiness` itself as the mounted owner, with `mount`'s archive / member /
+    /// publication identity; `device`'s identity is pinned likewise. `a` is the exact immutable
+    /// 208-byte constant A of a main recipe (relative 0) and `None` for every sibling recipe.
+    /// Admission additionally joins the adapter's final manifest (selected bindings, typed storage
+    /// formats, numeric-class / aspect proofs) to the plan. Record only through
+    /// [`Self::record_temporal`].
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare_temporal(
+        selection: &ComputeSelection,
+        readiness: Arc<EffectReadiness>,
+        mount: TemporalMount,
+        a: Option<&[u8; 208]>,
+        image: usize,
+        device: ComputeDevice,
+        temporal: TemporalDevice,
+        semantic: &mut dyn FnMut(u8, u32) -> u16,
+    ) -> Result<Arc<Self>> {
+        ensure!(
+            temporal.identity.epoch == device.epoch,
+            "{}: temporal device identity epoch {} is not the program's device epoch {}",
+            selection.effect,
+            temporal.identity.epoch,
+            device.epoch
+        );
+        mount.validate(&readiness)?;
+        let identity = temporal.identity.clone();
+        let lowering_mount = mount.clone();
+        Self::prepare_common(
+            selection,
+            readiness,
+            image,
+            device,
+            semantic,
+            Some((&temporal, mount)),
+            &mut |readiness, selected, pass, what| {
+                let input = sv_shader::fxdb::pass_stage_input(readiness, pass, selected.stage)
+                    .with_context(|| format!("{what}: mounted temporal stage input"))?;
+                let lease = Arc::new(MountedTemporalLease::new(
+                    temporal_identity(selection, selected, &lowering_mount, &input)
+                        .with_context(|| what.to_owned())?,
+                    Arc::clone(readiness),
+                ));
+                let program = sv_shader::temporal::adapt(
+                    &input,
+                    lease,
+                    a,
+                    &sv_shader::Options::default(),
+                    &identity,
+                )
+                .with_context(|| format!("{what}: source-pinned temporal adapter"))?;
+                let reflection = &readiness
+                    .stage(selected.stage)
+                    .and_then(|s| s.program.as_ref())
+                    .with_context(|| format!("{what}: stage has no mounted program"))?
+                    .reflection;
+                Ok(StageLowering::Temporal {
+                    selected: program,
+                    vertex_tables: [8usize, 10]
+                        .iter()
+                        .filter_map(|&k| reflection.direct_user_dwords[k])
+                        .collect(),
+                    user_end: reflection.user_data_dwords.end,
+                })
+            },
+        )
+    }
+
+    /// Shared machinery of [`Self::prepare`] and [`Self::prepare_temporal`]: selection, native
+    /// stage link, `lower` (the only difference), feature / workgroup checks, plan, relocation,
+    /// contract, layouts and pipeline. `temporal` is `Some` exactly for the temporal path.
+    fn prepare_common(
+        selection: &ComputeSelection,
+        readiness: Arc<EffectReadiness>,
+        image: usize,
+        device: ComputeDevice,
+        semantic: &mut dyn FnMut(u8, u32) -> u16,
+        temporal: Option<(&TemporalDevice, TemporalMount)>,
+        lower: &mut LowerStage<'_>,
     ) -> Result<Arc<Self>> {
         let name = selection.effect;
         ensure!(image != 0, "{name}: no title image identity");
@@ -1896,34 +2582,58 @@ impl ComputeProgram {
             &readiness, effect, name, id, semantic,
         )
         .with_context(|| what.clone())?;
-        ensure!(
-            link.misses.is_empty(),
-            "{what}: unregistered slot semantics {:?}",
-            link.misses
-        );
+        if temporal.is_none() {
+            ensure!(
+                link.misses.is_empty(),
+                "{what}: unregistered slot semantics {:?}",
+                link.misses
+            );
+        }
         let user = PassUserData::from_link_bytes(link.user).with_context(|| what.clone())?;
         let pass = &effect.passes[selected.absolute_pass].stages;
-        let stages =
-            binder::lower_pass(&readiness, pass, device.enabled).with_context(|| what.clone())?;
-        let [stage] = stages.as_slice() else {
-            bail!("{what}: lowered to {} stages", stages.len())
-        };
+        let stage = lower(&readiness, &selected, pass, &what)?;
         ensure!(
-            stage.flags == vk::ShaderStageFlags::COMPUTE,
-            "{what}: lowered stage is {:?}",
-            stage.flags
+            matches!(stage, StageLowering::Generic(_)) == temporal.is_none(),
+            "{what}: lowering path disagrees with the temporal selection"
         );
-        let lowered = &stage.lowered;
+        let lowered = stage.lowered();
         crate::startup_sv_pixel_binding::check_enabled_features(lowered, device.enabled)?;
         lowered.check_compute_derivatives(device.compute_derivative_group_linear)?;
-        ensure!(
-            lowered.required_subgroup_size.is_none(),
-            "{what}: requires subgroup size {:?}, not served",
-            lowered.required_subgroup_size
-        );
         let workgroup = lowered
             .workgroup
             .with_context(|| format!("{what}: lowered module has no workgroup size"))?;
+        let required_subgroup = match (lowered.required_subgroup_size, temporal.as_ref()) {
+            (None, _) => None,
+            (Some(size), Some((t, _))) => {
+                ensure!(
+                    t.subgroup_size_control,
+                    "{what}: requires subgroup size {size} without enabled subgroupSizeControl (VUID-VkPipelineShaderStageCreateInfo-pNext-02755)"
+                );
+                let mut props = vk::PhysicalDeviceSubgroupSizeControlProperties::default();
+                // SAFETY: the live instance / physical pair of the device; the structure is
+                // valid to chain because the device enabled subgroupSizeControl (Vulkan 1.3 or
+                // VK_EXT_subgroup_size_control is therefore supported).
+                unsafe {
+                    device.instance.get_physical_device_properties2(
+                        device.physical,
+                        &mut vk::PhysicalDeviceProperties2::default().push_next(&mut props),
+                    )
+                };
+                let limits = SubgroupSizeLimits {
+                    min: props.min_subgroup_size,
+                    max: props.max_subgroup_size,
+                    max_compute_workgroup_subgroups: props.max_compute_workgroup_subgroups,
+                    stages: props.required_subgroup_size_stages,
+                };
+                check_required_subgroup_size(size, workgroup, t.subgroup_size_control, &limits)
+                    .with_context(|| what.clone())?;
+                Some(size)
+            }
+            (Some(_), None) => bail!(
+                "{what}: requires subgroup size {:?}, not served",
+                lowered.required_subgroup_size
+            ),
+        };
         check_workgroup(workgroup, lowered.uses_lds_dwords, &device.limits)
             .with_context(|| what.clone())?;
 
@@ -1945,6 +2655,10 @@ impl ComputeProgram {
             device.limits.max_push_constants_size
         );
         let remap = stage_plan.remap.clone();
+        let manifest = stage.manifest();
+        if let Some(manifest) = manifest {
+            check_temporal_layout(lowered, manifest, &remap).with_context(|| what.clone())?;
+        }
         let mut reflected_paths: BTreeMap<u32, Vec<sv_shader::ResourcePath>> = BTreeMap::new();
         for descriptor in &lowered.descriptors {
             let binding = remap
@@ -2087,6 +2801,14 @@ impl ComputeProgram {
                     == vk::TRUE,
             "{what}: StorageImageWriteWithoutFormat not enabled"
         );
+        let storage_image_extended_formats =
+            device.core_features.shader_storage_image_extended_formats == vk::TRUE;
+        if manifest.is_some() {
+            ensure!(
+                !caps.contains(&49) || storage_image_extended_formats,
+                "{what}: StorageImageExtendedFormats without enabled shaderStorageImageExtendedFormats"
+            );
+        }
         let storage_formats = storage_image_formats(words)?;
         let storage_reads = storage_image_reads(words)?;
 
@@ -2096,6 +2818,9 @@ impl ComputeProgram {
             ensure!(keys.insert(*key), "{what}: link lists {key:?} twice");
             match target {
                 SlotTarget::Descriptor { binding, ty, .. } => {
+                    ensure!(temporal.is_none() || key.slot!=0 || !link.misses.iter()
+                        .any(|(stage,table,_)|*stage==key.stage && *table==key.table),
+                        "{what}: selected temporal path has an unregistered semantic at {key:?}");
                     let planned = plan
                         .bindings
                         .iter()
@@ -2111,17 +2836,53 @@ impl ComputeProgram {
                         .descriptors
                         .iter()
                         .any(|d| locals.contains(&d.binding) && d.writable);
-                    let formatless_storage = *ty == vk::DescriptorType::STORAGE_IMAGE
-                        && storage_formats.get(binding) == Some(&0);
+                    let storage = *ty == vk::DescriptorType::STORAGE_IMAGE;
+                    let declared = storage_formats.get(binding).copied();
+                    let formatless_storage = storage && declared == Some(0);
+                    // Typed storage declarations are admitted only for the temporal adapter's
+                    // proved formats; generic programs keep refusing any declared format.
+                    let typed_storage = match (storage, declared, manifest.is_some()) {
+                        (true, Some(f), true) if f != 0 => Some(spirv_storage_format(f).with_context(|| {
+                            format!("{what}: storage binding {binding} declares SPIR-V image format {f}, outside the typed table")
+                        })?),
+                        _ => None,
+                    };
                     // Unproved (no variable found) counts as a read.
-                    let storage_reads = *ty == vk::DescriptorType::STORAGE_IMAGE
-                        && storage_reads.get(binding).copied().unwrap_or(true);
+                    let storage_reads =
+                        storage && storage_reads.get(binding).copied().unwrap_or(true);
+                    let format_proof = match manifest {
+                        Some(manifest) => join_temporal_binding(
+                            *binding,
+                            &locals,
+                            manifest,
+                            *ty,
+                            writable,
+                            storage_reads,
+                            typed_storage,
+                        )
+                        .with_context(|| what.clone())?,
+                        None => None,
+                    };
+                    if let Some(proof) = &format_proof {
+                        let comp = match &planned.kind {
+                            DescKind::SampledImage { comp, .. }
+                            | DescKind::StorageImage { comp, .. } => Some(*comp),
+                            _ => None,
+                        };
+                        ensure!(
+                            comp == Some(proof.comp),
+                            "{what}: binding {binding} is reflected as {comp:?}, its format proof reads {:?}",
+                            proof.comp
+                        );
+                    }
                     required.push(RequiredBinding {
                         key: *key,
                         planned,
                         writable,
                         formatless_storage,
+                        typed_storage,
                         storage_reads,
+                        format_proof,
                     });
                 }
                 SlotTarget::Unused => {}
@@ -2134,6 +2895,18 @@ impl ComputeProgram {
             "{what}: {slot_served} slot-served bindings, {} slot targets",
             required.len()
         );
+        // The lowered stage is no longer borrowed: the temporal program (with its mounted
+        // readiness lease) moves into the prepared program. Decided before any Vulkan object
+        // exists, so a refusal here leaks nothing.
+        drop(programs);
+        let temporal = match (stage, temporal) {
+            (StageLowering::Temporal { selected, .. }, Some((_, mount))) => Some(TemporalProgram {
+                selected: Arc::new(selected),
+                mount,
+            }),
+            (StageLowering::Generic(_), None) => None,
+            _ => bail!("{what}: lowering path disagrees with the temporal selection"),
+        };
 
         // SAFETY: `device.owner` keeps the device alive for the layouts' and pipeline's lifetime.
         let layouts = unsafe { binder::create_layouts(&device.device, &plan)? };
@@ -2142,13 +2915,19 @@ impl ComputeProgram {
                 .device
                 .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(words), None)?
         };
+        let mut subgroup = required_subgroup.map(|size| {
+            vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo::default()
+                .required_subgroup_size(size)
+        });
+        let mut stage_info = vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::COMPUTE)
+            .module(module)
+            .name(c"main");
+        if let Some(subgroup) = subgroup.as_mut() {
+            stage_info = stage_info.push_next(subgroup);
+        }
         let info = vk::ComputePipelineCreateInfo::default()
-            .stage(
-                vk::PipelineShaderStageCreateInfo::default()
-                    .stage(vk::ShaderStageFlags::COMPUTE)
-                    .module(module)
-                    .name(c"main"),
-            )
+            .stage(stage_info)
             .layout(layouts.pipeline_layout);
         let result = unsafe {
             device.device.create_compute_pipelines(
@@ -2182,6 +2961,7 @@ impl ComputeProgram {
                 .core_features
                 .shader_storage_image_write_without_format
                 == vk::TRUE,
+            storage_image_extended_formats,
             sampler_anisotropy: device.core_features.sampler_anisotropy == vk::TRUE,
             device_epoch: device.epoch,
         };
@@ -2206,12 +2986,29 @@ impl ComputeProgram {
             physical: device.physical,
             readiness,
             reflected_paths,
+            temporal,
             owner: device.owner,
         }))
     }
 
     pub(crate) fn identity(&self) -> ProgramIdentity {
         self.identity
+    }
+
+    /// The source-pinned temporal program (final adapted module, manifest, relocation receipts,
+    /// identity / cache digests and retained mounted readiness), `None` for generic recipes.
+    pub(crate) fn temporal(&self) -> Option<&SelectedTemporalProgram> {
+        self.temporal.as_ref().map(|t| t.selected.as_ref())
+    }
+
+    /// The mount identity a temporal program was pinned to (what [`temporal_lease`] needs).
+    pub(crate) fn temporal_mount(&self) -> Option<&TemporalMount> {
+        self.temporal.as_ref().map(|t| &t.mount)
+    }
+
+    /// `(lowered binding, relocated binding)` of the stage (the plan's final native remap).
+    pub(crate) fn stage_remap(&self) -> &[(u32, u32)] {
+        self.plan.stages.first().map_or(&[], |s| s.remap.as_slice())
     }
 
     /// Slots the dispatch must be given, with their planned descriptor type.
@@ -2305,10 +3102,172 @@ impl ComputeProgram {
     ///   queue in submission order and the owner applies
     ///   [`DispatchReceipt::proposed_buffer_histories`] only after `rec.key` is submitted.
     /// * No submission happens here.
+    ///
+    /// A source-pinned temporal program refuses here: it records only through
+    /// [`Self::record_temporal`].
     pub(crate) unsafe fn record(
         self: &Arc<Self>,
         rec: &mut Recording<'_>,
         input: &DispatchInput,
+    ) -> Result<DispatchReceipt> {
+        ensure!(
+            self.temporal.is_none(),
+            "{} technique {} recipe {}: source-pinned temporal program; record through record_temporal (mounted readiness, device identity and constant A are re-verified there)",
+            self.identity.effect,
+            self.identity.technique_ordinal,
+            self.identity.relative_pass
+        );
+        // SAFETY: the caller's contract above, forwarded unchanged.
+        unsafe { self.record_admitted(rec, input, None) }
+    }
+
+    /// Record one dispatch of a source-pinned temporal program ([`Self::prepare_temporal`]).
+    ///
+    /// Immediately before the shared admission / recording of [`Self::record`]:
+    /// `SelectedTemporalProgram::verify_context` against `mounted` (the CURRENT mounted readiness
+    /// publication, see [`temporal_lease`]) and `device` (the current logical-device identity),
+    /// then the constant-A obligation: `verify_bound_a` ([`TemporalConstants::Bound`]) or
+    /// `verify_variant` ([`TemporalConstants::Cached`]) for main recipes, none for siblings. The
+    /// receipt carries the program's immutable cache digest.
+    ///
+    /// # Safety
+    /// Exactly [`Self::record`]'s contract. In addition, `constants` names the A bytes and CPU
+    /// binding publication actually bound for this dispatch (the uniform buffer snapshot in
+    /// `input`); this module cannot read the buffer contents back.
+    pub(crate) unsafe fn record_temporal(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        input: &DispatchInput,
+        mounted: &MountedTemporalLease,
+        device: &DeviceIdentity,
+        constants: TemporalConstants<'_>,
+        upload: &super::frame_contract::ConstantPublication<208>,
+    ) -> Result<DispatchReceipt> {
+        let what = format!(
+            "{} technique {} recipe {}",
+            self.identity.effect, self.identity.technique_ordinal, self.identity.relative_pass
+        );
+        let temporal = self
+            .temporal
+            .as_ref()
+            .with_context(|| format!("{what}: not a source-pinned temporal program"))?;
+        let selected = &temporal.selected;
+        selected
+            .verify_context(mounted, device)
+            .with_context(|| format!("{what}: temporal readiness / device"))?;
+        ensure!(
+            device.epoch == self.contract.device_epoch && input.device_epoch == device.epoch,
+            "{what}: device identity epoch {}, program epoch {}, dispatch epoch {}",
+            device.epoch,
+            self.contract.device_epoch,
+            input.device_epoch
+        );
+        upload.validate()?;
+        // NotMain still consumes the actual A208 (6/8/1), or distinct B208 (2).
+        let pointer = match self.identity.relative_pass {
+            0 => 0x298,
+            6 => 0xe0,
+            8 => 0x60,
+            1 | 2 => 0x80,
+            _ => bail!("temporal unknown constant recipe"),
+        };
+        let path = sv_shader::ResourcePath {
+            user_sgpr: 2,
+            chain: vec![(pointer, false)],
+            byte: 0,
+            dynamic: false,
+        };
+        let mut joined = 0;
+        for required in &self.contract.required {
+            if self
+                .reflected_paths
+                .get(&required.planned.binding)
+                .is_some_and(|paths| paths.contains(&path))
+            {
+                let resources: Vec<_> = input
+                    .resources
+                    .iter()
+                    .filter(|(k, _)| *k == required.key)
+                    .collect();
+                ensure!(
+                    resources.len() == 1,
+                    "temporal exact constant slot coverage"
+                );
+                let snapshot = &resources[0].1;
+                let NativeBinding::Buffer {
+                    buffer,
+                    offset,
+                    range,
+                    lease,
+                    ..
+                } = &snapshot.binding
+                else {
+                    bail!("temporal constant slot is not buffer");
+                };
+                ensure!(
+                    *buffer == upload.slice.buffer
+                        && *offset == upload.slice.offset
+                        && *range == 208
+                        && upload.slice.range == 208
+                        && upload.slice.generation != 0
+                        && Arc::ptr_eq(lease, &upload.slice.lease)
+                        && snapshot.access.reads()
+                        && !snapshot.access.writes(),
+                    "GenerationChanged: temporal actual leased A/B upload"
+                );
+                joined += 1;
+            }
+        }
+        ensure!(
+            joined == 1,
+            "temporal actual A/B constant binding absent/ambiguous"
+        );
+        let main = selected.constant_a().is_some();
+        match constants {
+            TemporalConstants::NotMain => {
+                ensure!(
+                    !main,
+                    "{what}: main temporal recipe needs its bound constant A and CPU binding publication"
+                );
+            }
+            TemporalConstants::Bound { a, publication } => {
+                ensure!(
+                    *a == upload.bytes,
+                    "GenerationChanged: variant A differs from actual uploaded A208"
+                );
+                ensure!(
+                    main,
+                    "{what}: sibling recipe has no A specialization; its real A/B upload is still required"
+                );
+                selected
+                    .verify_bound_a(a, publication)
+                    .with_context(|| format!("{what}: bound constant A"))?;
+            }
+            TemporalConstants::Cached { a, publication } => {
+                ensure!(
+                    *a == upload.bytes,
+                    "GenerationChanged: variant A differs from actual uploaded A208"
+                );
+                ensure!(
+                    main,
+                    "{what}: sibling recipe has no A specialization; its real A/B upload is still required"
+                );
+                selected
+                    .verify_variant(a, publication)
+                    .with_context(|| format!("{what}: cached-variant constant A"))?;
+            }
+        }
+        let cache = selected.identity().cache_sha256.clone();
+        // SAFETY: the caller's contract, forwarded unchanged.
+        unsafe { self.record_admitted(rec, input, Some(cache)) }
+    }
+
+    /// Shared body of [`Self::record`] / [`Self::record_temporal`] (same safety contract).
+    unsafe fn record_admitted(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        input: &DispatchInput,
+        temporal_cache_sha256: Option<String>,
     ) -> Result<DispatchReceipt> {
         let what = format!(
             "{} technique {} recipe {}",
@@ -2525,6 +3484,7 @@ impl ComputeProgram {
             batch: input.batch,
             groups: input.groups,
             identity: self.identity,
+            temporal_cache_sha256,
             accesses: admitted
                 .resources
                 .iter()
@@ -2573,6 +3533,8 @@ pub(crate) struct DispatchReceipt {
     batch: u64,
     groups: [u32; 3],
     identity: ProgramIdentity,
+    /// Immutable cache digest of the source-pinned temporal program (`None` for generic ones).
+    temporal_cache_sha256: Option<String>,
     accesses: Vec<(SlotKey, AccessState)>,
     proposed_buffers: Vec<(SlotKey, BufferHistory)>,
 }
@@ -2592,6 +3554,10 @@ impl DispatchReceipt {
     }
     pub(crate) fn identity(&self) -> ProgramIdentity {
         self.identity
+    }
+    /// The temporal program's immutable cache digest (`TemporalIdentity::cache_sha256`).
+    pub(crate) fn temporal_cache_sha256(&self) -> Option<&str> {
+        self.temporal_cache_sha256.as_deref()
     }
     /// The accesses this one dispatch performs, per slot. Per-dispatch only: NOT an aggregate
     /// state and not sufficient as any owner's next tracker / history state.
@@ -2836,7 +3802,9 @@ mod tests {
             planned: planned(binding, ty, kind, k),
             writable,
             formatless_storage,
+            typed_storage: None,
             storage_reads,
+            format_proof: None,
         }
     }
 
@@ -2884,6 +3852,7 @@ mod tests {
             },
             storage_read_without_format: true,
             storage_write_without_format: true,
+            storage_image_extended_formats: true,
             sampler_anisotropy: false,
             device_epoch: 3,
         }
@@ -4072,5 +5041,551 @@ mod tests {
         let mut unproved = paired.clone();
         unproved.extend([0x0005_0056, 34, 25, 26, 23]); // image operand is not a direct load
         assert!(err(sampled_pairs(&unproved)).contains("not a direct load"));
+    }
+
+    // ---------------------------------------------------------------- temporal admission
+
+    fn aspect_image(raw: u64, format: vk::Format, aspect: vk::ImageAspectFlags) -> NativeBinding {
+        let mut binding = image(raw, format, 0, 1);
+        if let NativeBinding::Image { range, .. } = &mut binding {
+            range.aspect_mask = aspect;
+        }
+        binding
+    }
+
+    /// `contract()` whose sampled binding 0 reads Uint texels.
+    fn uint_sampled_contract() -> Contract {
+        let mut c = contract();
+        c.required[0].planned.kind = DescKind::SampledImage {
+            dim: ImageDim::D2,
+            arrayed: false,
+            ms: false,
+            comp: Comp::Uint,
+        };
+        c
+    }
+
+    fn proof(
+        comp: Comp,
+        effective_view: ViewFormatRequirement,
+        storage_format: Option<StorageImageFormat>,
+    ) -> FormatProof {
+        FormatProof {
+            source: sv_shader::ResourcePath::user(2, 0x10),
+            comp,
+            storage_format,
+            emitted_image_format: 0,
+            effective_view,
+            role: "test role",
+        }
+    }
+
+    fn no_formatless(f: vk::Format) -> vk::FormatFeatureFlags2 {
+        all_features(f)
+            & !(vk::FormatFeatureFlags2::STORAGE_READ_WITHOUT_FORMAT
+                | vk::FormatFeatureFlags2::STORAGE_WRITE_WITHOUT_FORMAT)
+    }
+
+    /// `contract()` whose storage binding 1 is declared with the typed format `f`, on a device
+    /// without either formatless storage feature.
+    fn typed_contract(f: StorageImageFormat) -> Contract {
+        let mut c = contract();
+        c.required[1].planned.kind = DescKind::StorageImage {
+            dim: ImageDim::D2,
+            arrayed: false,
+            comp: f.comp(),
+        };
+        c.required[1].formatless_storage = false;
+        c.required[1].typed_storage = Some(f);
+        c.storage_read_without_format = false;
+        c.storage_write_without_format = false;
+        c
+    }
+
+    #[test]
+    fn numeric_class_follows_the_view_aspect() {
+        use vk::{Format as F, ImageAspectFlags as A};
+        assert_eq!(
+            view_comp(F::D32_SFLOAT_S8_UINT, A::STENCIL),
+            Some(Comp::Uint)
+        );
+        assert_eq!(
+            view_comp(F::D32_SFLOAT_S8_UINT, A::DEPTH),
+            Some(Comp::Float)
+        );
+        assert_eq!(
+            view_comp(F::D24_UNORM_S8_UINT, A::STENCIL),
+            Some(Comp::Uint)
+        );
+        assert_eq!(view_comp(F::D16_UNORM_S8_UINT, A::DEPTH), Some(Comp::Float));
+        assert_eq!(view_comp(F::S8_UINT, A::STENCIL), Some(Comp::Uint));
+        assert_eq!(view_comp(F::D32_SFLOAT, A::DEPTH), Some(Comp::Float));
+        // No aspect a view cannot have, and never both aspects in one shader view.
+        assert_eq!(view_comp(F::D32_SFLOAT, A::COLOR), None);
+        assert_eq!(view_comp(F::D32_SFLOAT, A::STENCIL), None);
+        assert_eq!(view_comp(F::S8_UINT, A::DEPTH), None);
+        assert_eq!(view_comp(F::D32_SFLOAT_S8_UINT, A::COLOR), None);
+        assert_eq!(
+            view_comp(F::D32_SFLOAT_S8_UINT, A::DEPTH | A::STENCIL),
+            None
+        );
+        assert_eq!(view_comp(F::R8_UNORM, A::COLOR), Some(Comp::Float));
+        assert_eq!(view_comp(F::R8_UNORM, A::DEPTH), None);
+        assert_eq!(view_comp(F::R16_UINT, A::COLOR), Some(Comp::Uint));
+        // The format-only table is unchanged.
+        assert_eq!(format_comp(F::D32_SFLOAT), Some(Comp::Float));
+        assert_eq!(format_comp(F::D32_SFLOAT_S8_UINT), None);
+    }
+
+    #[test]
+    fn stencil_aspect_view_reads_uint_and_needs_stencil_initialization() {
+        use vk::ImageAspectFlags as A;
+        const DS: vk::Format = vk::Format::D32_SFLOAT_S8_UINT;
+        let c = uint_sampled_contract();
+        let mut i = input();
+        i.resources[0].1 = image_snap(
+            aspect_image(0x10, DS, A::STENCIL),
+            ComputeAccess::SampledRead,
+            1,
+            Contents::Initialized,
+        );
+        assert!(admit(&c, &i).is_ok());
+        // The DEPTH view of the same combined backing reads Float: a Uint shader refuses, a
+        // Float shader is admitted.
+        let mut d = input();
+        d.resources[0].1 = image_snap(
+            aspect_image(0x10, DS, A::DEPTH),
+            ComputeAccess::SampledRead,
+            1,
+            Contents::Initialized,
+        );
+        assert!(err(admit(&c, &d)).contains("Float"));
+        assert!(admit(&contract(), &d).is_ok());
+        // Depth initialization does not initialize stencil.
+        let binding = aspect_image(0x10, DS, A::STENCIL);
+        let facts = image_facts(&binding, 1);
+        let mut depth = facts.view_range;
+        depth.aspect_mask = A::DEPTH;
+        let ready = readiness(
+            &facts,
+            ComputeAccess::SampledRead,
+            depth,
+            Contents::Initialized,
+        );
+        // SAFETY: synthetic admission-only facts, never used for Vulkan commands.
+        i.resources[0].1 = ResourceSnapshot {
+            binding,
+            batch: 9,
+            access: ComputeAccess::SampledRead,
+            owner: unsafe {
+                ResourceOwner::Image {
+                    facts: facts.attest(),
+                    readiness: Some(ready.attest()),
+                }
+            },
+        };
+        assert!(err(admit(&c, &i)).contains("dependency proof covers"));
+        // A linear sampler never filters the integer stencil view.
+        let mut s = c.clone();
+        s.samplers.push(SamplerEntry {
+            binding: 3,
+            path: "USER[2]+0x40".into(),
+        });
+        s.pairs.insert((0, 3));
+        let mut l = input();
+        l.resources[0].1 = image_snap(
+            aspect_image(0x10, DS, A::STENCIL),
+            ComputeAccess::SampledRead,
+            1,
+            Contents::Initialized,
+        );
+        l.samplers
+            .push((3, sampler(9, Some(sampler_facts(vk::Filter::LINEAR)))));
+        assert!(err(admit(&s, &l)).contains("integer view"));
+    }
+
+    #[test]
+    fn format_proofs_check_the_actual_view_and_aspect() {
+        use vk::{Format as F, ImageAspectFlags as A};
+        let stencil = proof(Comp::Uint, ViewFormatRequirement::StencilAspectUint, None);
+        assert!(check_format_proof(&stencil, F::D32_SFLOAT_S8_UINT, A::STENCIL).is_ok());
+        assert!(check_format_proof(&stencil, F::D32_SFLOAT_S8_UINT, A::DEPTH).is_err());
+        assert!(err(check_format_proof(&stencil, F::R8_UINT, A::COLOR)).contains("STENCIL-aspect"));
+        let r8 = proof(
+            Comp::Float,
+            ViewFormatRequirement::Exact(StorageImageFormat::R8Unorm),
+            Some(StorageImageFormat::R8Unorm),
+        );
+        assert!(check_format_proof(&r8, F::R8_UNORM, A::COLOR).is_ok());
+        assert!(err(check_format_proof(&r8, F::R8G8_UNORM, A::COLOR)).contains("needs a COLOR"));
+        assert!(check_format_proof(&r8, F::R8_UINT, A::COLOR).is_err());
+        let rg8 = proof(
+            Comp::Float,
+            ViewFormatRequirement::Exact(StorageImageFormat::Rg8Unorm),
+            Some(StorageImageFormat::Rg8Unorm),
+        );
+        assert!(check_format_proof(&rg8, F::R8G8_UNORM, A::COLOR).is_ok());
+        let primary = proof(
+            Comp::Float,
+            ViewFormatRequirement::PrimaryHistoryFloat,
+            None,
+        );
+        assert!(check_format_proof(&primary, F::E5B9G9R9_UFLOAT_PACK32, A::COLOR).is_ok());
+        assert!(check_format_proof(&primary, F::R32_UINT, A::COLOR).is_err());
+        assert!(check_format_proof(&primary, F::D32_SFLOAT, A::DEPTH).is_err());
+        let rgba8 = proof(Comp::Float, ViewFormatRequirement::Rgba8Unorm, None);
+        assert!(check_format_proof(&rgba8, F::R8G8B8A8_UNORM, A::COLOR).is_ok());
+        assert!(check_format_proof(&rgba8, F::B8G8R8A8_UNORM, A::COLOR).is_err());
+        // Admission applies the binding's proof: a Uint colour view is not the stencil view.
+        let mut c = uint_sampled_contract();
+        c.required[0].format_proof = Some(stencil);
+        let mut i = input();
+        i.resources[0].1 = image_snap(
+            image(0x10, F::R16_UINT, 0, 1),
+            ComputeAccess::SampledRead,
+            1,
+            Contents::Initialized,
+        );
+        assert!(err(admit(&c, &i)).contains("STENCIL-aspect"));
+        i.resources[0].1 = image_snap(
+            aspect_image(0x10, F::D24_UNORM_S8_UINT, A::STENCIL),
+            ComputeAccess::SampledRead,
+            1,
+            Contents::Initialized,
+        );
+        assert!(admit(&c, &i).is_ok());
+    }
+
+    #[test]
+    fn typed_storage_formats_round_trip_the_spirv_table() {
+        use StorageImageFormat as S;
+        use vk::Format as F;
+        for (spirv, typed, format, extended) in [
+            (3, S::R32Float, F::R32_SFLOAT, false),
+            (13, S::Rg8Unorm, F::R8G8_UNORM, true),
+            (15, S::R8Unorm, F::R8_UNORM, true),
+            (33, S::R32Uint, F::R32_UINT, false),
+            (35, S::Rg32Uint, F::R32G32_UINT, true),
+            (38, S::R16Uint, F::R16_UINT, true),
+            (39, S::R8Uint, F::R8_UINT, true),
+        ] {
+            assert_eq!(spirv_storage_format(spirv), Some(typed));
+            assert_eq!(storage_format_vk(typed), format);
+            assert_eq!(storage_format_extended(typed), extended);
+            assert_eq!(
+                view_comp(format, vk::ImageAspectFlags::COLOR),
+                Some(typed.comp())
+            );
+        }
+        // Unknown and formats the shared lowering never emits are not typed formats here.
+        assert_eq!(spirv_storage_format(0), None);
+        assert_eq!(spirv_storage_format(1), None);
+        assert_eq!(spirv_storage_format(37), None);
+    }
+
+    #[test]
+    fn typed_storage_matches_the_view_format_and_extended_feature() {
+        let c = typed_contract(StorageImageFormat::R16Uint);
+        let mut i = input();
+        i.resources[1].1 = image_snap(
+            image(0x20, vk::Format::R16_UINT, 0, 1),
+            ComputeAccess::StorageWrite,
+            1,
+            Contents::Undefined,
+        );
+        // Full physical-channel typed store: no formatless feature, no initialized read.
+        assert!(c.admit(&i, FRAME, &no_formatless).is_ok());
+        let mut no_extended = c.clone();
+        no_extended.storage_image_extended_formats = false;
+        assert!(
+            err(no_extended.admit(&i, FRAME, &no_formatless))
+                .contains("shaderStorageImageExtendedFormats")
+        );
+        // R32ui belongs to the base set.
+        let mut base = typed_contract(StorageImageFormat::R32Uint);
+        base.storage_image_extended_formats = false;
+        let mut r32 = input();
+        r32.resources[1].1 = image_snap(
+            image(0x20, vk::Format::R32_UINT, 0, 1),
+            ComputeAccess::StorageWrite,
+            1,
+            Contents::Undefined,
+        );
+        assert!(base.admit(&r32, FRAME, &no_formatless).is_ok());
+        // Same numeric class, other format: refused by the SPIR-V format compatibility rule.
+        assert!(err(c.admit(&r32, FRAME, &no_formatless)).contains("needs a R16_UINT view"));
+        // Other numeric class: refused by the class check first.
+        let mut float = input();
+        float.resources[1].1 = image_snap(
+            image(0x20, vk::Format::R16_SFLOAT, 0, 1),
+            ComputeAccess::StorageWrite,
+            1,
+            Contents::Undefined,
+        );
+        assert!(c.admit(&float, FRAME, &no_formatless).is_err());
+        // A typed store that also reads still needs StorageReadWrite over initialized texels.
+        let mut reads = c.clone();
+        reads.required[1].storage_reads = true;
+        assert!(err(reads.admit(&i, FRAME, &no_formatless)).contains("needs StorageReadWrite"));
+        // Typed and formatless at once is not a state admission accepts.
+        let mut both = c.clone();
+        both.required[1].formatless_storage = true;
+        assert!(err(both.admit(&i, FRAME, &all_features)).contains("declared SPIR-V format"));
+    }
+
+    #[test]
+    fn formatless_features_follow_emitted_reads_and_writes() {
+        // The module never reads the storage image: no read-without-format feature is needed,
+        // even for a read-write declared access.
+        let mut c = contract();
+        c.storage_read_without_format = false;
+        let mut i = input();
+        i.resources[1].1 = image_snap(
+            image(0x20, HDR, 0, 1),
+            ComputeAccess::StorageReadWrite,
+            1,
+            Contents::Initialized,
+        );
+        assert!(admit(&c, &i).is_ok());
+        // An emitted read needs it.
+        c.required[1].storage_reads = true;
+        assert!(err(admit(&c, &i)).contains("formatless storage read"));
+    }
+
+    #[test]
+    fn binding_usage_is_the_effective_view_usage() {
+        let binding = image(0x10, HDR, 0, 1);
+        let mut facts = image_facts(&binding, 1);
+        // Backing usage wider than the view's effective usage (VkImageViewUsageCreateInfo).
+        facts.usage = IMAGE_USAGE | vk::ImageUsageFlags::TRANSFER_SRC;
+        let snap = |binding: NativeBinding| {
+            let ready = readiness(
+                &facts,
+                ComputeAccess::SampledRead,
+                facts.view_range,
+                Contents::Initialized,
+            );
+            // SAFETY: synthetic admission-only facts, never used for Vulkan commands.
+            ResourceSnapshot {
+                binding,
+                batch: 9,
+                access: ComputeAccess::SampledRead,
+                owner: unsafe {
+                    ResourceOwner::Image {
+                        facts: facts.attest(),
+                        readiness: Some(ready.attest()),
+                    }
+                },
+            }
+        };
+        let mut i = input();
+        i.resources[0].1 = snap(binding.clone());
+        assert!(admit(&contract(), &i).is_ok());
+        // A binding carrying the backing usage is not the published effective binding.
+        let mut backing = binding;
+        if let NativeBinding::Image { usage, .. } = &mut backing {
+            *usage = IMAGE_USAGE | vk::ImageUsageFlags::TRANSFER_SRC;
+        }
+        i.resources[0].1 = snap(backing);
+        assert!(err(admit(&contract(), &i)).contains("effective view usage"));
+    }
+
+    #[test]
+    fn required_subgroup_size_follows_subgroup_size_control() {
+        let limits = SubgroupSizeLimits {
+            min: 32,
+            max: 64,
+            max_compute_workgroup_subgroups: 32,
+            stages: vk::ShaderStageFlags::COMPUTE,
+        };
+        assert!(check_required_subgroup_size(32, [8, 8, 1], true, &limits).is_ok());
+        assert!(check_required_subgroup_size(64, [16, 16, 1], true, &limits).is_ok());
+        assert!(err(check_required_subgroup_size(32, [8, 8, 1], false, &limits)).contains("02755"));
+        assert!(check_required_subgroup_size(16, [8, 8, 1], true, &limits).is_err());
+        assert!(check_required_subgroup_size(48, [8, 8, 1], true, &limits).is_err());
+        let fragment_only = SubgroupSizeLimits {
+            stages: vk::ShaderStageFlags::FRAGMENT,
+            ..limits
+        };
+        assert!(
+            err(check_required_subgroup_size(
+                32,
+                [8, 8, 1],
+                true,
+                &fragment_only
+            ))
+            .contains("COMPUTE")
+        );
+        let one_subgroup = SubgroupSizeLimits {
+            max_compute_workgroup_subgroups: 1,
+            ..limits
+        };
+        assert!(
+            err(check_required_subgroup_size(
+                32,
+                [8, 8, 1],
+                true,
+                &one_subgroup
+            ))
+            .contains("02756")
+        );
+    }
+
+    fn manifest_entry(
+        binding: u32,
+        kind: DescKind,
+        writable: bool,
+        access: sv_shader::temporal::AccessSummary,
+        format_proof: Option<FormatProof>,
+    ) -> sv_shader::temporal::RequiredBinding {
+        sv_shader::temporal::RequiredBinding {
+            descriptor: sv_shader::Descriptor {
+                set: 0,
+                binding,
+                kind,
+                source: sv_shader::ResourcePath::user(2, 0x30),
+                writable,
+                detail: BindingDetail::Single,
+            },
+            access,
+            format_proof,
+        }
+    }
+
+    #[test]
+    fn temporal_manifest_join_refuses_unseen_accesses_and_format_disagreement() {
+        use sv_shader::temporal::AccessSummary;
+        const STORAGE_TY: vk::DescriptorType = vk::DescriptorType::STORAGE_IMAGE;
+        let r16 = proof(
+            Comp::Uint,
+            ViewFormatRequirement::Exact(StorageImageFormat::R16Uint),
+            Some(StorageImageFormat::R16Uint),
+        );
+        let kind = DescKind::StorageImage {
+            dim: ImageDim::D2,
+            arrayed: false,
+            comp: Comp::Uint,
+        };
+        let write = AccessSummary {
+            descriptor_loads: 1,
+            writes: 1,
+            ..Default::default()
+        };
+        let typed = Some(StorageImageFormat::R16Uint);
+        let m = vec![manifest_entry(
+            4,
+            kind.clone(),
+            true,
+            write.clone(),
+            Some(r16.clone()),
+        )];
+        assert_eq!(
+            join_temporal_binding(1, &[4], &m, STORAGE_TY, true, false, typed).unwrap(),
+            Some(r16.clone())
+        );
+        // A slot binding the manifest does not declare.
+        assert!(
+            err(join_temporal_binding(
+                1,
+                &[5],
+                &m,
+                STORAGE_TY,
+                true,
+                false,
+                typed
+            ))
+            .contains("no entry")
+        );
+        // The emitted declaration differs from the proved format (or is formatless).
+        assert!(
+            err(join_temporal_binding(
+                1,
+                &[4],
+                &m,
+                STORAGE_TY,
+                true,
+                false,
+                Some(StorageImageFormat::R8Uint)
+            ))
+            .contains("proves storage format")
+        );
+        assert!(join_temporal_binding(1, &[4], &m, STORAGE_TY, true, false, None).is_err());
+        // A manifest texel read the final-module scan does not see; a manifest write on a
+        // binding reflection does not mark writable.
+        let read = AccessSummary {
+            texel_reads: 1,
+            ..write.clone()
+        };
+        let m_read = vec![manifest_entry(
+            4,
+            kind.clone(),
+            true,
+            read,
+            Some(r16.clone()),
+        )];
+        assert!(
+            err(join_temporal_binding(
+                1,
+                &[4],
+                &m_read,
+                STORAGE_TY,
+                true,
+                false,
+                typed
+            ))
+            .contains("scan does not see")
+        );
+        assert!(
+            err(join_temporal_binding(
+                1,
+                &[4],
+                &m,
+                STORAGE_TY,
+                false,
+                false,
+                typed
+            ))
+            .contains("not writable")
+        );
+        // A conservative scan read stays a read (admission then demands StorageReadWrite).
+        assert!(join_temporal_binding(1, &[4], &m, STORAGE_TY, true, true, typed).is_ok());
+        // Aliases of one relocated binding must agree on the proof.
+        let other = proof(
+            Comp::Uint,
+            ViewFormatRequirement::Exact(StorageImageFormat::R8Uint),
+            Some(StorageImageFormat::R8Uint),
+        );
+        let aliases = vec![
+            manifest_entry(4, kind.clone(), true, write.clone(), Some(r16.clone())),
+            manifest_entry(6, kind.clone(), true, write.clone(), Some(other)),
+        ];
+        assert!(
+            err(join_temporal_binding(
+                1,
+                &[4, 6],
+                &aliases,
+                STORAGE_TY,
+                true,
+                false,
+                typed
+            ))
+            .contains("different format proofs")
+        );
+        let partial = vec![
+            manifest_entry(4, kind.clone(), true, write.clone(), Some(r16)),
+            manifest_entry(6, kind.clone(), true, write, None),
+        ];
+        assert!(
+            err(join_temporal_binding(
+                1,
+                &[4, 6],
+                &partial,
+                STORAGE_TY,
+                true,
+                false,
+                typed
+            ))
+            .contains("only some aliases")
+        );
     }
 }

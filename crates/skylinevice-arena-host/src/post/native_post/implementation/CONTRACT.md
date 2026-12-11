@@ -1,3 +1,5 @@
+> Historical59d68f38 checkpoint. Superseded by CURRENT-FRONTIER.md and CONTRACT-v2.md.
+
 # Compiled candidate interface / exact parent deltas
 
 Owner: t_58f7ef37. Read FRONTIERS.md first: this is a PARTIAL checkpoint, not a released executable post chain. Output consumer t_82a5ac51 and integrator t_5e1f6e10 must not register these modules as successful required temporal/output producers merely because they compile.

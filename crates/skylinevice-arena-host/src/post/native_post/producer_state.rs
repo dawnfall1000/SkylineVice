@@ -161,6 +161,10 @@ pub(crate) struct TemporalFrameState {
 impl TemporalFrameState {
     pub fn validate(&self) -> Result<()> {
         self.bank.validate()?;
+        self.constants_a.validate()?;
+        if let Some(b) = &self.constants_b {
+            b.validate()?;
+        }
         ensure!(
             self.read_index < 2 && self.write_index < 2 && self.read_index != self.write_index,
             "GenerationChanged: invalid native temporal roles"
@@ -218,6 +222,11 @@ impl Default for TemporalProducer {
             last_event: None,
             last_publication: None,
         }
+    }
+}
+impl Drop for TemporalProducer {
+    fn drop(&mut self) {
+        self.withdraw();
     }
 }
 impl TemporalProducer {
@@ -312,6 +321,10 @@ impl TemporalProducer {
             self.bank.as_ref().is_some_and(|b| b.key == key) && self.sequence == sequence_before,
             "GenerationChanged: normal temporal CPU sequence publication"
         );
+        self.bank
+            .as_ref()
+            .context("temporal owner withdrawn")?
+            .require_published()?;
         ensure!(
             modulus != 0,
             "MissingPublication: temporal sequence modulus"
@@ -407,6 +420,11 @@ pub(crate) struct ExposureProducer {
     pub bank: Option<Arc<ExposureBank>>,
     last_publication: Option<PublicationKey>,
 }
+impl Drop for ExposureProducer {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
 impl ExposureProducer {
     pub fn rebuild(
         &mut self,
@@ -448,6 +466,13 @@ pub(crate) struct TemporalInput176 {
     bytes: [u8; 176],
     pub provenance: Vec<InputOrigin>,
     pub retained: Vec<Lease>,
+    /// Original copied-field origins remain intact; known native mutations are separate evidence.
+    pub mutations: Vec<InputMutation>,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum InputMutation {
+    /// Proven ordered delta/reset region062EAEC5..062EAF43, byte+3D only.
+    EffectiveHistoryReset { before: u8, after: u8 },
 }
 #[derive(Clone, Debug)]
 pub(crate) struct InputOrigin {
@@ -514,6 +539,7 @@ impl TemporalInput176 {
             bytes,
             provenance,
             retained,
+            mutations: Vec::new(),
         })
     }
     pub fn bytes(&self) -> &[u8; 176] {
@@ -539,6 +565,12 @@ impl TemporalInput176 {
         threshold: f32,
     ) -> f32 {
         let reset = self.effective_history_reset(previous_scale, threshold);
+        if reset != self.bytes[0x3d] {
+            self.mutations.push(InputMutation::EffectiveHistoryReset {
+                before: self.bytes[0x3d],
+                after: reset,
+            });
+        }
         self.bytes[0x3d] = reset;
         a[0x64..0x68].copy_from_slice(&u32::from(reset).to_le_bytes());
         self.f32(0x48)

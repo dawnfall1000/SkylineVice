@@ -1,3 +1,5 @@
+> Historical59d68f38 checkpoint. Superseded by CURRENT-FRONTIER.md and CONTRACT-v2.md.
+
 # t_58f7ef37 — incomplete implementation checkpoint
 
 Base: `7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542`. Imported diagnostic parents: original `8b93ed6505cf75cbcdcd25ffd68a7f2942ead272` and `55a2471e85b2b4bf23342563a48fa7cd4be1e754`. `compute.rs` is selectively reused from checkpoint `f7ea91ea0836681b63ef55943605b2e9065cf190`, not that checkpoint's obsolete tuple model or history implementation. No legacy context mirror is merged.

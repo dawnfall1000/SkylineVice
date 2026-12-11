@@ -350,11 +350,47 @@ pub(crate) struct ConstantPublication<const N: usize> {
     /// Source bytes retained for exact provenance; independent A/B/240 records.
     pub bytes: [u8; N],
     pub slice: sv_prim::bind_tables::ring::RingSlice,
+    sealed: Arc<ConstantSeal<N>>,
+}
+struct ConstantSeal<const N: usize> {
+    bytes: [u8; N],
+    buffer: vk::Buffer,
+    offset: u64,
+    generation: u64,
+    cpu_ptr: usize,
+    lease: Lease,
 }
 impl<const N: usize> ConstantPublication<N> {
+    pub fn validate(&self) -> Result<()> {
+        let s = &self.sealed;
+        let a = &self.slice;
+        ensure!(
+            self.bytes == s.bytes
+                && a.buffer == s.buffer
+                && a.offset == s.offset
+                && a.range == N as u64
+                && a.generation == s.generation
+                && a.cpu_ptr() as usize == s.cpu_ptr
+                && Arc::ptr_eq(&a.lease, &s.lease),
+            "GenerationChanged: immutable constant publication changed after ring upload"
+        );
+        Ok(())
+    }
     pub fn upload(bytes: [u8; N], ring: &mut sv_prim::bind_tables::FrameRing) -> Result<Self> {
         let slice = ring.write(&bytes, N as u64)?;
-        Ok(Self { bytes, slice })
+        let sealed = Arc::new(ConstantSeal {
+            bytes,
+            buffer: slice.buffer,
+            offset: slice.offset,
+            generation: slice.generation,
+            cpu_ptr: slice.cpu_ptr() as usize,
+            lease: slice.lease.clone(),
+        });
+        Ok(Self {
+            bytes,
+            slice,
+            sealed,
+        })
     }
 }
 
@@ -380,6 +416,10 @@ pub(crate) struct EventReceipt {
     pub segment: SegmentKey,
     pub site: u32,
     pub program: Option<ProgramIdentity>,
+    /// Immutable actual selected module/manifest (incl. original-to-native relocation and typed
+    /// accesses), not only the generic recipe metadata. Retained by accepted GPU recordings too.
+    pub selected_shader: Option<Arc<ComputeProgram>>,
+    pub raster_shader: Option<super::temporal_blit::BlitIdentity>,
     pub accesses: Vec<ResourceAccess>,
     pub retained: Vec<Lease>,
 }

@@ -149,6 +149,26 @@ fn exposure(generation: u64) -> Arc<ExposureBank> {
 }
 
 #[test]
+fn producer_drop_withdraws_but_escaped_history_lease_survives() {
+    let b = bank(1);
+    let weak = Arc::downgrade(&b);
+    let mut producer = TemporalProducer::default();
+    producer.rebuild(Ok(b.clone())).unwrap();
+    drop(producer);
+    assert!(b.require_published().is_err());
+    assert!(weak.upgrade().is_some());
+    drop(b);
+    assert!(weak.upgrade().is_none());
+}
+#[test]
+fn exposure_drop_withdraws_escaped_bank_without_reusing_it() {
+    let b = exposure(1);
+    let mut producer = ExposureProducer::default();
+    producer.rebuild(false, || Ok(b.clone())).unwrap();
+    drop(producer);
+    assert!(b.require_published().is_err());
+}
+#[test]
 fn producer_history_advances_only_on_exact_gated_event() {
     let bank = bank(1);
     let mut p = TemporalProducer::default();
@@ -440,6 +460,13 @@ fn distinct_208_a_208_b_and_240_exposure_have_nonoverlapping_leased_bytes() {
     let a = ConstantPublication::upload([0xA1; 208], &mut ring).unwrap();
     let b = ConstantPublication::upload([0xB2; 208], &mut ring).unwrap();
     let c = ConstantPublication::upload([0xC3; 240], &mut ring).unwrap();
+    assert!(a.validate().is_ok());
+    let mut detached = a.clone();
+    detached.bytes[0] ^= 1;
+    assert!(detached.validate().is_err());
+    let mut mismatched = b.clone();
+    mismatched.slice = a.slice.clone();
+    assert!(mismatched.validate().is_err());
     assert!(a.slice.offset + a.slice.range <= b.slice.offset);
     assert!(b.slice.offset + b.slice.range <= c.slice.offset);
     ring.end_frame(1);

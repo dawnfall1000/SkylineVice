@@ -32,6 +32,13 @@ pub(crate) struct ExposureOwner {
     initialization_frame: FrameGeneration,
     initialization_accepted: bool,
 }
+impl Drop for ExposureOwner {
+    fn drop(&mut self) {
+        self.bank
+            .published
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
 impl ExposureOwner {
     /// Original buffers are count1, stride16, initial zero; structured override is four ones.
     /// Fresh DEVICE_LOCAL allocation even when the engine reuses a root address. Initial fills

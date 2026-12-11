@@ -23,6 +23,9 @@ pub(crate) mod frame_contract;
 pub(crate) mod producer_state;
 pub(crate) mod table;
 pub(crate) mod temporal;
+pub(crate) mod temporal_cpu;
+pub(crate) mod temporal_record;
+pub(crate) mod temporal_blit;
 
 #[cfg(test)]
 mod producer_regressions;

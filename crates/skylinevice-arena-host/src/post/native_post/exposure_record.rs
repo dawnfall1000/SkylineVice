@@ -79,6 +79,7 @@ pub(crate) unsafe fn record_exposure(
         .as_ref()
         .context("MissingPublication: exposure frame state")?;
     exposure.bank.validate()?;
+    exposure.constants.validate()?;
     owner.require_current(exposure.bank.key)?;
     ensure!(
         std::sync::Arc::ptr_eq(&owner.bank, &exposure.bank),
@@ -220,6 +221,8 @@ pub(crate) unsafe fn record_exposure(
         segment: frame.frame.segment,
         site: if phase36 { 0x03180380 } else { 0x03857016 },
         program: Some(id),
+        selected_shader: Some(selected.program.clone()),
+        raster_shader: None,
         accesses: selected.accesses,
         retained: vec![owner.bank.clone(), exposure.constants.slice.lease.clone()],
     });
