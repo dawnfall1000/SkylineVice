@@ -11572,6 +11572,7 @@ RetailFxdbEffectPublicationLock	global	0x0e3f2010	0		r418 lock around the FXDB e
 RetailFullRotatingFrameConstantRowKeys	table	0x09e1c6e0	16	6db01fb2815b5ed7815b5ed7815b5ed7	r418 dword_9E1C6E0: 62 u32 registry keys (32 distinct) looked up by PrepareRetailFullReadyRotatingConstantBuffer 0394F6A0 into rows 0BF049B0
 FinishRetailAlternateOutputRenderCallback	function	0x05308c40	6	554889e54157	r436 S8 UI-only output frame callback (scheduler record fn, queued by 0411735B/04117591/06AAC405); entry probe
 g_retailRegularRendererLifecycleMode	global	0x0afad5f0	0		r436 S8 lifecycle mode read by 041170F0 / 06AAC210 (alternate-output selection probe)
+BindRetailInterfaceRotatingFrameConstantRows	function	0x01209e40	6	554889e54157	bc-rows: interface-selected graphics/compute rotating rows; native entry cut before ctx reads and both callback sites
 RetailAlternateOutputRetireRequest	global	0x0afad5dc	0		r436 S8 byte set to 1 in RetireRetailStartupRendererOwners 04498930; 06AAC3FC queues the alternate record when set
 RetailAlternateOutputSelectByteC353121	global	0x0c353121	0		r436 S8 byte gate of the 06AAC210 alternate-record selection
 RetailUiPassEndFlagC353120	global	0x0c353120	0		r436 S8 byte stored 0 by 011EE4D0 at 011EE4EB (replayed by the K5 owner)

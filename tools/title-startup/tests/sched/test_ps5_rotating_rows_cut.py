@@ -1,8 +1,8 @@
 """r422: the rotating-frame-constant-row family is cut at every entry to the native owner.
 
 Checks on the combined attach of the baseline PE (independent ELF literals):
-1. ELF and baseline-PE entry bytes of the six cut functions (01207AB0, 012094F0, 01209740,
-   01208090, 0120ACB0, 0249F9E0) are the stock prologue (no converter ``mov reg, fs:[0]`` shim in
+1. ELF and baseline-PE entry bytes of the seven cut functions (01207AB0, 012094F0, 01209740,
+   01208090, 01209E40, 0120ACB0, 0249F9E0) are the stock prologue (no converter ``mov reg, fs:[0]`` shim in
    the 6-byte window) and no rel32 or rel8 branch in the ELF enters the window past its first byte.
 2. Callers by ELF rel32 call/jmp scan: exact counts per entry. The only caller sites the staged PE
    changes are the two pinned RunInitialFrameSetup windows another installer already owns
@@ -10,7 +10,7 @@ Checks on the combined attach of the baseline PE (independent ELF literals):
    frame-roots bridge); every other site, including the formerly thunked 01140DDA / 01140E17, is
    byte-identical to the ELF and reaches the cut entry. No caller of a leaf reads rax/eax/al
    before overwriting it (capstone).
-3. Each entry holds ``jmp thunk; nop``; 01209E40 (not owned) is stock. The thunk decodes to
+3. Each entry holds ``jmp thunk; nop``, including both callback arms of 01209E40. The thunk decodes to
    ``sub rsp,18h; mov rcx,rdx; mov rdx,rsi; mov rsi,rdi; lea rdi,[PE base]; mov r8,rsp;
    call [IAT export]; cmp eax,1; jb done; jne trap; [call sub_120A6B0]; done: mov rax,[rsp];
    add rsp,18h; ret; trap: ud2``; ``call sub_120A6B0`` only for 0120ACB0 / 0249F9E0.
@@ -47,11 +47,12 @@ CUTS = {
     0x012094F0: (b"skylinevice_rotating_rows_small", "554889e54157415641554154534883ec", 16, False),
     0x01209740: (b"skylinevice_rotating_rows_select", "554889e54157415641545348833d8505", 24, False),
     0x01208090: (b"skylinevice_rotating_rows_bind_1208090", "554889e54157415641554154534883ec", 276, False),
+    0x01209E40: (b"skylinevice_rotating_rows_bind_1209e40", "554889e541574156415541545350488b", 34, False),
     0x0120ACB0: (b"skylinevice_rotating_rows_bind_120acb0", "554889e5415741564155415453504189", 61, True),
     0x0249F9E0: (b"skylinevice_rotating_rows_bind_249f9e0", "554889e5415741564155415453504189", 13, True),
 }
 LEAVES = (0x01207AB0, 0x012094F0, 0x01209740)
-NOT_OWNED = 0x01209E40
+# 01209E40 now has the same entry-cut policy as the other wrappers.
 # Caller sites other installers own (existing arms keep precedence): site -> (entry, staged bytes).
 PINNED = {
     0x0318D54F: (0x01207AB0, "9090909090"),  # RunInitialFrameSetup upload call, NOP'd (skylinevice_publish_frame_constants bridge)
@@ -218,7 +219,7 @@ def main():
         subprocess.run([sys.executable, str(ROOT / "tools/title-startup/installers/abi/attach_ps5_arena.py"),
                         str(args.stock_pe), str(out), *args.attach_arg], check=True, cwd=ROOT)
         staged = out.read_bytes()
-    assert pe_bytes(staged, NOT_OWNED + PE_DELTA, 16) == elf_bytes(elf, NOT_OWNED, 16), "01209E40 stays stock"
+    # All four wrappers are entry-cut; no original callback branch can execute.
     for site in STOCK_AGAIN:
         assert pe_bytes(staged, site + PE_DELTA, 5) == elf_bytes(elf, site, 5), f"{site:08X} stock call"
     reached = 0

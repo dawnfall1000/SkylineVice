@@ -689,6 +689,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
         + TERRAIN_VT_CUT  # r425 UpdateTerrainVirtualTextureState 0354A0F0 block cuts (W/F/A/P+C/I+E); append only
         + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
+        + (b"skylinevice_rotating_rows_bind_1209e40",)  # bc-rows: append only, preserve existing export/IAT order
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")

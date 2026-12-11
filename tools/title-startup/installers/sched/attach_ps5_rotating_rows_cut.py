@@ -26,8 +26,11 @@ no converter ``mov reg, fs:[0]`` shim) becomes ``jmp thunk; nop``. One thunk per
 
 Owner: ``crates/skylinevice-arena-host/src/sched/native_rotating_rows.rs``.
 
-Not cut: ``sub_1209E40`` 01209E40 (its graphics/compute bank choice reads ``[[a1+8]+0x12192]``
-from the renderer context; see the r422 handoff).
+Also cut: ``sub_1209E40`` 01209E40. The native owner resolves graphics/compute from
+the interface vtable via wrapper_route (0A3DC5E8 graphics / 0A3DC2C8 compute),
+never its context pointer at +8.
+Both callback sites and ctx writes disappear behind the entry cut; phase clears are
+replayed in Rust in stock order, so its thunk never calls sub_120A6B0.
 
 Also removes the two pre-r420 in-body trap thunks at ``CallRetailRotatingConstantUploadBranchOne/
 Two`` (01140DDA / 01140E17, ``ud2`` when rdx is the native shell, else stock 01207AB0): 01207AB0
@@ -62,10 +65,12 @@ CUTS = {
     0x012094F0: (b"skylinevice_rotating_rows_small", "554889e54157415641554154534883ec", False),
     0x01209740: (b"skylinevice_rotating_rows_select", "554889e54157415641545348833d8505", False),
     0x01208090: (b"skylinevice_rotating_rows_bind_1208090", "554889e54157415641554154534883ec", False),
+    0x01209E40: (b"skylinevice_rotating_rows_bind_1209e40", "554889e541574156415541545350488b", False),
     0x0120ACB0: (b"skylinevice_rotating_rows_bind_120acb0", "554889e5415741564155415453504189", True),
     0x0249F9E0: (b"skylinevice_rotating_rows_bind_249f9e0", "554889e5415741564155415453504189", True),
 }
-EXPORTS = tuple(export for export, _, _ in CUTS.values())
+EXPORTS = tuple(export for entry, (export, _, _) in CUTS.items() if entry != 0x01209E40)
+# Added export is appended at the end of attach_ps5_arena exports, preserving old IAT slots.
 
 
 def emit_thunk(base, export_iat, phase_clear):
