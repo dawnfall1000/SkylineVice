@@ -74,14 +74,6 @@ mod witness {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentThreadId() -> u32;
-        fn GetCurrentProcess() -> isize;
-        fn ReadProcessMemory(
-            process: isize,
-            address: *const u8,
-            out: *mut u8,
-            len: usize,
-            read: *mut usize,
-        ) -> i32;
     }
 
     pub(super) fn binding(owner: FrameIdentity) {
@@ -113,17 +105,7 @@ mod witness {
     }
 
     fn copy_guest_bytes(address: usize, bytes: &mut [u8]) -> bool {
-        let mut read = 0;
-        let ok = unsafe {
-            ReadProcessMemory(
-                GetCurrentProcess(),
-                address as *const u8,
-                bytes.as_mut_ptr(),
-                bytes.len(),
-                &mut read,
-            )
-        };
-        ok != 0 && read == bytes.len()
+        sv_core::startup_title_memory::copy_title_span(address, bytes)
     }
 
     fn snapshot(records: usize, count: usize) -> (usize, String, &'static str) {

@@ -15,7 +15,6 @@ Emits no shader bytes and no raw descriptor words.
 import importlib.util
 import mmap
 import re
-import struct
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path

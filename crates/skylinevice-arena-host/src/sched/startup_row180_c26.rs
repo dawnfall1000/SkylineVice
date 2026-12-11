@@ -814,10 +814,6 @@ pub(crate) fn acquire_image(image: usize, slot: usize) -> Option<Arc<NativeImage
     banks().ok()?.get(&image)?.images.get(&slot).cloned()
 }
 
-pub(crate) fn acquire_view(image: usize, slot: usize) -> Option<Arc<NativeView>> {
-    banks().ok()?.get(&image)?.views.get(&slot).cloned()
-}
-
 pub(crate) fn acquire_slice(image: usize, index: u32) -> Option<Arc<NativeView>> {
     banks().ok()?.get(&image)?.slices.get(&index).cloned()
 }
@@ -837,31 +833,12 @@ pub(crate) fn retire_device() -> bool {
     }
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut std::ffi::c_void;
-    fn ReadProcessMemory(
-        process: *mut std::ffi::c_void,
-        address: *const u8,
-        buffer: *mut u8,
-        len: usize,
-        read: *mut usize,
-    ) -> i32;
-}
-
 fn read_bytes<const N: usize>(address: usize) -> Result<[u8; N]> {
     let mut bytes = [0u8; N];
-    let mut read = 0;
-    let ok = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            address as *const u8,
-            bytes.as_mut_ptr(),
-            N,
-            &mut read,
-        )
-    };
-    ensure!(ok != 0 && read == N, "unreadable guest memory {address:#x}");
+    ensure!(
+        sv_core::startup_title_memory::copy_title_span(address, &mut bytes),
+        "unreadable guest memory {address:#x}"
+    );
     Ok(bytes)
 }
 

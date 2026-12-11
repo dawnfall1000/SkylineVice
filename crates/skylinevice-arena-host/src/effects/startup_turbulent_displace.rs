@@ -233,13 +233,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_recipes(
     .unwrap_or(2)
 }
 
-/// The draw consumer keeps this lease until the last GPU use has completed.
-pub(crate) fn turbulent_displace_inputs(image: usize) -> Option<Arc<TurbulentDisplaceInputs>> {
-    let slot = BINDING.lock().ok()?;
-    let binding = slot.as_ref().filter(|binding| binding.image == image)?;
-    binding.inputs.clone()
-}
-
 /// A selected stock program read uses this to admit the native consumer.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_startup_turbulent_requires_native_draw(image: usize) -> u32 {

@@ -1,4 +1,4 @@
-import struct,re,subprocess,sys,glob
+import struct, re, subprocess, sys
 DP=__import__('os').environ.get('DUMP_PROG','dump_prog.exe')
 def enc(w):
     if w>>23==0x17d: return 'SOP1',(w>>8)&0xff

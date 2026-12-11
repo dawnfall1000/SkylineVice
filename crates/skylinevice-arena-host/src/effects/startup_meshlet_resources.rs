@@ -210,27 +210,6 @@ static RESOURCES: Mutex<Option<Resources>> = Mutex::new(None);
 #[unsafe(no_mangle)]
 pub static skylinevice_startup_meshlet_resource_mask: AtomicU32 = AtomicU32::new(0);
 
-/// Resolve a real buffer by either logical root or full-range view ELF address.
-/// A recording retains the returned lease through abort or GPU retirement.
-pub(crate) fn startup_meshlet_buffer(
-    image: usize,
-    slot: usize,
-) -> Result<Arc<StartupMeshletBuffer>> {
-    let index = RECIPES
-        .iter()
-        .position(|recipe| recipe.root == slot || recipe.view == slot)
-        .context("unknown meshlet buffer slot")?;
-    let owner = RESOURCES
-        .lock()
-        .map_err(|_| anyhow::anyhow!("meshlet resource lock poisoned"))?;
-    owner
-        .as_ref()
-        .filter(|owner| owner.image == image)
-        .and_then(|owner| owner.buffers.get(index))
-        .cloned()
-        .context("missing native meshlet buffer")
-}
-
 /// 0 replays the original producer, 1 selects the native rejoin, 2 stops at the
 /// failed producer. The four prefix cuts preserve the stock scalar stores
 /// between pairs. The five suffix pairs have no interleaved scalar stores.

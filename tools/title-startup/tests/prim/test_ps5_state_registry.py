@@ -36,7 +36,6 @@ import ctypes as C
 import hashlib
 import random
 import struct
-import subprocess
 import sys
 from pathlib import Path
 

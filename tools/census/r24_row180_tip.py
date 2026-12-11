@@ -2,7 +2,7 @@
 GPU-free: runs attach_ps5_arena in memory against target/ps5-boot-current/retail.exe.
 Usage: py -3.12 -B stage_row180.py <worktree> <out.tsv>
 """
-import csv, sys, json, pickle
+import csv, sys, json
 from pathlib import Path
 
 wt = Path(sys.argv[1]); out = Path(sys.argv[2])

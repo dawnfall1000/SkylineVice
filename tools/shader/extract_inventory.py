@@ -10,7 +10,6 @@ original shader bytes and generated variants must never be committed.
 
 import argparse
 import csv
-import mmap
 import struct
 import sys
 from collections import defaultdict

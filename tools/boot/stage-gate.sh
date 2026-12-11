@@ -1,7 +1,7 @@
 #!/bin/bash
 # Offline stage gate (no boot): build arena DLL -> attach -> stage_audit -> llvm-readobj -> check_loader.
 # usage: tools/boot/stage-gate.sh [--stage <dir>] [--symbols <table>] --label <name>
-# env: CARGO_TARGET_DIR (default D:/SkylineVice/target/wk-r57), STOCK_PE, STOCK_PE_SHA256, ELF, LLVM_READOBJ.
+# env: CARGO_TARGET_DIR (default D:/SkylineVice/target/wk-r57), CARGO_BUILD_JOBS (default: all cores), STOCK_PE, STOCK_PE_SHA256, ELF, LLVM_READOBJ.
 # Shared CARGO_TARGET_DIR: path crates hash identically across worktrees, so arena sources are touched
 # before the build to keep another worktree's stale rlib from being reused.
 set -u
@@ -27,7 +27,8 @@ ELF="${ELF:-D:/SkylineVice/_decomp/ps5-retail/eboot.elf}"
 symbol_args=(--elf "$ELF")
 [ -n "$symbols" ] && symbol_args+=(--symbols "$symbols")
 [ -n "${STOCK_PE_SHA256:-}" ] && symbol_args+=(--stock-pe-sha256 "$STOCK_PE_SHA256")
-export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-D:/SkylineVice/target/wk-r57}" \
+# CARGO_BUILD_JOBS is left to cargo's default (all cores); set it in the environment to cap the build.
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-D:/SkylineVice/target/wk-r57}" \
   CMAKE_BUILD_PARALLEL_LEVEL=1 CARGO_NET_OFFLINE=true
 if [ -z "${LLVM_READOBJ:-}" ]; then
   LLVM_READOBJ="$(command -v llvm-readobj || true)"

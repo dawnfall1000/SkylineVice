@@ -23,6 +23,7 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 - [vulkan-capture-harness.md](howto/vulkan-capture-harness.md): frame capture and replay harness.
 - [native-stream-replay.md](howto/native-stream-replay.md): opt-in comparison of a sequential reader and the bounded IOCP reader over local archives (the `stream_replay` tool).
 - [ps5-pkg-format.md](howto/ps5-pkg-format.md): FIH v3 package layout read by `crates/sv-pkgfs`.
+- [perf-optimizations-2026-12-10.md](perf-optimizations-2026-12-10.md): measured speed-ups of the Python test suite and the gate build, with the commands used.
 
 ## engine/ (engine contracts that remain true)
 

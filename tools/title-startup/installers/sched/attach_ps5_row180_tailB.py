@@ -31,7 +31,6 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 from installers.symbols import sym
-import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe

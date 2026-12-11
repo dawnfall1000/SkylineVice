@@ -46,7 +46,6 @@ import installers.prim.attach_ps5_reader_draws as mod
 import installers.prim.attach_ps5_reader_pipelines as pipes
 import mmap
 import os
-import shutil
 import hashlib
 from tests.prim.test_ps5_prim_typedgrid import pe_bytes
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes

@@ -84,31 +84,6 @@ impl Row180Geometry {
     }
 }
 
-pub(crate) fn row180_geometry(image: usize, selector: usize) -> Result<Option<Row180Geometry>> {
-    let active = BANK
-        .lock()
-        .ok()
-        .context("row 180 geometry owner poisoned")?;
-    let Some(bank) = active.active.as_ref() else {
-        return Ok(None);
-    };
-    ensure!(
-        bank.image == image && selector < 4,
-        "invalid row 180 geometry lookup"
-    );
-    let mesh = bank.meshes[selector]
-        .as_ref()
-        .context("row 180 geometry has not been built")?;
-    let (Some(vertex), Some(index)) = (&mesh.buffers[0], &mesh.buffers[1]) else {
-        return Ok(None);
-    };
-    Ok(Some(Row180Geometry {
-        vertex: vertex.clone(),
-        index: index.clone(),
-        index_count: COUNTS[selector][1],
-    }))
-}
-
 unsafe fn read<T: Copy>(base: usize, offset: usize) -> T {
     unsafe { (base as *const u8).add(offset).cast::<T>().read_unaligned() }
 }

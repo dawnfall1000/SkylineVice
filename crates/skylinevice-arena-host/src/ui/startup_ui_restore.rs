@@ -2229,16 +2229,6 @@ mod tests {
     use crate::startup_frame_commands::FrameCommands;
     use ash::Entry;
 
-    fn fixture_fxdb() -> Option<std::path::PathBuf> {
-        std::env::var_os("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .map(Into::into)
-            .or_else(|| {
-                let default =
-                    std::path::PathBuf::from("D:/SkylineVice/target/ps5-fxdb-mounted-input.bin");
-                default.exists().then_some(default)
-            })
-    }
-
     fn readiness(path: &std::path::Path, effect: &str) -> Result<EffectReadiness> {
         let bytes = std::fs::read(path)?;
         let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
@@ -2262,7 +2252,7 @@ mod tests {
     #[test]
     #[ignore]
     fn probe_dump_technique() -> Result<()> {
-        let Some(path) = fixture_fxdb() else {
+        let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
             return Ok(());
         };
         let want = std::env::var("PROBE_TECHNIQUE").unwrap_or("SF_BatchTexTG".into());
@@ -2396,7 +2386,7 @@ mod tests {
     }
 
     fn restore_fixture(selector: u32) -> Result<()> {
-        let Some(fxdb) = fixture_fxdb() else {
+        let Some(fxdb) = sv_core::dump::ui_fixture_fxdb_for_test() else {
             eprintln!("SKIPPED: set SKYLINEVICE_UI_FIXTURE_FXDB");
             return Ok(());
         };
@@ -2787,7 +2777,7 @@ mod tests {
 
     #[test]
     fn batch_textg_vertex_is_strictly_decoded_and_equals_the_textg_rows() -> Result<()> {
-        let Some(fxdb) = fixture_fxdb() else {
+        let Some(fxdb) = sv_core::dump::ui_fixture_fxdb_for_test() else {
             eprintln!("SKIPPED: set SKYLINEVICE_UI_FIXTURE_FXDB");
             return Ok(());
         };

@@ -1,4 +1,4 @@
-import struct,sys,collections,re
+import struct, collections, re
 import capstone
 B=open('D:/SkylineVice/target/ps5-boot-current/retail.exe','rb').read()
 S=open('D:/SkylineVice/target/stage/retail.exe','rb').read()

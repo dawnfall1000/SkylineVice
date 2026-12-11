@@ -1,7 +1,6 @@
 """Byte/relocation anchors for the ColorPicker CPU/dispatch split (no title execution)."""
 import sys
 import unittest
-from pathlib import Path
 
 from test_ps5_row180_p4_census import ELF, ROOT, elf_reader
 

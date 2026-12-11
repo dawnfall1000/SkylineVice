@@ -268,10 +268,9 @@ mod tests {
     fn mounted_im_effect_layout_and_selectors() -> Result<()> {
         // `im` lives in the mounted startup member `sga_ps5_final_init.fxdb`
         // (FullEffectCatalog::prepare_effect serves it from its `initial` readiness).
-        let path = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let path = sv_core::dump::ui_fixture_fxdb_path();
         let Ok(bytes) = std::fs::read(&path) else {
-            eprintln!("skipped: {path} not present");
+            eprintln!("skipped: {} not present", path.display());
             return Ok(());
         };
         let fxdb = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";

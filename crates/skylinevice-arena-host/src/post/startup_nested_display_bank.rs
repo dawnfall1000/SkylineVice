@@ -352,26 +352,3 @@ pub(crate) fn standalone_engine_format(image: *const u8, slot: usize) -> Result<
         .filter(|root| root.wrapper == 0)
         .map(|root| root.engine_format))
 }
-
-/// Resolve the two non-planner roots at a lowered consumer. Keep the returned
-/// lease through its frame fence and record actual access synchronization.
-pub(crate) fn acquire_nontransient(
-    image: *const u8,
-    site: u32,
-    wrapper: usize,
-) -> Result<Arc<SceneAttachment>> {
-    let factory = factory(site)?;
-    ensure!(
-        factory.passes.is_none(),
-        "use planner lookup for interval resources"
-    );
-    let roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
-    let publication = roots
-        .get(&(image.addr(), factory.slot))
-        .context("missing nested display root")?;
-    ensure!(
-        publication.wrapper == wrapper,
-        "nested display lookup changed owner"
-    );
-    Ok(Arc::clone(&publication.attachment))
-}

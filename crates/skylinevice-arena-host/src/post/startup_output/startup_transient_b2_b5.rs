@@ -1,7 +1,6 @@
 //! Nine transient records produced by ELF 0532D630 for the B2–B5 passes.
 //! Realize the established attachment outputs at the original factory stores.
 
-use sv_frame::startup_scene_registry::SCENE_TARGETS;
 use sv_core::startup_guard_log::effect_bridge;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
@@ -14,9 +13,6 @@ use std::sync::Arc;
 
 const DYNAMIC_KEY: u32 = 0x0d90_a8d1;
 const FIXED_KEY: u32 = 0x625d_e99a;
-static SCENE_TAIL_PRIMARY: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailSceneTailPrimaryColorTarget") + 0x10000);
-const SCENE_TAIL_OWNER: usize = 17;
 static MODE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode") + 0x10000);
 static COLOR_FACTORY: sv_core::startup_symbols::Address =
@@ -189,58 +185,6 @@ impl SceneTailOverride {
     }
 }
 
-/// Resolve only the substitution selected by the stock hash lookup. The
-/// caller supplies the title result from the corresponding output, after the
-/// stock lookup returns success, and the consuming frame's output generation.
-/// This lease is never a physical backing registration for planner ID 07.
-///
-/// # Safety
-/// `image` identifies the live title image whose scene-tail slot the stock
-/// lookup read. The title must retain that image during this call.
-pub(crate) unsafe fn scene_tail_override(
-    image: *const u8,
-    generation: u64,
-    lookup: Lookup,
-    hash: u32,
-    result_token: usize,
-) -> Result<Option<SceneTailOverride>> {
-    if hash != DYNAMIC_KEY {
-        return Ok(None);
-    }
-    ensure!(
-        !image.is_null() && result_token != 0,
-        "missing scene-tail lookup output at {lookup:?}"
-    );
-    let title_token = unsafe {
-        image
-            .add(*SCENE_TAIL_PRIMARY)
-            .cast::<usize>()
-            .read_unaligned()
-    };
-    let owners = SCENE_TARGETS
-        .lock()
-        .ok()
-        .context("scene target owner poisoned")?;
-    let owner = owners[SCENE_TAIL_OWNER]
-        .as_ref()
-        .context("scene-tail target is unavailable")?;
-    ensure!(
-        result_token == title_token
-            && owner.publication[0] == title_token
-            && owner.output_generation == generation,
-        "scene-tail lookup output no longer matches the native renderer generation at {lookup:?}",
-    );
-    let binding = owner.target.targets()[0].primary();
-    ensure!(
-        binding.samples == vk::SampleCountFlags::TYPE_1
-            && binding.range.aspect_mask == vk::ImageAspectFlags::COLOR
-            && binding.range.level_count == 1
-            && binding.range.layer_count == 1,
-        "scene-tail lookup target changed geometry",
-    );
-    Ok(Some(SceneTailOverride(Arc::clone(&owner.target))))
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RecordRecipe {
     /// 1-based position in the title's record order. Not the registry ID.
@@ -303,32 +247,6 @@ pub(crate) fn recipe_for(key: u32, factory_elf: u32) -> Option<&'static RecordRe
     RECORDS
         .iter()
         .find(|recipe| recipe.key == key && recipe.factory_elf == factory_elf)
-}
-
-/// Validate a planner record whose identity is already known to be the
-/// 1-based record ordinal. Registry IDs are allocation-order dependent and
-/// must be translated to an ordinal through the stock entry first.
-///
-/// Validate the mode-one planner's observed record identity and span before
-/// reporting a missing native owner. The spans are inclusive and come from
-/// the actual title list. In particular a B5-only record stays distinct from a
-/// B4–B5 record, even if its description matches one allocated earlier.
-pub(crate) fn record_recipe(
-    id: u16,
-    first_pass: u16,
-    last_pass: u16,
-) -> Result<Option<RecordRecipe>> {
-    let Some(recipe) = id
-        .checked_sub(1)
-        .and_then(|index| RECORDS.get(usize::from(index)))
-    else {
-        return Ok(None);
-    };
-    ensure!(
-        (first_pass, last_pass) == (recipe.first_pass, recipe.last_pass),
-        "stock transient {id:#x} span changed to {first_pass:#x}–{last_pass:#x}",
-    );
-    Ok(Some(*recipe))
 }
 
 /// From the native resource owner of the actual stock generation. The

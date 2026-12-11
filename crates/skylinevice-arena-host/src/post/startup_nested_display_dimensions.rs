@@ -377,20 +377,3 @@ pub unsafe extern "sysv64" fn skylinevice_retire_nested_dimensions(
         Ok(())
     })
 }
-
-/// Use alongside the transient pass lookup. Keep the owner through the frame
-/// fence and record barriers for the actual individual mips or whole chain.
-pub(crate) fn acquire_display_mips(
-    image: *const u8,
-    wrapper: usize,
-) -> Result<Arc<DimensionImage>> {
-    let roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
-    let root = roots
-        .get(&(image.addr(), (*CHAIN as u32)))
-        .context("missing dimension mip root")?;
-    ensure!(
-        wrapper == root.wrapper,
-        "dimension mip lookup changed owner"
-    );
-    Ok(Arc::clone(&root.image))
-}

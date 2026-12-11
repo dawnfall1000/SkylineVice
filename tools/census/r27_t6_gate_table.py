@@ -5,7 +5,6 @@ from collections import Counter
 import csv
 import json
 from pathlib import Path
-import re
 import struct
 
 import pefile

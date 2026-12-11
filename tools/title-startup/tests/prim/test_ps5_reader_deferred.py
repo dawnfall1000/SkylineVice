@@ -19,8 +19,6 @@ import ctypes as C
 import mmap
 from pathlib import Path
 import struct
-import subprocess
-import tempfile
 
 import capstone
 import installers.prim.attach_ps5_reader_deferred as mod
