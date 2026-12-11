@@ -215,6 +215,7 @@ struct RecordScope {
 pub(super) struct OrderedUiContent {
     scope: Option<RecordScope>,
     child_viewport: Option<child_viewport::State>,
+    bound_viewport: Option<(OrderedUiTarget, [f32; 6])>,
     // Clip rows handed to 08D05150 at 08D05372, consumed by its draw window.
     surface_fill: Option<surface_fill::Pending>,
     // Native 0050E380 begin receipt; never a legacy context cell.
@@ -259,6 +260,7 @@ impl OrderedUiContent {
         self.require_scope(image, child_rbp)?;
         self.scope = None;
         self.child_viewport = None;
+        self.bound_viewport = None;
         self.surface_fill = None;
         self.child_begin = None;
         Ok(true)
