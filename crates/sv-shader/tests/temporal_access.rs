@@ -100,6 +100,163 @@ fn temporal_variant_is_raw_u32_nonzero_not_one_and_a60_remains_numeric() {
     assert!(!v.current_entity_inputs && !v.packed_history_black);
 }
 
+/// All six actual recipes join exact depth paths without reclassifying stencil or color.
+#[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
+#[test]
+#[ignore = "requires SV_TEMPORAL_STAGE_DIR; source-pinned local shader payloads"]
+fn temporal_all_six_recipes_join_exact_depth_and_stencil_proofs() {
+    use std::{collections::BTreeSet, fs, path::PathBuf, sync::Arc};
+    use sv_shader::{DescKind, ResourcePath};
+    let dir =
+        PathBuf::from(std::env::var_os("SV_TEMPORAL_STAGE_DIR").expect("SV_TEMPORAL_STAGE_DIR"));
+    let mut total = 0;
+    for (ordinal, key, relative, effect) in [
+        (2640, "75ecb14bdf0d8f10", 0, "TAA2"),
+        (2646, "059d7e7f08b83d32", 0, "TAA2U"),
+        (2641, "45ddedddccb53749", 1, "TAA2"),
+        (2642, "89ea2e65da829983", 2, "TAA2"),
+        (2644, "7266706cd550f665", 6, "TAA2"),
+        (2645, "da4a429c9e924503", 8, "TAA2"),
+    ] {
+        let blob = fs::read(dir.join(format!("40000-5-{ordinal}-{key}.sga"))).unwrap();
+        let sga = sv_shader::harness::sga::Sga::parse(&blob).unwrap();
+        let input = sv_shader::fxdb::extracted_stage_input(
+            StageKey { family: 5, ordinal },
+            sga.header,
+            sga.code,
+            None,
+        )
+        .unwrap();
+        let lease = Arc::new(MountedTemporalLease::new(
+            MountedTemporalReadiness {
+                archive: "local reference, not live1.002".into(),
+                member: "40000".into(),
+                effect: effect.into(),
+                technique: 0x688111f6,
+                relative_recipe: relative,
+                mount_generation: 1,
+                readiness_publication: 1,
+                stage_metadata_sha256: metadata_sha256(&input),
+            },
+            Arc::new(blob.clone()),
+        ));
+        let device = DeviceIdentity {
+            epoch: 2,
+            enabled_features_sha256: "a".repeat(64),
+        };
+        let mut canonical = BTreeSet::new();
+        for bits in 0u8..if relative == 0 { 32 } else { 1 } {
+            let mut a = [0u8; 208];
+            for (mask, at, value) in [
+                (1, 0x68, 3u32),
+                (2, 0xa4, 7),
+                (4, 0x48, 9),
+                (8, 0x60, 11),
+                (16, 0x64, 13),
+            ] {
+                if bits & mask != 0 {
+                    a[at..at + 4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+            let variant = TemporalVariant::from_a(&a).unwrap();
+            if !canonical.insert(format!("{variant:?}")) {
+                continue;
+            }
+            let selected = adapt(
+                &input,
+                lease.clone(),
+                (relative == 0).then_some(&a),
+                &Options::default(),
+                &device,
+            )
+            .unwrap();
+            assert_eq!(selected.identity().transform, "taa2-original-cfg-typed-v3");
+            let expected_depth = match ordinal {
+                2640 | 2646 => Some(ResourcePath::user(2, 0x70)),
+                2644 => Some(ResourcePath::user(2, 0x20)),
+                _ => None,
+            };
+            let mut depths = 0;
+            let mut stencils = 0;
+            for binding in selected.required_bindings() {
+                let Some(proof) = &binding.format_proof else {
+                    continue;
+                };
+                let path = &binding.descriptor.source;
+                assert_eq!(&proof.source, path);
+                let depth = expected_depth.as_ref() == Some(path);
+                assert_eq!(
+                    proof.effective_view == ViewFormatRequirement::DepthAspectFloat,
+                    depth
+                );
+                let stencil = relative == 0
+                    && (*path == ResourcePath::user(0, 0xc0)
+                        || *path == ResourcePath::user(2, 0x10));
+                assert_eq!(
+                    proof.effective_view == ViewFormatRequirement::StencilAspectUint,
+                    stencil
+                );
+                if depth || stencil {
+                    let comp = if depth { Comp::Float } else { Comp::Uint };
+                    assert_eq!(proof.comp, comp);
+                    assert_eq!(proof.storage_format, None);
+                    assert_eq!(proof.emitted_image_format, 0);
+                    assert!(
+                        matches!(binding.descriptor.kind, DescKind::SampledImage { comp: c, .. } if c == comp)
+                    );
+                    assert!(binding.access.descriptor_loads > 0);
+                    assert!(binding.access.texel_reads > 0);
+                    assert_eq!(binding.access.writes, 0);
+                    assert!(
+                        selected
+                            .original_to_native()
+                            .iter()
+                            .any(|remap| remap.source == *path
+                                && remap.native_set == binding.descriptor.set
+                                && remap.native_binding == binding.descriptor.binding)
+                    );
+                    assert!(
+                        selected
+                            .accesses()
+                            .iter()
+                            .any(|access| access.set == binding.descriptor.set
+                                && access.binding == binding.descriptor.binding)
+                    );
+                }
+                depths += usize::from(depth);
+                stencils += usize::from(stencil);
+                if relative == 0 && *path == ResourcePath::user(2, 0x50) {
+                    assert_eq!(
+                        proof.effective_view,
+                        ViewFormatRequirement::SourceSelectedFloat
+                    );
+                    assert_eq!(proof.comp, Comp::Float);
+                    assert_eq!(proof.storage_format, None);
+                }
+                if relative == 0 && *path == ResourcePath::user(2, 0x230) {
+                    assert_eq!(
+                        proof.effective_view,
+                        ViewFormatRequirement::Exact(F::R8Unorm)
+                    );
+                    assert_eq!(proof.storage_format, Some(F::R8Unorm));
+                }
+            }
+            assert_eq!(depths, usize::from(expected_depth.is_some()));
+            assert_eq!(
+                stencils,
+                if relative == 0 {
+                    1 + usize::from(variant.entity_enabled)
+                } else {
+                    0
+                }
+            );
+            total += 1;
+        }
+        assert_eq!(canonical.len(), if relative == 0 { 20 } else { 1 });
+    }
+    assert_eq!(total, 44);
+}
+
 /// Reset and optional-history source selection are independent of packed-entity canonicalization.
 /// Parent-run only: actual source-pinned modules, no replacement or distributed shader payload.
 #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]

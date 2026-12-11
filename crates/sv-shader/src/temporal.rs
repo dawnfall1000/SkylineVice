@@ -10,7 +10,7 @@ use std::{
     sync::Arc,
 };
 
-pub const TRANSFORM: &str = "taa2-original-cfg-typed-v2";
+pub const TRANSFORM: &str = "taa2-original-cfg-typed-v3";
 fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -125,6 +125,10 @@ pub enum ViewFormatRequirement {
     /// over the same mutable R32_UINT backing, except producer-selected scene fallback on reset.
     PrimaryHistoryFloat,
     PrimaryOutputFloat,
+    /// Exact source-selected DEPTH-only view with Float numeric class, not COLOR or STENCIL.
+    /// Recorder proves input176+08 / BF1A428 owner, format, subresource, initialization,
+    /// generation, dependencies and GPU lifetime; combined backing alone is insufficient.
+    DepthAspectFloat,
     StencilAspectUint,
     /// Float sampling only, NOT permission to bind an arbitrary Float-compatible view.
     /// The recorder must match the actual source-selected owner lease, format, generation,
@@ -673,6 +677,7 @@ fn proof(recipe: Recipe, descriptor: &Descriptor, r: &ReflectOptions) -> Option<
         match (p.user_sgpr, p.byte) {
             (0, 0xc0) => "common AAB0CCB1 Uint stencil-only selected producer view",
             (2, 0x10) => "BF6DF40 Uint stencil-only view",
+            (2, 0x70) => "Float DEPTH-only input176+08 / BF1A428 source-selected owner view",
             (2, 0x30) => "R16_UINT packed history X",
             (2, 0xf0) => "R8_UINT packed history X",
             (2, 0x250) => {
@@ -695,6 +700,9 @@ fn proof(recipe: Recipe, descriptor: &Descriptor, r: &ReflectOptions) -> Option<
             (Recipe::Unpack, 0x20) => "R8_UINT packed entity input",
             (Recipe::Unpack, 0x60) => "RG8_UNORM unpacked entity output",
             (Recipe::Prepare, 0xc0) => "R8_UNORM prepared render history output",
+            (Recipe::Prepare, 0x20) => {
+                "Float DEPTH-only input176+08 / BF1A428 source-selected owner view"
+            }
             _ => "unchanged source-selected Float image; consumer proves exact effective format",
         }
     };
@@ -706,6 +714,7 @@ fn proof(recipe: Recipe, descriptor: &Descriptor, r: &ReflectOptions) -> Option<
     } else if recipe.main() {
         match (p.user_sgpr, p.byte) {
             (0, 0xc0) | (2, 0x10) => V::StencilAspectUint,
+            (2, 0x70) => V::DepthAspectFloat,
             (2, 0x30) => V::Exact(F::R16Uint),
             (2, 0xf0) => V::Exact(F::R8Uint),
             (2, 0x150) | (2, 0x190) => V::Exact(F::R8Unorm),
@@ -727,6 +736,7 @@ fn proof(recipe: Recipe, descriptor: &Descriptor, r: &ReflectOptions) -> Option<
             (Recipe::Unpack, 2, 0) => V::Exact(F::R16Uint),
             (Recipe::Unpack, 2, 0x20) => V::Exact(F::R8Uint),
             (Recipe::Prepare, 2, 0xa0) => V::Rgba8Unorm,
+            (Recipe::Prepare, 2, 0x20) => V::DepthAspectFloat,
             _ => V::SourceSelectedFloat,
         }
     };
@@ -1131,6 +1141,61 @@ pub fn adapt(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn depth_aspect_float_is_exact_to_prepare_and_main_paths() {
+        assert_eq!(TRANSFORM, "taa2-original-cfg-typed-v3");
+        for recipe in [
+            Recipe::Resolve,
+            Recipe::Upscale,
+            Recipe::Pack,
+            Recipe::Unpack,
+            Recipe::Prepare,
+            Recipe::Sharpen,
+        ] {
+            let reflection = format_options(recipe);
+            for (user, byte) in [(2, 0x20), (2, 0x70), (0, 0xc0), (2, 0x10), (2, 0xd0)] {
+                let path = ResourcePath::user(user, byte);
+                let comp = reflection
+                    .comp_hints
+                    .get(&path.key())
+                    .copied()
+                    .unwrap_or(Comp::Float);
+                let sampled = Descriptor {
+                    set: 0,
+                    binding: 0,
+                    kind: DescKind::SampledImage {
+                        dim: crate::ImageDim::D2,
+                        arrayed: false,
+                        ms: false,
+                        comp,
+                    },
+                    source: path.clone(),
+                    writable: false,
+                    detail: crate::BindingDetail::Single,
+                };
+                let p = proof(recipe, &sampled, &reflection).unwrap();
+                let depth = (recipe.main() && (user, byte) == (2, 0x70))
+                    || (recipe == Recipe::Prepare && (user, byte) == (2, 0x20));
+                assert_eq!(
+                    p.effective_view == ViewFormatRequirement::DepthAspectFloat,
+                    depth,
+                    "{recipe:?} {path:?}"
+                );
+                assert_eq!(p.source, path);
+                assert_eq!(p.comp, comp);
+                assert_eq!(p.storage_format, None);
+                assert_eq!(p.emitted_image_format, 0);
+                if depth {
+                    assert_eq!(comp, Comp::Float);
+                    assert!(p.role.contains("DEPTH-only input176+08 / BF1A428"));
+                }
+                if recipe.main() && [(0, 0xc0), (2, 0x10)].contains(&(user, byte)) {
+                    assert_eq!(p.effective_view, ViewFormatRequirement::StencilAspectUint);
+                    assert_eq!(comp, Comp::Uint);
+                }
+            }
+        }
+    }
     #[test]
     fn optional_sampled_history_is_source_selected_but_storage_stays_exact_r8() {
         for recipe in [Recipe::Resolve, Recipe::Upscale] {
