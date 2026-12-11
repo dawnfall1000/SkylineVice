@@ -1,0 +1,28 @@
+offset_hex	bytes	type	source	evidence
+00	8	source wrapper	tuple.G ?: tuple.A	038420B4..038420E5
+08	8	depth wrapper	[BF1A428]	038420D7/038420FD
+10	8	sampled depth view	[D6FABF8]	038420DE/03842105
+18	8	registry	[[D6FABC0]+8]; earlier stack1B0	038387BE..038387F2;0384210D/1D
+20	8	registry	[[B3D1858]+8]; earlier stackF8	03839886..03839A92;03842115/25
+28	8	motion wrapper	[D6FABE0], not backing	03842134/47
+30	8	registry	prior BF0DE50 bit0 ? [[BF0E718]+8] : [E769EF0]	038386E5..F9;0384212D..69
+38	4	f32	f32([E79118C])*f32([9C7A08C])	038420ED/F5;03842178
+3C	1	raw byte	caller stackD0; stored as B3D2140	03842081/BC;03842910
+3D	1	raw byte	BF0E5F2[view_idx] xor1; copied reset may be forced by ordered delta comparison	03842171..87;062EAEC5..062EAF43
+3E	1	raw byte	BF0E5F0[view_idx]	0384218E..0384219C
+3F	1	padding	zero from memset-like vector stores	0384208C
+40	8	two raw f32 lanes	DCC8350[scheduler_idx*730+6D0]	038421A3..038421B3
+48	4	f32	f32(DCC8350[scheduler_idx*730+6D8])*f32([9C7E294])	038421BC..038421CD;038421EC
+4C	4	padding	zero	0384208C
+50	16	raw f32 vector	BF0E0F0[view_idx*10]; includes preserved fourth lane	038421D8/F5
+60	1	raw byte	outer temporal feature selection stack60	038421D4/FE
+61	7	padding	zero	038420A7
+68	8	optional registry	scheduler row BED1F90[index*38+10]!=0 && [D4E5ED8]+753==1 ? [[D6FF320]+8] :0; saved rsp40	0383C4A7..C657;0383CB43;03842205;input-reaching-defs.txt
+70	8	wrapper	[BF6DF20]	038421DD/0384220D
+78	8	companion	[BF6DF28]	0384215A/03842215
+80	8	optional registry	stackE0=[[BF6DD28]+8] or0 at source producer	0383C57D..0383C64B;038421E4/0384221D
+88	8	wrapper	[BF6DF30]	03842225/33
+90	8	companion	[BF6DF38]	0384222C/3B
+98	8	optional sampled view	[BF6DF40] only on exact input60/TLS/BED1F8x gate; otherwise0	03842243..038422B9;0384279A..03842810
+A0	4	u32 bit mask	signed-positive dwords at view offsets4C54/54F4/5D94/6634/6ED4/7774	0384281A..03842881
+A4	12	padding	zero; no invented inputs	03842095

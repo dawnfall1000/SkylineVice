@@ -1,0 +1,607 @@
+{
+  "slice_sha256": "e2d6d8bb53391c4c4586fd51072db59d0a9f10f4cee0b7931429d1073d7d2ce9",
+  "effects": [
+    {
+      "effect": "avgLuminanceCompute",
+      "ordinal": 4,
+      "side_offset_units": "qwords",
+      "side_records": [
+        {
+          "index": 8,
+          "span": [
+            234138906,
+            234138978
+          ],
+          "keys": [
+            {
+              "table": "A",
+              "hash": "E7EB5E33",
+              "kind": 5,
+              "flags": 4,
+              "dword": 0
+            },
+            {
+              "table": "B",
+              "hash": "40D6CB7B",
+              "kind": 2,
+              "flags": 1,
+              "dword": 2
+            },
+            {
+              "table": "B",
+              "hash": "37847962",
+              "kind": 2,
+              "flags": 1,
+              "dword": 6
+            },
+            {
+              "table": "C",
+              "hash": "268B3496",
+              "kind": 6,
+              "flags": 4,
+              "dword": 10
+            },
+            {
+              "table": "D",
+              "hash": "D43E2341",
+              "kind": 12,
+              "flags": 1,
+              "dword": 12
+            },
+            {
+              "table": "F",
+              "hash": "39169F08",
+              "kind": 0,
+              "flags": 4,
+              "dword": 16
+            }
+          ]
+        },
+        {
+          "index": 9,
+          "span": [
+            234138982,
+            234139022
+          ],
+          "keys": [
+            {
+              "table": "C",
+              "hash": "268B3496",
+              "kind": 6,
+              "flags": 4,
+              "dword": 0
+            },
+            {
+              "table": "F",
+              "hash": "39169F08",
+              "kind": 0,
+              "flags": 4,
+              "dword": 2
+            }
+          ]
+        },
+        {
+          "index": 12,
+          "span": [
+            234139122,
+            234139178
+          ],
+          "keys": [
+            {
+              "table": "B",
+              "hash": "8CD7EA24",
+              "kind": 2,
+              "flags": 1,
+              "dword": 0
+            },
+            {
+              "table": "B",
+              "hash": "26CB39D2",
+              "kind": 2,
+              "flags": 1,
+              "dword": 4
+            },
+            {
+              "table": "D",
+              "hash": "E0125631",
+              "kind": 12,
+              "flags": 1,
+              "dword": 8
+            },
+            {
+              "table": "F",
+              "hash": "39169F08",
+              "kind": 0,
+              "flags": 4,
+              "dword": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "TAA2",
+      "ordinal": 761,
+      "side_offset_units": "qwords",
+      "side_records": [
+        {
+          "index": 2,
+          "span": [
+            243137782,
+            243137990
+          ],
+          "keys": [
+            {
+              "table": "A",
+              "hash": "314B8C17",
+              "kind": 5,
+              "flags": 4,
+              "dword": 0
+            },
+            {
+              "table": "B",
+              "hash": "5571B3F4",
+              "kind": 2,
+              "flags": 1,
+              "dword": 2
+            },
+            {
+              "table": "B",
+              "hash": "10BAA4CD",
+              "kind": 2,
+              "flags": 1,
+              "dword": 6
+            },
+            {
+              "table": "B",
+              "hash": "6FA9BA2B",
+              "kind": 2,
+              "flags": 1,
+              "dword": 10
+            },
+            {
+              "table": "B",
+              "hash": "5DD25185",
+              "kind": 2,
+              "flags": 1,
+              "dword": 14
+            },
+            {
+              "table": "B",
+              "hash": "FB653826",
+              "kind": 2,
+              "flags": 1,
+              "dword": 18
+            },
+            {
+              "table": "B",
+              "hash": "1FC20C9F",
+              "kind": 2,
+              "flags": 1,
+              "dword": 22
+            },
+            {
+              "table": "B",
+              "hash": "19BA74BF",
+              "kind": 2,
+              "flags": 1,
+              "dword": 26
+            },
+            {
+              "table": "B",
+              "hash": "5C4EA27D",
+              "kind": 2,
+              "flags": 1,
+              "dword": 30
+            },
+            {
+              "table": "B",
+              "hash": "AD6537CB",
+              "kind": 2,
+              "flags": 1,
+              "dword": 34
+            },
+            {
+              "table": "B",
+              "hash": "3AE52223",
+              "kind": 2,
+              "flags": 1,
+              "dword": 38
+            },
+            {
+              "table": "B",
+              "hash": "FE319E4D",
+              "kind": 2,
+              "flags": 1,
+              "dword": 42
+            },
+            {
+              "table": "B",
+              "hash": "64032223",
+              "kind": 2,
+              "flags": 1,
+              "dword": 46
+            },
+            {
+              "table": "B",
+              "hash": "B42B10EF",
+              "kind": 2,
+              "flags": 1,
+              "dword": 50
+            },
+            {
+              "table": "B",
+              "hash": "61A824A0",
+              "kind": 2,
+              "flags": 1,
+              "dword": 54
+            },
+            {
+              "table": "D",
+              "hash": "26D6D186",
+              "kind": 12,
+              "flags": 1,
+              "dword": 58
+            },
+            {
+              "table": "D",
+              "hash": "29F86E98",
+              "kind": 12,
+              "flags": 1,
+              "dword": 62
+            },
+            {
+              "table": "D",
+              "hash": "8151BD71",
+              "kind": 12,
+              "flags": 1,
+              "dword": 66
+            },
+            {
+              "table": "D",
+              "hash": "0893E3D2",
+              "kind": 12,
+              "flags": 1,
+              "dword": 70
+            },
+            {
+              "table": "D",
+              "hash": "49CBCC0A",
+              "kind": 12,
+              "flags": 1,
+              "dword": 74
+            },
+            {
+              "table": "D",
+              "hash": "974E3738",
+              "kind": 12,
+              "flags": 1,
+              "dword": 78
+            },
+            {
+              "table": "F",
+              "hash": "07487391",
+              "kind": 0,
+              "flags": 4,
+              "dword": 82
+            },
+            {
+              "table": "F",
+              "hash": "E4EBDC92",
+              "kind": 0,
+              "flags": 4,
+              "dword": 83
+            }
+          ]
+        },
+        {
+          "index": 8,
+          "span": [
+            243138326,
+            243138414
+          ],
+          "keys": [
+            {
+              "table": "B",
+              "hash": "5DD25185",
+              "kind": 2,
+              "flags": 1,
+              "dword": 0
+            },
+            {
+              "table": "B",
+              "hash": "84723D23",
+              "kind": 2,
+              "flags": 1,
+              "dword": 4
+            },
+            {
+              "table": "B",
+              "hash": "3AE52223",
+              "kind": 2,
+              "flags": 1,
+              "dword": 8
+            },
+            {
+              "table": "B",
+              "hash": "65AC3DF4",
+              "kind": 2,
+              "flags": 1,
+              "dword": 12
+            },
+            {
+              "table": "B",
+              "hash": "B42B10EF",
+              "kind": 2,
+              "flags": 1,
+              "dword": 16
+            },
+            {
+              "table": "D",
+              "hash": "942230F4",
+              "kind": 12,
+              "flags": 1,
+              "dword": 20
+            },
+            {
+              "table": "D",
+              "hash": "0EC22E09",
+              "kind": 12,
+              "flags": 1,
+              "dword": 24
+            },
+            {
+              "table": "F",
+              "hash": "E4EBDC92",
+              "kind": 0,
+              "flags": 4,
+              "dword": 28
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "TAA2U",
+      "ordinal": 762,
+      "side_offset_units": "qwords",
+      "side_records": [
+        {
+          "index": 2,
+          "span": [
+            243143385,
+            243143593
+          ],
+          "keys": [
+            {
+              "table": "A",
+              "hash": "314B8C17",
+              "kind": 5,
+              "flags": 4,
+              "dword": 0
+            },
+            {
+              "table": "B",
+              "hash": "5571B3F4",
+              "kind": 2,
+              "flags": 1,
+              "dword": 2
+            },
+            {
+              "table": "B",
+              "hash": "10BAA4CD",
+              "kind": 2,
+              "flags": 1,
+              "dword": 6
+            },
+            {
+              "table": "B",
+              "hash": "6FA9BA2B",
+              "kind": 2,
+              "flags": 1,
+              "dword": 10
+            },
+            {
+              "table": "B",
+              "hash": "5DD25185",
+              "kind": 2,
+              "flags": 1,
+              "dword": 14
+            },
+            {
+              "table": "B",
+              "hash": "FB653826",
+              "kind": 2,
+              "flags": 1,
+              "dword": 18
+            },
+            {
+              "table": "B",
+              "hash": "1FC20C9F",
+              "kind": 2,
+              "flags": 1,
+              "dword": 22
+            },
+            {
+              "table": "B",
+              "hash": "19BA74BF",
+              "kind": 2,
+              "flags": 1,
+              "dword": 26
+            },
+            {
+              "table": "B",
+              "hash": "5C4EA27D",
+              "kind": 2,
+              "flags": 1,
+              "dword": 30
+            },
+            {
+              "table": "B",
+              "hash": "AD6537CB",
+              "kind": 2,
+              "flags": 1,
+              "dword": 34
+            },
+            {
+              "table": "B",
+              "hash": "3AE52223",
+              "kind": 2,
+              "flags": 1,
+              "dword": 38
+            },
+            {
+              "table": "B",
+              "hash": "FE319E4D",
+              "kind": 2,
+              "flags": 1,
+              "dword": 42
+            },
+            {
+              "table": "B",
+              "hash": "64032223",
+              "kind": 2,
+              "flags": 1,
+              "dword": 46
+            },
+            {
+              "table": "B",
+              "hash": "B42B10EF",
+              "kind": 2,
+              "flags": 1,
+              "dword": 50
+            },
+            {
+              "table": "B",
+              "hash": "61A824A0",
+              "kind": 2,
+              "flags": 1,
+              "dword": 54
+            },
+            {
+              "table": "D",
+              "hash": "26D6D186",
+              "kind": 12,
+              "flags": 1,
+              "dword": 58
+            },
+            {
+              "table": "D",
+              "hash": "29F86E98",
+              "kind": 12,
+              "flags": 1,
+              "dword": 62
+            },
+            {
+              "table": "D",
+              "hash": "8151BD71",
+              "kind": 12,
+              "flags": 1,
+              "dword": 66
+            },
+            {
+              "table": "D",
+              "hash": "0893E3D2",
+              "kind": 12,
+              "flags": 1,
+              "dword": 70
+            },
+            {
+              "table": "D",
+              "hash": "49CBCC0A",
+              "kind": 12,
+              "flags": 1,
+              "dword": 74
+            },
+            {
+              "table": "D",
+              "hash": "974E3738",
+              "kind": 12,
+              "flags": 1,
+              "dword": 78
+            },
+            {
+              "table": "F",
+              "hash": "07487391",
+              "kind": 0,
+              "flags": 4,
+              "dword": 82
+            },
+            {
+              "table": "F",
+              "hash": "E4EBDC92",
+              "kind": 0,
+              "flags": 4,
+              "dword": 83
+            }
+          ]
+        },
+        {
+          "index": 8,
+          "span": [
+            243143929,
+            243144017
+          ],
+          "keys": [
+            {
+              "table": "B",
+              "hash": "5DD25185",
+              "kind": 2,
+              "flags": 1,
+              "dword": 0
+            },
+            {
+              "table": "B",
+              "hash": "84723D23",
+              "kind": 2,
+              "flags": 1,
+              "dword": 4
+            },
+            {
+              "table": "B",
+              "hash": "3AE52223",
+              "kind": 2,
+              "flags": 1,
+              "dword": 8
+            },
+            {
+              "table": "B",
+              "hash": "65AC3DF4",
+              "kind": 2,
+              "flags": 1,
+              "dword": 12
+            },
+            {
+              "table": "B",
+              "hash": "B42B10EF",
+              "kind": 2,
+              "flags": 1,
+              "dword": 16
+            },
+            {
+              "table": "D",
+              "hash": "942230F4",
+              "kind": 12,
+              "flags": 1,
+              "dword": 20
+            },
+            {
+              "table": "D",
+              "hash": "0EC22E09",
+              "kind": 12,
+              "flags": 1,
+              "dword": 24
+            },
+            {
+              "table": "F",
+              "hash": "E4EBDC92",
+              "kind": 0,
+              "flags": 4,
+              "dword": 28
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
