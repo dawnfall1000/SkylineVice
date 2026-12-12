@@ -1,0 +1,35 @@
+va	name	kind	comment
+00227B8F	SelectWaterAccessBufferLane	code	SelectRetailCurrentRotatingBufferLane uses the same shell and TLS serial as the inline selection at 0616FA42.
+00227C39	DeclareWaterFirstParityResource	code	For the enabled parity, select [0BF6E040]+18h and declare its registered resource with whole range and kind 83h.
+00227CC3	DeclareWaterSecondParityResource	code	Tail call to 0023F890 with kind 83h. The resource is at +18h on the child of the second root.
+00227D3F	DeclareRotatingWaterBuffer	code	Selected rotating buffer lane registered in the title resource table, whole range, kind 87h.
+0120AD30	InvokeRotatingGraphicsRowCallback	code	Calls 09ED2AE0[row] only for an unbound row with a non-null selected record. Row 24 calls 0648FB50.
+0120AF18	ClearGraphicsRowTailPhases	code	0120A6B0 clears graphics dirty bits 3, 4, 9 and 10 for the TLS frame index.
+0369E9A5	SelectMainViewWaterSceneRoot	code	Entry stride 24 in 0B3D31E0, worker flags and 0BF63C92 can flip 0BF5F4F4 parity.
+0369E9C8	ChooseWaterAccessDefaultTexture	code	0369E9CF selects the fallback cell 0E769EF0 when the selected scene has no override.
+0369EA0F	DeclareMainViewWaterCallerRange	code	Use view +8h as resource, low six bytes at +12h as range, kind 83h. Rejoin 0369EA14 with or without a declaration.
+0616FA20	BindWaterRotatingRowInputs	function	Row 24 graphics callback body. Select rotating F record, conditional aliases, fixed aliases, fallback records and four lazy dictionary textures in order.
+0616FA42	LoadWaterRowRotatingShell	code	Same 0DC90B28 shell as 00227B60. Inline 0021EC00 selector uses 0E7C53BC or the worker serial through 0E7C53C8.
+0616FAC7	BindWaterSelectedConstantRecord	code	Constant semantic 0B3BDCDA uses the selected record directly in context +5540h.
+0616FB2F	TestWaterFirstAliasPair	code	Exact value one enables 0BF6E030 and 0BF6E032. Textures from owner +248h and +18h supply primary records at +28h.
+0616FC51	BindWaterFixedTextureTriplet	code	Three semantic words from 0B179A88 with textures starting at 0B1798B8. Null inputs clear their slots.
+0616FD62	SelectWaterOptionalContextTexture	code	0DC90B80 uses 0E769EE8 as its own fallback. The other cached aliases below use 0E769EF0.
+0616FE72	TestWaterSecondAliasPair	code	The second parity bank controls selection of child +248h and +18h textures. Both have a black default.
+0617019C	PublishWaterTextureHashEFC05BBF	code	Cache lookup result at 0DC90B88 before selecting the default texture for 0B3BDCD8.
+061701D7	PublishWaterTextureHash98D5B7CD	code	Cache lookup result at 0DC90B90 for 0B3BDCD4.
+06170212	PublishWaterTextureHash230BEEF4	code	Cache lookup result at 0DC90B98 for 0B3BDCD6.
+0617024D	PublishWaterTextureHashF8ABFE2D	code	Cache lookup result at 0DC90B78 for 0B3BDCD2.
+0648FB50	BindWaterRow24AndReturnTrue	function	09ED2BA0 points here. Calls 0616FA20, returns true and enables row binding at 0120AD5E.
+09ED2BA0	WaterRotatingRow24Callback	data	ELF relative relocation to 0648FB50 at index 24 in the rotating graphics callback bank.
+0DC90B28	WaterViewRotatingBufferShell	data	00227B60 declares the selected record, 0616FA20 binds it to the graphics constants.
+0DC90B70	WaterRowTextureDictionaryHandle	data	Low 22 bits index the dictionary table at 0E7923E8 with stride 0E7923F0. All ones means no dictionary.
+0DC90B78	WaterRowTextureF8ABFE2D	data	Lazy texture pointer before fallback and primary alias resolution.
+0DC90B80	WaterRowOptionalContextTexture	data	Selected at 0616FD62 with the 0E769EE8 fallback.
+0DC90B88	WaterRowTextureEFC05BBF	data	Lazy texture pointer written at 0617019C.
+0DC90B90	WaterRowTexture98D5B7CD	data	Lazy texture pointer written at 061701D7.
+0DC90B98	WaterRowTexture230BEEF4	data	Lazy texture pointer written at 06170212.
+0BF6E040	WaterFirstParityOwner	data	Water row 24 and resource declaration prefix share this owner. Texture members +248h and +18h.
+0BF6E050	WaterFirstParityEnables	data	00227BEA and 0616FB2F check a parity-selected byte for exactly one.
+0B3BDD28	WaterSecondParityRoot	data	Owner pointer at +8h, texture members +248h and +18h.
+0B3BDD30	WaterSecondParityEnables	data	00227C76 and 0616FE72 check the selected byte for exactly one.
+0B3BDCDA	WaterRotatingConstantSemantic	data	Graphics constant semantic for the selected 0DC90B28 record at 0616FAA6.

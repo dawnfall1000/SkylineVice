@@ -1406,3 +1406,23 @@ void MainViewRenderPhase_ExecuteJob_row10_partial(Context *ctx, Texture **cell)
     SwitchRetailLegacyCommandRange(current_context(), 66);
 }
 ```
+
+### world66y Main-view water prefix
+
+The main-view job now distinguishes caller resource selection, the common water setup, the active target work and the later viewport operation. Row 10 stays on graphics range 64 for setup. The original disabled branch reaches the range 65 switch. The next plan row selects 66. The active branch requires native water subpasses before reaching that continuation.
+
+| Operation | Engine evidence | Native result |
+| --- | --- | --- |
+| Caller view | 0369E9A5 through 0369EA0F | Resolve the worker parity and optional scene texture, then declare its registered resource with the selected six-byte range and access 83h. |
+| Water dependencies | 00227B60 | Declare the rotating resource with 87h and the two enabled parity resources with 83h. All three use whole ranges. The shared 0021EC00 selector uses the worker serial, two or three lanes and the counter's publication ticket. |
+| Graphics row 24 | 0120AD30, ELF relocation 09ED2BA0, 0648FB50, 0616FA20 | The native binding callback runs only when the original wrapper reaches it. Publish the selected constant record and up to twelve texture aliases before marking the row bound. Preserve the full-row slot clear and original dirty-mask tail. |
+| Texture dictionaries | 0617016D through 06170548 | Resolve four missing cache entries by hash from the indexed dictionary and parent chain. The engine's last dictionary is consulted only after a live chain miss. Store the result before selecting the default texture. The optional context input has its own fallback. |
+| Continuation | 06511BF8 or 06511C1B, 06511C4F, 06511C5C | Replay the existing frame flush and mark the graphics tables dirty. Read live mode and flags. A true branch still needs the target work. |
+
+Zword returned complete results for 0021EC00, 0120A6B0, 0120ACB0, 0648FB50 and 0616FA20. For the callback body the graph is `8282342bb0fa7d77cea61246daae6ee7fdb331e45ac5ac65ada29b434dc301df` and decompilation is `728fe749ce793997edc5f3f1670038dccbbb7ba01688034e2b9a683e30a3e506`. The [staged test](../../../tools/title-startup/tests/sched/test_ps5_main_view_water.py) checks the original shell reference from the declaration and callback, the actual callback relocation, row slot, phase clear and the two exit edges.
+
+231 focused host tests passed, including twelve new water tests. Model and water checks passed on the staged PE. 987 imports resolved against 1,060 exports. The pre-boot census lists 327 uncovered entries. Staged PE SHA-256 `c0cf4a8b02b72e98756c0cafbb464c0be374b4fde4afbff280030dba7dcb9e33`, arena DLL `8339074d293854aaa848a96f73c97832c757e0366ecef44ab1eb0bdaa21edece`. Local evidence includes `target/world66y/integrated.log`, `target/world66y-coverage.log`, `target/world66y-run.txt` and `target/ps5-kyty-world66y.log` with its stderr companion.
+
+Normal startup decoded 450 intro frames and logged 17 model mesh indirect records. At epoch 1289, slot 2, generation 429, job 71 reached the terrain item binder before the water branch. At 0091ECC9 the title tried to write the count through a null descriptor pointer (RSI zero). The item at 103259C4B0 supplied 42 rows at 10AA662FB60, slot 530h on native context 10D53998100. Water selection remains unobserved, with no completed visible world frame.
+
+[Names](world66y-names.tsv) and [fresh IDA verification](world66y-verify.tsv) cover 34 exact names and comments. The array head at 0DC90B78 carries the adjacent element roles. Canonical SHA-256 `e765b6aa5f0c106a97ddbd20f8fdf39c0b6fc884ea06494a9c6b00c1e5f13af5`. Refreshed all eight query copies and 43 named pseudo-C files, with 41 bodies and header-only Hex-Rays fallbacks at 0131FD30 and 0369E590. Zword revision 12 verified 16,004 names.

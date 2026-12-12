@@ -4326,6 +4326,10 @@ va	name	kind
 002272E0	RetailComputeContextDispatch	function
 002273BB	call_sceKernelWaitSema_2273bb	code
 00227B60	DeclareWaterViewResourceAccesses	function
+00227B8F	SelectWaterAccessBufferLane	code
+00227C39	DeclareWaterFirstParityResource	code
+00227CC3	DeclareWaterSecondParityResource	code
+00227D3F	DeclareRotatingWaterBuffer	code
 00229C88	reference___stack_chk_guard_229c88	code
 0022A626	ClearBillboardCountCell	code
 0022A777	InitializeRendererTechniqueProfileDefaults	code
@@ -31177,6 +31181,8 @@ va	name	kind
 0120AC45	ReadRetailSceneFormat10WritableBinding	code
 0120AC7A	reference___stack_chk_guard_120ac7a	code
 0120AC99	call___stack_chk_fail_120ac99	code
+0120AD30	InvokeRotatingGraphicsRowCallback	code
+0120AF18	ClearGraphicsRowTailPhases	code
 0120B340	RenderPhaseType14_ExecuteJob	function
 0120B354	reference___stack_chk_guard_120b354	code
 0120C1B9	bind_motion_as_single_color_attachment	code
@@ -89501,6 +89507,9 @@ va	name	kind
 0369E580	MainViewRenderPhase_ExecuteJobThunk	function
 0369E590	MainViewRenderPhase_ExecuteJob	function
 0369E5A8	reference___stack_chk_guard_369e5a8	code
+0369E9A5	SelectMainViewWaterSceneRoot	code
+0369E9C8	ChooseWaterAccessDefaultTexture	code
+0369EA0F	DeclareMainViewWaterCallerRange	code
 0369EA14	CallMainViewWaterTargetSubpasses	code
 0369ED2C	call_sceAgcCbReleaseMem_369ed2c	code
 0369F155	load_published_render_configuration_for_draw_context	code
@@ -164957,6 +164966,17 @@ va	name	kind
 0616F083	reference___stack_chk_guard_616f083	code
 0616F14D	reference___stack_chk_guard_616f14d	code
 0616F158	call___stack_chk_fail_616f158	code
+0616FA20	BindWaterRotatingRowInputs	function
+0616FA42	LoadWaterRowRotatingShell	code
+0616FAC7	BindWaterSelectedConstantRecord	code
+0616FB2F	TestWaterFirstAliasPair	code
+0616FC51	BindWaterFixedTextureTriplet	code
+0616FD62	SelectWaterOptionalContextTexture	code
+0616FE72	TestWaterSecondAliasPair	code
+0617019C	PublishWaterTextureHashEFC05BBF	code
+061701D7	PublishWaterTextureHash98D5B7CD	code
+06170212	PublishWaterTextureHash230BEEF4	code
+0617024D	PublishWaterTextureHashF8ABFE2D	code
 06170651	reference___stack_chk_guard_6170651	code
 061709AA	reference___stack_chk_guard_61709aa	code
 061709EC	call___stack_chk_fail_61709ec	code
@@ -170035,6 +170055,7 @@ va	name	kind
 0648F0D1	reference___stack_chk_guard_648f0d1	code
 0648F238	LoadRetailRdpC6F8AAEEBeforeFrameArray	code
 0648F869	call___stack_chk_fail_648f869	code
+0648FB50	BindWaterRow24AndReturnTrue	function
 0648FEF1	reference___stack_chk_guard_648fef1	code
 06490D9B	call___stack_chk_fail_6490d9b	code
 06491319	reference___stack_chk_guard_6491319	code
@@ -266025,6 +266046,7 @@ va	name	kind
 09ECE250	jpt_537A5CD	data
 09ED09E8	funcs_267F3B8	data
 09ED2950	AlternateWorldQueueSourceSelectors	data
+09ED2BA0	WaterRotatingRow24Callback	data
 09ED3210	funcs_26D3AF3	data
 09ED3240	funcs_22D0BAC	data
 09ED3270	funcs_26D39CC	data
@@ -268604,6 +268626,9 @@ va	name	kind
 0B17B5B0	g_ShallowWaterSimV44Effect	data
 0B17B5B8	g_ShallowWaterSimV44TechniqueIndex	data
 0B17B5C8	g_ShallowWaterSimV44RenderConfig	data
+0B3BDCDA	WaterRotatingConstantSemantic	data
+0B3BDD28	WaterSecondParityRoot	data
+0B3BDD30	WaterSecondParityEnables	data
 0B3CED18	g_BilateralGridEffect	data
 0B3CEDC8	g_EntityMaskEffect_0B3CEDC8	data
 0B3CF7E8	g_LensFlaresEffect_0B3CF7E8	data
@@ -269112,6 +269137,8 @@ va	name	kind
 0BF6DEF8	g_DepthOfFieldReceiver	data
 0BF6DF20	TemporalReconstructionInputCellE00	data
 0BF6DFC8	g_RetailPass46To55DepthRoot	data
+0BF6E040	WaterFirstParityOwner	data
+0BF6E050	WaterFirstParityEnables	data
 0BF6E058	g_WaterWaveState	data
 0BF6E580	g_WaterCompressedSimulationRendertargetEffect	data
 0BF6EC40	g_ProxyDrawDwordArraySemantic	data
@@ -269382,6 +269409,10 @@ va	name	kind
 0D82F1E8	g_FirevbufferEffect	data
 0D83B8F8	RetailStartupNetworkHeapRawBacking	data
 0D83BCB8	RetailStageThreeClockRowSelector	data
+0DC90B28	WaterViewRotatingBufferShell	data
+0DC90B70	WaterRowTextureDictionaryHandle	data
+0DC90B78	WaterRowTextureF8ABFE2D	data
+0DC90B98	WaterRowTexture230BEEF4	data
 0DCC8350	RetailCameraJitterRecordArray	data
 0DCCA190	g_CameraEvaluateSourceCell	data
 0DCD5AA0	RetailStartupNetworkHeapAllocatorWrapper	data

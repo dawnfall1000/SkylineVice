@@ -610,12 +610,31 @@ impl MainViewJob {
                     format!("row {seq} ({op:?}): call arguments are computed inside 0369E590 and not recovered; skipped")
                 });
             }
-            T0Op::TargetSubpasses | T0Op::ActivateViewport => {
+            T0Op::TargetSubpasses => {
+                let mut mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+                let mut emit = |key, range, kind| ctx.declare()?.declare_title(0, key, range, kind);
+                let caller = super::water_inputs::declare_caller(&mem, env.tls, &mut emit)?;
+                let inputs = super::water_inputs::declare(&mem, env.tls, &mut emit)?;
+                let (binds, _) = services(ctx).context("water prefix needs main-view bind tables")?;
+                let prefix = super::water::prepare(&mut mem, env, &mut binds.tables)
+                    .context("main-view water inputs and constants")?;
+                log_once("main-view-water", || format!(
+                    "row 10 water prefix frame={:?} declared={caller}+{inputs} {prefix:?}", run.recording
+                ));
+                if prefix.active() {
+                    bail!("row 10 active water targets at 06511C69 require native subpasses: {prefix:?}");
+                }
+                // 0369EA3D/5E. The next plan row selects range 66.
+                if run.recording.is_some() {
+                    ctx.select_range(65)?;
+                }
+            }
+            T0Op::ActivateViewport => {
                 let row = &MV_ROWS[usize::from(seq) - 1];
                 if self.passes.has_main_view_after(row.pass) {
                     bail!(
-                        "row {seq} {} has no native owner, and later main-view passes are registered ({:?}) that would render into \
-                         unselected/uncleared scene targets or with an unactivated viewport camera",
+                        "row {seq} {} has no native owner, and later main-view passes are registered ({:?}) that would render with \
+                         an unactivated viewport camera",
                         row.callee,
                         self.passes.ids().filter(|id| id.0.starts_with("MV-") && id.0 > row.pass.0).map(|id| id.0).collect::<Vec<_>>()
                     );

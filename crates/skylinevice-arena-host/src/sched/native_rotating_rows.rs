@@ -156,7 +156,7 @@ unsafe fn clear_phase(word: usize, bit: u32) -> bool {
 }
 
 /// Unconditional byte `and` of the tail clears (stock does not test).
-unsafe fn clear_tail(word: usize) {
+pub(crate) unsafe fn clear_tail(word: usize) {
     for bit in TAIL_PHASES {
         unsafe { clear_phase(word, bit) };
     }
@@ -495,6 +495,8 @@ pub enum Callback {
     NotReached,
     /// `ReturnRetailOrderedUiRingSentinelMethod` (`xor eax,eax; ret`): result 0, no stores.
     PureFalse,
+    /// A native owner published this row before the remaining stock stores.
+    Native,
     /// Every other callback reaches the renderer context (static call closure): not run; the
     /// native bind proceeds as if it returned true.
     Skipped { address: usize },
@@ -530,6 +532,22 @@ impl WrapperReplay {
 /// `cells` address mapped title memory; `index` is this thread's `tid + sel`; non-null rows,
 /// their records and the bitset pointer address mapped title memory.
 pub unsafe fn replay_wrapper(wrapper: Wrapper, cells: &RowCells, row_index: u32, index: Option<u32>) -> WrapperReplay {
+    unsafe { replay_with_binding(wrapper, cells, row_index, index, |_| Ok::<_, std::convert::Infallible>(false)) }
+        .unwrap()
+}
+
+/// Invoke an existing native binding owner at the original 0120AD30 call,
+/// before the row can be marked bound. A failed publication stops the replay.
+///
+/// # Safety
+/// Same title-memory and thread requirements as [`replay_wrapper`].
+pub(crate) unsafe fn replay_with_binding<E>(
+    wrapper: Wrapper,
+    cells: &RowCells,
+    row_index: u32,
+    index: Option<u32>,
+    on_bind: impl FnOnce(usize) -> Result<bool, E>,
+) -> Result<WrapperReplay, E> {
     let i = row_index as usize;
     let mut out = WrapperReplay {
         code: if wrapper == Wrapper::Rows120ACB0 { Code::PhaseClear } else { Code::Return },
@@ -551,12 +569,16 @@ pub unsafe fn replay_wrapper(wrapper: Wrapper, cells: &RowCells, row_index: u32,
                 weak_notes(cells, wrapper.name());
                 let callback: usize = rd(cells.callbacks + 8 * i);
                 let bind = if callback == 0 {
-                    return out.refuse(Refusal::NullCallback);
+                    return Ok(out.refuse(Refusal::NullCallback));
                 } else if callback == cells.pure_false_callback {
                     out.callback = Callback::PureFalse;
                     false
                 } else {
-                    out.callback = Callback::Skipped { address: callback };
+                    out.callback = if on_bind(callback)? {
+                        Callback::Native
+                    } else {
+                        Callback::Skipped { address: callback }
+                    };
                     true
                 };
                 if bind {
@@ -573,7 +595,7 @@ pub unsafe fn replay_wrapper(wrapper: Wrapper, cells: &RowCells, row_index: u32,
                     }
                     out.lanes.root_phases = select_roots(cells.masks, index);
                     if let Err(refusal) = bind_rows_small(row) {
-                        return out.refuse(refusal);
+                        return Ok(out.refuse(refusal));
                     }
                     out.lanes.small = true;
                     if full {
@@ -582,7 +604,7 @@ pub unsafe fn replay_wrapper(wrapper: Wrapper, cells: &RowCells, row_index: u32,
                                 out.upload = Some(path);
                                 out.lanes.upload = path.uploads();
                             }
-                            Err(refusal) => return out.refuse(refusal),
+                            Err(refusal) => return Ok(out.refuse(refusal)),
                         }
                         match wrapper {
                             Wrapper::Rows1208090 | Wrapper::Rows1209E40 { .. } => {
@@ -611,10 +633,10 @@ pub unsafe fn replay_wrapper(wrapper: Wrapper, cells: &RowCells, row_index: u32,
         // record faults.
         match row_layout(row) {
             Ok(layout) => out.rax = 0x1011u64 << layout.class,
-            Err(refusal) => return out.refuse(refusal),
+            Err(refusal) => return Ok(out.refuse(refusal)),
         }
     }
-    out
+    Ok(out)
 }
 
 // ------------------------------------------------------------------ exports

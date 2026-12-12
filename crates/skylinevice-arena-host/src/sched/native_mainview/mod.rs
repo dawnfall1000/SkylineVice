@@ -21,6 +21,9 @@
 // Part of the surface is for the B2/B3/B4 pass modules and the tests.
 #![allow(dead_code)]
 
+mod water;
+mod water_dictionary;
+mod water_inputs;
 pub mod camera;
 pub mod gates;
 pub mod job;

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66w](docs/engine/boundary-coverage/world62.md#world66w-material-texture-identity) acquired the 1D dictionary view and reached main-view job type 1. Its row 10 refused at 0369EA14. World submission and presentation remain unverified.
-- **Next** — Apply the [development rule](AGENTS.md#development-rule-for-renderer-work) to [main-view water](docs/engine/boundary-coverage/world62.md#world66x-main-view-water-handoff). Implement the common prefix, verify both live flags and retain the conditional work. Handle viewport activation separately. Verify submission, visible output and the reported flash.
+- **Last boot** — [world66y](docs/engine/boundary-coverage/world62.md#world66y-main-view-water-prefix) reached job 71 after 450 intro frames and 17 logged model mesh indirect records. Terrain write at 0091ECC9 faulted through a null console descriptor. Water remains unobserved.
+- **Next** — Publish the three structured inputs from 0091E8E0 through the native buffer owner, preserving CPU callbacks. Verify job 71 and main-view water gates on normal startup.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66y)
+
+[Water prefix](docs/engine/boundary-coverage/world62.md#world66y-main-view-water-prefix) now declares the selected resources and binds rotating graphics row 24 before testing water mode and flags. Active subpasses remain open. 231 focused tests and staged checks passed. Census recorded 327 uncovered entries. Boot stopped at 0091ECC9 with 42 terrain rows. Verified 34 canonical entries and refreshed 43 pseudo-C files including two header-only fallbacks.
 
 ### 2026-12-12 (world66x)
 

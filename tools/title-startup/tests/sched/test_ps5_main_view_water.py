@@ -39,6 +39,18 @@ def verify(elf, staged):
     for entry in (0x0120ACB0, 0x01202760):
         assert pe_bytes(staged, entry + DELTA, 1) == b"\xe9", f"missing shared cut {entry:08X}"
 
+    # The caller and prefix join the declaration service. The callback
+    # consumes the same rotating shell as the resource declaration.
+    relative(0x0369EA0F, b"\xe8", 0x0023F890)
+    relative(0x00227B7E, bytes.fromhex("4c8b35"), 0x0DC90B28)
+    relative(0x0616FA42, bytes.fromhex("4c8b35"), 0x0DC90B28)
+    stock(0x0120AD30, bytes.fromhex("42ff14e8"))
+    relative(0x0120AF18, b"\xe8", 0x0120A6B0)
+    relative(0x0648FB54, b"\xe8", 0x0616FA20)
+    stock(0x0648FB59, bytes.fromhex("b0015dc3"))
+    relative(0x0616FAA6, bytes.fromhex("0fb705"), 0x0B3BDCDA)
+    stock(0x0616FAC7, bytes.fromhex("4a898cf340550000"))
+
     # Static object, vptr store, publication and the two early exits.
     relative(0x064892E0, bytes.fromhex("488d3d"), 0x0BF63EE0)
     relative(0x062D5EE7, bytes.fromhex("488d05"), VTABLE)
@@ -57,6 +69,9 @@ def verify(elf, staged):
     # Derive the mapped text base from the PE header and its ELF bias.
     nt = struct.unpack_from("<I", staged, 0x3C)[0]
     image_base = struct.unpack_from("<Q", staged, nt + 24 + 24)[0]
+    row24 = 0x09ED2AE0 + 24 * 8
+    assert struct.pack("<QQq", row24, 8, 0x0648FB50) in elf
+    assert int.from_bytes(pe_bytes(staged, row24 + DELTA, 8), "little") == image_base + DELTA + 0x0648FB50
     for slot, target in [(0x50, 0x062D79C0), (0x60, 0x12D0), (0x68, 0x12D0),
                          (0x88, 0x062D9FD0), (0x90, 0x062DC700)]:
         address = VTABLE + slot
@@ -71,4 +86,4 @@ if __name__ == "__main__":
     parser.add_argument("--staged", type=Path, required=True)
     args = parser.parse_args()
     verify(args.elf.read_bytes(), args.staged.read_bytes())
-    print("Verified row 10 prefix, water gates, object publication and five virtual targets")
+    print("Verified row 10 prefix, row 24 callback, water gates, object publication and five virtual targets")
