@@ -369,6 +369,7 @@ va	kind	text
 0092B890	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; refs g_retailSceneTailTextureA4E0@0BF1A4E0 (evidence: refs g_retailSceneTailTextureA4E0@0BF1A4E0; refs RetailGfxContextWrapperVtable@0A3DC2C8; accesses renderer-context fields +0x12100,+0x12110,+0x12192 | graph-neighbour renderer seeds 002266F0,0854F7D0,0854F8E0)
 0092C0E0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.memory: renderer grcore.memory function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; refs CRendererKeyStructuredBuffer@0BF0FEE8; accesses renderer-context fields +0x1E840 | graph-neighbour renderer seeds 0092A310)
 0092C760	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.shader: renderer grcore.shader function; refs g_RetailC25TechniquesResolved@0C59FDE0 (evidence: refs g_RetailC25TechniquesResolved@0C59FDE0)
+0092C890	func_rpt	world65p [afdcec3f5b1f:6] | For nonzero 0C02F0F0 select the rotated entry of 0C02F0F8 using serial and stamp. Publish its plus 28h view or null.
 0092CD20	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 41 (+0x148), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x148; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-00|inferred] unknown-renderer: renderer unknown-renderer function (placeholder name: role not decompiled) (evidence: vtable/table member @0A3DC5E8 | graph-neighbour renderer seeds 002266F0,085513A0,0195D300 | inside renderer run (HMM over address order; local signal R, score 0.00, global 0.596))\nr340 [renderer-decomp/names-queue.tsv] | ctx iface +0x148 (DCB): pointer = [[rec+8]+0x28]; observed [rdecomp top-grcore]
 0092E0D0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE: ctx+8*a2+59264 = a3 after dropping old legacy-pool segment refcount (rollover if pending threshold) [rdecomp chunk04]\nclose_20261211 [81bd18dbd6a5:3] | t_38861195: reads old C0 ref [rdi+8*rsi+E780] at 0092E0DE before any test; PC entry cut as 009308D0
 0092E930	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 42 (+0x150), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x150; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-00|inferred] unknown-renderer: renderer unknown-renderer function (placeholder name: role not decompiled) (evidence: vtable/table member @0A3DC5E8 | graph-neighbour renderer seeds 002266F0,085513A0,0195D300 | inside renderer run (HMM over address order; local signal R, score 0.00, global 0.596))
@@ -2957,6 +2958,7 @@ va	kind	text
 038B4550	func_rpt	r108 [r78-sfhal/round4] Glyph cache create from BeginFrame 01A1E9D2 -> 038B4CF0 TM CreateTexture (format 9, A8). Stock: two per process (one per HAL).\nr108 [symtab] Role/alias: SfHalGlyphCacheCreate. symtab: r78 sf-hal BeginFrame admission (0524F7B0 HAL-initialised arm; ui/startup_sf_hal_init.rs begin_frame_admission)
 038D7790	func_rpt	rmap r63: rmap[sweep-34|inferred] grcore.buffer: Module candidate; operation unresolved (evidence: ELF FDE 09682A48; retained analyst instruction anchors 038D788B (CreateRetailRow180StructuredDefaultBuffer), 038D7890 (ResumeRetailAfterRow180StructuredDefaultBuffer))
 038DC060	func_rpt	rmap r63: rmap[streaming-gpu|verified] render.streaming-gpu: init-mode-2 handler: installs placement delegates for Fragment(00AA60E0), Dwd(00AA6E40), Drawable(00AA66A0), BvhDrawable/BvhFragment(00AB5C50), BvhDwd(00AAD260) (evidence: writes 0E6BDDB8/0E6BDC48/0E6BDC30/0E6C4CC0/0E6C4E50/0E6C4D90 (+8) at 038DC198..038DC20F)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 0975C618; call 038DC900 at 038DC07C; call 038DC3E0 at 038DC0B3)
+038E7200	func_rpt	world65p [afdcec3f5b1f:2] | 03507B72 calls this before the billboard instance bank. One 44-byte entry for class zero hash 9FC191E6.
 038E73C0	func_rpt	rmap r63: rmap[environment|verified] render.particles: curlNoise visual settings (evidence: string 'curlNoise'; caller 02F389C0)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09A65538; literal 09C5F14E at 038E73C4: 'curlNoise')
 038E74A0	func_rpt	rmap r63: rmap[environment|inferred] unknown-renderer: fxdb semantic ids + ped detail settings (evidence: callees LookupClassedFxdbSemanticId,038ECC70; caller 03C5E790)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09682A74; call 038ECC70 at 038E74AD; call 038ED9F0 at 038E74D3)
 038E8350	func_rpt	rmap r63: rmap[scarlett-match|inferred] render.lighting: references 'ped.light%d.direction.basedaxis'; role unassigned (evidence: Scarlett RVA 5788EE0 match seed(w=36.0); callgraph agree/disagree 2/0; shared strings: ped.light%d.direction.basedaxis)\nrmap[sweep-34|inferred] render.lighting: Builds a ped light direction configuration key (evidence: ELF FDE 09667AD8; 09C5E007='ped.light%d.direction.basedaxis' referenced in body)
@@ -35566,6 +35568,10 @@ va	kind	text
 00923C6C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00923D92	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetBaseIndirectArgs, NID RmaJwLtc8rY, target ELF VA 0x8f69180
 00923DC5	line_rpt	tail_jump libSceAgc/libSceAgc sceAgcDcbDispatchIndirect, NID CtB+A9-VxO0, target ELF VA 0x8f69120
+009248CF	line_rpt	world65p [afdcec3f5b1f:16] | Skip zero ID. Loop covers 24 entries including 9EA6D244 at index 20.
+00924930	line_rpt	world65p [afdcec3f5b1f:17] | Qword from 09E1F1B0. Index 20 stride is 76 bytes.
+0092493F	line_rpt	world65p [afdcec3f5b1f:18] | 0BF8F478 plus eight plus ordinal times eight. 0092494B reads the owner data pointer at plus eight.
+0092494B	line_rpt	world65p [afdcec3f5b1f:19] | CPU address before console descriptor preparation. Native buffer residency is unverified.
 009252FF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 009253EF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00929BFC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -35580,6 +35586,7 @@ va	kind	text
 0092B6CA	line_rpt	ReadRetailStartupSlotTableForSemanticBind. Static reader selects one child and binds its view after metadata lookup. No native refresh or bind observed.\nr340 [wk-r199-slottable/ida-queue.tsv] | r199: stock. lane = shell[(...)%3], aux = [lane+28h] stored into the TLS bind table [ctx+r14*8+40h], then 0092E0D0 (bind-table slot release). Native aux has +18h null.
 0092B7AF	line_rpt	ResolveRetailStartupSlotTableSemantic. Static class-0 metadata hash 0x642529E2 resolves mounted ID 0x0080.
 0092BBF4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0092C920	line_rpt	world65p [afdcec3f5b1f:7] | The wrapper is selected after reading thread serial and rotation flags.
 0092D0F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092E04C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092E0B1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -144899,6 +144906,7 @@ va	kind	text
 038E6B00	line_rpt	InitializeRetailSharedConfigOwnerBase. Static initializer clears buckets pointer +0x08, count +0x10 and geometry pointer +0x20 before upstream publication. Not proof of who inserts a particular key.
 038E6EF0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038E6F6C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+038E7215	line_rpt	world65p [afdcec3f5b1f:3] | Class zero ID. InstanceCulling CS624 binding 8 is side zero A offset 90h.
 038E8364	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038E8B15	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 038E8D5E	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850
@@ -236594,6 +236602,9 @@ va	kind	text
 0653BEC7	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0653BECC	line_rpt	CheckRetailModeTwoGeometryFreeListLinkIndex. Original link index limit 0x1FFFF, verified statically within the dependent freelist path.
 0653BEFB	line_rpt	StoreRetailModeTwoGeometryFreeListLink. Original conditional link store. CPU call ordering is established independently of the individual write.
+0653BF4B	line_rpt	world65p [afdcec3f5b1f:11] | Store the owner at 0BF8F478 plus eight plus slot times eight.
+0653BF90	line_rpt	world65p [afdcec3f5b1f:12] | Use the same ordinal as the stride and capacity key for 0299ADE0 class zero lookup.
+0653BFB9	line_rpt	world65p [afdcec3f5b1f:13] | Append to 0BF8F608 plus eight, two bytes per ID. 24 iterations.
 0653C218	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0653C407	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0653C40F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -359227,7 +359238,10 @@ va	kind	text
 0BF6EC48	line_rpt	g_row180InstanceCullingEffectObject. Static inference from stock code. Pointer cell for 'InstanceCulling' (02996EE2). Source: target/handoff-row180-next.md.\nrmap r63: rmap[effects|verified] render.scene: Effect object pointer for "InstanceCulling" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02996EE2; 2 code readers)\nrmap[sweep-90|inferred] grcore.shader: Row180 Instance Culling Effect Object (existing analyst label) (evidence: IDA prior comment: g_row180InstanceCullingEffectObject. Static inference from stock code. Pointer cell for 'InstanceCulling' (02996EE2). Source: target/handoff-row180-next.md.; IDA refs 024A2624 (BuildScheduledComputeIte)
 0BF6EC50	line_rpt	world63i [70d5dde00d3b:4] | Five byte indices for source kinds 0 through 4 at 024A1443. The selected technique supplies a base pass ordinal at 024A2654.
 0BF71BD0	line_rpt	RetailDecorationBlendManager. Exact stock 0x6A0 owner. Atlas count/base pairs +34/+38, +44/+48, +54/+58, +64/+68 and +74/+78; copy +B4/+B8, update lock +694. Scene-receiver sampled all six pairs zero.\nrmap r63: rmap[sweep-90|verified] grmodel: Exact stock 0x6A0 owner. Atlas count/base pairs +34/+38, +44/+48, +54/+58, +64/+68 and +74/+78; copy +B4/+B8, update lock +694. Scene-receiver sampled all six pairs zero. (evidence: ELF RIP xref 0113C935; IDA refs 0113C935 (RenderRetailRegularCallback), 0149EE1A, 01BD32DD, 02BB3B83)
+0BF8F608	line_rpt	world65p [afdcec3f5b1f:15] | Count at plus four. Read by 009248CF when publishing class zero views.
 0C02F010	line_rpt	RetailRow180StructuredDefaultBufferLegacySlot. Original result slot for one 576-byte initialized element. The native producer keeps the legacy slot nullable.\nrmap r63: rmap[sweep-90|verified] grcore.buffer: Original result slot for one 576-byte initialized element. The native producer keeps the legacy slot nullable. (evidence: ELF RIP xref 00147BBF; IDA refs 00147BBF, 0092F1A2, 038D789C, 05B9BF26)
+0C02F0F0	line_rpt	world65p [afdcec3f5b1f:4] | 9FC191E6 looked up at 038E7210 and read at 0092C8A8.
+0C02F0F8	line_rpt	world65p [afdcec3f5b1f:5] | Structured wrapper created at 038E7236. Count one, stride 44. Generation and data visibility require runtime verification.
 0C0321B0	line_rpt	RetailFrameBitZeroConstantSource. Index-zero 0x80-byte live CPU range retained under semantic 0x046D.\nrmap r63: rmap[sweep-90|verified] render.phase: Index-zero 0x80-byte live CPU range retained under semantic 0x046D. (evidence: ELF RIP xref 0318CFBC; IDA refs 001474D2, 001480A7, 00149225, 00149840)\nr108 [symtab] ELF 0C0321BC (+0xC): Role/alias: RetailPostCameraOneConstant. symtab: skylinevice-arena-host/src/startup_output.rs:6008 (0x0c04_21bc PE RVA)
 0C036100	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:358 (0x0c04_6100 PE RVA)
 0C036140	line	close_20261211 [614bf83a0292:2; 614bf83a0292:2] | Preserve existing name. Temporal resolve TableA/class0 hash314B8C17 source rows stride0x120; selected by u8 guestTLS[-144]+u8guestTLS[-3F8]. CS2640/2646 read only first13words [0,34). Prefix writer00136D27/00136E67/00136E6E has independent callback gate from P07487391. See scalar_buffer_evidence README; static proof, no runtime acceptance.
@@ -360092,6 +360106,9 @@ va	kind	text
 09C89660	line_rpt	world63i [70d5dde00d3b:2] | Indexed by table +4 at 024A098D. Capacity charge limit at 024A246F, also bounds the 16-byte work records.
 09C8C000	line_rpt	r340 [renderer-decomp/names-queue.tsv] | see 09C81400 [rdecomp chunk20]
 09D2EF8C	line_rpt	close_20261211 [76fd4d980117:4] | Signedrel32 targets21D7/23D1/22E3/23BA/22C3 relative to09D2EF8C; indexed by rawRSI restoredEBX at062A1A04, no decrement. OriginalELF verified; not a catalogue selector table.
+09E1F150	line_rpt	world65p [afdcec3f5b1f:8] | 24 keys. Index 20 is BDD12C78 paired with stride 76 and semantic 9EA6D244.
+09E1F1B0	line_rpt	world65p [afdcec3f5b1f:9] | 24 qword strides in bytes. Index 20 is 4Ch at 09E1F250.
+09E1F270	line_rpt	world65p [afdcec3f5b1f:10] | 24 class zero semantic hashes. Index 20 at 09E1F2C0 is 9EA6D244, InstanceCulling CS624 binding 4.
 09E632C4	line_rpt	reconcile_20261211 [813aa0b28dde] | 256 bytes.
 09E8D0F4	line_rpt	r35-r41: r36-c1: u32[fmt-1] component count (0x0A -> 4, 0x06 -> 3). [ida-queue-r36-c1.json]\nrmap r63: rmap[texture|verified] grcore.texture: u32 component count per engine format code-1 (evidence: 0x02->4, 0x28->1, 0x31->2; xrefs RendererCopyRegion, GenerateMipsComputeArm, ReadDdsCpuImage)\nrmap[sweep-90|inferred] grcore.state: Engine format components table (existing analyst label) (evidence: IDA prior comment: r35-r41: r36-c1: u32[fmt-1] component count (0x0A -> 4, 0x06 -> 3). [ida-queue-r36-c1.json]; IDA refs 0026B6BB (RendererCopyRegion), 01987CA6 (GenerateMipsComputeArm), 02C1A6E0 (vertex_attribute_write))\nreconcile_20261211 [e4ecd6c1f5e7] Role/alias: EngineFormatPhysicalComponentCounts. | Existing engine_format_components_table retained. DWORD elements, not bytes: engine14h entry2,engine28h entry1.0026B6B9 indexes by destination format-1.
 09EB82D0	line_rpt	g_uiNameHashByteTable. Static inference from stock code. Byte table of the title's name hash (reproduces SF_TexTG 0x7B280C1D, SF_Solid 0x3B987BEE). Source: target/handoff-ui-restore-3.md.\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Existing name. FXDB/group-name fold map: ASCII uppercase to lowercase, backslash to slash, identity otherwise (ELF byte table).
@@ -360168,6 +360185,7 @@ va	kind	text
 0BF0E5F0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx (rsp+0x30); stored into TAA2 input record +0x3E. Evidence post_dis.txt:8003-8000 (0x3842195-0x384219c)\nreconcile_20261211 [f378ae3340f9]
 0BF0E5F2	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx; (value^1) stored into TAA2 input record +0x3D. Evidence post_dis.txt:7996 (0x3842181-0x3842187)\nreconcile_20261211 [f378ae3340f9]
 0BF63F28	line_rpt	world62b [4afa4dc7e1ba:10] | world62a RBX = image plus this address. Capacity 2000h, count at +4, root at +8. One observed instance.
+0BF8F478	line_rpt	world65p [afdcec3f5b1f:14] | Count at plus four. 0092493F selects owner at plus eight plus ordinal times eight.
 0C373810	line_rpt	reconcile_20261211 [813aa0b28dde] | 4 x 0x338; lock 0C3737F0.
 0D7B2DE0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; gameplay context. Binding manager at +0x2C0.
 0D7B66F0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; role not established.

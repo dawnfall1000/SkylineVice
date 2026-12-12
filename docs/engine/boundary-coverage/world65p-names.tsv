@@ -1,0 +1,19 @@
+va	name	kind	comment
+038E7200	InitializeBillboardStructuredRing44	function	03507B72 calls this before the billboard instance bank. One 44-byte entry for class zero hash 9FC191E6.
+038E7215	PublishBillboardStructuredRingSemantic	code	Class zero ID. InstanceCulling CS624 binding 8 is side zero A offset 90h.
+0C02F0F0	BillboardStructuredRingSemanticId	data	9FC191E6 looked up at 038E7210 and read at 0092C8A8.
+0C02F0F8	BillboardStructuredRing44	data	Structured wrapper created at 038E7236. Count one, stride 44. Generation and data visibility require runtime verification.
+0092C890	BindBillboardStructuredRing44	function	For nonzero 0C02F0F0 select the rotated entry of 0C02F0F8 using serial and stamp. Publish its plus 28h view or null.
+0092C920	SelectBillboardStructuredRingBase	code	The wrapper is selected after reading thread serial and rotation flags.
+09E1F150	GeometryFreeListCapacityKeys	data	24 keys. Index 20 is BDD12C78 paired with stride 76 and semantic 9EA6D244.
+09E1F1B0	GeometryFreeListEntryStrides	data	24 qword strides in bytes. Index 20 is 4Ch at 09E1F250.
+09E1F270	GeometryFreeListReadHashes	data	24 class zero semantic hashes. Index 20 at 09E1F2C0 is 9EA6D244, InstanceCulling CS624 binding 4.
+0653BF4B	AppendGeometryFreeListOwner	code	Store the owner at 0BF8F478 plus eight plus slot times eight.
+0653BF90	SelectGeometryFreeListSemanticHash	code	Use the same ordinal as the stride and capacity key for 0299ADE0 class zero lookup.
+0653BFB9	AppendGeometryFreeListReadId	code	Append to 0BF8F608 plus eight, two bytes per ID. 24 iterations.
+0BF8F478	GeometryFreeListOwners	data	Count at plus four. 0092493F selects owner at plus eight plus ordinal times eight.
+0BF8F608	GeometryFreeListReadIds	data	Count at plus four. Read by 009248CF when publishing class zero views.
+009248CF	ReadGeometryFreeListBindingId	code	Skip zero ID. Loop covers 24 entries including 9EA6D244 at index 20.
+00924930	LoadGeometryFreeListBindingStride	code	Qword from 09E1F1B0. Index 20 stride is 76 bytes.
+0092493F	SelectGeometryFreeListBindingOwner	code	0BF8F478 plus eight plus ordinal times eight. 0092494B reads the owner data pointer at plus eight.
+0092494B	ReadGeometryFreeListBindingData	code	CPU address before console descriptor preparation. Native buffer residency is unverified.
