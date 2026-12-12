@@ -1,0 +1,20 @@
+va	name	kind	comment
+024A0486	LoadCullWorkCamera	code	RBX = work +8 pointer. Default camera for both branches of 024A0420. Phase 18 and 86 bypass activation.
+024A064A	SelectDirectCullCascadePhaseMask	code	Unsigned phase-22 below 64 and mask 800000000400007F selects phases 22..28,48,85 for the cascade camera.
+024A0696	SelectDirectCullCameraBank	code	Bank = signed dword 0BED0A50 XOR bool(thread flags at TLS -F0h & 6). Stride 3360h.
+024A06A6	AddressDirectCullCascadeCamera	code	Embedded camera at 0BE85980 + bank * 3360h + 3820h. Forces activation.
+024A06D8	ActivateDirectCullCamera	code	00136AE0 receives selected camera and change flag. Default path compares work camera against TLS -20h.
+024A087A	SelectAsyncCullCascadePhaseMask	code	Same phase-22 range and 64-bit mask as 024A064A.
+024A08C6	SelectAsyncCullCameraBank	code	Same signed bank selection as 024A0696.
+024A08D6	AddressAsyncCullCascadeCamera	code	RBX = embedded cascade camera. Activation at 024A08E1 followed by explicit async projection publish.
+024A08E1	ActivateAsyncCullCascadeCamera	code	Force 00136AE0 before selecting the transform and projection inputs at 024A0929.
+024A0914	ActivateAsyncCullWorkCamera	code	Non-cascade work +8 camera. Null or unchanged camera skips explicit refresh.
+024A0929	SelectCullCameraProjectionMode	code	Byte camera+716h selects ordinary C+240h and C+280h inputs with C+400h origin when 1. Alternate route starts at 024A37AE.
+024A0936	LoadCullProjectionOrigin	code	Load 16 bytes at C+400h for standard mode. Includes packed signed tile coordinates.
+024A0952	PublishAsyncCullCameraBlocks	code	003ECF30 consumes transform and projection sources plus XMM0 origin. Projection reaches F hash 07487391, mounted CS619 binding 3.
+024A37AE	PrepareAlternateCullProjection	code	Alternate transform C, projection C+40h, origin derived from zero times reciprocal of 32 then multiplied by -32 and packed at 024A37FB.
+003ECF30	PublishComputeCameraTransformAndProjection	function	Called by 024A0952. Projection copy size 1E0h at 003ED389, slot from 0E3D1D12. Camera block producer for scheduled culling.
+003ED164	ComposeComputeCameraProjectionMatrix	code	First product of camera matrices, stored in the projection block at +160h. Mounted CS619 reads at PC C64h.
+003ED396	LoadComputeCameraProjectionSemantic	code	0E3D1D12 is the projection semantic for hash 07487391. Mounted InstanceCulling side 2 F offset 50h.
+003ED3C0	BindComputeCameraProjectionPointer	code	Context +5540h indexed by semantic >> 2. Next instruction stores 1E0h byte length at +7080h.
+0BED0A50	g_CascadeCameraBankParity	data	024A0696 and 024A08C6 XOR this dword with the secondary-thread choice before signed widening. Also used for cascade enable.

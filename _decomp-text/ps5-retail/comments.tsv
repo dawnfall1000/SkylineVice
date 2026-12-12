@@ -226,7 +226,7 @@ va	kind	text
 003E77F0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function (placeholder name: role not decompiled) (evidence: called by DrawColorPickerRequestMaterialLanes@013191B0 | graph-neighbour renderer seeds 011F9F10,013191B0)\nreconcile_20261211 [8c62022f45f6] | Static role/alias: ReplayRawOuterChildBuckets. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
 003E85D0	func_rpt	reconcile_20261211 [bf8a99a281f3] | Existing name preserved. Constructor011812EF -> address point0A34D1F0 -> slot30; guest ABI void(self RDI,DrawParams RSI), incidental GP/vector prototypes are weak-call artifacts. Native outputs/lifetimes not closed.\nreconcile_20261211 [6693dea0fab0; d2bf1efcb167] | composite resource and child dispatch; retail RELA slot +0x30 at 0A34D1F0; E2 section 003E85D0; ELF 003E8B6F/003E9C0D/003EC56D; :11-25,1088,1859,5914; preserve meaningful existing name as appropriate
 003ECE80	func_rpt	rmap r63: rmap[sweep-00|inferred] render.lighting: renderer render.lighting function; refs g_laserLightManager_candidate@0BED1BF8 (evidence: refs g_laserLightManager_candidate@0BED1BF8; accesses renderer-context fields +0x12192 | graph-neighbour renderer seeds 08D2C4B0)
-003ECF30	func_rpt	rmap r63: rmap[sweep-00|inferred] render.scene: renderer render.scene function; refs RendererPerContextCameraState@0E3D03F0 (evidence: refs RendererPerContextCameraState@0E3D03F0; refs RendererPerContextCameraGenerationState@0E3D0420; accesses renderer-context fields +0x12110,+0x12114 | graph-neighbour renderer seeds 024A0420,0315CB80,065153B0)
+003ECF30	func_rpt	rmap r63: rmap[sweep-00|inferred] render.scene: renderer render.scene function; refs RendererPerContextCameraState@0E3D03F0 (evidence: refs RendererPerContextCameraState@0E3D03F0; refs RendererPerContextCameraGenerationState@0E3D0420; accesses renderer-context fields +0x12110,+0x12114 | graph-neighbour renderer seeds 024A0420,0315CB80,065153B0)\nworld64b [1db368a20ec7:16] | Called by 024A0952. Projection copy size 1E0h at 003ED389, slot from 0E3D1D12. Camera block producer for scheduled culling.
 003ED480	func_rpt	r340 [renderer-decomp/names-queue.tsv] | proposed (sub_3ED480): binds g_laserLightManager_candidate buffers to slots word_BDB05F0/F2/F6/F8, publishes xmmword_C36F560 (28B) via 003EDA30. inferred [rdecomp chunk12]
 003ED8E0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | proposed (sub_3ED8E0): binds qword_C37AB20+40 into slot word_C37AB0A via TLS ctx (a1=1: fs:-1008 secondary ctx via sub_930790; a1=0: fs:-40 via sub_92E0D0). inferred [rdecomp chunk12]
 003EDA30	func_rpt	rmap r63: rmap[agc-device|verified] grcore.context: ACB variant of PublishTransientShaderConstantRecord (same (ctx,u16 slot,src,size) signature, AcbCondExec rollover) (evidence: signature identical to 00090520; AcbJump/AsyncCondExecPatchSetEnd; callers 003ED480 0315CB80; direct AGC caller: JumpPatchSetTarget_0300:1 AsyncCondExecPatchSetEnd:1 SetNop:1 CbNopGetSize:1 AcbCondExec:1 AcbJump:1; 2 cal)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords, RetiredConsoleSubmissionAccounting (evidence: 003EDEE8 RW/rip 0E6B6668; 003EDAB4 RW/pointee_indexed 0E3BED98)\nrmap[sweep-00|verified] grcore.context: renderer grcore.context function; calls sceAgcAcbCondExec, sceAgcAcbJump, sceAgcAsyncCondExecPatchSetEnd, sceAgcCbNopGetSize, sceAgcJumpPatchSetTarget, sceAgcSetNop (evidence: calls sceAgcCbNopGetSize; calls sceAgcAcbCondExec; calls sceAgcAcbJump; calls sceAgcJumpPatchSetTarget_0300 | graph-neighbour renderer seeds 00000070,0315CB80)\nr340 [renderer-decomp/names-queue.tsv] | keep; ACB twin of 00090520: copies size bytes to ACB arena top (ctx+74184 descending), registers record at ctx+(slot>>2<<6)+29632. chunk12 observed [rdecomp chunk12]
@@ -23229,7 +23229,10 @@ va	kind	text
 003ECCEB	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 003ECD1A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 003ECF51	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+003ED164	line_rpt	world64b [1db368a20ec7:17] | First product of camera matrices, stored in the projection block at +160h. Mounted CS619 reads at PC C64h.
 003ED391	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+003ED396	line_rpt	world64b [1db368a20ec7:18] | 0E3D1D12 is the projection semantic for hash 07487391. Mounted InstanceCulling side 2 F offset 50h.
+003ED3C0	line_rpt	world64b [1db368a20ec7:19] | Context +5540h indexed by semantic >> 2. Next instruction stores 1E0h byte length at +7080h.
 003ED3DC	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003ED3FF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 003EDAB8	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -101604,10 +101607,23 @@ va	kind	text
 024A0438	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 024A044F	line_rpt	scheduled_compute_job_test_item_count. Tests the owner count at +0x196 before processing entries from the array at +0x160.\nr35-r41: Role alias scheduledCullingItemCountGate: Zero owner+196h takes original cookie/return at 024A05A8; only nonempty fallthrough reaches aggregate setup. [ida-queue-r40-g4.json] [kept existing name scheduled_compute_job_test_item_count]\nworld63h [b892a4df75a0:4] Role/alias: CheckScheduledCullWorkCount. | Word work +196h gates batching. world63h count 1613 and 6257 argument rows. Static only beyond skip.
 024A045D	line_rpt	r35-r41: Arena moves the unconditional entry guard to this fallthrough, before TLS or console aggregate allocations. Nonempty native producer remains unimplemented. [ida-queue-r40-g4.json]\nr53: Role alias: InstanceCullingNonEmptyBatchPathGuard | r51-s3: owner+196h != 0 fallthrough of BuildScheduledComputeItemBatches. With this edge cut only the empty return 024A044F->024A05A8 is reachable; 024A1815, 024A26A3, 024A2409/024A287C (0634E710 callers) and 0634EF6D are all dominated by it. Staged build holds UD2 here. Static CFG proof, no indirect jumps. | kept existing name scheduledCullingNonemptyFrontier | [ida-queue-r51-s3.json]
+024A0486	line_rpt	world64b [1db368a20ec7:2] | RBX = work +8 pointer. Default camera for both branches of 024A0420. Phase 18 and 86 bypass activation.
 024A04FB	line_rpt	world63p [904b553b7927:13] | Work +150h when present. Subtracts arena base before publishing per-worker dword.
 024A0557	line_rpt	world63p [904b553b7927:14] | Index is sum of two thread-local bytes, shared with 024A176D. Null input bypasses publication.
+024A064A	line_rpt	world64b [1db368a20ec7:3] | Unsigned phase-22 below 64 and mask 800000000400007F selects phases 22..28,48,85 for the cascade camera.
+024A0696	line_rpt	world64b [1db368a20ec7:4] | Bank = signed dword 0BED0A50 XOR bool(thread flags at TLS -F0h & 6). Stride 3360h.
+024A06A6	line_rpt	world64b [1db368a20ec7:5] | Embedded camera at 0BE85980 + bank * 3360h + 3820h. Forces activation.
+024A06D8	line_rpt	world64b [1db368a20ec7:6] | 00136AE0 receives selected camera and change flag. Default path compares work camera against TLS -20h.
 024A074A	line_rpt	world63p [904b553b7927:15] | Async queue equivalent of 024A04FB.
 024A07A6	line_rpt	world63p [904b553b7927:16] | Same per-worker offset array as 024A0557.
+024A087A	line_rpt	world64b [1db368a20ec7:7] | Same phase-22 range and 64-bit mask as 024A064A.
+024A08C6	line_rpt	world64b [1db368a20ec7:8] | Same signed bank selection as 024A0696.
+024A08D6	line_rpt	world64b [1db368a20ec7:9] | RBX = embedded cascade camera. Activation at 024A08E1 followed by explicit async projection publish.
+024A08E1	line_rpt	world64b [1db368a20ec7:10] | Force 00136AE0 before selecting the transform and projection inputs at 024A0929.
+024A0914	line_rpt	world64b [1db368a20ec7:11] | Non-cascade work +8 camera. Null or unchanged camera skips explicit refresh.
+024A0929	line_rpt	world64b [1db368a20ec7:12] | Byte camera+716h selects ordinary C+240h and C+280h inputs with C+400h origin when 1. Alternate route starts at 024A37AE.
+024A0936	line_rpt	world64b [1db368a20ec7:13] | Load 16 bytes at C+400h for standard mode. Includes packed signed tile coordinates.
+024A0952	line_rpt	world64b [1db368a20ec7:14] | 003ECF30 consumes transform and projection sources plus XMM0 origin. Projection reaches F hash 07487391, mounted CS619 binding 3.
 024A098D	line_rpt	world63i [70d5dde00d3b:5] | Table +20h nonzero path, reserve 16-byte work items. +40h receives capacity at 024A0A7A.
 024A09CE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A09E5	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -101719,6 +101735,7 @@ va	kind	text
 024A359B	line_rpt	world63h [b892a4df75a0:14] | Push two dwords, row count from table +70h divided by four and argument stride 16 bytes.
 024A35C6	line_rpt	world63h [b892a4df75a0:15] | Static direct path. 64 lanes per group and rounded up row count. Scheduler skipped 024A0070 in world63f. Shader validation is offline only.
 024A366C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+024A37AE	line_rpt	world64b [1db368a20ec7:15] | Alternate transform C, projection C+40h, origin derived from zero times reciprocal of 32 then multiplied by -32 and packed at 024A37FB.
 024A38C8	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A3B02	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 024A3C91	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -358704,6 +358721,7 @@ va	kind	text
 0BE85BF0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed shared-backing companion; classifier lane-1 access (P 02F2DB00:1200–1213; 0644AFF0:314–324).\nreconcile_20261211 [377cb3366ef8]
 0BE85DB0	line_rpt	rmap r63: rmap[effects|verified] render.shadow: Effect object pointer for "cascadeshadows_rendering" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02F2FE64; 13 code readers)\nrmap[lighting|verified] render.shadow: Cascaded-shadow rendering effect forwarded into classifier owner (evidence: 02F2FE69 publishes after cascadeshadows_rendering lookup; 02F30335 reloads for 02F3033C; 02F314C8 and 0644D171 read)\nrmap alt names: CascadeShadowRenderingEffect\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Preserve existing name; tinted render variants, names inferred (P 0644C9C0:1949–1992).
 0BE85DDC	line_rpt	RetailPackedSceneColorPassEnabled. Stock stage-2 configuration publishes the enable byte before the MRT format-key readers. Live enablement remains unobserved.\nrmap r63: rmap[sweep-90|verified] render.scene: Stock stage-2 configuration publishes the enable byte before the MRT format-key readers. Live enablement remains unobserved. (evidence: ELF RIP xref 02F30F62; IDA refs 00931D9D, 02F30F62, 02F3178D, 036B3F12)
+0BED0A50	line_rpt	world64b [1db368a20ec7:20] | 024A0696 and 024A08C6 XOR this dword with the secondary-thread choice before signed widening. Also used for cascade enable.
 0BED19E8	line_rpt	rmap r63 name TopDownCascadeRenderPhaseInstance (taken by 0ADB8F18)\nrmap r63: rmap[phases|verified] render.phase: singleton pointer to TopDownCascadeRenderPhase instance (evidence: stored after ctor in BuildRetailFrameStageList; xrefs in XR)
 0BED1A00	line_rpt	rmap r63: rmap[effects|verified] render.ui: Effect object pointer for "ColorPicker" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02F31F8F; 3 code readers)
 0BED1A20	line_rpt	world62f [badf432bb5d9:13] | Stock graphics binder reads root +28h at 01339515. Native C17 publication leaves this console-facing slot null.
@@ -359853,8 +359871,6 @@ va	kind	text
 0BF0E5F2	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx; (value^1) stored into TAA2 input record +0x3D. Evidence post_dis.txt:7996 (0x3842181-0x3842187)\nreconcile_20261211 [f378ae3340f9]
 0BF63F28	line_rpt	world62b [4afa4dc7e1ba:10] | world62a RBX = image plus this address. Capacity 2000h, count at +4, root at +8. One observed instance.
 0C373810	line_rpt	reconcile_20261211 [813aa0b28dde] | 4 x 0x338; lock 0C3737F0.
-0D6FAC00	line_rpt	world63z [98d89302c144:16] | 00933317 reads the first float of an 8-byte row. Name describes use here. Other users may exist.
-0D6FF298	line_rpt	world63z [98d89302c144:15] | 009332CB reads the first two floats of a 16-byte row. Name describes use here. Other users may exist.
 0D7B2DE0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; gameplay context. Binding manager at +0x2C0.
 0D7B66F0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; role not established.
 0DCC8350	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: stride 0x730 array indexed by [E6B6F90+0x58/0x5C]; +0x6D0 qword raw jitter and +0x6D8 float copied to TAA2 input +0x40/+0x48. Evidence post_dis.txt:7990-8011 (0x38421a3-0x38421ec)\nreconcile_20261211 [f378ae3340f9]
