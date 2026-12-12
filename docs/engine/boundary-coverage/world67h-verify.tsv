@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+064D31AC	StoreRawGeometryInstanceReplicaBytes	064D31AC	ELF_BYTES_MATCH	PASS
+064D33C5	LoadRawReplicaBytesForInstanceView	064D33C5	ELF_BYTES_MATCH	PASS
+064D33F1	PublishGeometryInstanceAggregateBytes	064D33F1	ELF_BYTES_MATCH	PASS
+064D341F	ReplaceGeometryCapacitiesWithAlignedSizes	064D341F	ELF_BYTES_MATCH	PASS

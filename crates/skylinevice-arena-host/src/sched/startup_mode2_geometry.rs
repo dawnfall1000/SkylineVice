@@ -4,6 +4,7 @@
 use crate::startup_geometry_arena::{GeometryArena, RangeBank};
 use crate::startup_geometry_rotation::GeometryRotation;
 use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_reader_chokes::NativeBinding;
 use sv_stream_bridge::startup_stream_nodes::startup_class_zero::verify_class_zero;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
@@ -41,6 +42,7 @@ const REFUSED: usize = usize::MAX;
 
 struct RowPlan {
     class_zero: usize,
+    logical_instance_bytes: u32,
     sizes: [u32; 6],
     replicas: [u32; 6],
     rows: Vec<VariableRow>,
@@ -70,6 +72,32 @@ struct GeometryLayout {
     aux: u64,
     bitmap: u64,
     extra: u64,
+}
+
+impl GeometryLayout {
+    /// 009349A4..00934A05 publishes only the complete 48-byte records.
+    fn instance_range(&self, archive_bytes: u64, logical: u32, published: u32) -> Result<(u64, u64)> {
+        let start = self.slots[2].offset;
+        let capacity = self.archive.checked_add(archive_bytes)
+            .and_then(|end| end.checked_sub(start))
+            .context("invalid mode-two instance extent")?;
+        let bytes = u64::from(published);
+        ensure!(
+            published == logical && (INSTANCE_BYTES..=capacity).contains(&bytes),
+            "mode-two instance capacity {capacity:#x}, logical {logical:#x}, published {published:#x}"
+        );
+        Ok((start, bytes / INSTANCE_BYTES * INSTANCE_BYTES))
+    }
+}
+
+/// 064D33C5..064D33F1 consumes the raw class-three capacity. 064D341F
+/// separately rounds each replica for allocation and cursor accounting.
+fn class_three_bytes(raw: u32, replicas: u32, variable: u32, template: u32, archive: u32) -> Result<u32> {
+    raw.checked_mul(replicas)
+        .and_then(|n| n.checked_add(variable))
+        .and_then(|n| n.checked_add(template))
+        .and_then(|n| n.checked_add(archive))
+        .context("geometry class-three receipt exceeds a dword")
 }
 
 fn align(value: u64, unit: u64) -> Result<u64> {
@@ -177,6 +205,35 @@ pub(crate) fn mode2_geometry_rotation(image: usize) -> Option<Arc<GeometryRotati
     startup.rotation.clone()
 }
 
+/// 00924D63 binds 63D679FF from class three replica zero. The same coherent
+/// storage backs the CPU rows and the Vulkan read through draw retirement.
+pub(crate) fn instance_records(image: usize, device: ash::vk::Device) -> Result<NativeBinding> {
+    let active = STARTUP.lock().map_err(|_| anyhow::anyhow!("geometry startup lock poisoned"))?;
+    let startup = active.as_ref()
+        .filter(|s| s.image == image && s.published)
+        .context("missing published mode-two instance arena")?;
+    // The startup lock prevents teardown of these title publications.
+    let base = unsafe { read::<usize>(image as *const u8, *SLOT_TABLE + 3 * 24) };
+    let bytes = unsafe { read::<u32>(image as *const u8, *ROW_COUNT + 4) };
+    let (offset, length) = startup.layout.instance_range(
+        startup.plan.archive_bytes, startup.plan.logical_instance_bytes, bytes,
+    )?;
+    let span = startup.arena.slice(RangeBank::Second, offset, length)?;
+    ensure!(span.address() == base, "mode-two instance base changed");
+    let info = span.storage_info(device)?;
+    let uses = startup.rotation.as_ref().context("missing instance rotation")?.instance_uses()?;
+    Ok(NativeBinding::Buffer {
+        owner: "mode-two instance records",
+        buffer: info.buffer,
+        offset: info.offset,
+        range: info.range,
+        shader_offset: 0,
+        element_stride: Some(INSTANCE_BYTES as u32),
+        format: None,
+        lease: Arc::new((span, uses)),
+    })
+}
+
 unsafe fn read<T: Copy>(image: *const u8, elf: usize) -> T {
     unsafe { image.add(elf + PE).cast::<T>().read_unaligned() }
 }
@@ -192,6 +249,7 @@ unsafe fn engine_plan(image: *const u8, frame: *const u8) -> Result<RowPlan> {
         u64::from(sizes[0]) == class_zero.bytes as u64,
         "class-zero size changed"
     );
+    let raw_instance_capacity = sizes[3];
     for size in &mut sizes[1..] {
         *size = size
             .checked_next_multiple_of(128)
@@ -251,15 +309,9 @@ unsafe fn engine_plan(image: *const u8, frame: *const u8) -> Result<RowPlan> {
         archive_count.checked_mul(INSTANCE_BYTES as u32) == Some(archive_bytes),
         "geometry archive size changed"
     );
-    // Stock publishes the combined class-three byte count as a dword.
-    let class_three_bytes = u64::from(sizes[3]) * u64::from(replicas[3]);
-    u32::try_from(
-        class_three_bytes
-            + u64::from(archive_bytes)
-            + u64::from(template_bytes)
-            + u64::from(variable_bytes),
-    )
-    .context("geometry class-three receipt exceeds a dword")?;
+    let logical_instance_bytes = class_three_bytes(
+        raw_instance_capacity, replicas[3], variable_bytes, template_bytes, archive_bytes,
+    )?;
     let extra_items = unsafe { stack::<u64>(frame, 0x14c0) };
     let extra_bytes = u32::try_from(extra_items)?
         .checked_mul(INSTANCE_BYTES as u32)
@@ -276,6 +328,7 @@ unsafe fn engine_plan(image: *const u8, frame: *const u8) -> Result<RowPlan> {
     );
     Ok(RowPlan {
         class_zero: class_zero.base,
+        logical_instance_bytes,
         sizes,
         replicas,
         rows: row_plan,
@@ -509,13 +562,13 @@ mod tests {
     fn captured_mode_two_sizes_keep_stock_bounds_and_alignment() {
         let plan = RowPlan {
             class_zero: 0,
+            logical_instance_bytes: class_three_bytes(0xa00020, 3, 0x18c9f0, 0x2fd0, 0x970500).unwrap(),
             sizes: [0x300000, 0x1200000, 0x280000, 0xa00080, 0x1000000, 0x100000],
             replicas: [1, 2, 3, 3, 1, 2],
             rows: Vec::new(),
             variable_bytes: 0x18c9f0,
             template_bytes: 0x2fd0,
-            // A 48-byte multiple consistent with the captured rounded bound.
-            archive_bytes: 0x9704a0,
+            archive_bytes: 0x970500,
             aux_bytes: 0xb7c180,
             bitmap_bytes: 0x1200000,
             extra_bytes: 0xea600,
@@ -529,5 +582,36 @@ mod tests {
         assert_eq!(layout.aux, 0x5480080);
         assert_eq!(layout.bitmap, 0x1200000);
         assert_eq!(layout.extra, 0x2400000);
+        let logical = plan.logical_instance_bytes;
+        assert_eq!(logical, 0x28fff20);
+        assert_eq!(layout.archive + plan.archive_bytes - layout.slots[2].offset, 0x2900040);
+        assert_eq!(
+            layout.instance_range(plan.archive_bytes, logical, 0x28fff20).unwrap(),
+            (0x2b80010, 895654 * INSTANCE_BYTES)
+        );
+        assert!(layout.instance_range(plan.archive_bytes, logical, 0x2900040).is_err());
+        assert!(layout.instance_range(u64::MAX, logical, logical).is_err());
+        assert!(class_three_bytes(u32::MAX, 2, 0, 0, 0).is_err());
+        assert!(class_three_bytes(u32::MAX, 1, 0, 0, 1).is_err());
+    }
+
+    #[test]
+    fn instance_range_excludes_partial_records_and_rejects_empty_views() {
+        let mut layout = GeometryLayout {
+            slots: std::array::from_fn(|_| ClassLayout { offset: 128, relative: 0 }),
+            bounds: [0; 2],
+            template: 128,
+            archive: 128,
+            aux: 256,
+            bitmap: 0,
+            extra: 0,
+        };
+        assert_eq!(layout.instance_range(96, 96, 96).unwrap(), (128, 96));
+        assert_eq!(layout.instance_range(95, 95, 95).unwrap(), (128, 48));
+        assert!(layout.instance_range(95, 95, 48).is_err());
+        assert!(layout.instance_range(95, 96, 96).is_err());
+        assert!(layout.instance_range(47, 47, 47).is_err());
+        layout.archive = 127;
+        assert!(layout.instance_range(0, 0, 0).is_err());
     }
 }

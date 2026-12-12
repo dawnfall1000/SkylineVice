@@ -12,7 +12,7 @@ use sv_prim::startup_resource_access::{Sink, declare};
 use crate::native_mainview::services;
 use crate::sched::startup_instance_culling::ProxyCommand;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::startup_native_pass_slots::native_pass_link;
+use crate::startup_native_pass_slots::{engine_semantic_id, native_pass_link};
 use crate::startup_reader_chokes::{self as chokes, NativeBinding, Targets};
 use crate::startup_reader_draws::{self as draws, Classified, DrawCall, NativePipeline, PipelineRequest, SlotTarget, SlotView, Table};
 use crate::startup_reader_pipelines::{self as state, InternerState};
@@ -166,6 +166,16 @@ fn meshlet_slot(word: u16) -> Result<(u16, usize)> {
     let slot = word >> 2;
     ensure!(word != 0 && slot < 0x800, "invalid meshlet table-A semantic {word:#06x}");
     Ok((slot, TABLE_A + 8 * usize::from(slot)))
+}
+
+// 01BC4174 queries this class-zero semantic. Native startup retains the
+// lookup result while the guest ID cell at 0E63A808 may remain empty.
+const INSTANCE_RECORDS: u32 = 0x63D6_79FF;
+
+fn instance_field(key: draws::SlotKey, semantic: impl FnOnce() -> u16) -> bool {
+    if key.table != Table::A { return false; }
+    let word = semantic();
+    word != 0 && word >> 2 == key.slot
 }
 
 // Proxy passes 18/19 read the same rotating root as model and depth. Its
@@ -523,6 +533,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 mesh_shared_texture::cascade_diagnostic(&mem, image).unwrap_or_else(|e| format!("{e:#}")));
         }
         let mut top_down = None;
+        let instance_id = std::cell::OnceCell::new();
         let mut views = Vec::with_capacity(keys.len());
         for key in &keys {
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
@@ -538,6 +549,20 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 } else {
                     unsafe { draws::classify_slot(image, ctx, *key) }
                 } {
+                    // 00924D63 and 009349A4 share one 48-byte instance array.
+                    // Resolve before the proxy push reads element strides.
+                    Classified::View(SlotView::Null) if instance_field(*key, ||
+                        *instance_id.get_or_init(|| engine_semantic_id(image, 0, INSTANCE_RECORDS)))
+                        && binder::read_only_storage_buffer(&plan, &programs, *key) => {
+                        let records = crate::startup_mode2_geometry::instance_records(image, rec.device.handle())
+                            .with_context(|| format!("mesh instance records {key:?}"))?;
+                        if let NativeBinding::Buffer { buffer, offset, range, element_stride, .. } = &records {
+                            sv_core::startup_guard_log::observe_once("mesh instance records", u64::from(key.slot), ||
+                                format!("63D679FF A{} buffer={buffer:?} offset={offset:#x} range={range:#x} stride={element_stride:?} frame={:?}",
+                                    key.slot, rec.key));
+                        }
+                        SlotView::Native(records)
+                    }
                     // The proxy mesh stage has a private queue-index block. A
                     // fragment alias still consumes the original engine row.
                     Classified::View(SlotView::Null) if (model.is_some() || rows.is_some()) && key.table == Table::A
@@ -725,6 +750,16 @@ mod tests {
         }
         assert!(meshlet_slot(0).is_err());
         assert!(meshlet_slot(0x2000).is_err());
+    }
+
+    #[test]
+    fn instance_records_follow_the_live_table_a_semantic_across_passes() {
+        let field = draws::SlotKey { stage: 0, table: Table::A, slot: 143, dword: 10 };
+        assert!(instance_field(field, || 0x23c));
+        assert!(instance_field(draws::SlotKey { stage: 1, dword: 4, ..field }, || 0x23f));
+        assert!(!instance_field(field, || 0x240));
+        assert!(!instance_field(draws::SlotKey { slot: 0, ..field }, || 0));
+        assert!(!instance_field(draws::SlotKey { table: Table::B, ..field }, || panic!("wrong table")));
     }
 
     #[test]

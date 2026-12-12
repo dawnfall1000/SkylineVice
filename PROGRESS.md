@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67f](docs/engine/boundary-coverage/world62.md#world67f-cleared-proxy-draws-and-typed-material-loads) job 69 recorded pass 18. Pass 24 accepted the cleared selection and stopped at A143. No confirmed world presentation.
-- **Next** — Trace the 48-byte geometry view from allocation to its shader consumers and verify ownership across rotations.
+- **Last boot** — [world67h](docs/engine/boundary-coverage/world62.md#world67h-logical-instance-range-before-alignment) job 69 recorded passes 18 and 24. A143 provided the engine’s complete 895,654-record view. The next item lacked a native FXDB pass identity. World presentation remains unverified.
+- **Next** — Trace the upstream technique and pass publications into 002F4EF0 for all proxy branches. Check live identity and continuation before changing selection.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67g–h)
+
+Passed 274 host tests. Verified the aggregate instance array from class-three startup through the cleared mesh draw. World67g exposed the difference between physical capacity and logical bytes. World67h recorded the corrected range and reached the next item. See [measurements and canonical batches](docs/engine/boundary-coverage/world62.md#world67g-class-three-instance-array).
 
 ### 2026-12-12 (world67f)
 

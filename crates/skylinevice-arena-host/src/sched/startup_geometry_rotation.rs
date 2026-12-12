@@ -5,8 +5,8 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 
 use crate::startup_geometry_arena::{
-    CpuGeometryAccess, GeometryArena, GeometrySlice, GeometrySlot, GeometrySlotGeneration,
-    RangeBank,
+    CpuGeometryAccess, GeometryArena, GeometryGpuUse, GeometrySlice, GeometrySlot,
+    GeometrySlotGeneration, RangeBank,
 };
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_mode2_geometry::mode2_geometry_rotation;
@@ -280,6 +280,28 @@ impl GeometryRotation {
         );
         state.retired = true;
         Ok(())
+    }
+
+    /// The indirect mesh list indexes the aggregate from replica zero. Pin
+    /// every published class-three generation in a single rotation epoch.
+    pub(crate) fn instance_uses(&self) -> Result<Vec<Arc<GeometryGpuUse>>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| anyhow::anyhow!("geometry rotation lock poisoned"))?;
+        ensure!(
+            !state.retired && state.pending.is_none(),
+            "instance recording races geometry rotation or retirement"
+        );
+        let class = &state.classes[3];
+        ensure!(
+            class.replicas[class.selected].generation.is_some(),
+            "unpublished active instance replica"
+        );
+        class.replicas.iter()
+            .filter_map(|replica| replica.generation.as_ref())
+            .map(GeometrySlotGeneration::gpu_use)
+            .collect()
     }
 
     /// Capture the exact slot generation at the mapped-data producer. A

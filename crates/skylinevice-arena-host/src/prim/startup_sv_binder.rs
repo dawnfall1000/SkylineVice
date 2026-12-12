@@ -968,31 +968,53 @@ fn frame_root_target(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKe
 }
 
 pub(crate) fn read_only_frame_buffer(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKey) -> Option<SlotTarget> {
-    if programs.len() != plan.stages.len() {
-        return None;
-    }
     let b = plan.bindings.iter().find(|b| b.slot == Some(key))?;
     if b.detail != BindingDetail::Single
         || !matches!(b.ty, vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::UNIFORM_BUFFER)
     {
         return None;
     }
+    reflected_buffer_reads(plan, programs, b.binding, false)
+        .then_some(SlotTarget::ReadOnlyFrameRoot { binding: b.binding, ty: b.ty })
+}
+
+/// The storage owner supplies the element stride. Every alias must still
+/// consume the same read-only storage view, including aliases in other stages.
+pub(crate) fn read_only_storage_buffer(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKey) -> bool {
+    let mut matched = false;
+    for b in plan.bindings.iter().filter(|b| b.slot == Some(key)) {
+        if b.detail != BindingDetail::Single || b.ty != vk::DescriptorType::STORAGE_BUFFER
+            || !reflected_buffer_reads(plan, programs, b.binding, true)
+        {
+            return false;
+        }
+        matched = true;
+    }
+    matched
+}
+
+fn reflected_buffer_reads(plan: &BindPlan, programs: &[StageProgram<'_>], binding: u32, allow_stride: bool) -> bool {
+    if programs.len() != plan.stages.len() {
+        return false;
+    }
     let mut read = false;
     for (program, stage) in programs.iter().zip(&plan.stages) {
         for &(local, merged) in &stage.remap {
-            if merged != b.binding {
+            if merged != binding {
                 continue;
             }
-            let descriptor = program.lowered.descriptors.iter().find(|d| d.binding == local)?;
-            if descriptor.writable || stage.strides.iter().any(|(name, _)| {
+            let Some(descriptor) = program.lowered.descriptors.iter().find(|d| d.binding == local) else {
+                return false;
+            };
+            if descriptor.writable || (!allow_stride && stage.strides.iter().any(|(name, _)| {
                 name.strip_prefix("buffer_stride_").and_then(|n| n.parse().ok()) == Some(local)
-            }) {
-                return None;
+            })) {
+                return false;
             }
             read = true;
         }
     }
-    read.then_some(SlotTarget::ReadOnlyFrameRoot { binding: b.binding, ty: b.ty })
+    read
 }
 
 fn format_channels(format: vk::Format) -> Option<u8> {
@@ -2014,6 +2036,36 @@ mod tests {
         stage.descriptors.pop();
         assert!(plan_for(&stage).and_then(|p| p.require_complete()).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn instance_records_allow_strides_only_for_read_only_storage_aliases() -> Result<()> {
+        let user = PassUserData { tables: [Some(0), None, None, None], ..Default::default() };
+        let key = SlotKey { stage: 0, table: Table::A, slot: 143, dword: 10 };
+        let mut reader = sampler_bank_stage();
+        reader.descriptors = vec![desc(8, DescKind::StorageBuffer, 0, vec![], 0x50)];
+        let mut alias = sampler_bank_stage();
+        alias.descriptors = vec![desc(3, DescKind::StorageBuffer, 0, vec![], 0x50)];
+        let check = |alias: &Lowered, expected: bool| -> Result<()> {
+            let programs = [
+                StageProgram { flags: vk::ShaderStageFlags::MESH_EXT, lowered: &reader, vertex_tables: vec![], user_end: 2 },
+                StageProgram { flags: vk::ShaderStageFlags::FRAGMENT, lowered: alias, vertex_tables: vec![], user_end: 2 },
+            ];
+            let mut joined = plan(&user, &[key], &programs)?;
+            joined.stages[0].strides.push(("buffer_stride_8".into(), 12));
+            assert_eq!(read_only_frame_buffer(&joined, &programs, key), None);
+            assert_eq!(read_only_storage_buffer(&joined, &programs, key), expected);
+            assert!(!read_only_storage_buffer(&joined, &programs[..1], key));
+            assert!(!read_only_storage_buffer(&joined, &programs, SlotKey { dword: 4, ..key }));
+            let mut other = joined.bindings[0].clone();
+            other.ty = vk::DescriptorType::UNIFORM_BUFFER;
+            joined.bindings.push(other);
+            assert!(!read_only_storage_buffer(&joined, &programs, key));
+            Ok(())
+        };
+        check(&alias, true)?;
+        alias.descriptors[0].writable = true;
+        check(&alias, false)
     }
 
     #[test]

@@ -196,6 +196,22 @@ impl GeometrySlice {
     pub(crate) fn length(&self) -> u64 {
         self.range.end - self.range.start
     }
+
+    pub(crate) fn storage_info(&self, device: vk::Device) -> Result<vk::DescriptorBufferInfo> {
+        let arena = &self.arena;
+        ensure!(arena.storage.device.handle() == device, "geometry storage device changed");
+        let offset = arena.buffer_origin.checked_add(self.range.start)
+            .context("geometry buffer offset overflow")?;
+        let length = self.length();
+        ensure!(
+            offset % arena.storage_alignment == 0 && length <= arena.storage_limit,
+            "geometry binding {offset:#x}+{length:#x} violates storage descriptor limits"
+        );
+        Ok(vk::DescriptorBufferInfo::default()
+            .buffer(arena.storage.buffer)
+            .offset(offset)
+            .range(length))
+    }
 }
 
 #[derive(Default)]
@@ -324,7 +340,7 @@ pub(crate) struct GeometrySlotGeneration {
     generation: u64,
 }
 
-struct GeometryGpuUse {
+pub(crate) struct GeometryGpuUse {
     _slot: Arc<GeometrySlot>,
 }
 
@@ -346,12 +362,12 @@ impl GeometrySlotGeneration {
                 && span.range.end <= whole.range.end,
             "geometry binding outside its registered slot"
         );
-        let offset = arena.buffer_origin + span.range.start;
-        let length = span.length();
-        ensure!(
-            offset % arena.storage_alignment == 0 && length <= arena.storage_limit,
-            "geometry binding {offset:#x}+{length:#x} violates storage descriptor limits"
-        );
+        let info = span.storage_info(arena.storage.device.handle())?;
+        commands.retain(frame, self.gpu_use()?)?;
+        Ok(info)
+    }
+
+    pub(crate) fn gpu_use(&self) -> Result<Arc<GeometryGpuUse>> {
         let mut access = self.slot.lock()?;
         ensure!(
             access.published && !access.cpu_active && access.generation == self.generation,
@@ -364,11 +380,7 @@ impl GeometrySlotGeneration {
             access.gpu = Arc::downgrade(&lease);
             lease
         });
-        commands.retain(frame, lease)?;
-        Ok(vk::DescriptorBufferInfo::default()
-            .buffer(arena.storage.buffer)
-            .offset(offset)
-            .range(length))
+        Ok(lease)
     }
 }
 

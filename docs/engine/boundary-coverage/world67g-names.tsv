@@ -1,0 +1,12 @@
+va	name	kind	comment
+00924760	BindRetailContextGeometryAndSharedRows	function	Shared context setup includes free-list rows, E9DA8713 at 00924A0F and 63D679FF at 00924D63. Each 48-byte instance source has a distinct allocation.
+00924D63	SelectGeometryInstanceArrayForContext	code	Reads 63D679FF before binding 0E639D48 and 0E639E04 with R8D = 48. Class 3 always starts at replica zero for shader indices.
+00924D8C	BindGeometryInstanceArrayForContext	code	009252B0 receives engine ID, base pointer, aggregate bytes and 30h record stride. Mesh 2305 PC82C selects this semantic on prop_batch_slod_regiontint_cpv pass 24.
+00934900	UpdateRetailInstanceArrayBinding	function	Busy-byte gated path. Zero 63D679FF ID at 009349AB skips the binding. Builds the same aggregate view as 00924D63 directly.
+009349A4	ReadGeometryInstanceSemanticForDirectBind	code	Reads 0E63A808. 009349B3..00934A05 publishes floor(aggregateBytes / 48) records, stride 30h and descriptor tail 5204h.
+01BC4183	PublishGeometryInstanceArraySemantic	code	Store AX from 01BC4174 lookup 63D679FF class 0. Native auxiliary input 2 retained ID 023Ch. Full effect links at passes 18,24,25,26 select A143 dword 10.
+064D33F1	PublishGeometryInstanceAggregateBytes	code	ECX holds variable rows plus last row template and archive. Add capacity 0E639D9C times replica count 0E639DBC. Excludes later alignment and spare record.
+064D36F3	IndexGeometryTemplateFromReplicaZero	code	Subtract 0E639D48 from the template address at 0E639E08. The alignment bias and current rotating slot do not rebase this array.
+0E639D48	RetailGeometryInstanceArrayBase	data	Class slots +48h. Class 3 replica zero, also the origin of the entire 48-byte instance view through the archive.
+0E639E04	RetailGeometryInstanceArrayBytes	data	Dword total from 064D33F1. 009349B3 truncates to complete 30h records. Includes every class-three replica, variable rows, template and archive.
+0E63A808	RetailGeometryInstanceArraySemantic	data	Word ID for class 0 hash 63D679FF. Shared by context and direct binds. The mounted link at pass 24, mesh 2305 consumes three indexed 16-byte chunks per instance.

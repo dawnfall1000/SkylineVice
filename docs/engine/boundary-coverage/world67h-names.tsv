@@ -1,0 +1,5 @@
+va	name	kind	comment
+064D31AC	StoreRawGeometryInstanceReplicaBytes	code	Capacity before layout alignment. 064D31A3..A9 computes (quotient + 1) times 48. 064D33A1 is the last native capture before 064D33F1 uses raw sizes.
+064D33C5	LoadRawReplicaBytesForInstanceView	code	Read 0E639D9C before vector alignment overwrites it. World67g measured 028FFF20h published versus 02900040h physical, consistent with three replicas padded by 60h each.
+064D33F1	PublishGeometryInstanceAggregateBytes	code	Logical shader bytes use pre-alignment class-three capacity. The archive end measures the storage bound only. 009349E7 divides the logical count by 48.
+064D341F	ReplaceGeometryCapacitiesWithAlignedSizes	code	Store four rounded capacities starting at 0E639D94. 09C94F78 supplies 7Fh and 09C94330 supplies 1FFFFFF80h. Placement, rotation and cursors use these padded sizes.
