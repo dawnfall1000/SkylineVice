@@ -347,10 +347,31 @@ impl<V> TxdViewRegistry<V> {
         auxiliary: usize,
         token: usize,
     ) -> Option<(TxdViewIdentity, TxdViewLease<V>)> {
+        self.acquire_issued(Some(texture), auxiliary, token)
+    }
+
+    /// 0854A19F consumes a direct auxiliary record. Recover its texture and
+    /// dictionary generation from the issued token and the same live slot.
+    pub fn acquire_auxiliary(
+        &self,
+        auxiliary: usize,
+        token: usize,
+    ) -> Option<(TxdViewIdentity, TxdViewLease<V>)> {
+        self.acquire_issued(None, auxiliary, token)
+    }
+
+    fn acquire_issued(
+        &self,
+        texture: Option<usize>,
+        auxiliary: usize,
+        token: usize,
+    ) -> Option<(TxdViewIdentity, TxdViewLease<V>)> {
         let token = NonZeroUsize::new(token)?;
         let entries = self.entries.lock().ok()?;
         let &(identity, _) = entries.issued.get(&token)?;
-        if identity.texture.get() != texture || identity.auxiliary.get() != auxiliary {
+        if identity.auxiliary.get() != auxiliary
+            || texture.is_some_and(|expected| identity.texture.get() != expected)
+        {
             return None;
         }
         let view = resolve(entries.slots.get(&identity.auxiliary)?, identity, TxdViewToken(token))?;
@@ -709,14 +730,31 @@ mod published_tests {
         let token = registry.create_eager(identity, desc, create).unwrap();
         let (actual, retained) = registry.acquire_published(4, 5, token.0.get()).unwrap();
         assert_eq!(actual, identity);
+        let (direct, lease) = registry.acquire_auxiliary(5, token.0.get()).unwrap();
+        assert_eq!(direct, identity);
+        assert!(Arc::ptr_eq(lease.resource(), retained.resource()));
+        let original = Arc::downgrade(lease.resource());
+        assert!(registry.acquire_auxiliary(5, 0).is_none());
+        assert!(registry.acquire_auxiliary(5, 1).is_none());
+        assert!(registry.acquire_auxiliary(0, token.0.get()).is_none());
+        assert!(registry.acquire_auxiliary(7, token.0.get()).is_none());
         assert!(registry.acquire_published(7, 5, token.0.get()).is_none());
         assert!(registry.acquire_published(4, 7, token.0.get()).is_none());
         assert!(registry.retire(identity, token));
+        assert!(registry.acquire_auxiliary(5, token.0.get()).is_none());
         identity.dictionary.order += 1;
         let replacement = registry.create_eager(identity, desc, create).unwrap();
         assert_ne!(replacement, token);
         assert!(registry.acquire_published(4, 5, token.0.get()).is_none());
         assert_eq!(registry.acquire_published(4, 5, replacement.0.get()).unwrap().0, identity);
+        assert!(registry.acquire_auxiliary(5, token.0.get()).is_none());
+        let (current, new_lease) = registry.acquire_auxiliary(5, replacement.0.get()).unwrap();
+        assert_eq!(current, identity);
+        assert!(!Arc::ptr_eq(lease.resource(), new_lease.resource()));
         assert_ne!(retained.view(), vk::ImageView::null());
+        drop(retained);
+        assert!(original.upgrade().is_some());
+        drop(lease);
+        assert!(original.upgrade().is_none());
     }
 }

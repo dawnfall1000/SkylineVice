@@ -175,7 +175,7 @@ pub(super) fn sampled_as(image: usize, record: usize, expected: vk::ImageViewTyp
     Ok(binding)
 }
 
-// Only fixed inputs carry both sides of the dictionary identity. Acquire
+// Fixed inputs carry both sides of the dictionary identity. Acquire
 // the exact published view, without creating an alternate view or guessing
 // an owner from the distance between the texture and its record.
 pub(in crate::native_geometry) fn fixed_sampled_as(
@@ -201,13 +201,24 @@ fn mounted_as(mem: &dyn TitleMemory, backing: usize, record: usize, expected: vk
             .checked_add(0x18)
             .context("mounted token address overflow")?,
     )? as usize;
-    let (_, lease) = STARTUP_TXD_VIEWS
-        .acquire_published(backing, record, token)
-        .with_context(|| {
-            format!(
-                "unknown sampled owner backing={backing:#x} record={record:#x} token={token:#x}"
-            )
-        })?;
+    dictionary_image(Some(backing), record, token, expected)
+}
+
+// Direct material handles carry the auxiliary only. The registry recovers
+// its exact backing and dictionary generation under the same lock.
+pub(super) fn dictionary_image(
+    backing: Option<usize>,
+    record: usize,
+    token: usize,
+    expected: vk::ImageViewType,
+) -> Result<NativeBinding> {
+    let (identity, lease) = match backing {
+        Some(texture) => STARTUP_TXD_VIEWS.acquire_published(texture, record, token),
+        None => STARTUP_TXD_VIEWS.acquire_auxiliary(record, token),
+    }.with_context(|| format!(
+        "unknown sampled owner backing={:#x} record={record:#x} token={token:#x}", backing.unwrap_or_default()
+    ))?;
+    let backing = identity.texture.get();
     let desc = lease.description();
     let binding = NativeBinding::Image {
         owner: MOUNTED_TXD_SAMPLE_OWNER,

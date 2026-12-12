@@ -319092,14 +319092,18 @@ va	kind	text
 0854A150	line_rpt	world65k [1f8a40753d6e:3] | Layout byte one counts the handles at binding set plus 10h.
 0854A162	line_rpt	world65k [1f8a40753d6e:4] | 0E76F230 is indexed by the full u16 tag times 16.
 0854A169	line_rpt	world65k [1f8a40753d6e:5] | Byte per handle at layout plus 8. FF skips, repeated destinations are written in source order.
+0854A16D	line_rpt	world66w [c389c7843384:2] | Load the base at 0E7911F8 once for the destination loop. The arithmetic through 0854A1A6 does not validate membership in the heap.
 0854A186	line_rpt	world64v [e7a557013d4d:4] | Read the destination dword index for the current texture slot. FF skips it. Direct and indirect texture references converge at 0854A19D.
 0854A194	line_rpt	world65k [1f8a40753d6e:6] | Select direct record or tagged indirection by high bit. Null takes default path.
-0854A19F	line_rpt	world64v [e7a557013d4d:5] | Subtract the T32 heap base from texture+18h pointer then shift right five. The native bindless heap uses the same slot number.
+0854A19B	line_rpt	world66w [c389c7843384:3] | Negative handles follow the tag reference table. A direct nonzero handle is already the auxiliary record consumed at 0854A19F.
+0854A19F	line_rpt	world64v [e7a557013d4d:5] | Subtract the T32 heap base from texture+18h pointer then shift right five. The native bindless heap uses the same slot number.\nworld66w [c389c7843384:4] | Both paths read record +18h. In the native build a direct record can carry a non-heap token. Preserve the authoritative record when building a dense image bank.
+0854A1A3	line_rpt	world66w [c389c7843384:5] | Subtract base from the full 64-bit token before shifting. Native world66v direct token 10C7C8C2610 and base 10042730E0 produce dword E3C327A9 outside the 131072-slot heap.
+0854A1A6	line_rpt	world66w [c389c7843384:6] | Logical shift by five drops low bits. The later dword store also discards high bits. Equal dwords alone cannot identify dictionary records.
 0854A1BE	line_rpt	world65k [1f8a40753d6e:7] | Word at untagged object plus six. Preserve all sixteen bits.
 0854A1D2	line_rpt	world65k [1f8a40753d6e:8] | Read qword zero of the sixteen byte reference entry. Absent owner takes the default path.
 0854A1DB	line_rpt	world65k [1f8a40753d6e:9] | Load owner plus 28h. The following path reads the selected view token at record plus 18h.
 0854A1ED	line_rpt	world64v [e7a557013d4d:6] | Missing texture. Load default index by the byte from layout+10h table.
-0854A1F1	line_rpt	world64v [e7a557013d4d:7] | Write the selected slot index into the zeroed temporary record before the memcpy at 0854A27B.
+0854A1F1	line_rpt	world64v [e7a557013d4d:7] | Write the selected slot index into the zeroed temporary record before the memcpy at 0854A27B.\nworld66w [c389c7843384:7] | Store low dword to the layout-selected destination. A native dictionary view needs the same live auxiliary and issued token even if this field matches.
 0854A210	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0854A224	line_rpt	world64v [e7a557013d4d:8] | Compare and exchange the observed nonzero epoch with zero. A competing update exits. If the original epoch was zero, reuse the record at 0854A270.
 0854A24A	line_rpt	world64v [e7a557013d4d:9] | Pass the old trailing record, prior epoch and byte extent to 0854A2A0 before 0854A252 allocates the replacement.

@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0854A16D	LoadMaterialT32IndexBase	0854A16D	ELF_BYTES_MATCH	PASS
+0854A19B	SelectTaggedMaterialTextureSource	0854A19B	ELF_BYTES_MATCH	PASS
+0854A19F	ResolveMaterialBindlessTextureIndex	0854A19F	ELF_BYTES_MATCH	PASS
+0854A1A3	SubtractMaterialTextureHeapBase	0854A1A3	ELF_BYTES_MATCH	PASS
+0854A1A6	ShiftMaterialTextureTokenToIndex	0854A1A6	ELF_BYTES_MATCH	PASS
+0854A1F1	WriteMaterialTextureRecordIndex	0854A1F1	ELF_BYTES_MATCH	PASS

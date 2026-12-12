@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66v](docs/engine/boundary-coverage/world62.md#world66v-private-proxy-arguments) recorded 54 prop_batch mesh groups using the engine's completed CPU counts. A later structure_lod_wetness draw stopped on a direct 1D material texture outside the heap.
-- **Next** — Verify the material source and live dictionary generation before remapping its native view. Confirm frame completion, presentation and the reported flash.
+- **Last boot** — [world66w](docs/engine/boundary-coverage/world62.md#world66w-material-texture-identity) acquired the 1D dictionary view and reached main-view job type 1. Its row 10 refused at 0369EA14. World submission and presentation remain unverified.
+- **Next** — Trace the common prefix and conditional water target work in 06511AC0, then the viewport operation at 0195B800. Keep submission, visible output and the reported transition flash as separate verification checks.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66w)
+
+The direct material handle resolved to a live TYPE_1D view. Native job 70 recorded 54 private groups again. Six registry tests and 147 host tests passed. Reopened six IDA sites, refreshed named pseudo-C and synchronized Zword. [Evidence](docs/engine/boundary-coverage/world62.md#world66w-material-texture-identity).
 
 ### 2026-12-12 (world66v)
 

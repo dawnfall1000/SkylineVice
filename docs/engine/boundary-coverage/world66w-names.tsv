@@ -1,0 +1,7 @@
+va	name	kind	comment
+0854A16D	LoadMaterialT32IndexBase	code	Load the base at 0E7911F8 once for the destination loop. The arithmetic through 0854A1A6 does not validate membership in the heap.
+0854A19B	SelectTaggedMaterialTextureSource	code	Negative handles follow the tag reference table. A direct nonzero handle is already the auxiliary record consumed at 0854A19F.
+0854A19F	ResolveMaterialBindlessTextureIndex	code	Both paths read record +18h. In the native build a direct record can carry a non-heap token. Preserve the authoritative record when building a dense image bank.
+0854A1A3	SubtractMaterialTextureHeapBase	code	Subtract base from the full 64-bit token before shifting. Native world66v direct token 10C7C8C2610 and base 10042730E0 produce dword E3C327A9 outside the 131072-slot heap.
+0854A1A6	ShiftMaterialTextureTokenToIndex	code	Logical shift by five drops low bits. The later dword store also discards high bits. Equal dwords alone cannot identify dictionary records.
+0854A1F1	WriteMaterialTextureRecordIndex	code	Store low dword to the layout-selected destination. A native dictionary view needs the same live auxiliary and issued token even if this field matches.

@@ -63,26 +63,33 @@ fn source(
     Ok((record as usize, Some(owner)))
 }
 
-fn streamed<T>(
+fn from_source<T>(
     mem: &dyn TitleMemory,
     material: usize,
     effect: usize,
     dest: usize,
     id: u32,
     sampled: impl FnOnce(usize) -> Result<T>,
+    dictionary: impl FnOnce(Option<usize>, usize, usize) -> Result<T>,
 ) -> Result<T> {
     let (record, owner) = source(mem, material, effect, dest)?;
     let resolve = || -> Result<T> {
         let token = mem.u64_at(field(record, 0x18)?)? as usize;
         let base = mem.global_ptr(HEAP_BASE as u32)?;
         let count = mem.u32_at(mem.global(HEAP_COUNT as u32))?;
-        base.checked_add((id as usize) << 5).context("T32 address overflow")?;
-        let expected = descriptor_address(base, count, id, HEAP_BASE, 5);
         let computed = stock_heap_index(token, base);
-        ensure!(
-            expected == Some(token),
-            "token={token:#x} computed ID={computed:#x} does not match T32 ID={id:#x} base={base:#x} count={count}"
-        );
+        ensure!(computed == id,
+            "token={token:#x} computed ID={computed:#x} does not match material ID={id:#x}");
+        // 0854A19F..0854A1F1 also runs for mounted dictionary handles.
+        // Their truncated dword verifies the payload but cannot identify a
+        // view. Only the original record and a live issued token can do so.
+        if id >= count {
+            return dictionary(owner, record, token)
+                .with_context(|| format!("material ID={id:#x} outside heap base={base:#x} count={count}"));
+        }
+        base.checked_add((id as usize) << 5).context("T32 address overflow")?;
+        ensure!(descriptor_address(base, count, id, HEAP_BASE, 5) == Some(token),
+            "token={token:#x} is not the exact T32 slot ID={id:#x} base={base:#x} count={count}");
         sampled(record).with_context(|| format!("token={token:#x} computed ID={computed:#x}"))
     };
     resolve().with_context(|| match owner {
@@ -98,7 +105,7 @@ pub(crate) fn resolve(
     effect: usize,
     raw: &[u8; 80],
 ) -> Result<Bank> {
-    dense(raw, |id, dest| {
+    dense(raw, mem.u32_at(mem.global(HEAP_COUNT as u32))?, |id, dest| {
         material_image(mem, image, material, effect, dest, id, ash::vk::ImageViewType::TYPE_2D)
     })
 }
@@ -116,8 +123,11 @@ pub(in crate::native_geometry) fn material_image(
 ) -> Result<NativeBinding> {
     let sample = |record| depth_images::sampled_as(image, record, dimension);
     let Some(target) = resolve_heap_index(image, id) else {
-        return streamed(mem, material, effect, dest, id, |record| {
-            sample(record)
+        return from_source(mem, material, effect, dest, id, sample, |owner, record, token| {
+            let binding = depth_images::dictionary_image(owner, record, token, dimension)?;
+            sv_core::startup_guard_log::observe_once("material dictionary view", dimension.as_raw() as u64, ||
+                format!("material={material:#x} destination={dest} record={record:#x} token={token:#x} id={id:#x} {dimension:?}"));
+            Ok(binding)
         }).with_context(|| format!("material={material:#x} destination={dest}"));
     };
     let binding = sample(target.record)?;
@@ -130,13 +140,13 @@ pub(in crate::native_geometry) fn material_image(
     Ok(binding)
 }
 
-fn dense(raw: &[u8; 80], mut lookup: impl FnMut(u32, usize) -> Result<NativeBinding>) -> Result<Bank> {
+fn dense(raw: &[u8; 80], heap_count: u32, mut lookup: impl FnMut(u32, usize) -> Result<NativeBinding>) -> Result<Bank> {
     let source = OFFSETS.map(|at| u32::from_le_bytes(raw[at..at + 4].try_into().unwrap()));
     let mut record = *raw;
     let mut ids = Vec::with_capacity(OFFSETS.len());
     let mut elements = Vec::with_capacity(OFFSETS.len());
     for (index, (&at, id)) in OFFSETS.iter().zip(source).enumerate() {
-        let slot = if let Some(slot) = ids.iter().position(|&prior| prior == id) {
+        let slot = if let Some(slot) = ids.iter().position(|&prior| id < heap_count && prior == id) {
             slot
         } else {
             let binding = lookup(id, at / 4).with_context(|| format!(
@@ -179,6 +189,36 @@ mod tests {
         mem.put_u64(mem.g(HEAP_BASE as u32), HEAP as u64)?;
         mem.put_u32(mem.g(HEAP_COUNT as u32), 10)?;
         Ok(mem)
+    }
+
+    fn streamed<T>(
+        mem: &dyn TitleMemory, material: usize, effect: usize, dest: usize, id: u32,
+        sampled: impl FnOnce(usize) -> Result<T>,
+    ) -> Result<T> {
+        from_source(mem, material, effect, dest, id, sampled,
+            |_, _, _| anyhow::bail!("no matching dictionary publication"))
+    }
+
+    #[test]
+    fn material_dictionary_requires_exact_record_and_token_even_for_equal_packed_ids() -> Result<()> {
+        let mut mem = fixture()?;
+        let base = 0x10042730e0;
+        let token = 0x10c7c8c2610;
+        mem.put_u64(mem.g(HEAP_BASE as u32), base)?;
+        mem.put_u32(mem.g(HEAP_COUNT as u32), 131072)?;
+        let id = 0xe3c327a9;
+        let direct = |mem: &FakeMemory, id| from_source(mem, MATERIAL, EFFECT, 2, id,
+            |_| panic!("dictionary token used as a heap slot"),
+            |owner, record, actual| {
+                ensure!(owner.is_none() && record == 0x70000 && actual == token as usize, "stale");
+                Ok(record)
+            });
+        mem.put_u64(0x70018, token)?;
+        assert_eq!(direct(&mem, id)?, 0x70000);
+        assert!(direct(&mem, id + 1).is_err());
+        mem.put_u64(0x70018, token + 1)?;
+        assert!(direct(&mem, id).is_err());
+        Ok(())
     }
 
     #[test]
@@ -243,7 +283,7 @@ mod tests {
     fn depth_bank_rewrites_only_five_words_in_shader_order() -> Result<()> {
         let raw = record();
         let mut looked_up = Vec::new();
-        let bank = dense(&raw, |id, _| {
+        let bank = dense(&raw, 10, |id, _| {
             looked_up.push(id);
             sample(id)
         })?;
@@ -261,10 +301,18 @@ mod tests {
     }
 
     #[test]
+    fn dictionary_dwords_do_not_deduplicate_distinct_records() -> Result<()> {
+        let bank = dense(&record(), 9, |_, dest| sample(dest as u32))?;
+        assert_eq!(bank.ids, [9, 5, 2, 9]);
+        assert_eq!(bank.count, 4u32.to_le_bytes());
+        Ok(())
+    }
+
+    #[test]
     fn depth_bank_missing_heap_entry_reports_raw_indices() {
         let mut raw = record();
         raw[20..24].copy_from_slice(&u32::MAX.to_le_bytes());
-        let err = dense(&raw, |id, _| {
+        let err = dense(&raw, 10, |id, _| {
             ensure!(id != u32::MAX, "outside heap");
             sample(id)
         }).err().unwrap();

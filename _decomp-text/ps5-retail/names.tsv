@@ -232973,9 +232973,13 @@ va	name	kind
 0854A150	ReadMaterialTextureIndexSourceCount	code
 0854A162	LoadMaterialTextureReferenceTable	code
 0854A169	LoadMaterialTextureDestinationMap	code
+0854A16D	LoadMaterialT32IndexBase	code
 0854A186	ReadMaterialTextureRecordIndex	code
 0854A194	ReadMaterialTextureSourceHandle	code
+0854A19B	SelectTaggedMaterialTextureSource	code
 0854A19F	ResolveMaterialBindlessTextureIndex	code
+0854A1A3	SubtractMaterialTextureHeapBase	code
+0854A1A6	ShiftMaterialTextureTokenToIndex	code
 0854A1BE	ReadMaterialTextureReferenceTag	code
 0854A1D2	ResolveMaterialTextureReferenceOwner	code
 0854A1DB	LoadMaterialTextureReferenceAlias	code
