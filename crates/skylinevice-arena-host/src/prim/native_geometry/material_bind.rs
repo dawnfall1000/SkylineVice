@@ -36,7 +36,9 @@
 //! * Path B (`a1+48 != 0`, `002EBB00.c:375-626`): `id != 0xFF` selects the SH scalar.
 //!   When every linked graphics stage excludes its dword, stamp the trailing epoch regardless
 //!   of the flag and continue with textures and constants. The model path also snapshots the
-//!   active structure_lod_wetness record before the same stamp.
+//!   active structure_lod_wetness record before the same stamp. The generic prop_batch_slod
+//!   mesh path snapshots the T32 1D image ID at +4 and publishes it with its binding set
+//!   and effect when the bind commits.
 //!   `id == 0xFF && flag != 0`: trailing record `prebuilt[k3].ptr` (`4n` bytes) into
 //!   `word_E3F5362` when `n` and the slot are nonzero, then the epoch stamp
 //!   `prebuilt[k3].epoch = RendererFrameEpoch`; `flag == 0`: neither. Textures. Constants from
@@ -63,6 +65,7 @@
 //! * Apply errors and unwinding panics restore the saved CPU state before refusal. The export
 //!   invalidates the pass and pending recipe on refusal; arena uploads live until frame retirement.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -270,6 +273,9 @@ pub(crate) trait PassRegistry {
     fn model_wetness_scalar(&self, _image: usize, _pass: usize) -> bool {
         false
     }
+    fn proxy_material_scalar(&self, _image: usize, _pass: usize) -> bool {
+        false
+    }
     fn read_model_bytes(&self, mem: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
         mem.read(src, bytes)
     }
@@ -307,6 +313,7 @@ pub(crate) struct Plan {
     pub record: usize,
     pub ops: Vec<Op>,
     pub(super) payload: Option<ModelPayload>,
+    proxy_image: Option<ProxyImage>,
 }
 
 struct Layout {
@@ -393,6 +400,7 @@ pub(crate) fn plan<M: TitleMemory>(
     let prebuilt = mem.u64_at(set + SET_PREBUILT).or_skip("binding set +48")? as usize;
     let mut ops = Vec::new();
     let mut payload = None;
+    let mut proxy_image = None;
     let param_bytes = 4 * u64::from(mem.u8_at(effect + E_PARAM_DWORDS).or_skip("E+CFD")? as u8);
     let trailing = mem.u16_at(mem.global(TRAILING_SLOT_VA)).or_skip("word_E3F5362")? as u16;
 
@@ -404,9 +412,11 @@ pub(crate) fn plan<M: TitleMemory>(
         }
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
-        if active && !(id == 1 && layout.k3 == 1 && ordinal == 0 && name == "structure_lod_wetness"
-            && registry.model_wetness_scalar(image, pass))
-        {
+        let trailing_scalar = active && id == 1 && layout.k3 == 1;
+        let proxy = trailing_scalar && name == "prop_batch_slod" && registry.proxy_material_scalar(image, pass);
+        let wetness = trailing_scalar && ordinal == 0 && name == "structure_lod_wetness"
+            && registry.model_wetness_scalar(image, pass);
+        if active && !proxy && !wetness {
             return skip(
                 Refusal::PrebuiltScalarStorageRelative,
                 format!(
@@ -424,9 +434,10 @@ pub(crate) fn plan<M: TitleMemory>(
                 return skip(Refusal::UnreadableInput, "prebuilt trailing record overflow");
             };
             if active {
-                // 002EBC2F..002EBD3A. VS6257 PC418 consumes dword 3 and PS5996
-                // PC1CC/620/7DC consume dwords 2, 0..1 and 4 via USER[11].
-                if param_bytes < 20 {
+                // Wetness VS6257 and PS5996 read through dword 4 via USER[11].
+                // Mesh 2274/75/77/78 shift the ID at +4 by five to index T32.
+                let required = if proxy { 8 } else { 20 };
+                if param_bytes < required {
                     return skip(Refusal::UnreadableInput, format!("{name} prebuilt[1] has only {param_bytes} bytes"));
                 }
                 let mut ptr = [0; 8];
@@ -439,10 +450,18 @@ pub(crate) fn plan<M: TitleMemory>(
                 if src.checked_add(param_bytes as usize).is_none() {
                     return skip(Refusal::UnreadableInput, "model payload range overflow");
                 }
-                let mut bytes = vec![0; param_bytes as usize];
-                registry.read_model_bytes(mem, src, &mut bytes)
-                    .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} payload: {error:#}") })?;
-                payload = Some(ModelPayload { set, effect, bytes });
+                let read = |address, dest: &mut [u8]| registry.read_model_bytes(mem, address, dest)
+                    .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} payload: {error:#}") });
+                if proxy {
+                    // The checked parameter range above includes bytes 4..8.
+                    let mut word = [0; 4];
+                    read(src + 4, &mut word)?;
+                    proxy_image = Some(ProxyImage { set, effect, id: u32::from_le_bytes(word) });
+                } else {
+                    let mut bytes = vec![0; param_bytes as usize];
+                    read(src, &mut bytes)?;
+                    payload = Some(ModelPayload { set, effect, bytes });
+                }
             } else if id == 0xFF && param_bytes != 0 && trailing != 0 {
                 check_constant_slot(name, trailing)?;
                 let src = mem.u64_at(entry).or_skip("prebuilt trailing record")? as usize;
@@ -508,7 +527,7 @@ pub(crate) fn plan<M: TitleMemory>(
             ops.push(Op::Stamp { address: entry + PREBUILT_EPOCH });
         }
     }
-    Ok(Plan { pass, ordinal, record, ops, payload })
+    Ok(Plan { pass, ordinal, record, ops, payload, proxy_image })
 }
 
 fn check_constant_slot(name: &str, slot: u16) -> std::result::Result<(), Skip> {
@@ -836,6 +855,30 @@ impl PassRegistry for LiveRegistry {
             })
     }
 
+    fn proxy_material_scalar(&self, image: usize, pass: usize) -> bool {
+        use crate::startup_effect_readiness::PassStages;
+        use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
+        use crate::startup_output::startup_row180_passtables::native_pass_identity;
+
+        if !matches!(self, Self::Generic) || proxy_invocation(image).is_none() {
+            return false;
+        }
+        let Some(("prop_batch_slod", ready, effect, ordinal)) = native_pass_identity(image, pass) else {
+            return false;
+        };
+        let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window);
+        if !matches!(window, Some((10, count)) if count >= 2) {
+            return false;
+        }
+        let Some(entry) = ready.effects().iter().find(|e| e.ordinal == effect) else { return false };
+        let Some(row) = entry.passes.get(ordinal) else { return false };
+        let PassStages::Graphics { vertex, fragment, .. } = &row.stages else { return false };
+        let Ok(input) = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, *vertex) else { return false };
+        super::mesh_route::proxy_contract::material_word(&input).is_some()
+            && fragment.is_none_or(|pixel| ready.stage(pixel).and_then(|s| s.program.as_ref())
+                .is_some_and(|p| p.reflection.user_data_dwords.end <= 11))
+    }
+
     fn read_model_bytes(&self, _: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
         // RawMemory assumes stock CPU access. This record was only addressed
         // by the console shader, so validate the entire span at the copy.
@@ -875,6 +918,59 @@ impl ConstantPublisher for LivePublisher {
     }
 }
 
+/// The material image lookup uses the original binding set and effect when
+/// resolving the 1D image behind the T32 index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ProxyImage {
+    pub(super) set: usize,
+    pub(super) effect: usize,
+    pub(super) id: u32,
+}
+
+#[derive(Clone, Copy)]
+struct ProxyMaterial {
+    invocation: u64,
+    image: usize,
+    tls: usize,
+    ctx: usize,
+    pass: usize,
+    source: ProxyImage,
+}
+
+thread_local! {
+    static PROXY_MATERIAL: Cell<Option<ProxyMaterial>> = const { Cell::new(None) };
+}
+
+fn proxy_invocation(image: usize) -> Option<u64> {
+    sv_frame::recording_scope::current_native_recording()
+        .filter(|scope| scope.image == image)
+        .map(|scope| scope.producer_invocation)
+}
+
+/// A bind may drive several segments. Only a committed bind in this producer
+/// invocation can supply the material image for its linked mesh pass.
+pub(super) fn proxy_material_image(image: usize, tls: usize, ctx: usize, pass: usize) -> Result<ProxyImage> {
+    PROXY_MATERIAL.get()
+        .filter(|r| (r.image, r.tls, r.ctx, r.pass) == (image, tls, ctx, pass)
+            && proxy_invocation(image) == Some(r.invocation))
+        .map(|r| r.source)
+        .ok_or_else(|| anyhow::anyhow!("missing proxy material for context {ctx:#x} pass {pass:#x}"))
+}
+
+fn generic_bind(
+    image: usize, tls: usize, ctx: usize, bind: impl FnOnce() -> std::result::Result<Plan, Skip>,
+) -> std::result::Result<(), Skip> {
+    PROXY_MATERIAL.set(None);
+    let plan = bind()?;
+    if let Some(source) = plan.proxy_image {
+        let Some(invocation) = proxy_invocation(image) else {
+            return skip(Refusal::PrebuiltScalarStorageRelative, "proxy material outside its native recording");
+        };
+        PROXY_MATERIAL.set(Some(ProxyMaterial { invocation, image, tls, ctx, pass: plan.pass, source }));
+    }
+    Ok(())
+}
+
 /// Entry cut of `ApplyEffectTechniqueBindingsToContext` (`002EBB00`): `rdi` binding set, `rsi` ctx,
 /// `edx` pass index; the thunk adds `rcx` = PE image base and `r8` = title TLS (`fs:0`). A ctx that
 /// is not a native state block returns `handled = 0` and the thunk replays stock. On the block every
@@ -892,10 +988,13 @@ pub unsafe extern "sysv64" fn skylinevice_apply_effect_technique_bindings(
     tls: usize,
 ) -> Handled {
     if !transient_publish::is_block(ctx) {
+        PROXY_MATERIAL.set(None);
         return DECLINED;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
-        serve(&mut RawMemory(image), &LiveRegistry::Generic, &mut LivePublisher, image, tls, set, ctx, pass_index)
+        generic_bind(image, tls, ctx, || {
+            serve(&mut RawMemory(image), &LiveRegistry::Generic, &mut LivePublisher, image, tls, set, ctx, pass_index)
+        })
     }));
     match result {
         Ok(Ok(_)) => {
@@ -1415,6 +1514,88 @@ mod tests {
             assert_eq!(m.u64_at(CTX + 0x40 + 8 * 5).unwrap(), 0xAAAA_0000);
             assert_eq!(p.1, vec![(0x2B, DATA, 48)]);
         }
+    }
+
+    struct ProxyRegistry(bool);
+
+    impl PassRegistry for ProxyRegistry {
+        fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
+            (image == IMAGE && effect == E).then_some("prop_batch_slod")
+        }
+        fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
+            (image == IMAGE && pass == PASS0).then_some(("prop_batch_slod", 0))
+        }
+        fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
+            Ok(())
+        }
+        fn proxy_material_scalar(&self, _: usize, _: usize) -> bool {
+            self.0
+        }
+    }
+
+    #[test]
+    fn proxy_material_requires_a_complete_owned_scalar_before_stores() {
+        for (owned, size, src, id, k3, reason) in [
+            (true, 1, DATA, 1, 1, Refusal::UnreadableInput),
+            (true, 2, 0, 1, 1, Refusal::NullPrebuiltRecord),
+            (true, 2, usize::MAX - 4, 1, 1, Refusal::UnreadableInput),
+            (true, 2, DATA, 0, 1, Refusal::PrebuiltScalarStorageRelative),
+            (true, 2, DATA, 1, 2, Refusal::PrebuiltScalarStorageRelative),
+            (false, 2, DATA, 1, 1, Refusal::PrebuiltScalarStorageRelative),
+        ] {
+            let mut m = wetness(size, src);
+            m.put_u8(LISTS, id).unwrap();
+            m.put_u8(LAYOUT + L_K3, k3).unwrap();
+            let before = m.bytes.clone();
+            let err = serve(&mut m, &ProxyRegistry(owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap_err();
+            assert_eq!(err.reason, reason, "{}", err.detail);
+            assert_eq!(m.bytes, before);
+        }
+    }
+
+    #[test]
+    fn proxy_material_matches_committed_bind_and_recording_invocation() {
+        use sv_frame::recording_scope::{BindOwner, Domain, Producer, ScopeRequest, with_native_recording};
+        let scope = || ScopeRequest {
+            image: IMAGE, frame: None, domain: Domain::Graphics,
+            bind_owner: BindOwner::ActiveFrame, producer: Producer::Region(ENTRY_VA),
+        };
+        let read = || proxy_material_image(IMAGE, TLS, CTX, PASS0);
+        let expected = ProxyImage { set: SET, effect: E, id: 0xa1234567 };
+        let mut m = wetness(2, DATA);
+        m.put_u64(DATA, 0xa1234567_99887766).unwrap();
+        let bind = |m: &mut FakeMemory| generic_bind(IMAGE, TLS, CTX, || {
+            serve(m, &ProxyRegistry(true), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+        });
+        with_native_recording(scope(), || {
+            bind(&mut m).unwrap();
+            assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
+            m.put_u32(DATA + 4, 42).unwrap();
+            assert_eq!(read().unwrap(), expected);
+            assert_eq!(read().unwrap(), expected);
+            assert!(proxy_material_image(IMAGE + 1, TLS, CTX, PASS0).is_err());
+            assert!(proxy_material_image(IMAGE, TLS + 1, CTX, PASS0).is_err());
+            assert!(proxy_material_image(IMAGE, TLS, CTX + 1, PASS0).is_err());
+            assert!(proxy_material_image(IMAGE, TLS, CTX, PASS1).is_err());
+            with_native_recording(scope(), || assert!(read().is_err()));
+            bind(&mut m).unwrap();
+            assert_eq!(read().unwrap(), ProxyImage { id: 42, ..expected });
+            m.put_u8(E + E_PARAM_DWORDS, 1).unwrap();
+            assert!(bind(&mut m).is_err());
+            assert!(read().is_err());
+            m.put_u8(E + E_PARAM_DWORDS, 2).unwrap();
+            bind(&mut m).unwrap();
+            assert!(catch_unwind(|| generic_bind(IMAGE, TLS, CTX, || panic!("test bind"))).is_err());
+            assert!(read().is_err());
+            bind(&mut m).unwrap();
+            m.put_u8(LISTS, 0xFF).unwrap();
+            bind(&mut m).unwrap();
+            assert!(read().is_err());
+            m.put_u8(LISTS, 1).unwrap();
+            bind(&mut m).unwrap();
+        });
+        assert!(read().is_err());
+        with_native_recording(scope(), || assert!(read().is_err()));
     }
 
     struct WetnessRegistry {

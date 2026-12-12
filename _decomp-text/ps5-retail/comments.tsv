@@ -21260,14 +21260,17 @@ va	kind	text
 002EBACF	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 002EBB11	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 002EBC2F	line_rpt	world63c [46341ee60e30:8] | Static original. FFh selects the alternate constant path. Native binder reported 01h for prop_batch_slod_regiontint_cpv pass zero.
-002EBC4D	line_rpt	world63c [46341ee60e30:9] | Low 32 bits of trailing pointer at set +30h array indexed by k3 times 16.
-002EBC50	line_rpt	world63c [46341ee60e30:10] | Original subtracts low dword of 0E3BED90. This is not a native Vulkan address.
+002EBC4D	line_rpt	world63c [46341ee60e30:9] | Low 32 bits of trailing pointer at set +30h array indexed by k3 times 16.\nworld67i [8bd36ce27a03:2] | World67h prop_batch_slod pass 18. ID 1 and k3=1 select the second 16-byte prebuilt entry. Its pointer +4 supplies the only material dword read by mesh 2274 at PC77C.
+002EBC50	line_rpt	world63c [46341ee60e30:10] | Original subtracts low dword of 0E3BED90. This is not a native Vulkan address.\nworld67i [8bd36ce27a03:3] | For 2274/75/77/78 the high lane of the PC10 copy of USER10:11 feeds a scalar dword read at offset +4 from the USER2+560h buffer. The same buffer supplies the independent list read. Native selection keeps its own storage.
 002EBC65	line_rpt	world63c [46341ee60e30:11] | Nonnegative binding id uses pass +56h plus the low seven bits. Context shadow and two optional SH writes follow.\nworld63e [10aae1385b09:3] | Mounted 0-2262 layout graphics base 10 count 2. ID 1 absolute dword 11 is outside the 11 active user dwords. world63e linked after native constant publication success was distinguished from a zero release pointer.
 002EBC6A	line_rpt	world64s [dd8d07f0e067:4] | Pass+56h base plus ID. Mounted standard pass zero and standard_uber_4lyr_spx_dm_hbb use fast-launch stages 0-552 and 0-5108. ID one maps to dword 11 outside their 11 user dwords. For standard_uber_4lyr_dpm_dfm_dm_hbb pass zero, 0-5136 has 12 user dwords. Shader-relative PC 14h copies s19 to s45 as part of the pair. PCs 738h, 7C0h, 7C8h read the buffer from USER[2]+560h with s45 offsets +8,+16,+0. Do not elide the scalar on that stage.
-002EBC9E	line_rpt	world63c [46341ee60e30:12] | Original writes the scalar to context +1E6A8h indexed by dword.
+002EBC9E	line_rpt	world63c [46341ee60e30:12] | Original writes the scalar to context +1E6A8h indexed by dword.\nworld67i [8bd36ce27a03:4] | Linked value base 10 plus material ID 1 is USER11. Mesh 2274 reads it via s71, 2275 via s37, 2277 via s39, 2278 via s41. The proxy list selector still occupies USER10.
+002EBCEB	line_rpt	world67i [8bd36ce27a03:5] | Only emit 002EBD07 when the absolute user dword is below pass+168h stage metadata byte 7. Mesh and pixel ends differ in the prop_batch_slod family.
 002EBD07	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+002EBD1C	line_rpt	world67i [8bd36ce27a03:6] | Independent test before 002EBD3A. The mounted pairs for passes 18 through 22 and 24 through 28 have mesh end 12 and pixel end 10. Only mesh consumes USER11.
 002EBD3A	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 002EBD6E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+002EBD7F	line_rpt	world67i [8bd36ce27a03:7] | After the SH stage decisions, store the frame epoch at prebuilt[k3]+8. Same original lifetime for an active or inactive scalar.
 002EBF55	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 002EC2D4	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 002EC327	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0

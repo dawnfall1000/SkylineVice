@@ -41,6 +41,7 @@ fn mounted_proxy_family() -> Result<()> {
     let mut covered = [false; 3];
     let mut packed = [false; 2];
     let mut cleared = [false; 3];
+    let mut material_passes = Vec::new();
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -117,6 +118,19 @@ fn mounted_proxy_family() -> Result<()> {
                 let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
                 let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
                 let samplers = mesh_samplers::claim(&user, &mut plan, &programs)?;
+                let material = proxy_contract::material_word(&input);
+                if let Some(is_cleared) = material {
+                    super::model_material::claim_proxy(&mut plan, &mesh.mesh().lowered)?;
+                    use ash::vk::ShaderStageFlags as Flags;
+                    let layout = plan.stage(Flags::MESH_EXT)?;
+                    ensure!(direct.is_some() == is_cleared && offsets.0 == 0x560
+                        && layout.meshlet_base == Some(12) && layout.user.len() == 12
+                        && plan.value_dwords == [(Flags::MESH_EXT, 10), (Flags::MESH_EXT, 11)],
+                        "proxy parameter layout {:?}, values {:?}", layout, plan.value_dwords);
+                    ensure!(crate::startup_native_pass_slots::linked_scalar_window(&link.user)
+                        .is_some_and(|(base, count)| base == 10 && count >= 2),
+                        "missing proxy parameter from user layout {:?}", link.user);
+                }
                 if name == "prop_batch_slod_regiontint_cpv" && pass.ordinal == 18 {
                     // PS2489 PC 480h reads slot 66 for an ordinary sample at 510h.
                     // Another sampler in this same program is used for depth.
@@ -147,6 +161,17 @@ fn mounted_proxy_family() -> Result<()> {
                     return Ok(());
                 }
                 let (claimed, [_, queue, _, _]) = proxy_bank::claim(&plan, &programs, &mesh.mesh().lowered, offsets)?;
+                if material.is_some() {
+                    ensure!(claimed.owner_claims.iter().all(|(flags, claim)|
+                        *flags == ash::vk::ShaderStageFlags::MESH_EXT && claim.starts_with("push stride buffer_stride_")),
+                        "unserved proxy material inputs {:?}", claimed.owner_claims);
+                    for stage in &mesh.stages {
+                        let layout = claimed.stage(stage.flags)?;
+                        let relocated = binder::relocate(&stage.lowered.spirv, &layout.remap, layout.push_offset)?;
+                        let result = sv_shader::harness::spvcheck::check_module(&relocated);
+                        ensure!(result.ok(), "material SPIR-V structure: {:?}", result.errors);
+                    }
+                }
                 if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
                     use ash::vk::ShaderStageFlags as Flags;
                     ensure!(claimed.owner_claims.iter().all(|(flags, claim)|
@@ -173,6 +198,9 @@ fn mounted_proxy_family() -> Result<()> {
             let result = match check {
                 Ok(()) => {
                     totals[2] += 1;
+                    if name == "prop_batch_slod" && proxy_contract::material_word(&input).is_some() {
+                        material_passes.push(pass.ordinal);
+                    }
                     if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
                         packed[pass.ordinal - 18] = true;
                     }
@@ -205,6 +233,8 @@ fn mounted_proxy_family() -> Result<()> {
         }
     }
     report.flush()?;
+    ensure!([18, 19, 20, 24, 25, 26].iter().all(|p| material_passes.contains(p)),
+        "incomplete proxy parameter coverage {material_passes:?}");
     ensure!(cleared == [true; 3], "cleared proxy coverage {cleared:?}");
     ensure!(packed == [true; 2], "packed PARAM4 proxy coverage {packed:?}");
     eprintln!("proxy census [fast launch, candidates, planned] {totals:?}");

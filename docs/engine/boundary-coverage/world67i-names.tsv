@@ -1,0 +1,7 @@
+va	name	kind	comment
+002EBC4D	ReadMaterialTrailingPointerLow	code	World67h prop_batch_slod pass 18. ID 1 and k3=1 select the second 16-byte prebuilt entry. Its pointer +4 supplies the only material dword read by mesh 2274 at PC77C.
+002EBC50	ComputeMaterialStorageRelativeScalar	code	For 2274/75/77/78 the high lane of the PC10 copy of USER10:11 feeds a scalar dword read at offset +4 from the USER2+560h buffer. The same buffer supplies the independent list read. Native selection keeps its own storage.
+002EBC9E	StoreMaterialGraphicsScalarShadow	code	Linked value base 10 plus material ID 1 is USER11. Mesh 2274 reads it via s71, 2275 via s37, 2277 via s39, 2278 via s41. The proxy list selector still occupies USER10.
+002EBCEB	CheckFirstGraphicsStageMaterialScalarRange	code	Only emit 002EBD07 when the absolute user dword is below pass+168h stage metadata byte 7. Mesh and pixel ends differ in the prop_batch_slod family.
+002EBD1C	CheckSecondGraphicsStageMaterialScalarRange	code	Independent test before 002EBD3A. The mounted pairs for passes 18 through 22 and 24 through 28 have mesh end 12 and pixel end 10. Only mesh consumes USER11.
+002EBD7F	StampTrailingPrebuiltMaterialEpoch	code	After the SH stage decisions, store the frame epoch at prebuilt[k3]+8. Same original lifetime for an active or inactive scalar.

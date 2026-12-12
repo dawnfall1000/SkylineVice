@@ -1,6 +1,6 @@
-//! Job 70. The active scalar indexes a material record, shared by both stages.
-//! Native arrays split the five T32 references by the consuming view type.
-use super::super::{depth_lists, material_bind::ModelPayload};
+//! Job 70 splits five material T32 references by consuming view type.
+//! Job 69 uses just the one-dimensional mesh bank for its proxy material.
+use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage}};
 use super::*;
 use binder::{Class, Source};
 use draws::{DescriptorResource, DescriptorWrite};
@@ -96,6 +96,79 @@ fn claim_bank(
         plan.owner_claims.remove(i);
     }
     Ok((a, c))
+}
+
+#[derive(Debug)]
+pub(super) struct ProxyBank {
+    array: u32,
+    count: u32,
+}
+
+// 2274/2275 and 2277/2278 assign different binding numbers to the same
+// material read. The count points at the original array before stage remapping.
+fn proxy_bindings(descriptors: &[sv_shader::Descriptor]) -> Result<(u32, u32)> {
+    let mut arrays = descriptors.iter().filter(|d| matches!(d.detail,
+        BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D1 }
+    ));
+    let array = arrays.next().context("missing proxy material 1D bank")?;
+    ensure!(arrays.next().is_none(), "ambiguous proxy material 1D bank");
+    let mut counts = descriptors.iter().filter(|d| d.detail ==
+        (BindingDetail::RuntimeSampledImageCount { array_binding: array.binding }));
+    let count = counts.next().context("missing proxy material bank count")?;
+    ensure!(counts.next().is_none(), "ambiguous proxy material bank count");
+    ensure!(
+        array.set == 0 && count.set == 0 && array.binding != count.binding
+            && !array.writable && !count.writable
+            && array.source == count.source && array.source.key() == "USER[0]{0x10}+0x0[]",
+        "invalid proxy material bank {array:?} count {count:?}"
+    );
+    Ok((array.binding, count.binding))
+}
+
+pub(super) fn claim_proxy(plan: &mut BindPlan, lowered: &sv_shader::Lowered) -> Result<ProxyBank> {
+    ensure!(lowered.stage == sv_shader::Stage::Mesh && lowered.key.family == 0,
+        "unexpected proxy material stage {}", lowered.key);
+    let (array, count) = proxy_bindings(&lowered.descriptors)?;
+    let (array, count) = claim_bank(plan, MESH, array, count, ImageDim::D1)?;
+    Ok(ProxyBank { array, count })
+}
+
+impl ProxyBank {
+    pub(super) fn bind(
+        &self,
+        image: usize,
+        rec: &chokes::Recording<'_>,
+        enabled: EnabledShaderFeatures,
+        mem: &ImageMemory,
+        plan: &mut BindPlan,
+        payload: ProxyImage,
+    ) -> Result<Vec<DescriptorWrite>> {
+        ensure!(enabled.sampled_image_array_non_uniform_indexing(), "missing sampled array indexing");
+        let limits = proxy_bank::queue_limits(rec, enabled)?;
+        let view = depth_lists::material_image(
+            mem, image, payload.set, payload.effect, 1, payload.id, vk::ImageViewType::TYPE_1D,
+        ).with_context(|| format!("proxy material dword 1 T32 {:#x}", payload.id))?;
+        let count = proxy_bank::metadata(image, &1u32.to_le_bytes(), &limits)?;
+        let array = plan.bindings.iter_mut().find(|b| b.binding == self.array)
+            .context("missing proxy material array")?;
+        array.source = Source::ModelImageBank;
+        Ok(vec![
+            DescriptorWrite {
+                set: 0,
+                binding: self.count,
+                ty: STORAGE,
+                resource: DescriptorResource::Buffer(count),
+                sampler: vk::Sampler::null(),
+            },
+            DescriptorWrite {
+                set: 0,
+                binding: self.array,
+                ty: SAMPLED,
+                resource: DescriptorResource::ImageArray(vec![view].into()),
+                sampler: vk::Sampler::null(),
+            },
+        ])
+    }
 }
 
 pub(super) fn claim(plan: &mut BindPlan) -> Result<Material> {
@@ -294,6 +367,41 @@ impl Material {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn proxy_material_pairs_count_with_original_mesh_array() -> Result<()> {
+        let array = sv_shader::Descriptor {
+            set: 0,
+            binding: 9,
+            kind: DescKind::SampledImage {
+                dim: ImageDim::D1, arrayed: false, ms: false, comp: sv_shader::Comp::Float,
+            },
+            source: sv_shader::ResourcePath {
+                user_sgpr: 0, chain: vec![(0x10, true)], byte: 0, dynamic: true,
+            },
+            writable: false,
+            detail: BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D1 },
+        };
+        let mut count = sv_shader::Descriptor {
+            binding: 14,
+            kind: DescKind::StorageBuffer,
+            detail: BindingDetail::RuntimeSampledImageCount { array_binding: 9 },
+            ..array.clone()
+        };
+        let pair = [count.clone(), array.clone()];
+        assert_eq!(proxy_bindings(&pair)?, (9, 14));
+        for duplicate in &pair {
+            let mut ambiguous = pair.to_vec();
+            ambiguous.push(duplicate.clone());
+            assert!(proxy_bindings(&ambiguous).is_err());
+        }
+        count.source.byte = 4;
+        assert!(proxy_bindings(&[array.clone(), count.clone()]).is_err());
+        count.source.byte = 0;
+        count.detail = BindingDetail::RuntimeSampledImageCount { array_binding: 8 };
+        assert!(proxy_bindings(&[array, count]).is_err());
+        Ok(())
+    }
+
     #[test]
     fn wetness_remaps_separate_views_and_preserves_tail() {
         let raw: Vec<_> = [31u32, 8, 31, 77, 11, 0xdeadbeef]

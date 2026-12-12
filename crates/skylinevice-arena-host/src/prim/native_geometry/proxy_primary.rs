@@ -216,15 +216,25 @@ pub(super) fn diagnostic(ctx: usize, plan: &BindPlan) -> String {
 
 type Push = Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>;
 
-fn pack(plan: &BindPlan, word: u32, resolve: impl Fn(&str, u32) -> Result<u32>) -> Result<Push> {
+fn pack(
+    plan: &BindPlan,
+    word: u32,
+    material: Option<u32>,
+    resolve: impl Fn(&str, u32) -> Result<u32>,
+) -> Result<Push> {
     let stage = plan.stage(MESH)?;
+    // The prebuilt material variants consume USER[11] as a second scalar.
+    // Even a zero material word shifts the meshlet base and all stride fields.
+    let values = [(MESH, 10u16), (MESH, 11)];
+    let base = if material.is_some() { 12u32 } else { 11 };
+    let first_stride = base + 1;
     ensure!(
-        stage.meshlet_base == Some(11)
-            && stage.push_dwords.checked_sub(12).map(|n| n as usize) == Some(stage.strides.len())
+        stage.meshlet_base == Some(base)
+            && stage.push_dwords.checked_sub(first_stride).map(|n| n as usize) == Some(stage.strides.len())
             && stage.user_at == 0
-            && stage.user.len() == 11
-            && plan.value_dwords == [(MESH, 10)]
-            && stage.user[10].is_none(),
+            && stage.user.len() == base as usize
+            && plan.value_dwords.as_slice() == &values[..base as usize - 10]
+            && stage.user[10..].iter().all(Option::is_none),
         "unexpected proxy push {stage:?} values {:?}",
         plan.value_dwords
     );
@@ -236,9 +246,9 @@ fn pack(plan: &BindPlan, word: u32, resolve: impl Fn(&str, u32) -> Result<u32>) 
             .filter(|n| n.bytes().all(|b| b.is_ascii_digit()) && (*n == "0" || !n.starts_with('0')))
             .and_then(|n| n.parse::<u32>().ok())
             .with_context(|| format!("invalid proxy stride field {name} at {at}"))?;
-        ensure!((12..stage.push_dwords).contains(at) && u16::try_from(*at).is_ok(),
-            "{name} at {at} outside proxy stride words 12..{}", stage.push_dwords);
-        let index = (*at - 12) as usize;
+        ensure!((first_stride..stage.push_dwords).contains(at) && u16::try_from(*at).is_ok(),
+            "{name} at {at} outside proxy stride words {first_stride}..{}", stage.push_dwords);
+        let index = (*at - first_stride) as usize;
         ensure!(strides[index].is_none(), "duplicate proxy stride offset {at} for {name}");
         ensure!(!strides.iter().flatten().any(|&(binding, _)| binding == original),
             "duplicate proxy stride binding {original} at {at}");
@@ -252,8 +262,8 @@ fn pack(plan: &BindPlan, word: u32, resolve: impl Fn(&str, u32) -> Result<u32>) 
         } else {
             match d {
                 10 => Some(word),
-                12.. => strides.get(usize::from(d - 12))?.map(|(_, stride)| stride),
-                _ => None,
+                11 => material,
+                _ => strides.get(u32::from(d).checked_sub(first_stride)? as usize)?.map(|(_, stride)| stride),
             }
         }
     })
@@ -264,9 +274,10 @@ pub(super) fn push(
     plan: &mut BindPlan,
     views: &[(draws::SlotKey, SlotView)],
     word: u32,
+    material: Option<u32>,
 ) -> Result<Push> {
     let stage = plan.stage(MESH)?;
-    let push = pack(plan, word, |name, original| {
+    let push = pack(plan, word, material, |name, original| {
         let (_, mapped) = stage
             .remap
             .iter()
@@ -382,16 +393,64 @@ mod tests {
             meshlet_base: Some(11),
         };
         let mut plan = BindPlan::fixture(vec![], vec![], vec![stage], vec![], vec![(MESH, 10)]);
-        let push = pack(&plan, 0x3800002a, |_, binding| Ok(if binding == 7 { 64 } else { 4 })).unwrap();
+        let push = pack(&plan, 0x3800002a, None, |_, binding| Ok(if binding == 7 { 64 } else { 4 })).unwrap();
         let words: Vec<_> = push[0]
             .2
             .chunks_exact(4)
             .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
             .collect();
         assert_eq!(&words[10..], &[0x3800002a, 0, 4, 64, 4]);
-        assert!(pack(&plan, 0x3800002a, |_, _| Ok(0)).is_err());
+        assert!(pack(&plan, 0x3800002a, None, |_, _| Ok(0)).is_err());
+        assert!(pack(&plan, 0x3800002a, Some(0), |_, _| Ok(4)).is_err());
         plan.value_dwords.push((MESH, 9));
-        assert!(pack(&plan, 0x3800002a, |_, _| Ok(4)).is_err());
+        assert!(pack(&plan, 0x3800002a, None, |_, _| Ok(4)).is_err());
+    }
+
+    #[test]
+    fn proxy_primary_material_push_separates_selector_parameter_base_and_strides() -> Result<()> {
+        let mut user = vec![Some("pointer"); 10];
+        user.extend([None, None]);
+        let stage = binder::StagePlan {
+            flags: MESH,
+            remap: vec![],
+            push_offset: 0,
+            push_dwords: 17,
+            user,
+            user_at: 0,
+            strides: vec![
+                ("buffer_stride_11".into(), 16),
+                ("buffer_stride_6".into(), 13),
+                ("buffer_stride_10".into(), 15),
+                ("buffer_stride_9".into(), 14),
+            ],
+            meshlet_base: Some(12),
+        };
+        let plan = BindPlan::fixture(vec![], vec![], vec![stage], vec![], vec![(MESH, 10), (MESH, 11)]);
+        for (selector, material) in [(0x1800_002a, 0), (0, 0xdead_beef)] {
+            let push = pack(&plan, selector, Some(material), |_, n| Ok(n * 4))?;
+            let words: Vec<_> = push[0].2.chunks_exact(4)
+                .map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
+            assert_eq!(&words[10..], &[selector, material, 0, 24, 36, 40, 44]);
+        }
+        assert!(pack(&plan, 0, None, |_, _| Ok(4)).is_err());
+        let refuses = |bad: &BindPlan| pack(bad, 0, Some(0), |_, _| Ok(4)).is_err();
+        for at in [12, 13, 17] {
+            let mut bad = plan.clone();
+            bad.stages[0].strides[0].1 = at;
+            assert!(refuses(&bad));
+        }
+        for d in [10, 11] {
+            let mut bad = plan.clone();
+            bad.stages[0].user[d] = Some("pointer");
+            assert!(refuses(&bad));
+        }
+        let mut bad = plan.clone();
+        bad.stages[0].meshlet_base = Some(11);
+        assert!(refuses(&bad));
+        let mut bad = plan;
+        bad.value_dwords.pop();
+        assert!(refuses(&bad));
+        Ok(())
     }
 
     #[test]
@@ -414,7 +473,7 @@ mod tests {
             stage.push_dwords = 12 + bindings.len() as u32;
             stage.strides = bindings.iter().enumerate().rev()
                 .map(|(i, n)| (format!("buffer_stride_{n}"), 12 + i as u32)).collect();
-            let push = pack(&plan, 0x3800002a, |_, n| Ok(n * 4)).unwrap();
+            let push = pack(&plan, 0x3800002a, None, |_, n| Ok(n * 4)).unwrap();
             let words: Vec<_> = push[0].2.chunks_exact(4)
                 .map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
             assert_eq!(&words[10..12], &[0x3800002a, 0]);
@@ -427,10 +486,10 @@ mod tests {
             ("buffer_stride_bad", 15), ("stride_25", 15),
         ] {
             plan.stages[0].strides[0] = (name.into(), at);
-            assert!(pack(&plan, 0, |_, _| Ok(4)).is_err(), "{name} at {at}");
+            assert!(pack(&plan, 0, None, |_, _| Ok(4)).is_err(), "{name} at {at}");
         }
         plan.stages[0].strides = valid;
         plan.stages[0].strides.pop();
-        assert!(pack(&plan, 0, |_, _| Ok(4)).is_err());
+        assert!(pack(&plan, 0, None, |_, _| Ok(4)).is_err());
     }
 }

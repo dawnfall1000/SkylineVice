@@ -41,7 +41,7 @@ mod proxy_bank;
 #[path = "proxy_primary.rs"]
 mod proxy_primary;
 #[path = "proxy_contract.rs"]
-mod proxy_contract;
+pub(super) mod proxy_contract;
 #[cfg(test)]
 #[path = "proxy_census.rs"]
 mod proxy_census;
@@ -609,16 +609,30 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let request = PipelineRequest { image, ctx, pass: label.handle, recipe: 0, primitive: 4,
             call: DrawCall::Auto { vertex_count: count, first_vertex: 0, instances: 1 }, index_type: None,
             color_formats: &attach.colors, depth_format: attach.depth, extent, slots: &views };
+        let mut plan = binder::bind_request_views(&request, &programs, plan)
+            .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
         let proxy_push = list_word.map(|word| {
             if material.is_some() {
                 model_material::push(&plan, word)
             } else {
-                proxy_primary::push(ctx, &mut plan, &views, word)
+                let parameter = if primary.is_some() && proxy_contract::material_word(&input).is_some() {
+                    let source = super::material_bind::proxy_material_image(image, env.tls, ctx, label.handle)
+                        .context("proxy texture from material byte 4")?;
+                    let layout = model_material::claim_proxy(&mut plan, &program.pass.mesh().lowered)?;
+                    extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, source)
+                        .with_context(|| format!("proxy material image {source:?}"))?);
+                    sv_core::startup_guard_log::observe_once("proxy material image", label.handle as u64, ||
+                        format!("{name} pass={ordinal} stage={} T32={:#x} bank[0] frame={:?}", vertex.ordinal, source.id, rec.key));
+                    // The selected 1D view occupies index zero in this draw's
+                    // private image bank. The engine's T32 ID stays untouched.
+                    Some(0)
+                } else {
+                    None
+                };
+                proxy_primary::push(ctx, &mut plan, &views, word, parameter)
             }
         }).transpose().context("primary push constants")?;
-        let mut plan = binder::bind_request_views(&request, &programs, plan)
-            .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         if let Some((layout, payload)) = material {
             extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload).context("model material views")?);
         }

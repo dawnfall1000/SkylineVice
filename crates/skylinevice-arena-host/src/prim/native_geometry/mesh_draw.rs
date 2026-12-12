@@ -296,9 +296,18 @@ pub(crate) fn lower_mesh_variant(
     selection: Selection,
 ) -> Result<MeshPass> {
     use crate::startup_effect_readiness::PassStages;
+    use crate::native_geometry::mesh_route::proxy_contract;
     let PassStages::Graphics { vertex, fragment, .. } = pass else { bail!("meshlet pass is not a graphics pass") };
-    let input = sv_shader::fxdb::pass_stage_input(readiness, pass, *vertex)?;
+    let mut input = sv_shader::fxdb::pass_stage_input(readiness, pass, *vertex)?;
     ensure!(sv_shader::ngg::is_fast_launch(&input), "stage {}-{} is not a fast-launch NGG stage", vertex.family, vertex.ordinal);
+    let material = match selection {
+        Selection::Proxy => proxy_contract::material_code(&input, false),
+        Selection::Cleared => proxy_contract::material_code(&input, true),
+        Selection::Direct | Selection::Model => None,
+    };
+    if let Some(code) = material.as_deref() {
+        input.code = code;
+    }
     let options = sv_shader::Options::default();
     let mesh = if selection == Selection::Model {
         let mut reflection = sv_shader::reflect::ReflectOptions::default();

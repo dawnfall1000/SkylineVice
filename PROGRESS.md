@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67h](docs/engine/boundary-coverage/world62.md#world67h-logical-instance-range-before-alignment) job 69 recorded passes 18 and 24. A143 provided the engine’s complete 895,654-record view. The next item lacked a native FXDB pass identity. World presentation remains unverified.
-- **Next** — Trace the upstream technique and pass publications into 002F4EF0 for all proxy branches. Check live identity and continuation before changing selection.
+- **Last boot** — [world67i](docs/engine/boundary-coverage/world62.md#world67i-prebuilt-proxy-material-at-the-engine-bind) job 69 recorded four distinct effect/pass pairs. The next prebuilt material is prop_batch_lod pass 18. World presentation remains unverified.
+- **Next** — Map the prop_batch_lod mesh and pixel consumers of USER11 before changing the generic material owner. Include the descriptor index and implicit-LOD sampling in PS2383 and PS2384. Preserve the earlier SLOD path.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67i)
+
+Verified all 279 host checks and four staged checks. Material binding now carries the selected 1D texture to the primary and cleared SLOD mesh programs. Job 69 recorded prop_batch_slod and prop_batch_slod_regiontint after both regiontint_cpv passes. See [world67i](docs/engine/boundary-coverage/world62.md#world67i-prebuilt-proxy-material-at-the-engine-bind) for shader contracts, IDA verification and live evidence.
 
 ### 2026-12-12 (world67g–h)
 
