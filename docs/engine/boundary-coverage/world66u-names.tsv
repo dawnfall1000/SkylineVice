@@ -1,0 +1,25 @@
+va	name	kind	comment
+00301359	SaveRetailModelPassGroup	code	Save incoming geometry group in the aligned frame at RSP +130h. Item array at group +8h.
+00301365	SaveRetailModelPassIndex	code	Save the zero extended item index in the aligned frame at RSP +138h. 00301C3F reloads this index.
+00301545	BindRetailSelectedModelVariation	code	R13 binding set and R15D variation after stock technique selection. Inlined 002EBB00 family before shader register or descriptor preparation.
+003015F8	SaveRetailModelVariationForRestore	code	The variation at RSP +124h survives the callback and item. 0030580C reloads it before the next iteration.
+003016E3	ReadRetailModelVertexRegisterLayout	code	Native pass handles cannot be decoded as stock stage layouts. World66t loaded 1 at +168h before the range call at 0030170F.
+003016EF	ReadRetailModelVertexRegisterCount	code	World66t read address 8 from RAX=1. The engine material is still available at 00301545.
+00301714	ReadRetailModelPixelRegisterLayout	code	Sibling test at pass +178h before 00301742. Both paths follow material scalar publication.
+00301AD0	CheckRetailModelGroupCallback	code	Retain the signed group byte +31h and callback check between material selection and item publication.
+00301C58	PublishRetailSelectedModelItem	code	Store selected item to TLS minus A80h before geometry. The array and index come from the engine group.
+00301C5F	PrepareRetailSelectedModelItem	code	Item in R11. RSP +30h captures it before the meshlet-set and ordinary item branches.
+003057F0	ClearRetailSelectedModelItem	code	Clear TLS minus A80h for a completed or empty item before variation restore.
+00305804	RestoreRetailSelectedModelVariation	code	Recover variation and restore the fixed state selected by the pass before advancing the loop.
+003059F1	MaintainRetailModelItemTls	code	Mode zero path initializes the item TLS and conditionally runs 002CDFE0 before emission.
+00305A43	FlushRetailModelItemTls	code	Flush the pending TLS entries. The item reload follows at 00305A48.
+00305A50	EmitRetailSelectedModelItem	code	R8B selects mesh versus indexed in the original. Model operation and native material still identify the work after TLS maintenance.
+0030646F	RestoreRetailModelPrimitive	code	Reset primitive byte to four and reconcile dirty bit 18 before item clear and pass restore.
+0030723D	CallRetailModelMeshTierFallback	code	Tier below twelve and empty pass +20h and +28h call 00300380 on the selected wrapper with zero list argument.
+0031272B	PrepareRetailModelKindFour	code	Call 00312A10 only for input kind four. Store the returned kind, with 16 ending this selection.
+003127CB	TailRetailSelectedModelPass	code	Tail into 00301320 with binding set, selected kind, group, item index and end flag. Preserves the count range return at 0031E0B0.
+0031E094	SelectRetailSingleModelIndex	code	TLS supplied an explicit item index. The sibling counted loop calls the same selector.
+0031E0AB	SelectRetailCountedModelIndex	code	PrepareModelGeometrySelection on the current index. World66t saved return 0031E0B0 identifies this arm.
+0031E0B0	AdvanceRetailCountedModelIndex	code	Advance the index after selection, before clearing the model and item index in TLS at the end of the range.
+0031E3C0	SelectRetailAlternateSingleModelIndex	code	Single-item sibling in the alternate count range.
+0031E3D5	SelectRetailAlternateCountedModelIndex	code	Alternate counted sibling passes the computed index to 00312650.

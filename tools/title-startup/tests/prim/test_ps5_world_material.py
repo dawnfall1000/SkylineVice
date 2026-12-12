@@ -3,7 +3,7 @@
 Checks, without the title or a staged PE:
 1. the stock entry is ``push rbp; mov rbp,rsp; push r15`` in the original ELF (when present), and the
    body reads no xmm/ymm and no rcx/r8/r9 before writing them on the non-hook path;
-2. the installer cuts exactly that entry, byte-checked, to one thunk;
+2. the installer checks that entry and both three-step inline model families;
 3. the thunk bytes: argument save/restore, 16-byte call alignment, image in rcx and title TLS in r8
    after the three stock arguments, the IAT call, the ``handled`` test and the stock replay;
 4. the export exists as ``extern "sysv64"`` in material_bind.rs.
@@ -37,17 +37,28 @@ def install():
     def retarget(site, original, target, opcode):
         patches.append((site, original, target, opcode))
 
-    base = cut.install_world_material(code, SCENE_RVA, lambda name: IAT, retarget)
+    base = cut.install_world_material(code, SCENE_RVA, {cut.APPLY_BINDINGS: IAT, cut.MODEL_STEP: IAT + 8}.__getitem__, retarget)
     return code, patches, base
 
 
 class Thunk(unittest.TestCase):
-    def test_single_byte_checked_cut(self):
+    def test_byte_checked_material_and_model_cuts(self):
         code, patches, base = install()
-        self.assertEqual(patches, [(0x002EBB00 + PE, "554889e54157", SCENE_RVA + 32, b"\xe9")])
         self.assertEqual(base, SCENE_RVA + 32)
-        self.assertEqual(bytes(code[32:]), cut.build_thunk(base, 0x002EBB00 + PE, IAT))
-        self.assertEqual(cut.EXPORTS, (b"skylinevice_apply_effect_technique_bindings",))
+        self.assertEqual(cut.EXPORTS, (
+            b"skylinevice_apply_effect_technique_bindings", b"skylinevice_model_material_step",
+        ))
+        self.assertEqual([site - PE for site, *_ in patches], [
+            0x002EBB00, 0x0009B44A, 0x0009BB48, 0x000A4CDF,
+            0x00301545, 0x00301C5F, 0x00305A50,
+        ])
+        self.assertEqual(patches[0], (0x002EBB00 + PE, "554889e54157", base, b"\xe9"))
+        expected = bytearray(cut.build_thunk(base, 0x002EBB00 + PE, IAT))
+        for phase, (va, original, _) in enumerate(cut.MODEL_STEPS):
+            target = base + len(expected)
+            self.assertEqual(patches[phase + 1], (va + PE, original, target, b"\xe9"))
+            expected.extend(cut.model_step_thunk(target, phase, IAT + 8))
+        self.assertEqual(code[32:], expected)
 
     def test_thunk_shape(self):
         base = 0x1000

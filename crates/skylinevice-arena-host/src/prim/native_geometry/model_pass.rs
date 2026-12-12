@@ -1,5 +1,5 @@
-//! Inline 0009B250 variations. Keep the CPU callback at 9BB00, the item
-//! TLS owner and A4C84..A4CDE, and the complete fixed-state restore loop.
+//! Inline 0009B250 and 00301320 variations. Keep both CPU callbacks, the
+//! item TLS owners, 002CDFE0 housekeeping and fixed-state restore loops.
 //! The material and draw operations use typed native handles throughout.
 use super::draw_ops::GeomOp;
 use super::item_entry::{self, ModelDraw};
@@ -35,8 +35,8 @@ struct Bound {
 }
 
 thread_local! {
-    // 0009BB00 can enter a nested callback before item selection. Keep the
-    // material with the guest frame until 0009BB22 captures its item.
+    // Both families can enter a nested callback before item selection.
+    // Keep the material with its guest frame until the item is published.
     static BOUND: RefCell<Vec<Bound>> = const { RefCell::new(Vec::new()) };
     static PENDING:RefCell<Vec<Pending>> = const { RefCell::new(Vec::new()) };
 }
@@ -141,6 +141,17 @@ fn fallback(
     Ok(MeshPath::Direct)
 }
 
+// 0009B250 keeps the group and index relative to RBP. 00301359/00301365
+// spill RDX and RCX relative to the original RSP in the 00301320 family.
+fn model_item(mem: &impl TitleMemory, phase: u32, frame: usize) -> Result<(usize, u32)> {
+    let (group, index) = match phase {
+        1 => (frame - 0x278, frame - 0x288),
+        4 => (frame + 0x130, frame + 0x138),
+        _ => bail!("unknown model item phase {phase}"),
+    };
+    Ok((mem.u64_at(group)? as usize, mem.u32_at(index)?))
+}
+
 fn step(
     image: usize,
     phase: u32,
@@ -162,7 +173,7 @@ fn step(
         return Ok(STOCK);
     }
     match phase {
-        0 => {
+        0 | 3 => {
             let plan = material_bind::bind_model(image, tls, set, ctx, variation)?;
             BOUND.with(|s| {
                 let mut entries = s.borrow_mut();
@@ -172,19 +183,19 @@ fn step(
                 }
             });
             sv_core::startup_guard_log::observe_once(
-                "model material bound",
+                if phase == 3 { "00301320 model material bound" } else { "model material bound" },
                 plan.pass as u64,
                 || {
+                    let origin = if phase == 3 { "00301545" } else { "0009B44A" };
                     format!(
-                        "0009B44A variation={variation} ordinal={} handle={:#x} row={:#x}",
+                        "{origin} variation={variation} ordinal={} handle={:#x} row={:#x}",
                         plan.ordinal, plan.pass, plan.record
                     )
                 },
             );
         }
-        1 => {
-            let group = mem.u64_at(frame - 0x278)? as usize;
-            let index = mem.u32_at(frame - 0x288)?;
+        1 | 4 => {
+            let (group, index) = model_item(&mem, phase, frame)?;
             let bound = BOUND.with(|s| {
                 let mut entries = s.borrow_mut();
                 let i = entries.iter().position(|b| (b.frame, b.ctx) == (frame, ctx))?;
@@ -196,7 +207,7 @@ fn step(
             let material = bound.filter(|b| b.pass == draw.pass).map(|b| b.material);
             PENDING.with(|s| s.borrow_mut().push(Pending { frame, ctx, draw, material }));
         }
-        2 => {
+        2 | 5 => {
             let Pending { draw, material, .. } = PENDING.with(|s| take(&mut s.borrow_mut(), frame, ctx))?;
             let mut work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
                 match fallback(&mut mem, image, ctx, tls, draw.pass)? {
@@ -215,9 +226,12 @@ fn step(
             item_entry::emit_model(image, ctx, draw, work.as_ref())
                 .with_context(|| format!("model {pass:#x} {op:?}"))?;
             sv_core::startup_guard_log::observe_once(
-                "model emission returned",
+                if phase == 5 { "00301320 model emission returned" } else { "model emission returned" },
                 pass as u64,
-                || format!("000A4CDF pass={pass:#x} op={op:?} returned to primitive restore"),
+                || {
+                    let origin = if phase == 5 { "00305A50" } else { "000A4CDF" };
+                    format!("{origin} pass={pass:#x} op={op:?} returned to primitive restore")
+                },
             );
         }
         _ => bail!("unknown model phase {phase}"),
@@ -226,8 +240,8 @@ fn step(
 }
 
 /// # Safety
-/// Called only by the three byte-checked thunks with the live 0009B250
-/// frame, the calling thread's TLS and the image owning the native block.
+/// Called only by the byte-checked thunks with live 0009B250 RBP or
+/// 00301320 RSP, the calling thread's TLS and the image owning the native block.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_model_material_step(
     image: usize,
@@ -237,20 +251,25 @@ pub unsafe extern "sysv64" fn skylinevice_model_material_step(
     set: usize,
     variation: u32,
 ) -> u32 {
+    let family = match phase {
+        0..=2 => "0009B250",
+        3..=5 => "00301320",
+        _ => "unknown",
+    };
     match std::panic::catch_unwind(|| step(image, phase, tls, frame, set, variation)) {
         Ok(Ok(status)) => status,
         Ok(Err(err)) => {
             // The trap immediately follows the return. Send the root cause and
             // all context in a single write, as on the primary proxy path.
             let line = format!(
-                "SkylineVice 0009B250 native model phase {phase} refused: {} [frame={frame:#x} set={set:#x} variation={variation}: {err:#}]\n",
+                "SkylineVice {family} native model phase {phase} refused: {} [frame={frame:#x} set={set:#x} variation={variation}: {err:#}]\n",
                 err.root_cause()
             );
             let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), line.as_bytes());
             REFUSED
         }
         Err(_) => {
-            eprintln!("SkylineVice 0009B250 native model phase {phase} panicked");
+            eprintln!("SkylineVice {family} native model phase {phase} panicked");
             REFUSED
         }
     }
@@ -263,9 +282,22 @@ mod tests {
 
     #[test]
     fn model_replay_outside_block_touches_no_title_memory() {
-        for phase in 0..3 {
+        for phase in 0..6 {
             assert_eq!(step(0, phase, 0, 0, 0, 0).unwrap(), STOCK)
         }
+    }
+
+    #[test]
+    fn model_item_spills_follow_the_guest_frame_family() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let frame = 0x20_000;
+        mem.put_u64(frame - 0x278, 0x11_2233_4455)?;
+        mem.put_u32(frame - 0x288, 17)?;
+        mem.put_u64(frame + 0x130, 0x66_7788_99aa)?;
+        mem.put_u64(frame + 0x138, 0xdead_beef_0000_0023)?;
+        assert_eq!(model_item(&mem, 1, frame)?, (0x11_2233_4455, 17));
+        assert_eq!(model_item(&mem, 4, frame)?, (0x66_7788_99aa, 35));
+        Ok(())
     }
 
     #[test]

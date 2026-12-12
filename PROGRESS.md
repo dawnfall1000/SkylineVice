@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66t](docs/engine/boundary-coverage/world62.md#world66t-keyed-cascade-depth) resolved all eleven missing wetness inputs and recorded ten distinct model effects. The next stock pass faulted at 003016EF before register setup. The world frame remains unsubmitted.
-- **Next** — [Model boundary](docs/engine/boundary-coverage/world62.md#next-model-boundary) for 00301320 and earlier 00312A10 preparation. Map ownership of geometry data before console packing. Verify submission, completion, visible 3D and the reported transition flash.
+- **Last boot** — [world66u](docs/engine/boundary-coverage/world62.md#world66u-model-pass-handoff) recorded 11 model effects and returned from 00305A50 to primitive restore. Job 70 reached the private indirect draw at 001AE178. The world frame remains unsubmitted.
+- **Next** — Carry private versus shared row selection from 028C6E80 through the culling batch to the draw. Check the exact producer, row span, GPU write and lease before binding. Verify completion, presentation and the reported flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66u)
+
+[Higher model handoff](docs/engine/boundary-coverage/world62.md#world66u-model-pass-handoff) passed 126 Rust and six installer tests, staged checks and the previous 003016EF failure. 24 names were verified and four pseudo-C bodies refreshed. The first refusal is a private argument block with flags 4 and segment zero.
 
 ### 2026-12-12 (world66t)
 

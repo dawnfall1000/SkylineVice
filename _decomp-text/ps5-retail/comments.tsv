@@ -21503,11 +21503,21 @@ va	kind	text
 003012FB	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00301320	line_rpt	r21-r24: RunRetailPassDrawIndirectAndDispatch_301320: r23-p7 inference (static, FDE bounds from .eh_frame_hdr; AGC packet stubs called: CbDispatch=1,DcbCondExec=3,DcbDrawIndirect=2,DcbSetBaseIndirectArgs=2,DcbSetShRegistersIndirect=1). Role (alias, keep existing name): pass-runner draw-indirect+dispatch. Holds F-table slot descriptor-flush clone(s) at 003042A8 (load [ctx+idx*8+0x5540]; +0x18). Not witnessed in menu-x1 except the hooked draw entries. [ida-queue-r21-p7.json]
 00301338	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00301359	line_rpt	world66u [2968a7fcd692:2] | Save incoming geometry group in the aligned frame at RSP +130h. Item array at group +8h.
+00301365	line_rpt	world66u [2968a7fcd692:3] | Save the zero extended item index in the aligned frame at RSP +138h. 00301C3F reloads this index.
 003013CE	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Primary selector read after 003013B4 zero-extends the normalized low-byte kind; 003059D4 repeats on fallback row.
 00301480	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00301545	line_rpt	world66u [2968a7fcd692:4] | R13 binding set and R15D variation after stock technique selection. Inlined 002EBB00 family before shader register or descriptor preparation.
+003015F8	line_rpt	world66u [2968a7fcd692:5] | The variation at RSP +124h survives the callback and item. 0030580C reloads it before the next iteration.
+003016E3	line_rpt	world66u [2968a7fcd692:6] | Native pass handles cannot be decoded as stock stage layouts. World66t loaded 1 at +168h before the range call at 0030170F.
+003016EF	line_rpt	world66u [2968a7fcd692:7] | World66t read address 8 from RAX=1. The engine material is still available at 00301545.
 0030170F	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+00301714	line_rpt	world66u [2968a7fcd692:8] | Sibling test at pass +178h before 00301742. Both paths follow material scalar publication.
 00301742	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00301A2F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+00301AD0	line_rpt	world66u [2968a7fcd692:9] | Retain the signed group byte +31h and callback check between material selection and item publication.
+00301C58	line_rpt	world66u [2968a7fcd692:10] | Store selected item to TLS minus A80h before geometry. The array and index come from the engine group.
+00301C5F	line_rpt	world66u [2968a7fcd692:11] | Item in R11. RSP +30h captures it before the meshlet-set and ordinary item branches.
 00301FA6	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00301FD9	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00302412	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -21533,7 +21543,13 @@ va	kind	text
 00304B71	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 00304BF3	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 003054AB	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+003057F0	line_rpt	world66u [2968a7fcd692:12] | Clear TLS minus A80h for a completed or empty item before variation restore.
+00305804	line_rpt	world66u [2968a7fcd692:13] | Recover variation and restore the fixed state selected by the pass before advancing the loop.
+003059F1	line_rpt	world66u [2968a7fcd692:14] | Mode zero path initializes the item TLS and conditionally runs 002CDFE0 before emission.
+00305A43	line_rpt	world66u [2968a7fcd692:15] | Flush the pending TLS entries. The item reload follows at 00305A48.
+00305A50	line_rpt	world66u [2968a7fcd692:16] | R8B selects mesh versus indexed in the original. Model operation and native material still identify the work after TLS maintenance.
 00305F62	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0030646F	line_rpt	world66u [2968a7fcd692:17] | Reset primitive byte to four and reconcile dirty bit 18 before item clear and pass restore.
 003065BC	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00306604	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0030678A	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -21542,6 +21558,7 @@ va	kind	text
 00307027	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetBaseIndirectArgs, NID RmaJwLtc8rY, target ELF VA 0x8f69180
 0030704B	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDrawIndirect, NID 1q1titRBL6o, target ELF VA 0x8f69150
 003070DB	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
+0030723D	line_rpt	world66u [2968a7fcd692:18] | Tier below twelve and empty pass +20h and +28h call 00300380 on the selected wrapper with zero list argument.
 003073F3	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00307423	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 003075F2	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
@@ -21655,6 +21672,8 @@ va	kind	text
 00312622	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 003126A8	line_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | Optional TLS fs0-0xAC8 effect identity predicate, AL false skips.
 00312707	line_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | Optional TLS fs0-0xA50 index predicate, AL false skips.
+0031272B	line_rpt	world66u [2968a7fcd692:19] | Call 00312A10 only for input kind four. Store the returned kind, with 16 ending this selection.
+003127CB	line_rpt	world66u [2968a7fcd692:20] | Tail into 00301320 with binding set, selected kind, group, item index and end flag. Preserves the count range return at 0031E0B0.
 003127E4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00312805	line_rpt	world64j [b12957538bdd:13] | Geometry from model+8 pointer array. Skip geometry when flags+30h masked by C0h equal 40h. Single geometry fast path in 0031CB40 differs.
 00312834	line_rpt	world64k [94d80295f2e6:7] | After geometry flag exclusion retest model bounds +20h times (index+1) if callback retained. Zero skips the geometry.
@@ -21750,8 +21769,13 @@ va	kind	text
 0031CDD3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0031DC48	line_rpt	world64h [7258f65e1835:17] Role/alias: CheckVirtualRenderCandidateEnable. | TLS -10BEh must equal one, otherwise returns false.\nworld64i [9d1324850c59:7] | Job TLS -10BEh must equal one to enter the test.
 0031DFBF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0031E094	line_rpt	world66u [2968a7fcd692:21] | TLS supplied an explicit item index. The sibling counted loop calls the same selector.
+0031E0AB	line_rpt	world66u [2968a7fcd692:22] | PrepareModelGeometrySelection on the current index. World66t saved return 0031E0B0 identifies this arm.
+0031E0B0	line_rpt	world66u [2968a7fcd692:23] | Advance the index after selection, before clearing the model and item index in TLS at the end of the range.
 0031E0EB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0031E2EF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0031E3C0	line_rpt	world66u [2968a7fcd692:24] | Single-item sibling in the alternate count range.
+0031E3D5	line_rpt	world66u [2968a7fcd692:25] | Alternate counted sibling passes the computed index to 00312650.
 0031E413	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0031E438	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031EEA6	line_rpt	jumptable 000000000031F607 case 5

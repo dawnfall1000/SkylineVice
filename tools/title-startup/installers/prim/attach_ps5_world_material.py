@@ -50,11 +50,15 @@ from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 APPLY_BINDINGS = b"skylinevice_apply_effect_technique_bindings"
 MODEL_STEP = b"skylinevice_model_material_step"
 EXPORTS = (APPLY_BINDINGS, MODEL_STEP)
-# Inline 0009B250: material publication, geometry, then per-draw cleanup.
+# 0009B250 and 00301320 each inline material publication, item preparation
+# and emission around the stock callback, TLS maintenance and state restore.
 MODEL_STEPS = (
     (0x0009B44A, "498b8e680c0000", 0x0009BB00),
     (0x0009BB48, "488b9088f5ffff", 0x000A4C84),
     (0x000A4CDF, "4584e40f8427140000", 0x000A615D),
+    (0x00301545, "498b8e680c0000", 0x00301AD0),
+    (0x00301C5F, "488b9088f5ffff", 0x003059F1),
+    (0x00305A50, "4584c00f84ca090000", 0x0030646F),
 )
 
 _PE = 0x10000
@@ -100,7 +104,12 @@ def model_step_thunk(base, phase, iat):
     t = SavedThunk(base, _PE + entry, original, {"step": iat})
     _guest_tls(t)
     t.emit("4889c2")  # rdx = title fs:0
-    t.emit("4889e9")  # rcx = frame (rbp)
+    if phase < 3:
+        t.emit("4889e9")  # rcx = frame (rbp)
+    else:
+        # _SAVE stores pre-alignment RSP after the 80h red zone and ten pushes.
+        t.emit("488b8c2400020000")  # mov rcx,[rsp+200h]
+        t.emit("488d89d0000000")    # lea rcx,[rcx+D0h] = guest RSP
     t.emit("4d89e8")  # r8 = binding set (r13)
     t.emit("4589f9")  # r9d = variation (r15d)
     t.emit(b"\xbe" + phase.to_bytes(4, "little"))
@@ -108,7 +117,7 @@ def model_step_thunk(base, phase, iat):
     t.call("step")
     t.emit("85c0")
     t.rel("0f84", "stock")
-    if phase == 1:
+    if phase in (1, 4):
         t.emit("83f802")
         t.rel("0f84", "no_draw")
     t.emit("83f801")
@@ -116,23 +125,28 @@ def model_step_thunk(base, phase, iat):
 
     def native(target):
         t.restore()
-        t.emit("c4412057db")  # vxorps xmm11,xmm11,xmm11
+        if phase < 3:
+            t.emit("c4412057db")  # vxorps xmm11,xmm11,xmm11
         if phase == 0:
             t.emit("4489bd98fdffff")  # 9B4FD: [rbp-268h] = r15d
         elif phase == 1:
             t.emit("4c899d28feffff")  # 9BB4F: [rbp-1D8h] = r11
+        elif phase == 3:
+            t.emit("4489bc2424010000")  # 3015F8: [rsp+124h] = r15d
+        elif phase == 4:
+            t.emit("4c895c2430")  # 301C66: [rsp+30h] = r11
         t.resume(target)
 
     native(handled)
-    if phase == 1:
+    if phase in (1, 4):
         t.at("no_draw")
-        native(0x000A1B60)
+        native(0x000A1B60 if phase == 1 else 0x003057F0)
     t.at("stock")
     t.restore()
-    if phase == 2:
-        t.emit(t.original[:3])  # test r12b,r12b
-        t.rel("0f84", _PE + 0x000A610F)
-        t.resume()              # nonzero: 000A4CE8
+    if phase in (2, 5):
+        t.emit(t.original[:3])  # test r12b,r12b (0009B250) or r8b,r8b (00301320)
+        t.rel("0f84", _PE + (0x000A610F if phase == 2 else 0x00306423))
+        t.resume()              # nonzero: 000A4CE8 or 00305A59
     else:
         t.replay()
     return t.finish()
