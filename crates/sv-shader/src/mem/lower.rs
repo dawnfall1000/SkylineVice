@@ -1260,6 +1260,36 @@ mod tests {
     }
 
     #[test]
+    fn tbuffer_load_format_x_tessellation_unorm8_offen() {
+        use crate::decode::{Enc, decode_program_general};
+
+        for (w1, addr, dst) in [
+            (0x8012_0d07, 7, 13), // CS2309 +0x48c
+            (0x800b_0803, 3, 8),  // CS2319 +0x428
+            (0x8014_0707, 7, 7),  // CS2374 +0x55c overwrites its address
+        ] {
+            let words = [0xe9c0_1000u32, w1, 0xbf81_0000];
+            let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = decode_program_general(&code).unwrap();
+            assert_eq!(prog.stop, None);
+            assert_eq!(prog.ins[0].enc, Enc::MTBUF);
+            assert_eq!(prog.ins[0].name, "tbuffer_load_format_x");
+            let MemInst::Buffer(b) = MemInst::decode_at(&words, 0).unwrap().unwrap().0 else { panic!() };
+            assert!(b.offen && !b.idxen);
+            assert_eq!(b.data, BufferData::TFormat { comps: 1, d16: false, format: 56 });
+
+            let mut m = Ref::new();
+            m.bufs = vec![vec![0xffff_ffff, 0x1122_3380]];
+            m.v.fill(0xdead_beef);
+            m.v[addr] = 4;
+            let mut expected = m.v;
+            expected[dst] = (128.0f32 / 255.0).to_bits();
+            run(&mut m, &words[..2]);
+            assert_eq!(m.v, expected, "MTBUF second word {w1:#x}");
+        }
+    }
+
+    #[test]
     fn tbuffer_unorm8_unpack_and_missing_defaults() {
         let mut m = Ref::new();
         m.bufs = vec![vec![0x0000_00ff]];

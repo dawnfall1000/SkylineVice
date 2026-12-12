@@ -65,6 +65,7 @@
     (Enc::MIMG, 0xa5, "image_sample_b_a"),                // 51 stages, 1-9 0xd4 (f0940309) (AnyPS5 image table; not in the public forms)
     (Enc::MIMG, 0xb0, "image_sample_o_a"),                // 18 stages, 1-348 0xac (f0c0070b) (AnyPS5 image table; not in the public forms)
     (Enc::MIMG, 0xe7, "image_bvh64_intersect_ray"),       // 50 stages, 5-501 0x698 (f19c9f07)
+    (Enc::MTBUF, 0x0, "tbuffer_load_format_x"),           // tessellation, 5-2309 0x48c (e9c01000)
     (Enc::MTBUF, 0x2, "tbuffer_load_format_xyz"),         // 37 stages, 0-18 0x288 (e9921000)
     (Enc::MTBUF, 0x3, "tbuffer_load_format_xyzw"),        // 158 stages, 0-18 0x2d8 (e9c31000)
     (Enc::MUBUF, 0x5, "buffer_store_format_xy"),          // 20 stages, 5-539 0x804 (e0142000)

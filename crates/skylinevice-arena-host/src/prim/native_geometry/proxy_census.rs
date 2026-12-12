@@ -40,6 +40,7 @@ fn mounted_proxy_family() -> Result<()> {
     )?;
     let mut covered = [false; 3];
     let mut packed = [false; 2];
+    let mut cleared = [false; 3];
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -61,7 +62,8 @@ fn mounted_proxy_family() -> Result<()> {
                     .chunks_exact(4)
                     .any(|w| w[1..] == [b, 0x0d, 0xbf])
             };
-            if !(bit_test(0x9c) && bit_test(0x9b)) {
+            let direct = proxy_contract::cleared(&input);
+            if direct.is_none() && !(bit_test(0x9c) && bit_test(0x9b)) {
                 continue;
             }
             totals[1] += 1;
@@ -76,7 +78,7 @@ fn mounted_proxy_family() -> Result<()> {
                     &ready,
                     &pass.stages,
                     EnabledShaderFeatures::default(),
-                    mesh_draw::Selection::Proxy,
+                    if direct.is_some() { mesh_draw::Selection::Cleared } else { mesh_draw::Selection::Proxy },
                 )?;
                 // 001AE14C, world67a. Passes 18 and 19 use the same pair of
                 // packed-half locations with distinct vertex and pixel programs.
@@ -122,6 +124,27 @@ fn mounted_proxy_family() -> Result<()> {
                         .remap.iter().find(|(local, _)| *local == 12)
                         .ok_or_else(|| anyhow::anyhow!("missing PS2489 sampler remap"))?.1;
                     ensure!(samplers.contains(&(binding, 66, false)), "PS2489 fixed samplers {samplers:?}");
+                }
+                if let Some(offset) = direct {
+                    ensure!(offset == offsets.0 && mesh.required_zero_user_bits.is_empty(), "cleared selection mismatch");
+                    let (claimed, _) = proxy_bank::claim_cleared(&plan, &mesh.mesh().lowered, offset)?;
+                    ensure!(claimed.owner_claims.iter().all(|(flags, claim)|
+                        *flags == ash::vk::ShaderStageFlags::MESH_EXT && claim.starts_with("push stride buffer_stride_")),
+                        "unserved cleared proxy inputs {:?}", claimed.owner_claims);
+                    for stage in &mesh.stages {
+                        let layout = claimed.stage(stage.flags)?;
+                        let relocated = binder::relocate(&stage.lowered.spirv, &layout.remap, layout.push_offset)?;
+                        let result = sv_shader::harness::spvcheck::check_module(&relocated);
+                        ensure!(result.ok(), "cleared SPIR-V structure: {:?}", result.errors);
+                    }
+                    if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 24..=26) {
+                        let i = pass.ordinal - 24;
+                        ensure!(offset == 0x560 && vertex.ordinal == if i == 0 { 2305 } else { 2306 }
+                            && fragment.map(|f| f.ordinal) == Some(if i == 0 { 2494 } else { 2495 }),
+                            "wrong cleared mesh and pixel pair");
+                        cleared[i] = true;
+                    }
+                    return Ok(());
                 }
                 let (claimed, [_, queue, _, _]) = proxy_bank::claim(&plan, &programs, &mesh.mesh().lowered, offsets)?;
                 if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
@@ -182,6 +205,7 @@ fn mounted_proxy_family() -> Result<()> {
         }
     }
     report.flush()?;
+    ensure!(cleared == [true; 3], "cleared proxy coverage {cleared:?}");
     ensure!(packed == [true; 2], "packed PARAM4 proxy coverage {packed:?}");
     eprintln!("proxy census [fast launch, candidates, planned] {totals:?}");
     ensure!(

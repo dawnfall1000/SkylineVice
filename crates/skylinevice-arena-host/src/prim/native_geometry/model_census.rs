@@ -156,6 +156,31 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
         assert_eq!(sv_shader::fnv1a64(input.code), hashes[i]);
         assert_eq!(input.compute.context("missing workgroup")?.workgroup, [32, 1, 1]);
     }
+    // Scan the full material setup family, including forward and depth
+    // variants. Structural coverage does not establish descriptor residency.
+    let mut programs = std::collections::BTreeMap::new();
+    let mut count = 0;
+    for entry in ready.effects() {
+        for technique in &entry.techniques {
+            let name = String::from_utf8_lossy(&bytes[technique.name.clone()]);
+            if !name.to_ascii_lowercase().contains("tessellatedsetup") { continue; }
+            let Some(pass) = technique.passes.clone().next() else { continue; };
+            let stages = &entry.passes[pass].stages;
+            let PassStages::Compute(id) = stages else { continue; };
+            count += 1;
+            let input = sv_shader::fxdb::pass_stage_input(&ready, stages, *id)?;
+            let hash = sv_shader::fnv1a64(input.code);
+            assert_eq!(input.compute.context("missing setup workgroup")?.workgroup, [128, 1, 1]);
+            if let Some(previous) = programs.insert(id.ordinal, hash) {
+                assert_eq!(previous, hash);
+                continue;
+            }
+            let shader = lower_pass_stage_with_features(&ready, stages, *id, EnabledShaderFeatures::default())?;
+            let result = sv_shader::harness::spvcheck::check_module(&shader.spirv);
+            ensure!(result.ok(), "CS{} SPIR-V structure: {:?}", id.ordinal, result.errors);
+        }
+    }
+    assert_eq!((count, programs.len()), (73, 46));
     Ok(())
 }
 

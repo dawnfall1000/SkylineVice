@@ -1,5 +1,6 @@
 //! 001AE14C primary list, USER[10] bits 28 and 27 set. Both
 //! selection and output are the retained results of the matching flush.
+//! 001AE178 uses the cleared list's selection alone.
 //! 00300D96 single-list models set bit 28 alone and read the queue directly.
 use crate::sched::startup_instance_culling::ProxyRows;
 use crate::startup_reader_chokes as chokes;
@@ -99,33 +100,32 @@ fn unique_binding(descriptors: &[Descriptor], id: u32) -> Result<()> {
     Ok(())
 }
 
-// Only the proxy list uses these two additional pass side-table fields.
+fn block_descriptor(descriptors: &[Descriptor], offset: u32) -> Result<&Descriptor> {
+    let path = sv_shader::ResourcePath::user(2, offset);
+    let mut matches = descriptors.iter().filter(|d| d.set == 0 && d.source == path);
+    let d = matches
+        .next()
+        .with_context(|| format!("primary mesh list missing {}", path.key()))?;
+    ensure!(
+        matches.next().is_none(),
+        "primary mesh list duplicate {}",
+        path.key()
+    );
+    verify(d, Role::Block(offset))?;
+    unique_binding(descriptors, d.binding)?;
+    Ok(d)
+}
+
+// Only the primary proxy list uses both pass side-table fields.
 fn descriptor_indices(descriptors: &[Descriptor], offsets: (u32, u32)) -> Result<[u32; 4]> {
     ensure!(
         offsets.0 != offsets.1,
         "primary mesh list overlapping fields {offsets:x?}"
     );
-    let block = |offset| -> Result<u32> {
-        let path = sv_shader::ResourcePath::user(2, offset);
-        let mut matches = descriptors
-            .iter()
-            .filter(|d| d.set == 0 && d.source == path);
-        let d = matches
-            .next()
-            .with_context(|| format!("primary mesh list missing {}", path.key()))?;
-        ensure!(
-            matches.next().is_none(),
-            "primary mesh list duplicate {}",
-            path.key()
-        );
-        verify(d, Role::Block(offset))?;
-        unique_binding(descriptors, d.binding)?;
-        Ok(d.binding)
-    };
     let [bank, count] = queue_descriptors(descriptors)?;
     Ok([
-        block(offsets.0)?,
-        block(offsets.1)?,
+        block_descriptor(descriptors, offsets.0)?.binding,
+        block_descriptor(descriptors, offsets.1)?.binding,
         bank.binding,
         count.binding,
     ])
@@ -332,6 +332,22 @@ pub(super) fn claim(
     Ok((next, ids))
 }
 
+pub(super) fn claim_cleared(
+    plan: &BindPlan,
+    lowered: &Lowered,
+    offset: u32,
+) -> Result<(BindPlan, u32)> {
+    ensure!(
+        lowered.stage == Stage::Mesh && lowered.key.family == 0,
+        "unsupported cleared proxy mesh program {}",
+        lowered.key
+    );
+    let selection = block_descriptor(&lowered.descriptors, offset)?;
+    let mut next = plan.clone();
+    let binding = detach(&mut next, selection, Role::Block(offset))?;
+    Ok((next, binding))
+}
+
 fn claim_queue(plan: &BindPlan, descriptors: &[Descriptor]) -> Result<(BindPlan, [u32; 2])> {
     let [bank, count] = queue_descriptors(descriptors)?;
     let mut next = plan.clone();
@@ -355,12 +371,16 @@ pub(super) fn queue_limits(
     rec: &chokes::Recording<'_>,
     enabled: EnabledShaderFeatures,
 ) -> Result<vk::PhysicalDeviceLimits> {
-    rec.key.context("missing mesh list frame generation")?;
     ensure!(
         enabled.runtime_descriptor_array()
             && enabled.uniform_texel_buffer_array_non_uniform_indexing(),
         "mesh list needs runtimeDescriptorArray and shaderUniformTexelBufferArrayNonUniformIndexing"
     );
+    recording_limits(rec)
+}
+
+fn recording_limits(rec: &chokes::Recording<'_>) -> Result<vk::PhysicalDeviceLimits> {
+    rec.key.context("missing mesh list frame generation")?;
     vk_device::with_startup_device(|instance, physical, device| {
         ensure!(
             device.handle() == rec.device.handle(),
@@ -463,6 +483,31 @@ pub(super) fn bind_model(
     Ok(writes(ids, resources))
 }
 
+fn selection_slice(rows: &ProxyRows, limits: &vk::PhysicalDeviceLimits) -> Result<draws::BufferSlice> {
+    storage(rows.selection, limits)?;
+    Ok(draws::BufferSlice {
+        buffer: rows.selection.buffer,
+        offset: rows.selection.offset,
+        range: rows.selection.range,
+        lease: rows.lease.clone(),
+    })
+}
+
+/// Mesh 2305/2306 consume the retained selection without a private texel queue.
+pub(super) fn bind_cleared(
+    rec: &chokes::Recording<'_>,
+    rows: &ProxyRows,
+    plan: &mut BindPlan,
+    lowered: &Lowered,
+    offset: u32,
+) -> Result<Vec<DescriptorWrite>> {
+    let limits = recording_limits(rec)?;
+    let (next, binding) = claim_cleared(plan, lowered, offset)?;
+    let selection = selection_slice(rows, &limits).context("cleared mesh list selection")?;
+    *plan = next;
+    Ok(writes([binding], [(STORAGE, DescriptorResource::Buffer(selection))]))
+}
+
 pub(super) fn bind(
     image: usize,
     rec: &mut chokes::Recording<'_>,
@@ -475,13 +520,7 @@ pub(super) fn bind(
 ) -> Result<Vec<DescriptorWrite>> {
     let limits = queue_limits(rec, enabled)?;
     let (next, ids) = claim(plan, programs, lowered, offsets)?;
-    storage(rows.selection, &limits).context("primary mesh list PC164 selection")?;
-    let selection = draws::BufferSlice {
-        buffer: rows.selection.buffer,
-        offset: rows.selection.offset,
-        range: rows.selection.range,
-        lease: rows.lease.clone(),
-    };
+    let selection = selection_slice(rows, &limits).context("primary mesh list PC164 selection")?;
     let output = rows.output;
     ensure!(
         output.buffer != vk::Buffer::null() && output.offset == 0 && output.range == 0x40000 * 4,
@@ -650,6 +689,54 @@ mod tests {
         d.writable = true;
         assert!(detach_for_proxy(&mut plan, &d, Role::Block(0x320), Some(0x320)).is_err());
         assert_eq!(plan, before);
+    }
+
+    #[test]
+    fn cleared_proxy_detaches_only_the_exclusive_selection_without_a_queue() -> Result<()> {
+        let selection = Descriptor {
+            set: 0,
+            binding: 1,
+            source: ResourcePath::user(2, 0x560),
+            kind: DescKind::StorageBuffer,
+            detail: BindingDetail::Single,
+            writable: false,
+        };
+        let plan = fixture(&selection);
+        let mut mesh = Lowered {
+            stage: Stage::Mesh,
+            key: sv_shader::StageKey { family: 0, ordinal: 2305 },
+            spirv: vec![], workgroup: None, wave: sv_shader::WaveModel::Subgroup,
+            required_subgroup_size: None, descriptors: vec![selection.clone()],
+            push: Default::default(), vertex_inputs: vec![], vertex_fetches: vec![],
+            inputs: vec![], outputs: vec![], uses_lds_dwords: 0, fingerprint: 0,
+            notes: vec![], single_sample_contract: false, requires_fragment_quad_control: false,
+        };
+        let mut expected = plan.clone();
+        expected.slots[0].1 = SlotTarget::Unused;
+        expected.bindings[0].slot = None;
+        for ordinal in [2305, 2306] {
+            mesh.key.ordinal = ordinal;
+            let (next, binding) = claim_cleared(&plan, &mesh, 0x560)?;
+            assert_eq!(binding, 12);
+            assert_eq!(next, expected);
+        }
+        let mut alias = plan.clone();
+        alias.bindings[0].stages |= FRAGMENT;
+        assert!(claim_cleared(&alias, &mesh, 0x560).is_err());
+        assert!(claim_cleared(&plan, &mesh, 0x320).is_err());
+        mesh.descriptors.push(Descriptor { binding: 7, ..selection.clone() });
+        assert!(claim_cleared(&plan, &mesh, 0x560).is_err());
+        mesh.descriptors[1].source.byte = 0x320;
+        mesh.descriptors[1].binding = selection.binding;
+        assert!(claim_cleared(&plan, &mesh, 0x560).is_err());
+        mesh.descriptors.pop();
+        mesh.descriptors[0].writable = true;
+        assert!(claim_cleared(&plan, &mesh, 0x560).is_err());
+        mesh.descriptors[0].writable = false;
+        mesh.key.family = 1;
+        assert!(claim_cleared(&plan, &mesh, 0x560).is_err());
+        assert_eq!(plan, fixture(&selection));
+        Ok(())
     }
 
     #[test]

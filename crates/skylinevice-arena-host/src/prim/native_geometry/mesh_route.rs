@@ -267,7 +267,12 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
     let program = cache.programs.entry(key.clone()).or_insert_with(|| {
         (|| -> Result<_> {
             let selected = entry.pass(key.technique, key.variation).context("missing mesh variation")?;
-            let (pass, bank_offsets) = if key.selection == mesh_draw::Selection::Proxy {
+            let (pass, bank_offsets) = if key.selection == mesh_draw::Selection::Cleared {
+                let offsets = proxy_contract::offsets(ready, entry, selected)?;
+                let pass = mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, key.selection)?;
+                ensure!(pass.required_zero_user_bits.is_empty(), "cleared mesh was specialized for another selector");
+                (pass, Some(offsets))
+            } else if key.selection == mesh_draw::Selection::Proxy {
                 let offsets = proxy_contract::offsets(ready, entry, selected)?;
                 let pass = mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, mesh_draw::Selection::Proxy)?;
                 proxy_bank::indices(&pass.mesh().lowered, offsets)?;
@@ -458,6 +463,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         let program_key = ProgramKey { image, device: rec.device.handle(), readiness: Arc::as_ptr(&ready) as usize,
             effect, technique: selector, variation, selection: match (primary, work) {
+                (Some(draw), None) if draw.word == 0 && proxy_contract::cleared(&input).is_some() => {
+                    let offsets = proxy_contract::offsets(&ready, entry, pass)?;
+                    ensure!(proxy_contract::cleared(&input) == Some(offsets.0), "cleared mesh selection field mismatch");
+                    mesh_draw::Selection::Cleared
+                }
                 (Some(_), None) => mesh_draw::Selection::Proxy,
                 (None, Some(_)) => mesh_draw::Selection::Model,
                 (None, None) => mesh_draw::Selection::Direct,
@@ -487,9 +497,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let rows = if let Some(draw) = primary {
             let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.arguments)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
-            extra = proxy_bank::bind(image, rec, &rows, &mut plan, &programs, &program.pass.mesh().lowered, enabled,
-                program.bank_offsets.context("missing proxy bank offsets")?)
-                .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy bank binding")?;
+            let offsets = program.bank_offsets.context("missing proxy bank offsets")?;
+            extra = if program_key.selection == mesh_draw::Selection::Cleared {
+                proxy_bank::bind_cleared(rec, &rows, &mut plan, &program.pass.mesh().lowered, offsets.0)
+            } else {
+                proxy_bank::bind(image, rec, &rows, &mut plan, &programs, &program.pass.mesh().lowered, enabled, offsets)
+            }.with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy bank binding")?;
             read_keys.push(draw.vertex as u64);
             Some(rows)
         } else {
@@ -740,7 +753,7 @@ mod tests {
         };
         let mut cache = HashMap::from([(key.clone(), 1)]);
         assert_eq!(cache.get(&key), Some(&1));
-        for selection in [mesh_draw::Selection::Model, mesh_draw::Selection::Proxy] {
+        for selection in [mesh_draw::Selection::Model, mesh_draw::Selection::Proxy, mesh_draw::Selection::Cleared] {
             key.program.selection = selection;
             assert_eq!(cache.get(&key), None);
         }

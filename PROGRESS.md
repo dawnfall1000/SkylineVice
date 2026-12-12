@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67e](docs/engine/boundary-coverage/world62.md#world67e-publish-the-comparison-image-with-the-engine-defaults) job 69 recorded pass 18. The cleared draw on pass 24 stopped at mesh stage 2305. No confirmed world presentation.
-- **Next** — Map the cleared selection family at 001AE178, including stages excluded from the two-bit proxy filter. Keep terrain and water branches in the verification batch.
+- **Last boot** — [world67f](docs/engine/boundary-coverage/world62.md#world67f-cleared-proxy-draws-and-typed-material-loads) job 69 recorded pass 18. Pass 24 accepted the cleared selection and stopped at A143. No confirmed world presentation.
+- **Next** — Trace the 48-byte geometry view from allocation to its shader consumers and verify ownership across rotations.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67f)
+
+Separated cleared mesh selection from command indexing. Lowered the typed scalar loads in all nine affected material programs. All 46 setup stages pass structural lowering. Verified five IDA sites, refreshed pseudo-C and synchronized Zword. See [world67f](docs/engine/boundary-coverage/world62.md#world67f-cleared-proxy-draws-and-typed-material-loads) for checks and the pass 24 stop.
 
 ### 2026-12-12 (world67d–e)
 

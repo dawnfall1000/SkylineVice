@@ -63,6 +63,48 @@ pub(super) fn offsets(
     )
 }
 
+// 001AE178 clears USER[10] before selecting the shared or private command.
+// In this family s18 holds USER[10]. The two shift tests at 58h and 160h
+// skip to 12Ch and 264h for zero. There is no nested meshlet queue.
+// The original shader is lowered unchanged, including the guarded selection
+// load at 1ECh. The descriptor at that load must match the engine semantic.
+pub(super) fn cleared(input: &sv_shader::StageInput<'_>) -> Option<u32> {
+    if input.key.family != 0
+        || input.user_sgprs != 11
+        || !sv_shader::ngg::is_fast_launch(input)
+        || sv_shader::ngg::user_sgpr_base(input) != 8
+    {
+        return None;
+    }
+    cleared_offset(input.code)
+}
+
+fn cleared_offset(code: &[u8]) -> Option<u32> {
+    let word = |pc| Some(u32::from_le_bytes(code.get(pc..pc + 4)?.try_into().ok()?));
+    for (pc, expected) in [
+        (0x54, 0x9010_9d12),
+        (0x58, 0xbf08_ff12),
+        (0x5c, 0x1fff_ffff),
+        (0x84, 0xbf84_0029),
+        (0x140, 0x8700_ff12),
+        (0x144, 0x0800_0000),
+        (0x160, 0xbf08_ff12),
+        (0x164, 0x1fff_ffff),
+        (0x1dc, 0xbf84_0021),
+        (0x1e8, 0xbf84_000e),
+        (0x1ec, 0xf408_0305),
+        (0x1f4, 0x8f6a_8212),
+        (0x1f8, 0x876a_ff6a),
+        (0x1fc, 0x1fff_fffc),
+    ] {
+        if word(pc)? != expected {
+            return None;
+        }
+    }
+    let encoded = word(0x1f0)?;
+    (encoded & 0xffe0_0007 == 0xfa00_0000).then_some(encoded & 0x1f_ffff)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001AE153	BranchToClearedProxyForZeroSelection	001AE153	ELF_BYTES_MATCH	PASS
+001AE178	RememberProxyTableWithoutSelection	001AE178	ELF_BYTES_MATCH	PASS
+001AE183	TestPrivateProxyIndirectArguments	001AE183	ELF_BYTES_MATCH	PASS
+063EF2D1	ClearMeshUserPairOwner	063EF2D1	ELF_BYTES_MATCH	PASS
+063EF2E9	ClearProxyShaderUserMirrorWord	063EF2E9	ELF_BYTES_MATCH	PASS

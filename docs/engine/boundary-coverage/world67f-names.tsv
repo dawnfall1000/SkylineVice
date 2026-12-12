@@ -1,0 +1,6 @@
+va	name	kind	comment
+001AE153	BranchToClearedProxyForZeroSelection	code	One entry to the cleared proxy branch. ESI zero goes to 001AE178. Other branches reach the same arm. Keep argument selection separate.
+001AE178	RememberProxyTableWithoutSelection	code	World67e job 69 pass 24 prop_batch_slod_regiontint_cpv mesh 2305 FNV 7a48543fc7004f7d, PS2494. Cleared USER10 leaves PC84 and PC1DC on direct paths. PC1EC selection descriptor USER2+560h still linked to 7B09BD38. Shared arguments 9B5h.
+001AE183	TestPrivateProxyIndirectArguments	code	After the selection setter or clear, owner+A4 bit 2 selects private +88h over the shared +38h table and 16-byte row. Zero shader word does not mean zero argument index.
+063EF2D1	ClearMeshUserPairOwner	code	Clear context+1E6E8h indexed by the user word divided by two on the empty prior path, before zeroing the user mirror.
+063EF2E9	ClearProxyShaderUserMirrorWord	code	Zero one CPU user dword at context+1E6A8h indexed by sum of two byte selectors. Before 063EF330. Mesh 2305 and 2306 read USER10 through s18 and compare against 1FFFFFFFh at PC58 and PC160.

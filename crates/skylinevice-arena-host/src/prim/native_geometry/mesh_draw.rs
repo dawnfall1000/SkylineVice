@@ -285,6 +285,7 @@ pub(crate) fn lower_pass_mesh(
 pub(crate) enum Selection {
     Direct,
     Proxy,
+    Cleared,
     Model,
 }
 
