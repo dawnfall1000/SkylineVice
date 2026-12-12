@@ -1,4 +1,4 @@
-//! Shared frame and RDP textures for empty model table B fields. The semantic
+//! Shared frame, RDP and grass textures for empty model table B fields. The semantic
 //! words select live slots, independently of a pass's USER[2] field offsets.
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::startup_reader_chokes::{self as chokes, ImageRole, NativeBinding};
@@ -18,6 +18,10 @@ const PARTICLE_ID: u32 = 0x0C03_6AB2;
 const PARTICLE_ROOT: u32 = 0x0D51_BC18;
 const RDP_ID: u32 = 0x0C03_6AC4;
 const RDP_ROOT: u32 = 0x0BE4_5AE0;
+const GRASS_DICTIONARY_ID: u32 = 0x0C03_6B00;
+const GRASS_DICTIONARY_TEXTURE: u32 = 0x0C03_6B60;
+const GRASS_SHARED_ID: u32 = 0x0D06_865C;
+const GRASS_SHARED_TEXTURE: u32 = 0x0C16_1A20;
 const CASCADE_ID: u32 = 0x0C03_69E8;
 const CASCADE_SHARED: u32 = 0x0E3D_1C30;
 
@@ -43,19 +47,32 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result
     else {
         return Ok(None);
     };
-    let (semantic, root, expected) = match (*dim, *arrayed) {
+    let (candidates, expected): (&[(u32, u32)], vk::ImageViewType) = match (*dim, *arrayed) {
         // 00929083 reads the selected 36529973 texture directly for 12A7C75B.
-        (ImageDim::D2, true) => (FRAME_ID, FRAME_TEXTURE, vk::ImageViewType::TYPE_2D_ARRAY),
+        (ImageDim::D2, true) => (&[(FRAME_ID, FRAME_TEXTURE)], vk::ImageViewType::TYPE_2D_ARRAY),
         // 0164DE7F reads a wrapper for 136D4AF8.
-        (ImageDim::D1, false) => (PARTICLE_ID, PARTICLE_ROOT, vk::ImageViewType::TYPE_1D),
-        // 0164E8DE reads the C6F8AAEE wrapper published at 06419385.
-        (ImageDim::D2, false) => (RDP_ID, RDP_ROOT, vk::ImageViewType::TYPE_2D),
+        (ImageDim::D1, false) => (&[(PARTICLE_ID, PARTICLE_ROOT)], vk::ImageViewType::TYPE_1D),
+        (ImageDim::D2, false) => (&[
+            // 0164E8DE reads the C6F8AAEE wrapper published at 06419385.
+            (RDP_ID, RDP_ROOT),
+            // 0092CF6E/76 reads 3D781CDA directly. 0654F665/67C already
+            // selected dictionary texture 1ACD5876 or the engine fallback.
+            (GRASS_DICTIONARY_ID, GRASS_DICTIONARY_TEXTURE),
+            // 029A33B9..D3 publishes F7387DD4. 00938EC5..EE5 uses +28
+            // of the direct texture for PS6063 and PS6064.
+            (GRASS_SHARED_ID, GRASS_SHARED_TEXTURE),
+        ], vk::ImageViewType::TYPE_2D),
         _ => return Ok(None),
     };
-    let id = mem.u16_at(mem.global(semantic))?;
-    if id == 0 || id >> 2 != key.slot {
-        return Ok(None);
+    let mut selected = None;
+    for &(semantic, root) in candidates {
+        let id = mem.u16_at(mem.global(semantic))?;
+        if id != 0 && id >> 2 == key.slot {
+            selected = Some((semantic, root, id));
+            break;
+        }
     }
+    let Some((semantic, root, id)) = selected else { return Ok(None) };
     let mut texture = mem.global_ptr(root)?;
     if texture != 0 && matches!(root, PARTICLE_ROOT | RDP_ROOT) {
         texture = mem.u64_at(
@@ -565,6 +582,46 @@ mod tests {
             })
         );
         assert_eq!(mem.bytes, before);
+        Ok(())
+    }
+
+    #[test]
+    fn grass_planes_follow_live_ids_and_direct_texture_records() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        for (semantic, root, slot, texture) in [
+            (0x0C03_6B00, 0x0C03_6B60, 51u16, 0x30000usize),
+            (0x0D06_865C, 0x0C16_1A20, 228, 0x40000),
+        ] {
+            let key = draws::SlotKey { slot, ..KEY };
+            let record = texture + 0x60000;
+            mem.put_u64(mem.g(root), texture as u64)?;
+            mem.put_u64(texture + 0x28, record as u64)?;
+            // An incorrect wrapper hop also leads to a valid record.
+            mem.put_u64(texture + 8, 0x70000)?;
+            mem.put_u64(0x70028, 0x80000)?;
+            assert!(source(&mem, draws::SlotKey { slot: 0, ..key }, &PLANE)?.is_none());
+            for dirty in 0u16..4 {
+                let id = (slot << 2) | dirty;
+                mem.write(mem.g(semantic), &id.to_le_bytes())?;
+                assert_eq!(source(&mem, key, &PLANE)?, Some(Source {
+                    semantic, id, texture, record, expected: vk::ImageViewType::TYPE_2D,
+                }));
+            }
+            assert!(source(&mem, draws::SlotKey { slot: slot + 1, ..key }, &PLANE)?.is_none());
+            assert!(source(&mem, draws::SlotKey { table: draws::Table::A, ..key }, &PLANE)?.is_none());
+            for kind in [
+                ARRAY, LINE,
+                DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: true, comp: Comp::Float },
+                DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Uint },
+            ] {
+                assert!(source(&mem, key, &kind)?.is_none());
+            }
+            mem.put_u64(texture + 0x28, 0)?;
+            assert!(source(&mem, key, &PLANE)?.is_none());
+            mem.put_u64(mem.g(root), 0)?;
+            mem.put_u64(0x28, 0x80000)?;
+            assert!(source(&mem, key, &PLANE)?.is_none());
+        }
         Ok(())
     }
 

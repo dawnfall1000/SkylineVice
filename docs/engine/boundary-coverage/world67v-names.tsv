@@ -1,0 +1,11 @@
+va	name	kind	comment
+0092CF6E	ReadFrameTexture3D781CDASemantic	code	Read classed semantic 0C036B00 (3D781CDA). World67t reached terrain_lod_grass_wetness pass 2 with this field empty at B51. PS6064 loads it at PC640 through USER2+B50h, PS6063 uses +DE0h.
+0092CF76	LoadFrameTexture3D781CDA	code	Direct 0C036B60 texture. Test pointer and id separately before using texture+28h. The slot is id>>2. This consumer does not unwrap a +8h child.
+0654F665	PublishSelectedFrameTexture1ACD5876	code	Store dictionary key 1ACD5876 selection in 0C036B60 before testing for null. A failed search or null value takes 0654F675. See 0092CF76 for B51 binding.
+0654F67C	PublishFrameTexture1ACD5876Fallback	code	Publish the engine choice from 0E769EF0 to 0C036B60 when the dictionary has no live texture. Readers must retain the selected publication.
+029A33B9	LookupRippleTextureF7387DD4	code	Class 0 hash F7387DD4 follows the two rotating buffer semantic lookups. Store the returned id at 0D06865C. PS6064 reads this D2 at USER2+C90h and queries its extent before the record loop.
+00938EC5	ReadRippleTextureF7387DD4Semantic	code	Check 0D06865C before binding 0C161A20. World67t B228 missing for PS6064. PS6063 uses a different field at +1020h.
+00938ED7	LoadRippleTextureF7387DD4	code	Select direct texture in 0C161A20 then load its +28h record. This texture and the D108AEFF per-record T32 images have separate owners.
+0C036B60	SelectedFrameTexture1ACD5876	data	Direct texture selected by 0654F665 or 0654F67C and bound to 3D781CDA by 0092CF76.
+0D06865C	RippleTextureF7387DD4SemanticId	data	Classed semantic lookup at 029A33B9. Shift right by two for the table B index at 00938EE1.
+0C161A20	RippleTextureF7387DD4	data	Texture role inferred from the 00938ED7 consumer and grass PS6064. This global has multiple writers. Resolve its current publication at draw time.

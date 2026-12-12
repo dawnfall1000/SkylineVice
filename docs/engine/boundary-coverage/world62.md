@@ -1847,3 +1847,29 @@ PS6064 loads the A2 count at PC C4. In the loop, PC150 computes the 90h stride, 
 316 focused checks passed. [Five labels and comments](world67u-names.tsv) [verified on reopen](world67u-verify.tsv) at SHA-256 `1c824c463cbed8b7f2c30b384ef097e7e3860e9755a1ae88ea6e6b07c43f2f85`. The named 00938B10 pseudo-C regenerated without fallback, eight copies refreshed and Zword verified 16,037 names. The staged DLL `45d975eb1a1bc34e83e46cd18090ad32a25b587f4b4f70aef5f7f4d6a0793aeb` resolved 989 imports from 1,062 exports. Four PE checks passed and 327 census entries remain uncovered.
 
 Normal startup reached intro frame 450, twelve proxy combinations and job 70. At epoch 1286, terrain_lod_grass_wetness 2 failed in phase 2. A146 resolved after the A2 miss. A2, A227, B51 and B228 remained absent. Both rotating shells were live, mode 2, serial 1017, lane 0 with +40h record aliases. Constants id 8, child 101E0668C0. Records id 38C, child 1027391C60. The engine count was 2. See `target/ps5-kyty-world67u.log.err`. This was a verified diagnostic result. The failed draw never reached submission.
+
+## world67v Grass frame textures and ripple records
+
+Job 70, 0009B250, terrain_lod_grass_wetness passes 1–3. The missing inputs in world67u came from three publications.
+
+- B51 reads 0C036B60 after engine dictionary selection at 0654F665 and the null path at 0654F67C. B228 independently reads 0C161A20, using the F7387DD4 semantic at 0D06865C. Both use the direct +28h record. The shared resolver fills empty slots only and checks the sampled view.
+- A2 and A227 use the original 00938B10 selection for each rotating wrapper. At 081FC104 and 081FC180 the producer locks the selected children separately. 0133E681 multiplies the low twelve stride bits by the element count. Direct storage is at child+18h. The +1600h usage branch adds the lock offset, zero for these calls. The +980h special mapping is outside this proof. Constants include both 2A8h elements. PS6063/6064 use the count at 081FC1B3 and the current 90h rows. History stays with the engine.
+- 081FC5D4 indexes the source table by the row ordinal. Use its +D0h owner or the engine default at 081FC79E. Verify the record token against the original +8Ch index, lease that D2 view and rewrite only +8Ch in the private upload. Material indices occupy 0–3. Ripple indices start at 4 in the same fragment bank. The layout signature and sampled-image limits include every entry. A bad lease, inconsistent ID or absent record backing cannot yield a valid draw. No support for wind history is implied.
+
+Zword binary `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a`. Partial functions were checked against the original ELF, including both lock branches, the current loop, the default selection and the T32 store.
+
+| ELF | Status | Graph | Decompilation |
+| --- | --- | --- | --- |
+| 0x0092CD20 | complete | `e398d2c1930bfb5d73eee6fcca013ac86d21691d615d4570e0d47e44b7c5ffdc` | `79155101163801b03c49f9b91262057d052777813aa1d476f230ea609ada918e` |
+| 0x0654ECA0 | partial | `fa9792415fd77af84d57effa8284d0128aace8d19bb21b2f97f6c68a8cb84ece` | `372a90ffd6701404fb73816336d1d1a811d9ceaf746f6d5279977537a6282d68` |
+| 0x029A3300 | partial | `70cae77e5c9e4e3abe147dbd1194f5bcb8c1d2530ced889223be69b23d06fce4` | `086f18a4f146decdeea651f55339ad5d80943e02059cfe5301eaf146c3d64bb9` |
+| 0x0133E600 | partial | `3e95a40c69600e46cf4d974630a97fd392160bf6ffa6e0de206ea2c2d673d488` | `d144f468428ff3a8595c4db05fe7bea01a8e74d2cb288e37c52c35bfc02dd551` |
+| 0x081F94C0 | partial | `d3c09da452f848e5d1c58b6d656c150e83ffc0eedc79602b0a79f509604a8aaa` | `5444db56f3ce2697ddb5f779587b05f14c9a46eb4f804ce39deed306dde4a4a7` |
+
+[Texture names](world67v-names.tsv) and [reopen checks](world67v-verify.tsv) verified nine names and ten comments at `8150a97d2d57f1abe0d023ba0ff809ff28eb7bac5fa53fc8be2ce23c6632d252`. All 13 named pseudo-C functions regenerated. Eight query copies refreshed and Zword synchronized.
+
+[Lock and row names](world67w-names.tsv) and [second reopen](world67w-verify.tsv) verified nine names and comments at `b1f4432ab6683fee98ad5c969965997c01d8eee32a3327e4485a45119d998099`. The export helper initially expected an older prior export. After checking the working text against the verified world67v export, publication succeeded. Both named pseudo-C functions regenerated without fallback, eight query copies refreshed and Zword verified 16,039 names.
+
+322 checks passed. Staged DLL `3ee2abe8a8d84e295c89aa336a4d053e5dd1e6d8d7fdb0b9074f84cdd82d596b` resolved 989 imports from 1,062 exports. Four staged PE checks passed. Boundary census reported 327 uncovered entries before normal startup.
+
+World67v reached intro frame 450, twelve distinct job 69 proxy combinations and two job 70 model recordings at epoch 1333. Standard 20 recorded CS656 with 57 meshlets. Grass 2 recorded CS656 with nine meshlets. A2 uploaded 1,360 bytes, A227 uploaded 288 and the extra texture owners were 10A001EB340 and 10A001EB2C0. B51 resolved to BC7_UNORM_BLOCK and B228 to R16_UNORM. The next 0009B250 phase 0 refused standard_emissive_layer 20 prebuilt scalar 1. No GPU completion or world presentation established. See `target/ps5-kyty-world67v.log.err`.

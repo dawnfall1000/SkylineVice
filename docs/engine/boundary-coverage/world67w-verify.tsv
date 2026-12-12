@@ -1,0 +1,10 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0133E681	ReadSelectedRootElementStride	0133E681	ELF_BYTES_MATCH	PASS
+0133E69B	SelectRootMappingByUsage	0133E69B	ELF_BYTES_MATCH	PASS
+0133E6B7	ReadSelectedRootDirectMapping	0133E6B7	ELF_BYTES_MATCH	PASS
+081FC104	LockCurrentRippleRecordReplica	081FC104	ELF_BYTES_MATCH	PASS
+081FC180	LockCurrentRippleConstantReplica	081FC180	ELF_BYTES_MATCH	PASS
+081FC1B3	PublishCurrentRippleConstantCount	081FC1B3	ELF_BYTES_MATCH	PASS
+081FC5D4	SelectRippleSourceByRowIndex	081FC5D4	ELF_BYTES_MATCH	PASS
+081FC6C0	ReadRippleTextureViewRecord	081FC6C0	ELF_BYTES_MATCH	PASS
+081FC79E	UseDefaultRippleTextureOwner	081FC79E	ELF_BYTES_MATCH	PASS

@@ -15333,6 +15333,8 @@ va	name	kind
 0092C890	BindBillboardStructuredRing44	function
 0092C920	SelectBillboardStructuredRingBase	code
 0092CD20	BindCtxClass0PointerFromRecordBySemantic	function
+0092CF6E	ReadFrameTexture3D781CDASemantic	code
+0092CF76	LoadFrameTexture3D781CDA	code
 0092D0F1	reference___stack_chk_guard_92d0f1	code
 0092E04C	reference___stack_chk_guard_92e04c	code
 0092E0B1	call___stack_chk_fail_92e0b1	code
@@ -15402,6 +15404,8 @@ va	name	kind
 00938C30	ReadRippleRecordSemanticForBind	code
 00938C92	SelectRippleRecordBacking	code
 00938CA8	PublishRippleRecordViewToGraphicsContext	code
+00938EC5	ReadRippleTextureF7387DD4Semantic	code
+00938ED7	LoadRippleTextureF7387DD4	code
 009396D2	ReadRippleConstantRotationStamp	code
 009396FC	ReadRippleRecordRotationStamp	code
 00939FE0	UpdateFrameRowsAndBindTopDownInputs	function
@@ -33234,6 +33238,9 @@ va	name	kind
 0133E655	SelectRetailRootChildFromLiveSerial	code
 0133E66B	AdjustRotatingLaneCountForFlags	code
 0133E672	SelectRotatingLaneFromRemainder	code
+0133E681	ReadSelectedRootElementStride	code
+0133E69B	SelectRootMappingByUsage	code
+0133E6B7	ReadSelectedRootDirectMapping	code
 0133E907	ResolveCountStrideMapPointer	code
 0133EA8C	reference___stack_chk_guard_133ea8c	code
 0133EC7D	call___stack_chk_fail_133ec7d	code
@@ -69129,6 +69136,7 @@ va	name	kind
 029A3300	SetupRotatingRippleAndWindInputs	function
 029A339A	LookupRippleConstantsSemantic	code
 029A33A6	LookupRippleRecordSemantic	code
+029A33B9	LookupRippleTextureF7387DD4	code
 029A351F	SetRippleRecordStride	code
 029A3605	call_memcpy_29a3605	code
 029A3630	PedTextureBackingCreateCaller	function
@@ -171747,6 +171755,8 @@ va	name	kind
 0654F452	StoreFrameTextureOverride4CA4DDFC	code
 0654F4F8	StoreFrameTexture375C13DA	code
 0654F50B	StoreFrameTexture375C13DADefault	code
+0654F665	PublishSelectedFrameTexture1ACD5876	code
+0654F67C	PublishFrameTexture1ACD5876Fallback	code
 06552CB0	BindRetailExplicitCascadeComparisonTexture	function
 06552D0C	PublishRetailExplicitCascadeComparisonRecord	code
 065597C0	SetFrameProjectionVectorC0	function
@@ -224855,11 +224865,17 @@ va	name	kind
 081FB367	call_sceKernelWaitEventFlag_81fb367	code
 081FBF4D	call_memcpy_81fbf4d	code
 081FC0CF	LoadRippleRingForFrameUpdate	code
+081FC104	LockCurrentRippleRecordReplica	code
 081FC131	LoadPreviousRippleRecordsForUpload	code
 081FC14F	call_memcpy_81fc14f	code
+081FC180	LockCurrentRippleConstantReplica	code
+081FC1B3	PublishCurrentRippleConstantCount	code
 081FC5CD	ReadCurrentRippleSourceTable	code
+081FC5D4	SelectRippleSourceByRowIndex	code
 081FC6B0	SelectRippleSourceTextureOwner	code
+081FC6C0	ReadRippleTextureViewRecord	code
 081FC6CF	StoreRippleRecordTextureIndex	code
+081FC79E	UseDefaultRippleTextureOwner	code
 081FC930	call_memcpy_81fc930	code
 081FC94B	call_memcpy_81fc94b	code
 081FCA32	call_memcpy_81fca32	code
@@ -269325,6 +269341,7 @@ va	name	kind
 0C036B2A	RetailFrameBitTwelveSemanticSlot	data
 0C036B48	FrameTextureOverride4CA4DDFC	data
 0C036B50	FrameTexture375C13DAOrBlack	data
+0C036B60	SelectedFrameTexture1ACD5876	data
 0C036BD0	RetailFrameArrayTexture36529973	data
 0C042D00	BillboardFrameRecordLiveScalar	data
 0C042D08	g_retailSceneFirstWritableFloatBacking	data
@@ -269367,6 +269384,7 @@ va	name	kind
 0C15016C	WorldRegistryExtensionType2FId	data
 0C1501D4	WorldRegistryExtensionType30Id	data
 0C161A00	StreamingTextureSlotTable	data
+0C161A20	RippleTextureF7387DD4	data
 0C16771C	WorldRegistryExtensionType14Id	data
 0C167780	RenderPhaseList	data
 0C167830	CascadeShadowAuxResourceRecordRoot	data

@@ -1,0 +1,10 @@
+va	name	kind	comment
+0133E681	ReadSelectedRootElementStride	code	Mask child+C to 12 bits. Multiply by child+8 count and publish byte length at lock+18. Ripple constants use stride 2A8h and source records use 90h.
+0133E69B	SelectRootMappingByUsage	code	Mask child+10h by 1F80h. 980h branches to special mapping, 1600h adds the lock offset, otherwise read the direct child+18h pointer. Both 081FC104 and 081FC180 initialize offset zero.
+0133E6B7	ReadSelectedRootDirectMapping	code	Direct lock branch returns the selected child CPU mapping at +18h. This is separate from the record at +28h used for a graphics bind.
+081FC104	LockCurrentRippleRecordReplica	code	Call 0133E600 on the rotating D108AEFF root. R14 receives the mapped rows at 081FC12A. The history write starts at count times 90h.
+081FC180	LockCurrentRippleConstantReplica	code	Call 0133E600 on the 06AD2A7A root independently of the D108AEFF lock. R15 receives this pointer at 081FC1A6.
+081FC1B3	PublishCurrentRippleConstantCount	code	Store dword from 0D03D98C at byte zero of the selected constants. Grass PS6063 and PS6064 load it at PC C4 and walk the current records only.
+081FC5D4	SelectRippleSourceByRowIndex	code	Index the pointer table by RDX. Use the same ordinal times 90h for the output and read the selected object's texture at +D0h.
+081FC6C0	ReadRippleTextureViewRecord	code	Use the selected owner's +28h record and its +18h token. Verify the index stored at +8Ch before remapping into the shared grass fragment image array.
+081FC79E	UseDefaultRippleTextureOwner	code	Null source texture takes the owner in RAX from 0E769EF0 and rejoins 081FC6C0. Preserve this publication separately from the fixed F7387DD4 texture.

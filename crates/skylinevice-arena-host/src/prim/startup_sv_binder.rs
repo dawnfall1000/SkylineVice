@@ -286,6 +286,9 @@ pub(crate) enum Source {
     ProxyImageBank,
     /// PS2421, PS2438 and PS1967 read five, six and ten flat 2D views respectively.
     ProxyFlatImageBank(u32),
+    /// PS6063/6064 share one flat 2D array across four material views and
+    /// the ripple images selected by the 0x90-byte A227 records at +0x8c.
+    GrassImageBank(u32),
     /// No engine slot can serve it; the named owner must claim the binding.
     Owner(String),
 }
@@ -409,7 +412,7 @@ impl PlannedBinding {
 
     fn explicit_image_bank(&self) -> bool {
         matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank
-            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_))
+            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_))
     }
 
     fn descriptor_count(&self) -> u32 {
@@ -417,7 +420,7 @@ impl PlannedBinding {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
             Source::MaterialImageBank => 5,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
-            Source::ProxyFlatImageBank(count) => count,
+            Source::ProxyFlatImageBank(count) | Source::GrassImageBank(count) => count,
             _ => 1,
         }
     }
@@ -621,7 +624,8 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::MaterialImageBank | Source::ModelImageBank | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) =>
+                Source::MaterialImageBank | Source::ModelImageBank | Source::ProxyImageBank
+                | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) =>
                     bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
                     out.owner_claims.push((stage.flags, format!("binding {}: {what}", d.binding)));
@@ -1231,6 +1235,10 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
                 ensure!(matches!(*count, 5 | 6 | 10), "unsupported proxy flat image count {count} at binding {}", b.binding);
                 ImageDim::D2
             }
+            (Source::GrassImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
+                ensure!(*count >= 4, "grass image count {count} lacks the four material views at binding {}", b.binding);
+                ImageDim::D2
+            }
             _ => bail!("invalid material image bank stage {:?} at binding {}", b.stages, b.binding),
         };
         ensure!(
@@ -1243,17 +1251,18 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
             "invalid material image bank layout at binding {}", b.binding
         );
     }
-    let sampled = |stages: vk::ShaderStageFlags| -> u32 {
+    let sampled = |stages: vk::ShaderStageFlags| -> Result<u32> {
         plan.bindings.iter().filter(|b| b.stages.intersects(stages) && matches!(b.ty,
             vk::DescriptorType::SAMPLED_IMAGE | vk::DescriptorType::COMBINED_IMAGE_SAMPLER
                 | vk::DescriptorType::UNIFORM_TEXEL_BUFFER
-        )).map(PlannedBinding::descriptor_count).sum()
+        )).map(PlannedBinding::descriptor_count).try_fold(0u32, u32::checked_add)
+            .context("material sampled image count overflow")
     };
-    let total = sampled(vk::ShaderStageFlags::ALL);
+    let total = sampled(vk::ShaderStageFlags::ALL)?;
     ensure!(total <= limits.max_descriptor_set_sampled_images,
         "material set needs {total} sampled images, above maxDescriptorSetSampledImages");
     for stage in &plan.stages {
-        let count = sampled(stage.flags);
+        let count = sampled(stage.flags)?;
         ensure!(count <= limits.max_per_stage_descriptor_sampled_images,
             "{:?} needs {count} sampled images, above maxPerStageDescriptorSampledImages", stage.flags);
     }
@@ -2050,6 +2059,68 @@ mod tests {
         plan.bindings[1].source = flat;
         plan.bindings[2].source = Source::ProxyImageBank;
         Ok(plan)
+    }
+
+    #[test]
+    fn proxy_image_bank_layout_grass_counts_material_and_ripple_views_together() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let mut stage = sampler_bank_stage();
+        let mut array = desc(4, DescKind::SampledImage {
+            dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+        }, 0, vec![(0x10, true)], 0);
+        array.source.dynamic = true;
+        array.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 };
+        stage.descriptors = vec![array];
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        let mut grass = plan(&user, &[], &[StageProgram {
+            flags: vk::ShaderStageFlags::FRAGMENT, lowered: &stage, vertex_tables: vec![], user_end: 2,
+        }])?;
+        grass.owner_claims.clear();
+        for count in [4, 5, 6, 7, 13] {
+            grass.bindings[0].source = Source::GrassImageBank(count);
+            assert!(grass.require_automatic_images().is_err());
+            assert_eq!(signature(&grass).0[0].2, count);
+            let limits = vk::PhysicalDeviceLimits {
+                max_descriptor_set_sampled_images: count, max_per_stage_descriptor_sampled_images: count,
+                ..Default::default()
+            };
+            check_material_image_limits(&grass, &limits)?;
+            assert!(check_material_image_limits(&grass, &vk::PhysicalDeviceLimits {
+                max_descriptor_set_sampled_images: count - 1, ..limits
+            }).is_err());
+            assert!(check_material_image_limits(&grass, &vk::PhysicalDeviceLimits {
+                max_per_stage_descriptor_sampled_images: count - 1, ..limits
+            }).is_err());
+        }
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: u32::MAX, max_per_stage_descriptor_sampled_images: u32::MAX,
+            ..Default::default()
+        };
+        for count in 0..4 {
+            grass.bindings[0].source = Source::GrassImageBank(count);
+            assert!(check_material_image_limits(&grass, &limits).is_err());
+        }
+        grass.bindings[0].source = Source::GrassImageBank(6);
+        let rejects = |change: fn(&mut PlannedBinding)| {
+            let mut bad = grass.clone();
+            change(&mut bad.bindings[0]);
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+        };
+        rejects(|b| b.stages = vk::ShaderStageFlags::MESH_EXT);
+        rejects(|b| b.stages |= vk::ShaderStageFlags::MESH_EXT);
+        rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: true, ms: false, comp: Comp::Float });
+        rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D1, arrayed: false, ms: false, comp: Comp::Float });
+        rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Uint });
+        rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: true, comp: Comp::Float });
+        rejects(|b| b.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 16, dim: ImageDim::D2 });
+        rejects(|b| b.detail = BindingDetail::Single);
+        rejects(|b| b.immutable = Some([0; 4]));
+        rejects(|b| b.ty = vk::DescriptorType::STORAGE_IMAGE);
+        rejects(|b| b.slot = Some(SlotKey { stage: 0, table: Table::B, slot: 1, dword: 0 }));
+        // Even a maximal device limit cannot accept a wrapped set total.
+        let overflow = proxy_image_plan(Source::GrassImageBank(u32::MAX))?;
+        assert!(check_material_image_limits(&overflow, &limits).unwrap_err().to_string().contains("overflow"));
+        Ok(())
     }
 
     #[test]

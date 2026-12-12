@@ -38,7 +38,7 @@ tests=(
     native_geometry::mesh_route::tests proxy_contract::tests first_frame_root_follows mesh_shared_texture::top_down::tests
     mesh_shared_buffer::tests mesh_shared_texture::tests depth_first_root::tests startup_terrain_pass::tests
     world_raster::tests static_sampler_ auxiliary_camera_semantic native_renderer_context::tests
-    mesh_frame_row::tests model_material::tests depth_images::tests depth_bank::tests
+    mesh_frame_row::tests model_material::tests mesh_ripple::tests depth_images::tests depth_bank::tests
     mounted_proxy_family proxy_bank::tests mesh_samplers::tests terrain_item::
     mounted_meshlet_tessellation_family meshlet_capture:: startup_meshlet_resources:: startup_meshlet_tessellation::
     world_profile_admission_is_frozen_at_owner_publication profile_capture_failure_does_not_block world_profile_publication:: native_mainview::

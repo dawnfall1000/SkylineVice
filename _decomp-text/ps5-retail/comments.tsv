@@ -35769,6 +35769,8 @@ va	kind	text
 0092BBF4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092C296	line_rpt	world66q [1fa8eb87cdc1:5] | 0BE45AE0 -> +8h feeds 0092A310 with 0C036AC4. Same path as 0164E8DE.
 0092C920	line_rpt	world65p [afdcec3f5b1f:7] | The wrapper is selected after reading thread serial and rotation flags.
+0092CF6E	line_rpt	world67v [583f8bc67de8:2] | Read classed semantic 0C036B00 (3D781CDA). World67t reached terrain_lod_grass_wetness pass 2 with this field empty at B51. PS6064 loads it at PC640 through USER2+B50h, PS6063 uses +DE0h.
+0092CF76	line_rpt	world67v [583f8bc67de8:3] | Direct 0C036B60 texture. Test pointer and id separately before using texture+28h. The slot is id>>2. This consumer does not unwrap a +8h child.
 0092D0F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092E04C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092E0B1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -35882,6 +35884,8 @@ va	kind	text
 00938C30	line_rpt	world67o [6d6d4de46751:8] | Use the 16-bit classed ID 0D06865A. Zero skips the field. The upper fourteen bits index the context table.
 00938C92	line_rpt	world67u [df44f4436162:4] | D108AEFF A227 for grass. PS6064 PC150 multiplies the index by 90h. PC19C reads the T32 ID at +8Ch. PC1B4 loads the D2 view and PC1C0 samples through the same runtime array as the material. The four material views alone cannot index this bank.
 00938CA8	line_rpt	world67o [6d6d4de46751:9] | Publish selected backing +28h to the context qword at +40h plus eight times the slot when changed. This does not establish a native view or live draw.
+00938EC5	line_rpt	world67v [583f8bc67de8:7] | Check 0D06865C before binding 0C161A20. World67t B228 missing for PS6064. PS6063 uses a different field at +1020h.
+00938ED7	line_rpt	world67v [583f8bc67de8:8] | Select direct texture in 0C161A20 then load its +28h record. This texture and the D108AEFF per-record T32 images have separate owners.
 009396D2	line_rpt	world67u [df44f4436162:5] | If mode bit zero is set, use the low stamp plus count minus one only when the high stamp exceeds the worker serial. Addition wraps to 32 bits before the remainder.
 009396FC	line_rpt	world67u [df44f4436162:6] | Select the record replica from its own wrapper, whose mode and stamp are independent of the constant wrapper. The late adjustment is one or two according to replica count.
 0093AA56	line_rpt	world67d [9e2046b150e1:4] | 0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.
@@ -61472,6 +61476,9 @@ va	kind	text
 0133E655	line_rpt	SelectRetailRootChildFromLiveSerial. Original mapping family uses flags and actual serial. Parity alone does not ensure backing availability or completion.
 0133E66B	line_rpt	world62e [c4d23ca9bc4a:5] | SBB ECX,0 after masked bit 1 comparison. Divisor 2 when clear, 3 when set. Nested shell at 0386EE38 has flags zero.
 0133E672	line_rpt	world62e [c4d23ca9bc4a:6] | Index shell by serial remainder. world62d shell 1017471680 held Rust owner pointers instead of engine CPU records.
+0133E681	line_rpt	world67w [08abe298b23e:2] | Mask child+C to 12 bits. Multiply by child+8 count and publish byte length at lock+18. Ripple constants use stride 2A8h and source records use 90h.
+0133E69B	line_rpt	world67w [08abe298b23e:3] | Mask child+10h by 1F80h. 980h branches to special mapping, 1600h adds the lock offset, otherwise read the direct child+18h pointer. Both 081FC104 and 081FC180 initialize offset zero.
+0133E6B7	line_rpt	world67w [08abe298b23e:4] | Direct lock branch returns the selected child CPU mapping at +18h. This is separate from the record at +28h used for a graphics bind.
 0133E7E7	line	switch 6 cases
 0133E7EE	line	switch jump
 0133E7F0	line_rpt	jumptable 000000000133E7EE cases 0,4,5
@@ -113316,6 +113323,7 @@ va	kind	text
 029A32F6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 029A339A	line_rpt	world67o [6d6d4de46751:3] | Class 0 hash 06AD2A7A, saved at 0D068658. The companion ring uses two elements with stride 2A8h at 029A3359.
 029A33A6	line_rpt	world67o [6d6d4de46751:4] | Class 0 hash D108AEFF, saved at 0D06865A. Wind mesh 2429 reads this field at USER2+530h. Lighting uses the same hash at a different offset.
+029A33B9	line_rpt	world67v [583f8bc67de8:6] | Class 0 hash F7387DD4 follows the two rotating buffer semantic lookups. Store the returned id at 0D06865C. PS6064 reads this D2 at USER2+C90h and queries its extent before the record loop.
 029A351F	line_rpt	world67o [6d6d4de46751:5] | Pass ECX=90h and EDX=2*0D03D98C to CreateRetailStructuredBankRingWrapper. The extra half holds previous records. Creation is skipped for an existing ring or zero count.
 029A3605	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 029A3630	line_rpt	r53: r52-u9: called at 05B9A335 (PED late setup); its only console edge is call 01BCBCD0 at 029A36D9; return word 029A36DE is not in texfamily EXISTING_ARM_RETURNS so the native texfamily owner serves it. | [ida-queue-r52-u9.json]
@@ -237428,6 +237436,8 @@ va	kind	text
 0654F452	line_rpt	world65i [9ccd9d4e3935:18] | Optional override. Primary and fallback dictionary compares at 0654F3C5 and 0654F420.
 0654F4F8	line_rpt	world65i [9ccd9d4e3935:19] | Texture pointer for semantic 0D0390FD. Null continues to default black opaque.
 0654F50B	line_rpt	world65i [9ccd9d4e3935:20] | Missing texture uses RetailDefaultBlackOpaque2dSlot at 0E769EF0.
+0654F665	line_rpt	world67v [583f8bc67de8:4] | Store dictionary key 1ACD5876 selection in 0C036B60 before testing for null. A failed search or null value takes 0654F675. See 0092CF76 for B51 binding.
+0654F67C	line_rpt	world67v [583f8bc67de8:5] | Publish the engine choice from 0E769EF0 to 0C036B60 when the dictionary has no live texture. Readers must retain the selected publication.
 0654F7DD	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 06552D0C	line_rpt	world66q [1fa8eb87cdc1:26] | Changed explicit texture record for the primary context. Read +28h or clear on null.
 0655985D	line_rpt	world62k [4662b064f942:10] | TLS byte -3F8h nonzero selects sum with byte -144h. Store 16 bytes at selected row +C0h.
@@ -307463,11 +307473,17 @@ va	kind	text
 081FB367	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
 081FBF4D	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 081FC0CF	line_rpt	world67o [6d6d4de46751:11] | Reads 0D068628 before mapping the selected backing. R14 receives the mapped destination at 081FC12A.
+081FC104	line_rpt	world67w [08abe298b23e:5] | Call 0133E600 on the rotating D108AEFF root. R14 receives the mapped rows at 081FC12A. The history write starts at count times 90h.
 081FC131	line_rpt	world67o [6d6d4de46751:12] | If history exists, memcpy count times 90h bytes to mapped base plus the same length at 081FC14F. The first half is written from current sources.
 081FC14F	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+081FC180	line_rpt	world67w [08abe298b23e:6] | Call 0133E600 on the 06AD2A7A root independently of the D108AEFF lock. R15 receives this pointer at 081FC1A6.
+081FC1B3	line_rpt	world67w [08abe298b23e:7] | Store dword from 0D03D98C at byte zero of the selected constants. Grass PS6063 and PS6064 load it at PC C4 and walk the current records only.
 081FC5CD	line_rpt	world67o [6d6d4de46751:13] | Index 0D03D990 by record. Read bounds at source +80h and +90h, further vectors at +10h through +50h, and texture owner at +D0h. Preserve the keyed override loop at 081FC6D6.
+081FC5D4	line_rpt	world67w [08abe298b23e:8] | Index the pointer table by RDX. Use the same ordinal times 90h for the output and read the selected object's texture at +D0h.
 081FC6B0	line_rpt	world67o [6d6d4de46751:14] | Engine input before T32 packing. The source texture at +D0h falls back to the object loaded from 0E769EF0 when null. The fallback rejoins at 081FC6C0.
+081FC6C0	line_rpt	world67w [08abe298b23e:9] | Use the selected owner's +28h record and its +18h token. Verify the index stored at +8Ch before remapping into the shared grass fragment image array.
 081FC6CF	line_rpt	world67o [6d6d4de46751:15] | Store ((texture->28h->18h - ConsoleDescriptorHeapBase_T32) >> 5) at +8Ch. Wind mesh 2429 reads that field at PC123Ch and samples a 2D view at 12A0h. This is separate from the USER11 material images.
+081FC79E	line_rpt	world67w [08abe298b23e:10] | Null source texture takes the owner in RAX from 0E769EF0 and rejoins 081FC6C0. Preserve this publication separately from the fixed F7387DD4 texture.
 081FC930	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 081FC94B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 081FCA32	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -359774,6 +359790,7 @@ va	kind	text
 0C036B2A	line_rpt	RetailFrameBitTwelveSemanticSlot. Original stores class-0 key 0x6F5BF8AB result. Mounted lookup confirms miss.\nrmap r63: rmap[sweep-90|verified] render.phase: Original stores class-0 key 0x6F5BF8AB result. Mounted lookup confirms miss. (evidence: ELF RIP xref 0654E1F8; IDA refs 0318D493 (RunInitialFrameSetup), 0654996E, 0654B2A7, 0654E1F8 (RunRetailFullEffectDatabaseStartupJob))
 0C036B48	line_rpt	world65i [9ccd9d4e3935:27] | Selected at 00940559 only when nonnull and base present.
 0C036B50	line_rpt	world65i [9ccd9d4e3935:28] | Used at 009406B9 after lookup or default black publication.
+0C036B60	line_rpt	world67v [583f8bc67de8:9] | Direct texture selected by 0654F665 or 0654F67C and bound to 3D781CDA by 0092CF76.
 0C036BD0	line_rpt	world66p [3666175b4de1:20] | Engine texture selected by 064B1332. 00929083 reads its +28h view for 12A7C75B. Distinct from the semantic word.
 0C042D00	line_rpt	world65r [e3be0e55660d:12] | Copied at 01321269 to record offset eight. Value varies with engine settings.
 0C042D08	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:2441 (0x0c05_2d08 PE RVA)
@@ -359818,6 +359835,7 @@ va	kind	text
 0C15016C	line_rpt	reconcile_20261211 [983be07ad887] | Packed bootstrap id0x2F; read under source publication borrow; evidence.json initializer stores.
 0C1501D4	line_rpt	reconcile_20261211 [983be07ad887] | Packed bootstrap id0x30; read under source publication borrow; evidence.json initializer stores.\nreconcile_20261211 [bf8a99a281f3] Role/alias: WorldType30ExtensionTypeId. | High dword of packed0x3000000001 stored toC1501D0 at0672F85C; value30, not pointer.
 0C161A00	line_rpt	StreamingTextureSlotTable. Streaming texture slot table read by ResolveStreamingTextureSlotById (0226D8B0 lea at 0226D8C6). Source: target/handoff-prim-menugaps.md.\nrmap r63: rmap[sweep-90|inferred] render.streaming-gpu: Streaming Texture Slot Table (existing analyst label) (evidence: IDA prior comment: StreamingTextureSlotTable. Streaming texture slot table read by ResolveStreamingTextureSlotById (0226D8B0 lea at 0226D8C6). Source: target/handoff-prim-menugaps.md.; IDA refs 0226D8C6 (ResolveStreaming)
+0C161A20	line_rpt	world67v [583f8bc67de8:11] | Texture role inferred from the 00938ED7 consumer and grass PS6064. This global has multiple writers. Resolve its current publication at draw time.
 0C16771C	line_rpt	reconcile_20261211 [983be07ad887] | Packed bootstrap id0x14; read under source publication borrow; evidence.json initializer stores.
 0C167780	line_rpt	rmap r63: rmap[phases|verified] render.phase: phase list: {CRenderPhase** items; u16 count @+8; u16 cap @+10}; second list {items @+80, u16 count @+88} iterated with vslot +0x80 (evidence: written by RunRetailModeTwoGeometryInitializer 064D7EE0, cleared by ShutdownRetailCRenderer 064E3732; iterated by SchedulerRegistryLoop_View_68_70_78_80)
 0C167830	line_rpt	rmap r63: rmap[lighting|verified] render.shadow: Published pointer to the 0x3E0-byte auxiliary record (evidence: 02F30AF0 allocates and invokes 02F30F90; 0643ACCF reads and checks +248/+8, and vtable 0A1BC110 resolves destructors)\nr108 [symtab] Role/alias: SeededUniformCascadeOwnerCell. symtab: skylinevice-arena-host/src/prim/startup_seeded_uniform.rs:25 (CASCADE_OWNER_CELL)
@@ -359919,7 +359937,7 @@ va	kind	text
 0D03D98C	line_rpt	world67o [6d6d4de46751:17] | Count used at 029A34FD for ring sizing, 081FC13D and 081FCA37 for both history copies, and 081FC78A for the current loop. Role inferred from the consuming shaders.
 0D03D990	line_rpt	world67o [6d6d4de46751:18] | Pointer to the engine object pointer array traversed at 081FC5CD. Each source supplies bounds, transform inputs, optional overrides by key, and a texture owner.
 0D068620	line_rpt	world67o [6d6d4de46751:19] | Two-element ring created at 029A3359, bound under 06AD2A7A at 00938B52. Keep this 2A8h-stride resource separate from D108AEFF.\nworld67o [6d6d4de46751:20] 0D068628 (+0x8) Role/alias: RippleRecordsRotatingRing. | Wrapper set at 029A3531. Each backing holds two sets of 90h records. The engine selects a replica at 00938C92 for the graphics context.
-0D068640	line_rpt	world67o [6d6d4de46751:21] 0D068658 (+0x18) Role/alias: RippleConstantsSemanticId. | Class 0 lookup 06AD2A7A at 029A339A. Used independently of the D108AEFF record table.\nworld67o [6d6d4de46751:22] 0D06865A (+0x1A) Role/alias: RippleRecordsSemanticId. | Class 0 lookup D108AEFF at 029A33A6. Mounted prop_batch_um_wind and prop_batch_dirt_um_wind have this field at USER2+530h.
+0D068640	line_rpt	world67o [6d6d4de46751:21] 0D068658 (+0x18) Role/alias: RippleConstantsSemanticId. | Class 0 lookup 06AD2A7A at 029A339A. Used independently of the D108AEFF record table.\nworld67o [6d6d4de46751:22] 0D06865A (+0x1A) Role/alias: RippleRecordsSemanticId. | Class 0 lookup D108AEFF at 029A33A6. Mounted prop_batch_um_wind and prop_batch_dirt_um_wind have this field at USER2+530h.\nworld67v [583f8bc67de8:10] 0D06865C (+0x1C) Role/alias: RippleTextureF7387DD4SemanticId. | Classed semantic lookup at 029A33B9. Shift right by two for the table B index at 00938EE1.
 0D068880	line_rpt	world67o [6d6d4de46751:23] | CPU allocation of count times 90h at 029A3556, saved at 029A359E. Holds the previous records, including the original T32 indices. Preserve the title copy.
 0D069C00	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row189_visibility_attachment.rs:28 (ELF VA)\nr108 [symtab] ELF 0D069C08 (+0x8): Role/alias: Row189VfxVbufferViewCell. symtab: skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs (ViewCell; r74-rust-3)
 0D0B51B0	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row189_vfx_vbuffer.py:33 (0x0D0B51B0 ELF VA)

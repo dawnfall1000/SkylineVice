@@ -34,6 +34,8 @@ mod mesh_frame_row;
 mod mesh_shared_buffer;
 #[path = "mesh_shared_texture.rs"]
 mod mesh_shared_texture;
+#[path = "mesh_ripple.rs"]
+mod mesh_ripple;
 #[path = "model_material.rs"]
 mod model_material;
 #[path = "proxy_bank.rs"]

@@ -217,7 +217,7 @@ impl ProxyBank {
 #[derive(Debug)]
 pub(super) enum ModelMaterial {
     Structure(Material),
-    Grass(Material<1>),
+    Grass { layout: Material<1>, fields: [(u32, draws::SlotKey); 2] },
     Layered { layout: Material<3>, words: usize },
 }
 
@@ -241,6 +241,50 @@ fn record_binding(descriptors: &[sv_shader::Descriptor], offset: u32) -> Result<
         && d.kind == DescKind::StorageBuffer && d.detail == BindingDetail::Single,
         "invalid model material record {d:?}");
     Ok(d.binding)
+}
+
+fn claim_record(
+    plan: &mut BindPlan,
+    record: u32,
+    field: u16,
+    stages: vk::ShaderStageFlags,
+) -> Result<draws::SlotKey> {
+    let b = plan
+        .bindings
+        .iter_mut()
+        .find(|b| b.binding == record)
+        .context("model material record")?;
+    ensure!(
+        b.source
+            == (Source::Block {
+                dword: 2,
+                field,
+                class: Class::Buffer16
+            })
+            && b.stages == stages
+            && b.immutable.is_none()
+            && b.ty == STORAGE
+            && b.kind == DescKind::StorageBuffer
+            && b.detail == BindingDetail::Single,
+        "expected USER[2] field {field:#x}, got {b:?}"
+    );
+    let key = b.slot.context("material storage slot")?;
+    ensure!(
+        key.table == Table::A && key.stage == 0 && key.dword == field,
+        "material slot {key:?}"
+    );
+    let (_, target) = plan
+        .slots
+        .iter_mut()
+        .find(|(k, _)| *k == key)
+        .context("material slot target")?;
+    ensure!(
+        matches!(*target,SlotTarget::Descriptor {set:0,binding,ty:STORAGE,..} if binding == record),
+        "unexpected material target {target:?}"
+    );
+    b.slot = None;
+    *target = SlotTarget::Unused;
+    Ok(key)
 }
 
 pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: ModelLayout) -> Result<ModelMaterial> {
@@ -267,40 +311,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
             PIXEL
         }
     };
-    let b = plan
-        .bindings
-        .iter_mut()
-        .find(|b| b.binding == record)
-        .context("model material record")?;
-    ensure!(
-        b.source
-            == (Source::Block {
-                dword: 2,
-                field,
-                class: Class::Buffer16
-            })
-            && b.stages == stages
-            && b.immutable.is_none()
-            && b.ty == STORAGE
-            && b.kind == DescKind::StorageBuffer
-            && b.detail == BindingDetail::Single,
-        "expected {kind:?} USER[2]+{offset:#x}, got {b:?}"
-    );
-    let key = b.slot.take().context("material storage slot")?;
-    ensure!(
-        key.table == Table::A && key.stage == 0 && key.dword == field,
-        "material slot {key:?}"
-    );
-    let (_, target) = plan
-        .slots
-        .iter_mut()
-        .find(|(k, _)| *k == key)
-        .context("material slot target")?;
-    ensure!(
-        matches!(*target,SlotTarget::Descriptor {set:0,binding,ty:STORAGE,..} if binding == record),
-        "unexpected material target {target:?}"
-    );
-    *target = SlotTarget::Unused;
+    claim_record(plan, record, field, stages)?;
     let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, false)?;
     let (b, bc) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, false)?;
     let layout = match kind {
@@ -318,7 +329,18 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
                 ModelMaterial::Structure(Material { record, arrays: [a, b], counts: [ac, bc] })
             }
         }
-        ModelLayout::Grass => ModelMaterial::Grass(Material { record, arrays: [b], counts: [bc] }),
+        ModelLayout::Grass => {
+            // PS6063/6064 read the current count at PC C4 and index the
+            // current records at PC 150. Both buffers are fragment-only.
+            let mut field = |at| -> Result<_> {
+                let id = mapped(plan, PIXEL, record_binding(&pixel.descriptors, at)?)?;
+                Ok((id, claim_record(plan, id, u16::try_from(at / 8)?, PIXEL)?))
+            };
+            ModelMaterial::Grass {
+                layout: Material { record, arrays: [b], counts: [bc] },
+                fields: [field(offset - 0x3a0)?, field(offset - 0x30)?],
+            }
+        }
     };
     ensure!(
         plan.owner_claims.is_empty(),
@@ -447,9 +469,45 @@ fn remap_grass<T>(
     Ok((record, [views]))
 }
 
-// 00938B10 selects each shell independently. This failure-only snapshot
-// must never synthesize an unbound buffer or dereference a stale alias.
-fn ripple_lane(flags: u32, stamp: u64, serial: u32) -> usize {
+// PS6064 PC19C indexes the same D2 bank as the material. Change only the
+// last word of each private row and retain every live view through retirement.
+fn append_ripples<T>(
+    bank: &mut Vec<T>,
+    records: &mut [u8],
+    textures: &[usize],
+    mut resolve: impl FnMut(usize, u32) -> Result<T>,
+) -> Result<()> {
+    ensure!(bank.len() == 4 && !records.is_empty() && records.len() % 0x90 == 0
+        && records.len() / 0x90 == textures.len(), "invalid grass ripple spans");
+    for (row, &owner) in records.chunks_exact_mut(0x90).zip(textures) {
+        let id = u32::from_le_bytes(row[0x8c..].try_into()?);
+        let index = u32::try_from(bank.len())?;
+        bank.push(resolve(owner, id)
+            .with_context(|| format!("ripple index {index} owner={owner:#x} T32={id:#x}"))?);
+        row[0x8c..].copy_from_slice(&index.to_le_bytes());
+    }
+    Ok(())
+}
+
+fn ripple_view(mem: &ImageMemory, image: usize, texture: usize, id: u32) -> Result<NativeBinding> {
+    use sv_prim::startup_default_cells::{HEAP_BASE, stock_heap_index};
+    use sv_core::startup_title_memory::read_title_memory;
+    let pointer = |base: usize, offset| -> Result<usize> {
+        ensure!(base != 0, "missing ripple texture or record");
+        let at = base.checked_add(offset).context("ripple pointer overflow")?;
+        let mut bytes = [0; 8];
+        read_title_memory(at as *const u8, &mut bytes)?;
+        Ok(usize::from_le_bytes(bytes))
+    };
+    let record = pointer(texture, 0x28)?;
+    let token = pointer(record, 0x18)?;
+    let actual = stock_heap_index(token, mem.global_ptr(HEAP_BASE as u32)?);
+    ensure!(token != 0 && actual == id, "ripple record {record:#x} token {token:#x} index {actual:#x}");
+    depth_lists::fixed_sampled_as(mem, image, texture, record, vk::ImageViewType::TYPE_2D)
+}
+
+// 00938B10 selects each shell independently.
+pub(super) fn ripple_lane(flags: u32, stamp: u64, serial: u32) -> usize {
     let count = if flags & 2 == 0 { 2 } else { 3 };
     let index = if flags & 1 == 0 {
         serial
@@ -558,9 +616,27 @@ impl ModelMaterial {
                 let (record, banks) = remap(&payload.bytes, 3, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
-            (Self::Grass(layout), ModelLayout::Grass) => {
-                let (record, banks) = remap_grass(&payload.bytes, resolve)?;
-                layout.writes(image, plan, &limits, &record, banks)
+            (Self::Grass { layout, fields }, ModelLayout::Grass) => {
+                let (record, [mut bank]) = remap_grass(&payload.bytes, resolve)?;
+                let tls = super::super::title_mem::guest_tls().context("missing grass TLS")?;
+                let slots = fields.map(|(_, key)| key.slot);
+                let mut snapshot = super::mesh_ripple::acquire(mem, tls, slots)?;
+                append_ripples(&mut bank, &mut snapshot.records, &snapshot.textures,
+                    |texture, id| ripple_view(mem, image, texture, id))?;
+                let mut writes = layout.writes(image, plan, &limits, &record, [bank])?;
+                for (&(binding, _), bytes) in fields.iter().zip([&snapshot.constants, &snapshot.records]) {
+                    writes.push(DescriptorWrite {
+                        set: 0,
+                        binding,
+                        ty: STORAGE,
+                        resource: DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, &limits)?),
+                        sampler: vk::Sampler::null(),
+                    });
+                }
+                sv_core::startup_guard_log::observe_once("grass ripple bindings", snapshot.textures.len() as u64,
+                    || format!("slots={slots:?} constants={} records={} textures={:x?}",
+                        snapshot.constants.len(), snapshot.records.len(), snapshot.textures));
+                Ok(writes)
             }
             (Self::Layered { layout, words }, ModelLayout::Layered { words: count }) if *words == count => {
                 let (record, banks) = remap_layered(&payload.bytes, count, resolve)?;
@@ -601,7 +677,7 @@ impl<const N: usize> Material<N> {
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
             b.source = match (i, elements.len()) {
-                (0, 4) if N == 1 => Source::ModelImageBank,
+                (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
                 (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
                 (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
                 (2, 1) => Source::ProxyImageBank,
@@ -626,6 +702,25 @@ impl<const N: usize> Material<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grass_and_ripples_share_only_the_texture_indices() -> Result<()> {
+        let mut rows = vec![0x55; 0x120];
+        let mut bank = vec![1, 2, 3, 4];
+        append_ripples(&mut bank, &mut rows, &[71, 71], |owner, id| {
+            assert_eq!(id, 0x55555555);
+            Ok(owner)
+        })?;
+        assert_eq!(bank, [1, 2, 3, 4, 71, 71]);
+        for (i, row) in rows.chunks_exact(0x90).enumerate() {
+            assert_eq!(row[..0x8c], [0x55; 0x8c]);
+            assert_eq!(row[0x8c..], (4 + i as u32).to_le_bytes());
+        }
+        bank.truncate(4);
+        assert!(append_ripples(&mut bank, &mut rows, &[71], |_, _| unreachable!()).is_err());
+        assert!(append_ripples(&mut bank, &mut rows, &[71, 71], |_, _| bail!("stale")).is_err());
+        Ok(())
+    }
+
     #[test]
     fn ripple_serial_and_stamped_replicas_follow_both_engine_counts() {
         assert_eq!(ripple_lane(0, 0, 5), 1);
