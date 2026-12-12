@@ -1,0 +1,19 @@
+va	name	kind	comment
+03C5A220	ResumeTriangleClipAfterSemanticPublication	code	world62vr2 words at item +32h +34h +36h +38h +3Eh +40h were 02C9h 092Dh 0935h 0969h 0965h 096Dh. +3Ah and +3Ch remained zero.
+0411EE34	CreateItemStructuredGrid	code	025D58D0 count from item +14h, stride eight, tag 2Dh. No CPU seed.
+0411EE5F	CreateItemStructuredGridView	code	0135DB40 full view. The shape owns the stride for native push data.
+0411EE64	PublishItemStructuredGridView	code	Item +98h, semantic +38h.
+0411EE73	ZeroItemIndirectArgumentSeed	code	Clears the 32-byte source before the grid creation at 0411EEBF.
+0411EEBF	CreateItemIndirectArgumentGrid	code	Eight elements of four bytes. Full seed. Row 189 native root 101DFC2AC0 size 20h seen world62vr2.
+0411EEDD	CreateItemIndirectArgumentView	code	Full view of the grid whose backing feeds 08543148 at offset zero.
+0411EEE2	PublishItemIndirectArgumentView	code	Item +B0h, semantic +3Eh. 08542FC8 reads the underlying argument root.
+0411EF85	CreateItemIndexGrid	code	Four bytes per element. Initialized by the CPU span following 0411EF18.
+0411EFAD	CreateItemIndexGridView	code	0135DB40 whole view.
+0411EFB9	PublishItemIndexGridView	code	Item +90h, semantic +36h.
+08542CA1	DispatchItemBeforeIndirectSetup	code	world62vr2 reached with populated semantic words. Binding 2 lacked a stride for push dword 4 in the native compute adapter.
+08542FC8	LoadIndirectItemArgumentRoot	code	R12 from view +8. world62vr2 observed grid 101DFC2AC0 at 08542FD1.
+08542FF1	SelectIndirectItemTechnique	code	Saved R14B selects C68h technique start, no variation. R15 is the console context. Null arm needs native recording through 085431B1.
+08543148	DispatchItemIndirectAtOffsetZero	code	12-byte XYZ argument block at start of GPU root. Preserve command ordering with 08542F12 and the optional 085431D1.
+085431D1	DispatchItemOptionalPostIndirect	code	If item +B8h equals one, dispatch one group with variation seven and mask nine.
+08543201	TailDispatchItemAfterTargetRebind	code	One group, variation zero, mask zero after 085425C0 and flag OR three.
+06F6D8C9	ResumeJob62AfterIndirectItem	code	Return from 08542C60. Conditional instrumentation surrounds the following frame constant flush.

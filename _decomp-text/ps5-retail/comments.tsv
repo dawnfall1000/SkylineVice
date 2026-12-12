@@ -149588,6 +149588,7 @@ va	kind	text
 03C59DF1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03C5A203	line_rpt	world62r [ba843f78b80f:2] | Writes R14 to 0D173B78. Consumer 06F6D8B9. Distinct from the Scaleform transition fill.
 03C5A21B	line_rpt	world62r [ba843f78b80f:4] | Calls 041C2B20 before the grid alias creation at 03C5A22B.
+03C5A220	line_rpt	world62s [75d47b36e2e9:2] | world62vr2 words at item +32h +34h +36h +38h +3Eh +40h were 02C9h 092Dh 0935h 0969h 0965h 096Dh. +3Ah and +3Ch remained zero.
 03C5A3A7	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 03C5A629	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 03C5A70F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -166002,8 +166003,18 @@ va	kind	text
 0411ED8F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0411EDAF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0411EDFB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0411EE34	line_rpt	world62s [75d47b36e2e9:3] | 025D58D0 count from item +14h, stride eight, tag 2Dh. No CPU seed.
+0411EE5F	line_rpt	world62s [75d47b36e2e9:4] | 0135DB40 full view. The shape owns the stride for native push data.
+0411EE64	line_rpt	world62s [75d47b36e2e9:5] | Item +98h, semantic +38h.
+0411EE73	line_rpt	world62s [75d47b36e2e9:6] | Clears the 32-byte source before the grid creation at 0411EEBF.
+0411EEBF	line_rpt	world62s [75d47b36e2e9:7] | Eight elements of four bytes. Full seed. Row 189 native root 101DFC2AC0 size 20h seen world62vr2.
+0411EEDD	line_rpt	world62s [75d47b36e2e9:8] | Full view of the grid whose backing feeds 08543148 at offset zero.
+0411EEE2	line_rpt	world62s [75d47b36e2e9:9] | Item +B0h, semantic +3Eh. 08542FC8 reads the underlying argument root.
 0411EF18	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+0411EF85	line_rpt	world62s [75d47b36e2e9:10] | Four bytes per element. Initialized by the CPU span following 0411EF18.
+0411EFAD	line_rpt	world62s [75d47b36e2e9:11] | 0135DB40 whole view.
 0411EFB2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0411EFB9	line_rpt	world62s [75d47b36e2e9:12] | Item +90h, semantic +36h.
 0411EFDB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0411F104	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0411F2E1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -269023,6 +269034,7 @@ va	kind	text
 06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.\nworld62p [8fe411951463:6] | world62nr2 null console context at 4C80h. Semantic 0961h indexes row 258h and dirties bit 20h on change. Rejoins at 06F6D8B9.
 06F6D8B9	line_rpt	world62q [6a5fe5eb324d:2] | world62t native C12 bind returned AX 0961h RDX 101E4174E0.
 06F6D8C4	line_rpt	world62q [6a5fe5eb324d:3] | world62t item 101E263540 row zero, +28h nonnull. Did not return.
+06F6D8C9	line_rpt	world62s [75d47b36e2e9:19] | Return from 08542C60. Conditional instrumentation surrounds the following frame constant flush.
 06F6DA34	line_rpt	world62c [26a19512864b:4] | First of adjacent calls to 00219B00 in job 62.
 06F6DA45	line_rpt	world62c [26a19512864b:5] | Second of adjacent calls to 00219B00 in job 62.
 06F6DC8B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -317855,7 +317867,7 @@ va	kind	text
 08541FA3	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 0854204B	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 085429E2	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
-08542CA1	line_rpt	world62q [6a5fe5eb324d:5] | world62t SelectAndDispatchComputeItem reported null table C slot 587. No successful first dispatch verified.\nworld62r [ba843f78b80f:8] | world62u observed zero words +32h through +3Eh despite populated +88h and +90h views. Missing class 1 slot 587 matches hash 2ABA53BA.
+08542CA1	line_rpt	world62q [6a5fe5eb324d:5] | world62t SelectAndDispatchComputeItem reported null table C slot 587. No successful first dispatch verified.\nworld62r [ba843f78b80f:8] | world62u observed zero words +32h through +3Eh despite populated +88h and +90h views. Missing class 1 slot 587 matches hash 2ABA53BA.\nworld62s [75d47b36e2e9:13] | world62vr2 reached with populated semantic words. Binding 2 lacked a stride for push dword 4 in the native compute adapter.
 08542CE2	line_rpt	world62q [6a5fe5eb324d:6] | world62t null RDI write to 12124h before 0023F890 state 85h. RAX 101E417420.
 08542D36	line_rpt	world62q [6a5fe5eb324d:7] | Conditional console pending write before 08542D46 access call. Static.
 08542D94	line_rpt	world62q [6a5fe5eb324d:8] | Conditional console pending write before 08542DA4 access call. Static.
@@ -317867,10 +317879,14 @@ va	kind	text
 08542F12	line_rpt	world62q [6a5fe5eb324d:14] | Direct stage with mask three. +B8h selects arguments 2 and 5 versus 1 and 1.\nworld62r [ba843f78b80f:9] | world62u groups one and pass one. +98h and +B0h populated, +A0h and +A8h null.
 08542F57	line_rpt	world62q [6a5fe5eb324d:15] | Conditional console pending write before 08542F6A. Static.
 08542F99	line_rpt	world62q [6a5fe5eb324d:16] | Semantic +36h record +90h. Joins 08542FBC.
+08542FC8	line_rpt	world62s [75d47b36e2e9:14] | R12 from view +8. world62vr2 observed grid 101DFC2AC0 at 08542FD1.
 08542FD1	line_rpt	world62r [ba843f78b80f:10] | world62u R12 argument root 101DFAA640 and saved row zero.
+08542FF1	line_rpt	world62s [75d47b36e2e9:15] | Saved R14B selects C68h technique start, no variation. R15 is the console context. Null arm needs native recording through 085431B1.
 0854300E	line_rpt	world62q [6a5fe5eb324d:17] | Uses saved input row and effect tables C68h and C70h. Console context shader state begins here.\nworld62r [ba843f78b80f:11] | world62u null R15 write at 12198h. The indirect dispatch has not been reached.
-08543148	line_rpt	world62q [6a5fe5eb324d:18] | 00923CB0 receives underlying resource at item +B0h then +8 and byte offset zero. Static only.
+08543148	line_rpt	world62q [6a5fe5eb324d:18] | 00923CB0 receives underlying resource at item +B0h then +8 and byte offset zero. Static only.\nworld62s [75d47b36e2e9:16] | 12-byte XYZ argument block at start of GPU root. Preserve command ordering with 08542F12 and the optional 085431D1.
 085431B1	line_rpt	world62q [6a5fe5eb324d:19] | Item +B8h selects extra direct pass before common target bind and tail dispatch.
+085431D1	line_rpt	world62s [75d47b36e2e9:17] | If item +B8h equals one, dispatch one group with variation seven and mask nine.
+08543201	line_rpt	world62s [75d47b36e2e9:18] | One group, variation zero, mask zero after 085425C0 and flag OR three.
 08543276	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08543497	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 085434B0	line_rpt	RendererInitialize_Candidate. Static candidate. Copies 0x1DA bytes from the supplied renderer configuration, sets up resources, calls InitializeAgcDeviceState at 0x0854399C, and checks its byte-sized result. Runtime reachability unverified.\nInitializeRenderer. Observed title worker entry from RenderOwnerSetup at 0x084E4C8D in target/ps5-run-display.log. The first 0x1DA bytes of the input are copied to a renderer configuration global. Initialization stops at the renderer page allocator before it reaches InitializeAgcDeviceState.\nInitializeRenderer. Owner wrapper supplies owner +0x30. Copies 0x1DA bytes to 0x0E7BB970 and sets a guest TLS bit before calling the memory pool owner. Pinned boot reached 0x0854399C from this entry.
