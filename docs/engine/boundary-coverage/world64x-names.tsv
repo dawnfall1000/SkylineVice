@@ -1,0 +1,7 @@
+va	name	kind	comment
+01357CF0	PlaceSerializedBufferRootAndAuxiliaryView	function	Rebase root data and auxiliary pointers from the relocation table and initialize the auxiliary view if present. Native pool owns the descriptor operation from 01357E72 to 013582B5. Used for multiple buffer kinds.
+01357D7B	StorePlacedBufferDataPointer	code	Store relocated data at root+18h. The native placement owner captures the CPU prefix before staging retirement.
+01357DDE	StorePlacedBufferAuxiliaryPointer	code	Store relocated auxiliary record at root+28h. The world mesh path reads the same field of the wrapper root at 000A517F.
+01357E2F	CheckPlacedBufferAuxiliaryView	code	Null auxiliary record jumps to 013582B2. Non-null enters CPU record setup before native descriptor ownership.
+01357E4A	InitializePlacedBufferAuxiliaryVtable	code	Install 0A398DE0. This record belongs to the placed buffer pool, distinct from the 0135DB40 constructor family.
+01357E4D	LinkPlacedBufferAuxiliaryToRoot	code	Write root at auxiliary+8 then type 14h and sentinel fields. Native consumers acquire by auxiliary address and check the returned root.

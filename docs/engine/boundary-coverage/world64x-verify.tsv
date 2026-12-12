@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01357CF0	PlaceSerializedBufferRootAndAuxiliaryView	01357CF0	ELF_BYTES_MATCH	PASS
+01357D7B	StorePlacedBufferDataPointer	01357D7B	ELF_BYTES_MATCH	PASS
+01357DDE	StorePlacedBufferAuxiliaryPointer	01357DDE	ELF_BYTES_MATCH	PASS
+01357E2F	CheckPlacedBufferAuxiliaryView	01357E2F	ELF_BYTES_MATCH	PASS
+01357E4A	InitializePlacedBufferAuxiliaryVtable	01357E4A	ELF_BYTES_MATCH	PASS
+01357E4D	LinkPlacedBufferAuxiliaryToRoot	01357E4D	ELF_BYTES_MATCH	PASS

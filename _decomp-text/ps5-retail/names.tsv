@@ -33122,7 +33122,13 @@ va	name	kind
 0135712D	RawviewPoolArray	code
 0135723B	RawviewPoolArrayJoin	code
 01357C38	RawviewPoolArrayFail	code
+01357CF0	PlaceSerializedBufferRootAndAuxiliaryView	function
 01357D01	reference___stack_chk_guard_1357d01	code
+01357D7B	StorePlacedBufferDataPointer	code
+01357DDE	StorePlacedBufferAuxiliaryPointer	code
+01357E2F	CheckPlacedBufferAuxiliaryView	code
+01357E4A	InitializePlacedBufferAuxiliaryVtable	code
+01357E4D	LinkPlacedBufferAuxiliaryToRoot	code
 01357E72	RawviewPoolPlace	code
 01358007	RawviewPoolPlaceFail	code
 013581D9	reference___stack_chk_guard_13581d9	code
