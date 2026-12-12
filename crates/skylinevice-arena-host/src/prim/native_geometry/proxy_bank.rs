@@ -199,8 +199,13 @@ fn split_block(plan: &mut BindPlan, index: usize, original: u32, key: draws::Slo
 }
 
 pub(super) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
-    let a = block_descriptor(&mesh.descriptors, 0x560)?;
-    let b = block_descriptor(&pixel.descriptors, 0x560)?;
+    // The linked selection semantic moves in the 1846/1982 global block.
+    let field = match (mesh.key.ordinal, pixel.key.ordinal) {
+        (1846, 1982) => 0x540,
+        _ => 0x560,
+    };
+    let a = block_descriptor(&mesh.descriptors, field)?;
+    let b = block_descriptor(&pixel.descriptors, field)?;
     let source = binder::classify(b).map_err(anyhow::Error::msg)?;
     let mut matched = plan.bindings.iter().enumerate().filter(|(_, row)| row.source == source);
     let (index, row) = matched.next().context("missing shared proxy material slot")?;
@@ -208,7 +213,7 @@ pub(super) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowe
     ensure!(
         matched.next().is_none() && row.stages == (MESH | FRAGMENT)
             && row.kind == b.kind && row.detail == b.detail && row.ty == STORAGE
-            && row.immutable.is_none() && key.stage == 0 && key.dword == 0x560 / 8
+            && row.immutable.is_none() && key.stage == 0 && u32::from(key.dword) == field / 8
             && key.table == draws::Table::A
             && plan.stage(MESH)?.remap.contains(&(a.binding, row.binding))
             && plan.stage(FRAGMENT)?.remap.contains(&(b.binding, row.binding)),

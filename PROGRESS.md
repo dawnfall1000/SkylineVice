@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67q](docs/engine/boundary-coverage/world62.md#world67q-shared-programs-across-effects) recorded standard_retroreflection_batch 20 after the intro. prop_2lyr_batch 4 lost the material identity before submission.
-- **Next** — Map two-layer pass 4 and its siblings, including the shared A87 binding and material record.
+- **Last boot** — [world67r](docs/engine/boundary-coverage/world62.md#world67r-two-layer-material-records) recorded twelve job 69 combinations and entered job 70. Terrain grass wetness pass 2 failed at 0009B250 before world submission.
+- **Next** — Map terrain_lod_grass_wetness prebuilt id 1 across the model family, PS6064 PC D98 and the visibility/texture banks.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67r)
+
+- Captured twelve-word materials for two effects. 302 checks passed. Normal startup recorded prop_2lyr_batch 4 and cleared prop_batch 26, then reached job 70.
+- Refreshed canonical IDA, named pseudo-C, Zword and [evidence](docs/engine/boundary-coverage/world62.md#world67r-two-layer-material-records).
 
 ### 2026-12-12 (world67q)
 

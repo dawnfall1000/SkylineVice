@@ -68,6 +68,7 @@ pub(in crate::native_geometry) fn offsets(
 // third dword (local image index zero). USER[10] still selects the list.
 #[derive(Clone, Copy)]
 enum MaterialKind {
+    TwoLayer { field: u32 },
     Slod,
     Lod { pixel: u32, hash: u64 },
     Batch,
@@ -87,9 +88,10 @@ impl MaterialLoad {
     fn matches(self, code: &[u8]) -> bool {
         // The paired programs have one extra dword before the selector copy.
         let (shift, offset) = match self.kind {
-            MaterialKind::Slod => (0, 4),
+            MaterialKind::Slod | MaterialKind::TwoLayer { .. } => (0, 4),
             MaterialKind::Lod { .. } | MaterialKind::Batch => (4, 8),
         };
+        let field = match self.kind { MaterialKind::TwoLayer { field } => field, _ => 0x560 };
         let at = |pc: usize, word: u32| code.get(pc..pc + 4) == Some(word.to_le_bytes().as_slice());
         let low = self.src - 1;
         // Anisotropy issues the descriptor earlier and uses s14 for the shift.
@@ -110,7 +112,7 @@ impl MaterialLoad {
         // s_buffer_load_dword dst, descriptor, high + offset.
         at(shift + 0x10, 0xbe80_0412 | low << 16)
             && at(table, 0xf408_0005 | self.descriptor << 6)
-            && at(table + 4, 0xfa00_0560)
+            && at(table + 4, 0xfa00_0000 | field)
             && at(self.pc, 0xf420_0000 | self.dst << 6 | self.descriptor >> 1)
             && at(self.pc + 4, self.src << 25 | offset)
             && (!self.cleared || (
@@ -142,6 +144,9 @@ fn material_load(input: &sv_shader::StageInput<'_>) -> Option<MaterialLoad> {
     }
     use MaterialKind::{Batch, Lod, Slod};
     let (hash, cleared, pc, dst, src, descriptor, kind) = match input.key.ordinal {
+        1833 => (0x299e_b0da_9b97_e632, false, 0x9d4, 106, 37, 4, MaterialKind::TwoLayer { field: 0x560 }),
+        1834 => (0xa0bd_5a53_e510_50b9, false, 0x9d8, 106, 39, 4, MaterialKind::TwoLayer { field: 0x560 }),
+        1846 => (0xe11c_52cd_f6ae_83b5, false, 0x9d4, 106, 37, 4, MaterialKind::TwoLayer { field: 0x540 }),
         1873 => (0x061a_95a5_5b84_99c3, false, 0x9b8, 4, 39, 4, Batch),
         1874 => (0xe767_4051_011a_1b67, false, 0x99c, 24, 39, 4, Batch),
         1877 => (0x795a_2ca4_c1f8_f4d0, true, 0x978, 17, 43, 4, Batch),
@@ -218,6 +223,85 @@ fn lod_pixel(kind: MaterialKind, input: &sv_shader::StageInput<'_>) -> bool {
         (0x678, 0xf420_1a94, 0x1600_000c),
         (0x884, 0xf420_1a94, 0x1600_0000),
     ])
+}
+
+// 002EBB00 prebuilt id 1. Both effects share these programs. Each pixel
+// reads eleven words. The +0Ch descriptor feeds two D2Array sample groups.
+// Mesh word 1 is the only D1 index. PS2057 and PS6528 share mesh 1833
+// but have different layouts, so validate the complete pair.
+const TWO_LAYER_1967: &[(usize, u32, u32)] = &[
+    (0xe4, 0xf408_1001, 0xfa00_0560),
+    (0x100, 0xf420_1ae0, 0x1600_002c),
+    (0x1d8, 0xf420_07a0, 0x1600_0010),
+    (0x2b4, 0xf420_1aa0, 0x1600_0000),
+    (0x33c, 0xf420_1aa0, 0x1600_000c),
+    (0x41c, 0xf420_1aa0, 0x1600_001c),
+    (0x5ec, 0xf088_072c, 0x0269_110b),
+    (0x5fc, 0xf088_072c, 0x0269_0e0b),
+    (0x64c, 0xf080_0729, 0x0249_0e0e),
+    (0x6ec, 0xf420_1aa0, 0x1600_0018),
+    (0x710, 0xf420_1aa0, 0x1600_0024),
+    (0x97c, 0xf420_1aa0, 0x1600_0014),
+    (0xb50, 0xf088_072c, 0x0269_0f18),
+    (0xb60, 0xf088_072c, 0x0269_0c18),
+    (0xbb0, 0xf080_0729, 0x0249_0c0c),
+    (0xc94, 0xf420_1aa0, 0x1600_0028),
+    (0xcb8, 0xf420_1aa0, 0x1600_0008),
+    (0xf88, 0xf420_1aa0, 0x1600_0020),
+];
+
+const TWO_LAYER_1970: &[(usize, u32, u32)] = &[
+    (0xe4, 0xf408_1001, 0xfa00_0560),
+    (0x100, 0xf420_1ae0, 0x1600_002c),
+    (0x1d8, 0xf420_07a0, 0x1600_0010),
+    (0x28c, 0xf420_1aa0, 0x1600_0000),
+    (0x340, 0xf420_1aa0, 0x1600_000c),
+    (0x424, 0xf420_1aa0, 0x1600_001c),
+    (0x5f4, 0xf088_072c, 0x0267_1013),
+    (0x604, 0xf088_072c, 0x0267_0d13),
+    (0x654, 0xf080_0729, 0x0247_0d0d),
+    (0x6f4, 0xf420_1aa0, 0x1600_0018),
+    (0x718, 0xf420_1aa0, 0x1600_0024),
+    (0x97c, 0xf420_1aa0, 0x1600_0014),
+    (0xb50, 0xf088_072c, 0x0267_0f19),
+    (0xb60, 0xf088_072c, 0x0267_0c19),
+    (0xbb0, 0xf080_0729, 0x0247_0c0c),
+    (0xc94, 0xf420_1aa0, 0x1600_0028),
+    (0xcb8, 0xf420_1aa0, 0x1600_0008),
+    (0xfa4, 0xf420_1aa0, 0x1600_0020),
+];
+
+const TWO_LAYER_1982: &[(usize, u32, u32)] = &[
+    (0xe0, 0xf408_0f01, 0xfa00_0540),
+    (0xf0, 0xf420_1a9e, 0x1600_002c),
+    (0x1b4, 0xf420_05de, 0x1600_0010),
+    (0x274, 0xf420_1a9e, 0x1600_0000),
+    (0x318, 0xf420_1a9e, 0x1600_000c),
+    (0x3f4, 0xf420_1a9e, 0x1600_001c),
+    (0x5c4, 0xf088_072c, 0x0225_0c0f),
+    (0x5d4, 0xf088_072c, 0x0225_090f),
+    (0x624, 0xf080_0729, 0x0225_0909),
+    (0x6bc, 0xf420_1a9e, 0x1600_0018),
+    (0x6e0, 0xf420_1a9e, 0x1600_0024),
+    (0x8ec, 0xf420_1a9e, 0x1600_0014),
+    (0xac0, 0xf088_072c, 0x0225_0c15),
+    (0xad0, 0xf088_072c, 0x0225_0915),
+    (0xb20, 0xf080_0729, 0x0225_0909),
+    (0xbfc, 0xf420_1a9e, 0x1600_0028),
+    (0xc20, 0xf420_1a9e, 0x1600_0008),
+    (0xe90, 0xf420_1a9e, 0x1600_0020),
+];
+
+fn two_layer_pair(mesh: u32, pixel: &sv_shader::StageInput<'_>) -> bool {
+    let (hash, reads) = match (mesh, pixel.key.ordinal) {
+        (1833, 1967) => (0xe0d3_9d7e_df82_410f, TWO_LAYER_1967),
+        (1834, 1968) => (0x1517_e12d_1c06_1f8d, TWO_LAYER_1967),
+        (1833, 1970) => (0xbe62_c0ff_071d_ba9b, TWO_LAYER_1970),
+        (1834, 1971) => (0x8828_c2e1_36d1_6934, TWO_LAYER_1970),
+        (1846, 1982) => (0x4324_c2a8_091a_15d1, TWO_LAYER_1982),
+        _ => return false,
+    };
+    paired_pixel(pixel, pixel.key.ordinal, hash, reads)
 }
 
 // Mesh programs can be shared by effects with different fragment payloads.
@@ -501,6 +585,10 @@ fn batch_profile(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput
 }
 
 pub(crate) fn batch_layout(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> Option<(usize, usize)> {
+    if matches!(mesh.key.ordinal, 1833 | 1834 | 1846) {
+        return (matches!(material_load(mesh)?.kind, MaterialKind::TwoLayer { .. })
+            && two_layer_pair(mesh.key.ordinal, pixel)).then_some((12, 3));
+    }
     // PC123C in mesh 2429 also reads a texture from a separate 90h
     // wind record. Until that bank has an owner, keep it census-only.
     let p = batch_profile(mesh, pixel)?;

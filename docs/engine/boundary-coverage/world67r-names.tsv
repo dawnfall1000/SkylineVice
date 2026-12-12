@@ -1,0 +1,4 @@
+va	name	kind	comment
+002EBC47	ExtractPrebuiltMaterialScalarIndex	code	Mask off the high dispatch bit before adding the pass base. World67q observed prop_2lyr_batch 4 prebuilt id 1. Linked window 10+2 supplies USER11 as the byte offset for the paired 48-byte payload. Other layouts need their own shader proof.
+002EBCDB	LoadFirstMaterialGraphicsStage	code	Load pass+168h before the user limit check. In prop_2lyr_batch 4 mesh 1833 reads word 1 at PC9D4 through USER2+560h. Mesh 1846 in pass 21 uses +540h instead. Both index a D1 view. The mesh selection stays separate from the fragment payload on PC.
+002EBD21	AddSecondMaterialStageRegisterBase	code	Combine the second stage register base and material user index before the +6 adjustment. Mounted PS1967 reads words 0 and 2 through 11. Word 3 feeds both D2Array sample groups, ten other views are D2. Same layout for 1968,1970,1971,1982. Only pass 4 observed so far.

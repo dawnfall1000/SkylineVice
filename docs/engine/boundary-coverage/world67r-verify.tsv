@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002EBC47	ExtractPrebuiltMaterialScalarIndex	002EBC47	ELF_BYTES_MATCH	PASS
+002EBCDB	LoadFirstMaterialGraphicsStage	002EBCDB	ELF_BYTES_MATCH	PASS
+002EBD21	AddSecondMaterialStageRegisterBase	002EBD21	ELF_BYTES_MATCH	PASS

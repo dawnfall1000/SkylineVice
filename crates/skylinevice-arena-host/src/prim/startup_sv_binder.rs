@@ -284,7 +284,7 @@ pub(crate) enum Source {
     ModelImageBank,
     /// Both PS2007/2008 sample paths for word 3 read a 2D array at local index zero.
     ProxyImageBank,
-    /// PS2421 and PS2438 read five and six flat 2D views respectively.
+    /// PS2421, PS2438 and PS1967 read five, six and ten flat 2D views respectively.
     ProxyFlatImageBank(u32),
     /// No engine slot can serve it; the named owner must claim the binding.
     Owner(String),
@@ -1228,7 +1228,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
             (Source::ModelImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D1,
             (Source::ModelImageBank | Source::ProxyImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::D2,
             (Source::ProxyFlatImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
-                ensure!(matches!(*count, 5 | 6), "unsupported proxy flat image count {count} at binding {}", b.binding);
+                ensure!(matches!(*count, 5 | 6 | 10), "unsupported proxy flat image count {count} at binding {}", b.binding);
                 ImageDim::D2
             }
             _ => bail!("invalid material image bank stage {:?} at binding {}", b.stages, b.binding),
@@ -2053,9 +2053,9 @@ mod tests {
     }
 
     #[test]
-    fn proxy_image_bank_layout_counts_five_or_six_flat_views_and_one_layered_view() -> Result<()> {
+    fn proxy_image_bank_layout_counts_five_six_or_ten_flat_views_and_one_layered_view() -> Result<()> {
         use sv_shader::{Comp, ImageDim};
-        for count in [5, 6] {
+        for count in [5, 6, 10] {
             let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
             assert!(plan.require_automatic_images().is_err());
             assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, count, 1]);
@@ -2092,7 +2092,7 @@ mod tests {
             max_descriptor_set_sampled_images: 64, max_per_stage_descriptor_sampled_images: 64,
             ..Default::default()
         };
-        for count in [0, 1, 2, 3, 4, 7, u32::MAX] {
+        for count in [0, 1, 2, 3, 4, 7, 8, 9, 11, u32::MAX] {
             let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
             assert!(check_material_image_limits(&plan, &limits).is_err());
         }

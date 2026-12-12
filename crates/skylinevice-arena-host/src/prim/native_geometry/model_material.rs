@@ -1,6 +1,7 @@
 //! Job 70 splits five material T32 references by consuming view type.
-//! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight for layered prop materials.
-use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord}};
+//! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight
+//! or twelve words for layered prop materials.
+use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, batch_mesh_word}};
 use super::*;
 use binder::{Class, Source};
 use draws::{DescriptorResource, DescriptorWrite};
@@ -292,19 +293,19 @@ pub(super) fn push(
 }
 
 // Keep all three index spaces independent, including repeated T32 IDs.
-// The mesh consumes word 2. Dirt variants move the layered view to word 4.
+// The two-layer mesh consumes word 1. Dirt variants move the array to word 4.
 fn remap_batch<T>(
     words: &[u32],
     layered: usize,
     mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
 ) -> Result<(Vec<u8>, [Vec<T>; 3])> {
-    ensure!(matches!((words.len(), layered), (6, 3) | (7, 3 | 4) | (8, 4)),
-        "unsupported proxy material size {} or layered word {layered}", words.len());
+    let mesh = batch_mesh_word(words.len(), layered)
+        .with_context(|| format!("unsupported proxy material size {} or layered word {layered}", words.len()))?;
     let mut record = vec![0; 4 * words.len()];
     let mut banks = [Vec::with_capacity(1), Vec::with_capacity(words.len() - 2), Vec::with_capacity(1)];
     for (i, &id) in words.iter().enumerate() {
         let (bank, ty) = match i {
-            2 => (0, vk::ImageViewType::TYPE_1D),
+            _ if i == mesh => (0, vk::ImageViewType::TYPE_1D),
             _ if i == layered => (2, vk::ImageViewType::TYPE_2D_ARRAY),
             _ => (1, vk::ImageViewType::TYPE_2D),
         };
@@ -429,7 +430,7 @@ impl<const N: usize> Material<N> {
                 .context("model material array")?;
             b.source = match (i, elements.len()) {
                 (0, 1) | (1, 4) => Source::ModelImageBank,
-                (1, n @ (5 | 6)) => Source::ProxyFlatImageBank(n as u32),
+                (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
                 (2, 1) => Source::ProxyImageBank,
                 (_, n) => bail!("invalid material bank {i} length {n}"),
             };
@@ -523,6 +524,38 @@ mod tests {
         }
         for (size, layer) in [(5, 3), (6, 4), (7, 2), (8, 3)] {
             assert!(remap_batch(&ids[..size], layer, |_,_,_| Ok(())).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_batch_two_layer_preserves_all_twelve_leases_and_indices() -> Result<()> {
+        use std::sync::Arc;
+        // A shared numeric ID across view types still needs each distinct
+        // rank and lease. The final pixel load addresses byte 0x2c.
+        let ids = [12, 12, 14, 12, 16, 17, 18, 19, 20, 21, 22, 12];
+        let mut leases = Vec::new();
+        let (record, [mesh, pixel, layers]) = remap_batch(&ids, 3, |i, id, ty| {
+            let view = Arc::new((i, id, ty));
+            leases.push(Arc::downgrade(&view));
+            Ok(view)
+        })?;
+        assert_eq!(record.as_slice(), [0u32, 0, 1, 0, 2, 3, 4, 5, 6, 7, 8, 9].map(u32::to_le_bytes).as_flattened());
+        assert_eq!((mesh.len(), pixel.len(), layers.len()), (1, 10, 1));
+        assert_eq!(*mesh[0], (1, ids[1], vk::ImageViewType::TYPE_1D));
+        assert_eq!(*layers[0], (3, ids[3], vk::ImageViewType::TYPE_2D_ARRAY));
+        for (index, i) in [0, 2, 4, 5, 6, 7, 8, 9, 10, 11].into_iter().enumerate() {
+            assert_eq!(*pixel[index], (i, ids[i], vk::ImageViewType::TYPE_2D));
+        }
+        assert!(leases.iter().all(|l| l.strong_count() == 1));
+        drop(pixel);
+        for (i, lease) in leases.iter().enumerate() {
+            assert_eq!(lease.upgrade().is_some(), matches!(i, 1 | 3));
+        }
+        drop((mesh, layers));
+        assert!(leases.iter().all(|l| l.upgrade().is_none()));
+        for (size, layered) in [(11, 3), (12, 4), (12, 1)] {
+            assert!(remap_batch::<()>(&ids[..size], layered, |_, _, _| unreachable!()).is_err());
         }
         Ok(())
     }

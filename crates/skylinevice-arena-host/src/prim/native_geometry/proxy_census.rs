@@ -46,6 +46,7 @@ fn mounted_proxy_family() -> Result<()> {
     let mut batch_passes = Vec::new();
     let mut missing_wind_banks = Vec::new();
     let mut shared_blocks = std::collections::BTreeMap::new();
+    let mut two_layer = Vec::new();
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -86,6 +87,15 @@ fn mounted_proxy_family() -> Result<()> {
                 })).collect();
                 if let Some(other) = shared_blocks.insert(pass.ordinal, blocks.clone()) {
                     ensure!(blocks == other, "retroreflection link differs at pass {}", pass.ordinal);
+                }
+            }
+            let two = matches!(name.as_ref(), "prop_2lyr_batch" | "prop_2lyr_procedural_batch")
+                && matches!(pass.ordinal, 4 | 5 | 7 | 8 | 21);
+            if matches!(vertex.ordinal, 1833 | 1834 | 1846) && !two {
+                if let Some(ps) = fragment {
+                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *ps)?;
+                    ensure!(proxy_contract::batch_layout(&input, &ps).is_none(),
+                        "unexpected two-layer pair {name} pass {}", pass.ordinal);
                 }
             }
             let direct = proxy_contract::cleared(&input);
@@ -151,7 +161,11 @@ fn mounted_proxy_family() -> Result<()> {
                     if paired {
                         let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages,
                             fragment.ok_or_else(|| anyhow::anyhow!("no material pixel stage"))?)?;
-                        if let Some((count, layered, wind)) = proxy_contract::expected_batch(&name) {
+                        if two {
+                            let fields = if pass.ordinal == 21 { (0x540, 0x300) } else { (0x560, 0x320) };
+                            ensure!(offsets == fields && proxy_contract::batch_layout(&input, &ps) == Some((12, 3)),
+                                "unexpected two-layer material {name} pass {}", pass.ordinal);
+                        } else if let Some((count, layered, wind)) = proxy_contract::expected_batch(&name) {
                             ensure!(offsets == (0x560, 0x320)
                                 && proxy_contract::wind_pair(&input, &ps) == wind
                                 && proxy_contract::batch_layout(&input, &ps) == (!wind).then_some((count, layered)),
@@ -166,6 +180,8 @@ fn mounted_proxy_family() -> Result<()> {
                         // stages' slot 66 bindings in the comparison.
                         let slots: &[u32] = match name.as_ref() {
                             "prop_batch_um_wind" | "prop_batch_dirt_um_wind" => &[64, 66, 66, 67, 75, 82],
+                            _ if two && pass.ordinal == 21 => &[65, 66, 67, 75],
+                            _ if two => &[66, 67, 75],
                             _ => &[66, 67, 75, 82],
                         };
                         ensure!(fixed.iter().copied().eq(slots.iter().map(|&s| (s, false))),
@@ -190,12 +206,12 @@ fn mounted_proxy_family() -> Result<()> {
                         }
                     }
                     let bank = super::model_material::claim_proxy(&mut plan, &mesh, paired)?;
-                    if proxy_contract::expected_batch(&name).is_some() {
+                    if two || proxy_contract::expected_batch(&name).is_some() {
                         ensure!(matches!(bank, super::model_material::ProxyBank::Batch(_)),
                             "missing layered material bank");
                     }
                     let layout = plan.stage(Flags::MESH_EXT)?;
-                    ensure!(direct.is_some() == is_cleared && offsets.0 == 0x560
+                    ensure!(direct.is_some() == is_cleared && offsets.0 == if two && pass.ordinal == 21 { 0x540 } else { 0x560 }
                         && layout.meshlet_base == Some(12) && layout.user.len() == 12
                         && plan.value_dwords == expected,
                         "proxy parameter layout {:?}, values {:?}", layout, plan.value_dwords);
@@ -270,6 +286,9 @@ fn mounted_proxy_family() -> Result<()> {
             let result = match check {
                 Ok(()) => {
                     totals[2] += 1;
+                    if two && proxy_contract::material_word(&input) == Some(false) {
+                        two_layer.push((name.to_string(), pass.ordinal));
+                    }
                     if name == "prop_batch_slod" && proxy_contract::material_word(&input).is_some() {
                         material_passes.push(pass.ordinal);
                     }
@@ -323,6 +342,12 @@ fn mounted_proxy_family() -> Result<()> {
         "incomplete proxy parameter coverage {material_passes:?}");
     ensure!([18, 19, 20, 24, 25, 26].iter().all(|p| lod_passes.contains(p)),
         "incomplete LOD parameter coverage {lod_passes:?}");
+    for effect in ["prop_2lyr_batch", "prop_2lyr_procedural_batch"] {
+        for pass in [4, 5, 7, 8, 21] {
+            ensure!(two_layer.iter().any(|(n, p)| n == effect && *p == pass),
+                "missing two-layer material {effect} pass {pass}");
+        }
+    }
     for effect in proxy_contract::batch_effects() {
         for pass in [20, 21, 26, 27] {
             if matches!(effect, "prop_batch_um_wind" | "prop_batch_dirt_um_wind") {
