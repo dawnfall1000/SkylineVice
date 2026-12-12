@@ -1,0 +1,8 @@
+va	name	kind	comment
+02E334AA	BeginJob65RenderPhase	code	011E1150 takes the phase with job 65 and third argument zero. Its camera preparation precedes list selection.
+011E1874	PreparePhaseThreadCamera	code	011E47F0 receives the phase camera selected by thread byte TLS -144h. Native job entry alone does not establish a prepared plane set.
+011E47F0	PrepareRenderPhaseCameraState	function	Called from 011E1150 on the embedded camera before binding the render phase. Also used by other phase jobs.
+02E35E0E	LocateJob65CameraArray	code	Saved phase argument from RBP-0D8h plus 7C0h. Thread stride 730h and index byte TLS -144h.
+02E35E36	BindJob65ThreadCamera	code	011E6BB0 activates phase+7C0h+730h*thread. The 002E1F30 bounds callback reads the active camera at TLS -20h, null in world64l before job setup.
+02E35EE7	RebindJob65ThreadCamera	code	Second conditional activation of the phase thread camera by 011E6BB0.
+02E36382	RestoreJob65CameraBeforeLists	code	011E6BB0 receives the thread camera before convergence at 02E364AC and selector setup at 02E364D8. Static branch.

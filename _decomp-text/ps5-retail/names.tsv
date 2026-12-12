@@ -30607,6 +30607,7 @@ va	name	kind
 011E14ED	call_sceAgcJumpPatchSetTarget_0300_11e14ed	code
 011E157C	call_memcpy_11e157c	code
 011E15D7	call_sceAgcDcbCondExec_11e15d7	code
+011E1874	PreparePhaseThreadCamera	code
 011E1B13	ReadRetailStartupSlotTableForTrackedView	code
 011E1BA2	reference___stack_chk_guard_11e1ba2	code
 011E1F9D	stage_motion_in_eighth_color_slot	code
@@ -30630,6 +30631,7 @@ va	name	kind
 011E3C01	CompareSceneColorTargetCount	code
 011E42A6	call___stack_chk_fail_11e42a6	code
 011E431A	reference___stack_chk_guard_11e431a	code
+011E47F0	PrepareRenderPhaseCameraState	function
 011E4808	reference___stack_chk_guard_11e4808	code
 011E5098	reference___stack_chk_guard_11e5098	code
 011E5124	call___stack_chk_fail_11e5124	code
@@ -76274,6 +76276,7 @@ va	name	kind
 02E33460	RenderJobPhase65_EndOfPhaseJobThunk	function
 02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	function
 02E33484	reference___stack_chk_guard_2e33484	code
+02E334AA	BeginJob65RenderPhase	code
 02E334B6	LocateJob65MeshletCounters	code
 02E335E7	SelectMeshletCounterClearPass	code
 02E33938	call_sceAgcDcbSetShRegistersIndirect_2e33938	code
@@ -76313,6 +76316,10 @@ va	name	kind
 02E35B87	ReadJob65DepthPhaseFlags	code
 02E35C6A	LoadJob65SceneDepthTarget	code
 02E35CB1	SelectJob65SceneDepthTarget	code
+02E35E0E	LocateJob65CameraArray	code
+02E35E36	BindJob65ThreadCamera	code
+02E35EE7	RebindJob65ThreadCamera	code
+02E36382	RestoreJob65CameraBeforeLists	code
 02E364AC	TestJob65WorldLists	code
 02E364D8	BeginJob65SplitListSelection	code
 02E365B1	ReadJob65WorldBank	code
