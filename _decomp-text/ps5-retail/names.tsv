@@ -33262,6 +33262,10 @@ va	name	kind
 01352B5A	WriteInitialDepthReciprocals	code
 01352B80	DispatchInitialDepthMips	code
 01352D22	StartRemainingDepthMips	code
+01352D7C	SubtractDepthPyramidFirstMip	code
+01352D92	SelectDepthPyramidOutputCount	code
+01352D9B	SelectDepthPyramidContinuationVariation	code
+01352DAE	PublishDepthPyramidContinuationPass	code
 01352F00	CalculateDepthMipExtent	code
 01352F26	WriteDepthContinuationReciprocals	code
 01352F4A	ReadPrecedingDepthMip	code

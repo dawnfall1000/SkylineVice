@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66i](docs/engine/boundary-coverage/world62.md#world66i-model-visibility) played 450 intro frames. At 1440p job 65 recorded 476 depth draws, then the 720p-only pyramid check blocked production. Job 69 stopped on an unpublished proxy row before the new job 70 model path.
-- **Next** — Verify the variable-size depth pyramid through CS624/625/629, CS665 and proxy rows. Then check job 70 model culling, frame submission, completion and visible 3D. Recheck the reported transition flash.
+- **Last boot** — [world66j](docs/engine/boundary-coverage/world62.md#world66j-depth-pyramid-dimensions) recorded the 1440p depth pyramid, job 69 proxy work and job 70 model draws for five effects. The first refusal was standard_2lyr_pxm pass zero, VS2715. The world frame remains unsubmitted.
+- **Next** — Cover both operand orders in the model list lookup. Verify subsequent job 70 materials, world frame submission, completion and visible 3D. Recheck the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66j)
+
+[Variable-size job 65 depth pyramid](docs/engine/boundary-coverage/world62.md#world66j-depth-pyramid-dimensions) recorded CS329, CS311 and CS309 at 1440p. Job 70 recorded CS656 and indirect mesh draws for terrain_lod_grass_wetness and four more effects. VS2715 reverses the order of the two operands in its list address add. Updated four canonical sites and regenerated BuildSceneDepthPyramid.
 
 ### 2026-12-12 (world66i)
 

@@ -1156,3 +1156,24 @@ Both normal runs used world66h stage `f9047700e4951ca305b16aa082d2c98d005eb49e69
 Mounted census with F:/GTAVIPS5/shaders.rpf and default features identified 2,401 structurally matching graphics candidates across 402 vertex ordinals. 1,925 reached binding plans including the private queue claim. Pass zero reached 267 of 269. The two remaining pass-zero export failures are VS1088 and VS1122. For terrain, pass zero succeeded. Passes 1–3 still fail derivative checks in paired pixel stages 6063 and 6064. All ten compute variations translated, covering eight distinct stage ordinals. See `target/world66i/model.tsv` and the [mounted test](../../../crates/skylinevice-arena-host/src/prim/native_geometry/model_census.rs).
 
 35 focused tests and the ignored mounted test passed. The Windows stage passed all gates with 987 imports, 1,060 exports and no unresolved armed imports. World66i used the same staged PE and census as world66h with arena DLL SHA-256 `6ee18c324d6c8857ef30fe05e7fd5f375991c141deb4ae70718cb063d4839029`. Normal startup reached 450 intro frames. In epoch 1280, slot 2, generation 425, job 65 recorded 476 depth draws and 10,895 groups. The fixed pyramid check rejected 2560×1440 → 1024×512 with ten mips. CS624/625/629 lacked the required current-frame receipt. Job 69 then stopped at 001AE14C on unfinalized row 957 for prop_batch_slod_regiontint_cpv. The new job 70 route remains unverified. Local evidence is in `target/ps5-kyty-world66i.log.err`, `target/world66i-coverage.log` and `target/world66i-run.txt`.
+
+### world66j depth pyramid dimensions
+
+World66i failed upstream of the model handoff. Frame 1280 reached the existing 720p-only check after the job 65 list draws, leaving the depth receipt unavailable for the visibility chain. The engine already selected all three passes for 1440p. The final block had one more output than in world66ht.
+
+| Engine source → pyramid | Mip count | Stage and workgroups for output levels 0–3 | Levels 4–7 | Remaining levels |
+|---|---:|---|---|---|
+| 1280×720 → 512×256 | 9 | CS329, 64×32 | CS311, 4×2 | CS308, 1×1, writes 8 |
+| 2560×1440 → 1024×512 | 10 | CS329, 128×64 | CS311, 8×4 | CS309, 1×1, writes 8 and 9 |
+
+The original ELF at 01352D7C–01352DAE subtracts the output level from the level count, limits outputs to four, adds that count minus one to the default technique base and publishes a 24-byte pass record. 01352F4A reads the preceding level. 013530E0 dispatches ceil(width/8) × ceil(height/8) × 1. Zword returned partial coverage for 01352640. The instruction bytes and named Hex-Rays body resolve the selection arithmetic.
+
+The job 65 path now checks the mip count against the actual image and the sixteen-entry view arrays. The title still supplies source and destination sizes. [Depth planning](../../../crates/skylinevice-arena-host/src/sched/depth_pyramid.rs) pins nine first-stage hashes and four continuation hashes from the mounted archive. [Image selection](../../../crates/skylinevice-arena-host/src/sched/depth_pyramid_images.rs) validates native dimensions against the engine backing and retains each individual mip view. The pyramid receipt is published after recording the entire chain. Job 66 remains diagnostic.
+
+[Four instruction sites](world66j-names.tsv) passed [reopen verification](world66j-verify.tsv). The verified IDA SHA-256 `d676eebed715fa4e667d5c8add568542070d647eb0171338857248bf15d55d41` was distributed to eight query slots. Hex-Rays regenerated 01352640 and Zword sync verified 15,962 mirrored names at revision 5.
+
+The normal boot used arena DLL `23e778d391f5d3cb9efc21f03cae354b1fc31b784ad390f60a25c2fe3b673f19`. The stage and pre-boot coverage matched world66i, with 1,832 uncovered edges at 327 entries. The intro reached 450 frames. In epoch 1266, slot 0, generation 421, job 65 recorded 476 depth draws and 10,947 groups. CS329, CS311 and CS309 recorded the ten-level chain. CS665 bound 2,983 sources. Job 69 passed the previous proxy stop.
+
+Job 70 recorded CS656 and indirect draws for terrain_lod_grass_wetness (seven meshlets), standard, standard_emissive_layer, standard_anisotropy_dirt and standard_ground. These are first observations per pass. The first failure was a phase 2 refusal for standard_2lyr_pxm pass 0, VS2715 hash e68f78d02195ba4f. World submission, completion and visible rendering remain unverified. Local evidence is in `target/ps5-kyty-world66j.log.err`, `target/world66j-coverage.log` and `target/world66j-run.txt`.
+
+The integrated release test selection passed 50 tests with one mounted test excluded. See target/world66j/suite.log.

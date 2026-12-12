@@ -1,5 +1,6 @@
 //! Native images selected at 01352640. Keep the previous mip and every
 //! output as distinct published views for the subresource tracker.
+use super::Backing;
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
@@ -137,7 +138,23 @@ fn validate(req: Request, binding: &NativeBinding) -> Result<()> {
     Ok(())
 }
 
-fn write(mem: &dyn TitleMemory, image: usize, req: Request) -> Result<DescriptorWrite> {
+// NativeBinding carries the whole allocation extent and level count even
+// when the selected view covers only one mip.
+fn check_backing(expected: Backing, extent: vk::Extent3D, levels: u32) -> Result<()> {
+    ensure!(
+        [extent.width, extent.height] == expected.extent && levels == u32::from(expected.mips),
+        "pyramid backing {expected:?} resolved to {extent:?} with {levels} levels"
+    );
+    Ok(())
+}
+
+fn write(
+    mem: &dyn TitleMemory,
+    image: usize,
+    req: Request,
+    source: Backing,
+    target: Backing,
+) -> Result<DescriptorWrite> {
     let Request {
         backing, record, ..
     } = req;
@@ -154,11 +171,18 @@ fn write(mem: &dyn TitleMemory, image: usize, req: Request) -> Result<Descriptor
     let NativeBinding::Image {
         image: handle,
         view,
+        extent,
+        dimensions,
         ..
     } = &binding
     else {
         unreachable!()
     };
+    match req.input {
+        Input::Depth => check_backing(source, *extent, dimensions.0)?,
+        Input::Previous | Input::Output => check_backing(target, *extent, dimensions.0)?,
+        Input::Rotating => {}
+    }
     if req.input == Input::Depth {
         let live = tex::resolve_backing(image, backing).context("depth backing retired")?;
         ensure!(
@@ -200,21 +224,29 @@ pub(super) fn images(
     mem: &dyn TitleMemory,
     image: usize,
     rotating: usize,
-    source: usize,
-    target: usize,
+    source: Backing,
+    target: Backing,
     first: u8,
     outputs: u8,
 ) -> Result<Vec<DescriptorWrite>> {
     let mut result = Vec::with_capacity(6);
-    select(mem, rotating, source, target, first, outputs, |req| {
-        result.push(write(mem, image, req).with_context(|| {
-            format!(
-                "pyramid {:?} binding={} backing={:#x} record={:#x} mip={}",
-                req.input, req.binding, req.backing, req.record, req.mip
-            )
-        })?);
-        Ok(())
-    })?;
+    select(
+        mem,
+        rotating,
+        source.key,
+        target.key,
+        first,
+        outputs,
+        |req| {
+            result.push(write(mem, image, req, source, target).with_context(|| {
+                format!(
+                    "pyramid {:?} binding={} backing={:#x} record={:#x} mip={}",
+                    req.input, req.binding, req.backing, req.record, req.mip
+                )
+            })?);
+            Ok(())
+        },
+    )?;
     Ok(result)
 }
 
@@ -230,7 +262,7 @@ mod tests {
         let mut mem = FakeMemory::default();
         mem.put_u64(0x10028, 0x11000)?;
         mem.put_u64(0x20028, 0x21000)?;
-        for mip in 0..9 {
+        for mip in 0..16 {
             mem.put_u64(mem.g(READS + 8 * mip), 0x31000 + u64::from(mip))?;
             mem.put_u64(mem.g(WRITES + 8 * mip), 0x32000 + u64::from(mip))?;
         }
@@ -264,8 +296,66 @@ mod tests {
             ]
         );
         assert_eq!(block(8, 1)?, [(0, 0x31007, 7), (1, 0x32008, 8)]);
+        assert_eq!(
+            block(8, 2)?,
+            [(0, 0x31007, 7), (1, 0x32008, 8), (2, 0x32009, 9)]
+        );
+        for n in 1..=4 {
+            let list = block(12, n)?;
+            assert_eq!(list.len(), 1 + usize::from(n));
+            assert_eq!(list[0], (0, 0x3100b, 11));
+            for delta in 0..n {
+                assert_eq!(
+                    list[1 + usize::from(delta)],
+                    (
+                        1 + u32::from(delta),
+                        0x3200c + usize::from(delta),
+                        12 + delta
+                    )
+                );
+            }
+        }
         assert!(block(8, 0).is_err());
         assert!(block(16, 1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn pyramid_views_require_matching_backing_geometry() -> Result<()> {
+        let target = Backing {
+            key: 1,
+            extent: [1024, 512],
+            mips: 10,
+        };
+        let extent = vk::Extent3D {
+            width: 1024,
+            height: 512,
+            depth: 1,
+        };
+        check_backing(target, extent, 10)?;
+        assert!(check_backing(target, extent, 9).is_err());
+        assert!(
+            check_backing(
+                target,
+                vk::Extent3D {
+                    width: 512,
+                    ..extent
+                },
+                10
+            )
+            .is_err()
+        );
+        assert!(
+            check_backing(
+                target,
+                vk::Extent3D {
+                    height: 256,
+                    ..extent
+                },
+                10
+            )
+            .is_err()
+        );
         Ok(())
     }
 

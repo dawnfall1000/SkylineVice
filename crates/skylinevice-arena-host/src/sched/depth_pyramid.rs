@@ -42,7 +42,14 @@ fn candidate(mem: &dyn TitleMemory, job: u32, flags: u32) -> Result<bool> {
         })
 }
 
-fn backing(mem: &dyn TitleMemory, global: u32) -> Result<(usize, [u32; 2])> {
+#[derive(Clone, Copy, Debug)]
+struct Backing {
+    key: usize,
+    extent: [u32; 2],
+    mips: u8,
+}
+
+fn backing(mem: &dyn TitleMemory, global: u32) -> Result<Backing> {
     let shell = mem.global_ptr(global)?;
     ensure!(shell != 0, "missing shell at {global:#x}");
     let key = mem.u64_at(shell + 8)? as usize;
@@ -52,7 +59,11 @@ fn backing(mem: &dyn TitleMemory, global: u32) -> Result<(usize, [u32; 2])> {
         mem.u16_at(key + 0x3a)? as u32,
     ];
     ensure!(!extent.contains(&0), "empty extent {extent:?} at {key:#x}");
-    Ok((key, extent))
+    Ok(Backing {
+        key,
+        extent,
+        mips: mem.u8_at(key + 0x42)?,
+    })
 }
 
 #[derive(Debug, PartialEq)]
@@ -90,12 +101,54 @@ fn blocks(job: u32, src: [u32; 2], dst: [u32; 2], mips: u8) -> impl Iterator<Ite
     })
 }
 
+// The first job 65 dispatch writes four levels. The two view arrays
+// at 0B3EFCB0 and 0B3EFD30 each have sixteen entries.
+fn check_levels([w, h]: [u32; 2], mips: u8) -> Result<()> {
+    let legal = u32::BITS - w.max(h).leading_zeros();
+    ensure!(
+        w != 0 && h != 0 && (4..=16).contains(&mips) && u32::from(mips) <= legal,
+        "invalid depth pyramid {w}x{h} with {mips} levels"
+    );
+    Ok(())
+}
+
+// 01352640 indexes the first pass by clamped per-axis reduction, then
+// selects the default technique by the number of outputs remaining.
+fn check_stage(block: &Block, id: StageId, hash: u64) -> Result<()> {
+    const FIRST: [u64; 9] = [
+        0x19d4_b6ef_1721_3179,
+        0x3c6a_5ebb_a2fb_642f,
+        0xc396_8496_2f02_dc8f,
+        0x9795_77da_b76a_00b7,
+        0xa847_952d_eb64_c052,
+        0x18a4_7edd_aa62_31b8,
+        0x92dc_4e22_69c6_70cf,
+        0x329a_e5d4_7c9f_305e,
+        0x0164_6237_76a5_57f5,
+    ];
+    const LATER: [u64; 4] = [
+        0xcd68_e115_95d5_6242,
+        0xbff0_1cc3_196c_514f,
+        0x85fc_8862_1faf_a9d4,
+        0x2c93_7074_9db1_98c5,
+    ];
+    let (ordinal, expected) = match (block.first, block.selector, block.outputs, block.variation) {
+        (0, 1, 4, n @ 4..=12) => (325 + (n - 4) as u32, FIRST[n - 4]),
+        (first, 0, outputs, n @ 0..=3) if first != 0 && usize::from(outputs) == n + 1 => {
+            (308 + n as u32, LATER[n])
+        }
+        _ => bail!("invalid job65 pyramid block {block:?}"),
+    };
+    ensure!(
+        (id.family, id.ordinal, hash) == (5, ordinal, expected),
+        "expected CS{ordinal} {expected:016x}, received {id:?} {hash:016x}"
+    );
+    Ok(())
+}
+
 struct Plan {
-    source: usize,
-    target: usize,
-    src: [u32; 2],
-    dst: [u32; 2],
-    mips: u8,
+    source: Backing,
+    target: Backing,
     ready: Arc<EffectReadiness>,
     stages: Vec<(Block, StageId)>,
     details: String,
@@ -103,14 +156,19 @@ struct Plan {
 
 fn plan(mem: &dyn TitleMemory, image: usize, job: u32) -> Result<Plan> {
     use std::fmt::Write;
-    let (source, src) = backing(mem, 0x0BF1_A428)?;
-    let (target, dst) = backing(mem, 0x0B3E_FC98)?;
-    let mips = mem.u8_at(target + 0x42)?;
+    let source = backing(mem, 0x0BF1_A428)?;
+    let target = backing(mem, 0x0B3E_FC98)?;
+    let (src, dst, mips) = (source.extent, target.extent, target.mips);
     let mut details = format!(
-        "source={source:#x} {src:?} target={target:#x} {dst:?} mips={mips} CAD86F76={:?}",
+        "source={:#x} {src:?} target={:#x} {dst:?} mips={mips} CAD86F76={:?}",
+        source.key,
+        target.key,
         [dst[0], dst[1], src[0], src[1]]
     );
     ensure!(mips != 0, "{details} empty pyramid");
+    if job == JOB65 {
+        check_levels(dst, mips).with_context(|| details.clone())?;
+    }
     let (ready, selectors) = {
         let full = full_effects()?;
         let slots = full
@@ -143,9 +201,10 @@ fn plan(mem: &dyn TitleMemory, image: usize, job: u32) -> Result<Plan> {
         let hash = sv_shader::fnv1a64(input.code);
         write!(details, " CS{} hash={hash:016x}", id.ordinal)?;
         ensure!(id.family == 5, "{details} unexpected family {}", id.family);
-        if (src, dst, mips) == ([1280, 720], [512, 256], 9) {
+        if job == JOB65 {
+            check_stage(&block, *id, hash).with_context(|| details.clone())?;
+        } else if (src, dst, mips) == ([1280, 720], [512, 256], 9) {
             let expected = match block.first {
-                0 if job == JOB65 => (329, 0xa847_952d_eb64_c052),
                 0 => (316, 0xb603_f2eb_5b52_1b5b),
                 4 => (311, 0x2c93_7074_9db1_98c5),
                 _ => (308, 0xcd68_e115_95d5_6242),
@@ -162,9 +221,6 @@ fn plan(mem: &dyn TitleMemory, image: usize, job: u32) -> Result<Plan> {
     Ok(Plan {
         source,
         target,
-        src,
-        dst,
-        mips,
         ready,
         stages,
         details,
@@ -190,7 +246,7 @@ fn constant<const N: usize>(
     let slices = crate::native_mainview::job::upload_depth_material_rows(ctx, frame, &[bytes])?;
     ensure!(
         slices.len() == 1 && slices[0].range == N as u64,
-        "CS329 binding {binding} expected one {N}-byte upload"
+        "first pyramid pass binding {binding} expected one {N}-byte upload"
     );
     Ok(DescriptorWrite {
         set: 0,
@@ -216,7 +272,7 @@ impl PyramidImage {
         let write = writes
             .iter()
             .find(|w| w.set == 0 && w.binding == binding)
-            .with_context(|| format!("CS329 missing binding {binding}"))?;
+            .with_context(|| format!("first pyramid pass missing binding {binding}"))?;
         let DescriptorResource::Image {
             binding: NativeBinding::Image {
                 image, dimensions, ..
@@ -224,7 +280,7 @@ impl PyramidImage {
             ..
         } = &write.resource
         else {
-            bail!("CS329 binding {binding} is not an image");
+            bail!("first pyramid pass binding {binding} is not an image");
         };
         Ok(Self {
             backing,
@@ -289,9 +345,15 @@ pub(crate) fn require_model_pyramid(
     view: &OwnedSampledView,
 ) -> Result<()> {
     let slots = RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
-    let receipt = slots.get(&image).and_then(|s| s.get())
+    let receipt = slots
+        .get(&image)
+        .and_then(|s| s.get())
         .context("CS656 missing job65 depth receipt")?;
-    ensure!(receipt.frame == frame, "CS656 stale pyramid {:?} for {frame:?}", receipt.frame);
+    ensure!(
+        receipt.frame == frame,
+        "CS656 stale pyramid {:?} for {frame:?}",
+        receipt.frame
+    );
     receipt.pair[1].require(
         PyramidImage {
             backing: view.backing_key(),
@@ -339,22 +401,18 @@ fn record(
     slot: &OnceLock<Receipt>,
 ) -> Result<String> {
     let plan = plan(mem, image, JOB65)?;
-    ensure!(
-        (plan.src, plan.dst, plan.mips) == ([1280, 720], [512, 256], 9),
-        "unverified depth pyramid dimensions: {}",
-        plan.details
-    );
+    let (src, dst) = (plan.source.extent, plan.target.extent);
     let (rotating, words) = crate::sched::startup_instance_culling::capture_depth_inputs()
         .context("009331C0 rotating depth inputs")?;
-    let dimensions = [plan.dst[0], plan.dst[1], plan.src[0], plan.src[1]];
+    let dimensions = [dst[0], dst[1], src[0], src[1]];
     let mut passes = Vec::with_capacity(plan.stages.len());
     for (block, id) in plan.stages {
         let mut writes = Vec::new();
         if block.first == 0 {
             let ca: [u8; 20] = words.map(u32::to_le_bytes).as_flattened().try_into()?;
             let cad: [u8; 16] = dimensions.map(u32::to_le_bytes).as_flattened().try_into()?;
-            writes.push(constant(ctx, frame, 0, ca).context("CS329 CA14DCC1")?);
-            writes.push(constant(ctx, frame, 1, cad).context("CS329 CAD86F76")?);
+            writes.push(constant(ctx, frame, 0, ca).context("depth pyramid CA14DCC1")?);
+            writes.push(constant(ctx, frame, 1, cad).context("depth pyramid CAD86F76")?);
         }
         writes.extend(
             depth_pyramid_images::images(
@@ -373,12 +431,7 @@ fn record(
                 )
             })?,
         );
-        passes.push((
-            id,
-            writes,
-            push(plan.src, plan.dst, block.first),
-            block.groups,
-        ));
+        passes.push((id, writes, push(src, dst, block.first), block.groups));
     }
     // Take the identities from the same validated descriptor writes that
     // are moved into the command recorder. A missing work key only prevents
@@ -386,13 +439,16 @@ fn record(
     let pending = (|| -> Result<Receipt> {
         let work = mem.u64_at(phase.checked_add(0x760).context("phase work overflow")?)? as usize;
         ensure!(work != 0, "missing job65 work");
-        let writes = &passes.first().context("missing CS329 block")?.1;
+        let writes = &passes
+            .first()
+            .context("missing initial depth pyramid block")?
+            .1;
         Ok(Receipt {
             frame,
             work,
             pair: [
                 PyramidImage::from_write(writes, 2, rotating)?,
-                PyramidImage::from_write(writes, 4, plan.target)?,
+                PyramidImage::from_write(writes, 4, plan.target.key)?,
             ],
         })
     })();
@@ -608,6 +664,92 @@ mod tests {
         assert_eq!(at(0), encode(&[512., 256., 1280., 720.]));
         assert_eq!(at(4), encode(&[32., 16.]));
         assert_eq!(at(8), encode(&[2., 1.]));
+        let high = |first| push([2560, 1440], [1024, 512], first);
+        assert_eq!(high(0), encode(&[1024., 512., 2560., 1440.]));
+        assert_eq!(high(4), encode(&[64., 32.]));
+        assert_eq!(high(8), encode(&[4., 2.]));
+    }
+
+    #[test]
+    fn pyramid_dimensions_must_fit_the_images_and_view_arrays() {
+        assert!(check_levels([512, 256], 9).is_ok());
+        assert!(check_levels([1024, 512], 10).is_ok());
+        assert!(check_levels([8, 1], 4).is_ok());
+        assert!(check_levels([8, 0], 4).is_err());
+        assert!(check_levels([8, 4], 3).is_err());
+        assert!(check_levels([1023, 512], 11).is_err());
+        assert!(check_levels([65536, 1], 17).is_err());
+    }
+
+    #[test]
+    fn pyramid_1440p_dispatches_two_tail_levels() -> Result<()> {
+        let chain: Vec<_> = blocks(JOB65, [2560, 1440], [1024, 512], 10).collect();
+        assert_eq!(chain.len(), 3);
+        let cases = [
+            (None, 0, 4, 1, 8, [128, 64, 1], 329, 0xa847_952d_eb64_c052),
+            (Some(3), 4, 4, 0, 3, [8, 4, 1], 311, 0x2c93_7074_9db1_98c5),
+            (Some(7), 8, 2, 0, 1, [1, 1, 1], 309, 0xbff0_1cc3_196c_514f),
+        ];
+        for (block, (input_mip, first, outputs, selector, variation, groups, ordinal, hash)) in
+            chain.iter().zip(cases)
+        {
+            assert_eq!(
+                block,
+                &Block {
+                    input_mip,
+                    first,
+                    outputs,
+                    selector,
+                    variation,
+                    groups
+                }
+            );
+            let id = StageId { family: 5, ordinal };
+            check_stage(block, id, hash)?;
+            assert!(check_stage(block, id, hash ^ 1).is_err());
+            assert!(
+                check_stage(
+                    block,
+                    StageId {
+                        ordinal: ordinal + 1,
+                        ..id
+                    },
+                    hash
+                )
+                .is_err()
+            );
+            assert!(check_stage(block, StageId { family: 4, ..id }, hash).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn pyramid_tail_variation_matches_output_count() -> Result<()> {
+        for (n, hash) in [
+            0xcd68_e115_95d5_6242,
+            0xbff0_1cc3_196c_514f,
+            0x85fc_8862_1faf_a9d4,
+            0x2c93_7074_9db1_98c5,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut last = blocks(JOB65, [3840, 2160], [2048, 1024], 9 + n as u8)
+                .last()
+                .unwrap();
+            assert_eq!(
+                (last.input_mip, last.outputs, last.variation),
+                (Some(7), 1 + n as u8, n)
+            );
+            let id = StageId {
+                family: 5,
+                ordinal: 308 + n as u32,
+            };
+            check_stage(&last, id, hash)?;
+            last.outputs += 1;
+            assert!(check_stage(&last, id, hash).is_err());
+        }
+        Ok(())
     }
 
     #[test]

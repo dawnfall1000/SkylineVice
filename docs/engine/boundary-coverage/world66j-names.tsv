@@ -1,0 +1,5 @@
+va	name	kind	comment
+01352D7C	SubtractDepthPyramidFirstMip	code	Subtract first output mip from target level count. In world66i 2560x1440 source produced a planned ten-level 1024x512 pyramid, leaving two levels at first=8.
+01352D92	SelectDepthPyramidOutputCount	code	Select min(remaining,4). The number of outputs determines storage image bindings on the continuation.
+01352D9B	SelectDepthPyramidContinuationVariation	code	Technique base plus output count minus one. Mounted depth_pyramid default variations 0..3 select CS308..311. CS309 hash bff01cc3196c514f reads the previous mip and writes two levels.
+01352DAE	PublishDepthPyramidContinuationPass	code	Store the 24-byte pass record pointer at context+12198h. World66i selected CS309 for levels 8 and 9 in planning, before recording was refused by the fixed extent check.

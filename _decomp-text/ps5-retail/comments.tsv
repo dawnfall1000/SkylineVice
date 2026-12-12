@@ -61662,6 +61662,10 @@ va	kind	text
 01352B5A	line_rpt	world64d [c4bb5bfe7076:6] | Four scalar words starting at zero.
 01352B80	line_rpt	world64d [c4bb5bfe7076:7] | First four storage mips. Groups ceil(dst.xy/8), z=1.
 01352D22	line_rpt	world64d [c4bb5bfe7076:8] | Start at level 4. Always B3EFDB8, variation min(4,remaining)-1. Clear unused output bindings.
+01352D7C	line_rpt	world66j [a53227b3c4e3:2] | Subtract first output mip from target level count. In world66i 2560x1440 source produced a planned ten-level 1024x512 pyramid, leaving two levels at first=8.
+01352D92	line_rpt	world66j [a53227b3c4e3:3] | Select min(remaining,4). The number of outputs determines storage image bindings on the continuation.
+01352D9B	line_rpt	world66j [a53227b3c4e3:4] | Technique base plus output count minus one. Mounted depth_pyramid default variations 0..3 select CS308..311. CS309 hash bff01cc3196c514f reads the previous mip and writes two levels.
+01352DAE	line_rpt	world66j [a53227b3c4e3:5] | Store the 24-byte pass record pointer at context+12198h. World66i selected CS309 for levels 8 and 9 in planning, before recording was refused by the fixed extent check.
 01352F00	line_rpt	world64d [c4bb5bfe7076:9] | Shift base destination extent by first output level and clamp each dimension to at least one.
 01352F26	line_rpt	world64e [6668556c6557:6] | Low two floats are inverse output extent. High two were zeroed at 01352EE3.
 01352F4A	line_rpt	world64d [c4bb5bfe7076:10] | Read sampled view B3EFCB0[first output level minus one].
