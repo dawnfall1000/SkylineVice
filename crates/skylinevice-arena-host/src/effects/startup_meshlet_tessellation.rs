@@ -63,6 +63,38 @@ struct Registration {
 static TESSELLATION_BINDING: Mutex<Option<Binding>> = Mutex::new(None);
 static CULLING_BINDING: Mutex<Option<Binding>> = Mutex::new(None);
 
+struct ComputeProgram {
+    ordinal: u32,
+    hash: u64,
+    workgroup: Option<[u32; 3]>,
+}
+
+impl ComputeProgram {
+    fn check(&self, id: StageId, hash: u64, workgroup: Option<[u32; 3]>) -> Result<()> {
+        ensure!(id.family == 5 && id.ordinal == self.ordinal,
+            "expected CS{}, found {id:?}", self.ordinal);
+        ensure!(hash == self.hash, "unexpected CS{} program {hash:#018x}", self.ordinal);
+        if let Some(expected) = self.workgroup {
+            ensure!(workgroup == Some(expected),
+                "CS{} workgroup {workgroup:?} differs from {expected:?}", self.ordinal);
+        }
+        Ok(())
+    }
+}
+
+const TESSELLATION_SETUP: ComputeProgram = ComputeProgram {
+    ordinal: 673,
+    hash: 0x4c28_5ce6_627f_4288,
+    workgroup: Some([32, 1, 1]),
+};
+
+/// 00312D45 consumes the startup technique through the retained binding.
+/// Only variation zero of that technique authorizes the native setup.
+pub(crate) fn verify_tessellation_setup(image: usize) -> Result<()> {
+    verified_program(image, &TESSELLATION_BINDING, TESSELLATION.name, 0, TESSELLATION_SETUP)
+        .map(|_| ())
+}
+
 /// The selected pass 11 program at PCs 0..28 writes one zero per active
 /// dword. Only this mounted program can be replaced by the native fill.
 pub(crate) fn verify_selection_clear(image: usize) -> Result<()> {
@@ -103,35 +135,41 @@ fn verified_culling_program(
     ordinal: u32,
     expected_hash: u64,
 ) -> Result<(Arc<EffectReadiness>, StageId)> {
+    verified_program(
+        image, &CULLING_BINDING, CULLING.name, variation,
+        ComputeProgram { ordinal, hash: expected_hash, workgroup: None },
+    )
+}
+
+fn verified_program(
+    image: usize,
+    owner: &Mutex<Option<Binding>>,
+    name: &str,
+    variation: usize,
+    expected: ComputeProgram,
+) -> Result<(Arc<EffectReadiness>, StageId)> {
     let (ready, selector, id) = {
-        let slot = CULLING_BINDING.lock().map_err(|_| anyhow::anyhow!("meshlet culling lock poisoned"))?;
+        let slot = owner.lock().map_err(|_| anyhow::anyhow!("{name} lock poisoned"))?;
         let binding = slot.as_ref().filter(|b| b.image == image)
-            .context("missing meshlet culling registration for image")?;
+            .with_context(|| format!("missing {name} registration for image"))?;
         let id = *binding._stages.get(variation)
-            .with_context(|| format!("meshlet culling pass {variation} not registered"))?;
+            .with_context(|| format!("{name} pass {variation} not registered"))?;
         (Arc::clone(&binding._readiness), binding.selector, id)
     };
-    ensure!(
-        id.family == 5 && id.ordinal == ordinal,
-        "unexpected meshlet culling pass {variation} stage {id:?}"
-    );
-    let effect = ready.effect("meshlet_culling").context("missing meshlet_culling effect")?;
+    let effect = ready.effect(name).with_context(|| format!("missing {name} effect"))?;
     let index = effect.techniques.get(usize::from(selector))
-        .context("missing meshlet culling technique")?
+        .with_context(|| format!("missing {name} technique {selector}"))?
         .passes.clone().nth(variation)
-        .with_context(|| format!("missing meshlet culling variation {variation}"))?;
+        .with_context(|| format!("missing {name} variation {variation}"))?;
     let pass = effect.passes.get(index)
-        .with_context(|| format!("missing meshlet culling pass {variation}"))?;
+        .with_context(|| format!("missing {name} pass {variation}"))?;
     ensure!(
         matches!(pass.stages, PassStages::Compute(selected) if selected == id),
-        "meshlet culling pass {variation} stage differs from registration"
+        "{name} pass {variation} stage differs from registration"
     );
     let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
-    let hash = sv_shader::fnv1a64(input.code);
-    ensure!(
-        hash == expected_hash,
-        "unexpected meshlet culling pass {variation} program {hash:#018x}"
-    );
+    expected.check(id, sv_shader::fnv1a64(input.code), input.compute.map(|c| c.workgroup))
+        .with_context(|| format!("{name} pass {variation}"))?;
     Ok((ready, id))
 }
 
@@ -318,4 +356,24 @@ pub extern "sysv64" fn skylinevice_startup_meshlet_tessellation_is_native() -> b
     TESSELLATION_BINDING
         .lock()
         .map_or(true, |slot| slot.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tessellation_setup_requires_the_selected_program_and_workgroup() -> Result<()> {
+        let id = StageId { family: 5, ordinal: 673 };
+        let hash = 0x4c28_5ce6_627f_4288;
+        let group = Some([32, 1, 1]);
+        let setup = TESSELLATION_SETUP;
+        setup.check(id, hash, group)?;
+        assert!(setup.check(StageId { family: 0, ..id }, hash, group).is_err());
+        assert!(setup.check(StageId { ordinal: 674, ..id }, hash, group).is_err());
+        assert!(setup.check(id, hash ^ 1, group).is_err());
+        assert!(setup.check(id, hash, None).is_err());
+        assert!(setup.check(id, hash, Some([16, 2, 1])).is_err());
+        Ok(())
+    }
 }

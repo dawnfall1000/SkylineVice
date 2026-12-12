@@ -36,6 +36,7 @@ pub(crate) mod inline_vertex;
 mod list_run;
 pub(crate) mod material_bind;
 pub(crate) mod md5;
+mod meshlet_capture;
 pub(crate) mod mesh_draw;
 pub(crate) mod mesh_route;
 pub(crate) mod model_items;

@@ -1,0 +1,23 @@
+va	name	kind	comment
+00312A90	ReadMeshletSetupTechniqueSelector	code	Reads the selector byte from effect+8+20*profile+16 or 17. Zero is technique zero. Missing rows and columns require FF from 0851FD43 or 0851FD8D.
+00312B0F	CheckMeshletTessellationTableReady	code	Capture path after 00309760. Nonzero byte at guest TLS minus 10D4h skips setup, joining 0031308F.
+00312B1C	BeginMeshletTessellationTableSetup	code	First capture initializes the six-word bins before any per-block dispatch. The TLS latch is set at 00312B2D.
+00312D20	ReadMeshletTessellationSetupEffect	code	Loads the stock meshlet_tessellation effect cell, null under native registration.
+00312D45	ResolveMeshletTessellationSetupPass	code	World66z fault reading null R14+C68h from the indexed model path. First selected pass of technique 9237D37A is CS673 on mounted retail.
+00312F38	PackMeshletTessellationBinLayout	code	Two compute scalars, 16 bins and 1134Fh encoding shifts 15,13,17. Per-bin ranges occupy 2A0000h words total.
+00312FB1	DispatchMeshletTessellationSetup	code	CS673, one 32-lane group. First 16 lanes write six R32_UINT values each into the first startup tessellation buffer.
+00313098	LoadMeshletReservationCursor	code	Reads guest TLS minus 10D8h after the setup join, before testing the geometry meshlet count.
+003130C2	PrepareMeshletCaptureBlock	code	Scalar pair 44D3C400h plus cursor low nibble, block index times 32. Frame -68h material, -70h geometry, -60h technique, -58h wrapper.
+0031317D	ResolveMeshletCaptureMaterialTechnique	code	Select the first pass of the geometry material technique. Distinct from the three meshlet_tessellation passes.
+003133A2	DispatchMeshletCaptureMaterial	code	One group per remaining meshlet up to 32. 003132EA supplies the selected pass material before scalar arguments.
+00313577	ReadMeshletTessellationBlockEffect	code	Same effect and selector as setup. Pass record at first plus 18h selects the second compute stage CS674.
+00313792	DispatchMeshletTessellationBlock	code	One group per block, scalars 100010h, cursor masked by FFFFFFF0h, 1134Fh and 20h.
+0031384E	AdvanceMeshletCaptureBlock	code	Advance cursor and block index after the second dispatch. Repeat at 003130B1 until the saved block count.
+003138C7	PublishMeshletCaptureCursor	code	Publish final cursor to TLS minus 10D8h. Capture returns mode 16 to suppress the ordinary pass.
+02993FB9	PublishMeshletTessellationEffect	code	Stock store to 0BDB04A0 after lookup. Native registration retains mounted effect 126 with a separate Rust owner.
+02993FF4	PublishMeshletTessellationTechnique	code	Store the selected technique byte at 0A91679F. Mounted normal boot observed selector zero.
+0851FD43	PublishEffectProfileSelectorByte	code	For each of 20 columns store first matching technique ordinal or FF at object+8+20*profile+column. Stock 00312A90 reads columns 16 and 17.
+0851FD4B	AccumulateEffectProfilePresence	code	OR one for each non-FF match into the per-column presence byte at object+C24h+column. Ends immediately before C38h stage pointers.
+0851FDDB	FillEmptyEffectProfileSelectors	code	No techniques means FF for every admitted selector byte. Tail rows through 154 also get FF at 0851FD8D.
+0A91679F	g_meshletTessellationTechnique	data	Selected by hash 9237D37A. Setup and per-block update read the same technique byte.
+0BDB04A0	g_meshletTessellationEffect	data	Stock effect pointer for hash 964DEEB7. Native startup retains meshlet_tessellation selector zero with CS673, CS674 and CS675.

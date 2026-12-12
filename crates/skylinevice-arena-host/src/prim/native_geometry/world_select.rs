@@ -331,6 +331,18 @@ impl AdmittedProfileKeys {
         }))
     }
 
+    /// 0851FCD6 through 0851FD8D. Stock CPU readers (including 00312A90)
+    /// read the same frozen profile prefix as the native technique selector.
+    pub(crate) fn selector_bytes(&self) -> SelectionResult<[[u8; PROFILE_COLUMNS]; MAX_PROFILES]> {
+        let mut table = [[MISS; PROFILE_COLUMNS]; MAX_PROFILES];
+        for (profile, row) in table.iter_mut().take(self.keys.rows.len()).enumerate() {
+            for (column, byte) in row.iter_mut().enumerate() {
+                *byte = lookup(&self.keys, &self.first_by_hash, ProfileId(profile as u8), column as u8)?;
+            }
+        }
+        Ok(table)
+    }
+
     /// `00312A10`: probe the current row at column 16 or 17. This tests selector
     /// availability, not pass count or native materialization, and never tries fallback.
     pub(crate) fn probe_setup(

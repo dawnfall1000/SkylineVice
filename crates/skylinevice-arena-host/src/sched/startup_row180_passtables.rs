@@ -11,7 +11,9 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 use crate::native_geometry::title_mem::{PE_BIAS, TitleMemory};
-use crate::native_geometry::world_select::{AdmittedProfileKeys, OwnedEffect, ProfileKeys};
+use crate::native_geometry::world_select::{
+    AdmittedProfileKeys, MAX_PROFILES, OwnedEffect, PROFILE_COLUMNS, ProfileKeys,
+};
 
 #[path = "world_profile_publication.rs"]
 pub(crate) mod world_profile_publication;
@@ -107,7 +109,25 @@ impl Tables {
     ) -> Result<()> {
         let effect =
             OwnedEffect::from_readiness(image, self.address(), name, Arc::clone(&self.ready))?;
-        self.world_profiles = Some(Arc::new(AdmittedProfileKeys::admit_at_load(effect, keys)?));
+        let admitted = Arc::new(AdmittedProfileKeys::admit_at_load(effect, keys)?);
+        // 0851FCD6..0851FD8D. Stock readers such as 00312A90 index the
+        // effect directly. A zero selector is a hit, including at columns
+        // 16 and 17, so all misses must carry the frozen 0xff sentinel.
+        let selectors = admitted.selector_bytes()?;
+        let mut words = [[0u8; 8]; (0xC38 - 8) / 8];
+        let (rows, presence) = words.as_flattened_mut().split_at_mut(MAX_PROFILES * PROFILE_COLUMNS);
+        rows.copy_from_slice(selectors.as_flattened());
+        for row in &selectors {
+            for (present, &selector) in presence.iter_mut().zip(row) {
+                *present |= u8::from(selector != 0xff);
+            }
+        }
+        // All fallible work precedes the publication. Leave the parameter
+        // pointer at +0 and the first stage list at +C38 untouched.
+        for (dst, bytes) in self.object[1..0xC38 / 8].iter_mut().zip(words) {
+            *dst = u64::from_le_bytes(bytes);
+        }
+        self.world_profiles = Some(admitted);
         Ok(())
     }
 
@@ -942,10 +962,26 @@ mod tests {
         let mut memory = FakeMemory::default();
         let count = memory.global(0x0E3F_2080);
         let rows = memory.global(0x0E3F_2090);
-        memory.put_u32(count, 1)?;
+        let before = tables.object.clone();
+        memory.put_u32(count, 2)?;
         memory.put_u32(rows + 4 * 8, name_hash(b"selected"))?;
+        memory.put_u32(rows + 4 * 16, name_hash(b"selected"))?;
+        memory.put_u32(rows + 80 + 4 * 17, name_hash(b"selected"))?;
+        memory.put_u32(rows + 80 + 4 * 19, name_hash(b"selected"))?;
         let image = memory.global(0) - PE_BIAS;
         tables.admit_world_profiles(&memory, image, "world")?;
+        let byte = |tables: &Tables, at: usize| tables.object[at / 8].to_le_bytes()[at % 8];
+        assert_eq!(tables.object[0], before[0]);
+        assert_eq!(&tables.object[0xC38 / 8..], &before[0xC38 / 8..]);
+        for i in 0..3100 {
+            let hit = matches!(i, 8 | 16 | 37 | 39);
+            assert_eq!(byte(&tables, 8 + i), if hit { 0 } else { 0xff }, "selector {i}");
+        }
+        for col in 0..20 {
+            let expected = u8::from(matches!(col, 8 | 16 | 17 | 19));
+            assert_eq!(byte(&tables, 0xC24 + col), expected, "presence {col}");
+        }
+        let published = tables.object.clone();
         let admitted = tables
             .world_profiles
             .clone()
@@ -962,9 +998,9 @@ mod tests {
         );
         // Late append and even modification of the live source cannot refresh
         // this already loaded effect. Only its admitted prefix remains usable.
-        memory.put_u32(count, 2)?;
+        memory.put_u32(count, 3)?;
         memory.put_u32(rows + 4 * 8, 0x1234_5678)?;
-        memory.put_u32(rows + 80 + 4 * 8, name_hash(b"selected"))?;
+        memory.put_u32(rows + 160 + 4 * 8, name_hash(b"selected"))?;
         ensure!(
             admitted
                 .select(effect, TechniqueProfiles::current_only(ProfileId(0)), 8)?
@@ -972,7 +1008,7 @@ mod tests {
         );
         ensure!(
             admitted
-                .select(effect, TechniqueProfiles::current_only(ProfileId(1)), 8)?
+                .select(effect, TechniqueProfiles::current_only(ProfileId(2)), 8)?
                 .is_none()
         );
         ensure!(
@@ -985,6 +1021,7 @@ mod tests {
         let address = tables.address();
         let mut registry = Registry::default();
         ensure!(registry.insert_effect(image, "world", tables) == address);
+        assert_eq!(registry.effects[&(image, "world")].object, published);
         let stored = registry.effects[&(image, "world")]
             .world_profiles
             .as_ref()

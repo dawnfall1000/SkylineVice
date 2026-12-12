@@ -118,6 +118,28 @@ fn mounted_model_shared_fields() -> Result<()> {
 
 #[test]
 #[ignore = "requires local retail shader archive"]
+fn mounted_meshlet_tessellation_family() -> Result<()> {
+    let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let effect = ready.effect("meshlet_tessellation").context("missing tessellation effect")?;
+    let bytes = ready.catalog().bytes();
+    let row = effect.techniques.iter().find(|row| {
+        sv_effects::startup_effect_db::name_hash(&bytes[row.name.clone()]) == 0x9237_d37a
+    }).context("missing tessellation technique")?;
+    let hashes = [0x4c28_5ce6_627f_4288u64, 0xa9ab_d588_44e0_7f16, 0x6c1d_d975_425b_dfe9];
+    assert_eq!(row.passes.len(), hashes.len());
+    for (i, index) in row.passes.clone().enumerate() {
+        let stages = &effect.passes[index].stages;
+        let PassStages::Compute(id) = stages else { anyhow::bail!("non-compute pass {i}") };
+        assert_eq!((id.family, id.ordinal), (5, 673 + i as u32));
+        let input = sv_shader::fxdb::pass_stage_input(&ready, stages, *id)?;
+        assert_eq!(sv_shader::fnv1a64(input.code), hashes[i]);
+        assert_eq!(input.compute.context("missing workgroup")?.workgroup, [32, 1, 1]);
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
 fn mounted_model_family() -> Result<()> {
     let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let mut report: Box<dyn Write> = match std::env::var_os("SV_MODEL_CENSUS") {

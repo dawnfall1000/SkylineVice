@@ -32,6 +32,23 @@ struct Recipe {
     kind: BindingKind,
 }
 
+impl Recipe {
+    fn usage(&self) -> vk::BufferUsageFlags {
+        use vk::BufferUsageFlags as Usage;
+        let mut usage = Usage::STORAGE_BUFFER;
+        usage |= match self.kind {
+            BindingKind::Uint => Usage::UNIFORM_TEXEL_BUFFER | Usage::STORAGE_TEXEL_BUFFER,
+            // 000115B0 passes this backing to the indexed parameter consumer.
+            BindingKind::Indirect => Usage::INDIRECT_BUFFER,
+        };
+        // Only the CS673 bin table receives a vkCmdUpdateBuffer before use.
+        if self.root == sv_core::sym!("RetailMeshletTessellationUint1Root") {
+            usage |= Usage::TRANSFER_DST;
+        }
+        usage
+    }
+}
+
 fn recipe(root: usize, view: usize, words: u32, kind: BindingKind) -> Recipe {
     Recipe {
         root,
@@ -118,6 +135,7 @@ pub(crate) struct StartupMeshletBuffer {
     view: Option<UintView>,
     buffer: OwnedBuffer,
     size: vk::DeviceSize,
+    usage: vk::BufferUsageFlags,
 }
 
 impl StartupMeshletBuffer {
@@ -142,7 +160,7 @@ impl StartupMeshletBuffer {
         recipe: &Recipe,
     ) -> Result<Self> {
         let size = u64::from(recipe.words) * 4;
-        let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+        let usage = recipe.usage();
         let typed = matches!(recipe.kind, BindingKind::Uint);
         ensure!(
             size <= u64::from(limits.max_storage_buffer_range),
@@ -160,12 +178,6 @@ impl StartupMeshletBuffer {
                 ),
                 "Vulkan device lacks read/write R32_UINT texel buffers"
             );
-            usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
-                | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER;
-        } else {
-            // 0x000115B0 passes this backing to the indexed parameter consumer
-            // via sceAgcDcbSetBaseIndirectArgs (e.g. 0x0009BF73, 0x00300E68).
-            usage |= vk::BufferUsageFlags::INDIRECT_BUFFER;
         }
         let buffer = unsafe {
             OwnedBuffer::allocate(
@@ -194,7 +206,7 @@ impl StartupMeshletBuffer {
         } else {
             None
         };
-        Ok(Self { view, buffer, size })
+        Ok(Self { view, buffer, size, usage })
     }
 }
 
@@ -204,6 +216,34 @@ struct Resources {
 }
 
 static RESOURCES: Mutex<Option<Resources>> = Mutex::new(None);
+
+/// Lease one live tessellation bank in constructor order. The culling suffix
+/// has an independent publication point and is not required by CS673.
+pub(crate) fn tessellation_buffers(image: usize) -> Result<[Arc<StartupMeshletBuffer>; 4]> {
+    let owner = RESOURCES.lock().map_err(|_| anyhow::anyhow!("meshlet resource lock poisoned"))?;
+    let owner = owner.as_ref().context("missing startup meshlet resources")?;
+    ensure!(image != 0 && owner.image == image, "tessellation buffer title mismatch");
+    let bank = owner.buffers.first_chunk::<4>().context("incomplete tessellation bank")?;
+    for (i, buffer) in bank.iter().enumerate() {
+        let recipe = &RECIPES[i];
+        let handle = buffer.buffer.handle();
+        ensure!(
+            handle != vk::Buffer::null() && bank[..i].iter().all(|other| other.buffer.handle() != handle),
+            "null or aliased tessellation buffer {i}"
+        );
+        ensure!(
+            buffer.size == u64::from(recipe.words) * 4 && buffer.usage == recipe.usage(),
+            "tessellation buffer {i} size or usage mismatch"
+        );
+        let valid_view = match (recipe.kind, buffer.uint_view()) {
+            (BindingKind::Uint, Some(view)) => view != vk::BufferView::null(),
+            (BindingKind::Indirect, None) => true,
+            _ => false,
+        };
+        ensure!(valid_view, "tessellation buffer {i} view mismatch");
+    }
+    Ok(bank.clone())
+}
 
 /// Bits follow RECIPES order and become visible only after allocation and view
 /// creation. The attacher uses them to distinguish native from stock roots.
@@ -313,4 +353,30 @@ pub extern "sysv64" fn skylinevice_release_startup_meshlet_resources(image: usiz
         Ok(true)
     })
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tessellation_table_is_the_only_transfer_destination() {
+        use vk::BufferUsageFlags as Usage;
+        assert_eq!(RECIPES[..4].iter().map(|r| r.words).collect::<Vec<_>>(),
+            [0x60, 0x6000, 0x2a_0000, 0x8000]);
+        for (i, recipe) in RECIPES.iter().enumerate() {
+            let mut expected = Usage::STORAGE_BUFFER;
+            expected |= if matches!(i, 0..=2 | 4..=5) {
+                Usage::UNIFORM_TEXEL_BUFFER | Usage::STORAGE_TEXEL_BUFFER
+            } else {
+                Usage::INDIRECT_BUFFER
+            };
+            if i == 0 {
+                expected |= Usage::TRANSFER_DST;
+            }
+            assert_eq!(recipe.usage(), expected, "meshlet buffer {i}");
+        }
+        let same_size = recipe(RECIPES[1].root, RECIPES[1].view, 0x60, BindingKind::Uint);
+        assert!(!same_size.usage().contains(Usage::TRANSFER_DST));
+    }
 }

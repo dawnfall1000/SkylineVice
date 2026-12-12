@@ -21696,13 +21696,27 @@ va	kind	text
 003129E0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003129FF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00312A21	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
-00312A90	line_rpt	world64q [6de0a1ac20f0:7] | Modes 4 and 5 with a wrapper use columns 16 and 17 respectively in effect+8+20*current_profile. FF branches to 00312E22.
+00312A90	line_rpt	world64q [6de0a1ac20f0:7] | Modes 4 and 5 with a wrapper use columns 16 and 17 respectively in effect+8+20*current_profile. FF branches to 00312E22.\nworld67a [8dbfbc5242a1:2] | Reads the selector byte from effect+8+20*profile+16 or 17. Zero is technique zero. Missing rows and columns require FF from 0851FD43 or 0851FD8D.
 00312AA2	line_rpt	r53: Static r51-t4. Draw variant 4/5, [geom+0x40] nonnull, selected effect layout byte != FF. 00312AA2 RSI=geometry, RCX=selector; [geom+0x40] carries wrapper with +8&0x7fff; TLS-0x10d3 splits dispatch and sizing. Need native selection/culling and indirect retirement before arming. ELF 488b4640; baseline PE 488b4640; staged r21 PE 488b4640. No title draw observed. | [ida-queue-r51-t4.json]
 00312AC1	line_rpt	world64q [6de0a1ac20f0:8] | EDX is ceil((wrapper count masked to 15 bits)/32). Nonzero TLS -10D3h reserves up to 1000h blocks. Zero selects 00312E39.
+00312B0F	line_rpt	world67a [8dbfbc5242a1:3] | Capture path after 00309760. Nonzero byte at guest TLS minus 10D4h skips setup, joining 0031308F.
+00312B1C	line_rpt	world67a [8dbfbc5242a1:4] | First capture initializes the six-word bins before any per-block dispatch. The TLS latch is set at 00312B2D.
+00312D20	line_rpt	world67a [8dbfbc5242a1:5] | Loads the stock meshlet_tessellation effect cell, null under native registration.
+00312D45	line_rpt	world67a [8dbfbc5242a1:6] | World66z fault reading null R14+C68h from the indexed model path. First selected pass of technique 9237D37A is CS673 on mounted retail.
 00312DEA	line_rpt	world64q [6de0a1ac20f0:9] | If wrapper absent or mode outside 4 and 5, return incoming mode unless TLS -10D3h is set, then suppress with 16.
 00312E22	line_rpt	world64q [6de0a1ac20f0:10] | FF setup selector returns TLS byte -10D3h shifted left by four. Execute with zero returns mode zero.
 00312E39	line_rpt	world64q [6de0a1ac20f0:11] | Execution after setup technique hit. Advance TLS -10D0h by previous -10CCh before accounting for EDX blocks.
+00312F38	line_rpt	world67a [8dbfbc5242a1:7] | Two compute scalars, 16 bins and 1134Fh encoding shifts 15,13,17. Per-bin ranges occupy 2A0000h words total.
+00312FB1	line_rpt	world67a [8dbfbc5242a1:8] | CS673, one 32-lane group. First 16 lanes write six R32_UINT values each into the first startup tessellation buffer.
+00313098	line_rpt	world67a [8dbfbc5242a1:9] | Reads guest TLS minus 10D8h after the setup join, before testing the geometry meshlet count.
+003130C2	line_rpt	world67a [8dbfbc5242a1:10] | Scalar pair 44D3C400h plus cursor low nibble, block index times 32. Frame -68h material, -70h geometry, -60h technique, -58h wrapper.
 00313128	line_rpt	r53: Static r51-t4. Reached only after dispatch setup and binding the source vertex span at 003130ED. RAX=index object, [rax+0x28] legacy binding; use mounted geometry identity upstream, not this console binding. ELF 4c8b6028; baseline PE 4c8b6028; staged r21 PE 4c8b6028. No title draw observed. | [ida-queue-r51-t4.json]
+0031317D	line_rpt	world67a [8dbfbc5242a1:11] | Select the first pass of the geometry material technique. Distinct from the three meshlet_tessellation passes.
+003133A2	line_rpt	world67a [8dbfbc5242a1:12] | One group per remaining meshlet up to 32. 003132EA supplies the selected pass material before scalar arguments.
+00313577	line_rpt	world67a [8dbfbc5242a1:13] | Same effect and selector as setup. Pass record at first plus 18h selects the second compute stage CS674.
+00313792	line_rpt	world67a [8dbfbc5242a1:14] | One group per block, scalars 100010h, cursor masked by FFFFFFF0h, 1134Fh and 20h.
+0031384E	line_rpt	world67a [8dbfbc5242a1:15] | Advance cursor and block index after the second dispatch. Repeat at 003130B1 until the saved block count.
+003138C7	line_rpt	world67a [8dbfbc5242a1:16] | Publish final cursor to TLS minus 10D8h. Capture returns mode 16 to suppress the ordinary pass.
 003138CE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031390A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00313938	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -113002,6 +113016,8 @@ va	kind	text
 02993F90	line_rpt	r21-r24: InitializeBufferViewBank: inference; 0386BC10/025D58D0 roots + nine 0135DB40 views [ida-queue-r21-p1.json]
 02993FA1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02993FB4	line_rpt	ResolveRetailStartupMeshletTessellationEffect. Stock meshlet_tessellation lookup and full-depth native declaration boundary. The observed receipt retains CPU effect data. Resource producer returns and compute dispatch need separate receipts.
+02993FB9	line_rpt	world67a [8dbfbc5242a1:17] | Stock store to 0BDB04A0 after lookup. Native registration retains mounted effect 126 with a separate Rust owner.
+02993FF4	line_rpt	world67a [8dbfbc5242a1:18] | Store the selected technique byte at 0A91679F. Mounted normal boot observed selector zero.
 02994009	line_rpt	CreateRetailMeshletFirstTessellationBuffer. Full-overlay reported the first four meshlet owners published. First of three stock deferred R32_UINT roles with 4-byte words, here count 0x60.
 029940A3	line_rpt	CreateRetailMeshletSecondTessellationBuffer. Second stock deferred R32_UINT role, 0x6000 words. Native allocation included in the observed first group.
 02994126	line_rpt	CreateRetailMeshletThirdTessellationBuffer. Third stock deferred R32_UINT role, 0x2A0000 words. Native allocation included in the observed first group.
@@ -318029,10 +318045,13 @@ va	kind	text
 0851FC70	line_rpt	LinkRetailFxdbGraphicsPass. Calls 0x08514DC0 to intern a graphics pass from stages and effect-side inputs under the pipeline cache lock. Graphics selectors are pass bytes 0-4. Linked pass owners populate effect+0xC78.
 0851FCD6	line_rpt	reconcile_20261211 [bf8a99a281f3] | Per-effect materialization count sample at original0851E830; tail profiles through154 becomeFF at0851FD64..8D. Not lazy native retain timing.\nreconcile_20261211 [5f708383fb04] | One per-effect count sample into r14d aftertechnique inputs, before selectors/publication; zero-technique and FFtail use saved count. Not a global/table address.
 0851FD27	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Read finalized profile column hash. Scan effect +C80 in ordinal order, emit first byte ordinal or ff into effect +8 and OR present bit into +C24.
+0851FD43	line_rpt	world67a [8dbfbc5242a1:19] | For each of 20 columns store first matching technique ordinal or FF at object+8+20*profile+column. Stock 00312A90 reads columns 16 and 17.
+0851FD4B	line_rpt	world67a [8dbfbc5242a1:20] | OR one for each non-FF match into the per-column presence byte at object+C24h+column. Ends immediately before C38h stage pointers.
 0851FD6D	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Memset uncovered effect selector rows to ff through profile slot 154 inclusive.
 0851FD8D	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0851FDA3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0851FDD4	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0851FDDB	line_rpt	world67a [8dbfbc5242a1:21] | No techniques means FF for every admitted selector byte. Tail rows through 154 also get FF at 0851FD8D.
 0851FDEC	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0851FE00	line_rpt	BuildEffectParameterLayout: Static stock FXDB builder, differential-tested on 912 mounted effects per handoff. Allocates CPU layout (0x70 B) used by effect+0; reads +C70 rows/lists, +C88 primary semantic decls, +CFA pass count and +CFD side count. Default-publish tail excluded from native proof. [effect-params; r14-1b]
 0851FE14	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -359013,6 +359032,7 @@ va	kind	text
 0A90D17C	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): selector byte at 0134B3E1 for the surface-detail bind 0134B412 (technique 86023E32, variation 0) | [ida-queue-r54-p7.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Water Shading Surface Detail Technique Index (existing analyst label) (evidence: IDA prior comment: r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): selector byte at 0134B3E1 for the surface-detail bind 0134B412 (technique 86023E32, variation 0) | [ida-queue-r54-p7.json]; )
 0A90E338	line_rpt	g_c06VolumeSliceCount. Static inference from stock code. Slice multiplier (5) written at the end of the 04248F00 builder. Source: target/handoff-survey-stop-r3b-4a.md.
 0A913B60	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | qword epoch of the first half (-1 initially)
+0A91679F	line_rpt	world67a [8dbfbc5242a1:22] | Selected by hash 9237D37A. Setup and per-block update read the same technique byte.
 0A918C28	line_rpt	r21-r24: g_shadowSmartBlitComputeTechniqueSelector: byte; read at 02ADF122 and 06438938 (inference: computeDepthCopy selector); r23-p1 [ida-queue-r23-p1.json]\nr30: Role alias g_shadowSmartBlitComputeSelector: r30-w1: technique index of computeDepthCopy (029A0EBE, search for word 30A61A68) or FF. [ida-queue-r30-w1.json] [kept existing name g_shadowSmartBlitComputeTechniqueSelector]\nrmap r63: rmap[sweep-90|inferred] render.shadow: Shadow Smart Blit Compute Technique Selector (existing analyst label) (evidence: IDA analyst label g_shadowSmartBlitComputeTechniqueSelector; PT_LOAD 0A3F0000 file-backed; original bytes ff00000000000040; IDA refs 029A0EBE (InitShadowSmartBlitEffect), 02ADEA88 (CopyShadowCacheTargetDepth), 02ADF122 ()
 0A91990C	line_rpt	close_20261211 [13d320d922b4:12] | Role alias: ingress reads01EB33A3/updatesCAS01EB384D with request+74 float; separatephase+B8 reads06457944 thenplainresets064579BF tobits41F00000. Queue snapshot+90 never consumes/resets it.
 0A919914	line_rpt	RetailBvhQuality: Static settings mirror; quality number does not select specific backend. [ps5-knobs-a/b; trinity-tier]
@@ -359292,6 +359312,7 @@ va	kind	text
 0BDB0488	line_rpt	AggregateComputePassObjectFamily. Mode-dependent indirect phase selection and neighboring scheduled dispatches use this pass-object family. The actual shader payload IDs remain unverified.\nrmap r63: rmap[effects|verified] render.scene: Effect object pointer for "meshlet_culling" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299420E; 16 code readers)\nrmap[sweep-90|inferred] unknown-renderer: Mode-dependent indirect phase selection and neighboring scheduled dispatches use this pass-object family. The actual shader payload IDs remain unverified. (evidence: ELF RIP xref 0131A02D; IDA refs 0131A02D (RecordDoubleBufferedAggregateComputeBatch), 0131AB05 (RecordDoubleBufferedAggregateComputeBatch), 0131ADD5 (RecordDoubleBufferedAggregateComputeBatch), 0131B086 (RecordDoubleBuff)
 0BDB0492	line_rpt	world63j [e90990145063:16] | Bound in 063EE530 and 063EE7A0. One 32-byte writable record, pass 10 initializes only 12 bytes.
 0BDB0494	line_rpt	r340 [renderer-decomp/names-queue.tsv] | word read in 02E33470 selecting slot for state binding (inferred) [rdecomp chunk19]
+0BDB04A0	line_rpt	world67a [8dbfbc5242a1:23] | Stock effect pointer for hash 964DEEB7. Native startup retains meshlet_tessellation selector zero with CS673, CS674 and CS675.
 0BDB04B0	line_rpt	RetailMeshletTessellationUint1Root. Stock root for 0x60 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock root for 0x60 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer. (evidence: ELF RIP xref 0299405A; IDA refs 02994033 (InitializeBufferViewBank), 0299405A (InitializeBufferViewBank), 06F66EAA, 06F66EBB)
 0BDB04B8	line_rpt	RetailMeshletTessellationUint1Binding. Stock full-range R32_UINT view slot. The native full-overlay publication retained this role. Actual downstream use remains static.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock full-range R32_UINT view slot. The native full-overlay publication retained this role. Actual downstream use remains static. (evidence: ELF RIP xref 0299407A; IDA refs 000AF8D1 (EmitRetailComputeDispatchStateFlush_AF2A0), 000AF955 (EmitRetailComputeDispatchStateFlush_AF2A0), 000B1718 (EmitRetailComputeDispatchStateFlush_AF2A0), 00312B3B)
 0BDB04C8	line_rpt	RetailMeshletTessellationUint2Root. Stock root for 0x6000 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock root for 0x6000 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer. (evidence: ELF RIP xref 029940E6; IDA refs 0093F23C, 029940C7 (InitializeBufferViewBank), 029940E6 (InitializeBufferViewBank), 06F66F24)

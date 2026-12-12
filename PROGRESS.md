@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66z](docs/engine/boundary-coverage/world62.md#world66z-terrain-item-inputs) reached all three terrain publications in job 71. The capture path of 00312A10 then read a null tessellation effect at 00312D45. No completed visible world frame.
-- **Next** — Map the shared meshlet tessellation producer, native effect, mounted compute pass, resource ranges and later consumers before the next verification boot. Main-view water remains unobserved.
+- **Last boot** — [world67a](docs/engine/boundary-coverage/world62.md#world67a-effect-profiles-and-tessellation-capture) reached job 69 after intro frame 450. Primary proxy stage 0-2302 refused packed PARAM4 at PC B90h. Job 71 capture and water remain unobserved on this build.
+- **Next** — Support packed half mesh outputs using the existing pixel interface. Verify linked variants and job 69 through normal startup. Check capture selection, material work and water downstream.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67a)
+
+[Effect profiles and tessellation](docs/engine/boundary-coverage/world62.md#world67a-effect-profiles-and-tessellation-capture) publishes frozen CPU selectors and implements CS673 setup in Vulkan. Per-block material work remains open. 242 tests and four staged checks passed, census 327. Job 69 stopped at 001AE14C on pass 18 of prop_batch_slod_regiontint_cpv. Verified 22 IDA entries and refreshed four pseudo-C bodies.
 
 ### 2026-12-12 (world66z)
 
