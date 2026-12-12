@@ -101586,7 +101586,11 @@ va	kind	text
 024A09CE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A09E5	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 024A0A29	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
-024A0E6E	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
+024A0BB9	line_rpt	world63j [e90990145063:2] | Table +30h bytes from 16-byte shared argument records. +50h nonzero path.
+024A0C60	line_rpt	world63j [e90990145063:3] | Shift by four, number of selection dwords to clear. Guarded by table +50h presence.
+024A0C86	line_rpt	world63j [e90990145063:4] | Offset 108h relative to selected technique, pass 11. Mounted 5-663 FNV1a64 6293c1dfa99c200a.
+024A0E6E	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld63j [e90990145063:5] Role/alias: DispatchAsyncMeshletClear. | PC 0..28 thread index compared with scalar count. PC 20h zero format store. Native replacement fills exact prefix then barrier to compute.
+024A0F71	line_rpt	world63j [e90990145063:10] | Table +58h supplies one 32-byte record to 063EE7A0 at 024A0F78.
 024A1038	line_rpt	scheduled_compute_load_owner_item_array. Reads the array pointer at owner +0x160. Iterates 16-byte entries and skips entries with a zero second qword.\nworld63i [70d5dde00d3b:6] Role/alias: LoadScheduledCullPairs. | Work +160h holds 16-byte pairs. Item at +0, payload +8 gates processing. Count is work +196h.
 024A1061	line_rpt	world63i [70d5dde00d3b:7] | Item +A4h bit three gates the independent packed row map. Repetition count is four for phase 22 through 28, 48 or 85, otherwise one.
 024A113C	line_rpt	world63i [70d5dde00d3b:8] | Low fifteen bits must equal one for a row map entry. This gate precedes instance variant grouping.
@@ -101631,7 +101635,11 @@ va	kind	text
 024A2DA3	line_rpt	world63h [b892a4df75a0:11] | Table +38h. Argument byte offset is row times 16. PC 60h reads count and 98h stores adjusted count.
 024A2E2A	line_rpt	world63h [b892a4df75a0:12] | Format 42 passed to 00936560 for +68h. Case 42 packs 20400000014h also used by selection output.
 024A2F60	line_rpt	world63h [b892a4df75a0:13] | Technique offset 1C8h divided by 24 gives pass 19. Mounted stage 5-671. Raw third binding, two uint texel views.
-024A332A	line_rpt	scheduled_compute_dispatch_item_work_list. Calls 0x00920B80 with X rounded up from total work count in groups of 64. Shader payload and per-field GPU accesses remain unverified.
+024A30F6	line_rpt	world63j [e90990145063:6] | Direct queue table +30h byte length.
+024A31A0	line_rpt	world63j [e90990145063:7] | Number of whole argument records is count of dwords to clear at table +50h.
+024A31BF	line_rpt	world63j [e90990145063:8] | Direct queue pass 11, selected technique plus 108h. Same program as async at 024A0C86.
+024A332A	line_rpt	scheduled_compute_dispatch_item_work_list. Calls 0x00920B80 with X rounded up from total work count in groups of 64. Shader payload and per-field GPU accesses remain unverified.\nworld63j [e90990145063:9] Role/alias: DispatchMeshletSelectionClear. | Direct path. Verified 64 lanes per group and rounded up grid. Native owner records vkCmdFillBuffer only after exact mounted program proof.
+024A3436	line_rpt	world63j [e90990145063:11] | Table +58h supplies one 32-byte record to 063EE530 at 024A343D.
 024A359B	line_rpt	world63h [b892a4df75a0:14] | Push two dwords, row count from table +70h divided by four and argument stride 16 bytes.
 024A35C6	line_rpt	world63h [b892a4df75a0:15] | Static direct path. 64 lanes per group and rounded up row count. Scheduler skipped 024A0070 in world63f. Shader validation is offline only.
 024A366C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -233742,7 +233750,10 @@ va	kind	text
 063EE0BF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063EE0DE	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063EE51C	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
-063EE9FE	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
+063EE5C2	line_rpt	world63j [e90990145063:13] | Direct queue pass 10. Same layout and program as 063EE832.
+063EE70D	line_rpt	world63j [e90990145063:15] | Direct queue single invocation. CS662 PC18 writes dispatch dimensions 0,1,1 to slot 0BDB0492.
+063EE832	line_rpt	world63j [e90990145063:12] | Selected technique +F0h is pass 10. Mounted CS662 FNV1a64 31a60d6303b29a4d.
+063EE9FE	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld63j [e90990145063:14] Role/alias: DispatchAsyncCullRecordSetup. | Single invocation. CS662 PC18 stores only first three dwords 0,1,1. Remaining bytes untouched.
 063EEB00	line_rpt	PrepareTlsBufferedComputeDispatchArguments. Original FS load starts the argument producer. The active path uses parity of the updated sequence dword at guest TLS -0x118C to select its argument block.
 063EEBAC	line_rpt	write_indirect_compute_argument_triplets. Writes two 12-byte dispatch triplets at offsets 0 and 0x20 in the parity-selected TLS argument block. Y and Z are both 1. X values are the differences of TLS counters [-0x1120]-[-0x1128] and [-0x1118]-[-0x111C], respectively.
 063EEBE2	line_rpt	store_first_compute_list_aggregate_offset. Rebases tls[-0x1140] + 24*tls[-0x1128] to 0x0E3BED90 and writes block +0x60. The other fields at +0x64/+0x68 use tls[-0x1130] and tls[-0x1138] + 4*tls[-0x111C]. Missing bases encode zero. The unindexed span length and shader load/store uses are unverified.
@@ -358435,6 +358446,7 @@ va	kind	text
 0BDB0110	line_rpt	r66 [r62-w2-15] static: built 02C1D04D; static init 063E437A; teardown 063D2B1A -> 0330C590
 0BDB0150	line_rpt	r66 [r62-w2-15] static: 768-byte seed written 02C1D074..02C1D173
 0BDB0488	line_rpt	AggregateComputePassObjectFamily. Mode-dependent indirect phase selection and neighboring scheduled dispatches use this pass-object family. The actual shader payload IDs remain unverified.\nrmap r63: rmap[effects|verified] render.scene: Effect object pointer for "meshlet_culling" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299420E; 16 code readers)\nrmap[sweep-90|inferred] unknown-renderer: Mode-dependent indirect phase selection and neighboring scheduled dispatches use this pass-object family. The actual shader payload IDs remain unverified. (evidence: ELF RIP xref 0131A02D; IDA refs 0131A02D (RecordDoubleBufferedAggregateComputeBatch), 0131AB05 (RecordDoubleBufferedAggregateComputeBatch), 0131ADD5 (RecordDoubleBufferedAggregateComputeBatch), 0131B086 (RecordDoubleBuff)
+0BDB0492	line_rpt	world63j [e90990145063:16] | Bound in 063EE530 and 063EE7A0. One 32-byte writable record, pass 10 initializes only 12 bytes.
 0BDB0494	line_rpt	r340 [renderer-decomp/names-queue.tsv] | word read in 02E33470 selecting slot for state binding (inferred) [rdecomp chunk19]
 0BDB04B0	line_rpt	RetailMeshletTessellationUint1Root. Stock root for 0x60 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock root for 0x60 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer. (evidence: ELF RIP xref 0299405A; IDA refs 02994033 (InitializeBufferViewBank), 0299405A (InitializeBufferViewBank), 06F66EAA, 06F66EBB)
 0BDB04B8	line_rpt	RetailMeshletTessellationUint1Binding. Stock full-range R32_UINT view slot. The native full-overlay publication retained this role. Actual downstream use remains static.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock full-range R32_UINT view slot. The native full-overlay publication retained this role. Actual downstream use remains static. (evidence: ELF RIP xref 0299407A; IDA refs 000AF8D1 (EmitRetailComputeDispatchStateFlush_AF2A0), 000AF955 (EmitRetailComputeDispatchStateFlush_AF2A0), 000B1718 (EmitRetailComputeDispatchStateFlush_AF2A0), 00312B3B)

@@ -60409,7 +60409,11 @@ va	name	kind
 024A098D	ReadScheduledCullPipelineCapacity	code
 024A09E5	call___cxa_guard_acquire_24a09e5	code
 024A0A29	call___cxa_guard_release_24a0a29	code
+024A0BB9	LoadAsyncSelectionClearSpan	code
+024A0C60	ComputeAsyncSelectionClearWords	code
+024A0C86	SelectAsyncMeshletClearPass	code
 024A0E6E	call_sceAgcCbDispatch_24a0e6e	code
+024A0F71	LoadAsyncCullDispatchRecord	code
 024A1038	scheduled_compute_load_owner_item_array	code
 024A1061	CheckProxyCullRowMapFlag	code
 024A113C	CheckSingleMeshletMapHeader	code
@@ -60453,7 +60457,11 @@ va	name	kind
 024A2DA3	LoadProxyCullFinalizeIndirectRows	code
 024A2E2A	SelectProxyCullRowMapUintFormat	code
 024A2F60	SelectProxyCullFinalizePass	code
+024A30F6	LoadSelectionClearArgumentSpan	code
+024A31A0	ComputeSelectionClearWords	code
+024A31BF	SelectMeshletClearPass	code
 024A332A	scheduled_compute_dispatch_item_work_list	code
+024A3436	LoadCullDispatchRecord	code
 024A359B	SetProxyCullArgumentStride	code
 024A35C6	DispatchProxyCullFinalize	code
 024A366C	call___stack_chk_fail_24a366c	code
@@ -168451,7 +168459,10 @@ va	name	kind
 063EE02B	call_memmove_63ee02b	code
 063EE0BF	reference___stack_chk_guard_63ee0bf	code
 063EE0DE	call___stack_chk_fail_63ee0de	code
+063EE5C2	SelectCullDispatchSetupPass	code
+063EE70D	DispatchCullRecordSetup	code
 063EE7A0	DispatchScheduledComputeFollowup	function
+063EE832	SelectAsyncCullDispatchSetupPass	code
 063EE9FE	call_sceAgcCbDispatch_63ee9fe	code
 063EEB00	PrepareTlsBufferedComputeDispatchArguments	function
 063EEBAC	write_indirect_compute_argument_triplets	code
@@ -267938,6 +267949,7 @@ va	name	kind
 0BDB0110	g_postDrainSeededVertexShell	data
 0BDB0150	g_postDrainSeededVertexSpan	data
 0BDB0488	AggregateComputePassObjectFamily	data
+0BDB0492	MeshletCullDispatchSetupSlot	data
 0BDB0494	MeshletCullingSlotId	data
 0BDB04B0	RetailMeshletTessellationUint1Root	data
 0BDB04B8	RetailMeshletTessellationUint1Binding	data

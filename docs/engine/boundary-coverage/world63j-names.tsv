@@ -1,0 +1,16 @@
+va	name	kind	comment
+024A0BB9	LoadAsyncSelectionClearSpan	code	Table +30h bytes from 16-byte shared argument records. +50h nonzero path.
+024A0C60	ComputeAsyncSelectionClearWords	code	Shift by four, number of selection dwords to clear. Guarded by table +50h presence.
+024A0C86	SelectAsyncMeshletClearPass	code	Offset 108h relative to selected technique, pass 11. Mounted 5-663 FNV1a64 6293c1dfa99c200a.
+024A0E6E	DispatchAsyncMeshletClear	code	PC 0..28 thread index compared with scalar count. PC 20h zero format store. Native replacement fills exact prefix then barrier to compute.
+024A30F6	LoadSelectionClearArgumentSpan	code	Direct queue table +30h byte length.
+024A31A0	ComputeSelectionClearWords	code	Number of whole argument records is count of dwords to clear at table +50h.
+024A31BF	SelectMeshletClearPass	code	Direct queue pass 11, selected technique plus 108h. Same program as async at 024A0C86.
+024A332A	DispatchMeshletSelectionClear	code	Direct path. Verified 64 lanes per group and rounded up grid. Native owner records vkCmdFillBuffer only after exact mounted program proof.
+024A0F71	LoadAsyncCullDispatchRecord	code	Table +58h supplies one 32-byte record to 063EE7A0 at 024A0F78.
+024A3436	LoadCullDispatchRecord	code	Table +58h supplies one 32-byte record to 063EE530 at 024A343D.
+063EE832	SelectAsyncCullDispatchSetupPass	code	Selected technique +F0h is pass 10. Mounted CS662 FNV1a64 31a60d6303b29a4d.
+063EE5C2	SelectCullDispatchSetupPass	code	Direct queue pass 10. Same layout and program as 063EE832.
+063EE9FE	DispatchAsyncCullRecordSetup	code	Single invocation. CS662 PC18 stores only first three dwords 0,1,1. Remaining bytes untouched.
+063EE70D	DispatchCullRecordSetup	code	Direct queue single invocation. CS662 PC18 writes dispatch dimensions 0,1,1 to slot 0BDB0492.
+0BDB0492	MeshletCullDispatchSetupSlot	data	Bound in 063EE530 and 063EE7A0. One 32-byte writable record, pass 10 initializes only 12 bytes.
