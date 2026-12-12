@@ -290,8 +290,8 @@ struct StateKey {
     stride: u32,
     /// Descriptor-array size of this pipeline layout (power-of-two bucket).
     array_len: u32,
-    /// Planned bindings (binding, type, stages, immutable sampler words) and push ranges.
-    bindings: Vec<(u32, vk::DescriptorType, vk::ShaderStageFlags, Option<[u32; 4]>)>,
+    /// Planned bindings include immutable sampler words and comparison use.
+    bindings: Vec<(u32, vk::DescriptorType, vk::ShaderStageFlags, Option<binder::ImmutableSampler>)>,
     push: Vec<(u32, u32, u32)>,
 }
 
@@ -398,8 +398,8 @@ unsafe fn build(
     };
     let mut immutable: Vec<(u32, usize)> = vec![];
     for b in &plan.bindings {
-        if let Some(words) = b.immutable {
-            out.samplers.push(binder::static_sampler(device, words)?);
+        if let Some(sampler) = b.immutable_sampler() {
+            out.samplers.push(sampler.create(device, None)?);
             immutable.push((b.binding, out.samplers.len() - 1));
         }
     }
@@ -642,7 +642,7 @@ pub(crate) unsafe fn finish(
         attributes: inputs.iter().map(|i| (i.location, i.binding, i.format, i.offset)).collect(),
         stride: strides[0],
         array_len: bucket,
-        bindings: plan.bindings.iter().map(|b| (b.binding, b.ty, b.stages, b.immutable)).collect(),
+        bindings: plan.bindings.iter().map(|b| (b.binding, b.ty, b.stages, b.immutable_sampler())).collect(),
         push: plan.push_ranges().iter().map(|r| (r.stage_flags.as_raw(), r.offset, r.size)).collect(),
     };
     let pipeline = {

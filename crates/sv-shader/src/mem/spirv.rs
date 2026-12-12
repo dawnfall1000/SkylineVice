@@ -26,6 +26,41 @@ mod local_literal;
 
 pub struct Memory;
 pub static HANDLER: Memory = Memory;
+
+#[test]
+fn static_sampler_words_split_by_compare_mode() {
+    use crate::api::{ComputeIn, StageInput, StageKey, WaveModel};
+    // Two distinct 2D textures share s[16:19]. A nonzero compare function
+    // must not enable comparison for the ordinary sample, or vice versa.
+    for word0 in [0u32, 0x3000] {
+        let code: Vec<_> = [
+            0xf40c_0200, 0xfa00_0000, // s_load_dwordx8 s[8:15], s[0:1], 0
+            0xf40c_0600, 0xfa00_0020, // s_load_dwordx8 s[24:31], s[0:1], 0x20
+            0xbe90_03ff, word0, // s_mov_b32 s16, literal
+            0xbe91_0380, 0xbe92_0380, 0xbe93_0380, // s17..19 = 0
+            0xf09c_0108, 0x0082_0400, // image_sample_lz, T# s8
+            0xf0bc_0108, 0x0086_0500, // image_sample_c_lz, T# s24
+            0xf09c_0108, 0x0082_0600, // second ordinary use
+            0xbf81_0000,
+        ].into_iter().flat_map(u32::to_le_bytes).collect();
+        let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, &code);
+        input.user_sgprs = 2;
+        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let reflected = reflect(&prog, &input, &Default::default()).unwrap();
+        let regular = reflected.site(0x24).samp.unwrap();
+        let dref = reflected.site(0x2c).samp.unwrap();
+        assert_ne!(regular, dref);
+        assert_eq!(reflected.site(0x34).samp, Some(regular));
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+        HANDLER.prepare(&mut cx, &prog).unwrap();
+        assert_eq!(cx.descriptors, reflected.descriptors());
+        assert_eq!(cx.descriptors[regular].kind, DescKind::Sampler { static_words: Some([word0, 0, 0, 0]) });
+        assert_eq!(cx.descriptors[dref].kind, cx.descriptors[regular].kind);
+        assert_eq!(cx.descriptors[regular].detail, BindingDetail::Single);
+        assert_eq!(cx.descriptors[dref].detail, BindingDetail::ComparisonSampler);
+    }
+}
 const KEY: &str = "memory";
 
 struct State {
@@ -375,13 +410,18 @@ impl InstLower for Memory {
                     images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, physical_mask, cube_faces: false });
                     declared[n] = Some(slot);
                 }
-                DescKind::Sampler { .. } => {
+                DescKind::Sampler { static_words } => {
                     let (slot, var) = if desc.dynamic {
                         let (slot, var) = bindless::declare_samplers(cx, binding.kind.clone(), desc);
                         sampler_counts.insert(n, slot);
                         (slot, var)
                     } else {
-                        cx.descriptor(binding.kind.clone(), desc, false, |b| {
+                        let detail = if static_words.is_some() && binding.compare {
+                            BindingDetail::ComparisonSampler
+                        } else {
+                            BindingDetail::Single
+                        };
+                        cx.descriptor_with_detail(binding.kind.clone(), desc, false, detail, |b| {
                             let t = b.sampler();
                             b.global_var(sc::UNIFORM_CONSTANT, t)
                         })

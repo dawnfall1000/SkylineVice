@@ -15236,6 +15236,10 @@ va	name	kind
 00925D3D	LoadLodFrameStructuredView	code
 00926700	BindBillboardStructuredInputs	function
 00926719	ReadBillboardSupplementalRoot	code
+00929050	BindRetailFrameArray12A7C75B	function
+00929083	LoadRetailFrameArrayTexture	code
+009290BE	ReadRetailFrameArraySemantic	code
+009290FC	PublishRetailFrameArrayView	code
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
@@ -37627,6 +37631,11 @@ va	name	kind
 0164B860	PrimaryCameraSetupRenderPhase_Slot9	function
 0164CFE0	call___cxa_guard_acquire_164cfe0	code
 0164D017	call___cxa_guard_release_164d017	code
+0164DB80	BindRetailStandardRdpSharedResources	function
+0164DE7F	LoadRetailSharedParticle1DRootForRdp	code
+0164DED4	PublishRetailSharedParticle1DToRdp	code
+0164E8DE	LoadRetailRdpC6F8AAEERoot	code
+0164E935	PublishRetailRdpC6F8AAEEView	code
 01651A34	call_sceKernelWaitSema_1651a34	code
 01652B7A	call_sceKernelWaitSema_1652b7a	code
 01652BEF	call_sceKernelWaitSema_1652bef	code
@@ -170306,6 +170315,8 @@ va	name	kind
 064B0FB8	CreateRetailRow179PostEffectsParent	code
 064B0FBD	ResumeRetailAfterRow179FootageParent	code
 064B103E	RetailTrinityPsmlModeSelect_T07	code
+064B1332	FindRetailFrameArray36529973	code
+064B1361	PublishRetailFrameArrayTexture	code
 064B13A6	InvokeRetailRow179ReconstructionSetup	code
 064B13A9	ResumeRetailRow179AfterTaa2Setup	code
 064B13B1	publish_active_psml_reconstruction_owner	code
@@ -170326,6 +170337,7 @@ va	name	kind
 064B1C71	reference___stack_chk_guard_64b1c71	code
 064B2CB2	ReleaseRetailRow179FootageBacking	code
 064B33C4	RetireRetailRow179RecipeStates	code
+064B35A7	StoreRetailFrameArrayAtShutdown	code
 064B37F1	RetireRetailC62FirstDisplayRoot	code
 064B3ACB	reference___stack_chk_guard_64b3acb	code
 064B3C33	call___stack_chk_fail_64b3c33	code
@@ -171467,6 +171479,9 @@ va	name	kind
 0654DB69	ResumeRetailFullReadyAfterCameraCallbackPublication	code
 0654DBA1	ResolveRetailFullReadyStandardRdpBaseEffect	code
 0654DBD8	PublishRetailFullReadyStandardRdpSemantics	code
+0654DDD9	PublishRetailSharedParticle1DSemantic	code
+0654DE84	PublishRetailC6F8AAEESemantic	code
+0654DED0	PublishRetailFrameArraySemantic	code
 0654E000	CacheStandardRdpTextureSemantic92B1B5AE	code
 0654E053	CacheStandardRdpTextureSemantic0D0390FD	code
 0654E1B3	LookupLateFrameClassThreeSemanticA6D779F9	code
@@ -269008,6 +269023,9 @@ va	name	kind
 0C036A9A	RetailEarlyImSemanticFifthId	data
 0C036A9C	RetailEarlyImSemanticSixthId	data
 0C036A9E	RetailEarlyImSemanticSeventhId	data
+0C036AB2	RetailSharedParticle1DSemanticId	data
+0C036AC4	RetailRdpC6F8AAEESemanticId	data
+0C036ACC	RetailFrameArraySemanticId	data
 0C036AD4	g_ColorPickerGraphicsSemantic	data
 0C036AEC	StandardRdpGlobal0C036AEC	data
 0C036AF8	FrameTexture3472EF9E	data
@@ -269018,6 +269036,7 @@ va	name	kind
 0C036B2A	RetailFrameBitTwelveSemanticSlot	data
 0C036B48	FrameTextureOverride4CA4DDFC	data
 0C036B50	FrameTexture375C13DAOrBlack	data
+0C036BD0	RetailFrameArrayTexture36529973	data
 0C042D00	BillboardFrameRecordLiveScalar	data
 0C042D08	g_retailSceneFirstWritableFloatBacking	data
 0C042D18	RetailRegularTailFirstDepthExtent	data

@@ -6,7 +6,7 @@
 //! per-invocation function variables; every ordinary VGPR
 //! write is `select(lane_active, new, old)`. Cross-lane primitives (`ballot`, `read_lane`, ...) must be called
 //! from uniform control flow only (never inside `guarded`/`if_active`).
-use crate::api::{Descriptor, DescKind, IoSlot, PushField, ResourcePath, StageInput, Unsupported, VertexInput, WaveModel};
+use crate::api::{BindingDetail, Descriptor, DescKind, IoSlot, PushField, ResourcePath, StageInput, Unsupported, VertexInput, WaveModel};
 use crate::builder::{Builder, builtin, cap, deco, op, put, sc};
 use crate::decode::{Inst, Program, Src};
 use crate::wave64::{self, Transport};
@@ -960,7 +960,18 @@ impl<'a> Ctx<'a> {
         writable: bool,
         make_var: impl FnOnce(&mut Builder) -> u32,
     ) -> (u32, u32) {
-        let key = (source.key(), format!("{kind:?}"));
+        self.descriptor_with_detail(kind, source, writable, BindingDetail::Single, make_var)
+    }
+
+    pub fn descriptor_with_detail(
+        &mut self,
+        kind: DescKind,
+        source: ResourcePath,
+        writable: bool,
+        detail: BindingDetail,
+        make_var: impl FnOnce(&mut Builder) -> u32,
+    ) -> (u32, u32) {
+        let key = (source.key(), format!("{kind:?}:{detail:?}"));
         if let Some(&(binding, var)) = self.desc_vars.get(&key) {
             if writable {
                 if let Some(d) = self.descriptors.iter_mut().find(|d| d.binding == binding) {
@@ -973,7 +984,7 @@ impl<'a> Ctx<'a> {
         let binding = self.descriptors.len() as u32;
         self.b.decorate(var, deco::DESCRIPTOR_SET, &[0]);
         self.b.decorate(var, deco::BINDING, &[binding]);
-        self.descriptors.push(Descriptor { set: 0, binding, kind, source, writable, detail: Default::default() });
+        self.descriptors.push(Descriptor { set: 0, binding, kind, source, writable, detail });
         self.desc_vars.insert(key, (binding, var));
         (binding, var)
     }

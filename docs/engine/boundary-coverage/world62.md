@@ -1231,3 +1231,22 @@ The auxiliary startup bridge keeps the four resolved class IDs. Retail 01BC4179 
 Normal startup with arena DLL `84e709b073717cead39bae9c61bee704c50e638ea883f996414eb6cfd0a7cb85` passed loader checks (987 imports, 1,060 exports). The pre-boot census found 1,832 of 5,116 edges uncovered at 327 entries. The intro reached frame 450. At epoch 1335, slot 0, generation 445, job 65 reported T and P published and K zero-bound with the observed zero mask. Job 70 recorded six model effects, resolved F75 and passed the F18 stop. The structure_lod_wetness pipeline then refused immutable sampler `00000400 00FFF000 0AF00000 00000000`. It requests fourfold anisotropy. Mesh pipeline creation passed no enabled limit.
 
 The word-width test checks adjacent bytes. Camera tests also cover zero and nonzero masks. Local evidence is in `target/world66o/host.log`, `target/ps5-kyty-world66o.log.err`, `target/world66o-coverage.log` and `target/world66o-run.txt`.
+
+### world66p model sampler state and common textures
+
+Mesh pipeline creation now obtains the enabled device limit when the plan includes an anisotropic immutable sampler. Unsupported and insufficient limits still refuse. PS5996 uses 4× anisotropy at binding 16. At PC 4DC it sets S48 to 3092h and PC 5EC uses this sampler in a depth comparison. The lowered descriptor at binding 17 now carries comparison use through reflection, plan, pipeline cache and Vulkan sampler creation. The instruction controls comparison enablement and the sampler words select the operation. Ordinary and comparison instructions can share identical words and still require distinct bindings. This also applies to the terrain and world raster consumers of the plan.
+
+The [common texture sites](world66p-names.tsv) distinguish texture records from the material bank. Job 70 calls 00929050 at 036A0966 and 036A0A5D in the original ELF. Native rotating constants report the skipped console bind. At a missing sampled model B slot the mesh reader checks the actual class 0 ID, expected view type and source chain, then acquires the native view and lease through the same registry as the depth pass. Existing entries have priority. A missing resource stays unresolved.
+
+| PS5996 | USER[2] | Class 0 | Engine source |
+|---|---|---|---|
+| PC 1AC | FA0h | C6F8AAEE | 0164E8DE uses 0BE45AE0 → +8h → +28h. Also read at five shared binder calls. |
+| PC 328 | 1220h | 12A7C75B | 064B1332 searches for 36529973. 00929083 reads the selected texture from 0C036BD0, then +28h. Array view required. |
+| PC 5EC | 7C0h | 78262FB4 | Comparison input. Requires a separate check of the selected cascade source and its format. |
+| PC A44 | 14A0h | 136D4AF8 | 0164DE7F reads RetailParticleSharedRoot1D → +8h → +28h. A 1D view is required. |
+
+The initial mesh texture integration covers the array and 1D rows. The other two rows are mapped here for follow-up. Zword reported complete coverage for 00929050 and partial coverage for 0164DB80 and 0654D070. The original ELF confirmed the loads and publications. [Canonical reopen](world66p-verify.tsv) verified 19 sites. The IDA database and eight query slots have pin `17103a33705150631e148e0c7acd367c67d4da60cfc16a13ab3ddf4bd4b48542`. The pseudo-C refresh produced 40 bodies and a header for 0369E590, where Hex-Rays returned no body. Zword sync verified 15,973 names at revision 7.
+
+The split-mode shader test, frame-row precedence test and 73 focused host tests passed. Mounted VS6257 and PS5996 passed Vulkan 1.3 SPIR-V validation. Local files include `target/world66o/shader.log`, `target/world66p/host.log`, `target/world66p/5996.reflection` and `target/world66p/6257.reflection`.
+
+Normal startup with arena DLL `18e917258a0510a7e1693835f1a1ab2e0a0bac82442cc7fb51ea7e908f6d71ea` resolved all 987 imports against 1,060 exports. The pre-boot census counted 1,832 of 5,116 edges uncovered at 327 entries. The intro reached frame 450. Epoch 1234, slot 1, generation 412 recorded six model effects. The new reader acquired the 32-layer mounted R16_UNORM B168 and the one-dimensional A2B10G10R10_UNORM_PACK32 B154. The pipeline passed sampler creation. Descriptor assembly stopped on A4. The failure reporter captured all eleven empty reads listed below. Evidence is in `target/ps5-kyty-world66p.log.err`, `target/world66p-coverage.log` and `target/world66p-run.txt`.

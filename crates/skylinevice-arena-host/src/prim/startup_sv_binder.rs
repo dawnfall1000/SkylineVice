@@ -396,6 +396,13 @@ pub(crate) struct PlannedBinding {
 }
 
 impl PlannedBinding {
+    pub(crate) fn immutable_sampler(&self) -> Option<ImmutableSampler> {
+        self.immutable.map(|words| ImmutableSampler {
+            words,
+            comparison: self.detail == BindingDetail::ComparisonSampler,
+        })
+    }
+
     fn explicit_image_bank(&self) -> bool {
         matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank)
     }
@@ -1122,31 +1129,60 @@ pub(crate) fn static_sampler(device: &Device, words: [u32; 4]) -> Result<vk::Sam
     static_sampler_with_limit(device, words, None)
 }
 
-pub(crate) fn static_sampler_with_limit(device: &Device, words: [u32; 4], enabled_limit: Option<f32>) -> Result<vk::Sampler> {
-    let p = sv_shader::reflect::SamplerDesc::from_words(words).params(false, false);
+fn static_sampler_params(words: [u32; 4]) -> sv_shader::reflect::SamplerParams {
+    sv_shader::reflect::SamplerDesc::from_words(words).params(false, false)
+}
+
+fn validate_static_sampler(
+    words: [u32; 4],
+    enabled_limit: Option<f32>,
+) -> Result<sv_shader::reflect::SamplerParams> {
+    let p = static_sampler_params(words);
     ensure!(
         !p.approximate && !p.unnormalized && p.reduction == 0 && p.anisotropy
             .is_none_or(|a| enabled_limit.is_some_and(|limit| limit.is_finite() && a <= limit)),
         "static sampler {words:08x?} needs an encoding the binder does not admit ({p:?})"
     );
-    Ok(unsafe {
-        device.create_sampler(
-            &vk::SamplerCreateInfo::default()
-                .mag_filter(vk::Filter::from_raw(p.mag_filter))
-                .min_filter(vk::Filter::from_raw(p.min_filter))
-                .mipmap_mode(vk::SamplerMipmapMode::from_raw(p.mipmap_mode))
-                .address_mode_u(vk::SamplerAddressMode::from_raw(p.address[0]))
-                .address_mode_v(vk::SamplerAddressMode::from_raw(p.address[1]))
-                .address_mode_w(vk::SamplerAddressMode::from_raw(p.address[2]))
-                .mip_lod_bias(p.mip_lod_bias)
-                .min_lod(p.min_lod)
-                .max_lod(p.max_lod)
-                .border_color(vk::BorderColor::from_raw(p.border_color))
-                .anisotropy_enable(p.anisotropy.is_some())
-                .max_anisotropy(p.anisotropy.unwrap_or(1.0)),
-            None,
-        )?
-    })
+    Ok(p)
+}
+
+pub(crate) fn static_sampler_with_limit(device: &Device, words: [u32; 4], enabled_limit: Option<f32>) -> Result<vk::Sampler> {
+    ImmutableSampler { words, comparison: false }.create(device, enabled_limit)
+}
+
+/// Dref use selects comparison. The S# bits supply the operation, including NEVER.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct ImmutableSampler {
+    words: [u32; 4],
+    comparison: bool,
+}
+
+impl ImmutableSampler {
+    fn info(self, enabled_limit: Option<f32>) -> Result<vk::SamplerCreateInfo<'static>> {
+        let p = validate_static_sampler(self.words, enabled_limit)?;
+        let mut info = vk::SamplerCreateInfo::default()
+            .mag_filter(vk::Filter::from_raw(p.mag_filter))
+            .min_filter(vk::Filter::from_raw(p.min_filter))
+            .mipmap_mode(vk::SamplerMipmapMode::from_raw(p.mipmap_mode))
+            .address_mode_u(vk::SamplerAddressMode::from_raw(p.address[0]))
+            .address_mode_v(vk::SamplerAddressMode::from_raw(p.address[1]))
+            .address_mode_w(vk::SamplerAddressMode::from_raw(p.address[2]))
+            .mip_lod_bias(p.mip_lod_bias)
+            .min_lod(p.min_lod)
+            .max_lod(p.max_lod)
+            .border_color(vk::BorderColor::from_raw(p.border_color))
+            .anisotropy_enable(p.anisotropy.is_some())
+            .max_anisotropy(p.anisotropy.unwrap_or(1.0));
+        if self.comparison {
+            info = info.compare_enable(true).compare_op(vk::CompareOp::from_raw(p.compare_op));
+        }
+        Ok(info)
+    }
+
+    pub(crate) fn create(self, device: &Device, enabled_limit: Option<f32>) -> Result<vk::Sampler> {
+        let info = self.info(enabled_limit)?;
+        Ok(unsafe { device.create_sampler(&info, None)? })
+    }
 }
 
 /// # Safety
@@ -1206,8 +1242,8 @@ unsafe fn create_layouts_with_limit(device: &Device, plan: &BindPlan, enabled_li
     let mut out = Layouts { device: device.clone(), set_layout: vk::DescriptorSetLayout::null(), pipeline_layout: vk::PipelineLayout::null(), samplers: vec![] };
     let mut immutable: Vec<(u32, usize)> = vec![];
     for b in &plan.bindings {
-        if let Some(words) = b.immutable {
-            out.samplers.push(static_sampler_with_limit(device, words, enabled_limit)?);
+        if let Some(sampler) = b.immutable_sampler() {
+            out.samplers.push(sampler.create(device, enabled_limit)?);
             immutable.push((b.binding, out.samplers.len() - 1));
         }
     }
@@ -1378,7 +1414,14 @@ pub(crate) unsafe fn build_graphics(
     fixed: &FixedGraphics<'_>,
     enabled: crate::vk_device::EnabledShaderFeatures,
 ) -> Result<SvPipeline> {
-    unsafe { build_graphics_with_limit(device, plan, stages, fixed, enabled, None, None) }
+    let needs_anisotropy = plan.bindings.iter().filter_map(|b| b.immutable)
+        .any(|words| static_sampler_params(words).anisotropy.is_some());
+    let enabled_limit = if needs_anisotropy {
+        sampler_device(device)?.1.anisotropy
+    } else {
+        None
+    };
+    unsafe { build_graphics_with_limit(device, plan, stages, fixed, enabled, enabled_limit, None) }
 }
 
 unsafe fn build_graphics_with_limit(
@@ -1544,14 +1587,14 @@ pub(crate) struct SvRoute<K> {
 
 /// Layout-relevant part of a plan; a cached pipeline is reused only for an identical signature.
 pub(crate) type Signature = (
-    Vec<(u32, vk::DescriptorType, u32, vk::ShaderStageFlags, Option<[u32; 4]>)>,
+    Vec<(u32, vk::DescriptorType, u32, vk::ShaderStageFlags, Option<ImmutableSampler>)>,
     Vec<(u32, u32, u32)>,
     Vec<Vec<(u32, u32)>>,
 );
 
 pub(crate) fn signature(plan: &BindPlan) -> Signature {
     (
-        plan.bindings.iter().map(|b| (b.binding, b.ty, b.descriptor_count(), b.stages, b.immutable)).collect(),
+        plan.bindings.iter().map(|b| (b.binding, b.ty, b.descriptor_count(), b.stages, b.immutable_sampler())).collect(),
         plan.push_ranges().iter().map(|r| (r.stage_flags.as_raw(), r.offset, r.size)).collect(),
         plan.stages.iter().map(|s| s.remap.clone()).collect(),
     )
@@ -1783,6 +1826,63 @@ impl<K: std::hash::Hash + Eq + Clone> SvRoute<K> {
 mod tests {
     use super::*;
     use sv_shader::ResourcePath;
+
+    #[test]
+    fn static_sampler_comparison_follows_dref_use_in_layout_and_signature() -> Result<()> {
+        // PS5996 uses 0x3092 for image_sample_c_lz. Zero function bits still select NEVER for Dref.
+        for (first, op) in [(0x3092, vk::CompareOp::LESS_OR_EQUAL), (0x0092, vk::CompareOp::NEVER)] {
+            let words = [first, 0x00ff_f000, 0x0a50_0000, 0];
+            let plan_for = |detail| {
+                let mut stage = sampler_bank_stage();
+                let kind = DescKind::Sampler { static_words: Some(words) };
+                stage.descriptors = vec![Descriptor { detail, ..desc(0, kind, 0, vec![], 0) }];
+                plan(&PassUserData::default(), &[], &[StageProgram {
+                    flags: vk::ShaderStageFlags::FRAGMENT,
+                    lowered: &stage,
+                    vertex_tables: vec![],
+                    user_end: 0,
+                }])
+            };
+            let plain = plan_for(BindingDetail::Single)?;
+            let comparison = plan_for(BindingDetail::ComparisonSampler)?;
+            assert_ne!(signature(&plain), signature(&comparison));
+            let ordinary = plain.bindings[0].immutable_sampler().unwrap().info(None)?;
+            let dref = comparison.bindings[0].immutable_sampler().unwrap().info(None)?;
+            assert_eq!(ordinary.compare_enable, vk::FALSE);
+            assert_eq!(ordinary.compare_op, vk::CompareOp::NEVER);
+            assert_eq!(dref.compare_enable, vk::TRUE);
+            assert_eq!(dref.compare_op, op);
+            assert_eq!(dref.min_filter, ordinary.min_filter);
+            assert_eq!(dref.mag_filter, ordinary.mag_filter);
+            assert_eq!(dref.mipmap_mode, ordinary.mipmap_mode);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_static_sampler_requires_enabled_fourfold_anisotropy() -> Result<()> {
+        let words = [0x0000_0400, 0x00ff_f000, 0x0af0_0000, 0];
+        for limit in [4.0, 16.0] {
+            let p = validate_static_sampler(words, Some(limit))?;
+            assert_eq!(p.anisotropy, Some(4.0));
+            assert_eq!((p.mag_filter, p.min_filter, p.mipmap_mode), (1, 1, 1));
+        }
+        for limit in [None, Some(2.0), Some(f32::NAN), Some(f32::INFINITY), Some(f32::NEG_INFINITY)] {
+            assert!(validate_static_sampler(words, limit).is_err(), "limit {limit:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_static_sampler_linear_filtering_needs_no_anisotropy() -> Result<()> {
+        // Same ratio bits as the mesh descriptor, with ordinary linear min/mag filters.
+        let words = [0x0000_0400, 0x00ff_f000, 0x0a50_0000, 0];
+        let p = validate_static_sampler(words, None)?;
+        assert_eq!(p.anisotropy, None);
+        assert_eq!((p.mag_filter, p.min_filter, p.mipmap_mode), (1, 1, 1));
+        assert_eq!(validate_static_sampler(words, Some(16.0))?, p);
+        Ok(())
+    }
 
     fn desc(binding: u32, kind: DescKind, user: u16, chain: Vec<(u32, bool)>, byte: u32) -> Descriptor {
         Descriptor { set: 0, binding, kind, source: ResourcePath { user_sgpr: user, chain, byte, dynamic: false }, writable: false, detail: BindingDetail::Single }

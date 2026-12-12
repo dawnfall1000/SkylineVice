@@ -218,6 +218,9 @@ pub struct Descriptor {
 pub enum BindingDetail {
     #[default]
     Single,
+    /// Static S# used by a Dref operation. The instruction enables comparison,
+    /// while the sampler words select its function.
+    ComparisonSampler,
     /// Binding is a runtime array of storage-buffer views. The native owner populates
     /// element `i` with the engine view selected by console table byte offset
     /// `source.byte + i * entry_bytes`; no console descriptors are uploaded.

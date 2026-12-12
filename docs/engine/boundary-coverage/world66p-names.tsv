@@ -1,0 +1,20 @@
+va	name	kind	comment
+00929050	BindRetailFrameArray12A7C75B	function	Frame texture bind from engine texture 0C036BD0 +28h via class 0 ID at 0C036ACC. PS5996 PC328 loads an array element. Noise role inferred from the temporal passes.
+00929083	LoadRetailFrameArrayTexture	code	Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
+009290BE	ReadRetailFrameArraySemantic	code	Class 0 12A7C75B word. Zero skips the context store.
+009290FC	PublishRetailFrameArrayView	code	Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
+0164DB80	BindRetailStandardRdpSharedResources	function	Includes the class 0 136D4AF8 shared 1D and C6F8AAEE texture binds. Reached branches and later overrides depend on phase state.
+0164DE7F	LoadRetailSharedParticle1DRootForRdp	code	0D51BC18 -> +8h -> +28h is the source record for 136D4AF8. PS5996 uses USER[2]+14A0h as 1D.
+0164DED4	PublishRetailSharedParticle1DToRdp	code	Changed record published to the texture table via ID at 0C036AB2.
+0164E8DE	LoadRetailRdpC6F8AAEERoot	code	0BE45AE0 -> +8h selects a texture. Null branches to 0164FA52. Several other paths also read this semantic.
+0164E935	PublishRetailRdpC6F8AAEEView	code	Texture +28h record to changed context slot via ID at 0C036AC4. PS5996 PC1AC samples USER[2]+FA0h.
+064B1332	FindRetailFrameArray36529973	code	Search sorted keys for 36529973. A hit selects the matching texture in the +30h pointer array.
+064B1361	PublishRetailFrameArrayTexture	code	Write lookup result or null to 0C036BD0. Resource lifetime ends with post FX teardown.
+064B35A7	StoreRetailFrameArrayAtShutdown	code	ShutdownRetailPostFxResources writes the shared frame texture cell.
+0654DDD9	PublishRetailSharedParticle1DSemantic	code	Store AX of class 0 136D4AF8 lookup to 0C036AB2.
+0654DE84	PublishRetailC6F8AAEESemantic	code	Store AX of class 0 C6F8AAEE lookup to 0C036AC4.
+0654DED0	PublishRetailFrameArraySemantic	code	Store AX of class 0 12A7C75B lookup to 0C036ACC.
+0C036AB2	RetailSharedParticle1DSemanticId	data	Class 0 136D4AF8. Source record under RetailParticleSharedRoot1D. Also mirrored by startup_standard_rdp.
+0C036AC4	RetailRdpC6F8AAEESemanticId	data	Class 0 C6F8AAEE. PS5996 uses a fixed D2 view. The specific active override must be checked at draw time.
+0C036ACC	RetailFrameArraySemanticId	data	Class 0 12A7C75B. USER[2]+1220h in PS5996. Also used in temporal passes.
+0C036BD0	RetailFrameArrayTexture36529973	data	Engine texture selected by 064B1332. 00929083 reads its +28h view for 12A7C75B. Distinct from the semantic word.

@@ -840,6 +840,8 @@ impl Reflection {
                     crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES, dim }
                 } else if b.origin.dynamic && matches!(b.kind, DescKind::Sampler { .. }) && bindless::sampler_table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeSamplerArray { entry_bytes: bindless::SAMPLER_ENTRY_BYTES }
+                } else if b.compare && matches!(b.kind, DescKind::Sampler { static_words: Some(_) }) {
+                    crate::api::BindingDetail::ComparisonSampler
                 } else {
                     Default::default()
                 },
@@ -1586,7 +1588,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
                 let mut samp_key = None;
                 if let Some(sy) = site.ssamp {
-                    let (key, origin, words, w3_unknown) = match rs.descriptor(&sy, site).map_err(|w| perr_of(&sy, w))? {
+                    let (mut key, origin, words, w3_unknown) = match rs.descriptor(&sy, site).map_err(|w| perr_of(&sy, w))? {
                         DescSrc::Const(w) => (format!("const:{:08x}{:08x}{:08x}{:08x}", w[0], w[1], w[2], w[3]), None, Some(w), false),
                         DescSrc::ConstNoW3(w) => {
                             (format!("const3:{:08x}{:08x}{:08x}", w[0], w[1], w[2]), None, Some([w[0], w[1], w[2], 0]), true)
@@ -1602,10 +1604,16 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             (format!("samp:{}", so.key()), Some(so), None, false)
                         }
                     };
+                    // Identical constant S# words can feed both regular and Dref
+                    // samples. Each needs its own native compare-enable state.
+                    let compare = mods.is_some_and(|m| m.compare);
+                    if words.is_some() && compare {
+                        key.push_str(":dref");
+                    }
                     samp_key = Some(key.clone());
                     let e = samps.entry(key).or_insert(SampEntry { first_pc: pc, words, w3_unknown, origin, compare: false, unorm: false });
                     e.first_pc = e.first_pc.min(pc);
-                    e.compare |= mods.is_some_and(|m| m.compare);
+                    e.compare |= compare;
                     e.unorm |= img.unorm;
                 }
                 let view = match (o.dynamic, img.dim) {

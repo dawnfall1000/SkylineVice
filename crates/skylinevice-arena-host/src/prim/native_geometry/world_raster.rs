@@ -864,12 +864,16 @@ impl WorldRaster {
             let mut static_samplers = HashMap::new();
             for (b, s) in pass.plan.bindings.iter().zip(&pass.sources) {
                 if let ResourceSource::Static(words) = s {
+                    let immutable = b.immutable_sampler().with_context(|| {
+                        format!("world raster: static binding {} has no immutable sampler", b.binding)
+                    })?;
+                    ensure!(
+                        b.immutable == Some(*words),
+                        "world raster: static sampler words differ from source at binding {}",
+                        b.binding
+                    );
                     check_static_sampler(*words, &device.samplers)?;
-                    let sampler = binder::static_sampler_with_limit(
-                        &device.device,
-                        *words,
-                        device.samplers.anisotropy,
-                    )?;
+                    let sampler = immutable.create(&device.device, device.samplers.anisotropy)?;
                     static_samplers.insert(
                         b.binding,
                         Arc::new(Samplers {

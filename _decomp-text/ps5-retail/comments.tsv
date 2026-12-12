@@ -360,6 +360,7 @@ va	kind	text
 00926700	func_rpt	world65v [308903cea18a:3] | Includes 81E387CC at 0BF2AF08. Nonzero ID selects 0BF2AF00 root plus 28h for CS634 binding 4.
 00926920	func_rpt	rmap r63: rmap[sweep-00|inferred] render.scene: renderer render.scene function; refs g_ambientCameraConstantPool@0C032C40 (evidence: refs g_ambientCameraConstantPool@0C032C40)
 00927E20	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.shader: renderer grcore.shader function; refs FxdbSemanticPrimaryClassTables@0E3A6AF8 (evidence: refs FxdbSemanticPrimaryClassTables@0E3A6AF8; refs FxdbSemanticFallbackClassTables@0E3A6B38)
+00929050	func_rpt	world66p [3666175b4de1:2] | Frame texture bind from engine texture 0C036BD0 +28h via class 0 ID at 0C036ACC. PS5996 PC328 loads an array element. Noise role inferred from the temporal passes.
 009296F0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; refs TemporalReconstructionInputReference28@0D6FABE0 (evidence: refs TemporalReconstructionInputReference28@0D6FABE0; refs RetailGfxContextWrapperVtable@0A3DC2C8; accesses renderer-context fields +0x12100,+0x12110,+0x12192 | graph-neighbour renderer seeds 0092A310,002266F0,0854F7D0)
 0092A280	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: vtable/table member @09ED2AE0 | graph-neighbour renderer seeds 0092A310 | inside renderer run (HMM over address order; local signal R, score 1.58, global 0.168))
 0092A2D0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: graph-neighbour renderer seeds 0092A310 | inside renderer run (HMM over address order; local signal R, score 2.40, global 0.610))
@@ -779,6 +780,7 @@ va	kind	text
 016478B0	func_rpt	rmap r63: rmap[phases|inferred] render.phase: RenderPhaseType18 vslot 9 of 0A1BB5E0 (evidence: reloc slot 9 of vtable 0A1BB5E0)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Straight-line tail jump at 016478B5 to 016478C0; exact argument forwarding may depend on the prep instructions. (evidence: jmp 016478B5->016478C0; R_X86_64_RELATIVE 0A1BB628 -> entry; FDE 096745DC end 016478BA)
 0164B860	func_rpt	rmap r63: rmap[phases|inferred] render.phase: PrimaryCameraSetupRenderPhase vslot 9 of 0A1BAEE0 (evidence: reloc slot 9 of vtable 0A1BAEE0)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body contains call at 0164B86C to 0164BE20; semantic operation unresolved. (evidence: call 0164B86C->0164BE20; call 0164B871->0164CC00; call 0164B876->0164B890; R_X86_64_RELATIVE 0A1BAF28 -> entry; FDE 09672DD0 end 0164B881)
 0164BE00	func_rpt	rmap r63: rmap[phases|inferred] render.phase: RenderPhaseType42 vslot 9 of 0A1BA800 (evidence: reloc slot 9 of vtable 0A1BA800)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body contains call at 0164BE0C to 0164BE20; semantic operation unresolved. (evidence: call 0164BE0C->0164BE20; jmp 0164BE12->0164B890; R_X86_64_RELATIVE 0A1BA848 -> entry; FDE 09670B40 end 0164BE17)
+0164DB80	func_rpt	world66p [3666175b4de1:6] | Includes the class 0 136D4AF8 shared 1D and C6F8AAEE texture binds. Reached branches and later overrides depend on phase state.
 01670790	func_rpt	r340 [renderer-decomp/names-queue.tsv] | wrapper: if (obj+294&4) 016707F0(u32 obj+2680, u32 obj+2688&0xFFFFFF) (chunk16, observed) [rdecomp chunk16]
 016707C0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | wrapper: if (obj+294&4) 016707F0(u32 obj+2892, u32 obj+2900&0xFFFFFF) (chunk16, observed) [rdecomp chunk16]
 016707F0	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: contains inlined DCB segment-rollover sequence (CondExecPatchSetEnd/SetNop/DcbJump/JumpPatchSetTarget/DcbCondExec = DcbOutOfSpaceCallback body); caller of JumpPatchSetTarget_0300:1 CondExecPatchSetEnd:1 SetNop:1 CbNopGetSize:1 DcbCondExec:1 DcbJump:1 (evidence: direct AGC caller: JumpPatchSetTarget_0300:1 CondExecPatchSetEnd:1 SetNop:1 CbNopGetSize:1 DcbCondExec:1 DcbJump:1; 3 callers; outer unique-caller top 016707F0 sub_16707F0 (+0 hops); nearest indirect frontier 01670790:su)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords, RetiredConsoleSubmissionAccounting (evidence: 0167199F RW/rip 0E6B6668; 0167090C RW/pointee_indexed 0E3BED98)\nrmap[sweep-10|verified] grcore.context: Uses AGC DCB condition and jump at 01670F0A/01670F64 and patches endpoints at 016716A3/01672316. (evidence: call 01670E3F->08F68F80 plt_sceAgcCbNopGetSize_8f68f80; call 01670F0A->08F69090 plt_sceAgcDcbCondExec_8f69090; call 01670F64->08F690A0 plt_sceAgcDcbJump_8f690a0; in 016707AC from 01670790; in 016707DC from 016707C0; FDE )\nr340 [renderer-decomp/names-queue.tsv] Role/alias: BindC25TechniqueResourceSlotsForRingIndex. | INFERRED: formerly PatchLargeDrawSpanConditionalFlow; binds C59FDF8/FE00/FE30[a1] into slots C59FDD2/D4/E2; AGC calls are inlined DCB rollover (chunk16) [rdecomp chunk16]\nr340 [ps5-vehicle-2lyr-compute-c25-sites.tsv] | chunk16.md:11; names-queue.tsv:148-150
@@ -35656,6 +35658,9 @@ va	kind	text
 00925CCE	line_rpt	world65v [308903cea18a:12] | After the thread flag gate, select the wrapper by pointer from 0BF71C20. Serial, flags and stamp choose a structured child.
 00925D3D	line_rpt	world65v [308903cea18a:13] | Nonzero child supplies plus 28h for E836D48C. CS629 and CS639 binding 5 and CS634 binding 7.
 00926719	line_rpt	world65v [308903cea18a:20] | 0BF2AF00 with embedded view selected at 00926725.
+00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
+009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
+009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
 00929BFC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092A310	line_rpt	BindRetailTextureSampledSemanticFromAuxiliary. Static semantic bind boundary. The installed guard detects native tokens before legacy interpretation. No sampled binding of the live token is established.\nBindRetailTextureSampledSemanticFromAuxiliary. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 0092A559	line_rpt	jumptable 000000000092A74E case 1
@@ -67904,6 +67909,10 @@ va	kind	text
 0164AEEE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0164CFE0	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0164D017	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+0164DE7F	line_rpt	world66p [3666175b4de1:7] | 0D51BC18 -> +8h -> +28h is the source record for 136D4AF8. PS5996 uses USER[2]+14A0h as 1D.
+0164DED4	line_rpt	world66p [3666175b4de1:8] | Changed record published to the texture table via ID at 0C036AB2.
+0164E8DE	line_rpt	world66p [3666175b4de1:9] | 0BE45AE0 -> +8h selects a texture. Null branches to 0164FA52. Several other paths also read this semantic.
+0164E935	line_rpt	world66p [3666175b4de1:10] | Texture +28h record to changed context slot via ID at 0C036AC4. PS5996 PC1AC samples USER[2]+FA0h.
 01651A34	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 01651A43	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01652B7A	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -235783,6 +235792,8 @@ va	kind	text
 064B0FB8	line_rpt	CreateRetailRow179PostEffectsParent. Stock cold call constructs the separate post-effects parent with embedded footage at +0x1270. The return is stacked at the original footage assert and directly executed on the successful packed trace.
 064B0FBD	line_rpt	ResumeRetailAfterRow179FootageParent. Direct original return from footage parent after packed trace retained an independent Vulkan R32_UINT view for this embedded receiver.
 064B103E	line_rpt	RetailTrinityPsmlModeSelect_T07: Trinity T07: reconstruction mode seed: mode = 6; if Trinity: mode = 5 + ((dword_B3D212C&0x10)==0), i.e. 5 only when Trinity AND PSML capability bit set. 64B0F40 also sets byte_B3D2128=1, SelectedTemporalReconstructionMode=5, dword_B3D2158=5 under the same conjunction Evidence: static; observed mode on PC: base=6. [census/trinity-uses.tsv]
+064B1332	line_rpt	world66p [3666175b4de1:11] | Search sorted keys for 36529973. A hit selects the matching texture in the +30h pointer array.
+064B1361	line_rpt	world66p [3666175b4de1:12] | Write lookup result or null to 0C036BD0. Resource lifetime ends with post FX teardown.
 064B13A6	line_rpt	InvokeRetailRow179ReconstructionSetup. Actual indirect stock call through vtable +0x18. Return 0x064B13A9 is on the TAA2 assertion stack.\nr21-r24: Role alias CallRetailTemporalReconstructionInitSlot18: CallRetailTemporalReconstructionInitSlot18: Original bytes FF 50 18. menu-x1-indirect.tsv row 78 records target 062E8040, 80 witnesses; do not identify all receivers with that one target. [ida-queue-r24-g8.json] [kept existing name InvokeRetailRow179ReconstructionSetup]
 064B13A9	line_rpt	ResumeRetailRow179AfterTaa2Setup. Direct stock parent continuation on row179-taa-extents after receiver and nested setup. The enclosing row 179 job remained active.
 064B13B1	line_rpt	publish_active_psml_reconstruction_owner. Mode 5 publishes object 0x0B3D2B70 to 0x0B3D2138. The active mode in a live frame remains unknown.
@@ -235806,6 +235817,7 @@ va	kind	text
 064B3063	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064B30DF	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064B33C4	line_rpt	RetireRetailRow179RecipeStates. Static handoff retirement anchor for common post-effects CPU recipes and mounted ownership.
+064B35A7	line_rpt	world66p [3666175b4de1:13] | ShutdownRetailPostFxResources writes the shared frame texture cell.
 064B37F1	line_rpt	RetireRetailC62FirstDisplayRoot. Static retirement after the aliases, in original order.
 064B3ACB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 064B3C33	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -237144,6 +237156,9 @@ va	kind	text
 0654DB69	line_rpt	ResumeRetailFullReadyAfterCameraCallbackPublication. Live full-depth witness for the preceding stock publication to 0x0E3D03E0. Regular inline activation subsequently sampled that same address.
 0654DBA1	line_rpt	ResolveRetailFullReadyStandardRdpBaseEffect. Full-depth observed this entry and retained mounted standard_rdp_base effect 670, 11 techniques, 15 passes and semantic prefix 0x0404/0x0408. Static stock registry/lifecycle and downstream GPU usage remain distinct from that receipt.
 0654DBD8	line_rpt	PublishRetailFullReadyStandardRdpSemantics. Stock semantic block and native publication boundary after standard_rdp_base lookup. The full-depth catalog receipt establishes the mounted declaration and prefix only.
+0654DDD9	line_rpt	world66p [3666175b4de1:14] | Store AX of class 0 136D4AF8 lookup to 0C036AB2.
+0654DE84	line_rpt	world66p [3666175b4de1:15] | Store AX of class 0 C6F8AAEE lookup to 0C036AC4.
+0654DED0	line_rpt	world66p [3666175b4de1:16] | Store AX of class 0 12A7C75B lookup to 0C036ACC.
 0654E000	line_rpt	world65i [9ccd9d4e3935:14] | Store class zero lookup result at 0C036AEC.
 0654E053	line_rpt	world65i [9ccd9d4e3935:15] | Store class zero lookup result at 0C036B02.
 0654E1B3	line_rpt	LookupLateFrameClassThreeSemanticA6D779F9. Original class 3 lookup. Mounted final init catalog misses this exact key, so native bit 5 consumes only the selected flag.
@@ -359466,6 +359481,9 @@ va	kind	text
 0C036A9A	line_rpt	RetailEarlyImSemanticFifthId. Mounted registry replay ID 0x0471.\nrmap r63: rmap[sweep-90|verified] grcore.shader: Mounted registry replay ID 0x0471. (evidence: ELF RIP xref 065474AB; IDA refs 0318D097 (RunInitialFrameSetup), 065474AB, 065494C6, 0654AE02)
 0C036A9C	line_rpt	RetailEarlyImSemanticSixthId. Mounted registry replay ID 0x0475.\nrmap r63: rmap[sweep-90|verified] grcore.shader: Mounted registry replay ID 0x0475. (evidence: ELF RIP xref 065474BE; IDA refs 0318D196 (RunInitialFrameSetup), 065474BE, 065495F2, 0654AF2C)
 0C036A9E	line_rpt	RetailEarlyImSemanticSeventhId. Mounted registry replay ID 0x0479.\nrmap r63: rmap[sweep-90|verified] grcore.shader: Mounted registry replay ID 0x0479. (evidence: ELF RIP xref 065474CA; IDA refs 0318D395 (RunInitialFrameSetup), 065474CA, 06549844, 0654B17D)
+0C036AB2	line_rpt	world66p [3666175b4de1:17] | Class 0 136D4AF8. Source record under RetailParticleSharedRoot1D. Also mirrored by startup_standard_rdp.
+0C036AC4	line_rpt	world66p [3666175b4de1:18] | Class 0 C6F8AAEE. PS5996 uses a fixed D2 view. The specific active override must be checked at draw time.
+0C036ACC	line_rpt	world66p [3666175b4de1:19] | Class 0 12A7C75B. USER[2]+1220h in PS5996. Also used in temporal passes.
 0C036AD4	line_rpt	world62f [badf432bb5d9:14] | u16 read at 0133950D. High bits choose graphics slot and low two bits select dirty domain.
 0C036AEC	line_rpt	world65i [9ccd9d4e3935:24] | Class zero texture semantic 92B1B5AE from 0654E000.
 0C036AF8	line_rpt	world65i [9ccd9d4e3935:25] | Base pointer required by 0094053F before optional override.
@@ -359478,6 +359496,7 @@ va	kind	text
 0C036B2A	line_rpt	RetailFrameBitTwelveSemanticSlot. Original stores class-0 key 0x6F5BF8AB result. Mounted lookup confirms miss.\nrmap r63: rmap[sweep-90|verified] render.phase: Original stores class-0 key 0x6F5BF8AB result. Mounted lookup confirms miss. (evidence: ELF RIP xref 0654E1F8; IDA refs 0318D493 (RunInitialFrameSetup), 0654996E, 0654B2A7, 0654E1F8 (RunRetailFullEffectDatabaseStartupJob))
 0C036B48	line_rpt	world65i [9ccd9d4e3935:27] | Selected at 00940559 only when nonnull and base present.
 0C036B50	line_rpt	world65i [9ccd9d4e3935:28] | Used at 009406B9 after lookup or default black publication.
+0C036BD0	line_rpt	world66p [3666175b4de1:20] | Engine texture selected by 064B1332. 00929083 reads its +28h view for 12A7C75B. Distinct from the semantic word.
 0C042D00	line_rpt	world65r [e3be0e55660d:12] | Copied at 01321269 to record offset eight. Value varies with engine settings.
 0C042D08	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:2441 (0x0c05_2d08 PE RVA)
 0C042D18	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:5483 (0x0c05_2d18 PE RVA)
