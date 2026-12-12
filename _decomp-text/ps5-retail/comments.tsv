@@ -3954,7 +3954,7 @@ va	kind	text
 06342050	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D920 at BillboardDrawDispatchOwnerA+0x1A8, same draw address point as +0x30 and +0x1A0; exact role unresolved; direct 0634246B>08F68A00 plt___stack_chk_fail_8f68a00, 063422EC>03238940; data slots 0A34D920; c)
 06342480	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | shared scene wrapper; retail RELA slot +0x30 at 0A38B988,0A38C3E8; :3-6; ELF 06342490/0634249B/063424B5; preserve meaningful existing name as appropriate
 06344EB0	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | embedded instance or transform-based model; retail RELA slot +0x30 at 0A34C720,0A34CC00; :18-86; E3 map; preserve meaningful existing name as appropriate
-06345A20	func_rpt	world64h [7258f65e1835:12] Role/alias: SelectProxyDrawableDrawPath. | Shared by transform-pair, scoped and embedded proxies. Applies stencil and virtual candidate selection before pass geometry, LOD or alternate paths.
+06345A20	func_rpt	world64h [7258f65e1835:12] Role/alias: SelectProxyDrawableDrawPath. | Shared by transform-pair, scoped and embedded proxies. Applies stencil and virtual candidate selection before pass geometry, LOD or alternate paths.\nworld64i [9d1324850c59:5] | Shared by transform-pair, scoped and embedded proxies. Applies stencil and virtual visibility before pass geometry, LOD or alternate paths.
 063487D0	func_rpt	rmap r63: rmap[agc-device|verified] render.scene: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00090520 PublishTransientShaderConstantRecord, 002EBB00 sub_2EBB00, 002FE400 ProcessRetailMeshVisibilityIndirectB; 0 callers; in fptr/vtable run 0A34D778[6], 0A34D958[6])\nrmap[vtables|verified] not-renderer: existing slot method TranslateBillboardDrawRecord (evidence: R_X86_64_RELATIVE 0A34D7A8 (vptr 0A34D778+30), 0A34D988 (vptr 0A34D958+30); 2 slot occurrences)\nrmap[effects|inferred] render.scene: Consumer of effect pointer(s) billboard_nobump@0BF20EA8 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0BF20EA8)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 06349956 RW/pointee_indexed 0E3BED98)\nreconcile_20261211 [6693dea0fab0; d2bf1efcb167] | billboard record/material/visibility; retail RELA slot +0x30 at 0A34D778,0A34D958; ELF 063489F8/0634A296/0634A2AA/0634A537; :777-818; preserve meaningful existing name as appropriate
 0634B570	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D798 at BillboardDrawDispatchOwnerA+0x20, same draw address point as +0x30 and +0x1A0; exact role unresolved; data slots 0A34D798,0A34D978; data 0634B586>0E5565A8, 0634B595>0E6BE3B8; ELF FDE 09663E20, IDA en)
 0634B780	func_rpt	rmap r63: rmap[vtables|verified] not-renderer: existing slot method SubmitRetailDrawItemVariants (evidence: R_X86_64_RELATIVE 0A34D918 (vptr 0A34D778+1A0), 0A34DAF8 (vptr 0A34D958+1A0); 2 slot occurrences)\nrmap[sweep-60|inferred] render.drawlist: Submit render draw-item variants (evidence: Existing analyst name; engine indirect variant submission owner; direct 0634B955>028C6E80 BuildRetailPassDrawItemIndirectArgs, 0634BAFD>08F68A00 plt___stack_chk_fail_8f68a00; data slots 0A34D918,0A34DAF8; callers 0649738)
@@ -21029,6 +21029,7 @@ va	kind	text
 002E0A09	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
 002E0BEA	line_rpt	resolve_pointers_for_context_bindings. Calls the pointer-array builder. Its result is stored in the indexed context fields at 0x002E0C61 and 0x002E0C93.
 002E0F4D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+002E0F7E	line_rpt	world64i [9d1324850c59:8] | Advance only past a raw zero mask. A lane containing only bit 16 stops the search and fails the subsequent test.
 002E0F86	line_rpt	world64h [7258f65e1835:20] | Clear bit 16 of first nonzero lane mask. Require high and low byte-group intersections.
 002E0FCC	line_rpt	world64h [7258f65e1835:21] | Use original lane at drawable+50h even when a later mask supplied admission.
 002E1031	line_rpt	world64h [7258f65e1835:22] | Read model +34h mask against view-kind shifted by 8 before material selection.
@@ -21607,7 +21608,7 @@ va	kind	text
 0031CBB5	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031CD7E	line_rpt	r53: Static r51-t4. Mode 4 renderer path; optional TLS chooser can supply mode or veto; result 0x10 suppresses following draw. RDI effect/material owner and RSI geometry still carry engine meaning. Preserve selector and criteria, callback failure and 0x10 branch. ELF e88d5cffff; baseline PE e88d5cffff; staged r21 PE e88d5cffff. No title draw observed. | [ida-queue-r51-t4.json]
 0031CDD3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
-0031DC48	line_rpt	world64h [7258f65e1835:17] Role/alias: CheckVirtualRenderCandidateEnable. | TLS -10BEh must equal one, otherwise returns false.
+0031DC48	line_rpt	world64h [7258f65e1835:17] Role/alias: CheckVirtualRenderCandidateEnable. | TLS -10BEh must equal one, otherwise returns false.\nworld64i [9d1324850c59:7] | Job TLS -10BEh must equal one to enter the test.
 0031DFBF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031E0EB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0031E2EF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -21645,14 +21646,16 @@ va	kind	text
 0032314D	line_rpt	jumptable 0000000000322FD3 case 6
 00323293	line_rpt	jumptable 0000000000322FD3 default case
 00323332	line	switch 6 cases
+0032333D	line_rpt	world64i [9d1324850c59:4] | Six signed relative branches indexed by selector-1. Selector 3 emits mode 0 prefix and mode 4 tail.
 0032334B	line	switch jump
 0032334D	line_rpt	jumptable 000000000032334B case 1
 003233A5	line_rpt	jumptable 000000000032334B case 5
 003233B7	line_rpt	jumptable 000000000032334B case 3
 00323410	line_rpt	jumptable 000000000032334B case 4
-0032346C	line_rpt	world64h [7258f65e1835:25] | Selector 3 all-model path emits mode zero from 0 to total minus tail when nonempty.
+0032346C	line_rpt	world64i [9d1324850c59:2] | Selector 4 mode-zero prefix. Jump table at 09D4E7CC indexes selector-1 and sends selector 4 to 00323410. Selector 3 uses 0032350D instead.
 0032349C	line_rpt	jumptable 000000000032334B case 2
 003234AE	line_rpt	jumptable 000000000032334B case 6
+0032350D	line_rpt	world64i [9d1324850c59:3] | Selector 3 enters at 003233B7 and passes ESI=0 via 00323409. Prefix [0,total-tail) when nonempty. Selector 6 also reaches this call with mode 4.
 003235C2	line_rpt	world64h [7258f65e1835:26] | Common material selection call including selector 3 mode 4 tail from total minus tail to total.
 00323604	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00323654	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -233002,7 +233005,7 @@ va	kind	text
 06345A34	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06345BEC	line_rpt	world64h [7258f65e1835:13] | 002C7050 receives proxy byte +120h and zero.
 06345C09	line_rpt	world64h [7258f65e1835:14] | TZCNT of params byte +9 masked by 1Fh. Zero yields lane 32.
-06345CD5	line_rpt	world64h [7258f65e1835:15] Role/alias: LoadProxyCandidateWeightFlags. | Word +118h. If (word AND 500h)==100h use bit11 ? zero : low byte times float 3B808081h. Otherwise use 0B3F55C4.
+06345CD5	line_rpt	world64h [7258f65e1835:15] Role/alias: LoadProxyCandidateWeightFlags. | Word +118h. If (word AND 500h)==100h use bit11 ? zero : low byte times float 3B808081h. Otherwise use 0B3F55C4.\nworld64i [9d1324850c59:6] | At +118h choose global weight, zero or normalized low byte.
 06345D2D	line_rpt	world64h [7258f65e1835:16] | 0031DC30 receives proxy, low nibble +12Bh, lane, bit 8 of +123h flags and scalar. True leaves draw path.
 06345F39	line_rpt	world64h [7258f65e1835:18] | Nonzero TLS -E8h selects pass geometry branch subject to LOD and coverage gates.
 063460C5	line_rpt	world64h [7258f65e1835:19] | 002E0F30 receives drawable, both transforms, packed view-kind and lane.
@@ -359874,9 +359877,6 @@ va	kind	text
 09EB82D0	line_rpt	g_uiNameHashByteTable. Static inference from stock code. Byte table of the title's name hash (reproduces SF_TexTG 0x7B280C1D, SF_Solid 0x3B987BEE). Source: target/handoff-ui-restore-3.md.\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Existing name. FXDB/group-name fold map: ASCII uppercase to lowercase, backslash to slash, identity otherwise (ELF byte table).
 09EC67DC	line_rpt	r340 [renderer-decomp/names-queue.tsv] | dword table indexed by stage type (byte +0x5A of program obj, <=5); base SH reg offset for user SGPR V# writes in 031DD2E0. Inferred from use. [rdecomp chunk20]
 09ED2950	line_rpt	reconcile_20261211 [fc7780fe09a8] | Six20hex-byte records header index/type/mode/callbackA/callbackB; used by06454820 on B3F4EB0zero arm before normal01917610. Types overlap normal67/70/71; exact callback+record identity required, not type-only owner routing.\nclose_20261211 [4895b676eaa4:8] | Six20hex-byte records header index/type/opaque-unused-qword8/callbackA/callbackB; A loop then B loop, not either/or; used by06454820 on B3F4EB0zero arm before normal01917610. All6 types overlap normal01917610 types; exact callback+record identity required, not type-only owner routing.
-0A1B81E8	line_rpt	world64h [7258f65e1835:4] | ELF RELA slots 30h,B8h,C0h match 0A1B86D8. Different state callbacks 0633FC60 and 063411F0.
-0A1B86D8	line_rpt	world64h [7258f65e1835:2] | First selected job65 proxy in world64g lists 360 and 320. ELF RELA slots 30h=0634FD60, 80h=028AC9A0, 88h=0634FAB0, B8h=028A9980, C0h=0634FF60.
-0A1B8D58	line_rpt	world64h [7258f65e1835:3] | ELF RELA matches 0A1B86D8 in slots 30h,80h,88h,B8h,C0h. Other slots may differ.
 0A1C4B20	line_rpt	reconcile_20261211 [983be07ad887] | Constructor 0364CE40 @0364CF1A; actual node receiver; +10 ->067222E0; static not observed. Preserve meaningful names as alias.
 0A1C4D70	line_rpt	reconcile_20261211 [983be07ad887] | Constructor 03DF0430 @03DF04E1; actual node receiver; +10 ->067390E0; static not observed. Preserve meaningful names as alias.
 0A1C4F40	line_rpt	reconcile_20261211 [983be07ad887] | Constructor 02D1EDE0 @02D1EE80; actual node receiver; +10 ->06739300; static not observed. Preserve meaningful names as alias.

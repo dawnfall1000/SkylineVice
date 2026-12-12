@@ -1,0 +1,8 @@
+va	name	kind	comment
+0032346C	SubmitDrawableModelPrefix	code	Selector 4 mode-zero prefix. Jump table at 09D4E7CC indexes selector-1 and sends selector 4 to 00323410. Selector 3 uses 0032350D instead.
+0032350D	SubmitSplitDrawableModelPrefix	code	Selector 3 enters at 003233B7 and passes ESI=0 via 00323409. Prefix [0,total-tail) when nonempty. Selector 6 also reaches this call with mode 4.
+0032333D	SelectAllModelGeometryRanges	code	Six signed relative branches indexed by selector-1. Selector 3 emits mode 0 prefix and mode 4 tail.
+06345A20	SelectProxyDrawableDrawPath	function	Shared by transform-pair, scoped and embedded proxies. Applies stencil and virtual visibility before pass geometry, LOD or alternate paths.
+06345CD5	LoadProxyVisibilityWeightFlags	code	At +118h choose global weight, zero or normalized low byte.
+0031DC48	CheckVirtualRenderEnable	code	Job TLS -10BEh must equal one to enter the test.
+002E0F7E	CheckRawDrawablePassMask	code	Advance only past a raw zero mask. A lane containing only bit 16 stops the search and fails the subsequent test.

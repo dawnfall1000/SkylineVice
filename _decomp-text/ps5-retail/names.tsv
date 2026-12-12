@@ -5240,6 +5240,7 @@ va	name	kind
 002E0BEA	resolve_pointers_for_context_bindings	code
 002E0F30	DrawDrawableModelPassGeometries_2E0F30	function
 002E0F4D	reference___stack_chk_guard_2e0f4d	code
+002E0F7E	CheckRawDrawablePassMask	code
 002E0F86	FilterPassGeometryLaneMask	code
 002E0FCC	LoadOriginalPassLaneModelList	code
 002E1031	FilterReversePassModel	code
@@ -5665,6 +5666,7 @@ va	name	kind
 0031CDD3	call___stack_chk_fail_31cdd3	code
 0031CDE0	UpdateDrawableRenderThreadState	function
 0031DC30	EvaluateSceneVirtualRenderCandidate	function
+0031DC48	CheckVirtualRenderEnable	code
 0031DFB0	PrepareModelGeometryByCountRange	function
 0031DFBF	reference___stack_chk_guard_31dfbf	code
 0031E0EB	call___stack_chk_fail_31e0eb	code
@@ -5682,7 +5684,9 @@ va	name	kind
 00322E00	def_32334B	code
 00322E36	ReadDrawableModelOverride	code
 00323293	def_322FD3	code
+0032333D	SelectAllModelGeometryRanges	code
 0032346C	SubmitDrawableModelPrefix	code
+0032350D	SubmitSplitDrawableModelPrefix	code
 003235C2	SubmitDrawableModelRange	code
 003235F0	DrawDrawableLodWithRangeSetup	function
 00323604	reference___stack_chk_guard_323604	code
@@ -167761,9 +167765,11 @@ va	name	kind
 06345094	reference___stack_chk_guard_6345094	code
 063453B5	reference___stack_chk_guard_63453b5	code
 0634598D	call___stack_chk_fail_634598d	code
+06345A20	SelectProxyDrawableDrawPath	function
 06345A34	reference___stack_chk_guard_6345a34	code
 06345BEC	SetProxyDrawStencil	code
 06345C09	SelectProxyDrawableLane	code
+06345CD5	LoadProxyVisibilityWeightFlags	code
 06345D2D	EvaluateProxyDrawSuppression	code
 06345F39	TestProxyPassGeometryRoute	code
 063460C5	SubmitProxyPassGeometry	code

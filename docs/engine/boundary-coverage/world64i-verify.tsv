@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002E0F7E	CheckRawDrawablePassMask	002E0F7E	ELF_BYTES_MATCH	PASS
+0031DC48	CheckVirtualRenderEnable	0031DC48	ELF_BYTES_MATCH	PASS
+0032333D	SelectAllModelGeometryRanges	0032333D	ELF_BYTES_MATCH	PASS
+0032346C	SubmitDrawableModelPrefix	0032346C	ELF_BYTES_MATCH	PASS
+0032350D	SubmitSplitDrawableModelPrefix	0032350D	ELF_BYTES_MATCH	PASS
+06345A20	SelectProxyDrawableDrawPath	06345A20	ELF_BYTES_MATCH	PASS
+06345CD5	LoadProxyVisibilityWeightFlags	06345CD5	ELF_BYTES_MATCH	PASS
