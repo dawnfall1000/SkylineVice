@@ -338,6 +338,11 @@ fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
 // Pair the full fingerprints with their pass, including shared programs.
 fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Option<ModelLayout> {
     let (words, layered) = match (ordinal, mesh) {
+        // standard_2lyr_pxm uses mesh word 1 (PC918 +4). PS3302 E6C/E80
+        // feeds word 3 to the layered reads at PC106C and PC1598.
+        (4, (2966, 0x6186_d0aa_14fa_7da1)) if pixel == (3302, 0x0843_2b0a_49ff_f004) => (12, 3),
+        (5, (2967, 0xbe4c_b8c8_0a74_5b9f)) if pixel == (3303, 0x40e8_8f1c_2845_94a5) => (12, 3),
+        (21, (2972, 0xe829_16df_1478_4936)) if pixel == (3309, 0x9469_b5f8_7edc_7d61) => (12, 3),
         (20, (2670, 0x27fc_eda6_58d4_49de)) => match pixel {
             (2965, 0x3e87_3ada_8ae9_43a9)
             | (2996, 0x826e_f6f6_6b80_c427)
@@ -395,7 +400,7 @@ pub(super) fn model_pair(
     pixel: &sv_shader::StageInput<'_>,
 ) -> Option<ModelLayout> {
     use sv_shader::Stage;
-    if matches!(ordinal, 20 | 21) {
+    if matches!(ordinal, 4 | 5 | 20 | 21) {
         if (mesh.stage, mesh.key.family, mesh.user_sgprs) != (Stage::Vertex, 0, 12)
             || (pixel.stage, pixel.key.family, pixel.user_sgprs) != (Stage::Pixel, 1, 12)
         {
@@ -542,6 +547,7 @@ pub(crate) fn plan<M: TitleMemory>(
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
         let model = if trailing_scalar {
             registry.model_material_scalar(image, pass).filter(|&kind| match kind {
+                ModelLayout::Layered { words: 12, layered: 3 } => matches!(ordinal, 4 | 5 | 21),
                 ModelLayout::Layered { words, layered } =>
                     matches!(ordinal, 20 | 21) && batch_mesh_word(words, layered) == Some(2),
                 _ => wetness_identity(name, ordinal) == Some(kind),
@@ -1934,6 +1940,9 @@ mod tests {
         let ground20 = (2840, 0x7d23_3706_cca5_6356);
         let ground21 = (2841, 0x1aac_224d_ed48_0a0b);
         for (ordinal, mesh, pixel, words, layered) in [
+            (4, (2966, 0x6186_d0aa_14fa_7da1), (3302, 0x0843_2b0a_49ff_f004), 12, 3),
+            (5, (2967, 0xbe4c_b8c8_0a74_5b9f), (3303, 0x40e8_8f1c_2845_94a5), 12, 3),
+            (21, (2972, 0xe829_16df_1478_4936), (3309, 0x9469_b5f8_7edc_7d61), 12, 3),
             (20, a, (2965, 0x3e87_3ada_8ae9_43a9), 6, 3),
             (21, b, (5084, 0x15e2_83c0_dd4b_817d), 6, 3),
             (20, a, (5024, 0x7f42_fbe8_c5d8_9e0a), 7, 3),
@@ -1969,8 +1978,8 @@ mod tests {
 
     #[test]
     fn model_layered_preserves_payload_tail_and_rejects_short_records_before_epoch() {
-        for ordinal in [20usize, 21] {
-            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4)] {
+        for ordinal in [4usize, 5, 20, 21] {
+            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4), (12, 3), (12, 4)] {
                 let kind = ModelLayout::Layered { words, layered };
                 let registry = ModelRegistry("shared_effect", ordinal, Some(kind));
                 for size in [words - 1, words, words + 2] {
@@ -1984,6 +1993,11 @@ mod tests {
                     m.write(DATA, &expected).unwrap();
                     let before = m.bytes.clone();
                     let result = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0);
+                    if (ordinal <= 5 && words != 12) || (words == 12 && (ordinal == 20 || layered != 3)) {
+                        assert_eq!(result.unwrap_err().reason, Refusal::PrebuiltScalarStorageRelative);
+                        assert_eq!(m.bytes, before);
+                        continue;
+                    }
                     if size < words {
                         assert_eq!(result.unwrap_err().reason, Refusal::UnreadableInput);
                         assert_eq!(m.bytes, before);
@@ -1991,7 +2005,7 @@ mod tests {
                     }
                     let plan = result.unwrap();
                     assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
-                    m.write(DATA, &[0; 40]).unwrap();
+                    m.write(DATA, &vec![0; expected.len()]).unwrap();
                     assert_eq!(plan.payload, Some(ModelPayload { kind, set: SET, effect: E, bytes: expected }));
                 }
             }

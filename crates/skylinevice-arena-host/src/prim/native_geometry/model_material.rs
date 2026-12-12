@@ -223,6 +223,9 @@ pub(super) enum ModelMaterial {
 
 fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
     match (kind, mesh, pixel) {
+        (ModelLayout::Layered { words: 12, layered: 3 }, 2966, 3302)
+        | (ModelLayout::Layered { words: 12, layered: 3 }, 2967, 3303) => Ok(0x560),
+        (ModelLayout::Layered { words: 12, layered: 3 }, 2972, 3309) => Ok(0x540),
         (ModelLayout::Structure, 6257, 5996) | (ModelLayout::Grass, 6304, 6063) => Ok(0x540),
         (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass, 6305 | 6306, 6064) => Ok(0x560),
         (ModelLayout::Layered { words: 6, layered: 3 }, 2670, 2965 | 2996 | 3119 | 4606 | 4745 | 5083)
@@ -413,17 +416,18 @@ fn remap_batch<T>(
 }
 
 // The 0009B250 model snapshot includes data after the T32 prefix. Mesh
-// reads word 2. Dirt pixel shaders read their array at word 4, others at 3.
+// reads word 1 for the two-layer program and word 2 otherwise. Dirt pixel
+// shaders read their array at word 4, others at 3.
 fn remap_layered<T>(
     raw: &[u8],
     words: usize,
     layered: usize,
     resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
 ) -> Result<(Vec<u8>, [Vec<T>; 3])> {
-    ensure!(batch_mesh_word(words, layered) == Some(2),
+    ensure!(batch_mesh_word(words, layered).is_some(),
         "unsupported layered model word count {words} or array word {layered}");
     let prefix = raw.get(..4 * words).context("short layered model material")?;
-    let mut ids = [0u32; 8];
+    let mut ids = [0u32; 12];
     for (id, bytes) in ids.iter_mut().zip(prefix.chunks_exact(4)) {
         *id = u32::from_le_bytes(bytes.try_into()?);
     }
@@ -863,6 +867,13 @@ mod tests {
 
     #[test]
     fn layered_model_pairs_use_the_shared_record_with_the_right_word_count() -> Result<()> {
+        let pxm = ModelLayout::Layered { words: 12, layered: 3 };
+        for (mesh, pixel, offset) in [(2966, 3302, 0x560), (2967, 3303, 0x560), (2972, 3309, 0x540)] {
+            assert_eq!(record_offset(pxm, mesh, pixel)?, offset);
+            assert!(record_offset(pxm, mesh, pixel + 1).is_err());
+            assert!(record_offset(ModelLayout::Layered { words: 12, layered: 4 }, mesh, pixel).is_err());
+            assert!(record_offset(ModelLayout::Layered { words: 6, layered: 3 }, mesh, pixel).is_err());
+        }
         for (first, words) in [(2965, 6), (2996, 6), (3119, 6), (4606, 6), (4745, 6), (5024, 7), (5083, 6)] {
             for variation in 0..=1 {
                 let kind = ModelLayout::Layered { words, layered: 3 };
@@ -937,9 +948,30 @@ mod tests {
             assert!(retained.iter().all(|v| v.strong_count() == 0));
             assert!(remap_layered::<()>(&bytes[..4 * words - 1], words, layered, |_, _, _| unreachable!()).is_err());
         }
-        for (words, layered) in [(5, 3), (6, 4), (7, 2), (8, 3), (8, 5), (9, 4), (12, 3)] {
+        for (words, layered) in [(5, 3), (6, 4), (7, 2), (8, 3), (8, 5), (9, 4), (11, 3), (12, 4)] {
             assert!(remap_layered::<()>(&[0; 48], words, layered, |_, _, _| unreachable!()).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn layered_model_two_layer_pxm_preserves_the_full_snapshot() -> Result<()> {
+        let raw = [11u32, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 0xdead_beef].map(u32::to_le_bytes);
+        let bytes = raw.as_flattened();
+        let (record, [mesh, pixel, layers]) = remap_layered(bytes, 12, 3, |i, id, ty| {
+            assert_eq!(ty, match i {
+                1 => vk::ImageViewType::TYPE_1D,
+                3 => vk::ImageViewType::TYPE_2D_ARRAY,
+                _ => vk::ImageViewType::TYPE_2D,
+            });
+            Ok(id)
+        })?;
+        assert_eq!(mesh, [12]);
+        assert_eq!(pixel, [11, 13, 15, 16, 17, 18, 19, 20, 21, 22]);
+        assert_eq!(layers, [14]);
+        let expected = [0u32, 0, 1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 0xdead_beef].map(u32::to_le_bytes);
+        assert_eq!(record, expected.as_flattened());
+        assert!(remap_layered::<()>(&bytes[..47], 12, 3, |_, _, _| unreachable!()).is_err());
         Ok(())
     }
 
@@ -960,7 +992,7 @@ mod tests {
             vec![(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]);
         let selector = 0x1000_0035;
         let expected = push(&plan, selector, ModelLayout::Structure)?;
-        for (words, layered) in [(6, 3), (7, 3), (7, 4), (8, 4)] {
+        for (words, layered) in [(6, 3), (7, 3), (7, 4), (8, 4), (12, 3)] {
             assert_eq!(push(&plan, selector, ModelLayout::Layered { words, layered })?, expected);
         }
         Ok(())

@@ -1484,9 +1484,22 @@ impl Walker<'_> {
             .filter(|(_, c)| matches!(c, crate::mem::AddrComp::Coord(n) if *n < g))
             .map(|(k, _)| img.addr_vgpr(k))
             .collect();
-        let Some(e) = (0..idx).rev().find(|&j| self.acc[j].is_none_or(|a| a.writes_s(EXEC))) else {
+        // PS3302 DB0 branches directly on VCC with whole-quad EXEC.
+        // Capture at that branch, after the last coordinate updates.
+        let vcc = |j: usize| self.wave32 && matches!(self.ins[j].name, "s_cbranch_vccz" | "s_cbranch_vccnz");
+        let Some(e) = (0..idx).rev().find(|&j| vcc(j) || self.acc[j].is_none_or(|a| a.writes_s(EXEC))) else {
             return Err("no EXEC narrowing before the sample".into());
         };
+        // PS3302 10CC/1170 and 15F8/16A4. Nested VCC diamonds emit
+        // selects. Capture the current VGPRs on all four invocations at
+        // the sample, including the old values in disabled lanes.
+        if vcc(e) && self.plan.arm_of[e].is_some()
+            && self.wqm.is_some_and(|w| e > w.expand)
+            && self.loop_back.range(..idx).next().is_none()
+            && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
+        {
+            return Ok(idx);
+        }
         if self.plan.arm_of[e].is_some() || self.exec_at[e] != TRUE {
             return Err(format!("arm not entered from a converged whole-quad region (EXEC narrowing at {:#x})", self.ins[e].pc));
         }
@@ -1495,7 +1508,7 @@ impl Walker<'_> {
         }
         for j in e..idx {
             let x = &self.ins[j];
-            if (x.name.starts_with("s_cbranch") && x.name != "s_cbranch_execz") || x.name == "s_branch" {
+            if (x.name.starts_with("s_cbranch") && x.name != "s_cbranch_execz" && !(j == e && vcc(j))) || x.name == "s_branch" {
                 return Err(format!("{} at {:#x} between the arm entry and the sample", x.name, x.pc));
             }
             let Some(a) = self.acc[j] else { return Err(format!("{} at {:#x}: register access not modelled", x.name, x.pc)) };
@@ -2328,7 +2341,7 @@ impl Walker<'_> {
                 // arm, and predicated writes keep the old register value (`select(lane_active, new, old)`), so an
                 // arm-disabled neighbour contributes its unwritten (old) coordinate to the derivative / quad DPP read,
                 // exactly as the hardware's texture unit / DPP reads the inactive lane's unmodified VGPR.
-                if !((implicit_derivative(&i) && self.linear_derivatives(idx)) || self.linear_quad_dpp(&i)) {
+                if !((implicit_derivative(&i) && self.linear_derivatives(idx)) || self.linear_quad_dpp(&i) || self.predicated_quad32(idx, &i, arm)) {
                     let place = if arm.per_lane {
                         "inside a per-lane predicated arm (arm effects must be lane-local)"
                     } else {
@@ -2822,6 +2835,20 @@ mod tests {
     }
 
     #[test]
+    fn wave32_predicated_quad_keeps_exchange_in_linear_control_flow() {
+        // PS3302 33C. Preserve the active mask even under a skipped EXEC arm.
+        let mut words = TL_GRAD[..14].to_vec();
+        words.extend([0xbf88_0002, 0x7e22_02fa, 0xff08_0017, END]);
+        let idx = prog(&words).index_of(60).unwrap();
+        let plan = plan32(&words).unwrap();
+        assert!(plan.arm_of[idx].is_some() && plan.whole_quad_at.contains(&idx));
+        for ext in [0x7f08_0017, 0xff09_1117] {
+            words[16] = ext;
+            assert!(plan32(&words).is_err());
+        }
+    }
+
+    #[test]
     fn arm_sample_takes_gradients_at_the_converged_arm_entry() {
         let p = prog(&TL_GRAD);
         let (sample, cmpx) = (p.index_of(0x48).unwrap(), p.index_of(0x34).unwrap());
@@ -2831,6 +2858,19 @@ mod tests {
         let _model = PerInvocationScalars::enable(true);
         let pl = plan32(&TL_GRAD).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(pl.arm_grads.get(&sample), Some(&cmpx));
+    }
+
+    #[test]
+    fn wave32_vcc_sample_captures_after_exec_restore() {
+        let _model = PerInvocationScalars::enable(true);
+        let mut words = TL_GRAD;
+        words[13] = 0x7d8a_1e80;
+        words[14] = 0xbf87_0005;
+        let p = prog(&words);
+        let plan = plan32(&words).unwrap();
+        assert_eq!(plan.arm_grads[&p.index_of(0x48).unwrap()], p.index_of(0x38).unwrap());
+        words[17] = 0x7e30_0280;
+        assert!(plan32(&words).is_err());
     }
 
     #[test]

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67z](docs/engine/boundary-coverage/world62.md#world67z-ground-and-cutout-model-shaders) recorded twelve proxy combinations and five model passes. Standard_2lyr_pxm 4 stopped at phase 0.
-- **Next** — Resolve the PS3302 conditional lane exchanges and PS3303/3309 explicit D2 gradients alongside the material layout.
+- **Last boot** — [world68a](docs/engine/boundary-coverage/world62.md#world68a-two-layer-model-and-scarlett-comparison) recorded twelve proxy combinations and seven model passes. The interior two-layer material stopped at phase 0.
+- **Next** — Resolve the PS3339/3340/3345 MIMG 23h family, paired material and stencil state using the [Scarlett inventory](docs/howto/scarlett-pipelines.md).
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world68a)
+
+- 325 integrated tests passed. Normal startup recorded standard_2lyr_pxm/4. World submission and presentation remain unverified.
+- Classified 83,549 Xbox pipeline keys, including 471 with competing PS5 stage sets. [Evidence and limitations](docs/engine/boundary-coverage/world62.md#world68a-two-layer-model-and-scarlett-comparison).
 
 ### 2026-12-12 (world67z)
 

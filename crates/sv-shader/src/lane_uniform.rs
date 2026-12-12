@@ -54,7 +54,9 @@ fn transfer(i: &Inst, mut st: State) -> State {
     let uniform_in = a.sread & !st.sgpr == 0 && (!a.scc_read || st.scc);
     if matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK) {
         let d = (i.w[0] >> 16) & 0x7f;
-        if !uniform_in && d < 126 {
+        // PS3309 270 saves M0 in s10. A single-word move leaves the
+        // adjacent USER11 texture offset intact. swrite kills s10 below.
+        if !uniform_in && d < 126 && i.name != "s_mov_b32" {
             st.sgpr &= !(0b11u128 << d);
         }
     }
@@ -174,6 +176,13 @@ mod tests {
         let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &bytes);
         input.user_sgprs = 12;
         sgpr_lane_uniform_at(&prog, &cfg, &input, prog.index_of(pc).unwrap(), 106)
+    }
+
+    #[test]
+    fn single_word_move_preserves_adjacent_user_offset() {
+        let shifted = |mov| uniform_at_fetch(vec![mov, 0x8f6a_850b]); // s106 = s11 << 5
+        assert!(shifted(0xbe8a_037c)); // s_mov_b32 s10, m0
+        assert!(!shifted(0xbe8b_037c)); // s_mov_b32 s11, m0
     }
 
     #[test]

@@ -189,6 +189,18 @@ impl Walker<'_> {
             && self.ins[..idx].iter().all(|i| !matches!(i.name, "s_trap" | "s_endpgm"))
     }
 
+    // PS3302 33C..35C. Linearized arms run the broadcast in all four
+    // invocations. pixel_quad broadcasts lane_active (EXEC and the arm
+    // predicate) and applies the inactive-source and bound-control rules.
+    // Keep loops, partial row/bank masks and early exits outside this proof.
+    pub(super) fn predicated_quad32(&self, idx: usize, i: &Inst, arm: Arm) -> bool {
+        self.wave32 && arm.per_lane && arm.id.is_some()
+            && self.wqm.is_some_and(|w| idx > w.expand)
+            && crate::wave32_dpp::is_quad(i)
+            && self.loop_stack.is_empty() && self.loop_back.range(..idx).next().is_none()
+            && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
+    }
+
     pub(super) fn check_quad32(
         &mut self,
         idx: usize,
@@ -205,7 +217,8 @@ impl Walker<'_> {
             // Vulkan's Quad Group Operations rules guarantee helper spawning
             // for a statically executed quad broadcast. They do not guarantee
             // that a divergent or cross-quad subgroup operation sees helpers.
-            if !crate::wave32_dpp::is_quad(i) || st.exec != TRUE || !self.quad_site32(idx, arm) {
+            if !self.predicated_quad32(idx, i, arm)
+                && (!crate::wave32_dpp::is_quad(i) || st.exec != TRUE || !self.quad_site32(idx, arm)) {
                 return Err((idx, format!("{n}: Wave32 fragment DPP needs a converged, whole-quad EXEC site")));
             }
             self.plan.whole_quad_at.insert(idx);

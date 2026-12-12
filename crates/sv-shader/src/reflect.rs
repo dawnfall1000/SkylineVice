@@ -1580,16 +1580,20 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         ImageKind::Load { pck: None, mip: false } => true,
                         _ => false,
                     };
-                    // PS2007 PCs 460/470 supply XY gradients plus UV and layer.
-                    // PC 4d4 samples the same array with implicit derivatives,
-                    // subject to mem::spirv's uniformity and quad checks.
-                    let array_sample = img.dim == ImageDim::D2Array && storage.is_none()
+                    // PS3302/3303/3309 supply XY gradients and UV to image_sample_d.
+                    // PS2007 PCs 460/470 also supply a layer. Its array sample at
+                    // PC 4d4 uses implicit derivatives, subject to quad checks.
+                    let pixel = input.stage == crate::api::Stage::Pixel;
+                    let grad = img.kind == ImageKind::Sample(SampleMods { deriv: Deriv::D, ..Default::default() });
+                    let grad_or_array_sample = match img.dim {
+                        ImageDim::D2 => pixel && grad,
+                        ImageDim::D2Array => grad || (pixel && img.dmask == 7
+                            && img.kind == ImageKind::Sample(SampleMods { adjust: true, ..Default::default() })),
+                        _ => false,
+                    } && storage.is_none()
                         && opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float)
-                        && !img.unorm && !img.a16 && !img.d16 && !img.tfe && !img.lwe && img.dmask != 0
-                        && (img.kind == ImageKind::Sample(SampleMods { deriv: Deriv::D, ..Default::default() })
-                            || (input.stage == crate::api::Stage::Pixel && img.dmask == 7
-                                && img.kind == ImageKind::Sample(SampleMods { adjust: true, ..Default::default() })));
-                    let supported_image_use = d1_read || cube_sample || array_sample ||
+                        && !img.unorm && !img.a16 && !img.d16 && !img.tfe && !img.lwe && img.dmask != 0;
+                    let supported_image_use = d1_read || cube_sample || grad_or_array_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -2256,6 +2260,53 @@ pub fn check_binding_compat(b: &ReflectedBinding, facts: &BindingFacts) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_2d_pixel_grad_requires_plain_normalized_float_sample() {
+        use crate::api::{BindingDetail, Stage};
+        let sample = |stage, access, operands, opts: &ReflectOptions| -> anyhow::Result<_> {
+            let words = [
+                0xf408_0200, 0xfa00_0010, // T# table V# from USER[0]+0x10
+                0x8f6a_8502, 0xf42c_0204, 0xd400_0000, // T# at s2 << 5
+                0xf408_0400, 0xfa00_0040, // sampler s[16:19]
+                access, operands, 0xbf81_0000,
+            ];
+            let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut input = StageInput::new(crate::StageKey::default(), stage, &code);
+            input.user_sgprs = 3;
+            anyhow::ensure!(prog.index_of(0x24).is_some(), "sample did not decode through endpgm");
+            Ok(reflect(&prog, &input, opts)?)
+        };
+        let mut opts = ReflectOptions::default();
+        let (grad, regs) = (0xf088_0408, 0x0082_0b00); // image_sample_d, blue only
+        let descriptors = sample(Stage::Pixel, grad, regs, &opts).unwrap().descriptors();
+        let [image, sampler, count] = descriptors.as_slice() else { panic!("expected image, sampler and count") };
+        assert_eq!(image.kind, DescKind::SampledImage { dim: ApiDim::D2, arrayed: false, ms: false, comp: Comp::Float });
+        assert!(matches!(sampler.kind, DescKind::Sampler { .. }));
+        assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: image.binding });
+
+        assert!(sample(Stage::Compute, grad, regs, &opts).is_err());
+        for (access, operands) in [
+            (0xf088_0008, regs), // no channels
+            (0xf088_1408, regs), // unnormalized
+            (0xf089_0408, regs), // TFE
+            (0xf08a_0408, regs), // LWE
+            (0xf08c_0408, regs), // clamp
+            (0xf088_0409, regs), // G16
+            (grad, 0x4082_0b00), // A16
+            (grad, 0x8082_0b00), // D16
+        ] {
+            assert!(sample(Stage::Pixel, access, operands, &opts).is_err(), "{access:#x} {operands:#x}");
+        }
+        let key = "USER[0]{0x10}+0x0[]";
+        opts.comp_hints.insert(key.into(), Comp::Uint);
+        assert!(sample(Stage::Pixel, grad, regs, &opts).is_err());
+        opts.comp_hints.insert(key.into(), Comp::Float);
+        assert!(sample(Stage::Pixel, grad, regs, &opts).is_ok());
+        opts.storage_formats.insert(key.into(), StorageImageFormat::R32Float);
+        assert!(sample(Stage::Pixel, grad, regs, &opts).is_err());
+    }
 
     #[test]
     fn half_interp_does_not_read_table_f_pointer_as_numeric_data() {

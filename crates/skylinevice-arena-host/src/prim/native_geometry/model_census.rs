@@ -275,7 +275,8 @@ fn mounted_model_family() -> Result<()> {
             // Include all four live-family passes even if the proof regresses.
             let target = name == TERRAIN && pass.ordinal < terrain.len();
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
-            if variation.is_none() && !target && !pxm {
+            let pxm_material = name == "standard_2lyr_pxm" && matches!(pass.ordinal, 4 | 5 | 21);
+            if variation.is_none() && !target && !pxm && !pxm_material {
                 if !sv_shader::ngg::is_fast_launch(&input) {
                     continue;
                 }
@@ -289,7 +290,7 @@ fn mounted_model_family() -> Result<()> {
                 }
             }
             let hash = sv_shader::fnv1a64(input.code);
-            let standard = LAYERED.contains(&name.as_ref()) && matches!(pass.ordinal, 20 | 21);
+            let standard = pxm_material || (LAYERED.contains(&name.as_ref()) && matches!(pass.ordinal, 20 | 21));
             // The identical mesh can carry a different fragment program.
             // Check negative pairs even if pixel lowering fails first.
             if matches!(id.ordinal, 2670 | 2671) && !standard && variation.is_none() {
@@ -362,6 +363,7 @@ fn mounted_model_family() -> Result<()> {
                     if standard {
                         let (words, layered) = match name.as_ref() {
                             "standard_retroreflection" | "standard_emissive_layer" => (7, 3),
+                            "standard_2lyr_pxm" => (12, 3),
                             "standard_dirt" => (7, 4),
                             "standard_anisotropy_dirt" => (8, 4),
                             _ => (6, 3),
@@ -370,6 +372,10 @@ fn mounted_model_family() -> Result<()> {
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
                         let mut expected = vec![(66, false), (67, false), (75, false), (82, false)];
+                        if pxm_material {
+                            expected.pop(); // no sampler 82
+                            if pass.ordinal == 21 { expected.insert(0, (65, false)); }
+                        }
                         // PS3129/3130 and PS3874/3875 also load sampler 64 at A50.
                         if matches!(name.as_ref(), "standard_ground" | "standard_lod_ground" | "standard_cutout_hbb_ground") {
                             expected.insert(0, (64, false));
@@ -435,6 +441,9 @@ fn mounted_model_family() -> Result<()> {
     }
     ensure!(wetness == [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2), (true, 3)]
         .into_iter().collect(), "incomplete wetness material plans {wetness:?}");
+    for pass in [4, 5, 21] {
+        ensure!(covered.contains(&("standard_2lyr_pxm".to_owned(), pass)), "missing two-layer pass {pass} material");
+    }
     ensure!(layered, "missing standard_2lyr_pxm pass zero plan");
     ensure!(compute == [true; 10], "selector zero coverage {compute:?}");
     Ok(())
