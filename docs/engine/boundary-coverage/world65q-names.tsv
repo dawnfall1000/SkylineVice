@@ -1,0 +1,24 @@
+va	name	kind	comment
+064D3BBF	SelectGeometryExtraReadHash	code	E9DA8713 class zero is InstanceCulling CS624 binding 3, USER[2] plus 590h.
+064D3BD9	PublishGeometryExtraReadId	code	00924A0F reads this ID immediately after the 24 geometry free list views.
+0E639EB8	GeometryExtraReadSemanticId	data	Class zero hash E9DA8713. 00924A2C passes 0E639E18 and 0E639E20 with stride 48.
+00924A0F	ReadGeometryExtraSemanticId	code	Select the 48-byte entry view immediately after the 24 free list records.
+00924A16	LoadGeometryExtraReadBase	code	0E639E18 points into the mode two first bank.
+00924A1D	LoadGeometryExtraReadBytes	code	0E639E20 holds the byte capacity. 01342DE0 divides by the nonzero stride.
+00924A2C	BindGeometryExtraRead48	code	009252B0 publishes the engine span for E9DA8713, stride 48.
+009252B0	BindRendererBufferSpanAndReleasePriorSlot	function	Nonzero ID selects 01342DE0 with address, byte length, stride and zero format then releases the prior slot reference.
+03509A36	PublishBillboardResetSelector	code	Technique hash 6AC710C2 maps to mounted billboard_nobump pass zero CS58, FNV-1a E26C9A82753A3782.
+03509A61	LoadBillboardColdPair	code	Packed dwords zero and 3840. Same values as CS58 writes to the next slot.
+03509A6F	SeedBillboardCpuMirrorEntry	code	Initialize one eight-byte CPU mirror record for each entry of 0BF2AF84.
+0134F89F	AdvanceBillboardResetIndex	code	Increment index before modulus. Distinct from current culling write lane when three slots are enabled.
+0134FBBE	DispatchBillboardNextSlotReset	code	CS58 groups ceil(count divided by 1024). Count is at offset 48 in EED2A2AA. Writes 0 and 3840 through 72BE9840, stride eight.
+01A1E140	EndScaleformMaskSubmissionAndRestoreState	function	HAL vslot 54 flushes pending items, clears flag 40h and restores mode 6 or 8, or pops the previous render target. Raster reconciliation follows.
+01A1E198	ReadScaleformMaskStackReference	code	Reference is the dword 2Ch before the end of the current 340h-byte stack entry.
+01A1E1B6	LoadScaleformMaskRestoreContext	code	Mode 6 or reference changed. HAL plus 9BA0 is absent on native paths. Depth ID comes from HAL plus 9F60.
+01A1E1C4	CompareScaleformMaskRestoreDepthId	code	World65p fault reading address 1221E after HAL 1115B73350 mode 4 reference zero. Live context compares the cached ID.
+01A1E1DD	PublishScaleformMaskRestoredReference	code	Update the CPU reference at HAL plus 1FCh before testing the old colour class.
+01A1E1E8	TestScaleformMaskPreviousColourClass	code	BT 362h by previous mode modulo 64. Carry skips the colour restore.
+01A1E225	SelectScaleformMaskRestoreColour	code	HAL plus 9F02h indexed by HAL plus 20Ch and a 20-entry offset when byte 210h is nonzero.
+01A1E241	ReconcileScaleformMaskRaster	code	Compare desired HAL plus 204h with cached selector at plus 208h after all end mask arms.
+01A1E31E	LoadScaleformMaskRasterContext	code	Context at HAL plus 9BA0. The selector in EAX indexes the byte table at HAL plus 9F68.
+01A1E334	PublishScaleformMaskRasterCache	code	CPU store at HAL plus 208h must also run when the native raster state replaces the console write.
