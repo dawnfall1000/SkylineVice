@@ -189,8 +189,8 @@ fn first_frame_slot(mem: &dyn TitleMemory, model: bool, proxy: bool) -> Result<O
 }
 
 // 033126F8 and 03312712 publish the engine key buffer and its class A
-// semantic. PS2208 reads offset 32 within each 36-byte element. Match the
-// live ID, since the table slot and pass field are assigned independently.
+// semantic 1BA19C0E. PS2208, PS3656/7 and PS4044/5 read offset 32 within
+// each 36-byte element. Match the live ID independently of the pass field.
 fn renderer_key_source(mem: &dyn TitleMemory, slot: u16) -> Result<Option<(usize, usize)>> {
     let id = mem.u16_at(mem.global(0x0BF0_FEE2))?;
     if id == 0 || id >> 2 != slot {
@@ -213,14 +213,18 @@ fn shared_frame_root<T>(
     proxy: bool,
     first: impl FnOnce() -> Result<T>,
     extra: impl FnOnce() -> Result<Option<T>>,
+    key: impl FnOnce(usize, usize) -> Result<T>,
 ) -> Result<Option<T>> {
-    if first_frame_slot(mem, model, proxy)? == Some(slot) {
-        first().map(Some)
-    } else if model || proxy {
-        extra()
-    } else {
-        Ok(None)
+    if !model && !proxy {
+        return Ok(None);
     }
+    if first_frame_slot(mem, model, proxy)? == Some(slot) {
+        return first().map(Some);
+    }
+    if let Some(slice) = extra()? {
+        return Ok(Some(slice));
+    }
+    renderer_key_source(mem, slot)?.map(|(obj, aux)| key(obj, aux)).transpose()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -769,19 +773,16 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let resolve_root = |slot: u16| -> Result<Option<draws::BufferSlice>> {
             let shared = shared_frame_root(&mem, slot, model.is_some(), rows.is_some(),
                 || super::depth_lists::acquire_first_root(&mem),
-                || crate::sched::startup_instance_culling::model_extra(image, rec, slot))?;
+                || crate::sched::startup_instance_culling::model_extra(image, rec, slot),
+                |obj, aux| crate::startup_crenderer_init::key_buffer_slice(
+                    image, rec.device.handle(), obj, aux,
+                ).context("shared renderer key records"))?;
             let slice = match (shared, &model) {
                 (None, Some(cull)) => {
                     crate::sched::startup_instance_culling::model_geometry_row(image, rec, slot, &cull.memory, &cull.limits)?
                 },
                 (None, None) if rows.is_some() => {
-                    if let Some((obj, aux)) = renderer_key_source(&mem, slot)? {
-                        Some(crate::startup_crenderer_init::key_buffer_slice(
-                            image, rec.device.handle(), obj, aux,
-                        ).context("proxy renderer key records")?)
-                    } else {
-                        crate::sched::startup_instance_culling::proxy_geometry_row(image, rec, slot)?
-                    }
+                    crate::sched::startup_instance_culling::proxy_geometry_row(image, rec, slot)?
                 }
                 (other, _) => other,
             };
@@ -991,18 +992,43 @@ mod tests {
     fn shared_frame_root_prefers_the_rotating_root_and_preserves_receipt_errors() -> Result<()> {
         let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
         mem.write(mem.global(0x0C03_6A94), &0x0248u16.to_le_bytes())?;
+        let id = mem.g(0x0BF0_FEE2);
+        let unexpected = |_, _| -> Result<u16> { panic!("unexpected key lookup") };
         for (model, proxy) in [(true, false), (false, true)] {
+            // Even a colliding, incomplete key publication must not hide an earlier root.
+            mem.write(id, &(146u16 << 2).to_le_bytes())?;
             assert_eq!(shared_frame_root(&mem, 146, model, proxy,
-                || Ok(146), || panic!("rotating root has priority"))?, Some(146));
+                || Ok(146), || panic!("rotating root has priority"), unexpected)?, Some(146));
+            mem.write(id, &(145u16 << 2).to_le_bytes())?;
             assert_eq!(shared_frame_root(&mem, 145, model, proxy,
-                || panic!("wrong root"), || Ok(Some(145)))?, Some(145));
-            assert!(shared_frame_root::<u16>(&mem, 145, model, proxy,
-                || panic!("wrong root"), || bail!("stale CS624 receipt")).is_err());
+                || panic!("wrong root"), || Ok(Some(145)), unexpected)?, Some(145));
+            let err = shared_frame_root::<u16>(&mem, 145, model, proxy,
+                || panic!("wrong root"), || bail!("stale CS624 receipt"), unexpected).unwrap_err();
+            assert_eq!(err.to_string(), "stale CS624 receipt");
             assert_eq!(shared_frame_root::<u16>(&mem, 147, model, proxy,
-                || panic!("wrong root"), || Ok(None))?, None);
+                || panic!("wrong root"), || Ok(None), unexpected)?, None);
         }
         assert_eq!(shared_frame_root::<u16>(&mem, 145, false, false,
-            || panic!("direct draw"), || panic!("direct draw"))?, None);
+            || panic!("direct draw"), || panic!("direct draw"), unexpected)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn shared_frame_root_leases_the_same_key_for_model_and_proxy_only() -> Result<()> {
+        let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
+        mem.write(mem.g(0x0BF0_FEE2), &((79u16 << 2) | 3).to_le_bytes())?;
+        mem.put_u64(mem.g(0x0BF0_FEE8), 0x44400)?;
+        mem.put_u64(0x44428, 0x55500)?;
+        for (model, proxy) in [(true, false), (false, true)] {
+            let slice = shared_frame_root(&mem, 79, model, proxy,
+                || panic!("wrong root"), || Ok(None), |obj, aux| Ok((obj, aux)))?;
+            assert_eq!(slice, Some((0x44400, 0x55500)));
+            let err = shared_frame_root::<u16>(&mem, 79, model, proxy,
+                || panic!("wrong root"), || Ok(None), |_, _| bail!("stale renderer key")).unwrap_err();
+            assert_eq!(err.to_string(), "stale renderer key");
+        }
+        assert_eq!(shared_frame_root::<u16>(&mem, 79, false, false,
+            || panic!("direct draw"), || panic!("direct draw"), |_, _| panic!("direct draw"))?, None);
         Ok(())
     }
 

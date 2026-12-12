@@ -84148,6 +84148,9 @@ va	name	kind
 03312599	reference___stack_chk_guard_3312599	code
 033126AE	call___stack_chk_fail_33126ae	code
 033126C0	CreateCRendererKeyStructuredBuffer	function
+033126C8	SetCRendererKeyRecordCount	code
+033126CD	SetCRendererKeyRecordStride	code
+033126E8	AllocateCRendererKeyRecordArray	code
 033126F1	LookupCRendererKeyBufferSemantic	code
 033126F8	PublishCRendererKeyBufferObject	code
 03312712	PublishCRendererKeyBufferId	code

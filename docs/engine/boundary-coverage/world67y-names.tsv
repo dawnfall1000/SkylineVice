@@ -1,0 +1,5 @@
+va	name	kind	comment
+033126C8	SetCRendererKeyRecordCount	code	EDI=100h records. The full 2400h-byte key buffer was live in the world67x proxy draw at epoch 1353, also requested by the model branch at that epoch.
+033126CD	SetCRendererKeyRecordStride	code	ESI=24h. PS3656/3657 PC900 and PS4044/4045 PC8C0 multiply the row index by 36. PC924 and PC910 respectively load the last dword at +20h.
+033126E8	AllocateCRendererKeyRecordArray	code	Create 256 structured records through 014C9990. Preserve the object and its alias across the transfer and the later model and proxy readers.
+033126F1	LookupCRendererKeyBufferSemantic	code	Hash 1BA19C0E is also consumed by standard_anisotropy_dirt and standard_dirt passes 20 and 21. PS3656/3657 PC8DC and PS4044/4045 PC89C load USER2+330h. World67x requested A79 in model phase 2.
