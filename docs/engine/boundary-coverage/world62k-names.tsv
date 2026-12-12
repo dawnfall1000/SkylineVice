@@ -1,0 +1,12 @@
+va	name	kind	comment
+06F6A071	ReadHairKeyBank128AfterUploads	code	world62j reached this continuation after recording 32768, 38400 and 81920 bytes at epoch 1027. Probe-free repeat recorded all three at epoch 1161. Submission not proven.
+06F6A409	CheckDeferredLighting256SquareSetReady	code	world62j all four flags at 0B3EFA5E were zero. First group entered.
+06F6A43D	BindDeferredLookupRotatingRows	code	Row 1 native bind returned 1011h before world62jr fault. Callback 00931AF0 skipped.
+06F6A442	SaveWorldFrameScissor	code	world62j probe RBX zero. Probe-free world62jr AV confirmed original read at guest 906F6A442 of 12200h. First group not published.
+06F6A48F	ComputeDeferredLookupReciprocal	code	Divide 1.0 by float at 0D79C0EC before assembling the 16 byte CPU vector. Static after fault.
+06F6A4BB	SaveDeferredLookupPhase	code	Save prior TLS dword at -A3Ch, set one for group and restore at 06F6AD15.
+06F6A4E2	SetDeferredLookupFrameVector	code	Pass reciprocal, 8.0, zero, zero to 065597C0. This updates phase bit 2, separate from VS151 bit 11 source.
+065597C0	SetFrameProjectionVectorC0	function	CPU vector at 0C032590 + 154h times selected row + C0h. Dirty phase bit 2. Live contexts also get bit 40. Other callers supply different vectors.
+0655985D	WriteSelectedFrameProjectionVectorC0	code	TLS byte -3F8h nonzero selects sum with byte -144h. Store 16 bytes at selected row +C0h.
+06559982	BroadcastFrameProjectionVectorC0	code	TLS byte -3F8h zero enters loop from C0h to 764h exclusive with step 154h, five stores.
+06F6AD15	RestoreDeferredLookupPhase	code	Restore prior TLS -A3Ch before three graphics declarations and phase flush. Static after fault.

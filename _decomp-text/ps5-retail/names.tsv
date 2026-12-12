@@ -170710,6 +170710,9 @@ va	name	kind
 0654EBC2	call___stack_chk_fail_654ebc2	code
 0654EC04	call_sceKernelGetTscFrequency_654ec04	code
 0654EFD2	def_654ECBF	code
+065597C0	SetFrameProjectionVectorC0	function
+0655985D	WriteSelectedFrameProjectionVectorC0	code
+06559982	BroadcastFrameProjectionVectorC0	code
 0655AFE0	InitializeStartupDirectMemoryArena	function
 0655AFEB	reference___stack_chk_guard_655afeb	code
 0655B019	call_sceKernelReserveVirtualRange_655b019	code
@@ -199173,11 +199176,16 @@ va	name	kind
 06F6A06C	RecordHairKeyBank320Transfer	code
 06F6A071	ReadHairKeyBank128AfterUploads	code
 06F6A409	CheckDeferredLighting256SquareSetReady	code
+06F6A43D	BindDeferredLookupRotatingRows	code
 06F6A442	SaveWorldFrameScissor	code
 06F6A47C	CompareWorldFrameScissor	code
+06F6A48F	ComputeDeferredLookupReciprocal	code
+06F6A4BB	SaveDeferredLookupPhase	code
+06F6A4E2	SetDeferredLookupFrameVector	code
 06F6A648	DrawDeferredLighting256Format0A	code
 06F6A8FE	DrawDeferredLighting256Format1A	code
 06F6ABB4	DrawDeferredLighting256Format22	code
+06F6AD15	RestoreDeferredLookupPhase	code
 06F6AE12	PublishDeferredLighting256SquareSetReady	code
 06F6AE19	CheckDeferredLighting64By2Ready	code
 06F6AE52	SaveDeferredLighting64By2Scissor	code
