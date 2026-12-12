@@ -1,0 +1,14 @@
+va	name	kind	comment
+08542F12	DispatchItemBeforeArgumentBind	code	world62x direct CS2868 recorded 1x1x1 with binding 2 stride eight at push dword four. GPU completion unknown.
+08543148	DispatchItemIndirectAtOffsetZero	code	world62x recorded CS2867 at root 101CD9EE80 generation 343 following direct CS2868. Counts stayed device-side.
+06F6DB46	ResumeJob62AfterVfxVisibilityOrder	code	world62x joined after mode 85h whole buffer ordering for C000h bytes.
+00937C40	BillboardDepthRenderPhase_Slot9	function	Vtable 0A1BAA90 slot nine. world62x phase 102DC8A7F0 reached primary texture binding. Distinct from the default phase rebind at 011F6070.
+00937E7A	LoadBillboardDepthTextureSemantic	code	Word 0BF1B028. R15W was 07DCh at the world62x primary C0 bind.
+00937E82	LoadBillboardDepthTextureOwner	code	Pointer at 0CD71F10. Null selects a zero record through 00937FC4.
+00937E99	ReadBillboardDepthTextureRecord	code	Owner +28h. world62x owner 10A160F2710 record 10A160F2770.
+00937EBE	BindBillboardDepthTexturePrimary	code	world62x RBX null read at FF8h for slot 1F7h. C0 state update, dirty bit, release and inline size reset rejoin at 00937F2E.
+00937F2E	ResumeBillboardDepthAfterPrimaryBind	code	Original gate for the optional companion context at TLS minus 3F0h.
+00937F7F	BindBillboardDepthTextureCompanion	code	Live companion only. Preserves its own release helper and size reset. Static branch.
+00937FB5	ReturnBillboardDepthAfterTextureBinds	code	Phase slot nine epilogue after the optional second domain.
+0BF1B028	g_BillboardDepthTextureSemantic	data	Used in BillboardDepthRenderPhase slot nine. Observed 07DCh world62x.
+0CD71F10	g_BillboardDepthTextureOwner	data	Wrapper pointer read at 00937E82. Only the phase use is identified.

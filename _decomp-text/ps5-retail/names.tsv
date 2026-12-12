@@ -15066,6 +15066,13 @@ va	name	kind
 00936672	def_936668	code
 009369D0	call___stack_chk_fail_9369d0	code
 00937C40	BillboardDepthRenderPhase_Slot9	function
+00937E7A	LoadBillboardDepthTextureSemantic	code
+00937E82	LoadBillboardDepthTextureOwner	code
+00937E99	ReadBillboardDepthTextureRecord	code
+00937EBE	BindBillboardDepthTexturePrimary	code
+00937F2E	ResumeBillboardDepthAfterPrimaryBind	code
+00937F7F	BindBillboardDepthTextureCompanion	code
+00937FB5	ReturnBillboardDepthAfterTextureBinds	code
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
 0093FA74	call_memcpy_93fa74	code
 00940B83	call_memcpy_940b83	code
@@ -268095,6 +268102,7 @@ va	name	kind
 0BF1A638	RetailScalingMode	data
 0BF1A6A0	Row181RiverOwnerCell	data
 0BF1A6A8	Row181RiverTableCell	data
+0BF1B028	g_BillboardDepthTextureSemantic	data
 0BF1B100	RetailLateImRecipeEffect	data
 0BF1B110	RetailLateImRecipeSelectorBytes	data
 0BF1B130	g_retailImBlitConstantSemantic	data
@@ -268290,6 +268298,7 @@ va	name	kind
 0CD4E250	g_retailSceneTailPrimaryColorTarget	data
 0CD4E258	RetailBlurFiltersOwner	data
 0CD4E270	UiCompositePostBank	data
+0CD71F10	g_BillboardDepthTextureOwner	data
 0CD74850	RetailRegularTailSecondDepthExtent	data
 0CD7995C	WorldRegistryExtensionType0EId	data
 0CD80624	g_decalHitDetectionTechniqueIndex	data
