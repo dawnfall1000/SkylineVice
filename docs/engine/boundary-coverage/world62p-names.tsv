@@ -1,0 +1,11 @@
+va	name	kind	comment
+06F6F079	CopyJob62CpuSpanToRotatingRoot	code	world62nr2 observed 1F40h CPU bytes from 101EBB8B70 to rotating root 101E2816C0. Returned at 06F6F07E. Recording only.
+06F6D718	CheckJob62RotatingRootAfterUpload	code	world62nr2 joined with the same root after native copy.
+06F6D86F	ReadJob62SharedViewSemantic	code	Word at 0D173B64. Zero bypasses shared view bind. world62nr2 observed 0961h.
+06F6D884	LoadJob62SharedViewRecord	code	Read 0D173B90. Observed 101E427380 in world62nr2.
+06F6D897	BindWorldFrameSharedView	code	world62nr2 null console context at 4C80h. Semantic 0961h indexes row 258h and dirties bit 20h on change. Rejoins at 06F6D8B9.
+0222A6F0	ConvertRetailUiVertexRecipe	function	world62r Scaleform transition source stride 12, eight vertices, color FF2C2020h. Destination stride 16.
+02FE28F3	ConvertRetailUiBatchVertexSpan	code	Transition mesh packs color at byte zero, edge factor at four and float2 position at eight.
+02FE2B29	ReturnRetailUiPackedMeshResult	code	world62r inner vertex six held factor bytes 00 FF EB FF. SF_VertexEAlpha uses factor alpha only. RGB is not the fill.
+005128E2	ResumeViewportRingAfterPreparedDraw	code	world62r Scaleform base technique 32 VS54 PS119 drew 30 indices. Color semantic 24 slot zero, edge semantic 25 slot one.
+00513FC8	ResumeOrderedRingAfterPreparedDraw	code	Same transition mesh as 005128E2 in world62r. VS54 load PC 194h uses edge slot one and 1E4h uses fill slot zero.

@@ -8403,6 +8403,7 @@ va	name	kind
 005126D0	FlushRetailScaleformOrderedRing	function
 005127AE	SfHalFlushRetryPrepare	code
 005128DD	DrawPreparedViewportRingBatchCall	code
+005128E2	ResumeViewportRingAfterPreparedDraw	code
 005129AA	SfHalFlushItemEmitVcall	code
 005129B6	SfHalFlushComplexEmitReturn	code
 005129C8	SfHalFlushItemPrepareVcall	code
@@ -8441,6 +8442,7 @@ va	name	kind
 00513D50	ProcessRetailUiOrderedPrimitiveRing	function
 00513FBF	SelectOrderedRingDrawBeforeFrontier	code
 00513FC3	DispatchRetailUiPreparedPrimitiveDraw	code
+00513FC8	ResumeOrderedRingAfterPreparedDraw	code
 00514066	SkipRetailOrderedUiRingWorkWhenClear	code
 00514081	SfHalComplexEmitReturn	code
 00514121	SfHalRingMeshCacheUnlockVcall	code
@@ -199251,6 +199253,8 @@ va	name	kind
 06F6D627	ReadJob62WorkCountAfterRow36Bind	code
 06F6D70B	SelectJob62RotatingUploadDestination	code
 06F6D718	CheckJob62RotatingRootAfterUpload	code
+06F6D86F	ReadJob62SharedViewSemantic	code
+06F6D884	LoadJob62SharedViewRecord	code
 06F6D897	BindWorldFrameSharedView	code
 06F6DA34	CallFirstFrameReadDeclarations	code
 06F6DA45	CallSecondFrameReadDeclarations	code

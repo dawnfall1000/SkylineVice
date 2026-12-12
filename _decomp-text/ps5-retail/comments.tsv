@@ -1743,7 +1743,7 @@ va	kind	text
 021FE200	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: 3 direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: movie-layer / input prompt local direct component: 021FE4C0 -> 021FE200 at 021FE6D5; 1 local edge(s) to one of 021FBD60, 021FE4C0. 021FE222 -> 00001050; 021FE285 -> 03489490; 021FE37F -> 00001000; incoming 0114E025 from )
 021FE400	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: 2 direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: movie-layer / input prompt local direct component: 021FE4C0 -> 021FE400 at 021FE68A; 1 local edge(s) to one of 021FBD60, 021FE4C0. 021FE49C -> 08F66650 plt_vsnprintf_8f66650; 021FE4B4 -> 08F68A00 plt___stack_chk_fail_8f6)
 021FE4C0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Literal inputs 'INPUT' at 09EC1290 and '|PromptStyle=%d' at 09C584AE, in local update movie layer call family. (evidence: 021FE66F -> literal 09C6CA13 '%s%s0x%08x'; 021FE676 -> literal 09EC1290 'INPUT'; 021FE882 -> literal 09C6497A 'Hint'; 021FE554 -> 021FE9B0; 021FE68A -> 021FE400; 021FE6BA -> 021FBD60; incoming 0114E5C9 from 0114D8B0; inc)
-0222A6F0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Static role from code and literal/edge anchors; source name not recovered. (evidence: Existing analyst name; static body/xrefs below. 0222A902 -> 08F67840 plt_memcpy_8f67840; incoming 02FE28F3 from 02FE2440 PackRetailUiMeshBatchIntoCache; incoming 0222A655 from 0222A560)
+0222A6F0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Static role from code and literal/edge anchors; source name not recovered. (evidence: Existing analyst name; static body/xrefs below. 0222A902 -> 08F67840 plt_memcpy_8f67840; incoming 02FE28F3 from 02FE2440 PackRetailUiMeshBatchIntoCache; incoming 0222A655 from 0222A560)\nworld62p [8fe411951463:7] | world62r Scaleform transition source stride 12, eight vertices, color FF2C2020h. Destination stride 16.
 0222A970	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Static role from code and literal/edge anchors; source name not recovered. (evidence: Existing analyst name; static body/xrefs below. entry mov eax, [rsp+arg_10]/imul eax, ecx/test eax, eax/jz short locret_222A9AD/mov esi, r8d)
 0222A9B0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Static role from code and literal/edge anchors; source name not recovered. (evidence: Existing analyst name; static body/xrefs below. entry mov eax, [rsp+8+arg_10]/imul eax, ecx/test eax, eax/jz short loc_222AA01/mov esi, r8d)
 02230180	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Uses 'dist_text', alignment tokens HAlign/VAlign, and center at 09C53AA4, 09C680ED, 09C6CA0C, 09C5F784. (evidence: 02230542 -> literal 09C53AA4 'dist_text'; 02230560 -> literal 09C5F784 'center'; 02230567 -> literal 09C680ED 'HAlign'; 022301D7 -> 00895D50; 0223028D -> 00078880; 02230330 -> 02230870)
@@ -25876,6 +25876,7 @@ va	kind	text
 005122FB	line_rpt	r108 [r78-sfhal/round17;orchestrator-20261208] EndDisplay tail (stage [HAL+9E48]<=2 and owner [HAL+9E30]): pop/alloc owner vt 0A2CB250, stamp [tracker+A0], AddRef 01A23460, Release 01A23660, push into newest frame node, clear current. CPU only.
 005127AE	line_rpt	r108 [symtab] symtab: r99 flush 005126D0 retry prepare vcall (cache full, wait=1); ring twin UiContextRingFrontiersAnchor37
 005128DD	line_rpt	r24-r25: DrawPreparedViewportRingBatchCall: Exact 01A1FFA0 entry return is 005128E2, not trace-normalized 005128E1. Separate parent from 00513FC3. Evidence: static ELF disassembly [ida-queue-r25-c3.json]
+005128E2	line_rpt	world62p [8fe411951463:10] | world62r Scaleform base technique 32 VS54 PS119 drew 30 indices. Color semantic 24 slot zero, edge semantic 25 slot one.
 005129AA	line_rpt	r108 [symtab] symtab: r99 flush 005126D0 item emit call rax 005129B4 (vt+18 not draw/3-row/4-row); admitted only for complex-mesh emit 01A1FD90/08F0A490\nworld62j [81db718398f1:2] | world62i logged item emit target 02588A00 before the depth-view fault. Same build world62ir reached job 62.
 005129B6	line_rpt	r108 [symtab] symtab: r99 complex-mesh emit from the batch flush 005126D0 draw loop (call rax 005129B4, return 005129B6; item vt+18 01A1FD90/08F0A490)
 005129C8	line_rpt	r108 [symtab] symtab: r99 flush 005126D0 item prepare call rax 005129D6 (vt+10 not sentinel/ordinary); admitted only for complex-mesh prepare 005162B0/08F0A360
@@ -25914,6 +25915,7 @@ va	kind	text
 00513D50	line_rpt	ProcessRetailUiOrderedPrimitiveRing. Static fresh movie display path prepares the ring span and then draws in ring order. See target/ps5-retail-ui-mesh-ingress.md.\nProcessRetailOrderedUiViewRing. Normal projection reached this focused guard on the exact ring caller. Ring-return later admitted the stock empty path.\nProcessRetailUiOrderedPrimitiveRing. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 00513FBF	line_rpt	r57: RDI=HAL from ring RBX+FD0; RSI adjustment means current pre-adjust RSI+30 is draw count. Original call 00513FC3 returns to 00513FC8. Distinct from 005128DD/005128E2 parent. | [ida-queue-r56-a10.json]
 00513FC3	line_rpt	DispatchRetailUiPreparedPrimitiveDraw. Static ordered dispatch reaches the prepared primitive draw for the 0x08ED7980 method when drawing is enabled.\nCallScaleformHalDrawPrimitive. Candidate role (inference). Ordinary ring HAL draw call. Source: target/handoff-sf-publish.md.
+00513FC8	line_rpt	world62p [8fe411951463:11] | Same transition mesh as 005128E2 in world62r. VS54 load PC 194h uses edge slot one and 1E4h uses fill slot zero.
 00514066	line_rpt	SkipRetailOrderedUiRingWorkWhenClear. The witnessed sentinel path has hardware-work bit clear and returns with no queue action.
 00514081	line_rpt	r108 [symtab] symtab: r78 sf-hal draw path (attach_ps5_sf_hal_draw.py / attach_ps5_ui_context.py / ui/startup_sf_hal_draw.rs)
 00514121	line_rpt	r108 [r78-sfhal/round25;orchestrator-20261208] Ordered ring 00513D50: mesh cache unlock vcall [HAL+FD8] vt+10 ([HAL+FE8] bit0).
@@ -126155,7 +126157,7 @@ va	kind	text
 02FE2440	line_rpt	PackRetailUiMeshBatchIntoCache. Static geometry producer converts ordered vertex spans and rebases u16 indices into separate cache allocations. The draw consumer is 0x01A1FFA0.\nPackRetailUiMeshBatchIntoCache. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.\nAcquireOrCreateUiBatchCacheEntry. Candidate role (inference). Candidate role: called from 0051563F with RDI cache owner, RSI HAL, RDX batch, RCX key view, R8D retry flag. Source: target/handoff-ui-batches-2.md.\nr21-r24: PackRetailUiMeshBatchIntoCache: r23-p5: miss producer; stock fills CPU page ranges; mirrored natively by tap op7 at 00515644 (UiCachePageMirror) [ida-queue-r21-p5.json]
 02FE2454	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02FE2714	line_rpt	UiBatchCacheMissNewPayloadBranch. Static inference from stock code. Miss branch of 02FE2440 (RDI cache owner, RSI HAL, RDX batch, RCX key view, R8D retry): 02FE26CB allocates/chooses the entry, result 3 = new payload, then stock vertex conversion 02FE28F3 and rebased UINT16 indices; AL!=0 does not prove a new payload was converted. Source: target/handoff-ui-batches-2.md.
-02FE28F3	line_rpt	ConvertRetailUiBatchVertexSpan. Static call supplies source and destination recipes, vertex spans and the source vertex count.
+02FE28F3	line_rpt	ConvertRetailUiBatchVertexSpan. Static call supplies source and destination recipes, vertex spans and the source vertex count.\nworld62p [8fe411951463:8] | Transition mesh packs color at byte zero, edge factor at four and float2 position at eight.
 02FE292C	line	switch 4 cases
 02FE2936	line	switch jump
 02FE2938	line_rpt	jumptable 0000000002FE2936 case 2
@@ -126166,7 +126168,7 @@ va	kind	text
 02FE2A58	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 02FE2A69	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02FE2A72	line_rpt	r21-r24: ReleaseRetailUiMeshConversionSourceAccounting: Static PS5 ELF: common ordinary pack tail; decrements the per-source pending count and updates cache owner+78 on last reference. AL alone is not a cache payload receipt. [ida-queue-r22-p7.json]
-02FE2B29	line_rpt	r21-r24: ReturnRetailUiPackedMeshResult: Shared epilogue after canary match. AL is the original result, RDX batch was saved to [RBP-170] at 02FE2468. The 0051563F and 00516762 callers share this native page-mirror tap. Success still needs non-null batch+20; RET continuation unchanged. [ida-queue-r24-g10.json]
+02FE2B29	line_rpt	r21-r24: ReturnRetailUiPackedMeshResult: Shared epilogue after canary match. AL is the original result, RDX batch was saved to [RBP-170] at 02FE2468. The 0051563F and 00516762 callers share this native page-mirror tap. Success still needs non-null batch+20; RET continuation unchanged. [ida-queue-r24-g10.json]\nworld62p [8fe411951463:9] | world62r inner vertex six held factor bytes 00 FF EB FF. SF_VertexEAlpha uses factor alpha only. RGB is not the fill.
 02FE2B45	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02FE2E15	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 02FE2E4C	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -269011,8 +269013,10 @@ va	kind	text
 06F6D5CC	line_rpt	close_20261211 [147ec515e598:2] | RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8), rejoin 06F6D5ED; native compute-item runner window (t_9035cb1c)
 06F6D627	line_rpt	world62o [30e62554f8a3:4] | world62m reached after 01208090 row 36. Callback 02077E40 not invoked by native bind.
 06F6D70B	line_rpt	world62o [30e62554f8a3:5] | RDX is selected root from R12 plus eight times rotating index. SI nonzero leads to 06F6EFD5.
-06F6D718	line_rpt	world62o [30e62554f8a3:9] | Join after optional CPU span copy. Nonnull registered backing leads to 0023F890 state 85h.
-06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.
+06F6D718	line_rpt	world62o [30e62554f8a3:9] | Join after optional CPU span copy. Nonnull registered backing leads to 0023F890 state 85h.\nworld62p [8fe411951463:3] | world62nr2 joined with the same root after native copy.
+06F6D86F	line_rpt	world62p [8fe411951463:4] | Word at 0D173B64. Zero bypasses shared view bind. world62nr2 observed 0961h.
+06F6D884	line_rpt	world62p [8fe411951463:5] | Read 0D173B90. Observed 101E427380 in world62nr2.
+06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.\nworld62p [8fe411951463:6] | world62nr2 null console context at 4C80h. Semantic 0961h indexes row 258h and dirties bit 20h on change. Rejoins at 06F6D8B9.
 06F6DA34	line_rpt	world62c [26a19512864b:4] | First of adjacent calls to 00219B00 in job 62.
 06F6DA45	line_rpt	world62c [26a19512864b:5] | Second of adjacent calls to 00219B00 in job 62.
 06F6DC8B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -269031,7 +269035,7 @@ va	kind	text
 06F6EDC6	line_rpt	close_20261211 [7368a16b8196:8] | t_4d7717fa: ctx+0x12124 = 1 before 00920B80; 06F6EDD3..06F6EE18 ctx command-space check (rollover 06F6F0E7); rejoin 06F6EE1E
 06F6F016	line_rpt	world62o [30e62554f8a3:6] | Low dword of owner +84h times +80h. world62m result 1F40h. R13 from owner +78h supplies CPU source.
 06F6F02F	line_rpt	world62o [30e62554f8a3:7] | world62m null RDI write at 12124h. RDX 101E2598A0, R13 101EBA9FC0 and RAX 1F40h. The following copy entry owns the native recording.
-06F6F079	line_rpt	world62o [30e62554f8a3:8] | 0026A900 destination kind zero offset zero, source kind one CPU bytes. Return to 06F6D718 for possible state 85h declaration.
+06F6F079	line_rpt	world62o [30e62554f8a3:8] | 0026A900 destination kind zero offset zero, source kind one CPU bytes. Return to 06F6D718 for possible state 85h declaration.\nworld62p [8fe411951463:2] | world62nr2 observed 1F40h CPU bytes from 101EBB8B70 to rotating root 101E2816C0. Returned at 06F6F07E. Recording only.
 06F6F3B2	line_rpt	jumptable 0000000006F6D39B case 3
 06F6F3CF	line_rpt	jumptable 0000000006F6D39B case 4
 06F6F6F2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
