@@ -1,0 +1,22 @@
+va	name	kind	comment
+01352640	BuildSceneDepthPyramid	function	Temporal input BF1A428 to mip target B3EFC98. Argument selects first technique only. Stock jobs skipped in world64d.
+01352702	DepthPyramidReciprocalExtents	code	Float reciprocals of destination xy then source xy. Clamp ceil(source * reciprocal destination) to 2..4 per axis.
+0135275F	SelectInitialDepthTechnique	code	Nonzero argument selects B3EFDB9 instead of B3EFDB8.
+01352775	SelectInitialDepthPass	code	Technique base + 3*x+y-4. For observed 1280x720 to 512x256, variation 8.
+01352B5A	WriteInitialDepthReciprocals	code	Four scalar words starting at zero.
+01352B80	DispatchInitialDepthMips	code	First four storage mips. Groups ceil(dst.xy/8), z=1.
+01352D22	StartRemainingDepthMips	code	Start at level 4. Always B3EFDB8, variation min(4,remaining)-1. Clear unused output bindings.
+01352F00	CalculateDepthMipExtent	code	Shift base destination extent by first output level and clamp each dimension to at least one.
+01352F4A	ReadPrecedingDepthMip	code	Read sampled view B3EFCB0[first output level minus one].
+013530E0	DispatchRemainingDepthMips	code	Groups ceil(first output extent/8), z=1. Nine mips imply blocks at levels 4 and 8.
+013531E1	RecordWholePyramidAccess	code	Conditional post-dispatch bookkeeping for whole target view.
+0134EFC4	TestBillboardDepthFlags	code	Phase +5E00h must include both 18h bits for depth path.
+0134F03E	BuildBillboardDepthPyramid	code	Job 66 calls 01352640 with zero.
+02E35B87	ReadJob65DepthPhaseFlags	code	Outer path uses low three bits or configuration override.
+02E369DF	TestJob65DepthFlags	code	Requires both 18h bits before the selector-one depth call.
+02E36A5C	BuildJob65DepthPyramid	code	Job 65 calls 01352640 with one. Phase 35 enqueue flags satisfy local tests in world64d. Execution unverified.
+0B3EFCA0	DepthPyramidWholeView	data	Whole view used in 013531E1 access bookkeeping.
+0B3EFCB0	DepthPyramidSampledMipViews	data	Per-level source views indexed by 01352F4A.
+0B3EFD30	DepthPyramidStorageMipViews	data	Four initial outputs then groups starting at B3EFD50.
+0B3EFDB8	DepthPyramidDefaultTechnique	data	First technique for selector zero and all continuation blocks.
+0B3EFDB9	DepthPyramidAlternateTechnique	data	Selector one first block only.
