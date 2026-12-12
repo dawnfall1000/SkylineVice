@@ -268882,14 +268882,17 @@ va	kind	text
 06F68538	line_rpt	CallLaterRetailRootCpuProducer. Later caller distinct from startup 0x06F64C50. Static 0x0131FD30 writes root bytes after its frame helper call.
 06F6853D	line_rpt	world62g [3b1aba5a89c0:3] | world62f reached this load of D7000F0 after the frame preparation call returned.
 06F6855A	line_rpt	world62g [3b1aba5a89c0:4] | Load owner +90h. RAX at next guard was 1017597430 in world62f.
+06F68561	line_rpt	world62h [b6a60f93f91f:2] | world62g RAX was child 10175AE540 and child +7FE8 null. First two resources use R15 and R14 independently of Format1c.
 06F68569	line_rpt	world62g [3b1aba5a89c0:5] | Child +7FE8. Native owner leaves wrapper null. world62f UD2 guest 0FFAB9F5 in Anchor9 before this load. Preserve flags for 06F68574.
 06F68570	line_rpt	world62g [3b1aba5a89c0:6] | Stock RBX from wrapper +8. Used by the third declaration at 06F68675.
 06F685D9	line_rpt	world62g [3b1aba5a89c0:7] | First independent 0023F890 graphics 83h declaration from R15 +28h when backing ID is in range.
 06F6864B	line_rpt	world62g [3b1aba5a89c0:8] | Second independent 0023F890 graphics 83h declaration from R14 +28h when backing ID is in range.
 06F68675	line_rpt	world62g [3b1aba5a89c0:9] | RBX +28h record. Stock loads backing at record +8 and uses packed range for type 0980h or whole resource otherwise.
 06F686BD	line_rpt	world62g [3b1aba5a89c0:10] | Static graphics lane 0 mode 83h to 0023F890. S1 order only preserves layouts. Does not prove sampling.
-06F686C2	line_rpt	world62g [3b1aba5a89c0:11] | Common continuation after third declaration and out of range branch. Next optional indexed backing declaration precedes 0406A280.
+06F686C2	line_rpt	world62g [3b1aba5a89c0:11] | Common continuation after third declaration and out of range branch. Next optional indexed backing declaration precedes 0406A280.\nworld62h [b6a60f93f91f:3] | world62g returned here after one order-only barrier on native child 10175AE540. No draw inferred.
 06F68725	line_rpt	world62c [26a19512864b:6] | Job 62 invokes 0406A280. Dirty branch has not been observed on startup.
+06F6872A	line_rpt	world62h [b6a60f93f91f:4] | world62g dirty byte 0BF1FEE0 changed from one at entry 0406A280 to zero here.
+06F68751	line_rpt	world62h [b6a60f93f91f:5] | Compare 0BF13920 to one. Taken edge leads to 06F6C3C5 in world62g.
 06F68910	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68950	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68A5B	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
@@ -268933,7 +268936,14 @@ va	kind	text
 06F6B7C6	line_rpt	world62b [4afa4dc7e1ba:43] | Static 0006E830 draw, target 0BF1A540, recipe 0B3EFA48. Native draw unverified.
 06F6B98F	line_rpt	world62b [4afa4dc7e1ba:35] | Set after scissor restoration and phase flush.
 06F6BF8C	line_rpt	world62 [d448fc967faa:4] | Static ELF. Store through rcx, compare against +12270 and update bit 28 at +123B0. Static unequal path.
+06F6C417	line_rpt	world62h [b6a60f93f91f:6] | Conditional 0023F890 graphics 99h on registered key buffer. Not individually observed.
+06F6C443	line_rpt	world62h [b6a60f93f91f:7] | CPU source 0BF0FEF0. RCX 90BF0FEF0 at world62g stop.
+06F6C44E	line_rpt	world62h [b6a60f93f91f:8] | Load from FS base minus 28h. Null in world62g.
+06F6C455	line_rpt	world62h [b6a60f93f91f:9] | 0BF0FEE8 held 10277A6200 in world62g. Count 256 stride 24h flags 108h selector 2Dh.
+06F6C45C	line_rpt	world62h [b6a60f93f91f:10] | world62g AV write 12124h with RDI null. Console work byte before stock stack records and 06F6C49B.
+06F6C487	line_rpt	world62h [b6a60f93f91f:11] | Source length 2400h equals 256 rows of 24h bytes.
 06F6C49B	line_rpt	RecordCRendererKeyBufferTransfer. Static inference from stock code. Transfer record for the CRenderer key buffer. Source: target/handoff-crenderer-init.md.
+06F6C4A0	line_rpt	world62h [b6a60f93f91f:12] | Clear 0BF13920 after 06F6C49B and jump to 06F6875E.
 06F6CBC1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F6D386	line	switch 4 cases
 06F6D39B	line	switch jump

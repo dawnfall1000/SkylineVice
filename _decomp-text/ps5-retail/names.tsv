@@ -199124,6 +199124,7 @@ va	name	kind
 06F68538	CallLaterRetailRootCpuProducer	code
 06F6853D	LoadDeferredLightingOwnerAfterFramePreparation	code
 06F6855A	ReadDeferredLightingChildForFrameAccess	code
+06F68561	ReadFirstIndependentFrameBacking	code
 06F68569	SelectDeferredFormat1cForFrameAccess	code
 06F68570	ReadDeferredFormat1cFrameBacking	code
 06F685D9	DeclareFirstFrameGraphicsResource	code
@@ -199132,6 +199133,8 @@ va	name	kind
 06F686BD	DeclareDeferredFormat1cFrameAccess	code
 06F686C2	ResumeAfterDeferredFormat1cFrameAccess	code
 06F68725	CallDirtySubsurfaceTableUpload	code
+06F6872A	ResumeAfterSubsurfaceTableUpload	code
+06F68751	TestCRendererKeyTransferTrigger	code
 06F68910	call_modff_6f68910	code
 06F68950	call_modff_6f68950	code
 06F68A5B	call_modff_6f68a5b	code
@@ -199175,7 +199178,14 @@ va	name	kind
 06F6B7C6	DrawDeferredLighting64Square	code
 06F6B98F	PublishDeferredLighting64SquareReady	code
 06F6BF8C	SetWorldFrameDefaultScissor	code
+06F6C417	DeclareCRendererKeyTransferDestination	code
+06F6C443	LoadCRendererKeyTransferSource	code
+06F6C44E	LoadCRendererKeyTransferContext	code
+06F6C455	LoadCRendererKeyTransferObject	code
+06F6C45C	MarkCRendererKeyTransferPending	code
+06F6C487	SetCRendererKeySourceLength	code
 06F6C49B	RecordCRendererKeyBufferTransfer	code
+06F6C4A0	ClearCRendererKeyTransferTrigger	code
 06F6CBC1	call_memcpy_6f6cbc1	code
 06F6D3BD	def_6F6D39B	code
 06F6D5CC	HairCallbackDirectItemPairA	code

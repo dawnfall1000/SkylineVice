@@ -1,0 +1,12 @@
+va	name	kind	comment
+06F68561	ReadFirstIndependentFrameBacking	code	world62g RAX was child 10175AE540 and child +7FE8 null. First two resources use R15 and R14 independently of Format1c.
+06F686C2	ResumeAfterDeferredFormat1cFrameAccess	code	world62g returned here after one order-only barrier on native child 10175AE540. No draw inferred.
+06F6872A	ResumeAfterSubsurfaceTableUpload	code	world62g dirty byte 0BF1FEE0 changed from one at entry 0406A280 to zero here.
+06F68751	TestCRendererKeyTransferTrigger	code	Compare 0BF13920 to one. Taken edge leads to 06F6C3C5 in world62g.
+06F6C417	DeclareCRendererKeyTransferDestination	code	Conditional 0023F890 graphics 99h on registered key buffer. Not individually observed.
+06F6C443	LoadCRendererKeyTransferSource	code	CPU source 0BF0FEF0. RCX 90BF0FEF0 at world62g stop.
+06F6C44E	LoadCRendererKeyTransferContext	code	Load from FS base minus 28h. Null in world62g.
+06F6C455	LoadCRendererKeyTransferObject	code	0BF0FEE8 held 10277A6200 in world62g. Count 256 stride 24h flags 108h selector 2Dh.
+06F6C45C	MarkCRendererKeyTransferPending	code	world62g AV write 12124h with RDI null. Console work byte before stock stack records and 06F6C49B.
+06F6C487	SetCRendererKeySourceLength	code	Source length 2400h equals 256 rows of 24h bytes.
+06F6C4A0	ClearCRendererKeyTransferTrigger	code	Clear 0BF13920 after 06F6C49B and jump to 06F6875E.
