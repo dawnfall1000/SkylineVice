@@ -30,7 +30,7 @@ use crate::sem::{self, SIn};
 use crate::decode::{Enc, Inst, Program, Src, src9};
 use crate::mem::bindless::{self, IndexLoad};
 use crate::mem::model::{
-    BufferData, BufferKind, ImageDim, ImageKind, MemEnc, MemError, MemInst, ResourceUse, Smem, SmemKind,
+    BufferData, BufferKind, Deriv, ImageDim, ImageKind, MemEnc, MemError, MemInst, ResourceUse, SampleMods, Smem, SmemKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -998,6 +998,7 @@ enum View {
     Default,
     RuntimeTexel,
     RuntimeD1,
+    RuntimeD2Array,
     RuntimeCube,
 }
 
@@ -1570,7 +1571,16 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         ImageKind::Load { pck: None, mip: false } => true,
                         _ => false,
                     };
-                    let supported_image_use = d1_read || cube_sample ||
+                    // PS2007 PCs 460/470 supply XY gradients plus UV and layer.
+                    // PC 4d4 samples the same array with implicit derivatives,
+                    // subject to mem::spirv's uniformity and quad checks.
+                    let array_sample = img.dim == ImageDim::D2Array && storage.is_none()
+                        && opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float)
+                        && !img.unorm && !img.a16 && !img.d16 && !img.tfe && !img.lwe && img.dmask != 0
+                        && (img.kind == ImageKind::Sample(SampleMods { deriv: Deriv::D, ..Default::default() })
+                            || (input.stage == crate::api::Stage::Pixel && img.dmask == 7
+                                && img.kind == ImageKind::Sample(SampleMods { adjust: true, ..Default::default() })));
+                    let supported_image_use = d1_read || cube_sample || array_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -1637,6 +1647,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
                 let view = match (o.dynamic, img.dim) {
                     (true, ImageDim::D1) => View::RuntimeD1,
+                    (true, ImageDim::D2Array) => View::RuntimeD2Array,
                     (true, ImageDim::Cube) => View::RuntimeCube,
                     _ => View::Default,
                 };

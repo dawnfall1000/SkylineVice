@@ -529,7 +529,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 .context("proxy texture from prebuilt material")?;
             // Split the shared material/selection field before the list owner
             // detaches the mesh slot. Install actual images after automatic views.
-            let layout = model_material::claim_proxy(&mut plan, &program.pass, source.lod.is_some())?;
+            let layout = model_material::claim_proxy(&mut plan, &program.pass, !matches!(source.record, super::material_bind::ProxyRecord::Slod))?;
             Some((layout, source))
         } else { None };
         let rows = if let Some(draw) = primary {
@@ -648,7 +648,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, source)
                         .with_context(|| format!("proxy material image {source:?}"))?);
                     sv_core::startup_guard_log::observe_once("proxy material image", label.handle as u64, ||
-                        format!("{name} pass={ordinal} stage={} T32={:#x} bank[0] lod={:x?} frame={:?}", vertex.ordinal, source.id, source.lod, rec.key));
+                        format!("{name} pass={ordinal} stage={} T32={:#x} bank[0] record={:x?} frame={:?}", vertex.ordinal, source.id, source.record, rec.key));
                     // The selected 1D view occupies index zero in this draw's
                     // private image bank. The engine's T32 ID stays untouched.
                     Some(0)

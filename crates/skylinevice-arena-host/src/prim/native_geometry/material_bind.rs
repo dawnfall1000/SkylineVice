@@ -38,8 +38,8 @@
 //!   of the flag and continue with textures and constants. The model path also snapshots the
 //!   active structure_lod_wetness record before the same stamp. The generic prop_batch_slod
 //!   mesh path snapshots the T32 1D image ID at +4 and publishes it with its binding set
-//!   and effect when the bind commits. Paired prop_batch_lod stages share five image
-//!   IDs in engine order, with the mesh ID at +8 and four pixel IDs around it.
+//!   and effect when the bind commits. Paired prop_batch_lod and prop_batch stages share
+//!   five and six image IDs respectively, with the mesh ID at +8 in both records.
 //!   `id == 0xFF && flag != 0`: trailing record `prebuilt[k3].ptr` (`4n` bytes) into
 //!   `word_E3F5362` when `n` and the slot are nonzero, then the epoch stamp
 //!   `prebuilt[k3].epoch = RendererFrameEpoch`; `flag == 0`: neither. Textures. Constants from
@@ -414,9 +414,8 @@ pub(crate) fn plan<M: TitleMemory>(
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
-        let proxy = trailing_scalar && matches!(name, "prop_batch_slod" | "prop_batch_lod")
+        let proxy = trailing_scalar && matches!(name, "prop_batch_slod" | "prop_batch_lod" | "prop_batch")
             && registry.proxy_material_scalar(image, pass);
-        let lod = proxy && name == "prop_batch_lod";
         let wetness = trailing_scalar && ordinal == 0 && name == "structure_lod_wetness"
             && registry.model_wetness_scalar(image, pass);
         if active && !proxy && !wetness {
@@ -439,7 +438,11 @@ pub(crate) fn plan<M: TitleMemory>(
             if active {
                 // Wetness and the paired LOD stages read through dword 4 via USER[11].
                 // Mesh 2274/75/77/78 shift the ID at +4 by five to index T32.
-                let required = if proxy && !lod { 8 } else { 20 };
+                let required = match name {
+                    "prop_batch_slod" => 8,
+                    "prop_batch" => 24,
+                    _ => 20,
+                };
                 if param_bytes < required {
                     return skip(Refusal::UnreadableInput, format!("{name} prebuilt[1] has only {param_bytes} bytes"));
                 }
@@ -455,21 +458,26 @@ pub(crate) fn plan<M: TitleMemory>(
                 }
                 let read = |address, dest: &mut [u8]| registry.read_model_bytes(mem, address, dest)
                     .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} payload: {error:#}") });
-                if lod {
-                    // The mesh reads +8 while the pixel reads +0, +4, +C, +10.
-                    // Snapshot both stages together before the trailing epoch stamp.
-                    let mut raw = [0; 20];
-                    read(src, &mut raw)?;
-                    let words = std::array::from_fn(|i| {
+                if proxy && name != "prop_batch_slod" {
+                    // The mesh reads +8. Pixels read +0, +4, +C, +10 and, on
+                    // prop_batch, +14. Take one snapshot before the epoch stamp.
+                    let mut raw = [0; 24];
+                    read(src, &mut raw[..required as usize])?;
+                    let word = |i: usize| {
                         let at = i * 4;
                         u32::from_le_bytes([raw[at], raw[at + 1], raw[at + 2], raw[at + 3]])
-                    });
-                    proxy_image = Some(ProxyImage { set, effect, id: words[2], lod: Some(words) });
+                    };
+                    let record = if name == "prop_batch" {
+                        ProxyRecord::Batch(std::array::from_fn(word))
+                    } else {
+                        ProxyRecord::Lod(std::array::from_fn(word))
+                    };
+                    proxy_image = Some(ProxyImage { set, effect, id: word(2), record });
                 } else if proxy {
                     // The checked parameter range above includes bytes 4..8.
                     let mut word = [0; 4];
                     read(src + 4, &mut word)?;
-                    proxy_image = Some(ProxyImage { set, effect, id: u32::from_le_bytes(word), lod: None });
+                    proxy_image = Some(ProxyImage { set, effect, id: u32::from_le_bytes(word), record: ProxyRecord::Slod });
                 } else {
                     let mut bytes = vec![0; param_bytes as usize];
                     read(src, &mut bytes)?;
@@ -893,13 +901,17 @@ impl PassRegistry for LiveRegistry {
         match name {
             "prop_batch_slod" => proxy_contract::slod_material(&input)
                 && fragment.is_none_or(|pixel| user_end(pixel).is_some_and(|end| end <= 11)),
-            "prop_batch_lod" => {
+            "prop_batch_lod" | "prop_batch" => {
                 let Some(pixel) = *fragment else { return false };
                 if user_end(*vertex) != Some(12) || user_end(pixel) != Some(12) {
                     return false;
                 }
                 let Ok(pixel) = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, pixel) else { return false };
-                proxy_contract::lod_pair(&input, &pixel)
+                if name == "prop_batch" {
+                    proxy_contract::batch_pair(&input, &pixel)
+                } else {
+                    proxy_contract::lod_pair(&input, &pixel)
+                }
             }
             _ => false,
         }
@@ -944,6 +956,14 @@ impl ConstantPublisher for LivePublisher {
     }
 }
 
+/// Paired records preserve engine order including the mesh ID at index 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProxyRecord {
+    Slod,
+    Lod([u32; 5]),
+    Batch([u32; 6]),
+}
+
 /// The material image lookup uses the original binding set and effect when
 /// resolving the 1D image behind the T32 index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -951,8 +971,7 @@ pub(super) struct ProxyImage {
     pub(super) set: usize,
     pub(super) effect: usize,
     pub(super) id: u32,
-    /// Full paired LOD image IDs in engine order, including the mesh ID at index 2.
-    pub(super) lod: Option<[u32; 5]>,
+    pub(super) record: ProxyRecord,
 }
 
 #[derive(Clone, Copy)]
@@ -1601,7 +1620,7 @@ mod tests {
             bind(&mut m, true).unwrap();
             assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
             m.write(DATA, &[0; 20]).unwrap();
-            assert_eq!(read().unwrap(), ProxyImage { set: SET, effect: E, id: words[2], lod: Some(words) });
+            assert_eq!(read().unwrap(), ProxyImage { set: SET, effect: E, id: words[2], record: ProxyRecord::Lod(words) });
             for (owned, size, src, reason) in [
                 (true, 4, DATA, Refusal::UnreadableInput),
                 (true, 5, 0, Refusal::NullPrebuiltRecord),
@@ -1618,6 +1637,36 @@ mod tests {
     }
 
     #[test]
+    fn proxy_material_batch_preserves_all_six_ids_and_refuses_short_records() {
+        let words = [7, 0x8123, 0x2070_1020, 0x4000_0000, 0xaaff_0044, 0x0123_4567];
+        let mut m = wetness(6, DATA);
+        for (i, word) in words.iter().enumerate() {
+            m.put_u32(DATA + i * 4, *word).unwrap();
+        }
+        let bind = |m: &mut FakeMemory, owned| {
+            serve(m, &ProxyRegistry("prop_batch", owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+        };
+        let plan = bind(&mut m, true).unwrap();
+        assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
+        assert!(plan.payload.is_none());
+        m.write(DATA, &[0; 24]).unwrap();
+        assert_eq!(plan.proxy_image, Some(ProxyImage {
+            set: SET, effect: E, id: words[2], record: ProxyRecord::Batch(words),
+        }));
+        for (owned, size, src, reason) in [
+            (true, 5, DATA, Refusal::UnreadableInput),
+            (true, 6, 0, Refusal::NullPrebuiltRecord),
+            (true, 6, usize::MAX - 20, Refusal::UnreadableInput),
+            (false, 6, DATA, Refusal::PrebuiltScalarStorageRelative),
+        ] {
+            let mut invalid = wetness(size, src);
+            let before = invalid.bytes.clone();
+            assert_eq!(bind(&mut invalid, owned).unwrap_err().reason, reason);
+            assert_eq!(invalid.bytes, before);
+        }
+    }
+
+    #[test]
     fn proxy_material_matches_committed_bind_and_recording_invocation() {
         use sv_frame::recording_scope::{BindOwner, Domain, Producer, ScopeRequest, with_native_recording};
         let scope = || ScopeRequest {
@@ -1625,7 +1674,7 @@ mod tests {
             bind_owner: BindOwner::ActiveFrame, producer: Producer::Region(ENTRY_VA),
         };
         let read = || proxy_material_image(IMAGE, TLS, CTX, PASS0);
-        let expected = ProxyImage { set: SET, effect: E, id: 0xa1234567, lod: None };
+        let expected = ProxyImage { set: SET, effect: E, id: 0xa1234567, record: ProxyRecord::Slod };
         let mut m = wetness(2, DATA);
         m.put_u64(DATA, 0xa1234567_99887766).unwrap();
         let bind = |m: &mut FakeMemory| generic_bind(IMAGE, TLS, CTX, || {

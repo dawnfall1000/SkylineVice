@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002EBC4D	ReadMaterialTrailingPointerLow	002EBC4D	ELF_BYTES_MATCH	PASS
+002EBC9E	StoreMaterialGraphicsScalarShadow	002EBC9E	ELF_BYTES_MATCH	PASS
+002EBCEB	CheckFirstGraphicsStageMaterialScalarRange	002EBCEB	ELF_BYTES_MATCH	PASS
+002EBD1C	CheckSecondGraphicsStageMaterialScalarRange	002EBD1C	ELF_BYTES_MATCH	PASS
+0854A1F1	WriteMaterialTextureRecordIndex	0854A1F1	ELF_BYTES_MATCH	PASS

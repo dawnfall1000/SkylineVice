@@ -1651,3 +1651,24 @@ Zword 00924760 returned a complete graph `edea94e74544e25c6d84a36470c56454f70929
 The focused release run passed 284 host checks. The proxy census preserved all 463 working pairs out of 1,363 candidates. All four staged checks passed with the same PE, 989 resolved armed imports, 1,062 exports and DLL SHA-256 `6b4e2c5c7a3301c3a501e033143cf4668618c921c32b709691bcf2a2d402a369`. The preboot census counted 327 uncovered entries. The eight query copies and the named pseudo-C for 00924760 were refreshed and verified. Zword sync verified 16,023 names at revision 16.
 
 Normal startup reached decoded intro frame 450. Job 69 serial 31838 at epoch 1317, slot 0, generation 438 reused CS624 buffer FF2EB38F50h with exactly 960,000 bytes for A145. The successful prop_batch_lod pass 18 pair was 2218/2383, shared row E73h, indirect offset 44,388. This raised the observed proxy effect/pass count to five. A subsequent 002EBB00 bind failed on prop_batch pass 20 (1873/2007), prebuilt index 1 and ID 1. Its pixel shader uses an indexed 2D array with explicit gradients. The material owner and shader coverage for this family remain open. No world submission, completion or visible 3D was established. See `target/ps5-kyty-world67k.log.err`, `target/world67k-run.txt` and `target/world67k/proxy.tsv`.
+
+## world67l Layered prop materials
+
+Job 69 in world67k selected prop_batch pass 20. Both linked stages use USER10 and USER11. The highest shared material owner at 002EBB00 snapshots six words from the selected prebuilt entry, preserving the original epoch store. The draw takes that record in the same recording and remaps only its own copy. The texture owner checks the original destination and leases the current image. No global T32 table is uploaded.
+
+| Pass | Mesh / pixel | Mesh read of USER11 + 8 | Selector |
+| --- | --- | --- | --- |
+| 20 | 1873 / 2007 | 9B8h via s39 | Primary |
+| 21 | 1874 / 2008 | 99Ch via s39 | Primary |
+| 26 | 1877 / 2013 | 978h via s43 | Cleared |
+| 27 | 1878 / 2014 | 978h via s43 | Cleared |
+
+The five pixel reads are at PCs 21Ch, 388h, 534h, 94Ch and B40h, in order of destinations 1, 3, 5, 4, 0. Destination 2 supplies the single 1D mesh image. Destinations 0, 1, 4, 5 supply the four ordinary 2D views. At PC3B8h both branches use destination 3 as a layered 2D view. PCs 460h and 470h supply two XY gradients and an XYZ coordinate. PC4D4h uses an adjusted implicit sample. The translator gives each view type its own descriptor array and count on the same reflected resource path. The private material becomes [0,1,0,0,2,3]. The layered bank contains one descriptor regardless of how many layers that view exposes.
+
+PC3D8h also loads a separate frame input from USER2+DF0h. The mounted initial and full FXDB link places class-zero 12A7C75B at B168 field 446 (`target/world67l/all.tsv`). The existing frame owner uses the +28h view read at 0092908A and the semantic at 009290BE. Zword 00929050 graph `7b00ea5b7367a17037e638a5de8bf527ac8254233da818b985b0e4e852480aa0`, artifact `a007437521ec2489339272f900ab76b0b1ad065b1bfb75bdf9608d88c89cbd58` was complete. This input belongs to the frame independently of the material.
+
+Local evidence under `target/world67l` includes the mounted stage disassembly, pixel and proxy inventories. All 34 shader and 289 host checks passed. The integrated census moved from 463 of 1,363 to 467 of 1,367, with four gains and no losses. Sibling pass 22 still has a wave control-flow refusal. Passes 23 and 24 need indexed GetLod. The accepted pairs do not imply coverage for those alternatives. [Five canonical comments](world67l-names.tsv) [verified on reopen](world67l-verify.tsv) with SHA-256 `4be96ad2ad7995e4397dc71ccf167c1689ba4ad3adf433b663d50a30132995ff`.
+
+The staged PE retained its world67k hash. All 989 armed imports resolved against 1,062 exports in DLL `5e3c59000718791693ea3d9e932217bcc8c20efd7d823f8988d2f36c64aa80a3`. Model, water, terrain and capture checks passed. The preboot census counted 327 uncovered entries. Eight query copies and the two named pseudo-C functions refreshed without fallback. Zword verified 16,023 names at revision 16.
+
+The normal boot reached decoded intro frame 450 and recorded the five prior proxy combinations. Job 69 serial 27213 advanced past the previous material refusal. B168 resolved an independent R16_UNORM frame view with 32 layers. Prop_batch pass 20 material destination 3, T32 133Bh, resolved to tagged record 10263B7BE0h. The resident image was BC7_UNORM_BLOCK, 512 by 512, ten mip levels and 32 layers. Validation received no view type for this streamed record and refused the draw. The registry lookup in view_type_of only examines native token records. It does not carry the sampled view shape chosen by streamed_view_for_snapshot. The logs are `target/ps5-kyty-world67l.log.err` and `target/world67l-run.txt`. No world submission or presentation was verified.

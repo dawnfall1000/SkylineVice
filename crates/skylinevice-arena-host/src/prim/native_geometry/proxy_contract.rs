@@ -64,12 +64,13 @@ pub(super) fn offsets(
 }
 
 // 002EBB00 prebuilt records with ID 1 use USER[11] as a byte offset.
-// The native mesh push carries the remapped SLOD second dword or the LOD
+// The native mesh push carries the remapped SLOD second dword or the paired
 // third dword (local image index zero). USER[10] still selects the list.
 #[derive(Clone, Copy)]
 enum MaterialKind {
     Slod,
     Lod { pixel: u32, hash: u64 },
+    Batch { pixel: u32, hash: u64 },
 }
 
 #[derive(Clone, Copy)]
@@ -84,10 +85,10 @@ struct MaterialLoad {
 
 impl MaterialLoad {
     fn matches(self, code: &[u8]) -> bool {
-        // The LOD programs have one extra dword before the selector copy.
+        // The paired programs have one extra dword before the selector copy.
         let (shift, offset) = match self.kind {
             MaterialKind::Slod => (0, 4),
-            MaterialKind::Lod { .. } => (4, 8),
+            MaterialKind::Lod { .. } | MaterialKind::Batch { .. } => (4, 8),
         };
         let at = |pc: usize, word: u32| code.get(pc..pc + 4) == Some(word.to_le_bytes().as_slice());
         let low = self.src - 1;
@@ -108,7 +109,7 @@ impl MaterialLoad {
                 && at(shift + 0x168, 0x1fff_ffff)
                 && at(shift + 0x1e0, 0xbf84_001e) // skip to 25Ch + shift
                 && at(shift + 0x1f0, 0x8f6a_8200 | low)
-                && at(shift + 0x1fc, 0xf420_1a90)
+                && at(shift + 0x1fc, 0xf420_1a80 | self.descriptor >> 1)
                 && at(shift + 0x200, 0xd400_0000)
             ))
     }
@@ -129,8 +130,12 @@ fn material_load(input: &sv_shader::StageInput<'_>) -> Option<MaterialLoad> {
     {
         return None;
     }
-    use MaterialKind::{Lod, Slod};
+    use MaterialKind::{Batch, Lod, Slod};
     let (hash, cleared, pc, dst, src, descriptor, kind) = match input.key.ordinal {
+        1873 => (0x061a_95a5_5b84_99c3, false, 0x9b8, 4, 39, 4, Batch { pixel: 2007, hash: 0x8d96_7ec0_836d_fca2 }),
+        1874 => (0xe767_4051_011a_1b67, false, 0x99c, 24, 39, 4, Batch { pixel: 2008, hash: 0xe074_8ee0_21af_6c5d }),
+        1877 => (0x795a_2ca4_c1f8_f4d0, true, 0x978, 17, 43, 4, Batch { pixel: 2013, hash: 0x4679_db52_1046_816a }),
+        1878 => (0xd6ab_85d7_6be6_3c60, true, 0x978, 17, 43, 4, Batch { pixel: 2014, hash: 0x4c6d_c9e6_201c_02ed }),
         2218 => (0x060c_1c1b_c1c8_02e0, false, 0x9b8, 106, 71, 40, Lod { pixel: 2383, hash: 0x1ba4_c89c_ec26_7564 }),
         2219 => (0x615a_9091_375a_c846, false, 0x9b8, 106, 59, 32, Lod { pixel: 2384, hash: 0x8917_5126_50fe_6c50 }),
         2221 => (0x0ec6_fec9_6754_b40c, true, 0x8d0, 16, 43, 32, Lod { pixel: 2388, hash: 0x1a5a_478d_7641_b18a }),
@@ -149,22 +154,44 @@ pub(crate) fn slod_material(mesh: &sv_shader::StageInput<'_>) -> bool {
     material_load(mesh).is_some_and(|load| matches!(load.kind, MaterialKind::Slod))
 }
 
-// LOD pixels use the same material record for four scalar reads. Require the
-// exact paired stage before serving these fields from a native record.
-fn lod_pixel(kind: MaterialKind, input: &sv_shader::StageInput<'_>) -> bool {
-    let MaterialKind::Lod { pixel, hash } = kind else { return false };
+fn paired_pixel(input: &sv_shader::StageInput<'_>, pixel: u32, hash: u64, reads: &[(usize, u32, u32)]) -> bool {
     input.key.family == 1 && input.key.ordinal == pixel && input.stage == sv_shader::Stage::Pixel
         && input.user_sgprs == 12 && sv_shader::fnv1a64(input.code) == hash
-        && [
-            (0x1e4, 0xf408_0a01u32, 0xfa00_0560u32),
-            (0x224, 0xf420_1ad4, 0x1600_0010),
-            (0x2ac, 0xf420_0014, 0x1600_0004),
-            (0x678, 0xf420_1a94, 0x1600_000c),
-            (0x884, 0xf420_1a94, 0x1600_0000),
-        ].into_iter().all(|(pc, op, arg)| {
+        && reads.iter().all(|&(pc, op, arg)| {
             input.code.get(pc..pc + 4) == Some(op.to_le_bytes().as_slice())
                 && input.code.get(pc + 4..pc + 8) == Some(arg.to_le_bytes().as_slice())
         })
+}
+
+fn lod_pixel(kind: MaterialKind, input: &sv_shader::StageInput<'_>) -> bool {
+    let MaterialKind::Lod { pixel, hash } = kind else { return false };
+    paired_pixel(input, pixel, hash, &[
+        (0x1e4, 0xf408_0a01, 0xfa00_0560),
+        (0x224, 0xf420_1ad4, 0x1600_0010),
+        (0x2ac, 0xf420_0014, 0x1600_0004),
+        (0x678, 0xf420_1a94, 0x1600_000c),
+        (0x884, 0xf420_1a94, 0x1600_0000),
+    ])
+}
+
+fn batch_pixel(kind: MaterialKind, input: &sv_shader::StageInput<'_>) -> bool {
+    let MaterialKind::Batch { pixel, hash } = kind else { return false };
+    paired_pixel(input, pixel, hash, &[
+        (0x1e4, 0xf408_0b01, 0xfa00_0560),
+        (0x21c, 0xf420_1ad6, 0x1600_0004),
+        (0x388, 0xf420_1a96, 0x1600_000c),
+        // Word 3 feeds all three D2Array samples, including image_sample_a at 4D4.
+        (0x460, 0xf088_072c, 0x01a5_0b14),
+        (0x470, 0xf088_072c, 0x01a5_0814),
+        (0x4d4, 0xf080_0729, 0x00e5_0808),
+        (0x534, 0xf420_1a96, 0x1600_0014),
+        (0x94c, 0xf420_1a96, 0x1600_0010),
+        (0xb40, 0xf420_1a96, 0x1600_0000),
+    ])
+}
+
+pub(crate) fn batch_pair(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {
+    material_load(mesh).is_some_and(|load| batch_pixel(load.kind, pixel))
 }
 
 pub(crate) fn lod_pair(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {
@@ -302,6 +329,62 @@ mod tests {
         assert_eq!(local[0x8d4..], 0xbf80_0000u32.to_le_bytes());
         code[0x8d4] = 4;
         assert!(!load.matches(&code));
+    }
+
+    #[test]
+    fn batch_material_uses_descriptor_four_and_third_dword() {
+        let kind = MaterialKind::Batch { pixel: 2013, hash: 0 };
+        let load = MaterialLoad { kind, cleared: true, pc: 0x978, dst: 17, src: 43, descriptor: 4 };
+        let mut code = vec![0; 0x980];
+        for (pc, word) in [
+            (0x14, 0xbeaa_0412u32), (0x138, 0xf408_0105), (0x13c, 0xfa00_0560),
+            (0x54, 0x900c_9d2a), (0x58, 0xbf08_ff2a), (0x5c, 0x1fff_ffff),
+            (0x84, 0xbf84_0029), (0x168, 0xbf08_ff2a), (0x16c, 0x1fff_ffff),
+            (0x1e4, 0xbf84_001e), (0x1f4, 0x8f6a_822a), (0x200, 0xf420_1a82),
+            (0x204, 0xd400_0000), (0x978, 0xf420_0442), (0x97c, 0x5600_0008),
+        ] {
+            code[pc..pc + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        assert!(load.matches(&code));
+        let local = load.specialize(&code);
+        assert_eq!(local[..0x978], code[..0x978]);
+        assert_eq!(local[0x978..0x97c], 0xbe91_032bu32.to_le_bytes());
+        assert_eq!(local[0x97c..], 0xbf80_0000u32.to_le_bytes());
+        code[0x200] = 0x90;
+        assert!(!load.matches(&code));
+    }
+
+    #[test]
+    fn batch_material_requires_five_pixel_reads_and_three_array_samples() {
+        let key = sv_shader::StageKey { family: 1, ordinal: 2007 };
+        let mut code = vec![0; 0xb48];
+        let sites = [
+            (0x1e4, 0xf408_0b01u32, 0xfa00_0560u32), (0x21c, 0xf420_1ad6, 0x1600_0004),
+            (0x388, 0xf420_1a96, 0x1600_000c), (0x460, 0xf088_072c, 0x01a5_0b14),
+            (0x470, 0xf088_072c, 0x01a5_0814), (0x4d4, 0xf080_0729, 0x00e5_0808),
+            (0x534, 0xf420_1a96, 0x1600_0014), (0x94c, 0xf420_1a96, 0x1600_0010),
+            (0xb40, 0xf420_1a96, 0x1600_0000),
+        ];
+        for (pc, op, arg) in sites {
+            code[pc..pc + 4].copy_from_slice(&op.to_le_bytes());
+            code[pc + 4..pc + 8].copy_from_slice(&arg.to_le_bytes());
+        }
+        let accepts = |bytes: &[u8], pixel, count| {
+            let mut input = sv_shader::StageInput::new(key, sv_shader::Stage::Pixel, bytes);
+            input.user_sgprs = count;
+            let hash = sv_shader::fnv1a64(bytes);
+            assert!(!batch_pixel(MaterialKind::Lod { pixel, hash }, &input));
+            batch_pixel(MaterialKind::Batch { pixel, hash }, &input)
+        };
+        assert!(accepts(&code, 2007, 12));
+        assert!(!accepts(&code, 2008, 12));
+        assert!(!accepts(&code, 2007, 11));
+        assert!(!accepts(&code[..0xb47], 2007, 12));
+        for (pc, _, _) in sites {
+            code[pc + 4] ^= 1;
+            assert!(!accepts(&code, 2007, 12));
+            code[pc + 4] ^= 1;
+        }
     }
 
     #[test]

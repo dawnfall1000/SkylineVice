@@ -208,10 +208,12 @@ pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
     let path = cx.descriptors[array_binding as usize].source.clone();
     // The aligned dynamic path has byte 0. Keep this internal key distinct
     // from the raw SSBO array's stride metadata when the two views coexist.
-    // Each dimension over the same T# table needs an independent count.
-    let byte = match cx.descriptors[array_binding as usize].detail {
-        BindingDetail::RuntimeSampledImageArray { dim: crate::api::ImageDim::D1, .. } => u32::MAX - 4,
-        BindingDetail::RuntimeSampledImageArray { dim, .. } if dim != crate::api::ImageDim::D2 => u32::MAX - 3,
+    // Each view over the same T# table needs an independent count, including
+    // arrayed and non-arrayed views with the same SPIR-V dimension.
+    let byte = match &cx.descriptors[array_binding as usize].kind {
+        DescKind::SampledImage { dim: crate::api::ImageDim::D2, arrayed: true, .. } => u32::MAX - 5,
+        DescKind::SampledImage { dim: crate::api::ImageDim::D1, .. } => u32::MAX - 4,
+        DescKind::SampledImage { dim, .. } if *dim != crate::api::ImageDim::D2 => u32::MAX - 3,
         _ => u32::MAX - 1,
     };
     let metadata = ResourcePath { byte, ..path.clone() };
@@ -399,6 +401,98 @@ mod tests {
         }
         let check = crate::harness::spvcheck::check_module(&lowered.spirv);
         assert!(check.ok(), "{:?}", check.errors);
+    }
+
+    #[test]
+    fn runtime_table_2d_array_grad_and_2d_keep_distinct_views_and_counts() {
+        use crate::api::{Comp, ImageDim};
+        let code = image_table_code(&[
+            0xf408_0400, 0xfa00_0040, // sampler s[16:19]
+            0x7e06_0280, 0x7e08_0280, 0x7e0a_0280, 0x7e0c_0280, // initialize v3..6
+            0xf088_0728, 0x0082_0b00, // image_sample_d: v0..3 gradients, v4..6 UV and layer
+            0xf004_0108, 0x0002_0800, // image_load_mip through the same T# as ordinary 2D
+        ]);
+        let input = image_table_input(&code);
+        let lowered = crate::lower(&input, &Options::default()).unwrap();
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let r = crate::reflect::reflect(&prog, &input, &Default::default()).unwrap();
+        assert_eq!(lowered.descriptors, r.descriptors());
+        assert_eq!(lowered.descriptors.len(), 5);
+        for arrayed in [true, false] {
+            let kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed, ms: false, comp: Comp::Float };
+            let image = lowered.descriptors.iter().find(|d| d.kind == kind).unwrap();
+            assert_eq!(image.source.key(), "USER[0]{0x10}+0x0[]");
+            assert_eq!(image.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 });
+            let count = BindingDetail::RuntimeSampledImageCount { array_binding: image.binding };
+            assert!(lowered.descriptors.iter().any(|d| d.detail == count && d.source == image.source));
+        }
+        let check = crate::harness::spvcheck::check_module(&lowered.spirv);
+        assert!(check.ok(), "{:?}", check.errors);
+        let mut stream = &lowered.spirv[5..];
+        let mut grad = false;
+        let mut nonuniform = false;
+        while let Some(&head) = stream.first() {
+            match head as u16 {
+                op::IMAGE_SAMPLE_EXPLICIT_LOD => grad |= stream[5] == 4,
+                op::CAPABILITY => nonuniform |= stream[1] == SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING,
+                _ => {}
+            }
+            stream = &stream[(head >> 16) as usize..];
+        }
+        assert!(grad && nonuniform);
+    }
+
+    #[test]
+    fn runtime_table_2d_array_pixel_adjust_reuses_grad_view() {
+        use crate::api::ImageDim;
+        let reflect_pair = |implicit| {
+            let code = image_table_code(&[
+                0xf408_0400, 0xfa00_0040, // sampler s[16:19]
+                0xf088_0728, 0x0082_0b00, // image_sample_d
+                implicit, 0x0082_0800,
+            ]);
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut input = StageInput::new(StageKey { family: 1, ordinal: 2007 }, Stage::Pixel, &code);
+            input.user_sgprs = 3;
+            crate::reflect::reflect(&prog, &input, &Default::default())
+        };
+        let r = reflect_pair(0xf080_0729).unwrap(); // image_sample_a, RGB
+        let descriptors = r.descriptors();
+        let [image, sampler, count] = descriptors.as_slice() else { panic!("expected shared array and count") };
+        assert!(matches!(image.kind, DescKind::SampledImage { dim: ImageDim::D2, arrayed: true, .. }));
+        assert!(matches!(sampler.kind, DescKind::Sampler { .. }));
+        assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: image.binding });
+        assert!(reflect_pair(0xf080_0728).is_err()); // implicit without adjust
+        assert!(reflect_pair(0xf080_0f29).is_err()); // adjusted RGBA
+    }
+
+    #[test]
+    fn runtime_table_2d_array_requires_normalized_float_grad_in_compute() {
+        use crate::reflect::{ReflectOptions, StorageImageFormat, reflect};
+        let check = |access, operands, opts: &ReflectOptions| {
+            let code = image_table_code(&[0xf408_0400, 0xfa00_0040, access, operands]);
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let e = reflect(&prog, &image_table_input(&code), opts).expect_err("unexpected array sample");
+            assert!(format!("{e:?}").contains("unsupported T# access"), "{access:#x} {operands:#x}: {e:?}");
+        };
+        let mut opts = ReflectOptions::default();
+        for (access, operands) in [
+            (0xf088_1728, 0x0082_0b00), // unnormalized
+            (0xf088_0728, 0x4082_0b00), // A16
+            (0xf088_0728, 0x8082_0b00), // D16
+            (0xf080_0728, 0x0082_0b00), // implicit LOD
+            (0xf080_0729, 0x0082_0b00), // adjusted implicit LOD outside pixel
+            (0xf090_0728, 0x0082_0b00), // explicit LOD
+            (0xf0bc_0128, 0x0082_0b00), // depth compare
+        ] {
+            check(access, operands, &opts);
+        }
+        let key = "USER[0]{0x10}+0x0[]";
+        opts.comp_hints.insert(key.into(), crate::api::Comp::Uint);
+        check(0xf088_0728, 0x0082_0b00, &opts);
+        opts.comp_hints.clear();
+        opts.storage_formats.insert(key.into(), StorageImageFormat::R16Uint);
+        check(0xf088_0728, 0x0082_0b00, &opts);
     }
 
     #[test]
