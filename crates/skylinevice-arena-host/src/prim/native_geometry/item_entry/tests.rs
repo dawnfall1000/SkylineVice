@@ -65,6 +65,46 @@ fn run(m: &mut FakeMemory, pass: PassKind, draw: impl FnOnce(&mut FakeMemory, Ge
 }
 
 #[test]
+fn model_capture_keeps_mode_zero_selection_and_restores_item_tls_before_emit() -> Result<()> {
+    let mut m = fixture();
+    m.put_u64(TLS - ITEM_TLS, 0xabcde)?;
+    let mut metadata = [0; 16];
+    metadata[14] = 0x10;
+    for flags in 0..=3 {
+        metadata[15] = flags;
+        let draw = capture_model(&mut m, CTX, TLS, GROUP, 3, CELLS, |handle| {
+            assert_eq!(handle, 1);
+            proxy_inputs(&metadata)
+        })?.expect("mode-zero draw");
+        assert_eq!(draw.pass, 1);
+        assert_eq!(draw.raw, Some((VB, 4096)));
+        assert_eq!(m.u64_at(TLS - ITEM_TLS)?, 0xabcde);
+        if flags == 3 {
+            assert_eq!(draw.op, GeomOp::DirectIndexAuto { count: 2 });
+        } else {
+            assert!(matches!(draw.op, GeomOp::DrawIndexed { index_count: 91, .. }));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn model_capture_distinguishes_no_draw_from_failed_selection() -> Result<()> {
+    let mut m = fixture();
+    m.put_u64(ITEM + 0x40, 0)?;
+    assert!(capture_model(&mut m, CTX, TLS, GROUP, 3, CELLS, |_| Ok(PassKind::FastLaunch))?.is_none());
+    m.put_u32(LAYOUT, 0)?;
+    let raw = PassKind::Classic { inputs: 1, raw: true };
+    assert!(capture_model(&mut m, CTX, TLS, GROUP, 3, CELLS, |_| Ok(raw))?.is_none());
+    let classic = capture_model(&mut m, CTX, TLS, GROUP, 3, CELLS, |_| Ok(CLASSIC))?.unwrap();
+    assert!(classic.raw.is_none());
+    assert!(matches!(classic.op, GeomOp::DrawIndexed { index_count: 91, .. }));
+    assert!(capture_model(&mut m, CTX, TLS, GROUP, 3, CELLS, |_| bail!("pass unavailable")).is_err());
+    assert_eq!(m.u64_at(TLS - ITEM_TLS)?, 0);
+    Ok(())
+}
+
+#[test]
 fn outside_native_scope_does_not_read_guest_pointers() {
     assert_eq!(unsafe { skylinevice_world_item(0, 0, 0, 0, 0) }, draws::STOCK);
 }

@@ -1120,6 +1120,7 @@ va	name	kind
 0009B36F	reference___stack_chk_guard_9b36f	code
 0009B3FE	SetWorldGeometryTierFromNormalizedKind	code
 0009B404	ReloadWorldOutputGeometryOrdinal	code
+0009B44A	BeginInlineModelMaterialBind	code
 0009B456	LoadModelMaterialGraphicsPassArray	code
 0009B474	ResolveModelMaterialGraphicsPass	code
 0009B47B	BranchOnModelMaterialPassChange	code
@@ -1132,12 +1133,15 @@ va	name	kind
 0009BAD7	call_sceKernelUsleep_9bad7	code
 0009BB00	CheckWorldItemPreselectionCallback	code
 0009BB34	LoadWorldPassOutputGeometry	code
+0009BB48	BeginInlineModelItemSelection	code
 0009BB56	CheckWorldItemMeshletSet	code
 0009BEE4	call_sceAgcCbSetShRegisterRangeDirect_9bee4	code
 0009BF1F	call_sceAgcCbSetShRegisterRangeDirect_9bf1f	code
 0009C2F3	EmitAlternateWorldMeshletBlocks	code
 0009C5D3	call_sceAgcCbSetShRegisterRangeDirect_9c5d3	code
 0009C60E	call_sceAgcCbSetShRegisterRangeDirect_9c60e	code
+0009C8C2	ReadModelPassPrimitiveType	code
+0009C90B	ReadModelVertexStageFlags	code
 0009C90F	TestWorldPassMeshProgramFlags	code
 0009CA8B	call_sceKernelWaitSema_9ca8b	code
 0009D051	ComputeModelMaterialPassChangeMask	code
@@ -1201,6 +1205,7 @@ va	name	kind
 000A16DE	call_sceAgcCbNopGetSize_a16de	code
 000A17B5	call_sceAgcDcbCondExec_a17b5	code
 000A1842	call_sceAgcDcbJump_a1842	code
+000A1B60	ClearModelOutputItemAndAdvance	code
 000A235E	call_memcpy_a235e	code
 000A29D1	call_memcpy_a29d1	code
 000A2B66	call_sceKernelUsleep_a2b66	code
@@ -1235,6 +1240,8 @@ va	name	kind
 000A4991	call_sceAgcDcbJump_a4991	code
 000A4A4A	call_sceAgcJumpPatchSetTarget_0300_a4a4a	code
 000A4B52	call_sceAgcDcbJump_a4b52	code
+000A4C84	MaintainModelItemThreadState	code
+000A4CDF	SelectInlineModelGeometryDraw	code
 000A4D22	TestDirectWorldMeshletTier	code
 000A4F21	CompareModelMaterialFirstUserDword	code
 000A5122	LoadWorldMeshRawVertexRoot	code
@@ -1247,6 +1254,7 @@ va	name	kind
 000A5365	SubmitPassRunnerClosedDcbSpan	code
 000A591C	call_sceAgcDcbCondExec_a591c	code
 000A5C75	InlineAggregateAcbTicketCounterAdvance	code
+000A615D	RestoreModelItemPrimitiveAfterDraw	code
 000A62AC	call_sceAgcCbSetShRegisterRangeDirect_a62ac	code
 000A62F1	call_sceAgcCbSetShRegisterRangeDirect_a62f1	code
 000A665E	call_sceAgcCbSetShRegisterRangeDirect_a665e	code
@@ -1259,6 +1267,7 @@ va	name	kind
 000A7596	call_sceAgcDcbSetBaseIndirectArgs_a7596	code
 000A75BE	call_sceAgcDcbDrawIndirect_a75be	code
 000A79AD	call_sceAgcDcbSetShRegistersIndirect_a79ad	code
+000A7B10	CallModelMeshletFallbackTier	code
 000A7BF3	call_sceAgcCbSetShRegisterRangeDirect_a7bf3	code
 000A7D22	call_sceAgcCbSetShRegisterRangeDirect_a7d22	code
 000A7E23	call_sceKernelWaitSema_a7e23	code
@@ -15162,6 +15171,10 @@ va	name	kind
 00920CAB	reference___stack_chk_guard_920cab	code
 00920DCF	call___stack_chk_fail_920dcf	code
 00920E20	WaterScalarRangeWriter	function
+00920E3E	LoadGraphicsScalarValueBase	code
+00920EB1	StoreGraphicsScalarMirrorDword	code
+00920EEC	UpdateGraphicsScalarFirstDirtyWords	code
+00920F07	ReadGraphicsScalarRegisterMetadata	code
 00920F40	call_sceAgcCbSetShRegisterRangeDirect_920f40	code
 00920F81	call_sceAgcCbSetShRegisterRangeDirect_920f81	code
 009210C0	PackAndPublishUiStageConstantsAndRegisterDrawState	function

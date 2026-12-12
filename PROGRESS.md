@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
 - **Last boot** — [world66g](docs/engine/boundary-coverage/world62.md#world66g-proxy-mesh-family) recorded prop_2lyr_batch and reached job 70. The inline pass comparison faulted at 0009D074 before submission.
-- **Next** — Use native material and item owners for the 0009B250 inline path, preserving its callbacks and cleanup. Verify job 70 and downstream submission and visible 3D.
+- **Next** — Goal paused. [world66h](docs/engine/boundary-coverage/world62.md#world66h-model-pass-handoff) installs native inline material, item and draw handling. On resume run boundary coverage, then normal startup to verify 0009D074, job 70, frame submission, completion and visible 3D.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66h)
+
+[Model pass handoff](docs/engine/boundary-coverage/world62.md#world66h-model-pass-handoff) passed 537 host tests, 18 shader tests and staged checks for all three hooks. The mounted census planned 311 passes. Verified 13 additional canonical sites, refreshed all eight IDA query slots and extended manual pseudo-C. The game has not booted on this batch.
 
 ### 2026-12-12 (world66g)
 

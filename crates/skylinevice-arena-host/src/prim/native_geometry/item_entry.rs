@@ -416,6 +416,79 @@ fn item_operation<M: TitleMemory>(
     emit(mem, op, handle, raw_bytes.map(|bytes| (vb, bytes)))
 }
 
+/// The mode-zero binding result of 0009B250. Keep the opaque pass and
+/// raw root identity across the title's 000A4C84 TLS housekeeping.
+pub(super) struct ModelDraw {
+    pub(super) pass: usize,
+    pub(super) raw: Option<(usize, u64)>,
+    pub(super) op: GeomOp,
+}
+
+fn capture_model<M: TitleMemory>(
+    mem: &mut M, ctx: usize, tls: usize, group: usize, index: u32, cells: Cells,
+    pass: impl FnOnce(usize) -> Result<PassKind>,
+) -> Result<Option<ModelDraw>> {
+    let mut draw = None;
+    item_operation(mem, ctx, tls, group, index, cells, pass, |_, op, pass, raw| {
+        draw = Some(ModelDraw { pass, raw, op });
+        Ok(draws::NATIVE)
+    })?;
+    Ok(draw)
+}
+
+pub(super) fn prepare_model(
+    image: usize, ctx: usize, tls: usize, group: usize, index: u32,
+) -> Result<Option<ModelDraw>> {
+    let mut mem = ImageMemory::live()?;
+    ensure!(tls >= ITEM_TLS + 0x10000, "model item guest TLS is unavailable");
+    ensure!(thread_render_state::current() == Some(ctx) && ptr(&mem, tls - tls::CTX)? == ctx,
+        "model item TLS does not own the active render block");
+    vis_mode::mode_for(&mem, mem.u8_at(tls - tls::LANE)?);
+    // 0009C90B uses the same bit-56/57 pair as 002F4EF0.
+    capture_model(&mut mem, ctx, tls, group, index, cells(), |handle| {
+        pass_kind(image, handle, PassUse::Proxy)
+    })
+}
+
+pub(super) fn emit_model(image: usize, ctx: usize, draw: ModelDraw) -> Result<()> {
+    ensure!(thread_render_state::current() == Some(ctx), "model draw lost its render block");
+    ensure!(ptr(&ImageMemory::live()?, ctx + draws::CTX_PASS)? == draw.pass,
+        "model draw pass changed before emission");
+    let status = emit_item(image, ctx, draw, |count| {
+        mesh_route::record_model(image, ctx, count)?;
+        Ok(draws::NATIVE)
+    })?;
+    ensure!(status == draws::NATIVE, "model indexed draw returned {status} without a native emitter");
+    Ok(())
+}
+
+fn emit_item(
+    image: usize, ctx: usize, draw: ModelDraw, direct: impl FnOnce(u32) -> Result<u32>,
+) -> Result<u32> {
+    let ModelDraw { pass, raw, op } = draw;
+    let slice = raw.map(|(root, bytes)| inline_vertex::acquire(image, root, bytes)).transpose()?;
+    if let Some((root, _)) = raw {
+        use sv_frame::resource_access::{Access, AccessOp, NativeAccess, Range};
+        use sv_prim::startup_resource_access::{Sink, declare};
+        let lane = unsafe { ((ctx + thread_render_state::CONTEXT_ID) as *const u32).read_unaligned() };
+        let lane = u8::try_from(lane)?;
+        // The resource tracker must see the raw VB root too, not only the
+        // meshlet table's auxiliary buffer. This also covers classic pulling.
+        crate::native_mainview::services::with_job_recording(&mut |rec| {
+            declare(image, Sink::Record(rec), AccessOp { lane, key: root as u64,
+                range: Range::Whole, access: Access::Native(NativeAccess::ShaderRead) }).map(|_| ())
+        })?;
+    }
+    inline_vertex::with_scope(inline_vertex::Draw { image, ctx, pass }, slice, || match op {
+        GeomOp::DirectIndexAuto { count } => direct(count),
+        GeomOp::DrawIndexed { index_count, first_index, vertex_offset, .. } => {
+            // The reader is a native Rust emitter, not a call into the title's 0008DF30 body.
+            unsafe { draws::draw_entry(image, draws::OP_DRAW_INDEXED, ctx, index_count, first_index, vertex_offset as u32) }
+        }
+        _ => bail!("world item mode-0 selector did not produce indexed or direct mesh draw"),
+    })
+}
+
 /// `(image, ELF entry, guest RDI group, guest ESI index, guest fs base)`.
 /// 0 replays the original prologue; in the current block return or log/count the skip, never replay.
 #[unsafe(no_mangle)]
@@ -435,26 +508,8 @@ pub unsafe extern "sysv64" fn skylinevice_world_item(image: usize, entry: u32, g
         // Always mode 0 (native below-C tier); report a violated pin without choosing stock modes 1/2.
         vis_mode::mode_for(&mem, mem.u8_at(tls - tls::LANE)?);
         item_operation(&mut mem, ctx, tls, group, index, cells(), |handle| pass_kind(image, handle, PassUse::WorldItem), |_, op, pass, raw| {
-            let slice = raw.map(|(root, bytes)| inline_vertex::acquire(image, root, bytes)).transpose()?;
-            if let Some((root, _)) = raw {
-                use sv_frame::resource_access::{Access, AccessOp, NativeAccess, Range};
-                use sv_prim::startup_resource_access::{Sink, declare};
-                let lane = unsafe { ((ctx + thread_render_state::CONTEXT_ID) as *const u32).read_unaligned() };
-                let lane = u8::try_from(lane)?;
-                // The resource tracker must see the raw VB root too, not only the
-                // meshlet table's auxiliary buffer. This also covers classic pulling.
-                crate::native_mainview::services::with_job_recording(&mut |rec| {
-                    declare(image, Sink::Record(rec), AccessOp { lane, key: root as u64,
-                        range: Range::Whole, access: Access::Native(NativeAccess::ShaderRead) }).map(|_| ())
-                })?;
-            }
-            inline_vertex::with_scope(inline_vertex::Draw { image, ctx, pass }, slice, || match op {
-                GeomOp::DirectIndexAuto { count } => Ok(mesh_route::draw_direct_index_auto(image, ctx, count)),
-                GeomOp::DrawIndexed { index_count, first_index, vertex_offset, .. } => {
-                    // The reader is a native Rust emitter, not a call into the title's 0008DF30 body.
-                    unsafe { draws::draw_entry(image, draws::OP_DRAW_INDEXED, ctx, index_count, first_index, vertex_offset as u32) }
-                }
-                _ => bail!("world item mode-0 selector did not produce indexed or direct mesh draw"),
+            emit_item(image, ctx, ModelDraw { pass, raw, op }, |count| {
+                Ok(mesh_route::draw_direct_index_auto(image, ctx, count))
             })
         })
     }).unwrap_or(draws::NATIVE)

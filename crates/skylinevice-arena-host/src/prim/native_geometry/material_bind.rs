@@ -775,6 +775,13 @@ impl PassRegistry for LiveRegistry {
 /// Uses the checked block publisher before the ABI maps errors to a guest release word.
 struct LivePublisher;
 
+/// 0009B44A inlines the same binding list and fixed-state operations as 002EBB00.
+/// A failed bind must stop before 0009BB00 can consume stale material state.
+pub(super) fn bind_model(image: usize, tls: usize, set: usize, ctx: usize, variation: u32) -> Result<Plan> {
+    serve(&mut RawMemory(image), &LiveRegistry, &mut LivePublisher, image, tls, set, ctx, variation)
+        .map_err(|why| anyhow::anyhow!("{}: {}", why.reason.name(), why.detail))
+}
+
 impl ConstantPublisher for LivePublisher {
     fn publish(&mut self, _mem: &mut dyn TitleMemory, ctx: usize, slot: u16, src: usize, bytes: u64) -> Result<()> {
         ensure!(transient_publish::is_block(ctx), "native constant publisher declined ctx {ctx:#x}");

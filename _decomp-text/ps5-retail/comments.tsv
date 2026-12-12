@@ -13681,6 +13681,7 @@ va	kind	text
 0009B36F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0009B3FE	line_rpt	world64w [fe9223d43882:2] | BL from ESI after the signed <=7 adjustment at 0009B289. Kind 0 becomes tier 8 for the depth selection. Context+125D3h is separate from the visibility table.
 0009B404	line_rpt	world64w [fe9223d43882:3] | Load the ECX saved at 0009B26B and zero extend for the indexed load at 0009BB34. May differ from the ordinal that selected the material.
+0009B44A	line_rpt	world66h [652c8e84ec43:2] | Stock input is R13 binding set, RBX context and R15D variation. TLS -944 holds selector. Native inline binder preserves variation at RBP-268 and returns to 9BB00.
 0009B456	line_rpt	world66g [45b2d4a01b54:2] | Per variation, effect+C78 pointer array. Effect+C68 at 9B44A and fs:-944 supply the base ordinal. R15D adds variation.
 0009B474	line_rpt	world66g [45b2d4a01b54:3] | RDX becomes the new pass. RSI is ctx+121D8. Native graphics entries in world66g use 16-byte handles. Ordinal and linked marker are not console side pointers.
 0009B47B	line_rpt	world66g [45b2d4a01b54:4] | Equal addresses retain current pass. Different addresses enter the 9D051 side comparison. RCX stays the ordinal through 9B481.
@@ -13694,12 +13695,15 @@ va	kind	text
 0009BAD7	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
 0009BB00	line_rpt	world64w [fe9223d43882:4] | Global 0E381C58 non-null and model+31h sign bit branch to 000AA639 before item selection.
 0009BB34	line_rpt	world64w [fe9223d43882:5] | Load model+8 pointer array indexed by the output geometry ordinal. 0009BB41 stores the result at TLS -A80h.
+0009BB48	line_rpt	world66h [652c8e84ec43:3] | After the original callback and item TLS publication, load optional set table at TLS -A78. Model and output ordinal are at RBP-278 and -288. Native no-draw rejoins A1B60.
 0009BB56	line_rpt	world64w [fe9223d43882:6] | Item+38h, TLS -A78h and global 0E383C98 equal to one select the alternate meshlet set path. Otherwise branch to 0009C880.
 0009BEE4	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009BF1F	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009C2F3	line_rpt	world64w [fe9223d43882:15] | Sibling block emission using R15+8 after the tier and linked program gates at 0009C1E5 and 0009C2AA. No claim of live reachability.
 0009C5D3	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009C60E	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+0009C8C2	line_rpt	world66h [652c8e84ec43:4] | Pass+79 supplies the primitive. Byte at ctx+1222D and shadow +1229D drive bit 18. Native linked handles do not contain this byte.
+0009C90B	line_rpt	world66h [652c8e84ec43:5] | Stock [pass+8]+38 flags, both bits 56 and 57 required for the meshlet arm. Native stage metadata offset 8. Also used by the proxy draw-mode selector.
 0009C90F	line_rpt	world64w [fe9223d43882:7] | Require both bits 56 and 57 of the linked vertex program flags. 0009C924 then tests the item+40h meshlet wrapper.
 0009CA8B	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0009D051	line_rpt	world66g [45b2d4a01b54:7] | Old pass absent uses AB1C7. Otherwise four side-record first qwords and user dword bytes control masks 1011,2022,4044,8088. Native handles require a native comparison.
@@ -13763,6 +13767,7 @@ va	kind	text
 000A16DE	line_rpt	call libSceAgc/libSceAgc sceAgcCbNopGetSize, NID t7PlZ9nt5Lc, target ELF VA 0x8f68f80
 000A17B5	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 000A1842	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
+000A1B60	line_rpt	world66h [652c8e84ec43:9] | Clear TLS -A80, recover variation from RBP-268 at A1B7C, restore pending fixed state, repeat at 9B411 or exit through 9B34A.
 000A235E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 000A29D1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 000A2B66	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
@@ -13797,6 +13802,8 @@ va	kind	text
 000A4991	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 000A4A4A	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 000A4B52	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
+000A4C84	line_rpt	world66h [652c8e84ec43:6] | Visibility mode zero. Initialize TLS -A70 and the -AA8 record if needed. Nonempty record calls 002CDFE0 before A4CDF. Preserve this CPU path.
+000A4CDF	line_rpt	world66h [652c8e84ec43:7] | After TLS housekeeping, R12B selects mesh versus indexed. Native draw consumes the already prepared item for this invocation and returns at A615D.
 000A4D22	line_rpt	world64w [fe9223d43882:12] | Below 12 enters the linked mesh program check at 000A6E68. Separate from the lane visibility mode.
 000A4F21	line_rpt	world66g [45b2d4a01b54:13] | Stage zero equal side keys also require equal layout byte +50. Difference or absent side sets 1011 at A4F32.
 000A5122	line_rpt	world64w [fe9223d43882:8] | Read item+8. The raw vertex range uses root+8 count times the low 12 bits of the word at root+Ch.
@@ -13810,6 +13817,7 @@ va	kind	text
 000A56BB	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 000A591C	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 000A5C75	line_rpt	InlineAggregateAcbTicketCounterAdvance. Static: independent inline writer, not covered by the 0158DA20 entry. Source: target/handoff-lane-tickets.md.
+000A615D	line_rpt	world66h [652c8e84ec43:8] | Mesh and indexed continuations share primitive reset to four and dirty bit 18 recomputation before A1B60. Console command buffer checks precede this site.
 000A62AC	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000A62F1	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000A665E	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -13822,6 +13830,7 @@ va	kind	text
 000A7596	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetBaseIndirectArgs, NID RmaJwLtc8rY, target ELF VA 0x8f69180
 000A75BE	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDrawIndirect, NID 1q1titRBL6o, target ELF VA 0x8f69150
 000A79AD	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
+000A7B10	line_rpt	world66h [652c8e84ec43:10] | Pass+20 and +28 both absent at A6E68. Call 00300380(wrapper,0). Distinct from 32-meshlet block count at A6EB0. Inspect capture and reservation flags before choosing native direct work.
 000A7BF3	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000A7D22	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000A7E23	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -35583,6 +35592,10 @@ va	kind	text
 00920C94	line_rpt	tail_jump libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
 00920CAB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00920DCF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+00920E3E	line_rpt	world66h [652c8e84ec43:11] | Graphics pass at context+121D8, layout byte +56. Add caller-relative ECX for the destination dword. Native pass handles use native_pass_user_bytes.
+00920EB1	line_rpt	world66h [652c8e84ec43:12] | Store input dword to ctx+1E6A8 plus 4 times the linked index. This is the graphics scalar mirror used by model mesh and indexed passes.
+00920EEC	line_rpt	world66h [652c8e84ec43:13] | Minimum of prior eight dwords and first changed index, plus ninth scalar at 1E748. Original CPU writes precede console register metadata.
+00920F07	line_rpt	world66h [652c8e84ec43:14] | After CPU mirror and dirty minima, read pass+168 for AGC emission. Short native handles cannot supply a stock hardware register pointer.
 00920F40	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00920F81	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 009211C8	line_rpt	r66 [r62-w2-12] Stage A frontier.\nworld64l [be023c4b9067:15] | World64k 01A1F2CD to 009210C0 reached 00090520 with semantic D5h without native recording scope.

@@ -1117,3 +1117,26 @@ Normal startup recorded prop_2lyr_batch 0-1829 at 001AE14C in job 69, epoch 2139
 Job 70 then applied its inherited scissor. The fault stack contains 0031CDB3 after the single-geometry call to 0009B250. RSI 10B4F0FEA50 and RDX 10A6D9ED440 each contain successive 16-byte ordinal/linked pairs. At 0009D074 both +30h loads read ordinal 3 as a pointer. The four comparisons, the +56h constant base, +79h primitive and linked vertex flags at [pass+8]+38h are incompatible with native handles. Keep the 0009BB00 callback, A4C84 TLS maintenance, A1B60 cleanup and original variation loop. See target/ps5-kyty-world66g.log and its .err companion.
 
 [Fourteen sites](world66g-names.tsv) passed [canonical verification](world66g-verify.tsv). The verified pin 30fa20c79036d40b9f6a3e530f262ad9498b8ce473bea040d142516dc92784a3 was distributed to all eight query copies. Hex-Rays regenerated 0031CB40. For the oversized 0009B250, the header-only fallback is supplemented by target/pseudoc/00/0009B250.manual.c.
+
+### world66h model pass handoff
+
+The last live result is still world66g. The goal was paused before this build ran the title. No later runtime result or submission should be inferred.
+
+The installer adds three byte-checked sites to the existing native material installer. The original variation selector, per-item callback, TLS initialization and cleanup, primitive reset and fixed-state iteration stay in the retail function. A thread outside the native render block replays the displaced instructions. Within it a failure is reported by phase and stops before a stale draw.
+
+| Inline operation | Native work | Original continuation |
+|---|---|---|
+| 0009B44A | Resolve R13 and R15D through the mounted selector and existing material binder. Save the original variation at RBP-268h. | 0009BB00 callback |
+| 0009BB48 | Capture the selected model item, opaque pass, raw root and indexed or mesh operation. Hold the operation on the calling thread across CPU callbacks. | 000A4C84 TLS maintenance or 000A1B60 on the original no-draw path |
+| 000A4CDF | Reacquire the raw vertex lease, declare its access, require a native indexed or mesh emitter. | 000A615D primitive restore, then pending state and iteration |
+
+The fallback call at 000A7B10 passes zero instances to 00300380. Its direct leg clears the linked scalar through 00920E20. The verified mirror store at 00920EB1 uses context+1E6A8 and the next CPU instructions update nine dirty minima. The native mesh path now reads this same mirror. Vulkan mesh workgroups come from the leased meshlet header. Preserve separate handling for pre-existing descriptor ownership, a live indirect/culling choice and command-lane transitions. The nonempty alternate meshlet-set array and higher mesh tiers remain unserved. The reused binder conservatively invalidates all stage groups when a handle changes. Its dirty mask can exceed the old-to-new per-side delta. No live validation of these transitions has occurred.
+
+The [13 new instruction sites](world66h-names.tsv) passed [fresh reopen verification](world66h-verify.tsv) and the text export was refreshed. All eight query slots match ba841ee155da244353aa414cd4eff2e7d001f45f1feac99aaa531dd1b918f155. The regenerated body of 00920E20 and the manual 0009B250 control-flow excerpt are in target/pseudoc/00. Hex-Rays still returns only the header for 0009B250.
+
+#### Tooling and resume checks
+
+- The ignored mesh_route::proxy_census::mounted_proxy_family test reads the local shaders.rpf through SKYLINEVICE_SHADERS_RPF and writes the optional SV_PROXY_CENSUS TSV. The present run used F:/GTAVIPS5/shaders.rpf directly. The allocated-lane matcher requires proven spill provenance for alternate inline lanes. With default features 311 of 1,324 candidate passes across 77 vertex ordinals reached descriptor planning, including 50 of 74 pass-zero candidates. Remaining failures are listed in target/world66h/offline.tsv. The denominator is a structural candidate set across the catalog, not gameplay coverage.
+- target/world66h-merged-test.log records 537 passing host tests. target/world66h/shader-test.log records 18 passing shader tests. The release build and attach gates passed with 987 imports, 1,060 exports and no unresolved armed imports. All three model thunks passed tools/title-startup/tests/prim/test_ps5_model_pass.py. It compares ELF and stock PE bytes, native handoffs and original replay targets in the staged PE.
+- Before a resumed boot run tools/census/boundary_coverage.py against the current staged PE. Keep world66g as the live baseline. Check the three phases in order, job 70 and its sibling lists, buffer ownership and actual GPU submit, completion and presentation. Recheck the reported turquoise transition artifact separately.
+- The Xbox source survey and unpacked PS5 identity checks are in [the shader contract](../ps5-instance-culling-contract.md#xbox-comparison). The Xbox game copy was not opened or run. [Baked BVH reuse](../vulkan-rt/baked-scene-conversion.md#archive-and-reuse-follow-up-2026-12-12) is still a separate streaming and native acceleration structure integration task.

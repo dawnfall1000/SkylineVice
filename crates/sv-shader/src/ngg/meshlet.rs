@@ -145,15 +145,33 @@ fn table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> Result<Topo
             let dst = read.w[0] & 0xff;
             let source = vgpr(read.vop3_src_raw(0)).ok_or_else(err)?;
             let pair = restore.w[0] & 0xff;
+            let lane = read.vop3_src_raw(1);
             ensure!(
                 read.enc == Enc::VOP3 && read.name == "v_readlane_b32"
                     && dst < 106 && dst != pair && dst != pair + 1
-                    && words_match(read, (0xd760_0000 | dst, Some((135 << 9) | 256 | source)))
+                    && (128..192).contains(&lane)
+                    && words_match(read, (0xd760_0000 | dst, Some((lane << 9) | 256 | source)))
                     && words_match(restore, (0xbefe_0400 | pair, None))
                     && words_match(test, (0xbf07_0080 | (dst << 8), None))
                     && words_match(delay, (0xbf80_0000, None)),
                 "unrecognized table predicate at {:#x}", read.pc
             );
+            // The original lane-7 tail is independently recognized. Other
+            // allocations must be scalar spills on every path to this join.
+            if lane != 128 + 7 {
+                let ops = crate::wave::proven_spill_ops(crate::api::Stage::Mesh, prog, false);
+                let slot = (source, lane - 128);
+                ensure!(
+                    ops.get(&join) == Some(&slot)
+                        && ops.range(..join).any(|(&index, &location)| {
+                            let write = &prog.ins[index];
+                            location == slot && write.name == "v_writelane_b32"
+                                && words_match(write, (0xd761_0000 | source,
+                                    Some((lane << 9) | write.vop3_src_raw(0))))
+                        }),
+                    "unproven table predicate v{source} lane {} at {:#x}", slot.1, read.pc
+                );
+            }
             (test, restore, Some(source))
         }
         _ => return Err(err()),
@@ -297,6 +315,10 @@ mod tests {
     }
 
     fn adjusted_with_tail(prefix: &[u32]) -> Program {
+        adjusted_with_spill(&[], prefix)
+    }
+
+    fn adjusted_with_spill(spill: &[u32], prefix: &[u32]) -> Program {
         // Synthetic VGPRs: v12 base, v18 source/low, v19 mid, v20 high,
         // v21 packed, v22 export. Use VCC to restore EXEC.
         let src = |a: u32, b: u32, c: u32| a | (b << 9) | (c << 18);
@@ -319,7 +341,7 @@ mod tests {
             0xf800_0941, 22,
             0xbf81_0000,
         ];
-        let bytes: Vec<_> = words.into_iter().chain(prefix.iter().copied()).chain(tail)
+        let bytes: Vec<_> = spill.iter().copied().chain(words).chain(prefix.iter().copied()).chain(tail)
             .flat_map(u32::to_le_bytes).collect();
         crate::decode::decode_program_general(&bytes).unwrap()
     }
@@ -343,6 +365,32 @@ mod tests {
             let cfg = crate::cfg::build(&prog).unwrap();
             assert_eq!(table_repack(&prog, &cfg, 17).unwrap(),
                 Topology::BaseAdjustedTriangle { load_pc: 4 });
+        }
+    }
+
+    #[test]
+    fn adjusted_table_allocated_lane_requires_proven_matching_spill() {
+        let program = |bank: u32, write_lane: u32, read_lane: u32| {
+            adjusted_with_spill(
+                &[0xd761_0000 | bank, write_lane << 9],
+                &[0xd760_0000, (read_lane << 9) | 0x134, 0xbefe_046a, 0xbf07_0080, 0xbf80_0000],
+            )
+        };
+        for lane in [0, 1, 2, 3, 6, 63] {
+            let prog = program(52, 128 + lane, 128 + lane);
+            let cfg = crate::cfg::build(&prog).unwrap();
+            assert_eq!(table_repack(&prog, &cfg, 18).unwrap(),
+                Topology::BaseAdjustedTriangle { load_pc: 12 });
+        }
+        for (bank, write, read) in [
+            (51, 131, 131), // wrong bank
+            (52, 130, 131), // wrong slot
+            (52, 192, 192), // 64 would wrap to slot 0
+            (52, 3, 3),     // dynamic lane
+        ] {
+            let prog = program(bank, write, read);
+            let cfg = crate::cfg::build(&prog).unwrap();
+            assert!(table_repack(&prog, &cfg, 18).is_err());
         }
     }
 

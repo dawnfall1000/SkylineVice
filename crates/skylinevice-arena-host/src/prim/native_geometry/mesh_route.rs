@@ -10,7 +10,6 @@ use ash::{Device, vk};
 use sv_prim::startup_resource_access::{Sink, declare};
 
 use crate::native_mainview::services;
-use crate::startup_ctx_interface::Lane;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_native_pass_slots::native_pass_link;
 use crate::startup_reader_chokes::{self as chokes, NativeBinding, Targets};
@@ -85,6 +84,19 @@ fn stages_draw(stages: &PassStages) -> bool {
 /// Idempotent; to be called from the arena's registration (outside this file's ownership).
 pub(crate) fn register_draw_enable() {
     draws::register_draw_enable(pass_draw_enabled);
+}
+
+/// 0009B250's inline producer must propagate failures to its own continuation.
+pub(super) fn record_model(image: usize, ctx: usize, count: u32) -> Result<()> {
+    let mut label = PassLabel::default();
+    ensure!(sv_frame::thread_render_state::current() == Some(ctx), "model mesh recording block");
+    // SAFETY: active thread owns the block. The title marks work before the draw.
+    unsafe {
+        ((ctx + CTX_WORK) as *mut u8).write(1);
+        label.handle = rd(ctx + draws::CTX_PASS);
+    }
+    record(image, ctx, count, &mut label, None)
+        .with_context(|| format!("model mesh effect={:?} pass={:?} count={count}", label.effect, label.pass))
 }
 
 pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u32 {
@@ -399,7 +411,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
     let (attach, extent, attachments) = attachment_info(&targets).context("mesh attachment formats and extent")?;
     let state = unsafe { state::interner_state(image, ctx) }.context("mesh fixed state")?;
     let (viewport, scissor) = unsafe { state::ctx_rectangles(ctx, extent) }.context("mesh viewport and scissor")?;
-    let mirror: [u32; 16] = unsafe { rd(ctx + Lane::Graphics.mirror()) };
+    // 00920EB1 stores linked graphics user dwords here. 1E248 is not this writer's mirror.
+    let mirror: [u32; 16] = unsafe { rd(ctx + super::model_pass::USER_MIRROR) };
     let values = |_: vk::ShaderStageFlags, d: u16| mirror.get(usize::from(d)).copied();
     let lane = u8::try_from(unsafe { rd::<u32>(ctx + sv_frame::thread_render_state::CONTEXT_ID) })?;
 

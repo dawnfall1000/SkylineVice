@@ -39,6 +39,7 @@ pub(crate) mod md5;
 pub(crate) mod mesh_draw;
 pub(crate) mod mesh_route;
 pub(crate) mod model_items;
+mod model_pass;
 pub(crate) mod depth_lists;
 mod opaque_list_jobs;
 pub(crate) mod pipeline_key;

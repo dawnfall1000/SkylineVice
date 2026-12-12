@@ -48,7 +48,14 @@ from installers.symbols import ANYPS5_TLS_INDEX_RVA
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 
 APPLY_BINDINGS = b"skylinevice_apply_effect_technique_bindings"
-EXPORTS = (APPLY_BINDINGS,)
+MODEL_STEP = b"skylinevice_model_material_step"
+EXPORTS = (APPLY_BINDINGS, MODEL_STEP)
+# Inline 0009B250: material publication, geometry, then per-draw cleanup.
+MODEL_STEPS = (
+    (0x0009B44A, "498b8e680c0000", 0x0009BB00),
+    (0x0009BB48, "488b9088f5ffff", 0x000A4C84),
+    (0x000A4CDF, "4584e40f8427140000", 0x000A615D),
+)
 
 _PE = 0x10000
 ENTRY_VA = 0x002EBB00
@@ -84,6 +91,53 @@ def build_thunk(base, site, iat_rva, tls_index_rva=TLS_INDEX):
     return bytes(t.code)
 
 
+def model_step_thunk(base, phase, iat):
+    """Preserve the live inline frame, including RAX, R11, flags and YMMs."""
+    from installers.frame.attach_ps5_frame_graph_jobs import _guest_tls
+    from installers.sched.attach_ps5_row188_189 import _Thunk as SavedThunk
+
+    entry, original, handled = MODEL_STEPS[phase]
+    t = SavedThunk(base, _PE + entry, original, {"step": iat})
+    _guest_tls(t)
+    t.emit("4889c2")  # rdx = title fs:0
+    t.emit("4889e9")  # rcx = frame (rbp)
+    t.emit("4d89e8")  # r8 = binding set (r13)
+    t.emit("4589f9")  # r9d = variation (r15d)
+    t.emit(b"\xbe" + phase.to_bytes(4, "little"))
+    t.image()
+    t.call("step")
+    t.emit("85c0")
+    t.rel("0f84", "stock")
+    if phase == 1:
+        t.emit("83f802")
+        t.rel("0f84", "no_draw")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+
+    def native(target):
+        t.restore()
+        t.emit("c4412057db")  # vxorps xmm11,xmm11,xmm11
+        if phase == 0:
+            t.emit("4489bd98fdffff")  # 9B4FD: [rbp-268h] = r15d
+        elif phase == 1:
+            t.emit("4c899d28feffff")  # 9BB4F: [rbp-1D8h] = r11
+        t.resume(target)
+
+    native(handled)
+    if phase == 1:
+        t.at("no_draw")
+        native(0x000A1B60)
+    t.at("stock")
+    t.restore()
+    if phase == 2:
+        t.emit(t.original[:3])  # test r12b,r12b
+        t.rel("0f84", _PE + 0x000A610F)
+        t.resume()              # nonzero: 000A4CE8
+    else:
+        t.replay()
+    return t.finish()
+
+
 def install_world_material(scene_code, scene_code_rva, export_iat_rva, app_retarget):
     """Byte-checked entry jump to the thunk above (``app_retarget`` verifies ``ENTRY_BYTES``)."""
     site = ENTRY_VA + _PE
@@ -91,4 +145,9 @@ def install_world_material(scene_code, scene_code_rva, export_iat_rva, app_retar
     code = build_thunk(base, site, export_iat_rva(APPLY_BINDINGS))
     app_retarget(site, ENTRY_BYTES, base, b"\xe9")
     scene_code.extend(code)
+    iat = export_iat_rva(MODEL_STEP)
+    for phase, (entry, original, _) in enumerate(MODEL_STEPS):
+        step = scene_code_rva + len(scene_code)
+        scene_code.extend(model_step_thunk(step, phase, iat))
+        app_retarget(_PE + entry, original, step, b"\xe9")
     return base

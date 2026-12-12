@@ -1,0 +1,14 @@
+va	name	kind	comment
+0009B44A	BeginInlineModelMaterialBind	code	Stock input is R13 binding set, RBX context and R15D variation. TLS -944 holds selector. Native inline binder preserves variation at RBP-268 and returns to 9BB00.
+0009BB48	BeginInlineModelItemSelection	code	After the original callback and item TLS publication, load optional set table at TLS -A78. Model and output ordinal are at RBP-278 and -288. Native no-draw rejoins A1B60.
+0009C8C2	ReadModelPassPrimitiveType	code	Pass+79 supplies the primitive. Byte at ctx+1222D and shadow +1229D drive bit 18. Native linked handles do not contain this byte.
+0009C90B	ReadModelVertexStageFlags	code	Stock [pass+8]+38 flags, both bits 56 and 57 required for the meshlet arm. Native stage metadata offset 8. Also used by the proxy draw-mode selector.
+000A4C84	MaintainModelItemThreadState	code	Visibility mode zero. Initialize TLS -A70 and the -AA8 record if needed. Nonempty record calls 002CDFE0 before A4CDF. Preserve this CPU path.
+000A4CDF	SelectInlineModelGeometryDraw	code	After TLS housekeeping, R12B selects mesh versus indexed. Native draw consumes the already prepared item for this invocation and returns at A615D.
+000A615D	RestoreModelItemPrimitiveAfterDraw	code	Mesh and indexed continuations share primitive reset to four and dirty bit 18 recomputation before A1B60. Console command buffer checks precede this site.
+000A1B60	ClearModelOutputItemAndAdvance	code	Clear TLS -A80, recover variation from RBP-268 at A1B7C, restore pending fixed state, repeat at 9B411 or exit through 9B34A.
+000A7B10	CallModelMeshletFallbackTier	code	Pass+20 and +28 both absent at A6E68. Call 00300380(wrapper,0). Distinct from 32-meshlet block count at A6EB0. Inspect capture and reservation flags before choosing native direct work.
+00920E3E	LoadGraphicsScalarValueBase	code	Graphics pass at context+121D8, layout byte +56. Add caller-relative ECX for the destination dword. Native pass handles use native_pass_user_bytes.
+00920EB1	StoreGraphicsScalarMirrorDword	code	Store input dword to ctx+1E6A8 plus 4 times the linked index. This is the graphics scalar mirror used by model mesh and indexed passes.
+00920EEC	UpdateGraphicsScalarFirstDirtyWords	code	Minimum of prior eight dwords and first changed index, plus ninth scalar at 1E748. Original CPU writes precede console register metadata.
+00920F07	ReadGraphicsScalarRegisterMetadata	code	After CPU mirror and dirty minima, read pass+168 for AGC emission. Short native handles cannot supply a stock hardware register pointer.
