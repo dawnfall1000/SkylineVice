@@ -140,6 +140,8 @@ struct RootBuffer {
 #[derive(Clone)]
 struct Entry {
     store: RootBacking,
+    host: usize,
+    billboard_count: Option<u32>,
     /// Pooled G5 record: its slice (also `store.lease`) and the host address
     /// published at `+18h`. `None` for dedicated typed-grid roots.
     g5: Option<(Arc<BufferSlice>, usize)>,
@@ -638,7 +640,7 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
         );
         roots.entries.insert(
             (image, record),
-            Entry { store, g5, post_shell: None },
+            Entry { store, host, billboard_count: None, g5, post_shell: None },
         );
         // A reused engine address is a new record, not a retired G5 record.
         roots.retired_g5.remove(&(image, record));
@@ -813,7 +815,7 @@ pub(crate) fn prerender_store(image: usize, frame: usize, record: usize) -> u32 
         {
             let mut roots = ROOTS.lock().map_err(|_| anyhow::anyhow!("grid root registry poisoned"))?;
             ensure!(!roots.entries.contains_key(&(image, record)), "post-shell cut reused a live root record");
-            roots.entries.insert((image, record), Entry { store, g5: None, post_shell: Some(owner) });
+            roots.entries.insert((image, record), Entry { store, host, billboard_count: None, g5: None, post_shell: Some(owner) });
             roots.retired_g5.remove(&(image, record));
         }
         // This is the fresh stock shell before RAX publication. Leave the host
@@ -889,6 +891,72 @@ fn resolve_root_impl(image: usize, root: usize, g5_only: bool) -> Option<RootBac
     }
     Some(entry.store)
 }
+
+// The CS624 atomic minimum starts at the same sentinel as the CPU mirror
+// (03509A61..03509A6F). Later rotations belong to the job 66 producer.
+pub(crate) fn billboard_initialized(image: usize, root: usize, generation: u64, count: u32) -> bool {
+    ROOTS.lock().ok().is_some_and(|roots| {
+        roots.entries.get(&(image, root)).is_some_and(|entry| {
+            entry.store.generation == generation && entry.billboard_count == Some(count)
+        })
+    })
+}
+
+/// # Safety
+/// Called at 035099F6 on the constructor thread, before publication to any
+/// GPU consumer. The engine owns these three fresh records through this call.
+pub(crate) unsafe fn initialize_billboard(image: usize, roots: [usize; 3], count: u32) -> Result<()> {
+    if count == 0 {
+        return Ok(());
+    }
+    let mut registry = ROOTS.lock().map_err(|_| anyhow::anyhow!("grid root registry poisoned"))?;
+    for root in roots {
+        let mut record = [0u8; 0x20];
+        read_title_memory(root as *const u8, &mut record)?;
+        ensure!(record[..8] == (image + SHIFT + *ROOT_VTABLE_ELF).to_le_bytes()
+            && registry.entries.get(&(image, root)).is_some_and(|entry|
+                record[0x18..0x20] == entry.host.to_le_bytes()),
+            "billboard grid root {root:#x} is not a live native mapping");
+    }
+    // SAFETY: constructor exclusivity above. Registry lock prevents retirement.
+    unsafe { seed_billboard(&mut registry, image, roots, count) }
+}
+
+/// # Safety
+/// Each registered dedicated host mapping must be live and exclusively
+/// writable for the duration of this cold constructor operation.
+unsafe fn seed_billboard(registry: &mut RootRegistry, image: usize, roots: [usize; 3], count: u32) -> Result<()> {
+    if count == 0 {
+        return Ok(());
+    }
+    let bytes = (u64::from(count) + 1) & !1;
+    let bytes = bytes * 8;
+    let mut hosts = [0usize; 3];
+    for (i, root) in roots.into_iter().enumerate() {
+        let Some(entry) = registry.entries.get(&(image, root)) else {
+            anyhow::bail!("missing native billboard root {root:#x}");
+        };
+        ensure!(root != 0 && !roots[..i].contains(&root)
+            && entry.g5.is_none() && entry.post_shell.is_none()
+            && entry.host != 0 && !hosts[..i].contains(&entry.host)
+            && entry.store.base == 0 && entry.store.size == bytes && entry.billboard_count.is_none(),
+            "billboard lane {i} root {root:#x} generation {} expected fresh dedicated {bytes} bytes, got {} receipt {:?}",
+            entry.store.generation, entry.store.size, entry.billboard_count);
+        hosts[i] = entry.host;
+    }
+    // Validate all three before the first write. Do not initialize the odd
+    // count's rounding element, and never reseed a live generation.
+    for (root, host) in roots.into_iter().zip(hosts) {
+        for i in 0..count as usize {
+            // SAFETY: fresh HOST_COHERENT mapping held by entry.store.lease,
+            // sized for at least count pairs. The padding pair is excluded.
+            unsafe { (host as *mut [u32; 2]).add(i).write_unaligned([0, 3840]) };
+        }
+        registry.entries.get_mut(&(image, root)).unwrap().billboard_count = Some(count);
+    }
+    Ok(())
+}
+
 
 /// The registry entry of a live record (one `ROOTS` snapshot).
 fn live_entry(image: usize, root: usize) -> Option<Entry> {
@@ -1291,11 +1359,43 @@ mod tests {
     /// r197: a whole-constructor root (bank-ring lane `0532612E`) destroyed through the inlined
     /// `00C95770` path leaves the registry; an unknown object is not touched.
     #[test]
+    fn billboard_cold_seed_is_atomic_across_roots_and_preserves_padding() {
+        let mut registry = RootRegistry { entries: BTreeMap::new(), retired_g5: Default::default() };
+        let mut lanes = [[[77u32; 2]; 4]; 3];
+        for (i, lane) in lanes.iter_mut().enumerate() {
+            let store = RootBacking {
+                buffer: vk::Buffer::null(), base: 0, size: 32, generation: i as u64 + 1, lease: Arc::new(()),
+            };
+            registry.entries.insert((1, i + 1), Entry {
+                store, host: lane.as_mut_ptr() as usize, billboard_count: None, g5: None, post_shell: None,
+            });
+        }
+        // SAFETY: the local arrays hold four writable pairs per registered root.
+        unsafe {
+            seed_billboard(&mut registry, 1, [0; 3], 0).unwrap();
+            assert!(seed_billboard(&mut registry, 1, [1, 2, 2], 3).is_err());
+            assert!(seed_billboard(&mut registry, 1, [1, 2, 9], 3).is_err());
+            assert!(seed_billboard(&mut registry, 1, [1, 2, 3], 5).is_err());
+            assert_eq!(lanes, [[[77; 2]; 4]; 3]);
+            seed_billboard(&mut registry, 1, [1, 2, 3], 3).unwrap();
+            for lane in &lanes {
+                assert_eq!(lane[..3], [[0, 3840]; 3]);
+                assert_eq!(lane[3], [77; 2]);
+            }
+            assert!(registry.entries.values().all(|e| e.billboard_count == Some(3)));
+            lanes[0][0] = [1, 123];
+            assert!(seed_billboard(&mut registry, 1, [1, 2, 3], 3).is_err());
+            assert_eq!(lanes[0][0], [1, 123]);
+        }
+    }
+
+
+    #[test]
     fn inlined_destroy_retires_whole_constructor_roots() {
         let key = (0x5200_0000usize, 0x5200_0040usize);
         let lease: Arc<dyn Send + Sync> = Arc::new(());
         let store = RootBacking { buffer: vk::Buffer::null(), base: 0, size: 0x6b30, generation: 1, lease };
-        ROOTS.lock().unwrap().entries.insert(key, Entry { store, g5: None, post_shell: None });
+        ROOTS.lock().unwrap().entries.insert(key, Entry { store, host: 0, billboard_count: None, g5: None, post_shell: None });
         retire_post_shell(key.0, key.1 + 8);
         assert!(ROOTS.lock().unwrap().entries.contains_key(&key), "other objects replay unchanged");
         retire_post_shell(key.0, key.1);

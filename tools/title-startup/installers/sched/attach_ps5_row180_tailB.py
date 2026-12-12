@@ -38,6 +38,7 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _SYMBOLS = {
     "declare": b"skylinevice_prepare_row180_billboard_declaration",
     "native": b"skylinevice_row180_tailb_native",
+    "initialize": b"skylinevice_initialize_row180_billboard_roots",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
@@ -119,6 +120,9 @@ def install_row180_tailB(scene_code, scene_code_rva, export_iat_rva, app_retarge
     t = begin(*SECOND)
     t.test_mask("native", 1)
     t.rel("0f84", "stock")
+    # Fresh 035099DE triple. Restore the original AX before 035099FD.
+    t.image()
+    t.call("initialize")
     t.restore()
     t.rel("668905", _pe(_WORD_AF34))  # original 035099FD store
     t.rel("8a05", _pe(_SELECTOR_AF48))

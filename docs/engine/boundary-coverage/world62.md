@@ -1023,3 +1023,13 @@ The phase 35 callback prepares CS624 and CS625 through the first capacity flush,
 The two snapshots covered 960000 and 608000 bytes at zero buffer offset. Child 10188F7A00 matched binding 8 and all eleven words at 106DBFFF00 matched the writer. Binding 13 selected lane zero of shell 1018774A80, root 1018ADA3E0, generation 277, with 801 records in 6416 bytes. A valid lease does not establish initial atomic values. Both billboard dispatches remain pending.
 
 Work 102DC89E70, table 10A0046E8D0, args 10AAC4F8800 and list 10AA822FD00 joined at row 2949 segment zero. CPU selection was zero and args [0,1,0,0]. The proxy still faulted writing to 8 at 063EF15D before submission. The mask restore probe installed without a hit. Nine staged checks and 453 focused host tests passed. See target/world65t-test.log, target/ps5-kyty-world65t.log(.err) and target/svtrace/world65t/probes.jsonl.
+
+## World65u ordered culling
+
+The native branch at 035099F6 initializes three dedicated coherent allocations after 035099DE. The initial pair is inferred from the matching CPU seed and CS58 next-slot reset. Stock supplies no initial span for these GPU roots. The constructor writes only the logical count after validating all three mappings. The receipt belongs to the allocation generation. Job 66 reads feedback into the CPU mirror, so later dispatches must never upload that mirror over live results. See the [named sites](world65u-names.tsv) and [fresh IDA verification](world65u-verify.tsv). The two fields inside 0BF2AF50 have offset aliases in its repeatable comment. All three affected pseudo-C bodies regenerated.
+
+The normal boot observed shell 101876CA00, roots 1018AD1DE0, 1018AD1E40 and 1018AD1EA0 and 801 logical entries. The first two pairs at 03509A30 were [0,3840]. Binding 13 retained the first root, backing generation 179 and range 6416. The separate 44-byte record from child 10188EF9A0 matched all eleven words.
+
+At epoch 2132 slot 2 generation 710, job 65 recorded 960 depth draws and three reductions. Job 83 recorded CS619 (727), CS624 (302) and CS625 (187) with compute barriers. Segment 3 selected CS629. No later segment or capacity flush was recorded. Work 102DCD4B20, table 10A1506C0A0, args 10AAD269F80 and list 10AA8FA0F00 joined at row 28 segment zero, CPU selection zero and args [0,1,0,0]. The write to address 8 at 063EF15D still precedes submission. Neither GPU output nor next-slot reset is verified.
+
+All 470 focused host tests passed. The row 180 fixture verified 2384 staged thunk bytes, native and stock paths, and rejection of 32 damaged bytes. The other nine staged checks passed. Mask restore had no live hit. See target/world65u-test.log, target/ps5-kyty-world65u.log(.err) and target/svtrace/world65u/probes.jsonl.

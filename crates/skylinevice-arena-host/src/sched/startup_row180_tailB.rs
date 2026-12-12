@@ -174,6 +174,39 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_billboard_declaration(
         .unwrap_or(2)
 }
 
+/// After the three 035099DE grid constructors, before the stock CPU mirror.
+/// Missing native mappings are diagnosed here. Only the dispatch consumer
+/// requires a successful initialization receipt.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_initialize_row180_billboard_roots(image: usize) {
+    effect_bridge_result("row 180 billboard cold roots", || {
+        use crate::startup_title_memory::read_title_memory;
+        let mut count = [0; 4];
+        read_title_memory((image + PE_SHIFT + 0x0BF2_AF84) as *const u8, &mut count)?;
+        let count = u32::from_le_bytes(count);
+        if count == 0 {
+            return Ok(());
+        }
+        let mut shell = [0; 8];
+        read_title_memory((image + PE_SHIFT + 0x0BF2_AF40) as *const u8, &mut shell)?;
+        let shell = usize::from_le_bytes(shell);
+        ensure!(shell != 0, "missing billboard shell");
+        let mut bytes = [0; 24];
+        read_title_memory(shell as *const u8, &mut bytes)?;
+        let roots = std::array::from_fn(|i| {
+            usize::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap())
+        });
+        // SAFETY: native SECOND is reached before the constructor returns
+        // or exposes the new lanes to any dispatched work.
+        unsafe { crate::startup_prim_grid_roots::initialize_billboard(image, roots, count) }?;
+        eprintln!(
+            "SkylineVice billboard cold roots shell={shell:#x} roots={roots:#x?} count={count} pair=[0,3840]"
+        );
+        Ok(())
+    });
+}
+
+
 /// Drop the retained effect (process teardown / tests).
 #[allow(dead_code)]
 pub(crate) fn clear() {

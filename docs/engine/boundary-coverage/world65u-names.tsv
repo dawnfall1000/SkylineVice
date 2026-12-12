@@ -1,0 +1,14 @@
+va	name	kind	comment
+035099F6	BeginBillboardResetTechniqueLookup	code	The three bank roots have returned from 035099DE. Native startup can initialize their atomics here before the selector and CPU mirror stores. Stock reads the effect pointer.
+03509A50	PublishBillboardMirrorLength	code	Store 0BF2AF84 into the live length at 0BF2AF54. The 03509A6F loop fills exactly this many pairs.
+03509A5A	LoadBillboardMirrorForSeed	code	0BF2AF58 is the destination of the CPU cold seed and later job 66 readback. It is not a GPU upload on that job.
+0134F693	LoadBillboardFeedbackShell	code	Job 66 tests for a live 0BF2AF40 before marking the current feedback slot.
+0134F6CE	StampBillboardFeedbackLane	code	For a nonnegative slot word set bit 31 and renderer epoch shifted four, preserving the low slot nibble.
+0134F74B	StoreBillboardFeedbackSerial	code	Store twice the selected thread serial plus one at shell +40h indexed by slot.
+0134F784	MapBillboardFeedbackForReadback	code	0133CA50 must succeed and return a nonnull pointer before the CPU mirror is replaced.
+0134F799	LoadBillboardReadbackLength	code	Read 0BF2AF54 logical entries. Copy length is eight times this count, excluding even capacity padding.
+0134F79F	SelectBillboardReadbackDestination	code	Job 66 copies from mapped feedback into 0BF2AF58 at 0134F7AA before selecting the next slot reset.
+024A26F1	CompareBillboardCullEpoch	code	For a negative slot word compare bits 4 through 30 to 0E7BB964 shifted four. Same epoch keeps the slot.
+024A2723	AdvanceStaleBillboardCullSlot	code	Compare exchange stale stamp into the next low nibble modulo one or three. 024A25DB continues even on contention and 024A25E9 reloads the slot when the semantic is live.
+0BF2AF54	BillboardFeedbackMirrorLength	data	Dword length in pairs published by 03509A50 and consumed by 0134F799.
+0BF2AF58	BillboardFeedbackMirrorData	data	Pointer to eight-byte CPU entries. Seeded at 03509A6F and overwritten from successful feedback mappings at 0134F7AA.

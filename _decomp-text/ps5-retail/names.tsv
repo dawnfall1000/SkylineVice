@@ -33143,6 +33143,12 @@ va	name	kind
 0134F0CF	GateWeatheringGaussianOnQword0B3F5488	code
 0134F1F6	LoadPostDrainWeatheringEffect_0134F1F6	code
 0134F3F4	LoadPostDrainWeatheringEffect_0134F3F4	code
+0134F693	LoadBillboardFeedbackShell	code
+0134F6CE	StampBillboardFeedbackLane	code
+0134F74B	StoreBillboardFeedbackSerial	code
+0134F784	MapBillboardFeedbackForReadback	code
+0134F799	LoadBillboardReadbackLength	code
+0134F79F	SelectBillboardReadbackDestination	code
 0134F7AA	call_memcpy_134f7aa	code
 0134F7EE	FrameJobBillboardRootGate	code
 0134F866	ReadBillboardJobWriteSemantic	code
@@ -60727,6 +60733,8 @@ va	name	kind
 024A266A	ReadInstanceCullComputeStageIndex	code
 024A26A3	DispatchScheduledInstanceCullingBatch	code
 024A26E6	RetryUnconsumedCullItems	code
+024A26F1	CompareBillboardCullEpoch	code
+024A2723	AdvanceStaleBillboardCullSlot	code
 024A279A	AdvanceCullGroupSlotWalk	code
 024A287C	FlushFinalAsyncCullBatch	code
 024A2881	LoadAsyncProxySelectionList	code
@@ -86782,9 +86790,12 @@ va	name	kind
 035099C1	PublishBillboardInstanceShell	code
 035099DE	CreateBillboardInstanceBank	code
 035099E7	SelectBillboardInstanceWriteHash	code
+035099F6	BeginBillboardResetTechniqueLookup	code
 035099FD	PublishBillboardInstanceWriteSemantic	code
 03509A30	Row180TailBRejoinSecond	code
 03509A36	PublishBillboardResetSelector	code
+03509A50	PublishBillboardMirrorLength	code
+03509A5A	LoadBillboardMirrorForSeed	code
 03509A61	LoadBillboardColdPair	code
 03509A6F	SeedBillboardCpuMirrorEntry	code
 03509A7B	SeedBillboardColdSampledLanes	code

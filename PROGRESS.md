@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world65t](docs/engine/boundary-coverage/world62.md#world65t-billboard-bindings) retained CS624 and CS625 bindings. CS624 led. The proxy stopped at 063EF15D before submission.
-- **Next** — Verify billboard output initialization and next-slot reset before dispatching in engine order. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
+- **Last boot** — [world65u](docs/engine/boundary-coverage/world62.md#world65u-ordered-culling) recorded CS619, CS624 and CS625 in order. Segment 3 needs CS629. The proxy stopped at 063EF15D before submission.
+- **Next** — Bind CS629, CS634 and CS639, handle CS621 and flush, and verify next-slot reset. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world65u)
+
+[The cold bank and ordered dispatches](docs/engine/boundary-coverage/world62.md#world65u-ordered-culling) reached the same live root. All 470 focused tests passed. The game recorded 1216 workgroups before CS629.
 
 ### 2026-12-12 (world65t)
 

@@ -69,11 +69,10 @@ fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Resul
     ensure!(alias != 0, "missing write view {}", context());
     let view = raw::acquire(image, alias)
         .with_context(context)?
-        .with_context(context)?;
+        .with_context(|| format!("missing native write alias {}", context()))?;
     validate(view.shape, 8, records).with_context(context)?;
     let info = view.descriptor();
     whole(info, view.shader_offset, u64::from(records) * 8).with_context(context)?;
-    (rec.retain)(view.clone())?;
     observe_once("CS624 b13 72BE9840", alias as u64, || {
         format!(
             "{} root={:#x} generation={} backing_generation={} buffer={:?} offset={} shader_offset={} range={} stride=8",
@@ -87,6 +86,14 @@ fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Resul
             info.range
         )
     });
+    ensure!(
+        crate::startup_prim_grid_roots::billboard_initialized(
+            image, view.root, view.backing_generation, count,
+        ),
+        "missing billboard initialization {} root={:#x} backing_generation={}",
+        context(), view.root, view.backing_generation
+    );
+    (rec.retain)(view)?;
     Ok(info.buffer)
 }
 
@@ -149,7 +156,7 @@ fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<
         Ok((lease, desc.generation))
     })
     .with_context(context)?
-    .with_context(context)?;
+    .with_context(|| format!("missing structured read owner {}", context()))?;
     let handle = buffer.handle();
     ensure!(
         handle != vk::Buffer::null(),
