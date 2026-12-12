@@ -321,7 +321,7 @@ pub(crate) enum Op {
 pub(super) enum ModelLayout {
     Structure,
     Grass,
-    Layered { words: usize },
+    Layered { words: usize, layered: usize },
 }
 
 fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
@@ -333,19 +333,19 @@ fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
 }
 
 // 2670 PC738 and 2671 PC708 use USER[2]+560h to read mesh word 2.
-// The paired pixel shader uses word 3 as D2Array and words 0,1,4,5 as D2.
-// Only 5024 and 5025 also read D2 word 6. Keep these full stage fingerprints
-// paired with their pass even where several effects share the same programs.
+// Those paired pixel shaders use word 3 as D2Array. Dirt variants keep
+// mesh word 2 and move D2Array to word 4 (PS4044 PC334 and PS3656 PC494).
+// Pair the full fingerprints with their pass, including shared programs.
 fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Option<ModelLayout> {
-    let words = match (ordinal, mesh) {
+    let (words, layered) = match (ordinal, mesh) {
         (20, (2670, 0x27fc_eda6_58d4_49de)) => match pixel {
             (2965, 0x3e87_3ada_8ae9_43a9)
             | (2996, 0x826e_f6f6_6b80_c427)
             | (3119, 0x9fe5_7798_d77d_22f7)
             | (4606, 0xbff5_4240_4eb3_f164)
             | (4745, 0x60da_3d52_4336_b8bb)
-            | (5083, 0x9462_2d6c_a432_c761) => 6,
-            (5024, 0x7f42_fbe8_c5d8_9e0a) => 7,
+            | (5083, 0x9462_2d6c_a432_c761) => (6, 3),
+            (5024, 0x7f42_fbe8_c5d8_9e0a) => (7, 3),
             _ => return None,
         },
         (21, (2671, 0x0212_7be8_b760_7c2a)) => match pixel {
@@ -354,13 +354,20 @@ fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Op
             | (3120, 0x880d_c682_278a_fc4a)
             | (4607, 0xd75a_2651_70e0_a678)
             | (4746, 0xc9b0_92e0_1281_1225)
-            | (5084, 0x15e2_83c0_dd4b_817d) => 6,
-            (5025, 0x8825_afac_736e_a13d) => 7,
+            | (5084, 0x15e2_83c0_dd4b_817d) => (6, 3),
+            (5025, 0x8825_afac_736e_a13d) => (7, 3),
             _ => return None,
         },
+        // Emissive PS4329/4330 PC7D4 addresses word 3, PC44C word 6.
+        (20, (4199, 0xc575_7cf8_10e5_f3a5)) if pixel == (4329, 0x58b7_be62_be07_713e) => (7, 3),
+        (21, (4200, 0xc807_1a64_3693_7420)) if pixel == (4330, 0x358b_6eb8_82ab_aa50) => (7, 3),
+        (20, (3801, 0x0b25_11b5_da75_cd05)) if pixel == (4044, 0xa10d_6021_9df8_1b60) => (7, 4),
+        (21, (3802, 0xe704_1f9a_f4c1_0f70)) if pixel == (4045, 0x6b9e_ba31_1440_dd68) => (7, 4),
+        (20, (3378, 0xf838_9353_b0ab_577b)) if pixel == (3656, 0xdd54_7f0f_1ac8_01a5) => (8, 4),
+        (21, (3379, 0x2d33_b8c8_ccac_1177)) if pixel == (3657, 0x4163_1bdf_2be3_e8ca) => (8, 4),
         _ => return None,
     };
-    Some(ModelLayout::Layered { words })
+    Some(ModelLayout::Layered { words, layered })
 }
 
 /// Pass inputs retain the vertex-facing NGG stage and the reflected USER end.
@@ -520,7 +527,8 @@ pub(crate) fn plan<M: TitleMemory>(
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
         let model = if trailing_scalar {
             registry.model_material_scalar(image, pass).filter(|&kind| match kind {
-                ModelLayout::Layered { words } => matches!(ordinal, 20 | 21) && matches!(words, 6 | 7),
+                ModelLayout::Layered { words, layered } =>
+                    matches!(ordinal, 20 | 21) && batch_mesh_word(words, layered) == Some(2),
                 _ => wetness_identity(name, ordinal) == Some(kind),
             })
         } else {
@@ -560,7 +568,7 @@ pub(crate) fn plan<M: TitleMemory>(
                 let required = match (proxy, model) {
                     (Some(ProxyLayout::Slod), _) => 8,
                     (Some(ProxyLayout::Batch { count, .. }), _) => (count * 4) as u64,
-                    (_, Some(ModelLayout::Layered { words })) => (words * 4) as u64,
+                    (_, Some(ModelLayout::Layered { words, .. })) => (words * 4) as u64,
                     (_, Some(ModelLayout::Grass)) => 16,
                     _ => 20,
                 };
@@ -1908,13 +1916,19 @@ mod tests {
     fn model_layered_checks_both_stage_fingerprints_and_pass_order() {
         let a = (2670, 0x27fc_eda6_58d4_49de);
         let b = (2671, 0x0212_7be8_b760_7c2a);
-        for (ordinal, mesh, pixel, words) in [
-            (20, a, (2965, 0x3e87_3ada_8ae9_43a9), 6),
-            (21, b, (5084, 0x15e2_83c0_dd4b_817d), 6),
-            (20, a, (5024, 0x7f42_fbe8_c5d8_9e0a), 7),
-            (21, b, (5025, 0x8825_afac_736e_a13d), 7),
+        for (ordinal, mesh, pixel, words, layered) in [
+            (20, a, (2965, 0x3e87_3ada_8ae9_43a9), 6, 3),
+            (21, b, (5084, 0x15e2_83c0_dd4b_817d), 6, 3),
+            (20, a, (5024, 0x7f42_fbe8_c5d8_9e0a), 7, 3),
+            (21, b, (5025, 0x8825_afac_736e_a13d), 7, 3),
+            (20, (4199, 0xc575_7cf8_10e5_f3a5), (4329, 0x58b7_be62_be07_713e), 7, 3),
+            (21, (4200, 0xc807_1a64_3693_7420), (4330, 0x358b_6eb8_82ab_aa50), 7, 3),
+            (20, (3801, 0x0b25_11b5_da75_cd05), (4044, 0xa10d_6021_9df8_1b60), 7, 4),
+            (21, (3802, 0xe704_1f9a_f4c1_0f70), (4045, 0x6b9e_ba31_1440_dd68), 7, 4),
+            (20, (3378, 0xf838_9353_b0ab_577b), (3656, 0xdd54_7f0f_1ac8_01a5), 8, 4),
+            (21, (3379, 0x2d33_b8c8_ccac_1177), (3657, 0x4163_1bdf_2be3_e8ca), 8, 4),
         ] {
-            assert_eq!(layered_model_pair(ordinal, mesh, pixel), Some(ModelLayout::Layered { words }));
+            assert_eq!(layered_model_pair(ordinal, mesh, pixel), Some(ModelLayout::Layered { words, layered }));
             assert!(layered_model_pair(ordinal ^ 1, mesh, pixel).is_none());
             assert!(layered_model_pair(ordinal, (mesh.0, mesh.1 ^ 1), pixel).is_none());
             assert!(layered_model_pair(ordinal, mesh, (pixel.0, pixel.1 ^ 1)).is_none());
@@ -1923,13 +1937,15 @@ mod tests {
         assert!(layered_model_pair(20, a, (5047, 0xa78b_c950_b156_e71e)).is_none());
         assert!(layered_model_pair(21, b, (5048, 0x3014_b4e0_c212_ad77)).is_none());
         assert!(layered_model_pair(20, a, (2966, 0x8785_14e4_1a35_d9d3)).is_none());
+        assert!(layered_model_pair(20, (3801, 0x0b25_11b5_da75_cd05), (3656, 0xdd54_7f0f_1ac8_01a5)).is_none());
+        assert!(layered_model_pair(21, (3379, 0x2d33_b8c8_ccac_1177), (4045, 0x6b9e_ba31_1440_dd68)).is_none());
     }
 
     #[test]
     fn model_layered_preserves_payload_tail_and_rejects_short_records_before_epoch() {
         for ordinal in [20usize, 21] {
-            for words in [6usize, 7] {
-                let kind = ModelLayout::Layered { words };
+            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4)] {
+                let kind = ModelLayout::Layered { words, layered };
                 let registry = ModelRegistry("shared_effect", ordinal, Some(kind));
                 for size in [words - 1, words, words + 2] {
                     let mut m = wetness(size as u8, DATA);
@@ -1949,7 +1965,7 @@ mod tests {
                     }
                     let plan = result.unwrap();
                     assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
-                    m.write(DATA, &[0; 36]).unwrap();
+                    m.write(DATA, &[0; 40]).unwrap();
                     assert_eq!(plan.payload, Some(ModelPayload { kind, set: SET, effect: E, bytes: expected }));
                 }
             }

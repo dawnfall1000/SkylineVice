@@ -244,7 +244,8 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = false;
     let mut layered = false;
-    const LAYERED: [&str; 9] = [
+    const LAYERED: [&str; 12] = [
+        "standard_emissive_layer", "standard_dirt", "standard_anisotropy_dirt",
         "standard", "standard_secmo", "standard_cloth", "standard_lod", "standard_cloth_secmo",
         "standard_flakes", "standard_glints", "standard_retroreflection", "standard_translucency",
     ];
@@ -357,8 +358,13 @@ fn mounted_model_family() -> Result<()> {
                     let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("model material PS")?)?;
                     let kind = model_pair(&name, pass.ordinal, &input, &ps).context("unverified model pair")?;
                     if standard {
-                        let words = if name == "standard_retroreflection" { 7 } else { 6 };
-                        ensure!(kind == (ModelLayout::Layered { words }), "wrong model span {name}");
+                        let (words, layered) = match name.as_ref() {
+                            "standard_retroreflection" | "standard_emissive_layer" => (7, 3),
+                            "standard_dirt" => (7, 4),
+                            "standard_anisotropy_dirt" => (8, 4),
+                            _ => (6, 3),
+                        };
+                        ensure!(kind == (ModelLayout::Layered { words, layered }), "wrong model span {name}");
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
                         ensure!(fixed == [(66, false), (67, false), (75, false), (82, false)],

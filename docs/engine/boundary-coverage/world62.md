@@ -1873,3 +1873,23 @@ Zword binary `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a`.
 322 checks passed. Staged DLL `3ee2abe8a8d84e295c89aa336a4d053e5dd1e6d8d7fdb0b9074f84cdd82d596b` resolved 989 imports from 1,062 exports. Four staged PE checks passed. Boundary census reported 327 uncovered entries before normal startup.
 
 World67v reached intro frame 450, twelve distinct job 69 proxy combinations and two job 70 model recordings at epoch 1333. Standard 20 recorded CS656 with 57 meshlets. Grass 2 recorded CS656 with nine meshlets. A2 uploaded 1,360 bytes, A227 uploaded 288 and the extra texture owners were 10A001EB340 and 10A001EB2C0. B51 resolved to BC7_UNORM_BLOCK and B228 to R16_UNORM. The next 0009B250 phase 0 refused standard_emissive_layer 20 prebuilt scalar 1. No GPU completion or world presentation established. See `target/ps5-kyty-world67v.log.err`.
+
+## world67w Emissive and dirt model materials
+
+The world67v failure was on the 0009B250 inline model path at phase 0. The pass reads scalar 1 relative to engine storage. The existing model capture gives mesh and pixel stages the same private material snapshot at USER[2]+560h, checked against both mounted stage hashes and the pass ordinal. Mesh word 2 remains D1. All remaining image words except the indicated layered word are flat D2. Preserve bytes after the indicated prefix.
+
+| Effect | Passes | Mesh and pixel | Prefix words | D2Array word | Pixel source |
+| --- | --- | --- | --- | --- | --- |
+| standard_emissive_layer | 20, 21 | 4199/4329, 4200/4330 | 7 | 3 | 7D4, descriptor 7F4, gradient samples 8B8/8C8 and adjusted sample 91C |
+| standard_dirt | 20, 21 | 3801/4044, 3802/4045 | 7 | 4 | 334, samples 40C/41C/470 |
+| standard_anisotropy_dirt | 20, 21 | 3378/3656, 3379/3657 | 8 | 4 | 494, samples 56C/57C/5D0 |
+
+The emissive implicit sample at 5E0 has a scalar index. PS4329/4330 load material word 1 into s106 at 574, scale by 32 at 5A8 and fetch the T32 descriptor at 5C4. The half interpolation at 584, 58C, 59C and 5BC writes a vector register. Admitting the exact VOP3 35A form preserves the scalar proof. The regression overwrites VCC before the shift and before the fetch to check both invalidations. All five lane-uniform tests passed. The mounted check requires all 24 pass variants across twelve families, validates the paired stage IDs, descriptor bank ownership, sampler slots 66/67/75/82 and relocated SPIR-V.
+
+World67w scanned 12,239 model candidates. Planned cases increased from 3,315 to 3,357, with 42 gains and no losses. The number reporting implicit-LOD failures fell from 201 to 92. A plan may still have missing inputs. The paired 4199/4329 and 4200/4330 programs also occur in standard_emissive_layer_secmo. No new ELF address was identified. The new PCs are relative to the mounted shaders.
+
+A separate paired interface check of standard_interior 20/21 found two independent failures. Mesh 4843/4844 emits 0–10, including packed 300808. Pixel 4814/4815 consumes 1–10, including 300008. The current high-half mapping to 0 overlaps the mesh's existing output even though the pixel does not consume 0. Both stages need a shared free location. Independently the pixel decoder stops at 1C14 on F08C0F0C. Pinned Kyty ImageOps.cpp identifies opcode 23h as image_sample_d_cl, which uses both gradients and a minimum LOD. Verify support for the clamp on the enabled Vulkan device before lowering. Related PS3339/3340 also reaches this opcode at 270C.
+
+322 arena checks passed. Staged DLL `50e7907c78dd15022851c4b46302255617389f21c52ddc71536e35a252779125` resolved 989 imports from 1,062 exports. Four PE checks passed and 327 census entries remained uncovered before the boot.
+
+The normal boot reached intro frame 450, twelve distinct proxy combinations and CS656 model recordings for grass 2 (seven meshlets) and standard 20 (57) at epoch 1264. Standard_emissive_layer 20 passed phase 0 and acquired all seven material views, including the BC7 array. Phase 2 reported A72 absent and resolved A146, A100 and A145 after the failure. No completed world frame. See `target/ps5-kyty-world67w.log.err`.

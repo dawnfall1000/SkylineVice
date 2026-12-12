@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67v](docs/engine/boundary-coverage/world62.md#world67v-grass-frame-textures-and-ripple-records) recorded standard 20 and grass 2 in job 70. No completed world frame yet.
-- **Next** — Resolve standard_emissive_layer 20 scalar 1 and the paired shader's uniform texture access. Include the two dirt siblings.
+- **Last boot** — [world67w](docs/engine/boundary-coverage/world62.md#world67w-emissive-and-dirt-model-materials) bound all seven emissive material views. Only A72 remained missing in this draw.
+- **Next** — Use the existing geometry free-list producer for read ordinal 12 and sibling model and proxy rows.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67w)
+
+- Fixed scalar index tracking across half interpolation. Added three paired effects. 322 arena and five shader checks passed. 42 additional plans, zero lost.
+- Standard and grass recorded. Emissive 20 reached phase 2. [Mounted checks and live result](docs/engine/boundary-coverage/world62.md#world67w-emissive-and-dirt-model-materials).
 
 ### 2026-12-12 (world67v)
 

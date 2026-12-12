@@ -82,9 +82,11 @@ fn may_write_vcc(i: &Inst) -> bool {
         Enc::VOPC => !(i.w[0] & 0x1ff == 249 && i.w[1] & (1 << 15) != 0),
         // PS5996 keeps the table offset in VCC_LO from 0x644 through 0x744.
         // PS2421 at 0xc14 and PS2438 at 0x528 also write only a VGPR.
+        // PS4329/4330 interpolate f16 in both phases while s106 holds the material index.
         Enc::VOP3 => !matches!((i.op, n),
             (0x141, "v_mad_f32") | (0x11f, "v_mac_f32") |
-            (0x101, "v_cndmask_b32") | (0x342, "v_interp_p1ll_f16")),
+            (0x101, "v_cndmask_b32") | (0x342, "v_interp_p1ll_f16") |
+            (0x35a, "v_interp_p2_f16")),
         // PS2383 PC 0x2ec..0x2fc uses V_FMA_MIX_F32 between the index
         // shift and the T# fetch. Its sole destination is a VGPR.
         Enc::VOP3P => !matches!((i.op, n), (0x20, "v_fma_f32")),
@@ -160,6 +162,10 @@ mod tests {
             0xd51f_8021, 0x0002_311b, // v_mac_f32
         ]);
         words.extend_from_slice(after_shift);
+        uniform_at_fetch(words)
+    }
+
+    fn uniform_at_fetch(mut words: Vec<u32>) -> bool {
         let pc = (words.len() * 4) as u32;
         words.extend([0xf42c_0528, 0xd400_0000, 0xbf81_0000]); // T# fetch, s_endpgm
         let bytes: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
@@ -206,5 +212,35 @@ mod tests {
     fn lane_uniform_material_offset_survives_interp_until_vcc_write() {
         assert!(uniform_texture_offset(&[], &[0xd742_000d, 0x0002_0085])); // v_interp_p1ll_f16 v13
         assert!(!uniform_texture_offset(&[], &[0xd742_000d, 0x0002_0085, 0x7d84_0081]));
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_survives_both_interp_phases_around_in_place_shift() {
+        // PS4329/4330 PC574..5C4. Use the fixture's material and T# bases,
+        // preserving the s106 load, in-place shift and intervening VALU words.
+        let mut words = vec![
+            0xf408_1301, 0xfa00_0540, // s[76:79] material
+            0xf408_1400, 0xfa00_0010, // s[80:83] T# table
+            0xbf8c_c07f,
+            0xf420_1aa6, 0x1600_0004, // s_buffer_load_dword s106, s[76:79], s11 + 4
+            0xd75a_400c, 0x041e_0305,
+            0xd75a_000c, 0x0416_0245,
+            0xd742_0005, 0x0002_0005,
+            0xd75a_400b, 0x041a_0345,
+            0xbf8c_c07f,
+        ];
+        let shift = words.len();
+        words.extend([
+            0x8f6a_856a, // s_lshl_b32 s106, s106, 5
+            0xcc20_1006, 0x9a02_1915,
+            0xcc20_000a, 0x9a02_1916,
+            0xd75a_0019, 0x0416_0205,
+        ]);
+        assert!(uniform_at_fetch(words.clone()));
+        for at in [shift, words.len()] {
+            let mut overwritten = words.clone();
+            overwritten.insert(at, 0x7d84_0081); // v_cmp_eq_u32 1, v0 writes VCC
+            assert!(!uniform_at_fetch(overwritten));
+        }
     }
 }
