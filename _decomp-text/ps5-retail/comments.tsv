@@ -15494,6 +15494,8 @@ va	kind	text
 0012A336	line_rpt	ReadRetailImContextStreamOwnerForFetch. Context sync reads the owner from +0x122B0 for descriptor recording.
 0012A343	line_rpt	ReadRetailImContextStreamOffsetAndStride. Combines the bound offset and stride at +0x123C8 with backing base, yielding the original fetch descriptor. Native binding retains the same logical records with offset zero.
 0012A3F1	line_rpt	ConsumeRetailPendingDrawScissor. Static draw-state consumer loads scissor in the 0x12200 block. Full clear needs effective scissor and sample coverage.\nConsumeRetailPendingDrawScissor. Static: dirty bit 28; ctx+12200/+12204/+12208/+1220C x, y, w, h. Source: target/handoff-menu-providers.md.
+0012A400	line_rpt	world65e [95d548b7313a:2] | Dirty bit 28. Add pending y from +12204 to height from +1220C for the bottom edge.
+0012A423	line_rpt	world65e [95d548b7313a:3] | Add width from +12208 to pending x from +12200 for the right edge.
 0012A4E5	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetCxRegistersIndirect, NID ZvwO9euwYzc, target ELF VA 0x8f690e0
 0012A551	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetCxRegistersIndirect, NID ZvwO9euwYzc, target ELF VA 0x8f690e0
 0012A5B4	line_rpt	r108 [wk-r77-agccells/ida-queue.tsv] Stock CX register list read on cold ctx+49067 gate. Native emitter entry bypasses register packaging; unadmitted replay must not fabricate a list pointer.
@@ -57866,8 +57868,13 @@ va	kind	text
 011E6BC8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011E6BF1	line_rpt	world64o [6fc69e8d56d8:2] | Store camera pointer at TLS -20h. Job 65 calls at 02E35E36. Four-plane classifier 002E1F30 reads this slot.
 011E6C11	line_rpt	world64o [6fc69e8d56d8:3] | Non-null camera copies its +6CCh byte to TLS -A40h. Job 65 tests this at 02E360A6 and 02E361A1.
+011E7478	line_rpt	world65e [95d548b7313a:4] | Load camera+718 float4 x,y,width,height after the TLS renderer context test at 011E7473. Job 65 caller 02E35E36.
+011E7480	line_rpt	world65e [95d548b7313a:5] | Load two depth values at camera+728 to compare with context+121F8.
 011E74CB	line_rpt	world64p [dabc1e8a4ff5:10] | Camera byte +716h equal to 1 falls through to ordinary projection packing, else branch 011E8F91.
 011E79DA	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+011E7A97	line_rpt	world65e [95d548b7313a:6] | Select the 24 bytes at camera+718 after comparison with the pending viewport. Camera stride 730h.
+011E7AA9	line_rpt	world65e [95d548b7313a:7] | Store camera+728 into context+121F8.
+011E7AB8	line_rpt	world65e [95d548b7313a:8] | Store camera+718 into context+121E8 and compare all six values against +12258 to update dirty bit 27.
 011E7DC0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011E802E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011E80A6	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0

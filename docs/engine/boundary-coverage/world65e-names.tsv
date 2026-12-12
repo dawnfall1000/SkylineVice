@@ -1,0 +1,8 @@
+va	name	kind	comment
+0012A400	ComputePendingScissorBottom	code	Dirty bit 28. Add pending y from +12204 to height from +1220C for the bottom edge.
+0012A423	ComputePendingScissorRight	code	Add width from +12208 to pending x from +12200 for the right edge.
+011E7478	LoadPhaseCameraViewportRectangle	code	Load camera+718 float4 x,y,width,height after the TLS renderer context test at 011E7473. Job 65 caller 02E35E36.
+011E7480	LoadPhaseCameraViewportDepthRange	code	Load two depth values at camera+728 to compare with context+121F8.
+011E7A97	SelectChangedCameraViewport	code	Select the 24 bytes at camera+718 after comparison with the pending viewport. Camera stride 730h.
+011E7AA9	StorePhaseViewportDepthRange	code	Store camera+728 into context+121F8.
+011E7AB8	StorePhaseViewportRectangle	code	Store camera+718 into context+121E8 and compare all six values against +12258 to update dirty bit 27.

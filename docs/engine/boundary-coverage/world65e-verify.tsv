@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0012A400	ComputePendingScissorBottom	0012A400	ELF_BYTES_MATCH	PASS
+0012A423	ComputePendingScissorRight	0012A423	ELF_BYTES_MATCH	PASS
+011E7478	LoadPhaseCameraViewportRectangle	011E7478	ELF_BYTES_MATCH	PASS
+011E7480	LoadPhaseCameraViewportDepthRange	011E7480	ELF_BYTES_MATCH	PASS
+011E7A97	SelectChangedCameraViewport	011E7A97	ELF_BYTES_MATCH	PASS
+011E7AA9	StorePhaseViewportDepthRange	011E7AA9	ELF_BYTES_MATCH	PASS
+011E7AB8	StorePhaseViewportRectangle	011E7AB8	ELF_BYTES_MATCH	PASS

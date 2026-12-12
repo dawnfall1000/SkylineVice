@@ -2469,6 +2469,8 @@ va	name	kind
 0012A336	ReadRetailImContextStreamOwnerForFetch	code
 0012A343	ReadRetailImContextStreamOffsetAndStride	code
 0012A3F1	ConsumeRetailPendingDrawScissor	code
+0012A400	ComputePendingScissorBottom	code
+0012A423	ComputePendingScissorRight	code
 0012A4E5	call_sceAgcDcbSetCxRegistersIndirect_12a4e5	code
 0012A551	call_sceAgcDcbSetCxRegistersIndirect_12a551	code
 0012A5B4	ReadLegacyCxNoTargetRegisterList	code
@@ -30690,8 +30692,13 @@ va	name	kind
 011E6BC8	reference___stack_chk_guard_11e6bc8	code
 011E6BF1	PublishThreadRenderCamera	code
 011E6C11	PublishThreadCameraAxis	code
+011E7478	LoadPhaseCameraViewportRectangle	code
+011E7480	LoadPhaseCameraViewportDepthRange	code
 011E74CB	CheckOrdinaryCameraProjectionMode	code
 011E79DA	call_memcpy_11e79da	code
+011E7A97	SelectChangedCameraViewport	code
+011E7AA9	StorePhaseViewportDepthRange	code
+011E7AB8	StorePhaseViewportRectangle	code
 011E7DC0	reference___stack_chk_guard_11e7dc0	code
 011E802E	call___stack_chk_fail_11e802e	code
 011E80A6	call_sceKernelWaitSema_11e80a6	code
