@@ -1,0 +1,25 @@
+va	name	kind	comment
+02E33460	ResetMeshletQueueCountersJob65	function	Tail enters 02E33470 before the depth pyramid consumer.
+02E33470	RecordMeshletQueueCounterResets	function	Iterates eight views and skips null slots. CS670 writes one zero word per populated counter.
+02E334B6	LoadMeshletCounterViewTable	code	Loads 0B3F59C0 for the job65 loop.
+02E335E7	SelectMeshletQueueResetPass	code	Pass 18 CS670 hash 073388E2B32D24CD.
+02E356B5	DispatchMeshletCounterReset	code	One group clears the counter only.
+0B3F59C0	MeshletCounterWriteViews	data	Eight possible counter views. First two populated in world65w.
+0B3F5A50	MeshletOutputWriteViews	data	Pipeline indexed output bank writable views.
+0634E710	FlushChargedMeshletWork	function	Charged work reserves output through CS664 then emits through CS665 indirect and resets arguments before work storage reuse.
+0634E7D1	LoadMeshletIndirectArguments	code	Table+58 GPU dispatch vector retained at rbp-80.
+0634E7D9	LoadMeshletFirstRecord	code	Table+C inclusive low bound for CS664.
+0634E7EE	LoadMeshletRecordEnd	code	Table+10 upper bound for CS664.
+0634E815	LoadMeshletPipelineCapacityTable	code	Pipeline index from table+4 selects capacity at 09C8FF80.
+0634E86C	BindMeshletQueueCounter	code	Semantic 87DA428F via 0BDB0494.
+0634E89F	BindMeshletSelectionWrite	code	Semantic C138D95C via 0BDB0484.
+0634E962	SelectMeshletReservationPass	code	Pass 12 CS664 hash 8CB47BA6F3B30E62.
+0634EB5A	DispatchMeshletReservation	code	Groups ceil((end-first)/64). Push words 0 0 0 first count capacity 4 4.
+0634EBCE	BindMeshletSelectionRead	code	Semantic 6C7F3ADE via 0BDB0496 reads reservation output.
+0634EC73	BindMeshletArgumentWrite	code	Semantic 65732CCE via 0BDB0492 from table+38.
+0634ECD3	BindMeshletOutputBank	code	Semantic 2DF8A231 via 0BDB0498.
+0634ED11	BindMeshletWorkRecords	code	Semantic DA852A4D via 0BDB049A from table+48.
+0634ED76	ReadMeshletCameraMode	code	Camera byte +714 independent of projection +716.
+0634ED80	SelectMeshletIndirectPass	code	Pass 13 CS665 hash A8FD95929BAB9D49.
+0634EF62	PrepareMeshletIndirectDispatch	code	Table+58 vector drives CS665.
+0634EFEB	ResetMeshletWorkDispatchVector	code	Calls 063EE7A0 to restore the initial 12 bytes to 0 1 1.

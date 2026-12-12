@@ -102,6 +102,38 @@ fn validate_source(inputs: &Inputs, row: &[u32]) -> Result<()> {
     Ok(())
 }
 
+// CS621 PCs 614/688 and 508/5A4/5AC pack mesh and source indices in
+// separate work words. CS665 PCs 80..148 use both in a single descriptor
+// array, masking each shifted byte offset with 0x1fffff0.
+pub(crate) fn mesh_index(source_count: usize, local_id: u32, mesh_count: usize) -> Result<u32> {
+    ensure!(
+        source_count
+            .checked_add(mesh_count)
+            .is_some_and(|last| last <= 0x1f_ffff),
+        "CS665 source count {source_count} and mesh count {mesh_count} exceed 21-bit indices"
+    );
+    ensure!(
+        local_id as usize <= mesh_count,
+        "mesh resource ID {local_id} outside {mesh_count} entries"
+    );
+    // Slot zero is the blob itself, including simple triples without a mesh.
+    Ok(if local_id == 0 {
+        0
+    } else {
+        source_count as u32 + local_id
+    })
+}
+
+fn append_triples(bytes: &mut Vec<u8>, source_count: usize, mesh: &MeshLists) -> Result<()> {
+    for triple in mesh.triples.chunks_exact(3) {
+        let index = mesh_index(source_count, triple[0], mesh.resources.len())?;
+        for word in [index, triple[1], triple[2]] {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+    }
+    Ok(())
+}
+
 fn validate_mesh(mesh: &MeshLists, span: &[u32]) -> Result<()> {
     let len = match span[0] {
         0 => 0,
@@ -206,14 +238,8 @@ fn pack(
         4 * n
     );
     ensure!(mesh.triples.len() % 3 == 0, "incomplete mesh triple");
-    for triple in mesh.triples.chunks_exact(3) {
-        ensure!(
-            triple[0] as usize <= mesh.resources.len(),
-            "mesh resource ID {} outside {} entries",
-            triple[0],
-            mesh.resources.len()
-        );
-    }
+    // Check the full array budget even when there are no detailed triples.
+    mesh_index(inputs.leases.len(), 0, mesh.resources.len())?;
     ensure!(
         inputs.resources.len() == inputs.leases.len(),
         "structured lease array length mismatch"
@@ -288,15 +314,12 @@ fn pack(
         bytes.resize(base as usize, 0);
         bytes.extend_from_slice(data);
     }
-    for (base, words) in [
-        (sections.counts, &mesh.counts),
-        (sections.triples, &mesh.triples),
-    ] {
-        bytes.resize(base as usize, 0);
-        for word in words {
-            bytes.extend_from_slice(&word.to_le_bytes());
-        }
+    bytes.resize(sections.counts as usize, 0);
+    for word in &mesh.counts {
+        bytes.extend_from_slice(&word.to_le_bytes());
     }
+    bytes.resize(sections.triples as usize, 0);
+    append_triples(&mut bytes, inputs.leases.len(), mesh)?;
     let layout = Layout {
         sections,
         views: phase.views,
@@ -355,6 +378,35 @@ mod tests {
             &[400, 404, 408, 412, 416, 420, 424, 428, 432, u32::MAX],
             0,
         )
+    }
+
+    #[test]
+    fn serialized_mesh_ids_follow_source_slots_and_preserve_simple_zero() -> Result<()> {
+        let mut mesh = meshes();
+        mesh.resources.resize(1845, 0x12000);
+        mesh.triples.extend([1845, 0x1234, 17]);
+        let original = mesh.triples.clone();
+        let mut bytes = Vec::new();
+        append_triples(&mut bytes, 1194, &mesh)?;
+        let words: Vec<_> = bytes
+            .chunks_exact(4)
+            .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0, 1, 0, 1195, 0x03000001, 56, 3039, 0x1234, 17]);
+        assert_eq!(mesh.triples, original);
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_indices_check_local_and_combined_21_bit_bounds() -> Result<()> {
+        assert_eq!(mesh_index(0, 1, 1)?, 1);
+        assert_eq!(mesh_index(0x1f_ffff, 0, 0)?, 0);
+        assert_eq!(mesh_index(0x1f_fffe, 1, 1)?, 0x1f_ffff);
+        assert!(mesh_index(1194, 1846, 1845).is_err());
+        assert!(mesh_index(0x1f_ffff, 1, 1).is_err());
+        assert!(mesh_index(0x20_0000, 0, 0).is_err());
+        assert!(mesh_index(usize::MAX, 0, 1).is_err());
+        Ok(())
     }
 
     #[test]

@@ -1,11 +1,17 @@
 //! Prepare the mounted InstanceCulling bindings at the job callback.
 //! Phase 35 records the ready prefix in scheduler order.
-//! Stop before the first unsupported operation or capacity flush.
+//! Capacity flushes consume the selection before the dispatch count resets.
 
 #[path = "billboard_views.rs"]
 mod billboard_views;
 #[path = "geometry_views.rs"]
 mod geometry_views;
+#[path = "meshlet_inputs.rs"]
+mod meshlet_inputs;
+#[path = "meshlet_indirect.rs"]
+mod meshlet_indirect;
+#[path = "meshlet_reserve.rs"]
+mod meshlet_reserve;
 #[path = "prop_images.rs"]
 mod prop_images;
 
@@ -572,15 +578,21 @@ fn prepare_segments(
     Ok((mode, triples.map_or(0, |words| words.len() / 3), prepared))
 }
 
+enum Operation {
+    Cull(Pass),
+    Flush,
+}
+
 // Never skip an unready dispatch. A segment may consume items without
 // dispatching and still require a flush before the next group.
 fn record_prefix(
     phase: u32,
     schedule: &Schedule,
-    mut record: impl FnMut(usize, Pass) -> Result<()>,
-) -> Result<()> {
+    mut record: impl FnMut(usize, Operation) -> Result<()>,
+) -> Result<(usize, usize)> {
+    let (mut dispatches, mut flushes) = (0, 0);
     if phase != 35 {
-        return Ok(());
+        return Ok((0, 0));
     }
     for (index, current) in schedule.segments.iter().enumerate() {
         if current.segment.dispatch.is_some() {
@@ -594,17 +606,18 @@ fn record_prefix(
                 639 => Pass::Cs639,
                 cs => bail!("segment={index} unsupported CS{cs}"),
             };
-            record(index, pass).with_context(|| format!("segment={index} CS{}", pass.ordinal()))?;
+            record(index, Operation::Cull(pass)).with_context(|| format!("segment={index} CS{}", pass.ordinal()))?;
+            dispatches += 1;
         }
-        if current.flush_after {
-            bail!("segment={index} capacity flush pending");
+        if current.flush_after && current.segment.state.charged != 0 {
+            record(index, Operation::Flush).with_context(|| format!("segment={index} capacity flush"))?;
+            flushes += 1;
         }
     }
-    Ok(())
+    Ok((dispatches, flushes))
 }
 
-// Descriptor preparation is independent of dispatch order. A flush occurs
-// after its segment, so include that dispatch and stop before the next one.
+// Each split retains its own list and push words, including the resumed lane.
 fn segment_indices(phase: u32, schedule: &Schedule, pass: Pass) -> Vec<usize> {
     let mut indices = Vec::new();
     if pass.phase_only() && phase != 35 {
@@ -613,9 +626,6 @@ fn segment_indices(phase: u32, schedule: &Schedule, pass: Pass) -> Vec<usize> {
     for (i, segment) in schedule.segments.iter().enumerate() {
         if segment.stage_ordinal == pass.ordinal() && segment.segment.dispatch.is_some() {
             indices.push(i);
-        }
-        if phase == 35 && segment.flush_after {
-            break;
         }
     }
     indices
@@ -711,6 +721,31 @@ fn record_segment(
     Ok(())
 }
 
+// 0634EFEB -> 063EE7A0 repeats pass 10 only after the indirect consumer.
+// The counter and selection words are still live across the split.
+fn reset_dispatch(rec: &Recording<'_>, buffer: vk::Buffer) {
+    let compute = vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::DRAW_INDIRECT;
+    let access = vk::AccessFlags2::SHADER_STORAGE_READ
+        | vk::AccessFlags2::SHADER_STORAGE_WRITE | vk::AccessFlags2::INDIRECT_COMMAND_READ;
+    let transfer = vk::PipelineStageFlags2::ALL_TRANSFER;
+    let write = vk::AccessFlags2::TRANSFER_WRITE;
+    let before = [vk::MemoryBarrier2::default()
+        .src_stage_mask(compute).src_access_mask(access)
+        .dst_stage_mask(transfer).dst_access_mask(write)];
+    let after = [vk::MemoryBarrier2::default()
+        .src_stage_mask(transfer | compute)
+        .src_access_mask(write | vk::AccessFlags2::SHADER_STORAGE_WRITE)
+        .dst_stage_mask(compute).dst_access_mask(access | vk::AccessFlags2::SHADER_SAMPLED_READ)];
+    let prefix = [0u32, 1, 1].map(u32::to_le_bytes);
+    // SAFETY: retained 32-byte TRANSFER_DST dispatch buffer. Only the original
+    // three dwords are updated. The next group reuses work and selection storage.
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&before));
+        rec.device.cmd_update_buffer(rec.command, buffer, 0, prefix.as_flattened());
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&after));
+    }
+}
+
 pub(super) fn prepare(
     image: usize,
     rec: &mut Recording<'_>,
@@ -718,6 +753,7 @@ pub(super) fn prepare(
     memory: &vk::PhysicalDeviceMemoryProperties,
     limits: &vk::PhysicalDeviceLimits,
     enabled: EnabledShaderFeatures,
+    caps: super::storage::ReserveCaps,
 ) {
     let batch = &storage.prepared;
     let Some(schedule) = batch.schedule.as_ref() else {
@@ -781,15 +817,47 @@ pub(super) fn prepare(
             ready.push((pass, mode, prepared));
         }
     }
-    let result = record_prefix(batch.phase, schedule, |index, pass| {
+    let mut current_segment = 0;
+    let result = record_prefix(batch.phase, schedule, |index, operation| {
+        current_segment = index;
+        let Operation::Cull(pass) = operation else {
+            let state = schedule.segments[index].segment.state;
+            let dispatch = storage.dispatch.as_ref().context("missing dispatch reset buffer")?.handle();
+            let reserve = meshlet_reserve::record(image, rec, storage, state, limits, enabled, caps)
+                .context("CS664 reservation")?;
+            sv_core::startup_guard_log::observe_once("instance culling CS664 reservation", index as u64, || {
+                format!(
+                    "phase={} table={:#x} key={:?} segment={index} charged={} range={}..{} {reserve}",
+                    batch.phase, batch.table, rec.key, state.charged, state.min_start, state.max_end
+                )
+            });
+            let indirect = meshlet_indirect::record(
+                image, rec, storage, limits, memory, enabled, caps,
+            ).context("CS665 indirect")?;
+            reset_dispatch(rec, dispatch);
+            sv_core::startup_guard_log::observe_once("instance culling CS665 indirect", index as u64, || {
+                format!(
+                    "phase={} table={:#x} key={:?} segment={index} {indirect} pass10 reset={dispatch:?} [0,1,1]",
+                    batch.phase, batch.table, rec.key
+                )
+            });
+            return Ok(());
+        };
         let (_, mode, prepared) = ready.iter().find(|(p, _, _)| *p == pass)
             .context("descriptor preparation unavailable")?;
         record_segment(image, rec, limits, schedule, index, pass, *mode, prepared, &shared)
     });
-    if let Err(error) = result {
-        sv_core::startup_guard_log::observe_once("instance culling prefix stopped", batch.phase as u64, || {
+    match result {
+        Err(error) => sv_core::startup_guard_log::observe_once("instance culling prefix stopped", current_segment as u64, || {
             format!("phase={} table={:#x} key={:?} {error:#}", batch.phase, batch.table, rec.key)
-        });
+        }),
+        Ok((0, 0)) => {}
+        Ok((dispatches, flushes)) => sv_core::startup_guard_log::observe_once(
+            "instance culling schedule fully recorded", batch.phase as u64, || {
+                format!("phase={} table={:#x} key={:?} segments={} dispatches={dispatches} flushes={flushes}",
+                    batch.phase, batch.table, rec.key, schedule.segments.len())
+            },
+        ),
     }
 }
 
@@ -815,7 +883,7 @@ mod tests {
                     _ => Variant::Cs624,
                 },
                 consumed: 1,
-                state: Accumulators { charged: 0, min_start: 0, max_end: 0 },
+                state: Accumulators { charged: 1, min_start: 0, max_end: 1 },
                 dispatch: live.then_some(Dispatch {
                     groups: [1, 1, 1],
                     first_lane: 0,
@@ -824,48 +892,47 @@ mod tests {
             },
             flush_after,
         };
-        let mut schedule = Schedule {
-            indices: vec![],
-            segments: vec![entry(624, true, false), entry(625, true, false), entry(619, true, false)],
-        };
-        let run = |phase, schedule: &Schedule, missing: Option<usize>| {
-            let mut visits = vec![];
-            let result = record_prefix(phase, schedule, |index, pass| {
-                ensure!(Some(index) != missing, "missing");
-                visits.push((index, pass.ordinal()));
-                Ok(())
-            });
-            (visits, result.is_ok())
-        };
-        assert_eq!(run(35, &schedule, None), (vec![(0, 624), (1, 625), (2, 619)], true));
-        assert_eq!(run(22, &schedule, None), (vec![], true));
-        assert_eq!(run(35, &schedule, Some(1)), (vec![(0, 624)], false));
-        schedule.segments.swap(0, 2);
-        assert_eq!(run(35, &schedule, None), (vec![(0, 619), (1, 625), (2, 624)], true));
-        assert_eq!(segment_indices(35, &schedule, Pass::Cs625), [1]);
-        assert_eq!(segment_indices(35, &schedule, Pass::Cs624), [2]);
-        assert!(segment_indices(22, &schedule, Pass::Cs624).is_empty());
         let mut full = Schedule {
             indices: vec![],
-            segments: [619, 625, 624, 629, 634, 639, 621].into_iter().map(|cs| entry(cs, true, false)).collect(),
+            segments: [619, 625, 624, 629, 634, 639, 621, 621].into_iter()
+                .map(|cs| entry(cs, true, false)).collect(),
         };
-        let expected = vec![(0, 619), (1, 625), (2, 624), (3, 629), (4, 634), (5, 639), (6, 621)];
-        assert_eq!(run(35, &full, None), (expected.clone(), true));
-        assert_eq!(run(35, &full, Some(4)), (expected[..4].to_vec(), false));
-        full.segments[4].flush_after = true;
-        assert_eq!(run(35, &full, None), (expected[..5].to_vec(), false));
-        assert!(segment_indices(35, &full, Pass::Cs621).is_empty());
-        assert_eq!(segment_indices(22, &full, Pass::Cs621), [6]);
-        schedule.segments[1] = entry(640, true, false);
-        assert_eq!(run(35, &schedule, None), (vec![(0, 619)], false));
-        schedule.segments[1] = entry(625, true, true);
-        assert_eq!(run(35, &schedule, None), (vec![(0, 619), (1, 625)], false));
-        assert_eq!(segment_indices(35, &schedule, Pass::Cs625), [1]);
-        assert!(segment_indices(35, &schedule, Pass::Cs624).is_empty());
-        schedule.segments[1] = entry(625, false, true);
-        assert_eq!(run(35, &schedule, None), (vec![(0, 619)], false));
-        schedule.segments[1] = entry(625, false, false);
-        assert_eq!(run(35, &schedule, None), (vec![(0, 619), (2, 624)], true));
+        full.segments[6].flush_after = true;
+        full.segments[6].segment.dispatch = Some(Dispatch { groups: [2, 1, 1], first_lane: 0, next_lane: 128 });
+        full.segments[7].flush_after = true;
+        full.segments[7].segment.dispatch = Some(Dispatch { groups: [389, 1, 1], first_lane: 128, next_lane: 25024 });
+        let run = |phase, schedule: &Schedule, missing: Option<(usize, u32)>| {
+            let mut visits = vec![];
+            let result = record_prefix(phase, schedule, |index, op| {
+                let code = match op {
+                    Operation::Cull(pass) => pass.ordinal(),
+                    Operation::Flush => 0,
+                };
+                ensure!(Some((index, code)) != missing, "missing");
+                visits.push((index, code));
+                Ok(())
+            });
+            (visits, result.ok())
+        };
+        let expected = vec![(0, 619), (1, 625), (2, 624), (3, 629), (4, 634), (5, 639),
+                            (6, 621), (6, 0), (7, 621), (7, 0)];
+        assert_eq!(run(35, &full, None), (expected.clone(), Some((8, 2))));
+        assert_eq!(segment_indices(35, &full, Pass::Cs621), [6, 7]);
+        assert_eq!(push(full.segments[7].segment.dispatch.unwrap(), Pass::Cs621)[6], 128);
+        assert_eq!(run(35, &full, Some((6, 621))), (expected[..6].to_vec(), None));
+        assert_eq!(run(35, &full, Some((6, 0))), (expected[..7].to_vec(), None));
+        assert_eq!(run(35, &full, Some((7, 0))), (expected[..9].to_vec(), None));
+        assert_eq!(run(22, &full, None), (vec![], Some((0, 0))));
+        assert!(segment_indices(22, &full, Pass::Cs624).is_empty());
+        full.segments.clear();
+        assert_eq!(run(35, &full, None), (vec![], Some((0, 0))));
+        full.segments = vec![entry(624, true, false), entry(625, false, true), entry(619, true, true)];
+        assert_eq!(run(35, &full, None), (vec![(0, 624), (1, 0), (2, 619), (2, 0)], Some((2, 2))));
+        assert_eq!(run(35, &full, Some((1, 0))), (vec![(0, 624)], None));
+        full.segments[1].segment.state.charged = 0;
+        assert_eq!(run(35, &full, None), (vec![(0, 624), (2, 619), (2, 0)], Some((2, 1))));
+        full.segments[1] = entry(640, true, false);
+        assert_eq!(run(35, &full, None), (vec![(0, 624)], None));
     }
 
     #[test]

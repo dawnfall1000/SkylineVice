@@ -66,15 +66,41 @@ static CULLING_BINDING: Mutex<Option<Binding>> = Mutex::new(None);
 /// The selected pass 11 program at PCs 0..28 writes one zero per active
 /// dword. Only this mounted program can be replaced by the native fill.
 pub(crate) fn verify_selection_clear(image: usize) -> Result<()> {
-    verify_culling_program(image, 11, 663, 0x6293_c1df_a99c_200a)
+    verified_culling_program(image, 11, 663, 0x6293_c1df_a99c_200a).map(|_| ())
 }
 
 /// Pass 10 stores [0, 1, 1] with buffer_store_dwordx3 at PC 0x18.
 pub(crate) fn verify_dispatch_setup(image: usize) -> Result<()> {
-    verify_culling_program(image, 10, 662, 0x31a6_0d63_03b2_9a4d)
+    verified_culling_program(image, 10, 662, 0x31a6_0d63_03b2_9a4d).map(|_| ())
 }
 
-fn verify_culling_program(image: usize, variation: usize, ordinal: u32, expected_hash: u64) -> Result<()> {
+/// Only the mounted pass 18 program authorizes the native queue clear.
+pub(crate) fn verify_queue_clear(image: usize) -> Result<()> {
+    verified_culling_program(image, 18, 670, 0x0733_88e2_b32d_24cd).map(|_| ())
+}
+
+pub(crate) fn lower_flush(
+    image: usize,
+    ordinal: u32,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+) -> Result<sv_shader::Lowered> {
+    let (variation, hash) = match ordinal {
+        664 => (12, 0x8cb4_7ba6_f3b3_0e62),
+        665 => (13, 0xa8fd_9592_9bab_9d49),
+        _ => anyhow::bail!("unsupported meshlet flush CS{ordinal}"),
+    };
+    let (ready, id) = verified_culling_program(image, variation, ordinal, hash)?;
+    crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
+        &ready, &PassStages::Compute(id), id, enabled,
+    )
+}
+
+fn verified_culling_program(
+    image: usize,
+    variation: usize,
+    ordinal: u32,
+    expected_hash: u64,
+) -> Result<(Arc<EffectReadiness>, StageId)> {
     let (ready, selector, id) = {
         let slot = CULLING_BINDING.lock().map_err(|_| anyhow::anyhow!("meshlet culling lock poisoned"))?;
         let binding = slot.as_ref().filter(|b| b.image == image)
@@ -104,7 +130,7 @@ fn verify_culling_program(image: usize, variation: usize, ordinal: u32, expected
         hash == expected_hash,
         "unexpected meshlet culling pass {variation} program {hash:#018x}"
     );
-    Ok(())
+    Ok((ready, id))
 }
 
 /// Reproduce the three independent semantic lookups at the outer startup

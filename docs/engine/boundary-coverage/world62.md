@@ -1045,3 +1045,11 @@ The second boot linked the writer at 01321113 to the E836D48C binding by child 1
 For that enqueue, the first two queue views were 1018819620 and 10188195A0. The output views were 10188195E0 and 1018819560. Both capacity words were 40000h. Remaining entries were zero. Worker index 1 selected gate 1, 0BF6DD20 was 4Fh and 0E7BBB11 was 1. This snapshot alone cannot establish the callback TLS flags or the selected queue slot.
 
 All 474 focused tests passed after a test-only fix to move the scheduled segments into a vector. The post-default close fixture, row 180 staged thunk verification and nine stage checks passed. Vulkan 1.3 spirv-val accepted the five locally transformed CS629, CS634, CS639, CS664 and CS665 modules. Local evidence is target/world65w-test.log, target/world65v-side.log, target/ps5-kyty-world65{v,w}.log(.err) and target/svtrace/world65w/probes.jsonl.
+
+### world65x meshlet reservation
+
+Normal startup reached phase 35, work 102DC04E90, table 10A1506AEB0, epoch 1968. Job 65 recorded the equivalent of CS670 on slots 0 and 1 (generations 175 and 177), then 960 depth draws and 18,650 groups. The first capacity flush reached CS664 with 26,818 charged, range [0,5841), 92 groups, pipeline zero and capacity 262,144. The matching CS665 inputs had table flags 3, shared flags 778001FFh, mode one, extent 3840 × 2160 and 2,983 descriptors (blob, 1,194 sources and 1,788 mesh entries).
+
+CS665 stopped before dispatch. The four runtime-LOD gathers at shader PCs B34h, B9Ch, C08h and C6Ch require an extension absent on this device under the existing lowering. SPIR-V validation alone missed that device requirement. The stock proxy setter still faulted at 063EF15D reading address 8 before submission. No reset after CS665, finalized rows or visible 3D output verified.
+
+The staged attach resolved all armed imports. All 505 targeted host tests passed. The canonical database reopened with 24/24 exact annotations and all six affected Hex-Rays bodies regenerated. Local evidence lives in target/ps5-kyty-world65x.log(.err), target/svtrace/world65x, target/world65x-side.log and target/ida-world65x.

@@ -398,6 +398,7 @@ pub(crate) fn prepare_pending_depth(
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
 ) {
     let slot = (job == JOB65).then(|| {
+        crate::sched::startup_instance_culling::meshlet_queue::reset(image, phase);
         begin(
             &mut RECEIPTS.lock().unwrap_or_else(|e| e.into_inner()),
             image,

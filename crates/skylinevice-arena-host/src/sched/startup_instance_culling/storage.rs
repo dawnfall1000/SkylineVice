@@ -21,6 +21,13 @@ pub(crate) fn capture_depth_inputs() -> anyhow::Result<(usize, [u32; 5])> {
     Ok((params.entry, params.words))
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct ReserveCaps {
+    pub core: vk::PhysicalDeviceFeatures,
+    pub texel: vk::FormatFeatureFlags2,
+    pub subgroup_size: u32,
+}
+
 pub(crate) struct Storage {
     pub(crate) prepared: Prepared,
     pub(crate) depth_params: Option<OwnedBuffer>,
@@ -205,14 +212,32 @@ impl Storage {
 
 pub(crate) fn publish(image: usize, prepared: Prepared) -> Result<bool> {
     // Release the renderer pool lock before entering the frame recorder.
-    let (device, memory, limits, enabled) = {
+    let (device, memory, limits, enabled, caps) = {
         let guard = crate::vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("missing instance culling renderer device")?;
         let instance = &pool.owner.instance;
         // SAFETY: the pool owns this instance and physical device.
         let memory = unsafe { instance.get_physical_device_memory_properties(pool.physical) };
-        let limits = unsafe { instance.get_physical_device_properties(pool.physical) }.limits;
-        (pool.device.handle(), memory, limits, pool.enabled_shader_features)
+        let mut subgroup = vk::PhysicalDeviceSubgroupProperties::default();
+        let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut subgroup);
+        unsafe { instance.get_physical_device_properties2(pool.physical, &mut props) };
+        let limits = props.properties.limits;
+        let mut format = vk::FormatProperties3::default();
+        // CS664 reads and updates the +50 selection buffer as R32_UINT.
+        // SAFETY: query this pool's physical device while the owner is locked.
+        unsafe {
+            instance.get_physical_device_format_properties2(
+                pool.physical,
+                vk::Format::R32_UINT,
+                &mut vk::FormatProperties2::default().push_next(&mut format),
+            );
+        }
+        let caps = ReserveCaps {
+            core: pool.core_features,
+            texel: format.buffer_features,
+            subgroup_size: subgroup.subgroup_size,
+        };
+        (pool.device.handle(), memory, limits, pool.enabled_shader_features, caps)
     };
     let mut pending = Some(prepared);
     crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
@@ -318,7 +343,7 @@ pub(crate) fn publish(image: usize, prepared: Prepared) -> Result<bool> {
         registry.insert(id, Arc::downgrade(&storage));
         drop(registry);
         // Keep the completed setup transfers even if a later group cannot bind.
-        prop::prepare(image, rec, &storage, &memory, &limits, enabled);
+        prop::prepare(image, rec, &storage, &memory, &limits, enabled, caps);
         Ok(())
     })
 }

@@ -6,6 +6,7 @@ mod inputs;
 mod item_constants;
 mod lane_outputs;
 mod mesh_lists;
+pub(crate) mod meshlet_queue;
 mod phase_images;
 mod phase_inputs;
 mod prop;

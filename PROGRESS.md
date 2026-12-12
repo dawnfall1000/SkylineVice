@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world65w](docs/engine/boundary-coverage/world62.md#world65v-and-world65w-first-capacity-flush) recorded all seven phase 35 stages through the first capacity flush. The proxy stopped at 063EF15D before submission.
-- **Next** — Resolve the meshlet queue, CS664 reservation and CS665 indirect work at the flush. Verify next-slot reset. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
+- **Last boot** — [world65x](docs/engine/boundary-coverage/world62.md#world65x-meshlet-reservation) recorded both queue resets, 960 depth draws and CS664. CS665 needs portable explicit-LOD gathers. The proxy faulted at 063EF15D before submission.
+- **Next** — Lower CS665 depth gathers, verify both flushes and finalize proxy rows. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world65x)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world65x-meshlet-reservation) reached the CS665 device feature check with 2,983 storage descriptors. All 505 focused tests passed. Reopened IDA verified 24 annotations and regenerated six pseudo-C bodies.
 
 ### 2026-12-12 (world65w)
 

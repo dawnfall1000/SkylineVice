@@ -274,3 +274,13 @@ All use variation zero. Binding 0 selects the per-segment offsets, 1 the read bl
 In world65w, 7465 of 7854 groups were recorded. The eighth segment still needs 389 groups of CS621 after the 32768-record capacity flush. The current recorder does not reuse that storage before the meshlet work is consumed. The CS664 direct reservation and CS665 indirect consumer are unrecorded. Their local reflection and ISA are in target/world65v-side.log.
 
 The capacity array at 09C89660 is [32768,8192,0,0,0,0,0,0]. The live 32768 value read by batch::prepare implies index zero for this batch. The separate output limit at 09C8FF80 is 262144 for both populated slots. The default reflection dump for CS664 omits the native unsigned texel hint. The existing startup_sv_pixel_binding::lower_pass_stage_with_features applies it to USER[0]+10h for the verified code hash. Validate numeric classes separately from SPIR-V validation before recording CS665.
+
+## Charged meshlet flush in phase 35 (world65x)
+
+Job 65 enters 02E33470 through 02E33460. The loop at 02E334B6 visits eight potential counter views at 0B3F59C0. Pass 18 (CS670) writes a zero dword per populated view. The native recorder uses a four-byte Vulkan fill bracketed by buffer dependencies. It retains the reset generation for the culling consumer. The output bank at 0B3F5A50 is distinct from these counters.
+
+At 0634E710, table +4 chooses the pipeline, +8 holds the charge, and +C and +10 bound the records. Pass 12 (CS664) reserves output using the counter and the table +50 selection buffer. Its push words are [0,0,0,first,end-first,capacity,4,4]. The dispatch at 0634EB5A covers 64 rows per group. Pass 13 (CS665) consumes the selection as unsigned texels, reads work records at +48, writes arguments at +38 and the selected output bank, and dispatches indirectly from +58. Camera mode +714 and projection +716 are separate fields. At 0634EFEB pass 10 restores only the first three dispatch words to [0,1,1] before storage reuse.
+
+CS621 packs a source index in the second work word and a mesh index in the low 21 bits of the first word (PC 508h through 68Ch). CS665 resolves both through the same storage array (PC 80h through 148h). Slot zero holds the packed blob. Source leases occupy 1 through N. Mesh IDs begin at N+1, with zero preserved for simple records. This rebasing occurs when serializing inputs, before GPU culling.
+
+Recording these commands alone establishes neither pass 19 finalization nor submission. The consumer at 001AE14C still needs the selected GPU row and the draw at 001AE1E2 needs the corresponding indirect arguments.
