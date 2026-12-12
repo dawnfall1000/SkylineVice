@@ -32911,6 +32911,15 @@ va	name	kind
 0131FD92	MapRetailFirstRootForLaterCpuWrite	code
 0131FDAA	DemandSelectedFirstRootForLaterCpuWrite	code
 0131FDE9	PublishLaterSelectedRootCpuMapping	code
+013211F9	SelectBillboardFrameRecordRing	code
+0132120B	MapBillboardFrameRecord	code
+0132121F	ReadBillboardFrameRecordPrefix	code
+01321227	ReadBillboardFrameRecordVector	code
+0132125D	LoadBillboardFrameRecordDestination	code
+01321269	ReadBillboardFrameRecordLiveScalar	code
+01321289	CompleteBillboardFrameRecordStores	code
+013212A6	ReselectBillboardFrameRecordLane	code
+013212B1	CheckBillboardFrameRecordChild	code
 013232BA	call_sinf_13232ba	code
 013235A6	call_powf_13235a6	code
 013243BB	call_atanf_13243bb	code
@@ -32932,6 +32941,7 @@ va	name	kind
 01326A36	call_modff_1326a36	code
 01328383	MarkFrameWriterPrimaryAccessPending	code
 013283C7	MarkFrameWriterCompanionAccessPending	code
+013283CF	TrackBillboardFrameRecordAccess	code
 0132D6C4	call_powf_132d6c4	code
 01332A22	call_sceKernelWaitSema_1332a22	code
 01332B48	call_sceKernelWaitSema_1332b48	code
@@ -86764,6 +86774,7 @@ va	name	kind
 03508BDC	call_memcpy_3508bdc	code
 03508C58	call_strlen_3508c58	code
 03508C91	call_memcpy_3508c91	code
+03508D39	PublishBillboardFrameRecordScalar	code
 03508FDE	SeedBillboardRecordDefaultSampledLanes	code
 03509309	call_memcpy_3509309	code
 0350938A	call_memset_350938a	code
@@ -165254,6 +165265,7 @@ va	name	kind
 061AB8B6	call___stack_chk_fail_61ab8b6	code
 061ABA39	reference___stack_chk_guard_61aba39	code
 061ABAC5	call___stack_chk_fail_61abac5	code
+061ABB3F	UpdateBillboardFrameRecordScalar	code
 061ABCDE	call_atan2f_61abcde	code
 061ABCF3	call_fmodf_61abcf3	code
 061AC68B	call_log2f_61ac68b	code
@@ -268828,6 +268840,7 @@ va	name	kind
 0C036B2A	RetailFrameBitTwelveSemanticSlot	data
 0C036B48	FrameTextureOverride4CA4DDFC	data
 0C036B50	FrameTexture375C13DAOrBlack	data
+0C042D00	BillboardFrameRecordLiveScalar	data
 0C042D08	g_retailSceneFirstWritableFloatBacking	data
 0C042D18	RetailRegularTailFirstDepthExtent	data
 0C045230	RetailSelectedStorySaveSlotName	data

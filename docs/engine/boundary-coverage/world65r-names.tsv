@@ -1,0 +1,14 @@
+va	name	kind	comment
+013211F9	SelectBillboardFrameRecordRing	code	C02F0F8 is the rotating 44-byte record for CS624 binding 8, hash 9FC191E6.
+0132120B	MapBillboardFrameRecord	code	Write request at RSP plus 5A0h. Failure rejoins 013212C9.
+0132121F	ReadBillboardFrameRecordPrefix	code	Qword from 09AB04B0 for offsets zero and four.
+01321227	ReadBillboardFrameRecordVector	code	Four dwords from 09ABD0B0 for offsets 10h to 1Ch.
+0132125D	LoadBillboardFrameRecordDestination	code	Map result pointer at RSP plus 5A0h, also used to verify destination at close.
+01321269	ReadBillboardFrameRecordLiveScalar	code	0C042D00 written by 03508D39 and 061ABB3F. World65q enqueue observed 44340000.
+01321289	CompleteBillboardFrameRecordStores	code	Store dwords 3E99999A and 2 at 20h and 24h. Offset 28h already holds seven. All 44 bytes defined.
+013212A6	ReselectBillboardFrameRecordLane	code	Select the same ring through 0021EC00 before access bookkeeping.
+013212B1	CheckBillboardFrameRecordChild	code	Selected child RDX. Mirror its completed 44 bytes at RSP plus 5A0h. Preserve null and registry branches.
+013283CF	TrackBillboardFrameRecordAccess	code	Registered child, full 48-bit extent, access 81h. Rejoins 013212C9.
+0C042D00	BillboardFrameRecordLiveScalar	data	Copied at 01321269 to record offset eight. Value varies with engine settings.
+03508D39	PublishBillboardFrameRecordScalar	code	Initial rounded scalar store before later frame publication to the structured ring.
+061ABB3F	UpdateBillboardFrameRecordScalar	code	Additional scalar writer. The record writer reads the current value.

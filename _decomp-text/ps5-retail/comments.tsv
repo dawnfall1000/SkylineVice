@@ -61136,6 +61136,15 @@ va	kind	text
 0131FD92	line_rpt	MapRetailFirstRootForLaterCpuWrite. Static mapping family exposes selected writable pointer at 0x0C036978. That does not establish constructor payload.
 0131FDAA	line_rpt	DemandSelectedFirstRootForLaterCpuWrite. Separate subsequent frame caller maps the selected first child. This is a later byte producer, beyond the startup root identity handoff.
 0131FDE9	line_rpt	PublishLaterSelectedRootCpuMapping. Static publication of writable mapping at 0x0C036978. Startup root stage does not enter this writer.
+013211F9	line_rpt	world65r [e3be0e55660d:2] | C02F0F8 is the rotating 44-byte record for CS624 binding 8, hash 9FC191E6.
+0132120B	line_rpt	world65r [e3be0e55660d:3] | Write request at RSP plus 5A0h. Failure rejoins 013212C9.
+0132121F	line_rpt	world65r [e3be0e55660d:4] | Qword from 09AB04B0 for offsets zero and four.
+01321227	line_rpt	world65r [e3be0e55660d:5] | Four dwords from 09ABD0B0 for offsets 10h to 1Ch.
+0132125D	line_rpt	world65r [e3be0e55660d:6] | Map result pointer at RSP plus 5A0h, also used to verify destination at close.
+01321269	line_rpt	world65r [e3be0e55660d:7] | 0C042D00 written by 03508D39 and 061ABB3F. World65q enqueue observed 44340000.
+01321289	line_rpt	world65r [e3be0e55660d:8] | Store dwords 3E99999A and 2 at 20h and 24h. Offset 28h already holds seven. All 44 bytes defined.
+013212A6	line_rpt	world65r [e3be0e55660d:9] | Select the same ring through 0021EC00 before access bookkeeping.
+013212B1	line_rpt	world65r [e3be0e55660d:10] | Selected child RDX. Mirror its completed 44 bytes at RSP plus 5A0h. Preserve null and registry branches.
 013232BA	line_rpt	call libc/libc sinf, NID Q4rRL34CEeE, target ELF VA 0x8f68960
 013235A6	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 013243BB	line_rpt	call libc/libc atanf, NID weDug8QD-lE, target ELF VA 0x8f68800
@@ -61157,6 +61166,7 @@ va	kind	text
 01326A36	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 01328383	line_rpt	world62b [4afa4dc7e1ba:15] | RBX pending before 0023F890 at 0132838A.
 013283C7	line_rpt	world62b [4afa4dc7e1ba:16] | R14 pending before 0023F890 at 013283CF.
+013283CF	line_rpt	world65r [e3be0e55660d:11] | Registered child, full 48-bit extent, access 81h. Rejoins 013212C9.
 0132D6C4	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 01332A22	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 01332B48	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -136764,6 +136774,7 @@ va	kind	text
 03508BDC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 03508C58	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
 03508C91	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+03508D39	line_rpt	world65r [e3be0e55660d:13] | Initial rounded scalar store before later frame publication to the structured ring.
 03508FDE	line_rpt	SeedBillboardRecordDefaultSampledLanes. Source: target/handoff-deftex.md.
 03509309	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0350938A	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -230195,6 +230206,7 @@ va	kind	text
 061AB8B6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 061ABA39	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 061ABAC5	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+061ABB3F	line_rpt	world65r [e3be0e55660d:14] | Additional scalar writer. The record writer reads the current value.
 061ABCDE	line_rpt	call libc/libc atan2f, NID EH-x713A99c, target ELF VA 0x8f68820
 061ABCF3	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 061AC68B	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
@@ -359290,6 +359302,7 @@ va	kind	text
 0C036B2A	line_rpt	RetailFrameBitTwelveSemanticSlot. Original stores class-0 key 0x6F5BF8AB result. Mounted lookup confirms miss.\nrmap r63: rmap[sweep-90|verified] render.phase: Original stores class-0 key 0x6F5BF8AB result. Mounted lookup confirms miss. (evidence: ELF RIP xref 0654E1F8; IDA refs 0318D493 (RunInitialFrameSetup), 0654996E, 0654B2A7, 0654E1F8 (RunRetailFullEffectDatabaseStartupJob))
 0C036B48	line_rpt	world65i [9ccd9d4e3935:27] | Selected at 00940559 only when nonnull and base present.
 0C036B50	line_rpt	world65i [9ccd9d4e3935:28] | Used at 009406B9 after lookup or default black publication.
+0C042D00	line_rpt	world65r [e3be0e55660d:12] | Copied at 01321269 to record offset eight. Value varies with engine settings.
 0C042D08	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:2441 (0x0c05_2d08 PE RVA)
 0C042D18	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:5483 (0x0c05_2d18 PE RVA)
 0C045230	line_rpt	reconcile_20261211 [4e5b3020e7cd] | Static: 06590450/06572760 format SARC%04d here; 06573070 passes to size/read workers. Launcher preserves original name/header rather than renumbering sparse selected saves.
