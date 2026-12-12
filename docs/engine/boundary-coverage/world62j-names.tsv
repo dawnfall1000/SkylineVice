@@ -1,0 +1,15 @@
+va	name	kind	comment
+005129AA	SfHalFlushItemEmitVcall	code	world62i logged item emit target 02588A00 before the depth-view fault. Same build world62ir reached job 62.
+02588A00	EmitScaleformMaskFromRingItem	function	Emit only when dword at RDX +30h is zero. Load HAL from RDX and subtract 10h from item for mask.
+02588A10	TailBeginScaleformMaskFromRingItem	code	Tail transfer to 02588A20. Distinct from direct complex mesh call 01A1FF3C.
+02588A20	ScaleformHalComplexEmitFilterPush	function	Role BeginSubmitMask inferred from target stack and depth classification. Does not read image filter parameters. world62i HAL vptr 0A3E60E0 flags 042F.
+02588ABB	CheckScaleformMaskDepthCache	code	One past current target entry minus 10h is depth classification valid byte. Cache miss reached in world62i.
+02588ACE	LoadScaleformMaskRenderContext	code	Load HAL +9BA0. RCX zero in world62i.
+02588AD5	ReadScaleformMaskDepthView	code	world62i AV read 12510h through null RCX. Need active native depth record and mask lifecycle. Not reached in every boot.
+02588AEE	ClassifyScaleformMaskDepthFormat	code	Read engine format byte at backing +3Fh. 14h and 76h imply depth and stencil. Static edge.
+06F6A026	ResumeAfterFrameRecordGraphicsOrder	code	world62ir reached after order recorded on populated slot 2 at epoch 1117. No shader consumption inferred.
+06F6A04E	RecordHairKeyBank128Transfer	code	world62ir first bank guard UD2 guest FFCD906. RDI 90E676480, map closed, pitch 100h extent 8000h.
+0026A686	LoadHairKeyBankUploadSource	code	Read source root at bank +8. Registered sources declare mode 98h at 0026A78B.
+0026A6A2	LoadHairKeyBankUploadDestination	code	Read destination root at bank +0. Registered destinations declare mode 99h at 0026A6DC.
+0026A743	CopyWholeHairKeyBank	code	Stack records use zero offsets and all ones sizes. Dispatch 0026A900. Native bank heights 128, 150 and 320.
+06F6A071	ReadHairKeyBank128AfterUploads	code	First destination root after three calls. Stock continues via root +28h to inline view and optional 81h order declaration.

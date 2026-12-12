@@ -4627,6 +4627,9 @@ va	name	kind
 0026A651	call___stack_chk_fail_26a651	code
 0026A660	RecordHairKeyBankUpload	function
 0026A672	reference___stack_chk_guard_26a672	code
+0026A686	LoadHairKeyBankUploadSource	code
+0026A6A2	LoadHairKeyBankUploadDestination	code
+0026A743	CopyWholeHairKeyBank	code
 0026A761	call___stack_chk_fail_26a761	code
 0026A7B2	reference___stack_chk_guard_26a7b2	code
 0026A8E6	call___stack_chk_fail_26a8e6	code
@@ -61965,8 +61968,14 @@ va	name	kind
 0258835C	reference___stack_chk_guard_258835c	code
 02588542	call___stack_chk_fail_2588542	code
 025886E4	call_memcpy_25886e4	code
+02588A00	EmitScaleformMaskFromRingItem	function
+02588A10	TailBeginScaleformMaskFromRingItem	code
 02588A20	ScaleformHalComplexEmitFilterPush	function
 02588A34	reference___stack_chk_guard_2588a34	code
+02588ABB	CheckScaleformMaskDepthCache	code
+02588ACE	LoadScaleformMaskRenderContext	code
+02588AD5	ReadScaleformMaskDepthView	code
+02588AEE	ClassifyScaleformMaskDepthFormat	code
 02589173	reference___stack_chk_guard_2589173	code
 025891AC	reference___stack_chk_guard_25891ac	code
 025895DB	call___stack_chk_fail_25895db	code
@@ -199162,6 +199171,7 @@ va	name	kind
 06F6A04E	RecordHairKeyBank128Transfer	code
 06F6A05D	RecordHairKeyBank150Transfer	code
 06F6A06C	RecordHairKeyBank320Transfer	code
+06F6A071	ReadHairKeyBank128AfterUploads	code
 06F6A409	CheckDeferredLighting256SquareSetReady	code
 06F6A442	SaveWorldFrameScissor	code
 06F6A47C	CompareWorldFrameScissor	code
