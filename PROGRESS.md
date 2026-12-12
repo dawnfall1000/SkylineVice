@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67a](docs/engine/boundary-coverage/world62.md#world67a-effect-profiles-and-tessellation-capture) reached job 69 after intro frame 450. Primary proxy stage 0-2302 refused packed PARAM4 at PC B90h. Job 71 capture and water remain unobserved on this build.
-- **Next** — Support packed half mesh outputs using the existing pixel interface. Verify linked variants and job 69 through normal startup. Check capture selection, material work and water downstream.
+- **Last boot** — [world67b](docs/engine/boundary-coverage/world62.md#world67b-packed-proxy-outputs-and-shared-frame-data) job 69 passed the packed mesh export and binding split. Pixel stage 2489 stopped at fixed global sampler 66. No world presentation.
+- **Next** — Resolve fixed global samplers from the live registry with per-binding comparison evidence. Verify job 69 and check the later job 71 and water paths.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67b)
+
+[Packed mesh exports](docs/engine/boundary-coverage/world62.md#world67b-packed-proxy-outputs-and-shared-frame-data) and separate mesh queue and fragment frame inputs passed 25 shader tests, 252 host tests and four staged checks. Offline proxy plans rose from 392 to 404 of 1,324 after the split. Census 327. Boot reached fragment binding 12. Verified four IDA sites and refreshed 001AD5D0 pseudo-C.
 
 ### 2026-12-12 (world67a)
 

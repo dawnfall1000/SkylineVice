@@ -11,6 +11,7 @@ use ash::vk;
 use sv_shader::{BindingDetail, Comp, DescKind, Descriptor, Lowered, Stage};
 
 const MESH: vk::ShaderStageFlags = vk::ShaderStageFlags::MESH_EXT;
+const FRAGMENT: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
 const STORAGE: vk::DescriptorType = vk::DescriptorType::STORAGE_BUFFER;
 const TEXEL: vk::DescriptorType = vk::DescriptorType::UNIFORM_TEXEL_BUFFER;
 const BANK: &str = "USER[0]{0x20}+0x0[]";
@@ -143,6 +144,63 @@ pub(super) fn indices(lowered: &Lowered, offsets: (u32, u32)) -> Result<[u32; 4]
 // Work on a private plan. An error in a later descriptor or upload must
 // never leave an unserved binding marked as supplied.
 fn detach(plan: &mut BindPlan, d: &Descriptor, role: Role) -> Result<u32> {
+    detach_for_proxy(plan, d, role, None)
+}
+
+// 0048742C can be a single engine slot read by both stages. The mesh
+// shader's private queue index at +7F8 is zero, but PS2489 reads live
+// scalar fields from this same row. Keep the original target for the pixel
+// stage and redirect only the mesh descriptor to the private table.
+fn split_queue(plan: &mut BindPlan, index: usize, original: u32, key: draws::SlotKey) -> Result<u32> {
+    let shared = &plan.bindings[index];
+    let binding = shared.binding;
+    let fresh = plan.bindings.iter().map(|b| b.binding).max()
+        .and_then(|last| last.checked_add(1)).context("proxy queue binding overflow")?;
+    ensure!(
+        plan.bindings.iter().filter(|b| b.slot == Some(key)).count() == 1
+            && plan.slots.iter().filter(|(k, _)| *k == key).count() == 1
+            && plan.slots.iter().filter(|(_, target)| matches!(target,
+                SlotTarget::Descriptor { set: 0, binding: n, .. }
+                | SlotTarget::ReadOnlyFrameRoot { binding: n, .. } if *n == binding || *n == fresh
+            )).count() == 1,
+        "ambiguous proxy queue slot {key:?}"
+    );
+    for flags in [MESH, FRAGMENT] {
+        let stage = plan.stage(flags)?;
+        let mut aliases = stage.remap.iter().filter(|(_, dst)| *dst == binding);
+        let &(local, _) = aliases.next().context("missing shared queue remap")?;
+        ensure!(
+            plan.stages.iter().filter(|s| s.flags == flags).count() == 1
+                && aliases.next().is_none()
+                && stage.remap.iter().filter(|(src, _)| *src == local).count() == 1,
+            "ambiguous {flags:?} proxy queue remap"
+        );
+    }
+    ensure!(
+        plan.stages.iter().all(|s| s.remap.iter().all(|&(_, dst)| {
+            dst != fresh && (dst != binding || s.flags == MESH || s.flags == FRAGMENT)
+        })),
+        "unrelated proxy queue remap at {binding} or {fresh}"
+    );
+    let mut private = shared.clone();
+    private.binding = fresh;
+    private.stages = MESH;
+    private.slot = None;
+    let (_, dst) = plan.stages.iter_mut().find(|s| s.flags == MESH)
+        .and_then(|s| s.remap.iter_mut().find(|(src, _)| *src == original))
+        .context("missing mesh queue source")?;
+    *dst = fresh;
+    plan.bindings[index].stages = FRAGMENT;
+    plan.bindings.push(private);
+    Ok(fresh)
+}
+
+fn detach_for_proxy(
+    plan: &mut BindPlan,
+    d: &Descriptor,
+    role: Role,
+    queue_offset: Option<u32>,
+) -> Result<u32> {
     verify(d, role)?;
     let remap = &plan.stage(MESH)?.remap;
     let original = d.binding;
@@ -154,15 +212,19 @@ fn detach(plan: &mut BindPlan, d: &Descriptor, role: Role) -> Result<u32> {
         resolved.next().is_none() && remap.iter().filter(|(_, r)| *r == binding).count() == 1,
         "primary mesh list b{original} shared or ambiguous remap {binding}"
     );
-    let mut destinations = plan.bindings.iter_mut().filter(|b| b.binding == binding);
-    let planned = destinations
+    let mut destinations = plan.bindings.iter().enumerate().filter(|(_, b)| b.binding == binding);
+    let (index, planned) = destinations
         .next()
         .with_context(|| format!("primary mesh list b{original} missing destination {binding}"))?;
+    let split = matches!(role, Role::Block(byte) if Some(byte) == queue_offset)
+        && planned.stages == (MESH | FRAGMENT)
+        && matches!(planned.source, Source::Block { .. })
+        && planned.slot.is_some();
     ensure!(
         destinations.next().is_none()
             && planned.kind == d.kind
             && planned.detail == d.detail
-            && planned.stages == MESH
+            && (planned.stages == MESH || split)
             && planned.ty == binder::descriptor_type(&d.kind)
             && planned.immutable.is_none(),
         "primary mesh list b{original} incompatible destination {planned:?}"
@@ -187,8 +249,11 @@ fn detach(plan: &mut BindPlan, d: &Descriptor, role: Role) -> Result<u32> {
                 | SlotTarget::ReadOnlyFrameRoot {binding:n,ty:STORAGE} if n == binding),
                 "primary mesh list b{original} unexpected target {target:?}"
             );
+            if split {
+                return split_queue(plan, index, original, key);
+            }
             *target = SlotTarget::Unused;
-            planned.slot = None;
+            plan.bindings[index].slot = None;
         }
         (Source::Owner(what), None) => {
             let expected = match source {
@@ -232,10 +297,23 @@ fn storage(info: vk::DescriptorBufferInfo, limits: &vk::PhysicalDeviceLimits) ->
 
 pub(super) fn claim(
     plan: &BindPlan,
+    programs: &[binder::StageProgram<'_>],
     lowered: &Lowered,
     offsets: (u32, u32),
 ) -> Result<(BindPlan, [u32; 4])> {
     let [selection, queue, bank, count] = indices(lowered, offsets)?;
+    // Splitting the private mesh table is valid only when the original
+    // slot is a read-only frame input for every stage that shares it.
+    for &(local, merged) in &plan.stage(MESH)?.remap {
+        if local != queue {
+            continue;
+        }
+        for b in plan.bindings.iter().filter(|b| b.binding == merged && b.stages == (MESH | FRAGMENT)) {
+            let key = b.slot.context("missing shared queue slot")?;
+            ensure!(binder::read_only_frame_buffer(plan, programs, key).is_some(),
+                "shared queue slot {key:?} is not a read-only frame row");
+        }
+    }
     let mut next = plan.clone();
     let mut resolve = |n, role| {
         let d = lowered
@@ -243,7 +321,7 @@ pub(super) fn claim(
             .iter()
             .find(|d| d.binding == n && d.set == 0)
             .with_context(|| format!("primary mesh list missing descriptor {n}"))?;
-        detach(&mut next, d, role)
+        detach_for_proxy(&mut next, d, role, Some(offsets.1))
     };
     let ids = [
         resolve(selection, Role::Block(offsets.0))?,
@@ -390,12 +468,13 @@ pub(super) fn bind(
     rec: &mut chokes::Recording<'_>,
     rows: &ProxyRows,
     plan: &mut BindPlan,
+    programs: &[binder::StageProgram<'_>],
     lowered: &Lowered,
     enabled: EnabledShaderFeatures,
     offsets: (u32, u32),
 ) -> Result<Vec<DescriptorWrite>> {
     let limits = queue_limits(rec, enabled)?;
-    let (next, ids) = claim(plan, lowered, offsets)?;
+    let (next, ids) = claim(plan, programs, lowered, offsets)?;
     storage(rows.selection, &limits).context("primary mesh list PC164 selection")?;
     let selection = draws::BufferSlice {
         buffer: rows.selection.buffer,
@@ -495,6 +574,82 @@ mod tests {
             meshlet_base: Some(11),
         };
         BindPlan::fixture(vec![binding], slots, vec![stage], claims, vec![])
+    }
+
+    fn shared_queue() -> (BindPlan, Descriptor) {
+        let d = Descriptor {
+            set: 0,
+            binding: 2,
+            source: ResourcePath::user(2, 0x320),
+            kind: DescKind::StorageBuffer,
+            detail: BindingDetail::Single,
+            writable: false,
+        };
+        let mut plan = fixture(&d);
+        plan.bindings[0].stages |= FRAGMENT;
+        plan.stages.push(binder::StagePlan {
+            flags: FRAGMENT,
+            remap: vec![(7, 12)],
+            meshlet_base: None,
+            ..plan.stages[0].clone()
+        });
+        (plan, d)
+    }
+
+    #[test]
+    fn shared_queue_preserves_fragment_row_and_only_relocates_mesh() -> Result<()> {
+        let (original, d) = shared_queue();
+        let mut plan = original.clone();
+        let id = detach_for_proxy(&mut plan, &d, Role::Block(0x320), Some(0x320))?;
+        assert_eq!(id, 13);
+        let mut expected = original.clone();
+        expected.bindings[0].stages = FRAGMENT;
+        expected.bindings.push(binder::PlannedBinding {
+            binding: 13,
+            stages: MESH,
+            slot: None,
+            ..original.bindings[0].clone()
+        });
+        expected.stages[0].remap = vec![(2, 13)];
+        assert_eq!(plan, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn shared_queue_rejects_ambiguous_destinations_without_mutating_the_plan() {
+        let (plan, d) = shared_queue();
+        let reject = |change: fn(&mut BindPlan)| {
+            let mut bad = plan.clone();
+            change(&mut bad);
+            let before = bad.clone();
+            assert!(detach_for_proxy(&mut bad, &d, Role::Block(0x320), Some(0x320)).is_err());
+            assert_eq!(bad, before);
+        };
+        reject(|p| p.stages[0].remap.push((5, 12)));
+        reject(|p| p.stages[1].remap.clear());
+        reject(|p| p.stages[1].remap.push((5, 12)));
+        reject(|p| p.stages[1].remap.push((7, 1)));
+        reject(|p| p.stages[1].remap.push((8, 13)));
+        reject(|p| p.stages.push(p.stages[1].clone()));
+        reject(|p| p.bindings.push(p.bindings[0].clone()));
+        reject(|p| p.slots.push(p.slots[0]));
+        reject(|p| p.slots[0].1 = SlotTarget::Unused);
+        reject(|p| p.bindings[0].stages |= vk::ShaderStageFlags::VERTEX);
+        reject(|p| p.bindings[0].slot.as_mut().unwrap().dword += 1);
+        reject(|p| p.bindings[0].source = Source::Owner("unrelated".into()));
+        reject(|p| p.bindings[0].ty = vk::DescriptorType::UNIFORM_BUFFER);
+        reject(|p| p.bindings[0].immutable = Some([0; 4]));
+    }
+
+    #[test]
+    fn only_the_proven_queue_field_can_be_split() {
+        let (mut plan, mut d) = shared_queue();
+        let before = plan.clone();
+        assert!(detach(&mut plan, &d, Role::Block(0x320)).is_err());
+        assert!(detach_for_proxy(&mut plan, &d, Role::Block(0x320), Some(0x560)).is_err());
+        d.writable = true;
+        assert!(detach_for_proxy(&mut plan, &d, Role::Block(0x320), Some(0x320)).is_err());
+        assert_eq!(plan, before);
     }
 
     #[test]

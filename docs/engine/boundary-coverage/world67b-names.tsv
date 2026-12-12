@@ -1,0 +1,5 @@
+va	name	kind	comment
+001AE14C	LoadProxyPrimarySelectionList	code	World67a job 69 selected prop_batch_slod_regiontint_cpv pass 18 and shared record AE0h. Stage 0-2302 hash 936AE5C99F5B1C4A shader PC B90h exports low and high binary16 halves of PARAM4. Linked pixel 2489 consumes both. Recording refused before draw.
+001AE14F	JoinProxyPrimarySelection	code	The primary table+50h path skips the alternate table+78h load. Both feed 001AE158.
+001AE166	ConvertProxySelectionOffsetToWords	code	After subtraction at 001AE15B, shift the unsigned byte delta by two. The shifted value joins owner+74h and segment before the primary queue bit.
+001AE1E2	EmitProxyMeshListIndirectDraw	code	The packed-half varying is shader data, separate from the primary selection address. 001AE14C enters the native producer before this stock draw.

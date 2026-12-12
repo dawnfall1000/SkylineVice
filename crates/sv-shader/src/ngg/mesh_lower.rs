@@ -498,6 +498,18 @@ pub(crate) fn export(cx: &mut Ctx<'_>, idx: usize, e: Export) -> Result<()> {
             store_vec(cx, &e, var, true)
         }
         32..=63 if e.mask != 0 => {
+            if let Some((lo, hi)) = crate::io::f16_param(cx.input, e.target - 32)
+                .map_err(|x| cx.unsupported(idx, x.to_string()))?
+            {
+                ensure!(
+                    crate::varying_link::mirror(cx, lo.semantic).is_none(),
+                    "PARAM{} is_f16 semantic is also read flat (P0)", e.target - 32
+                );
+                let lo_var = param_var(cx, &lo);
+                let hi_var = param_var(cx, &hi);
+                let lane = lane_index(cx);
+                return crate::io::store_f16_param(cx, e, lo_var, hi_var, Some(lane));
+            }
             let slot = crate::io::param_slot(cx.input, e.target - 32).map_err(|x| cx.unsupported(idx, x.to_string()))?;
             let var = param_var(cx, &slot);
             store_vec(cx, &e, var, false)?;
@@ -944,6 +956,52 @@ mod tests {
     fn decode(words: &[u32]) -> Program {
         let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
         crate::decode::decode_program_general(&code).unwrap()
+    }
+
+    #[test]
+    fn mesh_f16_param_writes_masked_pairs_to_the_same_vertex() -> Result<()> {
+        let prog = decode(&[0xf800_0243, 0x0000_0c07, 0xbf81_0000]);
+        let mut input = input_with(0);
+        input.wave32 = true;
+        input.outputs.push(0x300404);
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+        cx.init_entry()?;
+        cx.scratch.insert(KEY, Box::new(State {
+            export_block: 0, dims: 0, position: None, primitives: None, params: vec![],
+        }));
+        let e = crate::io::export(&prog.ins[0]);
+        let start = cx.b.body.len();
+        export(&mut cx, 0, e)?;
+        let params = state(&mut cx).params.clone();
+        assert_eq!(params.iter().map(|p| p.0).collect::<Vec<_>>(), [4, 12]);
+        let (lo, hi) = (params[0].1, params[1].1);
+        let (x, y) = (cx.b.ku(0), cx.b.ku(1));
+        let mut body = &cx.b.body[start..];
+        let mut guarded = false;
+        let mut writes = vec![];
+        let mut pointers = vec![];
+        let mut stores = vec![];
+        while !body.is_empty() {
+            let (inst, rest) = body.split_at((body[0] >> 16) as usize);
+            match inst[0] as u16 {
+                op::BRANCH_CONDITIONAL => guarded = true,
+                op::ACCESS_CHAIN if inst[3] == lo || inst[3] == hi => {
+                    assert!(guarded);
+                    pointers.push(inst[2]);
+                    writes.push((inst[3], inst[4], inst[5]));
+                }
+                op::STORE => stores.push(inst[1]),
+                _ => {}
+            }
+            body = rest;
+        }
+        let lane = writes[0].1;
+        assert_eq!(writes, [(lo, lane, x), (hi, lane, x), (lo, lane, y), (hi, lane, y)]);
+        assert_eq!(stores, pointers);
+        let mirror = crate::varying_link::Mirror { location: 1, channels: 3 };
+        cx.scratch.insert("flat_varying_mirrors", Box::new(crate::varying_link::Mirrors::from([(4, mirror)])));
+        assert!(export(&mut cx, 0, e).unwrap_err().to_string().contains("P0"));
+        Ok(())
     }
 
     // Synthetic diamond with independently allocated SGPRs, no title stage or material.

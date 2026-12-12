@@ -139,7 +139,7 @@ pub(crate) fn f16_locations(location: u32) -> Result<(u32, u32)> {
     Ok((location, location ^ 8))
 }
 
-fn f16_param(input: &StageInput, target: u32) -> Result<Option<(IoSlot, IoSlot)>> {
+pub(crate) fn f16_param(input: &StageInput, target: u32) -> Result<Option<(IoSlot, IoSlot)>> {
     let all: Vec<u32> = input.outputs.iter().copied().filter(|w| (*w >> 8) & 255 == target).collect();
     let [word] = all[..] else { return Ok(None) };
     if word >> 16 != F16_PAIR_FLAG {
@@ -404,6 +404,15 @@ fn output_vec_f16(cx: &mut Ctx, e: Export, lo: IoSlot, hi: IoSlot) -> Result<()>
     let vec = cx.b.vec(f, 4);
     let lo_var = location_var(cx, OUTPUT, lo, vec);
     let hi_var = location_var(cx, OUTPUT, hi, vec);
+    store_f16_param(cx, e, lo_var, hi_var, None)
+}
+
+/// Mesh outputs add a vertex index before the component. Both producers
+/// use the same binary16 conversion, channel mask and active-lane guard.
+pub(crate) fn store_f16_param(
+    cx: &mut Ctx, e: Export, lo_var: u32, hi_var: u32, vertex: Option<u32>,
+) -> Result<()> {
+    let f = cx.b.t_f32;
     cx.if_active(|cx| {
         for c in 0..4 {
             if e.mask & (1 << c) == 0 {
@@ -412,12 +421,14 @@ fn output_vec_f16(cx: &mut Ctx, e: Export, lo: IoSlot, hi: IoSlot) -> Result<()>
             let word = cx.v(e.src[c]);
             let sixteen = cx.b.ku(16);
             let high = crate::sem::Be::shr(&mut cx.b, word, sixteen);
+            let idx = cx.b.ku(c as u32);
             for (var, half) in [(lo_var, word), (hi_var, high)] {
                 let bits = crate::sem::f16_to_f32(&mut cx.b, half);
                 let v = cx.b.tf(bits);
-                let idx = cx.b.ku(c as u32);
-                let pty = cx.b.ptr(OUTPUT, f);
-                let ptr = cx.b.emit(ACCESS_CHAIN, pty, &[var, idx]);
+                let ptr = match vertex {
+                    Some(lane) => cx.b.ptr_to(OUTPUT, f, var, &[lane, idx]),
+                    None => cx.b.ptr_to(OUTPUT, f, var, &[idx]),
+                };
                 cx.b.emit_void(STORE, &[ptr, v]);
             }
         }
@@ -749,6 +760,22 @@ mod tests {
         assert!(!check(&[0xc808_0000, 0xbefe_0480, 0xc809_0001, 0xbf81_0000])); // writes EXEC
         // The later branch can run P2 without executing P1.
         assert!(!check(&[0xc808_0000, 0xc809_0001, 0xbf85_fffe, 0xbf81_0000]));
+    }
+
+    #[test]
+    fn f16_param_requires_exact_flags_and_a_free_high_location() -> Result<()> {
+        let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
+        input.outputs = vec![0x300404];
+        let (lo, hi) = f16_param(&input, 4)?.unwrap();
+        assert_eq!((lo.location, hi.location), (4, 12));
+        input.outputs.push(0x050c);
+        assert!(f16_param(&input, 4).is_err());
+        for word in [0x100404, 0x200404, 0x310404] {
+            input.outputs = vec![word];
+            assert!(f16_param(&input, 4)?.is_none());
+            assert!(param_slot(&input, 4).is_err());
+        }
+        Ok(())
     }
 
     #[test]

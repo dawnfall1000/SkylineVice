@@ -475,7 +475,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let rows = if let Some(draw) = primary {
             let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.arguments)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
-            extra = proxy_bank::bind(image, rec, &rows, &mut plan, &program.pass.mesh().lowered, enabled,
+            extra = proxy_bank::bind(image, rec, &rows, &mut plan, &programs, &program.pass.mesh().lowered, enabled,
                 program.bank_offsets.context("missing proxy bank offsets")?)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy bank binding")?;
             read_keys.push(draw.vertex as u64);
@@ -506,7 +506,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 } else {
                     unsafe { draws::classify_slot(image, ctx, *key) }
                 } {
-                    Classified::View(SlotView::Null) if model.is_some() && key.table == Table::A
+                    // The proxy mesh stage has a private queue-index block. A
+                    // fragment alias still consumes the original engine row.
+                    Classified::View(SlotView::Null) if (model.is_some() || rows.is_some()) && key.table == Table::A
                         && binder::read_only_frame_buffer(&plan, &programs, *key).is_some() => {
                         if let Some(cpu) = mesh_frame_row::resolve(&mem, env.tls, *key)? {
                             cpu
@@ -519,7 +521,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     }
                     // Preserve every live publication. The two common read-only
                     // textures have engine roots even when the console bind was cut.
-                    Classified::View(SlotView::Null) if model.is_some() && key.table == Table::B => {
+                    Classified::View(SlotView::Null) if (model.is_some() || rows.is_some()) && key.table == Table::B => {
                         let mut aliases = plan.bindings.iter().filter(|b| b.slot == Some(*key));
                         let shared = match aliases.next() {
                             Some(b) if b.ty == vk::DescriptorType::SAMPLED_IMAGE

@@ -39,6 +39,7 @@ fn mounted_proxy_family() -> Result<()> {
         "effect\tpass\tvertex\tfragment\tcode_hash\tselection\tqueue\tresult"
     )?;
     let mut covered = [false; 3];
+    let mut packed = [false; 2];
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -77,6 +78,26 @@ fn mounted_proxy_family() -> Result<()> {
                     EnabledShaderFeatures::default(),
                     mesh_draw::Selection::Proxy,
                 )?;
+                // 001AE14C, world67a. Passes 18 and 19 use the same pair of
+                // packed-half locations with distinct vertex and pixel programs.
+                if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
+                    let i = pass.ordinal - 18;
+                    ensure!(vertex.ordinal == 2302 + i as u32 && fragment.map(|f| f.ordinal) == Some(2489 + i as u32),
+                        "unexpected packed mesh pair for pass {}", pass.ordinal);
+                    ensure!(input.outputs.contains(&0x300404), "missing packed PARAM4");
+                    let pixel = mesh.stages.iter().find(|s| s.flags == ash::vk::ShaderStageFlags::FRAGMENT)
+                        .ok_or_else(|| anyhow::anyhow!("missing packed pixel stage"))?;
+                    for location in [4, 12] {
+                        for io in [&mesh.mesh().lowered.outputs, &pixel.lowered.inputs] {
+                            ensure!(io.iter().filter(|s| s.builtin.is_none() && !s.flat && s.location == location).count() == 1,
+                                "missing or duplicated packed location {location}");
+                        }
+                    }
+                    for stage in &mesh.stages {
+                        let report = sv_shader::harness::spvcheck::check_module(&stage.lowered.spirv);
+                        ensure!(report.ok(), "SPIR-V structure: {:?}", report.errors);
+                    }
+                }
                 // Distinct stand-in slots exercise link and remap only.
                 // Live residency, actual semantic IDs and strides require a boot.
                 let mut slots = std::collections::BTreeMap::new();
@@ -93,12 +114,33 @@ fn mounted_proxy_family() -> Result<()> {
                 let user = PassUserData::from_link_bytes(link.user)?;
                 let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
                 let plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
-                proxy_bank::claim(&plan, &mesh.mesh().lowered, offsets)?;
+                let (claimed, [_, queue, _, _]) = proxy_bank::claim(&plan, &programs, &mesh.mesh().lowered, offsets)?;
+                if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
+                    use ash::vk::ShaderStageFlags as Flags;
+                    let original = plan.bindings.iter().find(|b| b.slot.is_some_and(|s| s.dword == 100)
+                        && b.stages == (Flags::MESH_EXT | Flags::FRAGMENT))
+                        .ok_or_else(|| anyhow::anyhow!("missing shared frame row"))?;
+                    let key = original.slot.unwrap();
+                    ensure!(claimed.bindings.iter().any(|b| b.slot == Some(key)
+                        && b.binding == original.binding && b.stages == Flags::FRAGMENT));
+                    ensure!(binder::read_only_frame_buffer(&claimed, &programs, key).is_some());
+                    ensure!(queue != original.binding && claimed.bindings.iter().any(|b|
+                        b.binding == queue && b.stages == Flags::MESH_EXT && b.slot.is_none()));
+                    for stage in &mesh.stages {
+                        let layout = claimed.stage(stage.flags)?;
+                        let relocated = binder::relocate(&stage.lowered.spirv, &layout.remap, layout.push_offset)?;
+                        let result = sv_shader::harness::spvcheck::check_module(&relocated);
+                        ensure!(result.ok(), "relocated SPIR-V structure: {:?}", result.errors);
+                    }
+                }
                 Ok(())
             })();
             let result = match check {
                 Ok(()) => {
                     totals[2] += 1;
+                    if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
+                        packed[pass.ordinal - 18] = true;
+                    }
                     if pass.ordinal == 0 {
                         for (i, key) in [
                             ("prop_2lyr_batch", 1829),
@@ -128,6 +170,7 @@ fn mounted_proxy_family() -> Result<()> {
         }
     }
     report.flush()?;
+    ensure!(packed == [true; 2], "packed PARAM4 proxy coverage {packed:?}");
     eprintln!("proxy census [fast launch, candidates, planned] {totals:?}");
     ensure!(
         covered == [true; 3],
