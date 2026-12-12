@@ -1,0 +1,10 @@
+va	name	kind	comment
+0854A0C0	RefreshMaterialPrebuiltTextureIndices	function	Rebuild the trailing record at set+30h indexed by layout byte zero. Writes bindless texture indices or default indices. Replaces an epoch-stamped allocation before copying the rebuilt block. Static producer, not proved to have run for every instance.
+0854A0F6	ReadMaterialTextureIndexDwords	code	Read effect+CFDh, zero skips the operation. 0854A108 multiplies by four. This byte count is preserved at stack frame +28h for retirement, allocation and the final copy. Mounted stage 0-5136 uses an 80-byte record.
+0854A186	ReadMaterialTextureRecordIndex	code	Read the destination dword index for the current texture slot. FF skips it. Direct and indirect texture references converge at 0854A19D.
+0854A19F	ResolveMaterialBindlessTextureIndex	code	Subtract the T32 heap base from texture+18h pointer then shift right five. The native bindless heap uses the same slot number.
+0854A1ED	ReadMaterialDefaultTextureIndex	code	Missing texture. Load default index by the byte from layout+10h table.
+0854A1F1	WriteMaterialTextureRecordIndex	code	Write the selected slot index into the zeroed temporary record before the memcpy at 0854A27B.
+0854A224	ClaimPrebuiltTextureRecordEpoch	code	Compare and exchange the observed nonzero epoch with zero. A competing update exits. If the original epoch was zero, reuse the record at 0854A270.
+0854A24A	RetireUsedMaterialTextureRecord	code	Pass the old trailing record, prior epoch and byte extent to 0854A2A0 before 0854A252 allocates the replacement.
+0854A263	InstallMaterialTextureRecordRange	code	Publish new pointer and clear the epoch before copying the computed byte count into the range at 0854A27B.
