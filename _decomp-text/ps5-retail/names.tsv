@@ -5334,7 +5334,12 @@ va	name	kind
 002EAB72	call_sceKernelWaitSema_2eab72	code
 002EABE2	call_sceKernelWaitSema_2eabe2	code
 002EAC41	call_sceKernelWaitSema_2eac41	code
+002EB080	UpdateDrawableTransformsAndLocalClipPlanes	function
 002EB098	reference___stack_chk_guard_2eb098	code
+002EB208	UnpackDrawableSectorOrigin	code
+002EB24F	LoadDrawableSourceClipPlanes	code
+002EB2C4	StoreDrawableLocalClipX	code
+002EB2FA	StoreDrawableLocalClipOffset	code
 002EB38C	CameraSetNativeCacheCut	code
 002EB510	CameraSetConstantTail	code
 002EB7B2	reference___stack_chk_guard_2eb7b2	code
@@ -5694,7 +5699,9 @@ va	name	kind
 00322DDB	LoadExactDrawableLodMask	code
 00322E00	def_32334B	code
 00322E36	ReadDrawableModelOverride	code
+00322F8A	PrepareSelectedModelTransforms	code
 00323293	def_322FD3	code
+0032330D	PrepareLodModelTransforms	code
 0032333D	SelectAllModelGeometryRanges	code
 0032346C	SubmitDrawableModelPrefix	code
 0032350D	SubmitSplitDrawableModelPrefix	code
@@ -30644,6 +30651,7 @@ va	name	kind
 011E6BC8	reference___stack_chk_guard_11e6bc8	code
 011E6BF1	PublishThreadRenderCamera	code
 011E6C11	PublishThreadCameraAxis	code
+011E74CB	CheckOrdinaryCameraProjectionMode	code
 011E79DA	call_memcpy_11e79da	code
 011E7DC0	reference___stack_chk_guard_11e7dc0	code
 011E802E	call___stack_chk_fail_11e802e	code
@@ -258157,6 +258165,7 @@ va	name	kind
 09C8FF80	ScheduledComputePipelineTableB	data
 09C8FFE0	StencilBackPassOpcodeMap	data
 09C92D20	ScaleformDefaultRestorePositionRows	data
+09C959A8	DrawableSectorHalfwordShuffle	data
 09C95AB0	RetailSemanticClassCountLimits	data
 09C966B8	jpt_43B0814	data
 09C966D4	jpt_43B094A	data

@@ -1,0 +1,10 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002EB080	UpdateDrawableTransformsAndLocalClipPlanes	002EB080	ELF_BYTES_MATCH	PASS
+002EB208	UnpackDrawableSectorOrigin	002EB208	ELF_BYTES_MATCH	PASS
+002EB24F	LoadDrawableSourceClipPlanes	002EB24F	ELF_BYTES_MATCH	PASS
+002EB2C4	StoreDrawableLocalClipX	002EB2C4	ELF_BYTES_MATCH	PASS
+002EB2FA	StoreDrawableLocalClipOffset	002EB2FA	ELF_BYTES_MATCH	PASS
+00322F8A	PrepareSelectedModelTransforms	00322F8A	ELF_BYTES_MATCH	PASS
+0032330D	PrepareLodModelTransforms	0032330D	ELF_BYTES_MATCH	PASS
+011E74CB	CheckOrdinaryCameraProjectionMode	011E74CB	ELF_BYTES_MATCH	PASS
+09C959A8	DrawableSectorHalfwordShuffle	09C959A8	ELF_BYTES_MATCH	PASS

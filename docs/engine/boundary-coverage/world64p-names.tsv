@@ -1,0 +1,10 @@
+va	name	kind	comment
+002EB080	UpdateDrawableTransformsAndLocalClipPlanes	function	00322F8A and 0032330D pass the active camera and two drawable matrices. The first matrix produces local clip planes at +510h through +540h consumed by 002E1F30. Also updates other camera state.
+00322F8A	PrepareSelectedModelTransforms	code	Single model override path sets up camera matrices before selector-specific ranges.
+0032330D	PrepareLodModelTransforms	code	All-model path. RSI is the first transform retained from 00322DAF. RDI comes from TLS -20h.
+09C959A8	DrawableSectorHalfwordShuffle	data	002EB0D0 repeats 00 00 0C 0D 00 00 0E 0F for PSHUFB. Arithmetic shift by 16 yields signed low and high halves of translation W.
+002EB208	UnpackDrawableSectorOrigin	code	First transform X and Y add signed sector halves times 32 using fused operations. W becomes one at 002EB225.
+002EB24F	LoadDrawableSourceClipPlanes	code	Read camera+5C0h,5E0h,5D0h,5F0h as four packed X,Z,Y,W plane coefficient vectors. Distinct from the prior drawable output.
+002EB2C4	StoreDrawableLocalClipX	code	Rotation rows multiply X first, fuse Z then Y and zero times W. Y and Z outputs at 002EB2E5 and 002EB2ED.
+002EB2FA	StoreDrawableLocalClipOffset	code	Fuse translated Y with plane W then X then Z. 002E1F30 consumes camera+540h at 002E1FCE.
+011E74CB	CheckOrdinaryCameraProjectionMode	code	Camera byte +716h equal to 1 falls through to ordinary projection packing, else branch 011E8F91.
