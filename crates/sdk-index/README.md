@@ -1,6 +1,6 @@
 # Scarlett SDK identification database
 
-Open `evidence/scarlett-sdk.sqlite` with any SQLite reader, or run the Rust CLI from the repository root. It accepts a function start or instruction address from REA as an RVA or preferred VA. For a live process, subtract its actual module load base first.
+Open `evidence/scarlett-sdk.sqlite` with any SQLite reader, or run the Rust CLI from the repository root. It accepts a function start or instruction address from [Zword](../../docs/history/producer-evidence.md#replay-an-index-lookup-with-zword) as an RVA or preferred VA. For a live process, subtract its actual module load base first.
 
 ```powershell
 $manifest = 'crates/sdk-index/Cargo.toml'
@@ -12,7 +12,7 @@ cargo run --quiet --locked --manifest-path $manifest -- query $db slot 0x1f0
 cargo run --quiet --locked --manifest-path $manifest -- query $db import D3D12XboxCreateDevice
 ```
 
-In the supplied executable, `function 0x14193de10` finds placed-texture calls at RVAs `0x193dff8` and `0x193e2d4`. The middle call at `0x193e1b4` uses the committed-resource method. Each result carries its archived observation row and byte-check status. In REA, inspect the receiver and its inputs at those instructions and follow the enclosing title routine to the resource producer. A function range in the database comes from PE x64 unwind data. Optimized functions can have multiple ranges or no unwind entry.
+In the supplied executable, `function 0x14193de10` finds placed-texture calls at RVAs `0x193dff8` and `0x193e2d4`. The middle call at `0x193e1b4` uses the committed-resource method. Each result carries its archived observation row and byte-check status. Use Zword on the verified Scarlett PE to inspect the receiver and its inputs at those instructions and follow the enclosing title routine to the resource producer. A function range in the database comes from PE x64 unwind data. Optimized functions can have multiple ranges or no unwind entry.
 
 The `slot` result for `0x1f0` contains both `D3D12Device::CreateComputePipelineStateX` and `D3D12GraphicsCommandList::CopyMemoryToMemoryX`. The `site` query reports the evidence from the archive and all SDK declarations compatible with the decoded displacement. A `method` match requires the recorded receiver, the recorded method name, and an x86-64 memory-indirect call or jump with the method's byte displacement. The original observation retains its confidence, producer, consumer, lifetime and unresolved questions. The same instruction can have observations from multiple investigations.
 

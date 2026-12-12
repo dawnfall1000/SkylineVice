@@ -38,7 +38,7 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 
 1. `boot-only.sh` summary: refusals (`refus`/`rejected` lines), the last `SkylineVice` lines, and `Unhandled host exception ... pc=0x...` with the guest fault context.
 2. Host pc inside our thunk section: `py -3.12 tools/boot/thunk-at.py <pc>` names the surrounding jumps (it reads `target/stage/retail.exe`; run from the repo root).
-3. Guest pc: the ELF virtual address; name it in the canonical IDA database ([query helpers](../../tools/ida/query/README.md)), then probe it with svtrace on stock and on our build.
+3. Map the guest PC to its original ELF VA. Use [Zword](zword.md) to look up the site, decompile the containing entry and check the original bytes against the installed cut. Resolve gaps via [pooled IDA queries](../../tools/ida/query/README.md). Queue new names and probe the site with svtrace on stock and on our build.
 4. A dead `kyty_emulator` left holding a lock: `pwsh tools/boot/reap-kyty-zombies.ps1`.
 
 ## Environment switches

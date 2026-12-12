@@ -26,7 +26,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ### 2026-12-12 (Zword tooling)
 
-[Zword 0.2.1](docs/howto/zword.md) is the default static analysis tool. Verified 15,962 mirrored names, two MCP pages, and named pseudo-C for 0031CB40, 0009B250 and 00920E20. All three analyses are partial. The paused world66h boot handoff is unchanged.
+[Zword 0.2.1](docs/howto/zword.md) is the default static analysis tool. [Project skill](.agents/skills/skylinevice-zword/SKILL.md) and [Scarlett replay](docs/history/producer-evidence.md#replay-an-index-lookup-with-zword) added. Verified 15,962 mirrored names, pinned MCP paging, diagnostics, ELF source bytes at 0031CB90, and named pseudo-C for 0031CB40, 0009B250 and 00920E20. All three analyses are partial. The paused world66h boot handoff is unchanged.
 
 ### 2026-12-12 (world66h)
 

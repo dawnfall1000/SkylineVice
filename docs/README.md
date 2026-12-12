@@ -1,5 +1,7 @@
 # Documentation index
 
+Start static analysis with [Zword](howto/zword.md). The [project skill](../.agents/skills/skylinevice-zword/SKILL.md) covers guest addresses, source checks and the handoff to [canonical IDA](../tools/ida/export-db/README.md). Historical tool names and evidence IDs identify prior observations.
+
 Current docs sit in `design/`, `howto/` and `engine/`; `audits/` holds dated verification evidence. `history/` preserves historical evidence, not current procedures: build/address identities, provider statements and acceptance limits must be checked against the cited revision. Project rules: [AGENTS.md](../AGENTS.md). Status: [PROGRESS.md](../PROGRESS.md).
 
 Rules for docs: a new doc goes into an appropriate section and gets one line here; `py -3 tools/restructure/check_doc_links.py` must pass before a commit that moves or adds docs; evidence that matters is kept in the repo, not only under `target/`.

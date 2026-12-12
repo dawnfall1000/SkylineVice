@@ -46,7 +46,7 @@ The effect inventory identifies ordinary collector pass 0 as `b02ccb011c3610a6` 
 
 These are source-level descriptions. This investigation ran no fixture or game process. Historical static maps and external build logs cannot attest a current end-to-end run.
 
-## Replay an index lookup in REA
+## Replay an index lookup with Zword
 
 Run the built Rust index CLI from the workspace root.
 
@@ -56,18 +56,19 @@ crates/sdk-index/target/debug/scarlett-sdk-index.exe query evidence/scarlett-sdk
 
 In the observed output the declaration is `D3D12GraphicsCommandList, IASetIndexBuffer, 0x178, d3d12_xs.h, 18823`. Graphics row 136 and memory row 110 both return `site_rva=0x328b8`, `site_va=0x1400328b8` and `producer_rva=0x32520`. Both byte guards report `matches PE`. Here the index's producer field names the state flush containing the call. Follow the selected object back to the data producer at `0x15ebff0`.
 
-On a fresh target-free REA connection, run `inspect_pe_imports` on the explicit PE and compare its full SHA-256 above. Then pass the selected row's hexadecimal **site_va** to `execute_rizin_command` to read the instructions and bytes.
+Use the Scarlett binary ID and the preferred **site_va**. Set `$exe` to your own copy of this build. The PS5 adapter is specific to the retail ELF.
 
-```json
-{
-  "path": "G:/GTA6-Dump/game_scarlett_master.exe",
-  "command": "pd 2 @ 0x1400328b8; pxj 6 @ 0x1400328b8",
-  "command_timeout_ms": 40000,
-  "max_output_bytes": 4096
-}
+```powershell
+$exe='E:\GTA6.Xbox.v1.0.2.1-CYBERLEEK\game_scarlett_master.exe'
+$expected='e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993'
+if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Wrong Scarlett image' }
+$store="$HOME\zword\store"
+$id=(& zword import --store $store $exe | ConvertFrom-Json).binary_id
+if ($id -ne $expected) { throw 'Unexpected import' }
+zword instructions-at --store $store $id 0x1400328b8 --count 2
 ```
 
-That indexed address was used for the last evidence record in the table. The first six returned bytes decode to `call qword [rax+0x178]`. The receiver and upstream object flow provide the method attribution. For an RVA-only row, add the title base once. An IAT RVA identifies a pointer slot and a DLL export address belongs to the DLL image. SQLite supplies the lookup results outside REA.
+The Zword 0.2.1 replay matched the six original bytes `ff 90 78 01 00 00` at `0x1400328b8`, a call through `[rax+0x178]`. To inspect the enclosing routine, run `zword decompile --store $store $id 0x140032520 --max-bytes 1400`. Verify the receiver and upstream object flow before assigning a method. For an RVA-only row, add the title base once. An IAT RVA identifies a pointer slot and a DLL export address belongs to the DLL image. SQLite supplies the lookup results. The table above preserves the original evidence IDs.
 
 ## Search boundary for integration
 

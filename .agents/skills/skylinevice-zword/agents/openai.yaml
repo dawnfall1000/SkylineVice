@@ -1,0 +1,4 @@
+interface:
+  display_name: "SkylineVice Zword"
+  short_description: "Trace retail engine calls with Zword and IDA"
+  default_prompt: "Use $skylinevice-zword to trace a PS5 producer and verify its call sites."

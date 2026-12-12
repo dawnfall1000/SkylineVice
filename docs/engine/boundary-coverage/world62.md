@@ -47,6 +47,8 @@ Inline accesses are outside that direct-call census. After 01208090, four save/c
 
 ## Verification and provenance
 
+For current checks use the [Zword site and producer walkthrough](../../howto/zword.md#from-a-site-to-a-producer). The observations below identify the tools used during each original run.
+
 The release stage at target/world62-stage passed 3,485 retarget checks with zero overlaps, unmapped windows, ELF or PE mismatches and zero unresolved armed imports. Five arena tests, the sv-prim rotating lifetime GPU test, the post-default close Unicorn test, the staged hair region suite and 14 census tests passed. Unicorn omits AVX spill execution.
 
 REA identified the local x86-64 ELF (SHA-256 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a). Its provider did not expose byte reads. Static evidence comes from direct ELF disassembly, the installer audit and IDA. [Name requests](world62-names.tsv) and [fresh reopen](world62-verify.tsv) cover 20 addresses, 15 new names and five interior aliases. The initial publication and eight pooled copies matched 02afbab58b1c5264c03f6e1fbe1c8e668cbb26c7d001155fad3d95d4b0bb8dc1. The local target/ida-world62 receipts cover the backup, rehearsal, publication and export. Four of five selected pseudo-C bodies regenerated. Hex-Rays returned no body for 0131FD30. Its [partial manual reconstruction](world62-roots.c) omits unverified branches and field calculations.

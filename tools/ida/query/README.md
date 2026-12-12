@@ -2,22 +2,18 @@
 
 Small idat scripts for questions about the retail ELF: decompile, disassemble, xrefs, name lookup, function bounds, callers. They run headless on a **private copy** of the canonical database and never touch it. Writing findings back to the canonical database is a separate, single-writer step (see "Canonical IDA database" in [AGENTS.md](../../../AGENTS.md) and `tools/ida/batches/`).
 
-## Workflow
+## When to use the pool
+
+Start with [Zword](../../../docs/howto/zword.md) for a named function, a small pseudo-C page or the bytes at a site. For an independent Hex-Rays view, IDA xrefs, types or unresolved boundaries, use the existing pool from Git Bash. Check that the pool under `target/rdecomp/db` is populated and current first. The helper waits for a slot. Give each query its own absolute output path.
 
 ```bash
-# 1. private read-only copy (the canonical _decomp/ps5-retail/retail.i64 stays untouched; no IDA instance may have it open)
-mkdir -p "$SCRATCH/ida" && cp _decomp/ps5-retail/retail.i64 "$SCRATCH/ida/retail-ro.i64"
-
-# 2. query: idat -A (autonomous), -L<log>, -S"<script> <args>" <database>. Never pass -c (it would recreate the database).
-"$IDAT" -A -L"$SCRATCH/ida/q.log" -S"tools/ida/query/q.py $SCRATCH/ida/out.txt d:0x0135DB40 x:0x0E3BECD0 a:0x0135DB40:12" "$SCRATCH/ida/retail-ro.i64"
-
-# 3. read the result file
-cat "$SCRATCH/ida/out.txt"
+bash tools/ida/query/qpool.sh "$(pwd -W)/target/query-result.txt" d:0x0135DB40 x:0x0E3BECD0 a:0x0135DB40:12
+cat "$PWD/target/query-result.txt"
 ```
 
-- `IDAT` is the path to `idat.exe` (IDA Pro with Hex-Rays for `d:`). Nothing in the repo hard-codes it. Use native paths for `-S` arguments when the shell is not MSYS.
+- The pool launcher selects the installed IDA Pro executable. Hex-Rays is required for `d:`. Never use `-c` on an existing database.
 - The script path in `-S"..."` is split on spaces: keep script and argument paths free of spaces, or use a short scratch dir.
-- Every script sets `DBFL_KILL` before `qexit`, so the copy is discarded and not repacked; delete it anyway when done. Running two idat processes on the same copy corrupts it: use one copy per process.
+- Every script sets `DBFL_KILL` before `qexit`, so the copy is discarded and not repacked; leave the replicas in place. The slot lock keeps two idat processes from sharing a copy.
 - The output path is always the first argument; the script writes only there.
 - Addresses are ELF virtual addresses, as in the canonical database. `q.py` asserts that the input's sha256 starts with `8864ed04` (override with `SV_IDA_SHA256_PREFIX`).
 
@@ -36,5 +32,5 @@ cat "$SCRATCH/ida/out.txt"
 
 ## Rules
 
-- Questions that decide a design (what a function does, who calls it, what a table holds) are answered with these and recorded as evidence in the handoff or doc, with the address and the database build.
+- Questions that decide a design (what a function does, who calls it, what a table holds) are cross-checked against the ELF and recorded as evidence in the handoff or doc, with the address and the database build.
 - A name, comment or type found this way is queued and applied to the canonical database in a batch by the single writer, then verified by a fresh reopen. A private copy never counts as the finding.

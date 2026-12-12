@@ -11,6 +11,7 @@ versioned, diffed and merged by git.
 - Refresh the eight query replicas under their `qpool` slot locks, with hash readback. A lock-free slot with sidecars is not permission to discard them: prove no IDA process holds it and preserve recoverable orphan sidecars first.
 - `apply_db.py` imports **names/comments only, not a full database restore**. It does not import `types.h` or `prototypes.tsv`. Existing user names are kept unless kind ends in `!`, but supplied comments can overwrite the existing slot even when a name is kept, without exact round-trip validation. Use only on a private copy with a reviewed report, not as the canonical synchronization workflow. Types/prototypes need a separate supported import and verification.
 - Published [2026-12-11 batch tooling](../batches/reconcile_20261211/README.md) records the current scoped workflow. Canonical publishers are pin-specific; never rerun against an already-published database.
-- Read-only queries for many agents at once: `tools/ida/query/qpool.sh` (pool of private copies).
+- After verified export, affected pseudo-C regeneration and replica refresh, run `py -3.12 -B tools/zword/retail.py sync` once from the repository root. Check the revision and readback. Use [Zword](../../../docs/howto/zword.md) for first-pass queries and regenerate affected Zword windows on demand.
+- IDA-specific queries for many agents at once: `tools/ida/query/qpool.sh` (pool of private copies).
 
 Never pass `-c` to idat on an existing database.

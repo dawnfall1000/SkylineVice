@@ -1,5 +1,7 @@
 # Reproduce the static evidence (no GPU/title/tests)
 
+For current ELF analysis, start with [Zword](../../../../../../docs/howto/zword.md). Resolve the containing entry before decompiling and verify the bytes at `062B3420`. The provider failure below is historical.
+
 Run from this coherent private worktree. Outputs containing shader bytes remain under its ignored target directory. Do not copy .sga/.spv payloads into this diagnosis directory or reuse a shared build cache.
 
 ```bash

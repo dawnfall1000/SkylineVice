@@ -25,6 +25,6 @@ Sources: `tools/boot/ps5-survey.js`, `tools/boot/ps5-survey-run.ps1` (cdb), `cra
 
 1. Boot with `SKYLINEVICE_NULL_SINK=1` until the title presents frames.
 2. Collect `SURVEY_NULL_SINK`, `SURVEY_STUB_RETURN`, `SURVEY_STALL_CONTINUE` and `null sink touch` lines; each names an engine site that needs a real producer or reader.
-3. Walk each site back to its engine-side producer (AGENTS.md, "Map first") and implement the native owner, following [renderer-cut-rework.md](../design/renderer-cut-rework.md): one owner per primitive for every caller. Then rerun without the sink and confirm the site no longer fires.
+3. Use [Zword](zword.md) to check the original branch and walk each site back to its engine-side producer (AGENTS.md, "Map first") and implement the native owner, following [renderer-cut-rework.md](../design/renderer-cut-rework.md): one owner per primitive for every caller. Then rerun without the sink and confirm the site no longer fires.
 
 Limits: kernel-mode touches of guarded pages fail with `STATUS_GUARD_PAGE_VIOLATION`; symbol resolution needs the DLL exports visible to cdb; the linear producer walk ignores jump targets between producer and fault.

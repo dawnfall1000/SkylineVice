@@ -107,7 +107,7 @@ Addresses are retail ELF VAs. No title state is written by the launcher.
 | Real loader | `06573070` owns the title's read/transform/body-expansion pipeline. It calls `06573F20` for size and `06574290` to read into the engine destination; header-flag-dependent stages transform bytes and call `08477270` for body expansion. The exact crypto/codec identities were not needed or reimplemented here. `06574290` selects directory worker `08408E20` or memory worker `08408FB0` according to `SARC0015`. |
 | Success/failure | Loader return 0 is success, 1 pending, 2 failure. `06590450` preserves its original failure/fallback path; on terminal failure it resets `g_retailGameState` to 0 rather than entering the world. The launcher never forces a success return or in-game state. |
 
-Reproduction of the previously uncached loader query (from an integration checkout with the pool):
+For new loader work, start with [Zword](zword.md) and check the success, pending and failure paths. Reproduce the original independent Hex-Rays query from an integration checkout with the pool.
 
 ```bash
 bash tools/ida/query/qpool.sh <absolute-output> d:06573070 d:06573F20 d:06574290 d:044A4F70

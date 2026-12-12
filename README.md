@@ -16,6 +16,7 @@ Earlier integrated builds showed the landing screen, the full intro movie with a
 | `tools/boot/` | build gate, boot and capture scripts ([how-to](docs/howto/boot-howto.md)) |
 | `tools/kyty/` | Kyty build, plan export, vendoring, patch stack, bridge ([README](tools/kyty/README.md)) |
 | `tools/title-startup/` | installers that attach the arena to the stock PE, and the Python tests |
+| `tools/zword/` | [Zword analysis, named pseudo-C and ELF byte checks](docs/howto/zword.md) |
 | `tools/census/`, `tools/ida/` | census and IDA scripts; `tools/ida/query/` read-only query helpers |
 | `docs/` | `design/`, `howto/`, `engine/`, `history/`; index in [docs/README.md](docs/README.md) |
 | `third_party/KytyPS5/` | vendored KytyPS5 at `d3e3251` plus `tools/kyty/patches/0001..0013` |
@@ -67,4 +68,4 @@ bash tools/boot/stage-gate.sh --label <name> [--stage <dir>]
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) first. In short: implement rendering and memory operations at their engine producers with one native owner per primitive, let the game's code run, boot once per integrated batch, and write findings to the docs, PROGRESS.md and the canonical IDA database, never only to `target/`.
+Read [AGENTS.md](AGENTS.md) first. Use the [Zword skill](.agents/skills/skylinevice-zword/SKILL.md) to trace a producer before changing its owner. In short: implement rendering and memory operations at their engine producers with one native owner per primitive, let the game's code run, boot once per integrated batch, and write findings to the docs, PROGRESS.md and the canonical IDA database, never only to `target/`.

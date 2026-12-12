@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -66,6 +67,32 @@ def edits(want, snapshot):
         elif entry.get("author") != AUTHOR or entry.get("by") != "agent":
             raise ValueError(f"independent annotation at {key}, reconcile in IDA first")
     return [dict(kind=k, address=hex(a), value=v) for (k, a), v in left.items()]
+
+
+def code_bytes(va, length):
+    """Read the exact ELF backing for a code VA, including execute-only PT_LOAD."""
+    if va < 0 or not 1 <= length <= 256:
+        raise ValueError("expected a code VA and 1 to 256 bytes")
+    with ELF.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != ID:
+            raise ValueError("retail ELF hash mismatch")
+        f.seek(0)
+        header = f.read(64)
+        phoff = struct.unpack_from("<Q", header, 32)[0]
+        stride, count = struct.unpack_from("<HH", header, 54)
+        matches = []
+        for i in range(count):
+            f.seek(phoff + i * stride)
+            kind, flags, offset, base, _, size, _, _ = struct.unpack("<II6Q", f.read(56))
+            if kind == 1 and flags & 1 and base <= va and va + length <= base + size:
+                matches.append(offset + va - base)
+        if len(matches) != 1:
+            raise ValueError("expected one executable file-backed ELF range")
+        f.seek(matches[0])
+        data = f.read(length)
+        if len(data) != length:
+            raise ValueError("short ELF read")
+        return matches[0], data
 
 
 def sync():
@@ -151,6 +178,9 @@ def main():
     info = sub.add_parser("lookup", help="show the canonical name and local comments")
     info.add_argument("query")
     info.add_argument("--chars", type=int, default=600)
+    site = sub.add_parser("site", help="check original instruction bytes at a hex ELF VA")
+    site.add_argument("va", type=lambda s: int(s, 16))
+    site.add_argument("--length", type=int, default=16)
     dec = sub.add_parser("decompile", help="export local pseudo-C and print a short window")
     dec.add_argument("query")
     dec.add_argument("--start", type=int, default=1, help="first body line, starting at one")
@@ -159,6 +189,10 @@ def main():
     args = parser.parse_args()
     if args.command == "sync":
         return sync()
+    if args.command == "site":
+        offset, data = code_bytes(args.va, args.length)
+        print(f"{args.va:08X} file={offset:#x} bytes={data.hex()}")
+        return
     va, name, kind = lookup(args.query)
     if args.command == "lookup":
         print(f"{va:08X} {kind} {name}")
