@@ -25,6 +25,9 @@ use crate::decode::{Enc, Inst, Program};
 use crate::io::Export;
 use anyhow::{Context, Result, bail, ensure};
 
+#[path = "mesh_shift_proof.rs"]
+mod mesh_shift_proof;
+
 /// Invocations per mesh workgroup = two Wave64 waves = the largest merged thread group
 /// (ES/GS counts are 7-bit fields plus one).
 pub const LANES: u32 = 128;
@@ -233,7 +236,9 @@ pub(super) fn prepare(cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
     // writes it in the straight-line entry prefix (up to the first branch). Later reads of a dead lane's partially
     // defined temporaries (EXEC-empty bypass arms) are not distinguishable from hardware reads by a static
     // definedness analysis, so the remaining VGPR claim is an inference recorded in `Lowered::notes`.
-    if let Err(u) = crate::vs_inputs::prove_defined(prog, &cfg, 0, 0, dead_sgprs(user), &[])? {
+    if let Err(u) = crate::vs_inputs::prove_defined(prog, &cfg, 0, 0, dead_sgprs(user), &[])?
+        && !mesh_shift_proof::prove(prog, &cfg, user)
+    {
         let i = &prog.ins[u.idx];
         return Err(crate::Unsupported {
             pc: i.pc,
@@ -728,6 +733,17 @@ fn direct_selector(prog: &Program, user: u16) -> Option<IndirectSelection> {
 
 const LIST_TABLE: &str = "USER[0]{0x20}+0x0[]";
 
+/// Recover the entry USER dword controlling a fast-launch program's two
+/// list arms. This inspects the original code without changing either arm.
+/// A caller must still supply the runtime table type when lowering.
+pub fn mesh_list_selector(input: &StageInput<'_>) -> Result<Option<IndirectSelection>> {
+    if !is_fast_launch(input) || super::user_sgpr_base(input) != USER_BASE {
+        return Ok(None);
+    }
+    let prog = crate::decode(input.code)?;
+    Ok(nested_list_selection(&prog).filter(|sel| sel.user_dword < u32::from(input.user_sgprs)))
+}
+
 fn list_selector(prog: &Program, user: u16, reflection: &crate::reflect::ReflectOptions) -> Result<IndirectSelection> {
     let sel = nested_list_selection(prog).context("missing nested meshlet-list selector")?;
     ensure!(sel.user_dword < u32::from(user), "meshlet-list selector outside user data");
@@ -746,13 +762,20 @@ fn nested_list_selection(prog: &Program) -> Option<IndirectSelection> {
         let tests = |i: &Inst, bit: u32| {
             i.name == "s_bitcmp1_b32" && i.nw == 1 && i.w[0] & 0xffff == src | ((128 + bit) << 8)
         };
-        if !(USER_BASE..106).contains(&src)
+        // The table is always loaded from s[8:9] + 0x20. Only its
+        // four-register destination varies with register allocation.
+        const SDST: u32 = 0x7f << 6;
+        let dst = (table.w[0] & SDST) >> 6;
+        if src >= 106
             || !tests(outer, 28)
             || mov.name != "s_mov_b32"
             || mov.sdst7() == src
             || skip.name != "s_cbranch_scc0"
             || table.name != "s_load_dwordx4"
-            || table.w[..2] != [0xf408_0104, 0xfa00_0020]
+            || table.nw != 2
+            || table.w[0] & !SDST != 0xf408_0004
+            || table.w[1] != 0xfa00_0020
+            || dst % 4 != 0 || dst + 4 > 106 || (dst..dst + 4).contains(&src)
             || !tests(inner, 27)
             || alt.name != "s_cbranch_scc0"
         {
@@ -773,7 +796,8 @@ fn nested_list_selection(prog: &Program) -> Option<IndirectSelection> {
             && load(last)
             && (first.w[1] ^ last.w[1]) & 0xff00 == 0
         {
-            return Some(IndirectSelection { user_dword: src - USER_BASE, mask: 1 << 28, branch_pc: skip.pc });
+            let user_dword = selector_origin(prog, k, skip.pc, src)?;
+            return Some(IndirectSelection { user_dword, mask: 1 << 28, branch_pc: skip.pc });
         }
     }
     None
@@ -844,6 +868,51 @@ mod tests {
             list_selector(&prog, 11, &reflection).unwrap(),
             IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 8 }
         );
+    }
+
+    #[test]
+    fn nested_list_allows_only_aligned_disjoint_table_relocations() {
+        for word in [0xf408_0104, 0xf408_0304, 0xf408_0504, 0xf408_0604] {
+            let mut words = nested_list_words();
+            words[3] = word;
+            let sel = nested_list_selection(&decode(&words)).unwrap();
+            assert_eq!(sel, IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 8 });
+        }
+        // Unaligned s13, overlaps s18, crosses s105, different base pair.
+        for word in [0xf408_0344, 0xf408_0404, 0xf408_1a04, 0xf408_0305] {
+            let mut words = nested_list_words();
+            words[3] = word;
+            assert!(nested_list_selection(&decode(&words)).is_none(), "{word:x}");
+        }
+    }
+
+    #[test]
+    fn mesh_list_selector_traces_entry_user_dword_and_rejects_clobbers() -> Result<()> {
+        let mut words = nested_list_words();
+        words[0] = 0xbf0d_9c26; // both tests use s38
+        words[5] = 0xbf0d_9b26;
+        words[3] = 0xf408_0304;
+        words.insert(0, 0xbea6_0312); // s_mov_b32 s38, s18
+        let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &code);
+        input.shader_registers = vec![
+            (super::super::PGM_LO_ES, 0), (super::super::RSRC2_GS, 11 << 1),
+            (VGT_SHADER_STAGES_EN, crate::ngg_forms::COMPACTING_CONFIG),
+        ];
+        input.user_sgprs = 11;
+        assert_eq!(mesh_list_selector(&input)?, Some(IndirectSelection {
+            user_dword: 10, mask: 1 << 28, branch_pc: 12,
+        }));
+        input.user_sgprs = 10;
+        assert_eq!(mesh_list_selector(&input)?, None);
+        input.user_sgprs = 11;
+        input.wave32 = true;
+        assert_eq!(mesh_list_selector(&input)?, None);
+        for mov in [0xbea6_0380, 0xbea6_0303] { // literal zero or system s3
+            words[0] = mov;
+            assert!(nested_list_selection(&decode(&words)).is_none());
+        }
+        Ok(())
     }
 
     #[test]

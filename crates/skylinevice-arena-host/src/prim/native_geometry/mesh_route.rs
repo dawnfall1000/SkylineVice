@@ -30,6 +30,11 @@ use super::vk_record::{self, OpResources};
 mod proxy_bank;
 #[path = "proxy_primary.rs"]
 mod proxy_primary;
+#[path = "proxy_contract.rs"]
+mod proxy_contract;
+#[cfg(test)]
+#[path = "proxy_census.rs"]
+mod proxy_census;
 
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
 const CTX_WORK: usize = 0x12124;
@@ -199,6 +204,7 @@ pub(crate) struct Program {
     // Keeps the readiness address in ProgramKey from being recycled.
     _ready: Arc<EffectReadiness>,
     pub(crate) pass: MeshPass,
+    bank_offsets: Option<(u32, u32)>,
 }
 
 #[derive(Default)]
@@ -217,15 +223,21 @@ pub(crate) fn retire_device() -> bool {
     had_pipelines
 }
 
-fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, stages: &PassStages, enabled: EnabledShaderFeatures) -> Result<Arc<Program>> {
+fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startup_effect_readiness::EffectReadinessEntry, enabled: EnabledShaderFeatures) -> Result<Arc<Program>> {
     let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
     let program = cache.programs.entry(key.clone()).or_insert_with(|| {
-        let lowered = if key.primary_list {
-            mesh_draw::lower_mesh_variant(ready, stages, enabled, true)
-        } else {
-            mesh_draw::lower_pass_mesh(ready, stages, enabled)
-        };
-        lowered.map(|pass| Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass }))
+        (|| -> Result<_> {
+            let selected = entry.pass(key.technique, key.variation).context("missing mesh variation")?;
+            let (pass, bank_offsets) = if key.primary_list {
+                let offsets = proxy_contract::offsets(ready, entry, selected)?;
+                let pass = mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, true)?;
+                proxy_bank::indices(&pass.mesh().lowered, offsets)?;
+                (pass, Some(offsets))
+            } else {
+                (mesh_draw::lower_pass_mesh(ready, &selected.stages, enabled)?, None)
+            };
+            Ok(Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass, bank_offsets }))
+        })()
             .map_err(|why| (ready.clone(), format!("{why:#}")))
     });
     program.as_ref().map(Arc::clone).map_err(|(_, why)| anyhow::anyhow!("{why}"))
@@ -254,7 +266,7 @@ pub(crate) fn depth_program(
     };
     let pass = entry.pass(key.technique, key.variation).context("missing selected depth variation")?;
     ensure!(pass.ordinal == plan.pass_ordinal, "depth pass {} differs from selected {}", plan.pass_ordinal, pass.ordinal);
-    program(&key, ready, &pass.stages, enabled)
+    program(&key, ready, entry, enabled)
 }
 
 /// Job 65 binds the combined depth/stencil view without colour attachments.
@@ -402,7 +414,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         let program_key = ProgramKey { image, device: rec.device.handle(), readiness: Arc::as_ptr(&ready) as usize,
             effect, technique: selector, variation, primary_list: primary.is_some() };
-        let program = program(&program_key, &ready, &pass.stages, enabled).context("mesh program")?;
+        let program = program(&program_key, &ready, entry, enabled).context("mesh program")?;
         let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
         let mut plan = binder::plan_with_inline(&user, &keys, &programs).with_context(|| {
             let slots: Vec<_> = keys.iter().map(|key| (*key, unsafe { draws::block_slot_record(ctx, *key) })).collect();
@@ -413,7 +425,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let rows = if let Some(draw) = primary {
             let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.row)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
-            extra = proxy_bank::bind(image, rec, &rows, &mut plan, &program.pass.mesh().lowered, enabled)
+            extra = proxy_bank::bind(image, rec, &rows, &mut plan, &program.pass.mesh().lowered, enabled,
+                program.bank_offsets.context("missing proxy bank offsets")?)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy bank binding")?;
             read_keys.push(draw.vertex as u64);
             Some(rows)

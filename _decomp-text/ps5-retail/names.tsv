@@ -1120,6 +1120,11 @@ va	name	kind
 0009B36F	reference___stack_chk_guard_9b36f	code
 0009B3FE	SetWorldGeometryTierFromNormalizedKind	code
 0009B404	ReloadWorldOutputGeometryOrdinal	code
+0009B456	LoadModelMaterialGraphicsPassArray	code
+0009B474	ResolveModelMaterialGraphicsPass	code
+0009B47B	BranchOnModelMaterialPassChange	code
+0009B481	SelectModelMaterialFixedStateRow	code
+0009B51B	ResolveModelMaterialBindListOffset	code
 0009B571	ReadPassValueUserDword	code
 0009B616	call_sceAgcCbSetShRegisterRangeDirect_9b616	code
 0009B64E	call_sceAgcCbSetShRegisterRangeDirect_9b64e	code
@@ -1135,6 +1140,12 @@ va	name	kind
 0009C60E	call_sceAgcCbSetShRegisterRangeDirect_9c60e	code
 0009C90F	TestWorldPassMeshProgramFlags	code
 0009CA8B	call_sceKernelWaitSema_9ca8b	code
+0009D051	ComputeModelMaterialPassChangeMask	code
+0009D074	CompareModelMaterialFirstSideKey	code
+0009D085	CompareModelMaterialSecondSideKey	code
+0009D0B0	CompareModelMaterialThirdSideKey	code
+0009D0DB	CompareModelMaterialFourthSideKey	code
+0009D10D	PublishModelMaterialGraphicsPass	code
 0009D1E6	call_sceKernelSetEventFlag_9d1e6	code
 0009D218	ReadWorldPassVisibilityLane	code
 0009D44A	call_sceAgcCbSetShRegisterRangeDirect_9d44a	code
@@ -1225,6 +1236,7 @@ va	name	kind
 000A4A4A	call_sceAgcJumpPatchSetTarget_0300_a4a4a	code
 000A4B52	call_sceAgcDcbJump_a4b52	code
 000A4D22	TestDirectWorldMeshletTier	code
+000A4F21	CompareModelMaterialFirstUserDword	code
 000A5122	LoadWorldMeshRawVertexRoot	code
 000A5170	LoadWorldMeshletViewFromWrapper	code
 000A51A1	ReadWorldMeshletBufferSemantic	code
@@ -1295,6 +1307,7 @@ va	name	kind
 000AAF3B	call_sceAgcGetDataPacketPayloadAddress_0090_aaf3b	code
 000AB0BB	call_sceKernelWaitSema_ab0bb	code
 000AB18F	call_sceKernelWaitSema_ab18f	code
+000AB1C7	InvalidateFirstModelMaterialPass	code
 000AB362	call_sceKernelWaitSema_ab362	code
 000AB411	call_sceKernelWaitSema_ab411	code
 000AB573	call_sceKernelWaitSema_ab573	code
@@ -5731,6 +5744,7 @@ va	name	kind
 0031CBB5	reference___stack_chk_guard_31cbb5	code
 0031CD7E	PrepareRetailModelMeshletDrawSelection	code
 0031CD86	ForwardSingleGeometryMeshletResultToPassKind	code
+0031CDAE	RunSingleGeometryMaterialPass	code
 0031CDD3	call___stack_chk_fail_31cdd3	code
 0031CDE0	UpdateDrawableRenderThreadState	function
 0031DC30	EvaluateSceneVirtualRenderCandidate	function

@@ -113,9 +113,12 @@ fn table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> Result<Topo
             prog.ins[at].pc
         )
     };
-    let adjusted = at >= 14 && prog.ins[at - 6].name == "v_or3_b32";
-    let start = at.checked_sub(if adjusted { 14 } else { 12 }).ok_or_else(err)?;
-    let join = at - 5; // EXEC-empty edge skips exactly the table read and repack.
+    // Some adjusted wrappers read the predicate at the EXEC-empty join,
+    // restore EXEC, then test it. The original form compares at the join.
+    let lane_tail = at >= 16 && prog.ins[at - 8].name == "v_or3_b32";
+    let adjusted = lane_tail || (at >= 14 && prog.ins[at - 6].name == "v_or3_b32");
+    let join = at.checked_sub(if lane_tail { 7 } else { 5 }).ok_or_else(err)?;
+    let start = join.checked_sub(if adjusted { 9 } else { 7 }).ok_or_else(err)?;
     let body = cfg
         .blocks
         .iter()
@@ -130,22 +133,30 @@ fn table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> Result<Topo
         })),
         "unrecognized control flow around table repack"
     );
-    let [
-        load,
-        wait,
-        mid,
-        high,
-        arithmetic @ ..,
-        pack,
-        test,
-        set_exec,
-        mask,
-        choose,
-        nop,
-        exp,
-    ] = &prog.ins[start..=at]
-    else {
+    let [load, wait, mid, high, arithmetic @ .., pack] = &prog.ins[start..join] else {
         return Err(err());
+    };
+    let [prefix @ .., mask, choose, nop, exp] = &prog.ins[join..=at] else {
+        return Err(err());
+    };
+    let (test, set_exec, predicate_source) = match prefix {
+        [test, restore] => (test, restore, None),
+        [read, restore, test, delay] => {
+            let dst = read.w[0] & 0xff;
+            let source = vgpr(read.vop3_src_raw(0)).ok_or_else(err)?;
+            let pair = restore.w[0] & 0xff;
+            ensure!(
+                read.enc == Enc::VOP3 && read.name == "v_readlane_b32"
+                    && dst < 106 && dst != pair && dst != pair + 1
+                    && words_match(read, (0xd760_0000 | dst, Some((135 << 9) | 256 | source)))
+                    && words_match(restore, (0xbefe_0400 | pair, None))
+                    && words_match(test, (0xbf07_0080 | (dst << 8), None))
+                    && words_match(delay, (0xbf80_0000, None)),
+                "unrecognized table predicate at {:#x}", read.pc
+            );
+            (test, restore, Some(source))
+        }
+        _ => return Err(err()),
     };
     let vop3 = |i: &Inst, w0: u32| {
         i.enc == Enc::VOP3 && i.w[0] & !0xff == w0 && i.w[1] & !0x07ff_ffff == 0
@@ -195,6 +206,14 @@ fn table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> Result<Topo
     let vdst = |i: &Inst| (i.w[0] >> 17) & 0xff;
     let vs1 = |i: &Inst| (i.w[0] >> 9) & 0xff;
     if let [low, add_mid, add_high, add_low] = arithmetic {
+        if let Some(predicate) = predicate_source {
+            // The readlane source must survive the table work on both edges.
+            ensure!(
+                ![source, vd(mid), vd(high), vdst(low), vd(add_mid), vd(add_high),
+                    vdst(add_low), packed].contains(&predicate),
+                "table repack overwrites predicate v{predicate}"
+            );
+        }
         let base = vsrc(add_mid, 0).ok_or_else(err)?;
         let shifted = |i: &Inst, field: u32, shift: u32| {
             vop3(i, 0xd747_0000)
@@ -274,6 +293,10 @@ mod tests {
     use super::*;
 
     fn adjusted_program() -> Program {
+        adjusted_with_tail(&[0xbf07_1880, 0xbefe_046a])
+    }
+
+    fn adjusted_with_tail(prefix: &[u32]) -> Program {
         // Synthetic VGPRs: v12 base, v18 source/low, v19 mid, v20 high,
         // v21 packed, v22 export. Use VCC to restore EXEC.
         let src = |a: u32, b: u32, c: u32| a | (b << 9) | (c << 18);
@@ -288,16 +311,71 @@ mod tests {
             0xd747_0014, src(268, 276, 148),
             0x4a00_010c | (12 << 17) | (18 << 9),
             0xd772_0015, src(268, 275, 276),
-            0xbf07_1880,
-            0xbefe_046a,
+        ];
+        let tail = [
             0x85ea_806a,
             0x0200_0080 | (22 << 17) | (21 << 9),
             0xbf80_0000,
             0xf800_0941, 22,
             0xbf81_0000,
         ];
-        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let bytes: Vec<_> = words.into_iter().chain(prefix.iter().copied()).chain(tail)
+            .flat_map(u32::to_le_bytes).collect();
         crate::decode::decode_program_general(&bytes).unwrap()
+    }
+
+    fn lane_program() -> Program {
+        adjusted_with_tail(&[
+            0xd760_0000, 0x0001_0f34, // s0 = readlane(v52, 7)
+            0xbefe_046a, 0xbf07_0080, 0xbf80_0000,
+        ])
+    }
+
+    #[test]
+    fn adjusted_table_readlane_tail_tracks_allocated_predicate_and_exec() {
+        for (dst, vgpr, pair) in [(0, 52, 106), (23, 42, 16)] {
+            let mut prog = lane_program();
+            prog.ins[10].w[0] |= dst;
+            prog.ins[10].w[1] ^= 52 ^ vgpr;
+            prog.ins[11].w[0] ^= 106 ^ pair;
+            prog.ins[12].w[0] |= dst << 8;
+            prog.ins[14].w[0] ^= 106 ^ pair;
+            let cfg = crate::cfg::build(&prog).unwrap();
+            assert_eq!(table_repack(&prog, &cfg, 17).unwrap(),
+                Topology::BaseAdjustedTriangle { load_pc: 4 });
+        }
+    }
+
+    #[test]
+    fn adjusted_table_readlane_tail_rejects_disconnected_or_clobbered_values() {
+        for (inst, word, xor) in [
+            (0, 0, 2),          // bypass skips readlane
+            (6, 1, 1 << 18),    // table shift
+            (9, 1, 1 << 9),     // OR source
+            (10, 0, 1 << 16),   // readlane opcode
+            (10, 1, 1 << 9),    // different lane
+            (10, 1, 52 ^ 21),   // predicate overwritten by pack
+            (10, 1, 1 << 8),    // scalar source
+            (12, 0, 1 << 8),    // wrong predicate SGPR
+            (12, 0, 1 << 16),   // compare opcode
+            (13, 0, 1),         // delay
+            (14, 0, 2),         // mismatched mask
+            (15, 0, 1 << 9),    // stale packed value
+        ] {
+            let mut prog = lane_program();
+            prog.ins[inst].w[word] ^= xor;
+            let cfg = crate::cfg::build(&prog).unwrap();
+            assert!(table_repack(&prog, &cfg, 17).is_err(), "inst {inst} xor {xor:x}");
+        }
+        for dst in [16, 17] {
+            let mut prog = lane_program();
+            prog.ins[10].w[0] |= dst;
+            prog.ins[11].w[0] ^= 106 ^ 16;
+            prog.ins[12].w[0] |= dst << 8;
+            prog.ins[14].w[0] ^= 106 ^ 16;
+            let cfg = crate::cfg::build(&prog).unwrap();
+            assert!(table_repack(&prog, &cfg, 17).is_err());
+        }
     }
 
     #[test]

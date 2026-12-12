@@ -1,0 +1,15 @@
+va	name	kind	comment
+0009B456	LoadModelMaterialGraphicsPassArray	code	Per variation, effect+C78 pointer array. Effect+C68 at 9B44A and fs:-944 supply the base ordinal. R15D adds variation.
+0009B474	ResolveModelMaterialGraphicsPass	code	RDX becomes the new pass. RSI is ctx+121D8. Native graphics entries in world66g use 16-byte handles. Ordinal and linked marker are not console side pointers.
+0009B47B	BranchOnModelMaterialPassChange	code	Equal addresses retain current pass. Different addresses enter the 9D051 side comparison. RCX stays the ordinal through 9B481.
+0009B481	SelectModelMaterialFixedStateRow	code	Shared continuation loads effect+C70 and selects its 24-byte record at RCX. 9B490 publishes to ctx+125D8 before the fixed-state bits.
+0009B51B	ResolveModelMaterialBindListOffset	code	Per-pass u16 from parameter layout+58, added to the byte list at +60. Binding set+30 chooses prebuilt or direct constant sources.
+0009D051	ComputeModelMaterialPassChangeMask	code	Old pass absent uses AB1C7. Otherwise four side-record first qwords and user dword bytes control masks 1011,2022,4044,8088. Native handles require a native comparison.
+0009D074	CompareModelMaterialFirstSideKey	code	world66g after job 70 scissor. Old and new pass+30 both returned 3 at ordinal zero, the next native handle array entry at index three. Dereference of 3 faulted here before stage one.
+0009D085	CompareModelMaterialSecondSideKey	code	Stage one compares pass+38 and user byte +51. Missing side or mismatch sets 2022 at A4F4B.
+0009D0B0	CompareModelMaterialThirdSideKey	code	Stage two compares pass+40 and user byte +52. Missing side or mismatch sets 4044 at A4F66.
+0009D0DB	CompareModelMaterialFourthSideKey	code	Stage three compares pass+48 and user byte +53. Missing side or mismatch sets 8088 at A4F81.
+0009D10D	PublishModelMaterialGraphicsPass	code	Store new pass to ctx+121D8, OR mask into ctx+123B0 and rejoin 9B481. With old pass present 9D106 adds bit 16.
+000A4F21	CompareModelMaterialFirstUserDword	code	Stage zero equal side keys also require equal layout byte +50. Difference or absent side sets 1011 at A4F32.
+000AB1C7	InvalidateFirstModelMaterialPass	code	No previous pass. Construct full 700001F0FF then join 9D10D. Distinct from changing between two linked passes.
+0031CDAE	RunSingleGeometryMaterialPass	code	After excluding kind 16 at 31CD8E, calls 9B250 with ECX zero and TLS -12C0 reset. Return 31CDB3 on world66g fault stack.

@@ -205,3 +205,9 @@ require explicit triangle/instance inputs, alignment, supported formats and sync
 compatibility queries concern serialized Vulkan structures and cannot validate PSR carriers.
 The existing AS notes in `.Vulkan-Encyclopedia/notes/patterns/acceleration-structures.md`
 separate SDK rules from historical fixture observations.
+
+## Archive and reuse follow-up, 2026-12-12
+
+The unpacked PS5 directory F:/GTAVIPS5 contains the matching retail SELF and shader archive. The static BVH inventory must resolve mounted pbdr, pbdd and pbft store membership and the corresponding decoded geometry before assigning a conversion key. The sampled BVH4 primitive references still require the engine geometry and winding join. Deformed geometry and per-frame instances have separate lifetimes. Retain the checked primitive order, partition and remap once per verified static source generation, then reuse the native BLAS across compatible instance updates. The current startup_bvh_stream model is observe-only. No retail cache hit or live scene conversion has been verified.
+
+The Xbox reference at E:/vodka b419376, crates/larp-gpu/src/rt.rs, describes a rehydrate operation rebuilding from geometry descriptions. It does not establish a portable hierarchy encoding. Compare its geometry, transforms, instance-to-BLAS mapping and reuse decisions separately from packed node bytes. Do not copy its mask-zero fallback for unresolved structures.

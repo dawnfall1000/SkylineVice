@@ -14,38 +14,114 @@ const STORAGE: vk::DescriptorType = vk::DescriptorType::STORAGE_BUFFER;
 const TEXEL: vk::DescriptorType = vk::DescriptorType::UNIFORM_TEXEL_BUFFER;
 const BANK: &str = "USER[0]{0x20}+0x0[]";
 
-fn verify(d: &Descriptor) -> Result<()> {
+#[derive(Clone, Copy, Debug)]
+enum Role {
+    Block(u32),
+    Bank,
+    Count(u32),
+}
+
+fn verify(d: &Descriptor, role: Role) -> Result<()> {
     use BindingDetail::*;
-    let (key, kind, detail) = match d.binding {
-        1 => ("USER[2]+0x560", DescKind::StorageBuffer, Single),
-        2 => ("USER[2]+0x320", DescKind::StorageBuffer, Single),
-        3 => (
-            BANK,
+    let (kind, detail, source_ok) = match role {
+        Role::Block(byte) => (
+            DescKind::StorageBuffer,
+            Single,
+            d.source == sv_shader::ResourcePath::user(2, byte),
+        ),
+        Role::Bank => (
             DescKind::TexelBuffer {
                 storage: false,
                 comp: Comp::Uint,
             },
             RuntimeUniformTexelArray { entry_bytes: 16 },
+            d.source.key() == BANK,
         ),
-        9 => (
-            BANK,
+        Role::Count(array_binding) => (
             DescKind::StorageBuffer,
-            RuntimeUniformTexelCount { array_binding: 3 },
+            RuntimeUniformTexelCount { array_binding },
+            d.source.key() == BANK,
         ),
-        n => bail!("unowned proxy mesh binding {n}"),
     };
     ensure!(
-        d.set == 0 && !d.writable && d.kind == kind && d.detail == detail && d.source.key() == key,
-        "primary mesh list expected read-only binding {} {key} {kind:?} {detail:?}, received {d:?}",
-        d.binding
+        d.set == 0 && !d.writable && d.kind == kind && d.detail == detail && source_ok,
+        "primary mesh list expected read-only {role:?} {kind:?} {detail:?}, received {d:?}"
     );
     Ok(())
 }
 
+// The two table fields come from the mounted pass side table. Descriptor
+// numbers, including the bank count's reference, belong to the lowered variant.
+fn descriptor_indices(descriptors: &[Descriptor], offsets: (u32, u32)) -> Result<[u32; 4]> {
+    ensure!(
+        offsets.0 != offsets.1,
+        "primary mesh list overlapping fields {offsets:x?}"
+    );
+    let mut found = [None; 4];
+    for d in descriptors.iter().filter(|d| d.set == 0) {
+        let path = &d.source;
+        let index = if *path == sv_shader::ResourcePath::user(2, offsets.0) {
+            0
+        } else if *path == sv_shader::ResourcePath::user(2, offsets.1) {
+            1
+        } else if path.user_sgpr == 0
+            && path.chain.as_slice() == [(0x20, true)]
+            && path.dynamic
+            && path.byte == 0
+        {
+            match d.detail {
+                BindingDetail::RuntimeUniformTexelArray { .. } => 2,
+                BindingDetail::RuntimeUniformTexelCount { .. } => 3,
+                _ => bail!("primary mesh list malformed {BANK} binding {d:?}"),
+            }
+        } else {
+            continue;
+        };
+        ensure!(
+            found[index].replace(d).is_none(),
+            "primary mesh list duplicate source {} {:?}",
+            path.key(),
+            d.detail
+        );
+    }
+    let [Some(selection), Some(queue), Some(bank), Some(count)] = found else {
+        bail!(
+            "primary mesh list missing source for offsets {offsets:x?}, bindings {:?}",
+            found.map(|d| d.map(|d| d.binding))
+        );
+    };
+    let ids = [selection, queue, bank, count].map(|d| d.binding);
+    for id in ids {
+        ensure!(
+            descriptors
+                .iter()
+                .filter(|d| d.set == 0 && d.binding == id)
+                .count()
+                == 1,
+            "primary mesh list ambiguous set 0 binding {id}"
+        );
+    }
+    verify(selection, Role::Block(offsets.0))?;
+    verify(queue, Role::Block(offsets.1))?;
+    verify(bank, Role::Bank)?;
+    verify(count, Role::Count(bank.binding))?;
+    Ok(ids)
+}
+
+/// Original selection, queue-index table, texel array and array-count bindings.
+pub(super) fn indices(lowered: &Lowered, offsets: (u32, u32)) -> Result<[u32; 4]> {
+    ensure!(
+        lowered.stage == Stage::Mesh && lowered.key.family == 0,
+        "unsupported proxy mesh program {}",
+        lowered.key
+    );
+    descriptor_indices(&lowered.descriptors, offsets)
+}
+
 // Work on a private plan. An error in a later descriptor or upload must
 // never leave an unserved binding marked as supplied.
-fn detach(plan: &mut BindPlan, d: &Descriptor) -> Result<u32> {
-    verify(d)?;
+fn detach(plan: &mut BindPlan, d: &Descriptor, role: Role) -> Result<u32> {
+    verify(d, role)?;
     let remap = &plan.stage(MESH)?.remap;
     let original = d.binding;
     let mut resolved = remap.iter().filter(|(n, _)| *n == original);
@@ -73,7 +149,7 @@ fn detach(plan: &mut BindPlan, d: &Descriptor) -> Result<u32> {
     match (&planned.source, planned.slot) {
         (Source::Block { field, class, .. }, Some(key)) => {
             ensure!(
-                original <= 2
+                matches!(role, Role::Block(_))
                     && source == planned.source
                     && key.dword == *field
                     && class.admits(key.table),
@@ -95,7 +171,7 @@ fn detach(plan: &mut BindPlan, d: &Descriptor) -> Result<u32> {
         (Source::Owner(what), None) => {
             let expected = match source {
                 Source::Owner(text) => text,
-                Source::Block { dword: 2, .. } if original <= 2 => format!(
+                Source::Block { dword: 2, .. } if matches!(role, Role::Block(_)) => format!(
                     "{}: global descriptor bank at user dword 2 ({:#x})",
                     d.source.key(),
                     binder::GLOBAL_BANK_CELL
@@ -132,6 +208,30 @@ fn storage(info: vk::DescriptorBufferInfo, limits: &vk::PhysicalDeviceLimits) ->
     Ok(())
 }
 
+pub(super) fn claim(
+    plan: &BindPlan,
+    lowered: &Lowered,
+    offsets: (u32, u32),
+) -> Result<(BindPlan, [u32; 4])> {
+    let [selection, queue, bank, count] = indices(lowered, offsets)?;
+    let mut next = plan.clone();
+    let mut resolve = |n, role| {
+        let d = lowered
+            .descriptors
+            .iter()
+            .find(|d| d.binding == n && d.set == 0)
+            .with_context(|| format!("primary mesh list missing descriptor {n}"))?;
+        detach(&mut next, d, role)
+    };
+    let ids = [
+        resolve(selection, Role::Block(offsets.0))?,
+        resolve(queue, Role::Block(offsets.1))?,
+        resolve(bank, Role::Bank)?,
+        resolve(count, Role::Count(bank))?,
+    ];
+    Ok((next, ids))
+}
+
 pub(super) fn bind(
     image: usize,
     rec: &mut chokes::Recording<'_>,
@@ -139,28 +239,16 @@ pub(super) fn bind(
     plan: &mut BindPlan,
     lowered: &Lowered,
     enabled: EnabledShaderFeatures,
+    offsets: (u32, u32),
 ) -> Result<Vec<DescriptorWrite>> {
     rec.key.context("missing proxy frame generation")?;
-    ensure!(
-        lowered.stage == Stage::Mesh && lowered.key.family == 0,
-        "unsupported proxy mesh program {}",
-        lowered.key
-    );
+
     ensure!(
         enabled.runtime_descriptor_array()
             && enabled.uniform_texel_buffer_array_non_uniform_indexing(),
         "primary mesh list needs runtimeDescriptorArray and shaderUniformTexelBufferArrayNonUniformIndexing"
     );
-    let mut next = plan.clone();
-    let mut resolve = |n| {
-        let d = lowered
-            .descriptors
-            .iter()
-            .find(|d| d.binding == n && d.set == 0)
-            .with_context(|| format!("primary mesh list missing descriptor {n}"))?;
-        detach(&mut next, d)
-    };
-    let ids = [resolve(1)?, resolve(2)?, resolve(3)?, resolve(9)?];
+    let (next, ids) = claim(plan, lowered, offsets)?;
     let limits = vk_device::with_startup_device(|instance, physical, device| {
         ensure!(
             device.handle() == rec.device.handle(),
@@ -193,7 +281,8 @@ pub(super) fn bind(
         format: Some(vk::Format::R32_UINT),
         lease: rows.output_lease.clone(),
     };
-    let texel = draws::texel_binding(&native, TEXEL).context("primary mesh list PC1E8 queue view")?;
+    let texel =
+        draws::texel_binding(&native, TEXEL).context("primary mesh list PC1E8 queue view")?;
     let metadata = |bytes: &[u8]| -> Result<draws::BufferSlice> {
         let slice = draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?;
         ensure!(
@@ -297,7 +386,8 @@ mod tests {
 
     #[test]
     fn proxy_slots_detach_only_matching_mesh_remaps() {
-        for (binding, offset) in [(1, 0x560), (2, 0x320)] {
+        for (binding, offset) in [(1, 0x560), (2, 0x320), (8, 0x140)] {
+            let role = Role::Block(offset);
             let d = Descriptor {
                 set: 0,
                 binding,
@@ -308,16 +398,16 @@ mod tests {
             };
             let mut p = fixture(&d);
             let claims = p.owner_claims.clone();
-            assert_eq!(detach(&mut p, &d).unwrap(), 12);
+            assert_eq!(detach(&mut p, &d, role).unwrap(), 12);
             assert_eq!(p.slots[0].1, SlotTarget::Unused);
             assert!(p.bindings[0].slot.is_none());
             assert_eq!(p.owner_claims, claims);
             let mut p = fixture(&d);
             p.stages[0].remap.push((4, 12));
-            assert!(detach(&mut p, &d).is_err());
+            assert!(detach(&mut p, &d, role).is_err());
             let mut bad = d.clone();
             bad.source.byte += 8;
-            assert!(verify(&bad).is_err());
+            assert!(verify(&bad, role).is_err());
         }
     }
 
@@ -352,16 +442,104 @@ mod tests {
                 },
             };
             let mut p = fixture(&d);
+            let role = if binding == 3 {
+                Role::Bank
+            } else {
+                Role::Count(3)
+            };
             let mut expected = p.owner_claims.clone();
             expected.remove(1);
-            assert_eq!(detach(&mut p, &d).unwrap(), 12);
+            assert_eq!(detach(&mut p, &d, role).unwrap(), 12);
             assert_eq!(p.owner_claims, expected);
             let mut p = fixture(&d);
             p.owner_claims[1].1.push('!');
-            assert!(detach(&mut p, &d).is_err());
+            assert!(detach(&mut p, &d, role).is_err());
             let mut bad = d.clone();
             bad.writable = true;
-            assert!(verify(&bad).is_err());
+            assert!(verify(&bad, role).is_err());
+        }
+    }
+
+    #[test]
+    fn proxy_bank_indices_follow_semantic_offsets_and_array_reference() {
+        let block = |binding, offset| Descriptor {
+            set: 0,
+            binding,
+            source: ResourcePath::user(2, offset),
+            kind: DescKind::StorageBuffer,
+            detail: BindingDetail::Single,
+            writable: false,
+        };
+        let source = ResourcePath {
+            user_sgpr: 0,
+            chain: vec![(0x20, true)],
+            byte: 0,
+            dynamic: true,
+        };
+        let bank = Descriptor {
+            set: 0,
+            binding: 17,
+            source: source.clone(),
+            kind: DescKind::TexelBuffer {
+                storage: false,
+                comp: Comp::Uint,
+            },
+            detail: BindingDetail::RuntimeUniformTexelArray { entry_bytes: 16 },
+            writable: false,
+        };
+        let count = Descriptor {
+            set: 0,
+            binding: 2,
+            source,
+            kind: DescKind::StorageBuffer,
+            detail: BindingDetail::RuntimeUniformTexelCount { array_binding: 17 },
+            writable: false,
+        };
+        for offsets in [
+            (0x560, 0x320),
+            (0x540, 0x300),
+            (0x2b0, 0x140),
+            (0x3a0, 0x200),
+            (0x70, 0x40),
+        ] {
+            let descriptors = [
+                count.clone(),
+                block(8, offsets.1),
+                block(1, 0x100),
+                bank.clone(),
+                block(12, offsets.0),
+            ];
+            let check = |ds: &[Descriptor]| descriptor_indices(ds, offsets);
+            assert_eq!(check(&descriptors).unwrap(), [12, 8, 17, 2]);
+            assert!(descriptor_indices(&descriptors, (offsets.0, offsets.0)).is_err());
+            assert!(check(&descriptors[..4]).is_err());
+            let mut bad = descriptors.clone();
+            bad[0].detail = BindingDetail::RuntimeUniformTexelCount { array_binding: 3 };
+            assert!(check(&bad).is_err());
+            let mut bad = descriptors.clone();
+            bad[2].binding = 8;
+            assert!(check(&bad).is_err());
+            let mut bad = descriptors.clone();
+            bad[2].source = bad[4].source.clone();
+            assert!(check(&bad).is_err());
+            let mut bad = descriptors.clone();
+            bad[3].source.dynamic = false;
+            assert!(check(&bad).is_err());
+            let mut bad = descriptors.clone();
+            bad[3].kind = DescKind::TexelBuffer {
+                storage: false,
+                comp: Comp::Float,
+            };
+            assert!(check(&bad).is_err());
+            let mut bad = descriptors.clone();
+            bad[4].writable = true;
+            assert!(check(&bad).is_err());
+            let mut bad = descriptors.to_vec();
+            bad.push(Descriptor {
+                binding: 18,
+                ..bank.clone()
+            });
+            assert!(check(&bad).is_err());
         }
     }
 

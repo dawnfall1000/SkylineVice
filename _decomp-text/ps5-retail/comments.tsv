@@ -13681,6 +13681,11 @@ va	kind	text
 0009B36F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0009B3FE	line_rpt	world64w [fe9223d43882:2] | BL from ESI after the signed <=7 adjustment at 0009B289. Kind 0 becomes tier 8 for the depth selection. Context+125D3h is separate from the visibility table.
 0009B404	line_rpt	world64w [fe9223d43882:3] | Load the ECX saved at 0009B26B and zero extend for the indexed load at 0009BB34. May differ from the ordinal that selected the material.
+0009B456	line_rpt	world66g [45b2d4a01b54:2] | Per variation, effect+C78 pointer array. Effect+C68 at 9B44A and fs:-944 supply the base ordinal. R15D adds variation.
+0009B474	line_rpt	world66g [45b2d4a01b54:3] | RDX becomes the new pass. RSI is ctx+121D8. Native graphics entries in world66g use 16-byte handles. Ordinal and linked marker are not console side pointers.
+0009B47B	line_rpt	world66g [45b2d4a01b54:4] | Equal addresses retain current pass. Different addresses enter the 9D051 side comparison. RCX stays the ordinal through 9B481.
+0009B481	line_rpt	world66g [45b2d4a01b54:5] | Shared continuation loads effect+C70 and selects its 24-byte record at RCX. 9B490 publishes to ctx+125D8 before the fixed-state bits.
+0009B51B	line_rpt	world66g [45b2d4a01b54:6] | Per-pass u16 from parameter layout+58, added to the byte list at +60. Binding set+30 chooses prebuilt or direct constant sources.
 0009B571	line_rpt	r57: pass[+0x56]+i receives a 32-bit value ([table+16*i]-[global]) written at 0009B5AA, not a pointer: the only non-pointer user-dword producer found for linked passes. r54-p5 (static). [movzx r15d, byte ptr [r14 + 0x56]] | [ida-queue-r54-p5.json]
 0009B616	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009B64E	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -13697,6 +13702,12 @@ va	kind	text
 0009C60E	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009C90F	line_rpt	world64w [fe9223d43882:7] | Require both bits 56 and 57 of the linked vertex program flags. 0009C924 then tests the item+40h meshlet wrapper.
 0009CA8B	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+0009D051	line_rpt	world66g [45b2d4a01b54:7] | Old pass absent uses AB1C7. Otherwise four side-record first qwords and user dword bytes control masks 1011,2022,4044,8088. Native handles require a native comparison.
+0009D074	line_rpt	world66g [45b2d4a01b54:8] | world66g after job 70 scissor. Old and new pass+30 both returned 3 at ordinal zero, the next native handle array entry at index three. Dereference of 3 faulted here before stage one.
+0009D085	line_rpt	world66g [45b2d4a01b54:9] | Stage one compares pass+38 and user byte +51. Missing side or mismatch sets 2022 at A4F4B.
+0009D0B0	line_rpt	world66g [45b2d4a01b54:10] | Stage two compares pass+40 and user byte +52. Missing side or mismatch sets 4044 at A4F66.
+0009D0DB	line_rpt	world66g [45b2d4a01b54:11] | Stage three compares pass+48 and user byte +53. Missing side or mismatch sets 8088 at A4F81.
+0009D10D	line_rpt	world66g [45b2d4a01b54:12] | Store new pass to ctx+121D8, OR mask into ctx+123B0 and rejoin 9B481. With old pass present 9D106 adds bit 16.
 0009D1E6	line_rpt	call libkernel/libkernel sceKernelSetEventFlag, NID IOnSvHzqu6A, target ELF VA 0x8f677d0
 0009D218	line_rpt	world64w [fe9223d43882:11] | Index the four dwords at 0E3D1D30 with the TLS -144h byte. Zero mode goes to 000A4C84 via 0009D2F0.
 0009D44A	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -13787,6 +13798,7 @@ va	kind	text
 000A4A4A	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 000A4B52	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 000A4D22	line_rpt	world64w [fe9223d43882:12] | Below 12 enters the linked mesh program check at 000A6E68. Separate from the lane visibility mode.
+000A4F21	line_rpt	world66g [45b2d4a01b54:13] | Stage zero equal side keys also require equal layout byte +50. Difference or absent side sets 1011 at A4F32.
 000A5122	line_rpt	world64w [fe9223d43882:8] | Read item+8. The raw vertex range uses root+8 count times the low 12 bits of the word at root+Ch.
 000A5170	line_rpt	world64w [fe9223d43882:9] | Read item+40h wrapper, then wrapper[0]+28h view pointer at 000A517F. Table A slot is 0E3D036A shifted right two.
 000A51A1	line_rpt	world64z [92f1dd8cbe82:5] | Read the published class zero word after loading the placed auxiliary view. Zero takes 000AD7D2.
@@ -13859,6 +13871,7 @@ va	kind	text
 000AAF3B	line_rpt	call libSceAgc/libSceAgc V++UgBtQhn0, NID V++UgBtQhn0, target ELF VA 0x8f68e50\ncall libSceAgc/libSceAgc sceAgcGetDataPacketPayloadAddress_0090, NID V++UgBtQhn0, target ELF VA 0x8f68e50
 000AB0BB	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AB18F	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+000AB1C7	line_rpt	world66g [45b2d4a01b54:14] | No previous pass. Construct full 700001F0FF then join 9D10D. Distinct from changing between two linked passes.
 000AB362	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AB411	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AB573	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -21690,6 +21703,7 @@ va	kind	text
 0031CBB5	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031CD7E	line_rpt	r53: Static r51-t4. Mode 4 renderer path; optional TLS chooser can supply mode or veto; result 0x10 suppresses following draw. RDI effect/material owner and RSI geometry still carry engine meaning. Preserve selector and criteria, callback failure and 0x10 branch. ELF e88d5cffff; baseline PE e88d5cffff; staged r21 PE e88d5cffff. No title draw observed. | [ida-queue-r51-t4.json]
 0031CD86	line_rpt	world64s [dd8d07f0e067:3] | Same mode return as 003129C0 for a single geometry. 0031CD8E suppresses 16. Static edge.
+0031CDAE	line_rpt	world66g [45b2d4a01b54:15] | After excluding kind 16 at 31CD8E, calls 9B250 with ECX zero and TLS -12C0 reset. Return 31CDB3 on world66g fault stack.
 0031CDD3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0031DC48	line_rpt	world64h [7258f65e1835:17] Role/alias: CheckVirtualRenderCandidateEnable. | TLS -10BEh must equal one, otherwise returns false.\nworld64i [9d1324850c59:7] | Job TLS -10BEh must equal one to enter the test.
 0031DFBF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

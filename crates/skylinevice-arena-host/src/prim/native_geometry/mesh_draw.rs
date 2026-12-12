@@ -281,12 +281,6 @@ pub(crate) fn lower_pass_mesh(
     lower_mesh_variant(readiness, pass, enabled, false)
 }
 
-// Mounted ordinals can alias the same code. The primary list contract
-// belongs to that bytecode within the vertex family, not a catalog index.
-fn primary_list_program(stage: crate::startup_effect_readiness::StageId, hash: u64) -> bool {
-    stage.family == 0 && hash == 0x4f2c_130c_c760_60e3
-}
-
 pub(crate) fn lower_mesh_variant(
     readiness: &crate::startup_effect_readiness::EffectReadiness,
     pass: &crate::startup_effect_readiness::PassStages,
@@ -299,11 +293,27 @@ pub(crate) fn lower_mesh_variant(
     ensure!(sv_shader::ngg::is_fast_launch(&input), "stage {}-{} is not a fast-launch NGG stage", vertex.family, vertex.ordinal);
     let options = sv_shader::Options::default();
     let mesh = if primary_list {
-        // 001AE14C selects the list arm. Only this verified program has
-        // the typed queue table and USER[10] packing used by the owner.
-        let hash = sv_shader::fnv1a64(input.code);
-        ensure!(primary_list_program(*vertex, hash),
-            "unsupported primary list stage {}-{} hash={hash:016x}", vertex.family, vertex.ordinal);
+        // A catalog ordinal identifies a complete shader, not its shared
+        // engine list contract. Each variant keeps its own body and linkage.
+        let selector = sv_shader::ngg::mesh_list_selector(&input)?
+            .context("no proven mesh list selector")?;
+        ensure!(vertex.family == 0 && selector.user_dword == 10 && selector.mask == 1 << 28,
+            "unsupported primary selector {selector:?} for {}", input.key);
+        let program = sv_shader::decode(input.code)?;
+        let branch = program.ins.iter().position(|i| i.pc == selector.branch_pc)
+            .context("missing list branch")?;
+        let body = &program.ins[branch+1..];
+        let split = body.get(2).context("incomplete list selector")?;
+        let primary = body.get(3..body.partition_point(|i| i.pc < split.branch_target())).context("invalid primary list arm")?;
+        // The native queue view and its single index cell cover just the
+        // primary lookup. The private/alternate engine source is separate.
+        for (opcode, literal) in [
+            ("s_and_b32", 0x1fff_fffc), ("s_and_b32", 0x7fff),
+            ("s_and_b32", 0x7fff0), ("s_buffer_load_dword", 0xfa00_07f8),
+        ] {
+            ensure!(primary.iter().any(|i| i.name == opcode && i.nw == 2 && i.w[1] == literal),
+                "{} missing primary list {opcode} operand {literal:#x}", input.key);
+        }
         let mut reflection = sv_shader::reflect::ReflectOptions::default();
         reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
         sv_shader::ngg::lower_mesh_list_stage(&input, &options, &reflection)?
@@ -413,18 +423,6 @@ mod tests {
 
     fn le(words: &[u32]) -> Vec<u8> {
         words.iter().flat_map(|w| w.to_le_bytes()).collect()
-    }
-
-    #[test]
-    fn primary_list_identity_accepts_bytecode_aliases_only_in_the_vertex_family() {
-        use crate::startup_effect_readiness::StageId;
-        let hash = 0x4f2c_130c_c760_60e3;
-        for ordinal in [2262, 1859] {
-            let stage = StageId { family: 0, ordinal };
-            assert!(primary_list_program(stage, hash));
-            assert!(!primary_list_program(stage, hash ^ 1));
-            assert!(!primary_list_program(StageId { family: 1, ..stage }, hash));
-        }
     }
 
     #[test]
