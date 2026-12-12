@@ -1,0 +1,14 @@
+va	name	kind	comment
+035099C1	PublishBillboardInstanceShell	code	Publish the 120-byte shell at 0BF2AF40 for InstanceCulling and the following billboard job.
+035099DE	CreateBillboardInstanceBank	code	Typed rotating shell with even capacity and stride eight. Verify current view before use.
+035099E7	SelectBillboardInstanceWriteHash	code	72BE9840 class one. Mounted InstanceCulling side 2 C offset 40h maps CS624 binding 13.
+035099FD	PublishBillboardInstanceWriteSemantic	code	Store the classed ID for culling and billboard work.
+0BF2AF38	BillboardInstanceWriteSemanticId	data	72BE9840 class one at 035099E7. Jobs 83 and 66 use this ID with g_billboardInstances.
+0BF2AF40	BillboardInstanceRotatingShell	data	120-byte owner of eight-byte billboard entries. Slot state at 50h, flags at 54h and write views at 58h.
+024A25C9	LoadCullingBillboardInstanceBank	code	Phase 35, 65 through 82 or 83. Negative state follows the epoch rotation path.
+024A25DB	ReadCullingBillboardWriteSemantic	code	Zero ID skips the binding. Maps to USER[4] plus 40h in CS624, CS625 and CS634.
+024A2612	SelectCullingBillboardWriteView	code	Shell plus 58h indexed by low nibble modulo one if flag 8 is set or three otherwise.
+024A261E	BindCullingBillboardWriteView	code	Slot 98h receives 72BE9840 ID and rotating view. CS624 PCs 56F8 and 5700 update two words by atomic OR and unsigned min.
+0134F866	ReadBillboardJobWriteSemantic	code	Same 72BE9840 ID as the instance culling binding at 024A25DB.
+0134F8B4	SelectBillboardJobWriteView	code	Select from the write bank at shell plus 58h before access bookkeeping. Runtime slot equality requires a trace.
+0134F8F6	TrackBillboardJobWriteView	code	Access bookkeeping for the bank selected at 0134F8B4.

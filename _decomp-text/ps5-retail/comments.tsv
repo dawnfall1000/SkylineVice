@@ -61525,6 +61525,9 @@ va	kind	text
 0134F3F4	line_rpt	LoadPostDrainWeatheringEffect_0134F3F4: Static load of 0B3F4EB8; owner guard is not a native reader lowering. Retail readers use stage/pass bindings; no frame execution claimed. [r13-1a]
 0134F7AA	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0134F7EE	line_rpt	r53: r51-s3: [0BF2AF40]==0 jumps to 0134FBD8 (past the 0134FBBE billboard dispatch). Nonnull root loads count [0BF2AF84], selector [0BF2AF48]. | [ida-queue-r51-s3.json]
+0134F866	line_rpt	world65o [f7f423a2d78c:12] | Same 72BE9840 ID as the instance culling binding at 024A25DB.
+0134F8B4	line_rpt	world65o [f7f423a2d78c:13] | Select from the write bank at shell plus 58h before access bookkeeping. Runtime slot equality requires a trace.
+0134F8F6	line_rpt	world65o [f7f423a2d78c:14] | Access bookkeeping for the bank selected at 0134F8B4.
 0134F931	line_rpt	BindBillboardTechniquePass. Static inference from stock code. No installer patches it. Source: target/handoff-billboard-readers.md.
 0134F963	line_rpt	WriteBillboardCountCell. Candidate role (inference). Writer of [ctx+0x12198] (billboard count; readers not enumerated). Source: target/handoff-billboard-readers.md.
 0134FB9C	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_billboard_readers.py:49 (0x0134FB9C ELF VA)
@@ -101869,6 +101872,10 @@ va	kind	text
 024A257A	line_rpt	world63w [08c6f6105ab7:16] | End minus start divided by four. Zero length skips dispatch.
 024A25A3	line_rpt	world63w [08c6f6105ab7:17] | Multiply group count by 64 to update lane origin. Corresponds to 64 by 1 by 1 mounted workgroup size.
 024A25AA	line_rpt	r21-r24: BindScheduledCullWorkgroupRecordList: Static and byte-checked. Nonempty generated list is bound through context+F8 with parameter at 0BF6EC44, 4*groups_x byte extent and stride four. Distinct from instance capacity and the later indirect argument triplet. [ida-queue-r21-p4.json]
+024A25C9	line_rpt	world65o [f7f423a2d78c:8] | Phase 35, 65 through 82 or 83. Negative state follows the epoch rotation path.
+024A25DB	line_rpt	world65o [f7f423a2d78c:9] | Zero ID skips the binding. Maps to USER[4] plus 40h in CS624, CS625 and CS634.
+024A2612	line_rpt	world65o [f7f423a2d78c:10] | Shell plus 58h indexed by low nibble modulo one if flag 8 is set or three otherwise.
+024A261E	line_rpt	world65o [f7f423a2d78c:11] | Slot 98h receives 72BE9840 ID and rotating view. CS624 PCs 56F8 and 5700 update two words by atomic OR and unsigned min.
 024A2624	line_rpt	r21-r24: ResolveScheduledInstanceCullingBatchStage: Loads InstanceCulling effect 0BF6EC48. +C68 technique base bits 15..23 plus batch variation index the +C70 24-byte row; byte 5 indexes +C60 family 5. x1 expensive stages are Prop:0 key B1CB6DC5CF83A872 and Slod:0 key 1D63F69627D8044A (exact cache-to-mounted byte join), not proved per CFI sample. [ida-queue-r21-p5-r22-addendum.json]
 024A2654	line_rpt	world63i [70d5dde00d3b:22] | Bits 15 through 23 from selected technique word. 024A265A adds variation to select FXDB pass.
 024A266A	line_rpt	world63i [70d5dde00d3b:23] | Stage index at selected pass +5. Call through +68h sets program, +78h sets lane scalar and +168h issues dispatch.
@@ -136739,6 +136746,10 @@ va	kind	text
 03509309	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0350938A	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 03509842	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+035099C1	line_rpt	world65o [f7f423a2d78c:2] | Publish the 120-byte shell at 0BF2AF40 for InstanceCulling and the following billboard job.
+035099DE	line_rpt	world65o [f7f423a2d78c:3] | Typed rotating shell with even capacity and stride eight. Verify current view before use.
+035099E7	line_rpt	world65o [f7f423a2d78c:4] | 72BE9840 class one. Mounted InstanceCulling side 2 C offset 40h maps CS624 binding 13.
+035099FD	line_rpt	world65o [f7f423a2d78c:5] | Store the classed ID for culling and billboard work.
 03509A30	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_tailB.py:50 (0x03509A30 ELF VA)
 03509A7B	line_rpt	SeedBillboardColdSampledLanes. Source: target/handoff-deftex.md.
 03509BF8	line_rpt	r30: Cold shell at 0BF2B150, selector 0 yields two 5x16 lanes; mode 1, flags 4, no aux view or initialized source. Preserve existing alias. [ida-queue-r30-w2.json]
@@ -359184,7 +359195,8 @@ va	kind	text
 0BF20EA8	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "billboard_nobump" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03508417; 27 code readers)
 0BF20EB0	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_billboard_readers.rs:44 (BLOCK_CELL)
 0BF20ED6	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_billboard_readers.rs:46 (AS_SELECTOR_CELL)
-0BF2AF40	line_rpt	g_billboardInstances. Candidate role (inference). Billboard instances (inference). Source: target/handoff-billboard-readers.md.\nrmap r63: rmap[sweep-90|inferred] grmodel: Billboard Instances (existing analyst label) (evidence: IDA prior comment: g_billboardInstances. Candidate role (inference). Billboard instances (inference). Source: target/handoff-billboard-readers.md.; IDA refs 0021C60E, 0134F693 (RenderBillboardBatchesFrameJob), 0134F75B ()
+0BF2AF38	line_rpt	world65o [f7f423a2d78c:6] | 72BE9840 class one at 035099E7. Jobs 83 and 66 use this ID with g_billboardInstances.
+0BF2AF40	line_rpt	g_billboardInstances. Candidate role (inference). Billboard instances (inference). Source: target/handoff-billboard-readers.md.\nrmap r63: rmap[sweep-90|inferred] grmodel: Billboard Instances (existing analyst label) (evidence: IDA prior comment: g_billboardInstances. Candidate role (inference). Billboard instances (inference). Source: target/handoff-billboard-readers.md.; IDA refs 0021C60E, 0134F693 (RenderBillboardBatchesFrameJob), 0134F75B ()\nworld65o [f7f423a2d78c:7] Role/alias: BillboardInstanceRotatingShell. | 120-byte owner of eight-byte billboard entries. Slot state at 50h, flags at 54h and write views at 58h.
 0BF2AF80	line_rpt	+0x4 (0xbf2af84): g_billboardCount. Candidate role (inference). Billboard count (inference). Source: target/handoff-billboard-readers.md.
 0BF2B000	line_rpt	r29: 0x48 billboard mesh shell stored at 035095B5, passed to 02C1CDB0 (4 vertices / 6 indices) at 035095C8 and finalized by 01358C10 at 035095E0. Readers 0634A284/0634A29D, retire 0699E677. Evidence: rip-relative decode (r29-v1). Was mislabelled BB32 in startup_row180_ph_g2.rs before r29. [ida-queue-r29-v1.json]\nrmap r63: rmap[sweep-90|inferred] grmodel: Retail Billboard4 Vertex Shell (existing analyst label) (evidence: IDA prior comment: r29: 0x48 billboard mesh shell stored at 035095B5, passed to 02C1CDB0 (4 vertices / 6 indices) at 035095C8 and finalized by 01358C10 at 035095E0. Readers 0634A284/0634A29D, retire 0699E677. Evidence: r)
 0BF2B008	line_rpt	r29: 0x48 billboard mesh shell stored at 0350956E, passed to 02C1CA30 (8x4 = 32 vertices / 48 indices) at 035095BC and finalized at 035095D4. Readers 0634A261/0634A27B/064013D0, retire 0699E640. Evidence: rip-relative decode (r29-v1). [ida-queue-r29-v1.json]\nrmap r63: rmap[sweep-90|inferred] grmodel: Retail Billboard32 Vertex Shell (existing analyst label) (evidence: IDA prior comment: r29: 0x48 billboard mesh shell stored at 0350956E, passed to 02C1CA30 (8x4 = 32 vertices / 48 indices) at 035095BC and finalized at 035095D4. Readers 0634A261/0634A27B/064013D0, retire 0699E640. Eviden)

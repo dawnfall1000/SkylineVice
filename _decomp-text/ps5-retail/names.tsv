@@ -33124,6 +33124,9 @@ va	name	kind
 0134F3F4	LoadPostDrainWeatheringEffect_0134F3F4	code
 0134F7AA	call_memcpy_134f7aa	code
 0134F7EE	FrameJobBillboardRootGate	code
+0134F866	ReadBillboardJobWriteSemantic	code
+0134F8B4	SelectBillboardJobWriteView	code
+0134F8F6	TrackBillboardJobWriteView	code
 0134F931	BindBillboardTechniquePass	code
 0134F963	WriteBillboardCountCell	code
 0134FB9C	Row180BillboardReadersRejoinBindEmpty	code
@@ -60682,6 +60685,10 @@ va	name	kind
 024A257A	CountCullDispatchGroups	code
 024A25A3	ScaleCullDispatchLaneAdvance	code
 024A25AA	BindScheduledCullWorkgroupRecordList	code
+024A25C9	LoadCullingBillboardInstanceBank	code
+024A25DB	ReadCullingBillboardWriteSemantic	code
+024A2612	SelectCullingBillboardWriteView	code
+024A261E	BindCullingBillboardWriteView	code
 024A2624	ResolveScheduledInstanceCullingBatchStage	code
 024A2654	ExtractInstanceCullTechniqueBase	code
 024A266A	ReadInstanceCullComputeStageIndex	code
@@ -86738,6 +86745,10 @@ va	name	kind
 03509309	call_memcpy_3509309	code
 0350938A	call_memset_350938a	code
 03509842	call_memset_3509842	code
+035099C1	PublishBillboardInstanceShell	code
+035099DE	CreateBillboardInstanceBank	code
+035099E7	SelectBillboardInstanceWriteHash	code
+035099FD	PublishBillboardInstanceWriteSemantic	code
 03509A30	Row180TailBRejoinSecond	code
 03509A7B	SeedBillboardColdSampledLanes	code
 03509BF8	InitializeBillboardTwoLaneFiveVec4Bank	code
@@ -268713,6 +268724,7 @@ va	name	kind
 0BF20EA8	g_BillboardNobumpEffect	data
 0BF20EB0	Row180BillboardReadersBlockCell	data
 0BF20ED6	Row180BillboardReadersAsSelectorCell	data
+0BF2AF38	BillboardInstanceWriteSemanticId	data
 0BF2AF40	g_billboardInstances	data
 0BF2B000	g_RetailBillboard4VertexShell	data
 0BF2B008	g_RetailBillboard32VertexShell	data
