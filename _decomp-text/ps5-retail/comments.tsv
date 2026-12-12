@@ -144,6 +144,7 @@ va	kind	text
 002F20C0	func_rpt	rmap r63: rmap[buffer|verified] grcore.buffer: Destroy aggregate layout and buffer backing (evidence: 0A3DB238; 02C1EF52 and 02C204D7 cleanup; restores 0A3DB230 then 0A3DB2B0 and calls 002F2630)\nrmap[cmdctx|inferred] unknown-renderer: Function inventoried; specific role and module unresolved. (evidence: Named sites 002F20D1 reference___stack_chk_guard_2f20d1, 002F2429 call___stack_chk_fail_2f2429; 002F2429->08F68A00 __stack_chk_fail (NID Ou3iL1abvng); 000A0567 incoming from 0009B250 RunRetailPassDrawIndirectAndDispatch_)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 002F2451 RW/pointee_indexed 0E3BED98)\nrmap[sweep-00|verified] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x12180,+0x12188 (evidence: census producer(180,181,189,post-group)->sub_2F2630; accesses renderer-context fields +0x12180,+0x12188 | called by BuildRetailBillboard32VertexMesh@02C1CA30; called by BuildRetailBillboard4VertexMesh@02C1CDB0 | vtable/t)\nrmap alt names: RendererContextFieldUser_2F20C0
 002F2490	func_rpt	rmap r63: rmap[buffer|verified] grcore.buffer: Tear down embedded resource before shell retirement (evidence: 002F24B0 calls 002F2630, then +D0 heap virtual and final dispatch; sibling 002F0BE0)\nrmap[texture|inferred] grcore.texture: deleting destructor: 002F2630 then allocator free (evidence: vtable 0A398C50 slot1)\nrmap[cmdctx|inferred] unknown-renderer: Function inventoried; specific role and module unresolved. (evidence: Named sites 002F249F reference___stack_chk_guard_2f249f, 002F2629 call___stack_chk_fail_2f2629; 002F2629->08F68A00 __stack_chk_fail (NID Ou3iL1abvng); 002EEC7B incoming from 002EDA50 unnamed; 00C87C70 incoming from 00C87)\nrmap[sweep-00|verified] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: census producer(180,181,189,252,menu-ui,post-group)->sub_2F2630 | vtable/table member @0A398C50 | graph-neighbour renderer seeds 00C87970,00AC3720,01BC7E10)\nrmap alt names: DeleteRetailTextureBacking
 002F2630	func_rpt	rmap r63: rmap[buffer|verified] grcore.memory: Shared low-level registry and auxiliary cleanup (evidence: 002F0C51, 002F2199, 0330C5F4, 00C9582F; resets aux vptr to 0A398E20 and walks registration/release branches)\nrmap[texture|inferred] grcore.texture: base destructor: sets vptr 0A295CD0, releases registry entry and storage (evidence: vtable 0A398C10 slot0, thunk 0854E9F0 is 0A398C50 slot0; 29 callers)\nrmap[cmdctx|inferred] unknown-renderer: Function inventoried; specific role and module unresolved. (evidence: Named sites 002F2641 reference___stack_chk_guard_2f2641, 002F267E RetireRetailTextureAuxiliaryViewFromDestructor, 002F26F0 call_memset_2f26f0, 002F288C call_memset_2f288c, 002F2918 RetireMountedTxdRegistryRecord; 002F26F)\nrmap[globals|inferred] grcore.memory: Writes or atomically updates g_texAliasPoolFreeListHead, RetailTextureAliasPoolLiveCount, g_LegacyBufferDescriptorPoolFreeIndex, LegacyBufferDescriptorPoolLiveCount, RendererResourceRegistry (evidence: 002F271A W/rip 0E3BEC50; 002F2721 RW/rip 0E3BEC48; 002F28B6 W/rip 0E3BECA0; 002F28BD RW/rip 0E3BEC98; 002F2937 W/pointee_indexed 0E7BBC58)\nrmap alt names: DestroyRetailTextureBackingBase\nr340 [orchestrator-2026-12-09] | tests [aux+0x11]&2: set = separately allocated record freed via 003A4C90
+002F4EF0	func_rpt	world63c [46341ee60e30:13] | Called from 001ADC70 and 0650A585. Uses the active graphics pass before selecting a draw path.
 002F7270	func_rpt	rmap r63: rmap[cmdctx|verified] grcore.context: TLS shared-batch path closes a DCB span inline, then submits and prepares successor command state. (evidence: 002F791F inline close; 002F79D1->000227E0; 002F85AB->00255CC0; 002F87E2->000B44E0; 002F8B06 DcbCondExec and 002F90D5 AcbCondExec.)\nrmap[agc-device|inferred] grcore.context: flush deferred ops + release label + DcbJump/Rewind + SubmitRendererCommandSpan + acquire new segment (AcquireDcbCommandSegment) (evidence: callees SubmitRendererCommandSpan, 000AF000, WaitForRendererStamp, ReserveAndPublishAggregateAcbTicket; 9 callers; direct AGC caller: CbReleaseMem:3 JumpPatchSetTarget_0300:2 CbNopGetSize:2 DcbJump:2 CbNop:1 AcbCondExec:)\nrmap[globals|inferred] grcore.context: Writes or atomically updates ComputeDispatchArgumentGeneration, RendererCommandRingSlotRecords, ComputeListStart, ComputeIndexListStart, ComputeListEnd (evidence: 002F7387 W/tls -0x118C; 002F74FA W/tls -0x1128; 002F7506 W/tls -0x111C; 002F780E W/tls -0x1120; 002F7891 W/tls -0x1118)\nrmap[sweep-00|verified] grcore.context: renderer grcore.context function; calls sceAgcAcbCondExec, sceAgcCbNop, sceAgcCbNopGetSize, sceAgcCbReleaseMem, sceAgcDcbCondExec, sceAgcDcbJump, sceAgcDcbRewind, sceAgcJumpPatchSetTarget (evidence: calls sceAgcCbReleaseMem; calls sceAgcDcbJump; calls sceAgcJumpPatchSetTarget_0300; calls sceAgcCbNop | calls ReserveAndPublishAggregateAcbTicket@0158DA20 | graph-neighbour renderer seeds 002DD270,002E2040,00000070)\nrmap alt names: SubmitAndRolloverRendere
 002F9C70	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: caller of DcbDrawIndirect:1 DcbSetBaseIndirectArgs:1 (evidence: direct AGC caller: DcbDrawIndirect:1 DcbSetBaseIndirectArgs:1; 1 callers; outer unique-caller top 05C84440 sub_5C84440 (+1 hops); nearest indirect frontier 05C84440:sub_5C84440@d1[vt]; static scheduler-root paths: none i)\nrmap[cmdctx|inferred] grcore.context: Contains direct console command emission: DrawIndirect; caller-level operation not established. (evidence: 002FAD40->08F69150 sceAgcDcbDrawIndirect (NID 1q1titRBL6o); 002FAD21->08F69180 sceAgcDcbSetBaseIndirectArgs (NID RmaJwLtc8rY); Named sites 002F9C88 reference___stack_chk_guard_2f9c88, 002FAD21 call_sceAgcDcbSetBaseIndire)\nrmap[effects|inferred] render.scene: Consumer of effect pointer(s) visibility_buffer@0E3D1D40 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0E3D1D40)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 002FA4BF RW/pointee_indexed 0E3BED98)\nr340 [renderer-decomp/names-queue.tsv] | Variant of ProcessRetailMeshVisibilityIndirectByPhase with phase 0 / RendererDrawIndexed; target of thunk sub_5C84440. chunk10 [rdecomp chunk10]
 002FBA00	func_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE: tier dispatcher: byte ctx+75219>=0xC -> sub_2E0580 (indirect loop via 115B0); header+32==0 -> sub_300380; else DrawRetailDirectIndexAuto(ceil(n/32)). rdecomp chunk00 [rdecomp chunk00]
@@ -17717,6 +17718,8 @@ va	kind	text
 001ACAEC	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 001AD117	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 001AD171	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+001AD969	line_rpt	world63c [46341ee60e30:5] | world63cr2 context 10D3A017100 set 10853249BA0 effect 10C455A3360 pass zero. Prebuilt array 10347644C0 and trailing pointer 10AA8AE7C90.
+001AD970	line_rpt	world63c [46341ee60e30:6] | Calls 002EBB00. Native material binder refused prop_batch_slod_regiontint_cpv id 01h on world63cr2 and invalidated the pass.
 001AD9D2	line_rpt	world63a [b0d3b5f220db:5] | R15D from object +8. R13 pointer computed from indexed table plus four times count times row index.
 001AD9F9	line_rpt	world63a [b0d3b5f220db:6] | Word 0BF6EC40. Zero skips the four-byte array publication.
 001ADA25	line_rpt	world63a [b0d3b5f220db:7] | world63a R12 context 10D885A3100 slot 2E0h R13 source 10AA92A7A80 count 27 stride four.
@@ -17724,6 +17727,7 @@ va	kind	text
 001ADA55	line_rpt	world63a [b0d3b5f220db:9] | Original dirty flag, release and pending size clear before 001ADAB5.\nworld63b [2bef9717936b:2] | world63b hit with 37 records at 10AA85EBE80 slot 2E0h context 10D9256B100.
 001ADAFE	line_rpt	world63b [2bef9717936b:6] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
 001ADBA7	line_rpt	world63b [2bef9717936b:7] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+001ADC70	line_rpt	world63c [46341ee60e30:7] | Calls 002F4EF0. Return one and two select different draw branches.
 001AE9F6	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 001AEB5F	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 001AF09E	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
@@ -21105,6 +21109,11 @@ va	kind	text
 002EBA6B	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 002EBACF	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 002EBB11	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+002EBC2F	line_rpt	world63c [46341ee60e30:8] | Static original. FFh selects the alternate constant path. Native binder reported 01h for prop_batch_slod_regiontint_cpv pass zero.
+002EBC4D	line_rpt	world63c [46341ee60e30:9] | Low 32 bits of trailing pointer at set +30h array indexed by k3 times 16.
+002EBC50	line_rpt	world63c [46341ee60e30:10] | Original subtracts low dword of 0E3BED90. This is not a native Vulkan address.
+002EBC65	line_rpt	world63c [46341ee60e30:11] | Nonnegative binding id uses pass +56h plus the low seven bits. Context shadow and two optional SH writes follow.
+002EBC9E	line_rpt	world63c [46341ee60e30:12] | Original writes the scalar to context +1E6A8h indexed by dword.
 002EBD07	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 002EBD3A	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 002EBD6E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -21237,7 +21246,9 @@ va	kind	text
 002F4EAE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 002F4EC4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 002F4F08	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+002F4F56	line_rpt	world63c [46341ee60e30:15] | world63c and world63cr2 null RBX read at +79h before comparing with context +1222Dh.
 002F542F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+002F54DD	line_rpt	world63c [46341ee60e30:14] | world63cr2 context 10D3A017100. Linked pass +121D8h and pending +125D8h both zero after material refusal.
 002F569D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 002F56E8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 002F5810	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -35491,7 +35502,7 @@ va	kind	text
 00933917	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00936571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 009365CA	line_rpt	world63a [b0d3b5f220db:11] | Structured branch after unsigned byte length divided by stride. RDI context, EBX semantic, R14 pointer, EAX count, R8D stride.
-009365F4	line_rpt	world63a [b0d3b5f220db:12] | Low two semantic bits select dirty flag. Caller 00933580 retains release and pending size clear.
+009365F4	line_rpt	world63a [b0d3b5f220db:12] | Low two semantic bits select dirty flag. Caller 00933580 retains release and pending size clear.\nworld63c [46341ee60e30:4] | world63c hit for semantic 13C9h after the live bitset branch.
 00936628	line	switch 61 cases
 00936668	line	switch jump
 0093666B	line_rpt	jumptable 0000000000936668 cases 20,40,41
@@ -236167,6 +236178,8 @@ va	kind	text
 0653FBE6	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 0653FCAB	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0654027D	line_rpt	world63b [2bef9717936b:19] | Reads 0C08BB08 into RAX for comparison with the C0 slot. world63b hit native reader trap before comparison.
+06540284	line_rpt	world63c [46341ee60e30:2] | world63cr2 record 10A73F1A940 at slot 4F2h on context 10D3A017100. View comparison observed, shader use unknown.
+065402B9	line_rpt	world63c [46341ee60e30:3] | world63cr2 reached the default epilogue after the C0 comparison.
 065403D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06541A22	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06542165	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

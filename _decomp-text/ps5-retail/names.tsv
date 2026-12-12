@@ -3475,6 +3475,8 @@ va	name	kind
 001AD117	call_sceKernelWaitSema_1ad117	code
 001AD171	call_sceKernelWaitSema_1ad171	code
 001AD5D0	BindProxyDrawInputsAndEmitDraw	function
+001AD969	LoadProxyMaterialBindingSet	code
+001AD970	ApplyProxyMaterialPass	code
 001AD9D2	LoadProxyDrawArrayCount	code
 001AD9F9	LoadProxyDrawArraySemantic	code
 001ADA25	PublishProxyDrawDwordArray	code
@@ -3482,6 +3484,7 @@ va	name	kind
 001ADA55	MarkProxyDrawDwordArrayDirty	code
 001ADAFE	LoadSynthesized8192ViewForC0_001ADAFE	code
 001ADBA7	LoadSynthesized256ViewForC0_001ADBA7	code
+001ADC70	SelectProxyDrawModeFromPass	code
 001AE9F6	call_fmodf_1ae9f6	code
 001AEB5F	call_fmodf_1aeb5f	code
 001AF09E	call_fmodf_1af09e	code
@@ -5320,6 +5323,11 @@ va	name	kind
 002EBACF	call_sceKernelWaitSema_2ebacf	code
 002EBB00	ApplyEffectTechniqueBindingsToContext	function
 002EBB11	reference___stack_chk_guard_2ebb11	code
+002EBC2F	TestPrebuiltScalarBindingId	code
+002EBC4D	ReadMaterialTrailingPointerLow	code
+002EBC50	ComputeMaterialStorageRelativeScalar	code
+002EBC65	LoadMaterialGraphicsScalarBase	code
+002EBC9E	StoreMaterialGraphicsScalarShadow	code
 002EBD07	call_sceAgcCbSetShRegisterRangeDirect_2ebd07	code
 002EBD3A	call_sceAgcCbSetShRegisterRangeDirect_2ebd3a	code
 002EBD6E	reference___stack_chk_guard_2ebd6e	code
@@ -5396,7 +5404,10 @@ va	name	kind
 002F3D97	call_memcpy_2f3d97	code
 002F3FF4	reference___stack_chk_guard_2f3ff4	code
 002F4A02	call_memcpy_2f4a02	code
+002F4EF0	SelectAndPrepareProxyDrawMode	function
 002F4F08	reference___stack_chk_guard_2f4f08	code
+002F4F56	ReadProxyDrawPassMode	code
+002F54DD	LoadProxyDrawLinkedPass	code
 002F569D	reference___stack_chk_guard_2f569d	code
 002F56E8	reference___stack_chk_guard_2f56e8	code
 002F5810	call___stack_chk_fail_2f5810	code
@@ -170489,6 +170500,8 @@ va	name	kind
 0653FCAB	call_memcpy_653fcab	code
 06540230	BindProxyThreadBitsetOrDefault	function
 0654027D	LoadSynthesized256ViewForC0_0654027D	code
+06540284	CompareProxyDefaultBitsetView	code
+065402B9	ReturnProxyBitsetDefault	code
 065403D4	reference___stack_chk_guard_65403d4	code
 06541A22	reference___stack_chk_guard_6541a22	code
 06542165	reference___stack_chk_guard_6542165	code

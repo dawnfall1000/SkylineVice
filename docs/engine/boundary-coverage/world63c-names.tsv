@@ -1,0 +1,15 @@
+va	name	kind	comment
+06540284	CompareProxyDefaultBitsetView	code	world63cr2 record 10A73F1A940 at slot 4F2h on context 10D3A017100. View comparison observed, shader use unknown.
+065402B9	ReturnProxyBitsetDefault	code	world63cr2 reached the default epilogue after the C0 comparison.
+009365F4	MarkStructuredBufferSlotDirty	code	world63c hit for semantic 13C9h after the live bitset branch.
+001AD969	LoadProxyMaterialBindingSet	code	world63cr2 context 10D3A017100 set 10853249BA0 effect 10C455A3360 pass zero. Prebuilt array 10347644C0 and trailing pointer 10AA8AE7C90.
+001AD970	ApplyProxyMaterialPass	code	Calls 002EBB00. Native material binder refused prop_batch_slod_regiontint_cpv id 01h on world63cr2 and invalidated the pass.
+001ADC70	SelectProxyDrawModeFromPass	code	Calls 002F4EF0. Return one and two select different draw branches.
+002EBC2F	TestPrebuiltScalarBindingId	code	Static original. FFh selects the alternate constant path. Native binder reported 01h for prop_batch_slod_regiontint_cpv pass zero.
+002EBC4D	ReadMaterialTrailingPointerLow	code	Low 32 bits of trailing pointer at set +30h array indexed by k3 times 16.
+002EBC50	ComputeMaterialStorageRelativeScalar	code	Original subtracts low dword of 0E3BED90. This is not a native Vulkan address.
+002EBC65	LoadMaterialGraphicsScalarBase	code	Nonnegative binding id uses pass +56h plus the low seven bits. Context shadow and two optional SH writes follow.
+002EBC9E	StoreMaterialGraphicsScalarShadow	code	Original writes the scalar to context +1E6A8h indexed by dword.
+002F4EF0	SelectAndPrepareProxyDrawMode	function	Called from 001ADC70 and 0650A585. Uses the active graphics pass before selecting a draw path.
+002F54DD	LoadProxyDrawLinkedPass	code	world63cr2 context 10D3A017100. Linked pass +121D8h and pending +125D8h both zero after material refusal.
+002F4F56	ReadProxyDrawPassMode	code	world63c and world63cr2 null RBX read at +79h before comparing with context +1222Dh.
