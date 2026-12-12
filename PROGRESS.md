@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67j](docs/engine/boundary-coverage/world62.md#world67j-paired-lod-proxy-materials) resolved all five prop_batch_lod images and four fixed samplers in job 69. A145 was empty at draw assembly. World submission remains unverified.
-- **Next** — Share the CS624 E9DA8713 frame receipt with proxy draws and verify its lifetime and consumer fields for both selector paths.
+- **Last boot** — [world67k](docs/engine/boundary-coverage/world62.md#world67k-shared-extra-geometry-for-proxy-draws) confirmed the same A145 buffer at CS624 and job 69. Five proxy effect/pass pairs recorded, including prop_batch_lod pass 18. World submission remains unverified.
+- **Next** — Map the prop_batch pass 20 material and sibling consumers together. Mesh 1873 and pixel 2007 have 12 user dwords. The mounted census shows indexed 2D array sampling with explicit gradients in the pixel stage. Recover the layer and view contract before admitting it.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67k)
+
+- The proxy draw acquired CS624’s 960,000-byte frame buffer. Normal boot reached 450 intro frames, then recorded prop_batch_lod pass 18. The first unserved material is now prop_batch pass 20 at 002EBB00.
+- Passed 284 host and four staged checks. Census counted 327 uncovered entries. Updated canonical IDA, named pseudo-C and Zword. [Evidence](docs/engine/boundary-coverage/world62.md#world67k-shared-extra-geometry-for-proxy-draws).
 
 ### 2026-12-12 (world67j)
 

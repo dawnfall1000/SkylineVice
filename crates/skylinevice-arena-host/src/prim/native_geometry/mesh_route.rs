@@ -186,6 +186,26 @@ fn first_frame_slot(mem: &dyn TitleMemory, model: bool, proxy: bool) -> Result<O
     Ok((first != 0).then_some(first >> 2))
 }
 
+// 00924A0F..2C publishes E9DA8713 for both model and proxy readers.
+// Reuse the CS624 snapshot in this recording. A stale receipt is an error
+// and must never fall through to a fresh upload.
+fn shared_frame_root<T>(
+    mem: &dyn TitleMemory,
+    slot: u16,
+    model: bool,
+    proxy: bool,
+    first: impl FnOnce() -> Result<T>,
+    extra: impl FnOnce() -> Result<Option<T>>,
+) -> Result<Option<T>> {
+    if first_frame_slot(mem, model, proxy)? == Some(slot) {
+        first().map(Some)
+    } else if model || proxy {
+        extra()
+    } else {
+        Ok(None)
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct Attachments {
     colors: Vec<vk::Format>,
@@ -659,16 +679,14 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         // Resolve inside this recording, preserving each buffer's generation lease.
         let mut supplied = Vec::new();
         let mut resolve_root = |slot: u16| {
-            let slice = if first_frame_slot(&mem, model.is_some(), rows.is_some())? == Some(slot) {
-                Some(super::depth_lists::acquire_first_root(&mem)?)
-            } else if let Some(cull) = &model {
-                if let Some(extra) = crate::sched::startup_instance_culling::model_extra(image, rec, slot)? {
-                    Some(extra)
-                } else {
+            let shared = shared_frame_root(&mem, slot, model.is_some(), rows.is_some(),
+                || super::depth_lists::acquire_first_root(&mem),
+                || crate::sched::startup_instance_culling::model_extra(image, rec, slot))?;
+            let slice = match (shared, &model) {
+                (None, Some(cull)) => {
                     crate::sched::startup_instance_culling::model_row_zero(image, rec, slot, &cull.memory, &cull.limits)?
-                }
-            } else {
-                None
+                },
+                (other, _) => other,
             };
             if let Some(buffer) = &slice {
                 supplied.push(slot);
@@ -779,6 +797,25 @@ mod tests {
         assert!(!instance_field(field, || 0x240));
         assert!(!instance_field(draws::SlotKey { slot: 0, ..field }, || 0));
         assert!(!instance_field(draws::SlotKey { table: Table::B, ..field }, || panic!("wrong table")));
+    }
+
+    #[test]
+    fn shared_frame_root_prefers_the_rotating_root_and_preserves_receipt_errors() -> Result<()> {
+        let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
+        mem.write(mem.global(0x0C03_6A94), &0x0248u16.to_le_bytes())?;
+        for (model, proxy) in [(true, false), (false, true)] {
+            assert_eq!(shared_frame_root(&mem, 146, model, proxy,
+                || Ok(146), || panic!("rotating root has priority"))?, Some(146));
+            assert_eq!(shared_frame_root(&mem, 145, model, proxy,
+                || panic!("wrong root"), || Ok(Some(145)))?, Some(145));
+            assert!(shared_frame_root::<u16>(&mem, 145, model, proxy,
+                || panic!("wrong root"), || bail!("stale CS624 receipt")).is_err());
+            assert_eq!(shared_frame_root::<u16>(&mem, 147, model, proxy,
+                || panic!("wrong root"), || Ok(None))?, None);
+        }
+        assert_eq!(shared_frame_root::<u16>(&mem, 145, false, false,
+            || panic!("direct draw"), || panic!("direct draw"))?, None);
+        Ok(())
     }
 
     #[test]

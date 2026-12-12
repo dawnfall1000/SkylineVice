@@ -1,0 +1,5 @@
+va	name	kind	comment
+00924A0F	ReadGeometryExtraSemanticId	code	The class-zero E9DA8713 semantic also feeds prop_batch_lod mesh USER2+590h, side 0 field 178. Job 69 world67j saw A145 for this exact input in pass 18.
+00924A16	LoadGeometryExtraReadBase	code	CS624 binding 3 retained the mode-two extra span from 0E639E18 before job 69 acquired the same frame. Use image, device, full frame identity, source span and arena generation on both model and proxy reads.
+00924A1D	LoadGeometryExtraReadBytes	code	World67j epoch 1270 slot 1 generation 423 retained 960000 bytes, 20000 records at stride 48. This count describes that publication and is not a fixed limit.
+00924A2C	BindGeometryExtraRead48	code	Mesh 2218 and 2219 load the descriptor at PC804h and read word +4 at PC854h after multiplying the index by 48. Cleared 2221 and 2222 use PC10C8h, PC110Ch and PC1128h. Keep separate from the 63D679FF instance span at A143.

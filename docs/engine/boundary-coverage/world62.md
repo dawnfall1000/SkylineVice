@@ -1634,3 +1634,20 @@ The focused release run passed 23 shader and 283 host checks. The integrated mou
 The staged PE retained SHA-256 `75709261c55d2cc382c50ceea6708d58fc56093521268af4db1f3ceee5f0ebe7`. The model, water, terrain and capture checks passed. All 989 armed imports resolved against 1,062 exports in DLL `d596544a7e0e9108f0dcb383cc8bc8157a997c91b360d0b43cfcf695524db82f`. The preboot census counted 327 uncovered entries.
 
 Normal startup reached decoded frame 450. Job 69 serial 35561 at epoch 1270, slot 1, generation 423 recorded the same four preceding effect/pass pairs. The former bind failure cleared. For prop_batch_lod pass 18 the engine supplied [1474h,137Ch,DD2DDEC2h,1468h,1476h]. All five views resolved and sampler slots 75, 67, 66, 82 were bound. Draw assembly refused A145 at field 178 before recording this draw. CS624 had retained 960,000 bytes for E9DA8713 in this same frame. The root resolver still selects that receipt only for models. See `target/ps5-kyty-world67j.log.err` and `target/world67j-run.txt`. World submission, completion and presentation remain open.
+
+## world67k Shared extra geometry for proxy draws
+
+In world67j the mesh draw lacked only (A,145,0,178). The engine already published this buffer. At 00924A0F in BindRetailContextGeometryAndSharedRows the title reads the class-zero E9DA8713 semantic from 0E639EB8. It loads the base and byte capacity from 0E639E18 and 0E639E20 and calls 009252B0 with stride 48. CS624 binding 3 had retained this exact span earlier in the frame. The draw resolver restricted that receipt to the model path, excluding job 69.
+
+| Mounted mesh | USER2 + 590h | Index times 48 | Scalar read at +4 |
+| --- | --- | --- | --- |
+| 2218, 2219 | 804h | 848h | 854h |
+| 2221, 2222 | 10C8h | 110Ch | 1128h |
+
+Request the retained buffer for an empty read-only frame slot after selecting the rotating root. Both model and proxy readers match the registered semantic and validate image, device, frame, span and arena generation. A different slot can continue to model row zero on model draws. A stale snapshot propagates its error. Direct draws and live title views retain their paths. A143 holds the separate instance array. The integrated test uses the initial and full FXDB members to check the real slot assignment and read-only aliases on passes 18–20 and 24–26.
+
+Zword 00924760 returned a complete graph `edea94e74544e25c6d84a36470c56454f70929e11b9217b96301644bd877b2f8` and artifact `825f59cb49d8366149afa90e652467d8c11043c6eb3f819978f9427d933160e5` with zero reported unknowns. Original ELF instructions at 00924A0F through 00924A2C agree. [Canonical annotations](world67k-names.tsv) and [reopen checks](world67k-verify.tsv) use SHA-256 `e6aa82544748f088b330671d3bfa173131eacab790174217921129a8d5e5aa35`.
+
+The focused release run passed 284 host checks. The proxy census preserved all 463 working pairs out of 1,363 candidates. All four staged checks passed with the same PE, 989 resolved armed imports, 1,062 exports and DLL SHA-256 `6b4e2c5c7a3301c3a501e033143cf4668618c921c32b709691bcf2a2d402a369`. The preboot census counted 327 uncovered entries. The eight query copies and the named pseudo-C for 00924760 were refreshed and verified. Zword sync verified 16,023 names at revision 16.
+
+Normal startup reached decoded intro frame 450. Job 69 serial 31838 at epoch 1317, slot 0, generation 438 reused CS624 buffer FF2EB38F50h with exactly 960,000 bytes for A145. The successful prop_batch_lod pass 18 pair was 2218/2383, shared row E73h, indirect offset 44,388. This raised the observed proxy effect/pass count to five. A subsequent 002EBB00 bind failed on prop_batch pass 20 (1873/2007), prebuilt index 1 and ID 1. Its pixel shader uses an indexed 2D array with explicit gradients. The material owner and shader coverage for this family remain open. No world submission, completion or visible 3D was established. See `target/ps5-kyty-world67k.log.err`, `target/world67k-run.txt` and `target/world67k/proxy.tsv`.

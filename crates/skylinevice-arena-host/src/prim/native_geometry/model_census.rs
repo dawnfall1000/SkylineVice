@@ -113,6 +113,29 @@ fn mounted_model_shared_fields() -> Result<()> {
         let key = SlotKey { stage, table, slot, dword };
         ensure!(keys.contains(&key), "{hash:08X} missing {key:?}");
     }
+    // 00924A2C publishes one frame span for both selector routes.
+    // Verify the actual link and all aliases before the fallback owner runs.
+    let name = "prop_batch_lod";
+    let effect = ready.effect(name).context("missing LOD proxy effect")?;
+    let slot = full.semantics().lookup(0, 0xE9DA8713).context("missing geometry extra semantic")?.value() >> 2;
+    assert_eq!(slot, 145);
+    for ordinal in [18, 19, 20, 24, 25, 26] {
+        let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
+            full.semantics().lookup(class, hash).map_or(0, |id| id.value())
+        })?;
+        let key = SlotKey { stage: 0, table: A, slot, dword: 178 };
+        let keys = link.keys();
+        ensure!(keys.contains(&key), "LOD pass {ordinal} missing {key:?}");
+        let mode = if ordinal < 24 { mesh_draw::Selection::Proxy } else { mesh_draw::Selection::Cleared };
+        let pass = mesh_draw::lower_mesh_variant(
+            &ready, &effect.passes[ordinal].stages, EnabledShaderFeatures::default(), mode,
+        )?;
+        let programs: Vec<_> = pass.stages.iter().map(|stage| stage.program()).collect();
+        let user = PassUserData::from_link_bytes(link.user)?;
+        let plan = binder::plan_with_inline(&user, &keys, &programs)?;
+        ensure!(binder::read_only_frame_buffer(&plan, &programs, key).is_some(),
+            "LOD pass {ordinal} cannot share the frame's E9DA8713 buffer");
+    }
     // Job 69, 001AE14C. Both packed pairs share the depth and frame
     // producers despite the different dword offsets in the model pass.
     let name = "prop_batch_slod_regiontint_cpv";

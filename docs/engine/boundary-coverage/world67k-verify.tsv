@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00924A0F	ReadGeometryExtraSemanticId	00924A0F	ELF_BYTES_MATCH	PASS
+00924A16	LoadGeometryExtraReadBase	00924A16	ELF_BYTES_MATCH	PASS
+00924A1D	LoadGeometryExtraReadBytes	00924A1D	ELF_BYTES_MATCH	PASS
+00924A2C	BindGeometryExtraRead48	00924A2C	ELF_BYTES_MATCH	PASS
