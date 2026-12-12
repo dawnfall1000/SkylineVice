@@ -63,7 +63,11 @@ List: `docs/engine/world-draw-path/frontier-proxies.tsv`.
    (`002EBB00`), per-item binds (`002E2040` mode 0), state helpers, target selection (`011EBD40`,
    `011EB9D0`). No patch sites in them. The visibility mode table stays pinned to 0 (direct draws).
 5. **Scope.** The block is installed at `[fs:0]-0x28` only while a native job owner that needs it
-   runs, and removed afterwards. Everything built on a null context since 2026-12-09 keeps its
+   runs, and the previous slot is restored afterwards. On Kyty the arena DLL reads the current
+   thread's TCB directly from the GS slot supplied by `skylinevice_kyty_tcb_gs_offset`. Cache
+   the export only. The PE loader TLS array plus 1340h applies to AnyPS5. The [scene target
+   trace](../engine/boundary-coverage/world62.md) shows where those addresses diverged.
+   Everything built on a null context since 2026-12-09 keeps its
    behaviour outside that scope. Phase jobs themselves stay native owners (their bodies contain
    console work: deferred-op flush, target prepare, ticket waits); they call the title's
    state-only helpers and run the lists with a native port of the `000AF2A0` loop.

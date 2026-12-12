@@ -4,13 +4,12 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-11)
+## Status (2026-12-12)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot:** r452a on the earlier test branch: 450 intro frames, world loading, then an installer UD2 at `0131FDAA` inside job 62 at flip 1,335. No complete world frame or in-game 3D presentation verified. The consolidated tree has not been booted.
-- **Stall hypothesis:** the dispatcher skipped jobs 62/64, which contain frame setup and finish. The effect on the earlier watchdog remains unverified. See [frame-end evidence](docs/engine/boundary-coverage/stall-frame-end.md).
-- **Next:** [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md): post-default roots migration to the shared bank-ring owners, type-62 body null-context reads, review findings of the batch-2 branches, Scaleform mask owner at `022ED9F0`.
+- **Last boot** — [world65r](docs/engine/boundary-coverage/world62.md#world65r-billboard-record-publication) verified the 44-byte writer. CS624 came first and remained pending. The proxy stopped at 063EF15D before submission.
+- **Next** — Bind CS624 in observed group order and verify billboard initialization and next-slot reset. Confirm the intermittent mask restore live. Keep submission, depth output and hair 02499A20 open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -24,6 +23,202 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world65r)
+
+[The fourth job 62 close](docs/engine/boundary-coverage/world62.md#world65r-billboard-record-publication) reached the stock continuation with all 44 bytes. This boot selected CS624 before CS619. Both dispatches remained pending.
+
+### 2026-12-12 (world65q)
+
+[Both mask restores](docs/engine/boundary-coverage/world62.md#world65q-mask-fix-and-cs624) passed staged native and live-context tests. The boot did not exercise the intermittent branch. CS624 acquired two geometry ranges and the billboard output. 450 focused host tests passed.
+
+### 2026-12-12 (world65p)
+
+[The intermittent mask](docs/engine/boundary-coverage/world62.md#world65p-mask-restore) recorded a rectangle and reached mode 4 before the inline restore read address 1221E. CS624 preparation was not reached. 449 host and 73 primitive tests passed.
+
+### 2026-12-12 (world65o)
+
+[Job 83](docs/engine/boundary-coverage/world62.md#world65o-first-instance-culling-dispatch) used the same frame and work object as job 65. CS619 sampled both whole views and recorded segment zero. IDA and three pseudo-C bodies refreshed. 443 host and 73 primitive tests passed.
+
+### 2026-12-12 (world65n)
+
+[Job 65](docs/engine/boundary-coverage/world62.md#world65n-depth-pyramid) recorded CS329, CS311 and CS308 on the depth recording. The same nine-level image reached job 83. 439 focused host tests and 73 primitive tests passed.
+
+### 2026-12-12 (world65m)
+
+[The streamed image](docs/engine/boundary-coverage/world62.md#world65m-complete-depth-recording) now samples its uploaded mip suffix. All 960 draws reached the primary command buffer. 433 focused host tests and 73 primitive tests passed.
+
+### 2026-12-12 (world65k–l)
+
+[The three material packets](docs/engine/boundary-coverage/world62.md#world65k-complete-material-inputs) now supply all 18 bindings each. The combined plan covers 18,650 groups. The image tracker stopped recording before rendering began. 433 focused host tests and 23 reader tests passed.
+
+### 2026-12-12 (world65j)
+
+[Depth texture binding](docs/engine/boundary-coverage/world62.md#world65j-weathering-image-and-material-heap-lookup) resolved the weathering image for all three material draws. Two other texture records and the first T32 indices 24A3h and 3C8Dh lacked owners in the initial lookup. The staged build and 425 focused tests passed.
+
+### 2026-12-12 (world65g–i)
+
+[Material depth](docs/engine/boundary-coverage/world62.md#world65g-material-records-and-camera-rows) gained the direct material record, frame constants, rotating root and samplers. The full FXDB mount now sends 10,661 descriptions through the title CPU interner and native packer. All 32 explicit IDs were observed. Slot 67 resolved alongside 64 and 66. The same proxy write still faults.
+
+### 2026-12-12 (world65d–f)
+
+[Depth recording](docs/engine/boundary-coverage/world62.md#world65f-native-mesh-command-recording) — matched worker scissor and camera viewport, created 21 mesh pipelines and recorded 957 draws with 1,896 unique root reads. No matching queue receipt before the crash. 405 focused host and 30 reader tests passed.
+
+### 2026-12-12 (world65b–c)
+
+[Depth draw inputs](docs/engine/boundary-coverage/world62.md#world65b-direct-selector-and-storage-bindings) — all 12 stages resolved selector word 10. Normal startup prepared 957 four-buffer plans and matched depth attachment 5. All 960 packets inherited a scissor with no batch toggle. 394 tests passed.
+
+### 2026-12-12 (world65a)
+
+[World65a](docs/engine/boundary-coverage/world62.md#world65a-per-object-camera-transforms) uploaded per-proxy transform pairs beside the material records. All 960 packets retained their transform. 366 tests passed and the independent AVX2/FMA check matched all 2,097,152 components.
+
+### 2026-12-12 (world64z)
+
+[World64z](docs/engine/boundary-coverage/world62.md#world64z-meshlet-slot-linkage) matched table A slot 614 across 22 program/pass pairs. 956 ordinary passes shared four storage inputs. Three stage 5136 passes still require descriptor-bank work. 361 focused tests passed.
+
+### 2026-12-12 (world64y–yr)
+
+[World64yr](docs/engine/boundary-coverage/world62.md#world64y-mounted-depth-programs-and-stencil-wrap) passed the earlier watchdog on unchanged retry. All placed meshlet leases resolved. The GPU mask test verified stencil wrap and colour at two alpha values. 360 focused tests passed.
+
+### 2026-12-12 (world64w–x)
+
+[World64w](docs/engine/boundary-coverage/world62.md#world64w-output-geometry-and-meshlet-views) retained 960 passes. All vertices resolved but every meshlet lookup used the wrong registry. Row 1472 was still empty before 063EF15D.
+[World64x](docs/engine/boundary-coverage/world62.md#world64x-placed-meshlets-and-the-transition-mask) switched to the placement owner. A separate mask draw stopped on opcode 7 after the rectangle returned. 349 and 351 focused tests passed respectively.
+
+### 2026-12-12 (world64v)
+
+[Texture index storage](docs/engine/boundary-coverage/world62.md#world64v-material-texture-index-storage) — identified 0854A0C0, verified stage 0-5136 and captured the trailing record by value. Normal startup prepared all three binding 7 inputs from leased Vulkan storage ranges. No draw consumer yet.
+All nine staged suites and 336 focused tests passed. The proxy write still ends startup before gameplay.
+
+### 2026-12-12 (world64s)
+
+[Prebuilt material inputs](docs/engine/boundary-coverage/world62.md#world64s-prebuilt-scalar-and-setup-continuation) — 960 technique hits, 68 misses, 957 validated plans covering 2,875 operations. Three remained blocked. Stage 0-5136 uses USER[11] as a byte offset into storage binding 7.
+All nine staged suites and 330 focused tests passed, including the mounted scalar regression. The same proxy write ended normal startup. Gameplay remains unverified.
+
+### 2026-12-12 (world64q through world64r)
+
+[Profile and material selection](docs/engine/boundary-coverage/world62.md#world64q-profile-selection) — all 1,028 candidates lacked load-time keys. Restored four device registrations, serialized the original registrar and captured immutable keys per mounted effect.
+World64r selected profile 114 and exposed scalar ID 1 on all 957 hits. Three setup misses returned mode zero. Nine staged suites and 309 focused tests passed. No world depth submission yet.
+
+### 2026-12-12 (world64o through world64p)
+
+[Depth camera and clipping](docs/engine/boundary-coverage/world62.md#world64o-job-65-camera-scope) — separated the list and pyramid gates, scoped the lane camera and published T/P. Per-proxy planes replaced stale output. The AVX2 oracle matched 1,048,576 coefficients.
+Normal startup selected 1,025 mode 0 and three mode 4 candidates. No depth draw issued. Job 83 and the faulting proxy shared the same untouched output. Eight staged suites and 271 focused tests passed.
+
+### 2026-12-12 (world64h through world64n)
+
+[Depth selection and mask submission](docs/engine/boundary-coverage/world62.md#world64h-normal-startup) — mapped transform pairs, compound draws, material masks and bounds. The plane owner is absent before job 65 camera setup. Corrected the selector 3 prefix site in canonical IDA.
+World64k confirmed the retained mask depth read, then hit C3 D5 at 009211CD. Added a Vulkan rectangle path at 01A1F2CD. Three following boots reached 063EF15D without exercising the intermittent rectangle. Eight staged suites and 207 focused tests passed.
+A scan of 51 saved transition frames found no prior turquoise gradient. The first handoff has a matched pre-fix mesh and VS54 regression test.
+
+### 2026-12-12 (world64f and world64g)
+
+[Depth lists and Scaleform mask](docs/engine/boundary-coverage/world62.md#job-65-list-selection-before-the-depth-pyramid) — world64f stopped at 02588AD5. Added retained depth reads and the shared mode setter. All 134 focused tests and seven staged suites passed. World64g reached 063EF15D without invoking the mask. IDA verified 30 sites and 27 pseudo-C bodies regenerated.
+
+### 2026-12-12 (world64d and world64e)
+
+[Depth pyramid](docs/engine/boundary-coverage/world62.md#depth-pyramid-jobs-and-mounted-passes) — Jobs 65 and 66 resolve CS329 and CS316 respectively, then CS311 and CS308. These are candidate plans only. Both normal boots stopped at 063EF15D. All 72 focused tests passed. Canonical IDA verified 29 entries. The oversized 0369E590 pseudo-C body remains unavailable.
+
+### 2026-12-12 (world64b and world64c)
+
+[Culling projection and sampled descriptors](docs/engine/boundary-coverage/world62.md#culling-projection-and-sampled-descriptors) — two boots matched all three camera projections against independent enqueue snapshots. The last run verified two CPU depth uploads and a clear on the companion. All 69 culling tests, four resource tests and five staged suites passed. Canonical IDA verified 19 sites. The pseudo-C refresh produced 75 bodies and retained two pre-existing header-only results.
+
+### 2026-12-12 (world63z and world64a)
+
+[CS619 inputs](docs/engine/boundary-coverage/world62.md#depth-parameters-and-projection) — the mounted effect linked camera projection and depth parameters. A normal boot found no stock depth record in 621 enqueues. The next boot verified native uploads against independent probes. All 65 culling tests and five staged suites passed. IDA verified 15 sites and regenerated 23 pseudo-C bodies.
+
+### 2026-12-12 (world63y)
+
+[Zero-capacity culling](docs/engine/ps5-instance-culling-contract.md#zero-work-record-capacity) — the mounted control-flow walk proved the simple path bypasses all 92 work stores across four programs. CS621 GPU readback matched with and without binding 6 on simple data. The normal boot verified 1,685 simple triples in phase 22. All 62 culling tests and five staged suites passed.
+
+### 2026-12-12 (world63w and world63x)
+
+Two normal boots verified [native work-list offsets and read-only sections](docs/engine/boundary-coverage/world62.md#read-only-culling-upload). Mounted CS621 GPU readback corrected the counter and selection mapping. The latest build passed 60 culling tests and five staged suites. Both canonical IDA batches reopened and the affected pseudo-C body regenerated after each batch.
+
+### 2026-12-12 (world63t through world63v)
+
+[Culling item storage](docs/engine/boundary-coverage/world62.md#culling-item-storage) — three normal boots verified masks, item constants, repeated rows, lane output extents and the combined copy range. All seven mounted programs passed Vulkan pipeline creation offscreen. The latest build passed 46 focused tests and five staged suites. IDA verified 18 sites and refreshed the named producer body.
+
+### 2026-12-12 (world63r and world63s)
+
+[Phase image capture](docs/engine/boundary-coverage/world62.md#phase-image-capture) — two normal boots exposed and verified the companion wrapper correction. All 32 culling tests, the validated Vulkan lease fixture, the Scaleform triangle regression and five staged suites passed. Canonical IDA verified 17 sites and six pseudo-C bodies regenerated.
+
+### 2026-12-12 (world63p and world63q)
+
+[Mesh lists and phase inputs](docs/engine/boundary-coverage/world62.md#mesh-lists-and-phase-inputs) — two normal boots identified the placed mesh owner and verified the corrected leases. All 29 culling tests and two view-range tests passed. Canonical IDA verified 38 sites and nine full pseudo-C bodies regenerated.
+
+### 2026-12-12 (world63n and world63o)
+
+[Instance sources](docs/engine/boundary-coverage/world62.md#instance-source-acquisition) — two normal boots verified direct array uploads and structured allocation leases. Phase 35 published 1,615 native records across eight segments. All 24 focused tests passed. Canonical IDA verified 35 sites.
+
+### 2026-12-12 (world63m)
+
+[Native culling work list](docs/engine/boundary-coverage/world62.md#native-culling-work-list) — the normal boot verified fresh groups and published index buffers in phases 35, 21 and 22. Capacity split phase 35 once. All 21 focused tests passed. Canonical IDA verified 17 sites and three full pseudo-C bodies.
+
+### 2026-12-12 (world63i through world63k)
+
+[Scheduled culling](docs/engine/ps5-instance-culling-contract.md) now publishes frame-owned buffers and records pass 10 setup and pass 11 clear. Correcting the declaration lookup resolved all 1,609 phase 35 items on the second normal boot. All 15 focused tests passed. Two IDA batches verified 37 sites and regenerated 14 full pseudo-C bodies.
+
+### 2026-12-12 (world63f through world63h)
+
+The [scheduled culling trace](docs/engine/boundary-coverage/world62.md#scheduled-proxy-culling) matched phase 35 to the failing draw. The shader transformer now preserves the nested list lookup in 0-2262 with explicit typed reflection. The RTX 5080 ran stage 5-671 separately with synthetic buffers. Normal startup still skips 024A0070 and reaches the console shader setter.
+
+### 2026-12-12 (world63e and world63er)
+
+The material binder now checks publication success independently of the release pointer. Two normal boots reached the [proxy mesh list](docs/engine/boundary-coverage/world62.md) and stopped before the indirect draw. The repeat captured the primary list and argument table. IDA verification covered 14 sites and four pseudo-C bodies were refreshed.
+
+### 2026-12-12 (world63b through world63d)
+
+[Proxy rendering](docs/engine/boundary-coverage/world62.md) reached the four-byte array join and both bitset alternatives across normal boots. Stage 0-2262 has no consumer for graphics dword 11. Skipping that inactive write exposed a mismatch between the constant publisher's zero release pointer and the material binder's success test.
+
+### 2026-12-12 (world62z and world63a)
+
+The bridge TCB lookup matched the guest context through the six-target comparison. [Proxy array binding](docs/engine/boundary-coverage/world62.md) reached the two 64-byte dirty updates with 27 records. The nested draw helper still wrote a four-byte array count through an absent console descriptor.
+
+### 2026-12-12 (world62yr)
+
+The same PE passed the mask lookup and reached 00937F2E and 00937FB5. [Scene target setup](docs/engine/boundary-coverage/world62.md) read a null render context from Kyty guest TLS while the native job installed its state in PE TLS.
+
+### 2026-12-12 (world62w through world62y)
+
+[World rendering](docs/engine/boundary-coverage/world62.md) — CS2868 received stride eight at push dword four. CS2867 recorded an indirect dispatch on the same primary. The VFX visibility buffer declaration returned on the compute lane. The next fault was the billboard phase C0 slot 1F7h. The staged bind passed the null and live branch checks. The first verification boot hit the earlier mask depth read.
+
+### 2026-12-12 (world62m through world62vr2)
+
+[Job 62 and Scaleform](docs/engine/boundary-coverage/world62.md) — VS54 now reads the fill and edge factor in the original shader order. The new GPU test reproduced the turquoise gradient before the fix. All 13 draw tests passed after correction and both normal window transitions sampled cleanly.
+The title recorded the particle clear, returned from the rotating upload and passed the shared view bind. World62vr2 verified all six mounted IDs at the constructor and resolved slot 587. A missing typed stride still prevented dispatch.
+
+### 2026-12-12 (world62k through world62lr)
+
+The recipe owner now reads six formats from live scene attachments. Two normal startup runs recorded VS151 and PS302–307 on the active Vulkan primary. Stock reached 06F6B996 with readiness 01010101h. GPU execution and consumption remain unverified. The next fault is a null primary read before the particle append clear. See [evidence and receipts](docs/engine/boundary-coverage/world62.md#world62l-and-world62lr).
+
+### 2026-12-12 (world62j and probe-free repeat)
+- Both normal boots recorded 128, 150 and 320-row hair key uploads. The first lookup then read through a null graphics context. The repeat confirmed the original PC 06F6A442 and address 12200h.
+- [Boot evidence, remaining work and IDA receipts](docs/engine/boundary-coverage/world62.md#hair-key-bank-uploads).
+
+### 2026-12-12 (world62i and repeat)
+- The first run failed during Scaleform mask submission. The same build then reached the populated frame-record declaration and returned at 06F6A026 before stopping in the hair upload guard.
+- [Boot evidence and IDA receipts](docs/engine/boundary-coverage/world62.md#frame-record-ordering).
+
+### 2026-12-12 (world62h)
+- Normal Kyty startup recorded generation 4453 and cleared the key trigger. The frame-record declaration guard then stopped on a native shell.
+- [Boot evidence and IDA receipts](docs/engine/boundary-coverage/world62.md#native-key-submission).
+
+### 2026-12-12 (world62g)
+- Normal Kyty startup recorded one Format1c barrier and cleared the table dirty byte. The key buffer matched 256 × 36 bytes, but 06F6C45C wrote through a null context before the transfer.
+- [Boot evidence and IDA receipts](docs/engine/boundary-coverage/world62.md#deferred-access-and-key-transfer).
+
+### 2026-12-12 (world62f)
+- Normal Kyty startup published ColorPicker semantic 0254 through the persistent thread block with a null primary. Both returns fired. The next stop was the deferred child +7FE8 guard before the table upload.
+- [Boot evidence, resource ordering and IDA receipts](docs/engine/boundary-coverage/world62.md#colorpicker-and-the-return-to-job-62).
+
+### 2026-12-12 (world62d-e)
+- Restored scene view and backing fields. The stock packer now selects a two-lane record and writes 128 bytes before returning. The next stop is ColorPicker.
+- [Boot evidence and IDA receipts](docs/engine/boundary-coverage/world62.md). The census guides verification after each integrated fix.
+
+### 2026-12-12 (world62a-c)
+- Normal Kyty startup passed the old rotating buffer trap. The next fault was the first pending store in the frame index upload.
+- Staged null-context handling, compact source header reads and subsurface record upload. [Evidence, open calls and IDA receipts](docs/engine/boundary-coverage/world62.md).
 
 ### 2026-12-11 (r440-r452)
 - Re-enabled jobs 62 and 64 with native copy and camera paths. r452a stopped inside job 62 before their pairing could be validated.

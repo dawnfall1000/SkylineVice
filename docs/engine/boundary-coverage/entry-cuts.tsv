@@ -7,3 +7,18 @@ entry	scope	stock_prefix	reason	evidence
 011DA9C0	whole	554889e54157	Unconditional native pop; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
 009308D0	partial	554889e54157	Null-context arm only (named stop at an unlowered caller); live context replays the stock leaf	tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py:leaf_thunk; t_38861195
 0092E0D0	partial	554889e54157	Null-context arm only (named stop at an unlowered caller); live context replays the stock leaf	tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py:leaf_thunk; t_38861195
+001FDB60	whole	554889e54157	S1 native access or projection entry returns or refuses without stock replay	tools/title-startup/installers/sched/attach_ps5_resource_access.py:CUTS/emit
+00220730	whole	554889e54157	S1 native access or projection entry returns or refuses without stock replay	tools/title-startup/installers/sched/attach_ps5_resource_access.py:CUTS/emit
+00240C50	whole	554889e54157	S1 native access or projection entry returns or refuses without stock replay	tools/title-startup/installers/sched/attach_ps5_resource_access.py:CUTS/emit
+0023F890	whole	554889e54157	State block entry must fall through to the S1 native access entry	attach_ps5_render_state_publish.py:build_thunk and attach_ps5_resource_access.py:emit, verified by resource_access_chain
+082043C0	whole	554889e54157	Item bridge returns or refuses without stock rejoin	tools/title-startup/installers/sched/attach_ps5_hair_compute_items.py:LIGHT/light_thunk
+085425C0	whole	554889e54157	Item bridge returns or refuses without stock rejoin	tools/title-startup/installers/sched/attach_ps5_hair_compute_items.py:LIGHT/light_thunk
+08542770	whole	554889e54157	Item bridge returns or refuses without stock rejoin	tools/title-startup/installers/sched/attach_ps5_hair_compute_items.py:LIGHT/light_thunk
+011F5120	whole	554889e54157	Native command range switch returns directly to caller	tools/title-startup/installers/sched/attach_ps5_renderer_context_cuts.py
+01207AB0	whole	554889e54157415641554154534883ec	skylinevice_rotating_rows_upload returns directly or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+012094F0	whole	554889e54157415641554154534883ec	skylinevice_rotating_rows_small returns directly or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+01209740	whole	554889e54157415641545348833d8505	skylinevice_rotating_rows_select returns directly or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+01208090	whole	554889e54157415641554154534883ec	skylinevice_rotating_rows_bind_1208090 returns directly or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+01209E40	whole	554889e541574156415541545350488b	skylinevice_rotating_rows_bind_1209e40 returns directly or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+0120ACB0	whole	554889e5415741564155415453504189	skylinevice_rotating_rows_bind_120acb0 returns directly after optional CPU phase clear or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+0249F9E0	whole	554889e5415741564155415453504189	skylinevice_rotating_rows_bind_249f9e0 returns directly after optional CPU phase clear or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk

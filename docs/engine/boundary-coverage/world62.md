@@ -1,0 +1,1009 @@
+# Job 62 world frame preparation, December 12
+
+World62e completed the subsurface row and stopped at the ColorPicker graphics bind in job 62. No complete world frame, visible gameplay, audio playback or input was verified.
+
+## Observed failure and staged repair
+
+The world62a diagnostic boot used run-kyty.ps1 after the 1,898-edge census, with 58 open job calls. The coverage-capture wrapper was absent. The visible title uploaded 450 Bink frames and entered world loading. Local logs target/ps5-kyty-world62a.log and its .err record job 62 at 06F684C0. The old 0131FDAA trap was passed. The host reported C0000005 at 0000000901345197 writing 00012124 with R12 zero. The saved return address 0000000901343E56 confirms the call from 01343610 via 01343E51 to 013444E0. RBX was 90BF63F28, [RBX+8] was 1018AD7220, capacity 2000h. The packet at 7EE5972B8 held 204h dwords at 7EE5972CC.
+
+Static continuation declares 99h, marks pending again at 013451BA and calls 0026A900 at 01345209 with 810h source bytes at offset zero. The 83h declaration precedes count publication at 01345249. The world62c probe later reached the count load. No GPU readback was performed. Kind 1 consumes the compact 32-byte CPU source header. The installer skips only the console pending byte on a zero context, preserving all declarations, the transfer and publication. The 17 added windows cover five in 0131FD30, seven in 013444E0 and five in 00219B00 including the tail jump at 00219D3C.
+
+The exporter now distinguishes embedded literals from code and checks the actual RIP-relative references. Re-exporting the old plan reproduced it byte for byte. The world62c plan contains no accepted unmapped references. Local FFmpeg 7 DLLs were verified during preparation. This does not certify playback.
+
+## Subsurface table
+
+06F68725 calls 0406A280. With byte 0BF1FEE0 equal to one, stock builds 128 records of 48 bytes in zeroed stack storage. At 0406A3F5 the native owner stages R14 into the full 1800h storage buffer before the stack expires. It retains the upload and destination through command retirement and rejoins the stock dirty reset at 0406A505. Unpublished tables replay the original load. Failed uploads leave the table dirty. Later read-view and indirect dispatch consumers still have separate guards. This dirty branch has no runtime witness.
+
+## Rotating buffers
+
+The stock call at 06F68538 enters RunRetailPostDefaultRootWriters. Its call at 0131FDAA selects a writable lane through 0133E600. The previous installer stamped the call with UD2 while using the constructor region as a code cave. The staged build restores 039505EC..039506D3, relocates the extent thunk and leaves the map calls, CPU writers, readers and teardown in stock code. The common structured owner provides the backing. The two-lane recipes use the low serial bit. The general selector also handles other shell flags.
+
+| Slot | Map | Selected child check | Bytes | Source |
+|---|---|---|---|---|
+| 0C036980 | 0131FDAA | 01333A9B | 800h | CPU field writes via 0C036978 |
+| 0C036988 | 01333C28 | 01333C9C | 140h | memcpy at 01333C64 |
+| 0C036990 | 01334099 | 0133454F | 21Ch | three B4h records ending with qword at +214h |
+
+The close thunks pass RDX and the mapped CPU destination to shared refresh, then reproduce the child test. First and third owned cold CPU buffers are zeroed for padding. Draws lease an initialized buffer by child, auxiliary identity and generation. Refresh can replace the allocation while older leases remain live. Title-side serial stability, teardown and actual Vulkan consumption still need an integrated run.
+
+## Binding evidence
+
+The seven inline compares use the C12 view table at +39C0. Each nonzero semantic selects a slot by shifting right two. On change, stock stores the record and sets the corresponding dirty bit (10h shifted by the low two bits). Four sites after item binding now use the native compute table for a null context and replay the comparison for a live context.
+
+| Compare | Native input | Rejoin |
+|---|---|---|
+| 06F6E539 | AX and RCX | 06F6E55B |
+| 06F6E70A | SI and RAX from ring +58h | 06F6E72E |
+| 06F6E828 | AX and RCX | 06F6E84A |
+| 06F6E881 | AX and RCX | 06F6E8A3 |
+
+06F6D897, 06F6F8E6 and 06F6FE81 remain unclassified by consumer domain. Separately, 085425C0 snapshots the embedded class-3 constants at enqueue so a later deferred drain cannot read recycled item storage.
+
+## Earlier world62a census
+
+The staged PE SHA-256 is 04c128203105a1f2e0f6046063cb2d84aed783d1029c853b4b5c8e02400b73f5. The census over 5,116 edges reports 1,898 uncovered globally. 58 calls from job 62 remained across 17 callees. A listed installer alone does not establish coverage. The 0023F890 rule checks that the state-block fallback reaches the S1 bridge, including its return and refusal sequence. Other conditional entries still need path review.
+
+Inline accesses are outside that direct-call census. After 01208090, four save/compare pairs at 06F6A442/A47C, 06F6AE52/AE84, 06F6B22F/B261 and 06F6B5F5/B627 access +12200. The first is gated by byte 0B3EFA5E being clear. Compare the pending scissor with 09ABF440, track the +12270 comparison and bit 28 at +123B0 on change, and recover restoration and draw consumers before replacing these regions. A zero context cannot supply this state.
+
+## Verification and provenance
+
+The release stage at target/world62-stage passed 3,485 retarget checks with zero overlaps, unmapped windows, ELF or PE mismatches and zero unresolved armed imports. Five arena tests, the sv-prim rotating lifetime GPU test, the post-default close Unicorn test, the staged hair region suite and 14 census tests passed. Unicorn omits AVX spill execution.
+
+REA identified the local x86-64 ELF (SHA-256 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a). Its provider did not expose byte reads. Static evidence comes from direct ELF disassembly, the installer audit and IDA. [Name requests](world62-names.tsv) and [fresh reopen](world62-verify.tsv) cover 20 addresses, 15 new names and five interior aliases. The initial publication and eight pooled copies matched 02afbab58b1c5264c03f6e1fbe1c8e668cbb26c7d001155fad3d95d4b0bb8dc1. The local target/ida-world62 receipts cover the backup, rehearsal, publication and export. Four of five selected pseudo-C bodies regenerated. Hex-Rays returned no body for 0131FD30. Its [partial manual reconstruction](world62-roots.c) omits unverified branches and field calculations.
+
+## World62c verification
+
+The staged PE hash is 6f22aa920b8829cb89e9c36cfa26b3a057001595c63f74faf11ea80150db2a9b. The reconstruction audited 3,502 retargets with zero overlaps, unmapped ranges or ELF/PE mismatches. All 969 armed imports resolve. The 64-window staged Unicorn suite, subsurface thunk test, two Rust subsurface tests, 14 census tests and four exporter tests passed. The staged plan is target/kyty-plan/world62c.svkp.
+
+The census leaves 1,832 of 5,116 edges open across 327 endpoints. [33 job calls](world62-open.tsv) remain. Coverage measures isolation from console context. It does not certify native resource availability, GPU execution or indirect callees. These open calls guide verification boots. They no longer block a focused run.
+
+For 0131FD30 the ELF audit counted 240 TLS -28h references. Of these, 79 loads test RAX, 78 compare against zero, and 76 reloads jump to dirty OR instructions whose preceding null branches skip the OR. Two additional reloads have local bypasses at 0132FF70 and 01332E1B. The remaining five capture RBX or R14 for declarations. The staged rules check pending windows, map calls and S1 delegation. The three indirect calls at 01326E04, 01326E7C and 0132AF45 still require target evidence.
+
+## Deferred lighting lookup work
+
+The four one-time gates 0B3EFA5E through 0B3EFA61 group the first three targets together and each remaining target separately. Each group binds rotating frame rows, saves the scissor, selects the default rectangle, runs its draws, restores state, flushes and then publishes readiness. All six calls pass vertex count 3 and first vertex 0. Keep the CPU constant update at 06F6A4E2 and its phase dirty masks. The table is static evidence from the job, attachment recipes and local deferred_lighting technique inventory.
+
+| Draw | Attachment | Recipe | Extent | Format | Selector / variation | PS |
+|---|---|---|---|---|---|---|
+| 06F6A648 | 0BF1A518 | 0B3EFA20 | 256×256 | 0A | 7 / 0 | 302 |
+| 06F6A8FE | 0BF1A520 | 0B3EFA28 | 256×256 | 1A | 7 / 1 | 303 |
+| 06F6ABB4 | 0BF1A528 | 0B3EFA30 | 256×256 | 22 | 7 / 2 | 304 |
+| 06F6B023 | 0BF1A530 | 0B3EFA38 | 64×2 | 1A | 7 / 3 | 305 |
+| 06F6B3ED | 0BF1A538 | 0B3EFA40 | 127×128 | 23 | 8 / 0 | 307 |
+| 06F6B7C6 | 0BF1A540 | 0B3EFA48 | 64×64 | 0A | 7 / 4 | 306 |
+
+Selector 7 uses hash 3B21B8EF and selector 8 FAFFA222. Local post_probe generated SPIR-V for VS 151 and all six pixel stages. VS 151 reads a storage buffer at USER[2]+0, set 0 binding 0. Verify the actual buffer, push data, subgroup and pixel-center requirements before claiming a Vulkan draw. No native lookup output has been observed.
+
+The local world62b-stage/151.spv access chains for variable 69 index dwords 4 through 11 and 12. The first is 16 shifted right by two, the next seven add one through seven, and the final one is 48 shifted right by two. The descriptor must cover at least 52 bytes to supply these reads. Do not equate this with the 16-byte update at 06F6A4E2. The generated vertex entry loads push words 0 through 3 twice. The first four locals 37/40/44/47 are overwritten from buffer reads before use and the second four 50/53/56/59 have no loads. The six fragment modules have no push access chains. These IDs apply to the inspected output only. The runtime still needs the declared layout and a verified engine binding.
+
+[Batch B requests](world62b-names.tsv) and [verification](world62b-verify.tsv) cover 42 addresses. Fourteen of 15 pseudo-C bodies refreshed, with 0131FD30 still partial. [Batch C requests](world62c-names.tsv) and [verification](world62c-verify.tsv) cover 19 further addresses. Eight of eight affected bodies regenerated, including 06F684C0. The canonical database reopened with SHA-256 f2e6e36c7baaa79611e0c413a23c34fc986c4d42e2c13699164954d1548f6357.
+
+## World62c normal boot
+
+The five probes installed in target/svtrace/world62c/probes.jsonl. The title submitted a frame capture at epoch 733 and dispatched job 62. At 01345249 the index count was 516, R12 was null, RBX was 90BF63F28 and R14 was 7EE5972B8. This crosses the former fault before the stock count store at 0134524D. The later table and lookup probes did not fire.
+
+The process then faulted at 0000000901325CA9 reading address 38h. RCX was zero, RDI was 90BF1FDB0 and the saved return was 06F6853D. RAX at the fault no longer holds the unmodified view because 01325CA6 writes AL. The scene log confirms 1280×720 and distinct Vulkan views of image FF31EA3CD0. The native publication used a pointer to a Vulkan view handle. Stock needs the CPU view at 0BF1A3A0, its backing pointer at +8, mip flags at +12h and backing width at +38h.
+
+The stock constructor chain at 04236D03, 04236D34 and 04236DAA supplies the same backing, primary and companion layouts as the packed target. The RGBA16F owner uses eight bytes per texel and usage 1A8h. The packed target uses two. Both preserve the shared backing, sampled view and null console fields. See the [partial CPU reconstruction](world62-roots.c). The log also records an audio underrun.
+
+## World62d producer fixes
+
+The scene-color CPU record test and both packed-scene tests passed. The subsurface Vulkan fixture on RTX 5080 exercised dimensions 513×259 and four distinct element counts through the published CPU records. The staged installer test verified 20 factory hooks, three retained guards, the original call at 01325D12 and 19 producer ABIs. The staged PE f6b4e2f515b95d5caa35f5175449da5232c8cbb631bea2dc5be969ae3ce6e041 passed 3,501 retarget checks and resolved 969 imports. The census remained at 33 open job calls.
+
+The packer at 0133DEE0 returns early if owner+98h is absent. Otherwise it reads the four-level color view from owner+90h, its backing at +8, and the two dimension words at +38h and +3Ah. Buffer roots at owner+50h through +68h expose their element counts at +8. The call at 0133E114 maps a rotating row. Success writes the four counts at row+30h through +3Ch, four pairs of dimensions at +40h and reciprocals at +60h. The native producer owns separate CPU records for these reads. The stock packer remains responsible for conversions, map failure and writes. The two later GPU routes and teardown still have their original guards.
+
+[Scene width requests](world62d-names.tsv) and [verification](world62d-verify.tsv) cover 18 new names and one existing name. Four pseudo-C bodies regenerated. The manual fragment for 0131FD30 now includes the scene mip width path. The reopened database and eight pooled copies matched 27ecc374a17a4a1ea923793d780646a3147731405213fe7121369f1cebdab5cc.
+
+## World62d normal boot
+
+Ten probes installed. The local trace at target/svtrace/world62d/probes.jsonl shows the scene view yielded width 1280 and flags 1 (mip zero) at 01325CA2. The stock packer received width 1280, unpacked 640×360 and read counts 7200, 1800, 450 and 113. This verifies the two CPU record fixes on the title path. The earlier guard is gone. The first store at 0133E1B0 failed with RAX 7FF97C715550, a code address, and ECX 4. The captured frame at epoch 1084 preceded this fault.
+
+The shell at 1017471680 held three Arc addresses. Stock interprets each as an engine count/stride object and uses child+18h as its CPU destination. The unmodified map call at 0133E114 succeeded with unrelated Rust data as a pointer. The producer at 0386EE26 clears ESI. 05C7E7EC passes those flags to 08541E80. Both the allocator at 08541EA6 and selector at 0133E66B subtract the carry from three after comparing (flags & 2) with one. Thus this recipe requires two lanes, and the third pointer must remain null. The flags dword 4 in R9D is for the buffer, independent of the shell flags.
+
+## World62e normal boot
+
+The PE was unchanged from world62d. The arena DLL SHA-256 was 2745faa2abb79f399b535fb6aea72277d608fd3dd882e0b2038048b1c0de715e. Five CPU tests and both Vulkan geometry tests passed, including frame retirement, in-flight refusal and host readback. The renderer now publishes two stable count/stride records with separate 128-byte CPU staging per lane. An explicit snapshot can copy the completed row into a retained Vulkan uniform. The later GPU consumer remains guarded and the snapshot has only been verified in the fixture.
+
+The [probe list](../../../tools/kyty/trace/probes-world62.txt) covers the checkpoints. In target/svtrace/world62e/probes.jsonl the title selected lane 1, the third pointer and flags were zero, the map returned 128 bytes and the first store wrote 4. At 0133E269 the four dwords at +30h decoded as 7200, 1800, 450 and 113. The eight dwords at +40h decoded as 640×360, 320×180, 160×90 and 80×45. Execution returned to 01325D17. [Lane names](world62e-names.tsv) and [reopen](world62e-verify.tsv) cover 19 sites. Five of seven pseudo-C bodies regenerated. 0131FD30 returned no body and 0369E590 exceeded the size limit. Canonical and pooled SHA-256 was 5cfdf0f0d3e7d4ef40c0ba4a9bc84b3bab4a4fe95d17f014d15f0f1a7ae73425.
+
+The following stop was a UD2 at guest 0FF4306C, staged PE RVA 0FF5306C inside the C17 thunk for 013394FE. The bytes compare EAX with one, then test for zero. EAX was 2. Saved return 0133456C identifies the call at 01334567 and tail jump 01336FFE. The error text was absent. The native handler requires an existing alias, a nonzero TLS base for nonzero semantic, and a valid graphics destination. A null primary is a candidate based on the previous null-context observations. Verify with a publication log before promoting that inference.
+
+## ColorPicker and the return to job 62
+
+world62f used staged PE SHA-256 f6b4e2f515b95d5caa35f5175449da5232c8cbb631bea2dc5be969ae3ce6e041 and arena 2394aa523bcca40f6ca4a80bec1a6564c1cc13c081104244a067f915aec11a02. The preboot census counted 1832 uncovered direct edges overall and 33 for job 62. Seven thread-state tests and six G4 tests passed, including Vulkan retirement coverage.
+
+The primary graphics context was zero. The binder published semantic 0254 and token 10A69AD9F30 in thread block 10D9E102100 without installing a guest context. A live primary and optional companion keep their existing paths. The trace in target/svtrace/world62f/probes.jsonl shows the other subsurface lane (0), the same completed row bytes, ColorPicker entry, return to 0133456C and return from frame preparation to 06F6853D. [IDA names](world62f-names.tsv) and [fresh reopen](world62f-verify.tsv) cover 13 sites. All eight pool copies matched 7119f9bc0bda45c8533ff76f5592d782c3266a25566c19e48f16dba933aa69de. Hex-Rays produced 16 of 17 bodies. The [partial frame writer](world62-roots.c) covers the remaining call and continuation.
+
+The next UD2 at guest 0FFAB9F5 maps to staged PE 0FFBB9F5, the final two bytes of the guard for 06F68569. RAX held child 1017597430. Stock loads the wrapper at child +7FE8 then backing +8 into RBX. The native owner keeps the six-mip Format1c image separately. The table upload did not run.
+
+The original ELF preserves flags into 06F68574. R15 and R14 independently feed the first two graphics declarations at 06F685D9 and 06F6864B. Only the third consumes RBX, loading a record at +28h and backing at record +8. It conditionally calls 0023F890 with lane 0 and mode 83h at 06F686BD, then rejoins at 06F686C2 before the optional indexed declaration. The native access table orders earlier uses while retaining their layouts. Whole-chain ordering is conservative because the stock packed subrange has no native wrapper. This does not establish a draw or shader read.
+
+Offline FXDB checks for passes 7–12 showed linked sides 0 and 2, VS 151 flag word 8 and zero pixel flags. The USER layout therefore places side 2 at USER[2]. Its first class-0 key is 314B8C17, the selected camera row described in [scalar buffer evidence](../../../crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/README.md). Live row identity and activation at these draws remain unverified.
+
+## Deferred access and key transfer
+
+world62g staged PE SHA-256 94e1a397fe79d487926acd39476de4c5215ee9c9ce7c5ed795780affa450d1d7, arena DFA7F84A26547782F1E8FA2F14E8415ED2911426F15867F8B7A6841C57B30630. The census remained at 1832 direct edges overall and 33 for job 62. Twelve resource-access tests, three deferred tests including Vulkan retirement and the staged Unicorn checks passed.
+
+For the native arm only, 06F68569 preserves the flags into 06F68574 and carries the complemented user-space child pointer in RBX across the first two declarations. At 06F68675 the native arm recovers the child, acquires its current Format1c target, retains the recording lease and orders the six mips through the shared image tracker. Stock backings replay both original loads. The other five deferred lighting guards remain in place.
+
+In target/svtrace/world62g/probes.jsonl the child was 10175AE540, wrapper zero. The first and third declaration blocks ran, the native log reported one barrier and execution resumed at 06F686C2. The table dirty byte changed from 1 at 0406A280 to 0 at 06F6872A. [IDA names](world62g-names.tsv) and [fresh reopen](world62g-verify.tsv) cover ten sites. Both pseudo-C bodies regenerated. All eight pool copies matched 43fcead9fc0194e6ecdc66329724e46142e18f726fa236ca1e1d76a906f87a0c.
+
+The next stop was a write to 12124h at 06F6C45C with RDI zero. RCX held 90BF0FEF0 and RAX held 10277A6200. The destination object had 256 rows of 36 bytes, flags 108h, selector 2Dh and auxiliary view 10277A6240. The fault precedes stack record construction and the existing 06F6C49B native transfer. A second null-context hazard was its unconditional read of deferred operation count at context +1E690h.
+
+## Native key submission
+
+world62h staged PE SHA-256 b5ab05b24023dd460652abb6d42f623a2776c643105a003f8dd84ad9c611ae55, arena BE9744667783635FE93FC1A5F9D6034B744A0517D9329C7A6B9A993E6C41B4E3. Job 62 retained 33 open direct edges. All 65 staged null and live context windows passed, along with twelve resource access and four key transfer tests, including GPU readback.
+
+At 06F6C45C only the console pending byte is omitted when RDI is zero. Live queues still require zero pending operations at +1E690h for a native transfer. In target/svtrace/world62h/probes.jsonl the title reached 06F6C463 with source 90BF0FEF0 and destination 10273723E0. The native transfer logged 2400h bytes submitted at generation 4453. At 06F6C4A0 the trigger was one and at 06F6875E it was zero. This demonstrates submission. Completion was verified separately in the test. [IDA names](world62h-names.tsv) and [fresh reopen](world62h-verify.tsv) cover eleven sites. The job pseudo-C body regenerated and eight pool copies matched c465feded07566f277810b5cc84f8ecae4f04f528d3536746d43865d9295844d.
+
+A separate rendering gap occurred before the stop. Entry 02499A20 skipped a hair mip dispatch for an unresolved stock view at stage 1 table B slot 1152 dword 5. The first fatal stop was UD2 at guest 1002C532, PE 1003C532 in the check for 06F69FED. The guard returned one for R14 1018700AC0. The shell had mode 2 and three null child slots. The thunk saved RDI at R12 +40h and the selector result RAX at +48h (zero). The original branch loads the selected child and issues a whole-buffer graphics 81h order declaration only for a registered backing.
+
+## Frame record ordering
+
+world62i and world62ir used identical staged PE SHA-256 4559422fab8747550bdfdb1cb20a0037d6e590bfbcbf4628c5fccad2309bf107 and arena 09B09A5595B6AA2FAFB26CDBC2AA3B28EF50ACDE08807972B8E55E2833B912CD. Both preboot censuses had 33 open job 62 edges. The slot, lifetime and barrier tests passed along with staged stock, native and invalid-slot execution. Only the graphics declaration at 06F69FED changed. Other frame-record guards remain. A slot without an earlier write has no prior use to order and remains unavailable for shader reads.
+
+world62i stopped before job 62. The log identified the batch flush at 005129AA selecting 02588A00. The wrapper tail jumps to the mask method at 02588A20. HAL vptr 0A3E60E0 and flags 042F were live. With RCX zero after loading HAL +9BA0, the depth view read at 02588AD5 faulted on 12510h. See the [mask contract](contracts/scaleform-filter.md). This path still needs a native owner.
+
+world62ir reached 06F69FD3 with shell 10186AF580, mode 2. At epoch 1117, populated slot 2 recorded whole-buffer ordering on command 0FF30A8F0D0 and rejoined 06F6A026. [IDA names](world62i-names.tsv) and [fresh reopen](world62i-verify.tsv) cover eight sites. The job pseudo-C regenerated and all pool copies matched 499323df350ecb2bb3822ebd977d15864459e317f6df535a7556a128b0a293ba.
+
+The next guard logged a missing recorder for 06F6A04E and stopped at guest 0FFCD906. RDI held 90E676480, the 128-row bank. Its destination and source were present, CPU map closed, pitch 100h and extent 8000h. The other bank calls are 06F6A05D and 06F6A06C. Stock 0026A660 creates whole-resource records with zero offsets and all-ones sizes before 0026A743 calls 0026A900.
+
+## Hair key bank uploads
+
+world62j and world62jr used PE SHA-256 13d47a5365c66eb0f3f8dcf3b7ea6af7dc157e679966b6bc7ee1d72620b6c615 and arena 253E40B8ACFEF66C93710B23F7F30A47FDE09C3088C172CB7EA7391E59D6EEE5. The census still has 33 direct edges open for job 62. The Windows fixture checked the original ELF and baseline PE at 15 patch sites and 18 witnesses, then executed native, refusal and stock routes. The isolated Vulkan test exercised all three heights, reopening the mapped source, replacing the generation and waiting for the frame fence. Twelve access tests passed.
+
+The copy now snapshots the closed, padded source while holding the bank owner, releases the lock, retains that snapshot and the destination on the active primary, and records a buffer-to-image copy with tracked transitions to transfer destination and back to graphics and compute sampling. The CPU writer can reopen the persistent shadow without overwriting a pending copy. This adds a staging allocation per upload. The six native destruction sites remain guarded.
+
+| ELF call | Height | Pitch | Bytes recorded | Destination |
+|---|---:|---:|---:|---|
+| 06F6A04E | 128 | 256 | 32768 | RGBA8 UNORM |
+| 06F6A05D | 150 | 256 | 38400 | RGBA8 SRGB |
+| 06F6A06C | 320 | 256 | 81920 | R32 SFLOAT |
+
+In target/svtrace/world62j/probes.jsonl the three returns at 06F6A053, 06F6A062 and 06F6A071 all fired. Epoch 1027 ordered populated frame-record slot 2. At 06F6A409 the four readiness bytes were zero. The scissor probe recorded null RBX at 06F6A442. The relocated instruction faulted at guest 101241FD. A second boot without svtrace, target/ps5-kyty-world62jr.log and .log.err, ordered slot 1 and recorded the same three copies at epoch 1161. It faulted at guest 906F6A442 reading 12200h with RBX zero. Neither run proves submission or consumption of these particular copies. The isolated fixture verified retirement separately.
+
+[IDA names](world62j-names.tsv) and [fresh reopen](world62j-verify.tsv) include the Scaleform mask wrapper, depth lookup, frame declaration and hair copy sites. All five affected pseudo-C bodies regenerated. Canonical SHA-256 b81f6dd93aec9afe86d94f7e4d12d8c3c9a9ca6162909c088447c81b6885ccb2.
+
+The [lookup group](#deferred-lighting-lookup-work) is now the first repeatable blocker. The native 01208090 bind reported skipping callback 00931AF0. Verify the callback's effects on the selected camera row before consuming USER[2]. Preserve the stock reciprocal and 8.0 constants, TLS phase at -A3Ch, target selection, viewport and scissor restoration, and publish readiness only after the actual group draws. A local scissor read fix alone would leave the pass recipe guard at 06F6A4A5.
+
+## Deferred lookup inputs and ownership
+
+The world62k capture used the world62j build with [input probes](../../../tools/kyty/trace/probes-world62-lookup.txt). At 02530895 the stock read from wrapper offset 13h had returned zero in AL. The native title value identifies Vulkan view storage and the corresponding 256×256 scene attachment has engine format 0Ah. Stage zero now starts at 02530892 before the read and uses the six scene owners to populate the format in each recipe. The original load and stores replay for stock.
+
+At 06F6A433 the primary was null, the phase was zero and both camera selectors were zero. Semantic 0479 matched the camera binding. Row zero began with 44F00000 C4870000 and the other four 52-byte prefixes were zero. This confirms initialized data after the bind on this run. Equivalence of the skipped callback on other paths remains open.
+
+The null-primary route calls the installed rotating-row bind, scopes TLS phase 1 to each group and calls stock 065597C0 for the first group with the reciprocal of 0D79C0EC, 8, 0, 0. The captured divisor was 100. VS151 instead reads the selected camera prefix from 0C036140 with stride 120h. The native encoder retains the buffer, target and pipeline on the active recording, draws three vertices per pass and transitions the images for sampling. Only a successful group resumes stock flush and readiness. A live primary keeps the stock scissor path.
+
+[Batch K](world62k-names.tsv) [verified 11 sites](world62k-verify.tsv) and refreshed four bodies. The oversized MainView function 0369E590 remains partial. [Batch L](world62l-names.tsv) [verified eight sites](world62l-verify.tsv) and regenerated both affected bodies. Reopened database SHA-256 f16fb823f924317350c26b27d715f21d3616c82096b0af22678a302b6fd1d746.
+
+## World62l and world62lr
+
+The staged PE was E995FA0C65081BBEED13620018532FED6FA46304F4E046AFAB5F6F5277829251 and the arena was CBB001C347E0D9ADCEC4AD80B7B3C01BB9A9FC3121A0ACEDC5304116F60B71B0. The census reported 1832 uncovered edges, 33 in this callback. Twelve resource-access and ten deferred tests passed. The staged Unicorn fixture exercised stock, native and refusal paths. [Batch M](world62m-names.tsv) [verified eleven sites](world62m-verify.tsv) and refreshed 06F684C0. Reopened SHA-256 ed0b005661ecfc6c6a92a995a71fca8f3fd8f23419c3d2f3e99e43516e02db2e.
+
+Both runs recorded 3, 1, 1, 1 Vulkan draws using semantic 0479 and row zero. In target/svtrace/world62l/probes.jsonl the original ready stores were reached at 06F6AE12, 06F6B1EF, 06F6B5B5 and 06F6B98F. Both runs saw 01010101h at 06F6B996. This proves recording and CPU publication only. The next view at 06F6B9F7 was nonzero and the process reached the particle path. Both exceptions were reads of 12110h at guest 906F6D282 with RAX zero.
+
+The [second capture](../../../tools/kyty/trace/probes-world62-compute.txt) found a null saved primary at 06F6D276. The native particle owner retained GpuParticleEmit ordinal 87. Technique table row 22 at 0E774440 had an empty legacy pointer and selector 18 decimal. Hash BAFC4F4C selects dispatch_append_emit_clear_buffer, variation zero, CS401. The wrapper binds both views before the stock pointer test. Skipping the operation would leave previous particle records live.
+
+| Producer | Root / view | Class 1 semantic | Native input |
+|---|---|---|---|
+| 025D67F3 / 025D6817 | 0E77CD10 / 0E77CD18 | EF75CBA6 → 036D | one 4-byte scalar |
+| 025D6793 / 025D67B7 | 0E77CCF0 / 0E77CCF8 | E4A40735 → 0369 | 512 records of 8 bytes |
+
+Both roots and both views were populated. At 06F6D3D2 stock requests 8×1×1 workgroups. Local post_probe output in target/world62l-stage/401.spv uses 64 lanes per group. It stores zero in texel zero of USER[2]+10h and writes the pair 2048, 0 to each record through USER[2]+0. Push dword four is the byte stride. The original CPU continuation at 06F6D3D8 begins a separate map operation.
+
+## World62m
+
+The staged PE was 7783D0ECD42E379974C61BCE6E07B0EDABED621BE5A7D8B1850C36E3A6EA724B and arena BBD090B4256A651E092363BA319569DD54125F16607955251C7CC131DCB70519. Twelve access tests, four particle tests and both branches of the staged selector and dispatch tests passed. The native owner resolves the retained effect generation, original class 1 semantic words and two live grid views. The CS401 scalar store bitcasts uint zero to float. The leased R32_SFLOAT view writes those same zero bits into the scalar allocation. The structured view spans exactly 4096 bytes. Synchronization covers those two ranges.
+
+The title recorded CS401 with 8×1×1 groups and reached 06F6D3D8. The next map returned AL 1 at 06F6D42D. The row-36 bind returned at 06F6D627, with callback 02077E40 still skipped. Recording does not establish GPU completion. [Batch N](world62n-names.tsv) [verified 15 sites](world62n-verify.tsv) and refreshed all four bodies. Reopened SHA-256 01ae9eb34e06acc6473aab3973ea8aafa0823e37e3dd4f57d82f127da4c90389.
+
+At 06F6F02F, RDI was null and the console pending byte write to 12124h faulted. RAX was 1F40h, R13 was 101EBA9FC0 and RDX was 101E2598A0. The destination selected at 06F6D70B receives 8000 bytes from the CPU span. The kind-zero destination and kind-one source are assembled by stock at 06F6F036..06F6F078. The call at 06F6F079 targets the installed RendererCopyRegion entry at 0026A900.
+
+## World62n rotating upload
+
+The staged PE was BD08728E98F54BDDE6D0DECAE5D8FE5F2FDEE9119599CE12CA904EECDC6039A3 and arena 70B2642024D153DEE4A53CF1C0141498BFC99846A09B847C7EB9CFBA2069705D. Only the null-primary pending-byte store at 06F6F02F changed in the upload path. The staged test compares the original setup and call bytes and emulates both records through entry to 0026A900. The two deferred and hair fixtures passed, including all 66 conditional console stores. [Batch O](world62o-names.tsv) [verified eight sites](world62o-verify.tsv) and refreshed 06F684C0. Reopened SHA-256 1b0df4493618a6e695c1d7403e64e0b0e3d4bdc5734c1db18c296fc9439e2171. All eight query copies matched.
+
+World62n hit the earlier Scaleform mask read at 02588AD5. The mask capture recorded flags 042Fh, one target and null context. World62nr hit the frame watchdog at 0847C55A during effect loading. Neither boot tested the upload. The watchdog remained enabled.
+
+## World62nr2 and the shared view
+
+With the same staged image the title reached 06F6F027 with 8000 bytes, root 101E2816C0 and source 101EBB8B70. The renderer copy returned at 06F6F07E and joined at 06F6D718 with the same root. GPU completion remains unverified. The next fault at 06F6D897 read address 4C80h. The nonzero semantic at 0D173B64 was 0961h. Stock shifts it by two to row 258h and compares the record from 0D173B90 (101E427380) against the null context's C12 shadow. The null arm now passes AX and RDX to the existing native view binder. A live RCX replays the compare and retains the original dirty-bit update. Both arms rejoin at 06F6D8B9 before the item call.
+
+## Scaleform transition fill
+
+In world62r the viewport and ordered ring returns at 005128E2 and 00513FC8 identified scaleform_shaders_base technique 32, SF_VertexEAlpha, VS54 / PS119. The CPU converter at 0222A6F0 handled eight 12-byte vertices. At 02FE2B29 the packed stride was 16 with RGBA 20 20 2C FF at offset zero, edge factor at four and float2 position at eight. The second interior triangle uses indices 6, 4, 2. Vertex six held factor 00 FF EB FF. Its 7/8 contribution predicts 00 DF CE, matching the sampled primary and window gradient. The first triangle had zero factor RGB.
+
+In the local VS54 program with prefix hash e67891f872d1332e, PC 4Ch reads slots zero and one into s14 and s15. The descriptor at 114h uses s15 and feeds 194h. The descriptor at 11Ch uses s14 and feeds 1E4h. The audited fetch recipe now routes 194h to edge semantic 25 and 1E4h to fill semantic 24. This preserves edge alpha, the packed mesh and the fragment stage. The original recipe failed the Vulkan fixture at (4,2) with RGBA 0,5,5,255 instead of 32,32,44,255.
+
+## World62t
+
+All 13 Scaleform draw tests passed with the mounted effects, including the new VS54 test for both full and partial edge coverage. The normal window capture under target/trans9 shows RGB 32,32,44 across the title area below the overlay in frames 14 and 29–31. The second capture of the same window under target/trans9b shows black in frames 291–292 at the intro handoff. Neither series showed the prior gradient. These are sampled frames. Only the first transition has a matched pre-fix gradient and mesh. A follow-up scan of the BGRA captures trans9 frames 8–37 and trans9b frames 282–302 found no pixels matching the bright part of that gradient (R < 12, G > 100, absolute difference between B and 0.925 × G below 5). This check covers those 51 samples only.
+
+[Batch P](world62p-names.tsv) [verified ten locations](world62p-verify.tsv) and refreshed five pseudo-C bodies. The reopened database and eight query copies matched 31cb1dc96f35db72a485060048ca15eb4a095eedc7ae954586e38a577d80649f.
+
+Staged PE B29C65C8DF98E174111032A4CEC5874CF4621D4CE74A4DF8414F65F5B20F7089 and arena E4D3F6C76FE85E225D77FBBC2E37D005DA04F697BE00E298E81A5771E13BACCD passed both staged fixtures. Job 62 rejoined at 06F6D8B9 with AX 0961h and record 101E4174E0. The next call used item 101E263540 and row zero. The first compute selection reported a missing table C slot 587. At 08542CE2, RDI was null on a pending-byte store at 12124h before the state 85h access call. The indirect dispatch at 08543148 is a separate operation. Its arguments come from item +B0h, then +8, byte offset zero. The stock stage row comes from the effect tables at C68h and C70h. No indirect GPU work is verified.
+
+## World62u
+
+Staged PE 08b89ce9409c1c1927de7928c87202732aacae9f5fb681f87c0d75885b38e38b. The staged tests verified 71 pending stores plus the C12 compare variants. Job 62 reached 08542CA1 with item 101E3203E0. The qword at +30h was 1900h and the qword at +38h was zero. Both +88h and +90h records were populated. At 08542F12 the pass and group count were one. Views +98h and +B0h were populated, +A0h and +A8h were null. After declarations R12 was 101DFAA640. The first inline stage publication at 0854300E wrote to 12198h with R15 null. [Batch Q](world62q-names.tsv) [verified 18 locations](world62q-verify.tsv) and refreshed six pseudo-C bodies. Reopened SHA-256 3b07c0b466258357d9b0a37828d4ff621d7031e2b6c516927a3fba62f1430d94. All eight query copies matched.
+
+The item is the VFX triangle clip compute item published at 03C5A203. It is unrelated to the Scaleform color bug. The stock effect selection at 041C2B20 stores the effect at +28h, returns on null, and writes the technique at +30h. Six inline numeric probes begin at 041C2B59. They see only the guest tables. The mounted effect registry also supplies the native linker. Reading both local FXDB members through FullEffectCatalog gave the following values. They are evidence only and are resolved at runtime.
+
+| Item offset | Class | Hash | ID (decimal) | Slot |
+|---|---|---|---|---|
+| 32h | 3 | 94D7266B | 713 | 178 |
+| 34h | 1 | 2ABA53BA | 2349 | 587 |
+| 36h | 1 | 6FFA1143 | 2357 | 589 |
+| 38h | 1 | 5FD818B0 | 2409 | 602 |
+| 3Eh | 1 | F0ACCFBA | 2405 | 601 |
+| 40h | 1 | 7E082F31 | 2413 | 603 |
+
+085425C0 reads the semantic at +34h for the +88h view. A zero value bypasses the bind. This accounts for the missing slot 587. The shared semantic producer now uses the same primary, fallback and mounted lookup as the compute linker. The stock selector, null effect return and unrelated fields remain intact.
+
+## World62v through world62vr2
+
+Staged PE a581c14868e022444302ff4bb85d1bd707bbd8e989b75344670a497f5b2f00c2. The compute-item tail uses a SysV jump with RDI unchanged and RSI set to the image. The staged compute-item, hair-region and deferred fixtures passed. The semantic publisher test covered exact writes, genuine misses and all untouched bytes.
+
+World62v and world62vr both faulted at the separate mask depth read 02588AD5. On the same build world62vr2 observed item 101EB8E510 at 03C5A220. The qwords at +30h and +38h were 0935092D02C90000 and 0965000000000969. The word at +40h was 096D. The same two qwords reached 08542CA1. Slot 587 no longer reported missing. The native dispatch still skipped because binding 2 lacked a typed stride for push dword 4. The indirect root at 08542FD1 was 101DFC2AC0 and the next fault remained 0854300E. Do not infer indirect argument initialization from the root existing. No world frame verified.
+
+[Batch R](world62r-names.tsv) [verified ten locations](world62r-verify.tsv) and refreshed five pseudo-C bodies. The reopened database and eight query copies matched cc30027aa36591d5a8cda89ed317a5007a534095770fa8a6ea45b97f970b8131.
+
+## World62w
+
+The compute descriptor bridge previously collected strides only from context-inline uploads. The native raw-view owner already derives a byte width from the engine recipe. The leased buffer binding now carries that width into the planned descriptor and its absolute push dword. Raw byte views carry one, structured and typed views use their selected element widths. Unknown sources remain unresolved. The slot 587 regression covers all three view classes and absent metadata.
+
+At 0411EEBF the engine creates eight four-byte elements from a zeroed 32-byte seed. 0411EEE2 publishes the argument view at item +B0h. 08542FC8 loads its backing at +8. The null-context path at 08542FF1 uses the saved technique byte and variation zero, retains the live grid allocation, and records vkCmdDispatchIndirect at its base. The first 12 bytes are ordered from compute storage writes to the indirect argument read. A live context still runs the original code. Both paths preserve the optional pass and final rebind starting at 085431B1.
+
+[Batch S](world62s-names.tsv) [verified 18 locations](world62s-verify.tsv) and refreshed four pseudo-C bodies. The reopened database and eight query copies matched c254c735e7f37d4d17ce680eaa95b29bacc02344fde8f2c012f1bbdd12a1d6a1. Staged PE 96b7b73535284cadb13091b219f686c4c973e65909c7067981fde4390e45e4a8 passed the deferred, compute-item and hair-region checks.
+
+World62w recorded direct CS2867 and an indirect CS2867 at offset zero on root 101CDD6E80, generation 343. The direct pass between them still skipped. The compute adapter had resolved buffer_stride_2 from a live owner, but left its dword-four claim in the Vulkan layout request. That rejected layout creation. The indirect command alone therefore cannot show that the producer generated nonempty arguments. The trace reached 085431B1 with item +B8h zero, 06F6D8C9 and 06F6D909. A named refusal stopped execution at the 06F6DAF2 visibility tracker.
+
+## World62x
+
+The compute adapter now removes only the exact compute-stage claim for each mapped stride field. Every invocation must still supply a nonzero stride from the current binding. Unrelated or unmatched layout claims remain errors.
+
+The visibility buffer created at 02523670 has 4096 elements of 12 bytes. Five readers converge on the same whole-buffer operation, 0023F890 with lane one and access 85h. The native tracker retains the allocation, records its ordering through the existing buffer tracker, and lets the stock load read the null guest cell. This also preserves the R15 reload at 031D9901. Releasing the publication forgets its buffer state. The draw capacity and bind readers still require separate lowering. No visibility data is initialized by an ordering operation.
+
+World62x passed 30 compute-item tests, four resource-access tests and all three staged fixtures. The normal title recorded CS2867 direct, CS2868 with one workgroup and binding 2 stride eight at push dword four, then CS2867 indirect on root 101CD9EE80 generation 343. All three used frame epoch 1338, slot zero, generation 445. The log shows the C000h-byte native declaration and the trace confirms 06F6DB46. GPU completion and presentation of a world frame remain unverified. [Batch T](world62t-names.tsv) [verified 14 sites](world62t-verify.tsv) and refreshed five bodies. Reopened database and eight query copies matched 1eedbf0fb5e02ff4003d43eee8341dd91a59f72b8d30802f33f88d01d427fe18.
+
+## Billboard depth phase
+
+After the visibility declaration the title ran the terrain callback and recorded a page feedback clear. Several jobs, including type 66, still reported skipped. The billboard depth virtual method at 00937C40 ran with phase 102DC8A7F0 and vtable 0A1BAA90. At 00937EBE RBX was null. The semantic 07DCh from 0BF1B028 indexed C0 row 1F7h. The wrapper at 0CD71F10 was 10A160F2710 and its +28h record was 10A160F2770. The fault address FF8h matches 40h plus eight times the row. A null wrapper selects a clear through 00937FC4. The primary compare and console release path rejoin at 00937F2E, before the independent TLS companion branch.
+
+World62y PE 2430eb4bc35f3f819a690baaff4e7dfa6b0223c97579ae033a5f64cb4c944940 passed the phase, deferred, compute-item and hair-region staged checks and 13 native render phase tests. A null primary routes the selected record into graphics C0. Job publications drain through the job services queue. The original bind comparison runs when RBX is live. World62y hit the earlier Scaleform mask read at 02588AD5. [Batch U](world62u-names.tsv) [verified 13 locations](world62u-verify.tsv) and refreshed eleven pseudo-C bodies. The reopened database and eight query copies matched 52f53c6197ee2cc85ea2d6811996d1ff6c4b64a7dd7315e2c188df124efce6cc.
+
+## Scene targets and thread state
+
+World62yr repeated the normal boot with the same image. Thread 12144 reached the primary join at 00937F2E with semantic 07DCh and wrapper 10A160F2710, then the epilogue at 00937FB5. This establishes phase return only. The deferred operations had yet to show a drain.
+
+011E3B20 builds the six candidate color slots from 0D6FABC0 through 0D6FABE8 and takes the depth candidate from 0BF1A428. After trimming trailing nulls, 011E3C01 compared EDX six with the count at RBX+1251Ch. RBX was zero. Kyty lowered the FS read at 011E3BC8 to GS[14D8h], giving TCB 20004D300, and 011E3BD6 loaded the context at TCB minus 28h. The native job logged state 10A52FB2100 for FF1F699060, the unrelated AnyPS5 PE TLS calculation. The bridge translates staged title code but the separately loaded Rust DLL needs to query the bridge for the GS slot.
+
+World62z used the bridge export on each calling thread. The staged PE hash was unchanged. Thread 3252 read 20004D340 at 011E3BD1 and 10D7A16B100 at 011E3C01, matching the native log exactly. The six-slot comparison passed and the title entered a proxy draw. The host selection test and four staged suites passed. [Batch V](world62v-names.tsv) [verified 16 sites](world62v-verify.tsv) and refreshed two bodies. The initial import retained some roles as comments because the descriptions included the word “candidate”.
+
+## Proxy structured arrays
+
+World62z reached 001A8C70 from the proxy draw path and faulted at 001A9789 writing count 31 through a null console descriptor. RBX matched the scene context. Slot 2DDh selected record 10D7A18F4E0 with source 10AAD7314C0. The shader element layout remains unknown. The two paths read count at +8, a primary pointer at +78h and an optional second pointer at +80h. The semantic words 0C08BBA0 and 0C08BBA2 select C0 slots with their high bits and dirty flags with their low two bits.
+
+| Stride | Primary | Secondary | Original dirty updates |
+|---|---|---|---|
+| 64 | 001A9774 | 001A9832 | 001A97A8 and 001A9866 |
+| 16 | 001A9ED9 | 001A9F91 | 001A9F08 and 001A9FC0 |
+
+The native route stores typed array metadata per thread, context and slot. The C0 word identifies that stable allocation. Rebinding updates the metadata. A different C0 word supersedes it. The original dirty update, release and pending length clear remain in the title. The slot reader checks identity before passing the CPU span to the existing frame upload owner. A publication alone cannot demonstrate upload, draw submission or presentation.
+
+World63a PE 53e1576d3c16d1817147ac7eb378edf9e3a1ddbc685ccbe3f77d59f937863c54 passed four staged suites and 12 inline-buffer tests. Both 64-byte joins ran with context 10D885A3100, slots 2DDh and 535h, count 27. The 16-byte branches have staged coverage only. [Batch MT](world62mt-names.tsv) [verified 15 names and comments](world62mt-verify.tsv) including BindSceneColorTargetsAndDepth and BindAndDrawProxyInstanceArrays. The refreshed pseudo-C has 47 bodies. 0369E590 and 03837D00 exceeded the exporter size limit and remain header-only. The canonical reopen and eight copies matched 061d5f1898a8ab642b3af6723ec1b4957974eafa69715d537ffe7e90a047896d.
+
+The nested helper 001AD5D0 indexed a row pointer and added four times count times row index. Semantic 0BF6EC40 selected slot 2E0h. The count write at 001ADA36 faulted through a null descriptor with source 10AA92A7A80 and count 27. The producer cut at 001ADA25 rejoins 001ADA55. The next call at 001ADABC selects either a default view or a TLS bitset through 00933580. The shared structured branch at 009365CA carries the already divided count, the source pointer and runtime stride. It rejoins 009365F4 before the dirty update. Raw and typed branches are separate.
+
+World63b passed four staged suites. Both 64-byte joins and 001ADA55 ran with count 37. The latter used context 10D9256B100, pointer 10AA85EBE80, slot 2E0h. 06540230 took the default for semantic 13C9h. The TLS bitset path remains statically mapped and the shared structured cut has staged coverage. [Batch 63A](world63a-names.tsv) [verified 12 sites](world63a-verify.tsv) and refreshed 21 bodies. Canonical and eight query copies matched 65b732760adf3cc5d7bfae22391be391eab21950fb93db00f8bdbb3ba49d02c7.
+
+## Synthesized structured views
+
+The world63b illegal instruction at 0FF7E0D8 was the native mask bit-three trap in the 0654027D load thunk, before comparing slot 4F2h. The 066FEEB0 mode-two producer already made 8192 and 256 element native buffers, each with stride four. The full range aliases are 0C08BAF8 and 0C08BB08. Fourteen RIP-relative loads feed C0 comparisons, twelve in RCX and two in RAX. The separate half-float view has a different reader and is excluded.
+
+The native view word identifies a generation of the alias. Resolving a live word supplies the Vulkan storage range and a lease on the underlying allocation. Each retired generation leaves a 64-byte identity and registry entry until process exit so an old C0 word cannot alias a new view. Retirement drops the registry's GPU reference. Stock code retains its comparison, dirty flag, release and pending-size logic.
+
+World63c PE e2c15b69eb9e8e1c5ab80c9902ffdd12ef4d27f58756a335967917d2fce18218 passed four staged suites and two alias lifetime tests. It reached 009365F4 for the live bitset. World63cr hit the earlier frame watchdog at 0847C55A. World63cr2 selected the fallback and reached 06540284 with slot 4F2h and view 10A73F1A940, then returned at 065402B9. [Batch 63B](world63b-names.tsv) [verified 18 sites](world63b-verify.tsv) and refreshed nine bodies. Reopen and eight copies matched b701afdbee362344ea97aff90232aee4115383cfd5105d4f8508ee5df4bd5fd3.
+
+## Proxy material and mesh stage
+
+World63c and world63cr2 stopped at 002F4F56. The latter captured set 10853249BA0, context 10D3A017100, effect 10C455A3360, prebuilt array 10347644C0 and trailing pointer 10AA8AE7C90 at 001AD969. The native 002EBB00 binder refused graphics scalar 01h and invalidated the pass. On the same thread, 002F54DD found both the linked pass at +121D8h and pending record at +125D8h zero. A native PassHandle holds only two words. Even a valid handle cannot supply the original reads of +79h or a shader object through +8h.
+
+The mounted full FXDB maps prop_batch_slod_regiontint_cpv (EDBFE4DD), technique depthonly_drawmeshlets (560D5DE5), pass zero to fast-launch stage 0-2262 without a fragment stage. Metadata CB30000000050000 gives a two-dword bank, three present side tables (0, 14, 9), one inline pair and two scalar slots. The scalar base is 10. ID one selects dword 11, outside the stage's 11 user dwords. The original graphics branch at 002EBC65 writes shader registers only below each stage end. The trailing epoch stamp at LABEL_28 remains required. The native binder must continue to refuse when any stage can read that scalar or the layout is unknown.
+
+For 0-2262, shader PCs 3BCh through 410h add a common vertex base to all three seven-bit indices before packing. The base-adjusted form is distinct from the CPU decoder's simple triangle table. Ten NGG tests passed. Offline mesh lowering progressed from the primitive export at 410h to a runtime-indexed buffer_load_format_x at 220h on USER[0]{0x20}+0x0[]. The native typed view remains unresolved. [Batch 63C](world63c-names.tsv) [verified 14 sites](world63c-verify.tsv) and refreshed eight bodies. The reopened database and eight query copies matched 2b2259ff866fa12285b0947bdbf9b91aa431f02d89bc68bfb59822710bef516a.
+
+World63d reuses the native item bind helpers at 002F4EF0. The mode comes from vertex metadata bits 56 and 57, with the original missing-wrapper return zero. The fast path prepares raw and meshlet views for mode two. The classic path binds the index root, then raw or declared streams for mode one. The caller still owns the draw. Two preflight tests and four staged suites passed.
+
+The live binder progressed to slot 0152h, 192 bytes. Its success check treated the release pointer as a Boolean and invalidated the pass. The native transient owner deliberately returns zero to keep host addresses out of the console segment release table. Only its internal Rust result distinguishes a successful publication from an error. The proxy draw refused the invalidated pass before any stock shader handle dereference.
+
+## Proxy mesh list selection on world63e and world63er
+
+LivePublisher now checks the Rust result from publish_live_constant and preserves the zero release pointer at the ABI. At 001ADCA9 world63e reached mode two with context 10D4B140100, pass FF1DCC3370 and pending record 10C409B08B0. Both normal boots then faulted at 063EF15D in SetTlsContextShUserDataWord, return 001AE176. The read at address eight followed a lookup at +168h outside the 16-byte native pass. The stock fields at +56h, +168h and +178h have no native equivalents in that handle.
+
+The repeat trace at 001ADD34 recorded header 00042C00028B0009 (low 15 bits nine), owner 10A00441860, flags zero at +A4h, base 1817 decimal at +74h, segment zero and shift zero. Owner +80h points to table 10A0046BC50. The primary list at table +50h was 10AA9131380 and the alternate at +78h was 10AAD41C380. The first 16 bytes of the primary list were zero. The selected row was outside that sample.
+
+Capture the full list identity before 001AE14C truncates it. The stock subtraction at 001AE15B left A9131380h. The engine converts to dwords, adds base and segment and sets bit 27, yielding EDI 2A44CBF9h with ESI zero at 001AE171. The setter adds bit 28 and shift bits 29 through 31. Stage 0-2262 tests bit 28 at PC 130h. The current lower_mesh and apply_push_contract force direct selection, so this path needs a GPU list binding.
+
+The following continuation is static. With flags clear, 001AE194 selects table +38h (10AAD402C00) plus 16 times 1817, giving 10AAD409D90. The alternative uses owner +88h plus 16 times segment. The call at 001AE1E2 to 00014620 is currently skipped by block_only_with. Trace both writers and retain their storage generations through the shader and indirect command reads with appropriate Vulkan barriers. Neither boot issued this draw.
+
+Local evidence includes target/ps5-kyty-world63e.log, target/ps5-kyty-world63er.log and target/svtrace/world63er/probes.jsonl. All 234 native geometry tests, ten NGG tests, two installer preflight tests and four staged Unicorn suites passed. [Batch 63E](world63e-names.tsv) [verified 14 sites](world63e-verify.tsv) with 11 renames and refreshed four pseudo-C bodies without fallback. Reopened retail database SHA-256 was 540431c577c7fea5a08caa357ace70f17f97272c62c45855bce79a37a9415254.
+
+## Scheduled proxy culling
+
+World63f, world63g and world63h used the world63e executable and arena with focused probes. The shader changes below were tested separately. The normal startup path still stops at 063EF15D. Reproduce the joins with tools/kyty/trace/probes-world62.txt and the recorded probe names under target/svtrace/world63h/probes.jsonl.
+
+### From the work queue to the draw
+
+The first world63f read of the actual selected dword at 001AE14C found zero at ordinal 1959. Its four argument words were [0, 1, 0, 0]. The same pattern is stored at 09AB2FF0. PrepareProxyDrawTablesAndIndirectArgs at 06497460 broadcasts that template at 06498B57 and handles individual tail rows at 06498BE4. BuildRetailPassDrawItemIndirectArgs at 028C6F37 stores the table in item +80h. For shared rows it atomically adds to table +1Ch at 028C72EF and stores the old value in item +74h. This explains the captured bytes without assuming a successful cull.
+
+The world63g probes stopped at 56 events per site during loading. Extending the trace through the draw in world63h captured 911 preparations and 911 enqueues across job types 83, 84 and 85. The scheduler logs its skip once per callback. The matching job was type 83, phase ID 35, phase object 102DCC67F0. At 014A7DE5 its +760h work pointer was 102DBF3D60 with 1613 items at +196h. At 06498BF1 that work owned table 10A0046CE80 through +158h. At 001ADD34 the same table and both addresses reappeared. The selected row was 3382 with segment zero, list value zero and arguments [0, 1, 0, 0].
+
+| Table field | Captured address | Engine contract |
+| --- | --- | --- |
+| +38h | 10AAD1ED680 | 6257 argument records of 16 bytes, allocated at 06498B29 |
+| +50h | 10AA8F1F780 | 25028 bytes at +60h, one selection dword per argument row |
+| +58h | 10AA8F1F700 | Separate 32-byte reservation, indirect dispatch triplet |
+| +68h | 10AAD205E00 | 5040 bytes at +70h, capacity for 1260 packed row indices and shifts |
+| +78h | 10AAD207200 | Alternate list, unused by this draw |
+
+### GPU producer and consumer
+
+The callback 024A0070 is skipped in the native scheduler. Its original 024A01FE call passes the work and phase ID to 024A0420. A nonzero work count admits the batch. Work +160h holds 16-byte item/source pairs. The record at item +60h receives the shared indirect offset at 024A1862. Preserve full backing identity and row offsets in native code before conversion to storage-relative dwords.
+
+The earlier InstanceCulling segments and the meshlet_culling dispatches must produce real GPU contents. In the async branch, 0634E710 selects passes 12 and 13, mounted stages 5-664 and 5-665. Pass 12 reserves space with an atomic add and marks the list dword with bit 31. Pass 13 consumes the list and the indirect grid at +58h. The scheduler has not executed either branch on this path. The earlier CPU segment planner in startup_instance_culling.rs covers only part of the producer.
+
+Pass 19 at 024A2F60 or 024A2AB0 selects 5-671. The format-42 input at 024A2E2A and the selection view use the same R32_UINT packing as 00936560 case 42. The raw argument buffer remains a storage buffer. Each active lane reads a +68h entry, uses its low 29 bits as a row and high three bits as a shift, clamps the argument count to 131071 and writes the ceiling of count divided by two to that shift. The selection word receives count shifted left 15 and the old low 15 bits when bit 31 was set, otherwise the low field becomes 7FFFh. The push scalars are the map length in dwords and argument stride 16. The workgroup has 64 lanes.
+
+This pass only adjusts mapped rows. The CPU map builder in 024A0420 requires item +A4h bit 3 and a header with low 15 bits equal to one. The captured item had flags zero and header low bits nine. Do not assume pass 19 generates the missing visibility count for this draw. Resolve the earlier item variant and its GPU writes before replacing the draw. Keep the visibility outputs and their generations live through mesh reads and indirect command consumption.
+
+The separate lower_mesh_list_stage entry preserves both branches of stage 0-2262. PC 130h tests bit 28 of user dword 10, PC 144h tests bit 27, and the typed loads at 1E8h and 220h join at 228h. The old matcher expected an unconditional branch directly before the join, so it never matched this stage. With explicit unsigned runtime reflection the unmodified program passed Vulkan 1.3 spirv-val with 15 push dwords, a texel array at binding 3 and a count at binding 9. Its actual runtime array contents and the view indexed by the draw remain unverified. The direct draw route is unchanged.
+
+### Verification
+
+Twelve NGG tests passed. The local mounted stages 5-664 and 5-671 passed Vulkan 1.3 spirv-val with unsigned texel hints scoped by stage ID and code hash. On the RTX 5080 an isolated 5-664 dispatch with first row 15, two rows and counter 16 converted 33 to 80000001h, preserved 80000007h and advanced the counter to 64. The isolated 5-671 run covered all eight shifts, saturation, a partially occupied second workgroup and an untouched out-of-range record. No generated shader payloads are shipped.
+
+With the local dump and package index configured, `cargo test --release --locked -p skylinevice-arena-host --lib startup_sv_pixel_binding:: -- --include-ignored --test-threads=1` passed 18 tests including the mounted `meshlet_culling_finalize_gpu` regression. It checks all 65 active rows, a zero count, the inactive lane and the rest of the allocation. Local results are in target/world63h-mounted-test.log.
+
+[63F labels](world63f-names.tsv) and [verification](world63f-verify.tsv) cover 14 sites, 64 refreshed bodies and one existing header-only fallback at 077DF1A0 (115529 bytes). The reopened database hash was cd99fbb64c8c48a3b831d0391140e9b6a8f5a2c5ecf3dc190cc9360cee1b2530. [63H labels](world63h-names.tsv) and [verification](world63h-verify.tsv) cover another 14 sites and three refreshed bodies. The reopened database hash was 20720cb40468fbed0dea58f5335ff5c7ec0cbb6126f612a0d05f88649c606f0e.
+
+### Scheduled buffer initialization
+
+The [producer contract](../ps5-instance-culling-contract.md) records the table layout and program checks. In world63j job 83, phase 35 published work 102DC4A950 and table 10A0046FFB0 with 1,620 source records, 6,248 argument rows and 1,262 packed map entries. Epoch 1267 recorded a 24,992-byte selection clear. The proxy draw reused the table, argument address 10AAC6BB800 and list address 10AA95EF880. Row 2580 held selection zero and [0,1,0,0] at the CPU probe. The later fault remained a write at address 8 in 063EF15D. Recording a native transfer does not prove execution or a change to the original CPU buffers.
+
+The declaration at 02996EE2 retained all five InstanceCulling techniques. The first run nevertheless reported an unowned effect for 10A6BFEF0F0 because the diagnostic consulted the separate pass-table registry. The corrected lookup takes the retained readiness from the declaring registry with image, name and pointer checked together. The mounted effect has six variations per technique. Select through the technique range because different variations can share a stage.
+
+[63I labels](world63i-names.tsv) and [verification](world63i-verify.tsv) cover 22 sites and seven refreshed bodies. Reopened database SHA-256 was 8fd0dc64741f579809747c6daeb48268f1496f17d630b9d0222f5bba35d68e7c. [63J labels](world63j-names.tsv) and [verification](world63j-verify.tsv) cover both queues for passes 10 and 11. All 15 sites passed the fresh reopen, including three preserved names with new comments. Reopened SHA-256 was d13a817790d26064c75c64962b9d7010cdd1974bdaf73b682fffbd46ce92c877.
+
+World63k passed 15 focused tests, the staged build and four staged execution suites. The boundary census still lists 33 open job 62 edges. The normal windowed boot recorded vkCmdUpdateBuffer [0,1,1] and vkCmdFillBuffer 24,904 bytes in epoch 1293 for job 83, phase 35. The producer and draw share table 10A0046C8C0, args 10AAD80F480 and list 10AA953FC00. The native publication has 6,226 argument rows and 1,262 map entries. CPU probe row 1742 was still zero with [0,1,0,0] before the same 063EF15D fault.
+
+| Technique | Variation | Mounted CS | Phase 35 items |
+|---|---|---|---|
+| 0 | 0 | 619 | 672 |
+| 1 | 0 | 624 | 284 |
+| 1 | 1 | 625 | 186 |
+| 3 | 0 | 634 | 151 |
+| 2 | 0 | 629 | 109 |
+| 4 | 0 | 639 | 14 |
+| 0 | 2 | 621 | 193 |
+
+All 1,609 items resolved. The first publications for phases 21 and 22 also resolved every group. The two existing planner variants cover just 823 of those phase 35 items. The next implementation needs the common resource inputs and per-variant differences for all seven programs before consuming the GPU output in the proxy path. The scheduler still reports incomplete work. Logs are local under target/ps5-kyty-world63k.log.err and target/svtrace/world63k. The 63J refresh regenerated seven full pseudo-C bodies with no fallback and refreshed all eight query copies.
+
+### Native culling work list
+
+World63m passed 21 focused tests, the release stage gate and four staged execution suites. The census reported 33 open job 62 edges. The first publication of each phase showed work +19Ch equal to zero. This supports the fresh-table premise in the [group traversal](../ps5-instance-culling-contract.md#group-and-work-list-order). Local logs are target/ps5-kyty-world63m.log.err and target/svtrace/world63m/probes.jsonl.
+
+| Phase | Records | Groups | Capacity | Uploaded indices | Planned segments |
+|---|---|---|---|---|---|
+| 35 | 1605 | 7 | 32768 | 7843 | 8 |
+| 21 | 139 | 2 | 8192 | 147 | 2 |
+| 22 | 484 | 5 | 0 | 687 | 5 |
+
+Phase 35 crossed capacity once. Phase 22 had nonempty work with zero total charge. Job 83 used work 102DCB5AA0, table 10A1506CAF0, args 10AAC90E700 and list 10AA863F000. Epoch 1321 recorded dispatch setup and a 24,872-byte clear. The proxy draw matched all three table and buffer addresses, with CPU row 3017 still zero and [0,1,0,0]. The write to address 8 at 063EF15D persists. No instance compute dispatch or dependent draw has been recorded. The next step is resolving the list indices to native source records and the resources those records reference.
+
+[63M labels](world63m-names.tsv) and [verification](world63m-verify.tsv) cover 14 renames and three preserved names, all with verified comments. All three affected pseudo-C bodies regenerated without fallback. The canonical reopen and eight refreshed query copies have SHA-256 e7985a5b81fb81803f3e737d26b8f4546718cd994312e5ad70fbc79c01d99c13.
+
+### Instance source acquisition
+
+The [native record layout](../ps5-instance-culling-contract.md#indexed-instance-inputs) separates CPU arrays from structured resources and preserves the work-list indices across shader groups. World63n passed 23 tests and the release stage gate, then four staged suites and the boundary census ran before normal startup. Job 62 still had 33 open edges.
+
+| Phase | Rows | Direct arrays | Resource references | Absent | CPU bytes uploaded |
+|---|---|---|---|---|---|
+| 35 | 1609 | 420 | 1189 | 0 | 1386624 |
+| 21 | 139 | 0 | 139 | 0 | 0 |
+| 22 | 479 | 126 | 353 | 0 | 897536 |
+
+In world63n epoch 1273, job 83 used work 102DC8E220 and table 10A1506A690. The proxy draw matched that table, args 10AAC8FEA00 and list 10AA862F580. CPU row 244 held selection zero and [0,1,0,0]. The same setter fault at 063EF15D followed. No GPU dispatch is inferred from these uploads. The counts come from the first observed publication per phase in target/ps5-kyty-world63n.log.err. Draw correlation uses target/svtrace/world63n/probes.jsonl.
+
+[63N labels](world63n-names.tsv) and [verification](world63n-verify.tsv) cover 12 renames and one existing name with a new comment. The corrected trial distinguished the owner's +68h counts from the shared +68h map before canonical application. Both affected bodies regenerated in full. Reopened database and eight query copies have SHA-256 aedc05dd0a42acdbad8c8bedc3844f7af7b7fb730de4b778e084a6f52afcca61.
+
+World63o passed 24 focused tests and the release stage gate. Four staged suites passed and the census still reported 33 open job 62 edges. The normal boot acquired all 1,681 structured references from the first publications of the three phases. These counts describe references, which can reuse an allocation. Each lease is retained in the frame-owned storage. No missing views were substituted.
+
+| Phase | Rows | Direct arrays | CPU bytes | Leased / requested | Work indices | Segments |
+|---|---|---|---|---|---|---|
+| 35 | 1615 | 426 | 1393280 | 1189 / 1189 | 7854 | 8 |
+| 21 | 139 | 0 | 0 | 139 / 139 | 147 | 2 |
+| 22 | 483 | 130 | 897920 | 353 / 353 | 686 | 5 |
+
+At epoch 1313 job 83 used work 102DEB3D80, table 10A0046DBD0, args 10AAC63CA80 and selection list 10AA956EF80. The 25,004-byte clear and dispatch initialization were recorded. CPU row 860 still had zero selection and [0,1,0,0] before the write to address 8 at 063EF15D. See target/ps5-kyty-world63o.log.err and target/svtrace/world63o/probes.jsonl. Native input capture is verified. Shader use, auxiliary list resources, completion of GPU writes and the proxy draw remain unverified.
+
+[63O labels](world63o-names.tsv) and [verification](world63o-verify.tsv) cover 22 sites in 028C6E80. The canonical reopen verified all names and comments at SHA-256 58cc8cd645c806865107f164fd54d535775fba4abcb4c1ffe077219331a0f7a6.
+The 028C6E80 pseudo-C body regenerated without fallback and all eight read-only query copies matched the reopened database.
+
+### Mesh lists and phase inputs
+
+World63p passed 27 culling tests and two initialized-view bounds tests. The release gate and four staged execution suites passed, with 33 job 62 census edges open. In a normal boot, phase 35 published 694 count entries and 3,307 triples. The first lookup of root 1086169C510 and alias 1086169C550 failed in the structured factory registry. That registry resolved zero of 1,795 mesh views in phase 35 and zero of 317 in phase 21. Phase 22 had 14 counts and 1,672 triples with no detailed resources. The placement path through 01357CF0 uses the separate raw-view pool, consistent with the meshlet reader in native_geometry/mesh_route.rs.
+
+Job 83 and the failing proxy shared table 10A1506CDD0. CPU row 1908 held zero selection and [0,1,0,0] before the same 063EF15D fault. See target/ps5-kyty-world63p.log.err and target/svtrace/world63p/probes.jsonl.
+
+[63P names](world63p-names.tsv) and [verification](world63p-verify.tsv) cover 20 sites, two refreshed bodies and eight query copies. Reopened database SHA-256 was c6201872670558eaa9355b89857258757e87c0cb44ca43f997bd9a45f4a7b79b. [63Q names](world63q-names.tsv) and [verification](world63q-verify.tsv) cover the phase producer, fallback and placed view alias. The fresh reopen verified 18 sites at SHA-256 27f5ced070e69faee85b73504cfc80196086c819624778f0f72bdb0279456521.
+
+The 63Q export verified 17 new names and 18 comments. Seven pseudo-C bodies regenerated with no fallback and eight query copies matched the reopened database.
+
+World63q passed 29 focused culling tests, the release stage gate and four staged execution suites. The boundary census still reported 33 open job 62 edges. The first publications in the normal boot used the placed raw-view pool for mesh roots and the separate structured factory for source arrays. All requested mesh views were leased, with the original root identity, range, generation and initialized prefix checked. No item exceeded its capacity. Worker and shared constants were present for all three phases without fallback. Each image pair below records whether the two original T32 slots were nonzero. This does not prove a native image binding.
+
+| Phase | Records | Count entries | Triples | Mesh views | Worker slots | Shared slots |
+|---|---|---|---|---|---|---|
+| 35 | 1616 | 694 | 3321 | 1810 / 1810 | both | both |
+| 21 | 139 | 0 | 900 | 317 / 317 | neither | both |
+| 22 | 480 | 14 | 1670 | 0 / 0 | first | both |
+
+The shader inputs need the original image choice before descriptor conversion. 064488CF passes the phase ID to 066FFB80. The phase 35 path selects bank zero and the whole companion. The phase 21 path selects the default image. The phase 22 choice depends on runtime state. Capture those identities at 064488ED, 06448A04 and 06448A2B. Keep legacy indices out of native buffers.
+
+Job 83 used work 102DC9B1A0 and table 10A0046CFC0, matching the draw's arguments 10AAB6CD100 and list 10AA85FF800. The CPU probe still saw selection zero and [0,1,0,0] in row 136 before the write to address 8 at 063EF15D. No GPU culling dispatch or rendered world frame has been verified. Local evidence is in target/ps5-kyty-world63q.log.err and target/svtrace/world63q/probes.jsonl.
+
+### Phase image capture
+
+World63r intercepted the selected objects at 064488FA and 06448A08. The normal boot established all three primary routes. The shared input selected the same bank-zero view as phase 35. A zero legacy slot in phase 21 still corresponded to a live native default image.
+
+| Phase | Route | Primary backing | Generations, backing / view | Vulkan format | Mips |
+|---|---|---|---|---|---|
+| 35 | 0 | 10055D9080 | 67 / 68 | R32_SFLOAT | 7 |
+| 21 | 2 | 1001A2AD00 | 1 / 2 | R8G8B8A8_UNORM | 1 |
+| 22 | 1 | 10055D9200 | 73 / 74 | R32_SFLOAT | 7 |
+
+The companion record 10173F3660 rejected 10173C36E0 as its backing. 01BC7B3C stores the wrapper there. 01BC7B43 loads its +8h backing and 01BC7B47 loads that object's +28h whole view. The corrected owner checks this backing and each primary object explicitly. The [producer contract](../ps5-instance-culling-contract.md#phase-image-ownership) describes retention and the separate content dependency.
+
+Job 83 and the proxy draw shared table 10A0046F820. Row 1446 remained at zero and [0,1,0,0] before the same 063EF15D write fault. Local evidence is in target/ps5-kyty-world63r.log.err and target/svtrace/world63r/probes.jsonl.
+
+World63s repeated normal startup with the wrapper correction. All three primary routes resolved. Phase 35 and all three shared inputs retained the same R32_SFLOAT pair. The primary at 10055D9380 covered seven mips, generations 69/70. The companion record 10175AC560 resolved to backing 10175AC500 covering nine mips, generations 137/138. This confirms identity and retention only. GPU contents and visibility remain open.
+
+Job 83 prepared 1,622 records for 6,269 rows on table 10A0046D7D0. The draw reused that table, argument address 10AAB9FAE00 and list 10AA8930100. CPU row 2833 still held selection zero and [0,1,0,0]. The title faulted writing address 8 at 063EF15D. The next producer work includes the [optional item bitset](../ps5-instance-culling-contract.md#optional-per-instance-bitset) and the remaining item fields before dispatch. Local evidence is in target/ps5-kyty-world63s.log.err, target/svtrace/world63s/probes.jsonl and target/world63s-sf.log. The Scaleform transition fixture passed with edge alpha 255 and 128.
+
+### Culling item storage
+
+World63t captured [item constants, masks and rows](../ps5-instance-culling-contract.md#per-item-constants-and-rows). Phase 35 supplied 1,613 records, 873 masks totaling 5,756 bytes after deduplication, 225,820 constant bytes and 149,784 bytes for 6,241 rows. Table 10A1506B030 reached proxy row 1636. The 39 focused tests passed.
+
+World63u added native storage for [lane outputs](../ps5-instance-culling-contract.md#lane-output-addresses). Each slot is a byte offset into the native allocation or 0xFFFFFFFF. The CPU builder preserves exact aliases and rejects conflicting overlapping ranges for the native operation. Here are the first published batches.
+
+| Phase | Records | Masks | Constants in bytes | Row bytes | Present outputs / slots | Output bytes |
+|---|---|---|---|---|---|---|
+| 35 | 1623 | 883 | 227220 | 150576 | 1874 / 8115 | 1485888 |
+| 21 | 139 | 4 | 19460 | 28152 | 72 / 695 | 4912 |
+| 22 | 483 | 240 | 67620 | 201864 | 483 / 2415 | 305008 |
+
+Job 83 and the draw shared table 10A00470B70, args 10AABCBAF80 and list 10AA8BEE480. Both boots still saw selection zero and [0,1,0,0] in the CPU probe before 063EF15D wrote to address 8. World63u used row 1637. All 43 focused tests passed. Each boot followed five staged suites and a census with 33 open job 62 edges. See target/ps5-kyty-world63t.log.err, target/ps5-kyty-world63u.log.err and the corresponding target/svtrace probe logs.
+
+### Mounted compute pipeline check
+
+The local transformer lowered all seven mounted stages with 64 by 1 by 1 workgroups. The first offscreen probe used the transformer's default FP32 flush setting. The validation layer rejected DenormFlushToZero 32. The RTX 5080 reports shaderDenormFlushToZeroFloat32 false. The windowed renderer already queries this before lowering. Repeating that query in the probe produced seven modules that passed spirv-val for Vulkan 1.3 and created compute pipelines with Khronos validation enabled and no reported errors. The test used layout capacities of 2048 structured buffers and four images. These are test capacities only. No descriptors were populated and no culling dispatch ran.
+
+| CS | Descriptor bindings | Push dwords | Structured array / strides | Sampled array / count | Writable USER[2]+1150h load PC |
+|---|---|---|---|---|---|
+| 619 | 12 | 9 | 2 / 10 | 4 / 11 | 2138h |
+| 621 | 8 | 9 | 2 / 7 | absent | 4CCh |
+| 624 | 16 | 10 | 2 / 14 | 6 / 15 | 2580h |
+| 625 | 16 | 10 | 2 / 14 | 6 / 15 | 2278h |
+| 629 | 14 | 7 | 2 / 12 | 9 / 13 | 1FDCh |
+| 634 | 15 | 9 | 3 / 13 | 9 / 14 | 1Ch |
+| 639 | 14 | 7 | 2 / 12 | 9 / 13 | 1F98h |
+
+CS621 uses s64 through s67 for the same writable buffer at PCs 5FCh, 6E8h and 70Ch. These respectively update the 24-byte row at +4h, the 16-byte indirect argument row and the lane output. This ties three separate engine products to one writable binding. The read-only item and work list also need native byte offsets before dispatch. Local evidence is in target/world63u-stage.txt and target/world63u-gpu2.log. Shader payloads and variants stay local.
+
+### Unified culling writes
+
+World63v recorded a copy into [one device-local buffer](../ps5-instance-culling-contract.md#writable-culling-storage) for phase 35, table 10A0046CE50, epoch 1467. The 6,242 argument and item rows account for 99,872 and 149,808 bytes. Their sum exactly matches the recorded copy length of 249,680 bytes. The 1,484,340-byte lane region starts there and ends at the 1,734,020-byte allocation boundary. The 1,613 input records account for 225,820 constant bytes and 12,904 span bytes. All 1,189 requested source leases resolved.
+
+Job 83 and the proxy draw shared work 102DBF3A00 through the table, args 10AAB71D800 and list 10AA864F900. The CPU probe still saw zero and [0,1,0,0] in row 2403 before the write to address 8 at 063EF15D. Recording the prefix copy proves neither execution nor GPU culling. Next, translate the read-only work list and item references to native byte offsets, supply the remaining stage bindings and establish producer visibility before dispatch.
+
+All 46 focused tests and five staged suites passed. The preboot census counted 33 open job 62 edges. See target/ps5-kyty-world63v.log.err and target/svtrace/world63v/probes.jsonl. [IDA names](world63t-names.tsv) and the [reopen check](world63t-verify.tsv) cover 15 new names and three preserved names with updated comments. The affected pseudo-C body regenerated without fallback. All eight query copies verified at 3eedec1fc6b8e9ce45a686d3149cb35edf5d0fdbd9d7f61be4610e9970a21a8b.
+
+### Read-only culling upload
+
+World63w replaced the separate per-field uploads with the [native item table and byte-offset work list](../ps5-instance-culling-contract.md#read-only-item-data-and-work-lists). All three observed batches passed independent section-size checks against the source, mask and mesh summaries. The structured descriptor count includes slot zero for the read-only buffer. View and descriptor counts describe retained resources awaiting binding.
+
+| Phase | Records | List dwords | Read-only bytes | Sampled views | Buffer descriptors |
+|---|---|---|---|---|---|
+| 35 | 1616 | 7850 | 1803208 | 2 | 1190 |
+| 21 | 140 | 148 | 46344 | 3 | 140 |
+| 22 | 480 | 683 | 1030316 | 3 | 354 |
+
+The original pipeline fixture enabled storage-buffer nonuniform indexing independently of the live device. Repeating the probe without that feature reproduced VUID-VkShaderModuleCreateInfo-pCode-08740 on all seven programs. Enabling only shaderStorageBufferArrayNonUniformIndexing in that comparison removed the errors. The device now enables it when supported. The normal boot logged true. See target/world63w-gpu2.log and target/world63w-gpu3.log.
+
+Job 83 and the proxy draw used table 10A1506F620, arguments 10AAB43CF00 and list 10AA836FA00. Row 2933 still had zero selection and [0,1,0,0] on the CPU before the write to address 8 at 063EF15D. There was no live culling dispatch. The build passed 56 culling tests, the independent Vulkan feature test and five staged suites. The census reported 33 open job 62 edges. See target/ps5-kyty-world63w.log.err and target/svtrace/world63w/probes.jsonl.
+
+The [16 new names](world63w-names.tsv) passed [canonical reopen verification](world63w-verify.tsv). The affected function regenerated with no pseudo-C fallback. All eight query slots verified at 5f76c5f76302197e7eff6deaf8ae98d8e9cee90a557b70f7afce40f92267720a.
+
+### CS621 descriptor preparation
+
+World63x used the same pipeline creation and descriptor writes for the mounted offscreen GPU test and the live callback. The test checks the entire buffer contents after each dispatch. Moving the first argument row to three distinguished the [dispatch counter from selection](../ps5-instance-culling-contract.md#mounted-cs621-bindings). All 60 culling tests passed, including Vulkan readback on the RTX 5080. No validation errors appeared in target/world63x-test.log. Five staged suites passed and the census still reported 33 open job 62 edges.
+
+| Phase | Observed group order | CS621 result |
+|---|---|---|
+| 35 | 619, 624, 625, 634, 629, 639, 621 | 391 workgroups over two segments. Both descriptor sets retained with 1,187 source descriptors each. |
+| 21 | 624, 619 | No CS621 group. |
+| 22 | 619, 624, 625, 629, 621 | 296 workgroups in one segment. Zero work-record capacity leaves binding 6 unavailable. |
+
+All three read-only layouts matched the source sizes after separating interleaved log records by table. No live dispatch was recorded. CS621 runs last in both applicable phases. Earlier groups and the capacity flush must preserve shared counter and selection state. For phase 22, establish whether any item reaches the work-record store before choosing a binding strategy.
+
+The job 83 enqueue and proxy draw shared table 10A1506A2E0, arguments 10AABF0FD80 and list 10AA8E3FE80. CPU row 2605 retained selection zero and [0,1,0,0]. The title stopped on the write to address 8 at 063EF15D. See target/ps5-kyty-world63x.log.err, target/ps5-kyty-world63x.log and target/svtrace/world63x/probes.jsonl.
+
+The [seven new names and eight comments](world63x-names.tsv) passed [canonical reopen verification](world63x-verify.tsv). The producer pseudo-C body regenerated without fallback. All eight query copies verified at 44eca404d4526694dcdb8ef4053a3defbfb1f4fdaf628e5634cf361f11cdc7fc.
+
+### Simple mesh triples and zero capacity
+
+World63y resolved the phase 22 descriptor issue. The [mounted control-flow check](../../../crates/skylinevice-arena-host/examples/culling_work_stores.rs) verified the [zero-ID paths](../ps5-instance-culling-contract.md#zero-work-record-capacity) on all four work-record writers. Reproduce with the mounted dump and index configured via `cargo run --release --locked -p skylinevice-arena-host --example culling_work_stores`. All 92 stores were reachable in the unrestricted graphs. None remained reachable when each triple ID was zero.
+
+| Phase | Table | CS621 groups | Segments | Triples in batch | Work-record binding |
+|---|---|---|---|---|---|
+| 35 | 10A0046D710 | 391 | 2 | 3336 | Real allocation |
+| 22 | 10A00424180 | 297 | 1 | 1685 | Unwritten after checking every triple |
+
+Both layouts were retained in the normal boot. All three read-only batches matched their calculated sizes. The proxy draw used the same table, arguments 10AAC0BA980 and list 10AA8FF0200 as job 83. CPU row 2560 remained at zero selection and [0,1,0,0] before the write to address 8 at 063EF15D. There was no live culling dispatch. See target/ps5-kyty-world63y.log.err, target/ps5-kyty-world63y.log and target/svtrace/world63y/probes.jsonl.
+
+All 62 focused tests passed including the simple, simple with binding 6 omitted, and detailed GPU cases on the RTX 5080. No validation errors appeared in target/world63y-test.log. The five staged suites passed and the census still reported 33 open job 62 edges.
+
+CS619 is first in phase 35. Its hash 81cef02d99e11681 selects a 12-binding layout. Binding 3 follows USER[4]+50h at shader PC 3F0h. The indirect loads include four dwords at +A0h (3FCh) and 16 at +160h (C64h). Binding 5 follows USER[2]+100h at A24h. Reads at E90h and EA4h use +8h and +10h near the image extent query at E9Ch. These offsets constrain the search for the engine constants. Their identity and the sampled images' write-to-read dependencies still need verification.
+
+The [world63y annotations](world63y-names.tsv) passed [reopen verification](world63y-verify.tsv) at all ten sites. The named 028C6E80 body regenerated without fallback. All eight query copies verified at 0a699ee5880daa86e6d3db1607d19851aaf36ad063e4b440789f19d5e28e4fff.
+
+### Depth parameters and projection
+
+World63z used the world63y build with additional probes. The [mounted side-table audit](../../../crates/skylinevice-arena-host/examples/culling_work_stores.rs) verified both keys for all four work writers. CS619 binding 3 is the camera projection block and binding 5 is the [depth pyramid parameter record](../ps5-instance-culling-contract.md#depth-pyramid-parameters). A declaration alone does not establish a shader read.
+
+Both probes installed at 009331C0 and 009333AB. Neither fired. All 621 observed enqueues had a zero parameter pointer at 0B3EFDD0. The final job 83 used mip shell 1001423E80, semantic B4 and scheduler indices 0 and 0. Across the run both scheduler indices alternated together between zero and one. Table 10A0046C340 reached draw row 1656 with zero selection and [0,1,0,0]. The same host write at 063EF15D stopped the title. See target/svtrace/world63z/probes.jsonl and target/ps5-kyty-world63z.log.
+
+All [15 world63z names](world63z-names.tsv) passed [canonical reopen verification](world63z-verify.tsv). All 23 affected pseudo-C bodies regenerated without fallback. All eight query copies verified at 334d7eb4472afc05f946fc2a35352b1b8a20a31e78fb2494504fc85fed5e4f97. For world63y and world63z the canonical database files differed in raw hash from the rehearsals. Both batches had byte-identical result JSON and verification TSVs between rehearsal and canonical runs. The exported names and comments were checked against the reopened databases.
+
+### Native depth parameter upload
+
+World64a retained one 20-byte storage buffer per batch for CS619 binding 5. Jobs 83, 84 and 85 selected row zero and mip entry 10055D9300 with extent 128 × 72. At enqueue the independent probe read pair bits 461C40003E19999A and scale 38D1B7E6. The native pair (0.15, 10000.0), scale 0.0001000015 and product 0.15000226 matched those inputs and the two-step float32 calculation bit for bit. Both source rows had identical values in the final phase 35 enqueue. The synthetic tests distinguish row selection, stamp wraparound and multiplication order. No shader consumed this upload in the boot.
+
+The three read-only layouts passed size checks. Both CS621 descriptor modes were retained. All 65 culling tests and five staged suites passed, with 33 job 62 edges still open. Job 83 and the proxy draw shared table 10A0046CC30, arguments 10AABEAE700 and list 10AA8DDF580. CPU row 1460 still held zero selection and [0,1,0,0] before the write to address 8 at 063EF15D. See target/world64a-test.log, target/svtrace/world64a/probes.jsonl and target/ps5-kyty-world64a.log(.err).
+
+### Culling projection and sampled descriptors
+
+World64b captured [camera inputs](../ps5-instance-culling-contract.md#culling-camera-projection) at the title enqueue and independently rebuilt each 480-byte projection. All three native upload hashes matched. Phase 22 used bank one with parity zero and worker flags 2. All three cameras used mode 1.
+
+| Phase | Selected camera | Projection FNV-1a | CS619 groups | Descriptor result |
+|---|---|---|---|---|
+| 35 | 102DCBEFB0 | FA586C7A097B2FAA | 725 | Retained with work records |
+| 21 | 102DCAAB00 | FE266BCACB6D2E99 | 3 | Route 2 primary R8G8B8A8_UNORM rejected |
+| 22 | 90BE8C500 | D984E84F48C61A39 | 132 | Retained without work records |
+
+Both CS619 layouts passed offscreen descriptor validation with an R32 float view. CS621 readback and all 68 culling tests passed, as did five staged suites. The 33 open job 62 edges remained. Job 83 and draw row 1024 shared table 10A0046DDA0. The CPU arguments were still [0,1,0,0] with zero selection when the title stopped at 063EF15D. Neither shader dispatched live.
+
+The [19 camera annotations](world64b-names.tsv) passed [canonical reopen verification](world64b-verify.tsv). The refresh produced 75 pseudo-C bodies including 024A0420 and 003ECF30. Two existing header-only files stayed header-only. Hex-Rays returned no body for 0009B250 and the exporter skipped the 139,209-byte 0369E590. Both reference the newly named bank parity. All eight query slots verified at 2bc5e2d57cb284554c6739c490541b6d6b43b073377dc3225eb79b207a1d32e6.
+
+### Depth image readiness
+
+World64c retained CS619 descriptors in phases 35, 21 and 22 for 724, 3 and 128 groups respectively. The default route at 064488FA selected the original RGBA8 UNORM primary. It can supply a float sampled image. The format check now accepts that choice on route 2 only. The other routes and companion still require R32 float. The [camera verifier](../../../tools/kyty/trace/check_cull_projection.py) matched all three projection hashes in both boots, including a changed phase 22 projection. Use the [enqueue probe](../../../tools/kyty/trace/probes-cull-projection.txt) in place of the shorter proxy_cull_enqueue line. Run `py -3.12 tools/kyty/trace/check_cull_projection.py --prefix world64c` from the repository root.
+
+| Backing | Role | Mips | Last uniform access | Upload evidence |
+|---|---|---|---|---|
+| 10055D9300 | Bank 0 primary | 7 | All transfer, shader read-only layout | CPU lock frame 2399, queue 1 point 40542 |
+| 10055D9500 | Bank 1 primary | 7 | All transfer, shader read-only layout | CPU lock frame 2399, queue 1 point 40539 |
+| 1001A2AD00 | Route 2 default | 1 | All transfer, shader read-only layout | No matching initial or CPU-lock receipt |
+| 101746BA80 | Companion | 9 | Clear, transfer destination layout | No matching initial or CPU-lock receipt |
+
+The CPU-lock receipts identify a successful submission for the matching generation. Relocking invalidates them. A late submission cannot revive an earlier snapshot. The tracker can represent an entire image with one cell until dimensions are set, so a single displayed run of length one did not imply that only mip zero had been written. The new uniform access query rejects mixed and partial state.
+
+Job 66 at 0134EF90 was skipped with argument 102DCAA7F0, the same phase object as job 83. Its conditional call at 0134F03E to 01352640 is a candidate for the missing pyramid work. The observed skip does not establish whether the title needs that output from this frame or a previous frame. Check the phase gate, actual source depth, destination mips and frame order before recording this operation. Transitioning a cleared target alone cannot demonstrate that the pyramid was built.
+
+Job 83 and the proxy draw shared table 10A0046B000, arguments 10AAC5AB300 and list 10AA94E1B80. Row 1153 still had zero selection and [0,1,0,0] before the write to address 8 at 063EF15D. There was no live culling dispatch. All 69 culling tests, four receipt and tracker tests and five staged suites passed. No Vulkan validation errors appeared in the test log. The census reported 33 job 62 edges open. See target/world64c-test.log, target/world64c-prim.log, target/svtrace/world64c/probes.jsonl and target/ps5-kyty-world64c.log(.err).
+
+### Depth pyramid jobs and mounted passes
+
+In world64d the scheduler enqueued jobs 65 and 66 for phase 35 310 times each. Both had flags 429601FF on 253 records and 4296017F on 57. Both values satisfy the local tests at 02E35B87, 02E369DF and 0134EFC4. The first skip messages for phase 102DD02F90 appear in order 65, 83, 66. Neither skipped body called 01352640. Enqueue flags alone cannot establish the complete path through job 65 or a frame dependency.
+
+Job 65 selects scene attachment 5 as depth before its conditional call at 02E36A5C. Job 66 calls at 0134F03E with selector zero. The first input is the sampled record at +28h of the backing reached through [0BF1A428]+8. The output backing through [0B3EFC98]+8 was 10175B8680, also the CS619 companion. Both probes consistently read 1280x720 to 512x256 with nine mips. The mounted effect uses selectors 0 and 1 while the native declaration leaves the legacy effect pointer zero.
+
+| Output mips | Sampled input | Technique and variation | Mounted CS and code FNV-1a | Groups |
+| --- | --- | --- | --- | --- |
+| 0–3 in job 65 | scene and rotating depth | 1.8 | 329 a847952deb64c052 | 64 x 32 x 1 |
+| 0–3 in job 66 | scene depth | 0.8 | 316 b603f2eb5b521b5b | 64 x 32 x 1 |
+| 4–7 | mip 3 | 0.3 | 311 2c9370749db198c5 | 4 x 2 x 1 |
+| 8 | mip 7 | 0.0 | 308 cd68e11595d56242 | 1 x 1 x 1 |
+
+01352702 uses binary32 reciprocal multiplication followed by ceil and a 2..4 clamp per axis. The first variation is 3*x+y-4. The four scalar words are inverse destination xy and inverse source xy. At 01352EE3 the continuation clears all four words and replaces only the first two with the inverse extent of the first output level. The continuation always uses the default technique and variation min(4,remaining)-1. At 01352F4A it reads 0B3EFCB0[level-1]. The four storage slots map consecutive entries at 0B3EFD30 to USER[2] offsets 50h, 90h, 30h and 70h by semantic, with unused tail slots cleared.
+
+CS329 additionally consumes USER[0] offsets 0 and 10h (CA14DCC1 and AFC3CADE, see 009331C0). The common source uses USER[2]+10h (31F53313). The helper at 026002B0 checks access to the rotating shell entry and supplies a 16-byte CAD86F76 buffer at USER[2]+0. Its first call passes destination xy and source xy. Later calls pass shifted destination xy and original destination xy. All four stages lowered from the local FXDB with 8 x 8 x 1 workgroups. See target/world64d-side.log, target/svtrace/world64d/probes.jsonl and the [verified IDA names](world64d-verify.tsv).
+
+In world64e the first matching skipped job 65, culling job 83 and job 66 shared phase 102DCB27F0, with flags 778001FF at both depth boundaries. The native candidate plans resolved the four hashes above in the expected order. Job 65 selected rotating entry 10055D9300 with CA14DCC1 words 80 48 3E19999A 461C4000 3E199A31 (hex). Phase 35 CS619 used that same entry and pyramid 1014467480. The latter was still in TRANSFER_DST_OPTIMAL with CLEAR / TRANSFER_WRITE. Job 66 came after that read preparation. First-observation logs establish this order for these records only. Neither candidate executes the job. Verify the scene depth writes inside job 65 before using this source for reduction.
+
+The final job 83 and proxy draw both used table 10A0046D7A0, args 10AAC0FBC00 and list 10AA7E31080. Row 3267 still selected zero with arguments [0,1,0,0]. The title wrote to address 8 at 063EF15D. All 72 focused tests including the mounted CS621 readback and three new pyramid tests passed. Five staging suites passed and 33 job 62 edges remain open. Local evidence includes target/world64e-test.log, target/svtrace/world64e/probes.jsonl and target/ps5-kyty-world64e.log(.err). [Extent helper verification](world64e-verify.tsv) covers eight more entries. The canonical and trial database files had different hashes for this second batch, with identical per-address verification tables. The large 0369E590 caller remains header-only after an explicit Hex-Rays retry.
+
+### Job 65 list selection before the depth pyramid
+
+The job starts by resetting each populated slot in MeshletCullingWorkItemQueue8. At 02E335E7 the pass pointer adds 1B0h, or 18 rows of 24 bytes. Mounted meshlet_culling technique 0 pass 18 resolved CS670 with FNV-1a 073388E2B32D24CD. Side 6 class C offset 0 uses semantic 87DA428F. The five instructions load a descriptor and store one zero component at element zero. The dispatch at 02E356B5 has one group and one thread. 025D4578 and 025D46C3 publish the first two views. The second follows a one-element, four-byte backing creation at 025D467B. This is separate from the table +58h dispatch setup. The mounted ISA evidence is local at target/world64f-side.log.
+
+02E35CB1 selects the scene depth target after dropping color targets. The optional rectangle requires configuration byte 0BF6DF00 zero and word 0BF6DF10 equal to 01FFh. World64d read 00FFh. The world lists depend independently on the low three phase bits. 02E364D8 sets the thread selector to 3, so each AF2A0 list has preparation with required pass bit 8 and execution with the original mask. 02E369C2 restores the previous selector. The phase record is loaded at WorldPhaseRecordTable + signed bank * 548h + phase slot * 18h + 210h. The bank is at 0E6B6FEC and the slot is phase +0Ch.
+
+| Phase flag | Header offset in bytes | Dispatch site |
+| --- | --- | --- |
+| 2 | 360 | 02E366D9 |
+| 4 | 320 | 02E367E9 |
+| 1 | 400 | 02E368F9 |
+
+The call uses kind 0, view 1, queue view from the render queue, input 1 and slice -1. The native list iterator applies class bit 4. Predicate 06456BA0 rejects byte 6 or 27 at proxy +138h. The new job-local CPU sink tracks scissor transitions and selected proxies without invoking guest render callbacks or claiming GPU work. It retains no title pointers beyond the call. [Job 65 names](world64f-names.tsv) and [verification](world64f-verify.tsv) cover 15 entries. All 17 affected pseudo-C bodies regenerated.
+
+World64f passed 112 focused tests and five staging suites. It hit the earlier mask failure before job 65 could be checked. Probe sequence 1209 at 02588A20 showed HAL 1115B73350, flags 042Fh, one target and null context. Sequence 1210 at 02588ACE showed stack end 11166E4760. The fault at 02588AD5 read address 12510h. See target/svtrace/world64f/probes.jsonl and target/ps5-kyty-world64f.log.
+
+### Scaleform mask depth and mode
+
+For a null HAL context the reads at 02588ACE and 025896FD now select the depth record from the retained top target. The original classification code receives RCX at 02588ADC or RDX at 0258970B. The top entry is 340h bytes before the stack end in RDI or the refreshed end in RAX. Its RT points at the holder at +18h and the holder retains the depth record at +28h. Missing links still yield a null record for stock provisioning. Neither read changes the precleared capability byte. When the HAL context is live the original +12510h load still runs.
+
+08CF7C50 handles a changed mode and stencil reference. The native path updates HAL +1F8h and +1FCh and the active ordered UI child state. A matching pair leaves the current state intact. The depth ID comes from +9F54h indexed by mode. Only a change of class in the 36-byte table at 09EC3B60 refreshes the color ID. Special modes selected by 9Ch use entry 40. Other modes use +20Ch with a 20-entry offset when +210h is set. This covers the common setter, including 02588FF8 and 02589197. Inline state writes, rectangle submission, offscreen mask capture and pop still need independent validation.
+
+The two new staged Unicorn tests exercised live and null contexts, a refresh after rebind, missing links and register preservation. The first Rust run used an older symbol file without ScaleformMaskModeRows. Regenerating it from the current installer table produced the same SHA-256 as the staged sidecar. All 134 focused tests passed with that file. See target/world64g-retest.log. The [IDA batch](world64g-names.tsv) verified 13 new names and two existing names with additional comments. All ten affected pseudo-C bodies regenerated.
+
+### World64g normal startup
+
+Seven staged suites passed, then normal startup reached the 063EF15D write to address 8. This run did not emit mask_begin or mask_depth. It verifies integration with normal startup but gives no live result for the intermittent mask path. The earlier turquoise gradient was a separate VS54 issue.
+
+All 289 job 65 enqueue probes showed only slots 0 and 1 populated in the eight meshlet counter views (10187ED140 and 10187ED0C0), blend 0025h, depth state 000Bh and raster 0. Phase 102DC827F0 had flags 778001FF at the job boundary. The first CPU observations were as follows.
+
+| Offset | Loaded in each traversal | Selected for preparation | Selected for execution | First proxy |
+| --- | --- | --- | --- | --- |
+| 360 | 3 | 2 | 3 | 1034D9F990 |
+| 320 | 234 | 0 | 191 | 10313FA1A0 |
+| 400 | 0 | 0 | 0 | none |
+
+The first selected proxy in both nonempty lists had byte +138h equal to 26 and vptr 0A1B86D8. The [existing relocation map](../world-draw-path/E2.tsv) identifies slot +30h as ProxyDrawTransformPair (0634FD60). Slots +80h and +88h identify ProxyPublishPreDrawState and ProxyRestorePostDrawState. Slots +B8h and +C0h select the two inline transform paths. These are static continuations. The CPU sink did not draw or invoke those callbacks. This is a concrete source of depth geometry needed before CS329 and is distinct from the optional rectangle path.
+
+Job 83 and the faulting proxy shared table 10A0046D660, args 10AAD05A980 and list 10AA8D90A00. Row 1700 still had zero selection and [0,1,0,0]. See target/svtrace/world64g/probes.jsonl and target/ps5-kyty-world64g.log(.err). The census retained 33 open job 62 edges. Both IDA batches had different binary hashes for rehearsal and canonical databases. All 30 addresses passed the exact name and comment checks on reopen. See [world64g verification](world64g-verify.tsv).
+
+### World64h normal startup
+
+The normal window boot selected 3 execute entries at offset 360 and 191 at 320. Offset 400 was empty. Two of the first three also ran through CPU prepare selection. The execute entries comprised 182 transform pairs (0A1B86D8), one embedded-or-mixed proxy (0A34CC00) and eleven compound proxies (0A38C768). These are CPU selections before the draw callbacks. Neither installed mask-depth probe fired. Seven staged suites and 140 focused tests passed including the raw bit-16 mask case. The census reported 33 open job 62 edges.
+
+ELF relocations for 0A1B86D8, 0A1B8D58 and 0A1B81E8 point at 0634FD60 in slot 30h. For each matrix at +40h and +80h, let a = 1 + row[1].w and b = 1 + row[2].w. Scale rows 0 through 2 componentwise by [a,a,b,a], then clear row[1].w and row[2].w to positive zero. Preserve the translation row. The scalar implementation matched the AVX shuffle, multiply and blend sequence bitwise across 65,536 finite inputs (local target/world64h-oracle.rs). At 06345CD5 a +118h word masked by 500h unequal to 100h selects B3F55C4. Otherwise bit 11 selects zero and the remaining case scales the low byte by binary32 3B808081.
+
+At job entry both lists had TLS -4286 = 0, -232 = null, -4820 = FFFFFFFF, -3399 = 0 and -3444 = 0. Callbacks can change this state. For selector 3 with all models, the exact lane mask path at 00322D80 produced 9 and 190 possible spans including prepare. The reverse pass path at 002E0F30 produced 5 and 190. It searches forward only while the raw lane mask is zero, clears bit 16 and uses the original lane list. Neither count establishes material acceptance or GPU work.
+
+The signed jump table at 09D4E7CC indexes selector minus one. Selector 3 reaches 003233B7 and emits its mode-zero prefix at 0032350D before a mode-four tail. Selector 4 reaches 00323410 and calls 0032346C. This corrects the earlier selector label in the [original batch](world64h-names.tsv). See [corrected names](world64i-names.tsv), [first reopen](world64h-verify.tsv) and [second reopen](world64i-verify.tsv). All 25 and 7 checks passed respectively. The second rehearsal and canonical file hashes differed. Both exports verified and 20 then 18 pseudo-C bodies regenerated with no fallback.
+
+Job 83 and the faulting proxy shared table 10A0046DFA0, args 10AAC9D9980 and list 10AA8711180. Row 1559 had zero selection and [0,1,0,0] before the write to address 8 at 063EF15D. Local evidence includes target/svtrace/world64h/probes.jsonl, target/ps5-kyty-world64h.log(.err) and target/world64hr-test.log.
+
+### World64j proxy and material selection
+
+The two additional slot-30h callbacks share the 028AC9A0 and 0634FAB0 state callbacks. In 06344EB0 bit 0 of byte +139h selects +180h at 06344EF6. For job 65 the other route passes a raw +40h matrix and decoded +80h matrix at 06345025. In 063540A0 the technique scope is conditional but both paths invoke 063424C0. The main choice at 06342527 is 06344070 or the +1A8h block, optionally followed by +1D0h. The +200h array has A0h-stride parts and a +208h count.
+
+The original 02E364D8 sets selector 3 around all three lists and 02E369C2 restores the prior value. The native observation reads job-entry TLS before that scope. For execute candidates with no overrides or callbacks, 0031CB40 checks model+34h against the high view bits. The group at drawable+10h supplies its +10h material array. Model+20h supplies u16 indices and model+8 supplies geometry pointers. Material+3Ch must intersect the high and low parts of the view mask. In the indexed path 00312805 rejects geometry flags masked by C0h equal to 40h. A non-4 mode advances the output index for 80h. The single-geometry branch skips both flag checks. Mode 4 can still be vetoed by 00312A10. The count at this point cannot establish a submission at 0009B250.
+
+Normal startup selected 3 and 192 execute entries, including one embedded route and eleven +1A8h routes. No selected vtable was unknown. The first compound proxy had +126h bit 2 clear, +374h = D2h and no parts. The initial material-only calculation counted 20 and 1110 mode-zero candidates and 31 and 0 mode-four candidates. It omitted a live callback. Both lists had job-entry TLS -4816 = 4, -4820 and -4824 = FFFFFFFF, -232 = null, -4808 = image + 002E1F30 and -2760, -2640, -2744 = null. The 00312805 exclusion now precedes all material lookups. The boot predates this ordering correction. The expanded suite passed 171 tests including an excluded geometry with no material mapping.
+
+Job 83 and the stopped proxy shared table 10A004589C0, args 10AAD4C7100 and list 10AA91B6780. Selection at row 2667 was zero and arguments were [0,1,0,0]. The write to address 8 at 063EF15D remains. See target/svtrace/world64j/probes.jsonl, target/ps5-kyty-world64j.log(.err), target/world64j-test.log and target/world64jr-test.log. The [names](world64j-names.tsv) and [reopen checks](world64j-verify.tsv) cover 16 entries, including a BSS byte at 0C62C4A1. Rehearsal and canonical hashes differed. The exported names and comments matched and 44 pseudo-C bodies regenerated.
+
+### World64k bounds callback
+
+At 0031CBB3 a nonnull model+18h and TLS -4808 select a whole-model bounds test. For 002E1F30, [TLS-32]+510h through +540h hold four packed plane coefficient vectors. Select opposite corners by the sign of each coefficient and evaluate Z times coefficient plus W, then Y and X with fused operations. Each corner with no ordered negative plane distance contributes one. Zero rejects the span. Two suppresses geometry checks. One leaves the multi-geometry callback active at 00312834, with 32-byte bounds row index+1 after the flag exclusion. The job 65 bit in the callback substitution mask at 06345A20 is clear (65 minus 22 is 43). Entry data may still differ from the state after the proxy transform setup.
+
+The scalar Rust classifier matched an independent AVX/FMA blend and vector test implementation in 65,536 finite cases, including 47,132 zero, 17,615 partial and 789 full results. See local target/world64k-oracle.rs.
+
+The [bounds names](world64k-names.tsv) passed [six reopen checks](world64k-verify.tsv) and three pseudo-C bodies regenerated. The canonical and trial file hashes differed. The 174 focused tests and seven staged suites passed, then the live boot hit the intermittent mask path before job 65. This run gives no live bounds counts.
+
+### World64k mask submission and world64l rectangle draw
+
+In target/svtrace/world64k/probes.jsonl sequence 1170 entered 02588A20 with a null console context. Sequence 1171 rejoined at 02588ADC with depth 10053CD750, offscreen false and one rectangle. The previously intermittent depth read succeeded. The saved return 02589149 traces the subsequent draw to 02589144. The generic material route rejected return 01A1F17A because it read the ordinary mesh frame locals from the rectangle frame. Execution then reached 01A1F2CD → 009210C0 → 009211C8. At return 009211CD the C3 bridge refused semantic D5h outside a native recording scope. This is separate from the corrected VS54 fetch order. See target/ps5-kyty-world64k.log(.err).
+
+The rectangle now keeps a material receipt for its own stack frame and ordered parent. The CPU writes the two transform rows to slot 22 and transparent black to slot 8. At 01A1F2CD RBX is the HAL, R13 the first rectangle and R14D the count. The row address is [RBP-60h] plus 32 times the rectangle index. The engine step contains the UI constant publication, source bind through +338h or +340h and the nonindexed draw of six vertices per rectangle. The native path uses the existing Vulkan solid quad with the selected depth/stencil, reference, colour state, output mask, viewport and scissor. It retains GPU resources with the UI frame, applies the CPU publication stores once per batch and resumes at 01A1F2EF for the original loop and pool rotation. A live console context rejoins 009210C0 with its original return word. The default target and solid materials are the supported path. Temporary targets and other materials still need their own verified rendering contract.
+
+### World64l and world64m normal startup
+
+The installer preflight verified 21 byte windows and disjointness with 38 other windows. All eight staged suites passed, including Unicorn coverage of the rectangle parameters, preserved registers and flags, native return, refusal and original live call. The test and staged symbol files had the same SHA-256. The UI constant fixture initially overwrote its own reflection pointers, then exposed an incorrect expectation of 16 bytes for 16 dwords. The fixture now checks both endpoints of the 64-byte range and retained pointers. No production constant sizes changed. All 199 focused tests and the expanded 207-test run passed, including Vulkan readback for solid rendering and restoration. See target/world64m-test.log and target/world64m-gpu.log. The [rectangle batch](world64l-names.tsv) passed [15 reopen checks](world64l-verify.tsv) with different trial and canonical file hashes. All four affected pseudo-C bodies regenerated.
+
+Both boots used the same staged image with a fresh census (33 job 62 edges open). Neither saw a mask_begin or rectangle probe hit. They reached the write to address 8 at 063EF15D. The job 83 enqueue and faulting proxy shared these resources in target/svtrace/world64l and target/svtrace/world64m respectively.
+
+| Boot | Table | Arguments | List | Row | Selection | Indirect |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| world64l | 10A1506B5D0 | 10AAC0BB000 | 10AA8FF0580 | 564 | 0 | [0,1,0,0] |
+| world64m | 10A0046F540 | 10AACF39300 | 10AA8C71480 | 3532 | 0 | [0,1,0,0] |
+
+World64l selected 3 and 191 execute proxies. The two lists produced 20 and 1109 mode-zero candidates plus 31 mode-four candidates, with no unknown proxy type. However, the plane owner at TLS -32 was null in all 195 model-span checks. No visibility result can be inferred. The native observation in prepare_pending_depth runs before phase setup. The original 02E334AA calls 011E1150 with job 65 and 011E1874 prepares the camera at phase + 7C0h + 730h times the byte at TLS -144h. 02E35E36 calls 011E6BB0 on that row, with subsequent conditional rebinds before selector 3. The native opaque-list job already implements related camera setup in opaque_list_jobs.rs. Job 65 still needs its own ordered activation and retirement before bounds classification, depth recording, the pyramid, culling dispatch and the indirect draw.
+
+### World64n normal startup
+
+Used the world64l staged build and a fresh census with 33 job 62 edges open. Delayed the first Cross input to 18 seconds to vary normal transition timing. No mask rectangle hits appeared. The 3 and 191 CPU-selected entries preceded another write to address 8 at 063EF15D. The enqueue and proxy matched table 10A0046B6B0, args 10AAD26AA80 and list 10AA8FA0700. Row 1850 had zero selection and [0,1,0,0]. See target/svtrace/world64n/probes.jsonl and target/ps5-kyty-world64n.log(.err).
+
+The [camera names](world64n-names.tsv) passed [seven reopen checks](world64n-verify.tsv). The trial and canonical hashes matched. All 13 pseudo-C functions regenerated without fallback and all eight query copies were refreshed.
+
+### World64o job 65 camera scope
+
+The list selection uses the word at phase+5E00h. 02E35BAA..02E35BB2 reduce bits 0 through 2 to the bit tested at 02E364AC. The extra global condition can enter setup without selecting lists. Only the later pyramid requires bits 3 and 4, from a fresh dword at 02E369DF. The native job now tests these separately.
+
+For nonempty selection flags, activate the lane camera and copy its axis byte to TLS -A40h. Set TLS -A3Ch to one and selector -12D0h to three for the lists. Stock clears the marker and restores the selector after traversal, then clears the camera in the job tail. The native observer saves and restores all four fields because it runs inside the existing job scope. A nonzero lane, a previous owner, missing TLS, no lists and unwinding have focused coverage. See [six names](world64o-names.tsv) and [canonical reopen](world64o-verify.tsv). Trial and canonical pins matched. Two pseudo-C bodies regenerated.
+
+The normal boot observed lane 0, phase 102DD04000, camera 102DD047C0, axis 1, mode 1, last and dirty FFFFFFFF, enabled 0. The previous camera was null and previous selector 4. All 195 model spans now had plane data, but reusing the camera output at +510h rejected 193 spans and left only four potential submissions. This run establishes camera availability only. Job 83 and the faulting proxy shared table 10A0046A5F0, args 10AAC2CE000 and list 10AA9201900. Row 883 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. All 213 focused tests and eight staged suites passed. See target/world64o-test.log, target/svtrace/world64o/probes.jsonl and target/ps5-kyty-world64o.log(.err).
+
+### World64p per-draw clip planes
+
+00322F8A and 0032330D call 002EB080 before model geometry selection. The first transform is the matrix at proxy+40h decoded by 0634FD60. Its scale deltas in rows 1 and 2 have already been cleared. The second decode therefore preserves that scale. The signed halves of translation W select 32-unit X and Y sectors using 09C959A8. Source plane coefficients occupy camera+5C0h through +5F0h. The engine writes transformed coefficients to +510h through +540h for 002E1F30. Each of the first three rows starts with X times the first component, then fuses Z, Y and zero times W. Translation starts with Y plus W, then fuses X and Z. The native implementation computes this locally once per selected proxy, preserving the shared camera. A local AVX2/FMA implementation matched all 1,048,576 coefficients bitwise across 65,536 randomized matrix and plane pairs (target/world64p-oracle.rs). The focused suite passed 215 tests including the stale-plane regression.
+
+World64p also reused the native MainView camera publisher inside the lane scope. At epoch 1932, slot 0, generation 644 the phase was 102DCC67F0 and camera 102DCC6FB0. Mode 1 published T and P and left K unchanged. The flush succeeded. The CPU mirror reported zero last, dirty and enabled masks. The previous null camera and selector 4 were restored. This verifies publication to the frame ring only.
+
+List 360 selected three execute proxies and yielded 15 ordinary and three mode 4 candidates. List 320 selected 191 and yielded 1,010 ordinary candidates. List 400 was empty. Across both modes, three model spans were rejected, 53 partial and 139 accepted. No plane reads were missing. These are candidate counts before technique selection. Job 83 and the faulting proxy shared table 10A0046CFD0, args 10AAAFDC900 and list 10AA7F11780. Row 581 retained zero selection and indirect [0,1,0,0] before the write to 8 at 063EF15D. Eight staged suites and the extended 271-test suite passed. See target/ps5-kyty-world64p.log(.err), target/svtrace/world64p/probes.jsonl and target/world64q-test.log. See [nine names](world64p-names.tsv) and [canonical reopen](world64p-verify.tsv).
+
+Canonical refresh covered 2,395 functions because the sector shuffle constant is shared. The reopened database matched the private trial. Hex-Rays produced 2,383 bodies and 12 headers with failed-decompilation diagnostics. No previously successful body was lost. The new name and the shuffle reference are present in target/pseudoc/00/002EB080.c.
+
+### World64q profile selection
+
+02E36695, 02E367A5 and 02E368B5 each read a byte at phase+5E10h before their own list. Context+125D1h is cleared and +125D2h temporarily takes the phase value. This disables the 000A4C10 fallback. On the mode 0 path, 0031CB40 or 003127D0 supplies the material in RDI and zero in ESI. 0009B250 adds eight, reads the effect through the material and indexes effect+8+20*profile+8 at 0009B2C2. The native list caches that selection per effect and uses the selected range to plan relative passes. A plan must identify the same publication and absolute pass. Planning does not apply the writes or issue commands.
+
+For mode 4 the observed multi-geometry callback at TLS -AB8h was null. 003129A4 passes four to 00312A10. An absent wrapper preserves four in execute mode. With a wrapper, an FF at column 16 changes the execute mode to zero. A hit instead counts blocks of 32 meshlets and enters setup. The capture branch separately reserves up to 1000h blocks. A result of 16 suppresses the subsequent pass call. See [profile and setup sites](world64q-names.tsv).
+
+On normal startup the phase selected profile 112 on all three lists. All 15 and 1,010 ordinary candidates failed to acquire a load-time profile snapshot. The first effects were standard_uber_4lyr_spx_dm_hbb at 10BF4568220 and standard at 10B501DEB70. The three mode 4 candidates also required the missing snapshot. None of these errors establishes an FF miss. Row 1075 in table 10A0046B7E0 retained zero selection and [0,1,0,0] before the same 063EF15D fault. The job and proxy shared args 10AAD309080 and list 10AA9040580. Eight staged suites and 298 focused tests passed. See target/ps5-kyty-world64q.log(.err), target/svtrace/world64q/probes.jsonl and target/world64r-test.log.
+
+### World64r technique registration and admission
+
+The native device stage replaced 0854399C → 08517CA0 and omitted the four CPU lookups at 0851BF33, 0851BF41, 0851BF4F and 0851BF5D. The renderer worker now replays them after packet size initialization. The ordinary boot returned IDs 0,1,2,3 for F3136C1C, 74CE311E, FD37C39E and BA24D58E respectively, taking the row count from zero to four. Column eight held C00F21AE, 762C7032, E5EAA1B3 and 62B763E4.
+
+One bridge at 00329E30 serializes the original registrar and an owned copy of each newly completed prefix. The original code writes twenty hashes before publishing the count at 0032AC9A. The staged test verified PE RVA 0FF0E000, gateway 0FF0E014, IAT 0FF03DA0, unchanged seed register and return to entry+10. The registrar keeps its original return value. The loader does not retain a pointer into writable title rows.
+
+0854926F calls 0851E830 once per mounted effect. At 0851FCD6 stock samples the prefix and at 0851FD6D fills the unregistered tail with FF. Both native decoders admit effects in member order immediately after successful decode, before publication. Each ordinal samples the current immutable keys separately. This establishes native operation order only. It does not reconstruct the exact timing of the stock loop relative to other threads. The later material lookup requires matching image, catalog allocation and original ordinal. The weak catalog reference prevents stale matches after a failed or expired publication. This does not cover the separate cold-load path. The first and last effects of both the 22-effect init catalog and the 912-effect full catalog saw 120 rows on this run.
+
+With bootstrap restored, the live phase requested profile 114. All 15 ordinary candidates in list 360 selected a single pass. List 320 had 942 one-pass hits and 68 FF misses, the first on structure_lod_wetness. No profile lookup errors remained. All three mode 4 candidates missed column 16 with capture clear. 00312E22 therefore returns zero, and 003129C0 feeds that result to the ordinary technique lookup. The analogous single-geometry branch forwards EAX at 0031CD86. These three continuations were still absent on this run.
+
+All 957 selected passes stopped at the prebuilt scalar check. The first failures read ID 1 from standard_uber_4lyr_spx_dm_hbb pass zero with trailing index two and standard pass zero with trailing index one. The existing native binder tests the linked scalar base and every stage end at 002EBC65. The world planner rejected every non-FF scalar before inspecting the linked window. Row 1055 at table 10A0046DB00 was still zero with [0,1,0,0], args 10AAB52B280 and list 10AA8460980 at 063EF15D. Nine staged suites and 309 focused tests passed. See target/ps5-kyty-world64r.log(.err), target/svtrace/world64r/probes.jsonl and target/world64s-test.log.
+
+### World64s prebuilt scalar and setup continuation
+
+The [profile sites](world64q-verify.tsv) passed all ten ELF and comment checks on canonical reopen. The second batch's trial and final database hashes differed. Both reopened with the requested names and evidence, and the text export verified all ten changes. Three affected pseudo-C bodies regenerated.
+
+The world material planner now shares the existing binder's test for an inactive graphics scalar. It requires a linked window, a valid ID and a known exclusive end for every present stage. An inactive non-FF scalar still stamps the trailing record's epoch regardless of the constant flag. Only the FF branch may emit the trailing constant. A missing setup selector with capture clear feeds the original ordinal and mode zero back into pass selection. No other setup result takes that continuation.
+
+On normal startup list 360 forwarded three such misses, selected 18 passes and validated 15 plans with 49 operations. List 320 had 942 hits, 68 FF misses and 942 validated plans with 2,826 operations. The 957 plans account for 2,875 proposed operations. None was applied or submitted. Three selections still require an active scalar or lack proof that it is inactive. The first is standard_uber_4lyr_dpm_dfm_dm_hbb pass zero. Job 83 and the faulting proxy shared table 10A0046E360, args 10AAB6BAC00 and list 10AA85F1980. Row 3079 still held zero selection and [0,1,0,0] at the 063EF15D write to address 8. Nine staged suites and 329 focused tests passed. See target/ps5-kyty-world64s.log(.err), target/svtrace/world64s/probes.jsonl and target/world64t-test.log.
+
+The mounted pass-zero shaders below all use fast-launch mesh stages. The mode value at the technique selector does not establish a classic indexed pipeline. Local inspection used target/world63c_stage.rs against the mounted full member. CB30000000050000, three present side tables and one inline pair put two scalars at user dwords 10 and 11. The native mesh lowering accepts each of these three examples offline.
+
+| Effect | Family and ordinal | User dwords | Scalar ID 1 |
+| --- | --- | ---: | --- |
+| standard | 0-552 | 11 | Outside |
+| standard_uber_4lyr_spx_dm_hbb | 0-5108 | 11 | Outside |
+| standard_uber_4lyr_dpm_dfm_dm_hbb | 0-5136 | 12 | Read |
+
+For stage 0-5136, USER begins at s8. Shader PC 14h copies s18:s19 into s44:s45. At PC 71Ch the program loads the four-dword storage descriptor at USER[2]+560h into s40:s43. PCs 738h, 7C0h and 7C8h use s45 as the byte offset for loads of one, two and two dwords with additional offsets 8, 16 and 0. The reads reach byte 23. The lowered storage binding is 7. A native owner needs the trailing record's actual extent, its backing and lifetime, and the matching shader binding with a native byte offset. Never forward a truncated guest address. These are shader-relative observations from target/world64s-tail-shader.log, not title ELF offsets. See the [title-side cross-reference](world64s-names.tsv).
+
+The mounted regression path_b_mounted_world_depth_scalar_reflection links the three original passes and checks both the scalar window and stage limits. The extended suite passed 330 tests (target/world64u-test.log). [Canonical verification](world64s-verify.tsv) checked the original bytes and all three names and comments. The trial and canonical database files differed in hash, but the reopened verification tables were byte-identical for both world64q and world64s. The final export and three regenerated pseudo-C bodies cover ApplyEffectTechniqueBindingsToContext, SelectAndDrawIndexedModelGeometry and DrawModelGeometryByMaterialSelection.
+
+### World64v material texture index storage
+
+The [retail producer](world64v-names.tsv) at 0854A0C0 uses the effect byte at +CFDh times four as the size of the trailing texture index record. It clears a temporary block, skips FF destinations, resolves a direct texture or indirect reference, then writes either the T32 slot index or a default from the fallback table. The native bindless heap preserves this slot numbering. The record lives at prebuilt[layout.k3]. When the saved epoch is zero, the producer reuses the allocation. Otherwise 0854A224 claims the prior epoch, 0854A24A retires the used range and 0854A252 allocates another before the final copy at 0854A27B. This is static evidence of the engine contract. Other texture setters can also update these records.
+
+The mounted full catalog identifies standard_uber_4lyr_dpm_dfm_dm_hbb as ordinal 684, with 20 dwords (80 bytes), layout.k3 equal to two, graphics pass zero, mesh stage 0-5136 and no fragment stage. The stage contains 5,024 bytes with FNV-1a 64 D76BD433EED8E318. See target/world64v_meta.rs. The depth planner checks the linked publication, window, layout and program before copying the record. Generic application rejects a plan which needs this attachment. No scalar is silently discarded.
+
+The job batches the owned records after list selection. Each receives a separate leased storage range from the frame ring. Mesh binding 7 points at the beginning of that range, so user dword 11 is zero relative to that descriptor. The binding object keeps the pass, material, relative pass, original bytes and allocation lease together. This path prepares descriptor inputs. The observer releases them on return and does not issue a descriptor update or draw. The native mesh recording owner still needs to consume and retain those bindings through submission.
+
+Normal startup used phase 102DCF27F0, camera 102DCF2FB0 and profile 114. List 360 yielded 18 plans and 67 operations, including three depth records. List 320 yielded 942 plans and 2,826 operations, with 68 FF misses. List 400 was empty. There were no planning refusals. The planner's 2,893 operations include attachment requirements, not executed GPU commands. All three records reached the ring and were flushed under the camera's same owner 1, epoch 1317, slot 0, generation 438. The first binding joined material 109D1AF7D60 to effect 10D166BA370 (registered key 61FAD45C), pass zero, handle 10C4258DC70, slice generation 3, buffer FF32293550, offset 640, range 80, mesh binding 7 and relative user[11] zero.
+
+Job 83 and the faulting proxy shared table 10A00471610, args 10AAB749A00 and list 10AA8680700. Row 687 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. There is still no world depth submission. The next join is the output geometry ordinal of each plan with the mesh program and its resources. [The pass interpreter](../world-draw-path/E6.tsv) has separate direct, visibility and indirect routes. Do not equate the material mode with the visibility mode or the 32-meshlet block count with the Vulkan mesh workgroup count.
+
+Nine staged suites and 336 focused tests passed, including the mounted stage identity, copy and lease tests. See target/world64v-test.log, target/ps5-kyty-world64v.log(.err) and target/svtrace/world64v/probes.jsonl.
+
+[Canonical reopen verification](world64v-verify.tsv) matched all nine instruction anchors, names and comments. The trial and canonical database hashes differed but their verification TSVs were byte-identical. Six pseudo-C bodies regenerated without fallbacks and all eight pooled copies match the reopened database. The inferred caller prototypes omit the material argument at some sites. For ABI evidence use the RDI load at 0854A0E6 and the original call sites, not the inferred parameter count.
+
+### World64w output geometry and meshlet views
+
+The normal list path can advance the geometry at 0031299B after material selection. Mode 4 setup returning Miss(0) at 003129C0 retains the original index. Each validated packet now keeps its source and output ordinals, model, material, plan and optional upload binding. 0009B404 reloads the output index. 0009BB34 reads model+8's array after the preselection callback gate. The alternate item+38h route is separate. The ordinary mesh path requires both low bits at vertex metadata byte 15 and the item+40h wrapper. 000A5122 uses the vertex root at item+8, with byte length count times the low 12 bits of stride. 000A517F reads the auxiliary view at wrapper[0]+28h. Vertex and meshlet ownership are checked independently.
+
+The signed kind adjustment yields tier 8 for kind zero. Visibility comes separately from the TLS -144h lane and 0E3D1D30. A zero mode alone cannot establish that the direct draw runs. The TLS gate at 000A4C8D, global at 000A4CE8, tier and linked programs still matter. 000A6EB0 uses ceil((wrapper count & 7FFFh)/32) blocks. The actual Vulkan group count comes from the meshlet header.
+
+Normal boot world64w reached phase 102DCFB730, camera 102DCFBEF0, epoch 1548 slot 0 generation 516. Profile 114 selected 18 and 942 passes with 68 FF misses and an empty third list. All 960 packets selected fast launch with visibility zero, resolved vertices and missed the generic raw-view registry. First root/view pairs were 1089AB0AAD0/1089AB0AB10 and 108521D1580/108521D15C0. All three material records uploaded. No draw issued. Job 83 and the fault shared table 10A1506DAC0, args 10AAD019700 and list 10AA8D50400. Row 1472 still held zero and [0,1,0,0] before 063EF15D wrote to 8. See target/ps5-kyty-world64w.log(.err), target/svtrace/world64w/probes.jsonl and target/world64w-test.log. Nine staged suites and 349 focused release tests passed.
+
+[Canonical verification](world64w-verify.tsv) checked 14 names and comments. The trial and reopened file hashes differ, with identical verification TSVs. All eight pool slots match the reopen. Hex-Rays produced only a header for 0009B250. The [manual partial pseudo-C](world64w-pass.c) records the verified branches separately from generated output.
+
+### World64x placed meshlets and the transition mask
+
+The auxiliary view selected at 000A517F belongs to serialized buffer placement. 01357CF0 relocates data and auxiliary pointers at 01357D7B and 01357DDE, checks the view at 01357E2F and initializes the vtable 0A398DE0 and root backpointer at 01357E4A and 01357E4D. The 0135DB40 constructor uses a different registry. Job 65 now takes the prefix, generation, range and binding lease in a single placed_view_snapshot call, checks the wrapper root and decodes the header only within the record array bounds. No read uses retired staging data.
+
+World64x hit the intermittent default target branch before job 65. In target/svtrace/world64x/probes.jsonl the HAL 1115B73350 had null context, one rectangle, active depth zero and depth target 10053CDA00 at 02588ADC. The mode 2 reference 0 rectangle reached 01A1F17A, recorded key 708 with viewport 1920x1080 and returned to 01A1F2EF. That verifies recording and continuation, without proving presentation. The subsequent 005128E2 prepared batch (technique 32, VS54/PS119) refused stencil opcode 7 at the 01A1FFA0 cut. This run could not verify the meshlet change. Nine staged suites and 351 focused tests passed. See target/ps5-kyty-world64x.log.err and target/world64x-test.log.
+
+The original front fail, depth-fail and pass maps at 09C883E0, 09C867C0 and 09C8E140 contain 0,1,3,5,6,7,8,9 shifted by 0,8,4 bits respectively. Engine code 7 selects hardware 8 (increment with wrap). Both UI conversions now use the shared DepthStencilState mapping. The menu retains the supplied reference and the UI pipeline sets it dynamically. Arithmetic requires the unit operand at key byte 22. The trace reports the opcode only, so the exact failed field and operand remain unverified. This stop is independent of the earlier VS54 colour routing fix.
+
+[Canonical verification](world64x-verify.tsv) checked the six original byte anchors, names and comments. The trial matched the reopen, nine pseudo-C bodies regenerated, and all eight pooled databases matched 83553c073b8ec1534220f648db42525e4d15c0ea4c66d13b2298949382df6773.
+
+### World64y mounted depth programs and stencil wrap
+
+The original selector now travels with each packet. The depth path validates effect ordinal and relative pass against the same mounted publication and reuses the direct mesh program cache, including readiness identity, device, effect, selector and variation. Failures now retain readiness too, preventing stale cache hits on address reuse. Lowering runs outside the renderer pool lock. Prepared programs are retained for the packet lifetime only.
+
+World64y hit the frame watchdog at 0847C55A before the intro. The unchanged world64yr retry after the census reached phase 102DCD0000 and camera 102DCD07C0 at epoch 1567 slot 1 generation 521. All 18 and 942 passes acquired both inputs at visibility zero, and all 960 shader programs prepared successfully. List 360 first paired 92,324 vertex bytes with meshlet root 1089141AAD0, view 1089141AB10, generation 49628, range 14,976 and 20 groups. List 320 first paired 143,708 bytes with root 109C12EE580, view 109C12EE5C0, generation 49716, range 29,648 and 57 groups. The 18,650 planned groups agreed with every wrapper block count. All three 80-byte records uploaded. These are preparation counts. No draw or depth pyramid issued.
+
+Job 83 and the fault shared table 10A0046E110, args 10AAB5A9380 and list 10AA84DFC80. Row 1471 held zero selection and [0,1,0,0] before the write to 8 at 063EF15D. See target/ps5-kyty-world64yr.log(.err) and target/svtrace/world64yr/probes.jsonl.
+
+Neither run exercised the intermittent mask. The mounted Scaleform technique 32 GPU test cleared D32_SFLOAT_S8_UINT stencil to 255, used front and back increment with wrap, then copied both stencil and RGBA to host memory. For each of two alpha values, all covered pixels were zero in stencil, all uncovered pixels stayed 255 and colour matched the fill/coverage reference. This isolates the opcode and colour mapping from the title's mode selection. Nine staged suites passed and target/world64yr-test.log reports 360 passing focused tests. Optional stock replays without capture directories did not run.
+
+### World64z meshlet slot linkage
+
+0411BC0F requests E0BF99E7 in class zero after the visibility effect producer. 0411BC1B stores AX at VisibilityBufferSemanticCell2 (0E3D036A). The native startup owner already publishes the same cell. The 0009B250 consumer reads it at 000A51A1, takes the zero branch at 000A51AE, and otherwise uses the upper 14 bits for the table A slot. The low two bits select the dirty bit when the auxiliary view changes. 000A51D2 writes the new view and the following code releases the preceding reference. The [manual pseudo-C](world64w-pass.c) includes this branch.
+
+Depth packets now retain the mounted pass link and descriptor plan for the selected program and pass. The match requires an active table A entry with the selected slot, a mesh-stage descriptor and a placed buffer. The plan retains relocated binding indices. A table match does not bind a Vulkan descriptor or satisfy the other shader inputs.
+
+[Reopen verification](world64z-verify.tsv) checked six original instruction anchors and the zero-fill extent of the semantic word. The trial and canonical hashes differed with byte-identical verification TSVs. Eleven pseudo-C bodies regenerated and 0009B250 remained header-only. All eight pooled copies match e7f93b24141d0deabe205921f629cc401d4f54d040d20ebe6a1938bcfb54ce57. Nine staged suites and 361 focused tests passed, including the GPU mask readback and active slot selection. See target/world64z-test.log.
+
+Normal startup world64z reached phase 102DC927F0, camera 102DC92FB0, frame epoch 1452 slot 0 generation 483. All 959 packets matched A[614] at relocated mesh binding 0 across 22 program/pass pairs and 12 distinct vertex stages. The planned 18,647 groups agreed with wrapper blocks. For the 956 ordinary packets, the other storage reads were binding 1 inline user dword 8 (vertices), 2 from A[282] and 3 from F[17], plus scalar user dword 10. The initial camera publication in the same process reported semantic words 0469 and 0045, whose slot indices are 282 and 17. Revalidate these dynamically. The three stage 0-5136 packets also read user[11] and had unserved descriptor-bank requests at bindings 8 and 17 and nested pointer reads at 14–16. Matching the meshlet alone does not resolve them.
+
+No depth draws issued. Job 83 and the fault shared table 10A0046BCA0, args 10AAB468000 and list 10AA839FE00. Row 2834 still held zero selection and [0,1,0,0] before the write to 8 at 063EF15D. See target/ps5-kyty-world64z.log.err and target/svtrace/world64z/probes.jsonl.
+
+### World65a per-object camera transforms
+
+A[282] cannot simply use the phase's initial 128-byte T. 0634FD60 decodes the pair at proxy+40h and +80h. In 06345A20 the extra LOD calls that repeat the first matrix require draw parameter +10h equal to 3 and flag bit 18. The two world64z nonempty lists showed view 1. The ordinary pair reaches 002EB080 as RSI then RDX via 00322F8A or 0032330D. The RDX half is processed first but occupies the second 64 bytes at camera+340h. The RSI half occupies camera+240h. Clear all three linear W lanes after scale decoding. For translation, subtract the origin at camera+400h using floating XYZ differences and independent wrapping 16-bit sector differences in the fourth lane. Sign extend the deltas, fuse the scale (32,32,0) with the XYZ differences, and set W to one. Local clipping uses absolute coordinates earlier in the same routine.
+
+The depth collector snapshots each distinct candidate proxy while its camera is active. After restoring TLS it uploads the ordered 128-byte records into the frame ring and joins their leases by proxy. The shared camera stays unchanged. A local AVX2/FMA implementation of the original shuffles, packed subtractions and multiply-adds agreed bitwise on 2,097,152 components for 65,536 randomized matrix pairs (target/world65a-oracle.rs). This checks arithmetic, not draw submission.
+
+World65a reached phase 102DC9BFA0 and camera 102DC9C760. Under owner 1 epoch 1490 slot 2 generation 496 the three 80-byte records began at offset 640 generation 3. All 182 distinct proxy transforms uploaded in 128-byte slices at offsets 1024 through 24192, generations 6 through 187. Their leases joined all 960 selected packets. The mounted link matched 22 program/pass pairs across 12 stages, with 18,650 planned groups and no block mismatches. Neither the draw nor the pyramid was submitted. Job 83 and the fault used table 10A00457E30, args 10AAC346400 and list 10AA8036100. Row 1396 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. The intermittent mask did not recur. Nine staged suites and 366 focused tests passed. See target/ps5-kyty-world65a.log(.err), target/svtrace/world65a/probes.jsonl and target/world65a-test.log.
+
+The next ordinary draw needs the slot-specific projection lease (F[17] in this run), raw vertex descriptor, per-proxy T, meshlet lease, the verified user[10] producer and fixed state including scissor. The three 5136 packets still have additional requirements. Do not equate packet preparation with executed draws or bypass an empty proxy result.
+
+[Canonical verification](world65a-verify.tsv) checked eight instruction anchors, names and comments. The trial and canonical file hashes differ, with identical verification TSVs. The named 002EB080 pseudo-C body regenerated and all eight pooled copies match b9d262b3fec4ef1f2bbeb4ddc3cd9b3a24f5044a26ac9fca6650bc83bee4ae7b.
+
+### World65b direct selector and storage bindings
+
+A mounted audit of member 0x40000 found 22 selected effect/pass pairs using 12 local stages. All 12 now identify bit 28 of user word 10. For 0-5136, s44 at the branch comes from s18 at shader PC 14h. Treating s44 as an input had put the selector outside the user range. The lowering follows unique scalar copies across the control flow graph, including both halves of a pair, and rejects ambiguous or overwritten sources.
+
+For the four fingerprinted ordinary programs with fast launch, USER base 8 and length 11, 4Ch masks s18, 78h compares and 7Ch branches to D0h for direct mode. The scalar uses at 88h and 90h belong to the list path. Until the overwrite at 2ECh only that bit of s18 matters on the direct path. This permits a clear selector for direct dispatch. It does not supply the extra word and descriptor bank for 0-5136. The shader offsets here are local to the mounted stages. See sv-shader/src/ngg/mesh_lower.rs, target/world65b-spv/audit.log and target/world65b-shader-tests-mounted.log. Nine shader tests passed. spirv-val accepted the 12 Vulkan 1.3 modules.
+
+The frame camera producer now returns the active projection lease. In phase 102DCC0F00, owner 1 epoch 1701 slot 0 generation 566, 957 ordinary packets prepared 3,828 storage writes and 45,936 push bytes. The first meshlet and vertex ranges measured 14,976 and 92,324 bytes. The transform and F[17] projection used 128 bytes at 1024 and 480 bytes at 128 of the current ring. No descriptor sets or draws were submitted. The three 0-5136 packets still lack their material inputs.
+
+Nine staged suites and 388 focused tests passed. Job 83 and the faulting proxy shared table 10A0046DC10, args 10AABA99300 and list 10AA89D0500. Base 980 segment 0 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. See target/ps5-kyty-world65b.log(.err), target/svtrace/world65b/probes.jsonl and target/world65b-test.log.
+
+### World65c depth target and fixed state
+
+The engine depth record at 0BF1A428 in phase 102DCAA7F0 was 100558D070. Its +8 backing 10055D8800 matched both retained scene attachment 5 and the input to the nine-level pyramid. The retained image FF31E6C6D0 had a combined depth and stencil view FF31EAB4D0, one layer and mip, D32_SFLOAT_S8_UINT, 1280 by 720. The recorded depth clear value was zero. This confirms attachment identity. It does not establish a clear at each list start.
+
+Before each of the three calls, 01200E10 loads raster, depth, and blend IDs from 0BF6DBD4, 0BF6DBD2 and 0BF6DBD0, sets reference 255, unit blend constants and an all-ones write mask. All 18 + 942 + 0 packets used IDs 0/11/37 without overrides. The registry decoded fill with no cull, depth test and write GREATER_OR_EQUAL, single-sided stencil ALWAYS with KEEP/REPLACE/KEEP and read/write masks 255.
+
+At 0648E750 only a change of key bit 3 selects a scissor. A falling edge selects 09ABF440 and a rising edge converts bounds 0E6F9C20 using the signed extents at 0D6FABB0 and 0D6FABB4. No edge occurred in these lists. Probe 91 recorded config 0 and configpair 255, so the 511 reset branch in 02E33470 did not run. The bounds [-1,-1,1,1] and screen size cannot establish an inherited rectangle. All 960 packets retain an unknown initial scissor. 011E1150 inverts the pending state at +12200 into the comparison copy at +12270, which does not initialize the pending rectangle.
+
+The nine staged suites and 394 focused tests passed. The normal boot prepared 957 storage plans and issued no depth draws. The three 0-5136 packets still require additional bindings. Job 83 and the faulting proxy shared table 10A0046BC80, args 10AAB9AA080 and list 10AA88DFA80. Base 3070 segment 0 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. No intermittent mask write was observed. See target/ps5-kyty-world65c.log(.err), target/svtrace/world65c/probes.jsonl and target/world65c-test.log.
+
+[Canonical verification](world65c-verify.tsv) checked 13 names and comments. The refreshed pseudo-C includes BindWorldListDrawState, SelectBatchKeyScissor and the job 65 caller. Of 74 files, 72 had bodies and 0131FD30 and 03837D00 retained header-only fallbacks. All eight pool slots match 15cd8e68f8d409bdef9561d575547e6a584810964b31b6da72078b4f05fe1009.
+
+### World65d live depth pipelines and scissor inheritance
+
+The frame begins with the pending rectangle from 09ABF440 at 019889D0, applied on change at 01989525. The native worker retains this in pending_scissor even when the first job begins recording before the regular begin adopts it. The comparison invalidation at 011E171C and 011E1726 preserves the pending rectangle. Job 65 bypasses the special rectangle at 02E35E3E for config 0 and pair 255. In that case the native list reads the matching worker owner and active recording generation. Missing ownership, unreadable config and the separate 511 crop path remain unresolved. The inherited rectangle is carried across lists until a batch key transition changes it.
+
+Phase 102DC94A60 used owner 1 epoch 1561 slot 1 generation 520. All 960 packets inherited (0,0,16383,16383). Image FF31E8C6D0 was initialized by transfer to depth 0 and stencil 0 before its first rendering scope. No per-list clear was assumed. The engine selects zero colors at 02E35C96. The cache uses the mounted program identity, full state interner keys and actual combined D32S8 target format. Vulkan created 21 distinct pipelines serving 957 packets without failures. The other three had no complete storage plan. There was no GPU draw submission.
+
+Job 83 shared table 10A0046ECC0, args 10AAD2E8300 and list 10AA9020780 with the faulting proxy. Base 2378 segment 0 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. Nine staged suites and 398 focused release tests passed. See target/ps5-kyty-world65d.log(.err), target/svtrace/world65d/probes.jsonl and target/world65d-test.log.
+
+[Canonical verification](world65d-verify.tsv) checked eight instruction sites. The trial and canonical database hashes differed, with identical verification TSVs. Both affected pseudo-C bodies regenerated and all eight pooled databases match dc2a28b3a5073dd49db226f8c8e11d20f1199f2b52a562aa8fbaf45c5187eeb8.
+
+### World65e live descriptor sets and ordered mesh plans
+
+At 011E7478 and 011E7480 the camera supplies four rectangle values at +718 and two depth values at +728. When changed, 011E7A97 through 011E7AB8 copy the six floats into pending +121E8 and +121F8. Compare against +12258 for dirty bit 27. The separate bit 28 path at 0012A400 and 0012A423 computes bottom and right by adding the stored sizes to the origin. The native depth planner reads the selected camera before restoring TLS and clips against the retained target.
+
+Probe 91 at 06456BFB in phase 102DC4A7F0 recorded lane zero [0,0,1280,720,0,1] at phase+ED8. The active camera agreed. The native viewport starts at (0,720) with width 1280 and height -720 and uses the full depth range. The clipped scissor covers 1280 by 720.
+
+Owner 1 epoch 1482 slot 0 generation 494 selected 961 packets with 18,736 groups. The batch owned one descriptor pool, 958 Vulkan sets with 3,832 storage writes, 45,984 push bytes and 21 pipelines. The ordered command plans for 958 draws covered 18,720 groups. Three material draws using 0-5136 account for the difference. Their 80-byte records uploaded, but the additional bindings remain open. No commands were recorded in this run.
+
+Job 83 and the faulting proxy shared table 10A0046E890, args 10AAC296C80 and list 10AA91CF580. Base 3874 segment 0 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. Nine staged suites and 403 focused release tests passed. See target/ps5-kyty-world65e.log(.err), target/svtrace/world65e/probes.jsonl and target/world65e-test.log.
+
+[Canonical verification](world65e-verify.tsv) checked seven instruction sites. The trial and canonical database hashes differed, with identical verification TSVs. Both affected pseudo-C bodies regenerated and all eight pooled databases match 88f471f5d97cc3dcab7caed1914407ee7020c0fd2ad4eb710c3bd20e4e8e0883.
+
+### World65f native mesh command recording
+
+The normal title path now records the supported job 65 list draws into the active primary command buffer. Before opening the scope the recorder checks ordered packet indices, descriptor sets, pipeline handles and the permitted mesh commands. It resolves the retained vertex and meshlet handles against their engine roots and declares native mesh reads once per root in first-use order. The frame retains the descriptor pool, buffer leases, pipeline layouts and attachment. The shared tracker requires a defined whole-image state before transitioning the combined depth and stencil aspects. Both aspects use LOAD and STORE. The scope has no color attachments. Each packet sets its own viewport and scissor and executes the original direct group plan with its own descriptor and push data.
+
+In world65f phase 102DC2B970 the primary for owner 1 epoch 1407 slot 0 generation 469 recorded 957 draws, 18,634 groups and 1,896 unique root reads. The target was scene depth image FF31EDC6D0, view FF31F1B4D0, backing 10055D8800. The full selection had 960 packets and 18,650 groups. The only omissions were three 0-5136 material packets. This is partial depth recording. The job still reports incomplete. No downstream pyramid or culling dispatch uses the partial depth. The trace has no matching queue receipt for this generation and the interleaved output ends during earlier frame logs. Neither submission nor depth pixels are verified.
+
+The remaining material uses fixed sampler offsets through the global bank. Local stage 0-5136 PC 724h loads eight dwords through USER[0] into s0..7. The sampler reads through s0 at 780h and 7D0h use 430h, 798h and CB0h use 400h and BE0h uses 420h. At the [16-byte sampler bank stride](../ps5-startup-sampler-default.md) these select slots 67, 64 and 66 respectively. Reflection maps them to bindings 14, 15 and 16. The mounted stage shows ten explicit-LOD samples and no depth comparisons. A live sampler must come from the published state registry. Binding 8 and count 17 still need the sampled-image bank. The remaining block-backed inputs and USER[11] must be linked to their actual producers. These PCs are shader-relative. See target/world64s-tail-shader.log and target/world65b-spv/5136.spv.txt.
+
+The same recording logged the culling setup and 25,052-byte clear. Job 83 and the fault used table 10A0046E0E0, args 10AAD93C200 and list 10AA9670E80. Base 1586 segment 0 retained zero selection and [0,1,0,0] before the write to 8 at 063EF15D. Nine staged suites, 405 focused release tests and 30 sv-prim reader tests passed. See target/ps5-kyty-world65f.log(.err), target/svtrace/world65f/probes.jsonl, target/world65f-test.log and target/world65f-prim.log.
+
+## World65g material records and camera rows
+
+The mounted 5,024-byte mesh stage 0-5136 (SHA-256 818fb45511742872e1868e586aa00e7b727e49ca791e65a7c97571e134fc2da0) copies s18:19 to s44:45 at shader PC 14h. The 4Ch mask, 78h compare and 7Ch branch select D0h for the direct case, skipping list-only uses at 88h and 90h. USER starts at s8. Dword 10 bit 28 selects the path. On the verified direct packet, the 80-byte A[150] slice already starts at the material, so dword 11 is relative offset zero for binding 7. The selector proof is fingerprinted and mutation-tested. See [camera and ambient publications](world65g-names.tsv) and [fresh IDA verification](world65g-verify.tsv).
+
+Phase 102DC927F0 epoch 1407 recorded 957 draws, 18,634 groups and 1,896 roots on the primary. Each of three remaining packets supplied 52 push bytes and bindings 0,1,3,4,7 from A[614], inline, F[17], A[282] and A[150]. The sampler lookup stopped at ID 67. Job 83 and the fault shared table 10A0046D440, args 10AAB6BB400 and list 10AA85F1080. Row 1363 segment zero still had selection zero and indirect [0,1,0,0] before 063EF15D wrote to 8. Nine staged checks, 411 focused host tests and nine mounted shader tests passed. Local evidence includes target/world65g-shader-tests-mounted.log, target/ps5-kyty-world65g.log(.err) and target/svtrace/world65g/probes.jsonl.
+
+## World65h frame buffers and sampler diagnosis
+
+Phase 102DCEE7F0 epoch 1540 slot 1 generation 512 added bindings 2,5,6,9,13 from A[283], A[146], F[162], A[144], A[286]. Each packet carried constants 152h (112 bytes) and 28Ah (656 bytes, field 1 hash 9DBD8609). Only the latter supplies F[162]. All three packets now have ten writes each and remain outside command recording. The missing bindings were 8,10,11,12,14,15,16,17. At job 65, slots 64,66,67 all had default first byte zero. The automatic counter was 10. Job 83 table 10A0046DA20, args 10AAB86B000 and list 10AA87A1380 matched the fault. Row 1477 segment zero still had selection zero and indirect [0,1,0,0]. The same 957 commands were recorded without a verified submission. Nine staged checks and 417 focused host tests passed. See target/world65h-test.log, target/ps5-kyty-world65h.log(.err) and target/svtrace/world65h/probes.jsonl.
+
+The fourth counted state array in DeserializeFxdbEffect is 36-byte sampler keys. The mounted initial catalog contains none. The full catalog contains 10,661 rows, 32 distinct keys, each with a nonzero explicit ID. At 0394D012 byte zero selects explicit versus automatic lookup. The interner compares repeated keys in full, stores the original row on first use and sends a separate effective key to the native packer after LOD policy. The 08514600 refresh loop reads these same CPU rows. The catalog decoder had discarded the array. See target/world65g-bank.rs and target/world65g-bank.log for the local mounted audit.
+
+## World65i explicit sampler publication
+
+The full mount now retains sampler spans and calls the original CPU interner under its original lock once per row. The hooked packer publishes native state. All 10,661 rows ran and yielded 32 distinct IDs. The automatic counter stayed at 10. Slots 64, 66, 67 now start with 40030303, 42010101 and 43010101 in byte order. The three omitted packets each gained three Vulkan sampler writes at bindings 14,15,16 (67,64,66), bringing the total to 39 writes and three 52-byte pushes. Open bindings are 8,10,11,12,17. See [sampler and rotating root names](world65h-names.tsv) and [verification](world65h-verify.tsv).
+
+The first run's trace exceeded the probe field limit. Its first logged phase had 656 ordinary draws and no 0-5136 packets. The same binary ran again with a reduced probe. Phase 102DC767F0 epoch 1558 slot 1 generation 520 recorded 957 draws, 18,634 groups and 1,896 roots. Neither run established submission. Job 83 and the fault shared table 10A1506BB00, args 10AACBC9600 and list 10AA88FFC00. Base 2635 segment zero still had selection zero and indirect [0,1,0,0] before the write to 8 at 063EF15D. Nine staged checks, 418 host tests and five effect decoder tests passed. The optional mounted CPU load test stayed ignored. Local artifacts include target/world65i-test.log, target/world65i-effects.log, target/ps5-kyty-world65ir.log(.err) and target/svtrace/world65ir/probes.jsonl.
+
+### Image producers for mesh stage 0-5136
+
+| Binding | Producer | Observation at job 65 |
+| --- | --- | --- |
+| 10 | 0094052E checks semantic 92B1B5AE and requires 3472EF9E base. 0094054F selects nonnull 4CA4DDFC override. | ID 3E0h, B248. Base 10A14D92D10, override 10A14D91310. |
+| 11 | 00936CE5 checks weathering semantic 7CC91648. Wrapper at 0BE44D00 indexed by 0BE45B6C, then texture at wrapper plus 8. | ID 3E8h, B250. Index 0 then 1. First two wrappers 101E05A360 and 101E05A400. |
+| 12 | 009406B1 checks semantic 0D0390FD. 0654F4F8 stores dictionary result 375C13DA and 0654F50B installs black only on miss. | ID 3E4h, B249. Texture 10A14D90A10 differs from default 1001A2AE00. |
+
+These observations establish the source cells. They do not prove the stock publications ran in the native callback. Each texture supplies its alias at +28h. The index at 0BE45B6C is a shared frame selector, flipped by 081FA69A..081FA6BD. IDA groups the 0093F9C0 prologue under 0093F9B0, which tests the owner before entering that block.
+
+The runtime array at binding 8 and count at 17 are separate. Shader PCs 738h, 7C0h and 7C8h load A150 offsets 8, 16/20 and 0/4. The shifts at 75Ch, 848h, 84Ch, 840h and 8A4h multiply by 32 for USER[0]+10h reads at 774h, 850h, 868h, 888h, 8B0h respectively. These are heap indices, distinct from the fixed texture semantics. See target/world64s-tail-shader.log.
+
+## World65j weathering image and material heap lookup
+
+The fixed image owners now read the exact semantic cells and selected texture records. The material bank reads the five verified T32 indices and rewrites only their dwords in a private upload copy after a complete lookup. Its count belongs to the same packet and frame. No title texture handle, descriptor heap index or prebuilt record changes.
+
+Normal startup reached phase 102DBCE7F0 epoch 1510 slot 1 generation 502. B250 resolved for all three packets. The first 294 probes had lane zero and the last had lane one. The wrappers pointed to 101E149F00 and 101E14A000. Each packet now had 14 of 18 writes and a 52-byte push. B248 texture 10A160F1310 and B249 texture 10A160F0A10 both exposed records at +60h, which the first registry query did not resolve. The two material index sequences were [24A3,3C84,2B6C,2B9F,2B86] and [3C8D,2BBC,2B6C,2B9F,2B86] in first-use order. The first lookup in each sequence failed. The remaining indices were not tested by that lookup.
+
+The primary recorded 957 draws and 18,634 groups. Job 83 table 10A0046DE90, args 10AAC7CA480 and list 10AA84FFF80 matched the fault. Base 1654 segment zero still had selection zero and indirect [0,1,0,0] before the same 063EF15D fault. No verified submission. All 425 focused tests and nine staged suites passed. See target/world65j-test.log, target/ps5-kyty-world65j.log(.err) and target/svtrace/world65j/probes.jsonl.
+
+The [fixed texture publications](world65i-names.tsv) passed [canonical verification](world65i-verify.tsv). The 0093F9C0 role was initially attached as a comment because the function begins at 0093F9B0. The refresh regenerated 59 bodies and preserved the existing header-only status for 0369E590.
+
+The [corrected entry and selector](world65j-names.tsv) passed [reopen verification](world65j-verify.tsv) and all 16 affected pseudo-C bodies regenerated.
+
+## World65k complete material inputs
+
+During normal startup the two fixed records carried opaque mounted TXD tokens 10A6BB4AE40 and 10A67815530. Neither is in the T32 heap starting at 10042730E0 with 131,072 slots. Both fixed bindings now require an exact backing, record and token match when the primary resolver has no owner. The lease holds the published 2D view. Depth does not accept a streamed placeholder.
+
+On T32 registry misses the resolver follows the [original material source map](world65k-names.tsv) at 0854A105..0854A1F1. It checks the current effect and last matching destination, follows direct or full u16 tagged references and requires the live view token to equal the heap base plus 32 times the material ID within the published capacity. Missing handles still need their own original default. The five live indices were [374E,3728,26ED,2720,2707] for two packets and [370C,273D,26ED,2720,2707] for the third. The phase 102DCC27F0 epoch 1425 recorded all 54 material input writes in the preparation summary, three 52-byte pushes, no missing bindings and no supplier errors. Only 957 ordinary draws were sent to the primary, as the material pipeline was still separate.
+
+Job 83 and the fault used table 10A0046DD30, args 10AAB00AA00 and list 10AA7F40480. Base 2882 segment zero retained selection zero and indirect [0,1,0,0] before the same 063EF15D fault. All 429 focused tests and nine staged suites passed. See target/world65k-test.log, target/ps5-kyty-world65k.log(.err) and target/svtrace/world65k/probes.jsonl.
+
+The [material indices and reference table](world65k-verify.tsv) verified on fresh reopen. All eight query copies were refreshed. Of 90 dependent pseudo-C files, 89 regenerated with bodies. The existing header-only 0009B250 remained unavailable. The body of 0854A0C0 uses the named reference and default tables.
+
+## World65l material pipeline and first read
+
+The 0-5136 plan now validates the five owner claims, matches 18 descriptors, and assigns binding 8 a five-image Vulkan layout. If fewer distinct indices are live, unused entries repeat the first leased element while binding 17 carries the actual count. The mixed pool budgets 3,861 storage buffers, 24 sampled images and nine samplers for this workload. Native mesh preflight prepares sampled reads before opening the depth rendering scope.
+
+Normal startup phase 102DCBE7F0 epoch 1745 slot 2 generation 582 prepared all 960 descriptor sets, 22 distinct pipelines, 3,882 writes and 46,092 push bytes. The plan covered 18,650 groups. The first-read check for image FF386736D0 stopped recording before the draw loop. Its message reported an open scope, but the job has not yet called begin rendering here. The generic check passes the dynamic-rendering flag as the scope flag. No draw count is claimed for this run.
+
+The scene sampled record was 10055D8860. All nine pairs of sampled and storage mip records were present from 10173BB480 and 10173BB4A0 at stride 40h. Job 83 table 10A1506F370, args 10AAD2A7700 and list 10AA8FE0180 joined the fault at row 1829 segment zero. Selection zero and indirect [0,1,0,0] preceded the write to 8. The 433 focused host tests and 23 reader tests passed. See target/world65l-test.log, target/world65l-prim.log, target/ps5-kyty-world65l.log(.err) and target/svtrace/world65l/probes.jsonl.
+
+## World65m complete depth recording
+
+The streamed owner had already uploaded levels 3 through 7 of the eight-level material image and transitioned that range to SHADER_READ_ONLY_OPTIMAL for sampled reads. The reader now uses the exact resident suffix validated by streamed_view_for_snapshot for partial sampled STREAMED_OWNER bindings. It leaves the other levels alone. The boot confirmed base mip 3 and count 5. Reader errors now include the affected depth resource.
+
+Normal startup at phase 102DCF67F0, epoch 1902, slot 0, generation 634 recorded 960 depth draws and 18,650 mesh groups on the primary command buffer. The plan covered 960 sets, 22 pipelines, 3,882 descriptor writes and 46,092 push bytes. No submission or visible depth result was observed.
+
+Job 83 phase 35 prepared CS619 with 726 groups, one segment and 3,347 triples. Rotating image 10055D9280 was shader readable. Pyramid 10175AB580 still had CLEAR / TRANSFER_WRITE in TRANSFER_DST_OPTIMAL. Neither pyramid generation nor culling dispatched. Table 10A0046DAF0, arguments 10AABECA880 and list 10AA8E00900 joined at row 2340 segment zero with selection zero and indirect [0,1,0,0] before the write to 8 at 063EF15D. See target/ps5-kyty-world65m.log.err and target/svtrace/world65m/probes.jsonl. 433 focused host tests, 73 primitive tests and nine staged checks passed.
+
+## World65n depth pyramid
+
+The job 65 list walk now returns a frame generation only after successful traversal and full draw recording without omissions. The engine gate at 02E369DF then drives 01352640 outside the diagnostic closure. The verified 1280×720 path uses the mounted stages, hashes and side records described in world64d. The Vulkan recorder preflights all three routes before dispatch. It binds the live rotating view and depth-only scene alias, two frame ring slices of 20 and 16 bytes, the stage sampler and individual target mip views. The user payload starts with four relocated descriptor words followed by the inverse extents. Job 66 needs a separate billboard producer and still only reports its plan.
+
+At phase object 102DCA3690 flags 9090BFFF, epoch 1847 slot 2 generation 615, all 960 draws and 18,650 groups recorded. CS329 recorded 64×32 groups, CS311 recorded 4×2 and CS308 recorded 1×1. Job 83 saw all seven levels of 1005419380 sampled at compute. It saw the nine mips of 101759C300 in GENERAL except levels 3 and 7, which the continuation passes had transitioned to shader reads. This is evidence of command recording and barrier order. There is no submission or GPU output confirmation.
+
+Phase 35 prepared 726 CS619 groups with 3,330 triples. Work 102DCA9FE0, table 10A0046EBD0, arguments 10AACDCA800 and list 10AA8B01380 joined at proxy row 2412 segment zero. CPU selection zero and [0,1,0,0] preceded the same 063EF15D write to 8. Local evidence lives in target/svtrace/world65n/probes.jsonl and target/ps5-kyty-world65n.log(.err). All 439 focused host tests, 73 primitive tests and nine staged checks passed.
+
+## World65o first instance culling dispatch
+
+Normal startup at epoch 1547 slot 2 generation 514 recorded the 960 draws and all three depth passes at phase 102DC87360. Job 83 phase 35 matched the producer by frame, work 102DBBBC70, rotating backing 10055D9280 and pyramid backing 101491FE80. Both complete views transitioned to SHADER_READ_ONLY_OPTIMAL at binding 4. The retained stage 5-619 recorded 716 groups at first lane zero, with the work-record array bound, followed by a storage-write dependency for compute and indirect reads. The next group is CS624 with no intervening flush. This is the first of seven groups. The remaining groups and final flush have no completion claim.
+
+Proxy defaults and draw still used table 10A0046D9A0 with arguments 10AACB6CC00 and list 10AA88A2900. The CPU bytes of row 26 segment zero remained [0,1,0,0] and selection zero. GPU storage is separate and the frame did not submit before the write to 8 at 063EF15D. These CPU bytes cannot validate GPU culling. Evidence is in target/svtrace/world65o/probes.jsonl and target/ps5-kyty-world65o.log(.err). All 443 focused host tests, 73 primitive tests and nine staged checks passed.
+
+[Billboard bindings](world65o-names.tsv) and [fresh verification](world65o-verify.tsv) cover 13 sites. IDA preserved g_billboardInstances, named 12 additional sites and regenerated all three affected pseudo-C bodies. The captured shell 1018774F80 carried 801 entries and write records 1018815060, 1018815040 and 1018815020 with state and flags zero. The legacy ID was zero. Its semantic is available through the mounted class one side record. The selected resource, its initial contents and its lifetime require separate checks.
+
+## World65p mask restore
+
+The build added CS624 pipeline preparation and separate [geometry and billboard lookups](../ps5-instance-culling-contract.md#cs624-input-ownership). The 449 focused host tests, 73 primitive tests and nine staged suites passed. Normal startup stopped before the new lookups. The 18 geometry and structured-ring IDA annotations had identical fresh verification tables for the trial and canonical databases despite differing file hashes.
+
+In target/svtrace/world65p/probes.jsonl events 556 to 559, thread 27744 and HAL 1115B73350 had context zero. The mask used a live depth attachment and one rectangle. The mode 2 rectangle at 01A1F17A returned to 01A1F2EF and the mask write reached 0258919C in mode 4 with reference zero. The exception in target/ps5-kyty-world65p.log is a read at address 1221E from 01A1E1C4. The end-mask method inlines mode 6 instead of calling 08CF7C50. Its separate raster reconciliation at 01A1E31E also uses the absent console context. The stock CPU stack handling, flag updates, alternate mode 8 and render target pop must survive.
+
+## World65q mask fix and CS624
+
+01A1E1B6 now restores mode 6, reference, depth and the previous colour class on the native child. 01A1E31E restores raster state and rejoins the stock selector cache write at 01A1E334. Live contexts replay the displaced loads. Both paths passed the extended mask emulator tests. Normal boot did not enter the intermittent path. All 450 focused host tests and nine staged suites passed.
+
+Epoch 2056 slot 1 generation 685 recorded the 960 depth draws, three pyramid passes and 729 CS619 groups. CS624 prepared its pipeline at segment 1 with 302 groups and no flush. Binding 3 retained 960,000 bytes at 10AA9850000. Binding 4 retained 608,000 bytes at 10AAFFAA9D8. The latter is not 16-byte aligned, so binding the containing allocation at that offset requires alignment handling. Binding 13 lane zero had 802 records of stride eight and offset zero. Binding 8 failed the structured read contract for lane 1, root 10188F79A0 and alias 10188F79E0 with generation 2882 and range 44. CS624 did not dispatch.
+
+The stock job 62 [44-byte writer](world65r-billboard.c) is absent from the previous three native close sites. 0131FD30 remains header-only in Hex-Rays after regenerating the [world65p references](world65p-verify.tsv). The other 22 bodies regenerated. The [world65q batch](world65q-verify.tsv) verified 23 sites with matching trial and reopen reports and 22 full pseudo-C bodies. Both database file hashes differed from their respective trials.
+
+Table 10A0046DDF0, args 10AAC52AD80 and list 10AA8260900 met at row 1916 segment zero before the same 063EF15D fault, with no submission. See target/ps5-kyty-world65q.log(.err) and target/svtrace/world65q/probes.jsonl.
+
+## World65r billboard record publication
+
+At 013212B1 the fourth structured close checks the selected child and uses the same backing refresh as the three other post-default writers. Its map destination is at RSP +5A0h. The staged checks and the post-default close Unicorn test passed. The normal boot reached 013212B6 with child 10188F79A0. The eleven dwords matched the [manual writer excerpt](world65r-billboard.c), including the live word 44340000. The original slot selection and failure branches remain in place.
+
+At epoch 1838 slot 2 generation 611 the title recorded all 960 depth draws and three pyramid passes. This time phase 35 ordered the groups 624, 619, 625, 634, 629, 639, 621. CS619 correctly did not run past CS624. The CS624 preparation previously attached to the CS619 continuation was therefore missed. The writer trace proves the data reached the close. A native lease for the consumer still needs confirmation.
+
+Table 10A0046D720, work 102DE33E00, args 10AAC82A700 and list 10AA8561500 joined at proxy row 1607 segment zero before 063EF15D wrote to 8. See target/ps5-kyty-world65r.log(.err) and target/svtrace/world65r/probes.jsonl.

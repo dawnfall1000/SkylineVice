@@ -1,5 +1,7 @@
 # Batch 2: state at the 2026-12-11 stop
 
+See [job 62](world62.md) for the subsequent root migration, C12 table correction, item constant snapshot and remaining boot gate.
+
 These are review findings against the cited revisions. Later fixes are identified below. Successful integration does not certify runtime behavior.
 
 ## Compute-item scope (`t_44dcb2dd` -> `t_9035cb1c` 05c8836c -> `t_47b44aa2` 7863174b)

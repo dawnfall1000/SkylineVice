@@ -1,5 +1,7 @@
 # World consumer implementation — blocked, not installed
 
+> Update for 2026-12-12. [World64r](../boundary-coverage/world62.md#world64r-technique-registration-and-admission) restores the four device registrations, serializes the original registrar and captures immutable profile keys per ordinal in both mounted catalogs. Native job 65 now selects techniques against the captured publication during normal startup. The missing admission described below reflects the earlier revision. Cold loading, world draw submission and downstream GPU work remain open.
+
 Task `t_ecf3cb67`, coherent source `7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542`.
 This is a partial implementation receipt, **not task completion**. No whole-job
 world owner, production `NativeListSink`, mode-2/active-PathA GPU owner, or live
