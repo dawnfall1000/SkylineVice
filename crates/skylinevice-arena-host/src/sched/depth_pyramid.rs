@@ -281,6 +281,27 @@ fn lookup(
     Ok(receipt.pair)
 }
 
+/// The aggregate model pass reads only the destination, through
+/// DepthPyramidWholeView. It has no rotating source or prop work key.
+pub(crate) fn require_model_pyramid(
+    image: usize,
+    frame: FrameGeneration,
+    view: &OwnedSampledView,
+) -> Result<()> {
+    let slots = RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
+    let receipt = slots.get(&image).and_then(|s| s.get())
+        .context("CS656 missing job65 depth receipt")?;
+    ensure!(receipt.frame == frame, "CS656 stale pyramid {:?} for {frame:?}", receipt.frame);
+    receipt.pair[1].require(
+        PyramidImage {
+            backing: view.backing_key(),
+            handle: view.image().image,
+            dimensions: (view.image().mips, view.image().layers),
+        },
+        view.range(),
+    )
+}
+
 /// CS619 consumes the rotating input followed by the complete job 65
 /// pyramid. This proves recording order, not GPU completion.
 pub(crate) fn require_job65_pyramid(

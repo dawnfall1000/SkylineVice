@@ -153,6 +153,21 @@ pub fn lower_mesh_list_stage(
     label_mesh_stage(input, lower_mesh_code(input, input.code, opts, reflection, vec![])?)
 }
 
+/// Keep both arms of the model's single-list switch. USER[10] selects a
+/// runtime UINT view and a 16-element block within that view.
+pub fn lower_model_list_stage(
+    input: &StageInput<'_>,
+    opts: &Options,
+    reflection: &crate::reflect::ReflectOptions,
+) -> Result<MeshLowered> {
+    model_list_selector(input)?.with_context(|| format!("missing model list selector for {}", input.key))?;
+    ensure!(
+        reflection.runtime_typed_vsharp.get(LIST_TABLE) == Some(&crate::api::Comp::Uint),
+        "model meshlet list requires UINT elements at {LIST_TABLE}"
+    );
+    label_mesh_stage(input, lower_mesh_code(input, input.code, opts, reflection, vec![])?)
+}
+
 fn label_mesh_stage(input: &StageInput<'_>, mut m: MeshLowered) -> Result<MeshLowered> {
     ensure!(
         m.lowered.push.field(MESHLET_BASE_FIELD).is_some_and(|f| f.dwords == 1),
@@ -733,6 +748,76 @@ fn direct_selector(prog: &Program, user: u16) -> Option<IndirectSelection> {
 
 const LIST_TABLE: &str = "USER[0]{0x20}+0x0[]";
 
+/// 00300380 publishes a different list word from the 001AE14C proxy path.
+/// Check the consumer's addressing before exposing that contract to the host.
+pub fn model_list_selector(input: &StageInput<'_>) -> Result<Option<IndirectSelection>> {
+    if !is_fast_launch(input) || super::user_sgpr_base(input) != USER_BASE {
+        return Ok(None);
+    }
+    Ok(model_list_selection(&crate::decode(input.code)?, input.user_sgprs))
+}
+
+// VS6303..6306. PC 7C branches to the direct arm. On fallthrough, PCs
+// 80..CC read list[(word >> 10 & 0x1ffff) * 16 + group] & 0xffff.
+// The table and group registers vary even within the same technique.
+fn model_list_selection(prog: &Program, user: u16) -> Option<IndirectSelection> {
+    let sel = direct_selector(prog, user)?;
+    let ins = &prog.ins;
+    let at = ins.binary_search_by_key(&sel.branch_pc, |i| i.pc).ok()?;
+    if sel.user_dword != 10 || sel.mask != 1 << 28
+        || selector_origin(prog, at, sel.branch_pc, 18)? != 10
+        || selector_origin(prog, at, sel.branch_pc, 8)? != 0
+        || selector_origin(prog, at, sel.branch_pc, 9)? != 1
+    {
+        return None;
+    }
+    let [flag, lds, wait, header, first, ready, count, cmp, skip] = ins.get(at.checked_sub(8)?..=at)? else {
+        return None;
+    };
+    let group = (first.w[0] >> 17) & 0xff;
+    let limit = count.sdst7();
+    if flag.name != "s_and_b32" || flag.sdst7() != 107 || flag.w[0] & 0xffff != 0xff12 || flag.lit() != Some(sel.mask)
+        || lds.name != "ds_read_b32" || lds.w[1] != 0 || wait.name != "s_waitcnt"
+        || header.name != "s_buffer_load_dword" || (header.w[0] >> 6) & 0x7f != 106
+        || first.name != "v_readfirstlane_b32" || first.w[0] & 0x1ff != 256
+        || group >= 106 || group == limit || ready.name != "s_waitcnt"
+        || count.name != "s_and_b32" || count.w[0] & 0xffff != 0xff6a || count.lit() != Some(0x1ffff)
+        || cmp.name != "s_cmp_lg_u32" || cmp.w[0] & 0xffff != 0x6b80
+    {
+        return None;
+    }
+    let [table, block, index, scale, mask, add, w0, view, w1, load, w2, low, jump] = ins.get(at + 1..at + 14)? else {
+        return None;
+    };
+    let [direct, nop, clamp, mov, join] = ins.get(at + 14..at + 19)? else { return None };
+    let base = (table.w[0] >> 6) & 0x7f;
+    let table_regs = base..base + 4;
+    let sop = |i: &Inst, name: &str, dst, args| i.name == name && i.sdst7() == dst && i.w[0] & 0xffff == args;
+    if skip.branch_target() != direct.pc || jump.name != "s_branch" || jump.branch_target() != join.pc
+        || table.name != "s_load_dwordx4" || table.w[0] & !(0x7f << 6) != 0xf408_0004
+        || table.w[1] != 0xfa00_0020 || base % 4 != 0 || base + 4 > 106
+        || table_regs.contains(&18) || table_regs.contains(&group)
+        // The descriptor index is the low ten bits, in units of 16 bytes.
+        || !sop(block, "s_bfe_u32", 106, 0xff12) || block.lit() != Some(0x11_000a)
+        || !sop(index, "s_lshl_b32", 107, 0x8412) || !sop(scale, "s_lshl_b32", 106, 0x846a)
+        || !sop(mask, "s_and_b32", 107, 0xff6b) || mask.lit() != Some(0x3ff0)
+        // SDWA dword group + scaled block, into v0.
+        || add.name != "v_add_nc_u32" || add.w[0] != 0x4a00_d4f9 || add.w[1] != (0x8686_0600 | group)
+        || [w0, w1, w2].iter().any(|i| i.name != "s_waitcnt")
+        || view.name != "s_buffer_load_dwordx4" || view.w[0] != (0xf428_0000 | (base << 6) | (base >> 1))
+        || view.w[1] != 0xd600_0000
+        || load.name != "buffer_load_format_x" || load.w[0] != 0xe000_2000 || load.w[1] != (0x8000_0000 | (base << 14))
+        || low.name != "v_and_b32" || low.w[0] != 0x3600_00ff || low.lit() != Some(0xffff)
+        || direct.name != "s_cmp_lt_u32" || direct.w[0] & 0xffff != (limit << 8 | group)
+        || nop.name != "s_nop" || !sop(clamp, "s_cselect_b32", 106, 0x8000 | group)
+        || mov.name != "v_mov_b32" || mov.w[0] & 0x01fe_01ff != 106
+        || join.name != "v_readfirstlane_b32" || join.w[0] & 0x1ff != 256
+    {
+        return None;
+    }
+    Some(sel)
+}
+
 /// Recover the entry USER dword controlling a fast-launch program's two
 /// list arms. This inspects the original code without changing either arm.
 /// A caller must still supply the runtime table type when lowering.
@@ -841,6 +926,83 @@ mod tests {
     fn decode(words: &[u32]) -> Program {
         let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
         crate::decode::decode_program_general(&code).unwrap()
+    }
+
+    // Synthetic diamond with independently allocated SGPRs, no title stage or material.
+    fn model_words(base: u32, group: u32) -> Vec<u32> {
+        let count = 24;
+        let wait = 0xbf8c_0000;
+        let mut words = vec![
+            0xbf80_0000, // place for a clobber
+            0x876b_ff12, 1 << 28, // flag
+            0xd8d8_0000, 0, wait, // LDS read
+            0xf420_1a82, 0xfa00_0000, // header
+            0x7e00_0500 | (group << 17), wait,
+            0x8700_ff6a | (count << 16), 0x1ffff,
+            0xbf07_6b80, 0xbf84_0000, // compare and skip
+        ];
+        let skip = words.len() - 1;
+        words.extend([
+            0xf408_0004 | (base << 6), 0xfa00_0020, // runtime table
+            0x93ea_ff12, 17 << 16 | 10, // block
+            0x8f6b_8412, 0x8f6a_846a, 0x876b_ff6b, 0x3ff << 4, // descriptor and block strides
+            0x4a00_d4f9, 0x8686_0600 | group, wait,
+            0xf428_0000 | (base << 6) | (base / 2), 0xd600_0000, wait,
+            0xe000_2000, 0x8000_0000 | ((base / 4) << 16), wait,
+            0x3600_00ff, 0xffff, 0xbf82_0004,
+        ]);
+        let span = words.len() - skip - 1;
+        words[skip] |= span as u32;
+        words.extend([
+            0xbf0a_0000 | (count << 8) | group, 0xbf80_0000, 0x856a_8000 | group,
+            0x7e00_026a, 0x7e20_0500, 0xbf81_0000,
+        ]);
+        words
+    }
+
+    #[test]
+    fn model_list_preserves_single_arm_and_rejects_bad_runtime_type() -> Result<()> {
+        for (base, group) in [(8, 14), (12, 19), (32, 27)] {
+            let words = model_words(base, group);
+            let prog = decode(&words);
+            let sel = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 13 * 4 };
+            assert_eq!(model_list_selection(&prog, 11), Some(sel));
+            assert_eq!(model_list_selection(&prog, 10), None);
+            assert_eq!(nested_list_selection(&prog), None);
+            let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &bytes);
+            input.user_sgprs = 11;
+            input.shader_registers = vec![
+                (super::super::PGM_LO_ES, 0), (super::super::RSRC2_GS, 11 << 1),
+                (VGT_SHADER_STAGES_EN, crate::ngg_forms::COMPACTING_CONFIG),
+            ];
+            assert_eq!(model_list_selector(&input)?, Some(sel));
+            let mut reflection = crate::reflect::ReflectOptions::default();
+            reflection.runtime_typed_vsharp.insert(LIST_TABLE.into(), crate::api::Comp::Float);
+            let err = lower_model_list_stage(&input, &Options::default(), &reflection).err().unwrap();
+            assert!(err.to_string().contains("UINT"));
+            input.wave32 = true;
+            assert_eq!(model_list_selector(&input)?, None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn model_list_checks_table_selector_and_address_arithmetic() {
+        for (base, group) in [(16, 14), (12, 15), (10, 14)] {
+            assert_eq!(model_list_selection(&decode(&model_words(base, group)), 11), None);
+        }
+        for (index, word) in [
+            (0, 0xbe92_0380), // selector clobber
+            (0, 0xbe88_0380), (0, 0xbe89_0380), // table address clobbers
+            (2, 1 << 27), (15, 0xfa00_0030), (17, 16 << 16 | 10),
+            (21, 0xff0), (23, 0x8686_060f), (26, 0xd400_0000),
+            (29, 0x8003_0000), (32, 0x7fff), (33, 0xbf82_0003),
+        ] {
+            let mut words = model_words(8, 14);
+            words[index] = word;
+            assert_eq!(model_list_selection(&decode(&words), 11), None, "word {index} = {word:#x}");
+        }
     }
 
     fn nested_list_words() -> Vec<u32> {

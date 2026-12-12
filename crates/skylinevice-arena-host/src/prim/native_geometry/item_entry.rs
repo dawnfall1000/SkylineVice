@@ -450,12 +450,14 @@ pub(super) fn prepare_model(
     })
 }
 
-pub(super) fn emit_model(image: usize, ctx: usize, draw: ModelDraw) -> Result<()> {
+pub(super) fn emit_model(
+    image: usize, ctx: usize, draw: ModelDraw, work: Option<&super::model_work::ModelWork>,
+) -> Result<()> {
     ensure!(thread_render_state::current() == Some(ctx), "model draw lost its render block");
     ensure!(ptr(&ImageMemory::live()?, ctx + draws::CTX_PASS)? == draw.pass,
         "model draw pass changed before emission");
     let status = emit_item(image, ctx, draw, |count| {
-        mesh_route::record_model(image, ctx, count)?;
+        mesh_route::record_model(image, ctx, count, work)?;
         Ok(draws::NATIVE)
     })?;
     ensure!(status == draws::NATIVE, "model indexed draw returned {status} without a native emitter");

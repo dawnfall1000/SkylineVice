@@ -75,7 +75,7 @@ fn mounted_proxy_family() -> Result<()> {
                     &ready,
                     &pass.stages,
                     EnabledShaderFeatures::default(),
-                    true,
+                    mesh_draw::Selection::Proxy,
                 )?;
                 // Distinct stand-in slots exercise link and remap only.
                 // Live residency, actual semantic IDs and strides require a boot.

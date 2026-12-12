@@ -85,6 +85,7 @@ pub(crate) fn lower_flush(
     enabled: crate::vk_device::EnabledShaderFeatures,
 ) -> Result<sv_shader::Lowered> {
     let (variation, hash) = match ordinal {
+        656 => (2, 0x0ae1_4dc0_592b_4a1b),
         664 => (12, 0x8cb4_7ba6_f3b3_0e62),
         665 => (13, 0xa8fd_9592_9bab_9d49),
         671 => (19, 0x3a0c_4b9a_027a_1fca),

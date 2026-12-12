@@ -183,6 +183,10 @@ fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option
     // 02994423 binds 2DF8A231, the 025D4490 selector-42 output at 0B3F5A50.
     // Pass 19 also reads the +68 row map with format 42 at 024A2E2A.
     let (expected, user, offsets): (u64, u16, &[u32]) = match (id.family, id.ordinal) {
+        // 01319F00 binds the UINT meshlet queue. CS656 PC 1088 and
+        // CS658 store packed IDs consumed by the model list as integers.
+        (5, 656) => (0x0ae1_4dc0_592b_4a1b, 2, &[0x40]),
+        (5, 658) => (0x84b5_154c_025c_ac5f, 2, &[0x40]),
         (5, 664) => (0x8cb4_7ba6_f3b3_0e62, 0, &[0x10]),
         (5, 665) => (0xa8fd_9592_9bab_9d49, 2, &[0, 0x50]),
         (5, 671) => (0x3a0c_4b9a_027a_1fca, 0, &[0, 0x10]),
@@ -194,7 +198,10 @@ fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option
     let mut hints = sv_shader::reflect::ReflectOptions::default();
     // CS665 A18..A88 computes a nonnegative integral mip in v16 for the
     // red gathers at B34/B9C/C08/C6C. Only its exact mounted code qualifies.
-    hints.integral_red_border_gather = id.ordinal == 665;
+    // CS656 D84..D94 sets v17=max(0,ceil(log2(span))-2). DF0
+    // selects the coarser integral v10 when the rectangle exceeds 4.
+    // E9C/F04/F70/FD4 use the same red channel and border sampler.
+    hints.integral_red_border_gather = matches!(id.ordinal, 656 | 665);
     for &offset in offsets {
         hints.comp_hints.insert(sv_shader::ResourcePath::user(user, offset).key(), sv_shader::Comp::Uint);
     }
@@ -381,6 +388,12 @@ mod tests {
         assert!(meshlet_culling_hints(id, || hash ^ 1).is_none());
         assert!(meshlet_culling_hints(StageId { family: 4, ..id }, || hash).is_none());
         assert!(meshlet_culling_hints(StageId { ordinal: 672, ..id }, || hash).is_none());
+        let model = StageId { ordinal: 656, ..id };
+        let model_hash = 0x0ae1_4dc0_592b_4a1b;
+        let model_hints = meshlet_culling_hints(model, || model_hash).unwrap();
+        assert!(model_hints.integral_red_border_gather);
+        assert_eq!(model_hints.comp_hints.get("USER[2]+0x40"), Some(&sv_shader::Comp::Uint));
+        assert!(meshlet_culling_hints(model, || model_hash ^ 1).is_none());
         let reserve = StageId { ordinal: 664, ..id };
         let reserve_hints = meshlet_culling_hints(reserve, || 0x8cb4_7ba6_f3b3_0e62).unwrap();
         assert_eq!(reserve_hints.comp_hints.len(), 1);

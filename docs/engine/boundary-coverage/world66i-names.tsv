@@ -1,0 +1,32 @@
+va	name	kind	comment
+000A4C8D	CheckModelItemPostBindTls	code	world66ht job 70 model handoff. Observed TLS flags 1043h, tier 8, seven meshlets and terrain_lod_grass_wetness pass 0. The fallback selects 00300380 with implicit instance count.
+003003F5	LoadModelMeshCullFlags	code	Reads the TLS flags at -1190h for model mesh emission. Bits 0 and 1 participate in aggregate culling.
+00300476	TestModelPassAggregateCull	code	Pass row byte +10 bit 4 allows aggregate culling. Set in world66ht at the upstream handoff.
+003004DC	SelectModelCullTierPath	code	Tier below 9 permits the normal list path. Higher tiers need the remaining flag and wrapper checks before direct emission.
+003004FD	AcquireModelCullLane	code	Call 00309760 to acquire a lane for the buffered model work.
+003006FD	CheckModelCullRowCapacity	code	Check draw bank count against 400h rows. Queue word capacity is checked separately.
+00300793	FlushModelCullBankOnRollover	code	Call 01319F00 to consume buffered cull work before reuse.
+00300933	StoreModelCullTransformRowY	code	Implicit instance packs three 16-byte rows with translation relative to view origin in W. Middle row.
+00300A58	ReadModelCullViewMode	code	View byte +714h contributes to the group record flags.
+00300B37	LocateForwardModelCullRecord	code	Forward group records use 24-byte stride from TLS -1140h. Each covers up to 64 meshlets.
+00300B91	StoreModelCullListBaseAndRow	code	Record +10h packs list base in low 20 bits and indirect argument row in bits 20 through 29.
+00300D5D	AlignModelVisibilityListEnd	code	Align next model list base to 16 elements.
+00300D71	AdvanceModelCullArgumentRow	code	Advance one row per indirect draw.
+00300D96	EncodeModelSingleListSelector	code	Set bit 28 for single-list meshlet selection. Mounted terrain VS6303 consumes this bit in USER[10].
+00300E17	PublishModelMeshListSelector	code	Call 00920E20 for the model list selector before indirect emission.
+00300E68	EmitModelCullIndirectDraw	code	Call 000115B0 with argument byte offset 32 times draw row. Lane root rotates modulo three.
+003011E6	EmitModelMeshDirectFallback	code	Separate direct branch. The observed job 70 inputs select the aggregate path.
+0131A217	DispatchModelCullSetup	code	Setup pass dispatches 16 groups when flag 800h is clear.
+0131A2D0	PrepareBufferedModelCullInputs	code	Call 063EEB00 to pack record offsets and camera data for buffered culling.
+0131AB66	PublishForwardModelCullPass	code	Forward pass uses base plus 2, variant flags and phase 65 adjustment. Job 70 inputs imply CS656.
+0131ACFC	DispatchForwardModelCull	code	Indirect dispatch at byte offset zero. Mounted CS656 uses 64 threads and appends meshlet IDs.
+0131AE32	SelectReverseModelCullPass	code	Reverse pass begins at base plus 6 with flag and phase adjustments.
+0131AFBC	DispatchReverseModelCull	code	Reverse-list indirect dispatch at byte offset 32. Separate from forward records.
+0131B268	DispatchModelCullFinalizer	code	Indirect dispatch at byte offset 64 with selector 1.
+063EEBE8	StoreCullRecordRelativeOffset	code	Parameter +60h starts the cull constants with the group record offset.
+063EEC0F	StoreCullTransformRelativeOffset	code	Parameter +64h is the transform offset relative to the selected root.
+063EEC2F	StoreCullReverseRelativeOffset	code	Parameter +68h is the reverse index offset.
+063EEC85	CopyCullViewMatrix280	code	View +280h to parameter +6Ch, first matrix after the three offsets.
+063EECA4	CopyCullViewMatrix80	code	View +80h to parameter +ACh.
+063EEDDD	StoreCullComposedMatrix	code	Begin storing the composed transform at parameter +ECh. Preserve multiply-add order.
+063EEE15	CopyCullViewVector400	code	Copy view +400h to parameter +12Ch before the two three-component vectors.

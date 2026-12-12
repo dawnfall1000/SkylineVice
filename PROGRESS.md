@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66g](docs/engine/boundary-coverage/world62.md#world66g-proxy-mesh-family) recorded prop_2lyr_batch and reached job 70. The inline pass comparison faulted at 0009D074 before submission.
-- **Next** — Goal paused. [world66h](docs/engine/boundary-coverage/world62.md#world66h-model-pass-handoff) installs native inline material, item and draw handling. On resume run boundary coverage, then normal startup to verify 0009D074, job 70, frame submission, completion and visible 3D.
+- **Last boot** — [world66i](docs/engine/boundary-coverage/world62.md#world66i-model-visibility) played 450 intro frames. At 1440p job 65 recorded 476 depth draws, then the 720p-only pyramid check blocked production. Job 69 stopped on an unpublished proxy row before the new job 70 model path.
+- **Next** — Verify the variable-size depth pyramid through CS624/625/629, CS665 and proxy rows. Then check job 70 model culling, frame submission, completion and visible 3D. Recheck the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66i)
+
+[Two world66h boots](docs/engine/boundary-coverage/world62.md#world66i-model-visibility) passed the inline material fault. The model probe identified terrain_lod_grass_wetness, seven meshlets and the aggregate list branch. Added signed scalar extraction, single-list shader lowering, a mounted census and a Vulkan forward culling path. Refreshed 31 IDA sites, the text export, query pool and named pseudo-C.
 
 ### 2026-12-12 (Zword tooling)
 

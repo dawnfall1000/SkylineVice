@@ -4,6 +4,7 @@
 use super::draw_ops::GeomOp;
 use super::item_entry::{self, ModelDraw};
 use super::material_bind;
+use super::model_work::{self, ModelWork};
 use super::title_mem::{ImageMemory, TitleMemory, tls};
 use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
 use anyhow::{Context, Result, bail, ensure};
@@ -60,20 +61,35 @@ fn direct_scalar(mem: &mut impl TitleMemory, ctx: usize, index: usize) -> Result
     Ok(())
 }
 
+enum MeshPath {
+    Skip,
+    Direct,
+    Indirect(ModelWork),
+}
+
+// 00300521..00300555 selects the override's raster index when installed.
+// BYTE13 of RasterStateInternTable[54 + index] contributes bit 0 of the tag.
+fn raster_three(mem: &impl TitleMemory, ctx: usize) -> Result<bool> {
+    let state = mem.u64_at(ctx + 0x121e0)? as usize;
+    let index = mem.u8_at(if state == 0 { ctx + 0x1221c } else { state + 0x1c })?;
+    let table = mem.global(0x0e38_4990);
+    Ok(mem.u8_at(table + 16 * usize::from(index) + 0x36d)? == 3)
+}
+
 fn fallback(
     mem: &mut impl TitleMemory,
     image: usize,
     ctx: usize,
     tls: usize,
     pass: usize,
-) -> Result<bool> {
+) -> Result<MeshPath> {
     let tier = mem.u8_at(ctx + 0x125d3)?;
     ensure!(
         tier < 12,
         "model mesh tier {tier} needs the indirect producer"
     );
     if mem.u8_at(tls - 0x10d3)? != 0 {
-        return Ok(false);
+        return Ok(MeshPath::Skip);
     }
     let mut flags = mem.u16_at(tls - 0x1190)?;
     if mem.u8_at(tls - 0x10c1)? == 0 {
@@ -81,8 +97,6 @@ fn fallback(
         mem.put_u8(tls - 0x1190, flags as u8)?;
         mem.put_u8(tls - 0x10c1, 1)?;
     }
-    // A selected culling/indirect leg or a required renderer rollover
-    // needs a separate producer. Never substitute a full direct draw.
     let record = mem.u64_at(ctx + 0x125d8)? as usize;
     ensure!(record != 0, "model mesh missing its pass row");
     let item = mem.u64_at(tls - 0xa80)? as usize;
@@ -90,7 +104,12 @@ fn fallback(
     let indirect = flags & 3 == 3
         && mem.u8_at(record + 10)? & 16 != 0
         && (tier < 9 || flags & 0x80 != 0 || mem.u64_at(wrapper + 8)? >> 63 != 0);
-    ensure!(!indirect, "model mesh selected 00300380 indirect work");
+    if indirect {
+        // The private visibility bank supplies USER[10] at draw time.
+        // Leave the linked direct scalar and its dirty state untouched.
+        let work = model_work::prepare(mem, tls, wrapper, flags, tier, raster_three(mem, ctx)?)?;
+        return Ok(MeshPath::Indirect(work));
+    }
     ensure!(
         flags & 0x19 != 9,
         "model mesh requires 00309760 command lane transition"
@@ -107,7 +126,7 @@ fn fallback(
             "unresolved model mesh scalar {id} in {layout:?}"
         );
     }
-    Ok(true)
+    Ok(MeshPath::Direct)
 }
 
 fn step(
@@ -154,14 +173,18 @@ fn step(
         }
         2 => {
             let draw = PENDING.with(|s| take(&mut s.borrow_mut(), frame, ctx))?;
-            if matches!(draw.op, GeomOp::DirectIndexAuto { .. })
-                && !fallback(&mut mem, image, ctx, tls, draw.pass)?
-            {
-                return Ok(HANDLED);
-            }
+            let work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
+                match fallback(&mut mem, image, ctx, tls, draw.pass)? {
+                    MeshPath::Skip => return Ok(HANDLED),
+                    MeshPath::Direct => None,
+                    MeshPath::Indirect(work) => Some(work),
+                }
+            } else {
+                None
+            };
             let pass = draw.pass;
             let op = draw.op;
-            item_entry::emit_model(image, ctx, draw)
+            item_entry::emit_model(image, ctx, draw, work.as_ref())
                 .with_context(|| format!("model {pass:#x} {op:?}"))?;
             sv_core::startup_guard_log::observe_once(
                 "model emission returned",
@@ -230,6 +253,54 @@ mod tests {
         assert_eq!(take(&mut stack, 30, 42).unwrap().pass, 31);
         assert_eq!(take(&mut stack, 10, 42).unwrap().pass, 11);
         assert!(take(&mut stack, 10, 42).is_err());
+    }
+
+    #[test]
+    fn model_raster_override_takes_precedence() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let ctx = 0x20_000;
+        let state = 0x40_000;
+        let table = mem.global(0x0e38_4990);
+        mem.put_u8(ctx + 0x1221c, 5)?;
+        mem.put_u8(table + (54 + 5) * 16 + 13, 3)?;
+        assert!(raster_three(&mem, ctx)?);
+        mem.put_u64(ctx + 0x121e0, state as u64)?;
+        mem.put_u8(state + 0x1c, 0xff)?;
+        mem.put_u8(table + (54 + 255) * 16 + 13, 2)?;
+        assert!(!raster_three(&mem, ctx)?);
+        mem.put_u8(table + (54 + 255) * 16 + 13, 3)?;
+        assert!(raster_three(&mem, ctx)?);
+        Ok(())
+    }
+
+    #[test]
+    fn model_job70_handoff_preserves_direct_scalar() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let (ctx, tls, row, item, wrapper, view) =
+            (0x20_000, 0x40_000, 0x50_000, 0x60_000, 0x70_000, 0x80_000);
+        mem.put_u8(ctx + 0x125d3, 8)?;
+        mem.put_u64(ctx + 0x125d8, row as u64)?;
+        mem.put_u8(row + 10, 0x10)?;
+        mem.put_u8(tls - 0x10c1, 1)?;
+        mem.write(tls - 0x1190, &0x1043u16.to_le_bytes())?;
+        mem.put_u64(tls - 0xa80, item as u64)?;
+        mem.put_u64(item + 0x40, wrapper as u64)?;
+        mem.put_u32(wrapper + 8, 0x033e_0007)?;
+        mem.put_u64(tls - 0x20, view as u64)?;
+        mem.put_u8(view + 0x714, 1)?;
+        mem.put_u32(tls - 0x10e0, 70)?;
+        mem.put_u32(ctx + USER_MIRROR + 40, 0xdead)?;
+        mem.put_u32(ctx + 0x1e728, 15)?;
+        let MeshPath::Indirect(work) = fallback(&mut mem, 0, ctx, tls, 0)? else {
+            panic!("job 70 lost the selected model cull")
+        };
+        assert_eq!((work.phase, work.count, work.groups), (70, 7, 1));
+        assert_eq!(work.records[0][0], 0x0600_0001);
+        assert_eq!(mem.u32_at(ctx + USER_MIRROR + 40)?, 0xdead);
+        assert_eq!(mem.u32_at(ctx + 0x1e728)?, 15);
+        mem.put_u8(tls - 0x10d3, 1)?;
+        assert!(matches!(fallback(&mut mem, 0, ctx, tls, 0)?, MeshPath::Skip));
+        Ok(())
     }
 
     #[test]

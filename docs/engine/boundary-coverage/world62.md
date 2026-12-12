@@ -1122,7 +1122,7 @@ Job 70 then applied its inherited scissor. The fault stack contains 0031CDB3 aft
 
 ### world66h model pass handoff
 
-The last live result is still world66g. The goal was paused before this build ran the title. No later runtime result or submission should be inferred.
+At handoff the last live result was world66g. The two subsequent verification runs are recorded below.
 
 The installer adds three byte-checked sites to the existing native material installer. The original variation selector, per-item callback, TLS initialization and cleanup, primitive reset and fixed-state iteration stay in the retail function. A thread outside the native render block replays the displaced instructions. Within it a failure is reported by phase and stops before a stale draw.
 
@@ -1140,5 +1140,19 @@ The [13 new instruction sites](world66h-names.tsv) passed [fresh reopen verifica
 
 - The ignored mesh_route::proxy_census::mounted_proxy_family test reads the local shaders.rpf through SKYLINEVICE_SHADERS_RPF and writes the optional SV_PROXY_CENSUS TSV. The present run used F:/GTAVIPS5/shaders.rpf directly. The allocated-lane matcher requires proven spill provenance for alternate inline lanes. With default features 311 of 1,324 candidate passes across 77 vertex ordinals reached descriptor planning, including 50 of 74 pass-zero candidates. Remaining failures are listed in target/world66h/offline.tsv. The denominator is a structural candidate set across the catalog, not gameplay coverage.
 - target/world66h-merged-test.log records 537 passing host tests. target/world66h/shader-test.log records 18 passing shader tests. The release build and attach gates passed with 987 imports, 1,060 exports and no unresolved armed imports. All three model thunks passed tools/title-startup/tests/prim/test_ps5_model_pass.py. It compares ELF and stock PE bytes, native handoffs and original replay targets in the staged PE.
-- Before a resumed boot run tools/census/boundary_coverage.py against the current staged PE. Keep world66g as the live baseline. Check the three phases in order, job 70 and its sibling lists, buffer ownership and actual GPU submit, completion and presentation. Recheck the reported turquoise transition artifact separately.
+- Each verification boot uses a fresh boundary census against the staged PE. Recheck the reported turquoise transition artifact separately.
 - The Xbox source survey and unpacked PS5 identity checks are in [the shader contract](../ps5-instance-culling-contract.md#xbox-comparison). The Xbox game copy was not opened or run. [Baked BVH reuse](../vulkan-rt/baked-scene-conversion.md#archive-and-reuse-follow-up-2026-12-12) is still a separate streaming and native acceleration structure integration task.
+
+### world66i model visibility
+
+Both normal runs used world66h stage `f9047700e4951ca305b16aa082d2c98d005eb49e69e604f5d9e1ccf3636741de`. The two pre-boot censuses each counted 1,832 uncovered sites among 5,116 edges, spanning 327 renderer entries. Logs and captures are local under `target/` with prefixes world66h and world66ht.
+
+- The intro reached 450 frames. Job 69 recorded the prop_2lyr_batch draw. Job 70 passed 0009D074 and reached the native phase 2 refusal at 000A4CDF for aggregate work. The deliberate stop preceded world submission.
+- The [probe](world66i.probes) at 000A4C8D captured the caller chain 0634FEF5 → 06346C45 → 003231B1 → 0031CDB3. The effect registry identified terrain_lod_grass_wetness, selector 0, pass 0, VS6303, hash 5aa8505e22d5f40c. TLS flags 1043h, tier 8, pass byte 10 equal to 10h, wrapper word 033E0007h, mode 1 and a null alternate transform select seven meshlets in one forward group.
+- Static analysis of 000A7B10 → 00300380, 01319F00 and 063EEB00 identifies the forward cull and its GPU consumer. The live probe established the inputs only. See the [shader and resource contract](../ps5-instance-culling-contract.md#model-visibility-on-job-70).
+
+[31 instruction sites](world66i-names.tsv) passed [canonical reopen verification](world66i-verify.tsv). Added 26 names and retained five existing names with role comments. All eight query copies use SHA-256 `81356f482b0c37080d0854323278b93d067254681db3fb2eede700debe8b0999`. Hex-Rays regenerated 00300380, 01319F00 and 063EEB00. 0009B250 still needs its separate manual excerpt. Zword sync verified 15,962 mirrored names at revision 5.
+
+Mounted census with F:/GTAVIPS5/shaders.rpf and default features identified 2,401 structurally matching graphics candidates across 402 vertex ordinals. 1,925 reached binding plans including the private queue claim. Pass zero reached 267 of 269. The two remaining pass-zero export failures are VS1088 and VS1122. For terrain, pass zero succeeded. Passes 1–3 still fail derivative checks in paired pixel stages 6063 and 6064. All ten compute variations translated, covering eight distinct stage ordinals. See `target/world66i/model.tsv` and the [mounted test](../../../crates/skylinevice-arena-host/src/prim/native_geometry/model_census.rs).
+
+35 focused tests and the ignored mounted test passed. The Windows stage passed all gates with 987 imports, 1,060 exports and no unresolved armed imports. World66i used the same staged PE and census as world66h with arena DLL SHA-256 `6ee18c324d6c8857ef30fe05e7fd5f375991c141deb4ae70718cb063d4839029`. Normal startup reached 450 intro frames. In epoch 1280, slot 2, generation 425, job 65 recorded 476 depth draws and 10,895 groups. The fixed pyramid check rejected 2560×1440 → 1024×512 with ten mips. CS624/625/629 lacked the required current-frame receipt. Job 69 then stopped at 001AE14C on unfinalized row 957 for prop_batch_slod_regiontint_cpv. The new job 70 route remains unverified. Local evidence is in `target/ps5-kyty-world66i.log.err`, `target/world66i-coverage.log` and `target/world66i-run.txt`.

@@ -917,6 +917,33 @@ mod r44_k1_tests {
     }
 
     #[test]
+    fn scalar_signed_bit_field_extract() {
+        for (src, control, expected) in [
+            // The low signed halves used by meshlet_culling CS656 at 0x1cc and 0x1d4.
+            (0xabcd_8001, 0x0010_0000, 0xffff_8001u32),
+            (0xabcd_7fff, 0x0010_0000, 0x7fff),
+            (0xffff_0000, 0x0010_0000, 0),
+            (0x0000_00a0, 0x0004_0004, 0xffff_fffa),
+            (0xffff_ffff, 0x0000_001f, 0),
+            (0x8000_0001, 0x0020_0000, 0x8000_0001),
+            (0x9000_0000, 0x0008_001c, 0xffff_fff9),
+            (0x8000_0000, 0x0040_003f, 0xffff_ffff),
+        ] {
+            let input = SIn {
+                a: [src, 0],
+                b: [control, 0],
+                scc: u32::from(expected == 0),
+                old: [0; 2],
+                exec: [0; 2],
+            };
+            let r = salu(&mut Cpu, "s_bfe_i32", input).unwrap().unwrap();
+            assert_eq!(r.dwords, 1);
+            assert_eq!(r.d[0], expected, "src={src:#x} control={control:#x}");
+            assert_eq!(r.scc, Some(u32::from(expected != 0)));
+        }
+    }
+
+    #[test]
     fn f16_operands() {
         let mut b = Cpu;
         assert_eq!(src16_mod(&mut b, 0x3c00_4000, true, false, true), 0xbc00);
@@ -1420,6 +1447,28 @@ pub fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<SOut<B:
         }
         "s_mul_i32" => one32(b.mul(a0, b0), None),
         "s_mul_hi_u32" => one32(b.mulhi_u(a0, b0), None),
+        "s_bfe_i32" => {
+            let m31 = b.k(31);
+            let off = b.and(b0, m31);
+            let t16 = b.k(16);
+            let wsh = b.shr(b0, t16);
+            let m7f = b.k(0x7f);
+            let w = b.and(wsh, m7f);
+            // Extend the source sign first so fields crossing bit 31 keep it.
+            // For a shorter field, move its own sign to bit 31 and extend again.
+            let shifted = b.sar(a0, off);
+            let c32 = b.k(32);
+            let short = b.ult(w, c32);
+            let pad = b.sub(c32, w);
+            let pad = b.and(pad, m31);
+            let pad = b.sel(short, pad, z);
+            let aligned = b.shl(shifted, pad);
+            let field = b.sar(aligned, pad);
+            let empty = b.eq(w, z);
+            let r = b.sel(empty, z, field);
+            let sc = nonzero(b, r);
+            one32(r, Some(sc))
+        }
         "s_bfe_u32" => {
             let m31 = b.k(31);
             let off = b.and(b0, m31);

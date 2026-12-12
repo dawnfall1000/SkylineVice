@@ -138,7 +138,7 @@ fn submit(
         };
         unsafe { ((ctx + CTX_WORK) as *mut u8).write(1) };
         inline_vertex::with_scope(scope, Some(slice), || {
-            record(image, ctx, 0, &mut label, Some(draw))
+            record(image, ctx, 0, &mut label, Some(draw), None)
         })
     }));
     let reason = match outcome {

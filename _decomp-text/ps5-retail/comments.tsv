@@ -13803,6 +13803,7 @@ va	kind	text
 000A4A4A	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 000A4B52	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 000A4C84	line_rpt	world66h [652c8e84ec43:6] | Visibility mode zero. Initialize TLS -A70 and the -AA8 record if needed. Nonempty record calls 002CDFE0 before A4CDF. Preserve this CPU path.
+000A4C8D	line_rpt	world66i [cc02c770545a:2] | world66ht job 70 model handoff. Observed TLS flags 1043h, tier 8, seven meshlets and terrain_lod_grass_wetness pass 0. The fallback selects 00300380 with implicit instance count.
 000A4CDF	line_rpt	world66h [652c8e84ec43:7] | After TLS housekeeping, R12B selects mesh versus indexed. Native draw consumes the already prepared item for this invocation and returns at A615D.
 000A4D22	line_rpt	world64w [fe9223d43882:12] | Below 12 enters the linked mesh program check at 000A6E68. Separate from the lane visibility mode.
 000A4F21	line_rpt	world66g [45b2d4a01b54:13] | Stage zero equal side keys also require equal layout byte +50. Difference or absent side sets 1011 at A4F32.
@@ -21462,7 +21463,23 @@ va	kind	text
 00300305	line_rpt	tail_jump libSceAgc/libSceAgc sceAgcDcbDrawIndex, NID q88lQ+GP5Yk, target ELF VA 0x8f69140
 00300368	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetUcRegisterDirect, NID w4-d0n60hdo, target ELF VA 0x8f69100
 00300394	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+003003F5	line_rpt	world66i [cc02c770545a:3] | Reads the TLS flags at -1190h for model mesh emission. Bits 0 and 1 participate in aggregate culling.
+00300476	line_rpt	world66i [cc02c770545a:4] | Pass row byte +10 bit 4 allows aggregate culling. Set in world66ht at the upstream handoff.
+003004DC	line_rpt	world66i [cc02c770545a:5] | Tier below 9 permits the normal list path. Higher tiers need the remaining flag and wrapper checks before direct emission.
+003004FD	line_rpt	world66i [cc02c770545a:6] | Call 00309760 to acquire a lane for the buffered model work.
+003006FD	line_rpt	world66i [cc02c770545a:7] | Check draw bank count against 400h rows. Queue word capacity is checked separately.
+00300793	line_rpt	world66i [cc02c770545a:8] | Call 01319F00 to consume buffered cull work before reuse.
+00300933	line_rpt	world66i [cc02c770545a:9] | Implicit instance packs three 16-byte rows with translation relative to view origin in W. Middle row.
+00300A58	line_rpt	world66i [cc02c770545a:10] | View byte +714h contributes to the group record flags.
+00300B37	line_rpt	world66i [cc02c770545a:11] | Forward group records use 24-byte stride from TLS -1140h. Each covers up to 64 meshlets.
+00300B91	line_rpt	world66i [cc02c770545a:12] | Record +10h packs list base in low 20 bits and indirect argument row in bits 20 through 29.
+00300D5D	line_rpt	world66i [cc02c770545a:13] | Align next model list base to 16 elements.
+00300D71	line_rpt	world66i [cc02c770545a:14] | Advance one row per indirect draw.
+00300D96	line_rpt	world66i [cc02c770545a:15] | Set bit 28 for single-list meshlet selection. Mounted terrain VS6303 consumes this bit in USER[10].
+00300E17	line_rpt	world66i [cc02c770545a:16] | Call 00920E20 for the model list selector before indirect emission.
+00300E68	line_rpt	world66i [cc02c770545a:17] | Call 000115B0 with argument byte offset 32 times draw row. Lane root rotates modulo three.
 00301065	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+003011E6	line_rpt	world66i [cc02c770545a:18] | Separate direct branch. The observed job 70 inputs select the aggregate path.
 0030122E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0030127E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003012AC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -61164,12 +61181,16 @@ va	kind	text
 01319F00	line_rpt	RecordDoubleBufferedAggregateComputeBatch. Owns paired indirect phases and rotates TLS argument placements and descriptors. Recover bounded resource slices and real completion before native reuse.\nRecordDoubleBufferedAggregateComputeBatch. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 01319F11	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0131A02D	line_rpt	ReadRetailMeshletCullingDispatchEffect. Static consumer of the legacy culling effect root. Live evidence covers registration and buffer publication.
+0131A217	line_rpt	world66i [cc02c770545a:19] | Setup pass dispatches 16 groups when flag 800h is clear.
 0131A297	line_rpt	select_indirect_compute_mode_scalar. Third function input selects 0x00000020 for zero and 0x18000020 otherwise. This scalar is independent of the renderer mode byte used by the scheduled job.
-0131A2D0	line_rpt	indirect_compute_call_batch_argument_producer. Calls the active CPU-side TLS argument producer before the two aggregate-index-dependent phases.
+0131A2D0	line_rpt	indirect_compute_call_batch_argument_producer. Calls the active CPU-side TLS argument producer before the two aggregate-index-dependent phases.\nworld66i [cc02c770545a:20] Role/alias: PrepareBufferedModelCullInputs. | Call 063EEB00 to pack record offsets and camera data for buffered culling.
+0131AB66	line_rpt	world66i [cc02c770545a:21] | Forward pass uses base plus 2, variant flags and phase 65 adjustment. Job 70 inputs imply CS656.
 0131AC8F	line_rpt	indirect_compute_read_first_aggregate_scalar. Stages aggregate index after the first mode scalar, 0x20 or 0x18000020. Calls at 0x0131ACC0/0x0131ACD7 submit two dwords. The pair supplies no byte offset or length.
-0131ACFC	line_rpt	record_first_aggregate_batch_indirect_dispatch. First selected phase passes the argument base and byte offset zero to 0x08535A00. The indirect command reads the first triplet.
+0131ACFC	line_rpt	record_first_aggregate_batch_indirect_dispatch. First selected phase passes the argument base and byte offset zero to 0x08535A00. The indirect command reads the first triplet.\nworld66i [cc02c770545a:22] Role/alias: DispatchForwardModelCull. | Indirect dispatch at byte offset zero. Mounted CS656 uses 64 threads and appends meshlet IDs.
 0131AD9F	line_rpt	indirect_compute_read_second_aggregate_scalar. Stages the same pair plus two optional view indices, with objects selected through 0x0BF03118 and 0x0BF03140. Calls at 0x0131AF7D/0x0131AF94 submit four dwords. Optional ranges and access directions are unverified.
-0131AFBC	line_rpt	record_second_aggregate_batch_indirect_dispatch. Second selected phase passes the same argument base and offset 0x20. A later offset-0x40 call is a neighboring phase.
+0131AE32	line_rpt	world66i [cc02c770545a:23] | Reverse pass begins at base plus 6 with flag and phase adjustments.
+0131AFBC	line_rpt	record_second_aggregate_batch_indirect_dispatch. Second selected phase passes the same argument base and offset 0x20. A later offset-0x40 call is a neighboring phase.\nworld66i [cc02c770545a:24] Role/alias: DispatchReverseModelCull. | Reverse-list indirect dispatch at byte offset 32. Separate from forward records.
+0131B268	line_rpt	world66i [cc02c770545a:25] | Indirect dispatch at byte offset 64 with selector 1.
 0131B479	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0131B4E6	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0131B55A	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -234289,8 +234310,13 @@ va	kind	text
 063EEB00	line_rpt	PrepareTlsBufferedComputeDispatchArguments. Original FS load starts the argument producer. The active path uses parity of the updated sequence dword at guest TLS -0x118C to select its argument block.
 063EEBAC	line_rpt	write_indirect_compute_argument_triplets. Writes two 12-byte dispatch triplets at offsets 0 and 0x20 in the parity-selected TLS argument block. Y and Z are both 1. X values are the differences of TLS counters [-0x1120]-[-0x1128] and [-0x1118]-[-0x111C], respectively.
 063EEBE2	line_rpt	store_first_compute_list_aggregate_offset. Rebases tls[-0x1140] + 24*tls[-0x1128] to 0x0E3BED90 and writes block +0x60. The other fields at +0x64/+0x68 use tls[-0x1130] and tls[-0x1138] + 4*tls[-0x111C]. Missing bases encode zero. The unindexed span length and shader load/store uses are unverified.
-063EEC0F	line_rpt	store_unindexed_compute_list_aggregate_offset. Writes block +0x64 for tls[-0x1130] or zero when absent. Bound and shader access are unverified.
-063EEC2F	line_rpt	store_four_byte_compute_list_aggregate_offset. Writes block +0x68 for tls[-0x1138] + 4*tls[-0x111C] or zero when absent. Four is the observed element spacing.
+063EEBE8	line_rpt	world66i [cc02c770545a:26] | Parameter +60h starts the cull constants with the group record offset.
+063EEC0F	line_rpt	store_unindexed_compute_list_aggregate_offset. Writes block +0x64 for tls[-0x1130] or zero when absent. Bound and shader access are unverified.\nworld66i [cc02c770545a:27] Role/alias: StoreCullTransformRelativeOffset. | Parameter +64h is the transform offset relative to the selected root.
+063EEC2F	line_rpt	store_four_byte_compute_list_aggregate_offset. Writes block +0x68 for tls[-0x1138] + 4*tls[-0x111C] or zero when absent. Four is the observed element spacing.\nworld66i [cc02c770545a:28] Role/alias: StoreCullReverseRelativeOffset. | Parameter +68h is the reverse index offset.
+063EEC85	line_rpt	world66i [cc02c770545a:29] | View +280h to parameter +6Ch, first matrix after the three offsets.
+063EECA4	line_rpt	world66i [cc02c770545a:30] | View +80h to parameter +ACh.
+063EEDDD	line_rpt	world66i [cc02c770545a:31] | Begin storing the composed transform at parameter +ECh. Preserve multiply-add order.
+063EEE15	line_rpt	world66i [cc02c770545a:32] | Copy view +400h to parameter +12Ch before the two three-component vectors.
 063EF0C6	line_rpt	world65z [b8b774253fbb:15] | ESI low three bits become user word bits 29..31.
 063EF0EF	line_rpt	world65z [b8b774253fbb:16] | Bit 28 enables list lookup at stage 0-2262 PC 130. The primary contract additionally sets bit 27.
 063EF151	line_rpt	world65z [b8b774253fbb:17] | Reads pass+168. world65y ctx+121D8 points to a native 16 byte handle with ordinal zero and linked one. Stock layout unavailable.

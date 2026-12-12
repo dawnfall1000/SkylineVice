@@ -1,0 +1,168 @@
+//! Job 70 model and aggregate compute candidates on the mounted retail archive.
+//! Keep the single-list arm live and report any required zero bits.
+use super::{EffectReadiness, EnabledShaderFeatures, PassStages, PassUserData, binder, mesh_draw};
+use crate::startup_native_pass_slots::link_graphics_pass;
+use crate::startup_sv_pixel_binding::lower_pass_stage_with_features;
+use anyhow::{Context, Result, ensure};
+use std::io::{Read, Seek, SeekFrom, Write};
+use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+
+const TERRAIN: &str = "terrain_lod_grass_wetness";
+
+#[derive(Default)]
+struct Layout {
+    groups: Vec<String>,
+    pushes: Vec<String>,
+    bindings: Vec<String>,
+}
+
+impl Layout {
+    fn add(&mut self, shader: &sv_shader::Lowered) {
+        let stage = shader.stage;
+        self.groups.push(format!("{stage:?}={:?}", shader.workgroup));
+        self.pushes.push(format!("{stage:?}={:?}", shader.push));
+        for d in &shader.descriptors {
+            self.bindings.push(format!(
+                "{stage:?} {}:{} {:?} {:?} {} {}",
+                d.set, d.binding, d.kind, d.detail,
+                if d.writable { "write" } else { "read" },
+                d.source.key()
+            ));
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
+fn mounted_model_family() -> Result<()> {
+    let mut file = sv_core::dump::open_shaders_rpf()?;
+    file.seek(SeekFrom::Start(0x40000))?;
+    let mut bytes = vec![0; 0x0E90_0DBF];
+    file.read_exact(&mut bytes)?;
+    let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+    let db = std::sync::Arc::new(
+        decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )
+        .map_err(|e| anyhow::anyhow!("decode: {e:?}"))?,
+    );
+    let ready = EffectReadiness::build(db, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let mut report: Box<dyn Write> = match std::env::var_os("SV_MODEL_CENSUS") {
+        Some(file) => Box::new(std::io::BufWriter::new(std::fs::File::create(file)?)),
+        None => Box::new(std::io::sink()),
+    };
+    writeln!(
+        report,
+        "effect\tpass\tvariation\tstage\tfragment\tcode_hash\tworkgroup\tpush\tbindings\trequired_zero_user_bits\towner_claims\tresult"
+    )?;
+    let mut terrain = [None; 4];
+    let mut compute = [false; 10];
+    let mut traced = false;
+    let mut totals = [0; 4];
+    for effect in ready.effects() {
+        let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
+        for pass in &effect.passes {
+            let (id, fragment, variation) = match &pass.stages {
+                PassStages::Compute(id) if name == "meshlet_culling" => {
+                    let range = &effect.techniques.first().context("missing selector 0")?.passes;
+                    if !range.contains(&pass.ordinal) || pass.ordinal - range.start >= compute.len() {
+                        continue;
+                    }
+                    let index = pass.ordinal - range.start;
+                    compute[index] = true;
+                    (*id, None, Some(index))
+                }
+                PassStages::Graphics { vertex, fragment, .. } => (*vertex, *fragment, None),
+                _ => continue,
+            };
+            let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
+            // Include all four live-family passes even if the proof regresses.
+            let target = name == TERRAIN && pass.ordinal < terrain.len();
+            if variation.is_none() && !target {
+                if !sv_shader::ngg::is_fast_launch(&input) {
+                    continue;
+                }
+                if sv_shader::ngg::model_list_selector(&input)?.is_none() {
+                    continue;
+                }
+            }
+            let hash = sv_shader::fnv1a64(input.code);
+            if target {
+                terrain[pass.ordinal] = Some((id.family, id.ordinal, hash));
+            }
+            let mut layout = Layout::default();
+            let mut clear = String::from("-");
+            let mut claims = String::from("-");
+            let check = (|| -> Result<()> {
+                let enabled = EnabledShaderFeatures::default();
+                if variation.is_some() {
+                    totals[2] += 1;
+                    let shader = lower_pass_stage_with_features(&ready, &pass.stages, id, enabled)?;
+                    layout.add(&shader);
+                    if id.ordinal == 656 {
+                        super::super::model_cull::contract(&shader)?;
+                    }
+                    totals[3] += 1;
+                    return Ok(());
+                }
+                totals[0] += 1;
+                let mesh = mesh_draw::lower_mesh_variant(&ready, &pass.stages, enabled, mesh_draw::Selection::Model)?;
+                for stage in &mesh.stages {
+                    layout.add(&stage.lowered);
+                }
+                clear = format!("{:x?}", mesh.required_zero_user_bits);
+                // Slot identities are stable within each pass. Live descriptors
+                // and the resource lifetimes behind them require a title run.
+                let mut slots = std::collections::BTreeMap::new();
+                let link = link_graphics_pass(
+                    &ready,
+                    effect,
+                    "model census",
+                    pass.ordinal,
+                    &mut |class, hash| {
+                        let next = (slots.len() + 1) as u16;
+                        *slots.entry((class, hash)).or_insert(next << 2)
+                    },
+                )?;
+                let user = PassUserData::from_link_bytes(link.user)?;
+                let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
+                let plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+                claims = format!("{:?}", plan.owner_claims);
+                let (bound, _) = super::proxy_bank::claim_model(&plan, &mesh.mesh().lowered)?;
+                if target && pass.ordinal == 0 {
+                    ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);
+                    traced = true;
+                }
+                totals[1] += 1;
+                Ok(())
+            })();
+            let result = match check {
+                Ok(()) if variation.is_some() => "lowered".to_owned(),
+                Ok(()) => "planned".to_owned(),
+                Err(err) => format!("{err:#}").replace(['\t', '\n', '\r'], " "),
+            };
+            writeln!(
+                report,
+                "{name}\t{}\t{variation:?}\t{}-{}\t{:?}\t{hash:016x}\t{}\t{}\t{}\t{clear}\t{claims}\t{result}",
+                pass.ordinal, id.family, id.ordinal, fragment.map(|f| f.ordinal),
+                layout.groups.join("; "), layout.pushes.join("; "), layout.bindings.join("; ")
+            )?;
+        }
+    }
+    report.flush()?;
+    eprintln!("model census [candidates, planned, compute, lowered] {totals:?}");
+    ensure!(terrain.iter().all(Option::is_some), "terrain coverage {terrain:?}");
+    ensure!(
+        terrain[0] == Some((0, 6303, 0x5aa8_505e_22d5_f40c)),
+        "unexpected terrain pass zero: {:x?}", terrain[0]
+    );
+    ensure!(traced && totals[3] == 10, "missing job 70 model bank or compute plan");
+    ensure!(compute == [true; 10], "selector zero coverage {compute:?}");
+    Ok(())
+}

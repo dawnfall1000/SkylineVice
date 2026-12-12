@@ -278,21 +278,32 @@ pub(crate) fn lower_pass_mesh(
     pass: &crate::startup_effect_readiness::PassStages,
     enabled: crate::vk_device::EnabledShaderFeatures,
 ) -> Result<MeshPass> {
-    lower_mesh_variant(readiness, pass, enabled, false)
+    lower_mesh_variant(readiness, pass, enabled, Selection::Direct)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Selection {
+    Direct,
+    Proxy,
+    Model,
 }
 
 pub(crate) fn lower_mesh_variant(
     readiness: &crate::startup_effect_readiness::EffectReadiness,
     pass: &crate::startup_effect_readiness::PassStages,
     enabled: crate::vk_device::EnabledShaderFeatures,
-    primary_list: bool,
+    selection: Selection,
 ) -> Result<MeshPass> {
     use crate::startup_effect_readiness::PassStages;
     let PassStages::Graphics { vertex, fragment, .. } = pass else { bail!("meshlet pass is not a graphics pass") };
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, *vertex)?;
     ensure!(sv_shader::ngg::is_fast_launch(&input), "stage {}-{} is not a fast-launch NGG stage", vertex.family, vertex.ordinal);
     let options = sv_shader::Options::default();
-    let mesh = if primary_list {
+    let mesh = if selection == Selection::Model {
+        let mut reflection = sv_shader::reflect::ReflectOptions::default();
+        reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
+        sv_shader::ngg::lower_model_list_stage(&input, &options, &reflection)?
+    } else if selection == Selection::Proxy {
         // A catalog ordinal identifies a complete shader, not its shared
         // engine list contract. Each variant keeps its own body and linkage.
         let selector = sv_shader::ngg::mesh_list_selector(&input)?
