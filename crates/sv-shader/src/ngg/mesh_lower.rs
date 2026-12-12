@@ -764,45 +764,63 @@ fn model_list_selection(prog: &Program, user: u16) -> Option<IndirectSelection> 
     let sel = direct_selector(prog, user)?;
     let ins = &prog.ins;
     let at = ins.binary_search_by_key(&sel.branch_pc, |i| i.pc).ok()?;
+    let test = at.checked_sub(8)?;
+    let [flag, lds, wait, header, first, ready, count, cmp, skip] = ins.get(test..=at)? else {
+        return None;
+    };
+    // VS2887 and VS6257 copy USER[10] before reusing s18 for the group.
+    // Prove the source at both the flag test and entry to the list arm.
+    let selector = flag.w[0] & 0xff;
     if sel.user_dword != 10 || sel.mask != 1 << 28
-        || selector_origin(prog, at, sel.branch_pc, 18)? != 10
+        || selector >= 106
+        || selector_origin(prog, test, sel.branch_pc, selector)? != 10
+        || selector_origin(prog, at, sel.branch_pc, selector)? != 10
         || selector_origin(prog, at, sel.branch_pc, 8)? != 0
         || selector_origin(prog, at, sel.branch_pc, 9)? != 1
     {
         return None;
     }
-    let [flag, lds, wait, header, first, ready, count, cmp, skip] = ins.get(at.checked_sub(8)?..=at)? else {
-        return None;
-    };
     let group = (first.w[0] >> 17) & 0xff;
     let limit = count.sdst7();
-    if flag.name != "s_and_b32" || flag.sdst7() != 107 || flag.w[0] & 0xffff != 0xff12 || flag.lit() != Some(sel.mask)
+    if flag.name != "s_and_b32" || flag.sdst7() != 107 || flag.w[0] & 0xffff != (0xff00 | selector) || flag.lit() != Some(sel.mask)
         || lds.name != "ds_read_b32" || lds.w[1] != 0 || wait.name != "s_waitcnt"
         || header.name != "s_buffer_load_dword" || (header.w[0] >> 6) & 0x7f != 106
         || first.name != "v_readfirstlane_b32" || first.w[0] & 0x1ff != 256
-        || group >= 106 || group == limit || ready.name != "s_waitcnt"
+        || group >= 106 || group == limit || group == selector || ready.name != "s_waitcnt"
         || count.name != "s_and_b32" || count.w[0] & 0xffff != 0xff6a || count.lit() != Some(0x1ffff)
         || cmp.name != "s_cmp_lg_u32" || cmp.w[0] & 0xffff != 0x6b80
     {
         return None;
     }
-    let [table, block, index, scale, mask, add, w0, view, w1, load, w2, low, jump] = ins.get(at + 1..at + 14)? else {
+    let [table, a, b, c, d, e, f, g, w1, load, w2, low, jump] = ins.get(at + 1..at + 14)? else {
         return None;
+    };
+    // VS847 schedules both index operations before their block counterparts.
+    // VS733 also places the independent address add after the descriptor load.
+    let (block, index, scale, mask, add, w0, view) = match (a.name, e.name) {
+        ("s_bfe_u32", "v_add_nc_u32") => (a, b, c, d, e, f, g),
+        ("s_lshl_b32", "v_add_nc_u32") => (b, a, d, c, e, f, g),
+        ("s_lshl_b32", "s_waitcnt") => (b, a, d, c, g, e, f),
+        _ => return None,
     };
     let [direct, nop, clamp, mov, join] = ins.get(at + 14..at + 19)? else { return None };
     let base = (table.w[0] >> 6) & 0x7f;
     let table_regs = base..base + 4;
+    // VS6303 and VS2715/2716 commute the group and scaled block at PC A0.
+    // Keep the full SDWA dword selectors, scalar sources and v0 destination.
+    let address_add = |src0: u32, src1: u32| {
+        add.w[0] == (0x4a00_00f9 | (src1 << 9)) && add.w[1] == (0x8686_0600 | src0)
+    };
     let sop = |i: &Inst, name: &str, dst, args| i.name == name && i.sdst7() == dst && i.w[0] & 0xffff == args;
     if skip.branch_target() != direct.pc || jump.name != "s_branch" || jump.branch_target() != join.pc
         || table.name != "s_load_dwordx4" || table.w[0] & !(0x7f << 6) != 0xf408_0004
         || table.w[1] != 0xfa00_0020 || base % 4 != 0 || base + 4 > 106
-        || table_regs.contains(&18) || table_regs.contains(&group)
+        || table_regs.contains(&selector) || table_regs.contains(&group)
         // The descriptor index is the low ten bits, in units of 16 bytes.
-        || !sop(block, "s_bfe_u32", 106, 0xff12) || block.lit() != Some(0x11_000a)
-        || !sop(index, "s_lshl_b32", 107, 0x8412) || !sop(scale, "s_lshl_b32", 106, 0x846a)
+        || !sop(block, "s_bfe_u32", 106, 0xff00 | selector) || block.lit() != Some(0x11_000a)
+        || !sop(index, "s_lshl_b32", 107, 0x8400 | selector) || !sop(scale, "s_lshl_b32", 106, 0x846a)
         || !sop(mask, "s_and_b32", 107, 0xff6b) || mask.lit() != Some(0x3ff0)
-        // SDWA dword group + scaled block, into v0.
-        || add.name != "v_add_nc_u32" || add.w[0] != 0x4a00_d4f9 || add.w[1] != (0x8686_0600 | group)
+        || add.name != "v_add_nc_u32" || !(address_add(group, 106) || address_add(106, group))
         || [w0, w1, w2].iter().any(|i| i.name != "s_waitcnt")
         || view.name != "s_buffer_load_dwordx4" || view.w[0] != (0xf428_0000 | (base << 6) | (base >> 1))
         || view.w[1] != 0xd600_0000
@@ -985,6 +1003,90 @@ mod tests {
             assert_eq!(model_list_selector(&input)?, None);
         }
         Ok(())
+    }
+
+    #[test]
+    fn model_list_requires_paired_index_schedule_and_ordered_waits() {
+        let mut words = model_words(12, 19);
+        let expected = model_list_selection(&decode(&words), 11).unwrap();
+        words[16..19].rotate_right(1); // index, block
+        assert_eq!(model_list_selection(&decode(&words), 11), None);
+        words[19..22].rotate_left(1); // mask, scale
+        assert_eq!(model_list_selection(&decode(&words), 11), Some(expected));
+        words[22..27].rotate_left(2); // wait, view, add
+        assert_eq!(model_list_selection(&decode(&words), 11), Some(expected));
+        let mut missing_wait = words.clone();
+        missing_wait[22] = 0xbf80_0000;
+        assert_eq!(model_list_selection(&decode(&missing_wait), 11), None);
+        words[32] = 0xffff_0000;
+        assert_eq!(model_list_selection(&decode(&words), 11), None);
+    }
+
+    #[test]
+    fn model_list_tracks_copied_selector_across_group_reuse() {
+        let copied = |base, group| {
+            let mut words = model_words(base, group);
+            words[0] = 0xbea2_0412; // s_mov_b64 s[34:35], s[18:19]
+            words[1] = 0x876b_ff22;
+            words[16] = 0x93ea_ff22;
+            words[18] = 0x8f6b_8422;
+            words[16..19].rotate_right(1);
+            words[19..22].rotate_left(1);
+            words[22..24].copy_from_slice(&[0x4a00_00f9 | (group << 9), 0x8686_066a]);
+            words
+        };
+        let words = copied(12, 18);
+        let expected = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 13 * 4 };
+        assert_eq!(model_list_selection(&decode(&words), 11), Some(expected));
+        for (index, word) in [
+            (0, 0xbf80_0000), // absent copy
+            (0, 0xbea2_0410), // copy of a different USER pair
+            (1, 0x876b_ff12), // flag alone still reads s18
+            (16, 0x8f6b_8412), // index reads group instead
+            (17, 0x93ea_ff12), // block reads group instead
+        ] {
+            let mut invalid = words.clone();
+            invalid[index] = word;
+            assert_eq!(model_list_selection(&decode(&invalid), 11), None);
+        }
+        assert_eq!(model_list_selection(&decode(&copied(32, 18)), 11), None);
+        assert_eq!(model_list_selection(&decode(&copied(12, 34)), 11), None);
+    }
+
+    #[test]
+    fn model_list_requires_proven_s32_selector_with_late_add() {
+        let mut words = model_words(12, 18);
+        words[0] = 0xbea0_0412; // VS6257 s_mov_b64 s[32:33], s[18:19]
+        words[1] = 0x876b_ff20;
+        words[16] = 0x93ea_ff20;
+        words[18] = 0x8f6b_8420;
+        words[16..19].rotate_right(1);
+        words[19..22].rotate_left(1);
+        words[22..27].rotate_left(2); // wait, view, add
+        let expected = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 13 * 4 };
+        assert_eq!(model_list_selection(&decode(&words), 11), Some(expected));
+        words[0] = 0xbf80_0000; // s32 has no reaching copy from USER[10]
+        assert_eq!(model_list_selection(&decode(&words), 11), None);
+    }
+
+    #[test]
+    fn model_list_accepts_commuted_address_add_only_with_matching_sources() {
+        for (group, word) in [(14, 0x4a00_1cf9), (19, 0x4a00_26f9)] {
+            let mut words = model_words(8, group);
+            let expected = model_list_selection(&decode(&words), 11).unwrap();
+            words[22..24].copy_from_slice(&[word, 0x8686_066a]);
+            assert_eq!(model_list_selection(&decode(&words), 11), Some(expected));
+            for (index, change) in [
+                (22, 1 << 9),  // unrelated group SGPR
+                (22, 1 << 17), // destination v1
+                (23, 1),       // vcc_hi instead of the scaled block
+                (23, 1 << 16), // altered SDWA source selector
+            ] {
+                let mut invalid = words.clone();
+                invalid[index] ^= change;
+                assert_eq!(model_list_selection(&decode(&invalid), 11), None);
+            }
+        }
     }
 
     #[test]

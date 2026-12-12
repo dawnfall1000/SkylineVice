@@ -64,6 +64,8 @@ fn mounted_model_family() -> Result<()> {
     let mut terrain = [None; 4];
     let mut compute = [false; 10];
     let mut traced = false;
+    let mut layered = false;
+    let mut siblings = std::collections::BTreeSet::new();
     let mut totals = [0; 4];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -84,17 +86,29 @@ fn mounted_model_family() -> Result<()> {
             let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
             // Include all four live-family passes even if the proof regresses.
             let target = name == TERRAIN && pass.ordinal < terrain.len();
-            if variation.is_none() && !target {
+            let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
+            if variation.is_none() && !target && !pxm {
                 if !sv_shader::ngg::is_fast_launch(&input) {
                     continue;
                 }
-                if sv_shader::ngg::model_list_selector(&input)?.is_none() {
+                // Keep unrecognized single-list candidates in the report.
+                // This coarse scan never authorizes lowering. Previously an
+                // operand swap could hide an entire family from the census.
+                if !input.code.windows(4).any(|w| w == 0x0011_000au32.to_le_bytes())
+                    && sv_shader::ngg::model_list_selector(&input)?.is_none()
+                {
                     continue;
                 }
             }
             let hash = sv_shader::fnv1a64(input.code);
             if target {
                 terrain[pass.ordinal] = Some((id.family, id.ordinal, hash));
+            }
+            if variation.is_none() && pass.ordinal == 0 && id.family == 0
+                && matches!(id.ordinal, 733 | 847 | 1142 | 2887 | 5276)
+                && sv_shader::ngg::model_list_selector(&input)?.is_some()
+            {
+                siblings.insert(id.ordinal);
             }
             let mut layout = Layout::default();
             let mut clear = String::from("-");
@@ -139,6 +153,12 @@ fn mounted_model_family() -> Result<()> {
                     ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);
                     traced = true;
                 }
+                if pxm {
+                    ensure!((id.family, id.ordinal, hash) == (0, 2715, 0xe68f_78d0_2195_ba4f),
+                        "changed standard_2lyr_pxm pass zero");
+                    ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);
+                    layered = true;
+                }
                 totals[1] += 1;
                 Ok(())
             })();
@@ -163,6 +183,9 @@ fn mounted_model_family() -> Result<()> {
         "unexpected terrain pass zero: {:x?}", terrain[0]
     );
     ensure!(traced && totals[3] == 10, "missing job 70 model bank or compute plan");
+    ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
+        "missing scheduled model list sibling in {siblings:?}");
+    ensure!(layered, "missing standard_2lyr_pxm pass zero plan");
     ensure!(compute == [true; 10], "selector zero coverage {compute:?}");
     Ok(())
 }

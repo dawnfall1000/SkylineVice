@@ -77,12 +77,15 @@ fn may_write_vcc(i: &Inst) -> bool {
     match i.enc {
         Enc::MIMG | Enc::MUBUF | Enc::MTBUF | Enc::DS | Enc::EXP | Enc::FLAT | Enc::VINTRP | Enc::VOP1 => false,
         Enc::VOP2 => n.contains("_co_") || n.contains("addc") || n.contains("subb") || n.contains("cndmask_b64"),
+        // PS5996 keeps the table offset in VCC_LO from 0x644 through 0x744.
+        // These VOP3 forms write only a VGPR. Explicit swrites still apply in transfer.
+        Enc::VOP3 => !matches!((i.op, n), (0x141, "v_mad_f32") | (0x11f, "v_mac_f32")),
         _ => true,
     }
 }
 
 /// True when SGPR `sgpr` read by instruction `idx` holds one value in every lane of the wave (see module docs).
-/// False when unproven, unreachable, or the register is outside `0..106`.
+/// False when unproven, unreachable, or the register is outside `0..126`.
 pub(crate) fn sgpr_lane_uniform_at(prog: &Program, cfg: &Cfg, input: &StageInput<'_>, idx: usize, sgpr: u32) -> bool {
     if sgpr >= 126 {
         return false;
@@ -125,4 +128,45 @@ pub(crate) fn sgpr_lane_uniform_at(prog: &Program, cfg: &Cfg, input: &StageInput
         st = transfer(&prog.ins[k], st);
     }
     st.sgpr >> sgpr & 1 == 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::{Stage, StageKey};
+
+    // PS5996 reads the index at material offset +4, scales it by 32 and
+    // reads the descriptor using VCC_LO. Keep both intervening VOP3 forms.
+    fn uniform_texture_offset(before_shift: &[u32], after_shift: &[u32]) -> bool {
+        let mut words = vec![
+            0xf408_1301u32, 0xfa00_0540, // s_load_dwordx4 s76, s[2], 0x540
+            0xf408_1400, 0xfa00_0010, // s_load_dwordx4 s80, s[0], 0x10
+            0xbf8c_c07f, // s_waitcnt
+            0xf424_0026, 0x1600_0000, // s_buffer_load_dwordx2 s0, s[76], s11
+            0xbf8c_c07f,
+        ];
+        words.extend_from_slice(before_shift);
+        words.extend([
+            0x8f6a_8501, // s_lshl_b32 vcc_lo, s1, 5
+            0xd541_000b, 0x007e_361c, // v_mad_f32
+            0xd51f_8021, 0x0002_311b, // v_mac_f32
+        ]);
+        words.extend_from_slice(after_shift);
+        let pc = (words.len() * 4) as u32;
+        words.extend([0xf42c_0528, 0xd400_0000, 0xbf81_0000]); // T# fetch, s_endpgm
+        let bytes: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let prog = crate::decode::decode_program_general(&bytes).unwrap();
+        let cfg = crate::cfg::build(&prog).unwrap();
+        let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &bytes);
+        input.user_sgprs = 12;
+        sgpr_lane_uniform_at(&prog, &cfg, &input, prog.index_of(pc).unwrap(), 106)
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_survives_vop3_mad_and_mac() {
+        assert!(uniform_texture_offset(&[], &[]));
+        assert!(!uniform_texture_offset(&[], &[0x7d84_0081])); // v_cmp_eq_u32 1, v0
+        assert!(!uniform_texture_offset(&[], &[0x5000_0100])); // v_addc_u32 with carry
+        assert!(!uniform_texture_offset(&[0x7e02_0523], &[])); // v_readfirstlane_b32 s1, v35
+    }
 }
