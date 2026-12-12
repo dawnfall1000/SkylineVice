@@ -1,0 +1,7 @@
+va	name	kind	comment
+011E6BF1	PublishThreadRenderCamera	code	Store camera pointer at TLS -20h. Job 65 calls at 02E35E36. Four-plane classifier 002E1F30 reads this slot.
+011E6C11	PublishThreadCameraAxis	code	Non-null camera copies its +6CCh byte to TLS -A40h. Job 65 tests this at 02E360A6 and 02E361A1.
+02E35BAA	ComputeJob65WorldListGate	code	Set R14B bit zero when any of low three bits in the phase word are set. 02E364AC tests this independently of the 18h pyramid bits.
+02E364CE	EnterJob65MainViewLists	code	TLS -A3Ch set to one before selector 3 at 02E364D8. Only on the world list branch.
+02E369C9	LeaveJob65MainViewLists	code	Clear TLS -A3Ch after restoring the previous selector and before reading dword phase flags at 02E369DF.
+02E36BF0	ReleaseJob65ThreadCamera	code	Clear TLS -20h in the phase tail. A nested native observer restores its caller instead of leaving a stale reference.

@@ -30642,6 +30642,8 @@ va	name	kind
 011E6B30	RunRetailFrameRendererJob	function
 011E6BB0	BindRenderPhaseDefaultState	function
 011E6BC8	reference___stack_chk_guard_11e6bc8	code
+011E6BF1	PublishThreadRenderCamera	code
+011E6C11	PublishThreadCameraAxis	code
 011E79DA	call_memcpy_11e79da	code
 011E7DC0	reference___stack_chk_guard_11e7dc0	code
 011E802E	call___stack_chk_fail_11e802e	code
@@ -76314,6 +76316,7 @@ va	name	kind
 02E357AA	call_sceAgcCbSetShRegisterRangeDirect_2e357aa	code
 02E357BB	call_sceAgcGetDataPacketPayloadAddress_0090_2e357bb	code
 02E35B87	ReadJob65DepthPhaseFlags	code
+02E35BAA	ComputeJob65WorldListGate	code
 02E35C6A	LoadJob65SceneDepthTarget	code
 02E35CB1	SelectJob65SceneDepthTarget	code
 02E35E0E	LocateJob65CameraArray	code
@@ -76321,6 +76324,7 @@ va	name	kind
 02E35EE7	RebindJob65ThreadCamera	code
 02E36382	RestoreJob65CameraBeforeLists	code
 02E364AC	TestJob65WorldLists	code
+02E364CE	EnterJob65MainViewLists	code
 02E364D8	BeginJob65SplitListSelection	code
 02E365B1	ReadJob65WorldBank	code
 02E36637	InstallJob65ProxyPredicate	code
@@ -76329,8 +76333,10 @@ va	name	kind
 02E367E9	TraverseJob65DepthList320	code
 02E368F9	TraverseJob65DepthList400	code
 02E369C2	RestoreJob65ListSelection	code
+02E369C9	LeaveJob65MainViewLists	code
 02E369DF	TestJob65DepthFlags	code
 02E36A5C	BuildJob65DepthPyramid	code
+02E36BF0	ReleaseJob65ThreadCamera	code
 02E36C42	reference___stack_chk_guard_2e36c42	code
 02E36DA6	call___stack_chk_fail_2e36da6	code
 02E36E3C	call___cxa_guard_acquire_2e36e3c	code

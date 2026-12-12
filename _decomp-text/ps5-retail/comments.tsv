@@ -57817,6 +57817,8 @@ va	kind	text
 011E66C9	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 011E6B30	line_rpt	RunRetailFrameRendererJob: Inferred stage-queued frame callback feeding 032325E0; static chain. [sr-proof-backward; sr-proof-gating; bvh4/8-format; bvh-stream]
 011E6BC8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+011E6BF1	line_rpt	world64o [6fc69e8d56d8:2] | Store camera pointer at TLS -20h. Job 65 calls at 02E35E36. Four-plane classifier 002E1F30 reads this slot.
+011E6C11	line_rpt	world64o [6fc69e8d56d8:3] | Non-null camera copies its +6CCh byte to TLS -A40h. Job 65 tests this at 02E360A6 and 02E361A1.
 011E79DA	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 011E7DC0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011E802E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -122831,6 +122833,7 @@ va	kind	text
 02E357AA	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 02E357BB	line_rpt	call libSceAgc/libSceAgc V++UgBtQhn0, NID V++UgBtQhn0, target ELF VA 0x8f68e50\ncall libSceAgc/libSceAgc sceAgcGetDataPacketPayloadAddress_0090, NID V++UgBtQhn0, target ELF VA 0x8f68e50
 02E35B87	line_rpt	world64d [c4bb5bfe7076:15] | Outer path uses low three bits or configuration override.
+02E35BAA	line_rpt	world64o [6fc69e8d56d8:4] | Set R14B bit zero when any of low three bits in the phase word are set. 02E364AC tests this independently of the 18h pyramid bits.
 02E35C6A	line_rpt	world64f [c270e304a396:6] | Loads temporal input reference 08 from 0BF1A428.
 02E35CB1	line_rpt	world64f [c270e304a396:7] | 011EB9D0 with depth target, 1, 0 after selecting zero color targets.
 02E35E0E	line_rpt	world64n [f2e5a55cc3ad:5] | Saved phase argument from RBP-0D8h plus 7C0h. Thread stride 730h and index byte TLS -144h.
@@ -122838,6 +122841,7 @@ va	kind	text
 02E35EE7	line_rpt	world64n [f2e5a55cc3ad:7] | Second conditional activation of the phase thread camera by 011E6BB0.
 02E36382	line_rpt	world64n [f2e5a55cc3ad:8] | 011E6BB0 receives the thread camera before convergence at 02E364AC and selector setup at 02E364D8. Static branch.
 02E364AC	line_rpt	world64f [c270e304a396:8] | Skip all lists if phase flags low three bits are zero, even when configuration selected earlier rectangle.
+02E364CE	line_rpt	world64o [6fc69e8d56d8:5] | TLS -A3Ch set to one before selector 3 at 02E364D8. Only on the world list branch.
 02E364D8	line_rpt	world64f [c270e304a396:9] | Sets TLS -12D0h to 3. AF2A0 traverses with additional pass bit 8 then the original mask.
 02E365B1	line_rpt	world64f [c270e304a396:10] | Signed dword at 0E6B6FEC. Stride 548h.
 02E36637	line_rpt	world64f [c270e304a396:11] | 06456BA0 as callback zero alongside SelectBatchKeyScissor.
@@ -122846,8 +122850,10 @@ va	kind	text
 02E367E9	line_rpt	world64f [c270e304a396:14] | Phase flag 4. Record+320 decimal. Same two-pass selection and callbacks.
 02E368F9	line_rpt	world64f [c270e304a396:15] | Phase flag 1. Record+400 decimal. Last depth list before frame constant flush.
 02E369C2	line_rpt	world64f [c270e304a396:16] | Restore TLS -12D0h before the pyramid gate.
+02E369C9	line_rpt	world64o [6fc69e8d56d8:6] | Clear TLS -A3Ch after restoring the previous selector and before reading dword phase flags at 02E369DF.
 02E369DF	line_rpt	world64d [c4bb5bfe7076:16] | Requires both 18h bits before the selector-one depth call.
 02E36A5C	line_rpt	world64d [c4bb5bfe7076:17] | Job 65 calls 01352640 with one. Phase 35 enqueue flags satisfy local tests in world64d. Execution unverified.
+02E36BF0	line_rpt	world64o [6fc69e8d56d8:7] | Clear TLS -20h in the phase tail. A nested native observer restores its caller instead of leaving a stale reference.
 02E36C42	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02E36DA6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02E36E3C	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
