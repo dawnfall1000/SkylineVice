@@ -1,0 +1,23 @@
+va	name	kind	comment
+028C6F8A	CopyProxySourceWordC0	code	Input context +C0h to owner +98h then cull record +38h at 024A17C9.
+028C761C	LoadProxyMeshListControl	code	First dword of owner +80h shared table. Bit zero enables descriptor form when group flags admit it. Bit one contributes bit 26.
+028C7666	ComputeProxyTripleByteSize	code	Twelve bytes per source +40h entry after subtracting two if source +88h bit zero is set.
+028C78A3	CheckProxyMeshGroupSimpleForm	code	Nonzero group +14h word or +35h low bit selects zero and count instead of a descriptor.
+028C78F8	LoadProxyMeshBeforeResourceEncoding	code	Element +40h points to mesh. Its first qword is resource identity before the 028C7920 view load.
+028C7D48	CompareProxyChargeWithCapacity	code	Over-budget branch uses the alternate list walk. Bound indexed by shared table +4.
+028C76D0	PublishProxyMeshTripleArray	code	Owner +88h, byte length +90h. 024A1837 and 024A1844 use 12-byte entries. Separate from owner +68h dwords.
+028C781D	StoreSimpleProxyMeshTripleCount	code	Simple case writes zero at +0 and mesh low 15 bits at +4. No store to +8 on this path.
+028C7947	StoreProxyMeshTripleDescriptorIndex	code	Mesh resource through +28h and +18h then heap-relative descriptor index. Recover engine mesh resource before this conversion.
+028C7960	StoreProxyMeshTripleGroupFlags	code	Flags OR ceil(low15/64). Material byte +39h low seven bits equal three selects alternate mask.
+028C7963	StoreProxyMeshTripleCount	code	Descriptor branch stores mesh header low 15 bits at +8.
+028C7A8F	PublishProxyCullRecord	code	Owner +60h points to a 5Ch-byte record aligned relative to the old arena. Scheduled calculation supplies remaining fields.
+028C7AEB	StoreProxyCullInputOffset	code	Record +8 uses owner +10h relative to arena. CS619 PC160 reads +8.
+028C7B11	StoreProxyCullFourOptionalOffsets	code	Owner +28h through +40h pointers converted to dword offsets at record +Ch through +18h. Null becomes UINT_MAX.
+028C7B26	StoreProxyCullFifthOptionalOffset	code	Owner +48h pointer to record +1Ch or UINT_MAX.
+028C7B30	StoreProxyCullScaledCount	code	Record +20h from 028C7032 product of input +228h and local multiplier.
+028C7B43	StoreProxyCullAdditionalOffset	code	Owner +58h pointer to record +24h or UINT_MAX.
+028C7B46	MarkProxyCullRecordReady	code	Sets owner +A0h bit 22 checked by 024A13E4.
+028C7EA2	PublishProxyMeshCountArray	code	Owner +68h points to per-element counts. Byte size at +70h. Distinct from shared packed row map at table +68h.
+028C7F5F	StoreProxyMeshHeaderCount	code	Mesh header low 15 bits to per-item array. 028C7F31 checks maximum of two 23-bit fields against 65 for type 1.
+028C8417	PublishProxyCullCapacityCharge	code	Owner +94h added at 024A2468 before capacity check. Following instructions increment shared +20h and add R14D to +24h.
+028C8444	EnableProxyPackedRowMap	code	Sets owner +A4h bit 3 if any qualifying rows. Consumed at 024A1061.

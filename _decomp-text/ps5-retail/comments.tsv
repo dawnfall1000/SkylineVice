@@ -110833,6 +110833,7 @@ va	kind	text
 028C6E80	line_rpt	r33/r34: r33-z4: engine builder, not a DCB packet recorder. Item stride A8 from [a2+168], head=owner+220, shared batch=a3. Writes item+58/+74/+80; publishes exact consumer item to owner+160. Callers 0634B955/0634BA36/0635158F. [ida-queue-r33-z4.json]
 028C6E94	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 028C6F37	line_rpt	world63f [757b0353a50e:2] | Saves third argument into item +80h. The non-private path reserves shared ordinal space in this table.
+028C6F8A	line_rpt	world63o [43b0b2a334a7:2] | Input context +C0h to owner +98h then cull record +38h at 024A17C9.
 028C7274	line_rpt	r33/r34: r33-z4: [item+58] points into reserved class arena; memcpy at 028C72A4 repeats count*[24] from [head+48], count=[head+40]; terminal slot cleared at 028C72D0/72D6. Final post-cull contents not inferred. [ida-queue-r33-z4.json]
 028C72A4	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 028C72EF	line_rpt	world63f [757b0353a50e:3] | Flags +A4h bit 2 clear. Atomic add to shared table +1Ch returns first ordinal. Count includes the extra terminal row.
@@ -110840,6 +110841,22 @@ va	kind	text
 028C73DA	line	switch 65 cases
 028C73FC	line	switch jump
 028C73FE	line_rpt	jumptable 00000000028C73FC cases 21-28,35,48,83-85
+028C761C	line_rpt	world63o [43b0b2a334a7:3] | First dword of owner +80h shared table. Bit zero enables descriptor form when group flags admit it. Bit one contributes bit 26.
+028C7666	line_rpt	world63o [43b0b2a334a7:4] | Twelve bytes per source +40h entry after subtracting two if source +88h bit zero is set.
+028C76D0	line_rpt	world63o [43b0b2a334a7:8] | Owner +88h, byte length +90h. 024A1837 and 024A1844 use 12-byte entries. Separate from owner +68h dwords.
+028C781D	line_rpt	world63o [43b0b2a334a7:9] | Simple case writes zero at +0 and mesh low 15 bits at +4. No store to +8 on this path.
+028C78A3	line_rpt	world63o [43b0b2a334a7:5] | Nonzero group +14h word or +35h low bit selects zero and count instead of a descriptor.
+028C78F8	line_rpt	world63o [43b0b2a334a7:6] | Element +40h points to mesh. Its first qword is resource identity before the 028C7920 view load.
+028C7947	line_rpt	world63o [43b0b2a334a7:10] | Mesh resource through +28h and +18h then heap-relative descriptor index. Recover engine mesh resource before this conversion.
+028C7960	line_rpt	world63o [43b0b2a334a7:11] | Flags OR ceil(low15/64). Material byte +39h low seven bits equal three selects alternate mask.
+028C7963	line_rpt	world63o [43b0b2a334a7:12] | Descriptor branch stores mesh header low 15 bits at +8.
+028C7A8F	line_rpt	world63o [43b0b2a334a7:13] | Owner +60h points to a 5Ch-byte record aligned relative to the old arena. Scheduled calculation supplies remaining fields.
+028C7AEB	line_rpt	world63o [43b0b2a334a7:14] | Record +8 uses owner +10h relative to arena. CS619 PC160 reads +8.
+028C7B11	line_rpt	world63o [43b0b2a334a7:15] | Owner +28h through +40h pointers converted to dword offsets at record +Ch through +18h. Null becomes UINT_MAX.
+028C7B26	line_rpt	world63o [43b0b2a334a7:16] | Owner +48h pointer to record +1Ch or UINT_MAX.
+028C7B30	line_rpt	world63o [43b0b2a334a7:17] | Record +20h from 028C7032 product of input +228h and local multiplier.
+028C7B43	line_rpt	world63o [43b0b2a334a7:18] | Owner +58h pointer to record +24h or UINT_MAX.
+028C7B46	line_rpt	world63o [43b0b2a334a7:19] | Sets owner +A0h bit 22 checked by 024A13E4.
 028C7B62	line_rpt	r33/r34: r33-z4: owner+160+index*8 receives item for old slot <=0x16; owner+2B0 counter at 028C7B53. 063487D0 reads same array/count and matches +A0 pass/subpass. [ida-queue-r33-z4.json]
 028C7BA4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 028C7BD8	line_rpt	jumptable 00000000028C7C20 case 3
@@ -110850,7 +110867,12 @@ va	kind	text
 028C7C2C	line_rpt	jumptable 00000000028C7C20 case 0
 028C7C49	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 028C7C49	line_rpt	jumptable 00000000028C7C20 default case
+028C7D48	line_rpt	world63o [43b0b2a334a7:7] | Over-budget branch uses the alternate list walk. Bound indexed by shared table +4.
+028C7EA2	line_rpt	world63o [43b0b2a334a7:20] | Owner +68h points to per-element counts. Byte size at +70h. Distinct from shared packed row map at table +68h.
+028C7F5F	line_rpt	world63o [43b0b2a334a7:21] | Mesh header low 15 bits to per-item array. 028C7F31 checks maximum of two 23-bit fields against 65 for type 1.
 028C83F0	line_rpt	jumptable 00000000028C73FC default case, cases 29-34,36-47,49-82
+028C8417	line_rpt	world63o [43b0b2a334a7:22] | Owner +94h added at 024A2468 before capacity check. Following instructions increment shared +20h and add R14D to +24h.
+028C8444	line_rpt	world63o [43b0b2a334a7:23] | Sets owner +A4h bit 3 if any qualifying rows. Consumed at 024A1061.
 028C84A4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 028C84FC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 028C8534	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
