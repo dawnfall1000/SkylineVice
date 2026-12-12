@@ -33034,11 +33034,14 @@ va	name	kind
 01352702	DepthPyramidReciprocalExtents	code
 0135275F	SelectInitialDepthTechnique	code
 01352775	SelectInitialDepthPass	code
+01352B3D	BindInitialDepthExtents	code
 01352B5A	WriteInitialDepthReciprocals	code
 01352B80	DispatchInitialDepthMips	code
 01352D22	StartRemainingDepthMips	code
 01352F00	CalculateDepthMipExtent	code
+01352F26	WriteDepthContinuationReciprocals	code
 01352F4A	ReadPrecedingDepthMip	code
+013530B1	BindContinuationDepthExtents	code
 013530E0	DispatchRemainingDepthMips	code
 013531E1	RecordWholePyramidAccess	code
 01353226	reference___stack_chk_guard_1353226	code
@@ -62885,7 +62888,9 @@ va	name	kind
 025FE6DF	call___stack_chk_fail_25fe6df	code
 025FE830	PublishHairKeyBankBindingIfDirty	function
 025FEB2F	HairKeyBankDirtyArm_LoadSlotId	code
+026002B0	BindDepthPyramidExtentBuffer	function
 026002C1	reference___stack_chk_guard_26002c1	code
+0260038D	UploadDepthPyramidExtentWords	code
 02600395	InlineTypedViewOldRefLoad_2600395	code
 026004A3	call___stack_chk_fail_26004a3	code
 02601860	BeginScopedTechniqueProfileRemap	function
@@ -268065,6 +268070,9 @@ va	name	kind
 0B3EFDB0	g_DepthPyramidEffect	data
 0B3EFDB8	DepthPyramidDefaultTechnique	data
 0B3EFDB9	DepthPyramidAlternateTechnique	data
+0B3EFDBC	DepthPyramidSampleInputSemantic	data
+0B3EFDC6	DepthPyramidRotatingInputSemantic	data
+0B3EFDC8	DepthPyramidExtentSemantic	data
 0B3EFDCA	g_DepthPyramidParameterSemantic	data
 0B3EFDD0	g_DepthPyramidParameterSpan	data
 0B3F00D0	C07FourMipLaneRoots	data

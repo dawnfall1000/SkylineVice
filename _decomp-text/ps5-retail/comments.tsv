@@ -1993,6 +1993,7 @@ va	kind	text
 025DBE00	func_rpt	r340 [wk-r197-u16lanes/ida-queue.tsv] | (rdi out, rsi cache, rdx raw view, ecx byte offset): hash lookup by view pointer; on miss allocates 18h entry, 025DC9C0 insert, 025DC025 call 0135DB40([view+8], {0,~0,0Ch}, entry+8) for the packed alias; copies {view, alias} (16 bytes) to out and out+10h = ecx. Callers: 0E4B5418 (025D3E87/97/A7, 025DAF01), 0E4B54A8 (025DAF37, 025D3EC0), 0E4B5538 (0025CEF4.., 0026C437, 08740562, 025D3ED9). Inferred role name.
 025DC340	func_rpt	reconcile_20261211 [5a0f8a392504] | Proposed role alias, not recovered symbol. Preserve meaningful canonical name; add repeatable comment. Static source split t_e2274ffd, baseline 0eacbddec779c5933e3b7c9185d2f4f566b892d7
 025FE830	func_rpt	close_20261211 [865ec7b1bf33:9] | CPU-only except the dirty arm 025FEAEB..025FEC01 (byte [E63A7E0+t+s]==1): publishes the hair key-bank buffer descriptor from E639D48 / E639E04 (stride 0x30) through the renderer context (first store 025FEB6E) and rolls over via 011F7180. Callers 06F6EC67, 06F6EED1 (inference: name from contract hair-025FE830-and-scaleform-mask-gaps.md).
+026002B0	func_rpt	world64e [6668556c6557:2] | Checks rotating depth entry sampled record +28h then uploads four u32 extent words to CAD86F76. CS329 consumes USER[2]+0.
 02601860	func_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Alongside sub-pass resource work, binary-search CD4D748 byte-pair map by current profile; save outermost current, disable fallback, switch to next profile.
 02606350	func_rpt	rmap r63: rmap[effects|inferred] render.post: Consumer of effect pointer(s) TemporalAA@0BF0E2D0 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0BF0E2D0)\nrmap[sweep-20|inferred] unknown-renderer: One direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: from 02609760 draw_row181_sphere_record0 @ 026097B6. 026069D4 -> 00000000; incoming 026097B6 from 02609760 draw_row181_sphere_record0; incoming 001AAF0D from 001A8C70)
 02609760	func_rpt	rmap r63: rmap[agc-device|verified] unknown-renderer: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00090520 PublishTransientShaderConstantRecord, 00090C10 UploadAndBindTransientBufferViewDcb; 2 callers)\nrmap[effects|inferred] render.particles: Consumer of effect pointer(s) fireVolumes@0D82F198 (draw/dispatch/bind or technique-selector consumer); selects techniques ClearStencil,clearstencil (evidence: code xref to effect global(s) 0D82F198)\nrmap[sweep-20|verified] render.scene: Row 181 sphere draw record, existing analyst label. (evidence: 0260A39C -> 00090520 PublishTransientShaderConstantRecord; 026097B6 -> 02606350; 026097C6 -> 0260C740; incoming 011DD471 from 011DB0C0; incoming 036B95FD from 0369E590)
@@ -61424,11 +61425,14 @@ va	kind	text
 01352702	line_rpt	world64d [c4bb5bfe7076:3] | Float reciprocals of destination xy then source xy. Clamp ceil(source * reciprocal destination) to 2..4 per axis.
 0135275F	line_rpt	world64d [c4bb5bfe7076:4] | Nonzero argument selects B3EFDB9 instead of B3EFDB8.
 01352775	line_rpt	world64d [c4bb5bfe7076:5] | Technique base + 3*x+y-4. For observed 1280x720 to 512x256, variation 8.
+01352B3D	line_rpt	world64e [6668556c6557:4] | Destination width and height followed by scene width and height.
 01352B5A	line_rpt	world64d [c4bb5bfe7076:6] | Four scalar words starting at zero.
 01352B80	line_rpt	world64d [c4bb5bfe7076:7] | First four storage mips. Groups ceil(dst.xy/8), z=1.
 01352D22	line_rpt	world64d [c4bb5bfe7076:8] | Start at level 4. Always B3EFDB8, variation min(4,remaining)-1. Clear unused output bindings.
 01352F00	line_rpt	world64d [c4bb5bfe7076:9] | Shift base destination extent by first output level and clamp each dimension to at least one.
+01352F26	line_rpt	world64e [6668556c6557:6] | Low two floats are inverse output extent. High two were zeroed at 01352EE3.
 01352F4A	line_rpt	world64d [c4bb5bfe7076:10] | Read sampled view B3EFCB0[first output level minus one].
+013530B1	line_rpt	world64e [6668556c6557:5] | Shifted output dimensions followed by original destination dimensions.
 013530E0	line_rpt	world64d [c4bb5bfe7076:11] | Groups ceil(first output extent/8), z=1. Nine mips imply blocks at levels 4 and 8.
 013531E1	line_rpt	world64d [c4bb5bfe7076:12] | Conditional post-dispatch bookkeeping for whole target view.
 01353226	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -104979,6 +104983,7 @@ va	kind	text
 025FE6DF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 025FEB2F	line_rpt	close_20261211 [7368a16b8196:9] | t_4d7717fa: first console use of the 025FE830 dirty arm (slot word E63A808); null ctx skips to 025FE895
 026002C1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0260038D	line_rpt	world64e [6668556c6557:3] | 16 bytes aligned 16. The two pairs come from ESI, EDX and ECX, R8D.
 02600395	line_rpt	close_20261211 [81bd18dbd6a5:6] | t_38861195: inlined 0092E0D0 old-ref load after 0260038D; replace 026003CB, pending clear 026003D3, rejoin 026003DE; 026003C9 enters legacy retirement
 026004A3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02601871	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -358563,6 +358568,9 @@ va	kind	text
 0B3EFDB0	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "depth_pyramid" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299789D; 3 code readers)
 0B3EFDB8	line_rpt	world64d [c4bb5bfe7076:21] | First technique for selector zero and all continuation blocks.
 0B3EFDB9	line_rpt	world64d [c4bb5bfe7076:22] | Selector one first block only.
+0B3EFDBC	line_rpt	world64e [6668556c6557:9] | 31F53313. Initial scene sampled view and then previous mip at USER[2]+10h.
+0B3EFDC6	line_rpt	world64e [6668556c6557:8] | AFC3CADE. 00933232 binds selected rotating shell entry sampled record to CS329 side 1 USER[0]+10h.
+0B3EFDC8	line_rpt	world64e [6668556c6557:7] | CAD86F76. CS329 side 2 USER[2]+0.
 0B3EFDCA	line_rpt	world63z [98d89302c144:13] | 16-bit class 0 CA14DCC1 handle published by 0299799A. Joined to CS619 binding 5 by mounted side table.
 0B3EFDD0	line_rpt	world63z [98d89302c144:14] | Transient pointer published at 00933383. Two dword dimensions, two floats, one scaled product. Do not retain guest storage.
 0B3F00D0	line_rpt	r66 [r62-w2-04] Static role.

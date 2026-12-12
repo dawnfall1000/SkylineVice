@@ -1,0 +1,9 @@
+va	name	kind	comment
+026002B0	BindDepthPyramidExtentBuffer	function	Checks rotating depth entry sampled record +28h then uploads four u32 extent words to CAD86F76. CS329 consumes USER[2]+0.
+0260038D	UploadDepthPyramidExtentWords	code	16 bytes aligned 16. The two pairs come from ESI, EDX and ECX, R8D.
+01352B3D	BindInitialDepthExtents	code	Destination width and height followed by scene width and height.
+013530B1	BindContinuationDepthExtents	code	Shifted output dimensions followed by original destination dimensions.
+01352F26	WriteDepthContinuationReciprocals	code	Low two floats are inverse output extent. High two were zeroed at 01352EE3.
+0B3EFDC8	DepthPyramidExtentSemantic	data	CAD86F76. CS329 side 2 USER[2]+0.
+0B3EFDC6	DepthPyramidRotatingInputSemantic	data	AFC3CADE. 00933232 binds selected rotating shell entry sampled record to CS329 side 1 USER[0]+10h.
+0B3EFDBC	DepthPyramidSampleInputSemantic	data	31F53313. Initial scene sampled view and then previous mip at USER[2]+10h.
