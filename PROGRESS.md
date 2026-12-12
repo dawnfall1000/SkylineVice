@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world65u](docs/engine/boundary-coverage/world62.md#world65u-ordered-culling) recorded CS619, CS624 and CS625 in order. Segment 3 needs CS629. The proxy stopped at 063EF15D before submission.
-- **Next** — Bind CS629, CS634 and CS639, handle CS621 and flush, and verify next-slot reset. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
+- **Last boot** — [world65w](docs/engine/boundary-coverage/world62.md#world65v-and-world65w-first-capacity-flush) recorded all seven phase 35 stages through the first capacity flush. The proxy stopped at 063EF15D before submission.
+- **Next** — Resolve the meshlet queue, CS664 reservation and CS665 indirect work at the flush. Verify next-slot reset. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world65w)
+
+[Two normal boots](docs/engine/boundary-coverage/world62.md#world65v-and-world65w-first-capacity-flush) recorded all seven stages in different orders. The second linked the LOD writer to its consumer and exposed two populated meshlet slots. All 474 focused host tests passed.
 
 ### 2026-12-12 (world65u)
 

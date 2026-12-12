@@ -1,4 +1,4 @@
-//! CS624 alias capture. The mounted semantics identify these inputs even
+//! Billboard and LOD culling inputs. The mounted semantics identify these inputs even
 //! when the legacy context IDs are zero. No rotation or GPU work is issued.
 use crate::native_geometry::title_mem::{ImageMemory, TitleMemory, guest_tls, tls};
 use crate::startup_reader_chokes::Recording;
@@ -10,6 +10,8 @@ use sv_prim::{startup_prim_misc as misc, startup_prim_rawview as raw};
 const OUTPUT: u32 = 0x0BF2_AF40;
 const COUNT: u32 = 0x0BF2_AF84;
 const RING: u32 = 0x0C02_F0F8;
+const LOD_FRAME: u32 = 0x0BF7_1C20;
+const LOD_BILLBOARD: u32 = 0x0BF2_AF00;
 
 fn output_lane(mem: &dyn TitleMemory, shell: usize) -> Result<usize> {
     ensure!(shell != 0, "missing write shell");
@@ -88,10 +90,15 @@ fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Resul
     });
     ensure!(
         crate::startup_prim_grid_roots::billboard_initialized(
-            image, view.root, view.backing_generation, count,
+            image,
+            view.root,
+            view.backing_generation,
+            count,
         ),
         "missing billboard initialization {} root={:#x} backing_generation={}",
-        context(), view.root, view.backing_generation
+        context(),
+        view.root,
+        view.backing_generation
     );
     (rec.retain)(view)?;
     Ok(info.buffer)
@@ -100,6 +107,16 @@ fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Resul
 // 0092C890 uses the same unsigned rotation as the depth parameter shell,
 // but 038E7200 embeds the wrapper itself at C02F0F8.
 fn read_lane(mem: &dyn TitleMemory, tls_base: usize) -> Result<(usize, usize, usize)> {
+    rotating_lane(mem, tls_base, mem.global(RING))
+}
+
+fn rotating_lane(
+    mem: &dyn TitleMemory,
+    tls_base: usize,
+    base: usize,
+) -> Result<(usize, usize, usize)> {
+    ensure!(base != 0, "missing structured ring");
+    base.checked_add(0x28).context("structured ring overflow")?;
     let thread = mem.u8_at(
         tls_base
             .checked_sub(tls::THREAD_FLAGS)
@@ -112,7 +129,6 @@ fn read_lane(mem: &dyn TitleMemory, tls_base: usize) -> Result<(usize, usize, us
     };
     ensure!(cell != 0, "missing billboard serial cell");
     let serial = mem.u32_at(cell)?;
-    let base = mem.global(RING);
     let flags = mem.u8_at(base + 0x18)?;
     let lanes = if flags & 2 != 0 { 3 } else { 2 };
     let selected = if flags & 1 != 0 {
@@ -131,25 +147,75 @@ fn read_lane(mem: &dyn TitleMemory, tls_base: usize) -> Result<(usize, usize, us
         root != 0,
         "missing read lane {lane} serial={serial} flags={flags:#x}"
     );
-    let alias = mem.u64_at(root.checked_add(0x28).context("billboard root overflow")?)? as usize;
-    ensure!(
-        alias != 0,
-        "missing read alias for lane {lane} root={root:#x}"
-    );
-    Ok((lane, root, alias))
+    Ok((lane, root, primary(mem, root)?))
 }
 
-fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<vk::Buffer> {
-    let (lane, root, alias) = read_lane(mem, guest_tls().context("missing billboard worker TLS")?)?;
-    let context = || format!("lane={lane} root={root:#x} alias={alias:#x}");
-    // Require the structured lane initialized by the 013212B1 close.
+fn primary(mem: &dyn TitleMemory, root: usize) -> Result<usize> {
+    ensure!(root != 0, "missing structured root");
+    let alias = mem.u64_at(root.checked_add(0x28).context("structured root overflow")?)? as usize;
+    ensure!(alias != 0, "missing read alias for root={root:#x}");
+    Ok(alias)
+}
+
+#[derive(Clone, Copy)]
+enum Read {
+    Billboard,
+    LodFrame,
+    LodBillboard,
+}
+
+impl Read {
+    fn layout(self) -> (&'static str, u32, u32) {
+        match self {
+            Self::Billboard => ("CS624 b8 9FC191E6", 1, 44),
+            Self::LodFrame => ("CS629/639 b5 CS634 b7 E836D48C", 1, 248),
+            Self::LodBillboard => ("CS634 b4 81E387CC", 1024, 64),
+        }
+    }
+
+    fn select(
+        self,
+        mem: &dyn TitleMemory,
+        tls: Option<usize>,
+    ) -> Result<(Option<usize>, usize, usize)> {
+        let (lane, root, alias) = match self {
+            Self::Billboard => read_lane(mem, tls.context("missing billboard worker TLS")?)?,
+            // 02996E31 stores a pointer to the 0394FF90 wrapper. 00925CCE
+            // follows the same selection as the embedded CS624 frame ring.
+            Self::LodFrame => rotating_lane(
+                mem,
+                tls.context("missing LOD worker TLS")?,
+                mem.global_ptr(LOD_FRAME)?,
+            )?,
+            // 035098EC supplies all 65536 initial bytes. 00926719 reads the
+            // primary alias of this single root without a rotation.
+            Self::LodBillboard => {
+                let root = mem.global_ptr(LOD_BILLBOARD)?;
+                return Ok((None, root, primary(mem, root)?));
+            }
+        };
+        Ok((Some(lane), root, alias))
+    }
+}
+
+fn read(
+    mem: &dyn TitleMemory,
+    image: usize,
+    rec: &mut Recording<'_>,
+    source: Read,
+) -> Result<vk::Buffer> {
+    let (site, records, stride) = source.layout();
+    let bytes = u64::from(records) * u64::from(stride);
+    let (lane, root, alias) = source.select(mem, guest_tls()).context(site)?;
+    let context = || format!("{site} lane={lane:?} root={root:#x} alias={alias:#x}");
+    // Require the full initial source or the closed 0132110E/013212B1 write.
     let (buffer, generation) = misc::with_owner(image, |owner| {
         let desc = owner.descriptor(alias)?;
         let lease = owner
-            .structured_lane(root, alias, desc.generation, 44, 44)
+            .structured_lane(root, alias, desc.generation, stride, bytes)
             .with_context(|| {
                 format!(
-                    "expected 1 x 44 bytes, offset={} range={} generation={}",
+                    "expected {records} x {stride} bytes, offset={} range={} generation={}",
                     desc.offset, desc.range, desc.generation
                 )
             })?;
@@ -160,13 +226,13 @@ fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<
     let handle = buffer.handle();
     ensure!(
         handle != vk::Buffer::null(),
-        "CS624 missing read buffer {}",
+        "missing read buffer {}",
         context()
     );
     (rec.retain)(buffer)?;
-    observe_once("CS624 b8 9FC191E6", alias as u64, || {
+    observe_once(site, alias as u64, || {
         format!(
-            "{} generation={generation} buffer={handle:?} offset=0 shader_offset=0 range=44 stride=44 records=1",
+            "{} generation={generation} buffer={handle:?} offset=0 shader_offset=0 range={bytes} stride={stride} records={records}",
             context()
         )
     });
@@ -175,15 +241,54 @@ fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<
 
 pub(super) fn buffers(image: usize, rec: &mut Recording<'_>) -> Result<[vk::Buffer; 2]> {
     let mem = ImageMemory::live()?;
-    let b8 = read(&mem, image, rec).context("CS624 b8 9FC191E6")?;
+    let b8 = read(&mem, image, rec, Read::Billboard)?;
     let b13 = output(&mem, image, rec).context("CS624 b13 72BE9840")?;
     Ok([b8, b13])
+}
+
+pub(super) fn lod_frame(image: usize, rec: &mut Recording<'_>) -> Result<vk::Buffer> {
+    read(&ImageMemory::live()?, image, rec, Read::LodFrame)
+}
+
+pub(super) fn lod_billboard(image: usize, rec: &mut Recording<'_>) -> Result<vk::Buffer> {
+    read(&ImageMemory::live()?, image, rec, Read::LodBillboard)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn lod_structured_inputs_follow_indirect_frame_and_direct_billboard() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let tls = 0x20000;
+        assert!(Read::LodFrame.select(&m, Some(tls)).is_err());
+        assert!(Read::LodBillboard.select(&m, None).is_err());
+        m.put_u64(m.g(LOD_FRAME), 0x31000)?;
+        m.put_u32(m.g(0x0E7C_53BC), 1)?;
+        m.put_u64(0x31008, 0x41000)?;
+        m.put_u64(0x41028, 0x51000)?;
+        assert_eq!(
+            Read::LodFrame.select(&m, Some(tls))?,
+            (Some(1), 0x41000, 0x51000)
+        );
+        m.put_u64(m.g(LOD_BILLBOARD), 0x61000)?;
+        assert!(Read::LodBillboard.select(&m, None).is_err());
+        m.put_u64(0x61028, 0x71000)?;
+        assert_eq!(
+            Read::LodBillboard.select(&m, None)?,
+            (None, 0x61000, 0x71000)
+        );
+        for (source, count, width, size) in [
+            (Read::LodFrame, 1, 248, 248),
+            (Read::LodBillboard, 1024, 64, 65536),
+        ] {
+            let (_, n, stride) = source.layout();
+            assert_eq!((n, stride, n * stride), (count, width, size));
+        }
+        Ok(())
+    }
 
     #[test]
     fn billboard_whole_buffer_rejects_biased_or_short_view() -> Result<()> {

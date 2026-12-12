@@ -15162,6 +15162,13 @@ va	name	kind
 009252B0	BindRendererBufferSpanAndReleasePriorSlot	function
 009252FF	reference___stack_chk_guard_9252ff	code
 009253EF	call___stack_chk_fail_9253ef	code
+00925A50	BindGeometryClassTablesAndLodFrame	function
+00925BF1	ReadLodTableBase	code
+00925BF8	SelectLodTableRecordCount	code
+00925CCE	SelectLodFrameReadRing	code
+00925D3D	LoadLodFrameStructuredView	code
+00926700	BindBillboardStructuredInputs	function
+00926719	ReadBillboardSupplementalRoot	code
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
@@ -32911,6 +32918,10 @@ va	name	kind
 0131FD92	MapRetailFirstRootForLaterCpuWrite	code
 0131FDAA	DemandSelectedFirstRootForLaterCpuWrite	code
 0131FDE9	PublishLaterSelectedRootCpuMapping	code
+01320C4D	SelectLodFrameWriteRing	code
+01320C65	MapLodFrameRecord	code
+013210C0	StoreLodFrameTailWord	code
+0132110E	CheckLodFrameChildAfterWrite	code
 013211F9	SelectBillboardFrameRecordRing	code
 0132120B	MapBillboardFrameRecord	code
 0132121F	ReadBillboardFrameRecordPrefix	code
@@ -34972,6 +34983,8 @@ va	name	kind
 0149BEC4	PublishViewByte753ToHboGateB3F2F53	code
 0149CC1E	call_memcpy_149cc1e	code
 0149CD3C	call_memcpy_149cd3c	code
+0149CD55	ReserveLodTableBytes	code
+0149CD70	PublishLodTableBase	code
 0149CD7A	call_memcpy_149cd7a	code
 0149CDCB	call_memcpy_149cdcb	code
 0149CFB9	call_qsort_149cfb9	code
@@ -68657,6 +68670,10 @@ va	name	kind
 02996B92	reference___stack_chk_guard_2996b92	code
 02996C5A	call___stack_chk_fail_2996c5a	code
 02996CC8	call_memcpy_2996cc8	code
+02996D10	InitializeGeometryClassSemanticsAndLodFrame	function
+02996D9F	SelectLodTableReadHash	code
+02996DB2	SelectLodFrameReadHash	code
+02996E31	PublishLodFrameRing	code
 02996E60	InitInstanceCullingEffect	function
 02996EC6	PublishFrameFeedbackWriteSemantic	code
 02996EE2	CallRequireEffectInstanceCulling_Row180	code
@@ -86787,6 +86804,8 @@ va	name	kind
 03509309	call_memcpy_3509309	code
 0350938A	call_memset_350938a	code
 03509842	call_memset_3509842	code
+035098EC	CreateBillboardSupplementalRecords	code
+03509935	SelectBillboardSupplementalHash	code
 035099C1	PublishBillboardInstanceShell	code
 035099DE	CreateBillboardInstanceBank	code
 035099E7	SelectBillboardInstanceWriteHash	code
@@ -265692,6 +265711,8 @@ va	name	kind
 09E1F150	GeometryFreeListCapacityKeys	data
 09E1F1B0	GeometryFreeListEntryStrides	data
 09E1F270	GeometryFreeListReadHashes	data
+09E1F28C	LodGeometryReadHash7	data
+09E1F2B0	LodGeometryReadHash16	data
 09E2FE30	g_retailWaterQualityPresetTable	data
 09E632C4	g_retailHidUsageToVkTable	data
 09E807A0	RetailOutputFormatPolicyTable	data
@@ -268783,6 +268804,8 @@ va	name	kind
 0BF20EA8	g_BillboardNobumpEffect	data
 0BF20EB0	Row180BillboardReadersBlockCell	data
 0BF20ED6	Row180BillboardReadersAsSelectorCell	data
+0BF2AF00	BillboardSupplementalRecords	data
+0BF2AF08	BillboardSupplementalReadId	data
 0BF2AF38	BillboardInstanceWriteSemanticId	data
 0BF2AF40	g_billboardInstances	data
 0BF2B000	g_RetailBillboard4VertexShell	data
@@ -268815,6 +268838,10 @@ va	name	kind
 0BF6EC48	g_row180InstanceCullingEffectObject	data
 0BF6EC50	InstanceCullTechniqueBySourceKind	data
 0BF71BD0	RetailDecorationBlendManager	data
+0BF71C20	LodFrameRingPointer	data
+0BF8F380	LodTableBase	data
+0BF8F396	LodTableReadId	data
+0BF8F398	LodFrameReadId	data
 0BF8F478	GeometryFreeListOwners	data
 0BF8F608	GeometryFreeListReadIds	data
 0C02F010	RetailRow180StructuredDefaultBufferLegacySlot	data

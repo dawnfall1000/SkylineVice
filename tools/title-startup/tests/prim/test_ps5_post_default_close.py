@@ -19,6 +19,7 @@ class PostDefaultClose(unittest.TestCase):
             (0x01333C9C, 0x560, 0x01333CB4),
             (0x0133454F, 0x5A0, 0x01334567),
             (0x013212B1, 0x5A0, 0x013212C9),
+            (0x0132110E, 0x5A0, 0x01321126),
         )
         self.assertEqual(misc._POST_DEFAULT_CHECK, "4885d27413")
         for (elf, cell), (va, expected, null_join) in zip(misc._POST_DEFAULT_CLOSES, windows, strict=True):

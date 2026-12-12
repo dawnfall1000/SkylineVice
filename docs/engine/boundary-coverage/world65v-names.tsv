@@ -1,0 +1,28 @@
+va	name	kind	comment
+00925A50	BindGeometryClassTablesAndLodFrame	function	Class zero reads include hash 4F7B90DF backing 0BF8F380 and E836D48C ring 0BF71C20. Mounted InstanceCulling CS629 and CS639 bindings 7 and 5.
+00926700	BindBillboardStructuredInputs	function	Includes 81E387CC at 0BF2AF08. Nonzero ID selects 0BF2AF00 root plus 28h for CS634 binding 4.
+02996D10	InitializeGeometryClassSemanticsAndLodFrame	function	Registers 4F7B90DF and E836D48C and creates the 248-byte frame ring. Distinct from adjacent InstanceCulling effect initializer.
+02996D9F	SelectLodTableReadHash	code	Class zero 4F7B90DF at side zero A offset 170h.
+02996DB2	SelectLodFrameReadHash	code	Class zero E836D48C at side zero A offset 4F0h.
+02996E31	PublishLodFrameRing	code	Store pointer to 64-byte wrapper at 0BF71C20. Tail call at 02996E53 creates one record of F8h bytes per lane.
+01320C4D	SelectLodFrameWriteRing	code	0BF71C20 provides the wrapper for 01320C65.
+01320C65	MapLodFrameRecord	code	Map request at RSP plus 5A0h for the structured 248-byte record.
+013210C0	StoreLodFrameTailWord	code	Store 3ECCCCCD at offset F4h of the mapped record.
+0132110E	CheckLodFrameChildAfterWrite	code	Selected child in RDX after 0021EC00. Null rejoins 01321126. Native refresh uses the original destination at RSP plus 5A0h.
+00925CCE	SelectLodFrameReadRing	code	After the thread flag gate, select the wrapper by pointer from 0BF71C20. Serial, flags and stamp choose a structured child.
+00925D3D	LoadLodFrameStructuredView	code	Nonzero child supplies plus 28h for E836D48C. CS629 and CS639 binding 5 and CS634 binding 7.
+0149CD55	ReserveLodTableBytes	code	Reserve 2000 bytes from current geometry class at alignment four.
+0149CD70	PublishLodTableBase	code	Publish CPU destination at 0BF8F380 before memcpy at 0149CD7A from 0BF82360 plus 5016 times the selected index.
+00925BF1	ReadLodTableBase	code	0BF8F380 supplies the class zero 4F7B90DF table, 125 entries of 16 bytes.
+00925BF8	SelectLodTableRecordCount	code	7Dh rows. 00925C2C encodes stride 16, matching 2000 bytes at 0149CD7A.
+035098EC	CreateBillboardSupplementalRecords	code	1024 records of 64 bytes, 10000h-byte source. Root published at 0BF2AF00.
+03509935	SelectBillboardSupplementalHash	code	Class zero 81E387CC. CS634 USER2 plus zero, stride push word 7.
+00926719	ReadBillboardSupplementalRoot	code	0BF2AF00 with embedded view selected at 00926725.
+0BF2AF00	BillboardSupplementalRecords	data	Structured root 1024 by 64 at 035098EC for CS634 binding 4.
+0BF2AF08	BillboardSupplementalReadId	data	Class zero 81E387CC, read at 0092670A.
+0BF71C20	LodFrameRingPointer	data	Pointer to structured 248-byte record wrapper. Producer 01320C65 and reader 00925CCE.
+0BF8F380	LodTableBase	data	Per-frame CPU copy of 125 records by 16 bytes at 0149CD7A.
+0BF8F396	LodTableReadId	data	4F7B90DF read by 00925BDE.
+0BF8F398	LodFrameReadId	data	E836D48C read by 00925D31.
+09E1F28C	LodGeometryReadHash7	data	A6EF772F ordinal 7 key 19E760AA stride 64. CS629 and CS639 binding 4 and CS634 binding 6.
+09E1F2B0	LodGeometryReadHash16	data	8540E9C4 ordinal 16 key F632DB1E stride 912. CS629 and CS639 binding 6.

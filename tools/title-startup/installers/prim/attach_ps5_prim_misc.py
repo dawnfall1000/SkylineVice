@@ -225,7 +225,7 @@ def _slot_refresh(t):
     t.resume()  # 05C74B2F
 
 
-# 0131FD30 closes four CPU writes. Preserve the selected child check, its
+# 0131FD30 closes five CPU writes. Preserve the selected child check, its
 # short null branch and the original range/diagnostic branches after it.
 _POST_DEFAULT_CLOSES = (
     (sym("CheckFirstRootChildAfterFrameWrites"), 0x560),
@@ -233,6 +233,8 @@ _POST_DEFAULT_CLOSES = (
     (sym("CheckThirdRootChildAfterFramePack"), 0x5A0),
     # 0132120B maps C02F0F8 for all 44 billboard bytes consumed by CS624 b8.
     (0x013212B1, 0x5A0),
+    # 01320C65 maps the E836D48C lane, written through byte +F7.
+    (0x0132110E, 0x5A0),
 )
 _POST_DEFAULT_CHECK = "4885d27413"
 

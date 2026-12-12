@@ -248,3 +248,29 @@ The mounted InstanceCulling technique 1 variation 0 selects stage 5-624, hash D1
 | 13 | C +40h 72BE9840 | The current write view described in [billboard writes](#billboard-writes). CS624 PC 56D4 loads it before the two atomic updates. |
 
 The geometry owner and range evidence distinguishes byte capacity from row count. An arena lease keeps allocated storage alive. A live read also needs a stable generation until GPU retirement or an immutable snapshot of the CPU-produced span taken at the publication boundary. Local mounted evidence is in target/world63u-stage.txt and target/world65o-side.log.
+
+## LOD culling inputs
+
+[Verified PS5 producers](boundary-coverage/world65v-names.tsv) and the [normal boots](boundary-coverage/world62.md#world65v-and-world65w-first-capacity-flush) establish the bindings below. The shader code hashes are FNV-1a over the locally mounted stage bytes, distinct from the FXDB keys. All three use 64 threads per group.
+
+| Stage | Technique and pass in effect | Code hash | Push dwords | Source array | Sampled array | Writable bindings |
+|---|---|---|---|---|---|---|
+| CS629 | 2, 12 | 943BD14AEA9FE87D | 7 | 2 | 9 | 11 |
+| CS634 | 3, 18 | B75A4E71CD0B7FF2 | 9 | 3 | 9 | 2 and 12 |
+| CS639 | 4, 24 | EF972F397E36F482 | 7 | 2 | 9 | 11 |
+
+All use variation zero. Binding 0 selects the per-segment offsets, 1 the read blob, 8 projection and 10 depth parameters. The final two bindings are the source stride table and image count. The first seven push words include the lane base at index 6. CS634 adds strides 64 and 8. None of these three stages declares the work-record array or its counter.
+
+| Input | CS629 and CS639 | CS634 | Producer and lifetime |
+|---|---|---|---|
+| E9DA8713 | 3 | 5 | Same frame snapshot as CS624 binding 3 |
+| A6EF772F | 4 | 6 | Geometry row 7, key 19E760AA, stride 64. Frame snapshot of 320000 bytes in world65v |
+| E836D48C | 5 | 7 | 02996E31 publishes a pointer to a ring. The [writer](boundary-coverage/world65v-lod.c) closes on the selected child at 0132110E. The native lease retains its initialized 248-byte buffer |
+| 8540E9C4 | 6 | — | Geometry row 16, key F632DB1E, stride 912. Frame snapshot of 2736000 bytes in world65v |
+| 4F7B90DF | 7 | — | 0149CD70 publishes a per-frame pointer at 0BF8F380. The 2000-byte CPU copy at 0149CD7A matches 125 rows of 16 at 00925BF8 |
+| 81E387CC | — | 4 | 035098EC creates 1024 supplemental records of 64 bytes. 00926719 selects the root at 0BF2AF00 and the embedded view at +28h |
+| 9FC191E6 and 72BE9840 | — | 11 and 12 | Same initialized frame record and atomic output as CS624 bindings 8 and 13 |
+
+In world65w, 7465 of 7854 groups were recorded. The eighth segment still needs 389 groups of CS621 after the 32768-record capacity flush. The current recorder does not reuse that storage before the meshlet work is consumed. The CS664 direct reservation and CS665 indirect consumer are unrecorded. Their local reflection and ISA are in target/world65v-side.log.
+
+The capacity array at 09C89660 is [32768,8192,0,0,0,0,0,0]. The live 32768 value read by batch::prepare implies index zero for this batch. The separate output limit at 09C8FF80 is 262144 for both populated slots. The default reflection dump for CS664 omits the native unsigned texel hint. The existing startup_sv_pixel_binding::lower_pass_stage_with_features applies it to USER[0]+10h for the verified code hash. Validate numeric classes separately from SPIR-V validation before recording CS665.

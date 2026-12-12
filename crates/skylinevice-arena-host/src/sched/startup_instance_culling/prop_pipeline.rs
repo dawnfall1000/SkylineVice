@@ -1,4 +1,4 @@
-//! Mounted InstanceCulling pipelines CS619, CS621, CS624 and CS625.
+//! Mounted InstanceCulling pipelines for the seven phase 35 stages.
 //! The caller retains the buffers and sampled views through the frame fence.
 
 use anyhow::{Context, Result, ensure};
@@ -10,7 +10,6 @@ use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Lowered, Stage};
 const MAX_BINDINGS: usize = 16;
 const STAGE: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;
 const STORAGE: vk::DescriptorType = vk::DescriptorType::STORAGE_BUFFER;
-const SOURCES: usize = 2;
 const SAMPLED: vk::DescriptorType = vk::DescriptorType::SAMPLED_IMAGE;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -27,19 +26,29 @@ enum Pass {
     Cs619 { images: u32 },
     Cs624 { images: u32 },
     Cs625 { images: u32 },
+    Cs629 { images: u32 },
+    Cs634 { images: u32 },
+    Cs639 { images: u32 },
 }
 
 impl Pass {
     fn ordinal(self) -> u32 {
-        match self { Self::Cs621 => 621, Self::Cs619 { .. } => 619, Self::Cs624 { .. } => 624, Self::Cs625 { .. } => 625 }
+        match self { Self::Cs621 => 621, Self::Cs619 { .. } => 619, Self::Cs624 { .. } => 624, Self::Cs625 { .. } => 625,
+            Self::Cs629 { .. } => 629, Self::Cs634 { .. } => 634, Self::Cs639 { .. } => 639 }
     }
 
     fn image_count(self) -> u32 {
-        match self { Self::Cs621 => 0, Self::Cs619 { images } | Self::Cs624 { images } | Self::Cs625 { images } => images }
+        match self { Self::Cs621 => 0, Self::Cs619 { images } | Self::Cs624 { images } | Self::Cs625 { images }
+            | Self::Cs629 { images } | Self::Cs634 { images } | Self::Cs639 { images } => images }
     }
 
     fn image_binding(self) -> Option<usize> {
-        match self { Self::Cs621 => None, Self::Cs619 { .. } => Some(4), Self::Cs624 { .. } | Self::Cs625 { .. } => Some(6) }
+        match self { Self::Cs621 => None, Self::Cs619 { .. } => Some(4), Self::Cs624 { .. } | Self::Cs625 { .. } => Some(6),
+            Self::Cs629 { .. } | Self::Cs634 { .. } | Self::Cs639 { .. } => Some(9) }
+    }
+
+    fn sources(self) -> usize {
+        if matches!(self, Self::Cs634 { .. }) { 3 } else { 2 }
     }
 
     fn is_image(self, binding: usize) -> bool {
@@ -47,7 +56,8 @@ impl Pass {
     }
 
     fn push_words(self) -> u32 {
-        match self { Self::Cs624 { .. } | Self::Cs625 { .. } => 10, _ => 9 }
+        match self { Self::Cs624 { .. } | Self::Cs625 { .. } => 10,
+            Self::Cs629 { .. } | Self::Cs639 { .. } => 7, _ => 9 }
     }
 
     fn strides_binding(self) -> usize {
@@ -56,9 +66,9 @@ impl Pass {
 
     fn detail(self, binding: usize) -> BindingDetail {
         match binding {
-            SOURCES => BindingDetail::RuntimeBufferArray { entry_bytes: 16 },
+            i if i == self.sources() => BindingDetail::RuntimeBufferArray { entry_bytes: 16 },
             i if self.is_image(i) => BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 },
-            i if i == self.strides_binding() => BindingDetail::RuntimeBufferStrides { array_binding: SOURCES as u32 },
+            i if i == self.strides_binding() => BindingDetail::RuntimeBufferStrides { array_binding: self.sources() as u32 },
             i if self.image_binding().is_some() && i == self.strides_binding() + 1 => BindingDetail::RuntimeSampledImageCount {
                 array_binding: self.image_binding().expect("count follows strides only on image passes") as u32,
             },
@@ -67,15 +77,32 @@ impl Pass {
     }
 
     fn writable(self, binding: usize) -> bool {
-        (self.work_binding() - 3..self.strides_binding()).contains(&binding)
+        match self {
+            Self::Cs629 { .. } | Self::Cs639 { .. } => binding == 11,
+            Self::Cs634 { .. } => matches!(binding, 2 | 12),
+            Self::Cs621 => (3..=6).contains(&binding),
+            Self::Cs619 { .. } => (6..=9).contains(&binding),
+            Self::Cs624 { .. } | Self::Cs625 { .. } => (9..=13).contains(&binding),
+        }
     }
 
-    fn work_binding(self) -> usize {
-        match self { Self::Cs621 => 6, Self::Cs619 { .. } => 9, Self::Cs624 { .. } | Self::Cs625 { .. } => 12 }
+    fn work_binding(self) -> Option<usize> {
+        match self {
+            Self::Cs621 => Some(6),
+            Self::Cs619 { .. } => Some(9),
+            Self::Cs624 { .. } | Self::Cs625 { .. } => Some(12),
+            Self::Cs629 { .. } | Self::Cs634 { .. } | Self::Cs639 { .. } => None,
+        }
     }
 
     fn len(self) -> usize {
-        match self { Self::Cs621 => 8, Self::Cs619 { .. } => 12, Self::Cs624 { .. } | Self::Cs625 { .. } => 16 }
+        match self {
+            Self::Cs621 => 8,
+            Self::Cs619 { .. } => 12,
+            Self::Cs624 { .. } | Self::Cs625 { .. } => 16,
+            Self::Cs629 { .. } | Self::Cs639 { .. } => 14,
+            Self::Cs634 { .. } => 15,
+        }
     }
 
     fn storage_count(self, sources: u32) -> Result<u32> {
@@ -84,7 +111,7 @@ impl Pass {
     }
 
     fn bindings(self, mode: WorkRecords) -> impl Iterator<Item = usize> {
-        (0..self.len()).filter(move |&i| mode == WorkRecords::Bound || i != self.work_binding())
+        (0..self.len()).filter(move |&i| mode == WorkRecords::Bound || Some(i) != self.work_binding())
     }
 
     fn check_buffers(
@@ -96,10 +123,10 @@ impl Pass {
             "CS{} sampled image array mismatch", self.ordinal()
         );
         if mode == WorkRecords::Unused {
-            ensure!(buffers[self.work_binding()] == vk::Buffer::null(), "CS{} unexpected work records", self.ordinal());
+            ensure!(buffers[self.work_binding().context("stage has no optional work binding")?] == vk::Buffer::null(), "CS{} unexpected work records", self.ordinal());
         }
         ensure!(
-            self.bindings(mode).all(|i| i == SOURCES || self.is_image(i) || buffers[i] != vk::Buffer::null())
+            self.bindings(mode).all(|i| i == self.sources() || self.is_image(i) || buffers[i] != vk::Buffer::null())
                 && sources.iter().all(|b| *b != vk::Buffer::null()),
             "CS{} missing storage buffer", self.ordinal()
         );
@@ -173,12 +200,19 @@ fn check_shader(pass: Pass, shader: &Lowered) -> Result<()> {
     );
     ensure!(shader.workgroup == Some([64, 1, 1]), "CS{cs} workgroup mismatch");
     ensure!(shader.push.dwords == pass.push_words(), "CS{cs} push layout mismatch");
-    if matches!(pass, Pass::Cs624 { .. } | Pass::Cs625 { .. }) {
-        let fields = [("user", 0, 7), ("buffer_stride_11", 7, 1),
-            ("buffer_stride_12", 8, 1), ("buffer_stride_13", 9, 1)];
+    let fields: &[(&str, u32, u32)] = match pass {
+        Pass::Cs624 { .. } | Pass::Cs625 { .. } => &[
+            ("user", 0, 7), ("buffer_stride_11", 7, 1),
+            ("buffer_stride_12", 8, 1), ("buffer_stride_13", 9, 1),
+        ],
+        Pass::Cs629 { .. } | Pass::Cs639 { .. } => &[("user", 0, 7)],
+        Pass::Cs634 { .. } => &[("user", 0, 7), ("buffer_stride_4", 7, 1), ("buffer_stride_12", 8, 1)],
+        _ => &[],
+    };
+    if !fields.is_empty() {
         ensure!(shader.push.fields.len() == fields.len() && fields.iter().all(|&(name, at, n)| {
             shader.push.field(name).is_some_and(|f| f.at == at && f.dwords == n)
-        }), "CS{cs} expected seven user words and strides for bindings 11..13");
+        }), "CS{cs} expected push fields {fields:?}");
     }
     ensure!(shader.descriptors.len() == pass.len(), "CS{cs} binding count mismatch");
     let mut seen = [false; MAX_BINDINGS];
@@ -212,7 +246,7 @@ fn create(device: &Device, pass: Pass, count: u32, work_records: WorkRecords, sh
     let mut bindings = [vk::DescriptorSetLayoutBinding::default(); MAX_BINDINGS];
     for (i, binding) in bindings[..pass.len()].iter_mut().enumerate() {
         let (ty, size) = match i {
-            SOURCES => (STORAGE, count),
+            i if i == pass.sources() => (STORAGE, count),
             _ if pass.is_image(i) => (SAMPLED, pass.image_count()),
             _ => (STORAGE, 1),
         };
@@ -223,7 +257,7 @@ fn create(device: &Device, pass: Pass, count: u32, work_records: WorkRecords, sh
     let mut binding_flags = vk::DescriptorSetLayoutBindingFlagsCreateInfo::default();
     let mut set_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings[..pass.len()]);
     if work_records == WorkRecords::Unused {
-        flags[pass.work_binding()] = vk::DescriptorBindingFlags::PARTIALLY_BOUND;
+        flags[pass.work_binding().context("stage has no optional work binding")?] = vk::DescriptorBindingFlags::PARTIALLY_BOUND;
         binding_flags = binding_flags.binding_flags(&flags[..pass.len()]);
         set_info = set_info.push_next(&mut binding_flags);
     }
@@ -277,7 +311,7 @@ pub(super) fn pipeline619(
 }
 
 /// Shared descriptor contract, distinct shader identities in the cache.
-pub(super) fn billboard_pipeline(
+pub(super) fn phase_pipeline(
     ordinal: u32,
     device: &Device,
     limits: &vk::PhysicalDeviceLimits,
@@ -288,7 +322,10 @@ pub(super) fn billboard_pipeline(
     let pass = match ordinal {
         624 => Pass::Cs624 { images: image_count },
         625 => Pass::Cs625 { images: image_count },
-        _ => anyhow::bail!("unexpected billboard stage CS{ordinal}"),
+        629 => Pass::Cs629 { images: image_count },
+        634 => Pass::Cs634 { images: image_count },
+        639 => Pass::Cs639 { images: image_count },
+        _ => anyhow::bail!("unexpected phase stage CS{ordinal}"),
     };
     cached(device, limits, pass, count, WorkRecords::Bound, lower)
 }
@@ -343,18 +380,7 @@ pub(super) fn bind619(
     bind_set(device, pipeline, buffers, sources, images)
 }
 
-/// CS624 and CS625 supply bindings 2 and 6 through the two runtime arrays.
-pub(super) fn bind_billboard(
-    device: &Device,
-    pipeline: Arc<Pipeline>,
-    buffers: [vk::Buffer; 16],
-    sources: &[vk::Buffer],
-    images: &[vk::ImageView],
-) -> Result<Bound> {
-    bind_set(device, pipeline, buffers, sources, images)
-}
-
-fn bind_set<const N: usize>(
+pub(super) fn bind_set<const N: usize>(
     device: &Device,
     pipeline: Arc<Pipeline>,
     buffers: [vk::Buffer; N],
@@ -392,7 +418,7 @@ fn bind_set<const N: usize>(
         for i in pass.bindings(bound.pipeline.work_records) {
             let write = vk::WriteDescriptorSet::default().dst_set(bound.set).dst_binding(i as u32);
             writes[len] = match i {
-                SOURCES => write.descriptor_type(STORAGE).buffer_info(&entries),
+                i if i == pass.sources() => write.descriptor_type(STORAGE).buffer_info(&entries),
                 _ if pass.is_image(i) => write.descriptor_type(SAMPLED).image_info(&sampled),
                 _ => write.descriptor_type(STORAGE).buffer_info(&singles[i..i + 1]),
             };
@@ -416,7 +442,7 @@ mod tests {
         for pass in [Pass::Cs621, Pass::Cs619 { images: 2 }] {
             let mut buffers = vec![live; pass.len()];
             let views = vec![image; pass.image_count() as usize];
-            buffers[SOURCES] = null;
+            buffers[pass.sources()] = null;
             if let Some(index) = pass.image_binding() {
                 buffers[index] = null;
                 assert!(pass.check_buffers(WorkRecords::Bound, &buffers, &[live], &[image]).is_err());
@@ -424,13 +450,13 @@ mod tests {
             }
             assert!(pass.check_buffers(WorkRecords::Bound, &buffers, &[live], &views).is_ok());
             assert!(pass.check_buffers(WorkRecords::Unused, &buffers, &[live], &views).is_err());
-            buffers[pass.work_binding()] = null;
+            buffers[pass.work_binding().unwrap()] = null;
             assert!(pass.check_buffers(WorkRecords::Bound, &buffers, &[live], &views).is_err());
             assert!(pass.check_buffers(WorkRecords::Unused, &buffers, &[live], &views).is_ok());
             for mode in [WorkRecords::Bound, WorkRecords::Unused] {
-                buffers[pass.work_binding()] = if mode == WorkRecords::Bound { live } else { null };
+                buffers[pass.work_binding().unwrap()] = if mode == WorkRecords::Bound { live } else { null };
                 assert!(pass.check_buffers(mode, &buffers, &[live, null], &views).is_err());
-                for i in pass.bindings(mode).filter(|&i| i != SOURCES && !pass.is_image(i)) {
+                for i in pass.bindings(mode).filter(|&i| i != pass.sources() && !pass.is_image(i)) {
                     let mut missing = buffers.clone();
                     missing[i] = null;
                     assert!(pass.check_buffers(mode, &missing, &[live], &views).is_err());
@@ -440,6 +466,37 @@ mod tests {
         assert!(Pass::Cs621.bindings(WorkRecords::Unused).eq([0, 1, 2, 3, 4, 5, 7]));
         let pass = Pass::Cs619 { images: 2 };
         assert!(pass.bindings(WorkRecords::Unused).eq([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11]));
+    }
+
+    #[test]
+    fn lod_layouts_require_every_single_and_use_reflected_array_indices() {
+        use vk::Handle;
+        let live = vk::Buffer::from_raw(1);
+        let views = [vk::ImageView::from_raw(2); 2];
+        for pass in [Pass::Cs629 { images: 2 }, Pass::Cs634 { images: 2 }, Pass::Cs639 { images: 2 }] {
+            let slod = pass.ordinal() == 634;
+            let source = if slod { 3 } else { 2 };
+            let n = if slod { 15 } else { 14 };
+            assert_eq!(pass.len(), n);
+            assert_eq!(pass.work_binding(), None);
+            assert_eq!(pass.push_words(), if slod { 9 } else { 7 });
+            assert_eq!(pass.detail(source), BindingDetail::RuntimeBufferArray { entry_bytes: 16 });
+            assert_eq!(pass.detail(n - 2), BindingDetail::RuntimeBufferStrides { array_binding: source as u32 });
+            assert_eq!(pass.detail(n - 1), BindingDetail::RuntimeSampledImageCount { array_binding: 9 });
+            let writes: Vec<_> = (0..n).filter(|&i| pass.writable(i)).collect();
+            assert_eq!(writes, if slod { vec![2, 12] } else { vec![11] });
+            let mut buffers = vec![live; n];
+            buffers[source] = vk::Buffer::null();
+            buffers[9] = vk::Buffer::null();
+            assert!(pass.check_buffers(WorkRecords::Bound, &buffers, &[live], &views).is_ok());
+            assert!(pass.check_buffers(WorkRecords::Unused, &buffers, &[live], &views).is_err());
+            for i in 0..n {
+                if i == source || i == 9 { continue; }
+                buffers[i] = vk::Buffer::null();
+                assert!(pass.check_buffers(WorkRecords::Bound, &buffers, &[live], &views).is_err());
+                buffers[i] = live;
+            }
+        }
     }
 
     #[test]
@@ -469,7 +526,7 @@ mod tests {
         }
         assert_ne!(pass, Pass::Cs619 { images: 2 });
         assert_eq!(pass.len(), 16);
-        assert_eq!(pass.work_binding(), 12);
+        assert_eq!(pass.work_binding(), Some(12));
         assert_eq!(pass.image_binding(), Some(6));
         assert_eq!(pass.detail(2), BindingDetail::RuntimeBufferArray { entry_bytes: 16 });
         assert_eq!(pass.detail(6), BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 });
