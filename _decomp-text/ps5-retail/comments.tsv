@@ -269006,7 +269006,12 @@ va	kind	text
 06F6D3B2	line_rpt	jumptable 0000000006F6D39B case 1
 06F6D3BD	line_rpt	jumptable 0000000006F6D39B default case
 06F6D3D2	line_rpt	world62n [86058a218458:11] | Wrapper slot 168h with 8 by 1 by 1 groups. Static only. Original continuation 06F6D3D8.
+06F6D3D8	line_rpt	world62o [30e62554f8a3:2] | world62m recorded native GpuParticleEmit CS401 selector 18, eight groups of 64. Scalar view 101CD28500, structured view 101CD284E0. GPU completion unknown.
+06F6D42D	line_rpt	world62o [30e62554f8a3:3] | world62m AL 1 from 0133E600. Stock maps table and clears 2000h bytes.
 06F6D5CC	line_rpt	close_20261211 [147ec515e598:2] | RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8), rejoin 06F6D5ED; native compute-item runner window (t_9035cb1c)
+06F6D627	line_rpt	world62o [30e62554f8a3:4] | world62m reached after 01208090 row 36. Callback 02077E40 not invoked by native bind.
+06F6D70B	line_rpt	world62o [30e62554f8a3:5] | RDX is selected root from R12 plus eight times rotating index. SI nonzero leads to 06F6EFD5.
+06F6D718	line_rpt	world62o [30e62554f8a3:9] | Join after optional CPU span copy. Nonnull registered backing leads to 0023F890 state 85h.
 06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.
 06F6DA34	line_rpt	world62c [26a19512864b:4] | First of adjacent calls to 00219B00 in job 62.
 06F6DA45	line_rpt	world62c [26a19512864b:5] | Second of adjacent calls to 00219B00 in job 62.
@@ -269024,6 +269029,9 @@ va	kind	text
 06F6EB64	line_rpt	close_20261211 [7368a16b8196:7] | t_4d7717fa: ctx+0x10 = stage, ctx+0x20 |= dirty; then 06F6EB6C table gate
 06F6EBC7	line_rpt	close_20261211 [147ec515e598:3] | RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6EBCA) .. call 08542770 (06F6EBE6), rejoin 06F6EBEB (jmp 06F6D75D); native compute-item runner window (t_9035cb1c)
 06F6EDC6	line_rpt	close_20261211 [7368a16b8196:8] | t_4d7717fa: ctx+0x12124 = 1 before 00920B80; 06F6EDD3..06F6EE18 ctx command-space check (rollover 06F6F0E7); rejoin 06F6EE1E
+06F6F016	line_rpt	world62o [30e62554f8a3:6] | Low dword of owner +84h times +80h. world62m result 1F40h. R13 from owner +78h supplies CPU source.
+06F6F02F	line_rpt	world62o [30e62554f8a3:7] | world62m null RDI write at 12124h. RDX 101E2598A0, R13 101EBA9FC0 and RAX 1F40h. The following copy entry owns the native recording.
+06F6F079	line_rpt	world62o [30e62554f8a3:8] | 0026A900 destination kind zero offset zero, source kind one CPU bytes. Return to 06F6D718 for possible state 85h declaration.
 06F6F3B2	line_rpt	jumptable 0000000006F6D39B case 3
 06F6F3CF	line_rpt	jumptable 0000000006F6D39B case 4
 06F6F6F2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840

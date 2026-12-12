@@ -1,0 +1,9 @@
+va	name	kind	comment
+06F6D3D8	ResumeJob62AfterParticleAppendClear	code	world62m recorded native GpuParticleEmit CS401 selector 18, eight groups of 64. Scalar view 101CD28500, structured view 101CD284E0. GPU completion unknown.
+06F6D42D	CheckJob62MappedTableResult	code	world62m AL 1 from 0133E600. Stock maps table and clears 2000h bytes.
+06F6D627	ReadJob62WorkCountAfterRow36Bind	code	world62m reached after 01208090 row 36. Callback 02077E40 not invoked by native bind.
+06F6D70B	SelectJob62RotatingUploadDestination	code	RDX is selected root from R12 plus eight times rotating index. SI nonzero leads to 06F6EFD5.
+06F6F016	ComputeJob62RotatingUploadBytes	code	Low dword of owner +84h times +80h. world62m result 1F40h. R13 from owner +78h supplies CPU source.
+06F6F02F	MarkJob62RotatingCopyPending	code	world62m null RDI write at 12124h. RDX 101E2598A0, R13 101EBA9FC0 and RAX 1F40h. The following copy entry owns the native recording.
+06F6F079	CopyJob62CpuSpanToRotatingRoot	code	0026A900 destination kind zero offset zero, source kind one CPU bytes. Return to 06F6D718 for possible state 85h declaration.
+06F6D718	CheckJob62RotatingRootAfterUpload	code	Join after optional CPU span copy. Nonnull registered backing leads to 0023F890 state 85h.

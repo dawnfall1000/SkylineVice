@@ -199245,7 +199245,12 @@ va	name	kind
 06F6D2FA	LoadParticleEmitTechniqueRow22	code
 06F6D3BD	def_6F6D39B	code
 06F6D3D2	DispatchParticleEmitRow22	code
+06F6D3D8	ResumeJob62AfterParticleAppendClear	code
+06F6D42D	CheckJob62MappedTableResult	code
 06F6D5CC	HairCallbackDirectItemPairA	code
+06F6D627	ReadJob62WorkCountAfterRow36Bind	code
+06F6D70B	SelectJob62RotatingUploadDestination	code
+06F6D718	CheckJob62RotatingRootAfterUpload	code
 06F6D897	BindWorldFrameSharedView	code
 06F6DA34	CallFirstFrameReadDeclarations	code
 06F6DA45	CallSecondFrameReadDeclarations	code
@@ -199263,6 +199268,9 @@ va	name	kind
 06F6EB64	HairSelectB_RebindStage	code
 06F6EBC7	HairCallbackDirectItemPairB	code
 06F6EDC6	HairItemDispatchTail_MarkPending	code
+06F6F016	ComputeJob62RotatingUploadBytes	code
+06F6F02F	MarkJob62RotatingCopyPending	code
+06F6F079	CopyJob62CpuSpanToRotatingRoot	code
 06F6F6F2	call_memcpy_6f6f6f2	code
 06F6F710	call_memcpy_6f6f710	code
 06F6F8E6	BindWorldFrameLateViewA	code
