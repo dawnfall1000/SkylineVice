@@ -1296,11 +1296,7 @@ pub fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView,
 pub fn resolve_view_with_format(image: usize, record: usize) -> Option<(Role, vk::ImageView, vk::Format, Arc<NativeImage>, vk::ImageSubresourceRange)> {
     with_bank(image, |b| {
         b.records.get(&record).map(|r| {
-            let aspect = if r.role == Role::DepthAttachment || r.image.depth {
-                vk::ImageAspectFlags::DEPTH
-            } else {
-                vk::ImageAspectFlags::COLOR
-            };
+            let aspect = view_aspect(r.image.depth, r.role, r.format);
             (
                 r.role,
                 r.view,
@@ -2377,6 +2373,18 @@ fn vk_view_type(ty: u8) -> Option<vk::ImageViewType> {
     })
 }
 
+// Consumers must see exactly the aspects used by vkCreateImageView.
+fn view_aspect(depth: bool, role: Role, format: vk::Format) -> vk::ImageAspectFlags {
+    use vk::ImageAspectFlags as Aspect;
+    if !depth {
+        Aspect::COLOR
+    } else if role == Role::DepthAttachment && has_stencil(format) {
+        Aspect::DEPTH | Aspect::STENCIL
+    } else {
+        Aspect::DEPTH
+    }
+}
+
 fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<vk::Format>) -> Result<Option<(vk::ImageView, ViewRange)>> {
     let format = fmt_override.unwrap_or(img.format);
     if format != img.format && !img.frame_formats.is_some_and(|pair| pair.allows(img.format, format)) {
@@ -2394,17 +2402,7 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
         });
         return Ok(None);
     }
-    let sampled_depth = img.depth && role == Role::Sampled;
-    let aspect = if img.depth {
-        if role == Role::DepthAttachment && has_stencil(format) {
-            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
-        } else {
-            vk::ImageAspectFlags::DEPTH
-        }
-    } else {
-        vk::ImageAspectFlags::COLOR
-    };
-    let _ = sampled_depth;
+    let aspect = view_aspect(img.depth, role, format);
     if r.first_mip + r.mips > img.mips || r.first_layer + r.layers > img.layers {
         return Ok(None);
     }
@@ -4683,6 +4681,16 @@ mod r78_regular_depth_lane {
         assert!(has_stencil(vk::Format::D16_UNORM_S8_UINT) && !has_stencil(vk::Format::D32_SFLOAT));
         // The lane's image format is the engine depth class (D32 + S8) of the shared table.
         assert_eq!(sv_vkcore::vk_formats::engine_depth_attachment_to_vk(0x14).map(|m| m.format), Some(vk::Format::D32_SFLOAT_S8_UINT));
+    }
+
+    #[test]
+    fn texfamily_view_aspect_preserves_stencil_only_for_combined_attachments() {
+        use ash::vk::ImageAspectFlags as Aspect;
+        let combined = vk::Format::D32_SFLOAT_S8_UINT;
+        assert_eq!(super::view_aspect(true, super::Role::DepthAttachment, combined), Aspect::DEPTH | Aspect::STENCIL);
+        assert_eq!(super::view_aspect(true, super::Role::DepthAttachment, vk::Format::D32_SFLOAT), Aspect::DEPTH);
+        assert_eq!(super::view_aspect(true, super::Role::Sampled, combined), Aspect::DEPTH);
+        assert_eq!(super::view_aspect(false, super::Role::ColorAttachment, vk::Format::R8G8B8A8_UNORM), Aspect::COLOR);
     }
 }
 

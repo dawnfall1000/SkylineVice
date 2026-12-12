@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001AE14C	LoadProxyPrimarySelectionList	001AE14C	ELF_BYTES_MATCH	PASS
+001AE178	RememberProxyTableWithoutSelection	001AE178	ELF_BYTES_MATCH	PASS
+001AE17B	ClearProxyMeshListSelection	001AE17B	ELF_BYTES_MATCH	PASS
+001AE180	ChooseProxyIndirectArgumentSource	001AE180	ELF_BYTES_MATCH	PASS
+001AE19B	LoadProxyPrivateIndirectArguments	001AE19B	ELF_BYTES_MATCH	PASS
+001AE255	ContinueProxyPacketAfterDraw	001AE255	ELF_BYTES_MATCH	PASS
+063EF330	LoadClearWordFirstShaderMetadata	063EF330	ELF_BYTES_MATCH	PASS
+063EF33C	ReadClearWordShaderRegisterCount	063EF33C	ELF_BYTES_MATCH	PASS

@@ -326,3 +326,7 @@ The six colour records bound by 011E3B20 are the factory results from 0386A690. 
 | 5 | 00560028 | 0386B005 | 0D6FABE8 |
 
 For an attachment read, match the engine wrapper and its +8 backing to the live factory generation in the title. Companion views can share the backing. Their identities must remain distinct. The keyed owner supplies the image format and mip-zero attachment over all layers. Upgrading the weak reference under the registry lock lets the recording retain the image until completion. Replacing or retiring the generation removes the old association. Sampled lookups and creation clears stay with their existing owners.
+
+### Depth and stencil at the proxy draw
+
+In world66b, 011E3B60 supplied the same depth record (10055BA2D0) as job 65, with backing 10055D8800, image FF31EBC6D0 and view FF31EFB4D0. The Vulkan view was D32_SFLOAT_S8_UINT with both depth and stencil. The token reader reported only depth, which made mesh pipeline validation reject the title stencil state. The fix is local to native metadata. Creation and lookup derive the aspect mask from the same view format and role. A sampled depth view still exposes depth alone.

@@ -291,6 +291,75 @@ def verify_proxy_primary_draw(elf, stock, staged):
         assert emu.mem(STACK + 0x100 - 0x38, 8) == struct.pack("<Q", geometry)
 
 
+def verify_proxy_cleared_draw(elf, stock, staged):
+    from unicorn import UC_HOOK_CODE
+    from unicorn.x86_const import UC_X86_REG_RSP
+    from test_ps5_hair_region_cuts import (
+        BASE, REG, STACK, Emu, base_regs, check_window, jump_target, preserved)
+    from installers.prim.attach_ps5_world_items import (
+        proxy_clear_native_thunk, proxy_cleared_thunk)
+
+    for address, original in (
+        (0x063EF337, "4885c07423"),
+        (0x063EF38E, "c4c17a7e84242ce70100"),
+        (0x001AE180, "498b07f680a400000004750f"),
+    ):
+        check_window(elf, stock, address, original)
+        assert pe_bytes(staged, address + PE_DELTA, len(original) // 2) == bytes.fromhex(original)
+
+    def verify(va, original, build, export):
+        check_window(elf, stock, va, original)
+        thunk = jump_target(staged, va, len(original) // 2)
+        code = build(thunk, import_slot(staged, export))
+        assert pe_bytes(staged, thunk, len(code)) == code and code[-2:] == b"\x0f\x0b"
+        return thunk, thunk + len(code) - 2
+
+    native = b"skylinevice_proxy_clear_native"
+    thunk, _ = verify(0x063EF330, "498b8568010000", proxy_clear_native_thunk, native)
+    stock_pc, tail = 0x063EF337 + PE_DELTA, 0x063EF38E + PE_DELTA
+    for answer in (0, 1):
+        regs = base_regs()
+        regs.update(r12=0x1010804560, r13=0x10A153C000)
+        emu = Emu(staged, thunk, {native: answer}, exports=(native,))
+        if not answer:  # no readable pass+168h on the native arm
+            emu.mu.mem_map(regs["r13"], 0x1000)
+            emu.mu.mem_write(regs["r13"] + 0x168, struct.pack("<Q", 0xF123456789))
+        hit = emu.run(regs, {stock_pc, tail}, flags=0x243)
+        assert hit == (tail if answer else stock_pc)
+        assert len(emu.calls) == 1 and emu.calls[0][:2] == (native, regs["r12"])
+        assert emu.calls[0][-1] == 8
+        preserved(emu, regs if answer else {**regs, "rax": 0xF123456789})
+        assert emu.flags() == 0x243
+
+    export = b"skylinevice_proxy_cleared_draw"
+    thunk, reject = verify(0x001AE178, "4989fce8e0102406", proxy_cleared_thunk, export)
+    clear, replay, cleanup = 0x063EF260 + PE_DELTA, 0x001AE180 + PE_DELTA, 0x001AE23D + PE_DELTA
+    table, packet, geometry = 0x10A0046E090, 0x7EE59C3E0, 0x1085C043980
+    for answer in (0, 1, 2, 0xFFFFFFFF):
+        regs = base_regs()
+        regs.update(rdi=table, r15=packet, rbx=0xABCDEF0100000007)
+        emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+        emu.mu.mem_write(regs["rbp"] - 0x38, struct.pack("<Q", geometry))
+        emu.mu.mem_write(BASE + clear, b"\xc3")
+        seen = []
+        clobbers = {"rdi": 0x1234, "rax": 0x5678, "rsi": 0x9ABC, "rcx": 0x1234ABCD}
+
+        def clear_call(mu, address, size, data):
+            seen.append((emu.reg("r12"), emu.reg("rdi"), mu.reg_read(UC_X86_REG_RSP),
+                         emu.mem(STACK - 8, 8), len(emu.calls)))
+            for reg, value in clobbers.items():
+                mu.reg_write(REG[reg], value)
+
+        emu.mu.hook_add(UC_HOOK_CODE, clear_call, begin=BASE + clear, end=BASE + clear)
+        hit = emu.run(regs, {replay, cleanup, reject}, flags=0x243)
+        assert seen == [(table, table, BASE + STACK - 8, struct.pack("<Q", BASE + thunk + 8), 0)]
+        assert len(emu.calls) == 1 and emu.calls[0][:6] == (export, BASE, table, packet, geometry, 7)
+        assert emu.calls[0][-1] == 8
+        assert hit == (replay if answer == 0 else cleanup if answer == 1 else reject)
+        preserved(emu, {**regs, **clobbers, "r12": table})
+        assert emu.flags() == 0x243
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--stock-pe", type=Path,
@@ -314,6 +383,7 @@ def main():
     verify_synthesized_views(elf, stock, staged)
     verify_proxy_draw_mode(elf, stock, staged)
     verify_proxy_primary_draw(elf, stock, staged)
+    verify_proxy_cleared_draw(elf, stock, staged)
     for entry, end, export, lea in CUTS:
         assert elf_bytes(elf, entry, len(ENTRY_BYTES)) == ENTRY_BYTES, f"ELF entry {entry:#x}"
         assert pe_bytes(stock, entry + PE_DELTA, len(ENTRY_BYTES)) == ENTRY_BYTES, f"baseline entry {entry:#x}"

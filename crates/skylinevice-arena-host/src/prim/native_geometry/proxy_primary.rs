@@ -33,6 +33,53 @@ pub unsafe extern "sysv64" fn skylinevice_proxy_primary_draw(
     segment: u32,
     shift: u32,
 ) -> u32 {
+    submit(image, table, packet, geometry, segment, Some(shift))
+}
+
+/// 063EF330. Only the installed native block has a short native pass handle.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_proxy_clear_native(ctx: usize) -> u32 {
+    u32::from(sv_frame::thread_render_state::current() == Some(ctx))
+}
+
+/// # Safety
+/// Called after the original 063EF260 with its caller's live packet and geometry.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_proxy_cleared_draw(
+    image: usize,
+    table: usize,
+    packet: usize,
+    geometry: usize,
+    segment: u32,
+) -> u32 {
+    submit(image, table, packet, geometry, segment, None)
+}
+
+fn row_and_word(base: u32, segment: u32, shift: Option<u32>) -> Result<(u32, u32)> {
+    match shift {
+        Some(shift) => packed(base, segment, shift),
+        // 0-2262 PC130 skips the selection lookup for the cleared selector.
+        None => Ok((
+            base.checked_add(segment)
+                .context("cleared proxy row overflow")?,
+            0,
+        )),
+    }
+}
+
+fn submit(
+    image: usize,
+    table: usize,
+    packet: usize,
+    geometry: usize,
+    segment: u32,
+    shift: Option<u32>,
+) -> u32 {
+    let branch = if shift.is_some() {
+        "001AE14C primary"
+    } else {
+        "001AE178 cleared"
+    };
     let Some(ctx) = sv_frame::thread_render_state::current() else {
         return 0;
     };
@@ -52,13 +99,25 @@ pub unsafe extern "sysv64" fn skylinevice_proxy_primary_draw(
         );
         owner = mem.u64_at(packet).context("packet owner")? as usize;
         ensure!(owner != 0, "missing packet owner");
+        let base = mem.u32_at(owner + 0x74).context("row base")?;
+        if shift.is_none() {
+            let flags = mem.u8_at(owner + 0xa4).context("cleared owner flags")?;
+            if flags & 4 != 0 {
+                let record = mem
+                    .u64_at(owner + 0x88)
+                    .context("private argument record")?;
+                if record == 0 {
+                    return Ok(()); // 001AE1A2 has no private draw
+                }
+                bail!(
+                    "cleared private draw has no GPU argument producer owner={owner:#x} record={record:#x} base={base} segment={segment} flags={flags:#x} pass={:#x}",
+                    label.handle
+                );
+            }
+        }
         let actual = mem.u64_at(owner + 0x80).context("owner table")? as usize;
         ensure!(actual == table, "owner references table {actual:#x}");
-        let (row, word) = packed(
-            mem.u32_at(owner + 0x74).context("row base")?,
-            segment,
-            shift,
-        )?;
+        let (row, word) = row_and_word(base, segment, shift)?;
         let vertex = mem.u64_at(geometry + 8).context("geometry vertex root")? as usize;
         let draw = Primary {
             table,
@@ -89,7 +148,7 @@ pub unsafe extern "sysv64" fn skylinevice_proxy_primary_draw(
     };
     let scope = sv_frame::recording_scope::current_native_recording();
     let line = format!(
-        "001AE14C primary mesh draw refused: {reason} image={image:#x} ctx={ctx:#x} table={table:#x} packet={packet:#x} owner={owner:#x} geometry={geometry:#x} segment={segment} shift={shift} draw={selected:x?} handle={:#x} effect={:?} technique={:?} pass={:?} stage={:x?} scope={scope:?}\n",
+        "{branch} mesh draw refused: {reason} image={image:#x} ctx={ctx:#x} table={table:#x} packet={packet:#x} owner={owner:#x} geometry={geometry:#x} segment={segment} shift={shift:?} draw={selected:x?} handle={:#x} effect={:?} technique={:?} pass={:?} stage={:x?} scope={scope:?}\n",
         label.handle, label.effect, label.technique, label.pass, label.stage
     );
     let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), line.as_bytes());
@@ -102,26 +161,27 @@ pub(super) fn observed(
     rows: &ProxyRows,
     rec: &chokes::Recording<'_>,
 ) {
-    sv_core::startup_guard_log::observe_once(
-        "native-proxy-primary-draw",
-        label.handle as u64,
-        || {
-            format!(
-                "001AE14C mesh list recorded graph={:?} slot={:?} frame={:?} effect={:?} technique={:?} pass={:?} stage={:x?} draw={draw:x?} pipeline={} mapped={} indirect={:?}+{:#x}",
-                sv_frame::recording_scope::current_native_recording().map(|s| s.producer),
-                rec.key.map(|k| k.slot()),
-                rec.key,
-                label.effect,
-                label.technique,
-                label.pass,
-                label.stage,
-                rows.pipeline,
-                rows.mapped,
-                rows.indirect,
-                rows.offset
-            )
-        },
-    );
+    let (tag, branch) = if draw.word == 0 {
+        ("native-proxy-cleared-draw", "001AE178 cleared")
+    } else {
+        ("native-proxy-primary-draw", "001AE14C primary")
+    };
+    sv_core::startup_guard_log::observe_once(tag, label.handle as u64, || {
+        format!(
+            "{branch} mesh list recorded graph={:?} slot={:?} frame={:?} effect={:?} technique={:?} pass={:?} stage={:x?} draw={draw:x?} pipeline={} mapped={} indirect={:?}+{:#x}",
+            sv_frame::recording_scope::current_native_recording().map(|s| s.producer),
+            rec.key.map(|k| k.slot()),
+            rec.key,
+            label.effect,
+            label.technique,
+            label.pass,
+            label.stage,
+            rows.pipeline,
+            rows.mapped,
+            rows.indirect,
+            rows.offset
+        )
+    });
 }
 
 pub(super) fn records(
@@ -251,6 +311,13 @@ pub(super) fn push(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn proxy_primary_cleared_row_has_no_selector() {
+        assert_eq!(row_and_word(41, 1, None).unwrap(), (42, 0));
+        assert_eq!(row_and_word(41, 1, Some(0)).unwrap(), (42, 0x1800_002a));
+        assert!(row_and_word(u32::MAX, 1, None).is_err());
+    }
+
     #[test]
     fn proxy_primary_word_preserves_selector_and_rejects_row_carry() {
         assert_eq!(packed(41, 1, 9).unwrap(), (42, 0x3800_002a));

@@ -1081,3 +1081,17 @@ Normal startup reached 001AE14C in phase 35, epoch 2135, slot 2 generation 710. 
 Normal startup reached epoch 1959, slot 0 generation 653. Job 65 recorded 960 depth draws and CS671 finalized 1,265 rows. The primary proxy used job 83 table 10A0046EA20 row 2721. The scissor now matched the pending frame [0,0,16383,16383] with crop off. All six colour slots and depth resolved. Colour 0 wrapper 10175181C0 referenced backing 1013EE7000, engine format 1D and 1280 by 720 pixels.
 
 The 001AE14C primary draw stopped during mesh pipeline creation with "stencil state without a stencil aspect" for depth record 10055BA2D0. No primary draw or submission was verified. See target/ps5-kyty-world66b.log.err and target/svtrace/world66b/probes.jsonl. All 26 keyed and 516 host tests passed. Reopened IDA verified 13 annotations and regenerated 0386AD90 and 011E3B20.
+
+### world66c primary mesh recording
+
+Epoch 2139 slot 0 generation 712. Job 65 recorded 960 depth draws. The phase 35 table 10A0046BD70 had 6,276 argument rows and CS671 finalized 1,265. The first 001AE14C prop_batch_slod_regiontint_cpv command used stage 0-2262 and row 1477, indirect FF3AB6DD50 + 453C (1477 times 12). The probe at 001AE255 reached its 16-hit limit. This proves command recording and engine continuation. GPU completion and visible output remain open. A MeshShaderRead declaration for 10D195928D0 lacked an owner.
+
+The next fault read address 8 at 063EF33C, return 001AE180. 001AE178 saves the table and calls 063EF260. The CPU mirror and dirty minima update precede the pass+168 and +178 console metadata reads and AGC calls. 001AE180 uses owner+A4 mask 4 to choose private owner+88 or table+38 plus 16 times the base row. A null argument source skips the draw. This trace did not distinguish the live predicate. Mounted stage 0-2262 PC130 tests USER[10] bit 28. With a cleared word the PC138 branch reaches PC228 without selection or queue loads.
+
+Evidence in target/ps5-kyty-world66c.log, its .err companion, target/svtrace/world66c/probes.jsonl and target/world65z-vs.log.
+
+### world66d cleared mesh recording
+
+The 063EF328 probe observed index 0 cleared in the CPU mirror. 063EF330 retains the original CPU tail while omitting both console register calls for the installed thread state. The original 001AE178 table save and 063EF260 call run before the draw bridge. Non-private arguments use the same GPU row as the selected arm, with a zero selector. A private null source skips like stock and a non-null private source still needs its own native producer.
+
+Epoch 2141 slot 2 generation 714 recorded both 001AE14C row 0x9E6 and 001AE178 row 0xB74 at offsets 0x76C8 and 0x8970 of FF3AB4DD50. The 063EF33C fault did not recur. The next 001AE14C refusal was prop_batch_lod 0-1859, row 0x4A7. All 517 host tests and staged checks passed. The new primary and cleared commands still lack submission evidence. See target/ps5-kyty-world66d.log.err and target/svtrace/world66d/probes.jsonl.

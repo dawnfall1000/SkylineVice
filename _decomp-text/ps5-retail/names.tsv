@@ -3525,10 +3525,15 @@ va	name	kind
 001AE161	ReadProxyMeshSelectionBase	code
 001AE16B	SelectPrimaryMeshletQueueBit	code
 001AE171	PublishProxyMeshListSelection	code
+001AE178	RememberProxyTableWithoutSelection	code
+001AE17B	ClearProxyMeshListSelection	code
+001AE180	ChooseProxyIndirectArgumentSource	code
 001AE194	LoadProxyMeshIndirectRecordBase	code
+001AE19B	LoadProxyPrivateIndirectArguments	code
 001AE1D0	AddProxyIndirectSegmentOffset	code
 001AE1E2	EmitProxyMeshListIndirectDraw	code
 001AE23D	ResumeProxyAfterIndirectDraw	code
+001AE255	ContinueProxyPacketAfterDraw	code
 001AE9F6	call_fmodf_1ae9f6	code
 001AEB5F	call_fmodf_1aeb5f	code
 001AF09E	call_fmodf_1af09e	code
@@ -168979,6 +168984,8 @@ va	name	kind
 063EF17B	call_sceAgcCbSetShRegisterRangeDirect_63ef17b	code
 063EF1AA	call_sceAgcCbSetShRegisterRangeDirect_63ef1aa	code
 063EF260	ClearTlsContextShUserDataWord	function
+063EF330	LoadClearWordFirstShaderMetadata	code
+063EF33C	ReadClearWordShaderRegisterCount	code
 063EF35A	call_sceAgcCbSetShRegisterRangeDirect_63ef35a	code
 063EF389	call_sceAgcCbSetShRegisterRangeDirect_63ef389	code
 063EF440	InitUnitQuadGeometry	function

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66b](docs/engine/boundary-coverage/world62.md#world66b-keyed-scene-attachments) resolved six scene colours and inherited scissor. The primary mesh pipeline requires stencil but the bound depth view lacks that aspect.
-- **Next** — Trace the scene depth view and stencil state at 001AE14C. Keep submission, depth output, mask restore and hair 02499A20 open.
+- **Last boot** — [world66d](docs/engine/boundary-coverage/world62.md#world66d-cleared-mesh-recording) recorded selected and cleared Vulkan proxy draws. The prop_batch_lod pass stopped on the 0-1859 ordinal check.
+- **Next** — Verify shared bytecode admission for 0-1859. Keep submission, visible output, private rows and unowned mesh reads open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,14 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66d)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world66d-cleared-mesh-recording) recorded both proxy paths, including a zero selector after the CPU clear. All 517 host tests passed. Reopened IDA verified eight sites.
+
+### 2026-12-12 (world66c)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world66c-primary-mesh-recording) recorded the primary 0-2262 draw. The depth-stencil aspect now survives view lookup. All 516 host and 98 texture and keyed tests passed. Submission remains unverified.
 
 ### 2026-12-12 (world66b)
 

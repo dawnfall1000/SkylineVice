@@ -1,0 +1,9 @@
+va	name	kind	comment
+001AE14C	LoadProxyPrimarySelectionList	code	world66c reached native mesh recording for prop_batch_slod_regiontint_cpv 0-2262 row 1477. Command recording only, submission unverified.
+001AE178	RememberProxyTableWithoutSelection	code	Shared no-selection arm preserves RDI as R12 before clearing the shader word. Gates include private arguments, no selection and flags. Exact live predicate unresolved.
+001AE17B	ClearProxyMeshListSelection	code	world66c return 001AE180 on the stack at 063EF33C. 063EF260 clears the CPU word before its console register metadata read.
+001AE180	ChooseProxyIndirectArgumentSource	code	Both selection paths rejoin here. Owner+A4 bit 2 selects owner+88 instead of table+38 plus 16 times owner+74.
+001AE19B	LoadProxyPrivateIndirectArguments	code	Private argument source owner+88. Null source rejoins 001AE23D.
+001AE255	ContinueProxyPacketAfterDraw	code	world66c captured 16 visits at this probe limit after the first native primary indirect draw. No completion fence observed.
+063EF330	LoadClearWordFirstShaderMetadata	code	After CPU mirror clear, load pass+168 for AGC direct SH register write at 063EF35A. Native shader metadata is not a console pointer.
+063EF33C	ReadClearWordShaderRegisterCount	code	world66c read address 8 at RAX+7 after 001AE17B. RAX therefore 1. This is the first console metadata dereference in this arm.
