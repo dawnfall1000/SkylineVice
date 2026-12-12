@@ -1,0 +1,15 @@
+va	name	kind	comment
+0009B3FE	SetWorldGeometryTierFromNormalizedKind	code	BL from ESI after the signed <=7 adjustment at 0009B289. Kind 0 becomes tier 8 for the depth selection. Context+125D3h is separate from the visibility table.
+0009B404	ReloadWorldOutputGeometryOrdinal	code	Load the ECX saved at 0009B26B and zero extend for the indexed load at 0009BB34. May differ from the ordinal that selected the material.
+0009BB00	CheckWorldItemPreselectionCallback	code	Global 0E381C58 non-null and model+31h sign bit branch to 000AA639 before item selection.
+0009BB34	LoadWorldPassOutputGeometry	code	Load model+8 pointer array indexed by the output geometry ordinal. 0009BB41 stores the result at TLS -A80h.
+0009BB56	CheckWorldItemMeshletSet	code	Item+38h, TLS -A78h and global 0E383C98 equal to one select the alternate meshlet set path. Otherwise branch to 0009C880.
+0009C90F	TestWorldPassMeshProgramFlags	code	Require both bits 56 and 57 of the linked vertex program flags. 0009C924 then tests the item+40h meshlet wrapper.
+000A5122	LoadWorldMeshRawVertexRoot	code	Read item+8. The raw vertex range uses root+8 count times the low 12 bits of the word at root+Ch.
+000A5170	LoadWorldMeshletViewFromWrapper	code	Read item+40h wrapper, then wrapper[0]+28h view pointer at 000A517F. Table A slot is 0E3D036A shifted right two.
+000A51A8	SelectMeshletGeometryForWorldPass	code	R12B becomes one before entering visibility selection. The indexed sibling clears R12D at 000A608C.
+0009D218	ReadWorldPassVisibilityLane	code	Index the four dwords at 0E3D1D30 with the TLS -144h byte. Zero mode goes to 000A4C84 via 0009D2F0.
+000A4D22	TestDirectWorldMeshletTier	code	Below 12 enters the linked mesh program check at 000A6E68. Separate from the lane visibility mode.
+000A6E68	CheckDirectWorldMeshletPrograms	code	Linked pass+20h and +28h both zero select 000A7B10 fallback. A mesh program reaches 000A6E95.
+000A6EB0	EmitDirectWorldMeshletBlocks	code	Argument ESI is ceiling of the low 15 bits of wrapper+8 divided by 32. Not the Vulkan workgroup count.
+0009C2F3	EmitAlternateWorldMeshletBlocks	code	Sibling block emission using R15+8 after the tier and linked program gates at 0009C1E5 and 0009C2AA. No claim of live reachability.
