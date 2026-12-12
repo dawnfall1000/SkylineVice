@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 label=${1:-}
 symbols=${2:-}
 if [[ ! "$label" =~ ^[a-zA-Z0-9_-]+$ || ! -f "$symbols" ]]; then
-    echo 'usage: world-batch.sh <new-label> <previous-stage/skylinevice_arena.svsym>' >&2
+    echo 'usage: world-batch.sh <new-label> <previous-stage/skylinevice_arena.svsym> [prior.log.err ...]' >&2
     exit 2
 fi
 root=$(pwd -W 2>/dev/null || pwd)
@@ -61,6 +61,6 @@ for family in model proxy; do
 done
 tail -10 "$out/integrated.log"
 if [[ "$ret" == 0 ]]; then
-    py -3.12 -B tools/census/world_families.py "$out"
+    py -3.12 -B tools/census/world_families.py "$out" "${@:3}"
 fi
 exit "$ret"

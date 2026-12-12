@@ -675,6 +675,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         }).transpose().context("primary push constants")?;
         if let Some((layout, payload)) = material {
             extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload).context("model material views")?);
+            sv_core::startup_guard_log::observe_once("model material views", label.handle as u64, ||
+                format!("{name} pass={ordinal} stage={} layout={:?} bytes={} frame={:?}",
+                    vertex.ordinal, payload.kind, payload.bytes.len(), rec.key));
         }
         let inline = inline_vertex::prepare(rec.device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan).context("mesh inline descriptor")?;
         let push = match proxy_push { Some(push) => push, None => plan.push(values)? };

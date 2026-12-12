@@ -1128,8 +1128,11 @@ va	name	kind
 0009B4F9	LoadInlineModelPrebuiltRecords	code
 0009B51B	ResolveModelMaterialBindListOffset	code
 0009B52D	ReadInlineModelMaterialScalarId	code
+0009B544	LoadInlineModelTrailingRecordIndex	code
+0009B549	ExtractInlineModelMaterialScalarIndex	code
 0009B54F	LoadInlineModelTrailingPointerLow	code
 0009B559	ComputeInlineModelMaterialRelativeOffset	code
+0009B56A	LoadInlineModelGraphicsScalarPass	code
 0009B571	ReadPassValueUserDword	code
 0009B576	SelectInlineModelGraphicsUserDword	code
 0009B5AA	StoreInlineModelMaterialScalarShadow	code

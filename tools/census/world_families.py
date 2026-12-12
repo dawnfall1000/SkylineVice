@@ -48,13 +48,37 @@ def collect(directory):
     return groups
 
 
-def summarize(directory):
+def depth_evidence(logs):
+    """Count boots, not draw calls. A depth pass cannot prove a later pass."""
+    seen = Counter()
+    for path in sorted({p.resolve() for p in logs}):
+        names = set()
+        with path.open(encoding="utf-8", errors="replace") as src:
+            for line in src:
+                if "observed job65 depth mesh slots:" in line:
+                    names.update(re.findall(r"\blinks=\d+ (\S+) pass=\d+\b", line))
+        seen.update(names)
+    return seen
+
+
+def summarize(directory, logs=()):
     groups = collect(directory)
+    seen = depth_evidence(logs)
+
+    def priority(item):
+        key, entries = item
+        # A frequent effect can use an unrelated program in another pass.
+        # Rank the group, then list exactly which names supplied the evidence.
+        depth = max((seen[n] for n, _ in entries), default=0) if key[0] == "model" else 0
+        return -depth, -len(entries), key
+
     with (directory / "families.tsv").open("w", encoding="utf-8", newline="") as out:
         emit = csv.writer(out, delimiter="\t", lineterminator="\n").writerow
-        emit(("uses", "route", "vertex", "fragment", "mesh_hash", "banks_or_offsets", "result", "effect_passes"))
-        for key, entries in sorted(groups.items(), key=lambda entry: (-len(entry[1]), entry[0])):
-            emit((len(entries), *key, " ".join(f"{n}:{p}" for n, p in sorted(entries))))
+        emit(("uses", "route", "vertex", "fragment", "mesh_hash", "banks_or_offsets", "result", "effect_passes", "depth_boots_by_effect"))
+        for key, entries in sorted(groups.items(), key=priority):
+            names = sorted({n for n, _ in entries if seen[n]}) if key[0] == "model" else []
+            emit((len(entries), *key, " ".join(f"{n}:{p}" for n, p in sorted(entries)),
+                  " ".join(f"{n}:{seen[n]}" for n in names)))
     for route in ("model", "proxy"):
         pairs = {key[1:4] for key in groups if key[0] == route}
         print(route, sum(len(v) for k, v in groups.items() if k[0] == route), "passes,", len(pairs), "stage pairs")
@@ -63,4 +87,6 @@ def summarize(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    summarize(parser.parse_args().directory)
+    parser.add_argument("logs", nargs="*", type=Path, help="Prior normal boot .log.err files")
+    args = parser.parse_args()
+    summarize(args.directory, args.logs)

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67s](docs/engine/boundary-coverage/world62.md#world67s-model-material-recipients) reached job 70. Standard 20 refused at 0009B250 phase 0. No completed world frame.
-- **Next** — Use the same-batch family report to map standard 20/21 and siblings with mesh D1 and flat and layered pixel banks.
+- **Last boot** — [world67t](docs/engine/boundary-coverage/world62.md#world67t-standard-model-materials) reached 0009B250 phase 2 job 70. Grass pass 2 bound four real textures. First null A2 prevented the model draw.
+- **Next** — Resolve grass A2, A227, B51 and B228. Distinguish later nulls from actual missing owners such as a failed rotating root. Use job 65 evidence to prioritize siblings.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67t)
+
+- Added 18 standard model plans and prior-boot depth ranking. 313 checks and two report tests passed. Model draw and world submission remain unverified.
+- Refreshed canonical IDA, manual pseudo-C, Zword and [evidence](docs/engine/boundary-coverage/world62.md#world67t-standard-model-materials).
 
 ### 2026-12-12 (world67s)
 

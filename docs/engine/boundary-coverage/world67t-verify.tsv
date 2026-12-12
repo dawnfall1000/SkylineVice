@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0009B544	LoadInlineModelTrailingRecordIndex	0009B544	ELF_BYTES_MATCH	PASS
+0009B549	ExtractInlineModelMaterialScalarIndex	0009B549	ELF_BYTES_MATCH	PASS
+0009B56A	LoadInlineModelGraphicsScalarPass	0009B56A	ELF_BYTES_MATCH	PASS

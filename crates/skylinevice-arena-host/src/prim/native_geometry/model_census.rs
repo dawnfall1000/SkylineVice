@@ -223,6 +223,11 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = false;
     let mut layered = false;
+    const LAYERED: [&str; 9] = [
+        "standard", "standard_secmo", "standard_cloth", "standard_lod", "standard_cloth_secmo",
+        "standard_flakes", "standard_glints", "standard_retroreflection", "standard_translucency",
+    ];
+    let mut covered = std::collections::BTreeSet::new();
     let mut wetness = std::collections::BTreeSet::new();
     let mut siblings = std::collections::BTreeSet::new();
     let mut totals = [0; 4];
@@ -260,6 +265,16 @@ fn mounted_model_family() -> Result<()> {
                 }
             }
             let hash = sv_shader::fnv1a64(input.code);
+            let standard = LAYERED.contains(&name.as_ref()) && matches!(pass.ordinal, 20 | 21);
+            // The identical mesh can carry a different fragment program.
+            // Check negative pairs even if pixel lowering fails first.
+            if matches!(id.ordinal, 2670 | 2671) && !standard && variation.is_none() {
+                if let Some(ps) = fragment {
+                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, ps)?;
+                    ensure!(super::super::material_bind::model_pair(&name, pass.ordinal, &input, &ps).is_none(),
+                        "unexpected model material claim {name} pass {}", pass.ordinal);
+                }
+            }
             if target {
                 terrain[pass.ordinal] = Some((id.family, id.ordinal, hash));
             }
@@ -305,7 +320,8 @@ fn mounted_model_family() -> Result<()> {
                 )?;
                 let user = PassUserData::from_link_bytes(link.user)?;
                 let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
-                let plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+                let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+                let samplers = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
                 claims = format!("{:?}", plan.owner_claims);
                 let (bound, _) = super::proxy_bank::claim_model(&plan, &mesh.mesh().lowered)?;
                 if target && pass.ordinal == 0 {
@@ -314,26 +330,38 @@ fn mounted_model_family() -> Result<()> {
                 }
                 // 0009B250 tests each recipient independently. The terrain
                 // selector is shared but its material offset is pixel-only.
-                if (name == "structure_lod_wetness" && pass.ordinal <= 2)
+                if standard || (name == "structure_lod_wetness" && pass.ordinal <= 2)
                     || (target && matches!(pass.ordinal, 1..=3)) {
-                    use super::super::material_bind::{Wetness, wetness_pair};
-                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("wetness PS")?)?;
-                    let kind = wetness_pair(&name, pass.ordinal, &input, &ps).context("unverified wetness pair")?;
-                    ensure!((kind == Wetness::Grass) == target, "wetness stage ownership mismatch");
+                    use super::super::material_bind::{ModelLayout, model_pair};
+                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("model material PS")?)?;
+                    let kind = model_pair(&name, pass.ordinal, &input, &ps).context("unverified model pair")?;
+                    if standard {
+                        let words = if name == "standard_retroreflection" { 7 } else { 6 };
+                        ensure!(kind == (ModelLayout::Layered { words }), "wrong model span {name}");
+                        let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
+                        fixed.sort_unstable();
+                        ensure!(fixed == [(66, false), (67, false), (75, false), (82, false)],
+                            "unexpected model sampler slots {fixed:?}");
+                    }
+                    ensure!((kind == ModelLayout::Grass) == target, "wetness stage ownership mismatch");
                     ensure!(crate::startup_native_pass_slots::linked_scalar_window(&link.user)
-                        .is_some_and(|(base, count)| base == 10 && count >= 2), "missing wetness scalar window");
+                        .is_some_and(|(base, count)| base == 10 && count >= 2), "missing model scalar window");
                     let mut joined = bound.clone();
                     let _layout = super::model_material::claim(&mut joined, &mesh, kind)?;
                     let pushes = super::model_material::push(&joined, 0x1000_0000, kind)?;
                     ensure!(pushes.len() == 2 && pushes.iter().all(|(_, _, bytes)|
-                        bytes[40..44] == 0x1000_0000u32.to_le_bytes() && bytes[44..48] == [0; 4]), "wetness push");
+                        bytes[40..44] == 0x1000_0000u32.to_le_bytes() && bytes[44..48] == [0; 4]), "model material push");
                     for stage in &mesh.stages {
                         let linked = joined.stage(stage.flags)?;
                         let code = binder::relocate(&stage.lowered.spirv, &linked.remap, linked.push_offset)?;
                         let report = sv_shader::harness::spvcheck::check_module(&code);
                         ensure!(report.ok(), "model SPIR-V structure: {:?}", report.errors);
                     }
-                    wetness.insert((target, pass.ordinal));
+                    if standard {
+                        covered.insert((name.to_string(), pass.ordinal));
+                    } else {
+                        wetness.insert((target, pass.ordinal));
+                    }
                 }
                 if pxm {
                     ensure!((id.family, id.ordinal, hash) == (0, 2715, 0xe68f_78d0_2195_ba4f),
@@ -367,6 +395,11 @@ fn mounted_model_family() -> Result<()> {
     ensure!(traced && totals[3] == 10, "missing job 70 model bank or compute plan");
     ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
         "missing scheduled model list sibling in {siblings:?}");
+    for name in LAYERED {
+        for pass in [20, 21] {
+            ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
+        }
+    }
     ensure!(wetness == [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2), (true, 3)]
         .into_iter().collect(), "incomplete wetness material plans {wetness:?}");
     ensure!(layered, "missing standard_2lyr_pxm pass zero plan");

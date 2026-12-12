@@ -1806,3 +1806,22 @@ Correction to world67r above. The PC D98 refusal was from the old world66i censu
 The [batch runner](../../../tools/boot/world-batch.sh) overlapped 53.35 seconds of tests with staging. The reports in `target/world67s/` cover 12,239 model candidates (5,424 distinct stage pairs) and 1,411 proxy candidates (736 pairs). 3,315 model candidates planned, including 450 with a flat pixel bank alone, 296 with mesh D1, pixel D2 and pixel D2Array, and 42 with mesh D1 and pixel D2. A plan may still have unresolved ownership. The [grouping tool](../../../tools/census/world_families.py) preserves that distinction. Results are per batch.
 
 The staged DLL `e40996d63005ea3f2649b4cedc9e81907425817abd04464149cf7de262606ecd` resolved all 989 imports from 1,062 exports. Four PE checks passed and the census listed 327 uncovered entries. Normal startup reached intro frame 450 and recorded twelve combinations in job 69. Job 70 stopped at 0009B250 phase 0, standard 20 prebuilt id 1. This run did not demonstrate a live grass draw or world submission. See `target/ps5-kyty-world67s.log.err`.
+
+## world67t Standard model materials
+
+World67s reached standard pass 20 in the 0009B250 inline model binder. The [manual pseudo-C](world67s-pass.c) separates the 16-byte trailing pointer record from its variable payload at 0009B544. The linked graphics index from 0009B549/56A gives USER11. Mesh 2670 PC738 and 2671 PC708 use USER2+560h to read word 2 as D1. For PS2965/2966 PC358 loads word 3, shifts the ID by five and loads the descriptor into s20–27. PCs 430/440/494 use this array view. Pixel words 0,1,4,5 are D2. Preserve the full owned payload, including bytes after the verified views.
+
+| Pass 20 / 21 pixels | Effects | Minimum |
+| --- | --- | --- |
+| 2965/2966, 2996/2997 | standard, standard_secmo | 24 bytes |
+| 3119/3120 | standard_lod, standard_cloth, standard_cloth_secmo | 24 bytes |
+| 4606/4607, 4745/4746, 5083/5084 | standard_flakes, standard_glints, standard_translucency | 24 bytes |
+| 5024/5025 | standard_retroreflection, additional word 6 at PC204 | 28 bytes |
+
+Both stages keep the same record binding in job 70. This differs from job 69 where the mesh also needs the selection data at this slot. The two paths share image remapping. The mounted check verifies sampler ownership (66,67,75,82), both push ranges, relocated modules and the bank claims. Standard_specw PS5047/5048 remains outside this set, with a pending implicit sample at E44. No ownership follows from a common mesh alone.
+
+The family report joins prior job 65 depth observations by effect, counting each log once. All three of world67q/r/s mentioned standard, standard_dirt, standard_anisotropy_dirt, standard_2lyr_pxm_interior, standard_emissive_layer, standard_interior and terrain_lod_grass_wetness. Later selections can differ. The projected dirt 20/21 pairs 3801/4044 and 3802/4045 read mesh word 2 at 7BC/7A0, pixel array word 4 at 334 and seven total words. Anisotropy dirt 3378/3656 and 3379/3657 use mesh PCs 7D4/838, pixel array word 4 at 494 and eight words. See local `target/world67t/{families.tsv,siblings.tsv,likely.tsv}`.
+
+[Three names and comments](world67t-names.tsv) [verified on reopen](world67t-verify.tsv) at SHA-256 `d337ca7ead86624ad6d85355afff74c8b3a4194b0ccc592c46fe38a773adf7e3`. The IDA header and manual excerpt were refreshed separately because Hex-Rays returned no body. All eight copies refreshed and Zword verified 16,037 names. Editing the batch script during compilation interrupted its first invocation. The rerun reused the built test binary. 313 checks and two report tests passed. The staged DLL `efa4595f771a22872f35b8aea2ac82d6f37379e11105c54d69c54e99873df75e` resolved all 989 imports from 1,062 exports. Four PE checks passed and the census listed 327 uncovered entries.
+
+Normal startup reached intro frame 450, recorded twelve proxy combinations and reached job 70. This time terrain_lod_grass_wetness 2 acquired its full 16-byte material and four streamed D2 views. IDs 4006/4005/4008/4007 resolved to 512/1024/1024/512 square BC7 or BC1 images. 0009B250 reached phase 2 at epoch 1296. Draw assembly failed at A2. The diagnostic also reported null A146, A227, B51 and B228. It stops resolving frame roots at the first failure, so this is a list of candidates, not five proven missing owners. No model indirect was recorded, no completed world submission was demonstrated, and standard 20 was not verified live. See `target/ps5-kyty-world67t.log.err`.

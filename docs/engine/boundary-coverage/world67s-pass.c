@@ -1,7 +1,7 @@
 /* Manual partial pseudo-C, PS5 ELF 0009B250..000AEFFD.
  * Inline material scalar, output item and meshlet decision excerpts. Omitted
  * state, descriptor writes and continuations are not safe to skip.
- * See world64w-names.tsv, world66l-names.tsv and world67s-names.tsv for verified sites. */
+ * See world64w-names.tsv, world66l-names.tsv, world67s-names.tsv and world67t-names.tsv for verified sites. */
 void RunRetailPassDrawIndirectAndDispatch_9B250_partial(
     Context *ctx, int kind, Model *model, unsigned outputOrdinal)
 {
@@ -15,11 +15,16 @@ void RunRetailPassDrawIndirectAndDispatch_9B250_partial(
     if (!prebuilt) goto loc_A83F9;
     unsigned id = bindList[0];                        // 0009B52D
     if (id == 0xFF) goto loc_A6B4F;
-    Record *trailing = &prebuilt[byte(layout,0)];      // stride 16
+    unsigned recordIndex = byte(layout,0); // 0009B544 LoadInlineModelTrailingRecordIndex
+    Record *trailing = &prebuilt[recordIndex]; // stride 16, points at a variable payload
     uint32_t relative = (uint32_t)trailing->ptr
                       - (uint32_t)RendererLegacyStorageBaseInput; // 0009B559
     if (id & 0x80) goto loc_AAC3A;
-    unsigned at = byte(link,0x56) + (id & 0x7F);     // 0009B576
+    unsigned scalar = id & 0x7F; // 0009B549 ExtractInlineModelMaterialScalarIndex
+    link = ptr(ctx,0x121D8); // 0009B56A LoadInlineModelGraphicsScalarPass
+    unsigned at = byte(link,0x56) + scalar;           // 0009B576
+    // Standard 20/21 mesh 2670/2671 reads word 2 as D1. Pixel word 3
+    // selects a D2 array. PS5024/5025 adds word 6 to flat words 0,1,4,5.
     if (qword(ctx,0x1E6E8+8*(at>>1))) goto loc_A9822;
     dword(ctx,0x1E6A8+4*at) = relative;              // 0009B5AA
     // Dirty low-water updates omitted. The two recipients have independent

@@ -1,0 +1,4 @@
+va	name	kind	comment
+0009B544	LoadInlineModelTrailingRecordIndex	code	Read the trailing record ordinal before multiplying by 16. World67s observed standard 20 prebuilt id 1. Its shader pair uses six T32 words from the payload pointed to by the record. The stride here belongs to the pointer record, independent of the verified payload span.
+0009B549	ExtractInlineModelMaterialScalarIndex	code	Mask id to seven bits before adding pass+56h. In standard 20/21 index 1 gives USER11. Mesh 2670 PC738 or 2671 PC708 reads word 2 as D1 through USER2+560h. The native meshlet base remains a separate push beyond the twelve user words.
+0009B56A	LoadInlineModelGraphicsScalarPass	code	Read context+121D8h before selecting the graphics user window. PS2965 and 2966 use word 3 at PC358 to obtain the D2Array for PCs 430,440,494. Flat words 0,1,4,5 are D2. PS5024/5025 shares the mesh and additionally reads word 6 at PC204. Pair the payload with both linked stages.

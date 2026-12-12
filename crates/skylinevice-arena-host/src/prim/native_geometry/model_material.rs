@@ -1,8 +1,8 @@
-//! Job 70 splits structure T32 references by view type. Grass uses four
-//! fragment textures and leaves the mesh stage independent of the record.
+//! Job 70 splits structure and layered model T32 references by view type.
+//! Grass uses four fragment textures and leaves the mesh stage independent of the record.
 //! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight
 //! or twelve words for layered prop materials.
-use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, Wetness, batch_mesh_word}};
+use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, ModelLayout, batch_mesh_word}};
 use super::*;
 use binder::{Class, Source};
 use draws::{DescriptorResource, DescriptorWrite};
@@ -218,12 +218,17 @@ impl ProxyBank {
 pub(super) enum ModelMaterial {
     Structure(Material),
     Grass(Material<1>),
+    Layered { layout: Material<3>, words: usize },
 }
 
-fn record_offset(kind: Wetness, mesh: u32, pixel: u32) -> Result<u32> {
+fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
     match (kind, mesh, pixel) {
-        (Wetness::Structure, 6257, 5996) | (Wetness::Grass, 6304, 6063) => Ok(0x540),
-        (Wetness::Structure, 6258 | 6259, 5997) | (Wetness::Grass, 6305 | 6306, 6064) => Ok(0x560),
+        (ModelLayout::Structure, 6257, 5996) | (ModelLayout::Grass, 6304, 6063) => Ok(0x540),
+        (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass, 6305 | 6306, 6064) => Ok(0x560),
+        (ModelLayout::Layered { words: 6 }, 2670, 2965 | 2996 | 3119 | 4606 | 4745 | 5083)
+        | (ModelLayout::Layered { words: 6 }, 2671, 2966 | 2997 | 3120 | 4607 | 4746 | 5084)
+        | (ModelLayout::Layered { words: 7 }, 2670, 5024)
+        | (ModelLayout::Layered { words: 7 }, 2671, 5025) => Ok(0x560),
         _ => bail!("unsupported {kind:?} material pair {mesh}/{pixel}"),
     }
 }
@@ -231,30 +236,30 @@ fn record_offset(kind: Wetness, mesh: u32, pixel: u32) -> Result<u32> {
 fn record_binding(descriptors: &[sv_shader::Descriptor], offset: u32) -> Result<u32> {
     let path = sv_shader::ResourcePath::user(2, offset);
     let mut reads = descriptors.iter().filter(|d| d.source == path);
-    let d = reads.next().with_context(|| format!("missing wetness record {}", path.key()))?;
+    let d = reads.next().with_context(|| format!("missing model material record {}", path.key()))?;
     ensure!(reads.next().is_none() && d.set == 0 && !d.writable
         && d.kind == DescKind::StorageBuffer && d.detail == BindingDetail::Single,
-        "invalid wetness record {d:?}");
+        "invalid model material record {d:?}");
     Ok(d.binding)
 }
 
-pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Wetness) -> Result<ModelMaterial> {
-    let [vertex, fragment] = pass.stages.as_slice() else { bail!("missing wetness stages") };
+pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: ModelLayout) -> Result<ModelMaterial> {
+    let [vertex, fragment] = pass.stages.as_slice() else { bail!("missing model material stages") };
     let mesh = &vertex.lowered;
     let pixel = &fragment.lowered;
     ensure!(vertex.flags == MESH && mesh.stage == sv_shader::Stage::Mesh && mesh.key.family == 0
         && fragment.flags == PIXEL && pixel.stage == sv_shader::Stage::Pixel && pixel.key.family == 1,
-        "unexpected wetness stages {} and {}", mesh.key, pixel.key);
+        "unexpected model material stages {} and {}", mesh.key, pixel.key);
     let offset = record_offset(kind, mesh.key.ordinal, pixel.key.ordinal)?;
     let field = u16::try_from(offset / 8)?;
     let record = mapped(plan, PIXEL, record_binding(&pixel.descriptors, offset)?)?;
     let stages = match kind {
-        Wetness::Structure => {
+        ModelLayout::Structure | ModelLayout::Layered { .. } => {
             ensure!(mapped(plan, MESH, record_binding(&mesh.descriptors, offset)?)? == record,
                 "material readers disagree");
             MESH | PIXEL
         }
-        Wetness::Grass => {
+        ModelLayout::Grass => {
             let path = sv_shader::ResourcePath::user(2, offset);
             ensure!(!mesh.descriptors.iter().any(|d| d.source == path
                 || matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. })),
@@ -299,16 +304,25 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Wetne
     let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, false)?;
     let (b, bc) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, false)?;
     let layout = match kind {
-        Wetness::Structure => {
+        ModelLayout::Structure | ModelLayout::Layered { .. } => {
             let (array, count) = typed_bindings(&mesh.descriptors, ImageDim::D1, false)?;
             let (a, ac) = claim_bank(plan, MESH, array, count, ImageDim::D1, false)?;
-            ModelMaterial::Structure(Material { record, arrays: [a, b], counts: [ac, bc] })
+            if let ModelLayout::Layered { words } = kind {
+                let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, true)?;
+                let (layers, size) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, true)?;
+                ModelMaterial::Layered {
+                    layout: Material { record, arrays: [a, b, layers], counts: [ac, bc, size] },
+                    words,
+                }
+            } else {
+                ModelMaterial::Structure(Material { record, arrays: [a, b], counts: [ac, bc] })
+            }
         }
-        Wetness::Grass => ModelMaterial::Grass(Material { record, arrays: [b], counts: [bc] }),
+        ModelLayout::Grass => ModelMaterial::Grass(Material { record, arrays: [b], counts: [bc] }),
     };
     ensure!(
         plan.owner_claims.is_empty(),
-        "unserved model wetness claims {:?}",
+        "unserved model material claims {:?}",
         plan.owner_claims
     );
     Ok(layout)
@@ -317,13 +331,14 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Wetne
 pub(super) fn push(
     plan: &BindPlan,
     word: u32,
-    kind: Wetness,
+    kind: ModelLayout,
 ) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
     let mesh = plan.stage(MESH)?;
     let pixel = plan.stage(PIXEL)?;
     let (base, values): (u32, &[(vk::ShaderStageFlags, u16)]) = match kind {
-        Wetness::Structure => (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
-        Wetness::Grass => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
+        ModelLayout::Structure | ModelLayout::Layered { .. } =>
+            (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
+        ModelLayout::Grass => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
     };
     ensure!(
         mesh.meshlet_base == Some(base) && mesh.push_dwords == base + 1
@@ -364,6 +379,24 @@ fn remap_batch<T>(
         record[4*i..4*i+4].copy_from_slice(&(banks[bank].len() as u32).to_le_bytes());
         banks[bank].push(view);
     }
+    Ok((record, banks))
+}
+
+// The 0009B250 model snapshot includes data after the T32 prefix. Mesh
+// 2670/2671 reads word 2, both pixel gradient paths read the array at word 3.
+fn remap_layered<T>(
+    raw: &[u8],
+    words: usize,
+    resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
+) -> Result<(Vec<u8>, [Vec<T>; 3])> {
+    ensure!(matches!(words, 6 | 7), "unsupported layered model word count {words}");
+    let prefix = raw.get(..4 * words).context("short layered model material")?;
+    let mut ids = [0u32; 7];
+    for (id, bytes) in ids.iter_mut().zip(prefix.chunks_exact(4)) {
+        *id = u32::from_le_bytes(bytes.try_into()?);
+    }
+    let (mut record, banks) = remap_batch(&ids[..words], 3, resolve)?;
+    record.extend_from_slice(&raw[prefix.len()..]);
     Ok((record, banks))
 }
 
@@ -444,8 +477,9 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
         Ok(())
     };
     match payload.kind {
-        Wetness::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
-        Wetness::Grass => { let _ = remap_grass(&payload.bytes, resolve); }
+        ModelLayout::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
+        ModelLayout::Grass => { let _ = remap_grass(&payload.bytes, resolve); }
+        ModelLayout::Layered { words } => { let _ = remap_layered(&payload.bytes, words, resolve); }
     }
     report
 }
@@ -469,15 +503,19 @@ impl ModelMaterial {
             depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
         };
         match (self, payload.kind) {
-            (Self::Structure(layout), Wetness::Structure) => {
+            (Self::Structure(layout), ModelLayout::Structure) => {
                 let (record, banks) = remap(&payload.bytes, 3, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
-            (Self::Grass(layout), Wetness::Grass) => {
+            (Self::Grass(layout), ModelLayout::Grass) => {
                 let (record, banks) = remap_grass(&payload.bytes, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
-            _ => bail!("mismatched wetness payload and shader layout"),
+            (Self::Layered { layout, words }, ModelLayout::Layered { words: count }) if *words == count => {
+                let (record, banks) = remap_layered(&payload.bytes, count, resolve)?;
+                layout.writes(image, plan, &limits, &record, banks)
+            }
+            _ => bail!("mismatched model material payload and shader layout"),
         }
     }
 
@@ -655,19 +693,90 @@ mod tests {
     }
 
     #[test]
+    fn layered_model_pairs_use_the_shared_record_with_the_right_word_count() -> Result<()> {
+        for (first, words) in [(2965, 6), (2996, 6), (3119, 6), (4606, 6), (4745, 6), (5024, 7), (5083, 6)] {
+            for variation in 0..=1 {
+                let kind = ModelLayout::Layered { words };
+                let mesh = 2670 + variation;
+                let pixel = first + variation;
+                assert_eq!(record_offset(kind, mesh, pixel)?, 0x560);
+                assert!(record_offset(kind, 2671 - variation, pixel).is_err());
+                assert!(record_offset(ModelLayout::Layered { words: 13 - words }, mesh, pixel).is_err());
+            }
+        }
+        assert!(record_offset(ModelLayout::Layered { words: 6 }, 2670, 2968).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn layered_model_keeps_the_snapshot_tail_and_each_destination_lease() -> Result<()> {
+        let raw = [7u32, 7, 7, 7, 7, 7, 7, 0xdead_beef].map(u32::to_le_bytes);
+        let bytes = raw.as_flattened();
+        for words in [6, 7] {
+            let mut retained = Vec::new();
+            let (record, [mesh, pixel, layers]) = remap_layered(bytes, words, |i, id, ty| {
+                assert_eq!(id, 7);
+                assert_eq!(ty, match i {
+                    2 => vk::ImageViewType::TYPE_1D,
+                    3 => vk::ImageViewType::TYPE_2D_ARRAY,
+                    _ => vk::ImageViewType::TYPE_2D,
+                });
+                let lease = Arc::new(i);
+                retained.push(Arc::downgrade(&lease));
+                Ok(lease)
+            })?;
+            let expected = [0u32, 1, 0, 0, 2, 3, 4].map(u32::to_le_bytes);
+            assert_eq!(record[..4 * words], expected.as_flattened()[..4 * words]);
+            assert_eq!(record[4 * words..], bytes[4 * words..]);
+            assert_eq!((*mesh[0], *layers[0]), (2, 3));
+            assert_eq!(pixel.iter().map(|value| **value).collect::<Vec<_>>(), [0, 1, 4, 5, 6][..words - 2]);
+            assert_eq!(retained.len(), words);
+            assert!(retained.iter().all(|v| v.strong_count() == 1));
+            drop((mesh, pixel, layers));
+            assert!(retained.iter().all(|v| v.strong_count() == 0));
+            assert!(remap_layered::<()>(&bytes[..4 * words - 1], words, |_, _, _| unreachable!()).is_err());
+        }
+        assert!(remap_layered::<()>(bytes, 8, |_, _, _| unreachable!()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn layered_model_uses_the_structure_selector_and_record_offset() -> Result<()> {
+        let mut user = vec![Some("pointer"); 10];
+        user.extend([None, None]);
+        let mesh = binder::StagePlan {
+            flags: MESH, remap: vec![], push_offset: 0, push_dwords: 13, user,
+            user_at: 0, strides: vec![], meshlet_base: Some(12),
+        };
+        let mut pixel = mesh.clone();
+        pixel.flags = PIXEL;
+        pixel.push_offset = 52;
+        pixel.push_dwords = 12;
+        pixel.meshlet_base = None;
+        let plan = BindPlan::fixture(vec![], vec![], vec![mesh, pixel], vec![],
+            vec![(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]);
+        let selector = 0x1000_0035;
+        let expected = push(&plan, selector, ModelLayout::Structure)?;
+        for words in [6, 7] {
+            assert_eq!(push(&plan, selector, ModelLayout::Layered { words })?, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn wetness_record_follows_pair_and_reflected_resource_path() -> Result<()> {
         for (kind, mesh, pixel, offset) in [
-            (Wetness::Structure, 6257, 5996, 0x540),
-            (Wetness::Structure, 6258, 5997, 0x560),
-            (Wetness::Structure, 6259, 5997, 0x560),
-            (Wetness::Grass, 6304, 6063, 0x540),
-            (Wetness::Grass, 6305, 6064, 0x560),
-            (Wetness::Grass, 6306, 6064, 0x560),
+            (ModelLayout::Structure, 6257, 5996, 0x540),
+            (ModelLayout::Structure, 6258, 5997, 0x560),
+            (ModelLayout::Structure, 6259, 5997, 0x560),
+            (ModelLayout::Grass, 6304, 6063, 0x540),
+            (ModelLayout::Grass, 6305, 6064, 0x560),
+            (ModelLayout::Grass, 6306, 6064, 0x560),
         ] {
             assert_eq!(record_offset(kind, mesh, pixel)?, offset);
         }
-        assert!(record_offset(Wetness::Grass, 6304, 6064).is_err());
-        assert!(record_offset(Wetness::Structure, 6305, 6064).is_err());
+        assert!(record_offset(ModelLayout::Grass, 6304, 6064).is_err());
+        assert!(record_offset(ModelLayout::Structure, 6305, 6064).is_err());
         let mut d = sv_shader::Descriptor {
             set: 0, binding: 6, kind: DescKind::StorageBuffer,
             source: sv_shader::ResourcePath::user(2, 0x560),
@@ -697,15 +806,15 @@ mod tests {
         let mut plan = BindPlan::fixture(vec![], vec![], vec![mesh, pixel], vec![],
             vec![(MESH, 10), (PIXEL, 10), (PIXEL, 11)]);
         let selector = 0x1000_0035;
-        let pushed = push(&plan, selector, Wetness::Grass)?;
+        let pushed = push(&plan, selector, ModelLayout::Grass)?;
         assert_eq!(pushed.len(), 2);
         for (_, _, bytes) in pushed {
             assert_eq!(bytes[40..44], selector.to_le_bytes());
             assert_eq!(bytes[44..], [0; 4]);
         }
-        assert!(push(&plan, selector, Wetness::Structure).is_err());
+        assert!(push(&plan, selector, ModelLayout::Structure).is_err());
         plan.value_dwords.remove(2);
-        assert!(push(&plan, selector, Wetness::Grass).is_err());
+        assert!(push(&plan, selector, ModelLayout::Grass).is_err());
         Ok(())
     }
 
