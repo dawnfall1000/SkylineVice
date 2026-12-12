@@ -102923,6 +102923,12 @@ va	kind	text
 02530441	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02530811	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02530831	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02530859	line_rpt	world62l [f6acc9d5e6ec:2] | Load 0E7BB7C0 state for packet +12h. world62k value zero.
+02530860	line_rpt	world62l [f6acc9d5e6ec:3] | Load 0E7693F0 state for packet +10h. world62k value zero.
+02530867	line_rpt	world62l [f6acc9d5e6ec:4] | Load 0E7691C6 for packet +14h. world62k value zero.
+02530887	line_rpt	world62l [f6acc9d5e6ec:5] | Load first 256 square target at 0BF1A518. Owned native attachment publishes identity of its view storage.
+02530892	line_rpt	world62l [f6acc9d5e6ec:6] | Stock loads byte +13h of title wrapper. world62k next instruction observed AL zero despite native scene format 0Ah. Native recipe needs typed scene owner.
+02530895	line_rpt	world62l [f6acc9d5e6ec:7] | Original packet offset 17h is formats[2]. world62k RAX FFDEBA8900, selectors 7 and 8.
 025309FA	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02530A20	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02530A41	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -268934,8 +268940,9 @@ va	kind	text
 06F6A06C	line_rpt	RecordHairKeyBank320Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A071	line_rpt	world62j [81db718398f1:15] | First destination root after three calls. Stock continues via root +28h to inline view and optional 81h order declaration.\nworld62k [4662b064f942:2] | world62j reached this continuation after recording 32768, 38400 and 81920 bytes at epoch 1027. Probe-free repeat recorded all three at epoch 1161. Submission not proven.
 06F6A409	line_rpt	world62b [4afa4dc7e1ba:21] | Test one-shot group flag before rotating frame row bind.\nworld62k [4662b064f942:3] | world62j all four flags at 0B3EFA5E were zero. First group entered.
+06F6A433	line_rpt	world62l [f6acc9d5e6ec:8] | world62k TLS selectors -144h and -3F8h both zero, phase -A3Ch zero, primary -28h absent. Semantic 0479 at 0C036A9E.
 06F6A43D	line_rpt	world62k [4662b064f942:4] | Row 1 native bind returned 1011h before world62jr fault. Callback 00931AF0 skipped.
-06F6A442	line_rpt	world62 [d448fc967faa:2] | Static ELF. Save 16 bytes from TLS renderer +12200 at rsp+1B0 before comparing against RetailFirstFrameScissorDefault.\nworld62k [4662b064f942:5] | world62j probe RBX zero. Probe-free world62jr AV confirmed original read at guest 906F6A442 of 12200h. First group not published.
+06F6A442	line_rpt	world62 [d448fc967faa:2] | Static ELF. Save 16 bytes from TLS renderer +12200 at rsp+1B0 before comparing against RetailFirstFrameScissorDefault.\nworld62k [4662b064f942:5] | world62j probe RBX zero. Probe-free world62jr AV confirmed original read at guest 906F6A442 of 12200h. First group not published.\nworld62l [f6acc9d5e6ec:9] | world62k row zero at 0C036140 had 52 initialized bytes beginning 44F00000 C4870000. Other four prefixes were zero. Divisor 0D79C0EC held float 100. No native draw yet.
 06F6A47C	line_rpt	world62 [d448fc967faa:3] | Static ELF. XOR current rectangle with 09ABF440. Nonzero vptest branches to 06F6BF83.
 06F6A48F	line_rpt	world62k [4662b064f942:6] | Divide 1.0 by float at 0D79C0EC before assembling the 16 byte CPU vector. Static after fault.
 06F6A4BB	line_rpt	world62k [4662b064f942:7] | Save prior TLS dword at -A3Ch, set one for group and restore at 06F6AD15.

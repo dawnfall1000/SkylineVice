@@ -1,0 +1,9 @@
+va	name	kind	comment
+02530859	SelectLookupDisabledDepthStencil	code	Load 0E7BB7C0 state for packet +12h. world62k value zero.
+02530860	SelectLookupAllChannelsBlend	code	Load 0E7693F0 state for packet +10h. world62k value zero.
+02530867	SelectLookupRasterPresetTwo	code	Load 0E7691C6 for packet +14h. world62k value zero.
+02530887	ReadFirstDeferredLookupAttachment	code	Load first 256 square target at 0BF1A518. Owned native attachment publishes identity of its view storage.
+02530892	ReadFirstDeferredLookupFormat	code	Stock loads byte +13h of title wrapper. world62k next instruction observed AL zero despite native scene format 0Ah. Native recipe needs typed scene owner.
+02530895	StoreFirstDeferredLookupFormat	code	Original packet offset 17h is formats[2]. world62k RAX FFDEBA8900, selectors 7 and 8.
+06F6A433	LoadDeferredLookupPrimaryContext	code	world62k TLS selectors -144h and -3F8h both zero, phase -A3Ch zero, primary -28h absent. Semantic 0479 at 0C036A9E.
+06F6A442	SaveWorldFrameScissor	code	world62k row zero at 0C036140 had 52 initialized bytes beginning 44F00000 C4870000. Other four prefixes were zero. Divisor 0D79C0EC held float 100. No native draw yet.

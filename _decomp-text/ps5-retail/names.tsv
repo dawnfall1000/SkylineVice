@@ -61370,6 +61370,12 @@ va	name	kind
 02530441	reference___stack_chk_guard_2530441	code
 02530811	call___stack_chk_fail_2530811	code
 02530831	reference___stack_chk_guard_2530831	code
+02530859	SelectLookupDisabledDepthStencil	code
+02530860	SelectLookupAllChannelsBlend	code
+02530867	SelectLookupRasterPresetTwo	code
+02530887	ReadFirstDeferredLookupAttachment	code
+02530892	ReadFirstDeferredLookupFormat	code
+02530895	StoreFirstDeferredLookupFormat	code
 025309FA	reference___stack_chk_guard_25309fa	code
 02530A20	call___stack_chk_fail_2530a20	code
 02530A41	reference___stack_chk_guard_2530a41	code
@@ -199176,6 +199182,7 @@ va	name	kind
 06F6A06C	RecordHairKeyBank320Transfer	code
 06F6A071	ReadHairKeyBank128AfterUploads	code
 06F6A409	CheckDeferredLighting256SquareSetReady	code
+06F6A433	LoadDeferredLookupPrimaryContext	code
 06F6A43D	BindDeferredLookupRotatingRows	code
 06F6A442	SaveWorldFrameScissor	code
 06F6A47C	CompareWorldFrameScissor	code

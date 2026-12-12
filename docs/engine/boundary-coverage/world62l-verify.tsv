@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02530859	SelectLookupDisabledDepthStencil	02530859	ELF_BYTES_MATCH	PASS
+02530860	SelectLookupAllChannelsBlend	02530860	ELF_BYTES_MATCH	PASS
+02530867	SelectLookupRasterPresetTwo	02530867	ELF_BYTES_MATCH	PASS
+02530887	ReadFirstDeferredLookupAttachment	02530887	ELF_BYTES_MATCH	PASS
+02530892	ReadFirstDeferredLookupFormat	02530892	ELF_BYTES_MATCH	PASS
+02530895	StoreFirstDeferredLookupFormat	02530895	ELF_BYTES_MATCH	PASS
+06F6A433	LoadDeferredLookupPrimaryContext	06F6A433	ELF_BYTES_MATCH	PASS
+06F6A442	SaveWorldFrameScissor	06F6A442	ELF_BYTES_MATCH	PASS
