@@ -927,8 +927,19 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_record_samplers(object
     })
 }
 
+fn camera_semantic_rva() -> usize {
+    sv_core::sym!("CameraConstantSemanticId") + 0x10000
+}
+
 /// # Safety
-/// The image is the guarded title image on the current startup worker.
+/// The camera semantic cell must be writable for two bytes.
+unsafe fn publish_auxiliary_camera_semantic(cell: *mut u8, ids: [u16; 4]) {
+    // 01BC418F publishes the class 3 lookup for 0x0AFC9DFB to camera reset and update.
+    unsafe { cell.cast::<u16>().write_unaligned(ids[3]) };
+}
+
+/// # Safety
+/// The image is the guarded title image on the current startup worker with a writable camera ID.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const u8) -> bool {
     effect_bridge("auxiliary inputs", || {
@@ -963,6 +974,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const
                 "missing im position binding"
             );
             let ids = effects.semantics.auxiliary;
+            let values = ids.map(SemanticId::value);
+            let camera_cell = unsafe { image.cast_mut().add(camera_semantic_rva()) };
+            unsafe { publish_auxiliary_camera_semantic(camera_cell, values) };
             archive.composition.auxiliary = Some(AuxiliaryStartup {
                 semantics: ids,
                 sample_mode: None,
@@ -971,7 +985,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const
             });
             eprintln!(
                 "SkylineVice retained native auxiliary semantic inputs {:04x?} after im passes {:?}",
-                ids.map(SemanticId::value),
+                values,
                 im.techniques
             );
             Ok(())
@@ -6751,6 +6765,15 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn auxiliary_camera_semantic_publishes_only_the_fourth_id_as_a_word() {
+        assert_eq!(camera_semantic_rva(), 0x0e3e_03e8);
+        let mut bytes = [0xa5u8; 5];
+        let ids = [0x0469, 0x0045, 0x023c, 0x0049];
+        unsafe { publish_auxiliary_camera_semantic(bytes.as_mut_ptr().add(1), ids) };
+        assert_eq!(bytes, [0xa5, 0x49, 0x00, 0xa5, 0xa5]);
+    }
 
     #[test]
     fn render_buffer_index_symbols_name_the_same_cells() {

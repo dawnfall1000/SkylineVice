@@ -1394,8 +1394,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(im_startup_thunk, pe_sym("post_renderer_call_construct_auxiliary_targets"))
     insert_fxdb_bridge(pe_sym("initialize_auxiliary_shader_resource_and_state"), bytes.fromhex("e8093bfefb"), im_startup_thunk)
 
-    # Keep the original frame and parameter preparation. Transfer the four
-    # semantic identities into the native owner instead of the guest slots.
+    # Keep the original frame and parameter preparation. The native owner retains
+    # all four semantic identities and mirrors only the camera ID into the
+    # engine's CPU word for camera reset and update.
     for start, end, digest in (
         (pe_sym("ConstructInitialAuxiliaryTargetViews"), AUXILIARY_INPUTS, "300962ebecdafa012ec26c7f8132ebf6006f1de20ef80c4579525026107e5528"),
         (pe_sym("ArenaAttachSite248"), pe_sym("StopBeforeLiveFirstAuxiliaryDefaultTextureProducer"), "f6422bca6ebd2b72120416ceaafad41770d737660157085866f896c876f0c135"),

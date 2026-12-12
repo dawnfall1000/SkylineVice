@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66n](docs/engine/boundary-coverage/world62.md#world66n-mesh-frame-address-row) resolved the missing F75 frame row and all five wetness material views. Job 70 stopped at camera K (F18). The world frame remains unsubmitted.
-- **Next** — Restore the camera semantic ID retained by the auxiliary hook so the native camera publisher can serve K. Check the remaining fixed views, submission, completion, visible 3D and the reported transition flash.
+- **Last boot** — [world66o](docs/engine/boundary-coverage/world62.md#world66o-camera-semantic-publication) passed camera K and stopped at a fourfold anisotropic sampler during job 70 pipeline creation. The world frame remains unsubmitted.
+- **Next** — Verify sampler state and common image records, then check submission, completion, visible 3D and the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66o)
+
+[Camera publication](docs/engine/boundary-coverage/world62.md#world66o-camera-semantic-publication) restored the auxiliary ID word consumed by reset and camera update. Job 65 bound K on the zero-mask path. Job 70 advanced to mesh pipeline creation.
 
 ### 2026-12-12 (world66m–n)
 

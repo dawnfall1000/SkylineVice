@@ -58,8 +58,6 @@ const FRAME_BIT_ZERO_STRIDE: usize = 0x80;
 const DIRTY_MASKS_VA: usize = 0x0C03_6A00;
 /// `dword_9C7C770` broadcast into the mask words (011E0A8B; retail value 1).
 const MASK_CONSTANT_VA: usize = 0x09C7_C770;
-/// `CameraConstantSemanticId` word (011E0C08, 0196D65D).
-const CAMERA_SEMANTIC_ID_VA: usize = 0x0E3D_03E8;
 /// Weak hook cells the stock body tests before each `call 0` (011E0645.., 011E07D0).
 const WEAK_CELLS_VA: [usize; 6] = [0x0A3E_9CC0, 0x0A3E_9CC8, 0x0A3E_9CD0, 0x0A3E_9CD8, 0x0A3E_9D68, 0x0A3E_9DA8];
 
@@ -88,7 +86,7 @@ impl CameraCells {
             dirty_masks: at(DIRTY_MASKS_VA),
             mask_constant: at(MASK_CONSTANT_VA),
             vector_count: at(camera::VECTOR_COUNT_VA as usize),
-            semantic_id: at(CAMERA_SEMANTIC_ID_VA),
+            semantic_id: at(sv_core::sym!("CameraConstantSemanticId")),
             weak: WEAK_CELLS_VA.map(at),
         }
     }

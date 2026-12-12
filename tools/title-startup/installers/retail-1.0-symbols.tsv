@@ -8016,6 +8016,7 @@ ReaderDrawsQuadIndexCell	global	0x0e3cf370	0		crates/sv-prim/src/startup_reader_
 AmbientComputeRbxAtJoin	global	0x0e3cf390	0		tools/title-startup/installers/post/attach_ps5_ambient_compute.py:46 (0x0E3CF390 ELF VA)
 StartupCameraSlotsInitialized	global	0x0e3d036c	0		tools/title-startup/installers/abi/attach_ps5_arena.py:934 (0x0E3E036C PE RVA); IDA-Names-PS5-Retail.md
 RendererStartupContextArray	global	0x0e3d0370	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1026 (0x0E3E0370 PE RVA); IDA-Names-PS5-Retail.md
+CameraConstantSemanticId	global	0x0e3d03e8	0		ELF 01BC418F auxiliary class 3 camera word read by 011E0C08 and 0196D66B
 CameraTrailingRecordInitializationCount	global	0x0e3d03a8	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1027 (0x0E3E03A8 PE RVA); IDA-Names-PS5-Retail.md
 RetailVisibilityBufferLegacyEffect	global	0x0e3d1d40	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4171 (0x0E3E1D40 PE RVA); IDA-Names-PS5-Retail.md
 WitnessR36C2WitnessG54	global	0x0e3d1d48	0		tools/boot/r36_c2_witness.py:41 (G)
