@@ -62406,6 +62406,10 @@ va	name	kind
 025D644C	call_memset_25d644c	code
 025D6481	call_memset_25d6481	code
 025D66FE	Row189ResourcesNestedTemplateCaller	code
+025D6793	CreateParticleEmitRecordBuffer	code
+025D67B7	CreateParticleEmitRecordView	code
+025D67F3	CreateParticleEmitScalarBuffer	code
+025D6817	CreateParticleEmitScalarView	code
 025D682D	call_memset_25d682d	code
 025D6977	call_memset_25d6977	code
 025D6AAA	reference___stack_chk_guard_25d6aaa	code
@@ -68271,6 +68275,7 @@ va	name	kind
 0299D061	call___stack_chk_fail_299d061	code
 0299D140	InitializeMotionBlurEffect	function
 0299D149	FindRetailRegisteredMotionBlurEffect	code
+0299D280	PublishGpuParticleEffectSemanticIds	function
 0299DAB0	InitializeRow181RiverFlowCache	function
 0299DAB9	reference___stack_chk_guard_299dab9	code
 0299DC8F	CreateRiverFlowSeedTexture	code
@@ -199230,7 +199235,16 @@ va	name	kind
 06F6C49B	RecordCRendererKeyBufferTransfer	code
 06F6C4A0	ClearCRendererKeyTransferTrigger	code
 06F6CBC1	call_memcpy_6f6cbc1	code
+06F6CF45	LoadParticleEmitPrimaryContext	code
+06F6D276	ReloadParticleEmitPrimaryContext	code
+06F6D282	ReadParticleEmitWrapperLane	code
+06F6D2A8	DeclareParticleEmitScalarView	code
+06F6D2C0	DeclareParticleEmitRecordView	code
+06F6D2DA	BindParticleEmitScalarView	code
+06F6D2F4	BindParticleEmitRecordView	code
+06F6D2FA	LoadParticleEmitTechniqueRow22	code
 06F6D3BD	def_6F6D39B	code
+06F6D3D2	DispatchParticleEmitRow22	code
 06F6D5CC	HairCallbackDirectItemPairA	code
 06F6D897	BindWorldFrameSharedView	code
 06F6DA34	CallFirstFrameReadDeclarations	code

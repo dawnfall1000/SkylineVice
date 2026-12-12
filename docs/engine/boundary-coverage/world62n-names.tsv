@@ -1,0 +1,16 @@
+va	name	kind	comment
+06F6B996	BeginPostLookupAlternatingSlotUpdate	code	world62l and world62lr all four stock readiness bytes 01 after six native draws. Recording observed only.
+06F6CF45	LoadParticleEmitPrimaryContext	code	Load TLS -28h and save at RSP +40h at 06F6CF4F for wrapper lane selection.
+06F6D276	ReloadParticleEmitPrimaryContext	code	world62lr saved primary zero. Live technique row 22 selector 12h. Both resource views present.
+06F6D282	ReadParticleEmitWrapperLane	code	world62l null RAX read at 12110h. Index for wrapper table 0E3CF390. Native dispatch must use the active recording.
+06F6D2A8	DeclareParticleEmitScalarView	code	Wrapper slot 1B0h with 0E77CD18 and argument 5. Static after fault.
+06F6D2C0	DeclareParticleEmitRecordView	code	Wrapper slot 1B0h with 0E77CCF8 and argument 5.
+06F6D2DA	BindParticleEmitScalarView	code	Semantic 0E77CD88 class 1 EF75CBA6 was 036Dh in world62lr. View of one 4-byte element.
+06F6D2F4	BindParticleEmitRecordView	code	Semantic 0E77CD84 class 1 E4A40735 was 0369h in world62lr. View of 512 records stride 8.
+06F6D2FA	LoadParticleEmitTechniqueRow22	code	Table 0E7742E0 plus 16 times 22. Owner GpuParticleEmit hash BAFC4F4C. Native effect ordinal 87 retained separately, stock pointer zero.
+06F6D3D2	DispatchParticleEmitRow22	code	Wrapper slot 168h with 8 by 1 by 1 groups. Static only. Original continuation 06F6D3D8.
+025D6793	CreateParticleEmitRecordBuffer	code	512 times 8 bytes with flags 88h. Pointer at 0E77CCF0.
+025D67B7	CreateParticleEmitRecordView	code	Full view at 0E77CCF8 consumed by 06F6D2F4.
+025D67F3	CreateParticleEmitScalarBuffer	code	One element stride 4 flags 88h format FFh 2Ah at 0E77CD10.
+025D6817	CreateParticleEmitScalarView	code	Full view at 0E77CD18 consumed by 06F6D2DA.
+0299D280	PublishGpuParticleEffectSemanticIds	function	Called by 02F3DF6E. Present-owner path publishes class 1 EF75CBA6 and E4A40735 among particle semantic words. Native owner mirrors these slots.
