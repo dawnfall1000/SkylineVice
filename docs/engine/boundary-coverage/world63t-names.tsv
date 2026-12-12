@@ -1,0 +1,19 @@
+va	name	kind	comment
+028C7014	SetFourCullSourceRepeats	code	Four for phase types 22 through 28, 48 and 85. Other types override at 028C7C9E.
+028C7C9E	SetSingleCullSourceRepeat	code	Single repeat for phase types outside the four-repeat set.
+028C7038	ScaleCullSourceLaneCount	code	Source +8h times repeats. Stored in item +20h via 028C7B30.
+028C7050	SizeCullLaneArrayBytes	code	Four bytes per scaled source lane per enabled array. Owner +28h through +48h. No CPU initialization established here.
+028C7168	AssignCullLaneArrayBit16	code	For bit 16 assign relative to first enabled bit in owner +28h array. Advance by scaled lane bytes.
+028C7190	AssignCullLaneArrayBit17	code	For bit 17 assign owner +28h indexed by two minus first enabled bit index.
+028C71C0	AssignCullLaneArrayBit18	code	For bit 18 assign owner +28h indexed by three minus first enabled bit index.
+028C71CC	AssignExtraCullLaneArray	code	Optional fifth lane array at owner +48h, item +1Ch.
+028C71E1	PublishCullRowCountWithSentinel	code	Source +40h times repeat count plus one at owner +50h. Last row is sentinel.
+028C7274	PublishCullSourceRows	code	Owner +58h points to repeated 24-byte rows. Item +24h receives arena-relative offset at 028C7B43.
+028C72A4	CopyCullSourceRows	code	Copy 24 times source +40h bytes from source +48h for each repeat.
+028C72D0	ClearCullRowSentinelPrefix	code	Final 24-byte row first 16 bytes cleared. Following store clears four more bytes. Final dword not initialized here.
+028C72F4	PublishCullFirstArgumentRow	code	Previous atomic counter becomes owner +74h. Read by 028C75C5 and 024A1858.
+028C73B5	PublishCullItemConstants	code	Owner +10h is 8Ch bytes. Item +8h at 028C7AEB references this block. All seven mounted programs read that field.
+028C73C2	ClearCullItemConstants	code	Five overlapping YMM stores cover [0,8Ch) before field initialization.
+028C7429	CopyCullSourceVector	code	Source +30h to constants +8h, followed by two three-float vectors from source +10h and +20h.
+028C7474	StoreCullRowsExcludingSentinel	code	Constants +84h receives owner +50h minus one.
+028C75C9	StoreCullArgumentRowInConstants	code	Constants +88h final dword receives owner +74h, paired with item +58h indirect row offset.

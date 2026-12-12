@@ -110853,13 +110853,27 @@ va	kind	text
 028C6E94	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 028C6F37	line_rpt	world63f [757b0353a50e:2] | Saves third argument into item +80h. The non-private path reserves shared ordinal space in this table.
 028C6F8A	line_rpt	world63o [43b0b2a334a7:2] | Input context +C0h to owner +98h then cull record +38h at 024A17C9.
-028C7274	line_rpt	r33/r34: r33-z4: [item+58] points into reserved class arena; memcpy at 028C72A4 repeats count*[24] from [head+48], count=[head+40]; terminal slot cleared at 028C72D0/72D6. Final post-cull contents not inferred. [ida-queue-r33-z4.json]
-028C72A4	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+028C7014	line_rpt	world63t [9d84b9efc53a:2] | Four for phase types 22 through 28, 48 and 85. Other types override at 028C7C9E.
+028C7038	line_rpt	world63t [9d84b9efc53a:4] | Source +8h times repeats. Stored in item +20h via 028C7B30.
+028C7050	line_rpt	world63t [9d84b9efc53a:5] | Four bytes per scaled source lane per enabled array. Owner +28h through +48h. No CPU initialization established here.
+028C7168	line_rpt	world63t [9d84b9efc53a:6] | For bit 16 assign relative to first enabled bit in owner +28h array. Advance by scaled lane bytes.
+028C7190	line_rpt	world63t [9d84b9efc53a:7] | For bit 17 assign owner +28h indexed by two minus first enabled bit index.
+028C71C0	line_rpt	world63t [9d84b9efc53a:8] | For bit 18 assign owner +28h indexed by three minus first enabled bit index.
+028C71CC	line_rpt	world63t [9d84b9efc53a:9] | Optional fifth lane array at owner +48h, item +1Ch.
+028C71E1	line_rpt	world63t [9d84b9efc53a:10] | Source +40h times repeat count plus one at owner +50h. Last row is sentinel.
+028C7274	line_rpt	r33/r34: r33-z4: [item+58] points into reserved class arena; memcpy at 028C72A4 repeats count*[24] from [head+48], count=[head+40]; terminal slot cleared at 028C72D0/72D6. Final post-cull contents not inferred. [ida-queue-r33-z4.json]\nworld63t [9d84b9efc53a:11] Role/alias: PublishCullSourceRows. | Owner +58h points to repeated 24-byte rows. Item +24h receives arena-relative offset at 028C7B43.
+028C72A4	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840\nworld63t [9d84b9efc53a:12] Role/alias: CopyCullSourceRows. | Copy 24 times source +40h bytes from source +48h for each repeat.
+028C72D0	line_rpt	world63t [9d84b9efc53a:13] | Final 24-byte row first 16 bytes cleared. Following store clears four more bytes. Final dword not initialized here.
 028C72EF	line_rpt	world63f [757b0353a50e:3] | Flags +A4h bit 2 clear. Atomic add to shared table +1Ch returns first ordinal. Count includes the extra terminal row.
-028C72F4	line_rpt	r33/r34: r33-z4: [item+74] is old atomic batch counter from [batch+1C]; [item+80]=batch, [batch+38] is mode-2 argument base. Item bit2 local branch does not use this allocation. [ida-queue-r33-z4.json]\nworld63f [757b0353a50e:4] | Item +74h supplies base for list and argument records before segment addition. world63f base 1959 segment zero.
+028C72F4	line_rpt	r33/r34: r33-z4: [item+74] is old atomic batch counter from [batch+1C]; [item+80]=batch, [batch+38] is mode-2 argument base. Item bit2 local branch does not use this allocation. [ida-queue-r33-z4.json]\nworld63f [757b0353a50e:4] | Item +74h supplies base for list and argument records before segment addition. world63f base 1959 segment zero.\nworld63t [9d84b9efc53a:14] Role/alias: PublishCullFirstArgumentRow. | Previous atomic counter becomes owner +74h. Read by 028C75C5 and 024A1858.
+028C73B5	line_rpt	world63t [9d84b9efc53a:15] | Owner +10h is 8Ch bytes. Item +8h at 028C7AEB references this block. All seven mounted programs read that field.
+028C73C2	line_rpt	world63t [9d84b9efc53a:16] | Five overlapping YMM stores cover [0,8Ch) before field initialization.
 028C73DA	line	switch 65 cases
 028C73FC	line	switch jump
 028C73FE	line_rpt	jumptable 00000000028C73FC cases 21-28,35,48,83-85
+028C7429	line_rpt	world63t [9d84b9efc53a:17] | Source +30h to constants +8h, followed by two three-float vectors from source +10h and +20h.
+028C7474	line_rpt	world63t [9d84b9efc53a:18] | Constants +84h receives owner +50h minus one.
+028C75C9	line_rpt	world63t [9d84b9efc53a:19] | Constants +88h final dword receives owner +74h, paired with item +58h indirect row offset.
 028C761C	line_rpt	world63o [43b0b2a334a7:3] | First dword of owner +80h shared table. Bit zero enables descriptor form when group flags admit it. Bit one contributes bit 26.
 028C7666	line_rpt	world63o [43b0b2a334a7:4] | Twelve bytes per source +40h entry after subtracting two if source +88h bit zero is set.
 028C76D0	line_rpt	world63o [43b0b2a334a7:8] | Owner +88h, byte length +90h. 024A1837 and 024A1844 use 12-byte entries. Separate from owner +68h dwords.
@@ -110896,6 +110910,7 @@ va	kind	text
 028C7C2C	line_rpt	jumptable 00000000028C7C20 case 0
 028C7C49	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 028C7C49	line_rpt	jumptable 00000000028C7C20 default case
+028C7C9E	line_rpt	world63t [9d84b9efc53a:3] | Single repeat for phase types outside the four-repeat set.
 028C7D48	line_rpt	world63o [43b0b2a334a7:7] | Over-budget branch uses the alternate list walk. Bound indexed by shared table +4.
 028C7DDD	line_rpt	world63p [904b553b7927:11] | Over-budget fallback replaces first word with zero and second with low 15 mesh header bits across all four lists.
 028C7EA2	line_rpt	world63o [43b0b2a334a7:20] | Owner +68h points to per-element counts. Byte size at +70h. Distinct from shared packed row map at table +68h.
