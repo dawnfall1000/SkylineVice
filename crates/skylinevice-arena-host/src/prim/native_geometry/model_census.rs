@@ -113,6 +113,27 @@ fn mounted_model_shared_fields() -> Result<()> {
         let key = SlotKey { stage, table, slot, dword };
         ensure!(keys.contains(&key), "{hash:08X} missing {key:?}");
     }
+    // 00938B10 supplies both ripple rings. PS6063 and PS6064 use
+    // different field offsets but consume the same five engine semantics.
+    for name in [TERRAIN, "terrain_lod_2lyr_grass_wetness"] {
+        let effect = ready.effect(name).context("missing grass effect")?;
+        for ordinal in 1..=3 {
+            let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
+                full.semantics().lookup(class, hash).map_or(0, |id| id.value())
+            })?;
+            let keys = link.keys();
+            for (table, hash, slot, first, later) in [
+                (A, 0x06AD2A7A, 2, 0x1a0, 0x1c0), (A, 0x6E8725E4, 146, 0x350, 0x370),
+                (A, 0xD108AEFF, 227, 0x510, 0x530), (B, 0x3D781CDA, 51, 0xde0, 0xb50),
+                (B, 0xF7387DD4, 228, 0x1020, 0xc90),
+            ] {
+                let dword = (if ordinal == 1 { first } else { later }) / 8;
+                let id = full.semantics().lookup(0, hash).context("missing grass semantic")?.value();
+                ensure!(id >> 2 == slot && keys.contains(&SlotKey { stage: 0, table, slot, dword }),
+                    "{name} pass {ordinal} missing {hash:08X}");
+            }
+        }
+    }
     // 00924A2C publishes one frame span for both selector routes.
     // Verify the actual link and all aliases before the fallback owner runs.
     let name = "prop_batch_lod";

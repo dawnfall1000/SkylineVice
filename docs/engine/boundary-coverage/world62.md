@@ -1825,3 +1825,25 @@ The family report joins prior job 65 depth observations by effect, counting each
 [Three names and comments](world67t-names.tsv) [verified on reopen](world67t-verify.tsv) at SHA-256 `d337ca7ead86624ad6d85355afff74c8b3a4194b0ccc592c46fe38a773adf7e3`. The IDA header and manual excerpt were refreshed separately because Hex-Rays returned no body. All eight copies refreshed and Zword verified 16,037 names. Editing the batch script during compilation interrupted its first invocation. The rerun reused the built test binary. 313 checks and two report tests passed. The staged DLL `efa4595f771a22872f35b8aea2ac82d6f37379e11105c54d69c54e99873df75e` resolved all 989 imports from 1,062 exports. Four PE checks passed and the census listed 327 uncovered entries.
 
 Normal startup reached intro frame 450, recorded twelve proxy combinations and reached job 70. This time terrain_lod_grass_wetness 2 acquired its full 16-byte material and four streamed D2 views. IDs 4006/4005/4008/4007 resolved to 512/1024/1024/512 square BC7 or BC1 images. 0009B250 reached phase 2 at epoch 1296. Draw assembly failed at A2. The diagnostic also reported null A146, A227, B51 and B228. It stops resolving frame roots at the first failure, so this is a list of candidates, not five proven missing owners. No model indirect was recorded, no completed world submission was demonstrated, and standard 20 was not verified live. See `target/ps5-kyty-world67t.log.err`.
+
+## world67u Report independent draw failures together
+
+The first null lowered input stopped draw assembly. The surrounding diagnostic previously counted every later null field as missing, even if its owner had no chance to run. The mesh path now remembers which read-only roots it requested. Only on failure, it checks remaining eligible roots once per slot and reports resolved, absent and errored roots separately. Plain descriptors retain their own result even when a read-only field shares the slot. The original error still propagates before descriptor writes, CS656 and the mesh draw. No success status is synthesized for failed work.
+
+The mounted link test now checks all five fields in both grass effects for passes 1–3. The second grass effect has a distinct material layout. These are shared global fields only.
+
+| Table and slot | Semantic | Pass 1 byte offset | Passes 2–3 byte offset |
+| --- | --- | --- | --- |
+| A2 | 06AD2A7A | 1A0 | 1C0 |
+| A146 | 6E8725E4 | 350 | 370 |
+| A227 | D108AEFF | 510 | 530 |
+| B51 | 3D781CDA | DE0 | B50 |
+| B228 | F7387DD4 | 1020 | C90 |
+
+Zword 00938B10 graph `3d39875f3952b2a0ec258b32bd3ba282912e9abe66f81f1924a81293d766baa2`, decompilation `834630c412266b59548a8ae6ba92a6bf777f671ac48276874b2df49b729a2a76` completed with no reported unknowns. The ELF confirms independent rotating shells for A2 and A227. Worker flags select the serial cell. Mode bit 1 selects two or three lanes. With bit 0 set, use the low stamp plus a wrapping late adjustment of count minus one only if the upper stamp exceeds the serial. Select the child at the remainder, then the +28h record.
+
+PS6064 loads the A2 count at PC C4. In the loop, PC150 computes the 90h stride, PC19C reads the +8Ch T32 index from A227, PC1B4 loads the descriptor and PC1C0 samples the same D2 bank used by the four material views. PS6063 has the same access pattern. The rotating record indices need remapping and retained images before any nonempty loop can run.
+
+316 focused checks passed. [Five labels and comments](world67u-names.tsv) [verified on reopen](world67u-verify.tsv) at SHA-256 `1c824c463cbed8b7f2c30b384ef097e7e3860e9755a1ae88ea6e6b07c43f2f85`. The named 00938B10 pseudo-C regenerated without fallback, eight copies refreshed and Zword verified 16,037 names. The staged DLL `45d975eb1a1bc34e83e46cd18090ad32a25b587f4b4f70aef5f7f4d6a0793aeb` resolved 989 imports from 1,062 exports. Four PE checks passed and 327 census entries remain uncovered.
+
+Normal startup reached intro frame 450, twelve proxy combinations and job 70. At epoch 1286, terrain_lod_grass_wetness 2 failed in phase 2. A146 resolved after the A2 miss. A2, A227, B51 and B228 remained absent. Both rotating shells were live, mode 2, serial 1017, lane 0 with +40h record aliases. Constants id 8, child 101E0668C0. Records id 38C, child 1027391C60. The engine count was 2. See `target/ps5-kyty-world67u.log.err`. This was a verified diagnostic result. The failed draw never reached submission.

@@ -1,0 +1,6 @@
+va	name	kind	comment
+00938B8D	ReadRippleConstantWorkerSerial	code	The direct serial is 0E7C53BC. Worker flag bits 1 or 2 select the cell through 0E7C53C8. PS6064 reads 06AD2A7A at USER2+1C0h, including the loop limit at PC C4. World67t reached terrain_lod_grass_wetness 2 with this A2 field empty.
+00938BB4	SelectRippleConstantBacking	code	Use the division remainder to read the selected child then its +28h binding. Flag bit 1 selects three replicas instead of two. 06AD2A7A remains at slot 2 in grass passes 1 through 3, field +1A0h in PS6063 and +1C0h in PS6064.
+00938C92	SelectRippleRecordBacking	code	D108AEFF A227 for grass. PS6064 PC150 multiplies the index by 90h. PC19C reads the T32 ID at +8Ch. PC1B4 loads the D2 view and PC1C0 samples through the same runtime array as the material. The four material views alone cannot index this bank.
+009396D2	ReadRippleConstantRotationStamp	code	If mode bit zero is set, use the low stamp plus count minus one only when the high stamp exceeds the worker serial. Addition wraps to 32 bits before the remainder.
+009396FC	ReadRippleRecordRotationStamp	code	Select the record replica from its own wrapper, whose mode and stamp are independent of the constant wrapper. The late adjustment is one or two according to replica count.

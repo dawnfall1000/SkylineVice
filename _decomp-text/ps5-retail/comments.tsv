@@ -35876,9 +35876,14 @@ va	kind	text
 00937F2E	line_rpt	world62u [9923b47efd43:10] | Original gate for the optional companion context at TLS minus 3F0h.\nworld62v [2520a849261e:2] | world62yr observed semantic 07DCh and wrapper 10A160F2710. Return alone does not establish deferred FIFO drain.
 00937F7F	line_rpt	world62u [9923b47efd43:11] | Live companion only. Preserves its own release helper and size reset. Static branch.
 00937FB5	line_rpt	world62u [9923b47efd43:12] | Phase slot nine epilogue after the optional second domain.\nworld62v [2520a849261e:3] | world62yr reached exit.
+00938B8D	line_rpt	world67u [df44f4436162:2] | The direct serial is 0E7C53BC. Worker flag bits 1 or 2 select the cell through 0E7C53C8. PS6064 reads 06AD2A7A at USER2+1C0h, including the loop limit at PC C4. World67t reached terrain_lod_grass_wetness 2 with this A2 field empty.
+00938BB4	line_rpt	world67u [df44f4436162:3] | Use the division remainder to read the selected child then its +28h binding. Flag bit 1 selects three replicas instead of two. 06AD2A7A remains at slot 2 in grass passes 1 through 3, field +1A0h in PS6063 and +1C0h in PS6064.
 00938BF9	line_rpt	world67o [6d6d4de46751:7] | Skip the D108AEFF publication when 0D068628 is null. The normal branch selects the replica from wrapper flags and lane state before looking up its record.
 00938C30	line_rpt	world67o [6d6d4de46751:8] | Use the 16-bit classed ID 0D06865A. Zero skips the field. The upper fourteen bits index the context table.
+00938C92	line_rpt	world67u [df44f4436162:4] | D108AEFF A227 for grass. PS6064 PC150 multiplies the index by 90h. PC19C reads the T32 ID at +8Ch. PC1B4 loads the D2 view and PC1C0 samples through the same runtime array as the material. The four material views alone cannot index this bank.
 00938CA8	line_rpt	world67o [6d6d4de46751:9] | Publish selected backing +28h to the context qword at +40h plus eight times the slot when changed. This does not establish a native view or live draw.
+009396D2	line_rpt	world67u [df44f4436162:5] | If mode bit zero is set, use the low stamp plus count minus one only when the high stamp exceeds the worker serial. Addition wraps to 32 bits before the remainder.
+009396FC	line_rpt	world67u [df44f4436162:6] | Select the record replica from its own wrapper, whose mode and stamp are independent of the constant wrapper. The late adjustment is one or two according to replica count.
 0093AA56	line_rpt	world67d [9e2046b150e1:4] | 0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.
 0093C1BF	line_rpt	world67d [9e2046b150e1:5] | Reads 0C036AA0 before 0093C1CF. Mounted prop_batch_slod_regiontint_cpv passes 18 and 19 use dword 466. PS2489 PC1C0 reads USER2+E90h for Dref at PC1CC.
 0093C1DD	line_rpt	world67d [9e2046b150e1:6] | Disabled or forced path selects 0E3D1C38, original one-scalar default. Read its sampled record at +28h and publish to the first context at 0093C21C.

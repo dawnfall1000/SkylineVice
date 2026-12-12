@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00938B8D	ReadRippleConstantWorkerSerial	00938B8D	ELF_BYTES_MATCH	PASS
+00938BB4	SelectRippleConstantBacking	00938BB4	ELF_BYTES_MATCH	PASS
+00938C92	SelectRippleRecordBacking	00938C92	ELF_BYTES_MATCH	PASS
+009396D2	ReadRippleConstantRotationStamp	009396D2	ELF_BYTES_MATCH	PASS
+009396FC	ReadRippleRecordRotationStamp	009396FC	ELF_BYTES_MATCH	PASS

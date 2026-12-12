@@ -221,6 +221,74 @@ fn shared_frame_root<T>(
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum RootStatus {
+    Resolved,
+    Absent,
+    Error(String),
+}
+
+#[derive(Default)]
+struct RootAttempts(Vec<(u16, RootStatus)>);
+
+type SlotField = (Table, u16, u8, u16);
+
+#[derive(Default)]
+struct NullSlots {
+    missing: Vec<SlotField>,
+    resolved: Vec<SlotField>,
+}
+
+impl RootAttempts {
+    // Keep only the outcome. The actual draw owns any successful slice and
+    // receives the resolver's original error, including its context chain.
+    fn record<T>(&mut self, slot: u16, result: Result<Option<T>>) -> Result<Option<T>> {
+        let status = match &result {
+            Ok(Some(_)) => RootStatus::Resolved,
+            Ok(None) => RootStatus::Absent,
+            Err(error) => RootStatus::Error(format!("{error:#}")),
+        };
+        if let Some((_, previous)) = self.0.iter_mut().find(|(s, _)| *s == slot) {
+            *previous = status;
+        } else {
+            self.0.push((slot, status));
+        }
+        result
+    }
+
+    // build_draw stops on the first failure. Probe later roots only for the
+    // diagnostic, with the same eligibility check and exact SlotKey lookup.
+    // Multiple fields can read one root, but a plain descriptor sharing its
+    // slot is still missing. Diagnostic slices are dropped immediately.
+    fn inspect_null_slots<T>(
+        &mut self,
+        views: &[(draws::SlotKey, SlotView)],
+        targets: &[(draws::SlotKey, SlotTarget)],
+        mut resolve: impl FnMut(u16) -> Result<Option<T>>,
+    ) -> NullSlots {
+        let mut report = NullSlots::default();
+        for (key, view) in views {
+            if !matches!(view, SlotView::Null) { continue; }
+            let Some((_, target)) = targets.iter().find(|(k, _)| k == key) else { continue };
+            if *target == SlotTarget::Unused { continue; }
+            let field = (key.table, key.slot, key.stage, key.dword);
+            if key.table == Table::A && matches!(target, SlotTarget::ReadOnlyFrameRoot {
+                ty: vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::UNIFORM_BUFFER, ..
+            }) {
+                if !self.0.iter().any(|(s, _)| *s == key.slot) {
+                    let _ = self.record(key.slot, resolve(key.slot));
+                }
+                if self.0.iter().any(|(s, status)| *s == key.slot && *status == RootStatus::Resolved) {
+                    report.resolved.push(field);
+                    continue;
+                }
+            }
+            report.missing.push(field);
+        }
+        report
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct Attachments {
     colors: Vec<vk::Format>,
@@ -695,8 +763,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         inline_vertex::attach(&mut native, inline);
         // build_draw requests these only for empty ReadOnlyFrameRoot entries.
         // Resolve inside this recording, preserving each buffer's generation lease.
-        let mut supplied = Vec::new();
-        let mut resolve_root = |slot: u16| {
+        let mut attempts = RootAttempts::default();
+        let resolve_root = |slot: u16| -> Result<Option<draws::BufferSlice>> {
             let shared = shared_frame_root(&mem, slot, model.is_some(), rows.is_some(),
                 || super::depth_lists::acquire_first_root(&mem),
                 || crate::sched::startup_instance_culling::model_extra(image, rec, slot))?;
@@ -715,23 +783,21 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 }
                 (other, _) => other,
             };
+            Ok(slice)
+        };
+        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |slot| {
+            let slice = attempts.record(slot, resolve_root(slot))?;
             if let Some(buffer) = &slice {
-                supplied.push(slot);
                 let route = if model.is_some() { "model shared frame buffer" } else { "proxy shared frame buffer" };
                 sv_core::startup_guard_log::observe_once(route, u64::from(slot), ||
                     format!("A{slot} bytes={} buffer={:?} frame={:?}", buffer.range, buffer.buffer, rec.key));
             }
             Ok(slice)
-        };
-        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, &mut resolve_root) }
+        }) }
             .with_context(|| {
-                let missing: Vec<_> = views.iter().filter_map(|(key, view)| {
-                    (matches!(view, SlotView::Null) && !(key.table == Table::A && supplied.contains(&key.slot))
-                        && plan.slots.iter().any(|(s, t)|
-                        s == key && *t != SlotTarget::Unused))
-                        .then_some((key.table, key.slot, key.stage, key.dword))
-                }).collect();
-                format!("mesh draw assembly missing (table, slot, stage, field) {missing:?}")
+                let NullSlots { missing, resolved } = attempts.inspect_null_slots(&views, &plan.slots, resolve_root);
+                format!("mesh draw assembly missing (table, slot, stage, field) {missing:?} resolved {resolved:?} table A roots {:?}",
+                    attempts.0)
             })?;
         let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }.context("mesh descriptor sets")?;
         ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
@@ -814,6 +880,77 @@ mod tests {
         }
         assert!(meshlet_slot(0).is_err());
         assert!(meshlet_slot(0x2000).is_err());
+    }
+
+    #[test]
+    fn failed_mesh_draw_probes_only_unattempted_roots_and_keeps_plain_alias_missing() -> Result<()> {
+        let key = |slot, dword| draws::SlotKey { stage: 0, table: Table::A, slot, dword };
+        let storage = SlotTarget::ReadOnlyFrameRoot { binding: 0, ty: vk::DescriptorType::STORAGE_BUFFER };
+        let uniform = SlotTarget::ReadOnlyFrameRoot { binding: 1, ty: vk::DescriptorType::UNIFORM_BUFFER };
+        let descriptor = SlotTarget::Descriptor {
+            set: 0, binding: 2, ty: vk::DescriptorType::STORAGE_BUFFER,
+            sampler: vk::Sampler::null(), shader_offset_ok: false,
+        };
+        let targets = [
+            (key(1, 0), storage),
+            (key(2, 2), storage),
+            (key(146, 4), uniform),
+            (key(146, 6), storage),
+            (key(146, 8), descriptor),
+            (key(227, 10), storage),
+            (key(227, 12), storage),
+            (key(9, 14), SlotTarget::Unused),
+            (key(11, 16), storage),
+            (draws::SlotKey { table: Table::B, ..key(51, 18) }, storage),
+            (key(12, 20), SlotTarget::ReadOnlyFrameRoot { binding: 3, ty: vk::DescriptorType::SAMPLED_IMAGE }),
+        ];
+        let views: Vec<_> = targets.iter().map(|(key, _)| {
+            let view = if key.slot == 11 { SlotView::Cpu { ptr: 1, len: 8 } } else { SlotView::Null };
+            (*key, view)
+        }).collect();
+        let mut attempts = RootAttempts::default();
+        assert_eq!(attempts.record(1, Ok(Some(10)))?, Some(10));
+        assert_eq!(attempts.record::<u16>(2, Ok(None))?, None);
+        let mut calls = vec![];
+        let report = attempts.inspect_null_slots(&views, &targets, |slot| {
+            calls.push(slot);
+            Ok((slot == 146).then_some(slot))
+        });
+        assert_eq!(calls, [146, 227]);
+        assert_eq!(report.resolved, [(Table::A, 1, 0, 0), (Table::A, 146, 0, 4), (Table::A, 146, 0, 6)]);
+        assert_eq!(report.missing, [
+            (Table::A, 2, 0, 2), (Table::A, 146, 0, 8), (Table::A, 227, 0, 10),
+            (Table::A, 227, 0, 12), (Table::B, 51, 0, 18), (Table::A, 12, 0, 20),
+        ]);
+        assert_eq!(attempts.0, [(1, RootStatus::Resolved), (2, RootStatus::Absent),
+            (146, RootStatus::Resolved), (227, RootStatus::Absent)]);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_mesh_draw_preserves_root_errors_and_continues_after_diagnostic_failures() {
+        let keys = [2, 3, 3, 4].map(|slot| draws::SlotKey { stage: 0, table: Table::A, slot, dword: slot });
+        let views = keys.map(|key| (key, SlotView::Null));
+        let targets = keys.map(|key| (key, SlotTarget::ReadOnlyFrameRoot {
+            binding: u32::from(key.slot), ty: vk::DescriptorType::STORAGE_BUFFER,
+        }));
+        let mut attempts = RootAttempts::default();
+        let error = anyhow::anyhow!("stale").context("original root");
+        let first = attempts.record::<u16>(2, Err(error)).unwrap_err();
+        assert_eq!(first.root_cause().to_string(), "stale");
+        let mut calls = vec![];
+        let report = attempts.inspect_null_slots(&views, &targets, |slot| {
+            calls.push(slot);
+            ensure!(slot != 3, "diagnostic failure");
+            Ok(Some(slot))
+        });
+        assert_eq!(calls, [3, 4]);
+        assert_eq!(report.resolved, [(Table::A, 4, 0, 4)]);
+        assert_eq!(attempts.0, [
+            (2, RootStatus::Error("original root: stale".into())),
+            (3, RootStatus::Error("diagnostic failure".into())),
+            (4, RootStatus::Resolved),
+        ]);
     }
 
     #[test]

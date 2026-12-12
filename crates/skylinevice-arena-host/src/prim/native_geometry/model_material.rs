@@ -447,6 +447,53 @@ fn remap_grass<T>(
     Ok((record, [views]))
 }
 
+// 00938B10 selects each shell independently. This failure-only snapshot
+// must never synthesize an unbound buffer or dereference a stale alias.
+fn ripple_lane(flags: u32, stamp: u64, serial: u32) -> usize {
+    let count = if flags & 2 == 0 { 2 } else { 3 };
+    let index = if flags & 1 == 0 {
+        serial
+    } else {
+        let late = (stamp >> 32) as u32 > serial;
+        (stamp as u32).wrapping_add(if late { count - 1 } else { 0 })
+    };
+    (index % count) as usize
+}
+
+fn ripple_diagnostic(mem: &ImageMemory) -> String {
+    use super::super::title_mem::{TitleMemory, guest_tls, tls};
+    use sv_core::startup_title_memory::read_title_memory;
+    let read = |ptr: usize, offset: usize| -> Result<u64> {
+        let at = ptr.checked_add(offset).context("ring field overflow")?;
+        let mut bytes = [0; 8];
+        read_title_memory(at as *const u8, &mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
+    };
+    let probe = |root: u32, semantic: u32| -> Result<String> {
+        let id = mem.u16_at(mem.global(semantic))?;
+        let shell = mem.global_ptr(root)?;
+        if shell == 0 { return Ok(format!("id={id:#x} absent")); }
+        let thread = guest_tls().and_then(|base| base.checked_sub(tls::THREAD_FLAGS))
+            .context("missing worker flags")?;
+        let mut flags = [0u8];
+        read_title_memory(thread as *const u8, &mut flags)?;
+        let cell = if flags[0] & 6 == 0 { mem.global(0x0E7C_53BC) }
+            else { mem.global_ptr(0x0E7C_53C8)? };
+        let mut bytes = [0; 4];
+        read_title_memory(cell as *const u8, &mut bytes)?;
+        let serial = u32::from_le_bytes(bytes);
+        let mode = read(shell, 0x18)? as u32;
+        let stamp = if mode & 1 != 0 { read(shell, 0x20)? } else { 0 };
+        let lane = ripple_lane(mode, stamp, serial);
+        let child = read(shell, lane * 8)? as usize;
+        let record = if child == 0 { 0 } else { read(child, 0x28)? };
+        Ok(format!("id={id:#x} shell={shell:#x} mode={mode:#x} serial={serial} lane={lane} child={child:#x} record={record:#x}"))
+    };
+    format!("ripple constants={:?} records={:?} count={:?}",
+        probe(0x0D06_8620, 0x0D06_8658), probe(0x0D06_8628, 0x0D06_865A),
+        mem.u32_at(mem.global(0x0D03_D98C)))
+}
+
 /// Only on an unsuccessful recording. Report all independent texture
 /// owners even if an earlier fixed slot prevented binding the material.
 pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
@@ -454,6 +501,10 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
         return "missing title image".into();
     };
     let mut report = format!("material={:#x} {:?} bytes={}", payload.set, payload.kind, payload.bytes.len());
+    if payload.kind == ModelLayout::Grass {
+        report.push(' ');
+        report.push_str(&ripple_diagnostic(&mem));
+    }
     let resolve = |dest, id, ty| {
         use std::fmt::Write;
         let result =
@@ -575,6 +626,18 @@ impl<const N: usize> Material<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ripple_serial_and_stamped_replicas_follow_both_engine_counts() {
+        assert_eq!(ripple_lane(0, 0, 5), 1);
+        assert_eq!(ripple_lane(2, 0, 5), 2);
+        let stamp = (6u64 << 32) | 2;
+        assert_eq!(ripple_lane(1, stamp, 5), 1);
+        assert_eq!(ripple_lane(3, stamp, 5), 1);
+        assert_eq!(ripple_lane(3, stamp, 6), 2);
+        assert_eq!(ripple_lane(1, u64::MAX, 0), 0);
+        assert_eq!(ripple_lane(3, u64::MAX, 0), 1);
+    }
+
     #[test]
     fn proxy_material_pairs_count_with_original_mesh_array() -> Result<()> {
         let array = sv_shader::Descriptor {

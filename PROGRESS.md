@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67t](docs/engine/boundary-coverage/world62.md#world67t-standard-model-materials) reached 0009B250 phase 2 job 70. Grass pass 2 bound four real textures. First null A2 prevented the model draw.
-- **Next** — Resolve grass A2, A227, B51 and B228. Distinguish later nulls from actual missing owners such as a failed rotating root. Use job 65 evidence to prioritize siblings.
+- **Last boot** — [world67u](docs/engine/boundary-coverage/world62.md#world67u-report-independent-draw-failures-together) found A146 resolves after A2 fails. Job 70 grass needs A2, A227, B51 and B228.
+- **Next** — Join both direct texture publications and the rotating constant and record buffers. Include the D2 indices at +8Ch in the native grass bank.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67u)
+
+- Checked all remaining null mesh inputs after the first failure. 316 checks passed. Verified both rings selected lane 0, record count 2.
+- Refreshed canonical IDA, named pseudo-C, Zword and [evidence](docs/engine/boundary-coverage/world62.md#world67u-report-independent-draw-failures-together).
 
 ### 2026-12-12 (world67t)
 
