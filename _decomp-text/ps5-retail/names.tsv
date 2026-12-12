@@ -33219,6 +33219,13 @@ va	name	kind
 0133FEB3	call_memset_133feb3	code
 0133FEE0	RebuildRetailStreamedTextureView	function
 0133FEF4	reference___stack_chk_guard_133fef4	code
+0133FF56	LoadStreamedTextureDescriptionWidth	code
+0133FF62	LoadStreamedTextureDescriptionHeight	code
+0133FF6E	LoadStreamedTextureDescriptionMipCount	code
+0133FF7A	LoadStreamedTextureDescriptionKind	code
+0133FF7E	LoadStreamedTextureDescriptionCount	code
+0133FF8F	LoadStreamedTextureDescriptionFormat	code
+0133FFBB	LoadStreamedTextureDescriptionSamples	code
 01340648	def_134241D	code
 01340668	reference___stack_chk_guard_1340668	code
 013409EE	def_13408AB	code

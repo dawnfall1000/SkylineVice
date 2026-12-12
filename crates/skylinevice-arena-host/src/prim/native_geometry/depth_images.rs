@@ -5,13 +5,13 @@ use super::{
     Table,
 };
 use crate::native_geometry::title_mem::TitleMemory;
-use crate::startup_reader_chokes::{ImageRole, ImageUse, NativeBinding, resolve_binding};
+use crate::startup_reader_chokes::{ImageRole, ImageUse, NativeBinding, resolve_binding_with_view_type};
 use crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER;
 use crate::startup_txd_views::STARTUP_TXD_VIEWS;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::sync::Arc;
-use sv_prim::startup_prim_texfamily::{PLACEHOLDER_OWNER, view_type_of};
+use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
 use sv_shader::{BindingDetail, DescKind, ImageDim};
 
 fn field(user: &PassUserData, b: &PlannedBinding) -> Result<u16> {
@@ -176,12 +176,12 @@ fn check_as(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: vk
 
 fn primary(image: usize, record: usize) -> Result<Option<NativeBinding>> {
     ensure!(record != 0, "sampled record absent");
-    let Some(binding) = resolve_binding(image, record)
+    let Some((binding, ty)) = resolve_binding_with_view_type(image, record)
         .with_context(|| format!("resolve sampled record {record:#x}"))?
     else {
         return Ok(None);
     };
-    check(&binding, view_type_of(image, record))
+    check(&binding, ty)
         .with_context(|| format!("sampled record {record:#x}"))?;
     Ok(Some(binding))
 }
@@ -192,9 +192,10 @@ pub(super) fn sampled_as(image: usize, record: usize, expected: vk::ImageViewTyp
             .with_context(|| format!("sampled record {record:#x} has no native owner"));
     }
     ensure!(record != 0, "sampled record absent");
-    let binding = resolve_binding(image, record)?
+    // A streamed record lives outside the ordinary token table. Take its
+    // resident view type and lease from the same publication.
+    let (binding, ty) = resolve_binding_with_view_type(image, record)?
         .with_context(|| format!("sampled record {record:#x} has no native owner"))?;
-    let ty = view_type_of(image, record);
     check_as(&binding, ty, expected)
         .with_context(|| format!("sampled record {record:#x} expected {expected:?}, found {ty:?}"))?;
     Ok(binding)
@@ -207,8 +208,8 @@ pub(in crate::native_geometry) fn fixed_sampled_as(
     mem: &dyn TitleMemory, image: usize, backing: usize, record: usize, expected: vk::ImageViewType,
 ) -> Result<NativeBinding> {
     ensure!(backing != 0 && record != 0, "missing fixed texture or record");
-    if let Some(binding) = resolve_binding(image, record)? {
-        check_as(&binding, view_type_of(image, record), expected)?;
+    if let Some((binding, ty)) = resolve_binding_with_view_type(image, record)? {
+        check_as(&binding, ty, expected)?;
         return Ok(binding);
     }
     mounted_as(mem, backing, record, expected)
@@ -416,6 +417,23 @@ mod tests {
         }
         check_as(&layered, Some(array), array).unwrap();
         assert!(check_as(&layered, None, array).is_err());
+        let mut streamed = layered.clone();
+        if let NativeBinding::Image { owner, format, dimensions, extent, range, .. } = &mut streamed {
+            *owner = sv_prim::startup_prim_texfamily::STREAMED_OWNER;
+            *format = vk::Format::BC7_UNORM_BLOCK;
+            *dimensions = (10, 32);
+            extent.width = 512;
+            extent.height = 512;
+            range.level_count = 10;
+            range.layer_count = 32;
+        }
+        check_as(&streamed, Some(array), array).unwrap();
+        assert!(check_as(&streamed, None, array).is_err());
+        assert!(check_as(&streamed, Some(array), vk::ImageViewType::TYPE_2D).is_err());
+        if let NativeBinding::Image { owner, .. } = &mut streamed {
+            *owner = PLACEHOLDER_OWNER;
+        }
+        assert!(check_as(&streamed, Some(array), array).is_err());
         assert!(check_as(&layered, Some(vk::ImageViewType::CUBE), array).is_err());
         assert!(check_as(&binding, Some(array), array).is_err());
         if let NativeBinding::Image { range, .. } = &mut layered {

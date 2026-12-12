@@ -1,0 +1,9 @@
+va	name	kind	comment
+0133FEE0	RebuildRetailStreamedTextureView	function	The native streamer registers the embedded sampled record from backing +28h separately from ordinary token views. World67l prop_batch pass 20 material destination 3 selected a live 512x512 BC7 image with ten mips and 32 layers. The view type belongs to the same publication as the leased view.
+0133FF56	LoadStreamedTextureDescriptionWidth	code	Read backing +38h as a u16. This starts the 16-byte description shared with the streamed publication.
+0133FF62	LoadStreamedTextureDescriptionHeight	code	Read backing +3Ah as a u16. Extent alone does not determine the sampled view type.
+0133FF6E	LoadStreamedTextureDescriptionMipCount	code	Read backing +42h. The native sampled view exposes the resident uploaded suffix within the backing mip chain.
+0133FF7A	LoadStreamedTextureDescriptionKind	code	Read backing +3Eh. The native single-sample owner distinguishes kind 1 regular or layered 2D, kind 2 cube and kind 3 volume. A count of six does not by itself identify a cube.
+0133FF7E	LoadStreamedTextureDescriptionCount	code	Read backing +3Ch as a u16. For kind 1 the native streamed view is 2D array when the count exceeds one. Layered prop material PS2007 consumes this view at PC460h, PC470h or PC4D4h.
+0133FF8F	LoadStreamedTextureDescriptionFormat	code	Read the format byte at backing +3Fh. The native image format is validated independently of dimension and resident levels.
+0133FFBB	LoadStreamedTextureDescriptionSamples	code	Read backing +41h. The streamed sampled-view producer currently serves the single-sample description with this field zero.

@@ -913,7 +913,7 @@ fn streamed_snapshot(image: usize, backing: usize) -> Option<(Arc<NativeBacking>
 /// if the registered backing is still this one and its levels still match.
 fn streamed_view_for_snapshot(
     image: usize, backing: usize, native: &Arc<NativeBacking>, state: &StreamedState,
-) -> Result<Option<(vk::ImageView, vk::ImageSubresourceRange)>> {
+) -> Result<Option<(vk::ImageView, vk::ImageSubresourceRange, vk::ImageViewType)>> {
     let img = &native.image;
     let levels = state.sampled_levels(img.mips);
     if !state.valid || levels.is_empty() {
@@ -927,13 +927,16 @@ fn streamed_view_for_snapshot(
         layer_count: img.layers,
     };
     let Some(shape) = PlaceholderShape::of(&native.desc) else { return Ok(None) };
+    // The suffix cache belongs to this immutable image. Its shape stays the
+    // same across cache hits, even if the title record is since republished.
+    let view_type = shape.view_type();
     let view = {
         // Create and cache under one lock: concurrent callers of the same suffix share a view.
         let mut cache = img.streamed_sampled_views.lock().unwrap();
         match cache.get(&levels.start) {
             Some(&view) => view,
             None => {
-                let r = ViewRange { view_type: shape.view_type(), first_mip: levels.start, mips: levels.end - levels.start, first_layer: 0, layers: img.layers };
+                let r = ViewRange { view_type, first_mip: levels.start, mips: levels.end - levels.start, first_layer: 0, layers: img.layers };
                 let Some((view, _)) = make_view(img, r, Role::Sampled, None)? else { return Ok(None) };
                 cache.insert(levels.start, view);
                 view
@@ -949,7 +952,7 @@ fn streamed_view_for_snapshot(
             }
         }
     });
-    Ok(Some((view, range)))
+    Ok(Some((view, range, view_type)))
 }
 
 /// r172: the sampled view of a streamed backing over its resident, uploaded levels
@@ -965,7 +968,7 @@ fn streamed_view_for_snapshot(
 /// the view must hold the image lease, which only `streamed_binding` returns.
 pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk::ImageView, vk::Format, vk::ImageSubresourceRange)>> {
     let Some((native, state)) = streamed_snapshot(image, backing) else { return Ok(None) };
-    Ok(streamed_view_for_snapshot(image, backing, &native, &state)?.map(|(view, range)| (view, native.image.format, range)))
+    Ok(streamed_view_for_snapshot(image, backing, &native, &state)?.map(|(view, range, _)| (view, native.image.format, range)))
 }
 
 // ------------------------------------------------ streamed texture consumers and placeholders
@@ -1148,13 +1151,21 @@ pub struct StreamedBinding {
 /// with one log line per texture. `None`: not a streamed view record, or no placeholder exists
 /// for the shape (the record stays a stock view for the caller).
 pub fn streamed_binding(image: usize, record: usize) -> Result<Option<StreamedBinding>> {
-    streamed_binding_impl(image, record, true)
+    Ok(streamed_binding_typed(image, record)?.map(|(binding, _)| binding))
+}
+
+/// Return the created view's type and lease from the same streamed snapshot.
+/// Embedded records do not occupy the ordinary texfamily token table.
+pub(crate) fn streamed_binding_typed(image: usize, record: usize) -> Result<Option<(StreamedBinding, vk::ImageViewType)>> {
+    let Some((entry, snapshot)) = streamed_binding_snapshot(image, record) else { return Ok(None) };
+    streamed_binding_finish_typed(image, entry, snapshot, true)
 }
 
 /// The entity helper owns a bounded diagnostic budget. Do not also grow the
 /// legacy per-backing log set or emit a second line for its lookups.
 pub(crate) fn streamed_binding_quiet(image: usize, record: usize) -> Result<Option<StreamedBinding>> {
-    streamed_binding_impl(image, record, false)
+    let Some((entry, snapshot)) = streamed_binding_snapshot(image, record) else { return Ok(None) };
+    streamed_binding_finish(image, entry, snapshot, false)
 }
 
 /// Atomic lookup half: the view record entry plus the backing and state, all read in ONE
@@ -1167,21 +1178,25 @@ fn streamed_binding_snapshot(image: usize, record: usize) -> Option<(StreamedVie
     })
 }
 
-fn streamed_binding_impl(image: usize, record: usize, log_placeholder: bool) -> Result<Option<StreamedBinding>> {
-    let Some((entry, snapshot)) = streamed_binding_snapshot(image, record) else { return Ok(None) };
-    streamed_binding_finish(image, entry, snapshot, log_placeholder)
+fn streamed_binding_finish(
+    image: usize, entry: StreamedView, snapshot: Option<(Arc<NativeBacking>, StreamedState)>, log_placeholder: bool,
+) -> Result<Option<StreamedBinding>> {
+    Ok(streamed_binding_finish_typed(image, entry, snapshot, log_placeholder)?.map(|(binding, _)| binding))
 }
 
 /// Finalization half: builds view, range and lease from exactly the given snapshot, with no
 /// further registry read for the real binding.
-fn streamed_binding_finish(
+fn streamed_binding_finish_typed(
     image: usize, entry: StreamedView, snapshot: Option<(Arc<NativeBacking>, StreamedState)>, log_placeholder: bool,
-) -> Result<Option<StreamedBinding>> {
+) -> Result<Option<(StreamedBinding, vk::ImageViewType)>> {
     if entry.unserved.is_none() {
         if let Some((native, state)) = &snapshot {
-            if let Some((view, range)) = streamed_view_for_snapshot(image, entry.backing, native, state)? {
+            if let Some((view, range, view_type)) = streamed_view_for_snapshot(image, entry.backing, native, state)? {
                 STREAMED_BINDS.fetch_add(1, Ordering::Relaxed);
-                return Ok(Some(StreamedBinding { view, format: native.image.format, image: native.image.clone(), range, placeholder: false, placeholder_reason: None }));
+                return Ok(Some((StreamedBinding {
+                    view, format: native.image.format, image: native.image.clone(), range,
+                    placeholder: false, placeholder_reason: None,
+                }, view_type)));
             }
         }
     }
@@ -1214,10 +1229,10 @@ fn streamed_binding_finish(
         base_array_layer: 0,
         layer_count: native.layers,
     };
-    Ok(Some(StreamedBinding {
+    Ok(Some((StreamedBinding {
         view, format: native.format, image: native, range, placeholder: true,
         placeholder_reason: Some(entry.unserved.unwrap_or_else(|| Arc::from("no resident uploaded level"))),
-    }))
+    }, shape.view_type())))
 }
 
 /// Test-only: a streamed state without a native image (registry lifecycle tests are GPU-free).
@@ -6208,6 +6223,51 @@ mod entity_assets_texture_tests;
 #[cfg(test)]
 #[path = "streamed_resource_tests.rs"]
 mod streamed_resource_tests;
+
+#[cfg(all(test, feature = "fixture-support"))]
+#[test]
+fn streamed_view_type_follows_the_cached_suffix_and_its_generation() {
+    use crate::startup_reader_chokes::{NativeBinding, resolve_binding_with_view_type};
+    use crate::test_device;
+
+    let _serial = test_device::serial();
+    test_device::register();
+    let gpu = test_device::dev();
+    let image = 0x5701_9000;
+    let shell = [0usize; 24];
+    let backing = shell.as_ptr() as usize;
+    let record = backing + 0x60;
+    let desc = Desc { w: 64, h: 64, cnt: 32, kind: 1, fmt: 0x62, tile: 5, samples: 0, mips: 7, f11: 0, f13: 0 };
+    let img = make_sampled_image_on_device(
+        &gpu.instance, gpu.physical, &gpu.device, &desc, vk::Format::BC7_UNORM_BLOCK, vk::ComponentMapping::default(),
+    ).unwrap().expect("BC7 array");
+    let native = Arc::new(NativeBacking { image: Arc::new(img), desc, generation: 1, clear: [0.0; 4] });
+    let state = StreamedState {
+        valid: true, dropped_levels: 1, uploaded_from: 2, uploads: 1, view: vk::ImageView::null(),
+    };
+    streamed_register_view(image, backing, record, &desc, None);
+    streamed_publish(image, backing, native.clone(), state);
+    assert_eq!(view_type_of(image, record), None);
+    let resolve = || {
+        let (binding, ty) = resolve_binding_with_view_type(image, record).unwrap().expect("resident stream");
+        assert_eq!(ty, Some(vk::ImageViewType::TYPE_2D_ARRAY));
+        let NativeBinding::Image { owner, view, range, .. } = binding else { panic!("expected image") };
+        assert_eq!(owner, STREAMED_OWNER);
+        assert_eq!((range.base_mip_level, range.level_count, range.layer_count), (2, 5, 32));
+        view
+    };
+    let view = resolve();
+    assert_eq!(resolve(), view);
+    assert_eq!(native.image.streamed_sampled_views.lock().unwrap().len(), 1);
+    let (entry, snapshot) = streamed_binding_snapshot(image, record).unwrap();
+    assert!(invalidate_streamed_content(image, backing));
+    streamed_register_view(image, backing, record, &PlaceholderShape::D2.desc(), None);
+    let (held, ty) = streamed_binding_finish_typed(image, entry, snapshot, false).unwrap().unwrap();
+    assert_eq!((held.view, ty), (view, vk::ImageViewType::TYPE_2D_ARRAY));
+    assert!(Arc::ptr_eq(&held.image, &native.image));
+    retire_backing(image, backing);
+    assert!(streamed_binding_snapshot(image, record).is_none());
+}
 
 #[cfg(test)]
 mod aux_flag_tests {

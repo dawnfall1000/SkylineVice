@@ -8,13 +8,13 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67l](docs/engine/boundary-coverage/world62.md#world67l-layered-prop-materials) advanced through prop_batch pass 20 binding. The layered material view is resident but lost its type between the streamed owner and the reader. World submission remains unverified.
-- **Next** — Carry the exact sampled view type from the same resident snapshot through descriptor resolution. Keep layer, mip, placeholder and generation checks. Verify prop_batch 20 again through startup.
+- **Last boot** — [world67m](docs/engine/boundary-coverage/world62.md#world67m-streamed-view-identity-at-the-reader) recorded prop_batch pass 20 in job 69, then stopped at prop_batch_retroreflection 20. World submission remains unverified.
+- **Next** — Recover the paired material reads and implicit array sample for retroreflection and its variants before binding the prebuilt scalar.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
 
-- No draw samples a streamed texture yet (pixels unverified); engine format `0x0B` is unmapped.
+- World draws now record streamed bindings. Sampling and pixels remain unverified. Engine format `0x0B` is unmapped.
 - The frame runs at about 27 fps on the loading screen.
 - Stock Kyty itself dies on the title watchdog after the loading artwork, so there is no stock reference beyond it.
 - Streaming-thread RPF9 mount vptr corruption seen once, not reproduced in r77a-g (`target/wk-r77-stream/handoff.md`; [notes](docs/history/ps5-kyty-r77-stream-faults.md)).
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67m)
+
+- Carried the streamed view type with its resident lease. Passed 35 resource tests, 289 host checks and four staged checks. Census found 327 uncovered entries.
+- Six effect/pass combinations recorded through normal startup. [Evidence and verified names](docs/engine/boundary-coverage/world62.md#world67m-streamed-view-identity-at-the-reader).
 
 ### 2026-12-12 (world67l)
 

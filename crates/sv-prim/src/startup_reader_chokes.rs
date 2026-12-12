@@ -349,7 +349,9 @@ mod owners {
         }
     }
 
-    pub(super) fn probe(image: usize, record: usize, field: Field) -> Result<Option<NativeBinding>> {
+    pub(super) fn probe(
+        image: usize, record: usize, field: Field, streamed_type: &mut Option<vk::ImageViewType>,
+    ) -> Result<Option<NativeBinding>> {
         #[cfg(feature = "fixture-support")]
         if fixture::enabled() { return fixture::probe(image, record, field); }
         // s686: whole seeded vertex/index shells carry a CPU mapping, not a descriptor.
@@ -410,7 +412,8 @@ mod owners {
         // 0133FEE0, matched by address only. Its native image over the resident levels, or the
         // logged placeholder of the same view shape when the texels are not held natively.
         if field == Field::Descriptor {
-            if let Some(streamed) = texfamily::streamed_binding(image, record)? {
+            if let Some((streamed, view_type)) = texfamily::streamed_binding_typed(image, record)? {
+                *streamed_type = Some(view_type);
                 return Ok(Some(NativeBinding::Image {
                     owner: if streamed.placeholder { texfamily::PLACEHOLDER_OWNER } else { texfamily::STREAMED_OWNER },
                     role: ImageRole::Sampled,
@@ -495,13 +498,20 @@ pub mod fixture {
 }
 
 fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
+    probe_with_type(image, record, field, &mut None)
+}
+
+fn probe_with_type(
+    image: usize, record: usize, field: Field, streamed_type: &mut Option<vk::ImageViewType>,
+) -> Result<Probe> {
+    *streamed_type = None;
     ensure!(record != 0, "null view record");
     if let Some(resolve) = EARLY_RESOLVER.get() {
         if let Some(binding) = resolve(image, record, field)? {
             return Ok(Probe::Native(binding));
         }
     }
-    if let Some(binding) = owners::probe(image, record, field)? {
+    if let Some(binding) = owners::probe(image, record, field, streamed_type)? {
         return Ok(Probe::Native(binding));
     }
     let resolvers = RESOLVERS.lock().ok().context("reader resolver lock poisoned")?.clone();
@@ -553,11 +563,49 @@ pub fn resolve_inline(image: usize, buffer: &crate::startup_ctx_inline_buffer::I
 
 /// Native binding behind a guest view record, for the lowered draw/copy owners.
 pub fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
-    Ok(match probe(image, record, Field::Descriptor)? {
+    resolve_descriptor(image, record, &mut None)
+}
+
+fn resolve_descriptor(
+    image: usize, record: usize, streamed_type: &mut Option<vk::ImageViewType>,
+) -> Result<Option<NativeBinding>> {
+    Ok(match probe_with_type(image, record, Field::Descriptor, streamed_type)? {
         Probe::Native(binding) => Some(binding),
         Probe::Stock => None,
         Probe::Unresolved(why) => bail!("view {record:#x}: {why}"),
     })
+}
+
+/// Keep the streamed view type together with its generation lease. Ordinary
+/// texfamily records retain their existing type lookup. Other owners may
+/// supply a native binding without exposing a view type.
+pub fn resolve_binding_with_view_type(
+    image: usize, record: usize,
+) -> Result<Option<(NativeBinding, Option<vk::ImageViewType>)>> {
+    let mut view_type = None;
+    let Some(binding) = resolve_descriptor(image, record, &mut view_type)? else { return Ok(None) };
+    if view_type.is_none() && matches!(&binding, NativeBinding::Image { .. }) {
+        view_type = crate::startup_prim_texfamily::view_type_of(image, record);
+    }
+    Ok(Some((binding, view_type)))
+}
+
+#[cfg(test)]
+#[test]
+fn typed_descriptor_keeps_stock_and_unresolved_distinct() {
+    let image = 0x5701_a000;
+    let mut shell = [0usize; 16];
+    let record = shell.as_mut_ptr() as usize;
+    for rec in [0, record] {
+        let expected = resolve_binding(image, rec).unwrap_err();
+        let typed = resolve_binding_with_view_type(image, rec).unwrap_err();
+        assert_eq!(typed.to_string(), expected.to_string());
+    }
+    // An ordinary nonzero descriptor outside the native token pool.
+    shell[VIEW_DESCRIPTOR / size_of::<usize>()] = 1;
+    let record = shell.as_ptr() as usize;
+    assert!(resolve_binding(image, record).unwrap().is_none());
+    assert!(resolve_binding_with_view_type(image, record).unwrap().is_none());
 }
 
 // ----------------------------------------------------------------- recorder
