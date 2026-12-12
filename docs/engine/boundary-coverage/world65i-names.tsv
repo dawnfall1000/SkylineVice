@@ -1,0 +1,28 @@
+va	name	kind	comment
+00936A50	BindWeatheringFrameResources	function	Includes the class zero 7CC91648 texture publication at 00936CE5..00936D3A. Static link to mounted stage 0-5136 B250.
+00936CE5	ReadWeatheringTextureSemantic7CC91648	code	Skip this texture when 0B3F4F84 is zero.
+00936CF1	SelectWeatheringTextureFrameIndex	code	Dword 0BE45B6C selects qword at 0BE44D00 plus eight times index.
+00936D09	LoadWeatheringFrameTexture	code	Selected wrapper plus 8 holds texture. Read its alias at plus 28h.
+00936D18	PublishWeatheringTextureAlias	code	Write TLS context plus 40h plus eight times semantic shifted right two. Clear pending size after release.
+0093F9C0	BindFrameResourcesIncludingStandardRdpTextures	function	Includes class zero 92B1B5AE and 0D0390FD. Static links to mounted stage 0-5136 B248 and B249, respectively.
+0094052E	ReadStandardRdpTextureSemantic92B1B5AE	code	Skip on zero semantic or missing base texture 0C036AF8.
+0094054F	LoadStandardRdpTextureOverride4CA4DDFC	code	Prefer nonnull override over required 3472EF9E base.
+0094058E	PublishStandardRdpTextureAlias92B1B5AE	code	Selected texture plus 28h enters context at 40h plus eight times semantic shifted right two.
+009406B1	ReadStandardRdpTextureSemantic0D0390FD	code	Uses texture at 0C036B50 from dictionary key 375C13DA or default black opaque.
+009406FC	PublishStandardRdpTextureAlias0D0390FD	code	Publish selected texture plus 28h at the shifted context slot.
+0252F6D9	CacheWeatheringTextureSemantic7CC91648	code	Store class zero lookup result at 0B3F4F84.
+0654E000	CacheStandardRdpTextureSemantic92B1B5AE	code	Store class zero lookup result at 0C036AEC.
+0654E053	CacheStandardRdpTextureSemantic0D0390FD	code	Store class zero lookup result at 0C036B02.
+0654ECA0	RunStageCallbacksAndResolveFrameTextures	function	Includes dictionary search and frame texture publication at 0654F0E7, 0654F452 and 0654F4F8. Stage selection uses jump table 0654ECBF.
+0654F0E7	StoreFrameTexture3472EF9E	code	Base texture for semantic 92B1B5AE. Primary and fallback dictionary compares at 0654F04B and 0654F0AA.
+0654F452	StoreFrameTextureOverride4CA4DDFC	code	Optional override. Primary and fallback dictionary compares at 0654F3C5 and 0654F420.
+0654F4F8	StoreFrameTexture375C13DA	code	Texture pointer for semantic 0D0390FD. Null continues to default black opaque.
+0654F50B	StoreFrameTexture375C13DADefault	code	Missing texture uses RetailDefaultBlackOpaque2dSlot at 0E769EF0.
+0B3F4F84	WeatheringTextureSemantic7CC91648	data	Class zero ID from 0252F6D9, read at 00936CE5.
+0BE44D00	WeatheringFrameTextureWrappers	data	00936D05 indexes qwords by 0BE45B6C. Wrapper plus eight holds the texture.
+0BE45B6C	WeatheringFrameTextureIndex	data	Read at 00936CF1 before frame wrapper selection.
+0C036AEC	StandardRdpGlobal0C036AEC	data	Class zero texture semantic 92B1B5AE from 0654E000.
+0C036AF8	FrameTexture3472EF9E	data	Base pointer required by 0094053F before optional override.
+0C036B02	StandardRdpGlobal0C036B02	data	Class zero texture semantic 0D0390FD from 0654E053.
+0C036B48	FrameTextureOverride4CA4DDFC	data	Selected at 00940559 only when nonnull and base present.
+0C036B50	FrameTexture375C13DAOrBlack	data	Used at 009406B9 after lookup or default black publication.

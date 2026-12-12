@@ -15199,6 +15199,11 @@ va	name	kind
 009365F4	MarkStructuredBufferSlotDirty	code
 00936672	def_936668	code
 009369D0	call___stack_chk_fail_9369d0	code
+00936A50	BindWeatheringFrameResources	function
+00936CE5	ReadWeatheringTextureSemantic7CC91648	code
+00936CF1	SelectWeatheringTextureFrameIndex	code
+00936D09	LoadWeatheringFrameTexture	code
+00936D18	PublishWeatheringTextureAlias	code
 00937C40	BillboardDepthRenderPhase_Slot9	function
 00937E7A	LoadBillboardDepthTextureSemantic	code
 00937E82	LoadBillboardDepthTextureOwner	code
@@ -15209,6 +15214,11 @@ va	name	kind
 00937FB5	ReturnBillboardDepthAfterTextureBinds	code
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
 0093FA74	call_memcpy_93fa74	code
+0094052E	ReadStandardRdpTextureSemantic92B1B5AE	code
+0094054F	LoadStandardRdpTextureOverride4CA4DDFC	code
+0094058E	PublishStandardRdpTextureAlias92B1B5AE	code
+009406B1	ReadStandardRdpTextureSemantic0D0390FD	code
+009406FC	PublishStandardRdpTextureAlias0D0390FD	code
 00940B83	call_memcpy_940b83	code
 0094229B	reference___stack_chk_guard_94229b	code
 00942329	call___stack_chk_fail_942329	code
@@ -61668,6 +61678,7 @@ va	name	kind
 0252F350	BuildRetailPostDrainWeatheringRecipe	function
 0252F36B	reference___stack_chk_guard_252f36b	code
 0252F389	DeclareRow180Effect_0252F389	code
+0252F6D9	CacheWeatheringTextureSemantic7CC91648	code
 0252F803	CreateWeatheringSeededBuffer	code
 0252F83C	PublishWeatheringSecondSelectorPair	code
 0252F993	ReadWeatheringPassRecipeTables	code
@@ -171231,6 +171242,8 @@ va	name	kind
 0654DB69	ResumeRetailFullReadyAfterCameraCallbackPublication	code
 0654DBA1	ResolveRetailFullReadyStandardRdpBaseEffect	code
 0654DBD8	PublishRetailFullReadyStandardRdpSemantics	code
+0654E000	CacheStandardRdpTextureSemantic92B1B5AE	code
+0654E053	CacheStandardRdpTextureSemantic0D0390FD	code
 0654E1B3	LookupLateFrameClassThreeSemanticA6D779F9	code
 0654E1C6	LookupLateFrameSemantic8E78E380	code
 0654E1D9	ResolveRetailSecondRootSemanticForLaterBind	code
@@ -171252,7 +171265,12 @@ va	name	kind
 0654E947	ResolveRetailPresetCanonicalNameForMaskUnion	code
 0654EBC2	call___stack_chk_fail_654ebc2	code
 0654EC04	call_sceKernelGetTscFrequency_654ec04	code
+0654ECA0	RunStageCallbacksAndResolveFrameTextures	function
 0654EFD2	def_654ECBF	code
+0654F0E7	StoreFrameTexture3472EF9E	code
+0654F452	StoreFrameTextureOverride4CA4DDFC	code
+0654F4F8	StoreFrameTexture375C13DA	code
+0654F50B	StoreFrameTexture375C13DADefault	code
 065597C0	SetFrameProjectionVectorC0	function
 0655985D	WriteSelectedFrameProjectionVectorC0	code
 06559982	BroadcastFrameProjectionVectorC0	code
@@ -268323,6 +268341,7 @@ va	name	kind
 0B3F4ED0	g_weatheringAccumulateSourceObject	data
 0B3F4F20	g_postDrainWeatheringVertexShell	data
 0B3F4F32	g_postDrainWeatheringLegacyVertexId	data
+0B3F4F84	WeatheringTextureSemantic7CC91648	data
 0B3F4FA0	g_postDrainWeatheringRecipeBank	data
 0B3F53A0	g_weatheringTileFlagsRoot	data
 0B3F53A8	g_weatheringTileFlagsUavViewRecord	data
@@ -268427,6 +268446,7 @@ va	name	kind
 0BDCAA40	TerrainGeometryReadyByte	data
 0BE3CE20	g_ambientEngineBlock	data
 0BE44C90	g_particleVolumeSeededBlock	data
+0BE44D00	WeatheringFrameTextureWrappers	data
 0BE44D20	g_stageVolumeParamTriple	data
 0BE44D28	g_stageVolumeListTriple	data
 0BE44D58	ParticleAmbientNamedShellCell_D1C493E9	data
@@ -268456,6 +268476,7 @@ va	name	kind
 0BE459B0	g_volumeGridRoot_064181D4	data
 0BE459B8	g_volumeGridAlias_064181D4	data
 0BE45A28	g_ambientSkyInputTexture	data
+0BE45B6C	WeatheringFrameTextureIndex	data
 0BE45C58	g_Row181IndexRoot36	data
 0BE49928	g_shadowZCMParamWrapper	data
 0BE49930	g_shadowSmartBlitEffect	data
@@ -268733,10 +268754,15 @@ va	name	kind
 0C036A9C	RetailEarlyImSemanticSixthId	data
 0C036A9E	RetailEarlyImSemanticSeventhId	data
 0C036AD4	g_ColorPickerGraphicsSemantic	data
+0C036AEC	StandardRdpGlobal0C036AEC	data
+0C036AF8	FrameTexture3472EF9E	data
+0C036B02	StandardRdpGlobal0C036B02	data
 0C036B24	RetailFrameBitFiveSemanticSlot	data
 0C036B26	RetailFrameBitEightSemanticSlot	data
 0C036B28	RetailSecondRootLaterBindSemanticId	data
 0C036B2A	RetailFrameBitTwelveSemanticSlot	data
+0C036B48	FrameTextureOverride4CA4DDFC	data
+0C036B50	FrameTexture375C13DAOrBlack	data
 0C042D08	g_retailSceneFirstWritableFloatBacking	data
 0C042D18	RetailRegularTailFirstDepthExtent	data
 0C045230	RetailSelectedStorySaveSlotName	data
