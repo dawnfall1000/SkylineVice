@@ -1,0 +1,15 @@
+va	name	kind	comment
+02523670	CreateVfxVBufferGridBuffer	function	Creates a full 4096 by 12 byte structured visibility buffer. Native owner retains an Arc and leaves guest cell null. No content initialized by construction.
+025236DD	PublishVfxVisibilityFullView	code	Guest full view publication. All five tracker reads test the cell for null before declaring state 85h.
+02F9266D	ReadVfxVisibilityForAccessA	code	Conditional lane 1 state 85h declaration at 02F926BC. Zero jumps to 02F926C1.
+02F93028	ReadVfxVisibilityForAccessB	code	Conditional lane 1 state 85h declaration at 02F93077. Zero jumps to 02F9307C.
+031D8AD6	ReadVfxVisibilityForAccessC	code	Conditional lane 1 state 85h declaration at 031D8B25. Zero jumps to 031D8B2A.
+031D98FA	ReadVfxVisibilityForAccessD	code	Keep R15 reload at 031D9901. Conditional lane 1 state 85h declaration at 031D9950. Zero jumps to 031D9955.
+06F6DAF2	ReadJob62VfxVisibilityForAccess	code	world62w stopped at native view guard. Same full-buffer ordering operation as four sibling trackers. The null stock cell rejoins at 06F6DB46.
+06F6DB41	DeclareJob62VfxVisibilityOrder	code	0023F890 lane one state 85h. Buffer ordering only, no texture range or draw.
+06F6DB46	ResumeJob62AfterVfxVisibilityOrder	code	Stock join of null view, unregistered backing and successful access arms.
+08542F12	DispatchItemBeforeArgumentBind	code	world62w reported unserved buffer_stride_2 at push dword four. Subsequent indirect command recording alone does not prove producer execution.
+08543148	DispatchItemIndirectAtOffsetZero	code	world62w recorded vfx_triangleClip CS2867 via native arm, root 101CDD6E80 generation 343 offset zero. GPU execution not established.
+085431B1	CheckItemPostIndirectPass	code	world62w observed zero byte at item +B8h. Optional pass skipped.
+06F6D8C9	ResumeJob62AfterIndirectItem	code	world62w returned here and reached 06F6D909.
+06F6D909	ResumeJob62AfterIndirectItemFlush	code	Observed world62w before the visibility tracker at 06F6DAF2.

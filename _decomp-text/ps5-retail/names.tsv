@@ -61065,6 +61065,7 @@ va	name	kind
 025235C3	Row189VfxVbufferCallerReturn	code
 02523670	CreateVfxVBufferGridBuffer	function
 0252367B	reference___stack_chk_guard_252367b	code
+025236DD	PublishVfxVisibilityFullView	code
 025236F6	call___stack_chk_fail_25236f6	code
 02523700	BuildVfxVBufferRecipes	function
 02523711	reference___stack_chk_guard_2523711	code
@@ -78205,8 +78206,10 @@ va	name	kind
 02F921C0	RenderProjDecalVbuffer_Candidate	function
 02F921D1	reference___stack_chk_guard_2f921d1	code
 02F9224F	DecalVbufferTechniqueSelectorLookup	code
+02F9266D	ReadVfxVisibilityForAccessA	code
 02F92D89	reference___stack_chk_guard_2f92d89	code
 02F92E53	reference___stack_chk_guard_2f92e53	code
+02F93028	ReadVfxVisibilityForAccessB	code
 02F949E5	reference___stack_chk_guard_2f949e5	code
 02F94CA9	call___stack_chk_fail_2f94ca9	code
 02F94FBC	def_2F94EF7	code
@@ -81602,6 +81605,8 @@ va	name	kind
 031D81AB	reference___stack_chk_guard_31d81ab	code
 031D81F6	call___stack_chk_fail_31d81f6	code
 031D86B4	reference___stack_chk_guard_31d86b4	code
+031D8AD6	ReadVfxVisibilityForAccessC	code
+031D98FA	ReadVfxVisibilityForAccessD	code
 031D9B6F	reference___stack_chk_guard_31d9b6f	code
 031D9C41	reference___stack_chk_guard_31d9c41	code
 031DA77A	GuardRetailSceneDependentLoad	code
@@ -199274,8 +199279,12 @@ va	name	kind
 06F6D8B9	ResumeJob62AfterSharedView	code
 06F6D8C4	RunJob62SharedIndirectItemCall	code
 06F6D8C9	ResumeJob62AfterIndirectItem	code
+06F6D909	ResumeJob62AfterIndirectItemFlush	code
 06F6DA34	CallFirstFrameReadDeclarations	code
 06F6DA45	CallSecondFrameReadDeclarations	code
+06F6DAF2	ReadJob62VfxVisibilityForAccess	code
+06F6DB41	DeclareJob62VfxVisibilityOrder	code
+06F6DB46	ResumeJob62AfterVfxVisibilityOrder	code
 06F6DC8B	call_memset_6f6dc8b	code
 06F6DD9E	call_memcpy_6f6dd9e	code
 06F6E539	BindHairPassASharedView	code

@@ -1833,7 +1833,7 @@ va	kind	text
 02522ED0	func_rpt	rmap r63: rmap[effects|inferred] render.post: Helper reached only from effect owner 02522C60 InitFreezeFrameEffect (evidence: callers: 02522C60 sub_2522C60)\nrmap[sweep-20|inferred] render.post: Calls 0386A690 keyed render target/view creation and is in the freeze-frame owner neighborhood; analyst config labels at 02522DA9. (evidence: 02522F56 -> 0386A690 CreateKeyedRenderTargetAndView; 02522F74 -> 08F68A00 plt___stack_chk_fail_8f68a00; incoming 02522DA4 from 02522C60)
 02522F80	func_rpt	rmap r63: rmap[effects|inferred] render.particles: Consumer of effect pointer(s) weatherparticle@0D42B030 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0D42B030)\nrmap[sweep-20|inferred] grcore.state: Calls both intern routines 025263C0 and 0252DC90; also invoked from 02525260. (evidence: 02523036 -> 025263C0 InternRenderConfiguration; 025230D5 -> 0252DC90 InternRenderConfigurationAlternateEntry; 025231D2 -> 08F68A00 plt___stack_chk_fail_8f68a00; incoming 025253B1 from 02525260 AcquireRetailRow180AlphaRes)
 025235B0	func_rpt	rmap r63: rmap[environment|verified] render.particles: vfxvbuffer_draw / vfxvbufferalphaclip_draw recipes (evidence: strings vfxvbuffer_draw,vfxvbufferalphaclip_draw; caller 03C5E790 case 2)\nrmap[scarlett-match|inferred] render.particles: references 'vfxvbuffer_draw' (+1 more); role unassigned (evidence: Scarlett RVA 5779A10 match seed(w=1.25); callgraph agree/disagree 2/0; shared strings: vfxvbuffer_draw | vfxvbufferalphaclip_draw)\nrmap[sweep-20|inferred] render.particles: Looks up vfxvbuffer_draw 09C5F13E and vfxvbufferalphaclip_draw 09C5B317 from 03C5E790. (evidence: 025235F4 -> literal 09C5F13E 'vfxvbuffer_draw'; 02523600 -> literal 09C5B317 'vfxvbufferalphaclip_draw'; 02523622 -> 0299ADE0 LookupClassedFxdbSemanticId; 025235BE -> 02523670; 025235EF -> 0386D430; incoming 03C5E85E fro)
-02523670	func_rpt	rmap r63: rmap[environment|inferred] render.particles: grid buffer (evidence: caller 025235B0)\nrmap[sweep-20|inferred] grcore.buffer: Creates typed grid-buffer root at 025236B0 -> 025D58D0 and view path at 025236D8 -> 0135DB40 (row189 census). (evidence: 025236B0 -> 025D58D0 CreateRetailTypedDisplayGridBuffer; 025236D8 -> 0135DB40; 025236F6 -> 08F68A00 plt___stack_chk_fail_8f68a00; incoming 025235BE from 025235B0)\nr108 [symtab] Role/alias: Row189VfxVbufferChild. symtab: sched/attach_ps5_row189_vfx_vbuffer.py:28 (0x02523670 ELF VA)
+02523670	func_rpt	rmap r63: rmap[environment|inferred] render.particles: grid buffer (evidence: caller 025235B0)\nrmap[sweep-20|inferred] grcore.buffer: Creates typed grid-buffer root at 025236B0 -> 025D58D0 and view path at 025236D8 -> 0135DB40 (row189 census). (evidence: 025236B0 -> 025D58D0 CreateRetailTypedDisplayGridBuffer; 025236D8 -> 0135DB40; 025236F6 -> 08F68A00 plt___stack_chk_fail_8f68a00; incoming 025235BE from 025235B0)\nr108 [symtab] Role/alias: Row189VfxVbufferChild. symtab: sched/attach_ps5_row189_vfx_vbuffer.py:28 (0x02523670 ELF VA)\nworld62t [db6838765279:2] | Creates a full 4096 by 12 byte structured visibility buffer. Native owner retains an Arc and leaves guest cell null. No content initialized by construction.
 02523700	func_rpt	rmap r63: rmap[environment|inferred] render.particles: recipes (evidence: caller 025235B0)\nrmap[sweep-20|inferred] unknown-renderer: 6 direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: to 025238A0 @ 025237A5, from 025235B0 @ 02523657. 02523735 -> 025234E0; 02523744 -> 005D0100 RetailTlsAllocatorAllocate; 025237A5 -> 025238A0; incoming 02523657 from 025235B0)
 025238A0	func_rpt	rmap r63: rmap[sweep-20|inferred] grcore.state: Invokes 08540FA0; shared by billboard recipe warmer 02523E90, visibility 02530E60 and frame-stage builder 036E01B0. (evidence: 025239F9 -> 08540FA0 InternRetailRecipeRowConfigurations; 025238F8 -> 00000000; 025239CB -> 0252A570; incoming 025240DF from 02523E90 WarmBillboardRecipeTechniques; incoming 02524109 from 02523E90 WarmBillboardRecipeTech)
 02523A50	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Helper reached only from effect owner 02523CB0 InitPuddleDetectCSEffect (evidence: callers: 02523CB0 sub_2523CB0)\nrmap[environment|inferred] render.scene: recipes (evidence: caller 02523CB0)\nrmap[sweep-20|inferred] unknown-renderer: 6 direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: to 025238A0 @ 02523B40, from 02523CB0 @ 02523E64. 02523A9B -> 02523470; 02523AD2 -> 005D0100 RetailTlsAllocatorAllocate; 02523B40 -> 025238A0; incoming 02523E64 from 02523CB0)
@@ -102608,6 +102608,7 @@ va	kind	text
 025235C3	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs (CallerReturn; r74-rust-3)
 0252367B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 025236B0	line_rpt	r24-r25: 025D58D0(0x1000,12,1,null,0x88,0; 2D,0,0) in child 02523670; owned wholesale by startup_row189_vfx_vbuffer.rs (view cell 0D069C08), not by grid_roots. [ida-queue-r25-c4.json]
+025236DD	line_rpt	world62t [db6838765279:3] | Guest full view publication. All five tracker reads test the cell for null before declaring state 85h.
 025236F6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02523711	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02523817	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -125513,10 +125514,12 @@ va	kind	text
 02F9029A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 02F921D1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F9224F	line_rpt	r29: r12 = index of hash E3A5891E in effect [CD80638]+C80 (count +CF8), 0xFF if absent. [ida-queue-r29-v3.json]
+02F9266D	line_rpt	world62t [db6838765279:4] | Conditional lane 1 state 85h declaration at 02F926BC. Zero jumps to 02F926C1.
 02F92BF6	line_rpt	r66 [r65-decal] Decal root provider reader guard; always refuses native RenderProjDecalResolve graphics technique (VS 6741 / PS 6792), not one of the 26 conditional compute routes.
 02F92C2F	line_rpt	r66 [r65-decal] Decal root provider reader guard; always refuses native RenderProjDecalResolve graphics technique (VS 6741 / PS 6792), not one of the 26 conditional compute routes.
 02F92D89	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F92E53	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02F93028	line_rpt	world62t [db6838765279:5] | Conditional lane 1 state 85h declaration at 02F93077. Zero jumps to 02F9307C.
 02F93457	line_rpt	r66 [r65-decal] decal root provider (native effect object, r65)
 02F9374F	line_rpt	r66 [r65-decal] decal root provider (native effect object, r65)
 02F93A8D	line_rpt	r66 [r65-decal] decal root provider (native effect object, r65)
@@ -129768,6 +129771,8 @@ va	kind	text
 031D81AB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 031D81F6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 031D86B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+031D8AD6	line_rpt	world62t [db6838765279:6] | Conditional lane 1 state 85h declaration at 031D8B25. Zero jumps to 031D8B2A.
+031D98FA	line_rpt	world62t [db6838765279:7] | Keep R15 reload at 031D9901. Conditional lane 1 state 85h declaration at 031D9950. Zero jumps to 031D9955.
 031D9B6F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 031D9C41	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 031DA77A	line_rpt	GuardRetailSceneDependentLoad. Stage guard before a stock reader. No execution observed in pass 4.
@@ -269034,9 +269039,13 @@ va	kind	text
 06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.\nworld62p [8fe411951463:6] | world62nr2 null console context at 4C80h. Semantic 0961h indexes row 258h and dirties bit 20h on change. Rejoins at 06F6D8B9.
 06F6D8B9	line_rpt	world62q [6a5fe5eb324d:2] | world62t native C12 bind returned AX 0961h RDX 101E4174E0.
 06F6D8C4	line_rpt	world62q [6a5fe5eb324d:3] | world62t item 101E263540 row zero, +28h nonnull. Did not return.
-06F6D8C9	line_rpt	world62s [75d47b36e2e9:19] | Return from 08542C60. Conditional instrumentation surrounds the following frame constant flush.
+06F6D8C9	line_rpt	world62s [75d47b36e2e9:19] | Return from 08542C60. Conditional instrumentation surrounds the following frame constant flush.\nworld62t [db6838765279:14] | world62w returned here and reached 06F6D909.
+06F6D909	line_rpt	world62t [db6838765279:15] | Observed world62w before the visibility tracker at 06F6DAF2.
 06F6DA34	line_rpt	world62c [26a19512864b:4] | First of adjacent calls to 00219B00 in job 62.
 06F6DA45	line_rpt	world62c [26a19512864b:5] | Second of adjacent calls to 00219B00 in job 62.
+06F6DAF2	line_rpt	world62t [db6838765279:8] | world62w stopped at native view guard. Same full-buffer ordering operation as four sibling trackers. The null stock cell rejoins at 06F6DB46.
+06F6DB41	line_rpt	world62t [db6838765279:9] | 0023F890 lane one state 85h. Buffer ordering only, no texture range or draw.
+06F6DB46	line_rpt	world62t [db6838765279:10] | Stock join of null view, unregistered backing and successful access arms.
 06F6DC8B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 06F6DD9E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F6E539	line_rpt	world62 [d448fc967faa:6] | Static ELF. C12 semantic AX from 0D173B64, RCX record 0D173B90. Rejoin 06F6E55B before CPU array and pass A.
@@ -317876,15 +317885,15 @@ va	kind	text
 08542E56	line_rpt	world62q [6a5fe5eb324d:11] | Semantic +3Eh record +B0h. Joins 08542E78.
 08542EA0	line_rpt	world62q [6a5fe5eb324d:12] | Item +B8h equals one. Semantic +3Ah record +A0h.
 08542EE3	line_rpt	world62q [6a5fe5eb324d:13] | Item +B8h equals one. Semantic +3Ch record +A8h.
-08542F12	line_rpt	world62q [6a5fe5eb324d:14] | Direct stage with mask three. +B8h selects arguments 2 and 5 versus 1 and 1.\nworld62r [ba843f78b80f:9] | world62u groups one and pass one. +98h and +B0h populated, +A0h and +A8h null.
+08542F12	line_rpt	world62q [6a5fe5eb324d:14] | Direct stage with mask three. +B8h selects arguments 2 and 5 versus 1 and 1.\nworld62r [ba843f78b80f:9] | world62u groups one and pass one. +98h and +B0h populated, +A0h and +A8h null.\nworld62t [db6838765279:11] | world62w reported unserved buffer_stride_2 at push dword four. Subsequent indirect command recording alone does not prove producer execution.
 08542F57	line_rpt	world62q [6a5fe5eb324d:15] | Conditional console pending write before 08542F6A. Static.
 08542F99	line_rpt	world62q [6a5fe5eb324d:16] | Semantic +36h record +90h. Joins 08542FBC.
 08542FC8	line_rpt	world62s [75d47b36e2e9:14] | R12 from view +8. world62vr2 observed grid 101DFC2AC0 at 08542FD1.
 08542FD1	line_rpt	world62r [ba843f78b80f:10] | world62u R12 argument root 101DFAA640 and saved row zero.
 08542FF1	line_rpt	world62s [75d47b36e2e9:15] | Saved R14B selects C68h technique start, no variation. R15 is the console context. Null arm needs native recording through 085431B1.
 0854300E	line_rpt	world62q [6a5fe5eb324d:17] | Uses saved input row and effect tables C68h and C70h. Console context shader state begins here.\nworld62r [ba843f78b80f:11] | world62u null R15 write at 12198h. The indirect dispatch has not been reached.
-08543148	line_rpt	world62q [6a5fe5eb324d:18] | 00923CB0 receives underlying resource at item +B0h then +8 and byte offset zero. Static only.\nworld62s [75d47b36e2e9:16] | 12-byte XYZ argument block at start of GPU root. Preserve command ordering with 08542F12 and the optional 085431D1.
-085431B1	line_rpt	world62q [6a5fe5eb324d:19] | Item +B8h selects extra direct pass before common target bind and tail dispatch.
+08543148	line_rpt	world62q [6a5fe5eb324d:18] | 00923CB0 receives underlying resource at item +B0h then +8 and byte offset zero. Static only.\nworld62s [75d47b36e2e9:16] | 12-byte XYZ argument block at start of GPU root. Preserve command ordering with 08542F12 and the optional 085431D1.\nworld62t [db6838765279:12] | world62w recorded vfx_triangleClip CS2867 via native arm, root 101CDD6E80 generation 343 offset zero. GPU execution not established.
+085431B1	line_rpt	world62q [6a5fe5eb324d:19] | Item +B8h selects extra direct pass before common target bind and tail dispatch.\nworld62t [db6838765279:13] | world62w observed zero byte at item +B8h. Optional pass skipped.
 085431D1	line_rpt	world62s [75d47b36e2e9:17] | If item +B8h equals one, dispatch one group with variation seven and mask nine.
 08543201	line_rpt	world62s [75d47b36e2e9:18] | One group, variation zero, mask zero after 085425C0 and flag OR three.
 08543276	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
