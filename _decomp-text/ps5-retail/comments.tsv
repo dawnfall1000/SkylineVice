@@ -6709,7 +6709,7 @@ va	kind	text
 08CF7BA0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: linker run: between 08CF7AB0(render.ui) and 08CF7BB0(grcore.context); [08CF7BA0,08CF7BA7) 3 insns)
 08CF7BB0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: calls SetLegacyCtxTransform@034668A0; [08CF7BB0,08CF7BBC) 2 insns)
 08CF7BC0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08CF7BB0(grcore.context) and 08CF7DA0(grcore.context); [08CF7BC0,08CF7C4F) 45 insns)
-08CF7C50	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08CF7BB0(grcore.context) and 08CF7DA0(grcore.context); [08CF7C50,08CF7D92) 61 insns)
+08CF7C50	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08CF7BB0(grcore.context) and 08CF7DA0(grcore.context); [08CF7C50,08CF7D92) 61 insns)\nworld64g [41e44ef019ea:8] | HAL mode +1F8h, reference +1FCh. Equal pair returns early. Selects depth ID at HAL+9F54h+2*mode. Re-evaluates color on mode class change.
 08CF7DA0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: called by FeedBuildRetailLinkedPassInterpolantAndPrimitiveState_514670@00514670 (sweep-00 map); [08CF7DA0,08CF7DF0) 18 insns)
 08CF7DF0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08CF7DA0(grcore.context) and 08CF7E90(render.ui); [08CF7DF0,08CF7E37) 16 insns)
 08CF7E40	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: linker run: between 08CF7DA0(grcore.context) and 08CF7E90(render.ui); [08CF7E40,08CF7E8C) 14 insns)
@@ -103847,12 +103847,17 @@ va	kind	text
 02588A10	line_rpt	world62j [81db718398f1:4] | Tail transfer to 02588A20. Distinct from direct complex mesh call 01A1FF3C.
 02588A34	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02588ABB	line_rpt	world62j [81db718398f1:6] | One past current target entry minus 10h is depth classification valid byte. Cache miss reached in world62i.
-02588ACE	line_rpt	world62j [81db718398f1:7] | Load HAL +9BA0. RCX zero in world62i.
+02588ACE	line_rpt	world62j [81db718398f1:7] | Load HAL +9BA0. RCX zero in world62i.\nworld64g [41e44ef019ea:2] | world64f observed HAL 1115B73350, context zero, one target. Native read uses retained [RDI-340h] target, holder +18h then depth record +28h.
 02588AD5	line_rpt	world62j [81db718398f1:8] | world62i AV read 12510h through null RCX. Need active native depth record and mask lifecycle. Not reached in every boot.
+02588ADC	line_rpt	world64g [41e44ef019ea:3] | Stock RCX test after depth selection. AL is precleared. Absent record takes provisioning path.
 02588AEE	line_rpt	world62j [81db718398f1:9] | Read engine format byte at backing +3Fh. 14h and 76h imply depth and stencil. Static edge.
+02588FF8	line_rpt	world64g [41e44ef019ea:6] | 08CF7C50 mode 2 for stencil or 7 for depth only and reference zero, before drawing mask setup rectangles.
 02589173	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02589197	line_rpt	world64g [41e44ef019ea:7] | Common mode setter after publishing logical mask row. Reference is active depth minus one on this branch.
 025891AC	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 025895DB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+025896FD	line_rpt	world64g [41e44ef019ea:4] | Repeat classification after 022ED9F0 rebind. RAX now holds one past the refreshed top target.
+0258970B	line_rpt	world64g [41e44ef019ea:5] | Stock RDX test, with CL precleared. Reads format from backing +3Fh when present.
 02589796	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0258A344	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0258A88A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -104330,6 +104335,8 @@ va	kind	text
 025D4479	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 025D4488	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 025D44A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+025D4578	line_rpt	world64g [41e44ef019ea:15] | Stores view returned by 0135DB40 at 0B3F59C0.
+025D46C3	line_rpt	world64g [41e44ef019ea:16] | Stores view at 0B3F59C8 after creating one four-byte element at 025D467B and view at 025D46B4.
 025D4756	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 025D478D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 025D47B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -122743,6 +122750,8 @@ va	kind	text
 02E324CA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 02E33386	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 02E33484	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02E334B6	line_rpt	world64g [41e44ef019ea:12] | Eight view slots, skip null. Uses MeshletCullingSlotId and aggregate effect.
+02E335E7	line_rpt	world64g [41e44ef019ea:13] | 18 rows after technique start (432 bytes). Mounted meshlet_culling technique 0 pass 18 CS670 hash 073388E2B32D24CD.
 02E33938	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
 02E33C54	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 02E33DCA	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
@@ -122774,7 +122783,7 @@ va	kind	text
 02E35399	line_rpt	call libSceAgc/libSceAgc sceAgcCondExecPatchSetEnd, NID ORWsxIbk4TE, target ELF VA 0x8f68e10
 02E353A0	line_rpt	call libSceAgc/libSceAgc sceAgcSetNop, NID K2mciNVxUCE, target ELF VA 0x8f68e40
 02E35657	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
-02E356B5	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
+02E356B5	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld64g [41e44ef019ea:14] Role/alias: DispatchJob65MeshletCounterClear. | One group of one thread. Mounted CS670 stores one zero at index zero via side 6 semantic 87DA428F. Separate from table +58h dispatch setup.
 02E357AA	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 02E357BB	line_rpt	call libSceAgc/libSceAgc V++UgBtQhn0, NID V++UgBtQhn0, target ELF VA 0x8f68e50\ncall libSceAgc/libSceAgc sceAgcGetDataPacketPayloadAddress_0090, NID V++UgBtQhn0, target ELF VA 0x8f68e50
 02E35B87	line_rpt	world64d [c4bb5bfe7076:15] | Outer path uses low three bits or configuration override.
@@ -340192,6 +340201,8 @@ va	kind	text
 08CF73BC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08CF77FD	line_rpt	call libkernel/libkernel scePthreadMutexLock, NID 9UK1vLZQft4, target ELF VA 0x8f67630
 08CF7870	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
+08CF7C6A	line_rpt	world64g [41e44ef019ea:9] | Changed pair reaches this load before pending stencil and depth writes. HAL +9BA0h null in native UI.
+08CF7CA2	line_rpt	world64g [41e44ef019ea:10] | Compares mode records at 09EC3B60+36*mode+12 to gate blend selection.
 08CF815D	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08CF825F	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08CF854F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -359840,6 +359851,7 @@ va	kind	text
 09E632C4	line_rpt	reconcile_20261211 [813aa0b28dde] | 256 bytes.
 09E8D0F4	line_rpt	r35-r41: r36-c1: u32[fmt-1] component count (0x0A -> 4, 0x06 -> 3). [ida-queue-r36-c1.json]\nrmap r63: rmap[texture|verified] grcore.texture: u32 component count per engine format code-1 (evidence: 0x02->4, 0x28->1, 0x31->2; xrefs RendererCopyRegion, GenerateMipsComputeArm, ReadDdsCpuImage)\nrmap[sweep-90|inferred] grcore.state: Engine format components table (existing analyst label) (evidence: IDA prior comment: r35-r41: r36-c1: u32[fmt-1] component count (0x0A -> 4, 0x06 -> 3). [ida-queue-r36-c1.json]; IDA refs 0026B6BB (RendererCopyRegion), 01987CA6 (GenerateMipsComputeArm), 02C1A6E0 (vertex_attribute_write))\nreconcile_20261211 [e4ecd6c1f5e7] Role/alias: EngineFormatPhysicalComponentCounts. | Existing engine_format_components_table retained. DWORD elements, not bytes: engine14h entry2,engine28h entry1.0026B6B9 indexes by destination format-1.
 09EB82D0	line_rpt	g_uiNameHashByteTable. Static inference from stock code. Byte table of the title's name hash (reproduces SF_TexTG 0x7B280C1D, SF_Solid 0x3B987BEE). Source: target/handoff-ui-restore-3.md.\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Existing name. FXDB/group-name fold map: ASCII uppercase to lowercase, backslash to slash, identity otherwise (ELF byte table).
+09EC3B60	line_rpt	world64g [41e44ef019ea:11] | 36 byte stride. Dword +12 controls color class transitions at 08CF7CA9.
 09EC67DC	line_rpt	r340 [renderer-decomp/names-queue.tsv] | dword table indexed by stage type (byte +0x5A of program obj, <=5); base SH reg offset for user SGPR V# writes in 031DD2E0. Inferred from use. [rdecomp chunk20]
 09ED2950	line_rpt	reconcile_20261211 [fc7780fe09a8] | Six20hex-byte records header index/type/mode/callbackA/callbackB; used by06454820 on B3F4EB0zero arm before normal01917610. Types overlap normal67/70/71; exact callback+record identity required, not type-only owner routing.\nclose_20261211 [4895b676eaa4:8] | Six20hex-byte records header index/type/opaque-unused-qword8/callbackA/callbackB; A loop then B loop, not either/or; used by06454820 on B3F4EB0zero arm before normal01917610. All6 types overlap normal01917610 types; exact callback+record identity required, not type-only owner routing.
 0A1C4B20	line_rpt	reconcile_20261211 [983be07ad887] | Constructor 0364CE40 @0364CF1A; actual node receiver; +10 ->067222E0; static not observed. Preserve meaningful names as alias.

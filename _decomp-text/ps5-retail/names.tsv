@@ -62190,10 +62190,15 @@ va	name	kind
 02588ABB	CheckScaleformMaskDepthCache	code
 02588ACE	LoadScaleformMaskRenderContext	code
 02588AD5	ReadScaleformMaskDepthView	code
+02588ADC	TestScaleformMaskDepthView	code
 02588AEE	ClassifyScaleformMaskDepthFormat	code
+02588FF8	SelectMaskRectangleSetupMode	code
 02589173	reference___stack_chk_guard_2589173	code
+02589197	SelectMaskGeometryWriteMode	code
 025891AC	reference___stack_chk_guard_25891ac	code
 025895DB	call___stack_chk_fail_25895db	code
+025896FD	LoadReboundMaskDepthContext	code
+0258970B	TestReboundMaskDepthView	code
 02589796	reference___stack_chk_guard_2589796	code
 0258A344	reference___stack_chk_guard_258a344	code
 0258A88A	call_memcpy_258a88a	code
@@ -62558,6 +62563,8 @@ va	name	kind
 025D4488	call___stack_chk_fail_25d4488	code
 025D4490	BuildRetailEntityMeshletAllocationAndCullBuffers	function
 025D44A4	reference___stack_chk_guard_25d44a4	code
+025D4578	PublishFirstMeshletCounterView	code
+025D46C3	PublishSecondMeshletCounterView	code
 025D4756	reference___stack_chk_guard_25d4756	code
 025D478D	call___stack_chk_fail_25d478d	code
 025D47A0	BuildRetailDisplayAuxiliaryBufferBanks	function
@@ -76231,6 +76238,8 @@ va	name	kind
 02E33460	RenderJobPhase65_EndOfPhaseJobThunk	function
 02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	function
 02E33484	reference___stack_chk_guard_2e33484	code
+02E334B6	LocateJob65MeshletCounters	code
+02E335E7	SelectMeshletCounterClearPass	code
 02E33938	call_sceAgcDcbSetShRegistersIndirect_2e33938	code
 02E33C54	call_sceAgcDcbJump_2e33c54	code
 02E33DCA	call_sceKernelUsleep_2e33dca	code
@@ -249949,6 +249958,9 @@ va	name	kind
 08CF77FD	call_scePthreadMutexLock_8cf77fd	code
 08CF7870	call_scePthreadSelf_8cf7870	code
 08CF7AB0	RestoreRetailScaleformSavedPrimitive	function
+08CF7C50	SetScaleformMaskModeAndReference	function
+08CF7C6A	LoadScaleformMaskStateContext	code
+08CF7CA2	LoadScaleformMaskModeClasses	code
 08CF815D	call_sceKernelWaitSema_8cf815d	code
 08CF8180	SubmitRetailScaleformInstancedIndexedBatch	function
 08CF825F	call_sceKernelWaitSema_8cf825f	code
@@ -265414,6 +265426,7 @@ va	name	kind
 09EBD1C4	k_GpuParticleUpdateTechniqueHashTable	data
 09EBD204	k_GpuParticleEmitTechniqueHashTable	data
 09EC1104	aEffectName_Normal_09EC1104	data
+09EC3B60	ScaleformMaskModeRecords	data
 09EC3F50	g_ScaleformVertexTypeSize	data
 09EC51A0	ClearFormatNumericConversionTable	data
 09EC5760	ClearAliasFormatTable	data

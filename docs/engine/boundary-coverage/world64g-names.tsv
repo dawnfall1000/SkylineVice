@@ -1,0 +1,16 @@
+va	name	kind	comment
+02588ACE	LoadScaleformMaskRenderContext	code	world64f observed HAL 1115B73350, context zero, one target. Native read uses retained [RDI-340h] target, holder +18h then depth record +28h.
+02588ADC	TestScaleformMaskDepthView	code	Stock RCX test after depth selection. AL is precleared. Absent record takes provisioning path.
+025896FD	LoadReboundMaskDepthContext	code	Repeat classification after 022ED9F0 rebind. RAX now holds one past the refreshed top target.
+0258970B	TestReboundMaskDepthView	code	Stock RDX test, with CL precleared. Reads format from backing +3Fh when present.
+02588FF8	SelectMaskRectangleSetupMode	code	08CF7C50 mode 2 for stencil or 7 for depth only and reference zero, before drawing mask setup rectangles.
+02589197	SelectMaskGeometryWriteMode	code	Common mode setter after publishing logical mask row. Reference is active depth minus one on this branch.
+08CF7C50	SetScaleformMaskModeAndReference	function	HAL mode +1F8h, reference +1FCh. Equal pair returns early. Selects depth ID at HAL+9F54h+2*mode. Re-evaluates color on mode class change.
+08CF7C6A	LoadScaleformMaskStateContext	code	Changed pair reaches this load before pending stencil and depth writes. HAL +9BA0h null in native UI.
+08CF7CA2	LoadScaleformMaskModeClasses	code	Compares mode records at 09EC3B60+36*mode+12 to gate blend selection.
+09EC3B60	ScaleformMaskModeRecords	data	36 byte stride. Dword +12 controls color class transitions at 08CF7CA9.
+02E334B6	LocateJob65MeshletCounters	code	Eight view slots, skip null. Uses MeshletCullingSlotId and aggregate effect.
+02E335E7	SelectMeshletCounterClearPass	code	18 rows after technique start (432 bytes). Mounted meshlet_culling technique 0 pass 18 CS670 hash 073388E2B32D24CD.
+02E356B5	DispatchJob65MeshletCounterClear	code	One group of one thread. Mounted CS670 stores one zero at index zero via side 6 semantic 87DA428F. Separate from table +58h dispatch setup.
+025D4578	PublishFirstMeshletCounterView	code	Stores view returned by 0135DB40 at 0B3F59C0.
+025D46C3	PublishSecondMeshletCounterView	code	Stores view at 0B3F59C8 after creating one four-byte element at 025D467B and view at 025D46B4.
