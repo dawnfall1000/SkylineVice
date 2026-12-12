@@ -244,7 +244,9 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = false;
     let mut layered = false;
-    const LAYERED: [&str; 12] = [
+    const LAYERED: [&str; 17] = [
+        "standard_ground", "standard_lod_ground", "standard_cutout_hbb",
+        "standard_cutout_hbb_ground", "standard_cutout_hbb_secmo",
         "standard_emissive_layer", "standard_dirt", "standard_anisotropy_dirt",
         "standard", "standard_secmo", "standard_cloth", "standard_lod", "standard_cloth_secmo",
         "standard_flakes", "standard_glints", "standard_retroreflection", "standard_translucency",
@@ -367,8 +369,12 @@ fn mounted_model_family() -> Result<()> {
                         ensure!(kind == (ModelLayout::Layered { words, layered }), "wrong model span {name}");
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
-                        ensure!(fixed == [(66, false), (67, false), (75, false), (82, false)],
-                            "unexpected model sampler slots {fixed:?}");
+                        let mut expected = vec![(66, false), (67, false), (75, false), (82, false)];
+                        // PS3129/3130 and PS3874/3875 also load sampler 64 at A50.
+                        if matches!(name.as_ref(), "standard_ground" | "standard_lod_ground" | "standard_cutout_hbb_ground") {
+                            expected.insert(0, (64, false));
+                        }
+                        ensure!(fixed == expected, "unexpected {name} sampler slots {fixed:?}");
                     }
                     ensure!((kind == ModelLayout::Grass) == target, "wetness stage ownership mismatch");
                     ensure!(crate::startup_native_pass_slots::linked_scalar_window(&link.user)

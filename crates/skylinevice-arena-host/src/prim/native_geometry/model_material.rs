@@ -227,6 +227,8 @@ fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
         (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass, 6305 | 6306, 6064) => Ok(0x560),
         (ModelLayout::Layered { words: 6, layered: 3 }, 2670, 2965 | 2996 | 3119 | 4606 | 4745 | 5083)
         | (ModelLayout::Layered { words: 6, layered: 3 }, 2671, 2966 | 2997 | 3120 | 4607 | 4746 | 5084)
+        | (ModelLayout::Layered { words: 6, layered: 3 }, 2840, 3129 | 3862 | 3874)
+        | (ModelLayout::Layered { words: 6, layered: 3 }, 2841, 3130 | 3863 | 3875)
         | (ModelLayout::Layered { words: 7, layered: 3 }, 2670, 5024)
         | (ModelLayout::Layered { words: 7, layered: 3 }, 2671, 5025)
         | (ModelLayout::Layered { words: 7, layered: 3 }, 4199, 4329)
@@ -873,6 +875,17 @@ mod tests {
             }
         }
         assert!(record_offset(ModelLayout::Layered { words: 6, layered: 3 }, 2670, 2968).is_err());
+        let ground = ModelLayout::Layered { words: 6, layered: 3 };
+        for first in [3129, 3862, 3874] {
+            for variation in 0..=1 {
+                let mesh = 2840 + variation;
+                let pixel = first + variation;
+                assert_eq!(record_offset(ground, mesh, pixel)?, 0x560);
+                assert!(record_offset(ground, 2841 - variation, pixel).is_err());
+                assert!(record_offset(ModelLayout::Layered { words: 7, layered: 3 }, mesh, pixel).is_err());
+                assert!(record_offset(ModelLayout::Layered { words: 6, layered: 4 }, mesh, pixel).is_err());
+            }
+        }
         let emissive = ModelLayout::Layered { words: 7, layered: 3 };
         for (mesh, pixel) in [(4199, 4329), (4200, 4330)] {
             assert_eq!(record_offset(emissive, mesh, pixel)?, 0x560);

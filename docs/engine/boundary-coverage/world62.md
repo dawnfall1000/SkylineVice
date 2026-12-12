@@ -1924,3 +1924,23 @@ The initial and full FXDB link resolves USER[2]+330h to 1BA19C0E. PS3656/3657 lo
 World67y reached intro frame 450. Both the proxy and model readers acquired buffer FF265224D0, 9,216 bytes, epoch 1230, frame generation 410. Twelve proxy combinations and four model passes recorded. Standard 20 used ten meshlets, grass 2 five, emissive 20 fifteen and anisotropy dirt 20 one. The next 0009B250 phase 0 refused standard_ground 20 scalar 1. No completed world frame. See `target/ps5-kyty-world67y.log.err`.
 
 The ground mesh pair 2840/2841 loads USER2+560h at 694/690 and reads word 2 at 738/6FC. PS3129/3130 and PS3874/3875 use the same material field, flat words 1, 5, 4 and 0, and D2Array word 3 at 1A8. The runtime array samples use s20 at 280/290/2E4. The earlier array sample at 214 is the separate fixed +DF0h field. Sampler slot 64 joins 66, 67, 75 and 82. PS3862/3863 read the same six words but do not load sampler slot 64. These are candidate siblings for one batch.
+
+## world67z Ground and cutout model shaders
+
+The world67y phase 0 failure was on 0009B250, variation 0. Original ELF 0009B44A..481 loads the technique word through effect+C68h, extracts its nine-bit pass base at bit 15, adds the variation and checks the resulting C78h entry against the active pass. The [manual excerpt](world67s-pass.c) preserves the branch on a change. The installed model thunks are checked separately against the staged PE.
+
+| Pass | Mesh | Pixel | Effects |
+| --- | --- | --- | --- |
+| 20 / 21 | 2840 / 2841 | 3129 / 3130 | standard_ground, standard_lod_ground |
+| 20 / 21 | 2840 / 2841 | 3862 / 3863 | standard_cutout_hbb, standard_cutout_hbb_secmo |
+| 20 / 21 | 2840 / 2841 | 3874 / 3875 | standard_cutout_hbb_ground |
+
+The exact pass and two program hashes select the six-word layout. Mesh reads word 2 as D1. Pixel reads word 3 as D2Array and 0,1,4,5 as D2. Both read USER2+560h. The mounted check now covers 34 effect/pass combinations with negative checks on the layout, pair and pass. The ground programs add fixed sampler 64, B248 (92B1B5AE, USER2+AD0h at 694) and B249 (0D0390FD, USER2+A90h at A58). Both inputs are flat sampled D2. The existing shared texture path follows the engine's publications at 0094052E and 009406B1. Field evidence is in the local world67z/fields probe and world67y stage listings.
+
+Zword 0009B250 graph `123c4a14e9ba7fe16a1d1dd7c49791bf14fa206a14d53aae5994dde212406747`, artifact `2685b242a9367f29b094249146a60a0c3a0e2eeccb8af8abab6f4bd3a7c79ec3` was partial. 0093F9C0 graph `1fc1920b3ee7e720a03c8a25a9740fda1a51b476ba87af129eedc15495df3ab3`, artifact `fc7d749d47ac77789054b26a3dc08af90f6cdf02a75e947a2aca2d924b9ef7aa` was also partial. Checked the selector and texture reads against the original instructions.
+
+[Three labels and comments](world67z-names.tsv) [verified on reopen](world67z-verify.tsv) at `d431804d72affa855c4601f6034d0da554c544d8fb849f8eada6bfcdbca237de`. All eight query copies refreshed and Zword verified 16,042 names. Hex-Rays produced only a header for 0009B250, so the checked manual excerpt above carries the body changes. All 324 arena checks and four staged PE checks passed. DLL `b8fcddd7fe477d7fa9dd353993e6bf7bc4eaa0c0b0825ee7d2bfc45f7a5c7992` resolved 989 imports from 1,062 exports. The pre-boot census listed 327 uncovered entries.
+
+World67z reached intro frame 450, twelve proxy combinations and five model recordings. The new standard_ground 20 draw recorded one CS656 group and one meshlet at epoch 1348. No completed world submission was established. The next 0009B250 phase 0 refused standard_2lyr_pxm 4 scalar 1.
+
+The next family has independent shader obligations. Mesh 2966 / PS3302 use twelve user dwords. The mounted check stops on whole-quad execution at 68 with a DPP exchange at 33C. Check the source lanes for 33C, 344 and 35C before changing predication. Passes 5 (2967/3303) and 21 (2972/3309) stop on runtime D2 gradient access at 3D4 and 400 respectively. Preserve explicit derivatives. Local evidence is in `target/world67z/model.tsv`, `target/world67z/stage-3302.txt` and `target/ps5-kyty-world67z.log.err`.

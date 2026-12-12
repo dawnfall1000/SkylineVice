@@ -13699,6 +13699,9 @@ va	kind	text
 0009B404	line_rpt	world64w [fe9223d43882:3] | Load the ECX saved at 0009B26B and zero extend for the indexed load at 0009BB34. May differ from the ordinal that selected the material.
 0009B44A	line_rpt	world66h [652c8e84ec43:2] | Stock input is R13 binding set, RBX context and R15D variation. TLS -944 holds selector. Native inline binder preserves variation at RBP-268 and returns to 9BB00.
 0009B456	line_rpt	world66g [45b2d4a01b54:2] | Per variation, effect+C78 pointer array. Effect+C68 at 9B44A and fs:-944 supply the base ordinal. R15D adds variation.
+0009B45D	line_rpt	world67z [b63fdd1a0961:2] | Load the unsigned technique index at thread base minus 944h. This selects the word in effect+C68h, independent of the current variation.
+0009B464	line_rpt	world67z [b63fdd1a0961:3] | BEXTR with control 090Fh selects bits 15 through 23 from the technique word. Add the variation before indexing effect+C78h.
+0009B471	line_rpt	world67z [b63fdd1a0961:4] | Add R15D to the extracted base. World67y observed variation zero, standard_ground pass 20. The paired pass 21 has a different mesh and pixel program. Preserve the comparison with the current context pass at 0009B478.
 0009B474	line_rpt	world66g [45b2d4a01b54:3] | RDX becomes the new pass. RSI is ctx+121D8. Native graphics entries in world66g use 16-byte handles. Ordinal and linked marker are not console side pointers.
 0009B47B	line_rpt	world66g [45b2d4a01b54:4] | Equal addresses retain current pass. Different addresses enter the 9D051 side comparison. RCX stays the ordinal through 9B481.
 0009B481	line_rpt	world66g [45b2d4a01b54:5] | Shared continuation loads effect+C70 and selects its 24-byte record at RCX. 9B490 publishes to ctx+125D8 before the fixed-state bits.

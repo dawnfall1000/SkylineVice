@@ -358,6 +358,21 @@ fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Op
             (5025, 0x8825_afac_736e_a13d) => (7, 3),
             _ => return None,
         },
+        // Ground meshes 2840/2841 load USER[2]+560h at PC694/690 and
+        // read word 2 at PC738/6FC. PS3862/3863 read the array at PC358,
+        // PS3129/3130 and PS3874/3875 at PC1A8, all using word 3.
+        (20, (2840, 0x7d23_3706_cca5_6356)) => match pixel {
+            (3129, 0xeb34_b598_5d89_992f)
+            | (3862, 0xeb31_7f10_2b7e_80cf)
+            | (3874, 0x646b_95c7_6591_9b05) => (6, 3),
+            _ => return None,
+        },
+        (21, (2841, 0x1aac_224d_ed48_0a0b)) => match pixel {
+            (3130, 0x6679_3f30_4e82_b18b)
+            | (3863, 0x9782_9d71_a7b1_8451)
+            | (3875, 0xa05c_57b3_6701_4d3f) => (6, 3),
+            _ => return None,
+        },
         // Emissive PS4329/4330 PC7D4 addresses word 3, PC44C word 6.
         (20, (4199, 0xc575_7cf8_10e5_f3a5)) if pixel == (4329, 0x58b7_be62_be07_713e) => (7, 3),
         (21, (4200, 0xc807_1a64_3693_7420)) if pixel == (4330, 0x358b_6eb8_82ab_aa50) => (7, 3),
@@ -1916,11 +1931,19 @@ mod tests {
     fn model_layered_checks_both_stage_fingerprints_and_pass_order() {
         let a = (2670, 0x27fc_eda6_58d4_49de);
         let b = (2671, 0x0212_7be8_b760_7c2a);
+        let ground20 = (2840, 0x7d23_3706_cca5_6356);
+        let ground21 = (2841, 0x1aac_224d_ed48_0a0b);
         for (ordinal, mesh, pixel, words, layered) in [
             (20, a, (2965, 0x3e87_3ada_8ae9_43a9), 6, 3),
             (21, b, (5084, 0x15e2_83c0_dd4b_817d), 6, 3),
             (20, a, (5024, 0x7f42_fbe8_c5d8_9e0a), 7, 3),
             (21, b, (5025, 0x8825_afac_736e_a13d), 7, 3),
+            (20, ground20, (3129, 0xeb34_b598_5d89_992f), 6, 3),
+            (20, ground20, (3862, 0xeb31_7f10_2b7e_80cf), 6, 3),
+            (20, ground20, (3874, 0x646b_95c7_6591_9b05), 6, 3),
+            (21, ground21, (3130, 0x6679_3f30_4e82_b18b), 6, 3),
+            (21, ground21, (3863, 0x9782_9d71_a7b1_8451), 6, 3),
+            (21, ground21, (3875, 0xa05c_57b3_6701_4d3f), 6, 3),
             (20, (4199, 0xc575_7cf8_10e5_f3a5), (4329, 0x58b7_be62_be07_713e), 7, 3),
             (21, (4200, 0xc807_1a64_3693_7420), (4330, 0x358b_6eb8_82ab_aa50), 7, 3),
             (20, (3801, 0x0b25_11b5_da75_cd05), (4044, 0xa10d_6021_9df8_1b60), 7, 4),
@@ -1937,6 +1960,9 @@ mod tests {
         assert!(layered_model_pair(20, a, (5047, 0xa78b_c950_b156_e71e)).is_none());
         assert!(layered_model_pair(21, b, (5048, 0x3014_b4e0_c212_ad77)).is_none());
         assert!(layered_model_pair(20, a, (2966, 0x8785_14e4_1a35_d9d3)).is_none());
+        assert!(layered_model_pair(20, ground20, (3130, 0x6679_3f30_4e82_b18b)).is_none());
+        assert!(layered_model_pair(21, ground21, (3862, 0xeb31_7f10_2b7e_80cf)).is_none());
+        assert!(layered_model_pair(20, a, (3874, 0x646b_95c7_6591_9b05)).is_none());
         assert!(layered_model_pair(20, (3801, 0x0b25_11b5_da75_cd05), (3656, 0xdd54_7f0f_1ac8_01a5)).is_none());
         assert!(layered_model_pair(21, (3379, 0x2d33_b8c8_ccac_1177), (4045, 0x6b9e_ba31_1440_dd68)).is_none());
     }

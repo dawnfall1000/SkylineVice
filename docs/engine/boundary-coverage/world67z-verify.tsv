@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0009B45D	ReadInlineModelTechniqueSelector	0009B45D	ELF_BYTES_MATCH	PASS
+0009B464	ExtractInlineModelPassBase	0009B464	ELF_BYTES_MATCH	PASS
+0009B471	AddInlineModelPassVariation	0009B471	ELF_BYTES_MATCH	PASS

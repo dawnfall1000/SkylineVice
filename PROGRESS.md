@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67y](docs/engine/boundary-coverage/world62.md#world67y-shared-renderer-key-records) recorded twelve proxy combinations and four model passes. Standard_ground 20 stopped at phase 0.
-- **Next** — Bind the six-word 2840/2841 family, including the paired pixel stages and additional ground sampler.
+- **Last boot** — [world67z](docs/engine/boundary-coverage/world62.md#world67z-ground-and-cutout-model-shaders) recorded twelve proxy combinations and five model passes. Standard_2lyr_pxm 4 stopped at phase 0.
+- **Next** — Resolve the PS3302 conditional lane exchanges and PS3303/3309 explicit D2 gradients alongside the material layout.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67z)
+
+- Ground and cutout variants passed all ten mounted checks. 324 arena tests passed. Standard_ground 20 recorded at epoch 1348.
+- [Next family and canonical evidence](docs/engine/boundary-coverage/world62.md#world67z-ground-and-cutout-model-shaders).
 
 ### 2026-12-12 (world67y)
 

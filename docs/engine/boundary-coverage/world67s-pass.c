@@ -1,14 +1,21 @@
 /* Manual partial pseudo-C, PS5 ELF 0009B250..000AEFFD.
  * Inline material scalar, output item and meshlet decision excerpts. Omitted
  * state, descriptor writes and continuations are not safe to skip.
- * See world64w-names.tsv, world66l-names.tsv, world67s-names.tsv and world67t-names.tsv for verified sites. */
+ * See world64w-names.tsv, world66l-names.tsv, world67s-names.tsv, world67t-names.tsv and world67z-names.tsv for verified sites. */
 void RunRetailPassDrawIndirectAndDispatch_9B250_partial(
     Context *ctx, int kind, Model *model, unsigned outputOrdinal)
 {
     // 0031299B can advance the ordinal after selecting the material.
     int tier = kind <= 7 ? kind + 8 : kind;
     byte(ctx, 0x125D3) = (uint8_t)tier;                 // 0009B3FE
-    // 0009B44A after pass selection. Only the prebuilt graphics scalar
+    uint32_t *words = ptr(effect, 0xC68);             // 0009B44A
+    Pass **passes = ptr(effect, 0xC78);               // 0009B456
+    unsigned technique = byte(threadBase, -0x944);    // 0009B45D ReadInlineModelTechniqueSelector
+    unsigned base = (words[technique] >> 15) & 511;  // 0009B464 ExtractInlineModelPassBase
+    unsigned ordinal = base + variation;             // 0009B471 AddInlineModelPassVariation
+    Pass *next = passes[ordinal];                     // 0009B474
+    if (ptr(ctx, 0x121D8) != next) goto loc_9D051;    // 0009B47B
+    // Fixed-state selection omitted. Only the prebuilt graphics scalar
     // branch is shown. Keep alternate constant, compute, release and dirty
     // handling in the original function. See also 002EBB00.
     Record *prebuilt = ptr(bindingSet, 0x30);           // 0009B4F9

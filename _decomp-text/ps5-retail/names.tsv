@@ -1122,6 +1122,9 @@ va	name	kind
 0009B404	ReloadWorldOutputGeometryOrdinal	code
 0009B44A	BeginInlineModelMaterialBind	code
 0009B456	LoadModelMaterialGraphicsPassArray	code
+0009B45D	ReadInlineModelTechniqueSelector	code
+0009B464	ExtractInlineModelPassBase	code
+0009B471	AddInlineModelPassVariation	code
 0009B474	ResolveModelMaterialGraphicsPass	code
 0009B47B	BranchOnModelMaterialPassChange	code
 0009B481	SelectModelMaterialFixedStateRow	code
