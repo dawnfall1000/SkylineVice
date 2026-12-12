@@ -275,7 +275,8 @@ fn mounted_model_family() -> Result<()> {
             // Include all four live-family passes even if the proof regresses.
             let target = name == TERRAIN && pass.ordinal < terrain.len();
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
-            let pxm_material = name == "standard_2lyr_pxm" && matches!(pass.ordinal, 4 | 5 | 21);
+            let interior = name == "standard_2lyr_pxm_interior";
+            let pxm_material = (interior || name == "standard_2lyr_pxm") && matches!(pass.ordinal, 4 | 5 | 21);
             if variation.is_none() && !target && !pxm && !pxm_material {
                 if !sv_shader::ngg::is_fast_launch(&input) {
                     continue;
@@ -368,7 +369,8 @@ fn mounted_model_family() -> Result<()> {
                             "standard_anisotropy_dirt" => (8, 4),
                             _ => (6, 3),
                         };
-                        ensure!(kind == (ModelLayout::Layered { words, layered }), "wrong model span {name}");
+                        let expected_kind = if interior { ModelLayout::Interior } else { ModelLayout::Layered { words, layered } };
+                        ensure!(kind == expected_kind, "wrong model span {name}");
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
                         let mut expected = vec![(66, false), (67, false), (75, false), (82, false)];
@@ -442,6 +444,7 @@ fn mounted_model_family() -> Result<()> {
     ensure!(wetness == [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2), (true, 3)]
         .into_iter().collect(), "incomplete wetness material plans {wetness:?}");
     for pass in [4, 5, 21] {
+        ensure!(covered.contains(&("standard_2lyr_pxm_interior".to_owned(), pass)), "missing interior pass {pass} material");
         ensure!(covered.contains(&("standard_2lyr_pxm".to_owned(), pass)), "missing two-layer pass {pass} material");
     }
     ensure!(layered, "missing standard_2lyr_pxm pass zero plan");

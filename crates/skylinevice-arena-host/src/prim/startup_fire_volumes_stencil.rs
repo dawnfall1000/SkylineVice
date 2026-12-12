@@ -277,7 +277,7 @@ impl StencilProgram {
             .layout(out.layout)
             .push_next(&mut formats);
         let created =
-            unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[ci], None) };
+            unsafe { device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[ci], None) };
         unsafe { device.destroy_shader_module(module, None) };
         match created {
             Ok(pipelines) => out.pipeline = pipelines[0],

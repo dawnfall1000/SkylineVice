@@ -483,7 +483,7 @@ impl RasterPipeline {
             .push_next(&mut rendering);
         // SAFETY: every referenced state struct lives to the end of this call.
         let created =
-            unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) };
+            unsafe { device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None) };
         drop(modules);
         match created {
             Ok(pipelines) => {

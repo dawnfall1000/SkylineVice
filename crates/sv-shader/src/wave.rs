@@ -16,7 +16,7 @@ pub use projection::exec_trace_public as exec_trace;
 pub use projection::prove_shape_why_public as prove_why;
 pub(crate) use projection::{Projection, derivative_free_sample, prove_shape, prove_shape_why, spill_slot, wqm_span};
 pub(crate) use spill::SpillPlan;
-pub(crate) use waterfall::{waterfall_compare, waterfall_read};
+pub(crate) use waterfall::{normalize_remaining, waterfall_compare, waterfall_read};
 pub(crate) use uniform::proven_for_planner as uniform_read_proven;
 pub(crate) use uniform::lane_function;
 #[allow(unused_imports)]

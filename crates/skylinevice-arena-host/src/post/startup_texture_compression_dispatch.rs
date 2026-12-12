@@ -272,7 +272,7 @@ pub(crate) fn create_pipeline(
                 .name(c"main")
                 .stage(CS);
             let result = device.create_compute_pipelines(
-                vk::PipelineCache::null(),
+                sv_vkcore::pipeline_cache::handle(&device),
                 &[vk::ComputePipelineCreateInfo::default()
                     .layout(p.layout)
                     .stage(stage)],

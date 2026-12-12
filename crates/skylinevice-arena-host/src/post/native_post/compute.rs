@@ -2931,7 +2931,7 @@ impl ComputeProgram {
             .layout(layouts.pipeline_layout);
         let result = unsafe {
             device.device.create_compute_pipelines(
-                vk::PipelineCache::null(),
+                sv_vkcore::pipeline_cache::handle(&device.device),
                 std::slice::from_ref(&info),
                 None,
             )

@@ -158,11 +158,13 @@ fn check_as(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: vk
             && match expected {
                 vk::ImageViewType::TYPE_2D => ty.is_none_or(|t| t == expected),
                 vk::ImageViewType::TYPE_1D => ty == Some(expected) && extent.height == 1,
+                vk::ImageViewType::CUBE => ty == Some(expected)
+                    && extent.width == extent.height && range.layer_count == 6,
                 vk::ImageViewType::TYPE_2D_ARRAY => ty == Some(expected) && range.layer_count > 1,
                 _ => false,
             }
             && range.aspect_mask == vk::ImageAspectFlags::COLOR
-            && (expected == vk::ImageViewType::TYPE_2D_ARRAY || range.layer_count == 1)
+            && (matches!(expected, vk::ImageViewType::TYPE_2D_ARRAY | vk::ImageViewType::CUBE) || range.layer_count == 1)
             && range.base_array_layer.checked_add(range.layer_count).is_some_and(|end| end <= dimensions.1)
             && range.level_count != 0
             && range
@@ -428,6 +430,14 @@ mod tests {
             range.layer_count = 32;
         }
         check_as(&streamed, Some(array), array).unwrap();
+        let cube = vk::ImageViewType::CUBE;
+        let mut faces = streamed.clone();
+        assert!(check_as(&faces, Some(cube), cube).is_err());
+        if let NativeBinding::Image { range, .. } = &mut faces { range.layer_count = 6; }
+        check_as(&faces, Some(cube), cube).unwrap();
+        assert!(check_as(&faces, Some(array), cube).is_err());
+        if let NativeBinding::Image { extent, .. } = &mut faces { extent.width /= 2; }
+        assert!(check_as(&faces, Some(cube), cube).is_err());
         assert!(check_as(&streamed, None, array).is_err());
         assert!(check_as(&streamed, Some(array), vk::ImageViewType::TYPE_2D).is_err());
         if let NativeBinding::Image { owner, .. } = &mut streamed {

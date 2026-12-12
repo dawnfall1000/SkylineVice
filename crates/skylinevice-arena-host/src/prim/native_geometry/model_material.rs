@@ -219,10 +219,13 @@ pub(super) enum ModelMaterial {
     Structure(Material),
     Grass { layout: Material<1>, fields: [(u32, draws::SlotKey); 2] },
     Layered { layout: Material<3>, words: usize, layered: usize },
+    Interior(Material<4>),
 }
 
 fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
     match (kind, mesh, pixel) {
+        (ModelLayout::Interior, 2982, 3339) | (ModelLayout::Interior, 2983, 3340) => Ok(0x560),
+        (ModelLayout::Interior, 2988, 3345) => Ok(0x540),
         (ModelLayout::Layered { words: 12, layered: 3 }, 2966, 3302)
         | (ModelLayout::Layered { words: 12, layered: 3 }, 2967, 3303) => Ok(0x560),
         (ModelLayout::Layered { words: 12, layered: 3 }, 2972, 3309) => Ok(0x540),
@@ -309,7 +312,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
     let field = u16::try_from(offset / 8)?;
     let record = mapped(plan, PIXEL, record_binding(&pixel.descriptors, offset)?)?;
     let stages = match kind {
-        ModelLayout::Structure | ModelLayout::Layered { .. } => {
+        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior => {
             ensure!(mapped(plan, MESH, record_binding(&mesh.descriptors, offset)?)? == record,
                 "material readers disagree");
             MESH | PIXEL
@@ -326,18 +329,26 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
     let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, false)?;
     let (b, bc) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, false)?;
     let layout = match kind {
-        ModelLayout::Structure | ModelLayout::Layered { .. } => {
+        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior => {
             let (array, count) = typed_bindings(&mesh.descriptors, ImageDim::D1, false)?;
             let (a, ac) = claim_bank(plan, MESH, array, count, ImageDim::D1, false)?;
-            if let ModelLayout::Layered { words, layered } = kind {
+            if kind == ModelLayout::Structure {
+                ModelMaterial::Structure(Material { record, arrays: [a, b], counts: [ac, bc] })
+            } else {
                 let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, true)?;
                 let (layers, size) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, true)?;
-                ModelMaterial::Layered {
-                    layout: Material { record, arrays: [a, b, layers], counts: [ac, bc, size] },
-                    words, layered,
+                if let ModelLayout::Layered { words, layered } = kind {
+                    ModelMaterial::Layered {
+                        layout: Material { record, arrays: [a, b, layers], counts: [ac, bc, size] },
+                        words, layered,
+                    }
+                } else {
+                    let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::Cube, false)?;
+                    let (cubes, cube_count) = claim_bank(plan, PIXEL, array, count, ImageDim::Cube, false)?;
+                    ModelMaterial::Interior(Material {
+                        record, arrays: [a, b, layers, cubes], counts: [ac, bc, size, cube_count],
+                    })
                 }
-            } else {
-                ModelMaterial::Structure(Material { record, arrays: [a, b], counts: [ac, bc] })
             }
         }
         ModelLayout::Grass => {
@@ -369,7 +380,7 @@ pub(super) fn push(
     let mesh = plan.stage(MESH)?;
     let pixel = plan.stage(PIXEL)?;
     let (base, values): (u32, &[(vk::ShaderStageFlags, u16)]) = match kind {
-        ModelLayout::Structure | ModelLayout::Layered { .. } =>
+        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior =>
             (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
         ModelLayout::Grass => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
     };
@@ -433,6 +444,31 @@ fn remap_layered<T>(
     }
     let (mut record, banks) = remap_batch(&ids[..words], layered, resolve)?;
     record.extend_from_slice(&raw[prefix.len()..]);
+    Ok((record, banks))
+}
+
+// Mesh 2982 A3C reads word 1. PS3339 1070 samples word 3 as a layered
+// texture. The 2770 and 2A48 cube reads use words 4 and 11 respectively.
+// Both cube indices are relative to the same bank, separate from the array.
+fn remap_interior<T>(
+    raw: &[u8],
+    mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
+) -> Result<(Vec<u8>, [Vec<T>; 4])> {
+    let prefix = raw.get(..16 * 4).context("short interior model material")?;
+    let mut record = raw.to_vec();
+    let mut banks = [1, 12, 1, 2].map(Vec::with_capacity);
+    for (i, bytes) in prefix.chunks_exact(4).enumerate() {
+        let id = u32::from_le_bytes(bytes.try_into()?);
+        let (bank, ty) = match i {
+            1 => (0, vk::ImageViewType::TYPE_1D),
+            3 => (2, vk::ImageViewType::TYPE_2D_ARRAY),
+            4 | 11 => (3, vk::ImageViewType::CUBE),
+            _ => (1, vk::ImageViewType::TYPE_2D),
+        };
+        let view = resolve(i, id, ty).with_context(|| format!("interior dword {i} T32 {id:#x} {ty:?}"))?;
+        record[4*i..4*i+4].copy_from_slice(&(banks[bank].len() as u32).to_le_bytes());
+        banks[bank].push(view);
+    }
     Ok((record, banks))
 }
 
@@ -602,6 +638,7 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
     match payload.kind {
         ModelLayout::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
         ModelLayout::Grass => { let _ = remap_grass(&payload.bytes, resolve); }
+        ModelLayout::Interior => { let _ = remap_interior(&payload.bytes, resolve); }
         ModelLayout::Layered { words, layered } => { let _ = remap_layered(&payload.bytes, words, layered, resolve); }
     }
     report
@@ -628,6 +665,10 @@ impl ModelMaterial {
         match (self, payload.kind) {
             (Self::Structure(layout), ModelLayout::Structure) => {
                 let (record, banks) = remap(&payload.bytes, 3, resolve)?;
+                layout.writes(image, plan, &limits, &record, banks)
+            }
+            (Self::Interior(layout), ModelLayout::Interior) => {
+                let (record, banks) = remap_interior(&payload.bytes, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
             (Self::Grass { layout, fields }, ModelLayout::Grass) => {
@@ -695,7 +736,9 @@ impl<const N: usize> Material<N> {
                 (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
                 (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
                 (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
+                (1, 12) if N == 4 => Source::ProxyFlatImageBank(12),
                 (2, 1) => Source::ProxyImageBank,
+                (3, 2) if N == 4 => Source::ModelCubeImageBank,
                 (_, n) => bail!("invalid material bank {i} length {n}"),
             };
             writes.push(buffer(
@@ -976,6 +1019,38 @@ mod tests {
     }
 
     #[test]
+    fn interior_model_resolves_separate_cubes_and_keeps_snapshot_tail() -> Result<()> {
+        let raw = [11u32, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0xdead_beef]
+            .map(u32::to_le_bytes);
+        let bytes = raw.as_flattened();
+        let (record, [mesh, pixel, layers, cubes]) = remap_interior(bytes, |i, id, ty| {
+            assert_eq!(ty, match i {
+                1 => vk::ImageViewType::TYPE_1D,
+                3 => vk::ImageViewType::TYPE_2D_ARRAY,
+                4 | 11 => vk::ImageViewType::CUBE,
+                _ => vk::ImageViewType::TYPE_2D,
+            });
+            Ok(id)
+        })?;
+        assert_eq!(mesh, [12]);
+        assert_eq!(pixel, [11, 13, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26]);
+        assert_eq!(layers, [14]);
+        assert_eq!(cubes, [15, 22]);
+        let expected = [0u32, 0, 1, 0, 0, 2, 3, 4, 5, 6, 7, 1, 8, 9, 10, 11, 0xdead_beef]
+            .map(u32::to_le_bytes);
+        assert_eq!(record, expected.as_flattened());
+        assert!(remap_interior::<()>(&bytes[..63], |_, _, _| unreachable!()).is_err());
+        let lease = Arc::new(());
+        let failed = remap_interior(bytes, |dest, _, _| {
+            ensure!(dest != 11, "missing second cube");
+            Ok(lease.clone())
+        });
+        assert!(failed.unwrap_err().to_string().contains("interior dword 11"));
+        assert_eq!(Arc::strong_count(&lease), 1);
+        Ok(())
+    }
+
+    #[test]
     fn layered_model_uses_the_structure_selector_and_record_offset() -> Result<()> {
         let mut user = vec![Some("pointer"); 10];
         user.extend([None, None]);
@@ -992,6 +1067,12 @@ mod tests {
             vec![(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]);
         let selector = 0x1000_0035;
         let expected = push(&plan, selector, ModelLayout::Structure)?;
+        assert_eq!(push(&plan, selector, ModelLayout::Interior)?, expected);
+        for (mesh, pixel, offset) in [(2982, 3339, 0x560), (2983, 3340, 0x560), (2988, 3345, 0x540)] {
+            assert_eq!(record_offset(ModelLayout::Interior, mesh, pixel)?, offset);
+            assert!(record_offset(ModelLayout::Interior, mesh, pixel + 1).is_err());
+            assert!(record_offset(ModelLayout::Layered { words: 12, layered: 3 }, mesh, pixel).is_err());
+        }
         for (words, layered) in [(6, 3), (7, 3), (7, 4), (8, 4), (12, 3)] {
             assert_eq!(push(&plan, selector, ModelLayout::Layered { words, layered })?, expected);
         }

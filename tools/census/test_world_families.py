@@ -1,12 +1,45 @@
 import csv
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import world_families as reports
 
 
 class MountedFamilies(unittest.TestCase):
+    def test_offline_overlap_counts_stages_once_and_keeps_state_variants(self):
+        pairs = reports.offline_pairs([
+            ("model", "0-1", "Some(2)", "h", "D2", "planned"),
+            ("model", "0-1", "Some(2)", "h", "D1", "planned"),
+            ("model", "0-3", "None", "i", "-", "failed"),
+            ("proxy", "0-1", "Some(2)", "h", "560/320", "ok"),
+            ("proxy", "0-1", "None", "h", "560/320", "ok"),
+            ("proxy", "0-2", "None", "j", "560/320", "failed"),
+        ])
+        self.assertEqual(pairs["model"], {"base:0-1,1-2"})
+        self.assertEqual(pairs["union"], {"base:0-1,1-2", "base:0-1"})
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = Path(temp) / "ps5-pipelines.tsv"
+            inventory.write_text(
+                "key\tdraw_observed\tstages\tclassification\tps5_stage_sets\n"
+                "a\t1\tmesh=x,pixel=y\tsingle_pass\tbase:0-1,1-2\n"
+                "b\t0\tmesh=x,pixel=y\tshared_stages\tbase:0-1,1-2\n"
+                "c\t0\tmesh=x\tsingle_pass\tbase:0-1\n"
+                "d\t0\tmesh=z\tambiguous_stages\tbase:0-1|base:0-3\n"
+                "e\t\tmesh=w\tsingle_pass\tinit:0-1\n"
+                "f\t1\tvertex=x\tsingle_pass\tbase:0-1\n"
+                "g\t0\tmesh=v\tsingle_pass\tbase:0-3\n"
+            )
+            with redirect_stdout(io.StringIO()) as output:
+                reports.scarlett_coverage(inventory, pairs)
+            summary = output.getvalue()
+            self.assertIn("4 mesh hashes, 5 stage combinations, 6 pipeline keys, 1 draw keys, 1 keys without draw data", summary)
+            self.assertIn("3 stage sets, 4 keys, 1 ambiguous keys excluded, 1 other keys excluded", summary)
+            self.assertIn("model offline overlap: 1 PS5 stage sets, 2 Scarlett pipeline keys", summary)
+            self.assertIn("union offline overlap: 2 PS5 stage sets, 3 Scarlett pipeline keys", summary)
+
     def test_depth_ranks_names_once_per_boot_without_merging_different_pixels(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

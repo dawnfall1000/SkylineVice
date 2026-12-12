@@ -319,6 +319,7 @@ pub(crate) enum Op {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ModelLayout {
+    Interior,
     Structure,
     Grass,
     Layered { words: usize, layered: usize },
@@ -337,6 +338,14 @@ fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
 // mesh word 2 and move D2Array to word 4 (PS4044 PC334 and PS3656 PC494).
 // Pair the full fingerprints with their pass, including shared programs.
 fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Option<ModelLayout> {
+    // PS3339/3340/3345 read the cube views at USER11 +10h and +2Ch.
+    if matches!((ordinal, mesh, pixel),
+        (4, (2982, 0x1586_cee0_5b7a_072e), (3339, 0x4910_a642_1ba5_9294))
+        | (5, (2983, 0x9ab3_3a76_b944_fde2), (3340, 0x4ad3_7622_be4e_3b45))
+        | (21, (2988, 0xd326_164e_5982_338c), (3345, 0x93fa_2779_ea46_344a)))
+    {
+        return Some(ModelLayout::Interior);
+    }
     let (words, layered) = match (ordinal, mesh) {
         // standard_2lyr_pxm uses mesh word 1 (PC918 +4). PS3302 E6C/E80
         // feeds word 3 to the layered reads at PC106C and PC1598.
@@ -547,7 +556,7 @@ pub(crate) fn plan<M: TitleMemory>(
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
         let model = if trailing_scalar {
             registry.model_material_scalar(image, pass).filter(|&kind| match kind {
-                ModelLayout::Layered { words: 12, layered: 3 } => matches!(ordinal, 4 | 5 | 21),
+                ModelLayout::Interior | ModelLayout::Layered { words: 12, layered: 3 } => matches!(ordinal, 4 | 5 | 21),
                 ModelLayout::Layered { words, layered } =>
                     matches!(ordinal, 20 | 21) && batch_mesh_word(words, layered) == Some(2),
                 _ => wetness_identity(name, ordinal) == Some(kind),
@@ -590,6 +599,7 @@ pub(crate) fn plan<M: TitleMemory>(
                     (Some(ProxyLayout::Slod), _) => 8,
                     (Some(ProxyLayout::Batch { count, .. }), _) => (count * 4) as u64,
                     (_, Some(ModelLayout::Layered { words, .. })) => (words * 4) as u64,
+                    (_, Some(ModelLayout::Interior)) => 64,
                     (_, Some(ModelLayout::Grass)) => 16,
                     _ => 20,
                 };

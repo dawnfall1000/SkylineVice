@@ -764,11 +764,11 @@ impl TiledPipeline {
                 .depth_stencil_state(&p.depth)
                 .color_blend_state(&blend)
                 .push_next(&mut rendering);
-            unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) }
+            unsafe { device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None) }
         } else {
             unsafe {
                 device.create_compute_pipelines(
-                    vk::PipelineCache::null(),
+                    sv_vkcore::pipeline_cache::handle(&device),
                     &[vk::ComputePipelineCreateInfo::default()
                         .stage(stage_infos[0])
                         .layout(this.layout)],

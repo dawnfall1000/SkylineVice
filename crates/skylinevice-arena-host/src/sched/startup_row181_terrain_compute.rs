@@ -506,7 +506,7 @@ impl Pipeline {
                 .module(shader)
                 .name(c"main");
             let result = device.create_compute_pipelines(
-                vk::PipelineCache::null(),
+                sv_vkcore::pipeline_cache::handle(&device),
                 &[vk::ComputePipelineCreateInfo::default()
                     .stage(stage)
                     .layout(p.layout)],

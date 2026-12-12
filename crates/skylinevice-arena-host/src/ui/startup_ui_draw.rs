@@ -798,7 +798,7 @@ impl UiDrawPipelines {
         result.pipeline = Some(unsafe {
             UiMaterialPipeline::create(
                 device,
-                vk::PipelineCache::null(),
+                sv_vkcore::pipeline_cache::handle(&device),
                 state,
                 &material.program,
                 lower_ui_program,

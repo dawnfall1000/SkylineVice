@@ -614,7 +614,7 @@ mod tests {
                 .name(std::ffi::CStr::from_bytes_with_nul(b"main\0")?);
             gpu.pipeline = device
                 .create_compute_pipelines(
-                    vk::PipelineCache::null(),
+                    sv_vkcore::pipeline_cache::handle(&device),
                     &[vk::ComputePipelineCreateInfo::default()
                         .stage(stage)
                         .layout(gpu.layout)],

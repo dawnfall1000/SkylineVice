@@ -245,7 +245,7 @@ fn recipe(variation: usize, selector: u8) -> Result<Arc<Recipe>> {
                 device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&lower.spirv), None)?;
             let stage = vk::PipelineShaderStageCreateInfo::default().module(module).name(c"main").stage(CS);
             let made = device.create_compute_pipelines(
-                vk::PipelineCache::null(),
+                sv_vkcore::pipeline_cache::handle(&device),
                 &[vk::ComputePipelineCreateInfo::default().layout(p.layout).stage(stage)],
                 None,
             );

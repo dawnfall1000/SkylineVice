@@ -14,7 +14,7 @@
 //! * A chain whose compare is `v_cmp_eq_u32 vcc, 1, v` of `v = v_bfe_u32(ancillary, 8, 1)` is `SampleId & 1`.
 //!   With one rasterization sample the hardware SampleId is 0, so the ballot is 0 and the reserved bits are
 //!   0 (S# dword 3 equals the base S#). [`erase_single_sample`] rewrites exactly that chain to the value it
-//!   has at one sample (compare and quadmask both become `s_mov _, 0`), keeping every pc; it is only correct under that contract, so the
+//!   has at one sample (zero the ballot and, for b64 only, the matching compare), keeping every pc; it is only correct under that contract, so the
 //!   caller records [`SINGLE_SAMPLE_CONTRACT`] and the host must not bind the variant to a multisampled
 //!   target. Every other chain (float compares etc.) stays refused: their meaning is unknown.
 use crate::decode::{Enc, Inst, Program, Src, decode_program_general, src9};
@@ -106,10 +106,9 @@ fn classify(
     }
     // quadmask D, X: X is the compare's lane mask (VOPC vcc, or the VOP3 compare's SGPR destination; r51 t3: the
     // retail `v_cmp_eq_u32 s[12:13], 1, v` / `s_quadmask_b64 vcc, s[12:13]` and `s_quadmask_b64 s0, s0` forms)
-    if qi.name != "s_quadmask_b64" {
-        return Err("single-sample rewrite requires the proven Wave64 compare/ballot pair".into());
-    }
-    let width = 2u32;
+    // The width belongs to the scalar instruction, not the wave. In particular b32 can
+    // consume just the low word of a two-word compare and leaves the adjacent SGPR alone.
+    let width = if qi.name == "s_quadmask_b64" { 2u32 } else { 1 };
     let Some(x) = src_reg(qi.w[0] & 0xff).filter(|&x| x < VCC_LO || x == VCC_LO) else {
         return Err(format!("{} source {:#x} is not an SGPR/vcc mask", qi.name, qi.w[0] & 0xff));
     };
@@ -123,7 +122,7 @@ fn classify(
     chain.mask_reg = x;
     chain.ballot_reg = d;
     // ---- producer: last write of any source bit before the quadmask. Readers of X in between are allowed: the
-    // erasure writes X with the exact single-sample compare result (0 in every lane), not a stale value.
+    // erasure keeps the b32 producer intact or writes the exact b64 single-sample compare result.
     let acc = |i: &Inst| regs::access(i).ok_or_else(|| format!("register model does not know {} at {:#x}", i.name, i.pc));
     let x_bits = ((1u128 << width) - 1) << x;
     let d_bits = ((1u128 << width) - 1) << d;
@@ -433,9 +432,8 @@ fn mk(words: &[u32], pc: u32) -> Result<Inst> {
     Ok(i)
 }
 
-/// Rewrite every proven `SampleId & 1` chain to its single-sample value: the compare becomes `s_nop`, the
-/// quadmask `s_mov vcc, 0` (SCC is rewritten by the unchanged `s_lshl` that follows; no reader in between
-/// was proven). Returns the number of chains rewritten; refuses if any chain is not a proven SampleId chain.
+/// Rewrite every proven `SampleId & 1` ballot to a zero move of the original scalar width.
+/// SCC has no reader before its next write. Refuse if any chain is not a proven SampleId chain.
 pub fn erase_single_sample(prog: &mut Program, ena: u32) -> Result<usize> {
     let chains = analyze(prog, ena);
     if chains.is_empty() {
@@ -448,7 +446,14 @@ pub fn erase_single_sample(prog: &mut Program, ena: u32) -> Result<usize> {
     }
     for c in &chains {
         let (cmp, q) = (c.cmp.unwrap_or(c.quadmask), c.quadmask);
-        let (op, name) = if prog.ins[q].name == "s_quadmask_b64" { (4, "s_mov_b64") } else { (3, "s_mov_b32") };
+        if prog.ins[q].name == "s_quadmask_b32" {
+            // The producer can write a live high word. Replacing it with a narrow move
+            // would leave that word stale, and widening the ballot would clobber its
+            // neighbour. Keep the compare, including any independent mask readers.
+            prog.ins[q] = mk(&[0xbe80_0380 | (c.ballot_reg << 16)], prog.ins[q].pc)?;
+            continue;
+        }
+        let (op, name) = (4, "s_mov_b64");
         // The compare becomes its exact single-sample value (every enabled lane compares SampleId 0 against 1, and
         // a compare writes 0 for disabled lanes: the whole mask is 0): `s_mov X, 0`, so readers of X before or
         // after the quadmask see the value they see at one sample. The byte length is kept so every following pc
@@ -467,8 +472,8 @@ pub fn erase_single_sample(prog: &mut Program, ena: u32) -> Result<usize> {
     }
     // Earlier writers of the ancillary VGPR: prove on the rewritten program that no invocation enabled at the
     // extract was enabled at any of them, so every enabled invocation extracts from its entry (SampleId) value.
-    // The rewrite changes no EXEC: the compare's VCC was consumed only by the quadmask (proven above), and the
-    // quadmask result only by the S# word chain, so the planner's lane sets are the original program's.
+    // The rewrite preserves compare results and changes no EXEC. The quadmask result reaches
+    // only the S# word chain, so the planner's lane sets are the original program's.
     if chains.iter().any(|c| !c.earlier_writes.is_empty()) {
         let anc = ancillary_vgpr(ena).unwrap_or_default();
         let Some(end) = prog.ins.iter().position(|i| i.name == "s_endpgm") else { bail!("no s_endpgm") };
@@ -555,6 +560,45 @@ mod tests {
         let a = regs::access(&p.ins[0]).unwrap();
         assert!(a.writes_v(2) && !a.reads_v(2) && a.reads_v(3) && a.reads_v(4));
         assert!(full_vgpr_write(&p.ins[0], 2));
+    }
+
+    #[test]
+    fn narrow_ballot_preserves_compare_and_adjacent_live_words() {
+        let mut p = words(&[
+            0xd548_0000, 0x0205_1102, // v_bfe_u32 v0, v2, 8, 1
+            0x7d84_00f9, 0x0686_8c81, // v_cmp_eq_u32_sdwa s[12:13], 1, v0
+            0xbeea_2c0c, // s_quadmask_b32 vcc_lo, s12
+            0xbe94_030d, // s_mov_b32 s20, s13
+            0xbe95_036b, // s_mov_b32 s21, vcc_hi
+            0x8f6a_8c6a, 0x880b_6a0b, // shift by 12, OR into s11
+            0xf080_0709, 0x0040_0000, 0xbf81_0000,
+        ]);
+        let original: Vec<_> = p.ins.iter().map(|i| (i.pc, i.w)).collect();
+        assert_eq!(erase_single_sample(&mut p, 0x2002).unwrap(), 1);
+        for (k, i) in p.ins.iter().enumerate() {
+            if k == 2 {
+                assert_eq!((i.pc, i.name, i.sdst7(), i.w[0] & 255), (16, "s_mov_b32", VCC_LO, 128));
+                assert_eq!(regs::access(i).unwrap().swrite, 1u128 << VCC_LO);
+            } else {
+                assert_eq!((i.pc, i.w), original[k]);
+            }
+        }
+    }
+
+    #[test]
+    fn narrow_ballot_still_requires_parity_and_adjust_only_consumers() {
+        let mut ws = [
+            0xd548_0000, 0x0205_1102, 0x7d84_0081, // extract, compare into vcc
+            0xbeea_2c6a, // s_quadmask_b32 vcc_lo, vcc_lo
+            0xbe94_036a, // s_mov_b32 s20, vcc_lo consumes the ballot numerically
+            0x8f6a_8c6a, 0x880b_6a0b, 0xf080_0709, 0x0040_0000, 0xbf81_0000,
+        ];
+        assert!(erase_single_sample(&mut words(&ws), 0x2002).unwrap_err().to_string().contains("numerically"));
+        ws[4] = 0xbf80_0000; // s_nop
+        assert_eq!(erase_single_sample(&mut words(&ws), 0x2002).unwrap(), 1);
+        assert!(erase_single_sample(&mut words(&ws), 0x0002).is_err());
+        ws[2] = 0x7d84_0080; // equality with 0 instead of 1
+        assert!(erase_single_sample(&mut words(&ws), 0x2002).is_err());
     }
 
     #[test]

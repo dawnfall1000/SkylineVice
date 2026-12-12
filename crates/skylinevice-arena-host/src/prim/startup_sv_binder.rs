@@ -282,6 +282,7 @@ pub(crate) enum Source {
     MaterialImageBank,
     /// One mesh 1D view or four fragment 2D views (PS5996, PS2007/2008).
     ModelImageBank,
+    ModelCubeImageBank,
     /// Both PS2007/2008 sample paths for word 3 read a 2D array at local index zero.
     ProxyImageBank,
     /// PS2421, PS2438 and PS1967 read five, six and ten flat 2D views respectively.
@@ -411,7 +412,7 @@ impl PlannedBinding {
     }
 
     fn explicit_image_bank(&self) -> bool {
-        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank
+        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank
             | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_))
     }
 
@@ -419,6 +420,7 @@ impl PlannedBinding {
         match self.source {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
             Source::MaterialImageBank => 5,
+            Source::ModelCubeImageBank => 2,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
             Source::ProxyFlatImageBank(count) | Source::GrassImageBank(count) => count,
             _ => 1,
@@ -624,7 +626,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::MaterialImageBank | Source::ModelImageBank | Source::ProxyImageBank
+                Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank | Source::ProxyImageBank
                 | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) =>
                     bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
@@ -1229,10 +1231,11 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
     for b in plan.bindings.iter().filter(|b| b.explicit_image_bank()) {
         let dim = match (&b.source, b.stages) {
             (Source::MaterialImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
+            (Source::ModelCubeImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::Cube,
             (Source::ModelImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D1,
             (Source::ModelImageBank | Source::ProxyImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::D2,
             (Source::ProxyFlatImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
-                ensure!(matches!(*count, 5 | 6 | 10), "unsupported proxy flat image count {count} at binding {}", b.binding);
+                ensure!(matches!(*count, 5 | 6 | 10 | 12), "unsupported proxy flat image count {count} at binding {}", b.binding);
                 ImageDim::D2
             }
             (Source::GrassImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
@@ -1553,7 +1556,7 @@ unsafe fn build_graphics_with_limit(
     let origins: Vec<_> = ui_vertex.map(|_| super::ShaderOrigin::Hand("Scaleform typed vertex rows")).into_iter()
         .chain(stages.iter().map(|s| super::ShaderOrigin::SvShader(s.lowered.clone()))).collect();
     unsafe { super::check_create_info(&origins, &info)? };
-    let pipeline = match unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), std::slice::from_ref(&info), None) } {
+    let pipeline = match unsafe { device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), std::slice::from_ref(&info), None) } {
         Ok(pipelines) => pipelines[0],
         Err((partial, error)) => {
             for pipeline in partial.into_iter().filter(|p| *p != vk::Pipeline::null()) {
@@ -2124,9 +2127,9 @@ mod tests {
     }
 
     #[test]
-    fn proxy_image_bank_layout_counts_five_six_or_ten_flat_views_and_one_layered_view() -> Result<()> {
+    fn proxy_image_bank_layout_counts_supported_flat_views_and_one_layered_view() -> Result<()> {
         use sv_shader::{Comp, ImageDim};
-        for count in [5, 6, 10] {
+        for count in [5, 6, 10, 12] {
             let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
             assert!(plan.require_automatic_images().is_err());
             assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, count, 1]);

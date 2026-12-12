@@ -189,7 +189,7 @@ impl Spatial {
                         .module(shader)
                         .name(std::ffi::CStr::from_bytes_with_nul(b"main\0").unwrap()),
                 )];
-            let result = device.create_compute_pipelines(vk::PipelineCache::null(), &create, None);
+            let result = device.create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&device), &create, None);
             device.destroy_shader_module(shader, None);
             out.pipeline = match result {
                 Ok(v) => v[0],

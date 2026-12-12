@@ -551,7 +551,7 @@ impl BlitPipeline {
             .dynamic_state(&dynamic)
             .push_next(&mut rendering);
         result.pipeline = match unsafe {
-            device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+            device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None)
         } {
             Ok(pipelines) => pipelines[0],
             Err((pipelines, err)) => {

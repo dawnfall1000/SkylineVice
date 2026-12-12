@@ -26,6 +26,8 @@ use super::mesh_draw::{self, MeshPass, MeshletHeader};
 use super::title_mem::{ImageMemory, TitleMemory};
 use super::vk_record::{self, OpResources};
 
+#[path = "mesh_prewarm.rs"]
+pub(crate) mod mesh_prewarm;
 #[path = "mesh_samplers.rs"]
 mod mesh_samplers;
 #[path = "mesh_frame_row.rs"]
@@ -50,6 +52,9 @@ mod proxy_census;
 #[cfg(test)]
 #[path = "model_census.rs"]
 mod model_census;
+#[cfg(test)]
+#[path = "direct_census.rs"]
+mod direct_census;
 
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
 const CTX_WORK: usize = 0x12124;
@@ -367,6 +372,7 @@ pub(crate) struct Program {
 
 #[derive(Default)]
 struct Cache {
+    prepared: HashMap<ProgramKey, (Arc<EffectReadiness>, MeshPass)>,
     // Negative results must pin the readiness identity just as successful programs do.
     programs: HashMap<ProgramKey, Result<Arc<Program>, (Arc<EffectReadiness>, String)>>,
     pipelines: HashMap<PipelineKey, (Arc<SvPipeline>, binder::Signature)>,
@@ -383,21 +389,24 @@ pub(crate) fn retire_device() -> bool {
 
 fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startup_effect_readiness::EffectReadinessEntry, enabled: EnabledShaderFeatures) -> Result<Arc<Program>> {
     let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
+    let prepared = mesh_prewarm::take(&mut cache, key, ready);
     let program = cache.programs.entry(key.clone()).or_insert_with(|| {
         (|| -> Result<_> {
             let selected = entry.pass(key.technique, key.variation).context("missing mesh variation")?;
+            let lower = || prepared.map_or_else(
+                || mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, key.selection), Ok);
             let (pass, bank_offsets) = if key.selection == mesh_draw::Selection::Cleared {
                 let offsets = proxy_contract::offsets(ready, entry, selected)?;
-                let pass = mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, key.selection)?;
+                let pass = lower()?;
                 ensure!(pass.required_zero_user_bits.is_empty(), "cleared mesh was specialized for another selector");
                 (pass, Some(offsets))
             } else if key.selection == mesh_draw::Selection::Proxy {
                 let offsets = proxy_contract::offsets(ready, entry, selected)?;
-                let pass = mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, mesh_draw::Selection::Proxy)?;
+                let pass = lower()?;
                 proxy_bank::indices(&pass.mesh().lowered, offsets)?;
                 (pass, Some(offsets))
             } else {
-                (mesh_draw::lower_mesh_variant(ready, &selected.stages, enabled, key.selection)?, None)
+                (lower()?, None)
             };
             let model_cull = if key.selection == mesh_draw::Selection::Model {
                 Some(Arc::new(crate::startup_meshlet_tessellation::lower_flush(key.image, 656, enabled)?))

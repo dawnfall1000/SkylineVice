@@ -917,6 +917,23 @@ mod r44_k1_tests {
     }
 
     #[test]
+    fn scalar_bitcmp_zero_and_one_mask_the_bit_index() {
+        // standard_vehicle_2lyr 0-5276 at 0x94: s_bitcmp0_b32 s90, 13.
+        let code: Vec<_> = [0xbf0c_8d5au32, 0xbf81_0000].into_iter().flat_map(u32::to_le_bytes).collect();
+        let program = crate::decode::decode_program_general(&code).unwrap();
+        assert_eq!(program.stop, None);
+        let name = program.ins[0].name;
+        assert_eq!(name, "s_bitcmp0_b32");
+        for index in [13, 45, 31, u32::MAX] {
+            let mask = 1u32 << (index & 31);
+            for (value, bit) in [(mask, 1), (!mask, 0)] {
+                assert_eq!(scmp(&mut Cpu, name, value, index).unwrap(), Some(1 ^ bit));
+                assert_eq!(scmp(&mut Cpu, "s_bitcmp1_b32", value, index).unwrap(), Some(bit));
+            }
+        }
+    }
+
+    #[test]
     fn scalar_signed_bit_field_extract() {
         for (src, control, expected) in [
             // The low signed halves used by meshlet_culling CS656 at 0x1cc and 0x1d4.
@@ -1613,11 +1630,12 @@ pub fn scmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<Option<B::
             let g = b.ult(y, x);
             ge(b, g)
         }
-        "s_bitcmp1_b32" => {
+        "s_bitcmp0_b32" | "s_bitcmp1_b32" => {
             let m31 = b.k(31);
             let n = b.and(y, m31);
             let s = b.shr(x, n);
-            b.and(s, one)
+            let bit = b.and(s, one);
+            if name == "s_bitcmp0_b32" { b.xor(bit, one) } else { bit }
         }
         _ => return Ok(None),
     }))

@@ -478,7 +478,7 @@ unsafe fn build(
     let origins: Vec<crate::startup_sv_pixel_binding::ShaderOrigin> =
         stages.iter().map(|s| crate::startup_sv_pixel_binding::ShaderOrigin::SvShader(s.lowered.clone())).collect();
     unsafe { crate::startup_sv_pixel_binding::check_create_info(&origins, &info)? };
-    out.pipeline = unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), std::slice::from_ref(&info), None) }
+    out.pipeline = unsafe { device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), std::slice::from_ref(&info), None) }
         .map_err(|(_, e)| anyhow::anyhow!("terrain page pipeline: {e:?}"))?[0];
     Ok(out)
 }

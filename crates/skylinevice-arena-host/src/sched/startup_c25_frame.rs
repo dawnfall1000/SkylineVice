@@ -677,7 +677,7 @@ fn build_compute(
     let info = vk::ComputePipelineCreateInfo::default()
         .stage(vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(module).name(c"main"))
         .layout(layouts.pipeline_layout);
-    let result = unsafe { device.create_compute_pipelines(vk::PipelineCache::null(), std::slice::from_ref(&info), None) };
+    let result = unsafe { device.create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&device), std::slice::from_ref(&info), None) };
     unsafe { device.destroy_shader_module(module, None) };
     let pipeline = match result {
         Ok(pipelines) => pipelines[0],

@@ -544,7 +544,7 @@ impl CompositionPipeline {
                 .dynamic_state(&dynamic)
                 .layout(result.layout)
                 .push_next(&mut rendering);
-            match device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) {
+            match device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None) {
                 Ok(pipelines) => result.pipeline = pipelines[0],
                 Err((partial, error)) => {
                     for pipeline in partial {

@@ -1283,7 +1283,7 @@ impl ComputeExecutable {
                 .name(c"main");
             let result = device
                 .create_compute_pipelines(
-                    vk::PipelineCache::null(),
+                    sv_vkcore::pipeline_cache::handle(&device),
                     &[vk::ComputePipelineCreateInfo::default()
                         .stage(stage)
                         .layout(executable.layout)],

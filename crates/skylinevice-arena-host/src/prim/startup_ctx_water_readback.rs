@@ -671,7 +671,7 @@ impl Pipeline {
             let info = [vk::ComputePipelineCreateInfo::default()
                 .stage(stage)
                 .layout(owner.layout)];
-            let result = device.create_compute_pipelines(vk::PipelineCache::null(), &info, None);
+            let result = device.create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&device), &info, None);
             device.destroy_shader_module(module, None);
             owner.pipeline = match result {
                 Ok(handles) => handles[0],

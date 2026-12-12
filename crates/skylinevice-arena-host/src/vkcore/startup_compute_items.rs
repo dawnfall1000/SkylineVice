@@ -318,7 +318,7 @@ unsafe fn build_gpu(device: &Device, route: &Route) -> Result<Gpu> {
     let info = vk::ComputePipelineCreateInfo::default()
         .stage(stage)
         .layout(layouts.pipeline_layout);
-    let result = unsafe { device.create_compute_pipelines(vk::PipelineCache::null(), &[info], None) };
+    let result = unsafe { device.create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None) };
     unsafe { device.destroy_shader_module(module, None) };
     let pipeline = match result {
         Ok(handles) => handles[0],

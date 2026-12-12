@@ -124,12 +124,12 @@ pub(crate) fn lower_stage_with_reflection(
     })
 }
 
-fn lower_stage(
+pub(crate) fn lower_stage<T>(
     input: &StageInput<'_>,
     options: &Options,
     enabled: EnabledShaderFeatures,
-    lower: impl Fn(&StageInput<'_>, &Options) -> Result<Lowered>,
-) -> Result<Lowered> {
+    lower: impl Fn(&StageInput<'_>, &Options) -> Result<T>,
+) -> Result<T> {
     let mut options = Options { fragment_quad_control: false, ..options.clone() };
     let stock = match lower(input, &options) {
         Ok(lowered) => return Ok(lowered),
@@ -230,6 +230,7 @@ pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFe
             break;
         }
         match words[1] {
+            42 => ensure!(enabled.shader_resource_min_lod(), "{} needs enabled shaderResourceMinLod", lowered.key),
             5302 => ensure!(enabled.runtime_descriptor_array(), "{} needs enabled runtimeDescriptorArray", lowered.key),
             // MeshShadingEXT: the fast-launch NGG mesh stage (`sv_shader::ngg::lower_mesh_stage`).
             5283 => {

@@ -48,7 +48,9 @@ impl EffectHost for SchedEffectHost {
         ready: Arc<EffectReadiness>,
         name: &'static str,
     ) -> Result<()> {
-        startup_row180_intern_alt::register_effect(image, address, ready, name)
+        startup_row180_intern_alt::register_effect(image, address, ready.clone(), name)?;
+        crate::native_geometry::mesh_route::mesh_prewarm::prepare(image, &ready, name);
+        Ok(())
     }
 }
 

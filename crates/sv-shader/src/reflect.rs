@@ -1567,11 +1567,14 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     let index = index_at(site, site.syms[0], &o, 1, img.srsrc).map_err(|why|
                         unsup(&format!("runtime-indexed descriptor {} needs an aligned dominating T# table load: {why}", o.key())))?;
                     // r388: a runtime-indexed cube sample (tl.bin 0x2f38 `image_sample_lz`, dim 3): explicit LOD, or
-                    // implicit LOD in a pixel stage; no compare/offset/bias/clamp/derivatives/unnormalized coordinates
+                    // implicit LOD in a pixel stage; PS3339 also supplies explicit face-plane gradients and optional MinLod
                     let cube_sample = img.dim == ImageDim::Cube && !r16 && match img.kind {
                         ImageKind::Sample(m) => (m.lz || m.lod || input.stage == crate::api::Stage::Pixel)
-                            && !m.compare && !m.offset && !m.bias && !m.clamp
-                            && m.deriv == crate::mem::model::Deriv::None && !m.g16 && !img.unorm,
+                            && !m.compare && !m.offset && !m.bias && !m.g16 && !img.unorm
+                            && ((!m.clamp && m.deriv == Deriv::None)
+                                || (input.stage == crate::api::Stage::Pixel && m.deriv == Deriv::D
+                                    && !img.a16 && !img.d16 && !img.tfe && !img.lwe && img.dmask != 0
+                                    && storage.is_none() && opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float))),
                         _ => false,
                     };
                     // VS6257 queries the width of a 1D table entry at 0x4c8, then fetches a texel at 0x6a0.
@@ -1586,7 +1589,9 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     let pixel = input.stage == crate::api::Stage::Pixel;
                     let grad = img.kind == ImageKind::Sample(SampleMods { deriv: Deriv::D, ..Default::default() });
                     let grad_or_array_sample = match img.dim {
-                        ImageDim::D2 => pixel && grad,
+                        ImageDim::D2 => pixel && (grad || img.kind == ImageKind::Sample(SampleMods {
+                            deriv: Deriv::D, clamp: true, ..Default::default()
+                        })),
                         ImageDim::D2Array => grad || (pixel && img.dmask == 7
                             && img.kind == ImageKind::Sample(SampleMods { adjust: true, ..Default::default() })),
                         _ => false,
@@ -2287,12 +2292,14 @@ mod tests {
         assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: image.binding });
 
         assert!(sample(Stage::Compute, grad, regs, &opts).is_err());
+        assert!(sample(Stage::Pixel, 0xf08c_0f08, regs, &opts).is_ok());
+        assert!(sample(Stage::Compute, 0xf08c_0f08, regs, &opts).is_err());
         for (access, operands) in [
             (0xf088_0008, regs), // no channels
             (0xf088_1408, regs), // unnormalized
             (0xf089_0408, regs), // TFE
             (0xf08a_0408, regs), // LWE
-            (0xf08c_0408, regs), // clamp
+            (0xf08c_1408, regs), // clamp with unnormalized coordinates
             (0xf088_0409, regs), // G16
             (grad, 0x4082_0b00), // A16
             (grad, 0x8082_0b00), // D16

@@ -10,6 +10,29 @@ use crate::handlers::InstLower;
 pub(crate) struct HalfParam;
 pub(crate) static HANDLER: HalfParam = HalfParam;
 
+// MS1462 exports 0x300a0a. PS1396 consumes semantic 10 as 0x10000a
+// (attr9, PCs 130h/234h). The selector, not the destination half, picks LO.
+pub(crate) const F16_LOW_INPUT: u32 = 0x10;
+
+pub(crate) fn low_only(
+    prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, attr: usize,
+) -> bool {
+    let mut consumed = false;
+    for idx in cfg.blocks.iter().flat_map(|b| b.first..=b.last) {
+        let i = &prog.ins[idx];
+        if i.enc == Enc::VINTRP && crate::io::param(i).attr == attr {
+            return false;
+        }
+        if let Some(p) = decode(i).filter(|p| p.attr as usize == attr) {
+            if p.high || p.ij != 256 + u32::from(!p.phase1) || pair(prog, idx, &p).is_none() {
+                return false;
+            }
+            consumed |= !p.phase1;
+        }
+    }
+    consumed
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Interp16 {
     pub attr: u32,
@@ -69,8 +92,12 @@ impl InstLower for HalfParam {
         let Some(&word) = cx.input.inputs.get(p.attr as usize) else {
             return Err(fail(cx, "attribute has no FXDB semantic"));
         };
-        if word >> 16 != F16_PAIR_FLAG || (word >> 8) & 255 != 0 {
+        let low = word >> 16 == F16_LOW_INPUT;
+        if (word >> 16 != F16_PAIR_FLAG && !low) || (word >> 8) & 255 != 0 {
             return Err(fail(cx, "attribute is not an is_f16 (packed binary16 pair) semantic"));
+        }
+        if low && (p.high || cx.input.inputs.iter().filter(|w| location(**w) == location(word)).count() != 1) {
+            return Err(fail(cx, "expected a unique low-only is_f16 input"));
         }
         let mut links = cx.input.interpolants.iter().filter(|(ps, _)| *ps == word);
         let Some((_, Some(vs))) = links.next() else {
@@ -80,6 +107,7 @@ impl InstLower for HalfParam {
             return Err(fail(cx, "ambiguous interpolant or VS output is not the same is_f16 semantic"));
         }
         let (lo, hi) = f16_locations(location(word)).map_err(|e| fail(cx, &e.to_string()))?;
+        let hi = crate::varying_link::half_location(cx, lo).unwrap_or(hi);
         if cx.input.inputs.iter().any(|w| *w != word && location(*w) == hi) {
             return Err(fail(cx, "the high-half varying location is used by another input"));
         }

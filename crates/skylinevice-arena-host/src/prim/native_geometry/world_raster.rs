@@ -556,7 +556,7 @@ fn descriptor_sources(
             binder::Source::GlobalSamplers => ResourceSource::Bank,
             binder::Source::GlobalSamplerCount => ResourceSource::Count,
             binder::Source::MaterialImageBank => bail!("world raster cannot supply the depth material image bank"),
-            binder::Source::ModelImageBank => bail!("world raster cannot supply the model material image banks"),
+            binder::Source::ModelImageBank | binder::Source::ModelCubeImageBank => bail!("world raster cannot supply the model material image banks"),
             binder::Source::ProxyImageBank | binder::Source::ProxyFlatImageBank(_) | binder::Source::GrassImageBank(_) =>
                 bail!("world raster cannot supply the proxy material image banks"),
             // e3ff (91105b38) classifies the reflected inline root as InlineBuffer; before it was an

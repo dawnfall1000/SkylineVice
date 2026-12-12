@@ -259,6 +259,7 @@ pub unsafe extern "sysv64" fn skylinevice_model_material_step(
     match std::panic::catch_unwind(|| step(image, phase, tls, frame, set, variation)) {
         Ok(Ok(status)) => status,
         Ok(Err(err)) => {
+            sv_vkcore::vk_device::checkpoint_pipelines();
             // The trap immediately follows the return. Send the root cause and
             // all context in a single write, as on the primary proxy path.
             let line = format!(

@@ -214,21 +214,14 @@ pub fn sampled_view(fmt: u8) -> Result<crate::startup_txd_view::TxdSampledView> 
 /// Kinds/formats the native owner can serve: 2D/arrays and full-allocation 3D surfaces,
 /// single sample, a sampled mapping and verified storage geometry. Volumes use the shared
 /// planner's slab equations (covered by the Kyty tiler oracle), never array-layer arithmetic.
-/// Volumes with D>0 and streamed cubes remain explicitly unserved.
-///
-/// Cubes were tried (boot t7431a) and withdrawn: the planner strides whole per-face chains
-/// (face `n` at `n * chain`), but with three dropped levels only a prefix of the record is
-/// committed and the smallest level of face 1 (512x512x6 BC6H: chain + 0x56000) or face 3
-/// (BC1: chain + 0x81000) is already unreadable, so the resident levels of all six faces lie
-/// together at the front. Whole cube records (no dropped level) also carry a size rounded up
-/// to 64 KiB (0x102000 -> 0x110000, 0x204000 -> 0x210000) that the exact footprint check
-/// rejects. The cube chain order has to be established before cubes are admitted.
+/// A cube view needs six square faces. Check the allocation separately:
+/// a sparse record cannot use a complete allocation's face strides.
 pub fn lowerable(d: &Desc, hw_format: u32) -> Result<(), &'static str> {
-    if d.kind == 2 {
-        return Err("cube chain layout not established");
+    if d.kind == 2 && (d.w != d.h || d.cnt != 6 || d.tile != 5) {
+        return Err("expected a square, six-face tiled cube");
     }
-    if !matches!(d.kind, 1 | 3) || d.samples != 0 {
-        return Err("kind/samples not a single-sample 2D (array) or 3D texture");
+    if !matches!(d.kind, 1..=3) || d.samples != 0 {
+        return Err("unsupported texture kind or sample count");
     }
     if sampled_view(d.fmt).is_err() {
         return Err("engine format has no TXD sampled mapping");
@@ -242,7 +235,11 @@ pub fn lowerable(d: &Desc, hw_format: u32) -> Result<(), &'static str> {
 /// The console surface layout of the resident chain through the shared TXD planner; its source
 /// span must equal `bytes` (one complete chain for exactly this description).
 pub fn plan(d: &Desc, hw_format: u32, bytes: u64) -> Result<TxdLayout> {
-    let layout = plan_txd_layout(TxdSourceDesc {
+    if d.kind == 2 {
+        lowerable(d, hw_format).map_err(anyhow::Error::msg)?;
+        return cube_surface(d, hw_format, bytes);
+    }
+    let source = TxdSourceDesc {
         kind: d.kind,
         hw_format: u8::try_from(hw_format)?,
         tile_mode: d.tile,
@@ -251,8 +248,8 @@ pub fn plan(d: &Desc, hw_format: u32, bytes: u64) -> Result<TxdLayout> {
         depth_or_layers: u32::from(d.cnt.max(1)),
         mip_levels: u32::from(d.mips),
         footprint: usize::try_from(bytes)?,
-    })
-    .map_err(anyhow::Error::msg)?;
+    };
+    let layout = plan_txd_layout(source).map_err(anyhow::Error::msg)?;
     ensure!(
         layout.source_bytes as u64 == bytes,
         "planned source span {:#x} differs from the record's {bytes:#x} bytes",
@@ -261,8 +258,27 @@ pub fn plan(d: &Desc, hw_format: u32, bytes: u64) -> Result<TxdLayout> {
     Ok(layout)
 }
 
+fn tiled_cube(d: &Desc, hw_format: u32) -> Result<TxdLayout> {
+    sv_stream_bridge::startup_txd_layout::plan_txd_surface(TxdSourceDesc {
+        kind: d.kind, hw_format: u8::try_from(hw_format)?, tile_mode: d.tile,
+        width: d.w.into(), height: d.h.into(), depth_or_layers: d.cnt.into(),
+        mip_levels: d.mips.into(), footprint: 0,
+    }).map_err(anyhow::Error::msg)
+}
+
+fn cube_surface(d: &Desc, hw_format: u32, bytes: u64) -> Result<TxdLayout> {
+    let layout = tiled_cube(d, hw_format)?;
+    let span = layout.source_bytes as u64;
+    // The large streaming pool rounds allocations above 24 4-KiB
+    // pages to 64 KiB. Smaller exact records use the payload length.
+    ensure!(bytes == span || (span > 24 * 4096 && bytes == span.next_multiple_of(65536)),
+        "cube span {span:#x} incompatible with record {bytes:#x}");
+    Ok(layout)
+}
+
 /// The description of the chain that remains when the top `k` levels of `d` are gone.
 pub fn reduced_desc(d: &Desc, k: u32) -> Option<Desc> {
+    if k >= u16::BITS { return None; }
     let mips = u32::from(d.mips).checked_sub(k).filter(|&m| m >= 1)?;
     let mut r = *d;
     r.w = (d.w >> k).max(1);
@@ -285,6 +301,31 @@ pub fn reduced_desc(d: &Desc, k: u32) -> Option<Desc> {
 /// 7-level chain). `k` is found by footprint: `dropped` first, then every smaller `k`; several
 /// matching `k` are accepted only when they place every resident level identically.
 pub fn plan_resident(d: &Desc, hw_format: u32, bytes: u64, dropped: u32) -> Result<(TxdLayout, u32)> {
+    if d.kind == 2 {
+        // RebuildRetailStreamedTextureView 01342938..01342A35:
+        // kind 2 with bit 12 clear describes the resident dimensions at
+        // base mip zero. This applies before AND after a storage move.
+        // Count * element size bounds the read, it does not select face stride.
+        ensure!(dropped < 15 && dropped < u32::from(d.mips), "cube has no resident mip");
+        if dropped == 0 || d.f11 & 0x1000 != 0 {
+            return Ok((plan(d, hw_format, bytes)?, 0));
+        }
+        lowerable(d, hw_format).map_err(anyhow::Error::msg)?;
+        ensure!(u32::from(d.w) >> dropped != 0, "cube base level exceeds extent");
+        let reduced = reduced_desc(d, dropped).context("empty reduced cube")?;
+        let layout = match cube_surface(&reduced, hw_format, bytes) {
+            Ok(layout) => layout,
+            Err(_) => {
+                // Initial reservations still advertise the full footprint.
+                // Validate that bound separately and read only resident spans.
+                let full = plan(d, hw_format, bytes)?;
+                let resident = tiled_cube(&reduced, hw_format)?;
+                ensure!(resident.source_bytes <= full.source_bytes, "cube exceeds reservation");
+                resident
+            }
+        };
+        return Ok((layout, dropped));
+    }
     // Equal footprints do NOT prove volume storage identity: a reduced thick mip-tail
     // allocation can occupy the same block as the original yet use different tail origins.
     // Until the title supplies the allocation's actual base level, admit volumes only at D=0.
@@ -365,6 +406,33 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     }
     let d = record.desc;
     let hw = hw_format(image, d.fmt).unwrap_or(0);
+    if d.kind == 2 {
+        static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *TRACE.get_or_init(|| std::env::var("SKYLINEVICE_CUBE_TRACE").as_deref() == Ok("1")) {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut key = DefaultHasher::new();
+            (&raw[56..70], bytes, request.dropped_levels).hash(&mut key);
+            sv_core::startup_guard_log::observe_once("0133FEE0 streamed cube", key.finish(), || {
+                let (prefix, stop) = readable_prefix(record.data, bytes as usize, |at| {
+                    // SAFETY: VirtualQuery only inspects mapping metadata. The output is a
+                    // writable, correctly sized C structure containing only integer fields.
+                    let mut info = std::mem::MaybeUninit::<MemoryBasicInformation>::uninit();
+                    let size = std::mem::size_of::<MemoryBasicInformation>();
+                    let got = unsafe { VirtualQuery(at as *const u8, info.as_mut_ptr(), size) };
+                    if got != size {
+                        return None;
+                    }
+                    let info = unsafe { info.assume_init() };
+                    Some((info.base_address, info.region_size, info.state, info.protect))
+                });
+                format!(
+                    "caller={ret_elf:#010x} backing={backing:#x} desc={d:?} fmt={:#x} hw={hw:#x} dropped={} bytes={bytes:#x} readable_prefix={prefix:#x} stop={stop} +08={:#x} +0c={:#x} element_bytes={:#x} +10={:#x} +18={:#x} +54={:#x} +58={:#x} +5c={:#x}",
+                    d.fmt, request.dropped_levels, record.count, u16_at(&raw, 12), record.element_bytes,
+                    record.flags, record.data, record.total, u32_at(&raw, 0x58), u32_at(&raw, 0x5c)
+                )
+            });
+        }
+    }
     // A sampled slot naming this texture gets the placeholder of its shape whenever the texels
     // are not held natively; the placeholder is made here, never at bind time.
     let unserved = |why: String| {
@@ -389,7 +457,12 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     let mips = u32::from(d.mips);
     // Reject an unverified layout BEFORE allocating a device image. Unsupported content is
     // explicitly unserved, not a repeatedly allocated, permanently empty real resource.
-    let (layout, skipped) = match plan_resident(&d, hw, bytes, request.dropped_levels) {
+    let base_level = if d.kind == 2 {
+        request.first_mip.max(request.dropped_levels)
+    } else {
+        request.dropped_levels
+    };
+    let (layout, skipped) = match plan_resident(&d, hw, bytes, base_level) {
         Ok(planned) => planned,
         Err(error) => {
             count(&LAYOUT_FAILURES, 1);
@@ -445,7 +518,7 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     // r172: only levels >= D are resident; count*bytes is the size of the WHOLE chain, whose top
     // D levels lie in address space the title never backed. Upload the newly resident levels
     // (those below what is already uploaded), reading only their source spans.
-    let step = residency(previous, request.dropped_levels, mips);
+    let step = residency(previous, base_level, mips);
     let mut first = step.upload.end; // lowest level read successfully so far
     let mut source = Vec::new();
     if !step.upload.is_empty() {
@@ -488,7 +561,7 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
         count(&UPLOADED_MIPS, chain.len() as u64);
         for bytes in &chain { count(&UPLOADED_BYTES, bytes.len() as u64); }
     }
-    let state = after_call(previous, request.dropped_levels, mips, uploaded.start.min(step.upload.end));
+    let state = after_call(previous, base_level, mips, uploaded.start.min(step.upload.end));
     tex::streamed_publish(image, backing, native, state);
     tex::streamed_register_view(image, backing, record.inline_view, &d, None);
     // The same texture needs the placeholder once its pages are released or while no level
@@ -579,6 +652,33 @@ unsafe extern "system" {
     fn VirtualQuery(address: *const u8, info: *mut MemoryBasicInformation, length: usize) -> usize;
 }
 
+/// Mapping evidence only. A readable page does not establish which face or mip it holds.
+fn readable_prefix(
+    address: usize,
+    len: usize,
+    mut query: impl FnMut(usize) -> Option<(usize, usize, u32, u32)>,
+) -> (usize, &'static str) {
+    const COMMIT: u32 = 0x1000;
+    const READABLE: u32 = 0x02 | 0x04 | 0x08 | 0x20 | 0x40 | 0x80;
+    const GUARD: u32 = 0x100;
+    let Some(end) = address.checked_add(len) else { return (0, "overflow") };
+    let mut at = address;
+    for _ in 0..256 {
+        if at == end {
+            return (len, "record-end");
+        }
+        let Some((base, size, state, protect)) = query(at) else { return (at - address, "query-failed") };
+        if state != COMMIT || protect & READABLE == 0 || protect & GUARD != 0 {
+            return (at - address, "unreadable");
+        }
+        let Some(next) = base.checked_add(size).filter(|&next| base <= at && next > at) else {
+            return (at - address, "invalid-region");
+        };
+        at = next.min(end);
+    }
+    (at - address, if at == end { "record-end" } else { "region-limit" })
+}
+
 /// Page-by-page description of the first page of `[address, address + len)` that is not
 /// committed and readable (MEM_COMMIT, readable protection, no guard). Failure path only.
 fn first_unreadable_page(address: usize, len: usize) -> String {
@@ -646,6 +746,21 @@ pub unsafe extern "sysv64" fn skylinevice_streamed_texture_view(image: usize, ba
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streamed_cube_prefix_clips_regions_and_stops_before_unreadable_pages() {
+        let regions = |at| match at {
+            0x1800 => Some((0x1000, 0x2000, 0x1000, 4)),
+            0x3000 => Some((0x3000, 0x1000, 0x1000, 2)),
+            0x4000 => Some((0x4000, 0x1000, 0x1000, 0x104)),
+            _ => panic!("unexpected query {at:#x}"),
+        };
+        assert_eq!(readable_prefix(0x1800, 0x1900, regions), (0x1900, "record-end"));
+        assert_eq!(readable_prefix(0x1800, 0x5000, regions), (0x2800, "unreadable"));
+        assert_eq!(readable_prefix(0, 1, |_| Some((0, 1, 0x2000, 4))), (0, "unreadable"));
+        assert_eq!(readable_prefix(usize::MAX, 1, regions), (0, "overflow"));
+        assert_eq!(readable_prefix(0, 1024, |at| Some((at, 1, 0x1000, 4))), (256, "region-limit"));
+    }
 
     fn hex<const N: usize>(s: &str) -> [u8; N] {
         let v: Vec<u8> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect();
@@ -780,14 +895,52 @@ mod tests {
     }
 
     #[test]
-    fn format_0x5b_and_volume_shapes_are_lowerable_cubes_and_0x0b_are_not() {
+    fn cube_face_stride_uses_resident_dimensions_independent_of_reservation() {
+        for (fmt, hw, stride, padded) in [(0x48, 0xaa, 0x2b000, 0x110000), (0x5f, 0xb3, 0x56000, 0x210000)] {
+            let d = Desc { w: 512, h: 512, cnt: 6, kind: 2, fmt, tile: 5, samples: 0, mips: 10, f11: 0x4000, f13: 0 };
+            let (layout, skip) = plan_resident(&d, hw, padded, 0).unwrap();
+            assert_eq!((skip, layout.source_bytes, layout.source_layer_or_slab_stride), (0, 6 * stride, stride));
+            assert_eq!(level_spans(&layout, 9), (0..6).map(|i| (i * stride, 4096)).collect::<Vec<_>>());
+            let records = if fmt == 0x48 { [0x50000, 0x12000, 0x6000] } else { [0x90000, 0x30000, 0xc000] };
+            for (i, bytes) in records.into_iter().enumerate() {
+                let dropped = i as u32 + 1;
+                let (small, skip) = plan_resident(&d, hw, bytes, dropped).unwrap();
+                assert_eq!((skip, small.array_layers, small.mips.len()), (dropped, 6, 10 - dropped as usize));
+                assert_eq!(small.mips[0].extent, [512 >> dropped, 512 >> dropped, 1]);
+                assert!(small.source_bytes <= bytes as usize);
+                assert!(plan_resident(&d, hw, bytes + 4096, dropped).is_err());
+            }
+            assert!(plan_resident(&d, hw, padded - 1, 0).is_err());
+            for capacity in [padded, 6 * stride as u64] {
+                let (sparse, base) = plan_resident(&d, hw, capacity, 3).unwrap();
+                assert_eq!(base, 3);
+                assert_eq!(sparse.source_bytes as u64, records[2]);
+                let spans = level_spans(&sparse, 6);
+                assert_eq!(spans.len(), 6);
+                assert!(spans.iter().all(|(start, len)| start + len <= sparse.source_bytes));
+            }
+            let fixed = Desc { f11: d.f11 | 0x1000, ..d };
+            let (full, base) = plan_resident(&fixed, hw, padded, 3).unwrap();
+            assert_eq!((base, full.source_layer_or_slab_stride), (0, stride));
+            assert!(plan_resident(&d, hw, padded, 15).is_err());
+        }
+    }
+
+    #[test]
+    fn format_0x5b_volume_and_cube_shapes_are_lowerable_but_0x0b_is_not() {
         // r167a 128x4 fmt 0x0B, base format 0x41: not in the verified storage table.
         let d = decode_desc(&hex::<16>("800004000100010b0500010040000100"));
         assert!(lowerable(&d, 0x41).is_err());
         assert_eq!(lowerable(&Desc { fmt: 0x5b, ..d }, 0x82), Ok(()));
-        // t1333i: 64x64x6 BC7 cube (kind 2): placeholder (chain order not established).
+        // BC7 uses the same tiler. The descriptor selects the base even on a full allocation.
         let cube = Desc { w: 64, h: 64, cnt: 6, kind: 2, fmt: 0x62, tile: 5, samples: 0, mips: 7, f11: 0x4000, f13: 0 };
-        assert_eq!(lowerable(&cube, 0xB5), Err("cube chain layout not established"));
+        assert!(lowerable(&cube, 0xB5).is_ok());
+        assert!(plan_resident(&cube, 0xB5, 0xc000, 0).is_ok());
+        assert_eq!(plan_resident(&cube, 0xB5, 0xc000, 1).unwrap().0.mips[0].extent, [32, 32, 1]);
+        assert!(lowerable(&Desc { cnt: 12, ..cube }, 0xB5).is_err());
+        assert!(lowerable(&Desc { h: 32, ..cube }, 0xB5).is_err());
+        let tail = Desc { w: 16, h: 16, mips: 5, ..cube };
+        assert_eq!(plan_resident(&tail, 0xB5, 0x6000, 1).unwrap().0.mips[0].extent, [8, 8, 1]);
         // t7431a: the planner strides whole per-face chains; the 512x512x6 BC6H record with
         // three dropped levels had face 1's smallest level (chain + 0x56000) uncommitted.
         let big = Desc { w: 512, h: 512, cnt: 6, kind: 2, fmt: 0x5f, tile: 5, samples: 0, mips: 10, f11: 0x4000, f13: 0 };

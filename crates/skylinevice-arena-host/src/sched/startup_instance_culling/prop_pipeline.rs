@@ -274,7 +274,7 @@ fn create(device: &Device, pass: Pass, count: u32, work_records: WorkRecords, sh
         let module = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&shader.spirv), None)?;
         let stage = vk::PipelineShaderStageCreateInfo::default().stage(STAGE).module(module).name(c"main");
         let info = vk::ComputePipelineCreateInfo::default().layout(owner.layout).stage(stage);
-        let result = device.create_compute_pipelines(vk::PipelineCache::null(), &[info], None);
+        let result = device.create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None);
         device.destroy_shader_module(module, None);
         owner.handle = match result {
             Ok(pipelines) => pipelines[0],

@@ -78,6 +78,14 @@ fn state<'a, 'b>(cx: &'a mut Ctx<'b>) -> &'a mut State {
 
 /// Lower a retail fast-launch NGG stage (as built by the FXDB adapter) to one MeshEXT module.
 pub fn lower_mesh(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered> {
+    lower_direct(input, opts, &Default::default())
+}
+
+fn lower_direct(
+    input: &StageInput<'_>,
+    opts: &Options,
+    mirrors: &crate::varying_link::Mirrors,
+) -> Result<MeshLowered> {
     ensure!(
         super::is_ngg(input)
             && !input.wave32
@@ -95,15 +103,16 @@ pub fn lower_mesh(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered>
         code[at..at + 4].copy_from_slice(&((w & !0x007f_0000) | (2 << 16)).to_le_bytes());
         required_zero_user_bits.push((sel.user_dword, sel.mask));
     }
-    lower_mesh_code(input, &code, opts, &Default::default(), required_zero_user_bits)
+    lower_linked_mesh_code(input, &code, opts, &Default::default(), required_zero_user_bits, mirrors)
 }
 
-fn lower_mesh_code(
+fn lower_linked_mesh_code(
     input: &StageInput<'_>,
     code: &[u8],
     opts: &Options,
     reflection: &crate::reflect::ReflectOptions,
     required_zero_user_bits: Vec<(u32, u32)>,
+    mirrors: &crate::varying_link::Mirrors,
 ) -> Result<MeshLowered> {
     let mut m = input.clone();
     m.code = code;
@@ -116,7 +125,7 @@ fn lower_mesh_code(
         scratch_dwords_per_thread: 0,
     });
     let o = Options { wave: WaveModel::Workgroup, ..opts.clone() };
-    let lowered = crate::driver::lower_with_reflection(&m, &o, reflection)
+    let lowered = crate::driver::lower_linked(&m, &o, reflection, mirrors)
         .with_context(|| format!("mesh lowering of {}", input.key))?;
     Ok(MeshLowered { required_zero_user_bits, lowered, max_vertices: MAX_VERTICES, max_primitives: MAX_PRIMITIVES, workgroup: [LANES, 1, 1] })
 }
@@ -136,8 +145,7 @@ pub fn is_fast_launch(input: &StageInput<'_>) -> bool {
 /// binder joins. Draw contract: `vkCmdDrawMeshTasksEXT(M, 1, 1)`, workgroup `i` draws meshlet
 /// `meshlet_base + i`; [`MeshLowered::required_zero_user_bits`] must be clear in the pushed user dwords.
 pub fn lower_mesh_stage(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered> {
-    ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
-    label_mesh_stage(input, lower_mesh(input, opts)?)
+    MeshSelection::Direct.lower_stage(input, opts)
 }
 
 /// Preserve the retail GPU meshlet-list lookup and both selector bits. The caller
@@ -147,10 +155,7 @@ pub fn lower_mesh_list_stage(
     opts: &Options,
     reflection: &crate::reflect::ReflectOptions,
 ) -> Result<MeshLowered> {
-    ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
-    let prog = crate::decode(input.code)?;
-    list_selector(&prog, input.user_sgprs, reflection).with_context(|| format!("meshlet list of {}", input.key))?;
-    label_mesh_stage(input, lower_mesh_code(input, input.code, opts, reflection, vec![])?)
+    MeshSelection::Proxy(reflection).lower_stage(input, opts)
 }
 
 /// Keep both arms of the model's single-list switch. USER[10] selects a
@@ -160,12 +165,110 @@ pub fn lower_model_list_stage(
     opts: &Options,
     reflection: &crate::reflect::ReflectOptions,
 ) -> Result<MeshLowered> {
-    model_list_selector(input)?.with_context(|| format!("missing model list selector for {}", input.key))?;
-    ensure!(
-        reflection.runtime_typed_vsharp.get(LIST_TABLE) == Some(&crate::api::Comp::Uint),
-        "model meshlet list requires UINT elements at {LIST_TABLE}"
-    );
-    label_mesh_stage(input, lower_mesh_code(input, input.code, opts, reflection, vec![])?)
+    MeshSelection::Model(reflection).lower_stage(input, opts)
+}
+
+/// Keep list selection independent of varying linkage. Both the unpaired
+/// and linked entry points use the same selector checks and specialization.
+#[derive(Clone, Copy)]
+pub enum MeshSelection<'a> {
+    Direct,
+    Proxy(&'a crate::reflect::ReflectOptions),
+    Model(&'a crate::reflect::ReflectOptions),
+}
+
+impl MeshSelection<'_> {
+    pub fn lower_stage(self, input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered> {
+        self.lower(input, opts, &Default::default())
+    }
+
+    fn lower(
+        self, input: &StageInput<'_>, opts: &Options, mirrors: &crate::varying_link::Mirrors,
+    ) -> Result<MeshLowered> {
+        let reflection = match self {
+            Self::Direct => {
+                ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
+                return label_mesh_stage(input, lower_direct(input, opts, mirrors)?);
+            }
+            Self::Proxy(reflection) => {
+                ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
+                let prog = crate::decode(input.code)?;
+                list_selector(&prog, input.user_sgprs, reflection)
+                    .with_context(|| format!("meshlet list of {}", input.key))?;
+                reflection
+            }
+            Self::Model(reflection) => {
+                model_list_selector(input)?.with_context(|| format!("missing model list selector for {}", input.key))?;
+                ensure!(reflection.runtime_typed_vsharp.get(LIST_TABLE) == Some(&crate::api::Comp::Uint),
+                    "model meshlet list requires UINT elements at {LIST_TABLE}");
+                reflection
+            }
+        };
+        label_mesh_stage(input, lower_linked_mesh_code(input, input.code, opts, reflection, vec![], mirrors)?)
+    }
+}
+
+/// Select linked lowering from the live pair rather than a catalog ordinal.
+pub fn needs_mesh_link(mesh: &StageInput<'_>, pixel: &StageInput<'_>) -> Result<bool> {
+    Ok(!crate::varying_link::plan(mesh, pixel)?.is_empty())
+}
+
+pub use needs_mesh_link as needs_model_mirrors;
+
+/// Mixed P0/smooth meshlets need the same additional export on both sides.
+/// Do not change the mesh list selector or the fragment's single-sample contract.
+pub fn lower_model_list_pair(
+    mesh: &StageInput<'_>,
+    pixel: &StageInput<'_>,
+    opts: &Options,
+    pixel_opts: &Options,
+    reflection: &crate::reflect::ReflectOptions,
+) -> Result<(MeshLowered, Lowered)> {
+    lower_mesh_pair(mesh, pixel, opts, pixel_opts, MeshSelection::Model(reflection))
+}
+
+/// A P0 mirror or packed-half remap belongs to the exact mesh/pixel pair.
+pub fn lower_mesh_pair(
+    mesh: &StageInput<'_>,
+    pixel: &StageInput<'_>,
+    opts: &Options,
+    pixel_opts: &Options,
+    selection: MeshSelection<'_>,
+) -> Result<(MeshLowered, Lowered)> {
+    lower_mesh_pair_with_budget(mesh, pixel, opts, pixel_opts, selection, u32::MAX)
+}
+
+/// Budget counts non-builtin vec4 outputs, just as the device binder does.
+/// Only retry with compact linkage if the actual stage exceeds that budget.
+pub fn lower_mesh_pair_with_budget(
+    mesh: &StageInput<'_>,
+    pixel: &StageInput<'_>,
+    opts: &Options,
+    pixel_opts: &Options,
+    selection: MeshSelection<'_>,
+    max_params: u32,
+) -> Result<(MeshLowered, Lowered)> {
+    let mut mirrors = crate::varying_link::plan(mesh, pixel)?;
+    ensure!(!mirrors.is_empty(), "no paired mesh varyings");
+    let mut ms = selection.lower(mesh, opts, &mirrors)?;
+    let params = |m: &MeshLowered| m.lowered.outputs.iter().filter(|o| o.builtin.is_none()).count() as u32;
+    if params(&ms) > max_params {
+        crate::varying_link::compact_mesh(mesh, pixel, &mut mirrors, params(&ms) - max_params)?;
+        ms = selection.lower(mesh, opts, &mirrors)?;
+        ensure!(params(&ms) <= max_params, "packed mesh exceeds {max_params} output locations");
+    }
+    let ps = crate::driver::lower_linked(pixel, pixel_opts, &Default::default(), &mirrors)?;
+    for (&semantic, m) in &mirrors.flat {
+        for slots in [&ms.lowered.outputs, &ps.inputs] {
+            ensure!(slots.iter().any(|o| o.builtin.is_none() && o.flat && o.semantic == semantic && o.location == m.location),
+                "missing paired mesh P0 varying {semantic} at {}", m.location);
+            if let Some(p) = mirrors.packed.get(&semantic) {
+                ensure!(slots.iter().any(|o| o.builtin.is_none() && !o.flat && o.location == p.location),
+                    "missing smooth destination for packed varying {semantic} at {}", p.location);
+            }
+        }
+    }
+    Ok((ms, ps))
 }
 
 fn label_mesh_stage(input: &StageInput<'_>, mut m: MeshLowered) -> Result<MeshLowered> {
@@ -498,7 +601,7 @@ pub(crate) fn export(cx: &mut Ctx<'_>, idx: usize, e: Export) -> Result<()> {
             store_vec(cx, &e, var, true)
         }
         32..=63 if e.mask != 0 => {
-            if let Some((lo, hi)) = crate::io::f16_param(cx.input, e.target - 32)
+            if let Some((lo, hi)) = crate::io::f16_param(cx, e.target - 32)
                 .map_err(|x| cx.unsupported(idx, x.to_string()))?
             {
                 ensure!(
@@ -511,13 +614,23 @@ pub(crate) fn export(cx: &mut Ctx<'_>, idx: usize, e: Export) -> Result<()> {
                 return crate::io::store_f16_param(cx, e, lo_var, hi_var, Some(lane));
             }
             let slot = crate::io::param_slot(cx.input, e.target - 32).map_err(|x| cx.unsupported(idx, x.to_string()))?;
-            let var = param_var(cx, &slot);
-            store_vec(cx, &e, var, false)?;
+            if let Some(p) = crate::varying_link::packed(cx, slot.semantic) {
+                ensure!(e.mask & (1 << p.source_channel) != 0, "missing packed mesh export component");
+                let var = param_var(cx, &crate::io::slot(p.location, 4, None));
+                let mut moved = Export { mask: 1 << p.channel, ..e };
+                moved.src[p.channel as usize] = e.src[p.source_channel as usize];
+                store_vec(cx, &moved, var, false)?;
+            } else {
+                let var = param_var(cx, &slot);
+                let mask = e.mask & !crate::varying_link::reserved_channels(cx, slot.location);
+                store_vec(cx, &Export { mask, ..e }, var, false)?;
+            }
             if let Some(m) = crate::varying_link::mirror(cx, slot.semantic) {
                 ensure!(e.mask & m.channels == m.channels, "PARAM{} export omits a P0 mirror channel", e.target - 32);
                 let mirror = IoSlot { location: m.location, flat: true, ..slot };
                 let var = param_var(cx, &mirror);
-                store_vec(cx, &e, var, false)?;
+                let mask = if m.location == slot.semantic { m.channels } else { e.mask };
+                store_vec(cx, &Export { mask, ..e }, var, false)?;
             }
             Ok(())
         }
@@ -959,6 +1072,30 @@ mod tests {
     }
 
     #[test]
+    fn mesh_pair_remaps_f16_export_only_with_a_linked_plan() -> Result<()> {
+        let prog = decode(&[0xf800_0243, 0x0000_0c07, 0xbf81_0000]);
+        let mut input = input_with(0);
+        input.wave32 = true;
+        input.outputs = vec![0x300404, 0x050c];
+        let code = 0xbf81_0000u32.to_le_bytes();
+        let mut ps = StageInput::new(StageKey::default(), Stage::Pixel, &code);
+        ps.inputs = vec![0x300004, 0];
+        ps.interpolants = vec![(0x300004, Some(0x300404)), (0, None)];
+        assert!(needs_mesh_link(&input, &ps)?);
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+        cx.init_entry()?;
+        cx.scratch.insert(KEY, Box::new(State {
+            export_block: 0, dims: 0, position: None, primitives: None, params: vec![],
+        }));
+        let e = crate::io::export(&prog.ins[0]);
+        assert!(export(&mut cx, 0, e).is_err());
+        cx.scratch.insert("flat_varying_mirrors", Box::new(crate::varying_link::plan(&input, &ps)?));
+        export(&mut cx, 0, e)?;
+        assert_eq!(state(&mut cx).params.iter().map(|p| p.0).collect::<Vec<_>>(), [4, 1]);
+        Ok(())
+    }
+
+    #[test]
     fn mesh_f16_param_writes_masked_pairs_to_the_same_vertex() -> Result<()> {
         let prog = decode(&[0xf800_0243, 0x0000_0c07, 0xbf81_0000]);
         let mut input = input_with(0);
@@ -999,7 +1136,10 @@ mod tests {
         assert_eq!(writes, [(lo, lane, x), (hi, lane, x), (lo, lane, y), (hi, lane, y)]);
         assert_eq!(stores, pointers);
         let mirror = crate::varying_link::Mirror { location: 1, channels: 3 };
-        cx.scratch.insert("flat_varying_mirrors", Box::new(crate::varying_link::Mirrors::from([(4, mirror)])));
+        cx.scratch.insert("flat_varying_mirrors", Box::new(crate::varying_link::Mirrors {
+            flat: [(4, mirror)].into(),
+            ..Default::default()
+        }));
         assert!(export(&mut cx, 0, e).unwrap_err().to_string().contains("P0"));
         Ok(())
     }

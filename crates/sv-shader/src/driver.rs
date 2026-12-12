@@ -74,7 +74,12 @@ fn lower_impl(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions, allow_quad_loops: bool,
     mirrors: &crate::varying_link::Mirrors, wave_reduce: bool,
 ) -> Result<Lowered> {
-    let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
+    let mut decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
+    let remaining = if input.stage == Stage::Pixel && !input.wave32 {
+        crate::wave::normalize_remaining(&mut decoded, input.code)?
+    } else {
+        Vec::new()
+    };
     let (mut prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
     let mut single_sample_contract = false;
     if opts.single_sample_adjust_ballot && input.stage == Stage::Pixel {
@@ -152,6 +157,19 @@ fn lower_impl(
     }
     cx.notes.append(&mut notes);
     cx.init_entry()?;
+    // The transformed head is valid only for the existing lane-local, single-trip proof.
+    // Never let a general-loop or physical-subgroup fallback execute the normalized code.
+    for (head, back) in remaining {
+        anyhow::ensure!(
+            cx.projects_wave() && cx.exec_plan().is_some_and(|p| {
+                prog.index_of(head).is_some_and(|h| {
+                    p.waterfall_reads.contains(&h) && p.waterfall_once.get(&h).is_some_and(|&b| prog.ins[b].pc == back)
+                })
+            }),
+            "remaining-mask waterfall at {head:#x} lacks a single-trip EXEC proof"
+        );
+        cx.note(format!("proved remaining-mask waterfall at {head:#x}"));
+    }
     if cx.projects_wave() {
         cx.note("proved lane-local wave projection: no packed subgroup masks");
     } else if wave == WaveModel::Subgroup && !input.wave32 {

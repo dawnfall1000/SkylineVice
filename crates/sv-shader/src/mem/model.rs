@@ -607,7 +607,8 @@ impl ImageDim {
             Self::Msaa2DArray => 4,
         }
     }
-    /// Derivative components per axis; `None` where the layout is not verified (cube) or invalid (msaa).
+    /// Plain derivative components per axis. Cubes need a separate face-plane
+    /// transform for explicit Grad and cannot use implicit arm-entry gradients.
     pub fn grads(self) -> Option<u8> {
         match self {
             Self::D1 | Self::D1Array => Some(1),
@@ -884,7 +885,13 @@ impl Image {
                     v.push(A::Compare);
                 }
                 if m.deriv != Deriv::None {
-                    let g = self.dim.grads().ok_or_else(|| MemError::Unsupported(format!("derivatives on {:?}", self.dim)))?;
+                    // PS3339 2A48 and 3270 carry two face-plane derivatives per
+                    // screen axis. The face selector has no derivative operand.
+                    let g = if self.dim == ImageDim::Cube && m.deriv == Deriv::D && matches!(self.kind, ImageKind::Sample(_)) {
+                        2
+                    } else {
+                        self.dim.grads().ok_or_else(|| MemError::Unsupported(format!("derivatives on {:?}", self.dim)))?
+                    };
                     v.extend((0..g).map(A::DerivDx));
                     v.extend((0..g).map(A::DerivDy));
                 }
@@ -1431,6 +1438,21 @@ mod tests {
     }
 
     #[test]
+    fn mubuf_signed_byte_with_idxen() {
+        // First word from 0-5468 at 0xfc8, with synthetic register operands and s_endpgm.
+        let words = [0xe024_2024u32, 0x8001_0100, 0xbf81_0000];
+        let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let program = crate::decode::decode_program_general(&code).unwrap();
+        assert_eq!(program.stop, None);
+        let i = &program.ins[0];
+        assert_eq!((i.enc, i.op, i.name, i.nw), (crate::decode::Enc::MUBUF, 9, "buffer_load_sbyte", 2));
+        let MemInst::Buffer(b) = MemInst::decode_at(&words, 0).unwrap().unwrap().0 else { panic!() };
+        assert_eq!(b.kind, BufferKind::Load);
+        assert_eq!(b.data, BufferData::Byte { signed: true, d16: D16::No });
+        assert_eq!((b.idxen, b.offset, b.data_dwords()), (true, 0x24, 1));
+    }
+
+    #[test]
     fn mubuf_dword_with_offen() {
         // buffer_load_dword v1, v0, s[4:7], 0 offen offset:8
         let w0 = (0x38 << 26) | (0x0c << 18) | (1 << 12) | 8;
@@ -1468,11 +1490,19 @@ mod tests {
     }
 
     #[test]
-    fn image_d_cube_is_refused() {
-        let op = 0x22u16; // image_sample_d
-        let w0 = (0x3c << 26) | ((op as u32) << 18) | (3 << 3) | (0xf << 8);
-        let MemInst::Image(i) = MemInst::decode_at(&[w0, 0], 0).unwrap().unwrap().0 else { panic!() };
-        assert!(matches!(i.addr_layout(), Err(MemError::Unsupported(_))));
+    fn image_d_cube_uses_face_plane_gradients_with_optional_clamp() {
+        use AddrComp::*;
+        let words = [0xf08c_071c, 0x026b_171a, 0x1c18_1d1b, 0x006d_1719];
+        let MemInst::Image(i) = MemInst::decode_at(&words, 0).unwrap().unwrap().0 else { panic!() };
+        let components = [DerivDx(0), DerivDx(1), DerivDy(0), DerivDy(1), Coord(0), Coord(1), Coord(2), Clamp];
+        assert_eq!(i.addr_layout().unwrap(), components);
+        assert_eq!(std::array::from_fn(|k| i.addr_vgpr(k)), [26, 27, 29, 24, 28, 25, 23, 109]);
+        assert_eq!(i.dim.grads(), None);
+        let MemInst::Image(mut plain) = MemInst::decode_at(&[0xf088_0718, 0x026b_1755], 0).unwrap().unwrap().0 else { panic!() };
+        assert_eq!(plain.addr_layout().unwrap(), components[..7]);
+        assert_eq!(plain.addr_vgpr(6), 91);
+        plain.kind = ImageKind::Sample(SampleMods { deriv: Deriv::Cd, ..Default::default() });
+        assert!(matches!(plain.addr_layout(), Err(MemError::Unsupported(_))));
     }
 
     #[test]

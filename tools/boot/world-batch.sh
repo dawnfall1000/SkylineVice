@@ -35,7 +35,7 @@ print(test.replace(chr(92), "/"), end="")
 tests=(
     instance_records_ rotating_root_lifetime_ startup_mode2_geometry::tests mounted_model_family
     mounted_model_shared_fields startup_crenderer_init::tests model_row_zero model_extra
-    native_geometry::mesh_route::tests proxy_contract::tests first_frame_root_follows mesh_shared_texture::top_down::tests
+    native_geometry::mesh_route::tests first_world_preserves_both_selection_paths proxy_contract::tests first_frame_root_follows mesh_shared_texture::top_down::tests
     mesh_shared_buffer::tests mesh_shared_texture::tests depth_first_root::tests startup_terrain_pass::tests
     world_raster::tests static_sampler_ auxiliary_camera_semantic native_renderer_context::tests
     mesh_frame_row::tests model_material::tests mesh_ripple::tests depth_images::tests depth_bank::tests

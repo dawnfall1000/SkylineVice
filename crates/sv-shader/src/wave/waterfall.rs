@@ -25,6 +25,127 @@ use crate::wave::vgpr_writes;
 /// Instructions scanned after the read for the compare.
 const WINDOW: usize = 12;
 
+/// PS 1-1769 +06c8. The source loop keeps EXEC intact across iterations and
+/// chooses the first set bit of a separate remaining mask. Each key group
+/// writes once because the key VGPR never changes. With no loop-carried
+/// inputs, an invocation can execute just its own group. Convert that case
+/// to the existing single-trip proof, preserving byte addresses. The caller
+/// must verify every returned (head, back edge) against the final EXEC plan.
+pub(crate) fn normalize_remaining(prog: &mut Program, code: &[u8]) -> anyhow::Result<Vec<(u32, u32)>> {
+    let mut bytes = None;
+    let mut proofs = Vec::new();
+    for (h, first) in prog.ins.iter().enumerate() {
+        if first.name != "s_ff1_i32_b64" {
+            continue;
+        }
+        let Some((tail, key, saved, remaining)) = remaining_shape(prog, h) else { continue };
+        let out = bytes.get_or_insert_with(|| code.to_vec());
+        let head = first.pc + 4;
+        let back = prog.ins[tail].pc + 4;
+        let mut write = |pc: u32, word: u32| {
+            out[pc as usize..pc as usize + 4].copy_from_slice(&word.to_le_bytes());
+        };
+        // Hoist the original EXEC save. Reuse remaining for the inner save,
+        // so the planner's normal live-out check also covers this scratch pair.
+        write(first.pc, 0xbe80_047e | saved << 16);
+        write(head, 0x7e00_0500 | first.sdst7() << 17 | key);
+        write(head + 4, crate::decode::S_NOP_0);
+        let save = &prog.ins[h + 3];
+        write(save.pc, 0xbe80_2400 | remaining << 16 | (save.w[0] & 255));
+        write(back - 4, 0x8afe_7e00 | remaining); // exec = original & !selected
+        let rel = i16::try_from((i64::from(head) - i64::from(back) - 4) / 4)?;
+        write(back, 0xbf89_0000 | u32::from(rel as u16));
+        write(back + 4, 0xbefe_0400 | saved);
+        proofs.push((head, back));
+    }
+    if let Some(bytes) = bytes {
+        *prog = crate::decode::decode_program_general(&bytes)?;
+    }
+    Ok(proofs)
+}
+
+fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
+    let ins = &prog.ins;
+    let [first, read, cmp, save, skip] = ins.get(h..h + 5)? else { return None };
+    let remaining = first.w[0] & 255;
+    let lane = first.sdst7();
+    let key = read.w[1] & 255;
+    let matched = (cmp.w[1] >> 8) & 127;
+    let saved = save.sdst7();
+    let pairs = [remaining, matched, saved];
+    if pairs.iter().any(|&r| r >= 104 || r % 2 != 0)
+        || remaining == matched || remaining == saved || matched == saved
+        || lane != 106
+        || read.w[0] != 0xd760_0000 | lane || read.w[1] != (lane << 9) | 256 | key
+        || cmp.w[0] != 0x7d84_00f9 | (key << 9) || cmp.w[1] != 0x0686_8000 | (matched << 8) | lane
+        || save.w[0] != 0xbe80_2400 | (saved << 16) | matched
+        || skip.name != "s_cbranch_execz"
+    {
+        return None;
+    }
+    let tail = prog.index_of(skip.branch_target())?;
+    let [remove, restore, back] = ins.get(tail..tail + 3)? else { return None };
+    if remove.w[0] != 0x8a80_0000 | remaining << 16 | matched << 8 | remaining
+        || restore.w[0] != 0xbefe_0400 | saved
+        || back.name != "s_cbranch_scc1" || back.branch_target() != first.pc
+    {
+        return None;
+    }
+    // Only a straight-line copy of EXEC, with no intervening change of either mask.
+    let mask = 3u128 << remaining;
+    let init = (0..h).rev().find(|&j| {
+        access(&ins[j]).is_none_or(|a| a.swrite & (mask | (3u128 << 126)) != 0)
+    })?;
+    if ins[init].w[0] != 0xbe80_047e | remaining << 16
+        || ins[init + 1..h].iter().any(|i| {
+            !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P | Enc::VOPC)
+                && !matches!(i.name, "s_mov_b64" | "s_waitcnt" | "s_bfm_b32")
+        })
+    {
+        return None;
+    }
+    for i in ins {
+        if matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64") {
+            return None;
+        }
+        if i.enc == Enc::SOPP && i.name.contains("branch") && i.pc != skip.pc && i.pc != back.pc {
+            let inside = |pc| ins[init].pc < pc && pc <= back.pc;
+            if inside(i.pc) || inside(i.branch_target()) {
+                return None;
+            }
+        }
+    }
+    // Only descriptor arithmetic and loads followed by a single sample.
+    // Reject any scalar read before its first local definition if a later
+    // iteration could see a different value. No alternate entries or exits.
+    let body = ins.get(h + 5..tail)?;
+    let (sample, setup) = body.split_last()?;
+    if sample.name != "image_sample_a" || setup.iter().any(|i| !matches!(i.name,
+        "s_lshl4_add_u32" | "s_or_b32" | "s_buffer_load_dword" | "s_buffer_load_dwordx8" |
+        "s_mov_b32" | "s_waitcnt" | "s_lshl_b32" | "v_mov_b32"
+    )) {
+        return None;
+    }
+    let reserved = mask | 3u128 << saved | 3u128 << matched;
+    let mut written = 1u128 << lane;
+    let mut incoming = 0u128;
+    for i in body {
+        let a = access(i)?;
+        if a.scc_read || (a.sread | a.swrite) & reserved != 0
+            || vgpr_writes(i)?.iter().any(|&(base, len)| (base..base + len).contains(&key))
+            || a.swrite & (3u128 << 126) != 0 || i.dpp_sdwa().is_some()
+        {
+            return None;
+        }
+        incoming |= a.sread & !written;
+        written |= a.swrite;
+        if incoming & written != 0 {
+            return None;
+        }
+    }
+    Some((tail, key, saved, remaining))
+}
+
 /// `v_readfirstlane_b32 sD, vS` at `idx` followed (before `sD` or `vS` changes) by an integer-equality compare of
 /// `sD` with `vS` that narrows EXEC (`v_cmpx_eq_*`, or `v_cmp_eq_*` whose mask feeds `s_and_saveexec_b64`).
 pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
@@ -128,6 +249,53 @@ mod tests {
     }
 
     const END: u32 = 0xbf81_0000;
+
+    // PS 1-1769 +066c and +06c8..+0724, with independent preheader arithmetic omitted.
+    const REMAINING: &[u32] = &[
+        0xbecc_047e, 0xbeea_144c, 0xd760_006a, 0x0000_d552, 0x7d84_a4f9, 0x0686_886a,
+        0xbec8_2408, 0xbf88_000e, 0x98ea_5c6a, 0x8847_5d3b, 0xf420_1a8e, 0xd400_0790,
+        0xbec4_0338, 0xbec5_0339, 0xbec6_033a, 0xbf8c_c07f, 0x8f6a_856a, 0xf42c_051a,
+        0xd400_0000, 0xbf8c_007f, 0xf080_0509, 0x0225_2b3f, 0x8acc_084c, 0xbefe_0448,
+        0xbf85_ffe8, 0xbeea_0448, END,
+    ];
+
+    #[test]
+    fn remaining_mask_keeps_saved_exec_and_uses_a_checked_single_trip() {
+        let mut p = prog(REMAINING);
+        let bytes = REMAINING.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+        assert_eq!(normalize_remaining(&mut p, &bytes).unwrap(), [(8, 92)]);
+        let head = p.index_of(8).unwrap();
+        let back = p.index_of(92).unwrap();
+        assert_eq!(p.ins[back].branch_target(), 8);
+        assert_eq!(p.ins[back + 1].w[0], 0xbefe_0448);
+        assert_eq!(waterfall_compare(&p, head), p.index_of(16));
+        let plan = crate::exec::plan_walk(&p, p.ins.len() - 1, None, false).unwrap();
+        assert_eq!(plan.waterfall_once.get(&head), Some(&back));
+        assert!(plan.waterfall_reads.contains(&head));
+    }
+
+    #[test]
+    fn remaining_mask_rejects_mismatched_registers_edges_and_effects() {
+        for (index, word) in [
+            (0, 0xbecc_0480), // empty instead of initial EXEC
+            (3, 0x0000_d352), // another lane-index source
+            (4, 0x7d84_a2f9), // compare a different VGPR
+            (5, 0x0680_886a), // byte select
+            (6, 0xbec8_240a), // saveexec consumes another mask
+            (7, 0xbf88_000d), // skip targets the sample interior
+            (9, 0x8847_5d47), // loop-carried scalar input
+            (9, 0x7ea4_0280), // overwrite the key
+            (9, 0xbf90_0000), // sendmsg
+            (22, 0x8acc_064c), // remove the wrong group
+            (23, 0xbefe_044a), // restore another EXEC
+            (24, 0xbf85_ffe9), // back edge skips ff1
+            (25, 0xbf82_ffed), // external entry into the body
+        ] {
+            let mut ws = REMAINING.to_vec();
+            ws[index] = word;
+            assert!(remaining_shape(&prog(&ws), 1).is_none(), "{index} {word:#x}");
+        }
+    }
 
     #[test]
     fn readfirstlane_followed_by_the_equality_cmpx_is_a_waterfall_head() {

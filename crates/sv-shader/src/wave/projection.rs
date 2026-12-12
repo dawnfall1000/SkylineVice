@@ -572,9 +572,13 @@ mod tests {
         // per-invocation s0/s1 may feed lane-local reads ...
         let live = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, READ_S0, END]);
         assert!(live.is_ok(), "{live:?}");
-        // ... but not a wave-uniform consumer (s_load_dword s2, s[0:1], 0: s0 is a descriptor/address word)
-        let err = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, 0xf400_0080, 0xfa00_0000, END]).unwrap_err();
-        assert!(format!("{err:#}").contains("needs exact Wave64"));
+        // The strict proof must reject a varying s0 as an SMEM base. The
+        // driver retries with per-invocation scalars after that refusal.
+        let words = [CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, 0xf400_0080, 0xfa00_0000, END];
+        let err = prove_shape_why_public(Stage::Pixel, false, &shape(&words)).unwrap_err();
+        assert!(err.contains("wave-uniform operand s0"), "{err}");
+        let retried = pixel(&words).unwrap();
+        assert!(retried.notes.iter().any(|n| n.contains("1 predicated branches")), "{:?}", retried.notes);
     }
 
     #[test]

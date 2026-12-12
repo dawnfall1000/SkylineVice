@@ -12,6 +12,22 @@ use crate::vk_upload_ring::{UploadLimits, UploadQueue};
 pub const TITLE_PAGE_BYTES: u64 = 64 * 1024;
 static RENDERER_POOL: Mutex<Option<RendererPool>> = Mutex::new(None);
 
+/// Optional preparation must never wait for the renderer while an effect is published.
+pub fn try_shader_device() -> Option<(vk::Device, EnabledShaderFeatures)> {
+    let guard = RENDERER_POOL.try_lock().ok()?;
+    let pool = guard.as_ref()?;
+    Some((pool.device.handle(), pool.enabled_shader_features))
+}
+
+/// Flush the current cache before a diagnostic stop that will bypass Drop.
+pub fn checkpoint_pipelines() {
+    if let Ok(guard) = RENDERER_POOL.try_lock() {
+        if let Some(pool) = guard.as_ref() {
+            unsafe { crate::pipeline_cache::checkpoint(&pool.device) };
+        }
+    }
+}
+
 /// The sole serialization point for renderer device, queue and owner access.
 /// Composition must not re-enter this lock from an operation borrowing the pool.
 pub fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<RendererPool>>> {
@@ -85,6 +101,7 @@ pub struct EnabledShaderFeatures {
     mesh_shader: MeshShaderSupport,
     ray_tracing: RayTracingSupport,
     clip_distance: bool,
+    resource_min_lod: bool,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -127,6 +144,15 @@ impl MeshShaderCaps {
         let pad = |n: u32, g: u32| u64::from(n.next_multiple_of(g.max(1)));
         pad(MESH_MAX_OUTPUT_VERTICES, self.per_vertex_granularity) * 16 * u64::from(1 + params)
             + pad(MESH_MAX_OUTPUT_PRIMITIVES, self.per_primitive_granularity) * 16
+    }
+
+    /// Budget for user vec4 outputs after reserving position and triangle
+    /// indices. Use the same padded sizes as the final pipeline check.
+    pub fn param_budget(&self) -> u32 {
+        let fixed = self.output_bytes(0);
+        let stride = self.output_bytes(1) - fixed;
+        let by_memory = u64::from(self.max_output_memory_size).saturating_sub(fixed) / stride;
+        (by_memory as u32).min((self.max_output_components / 4).saturating_sub(1))
     }
 
     /// Per-pipeline limits of one lowered mesh stage (`params` vec4 outputs, `lds_bytes` workgroup storage).
@@ -339,8 +365,13 @@ impl EnabledShaderFeatures {
         Ok(())
     }
 
+    pub fn shader_resource_min_lod(self) -> bool {
+        self.resource_min_lod
+    }
+
     fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
         self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
+        self.resource_min_lod = enabled.shader_resource_min_lod == vk::TRUE;
         self
     }
 
@@ -469,6 +500,7 @@ impl Drop for RendererPool {
         // blocks before the device goes away.
         crate::vk_memory::retire_device(&self.device);
         unsafe {
+            crate::pipeline_cache::retire(&self.device);
             self.device.destroy_semaphore(self.timeline, None);
             self.device.free_memory(self.memory, None);
             self.device.destroy_device(None);
@@ -612,6 +644,8 @@ impl RendererPool {
                         swapchain_maintenance1,
                         device_plan,
                     )) => {
+                        let props = owner.instance.get_physical_device_properties(physical);
+                        crate::pipeline_cache::register(&device, &props);
                         return Ok(Self {
                             services: DeviceServices {
                                 device,
@@ -936,6 +970,13 @@ mod tests {
         // 128 x 16 x 11 + 128 x 16 = 24576 bytes fits the 32768 minimum; 32-granularity changes nothing at 128.
         assert_eq!(caps.output_bytes(MESH_MAX_PARAMS), 24576);
         assert_eq!(MeshShaderCaps { per_vertex_granularity: 96, ..caps }.output_bytes(0), 192 * 16 + 128 * 16);
+        assert_eq!(caps.param_budget(), 14);
+        for limits in [caps, MeshShaderCaps { per_vertex_granularity: 96, ..caps },
+            MeshShaderCaps { max_output_components: 31, ..caps }] {
+            let budget = limits.param_budget();
+            assert!(limits.check_stage(budget, 0).is_ok());
+            assert!(limits.check_stage(budget + 1, 0).is_err());
+        }
         assert!(caps.check_stage(4, 148 * 4).is_ok());
         assert!(caps.check_stage(40, 0).is_err(), "output components");
         let features = EnabledShaderFeatures::default();
@@ -950,6 +991,7 @@ fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::Physic
     vk::PhysicalDeviceFeatures::default()
         .depth_clamp(available.depth_clamp != 0)
         .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
+        .shader_resource_min_lod(available.shader_resource_min_lod == vk::TRUE)
         .image_cube_array(available.image_cube_array != 0)
         .texture_compression_bc(available.texture_compression_bc != 0)
         .shader_storage_image_extended_formats(

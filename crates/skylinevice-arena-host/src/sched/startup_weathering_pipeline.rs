@@ -112,7 +112,7 @@ impl GeneratorPipeline {
             let info = [vk::ComputePipelineCreateInfo::default()
                 .stage(stage)
                 .layout(out.layout)];
-            let result = device.create_compute_pipelines(vk::PipelineCache::null(), &info, None);
+            let result = device.create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&device), &info, None);
             device.destroy_shader_module(shader, None);
             out.pipeline = match result {
                 Ok(pipelines) => pipelines[0],

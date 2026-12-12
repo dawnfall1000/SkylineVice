@@ -139,13 +139,18 @@ pub(crate) fn f16_locations(location: u32) -> Result<(u32, u32)> {
     Ok((location, location ^ 8))
 }
 
-pub(crate) fn f16_param(input: &StageInput, target: u32) -> Result<Option<(IoSlot, IoSlot)>> {
+pub(crate) fn f16_param(cx: &Ctx<'_>, target: u32) -> Result<Option<(IoSlot, IoSlot)>> {
+    f16_slots(cx.input, target, |lo| crate::varying_link::half_location(cx, lo))
+}
+
+fn f16_slots(input: &StageInput, target: u32, remap: impl FnOnce(u32) -> Option<u32>) -> Result<Option<(IoSlot, IoSlot)>> {
     let all: Vec<u32> = input.outputs.iter().copied().filter(|w| (*w >> 8) & 255 == target).collect();
     let [word] = all[..] else { return Ok(None) };
     if word >> 16 != F16_PAIR_FLAG {
         return Ok(None);
     }
     let (lo, hi) = f16_locations(location(word))?;
+    let hi = remap(lo).unwrap_or(hi);
     ensure!(
         !input.outputs.iter().any(|w| *w != word && location(*w) == hi),
         "is_f16 PARAM{target} high-half location {hi} is already used by another output"
@@ -263,9 +268,6 @@ fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
     let p1 = i.name == "v_interp_p1_f32";
     let p = param(i);
     let ena = pixel_enable(cx.input).map_err(|e| cx.unsupported(idx, e.to_string()))?;
-    if cx.inputs.iter().any(|s| s.flat && s.builtin.is_none() && cx.input.inputs.get(p.attr).is_some_and(|w| location(*w) == s.location)) {
-        return Err(cx.unsupported(idx, crate::varying_link::MIXED_VARYING_REFUSAL));
-    }
     // Only the perspective-center I/J pair is lowered here. No centroid,
     // sample, linear, pull-model or P0/P10/P20 interpolation is implied.
     if cx.input.stage != Stage::Pixel
@@ -293,14 +295,22 @@ fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
     {
         return Err(cx.unsupported(idx, "ambiguous or flagged interpolant"));
     }
+    let (loc, channel) = match crate::varying_link::packed(cx, location(word)) {
+        Some(m) if m.source_channel == p.channel => (m.location, m.channel),
+        Some(_) => return Err(cx.unsupported(idx, "unexpected smooth channel after mesh varying packing")),
+        None => (location(word), p.channel),
+    };
+    if cx.inputs.iter().any(|s| s.flat && s.builtin.is_none() && s.location == loc) {
+        return Err(cx.unsupported(idx, crate::varying_link::MIXED_VARYING_REFUSAL));
+    }
     if !p1 {
         if !cx.notes.iter().any(|note| note == CENTER_CONTRACT) {
             cx.note(CENTER_CONTRACT);
         }
         let ty = cx.b.vec(cx.b.t_f32, 4);
-        let ptr = location_var(cx, INPUT, slot(location(word), 4, None), ty);
+        let ptr = location_var(cx, INPUT, slot(loc, 4, None), ty);
         let vec = cx.b.emit(LOAD, ty, &[ptr]);
-        let val = cx.b.emit(EXTRACT, cx.b.t_f32, &[vec, p.channel]);
+        let val = cx.b.emit(EXTRACT, cx.b.t_f32, &[vec, channel]);
         let bits = cx.b.tu(val);
         cx.set_v(p.dst, bits);
     }
@@ -441,19 +451,15 @@ fn vertex_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
         12 if !e.compressed && e.mask == 15 => {
             output_vec(cx, e, slot(0, 4, Some("Position")), Some(0), Packing::Raw)
         }
-        32..=63 if !e.compressed && e.mask != 0 && f16_param(cx.input, e.target - 32).is_ok_and(|p| p.is_some()) => {
-            let (lo, hi) = f16_param(cx.input, e.target - 32)
-                .ok()
-                .flatten()
-                .ok_or_else(|| cx.unsupported(idx, "is_f16 PARAM slot"))?;
-            ensure!(
-                crate::varying_link::mirror(cx, lo.semantic).is_none(),
-                "PARAM{} is_f16 semantic is also read flat (P0)",
-                e.target - 32
-            );
-            output_vec_f16(cx, e, lo, hi)
-        }
         32..=63 if !e.compressed && e.mask != 0 => {
+            if let Some((lo, hi)) = f16_param(cx, e.target - 32).map_err(|e| cx.unsupported(idx, e.to_string()))? {
+                ensure!(
+                    crate::varying_link::mirror(cx, lo.semantic).is_none(),
+                    "PARAM{} is_f16 semantic is also read flat (P0)",
+                    e.target - 32
+                );
+                return output_vec_f16(cx, e, lo, hi);
+            }
             let s = param_slot(cx.input, e.target - 32)
                 .map_err(|e| cx.unsupported(idx, e.to_string()))?;
             output_vec(cx, e, s.clone(), None, Packing::Raw)?;
@@ -766,13 +772,13 @@ mod tests {
     fn f16_param_requires_exact_flags_and_a_free_high_location() -> Result<()> {
         let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
         input.outputs = vec![0x300404];
-        let (lo, hi) = f16_param(&input, 4)?.unwrap();
+        let (lo, hi) = f16_slots(&input, 4, |_| None)?.unwrap();
         assert_eq!((lo.location, hi.location), (4, 12));
         input.outputs.push(0x050c);
-        assert!(f16_param(&input, 4).is_err());
+        assert!(f16_slots(&input, 4, |_| None).is_err());
         for word in [0x100404, 0x200404, 0x310404] {
             input.outputs = vec![word];
-            assert!(f16_param(&input, 4)?.is_none());
+            assert!(f16_slots(&input, 4, |_| None)?.is_none());
             assert!(param_slot(&input, 4).is_err());
         }
         Ok(())

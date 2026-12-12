@@ -600,7 +600,7 @@ impl InstLower for Memory {
             let cube_face_proven = match &inst {
                 MemInst::Image(im) if im.dim == super::model::ImageDim::Cube && im.is_sampling() => {
                     im.addr_layout().is_ok_and(|l| l.iter().position(|c| *c == AddrComp::Coord(2)).is_some_and(|k| {
-                        cube::face_is_cubeid(cx.prog, idx, im.addr_vgpr(k))
+                        cube::single_cube_face(cx.prog, idx, im.addr_vgpr(k))
                     }))
                 }
                 _ => false,
@@ -1302,7 +1302,7 @@ impl Emitter<'_, '_> {
         ensure!(!img.storage, "image_sample through a storage-image descriptor");
         ensure!(
             img.dim != ApiDim::Cube || img.cube_faces || (!img.arrayed && self.cube_face_proven),
-            "sampling a cube: the console takes face-space (s, t, face) coordinates; the face dword is not proven to be a plain v_cubeid_f32 result, so Vulkan's direction vector cannot be rebuilt"
+            "sampling a cube: the face dword is not proven to be a plain v_cubeid_f32 result or inline face 0..5"
         );
         let const_offset = if m.offset {
             ensure!(img.dim == ApiDim::D2 && !img.cube_faces && !req.inst.unorm,
@@ -1320,7 +1320,9 @@ impl Emitter<'_, '_> {
         } else {
             None
         };
-        ensure!(!m.clamp, "image_sample with a LOD clamp (_cl)");
+        ensure!(!m.clamp || (m.deriv == Deriv::D && self.cx.input.stage == Stage::Pixel
+            && !m.bias && !m.compare && !m.offset && !m.g16 && !req.inst.a16 && !req.inst.unorm),
+            "unsupported image_sample LOD clamp (_cl)");
         ensure!(m.deriv != Deriv::Cd, "constant-derivative sampling (_cd)");
         let dmask = req.inst.dmask;
         ensure!(dmask != 0, "image_sample with an empty dmask");
@@ -1355,7 +1357,7 @@ impl Emitter<'_, '_> {
         let coord = if img.cube_faces {
             self.cube_face_coords(req, img)?
         } else if img.dim == ApiDim::Cube {
-            self.cube_direction(req, img)?
+            self.cube_vector(req, img, cube::CubeVector::Direction)?
         } else {
             self.float_coords(req)?
         };
@@ -1378,6 +1380,12 @@ impl Emitter<'_, '_> {
             mask |= 4;
             ops.push(self.construct(tf, dx));
             ops.push(self.construct(tf, dy));
+        } else if m.deriv == Deriv::D && req.inst.dim == super::model::ImageDim::Cube {
+            ensure!(!img.cube_faces && !m.compare && !m.bias && !m.offset && !req.inst.unorm,
+                "explicit cube gradients require a normalized color cube");
+            mask |= 4;
+            ops.push(self.cube_vector(req, img, cube::CubeVector::Dx)?);
+            ops.push(self.cube_vector(req, img, cube::CubeVector::Dy)?);
         } else if m.deriv == Deriv::D {
             let g = req.inst.dim.grads().context("derivative layout of this dimension")?;
             let mut dx = vec![];
@@ -1393,6 +1401,13 @@ impl Emitter<'_, '_> {
         if let Some(off) = const_offset {
             mask |= 8; // ConstOffset
             ops.push(off);
+        }
+        if m.clamp {
+            // IMAGE_SAMPLE_D_CL supplies a float minimum after the coordinates.
+            // SPIR-V Image Operands are ordered by bit, Grad precedes MinLod.
+            self.cx.b.capability(42);
+            mask |= 0x80;
+            ops.push(self.cx.b.tf(Self::addr_of(req, AddrComp::Clamp)?));
         }
         let ct = comp_ty(&self.cx.b, img.comp);
         let vt = self.cx.b.vec(ct, 4);

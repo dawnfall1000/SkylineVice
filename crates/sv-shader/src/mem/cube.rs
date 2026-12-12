@@ -8,10 +8,8 @@
 //! direction `(sc, tc, major = 1)` placed on that face's axes; the texture unit then re-derives the same
 //! face and face coordinates, and gets the native seamless filtering across face borders for free.
 //!
-//! Soundness: the face dword must be proven to be a plain `v_cubeid_f32` result (no per-cube array
-//! offset, which a non-arrayed Vulkan cube view cannot express). `face_is_cubeid` walks every CFG path
-//! backwards to the face VGPR and requires the nearest writer to be an unmodified `v_cubeid_f32` with
-//! EXEC unchanged since. Anything else keeps the original refusal.
+//! A non-arrayed Vulkan view requires a single face in 0..=5. Walk every CFG path
+//! backwards to the nearest writer and prove both its range and unchanged EXEC.
 use super::{ImageReq, ImgVar, Emitter, op};
 use crate::api::ImageDim as ApiDim;
 use crate::decode::{Enc, Program};
@@ -21,9 +19,8 @@ use crate::sem::Be;
 use anyhow::{Result, ensure};
 use std::collections::HashSet;
 
-/// True when VGPR `r` read by `prog.ins[idx]` holds, on every path from the entry, the result of an
-/// unmodified `v_cubeid_f32` that executed under the EXEC value still in force at `idx`.
-pub(crate) fn face_is_cubeid(prog: &Program, idx: usize, r: u32) -> bool {
+/// Accept a direct cube id or a converted inline face constant.
+pub(crate) fn single_cube_face(prog: &Program, idx: usize, r: u32) -> bool {
     // Indirect branches have unknown predecessors.
     if prog.ins.iter().any(|i| matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_subvector_loop_begin")) {
         return false;
@@ -54,6 +51,13 @@ pub(crate) fn face_is_cubeid(prog: &Program, idx: usize, r: u32) -> bool {
         }
         let i = &prog.ins[k];
         let Some(a) = regs::access(i) else { return false };
+        // PS3339 2744 -> 2770: v_cvt_f32_i32 v25, 5. Only direct VOP1
+        // inline integer sources 128..133 denote the six legal face indices.
+        if i.enc == Enc::VOP1 && i.name == "v_cvt_f32_i32" && a.writes_v(r)
+            && (i.w[0] >> 17) & 0xff == r && matches!(i.w[0] & 0x1ff, 128..=133)
+        {
+            continue;
+        }
         if i.enc == Enc::VOP3 && i.name == "v_cubeid_f32" && a.writes_v(r) && (i.w[0] & 0xff) == r {
             // clamp (bit 15), omod (w1 27..28): none; the VGPR destination only.
             if i.w[0] & 0x8000 != 0 || (i.w[1] >> 27) & 3 != 0 {
@@ -85,24 +89,34 @@ pub(super) fn may_write_vgpr(i: &crate::decode::Inst) -> bool {
 }
 
 impl Emitter<'_, '_> {
-    /// Direction vector for a native Vulkan cube from console face-space `(s, t, face)`.
-    pub(super) fn cube_direction(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<u32> {
+    /// Face-space position and explicit gradients use the same signed axis
+    /// permutation. With the major axis normalized to 1, its derivative is 0.
+    pub(super) fn cube_vector(&mut self, req: &ImageReq<u32>, img: &ImgVar, kind: CubeVector) -> Result<u32> {
         ensure!(img.dim == ApiDim::Cube && !img.arrayed, "native cube sampling needs a non-arrayed cube descriptor");
-        ensure!(self.cube_face_proven, "sampling a cube: the face dword is not proven to be a plain v_cubeid_f32 result");
-        let s = Self::addr_of(req, AddrComp::Coord(0))?;
-        let t = Self::addr_of(req, AddrComp::Coord(1))?;
+        ensure!(self.cube_face_proven, "sampling a cube: unproven face selector");
+        let component: fn(u8) -> AddrComp = match kind {
+            CubeVector::Direction => AddrComp::Coord,
+            CubeVector::Dx => AddrComp::DerivDx,
+            CubeVector::Dy => AddrComp::DerivDy,
+        };
+        let s = Self::addr_of(req, component(0))?;
+        let t = Self::addr_of(req, component(1))?;
         let face = Self::addr_of(req, AddrComp::Coord(2))?;
         let b = &mut self.cx.b;
         let (u, f) = (b.t_u32, b.t_f32);
-        let k3 = b.ku(3.0f32.to_bits());
         let two = b.ku(2.0f32.to_bits());
-        // 2*s - 3 = (s - 1.5) / 0.5 = sc / major, major normalised to 1
-        let su = b.fmul(s, two);
-        let su = b.fsub(su, k3);
-        let tu = b.fmul(t, two);
-        let tu = b.fsub(tu, k3);
-        let one = b.ku(1.0f32.to_bits());
-        let m_one = b.fneg(one);
+        let mut su = b.fmul(s, two);
+        let mut tu = b.fmul(t, two);
+        // Direction uses 2*s - 3. Differentiating removes the translation.
+        let major = if matches!(kind, CubeVector::Direction) {
+            let k3 = b.ku(3.0f32.to_bits());
+            su = b.fsub(su, k3);
+            tu = b.fsub(tu, k3);
+            b.ku(1.0f32.to_bits())
+        } else {
+            b.ku(0)
+        };
+        let neg_major = b.fneg(major);
         let nsu = b.fneg(su);
         let ntu = b.fneg(tu);
         let ff = b.tf(face);
@@ -124,11 +138,39 @@ impl Emitter<'_, '_> {
             r
         };
         //            +X      -X      +Y      -Y      +Z      -Z
-        let x = pick(b, [one, m_one, su, su, su, nsu]);
-        let y = pick(b, [ntu, ntu, one, m_one, ntu, ntu]);
-        let z = pick(b, [nsu, su, tu, ntu, one, m_one]);
+        let x = pick(b, [major, neg_major, su, su, su, nsu]);
+        let y = pick(b, [ntu, ntu, major, neg_major, ntu, ntu]);
+        let z = pick(b, [nsu, su, tu, ntu, major, neg_major]);
         let (x, y, z) = (b.tf(x), b.tf(y), b.tf(z));
         let v3 = b.vec(f, 3);
         Ok(b.emit(op::COMPOSITE_CONSTRUCT, v3, &[x, y, z]))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum CubeVector { Direction, Dx, Dy }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn proven(prefix: &[u32]) -> bool {
+        let code: Vec<_> = prefix.iter().copied().chain([0xf09c_0718, 0x0029_1717, 0xbf81_0000])
+            .flat_map(u32::to_le_bytes).collect();
+        let program = crate::decode::decode_program_general(&code).unwrap();
+        let idx = program.index_of(prefix.len() as u32 * 4).unwrap();
+        single_cube_face(&program, idx, 25)
+    }
+
+    #[test]
+    fn cube_inline_face_requires_constant_range_and_unchanged_exec() {
+        for src in 128..=133 {
+            assert!(proven(&[0x7e32_0a00 | src]));
+        }
+        assert!(!proven(&[0x7e32_0a86])); // 6
+        assert!(!proven(&[0x7e32_0a01])); // s1
+        assert!(!proven(&[0x7e30_0a85])); // other destination
+        assert!(!proven(&[0x7e32_0a85, 0x7c38_0080])); // v_cmpx
+        assert!(!proven(&[0x7e32_0a85, 0x7e32_0280])); // overwritten
     }
 }

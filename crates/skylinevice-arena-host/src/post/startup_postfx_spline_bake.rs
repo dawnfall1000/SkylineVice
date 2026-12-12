@@ -283,7 +283,7 @@ pub(super) fn record(
         );
     let result = unsafe {
         rec.device
-            .create_compute_pipelines(vk::PipelineCache::null(), &[create], None)
+            .create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&rec.device), &[create], None)
     };
     unsafe { rec.device.destroy_shader_module(shader, None) };
     work.pipeline = match result {

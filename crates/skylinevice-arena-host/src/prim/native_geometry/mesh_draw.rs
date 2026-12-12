@@ -309,11 +309,7 @@ pub(crate) fn lower_mesh_variant(
         input.code = code;
     }
     let options = sv_shader::Options::default();
-    let mesh = if selection == Selection::Model {
-        let mut reflection = sv_shader::reflect::ReflectOptions::default();
-        reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
-        sv_shader::ngg::lower_model_list_stage(&input, &options, &reflection)?
-    } else if selection == Selection::Proxy {
+    if selection == Selection::Proxy {
         // A catalog ordinal identifies a complete shader, not its shared
         // engine list contract. Each variant keeps its own body and linkage.
         let selector = sv_shader::ngg::mesh_list_selector(&input)?
@@ -335,11 +331,29 @@ pub(crate) fn lower_mesh_variant(
             ensure!(primary.iter().any(|i| i.name == opcode && i.nw == 2 && i.w[1] == literal),
                 "{} missing primary list {opcode} operand {literal:#x}", input.key);
         }
-        let mut reflection = sv_shader::reflect::ReflectOptions::default();
+    }
+    use sv_shader::ngg::mesh_lower::{MeshSelection, needs_mesh_link, lower_mesh_pair_with_budget};
+    let mut reflection = sv_shader::reflect::ReflectOptions::default();
+    if matches!(selection, Selection::Proxy | Selection::Model) {
         reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
-        sv_shader::ngg::lower_mesh_list_stage(&input, &options, &reflection)?
+    }
+    let route = match selection {
+        Selection::Model => MeshSelection::Model(&reflection),
+        Selection::Proxy => MeshSelection::Proxy(&reflection),
+        Selection::Direct | Selection::Cleared => MeshSelection::Direct,
+    };
+    // Both halves of a packed varying and P0 mirrors must agree before
+    // either program enters the cache. Keep the chosen list route intact.
+    let pixel = fragment.map(|id| sv_shader::fxdb::pass_stage_input(readiness, pass, id)).transpose()?;
+    let (mesh, paired_pixel) = if let Some(ps) = pixel && needs_mesh_link(&input, &ps)? {
+        // Offline inventories have no negotiated device. The live path
+        // selects its interface before either stage enters the device cache.
+        let budget = enabled.mesh_shader().map_or(u32::MAX, |caps| caps.param_budget());
+        let (mesh, pixel) = crate::startup_sv_pixel_binding::lower_stage(&ps, &options, enabled,
+            |pixel, opts| lower_mesh_pair_with_budget(&input, pixel, &options, opts, route, budget))?;
+        (mesh, Some(pixel))
     } else {
-        sv_shader::ngg::lower_mesh_stage(&input, &options)?
+        (route.lower_stage(&input, &options)?, None)
     };
     let user_end = |id: crate::startup_effect_readiness::StageId| -> Result<u16> {
         let program = readiness.stage(id).and_then(|s| s.program.as_ref())
@@ -354,8 +368,11 @@ pub(crate) fn lower_mesh_variant(
         user_end: user_end(*vertex)?,
     }];
     if let Some(fragment) = fragment {
-        let lowered = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(readiness, pass, *fragment, enabled)
-            .with_context(|| format!("paired pixel stage {}-{}", fragment.family, fragment.ordinal))?;
+        let lowered = match paired_pixel {
+            Some(pixel) => pixel,
+            None => crate::startup_sv_pixel_binding::lower_pass_stage_with_features(readiness, pass, *fragment, enabled)
+                .with_context(|| format!("paired pixel stage {}-{}", fragment.family, fragment.ordinal))?,
+        };
         stages.push(LoweredStage { flags: vk::ShaderStageFlags::FRAGMENT, lowered: std::sync::Arc::new(lowered), vertex_tables: vec![], user_end: user_end(*fragment)? });
     }
     check_interface(&stages)?;

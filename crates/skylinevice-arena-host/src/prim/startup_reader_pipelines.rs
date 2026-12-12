@@ -905,7 +905,7 @@ fn build_pipeline(
             .dynamic_state(&dynamic)
             .layout(layouts.layout)
             .push_next(&mut rendering);
-        let result = device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None);
+        let result = device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None);
         device.destroy_shader_module(fs, None);
         device.destroy_shader_module(vs, None);
         match result {

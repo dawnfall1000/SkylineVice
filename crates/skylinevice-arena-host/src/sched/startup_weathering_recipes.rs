@@ -421,7 +421,7 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
             .stage(shader(vk::ShaderStageFlags::COMPUTE, modules[0].1))];
         let handle = one(&self.device, unsafe {
             self.device
-                .create_compute_pipelines(vk::PipelineCache::null(), &infos, None)
+                .create_compute_pipelines(sv_vkcore::pipeline_cache::handle(&self.device), &infos, None)
         })?;
         drop(modules);
         pipeline.pipeline = handle;
@@ -467,7 +467,7 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
         let infos = [fixed.layout(pipeline.layout).stages(&stages)];
         let handle = one(&self.device, unsafe {
             self.device
-                .create_graphics_pipelines(vk::PipelineCache::null(), &infos, None)
+                .create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&self.device), &infos, None)
         })?;
         drop(modules);
         pipeline.pipeline = handle;

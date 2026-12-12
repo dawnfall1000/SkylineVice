@@ -3,6 +3,7 @@
 //! Depends only on sv-core; no upward edges.
 #![cfg(all(windows, target_arch = "x86_64"))]
 
+pub mod pipeline_cache;
 pub mod startup_default_clear;
 pub mod startup_default_textures;
 pub mod startup_fixed_state_presets;

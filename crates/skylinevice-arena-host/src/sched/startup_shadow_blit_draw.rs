@@ -286,7 +286,7 @@ fn objects(
             .color_blend_state(&blend)
             .dynamic_state(&dynamic)
             .layout(res.layout);
-        match device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) {
+        match device.create_graphics_pipelines(sv_vkcore::pipeline_cache::handle(&device), &[info], None) {
             Ok(pipelines) => res.pipeline = pipelines[0],
             Err((partial, e)) => {
                 for pipeline in partial {
