@@ -1,0 +1,15 @@
+va	name	kind	comment
+002F4EF0	SelectAndPrepareProxyDrawMode	function	Native mode for pass zero of prop_batch_slod_regiontint_cpv selects mesh via metadata bits 56 and 57. 0-2262 fast launch. The two-word handle does not contain stock pass fields.
+002EBC65	LoadMaterialGraphicsScalarBase	code	Mounted 0-2262 layout graphics base 10 count 2. ID 1 absolute dword 11 is outside the 11 active user dwords. world63e linked after native constant publication success was distinguished from a zero release pointer.
+001ADCA9	CompareProxyMeshPrimitive	code	world63e mode two with linked pass FF1DCC3370 and pending 10C409B08B0. Returning mode does not issue a draw.
+001ADD19	LoadProxyMeshSelectionTable	code	Owner +80h table. world63er 10A0046BC50. Selection list at +50h or +78h. Indirect records at +38h.
+001ADD34	CheckProxyMeshHeaderMode	code	world63er header 00042C00028B0009. Low 15 bits nine take the non-one branch.
+001AE14C	LoadProxyPrimarySelectionList	code	Low dword of table +50h. world63er full address 10AA9131380. Do not truncate in a native reader.
+001AE155	LoadProxyAlternateSelectionList	code	Low dword of table +78h for owner flag four with nonzero shift. Static alternative.
+001AE15B	SubtractProxySelectionStorageBase	code	Retail subtracts 0E3BED90 before packing. world63er ECX A9131380 after subtraction.
+001AE161	ReadProxyMeshSelectionBase	code	world63er owner 10A00441860 base 1817, segment zero, flags zero and shift zero.
+001AE171	PublishProxyMeshListSelection	code	world63er EDI 2A44CBF9h ESI zero. Encodes storage-relative dwords plus base and segment with bit 27 set. Shader 0-2262 tests bit 28 at PC 130h after the setter adds it.
+063EF070	SetTlsContextShUserDataWord	function	Proxy list selector. world63er hit from 001AE171. Original uses pass +56h and pending +Bh, sets bit 28 and shift in bits 29..31. Needs engine list ownership before pointer packing.
+063EF15D	ReadProxySelectionStageUserLimit	code	world63e and world63er read address eight through invalid native pass +168h. This is a two-word native pass handle, not a console stage table.
+001AE194	LoadProxyMeshIndirectRecordBase	code	Static owner flags clear selects table +38h then 16 times the combined index. Observed base 10AAD402C00. Computed address 10AAD409D90. Draw not reached.
+001AE1E2	EmitProxyMeshListIndirectDraw	code	Static call to 00014620 with raw indirect argument address. Native block-only emitter currently skips indirect draws. GPU execution not established.
