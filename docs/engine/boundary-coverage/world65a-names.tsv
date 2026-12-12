@@ -1,0 +1,9 @@
+va	name	kind	comment
+002EB11E	StoreSecondDrawableLinearRows	code	Decoded RDX matrix at camera+100h. All three linear W lanes are cleared. Rows copy to camera+340h for the second half of the 128-byte transform.
+002EB191	LoadDrawableCameraPackedOrigin	code	Camera+400h supplies the XYZ floating origin and two packed signed sector words for both drawable translations.
+002EB19D	SubtractSecondDrawableSectorWords	code	Independent wrapping 16-bit sector deltas replace W of the floating translation difference. Shuffle 09C959A8 and sign extension feed the FMA at 002EB1BD.
+002EB1C8	StoreSecondDrawableRelativeTranslation	code	Store camera-relative XYZ and homogeneous one at camera+370h. World position at camera+130h remains distinct.
+002EB231	StoreFirstDrawableLinearRows	code	Decoded RSI matrix at camera+0h. Linear W lanes are zero. Local clip plane computation consumes absolute coordinates before translation rebasing.
+002EB320	CopyFirstDrawableTransformRows	code	Camera+240h starts the first 64 bytes of the transform. Rows two and three copied at 002EB314. The last row is replaced at 002EB35F.
+002EB32C	SubtractFirstDrawableSectorWords	code	Independent wrapping packed sector differences for the RSI matrix. FMA at 002EB354 adds the signed sector deltas times (32,32,0) to local XYZ differences.
+002EB35F	StoreFirstDrawableRelativeTranslation	code	Camera+270h receives XYZ relative to camera+400h and one. The active-camera branch reaches the transform cache at 002EB38C.
