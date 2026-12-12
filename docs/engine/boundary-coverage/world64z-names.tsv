@@ -1,0 +1,8 @@
+va	name	kind	comment
+0411BC0F	SelectWorldMeshletBufferSemanticHash	code	Load E0BF99E7 and class zero for 0299ADE0 after the visibility effect producer returns.
+0411BC1B	PublishWorldMeshletBufferSemantic	code	Write the returned AX at 0E3D036A. Native visibility_buffer startup publishes the same third semantic cell.
+0E3D036A	VisibilityBufferSemanticCell2	data	World meshlet auxiliary view semantic word. Class zero hash E0BF99E7 at 0411BC0F. The upper bits select table A and the low two bits select the dirty bit.
+000A51A1	ReadWorldMeshletBufferSemantic	code	Read the published class zero word after loading the placed auxiliary view. Zero takes 000AD7D2.
+000A51BC	DecodeWorldMeshletTableSlot	code	Shift semantic word right two. Compare the table A entry at context+40h+8*slot with R15. An unchanged view returns to 0009D1FE.
+000A51D2	PublishWorldMeshletAuxiliaryView	code	Store the auxiliary view in table A. 000A51DC updates the dirty bit from the low two semantic bits before the old pool reference is released.
+0258919C	ResumeAfterScaleformMaskWriteMode	code	Normal continuation after the 02589197 mode and stencil reference call. HAL+1F8h and +1FCh hold the selected mode and reference. Separate from setup rectangle mode at 02588FF8.

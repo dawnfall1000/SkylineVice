@@ -1227,7 +1227,10 @@ va	name	kind
 000A4D22	TestDirectWorldMeshletTier	code
 000A5122	LoadWorldMeshRawVertexRoot	code
 000A5170	LoadWorldMeshletViewFromWrapper	code
+000A51A1	ReadWorldMeshletBufferSemantic	code
 000A51A8	SelectMeshletGeometryForWorldPass	code
+000A51BC	DecodeWorldMeshletTableSlot	code
+000A51D2	PublishWorldMeshletAuxiliaryView	code
 000A5282	ReadRetailVisibilityBufferForGraphics	code
 000A5365	SubmitPassRunnerClosedDcbSpan	code
 000A591C	call_sceAgcDcbCondExec_a591c	code
@@ -62272,6 +62275,7 @@ va	name	kind
 02589144	DrawSetupScaleformMaskRectangles	code
 02589173	reference___stack_chk_guard_2589173	code
 02589197	SelectMaskGeometryWriteMode	code
+0258919C	ResumeAfterScaleformMaskWriteMode	code
 025891AC	reference___stack_chk_guard_25891ac	code
 025895DB	call___stack_chk_fail_25895db	code
 025896FD	LoadReboundMaskDepthContext	code
@@ -113043,6 +113047,8 @@ va	name	kind
 0411B89A	reference___stack_chk_guard_411b89a	code
 0411BA05	call___stack_chk_fail_411ba05	code
 0411BBE0	PrepareRetailVisibilityOuterSemantics	function
+0411BC0F	SelectWorldMeshletBufferSemanticHash	code
+0411BC1B	PublishWorldMeshletBufferSemantic	code
 0411BC30	SelectRetailVisibilityBufferTechnique	function
 0411BC41	reference___stack_chk_guard_411bc41	code
 0411BCAA	StoreRetailVisibilityNoTechnique	code
@@ -269126,6 +269132,7 @@ va	name	kind
 0E3D0358	RendererCompletionEventCounter	data
 0E3D0360	RendererCompletionEventHandle	data
 0E3D0368	StartupObjectRing32FilledGuard	data
+0E3D036A	VisibilityBufferSemanticCell2	data
 0E3D036C	StartupCameraSlotsInitialized	data
 0E3D0370	RendererStartupContextArray	data
 0E3D0378	StartupCameraSlot1	data
