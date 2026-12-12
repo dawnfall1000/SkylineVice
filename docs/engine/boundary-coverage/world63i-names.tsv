@@ -1,0 +1,23 @@
+va	name	kind	comment
+09C89660	ScheduledCullCapacityByPipeline	data	Indexed by table +4 at 024A098D. Capacity charge limit at 024A246F, also bounds the 16-byte work records.
+0BF6EC42	ScheduledCullOptionalResourceSlot	data	Nonzero word enables optional resource pass overrides at 024A142E if item +18h also exists.
+0BF6EC50	InstanceCullTechniqueBySourceKind	data	Five byte indices for source kinds 0 through 4 at 024A1443. The selected technique supplies a base pass ordinal at 024A2654.
+024A098D	ReadScheduledCullPipelineCapacity	code	Table +20h nonzero path, reserve 16-byte work items. +40h receives capacity at 024A0A7A.
+024A1038	LoadScheduledCullPairs	code	Work +160h holds 16-byte pairs. Item at +0, payload +8 gates processing. Count is work +196h.
+024A1061	CheckProxyCullRowMapFlag	code	Item +A4h bit three gates the independent packed row map. Repetition count is four for phase 22 through 28, 48 or 85, otherwise one.
+024A113C	CheckSingleMeshletMapHeader	code	Low fifteen bits must equal one for a row map entry. This gate precedes instance variant grouping.
+024A115A	ComputeProxyCullRowShift	code	64-bit leading zeros of max of the two 23-bit header fields minus one. Subtract 57 then skip zero. Shift left 29 for the packed row.
+024A1176	AppendProxyCullRowFromList0	code	First list at payload +50h. A null mesh consumes a row but emits no entry.
+024A1224	AppendProxyCullRowFromList1	code	Second list at payload +58h. Same packed row contract.
+024A12CF	AppendProxyCullRowFromList2	code	Third list at payload +60h. Same packed row contract.
+024A137D	AppendProxyCullRowFromList3	code	Fourth list at payload +68h. Advance by two extra rows per repetition if source flags bit zero is set.
+024A13C8	PublishProxyCullRowMapCount	code	Table +14h receives the row map cursor. Map at table +68h, capacity in bytes at +70h.
+024A13CB	LoadCullSourceClassFlags	code	Source +88h bit one gates grouping and bit two selects variation two.
+024A13E4	CheckCullItemVisibilityFlag	code	Owner +A0h bit 22 required for instance grouping. Bits 20 and 21 can select variations four and five.
+024A13F8	CheckCullSourceKindRange	code	Item +8 pointer then byte +8. Kinds above four skip the instance group.
+024A1419	CheckCullItemVariationOne	code	Flag +A4h bit zero overrides the phase and source variation. Optional resource override follows.
+024A1443	ReadCullTechniqueForSourceKind	code	Select technique byte for group key with variation. 024A149F and 024A14A6 compare both components.
+024A17CF	ReadCullSourceInstanceCount	code	First qword of item is source. Its dword +8 goes to record +40h and contributes ceil of f32 count divided by 64 workgroups.
+024A18B2	AccumulateCullSourceAndPaddedLanes	code	Two dword counters per group track total input count and total padded lanes. Prior padded count goes to record +3Ch.
+024A2654	ExtractInstanceCullTechniqueBase	code	Bits 15 through 23 from selected technique word. 024A265A adds variation to select FXDB pass.
+024A266A	ReadInstanceCullComputeStageIndex	code	Stage index at selected pass +5. Call through +68h sets program, +78h sets lane scalar and +168h issues dispatch.
