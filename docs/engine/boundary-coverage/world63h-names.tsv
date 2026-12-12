@@ -1,0 +1,15 @@
+va	name	kind	comment
+014A7DE5	LoadScheduledComputeJobCallback	code	world63h type 83 phase 35 work 102DBF3D60 table 10A0046CE80 same as draw ordinal 3382. Also types 84 and 85. Phase +760h is work and work +158h is the shared table initialized by 06497460. Scheduler logs skip once by callback.
+024A01FE	BuildScheduledCullWorkForPhase	code	Calls 024A0420 on phase +760h with phase +8 as second argument. Native scheduler currently skips this callback.
+024A044F	CheckScheduledCullWorkCount	code	Word work +196h gates batching. world63h count 1613 and 6257 argument rows. Static only beyond skip.
+024A184B	LoadSharedProxyIndirectBaseForCullItem	code	Shared table +38h. The following item +74h ordinal scales by 16 before the record offset store.
+024A1862	SetCullItemIndirectRecordOffset	code	Destination +58h receives relative byte offset of shared indirect row or minus one. Native owner needs the backing and offset before subtraction.
+024A2881	LoadAsyncProxySelectionList	code	After ACB scheduled batch call. Table +50h and +68h both required before pass 19 of meshlet_culling.
+024A2AB0	SelectAsyncProxyCullFinalizePass	code	Pass 19 at technique relative offset 1C8h. Mounted 5-671 code hash FNV1a64 3a0c4b9a027a1fca. Static async route.
+024A2D89	LoadProxyCullFinalizeSelectionList	code	Table +50h R32_UINT selection dwords read and written at CS671 PCs 4Ch and A0h. Same table feeds 001AE14C.
+024A2D96	LoadProxyCullFinalizeRowMap	code	Table +68h dwords. PC 20h fetches a word per lane. Low 29 bits give row and high three bits give shift.
+024A2DA3	LoadProxyCullFinalizeIndirectRows	code	Table +38h. Argument byte offset is row times 16. PC 60h reads count and 98h stores adjusted count.
+024A2E2A	SelectProxyCullRowMapUintFormat	code	Format 42 passed to 00936560 for +68h. Case 42 packs 20400000014h also used by selection output.
+024A2F60	SelectProxyCullFinalizePass	code	Technique offset 1C8h divided by 24 gives pass 19. Mounted stage 5-671. Raw third binding, two uint texel views.
+024A359B	SetProxyCullArgumentStride	code	Push two dwords, row count from table +70h divided by four and argument stride 16 bytes.
+024A35C6	DispatchProxyCullFinalize	code	Static direct path. 64 lanes per group and rounded up row count. Scheduler skipped 024A0070 in world63f. Shader validation is offline only.
