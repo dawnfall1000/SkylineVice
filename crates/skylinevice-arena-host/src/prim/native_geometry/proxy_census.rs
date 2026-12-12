@@ -2,7 +2,7 @@
 //! the runtime selector proof. Report refusals for every linked variation.
 use super::{
     EffectReadiness, EnabledShaderFeatures, PassStages, PassUserData, binder, mesh_draw,
-    proxy_bank, proxy_contract,
+    mesh_samplers, proxy_bank, proxy_contract,
 };
 use crate::startup_native_pass_slots::link_graphics_pass;
 use anyhow::{Result, ensure};
@@ -113,10 +113,22 @@ fn mounted_proxy_family() -> Result<()> {
                 )?;
                 let user = PassUserData::from_link_bytes(link.user)?;
                 let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
-                let plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+                let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+                let samplers = mesh_samplers::claim(&user, &mut plan, &programs)?;
+                if name == "prop_batch_slod_regiontint_cpv" && pass.ordinal == 18 {
+                    // PS2489 PC 480h reads slot 66 for an ordinary sample at 510h.
+                    // Another sampler in this same program is used for depth.
+                    let binding = plan.stage(ash::vk::ShaderStageFlags::FRAGMENT)?
+                        .remap.iter().find(|(local, _)| *local == 12)
+                        .ok_or_else(|| anyhow::anyhow!("missing PS2489 sampler remap"))?.1;
+                    ensure!(samplers.contains(&(binding, 66, false)), "PS2489 fixed samplers {samplers:?}");
+                }
                 let (claimed, [_, queue, _, _]) = proxy_bank::claim(&plan, &programs, &mesh.mesh().lowered, offsets)?;
                 if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
                     use ash::vk::ShaderStageFlags as Flags;
+                    ensure!(claimed.owner_claims.iter().all(|(flags, claim)|
+                        *flags == Flags::MESH_EXT && claim.starts_with("push stride buffer_stride_")),
+                        "unserved packed proxy inputs {:?}", claimed.owner_claims);
                     let original = plan.bindings.iter().find(|b| b.slot.is_some_and(|s| s.dword == 100)
                         && b.stages == (Flags::MESH_EXT | Flags::FRAGMENT))
                         .ok_or_else(|| anyhow::anyhow!("missing shared frame row"))?;

@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001AE14C	LoadProxyPrimarySelectionList	001AE14C	ELF_BYTES_MATCH	PASS
+0394D41F	ScaleSamplerSlotToBankByteOffset	0394D41F	ELF_BYTES_MATCH	PASS
+0851A4DB	LoadSamplerTableForGlobalBank	0851A4DB	ELF_BYTES_MATCH	PASS

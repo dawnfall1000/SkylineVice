@@ -1,0 +1,4 @@
+va	name	kind	comment
+001AE14C	LoadProxyPrimarySelectionList	code	World67b job 69 pass 18 of prop_batch_slod_regiontint_cpv reached PS2489 local binding 12. Shader PCs 474h and 480h load the sampler bank then its entry at byte 420h. Ordinary sample at 510h is independent of the depth comparison at 1CCh.
+0394D41F	ScaleSamplerSlotToBankByteOffset	code	Shift zero-extended ESI by four. The entry stride is 16 bytes, so PS2489 global sampler byte 420h selects slot 66. Native draws acquire the live registry sampler.
+0851A4DB	LoadSamplerTableForGlobalBank	code	Same 0E3BECD0 base as 0394D3F7. PS2489 reached via 001AE14C reads the fixed entry at USER[0] bank offset zero plus 420h. The engine entry index alone does not determine depth comparison.

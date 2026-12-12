@@ -103,6 +103,15 @@ pub const INLINE_MARK: u32 = u32::MAX - 1;
 pub const INLINE_W3: u32 = 0x3000_5004;
 
 impl Origin {
+    /// One fixed S# entry behind the global sampler V# at USER[0]{0x0}.
+    /// A runtime-indexed bank has its own array and count contract.
+    fn fixed_global_sampler(&self) -> bool {
+        self.root == Root::UserPointer(0)
+            && !self.dynamic
+            && self.byte % bindless::SAMPLER_ENTRY_BYTES == 0
+            && matches!(self.chain.as_slice(), [Hop { byte: 0, through_vsharp: true, dynamic: false }])
+    }
+
     /// Origin whose descriptor words are not behind any memory read.
     pub fn is_direct(&self) -> bool {
         matches!(self.root, Root::UserDescriptor(_)) && self.chain.is_empty()
@@ -784,6 +793,14 @@ pub struct ReflectedBinding {
     pub unnormalized: bool,
 }
 
+impl ReflectedBinding {
+    /// Shared by descriptor reflection and SPIR-V variable declaration.
+    pub(crate) fn is_comparison_sampler(&self) -> bool {
+        self.compare && matches!(&self.kind, DescKind::Sampler { static_words }
+            if static_words.is_some() || self.origin.fixed_global_sampler())
+    }
+}
+
 /// Which bindings one memory instruction (by pc) uses; indices into [`Reflection::bindings`] (= descriptor
 /// binding numbers). `res: None` for scalar loads whose dwords are pointers/descriptor words (nothing is
 /// emitted for them: their consumers resolve through the origin).
@@ -840,7 +857,7 @@ impl Reflection {
                     crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES, dim }
                 } else if b.origin.dynamic && matches!(b.kind, DescKind::Sampler { .. }) && bindless::sampler_table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeSamplerArray { entry_bytes: bindless::SAMPLER_ENTRY_BYTES }
-                } else if b.compare && matches!(b.kind, DescKind::Sampler { static_words: Some(_) }) {
+                } else if b.is_comparison_sampler() {
                     crate::api::BindingDetail::ComparisonSampler
                 } else {
                     Default::default()
@@ -1604,10 +1621,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             (format!("samp:{}", so.key()), Some(so), None, false)
                         }
                     };
-                    // Identical constant S# words can feed both regular and Dref
-                    // samples. Each needs its own native compare-enable state.
+                    // A constant S# or a fixed global entry can feed regular and
+                    // Dref samples. Each needs its own native compare-enable state.
                     let compare = mods.is_some_and(|m| m.compare);
-                    if words.is_some() && compare {
+                    if compare && (words.is_some() || origin.as_ref().is_some_and(Origin::fixed_global_sampler)) {
                         key.push_str(":dref");
                     }
                     samp_key = Some(key.clone());
@@ -2257,6 +2274,27 @@ mod tests {
         let r = reflect_words(0x34).unwrap();
         assert_eq!(r.bindings[0].origin.key(), "USER[0][0x30]+0x0");
         assert!(matches!(reflect_words(0x38), Err(ReflectError::Provenance { pc: 0x10, .. })));
+    }
+
+    #[test]
+    fn fixed_global_sampler_requires_one_static_aligned_global_hop() {
+        let hop = Hop { byte: 0, through_vsharp: true, dynamic: false };
+        let fixed = Origin { root: Root::UserPointer(0), chain: vec![hop], byte: 0x420, dynamic: false };
+        assert!(fixed.fixed_global_sampler());
+        for origin in [
+            Origin { byte: 0x424, ..fixed.clone() },
+            Origin { byte: 0, dynamic: true, ..fixed.clone() },
+            Origin { root: Root::UserPointer(2), ..fixed.clone() },
+            Origin { root: Root::UserDescriptor(0), ..fixed.clone() },
+            Origin { root: Root::UserInlineBuffer(0), ..fixed.clone() },
+            Origin { chain: vec![], ..fixed.clone() },
+            Origin { chain: vec![hop, hop], ..fixed.clone() },
+            Origin { chain: vec![Hop { dynamic: true, ..hop }], ..fixed.clone() },
+            Origin { chain: vec![Hop { through_vsharp: false, ..hop }], ..fixed.clone() },
+            Origin { chain: vec![Hop { byte: 16, ..hop }], ..fixed.clone() },
+        ] {
+            assert!(!origin.fixed_global_sampler(), "{origin:?}");
+        }
     }
 
     #[test]

@@ -94830,6 +94830,7 @@ va	name	kind
 0394D3B5	trap_independent_state_cache_failure	code
 0394D3F0	PackSamplerDescriptorForSlot	function
 0394D3F7	load_sampler_descriptor_table_base	code
+0394D41F	ScaleSamplerSlotToBankByteOffset	code
 0394D423	store_initial_sampler_axis_lod_word	code
 0394D430	store_initial_sampler_filter_word	code
 0394D45A	store_sampler_axis_table_result	code

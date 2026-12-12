@@ -26,6 +26,8 @@ use super::mesh_draw::{self, MeshPass, MeshletHeader};
 use super::title_mem::{ImageMemory, TitleMemory};
 use super::vk_record::{self, OpResources};
 
+#[path = "mesh_samplers.rs"]
+mod mesh_samplers;
 #[path = "mesh_frame_row.rs"]
 mod mesh_frame_row;
 #[path = "mesh_shared_buffer.rs"]
@@ -459,6 +461,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let slots: Vec<_> = keys.iter().map(|key| (*key, unsafe { draws::block_slot_record(ctx, *key) })).collect();
             format!("mesh link {user:?} slot records {slots:x?}")
         })?;
+        let fixed_samplers = mesh_samplers::claim(&user, &mut plan, &programs)
+            .context("mesh fixed global sampler inputs")?;
         let mut read_keys = vec![mesh_root as u64];
         let mut extra = Vec::new();
         let model = if let Some(work) = work {
@@ -484,6 +488,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             ensure!(model.is_some() || plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
             None
         };
+        if !fixed_samplers.is_empty() {
+            extra.extend(mesh_samplers::writes(image, rec.device, &fixed_samplers)
+                .context("mesh fixed global sampler publication")?);
+            sv_core::startup_guard_log::observe_once("mesh fixed global samplers", label.handle as u64, ||
+                format!("pass={:#x} binding/slot/compare={fixed_samplers:?}", label.handle));
+        }
         // Observe the cascade choice independently of the order of the other
         // fixed inputs. This is diagnostic only and never supplies a binding.
         if model.is_some() && plan.bindings.iter().any(|b| b.slot.is_some_and(|k|

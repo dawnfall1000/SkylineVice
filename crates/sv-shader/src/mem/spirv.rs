@@ -61,6 +61,40 @@ fn static_sampler_words_split_by_compare_mode() {
         assert_eq!(cx.descriptors[dref].detail, BindingDetail::ComparisonSampler);
     }
 }
+
+#[test]
+fn fixed_global_sampler_splits_regular_and_dref_at_one_offset() {
+    use crate::api::{ComputeIn, StageInput, StageKey, WaveModel};
+    let code: Vec<_> = [
+        0xf408_0100, 0xfa00_0000, // s_load_dwordx4 s[4:7], s[0:1], 0
+        0xf40c_0201, 0xfa00_0000, // s_load_dwordx8 s[8:15], s[2:3], 0
+        0xf40c_0601, 0xfa00_0020, // s_load_dwordx8 s[24:31], s[2:3], 0x20
+        0xf428_0402, 0xfa00_0420, // s_buffer_load_dwordx4 s[16:19], s[4:7], 0x420
+        0xf09c_0108, 0x0082_0400, // image_sample_lz, T# s8
+        0xf0bc_0108, 0x0086_0500, // image_sample_c_lz, T# s24
+        0xf09c_0108, 0x0082_0600, // second ordinary use
+        0xbf81_0000,
+    ].into_iter().flat_map(u32::to_le_bytes).collect();
+    let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, &code);
+    input.user_sgprs = 4;
+    input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+    let prog = crate::decode::decode_program_general(&code).unwrap();
+    let reflected = reflect(&prog, &input, &Default::default()).unwrap();
+    let regular = reflected.site(0x20).samp.unwrap();
+    let dref = reflected.site(0x28).samp.unwrap();
+    assert_ne!(regular, dref);
+    assert_eq!(reflected.site(0x30).samp, Some(regular));
+    let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+    HANDLER.prepare(&mut cx, &prog).unwrap();
+    assert_eq!(cx.descriptors, reflected.descriptors());
+    for (binding, detail) in [(regular, BindingDetail::Single), (dref, BindingDetail::ComparisonSampler)] {
+        let desc = &cx.descriptors[binding];
+        assert_eq!(desc.kind, DescKind::Sampler { static_words: None });
+        assert_eq!(desc.source.key(), "USER[0]{0x0}+0x420");
+        assert_eq!(desc.detail, detail);
+    }
+}
+
 const KEY: &str = "memory";
 
 struct State {
@@ -410,13 +444,13 @@ impl InstLower for Memory {
                     images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, physical_mask, cube_faces: false });
                     declared[n] = Some(slot);
                 }
-                DescKind::Sampler { static_words } => {
+                DescKind::Sampler { .. } => {
                     let (slot, var) = if desc.dynamic {
                         let (slot, var) = bindless::declare_samplers(cx, binding.kind.clone(), desc);
                         sampler_counts.insert(n, slot);
                         (slot, var)
                     } else {
-                        let detail = if static_words.is_some() && binding.compare {
+                        let detail = if binding.is_comparison_sampler() {
                             BindingDetail::ComparisonSampler
                         } else {
                             BindingDetail::Single
