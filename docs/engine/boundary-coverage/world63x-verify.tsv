@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+024A1E4D	SelectCullDispatchCounterAlternate	024A1E4D	ELF_BYTES_MATCH	PASS
+024A1EDB	SelectCullWorkRecordStorageAlternate	024A1EDB	ELF_BYTES_MATCH	PASS
+024A1F6B	SelectCullSelectionStorageAlternate	024A1F6B	ELF_BYTES_MATCH	PASS
+024A1FD3	SelectCullDispatchCounter	024A1FD3	ELF_BYTES_MATCH	PASS
+024A207F	SetCullWorkRecordCapacity	024A207F	ELF_BYTES_MATCH	PASS
+024A20B3	SelectCullSelectionStorage	024A20B3	ELF_BYTES_MATCH	PASS
+024A20E8	CountCullSelectionWords	024A20E8	ELF_BYTES_MATCH	PASS
+024A2113	SetCullSelectionStride	024A2113	ELF_BYTES_MATCH	PASS

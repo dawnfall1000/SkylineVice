@@ -1,0 +1,9 @@
+va	name	kind	comment
+024A20B3	SelectCullSelectionStorage	code	Correction superseding world63w. CS621 PC 694h uses indexed atomic through USER[4]+30h, not 65Ch. With base 3 and count 65 GPU readback changed selection dwords 3..6 by 65. PC 65Ch allocates work records from the separate dispatch counter.
+024A1F6B	SelectCullSelectionStorageAlternate	code	Same table +50h and parameter 0BF6EC5A as 024A20B3. CS621 shader side USER[4]+30h with four-byte stride.
+024A1EDB	SelectCullWorkRecordStorageAlternate	code	Table +48h and parameter 0BF6EC58. CS621 PC 6C0h stores 16-byte work records. Controlled four-repeat dispatch produced eight records for two groups per repeat.
+024A1E4D	SelectCullDispatchCounterAlternate	code	Table +58h and parameter 0BF6EC56. CS621 PC 65Ch returns the prior value of dword zero from USER[4]+10h and increments by group count.
+024A1FD3	SelectCullDispatchCounter	code	Table +58h. CS621 PC 65Ch increments the group count, preserving Y and Z. Offscreen validation advanced X from zero to eight, four repeats times two groups. Live dispatch unverified.
+024A207F	SetCullWorkRecordCapacity	code	Table +40h capacity in records for table +48h. CS621 output storage stride sixteen.
+024A20E8	CountCullSelectionWords	code	Table +60h byte length shifted by two, four bytes per selection word. Compare CS621 PC 694h.
+024A2113	SetCullSelectionStride	code	Four-byte selection element stride. CS621 controlled dispatch moved the first updated byte to 0Ch when constants +88h was three.

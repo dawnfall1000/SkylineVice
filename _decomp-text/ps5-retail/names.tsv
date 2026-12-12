@@ -60480,9 +60480,16 @@ va	name	kind
 024A1A2E	FindFirstFreeCullGroupSlot	code
 024A1AB2	StoreCullVariationTechniquePair	code
 024A1B7B	call_memcpy_24a1b7b	code
+024A1E4D	SelectCullDispatchCounterAlternate	code
+024A1EDB	SelectCullWorkRecordStorageAlternate	code
+024A1F6B	SelectCullSelectionStorageAlternate	code
 024A1FAE	scheduled_compute_test_post_device_mode	code
+024A1FD3	SelectCullDispatchCounter	code
 024A2042	SelectCullWorkRecordStorage	code
+024A207F	SetCullWorkRecordCapacity	code
 024A20B3	SelectCullSelectionStorage	code
+024A20E8	CountCullSelectionWords	code
+024A2113	SetCullSelectionStride	code
 024A2159	BeginCullGroupSlotWalk	code
 024A22C2	call___cxa_guard_acquire_24a22c2	code
 024A2306	call___cxa_guard_release_24a2306	code

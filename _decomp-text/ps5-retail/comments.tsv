@@ -101659,9 +101659,16 @@ va	kind	text
 024A1A2E	line_rpt	world63m [2fe8791dee47:2] | TZCNT of available bucket lanes, starting in bucket zero. Fresh seven-key batches fit below the 13-key resize threshold.
 024A1AB2	line_rpt	world63m [2fe8791dee47:3] | 32-byte slot. Variation at zero and technique at four. Counters start at zero.
 024A1B7B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+024A1E4D	line_rpt	world63x [34a0d4e0c9a9:5] | Table +58h and parameter 0BF6EC56. CS621 PC 65Ch returns the prior value of dword zero from USER[4]+10h and increments by group count.
+024A1EDB	line_rpt	world63x [34a0d4e0c9a9:4] | Table +48h and parameter 0BF6EC58. CS621 PC 6C0h stores 16-byte work records. Controlled four-repeat dispatch produced eight records for two groups per repeat.
+024A1F6B	line_rpt	world63x [34a0d4e0c9a9:3] | Same table +50h and parameter 0BF6EC5A as 024A20B3. CS621 shader side USER[4]+30h with four-byte stride.
 024A1FAE	line_rpt	scheduled_compute_test_post_device_mode. Compares renderer mode byte 0x0E7BBB11 with 1. Other values branch to 0x024A1E35. Value 1 falls through into a separate conditional route, so publishing it can change workload reachability.
+024A1FD3	line_rpt	world63x [34a0d4e0c9a9:6] | Table +58h. CS621 PC 65Ch increments the group count, preserving Y and Z. Offscreen validation advanced X from zero to eight, four repeats times two groups. Live dispatch unverified.
 024A2042	line_rpt	world63w [08c6f6105ab7:10] | Table +48h with capacity at +40h. Descriptor stride sixteen. CS621 PC 6C0h stores four dwords to USER[4]+20h. Native binding pending.
-024A20B3	line_rpt	world63w [08c6f6105ab7:11] | Table +50h with dword count derived from table +60h. CS621 PC 65Ch performs an indexed atomic through USER[4]+10h. Native binding pending.
+024A207F	line_rpt	world63x [34a0d4e0c9a9:7] | Table +40h capacity in records for table +48h. CS621 output storage stride sixteen.
+024A20B3	line_rpt	world63w [08c6f6105ab7:11] | Table +50h with dword count derived from table +60h. CS621 PC 65Ch performs an indexed atomic through USER[4]+10h. Native binding pending.\nworld63x [34a0d4e0c9a9:2] | Correction superseding world63w. CS621 PC 694h uses indexed atomic through USER[4]+30h, not 65Ch. With base 3 and count 65 GPU readback changed selection dwords 3..6 by 65. PC 65Ch allocates work records from the separate dispatch counter.
+024A20E8	line_rpt	world63x [34a0d4e0c9a9:8] | Table +60h byte length shifted by two, four bytes per selection word. Compare CS621 PC 694h.
+024A2113	line_rpt	world63x [34a0d4e0c9a9:9] | Four-byte selection element stride. CS621 controlled dispatch moved the first updated byte to 0Ch when constants +88h was three.
 024A2159	line_rpt	world63m [2fe8791dee47:5] | Scan forward from lane zero over 16-slot buckets. 80h sentinel skipped by overflow from zero minus tag.
 024A2283	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A22C2	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
