@@ -196,6 +196,7 @@ from installers.sched.attach_ps5_row181_terrain_compute import EXPORTS as TERRAI
 from installers.sched.attach_ps5_color_picker import EXPORTS as COLOR_PICKER, install_color_picker
 from installers.prim.attach_ps5_reader_draws import EXPORTS as READER_DRAWS, install_reader_draws
 from installers.prim.attach_ps5_state_registry import SAMPLER_OBSERVER_EXPORTS, SAMPLER_OWNER_EXPORTS, install_sampler_owner
+from installers.prim.attach_ps5_terrain_item import EXPORTS as TERRAIN_ITEM, install_terrain_item
 from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_BINDS, install_terrain_cpu_binds
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
@@ -742,6 +743,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SLOT_REF_CONTINUATIONS  # t_38861195 null-ctx 009308D0/0092E0D0 leaf cuts + 331 publisher continuations; append only
         + (plugin_ui.EXPORT,)
         + (b"skylinevice_register_world_profile",)
+        + TERRAIN_ITEM
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4740,6 +4742,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r57 terrain page pass: 0091F1A0's six 00933580 calls publish rows/constants (ptr, size, stride).
     install_terrain_cpu_binds(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_terrain_item(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # t_4d7717fa: 00933580 entry cut (null context -> compute-item CPU array bind); after the terrain
     # installer, which byte-checks 00933580's first 8 bytes and tail-replays it.
     install_hair_cpu_array_bind(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

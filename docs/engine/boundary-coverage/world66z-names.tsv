@@ -1,0 +1,26 @@
+va	name	kind	comment
+0091E8E0	BindTerrainItemInputs	function	Non-null terrain page item selected by 00920CA0. Stock F record followed by three inline structured bindings. Preserve optional companion update between the second and third.
+0091E900	LoadTerrainItemConstantSemantic	code	Handle E2240C86 selects a 16-byte F binding from 0C36F598 shared with non-null 0091F1A0.
+0091E9BF	SelectTerrainTileRowsProfilePath	code	Weak profiler cell selects the path to 0091E9D2 or 0091EC77. Both publish the same row input.
+0091E9D2	BindProfiledTerrainItemRows	code	Tile rows at item+D10h. Resume at 0091EA9F for the profiling call.
+0091EAA4	BindTerrainItemPageConstants	code	Item+D08h supplies one 174h-byte record. Resume at 0091EB6A before testing companion context.
+0091EB6A	SelectTerrainItemCompanionPath	code	Both paths test the companion at FS base minus 3F0h before the third semantic.
+0091EBA2	BindTerrainItemU32Block	code	FE9D6ABC handle selects 64 records of stride 4 at item+D18h. No interpretation of the elements established.
+0091EC68	FinishTerrainItemBindings	code	Common stock epilogue for the last semantic including its zero case.
+0091EC77	BindTerrainItemRows	code	Rows from item+D10h, count u32 at +CDCh masked to 25 bits, stride 80h. Both paths join at 0091EAA4 after profiling.
+0091ECC9	EncodeTerrainTileRowCount	code	World66y job 71 faulted here with RSI zero, 42 rows at 10AA662FB60 and slot 530h. Native path owns the CPU span before this descriptor write.
+0091ED92	BindTerrainItemCompanionConstants	code	009252B0 receives the secondary context, same constants semantic and item+D08h with both size and stride 174h.
+0091FFED	BindSelectedTerrainPageInputs	code	0091FFDC resolves the key. A miss takes 009203ED instead. Both paths rejoin 0091FFF2.
+00920043	DeclareSelectedTerrainRootAccess	code	Conditional whole-range kind 81h access of TerrainGeometryRootCell after both terrain item selections.
+009203EF	BindDefaultTerrainPageInputs	code	0091F1A0 with null item on selection failure, then resume at 0091FFF2.
+00920CA0	ResolveTerrainPageItemForBinding	function	Lookup by key. Checks item fields CDC, A10, A14, state mask 0Ah equal to 2 and non-null D08, D10 and D18. Null falls back to default page bindings at both callers of 0091E8E0.
+0149EDFA	PublishTerrainItemConstantPointer	code	Stores the returned buffer pointer to 0C36F598 before copying the first 16 bytes.
+028ACE35	BindResolvedTerrainItemInputs	code	Non-null 00920CA0 result goes to 0091E8E0. Both branches resume at 028ACE43 for thread-local state.
+028ACE3E	BindMissingTerrainItemDefaults	code	Miss calls 0091F1A0 with null item. The default path does not bind the third structured array.
+0643D970	PublishTerrainU32BlockHandle	code	Store AX from 0299ADE0 with hash FE9D6ABC and class zero at 0C36C29E.
+0643D9D4	PublishTerrainItemConstantHandle	code	Store AX from 0299ADE0 with hash E2240C86 and class three at 0C36C2A8.
+0C36C29A	g_terrainVtTileRowsParamHandle	data	Also consumed by both inline paths of 0091E8E0 for 128-byte rows.
+0C36C29C	g_terrainVtPageConstantsParamHandle	data	0091EAA4 and the optional companion call 0091ED92 share one 174h-byte input.
+0C36C29E	g_terrainItemU32BlockParamHandle	data	FE9D6ABC, class zero. 0091EBA2 binds 64 four-byte elements.
+0C36C2A8	g_terrainItemConstantParamHandle	data	E2240C86 class three. Shared by 0091E900 and 0091F1BC.
+0C36F598	g_terrainItemConstantPointer	data	Pointer published at 0149EDFA. 0091E91C reads it as the source for one 16-byte binding.

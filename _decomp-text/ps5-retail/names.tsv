@@ -15209,6 +15209,17 @@ va	name	kind
 0091E330	BindRetailExposureRingSemantics	function
 0091E35C	SelectRetailCurrentExposureRoot	code
 0091E376	LoadRetailCurrentExposureView	code
+0091E8E0	BindTerrainItemInputs	function
+0091E900	LoadTerrainItemConstantSemantic	code
+0091E9BF	SelectTerrainTileRowsProfilePath	code
+0091E9D2	BindProfiledTerrainItemRows	code
+0091EAA4	BindTerrainItemPageConstants	code
+0091EB6A	SelectTerrainItemCompanionPath	code
+0091EBA2	BindTerrainItemU32Block	code
+0091EC68	FinishTerrainItemBindings	code
+0091EC77	BindTerrainItemRows	code
+0091ECC9	EncodeTerrainTileRowCount	code
+0091ED92	BindTerrainItemCompanionConstants	code
 0091F133	call_sceKernelWaitSema_91f133	code
 0091F18F	call_sceKernelWaitSema_91f18f	code
 0091F1A0	BindTerrainVirtualTexturePageBlocks	function
@@ -15218,6 +15229,9 @@ va	name	kind
 0091F663	call_memcpy_91f663	code
 0091F7CB	call_memcpy_91f7cb	code
 0091F836	call_memcpy_91f836	code
+0091FFED	BindSelectedTerrainPageInputs	code
+00920043	DeclareSelectedTerrainRootAccess	code
+009203EF	BindDefaultTerrainPageInputs	code
 009205B4	reference___stack_chk_guard_9205b4	code
 009207F3	call___cxa_guard_acquire_9207f3	code
 0092086E	call___cxa_guard_release_92086e	code
@@ -15226,6 +15240,7 @@ va	name	kind
 00920948	call___stack_chk_fail_920948	code
 00920B80	RecordScheduledItemComputeDispatch	function
 00920C94	tail_jump_sceAgcCbDispatch_920c94	code
+00920CA0	ResolveTerrainPageItemForBinding	function
 00920CAB	reference___stack_chk_guard_920cab	code
 00920DCF	call___stack_chk_fail_920dcf	code
 00920E20	WaterScalarRangeWriter	function
@@ -35117,6 +35132,7 @@ va	name	kind
 0149E8C2	call_memcpy_149e8c2	code
 0149E9CD	call_memcpy_149e9cd	code
 0149ED89	call_memcpy_149ed89	code
+0149EDFA	PublishTerrainItemConstantPointer	code
 0149EE26	call_sampler_id_record_builder	code
 0149F5B7	reference___stack_chk_guard_149f5b7	code
 0149FEB3	RetailTrinityBvhBlobGuard_G16	code
@@ -67249,6 +67265,8 @@ va	name	kind
 028AC9A0	ProxyPublishPreDrawState	function
 028AC9B4	reference___stack_chk_guard_28ac9b4	code
 028ACC8F	reference___stack_chk_guard_28acc8f	code
+028ACE35	BindResolvedTerrainItemInputs	code
+028ACE3E	BindMissingTerrainItemDefaults	code
 028ACFD0	LookupWorldType30ExtensionTypeId	code
 028AD06C	call___stack_chk_fail_28ad06c	code
 028AD359	reference___stack_chk_guard_28ad359	code
@@ -169557,6 +169575,8 @@ va	name	kind
 0643D88E	call___stack_chk_fail_643d88e	code
 0643D8A0	BuildRetailTerrainEffectAndTargets	function
 0643D8B4	reference___stack_chk_guard_643d8b4	code
+0643D970	PublishTerrainU32BlockHandle	code
+0643D9D4	PublishTerrainItemConstantHandle	code
 0643DABD	call_memset_643dabd	code
 0643DB2D	CreateRow181TerrainSeededGridTriple	code
 0643DBAE	InternTerrainWarmupRenderConfiguration	code
@@ -269251,7 +269271,9 @@ va	name	kind
 0C36C290	g_terrainVirtualTextureEffectCell	data
 0C36C29A	g_terrainVtTileRowsParamHandle	data
 0C36C29C	g_terrainVtPageConstantsParamHandle	data
+0C36C29E	g_terrainItemU32BlockParamHandle	data
 0C36C2A6	g_terrainPageTableSemanticSlot	data
+0C36C2A8	g_terrainItemConstantParamHandle	data
 0C36C2B0	Row181RestTerrainRecipeCell	data
 0C36C2B8	Row181RestPagedSideCell	data
 0C36C2C0	g_terrainIndirectionClearPending	data

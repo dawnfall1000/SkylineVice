@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66y](docs/engine/boundary-coverage/world62.md#world66y-main-view-water-prefix) reached job 71 after 450 intro frames and 17 logged model mesh indirect records. Terrain write at 0091ECC9 faulted through a null console descriptor. Water remains unobserved.
-- **Next** — Publish the three structured inputs from 0091E8E0 through the native buffer owner, preserving CPU callbacks. Verify job 71 and main-view water gates on normal startup.
+- **Last boot** — [world66z](docs/engine/boundary-coverage/world62.md#world66z-terrain-item-inputs) reached all three terrain publications in job 71. The capture path of 00312A10 then read a null tessellation effect at 00312D45. No completed visible world frame.
+- **Next** — Map the shared meshlet tessellation producer, native effect, mounted compute pass, resource ranges and later consumers before the next verification boot. Main-view water remains unobserved.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66z)
+
+[Terrain inputs](docs/engine/boundary-coverage/world62.md#world66z-terrain-item-inputs) now publish live engine spans before packing. 234 focused tests and staged checks passed. Census recorded 327 uncovered entries. Boot confirmed 42 x 128, 1 x 372 and 64 x 4 in job 71 before 00312D45. Verified 25 IDA entries and refreshed 13 named pseudo-C bodies.
 
 ### 2026-12-12 (world66y)
 
