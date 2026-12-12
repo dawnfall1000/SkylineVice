@@ -1,0 +1,16 @@
+va	name	kind	comment
+06456BA0	AdmitDepthListProxy	function	Job 65 predicate passed at 02E36637. AL is true if proxy byte at R9+138h is neither 6 nor 27.
+01200E10	BindWorldListDrawState	function	Loads depth, raster and blend IDs from BF6DBD2, BF6DBD4 and BF6DBD0 respectively. Sets stencil ref 255 and default factors. Called before each depth list.
+0BF6DBD0	WorldListBlendAndDepthStateIds	data	Low word blend state, high word depth state per 01200E10. Context offsets 12228h and 1221Eh.
+0BF6DBD4	WorldListRasterStateId	data	Low byte to context 1221Ch via 01200E47.
+02E35C6A	LoadJob65SceneDepthTarget	code	Loads temporal input reference 08 from 0BF1A428.
+02E35CB1	SelectJob65SceneDepthTarget	code	011EB9D0 with depth target, 1, 0 after selecting zero color targets.
+02E364AC	TestJob65WorldLists	code	Skip all lists if phase flags low three bits are zero, even when configuration selected earlier rectangle.
+02E364D8	BeginJob65SplitListSelection	code	Sets TLS -12D0h to 3. AF2A0 traverses with additional pass bit 8 then the original mask.
+02E365B1	ReadJob65WorldBank	code	Signed dword at 0E6B6FEC. Stride 548h.
+02E36637	InstallJob65ProxyPredicate	code	06456BA0 as callback zero alongside SelectBatchKeyScissor.
+02E3665D	AddressJob65WorldListRecord	code	WorldPhaseRecordTable + bank*548h + phase.slot*18h + 208h. Load list record pointer at +8.
+02E366D9	TraverseJob65DepthList360	code	Phase flag 2. Record+360 decimal. Kind 0, view 1, queue view from [RenderJobQueue+520h]+8Ch, input 1, slice -1.
+02E367E9	TraverseJob65DepthList320	code	Phase flag 4. Record+320 decimal. Same two-pass selection and callbacks.
+02E368F9	TraverseJob65DepthList400	code	Phase flag 1. Record+400 decimal. Last depth list before frame constant flush.
+02E369C2	RestoreJob65ListSelection	code	Restore TLS -12D0h before the pyramid gate.

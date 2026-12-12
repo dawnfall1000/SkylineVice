@@ -30860,6 +30860,7 @@ va	name	kind
 012009B2	call_memcpy_12009b2	code
 01200A6B	reference___stack_chk_guard_1200a6b	code
 01200C40	call___stack_chk_fail_1200c40	code
+01200E10	BindWorldListDrawState	function
 01200FF0	RunVisibilityComputePhaseJob_70	function
 01201001	reference___stack_chk_guard_1201001	code
 012010F0	call_sceAgcCbReleaseMem_12010f0	code
@@ -76265,6 +76266,17 @@ va	name	kind
 02E357AA	call_sceAgcCbSetShRegisterRangeDirect_2e357aa	code
 02E357BB	call_sceAgcGetDataPacketPayloadAddress_0090_2e357bb	code
 02E35B87	ReadJob65DepthPhaseFlags	code
+02E35C6A	LoadJob65SceneDepthTarget	code
+02E35CB1	SelectJob65SceneDepthTarget	code
+02E364AC	TestJob65WorldLists	code
+02E364D8	BeginJob65SplitListSelection	code
+02E365B1	ReadJob65WorldBank	code
+02E36637	InstallJob65ProxyPredicate	code
+02E3665D	AddressJob65WorldListRecord	code
+02E366D9	TraverseJob65DepthList360	code
+02E367E9	TraverseJob65DepthList320	code
+02E368F9	TraverseJob65DepthList400	code
+02E369C2	RestoreJob65ListSelection	code
 02E369DF	TestJob65DepthFlags	code
 02E36A5C	BuildJob65DepthPyramid	code
 02E36C42	reference___stack_chk_guard_2e36c42	code
@@ -169236,6 +169248,7 @@ va	name	kind
 064564C4	reference___stack_chk_guard_64564c4	code
 06456B68	reference___stack_chk_guard_6456b68	code
 06456B8A	call___stack_chk_fail_6456b8a	code
+06456BA0	AdmitDepthListProxy	function
 06456BC0	BillboardDepthRenderPhase_PreBuildDrawList	function
 06456C6B	reference___stack_chk_guard_6456c6b	code
 06456D98	call___stack_chk_fail_6456d98	code
@@ -268471,6 +268484,8 @@ va	name	kind
 0BF6D510	g_WaterTexEffect	data
 0BF6DB10	g_waterRecreateRequested	data
 0BF6DB28	g_WaterEffect_0BF6DB28	data
+0BF6DBD0	WorldListBlendAndDepthStateIds	data
+0BF6DBD4	WorldListRasterStateId	data
 0BF6DC90	RenderPhaseType22Instance	data
 0BF6DD98	Row181MirrorMirrorOwnerCell	data
 0BF6DDC0	Pending181MirrorDestinationClassified	data
