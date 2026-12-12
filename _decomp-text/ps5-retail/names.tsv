@@ -3480,6 +3480,8 @@ va	name	kind
 001ADA25	PublishProxyDrawDwordArray	code
 001ADA36	EncodeProxyDrawDwordArrayCount	code
 001ADA55	MarkProxyDrawDwordArrayDirty	code
+001ADAFE	LoadSynthesized8192ViewForC0_001ADAFE	code
+001ADBA7	LoadSynthesized256ViewForC0_001ADBA7	code
 001AE9F6	call_fmodf_1ae9f6	code
 001AEB5F	call_fmodf_1aeb5f	code
 001AF09E	call_fmodf_1af09e	code
@@ -15010,6 +15012,9 @@ va	name	kind
 0091B235	call_memcpy_91b235	code
 0091B267	call___stack_chk_fail_91b267	code
 0091CF54	reference___stack_chk_guard_91cf54	code
+0091D24B	LoadSynthesized8192ViewForC0_0091D24B	code
+0091D2E2	LoadSynthesized256ViewForC0_0091D2E2	code
+0091D374	LoadSynthesized256ViewForC0_0091D374	code
 0091D4B8	reference___stack_chk_guard_91d4b8	code
 0091D4F6	call___stack_chk_fail_91d4f6	code
 0091F133	call_sceKernelWaitSema_91f133	code
@@ -15060,6 +15065,9 @@ va	name	kind
 0092E1F9	call_sceKernelWaitSema_92e1f9	code
 0092E208	RollOverRetailContextRetirementQueue	code
 0092EC51	reference___stack_chk_guard_92ec51	code
+0092F0A5	LoadSynthesized8192ViewForC0_0092F0A5	code
+0092F13C	LoadSynthesized256ViewForC0_0092F13C	code
+0092F22E	LoadSynthesized256ViewForC0_0092F22E	code
 0092F464	reference___stack_chk_guard_92f464	code
 0092F636	call___stack_chk_fail_92f636	code
 0092F779	call_sceKernelWaitSema_92f779	code
@@ -167441,6 +167449,8 @@ va	name	kind
 0633FC71	reference___stack_chk_guard_633fc71	code
 0633FF6C	call___stack_chk_fail_633ff6c	code
 0633FF90	PrepareConditionalCullBindings	function
+06340048	LoadSynthesized8192ViewForC0_06340048	code
+063400B5	LoadSynthesized256ViewForC0_063400B5	code
 06340217	call_sceAgcDcbJump_6340217	code
 06340379	call_sceKernelUsleep_6340379	code
 0634045C	call_sceAgcCbNopGetSize_634045c	code
@@ -167502,6 +167512,8 @@ va	name	kind
 063487D0	TranslateBillboardDrawRecord	function
 063487E4	reference___stack_chk_guard_63487e4	code
 06348889	reference___stack_chk_guard_6348889	code
+0634A102	LoadSynthesized8192ViewForC0_0634A102	code
+0634A1DB	LoadSynthesized256ViewForC0_0634A1DB	code
 0634A296	EmitBillboardMaterialModePacket	code
 0634A2AA	EmitBillboardMeshDraw	code
 0634ACE5	call_sceKernelWaitSema_634ace5	code
@@ -170428,6 +170440,7 @@ va	name	kind
 065386B4	reference___stack_chk_guard_65386b4	code
 0653A896	reference___stack_chk_guard_653a896	code
 0653A9E9	call___stack_chk_fail_653a9e9	code
+0653AA63	LoadSynthesized256ViewForC0_0653AA63	code
 0653AB54	reference___stack_chk_guard_653ab54	code
 0653B716	reference___stack_chk_guard_653b716	code
 0653BBF3	call___stack_chk_fail_653bbf3	code
@@ -170475,6 +170488,7 @@ va	name	kind
 0653FBE6	call___cxa_guard_release_653fbe6	code
 0653FCAB	call_memcpy_653fcab	code
 06540230	BindProxyThreadBitsetOrDefault	function
+0654027D	LoadSynthesized256ViewForC0_0654027D	code
 065403D4	reference___stack_chk_guard_65403d4	code
 06541A22	reference___stack_chk_guard_6541a22	code
 06542165	reference___stack_chk_guard_6542165	code
@@ -268219,6 +268233,8 @@ va	name	kind
 0C064608	TransientTransitionA9AaFirstRoot	data
 0C0646A8	RetailStartupImRecipeReadyByte	data
 0C06A5E8	g_RopeManager	data
+0C08BAF8	g_Synthesized8192DwordView	data
+0C08BB08	g_Synthesized256DwordView	data
 0C08BBA0	g_ProxyPrimaryArraySemantic	data
 0C08BBA2	g_ProxySecondaryArraySemantic	data
 0C099E40	g_RetailGpuReadbackRingBankLock	data

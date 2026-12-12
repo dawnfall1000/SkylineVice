@@ -4270,7 +4270,7 @@ va	kind	text
 0653BD90	func_rpt	rmap r63: rmap[sweep-60|inferred] grcore.buffer: Initialize mode-two geometry free list (evidence: 24 fixed key/stride pairs and terminator 0x1FFFF; 0653BECC link check and 0653BEFB store; direct 0653BEB7>005D0100 RetailTlsAllocatorAllocate, 0653BEC7>08F67830 plt_memset_8f67830, 0653BF9B>0299ADE0 LookupClassedFxdbSema)
 0653C490	func_rpt	reconcile_20261211 [5a0f8a392504] | Proposed role alias, not recovered symbol. Preserve meaningful canonical name; add repeatable comment. Static source split t_e2274ffd, baseline 0eacbddec779c5933e3b7c9185d2f4f566b892d7
 0653C670	func_rpt	close_20261211 [51dc47c72b1e:27] | Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.\nclose_20261211 [406ffd9e81ab:7] Role/alias: BindType18FramePacketOrIndependentZeroDefault. | Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
-06540230	func_rpt	world63a [b0d3b5f220db:10] | Called at 001ADABC. TLS minus 1098h points to array with bit count at +12 rounded up to dwords. Otherwise binds 0C08BB08.
+06540230	func_rpt	world63a [b0d3b5f220db:10] | Called at 001ADABC. TLS minus 1098h points to array with bit count at +12 rounded up to dwords. Otherwise binds 0C08BB08.\nworld63b [2bef9717936b:3] | world63b called with semantic 13C9h. Null TLS bitset selected fallback C0 slot 4F2h.
 06542640	func_rpt	close_20261211 [406ffd9e81ab:3] | Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
 065426C0	func_rpt	close_20261211 [406ffd9e81ab:2] | Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
 06542960	func_rpt	rmap r63: rmap[sweep-60|inferred] grcore.state: Initialize default color write state (evidence: Existing exact analyst callback name; direct 06542964>03FD23D0; ELF FDE 09684784, IDA end 0654296D; [06542960,0654296D); 6 decoded instructions)
@@ -17721,7 +17721,9 @@ va	kind	text
 001AD9F9	line_rpt	world63a [b0d3b5f220db:6] | Word 0BF6EC40. Zero skips the four-byte array publication.
 001ADA25	line_rpt	world63a [b0d3b5f220db:7] | world63a R12 context 10D885A3100 slot 2E0h R13 source 10AA92A7A80 count 27 stride four.
 001ADA36	line_rpt	world63a [b0d3b5f220db:8] | world63a missing console descriptor write at address eight. C0 slot selected before this store.
-001ADA55	line_rpt	world63a [b0d3b5f220db:9] | Original dirty flag, release and pending size clear before 001ADAB5.
+001ADA55	line_rpt	world63a [b0d3b5f220db:9] | Original dirty flag, release and pending size clear before 001ADAB5.\nworld63b [2bef9717936b:2] | world63b hit with 37 records at 10AA85EBE80 slot 2E0h context 10D9256B100.
+001ADAFE	line_rpt	world63b [2bef9717936b:6] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+001ADBA7	line_rpt	world63b [2bef9717936b:7] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
 001AE9F6	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 001AEB5F	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 001AF09E	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
@@ -35407,6 +35409,9 @@ va	kind	text
 0091B235	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0091B267	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0091CF54	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0091D24B	line_rpt	world63b [2bef9717936b:8] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+0091D2E2	line_rpt	world63b [2bef9717936b:9] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0091D374	line_rpt	world63b [2bef9717936b:10] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
 0091D4B8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0091D4F6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0091F133	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -35465,6 +35470,9 @@ va	kind	text
 0092E1F9	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0092E208	line_rpt	RollOverRetailContextRetirementQueue. Conditional rollover to 0x011F7180 after a pending resource retirement. The warm route can cross the console command-owner boundary.
 0092EC51	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0092F0A5	line_rpt	world63b [2bef9717936b:11] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+0092F13C	line_rpt	world63b [2bef9717936b:12] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0092F22E	line_rpt	world63b [2bef9717936b:13] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
 0092F464	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0092F636	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0092F779	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -232674,6 +232682,8 @@ va	kind	text
 0633F85F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0633FC71	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0633FF6C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+06340048	line_rpt	world63b [2bef9717936b:14] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+063400B5	line_rpt	world63b [2bef9717936b:15] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
 06340217	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 06340379	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
 0634045C	line_rpt	call libSceAgc/libSceAgc sceAgcCbNopGetSize, NID t7PlZ9nt5Lc, target ELF VA 0x8f68f80
@@ -232736,6 +232746,8 @@ va	kind	text
 063487D0	line_rpt	TranslateBillboardDrawRecord. Candidate role (inference). Inference of role. Source: target/handoff-billboard-readers.md.
 063487E4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06348889	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0634A102	line_rpt	world63b [2bef9717936b:16] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+0634A1DB	line_rpt	world63b [2bef9717936b:17] | Reads 0C08BB08 into RAX for comparison with the C0 slot. Static edge.
 0634A296	line_rpt	r30: Shared call for BB32/BB4 when item+58h is nonnull; 0650A540 consults 002F4EF0 route 0/1/2. Native GPU packet semantics remain open. [ida-queue-r30-w2.json]
 0634A2AA	line_rpt	r30: Shared call for BB32/BB4 when item+58h is null; 002FE400 can reach SetBaseIndirectArgs/DrawIndirect. Stock menu exact arm not observed. [ida-queue-r30-w2.json]
 0634ACE5	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -236088,6 +236100,7 @@ va	kind	text
 065386B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0653A896	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0653A9E9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0653AA63	line_rpt	world63b [2bef9717936b:18] | Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
 0653AB54	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0653B716	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0653BBE4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -236153,6 +236166,7 @@ va	kind	text
 0653FBBD	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0653FBE6	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 0653FCAB	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+0654027D	line_rpt	world63b [2bef9717936b:19] | Reads 0C08BB08 into RAX for comparison with the C0 slot. world63b hit native reader trap before comparison.
 065403D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06541A22	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06542165	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -358702,6 +358716,8 @@ va	kind	text
 0C064608	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/post/startup_transient_transition.rs (a9_aa_first_root; r74-rust-3)
 0C0646A8	line_rpt	RetailStartupImRecipeReadyByte. Static suffix sets this ready byte to one after both constructor calls return.\nRetailStartupImRecipeReadyByte. The original ready store executed on the verified control-flow path to the live mode-two wrapper continuation, after both real recipe returns.\nrmap r63: rmap[sweep-90|verified] render.drawlist: Static suffix sets this ready byte to one after both constructor calls return. (evidence: ELF RIP xref 06597A11; IDA refs 06597A11 (InitializeRetailStartupImRecipes), 06598883, 06598C2E, 06AA3117)
 0C06A5E8	line_rpt	r51-t6: r45-l1: written at 02C1E517; 19 RIP-relative readers (rope-id hash lookups at +0x28/+0x30, effect at +8 read by 0117F761/063418B8/063FC90D, buffers +0x10 at 0637D216). BSS. | [ida-queue-r45-l1.json]\nrmap r63: rmap[sweep-90|inferred] grmodel: Rope Manager (existing analyst label) (evidence: IDA prior comment: r51-t6: r45-l1: written at 02C1E517; 19 RIP-relative readers (rope-id hash lookups at +0x28/+0x30, effect at +8 read by 0117F761/063418B8/063FC90D, buffers +0x10 at 0637D216). BSS. | [ida-queue-r45-l1.)
+0C08BAF8	line_rpt	world63b [2bef9717936b:4] | Separate full-range structured alias of 0C08BAF0, 8192 elements stride 4. Native mode two uses the registered view.
+0C08BB08	line_rpt	world63b [2bef9717936b:5] | Separate full-range structured alias of 0C08BB00, 256 elements stride 4. Native mask bit three set during world63b.
 0C08BBA0	line_rpt	world62mt [e82ec9fb8005:15] | Zero skips publication. High bits select C0 slot. Shared by 16 and 64 byte array branches.
 0C08BBA2	line_rpt	world62mt [e82ec9fb8005:16] | Optional second array binding at 001A9803 and 001A9F62.
 0C099E40	line_rpt	r27: mutex for 0C099E60 entries (03A6DAF0, 064DC3BB). r27-t1. [ida-queue-r27-t1.json]\nrmap r63: rmap[globals|verified] grcore.buffer: Readback ring bank mutation lock (evidence: 06633794 W/rip in 066322F0; 0663379B W/rip in 066322F0; 066337A9 W/rip in 066322F0; 06633859 W/rip in 066322F0; full map: writers.tsv (4 write edges))\nrmap[sweep-90|inferred] render.streaming-gpu: Retail Gpu Readback Ring Bank Lock (existing analyst label) (evidence: IDA prior comment: r27: mutex for 0C099E60 entries (03A6DAF0, 064DC3BB). r27-t1. [ida-queue-r27-t1.json]; IDA refs 014D4CDB, 014D4E49, 014D53F4, 014D56F6)

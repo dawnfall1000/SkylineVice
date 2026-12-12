@@ -1,0 +1,19 @@
+va	name	kind	comment
+001ADA55	MarkProxyDrawDwordArrayDirty	code	world63b hit with 37 records at 10AA85EBE80 slot 2E0h context 10D9256B100.
+06540230	BindProxyThreadBitsetOrDefault	function	world63b called with semantic 13C9h. Null TLS bitset selected fallback C0 slot 4F2h.
+0C08BAF8	g_Synthesized8192DwordView	data	Separate full-range structured alias of 0C08BAF0, 8192 elements stride 4. Native mode two uses the registered view.
+0C08BB08	g_Synthesized256DwordView	data	Separate full-range structured alias of 0C08BB00, 256 elements stride 4. Native mask bit three set during world63b.
+001ADAFE	LoadSynthesized8192ViewForC0_001ADAFE	code	Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+001ADBA7	LoadSynthesized256ViewForC0_001ADBA7	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0091D24B	LoadSynthesized8192ViewForC0_0091D24B	code	Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+0091D2E2	LoadSynthesized256ViewForC0_0091D2E2	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0091D374	LoadSynthesized256ViewForC0_0091D374	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0092F0A5	LoadSynthesized8192ViewForC0_0092F0A5	code	Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+0092F13C	LoadSynthesized256ViewForC0_0092F13C	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0092F22E	LoadSynthesized256ViewForC0_0092F22E	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+06340048	LoadSynthesized8192ViewForC0_06340048	code	Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+063400B5	LoadSynthesized256ViewForC0_063400B5	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0634A102	LoadSynthesized8192ViewForC0_0634A102	code	Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
+0634A1DB	LoadSynthesized256ViewForC0_0634A1DB	code	Reads 0C08BB08 into RAX for comparison with the C0 slot. Static edge.
+0653AA63	LoadSynthesized256ViewForC0_0653AA63	code	Reads 0C08BB08 into RCX for comparison with the C0 slot. Static edge.
+0654027D	LoadSynthesized256ViewForC0_0654027D	code	Reads 0C08BB08 into RAX for comparison with the C0 slot. world63b hit native reader trap before comparison.
