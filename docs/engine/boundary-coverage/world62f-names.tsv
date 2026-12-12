@@ -1,0 +1,14 @@
+va	name	kind	comment
+0133E1B0	WriteFirstSubsurfaceFrameConstant	code	world62e verified 128 byte map lane 1, first dword 4. Completed row held counts 7200 1800 450 113 and extents 640x360 through 80x45.
+01334567	CallFrameColorPickerPreparation	code	world62e saved return 0133456C in binder. Calls 013363E0 which tail jumps at 01336FFE.
+013363E0	PrepareFrameColorPickerGraphicsTable	function	Frame preparation before graphics table bind. Name inferred from caller 01334567 and tail 01336FFE. Other branches not verified.
+01336FFE	TailBindColorPickerTableGraphics	code	Tail transfer retains original return to 0133456C in world62e.
+013394FE	LoadColorPickerRootForGraphics	code	Stock 0BED1A20 load. world62e native C17 fence returned status 2. UD2 at guest 0FF4306C in staged thunk. Null primary is an inferred cause.
+0133950D	ReadColorPickerGraphicsSemantic	code	Load u16 semantic at 0C036AD4. Zero suppresses binding.
+01339515	SelectColorPickerGraphicsTableView	code	Stock reads root +28h. Native binding retains the registered storage buffer token.
+01339539	ReadColorPickerPrimaryContext	code	FS base minus 28h. Stock needs a context for nonzero semantic.
+0133954F	PublishColorPickerPrimaryGraphicsSlot	code	Write table to primary +40h + 8 times semantic shifted right two. OR dirty bit from semantic low two bits.
+013395CC	TestColorPickerSecondaryContext	code	Optional companion TLS slot minus 3F0h. Skip when absent.
+0133960B	PublishColorPickerCompanionGraphicsSlot	code	Mirrors table and dirty bit in optional companion.
+0BED1A20	g_ColorPickerTableRoot	data	Stock graphics binder reads root +28h at 01339515. Native C17 publication leaves this console-facing slot null.
+0C036AD4	g_ColorPickerGraphicsSemantic	data	u16 read at 0133950D. High bits choose graphics slot and low two bits select dirty domain.

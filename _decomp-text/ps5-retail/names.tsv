@@ -32730,6 +32730,7 @@ va	name	kind
 01334099	MapRetailThirdRootBeforeLaterCpuWrites	code
 0133451C	FinishRetailThirdRootFullCpuPayload	code
 0133454F	CheckThirdRootChildAfterFramePack	code
+01334567	CallFrameColorPickerPreparation	code
 0133456C	reference___stack_chk_guard_133456c	code
 01334654	call_tanf_1334654	code
 01334962	call___cxa_guard_acquire_1334962	code
@@ -32740,13 +32741,23 @@ va	name	kind
 0133607A	MarkFirstRootCloseAccessPending	code
 01336258	MarkSecondRootCloseAccessPending	code
 013362A2	MarkThirdRootCloseAccessPending	code
+013363D0	j_PrepareFrameColorPickerGraphicsTable	function
+013363E0	PrepareFrameColorPickerGraphicsTable	function
 01336ADC	call_exp2f_1336adc	code
 01336CA3	call_exp2f_1336ca3	code
 01336E6A	call_exp2f_1336e6a	code
+01336FFE	TailBindColorPickerTableGraphics	code
 013373E2	call_exp2f_13373e2	code
 013374DF	call_exp2f_13374df	code
 013375DC	call_exp2f_13375dc	code
 013394F0	BindColorPickerTableGraphics	function
+013394FE	LoadColorPickerRootForGraphics	code
+0133950D	ReadColorPickerGraphicsSemantic	code
+01339515	SelectColorPickerGraphicsTableView	code
+01339539	ReadColorPickerPrimaryContext	code
+0133954F	PublishColorPickerPrimaryGraphicsSlot	code
+013395CC	TestColorPickerSecondaryContext	code
+0133960B	PublishColorPickerCompanionGraphicsSlot	code
 013397D8	reference___stack_chk_guard_13397d8	code
 0133991D	call_memcpy_133991d	code
 0133A81A	reference___stack_chk_guard_133a81a	code
@@ -267781,6 +267792,7 @@ va	name	kind
 0BE85DB0	g_CascadeshadowsRenderingEffect	data
 0BE85DDC	RetailPackedSceneColorPassEnabled	data
 0BED1A00	g_ColorPickerEffect	data
+0BED1A20	g_ColorPickerTableRoot	data
 0BED1A28	ColorPickerTableAlias	data
 0BED1A50	PickerPhase_EarlyConstructorAlias	data
 0BED1BF8	g_laserLightManager_candidate	data
@@ -268022,6 +268034,7 @@ va	name	kind
 0C036A9A	RetailEarlyImSemanticFifthId	data
 0C036A9C	RetailEarlyImSemanticSixthId	data
 0C036A9E	RetailEarlyImSemanticSeventhId	data
+0C036AD4	g_ColorPickerGraphicsSemantic	data
 0C036B24	RetailFrameBitFiveSemanticSlot	data
 0C036B26	RetailFrameBitEightSemanticSlot	data
 0C036B28	RetailSecondRootLaterBindSemanticId	data
