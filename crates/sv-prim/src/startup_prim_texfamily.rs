@@ -36,6 +36,10 @@ use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}};
 use crate::host_services::PlacementLease as Lease;
 use crate::device_service::with_startup_device;
 
+#[path = "startup_texfamily_one_depth.rs"]
+mod one_depth;
+pub use one_depth::{default_one_depth, prepare_default_one_depth};
+
 pub const STOCK: u32 = 0;
 pub const DONE: u32 = 1;
 pub const REJECT: u32 = 2;
@@ -478,6 +482,8 @@ pub struct NativeImage {
     /// immutable, so `first_mip` identifies it. At most `mips` entries. Handles are owned by
     /// `views` (created with `make_view`) and die with the image; this map only memoizes them.
     streamed_sampled_views: Mutex<HashMap<u32, vk::ImageView>>,
+    // Only the engine's OneScalar2d default can own a Dref counterpart.
+    one_depth: Mutex<Option<Box<one_depth::Cached>>>,
     // Created before replacing the old generation. `views` owns the handle.
     standalone_color_view: Option<vk::ImageView>,
     placement: Option<BorrowedPlacement>,
@@ -842,6 +848,7 @@ fn make_sampled_image_on_device(
             attachment_route: AttachmentRoute::Identity,
             views: Mutex::new(Vec::new()),
             streamed_sampled_views: Mutex::new(HashMap::new()),
+            one_depth: Mutex::new(None),
             standalone_color_view: None,
             placement: None,
             frame_formats: None,
@@ -2344,6 +2351,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             attachment_route: route,
             views: Mutex::new(Vec::new()),
             streamed_sampled_views: Mutex::new(HashMap::new()),
+            one_depth: Mutex::new(None),
             standalone_color_view: None,
             placement: None,
             frame_formats,

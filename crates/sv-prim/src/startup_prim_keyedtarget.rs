@@ -1203,6 +1203,30 @@ static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeM
 pub fn sampled_depth_root(title: usize, backing: usize, wrapper: usize, record: usize)
     -> Result<Option<(crate::startup_reader_chokes::NativeBinding, KeyedImageInfo)>>
 {
+    sampled_root(title, backing, wrapper, record, true, |info| info.format == vk::Format::D16_UNORM)
+}
+
+/// B257 samples the depth plane of the 0386B4BA top-down root. B258 samples
+/// the smaller R16F target created at 041EAB6E.
+pub fn sampled_top_down_root(title: usize, backing: usize, wrapper: usize, record: usize, depth: bool)
+    -> Result<Option<(crate::startup_reader_chokes::NativeBinding, KeyedImageInfo)>>
+{
+    sampled_root(title, backing, wrapper, record, depth, |info| {
+        if depth {
+            info.key == 0x0044_0024 && info.extent.width == 1024 && info.extent.height == 1024
+                && matches!(info.format, vk::Format::D16_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT)
+        } else {
+            info.key == 0x0044_000C && info.extent.width == 256 && info.extent.height == 256
+                && info.format == vk::Format::R16_SFLOAT
+        }
+    })
+}
+
+fn sampled_root(
+    title: usize, backing: usize, wrapper: usize, record: usize, depth: bool,
+    matches_recipe: impl FnOnce(&KeyedImageInfo) -> bool,
+) -> Result<Option<(crate::startup_reader_chokes::NativeBinding, KeyedImageInfo)>>
+{
     use crate::startup_reader_chokes::{ImageRole, NativeBinding};
     if title == 0 || backing == 0 || wrapper == 0 || backing.checked_add(0x60) != Some(record) {
         return Ok(None);
@@ -1210,17 +1234,20 @@ pub fn sampled_depth_root(title: usize, backing: usize, wrapper: usize, record: 
     let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
     let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
     let info = g.info;
-    // vk_recipe rejects 3D depth roots, and one layer selects TYPE_2D.
     // TextureRecipe::from_backing admits only single-sample images.
-    let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-    if g.wrapper != Some(wrapper) || info.format != vk::Format::D16_UNORM
-        || !info.usage.contains(usage) || info.sampled_aspect != vk::ImageAspectFlags::DEPTH
+    let (label, attachment, aspect) = if depth {
+        ("depth", vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT, vk::ImageAspectFlags::DEPTH)
+    } else {
+        ("colour", vk::ImageUsageFlags::COLOR_ATTACHMENT, vk::ImageAspectFlags::COLOR)
+    };
+    if g.wrapper != Some(wrapper) || !matches_recipe(&info)
+        || !info.usage.contains(vk::ImageUsageFlags::SAMPLED | attachment) || info.sampled_aspect != aspect
         || info.mips != 1 || info.layers != 1 || info.extent.depth != 1
         || info.extent.width == 0 || info.extent.height == 0
     {
         return Ok(None);
     }
-    let identity = || format!("keyed depth wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
+    let identity = || format!("keyed {label} wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
     ensure!(g.image != vk::Image::null(), "{} missing image", identity());
     let view = g.sampled.filter(|v| *v != vk::ImageView::null())
         .with_context(|| format!("{} missing sampled view", identity()))?;
@@ -2049,6 +2076,65 @@ mod tests {
         drop(lease);
         assert!(lookup().is_err());
         TEXTURES.lock().unwrap().remove(&key);
+        Ok(())
+    }
+
+    #[test]
+    fn keyed_top_down_roots_select_the_sampled_generation_and_plane() -> Result<()> {
+        use ash::vk::Handle;
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let (title, backing, wrapper) = (0xff01_0000_0004, 0xff02_0000_0004, 0xff03_0000_0004);
+        let record = backing + 0x60;
+        let lookup = |depth| sampled_top_down_root(title, backing, wrapper, record, depth);
+        for (depth, format) in [
+            (true, vk::Format::D16_UNORM_S8_UINT),
+            (true, vk::Format::D32_SFLOAT_S8_UINT),
+            (false, vk::Format::R16_SFLOAT),
+        ] {
+            let lease: Arc<dyn Send + Sync> = Arc::new(());
+            let mut generation = depth_generation(wrapper, &lease);
+            let (key, size, aspect, usage) = if depth {
+                (0x0044_0024, 1024, vk::ImageAspectFlags::DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+            } else {
+                (0x0044_000C, 256, vk::ImageAspectFlags::COLOR, vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            };
+            let extent = vk::Extent3D { width: size, height: size, depth: 1 };
+            generation.info = KeyedImageInfo {
+                key, format, extent, sampled_aspect: aspect, usage: vk::ImageUsageFlags::SAMPLED | usage,
+                ..generation.info
+            };
+            TEXTURES.lock().unwrap().insert((title, backing), generation);
+            let Some((NativeBinding::Image {
+                role: ImageRole::Sampled, view, range, lease: retained, ..
+            }, info)) = lookup(depth)? else { panic!("missing top-down sampled root {format:?}") };
+            assert_eq!((info.key, info.format, info.extent), (key, format, extent));
+            assert_eq!(view, vk::ImageView::from_raw(202));
+            assert_eq!(range.aspect_mask, aspect);
+            assert!(Arc::ptr_eq(&lease, &retained));
+            assert!(lookup(!depth)?.is_none());
+            assert!(sampled_depth_root(title, backing, wrapper, record)?.is_none());
+            assert!(sampled_top_down_root(title, backing, wrapper + 1, record, depth)?.is_none());
+            assert!(sampled_top_down_root(title, backing, wrapper, record + 1, depth)?.is_none());
+
+            let mismatches: &[fn(&mut KeyedImageInfo)] = &[
+                |i| i.key ^= 1,
+                |i| i.format = vk::Format::D16_UNORM,
+                |i| i.extent.width /= 2,
+                |i| i.extent.height /= 2,
+                |i| i.sampled_aspect |= vk::ImageAspectFlags::STENCIL,
+                |i| i.usage = vk::ImageUsageFlags::SAMPLED,
+                |i| i.usage &= !vk::ImageUsageFlags::SAMPLED,
+                |i| i.layers = 2,
+                |i| i.mips = 2,
+            ];
+            for change in mismatches {
+                let mut changed = info;
+                change(&mut changed);
+                TEXTURES.lock().unwrap().get_mut(&(title, backing)).unwrap().info = changed;
+                assert!(lookup(depth)?.is_none());
+            }
+            TEXTURES.lock().unwrap().remove(&(title, backing));
+        }
         Ok(())
     }
 

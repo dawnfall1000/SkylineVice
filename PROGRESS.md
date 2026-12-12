@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67c](docs/engine/boundary-coverage/world62.md#world67c-fixed-global-mesh-samplers) job 69 resolved global sampler 66. Pass 18 stopped at A146. No world presentation.
-- **Next** — Map A146, B250, B257, B258 and A286 together at the shared engine producers. Check sibling passes, then verify the proxy draw and later terrain and water paths.
+- **Last boot** — [world67e](docs/engine/boundary-coverage/world62.md#world67e-publish-the-comparison-image-with-the-engine-defaults) job 69 recorded pass 18. The cleared draw on pass 24 stopped at mesh stage 2305. No confirmed world presentation.
+- **Next** — Map the cleared selection family at 001AE178, including stages excluded from the two-bit proxy filter. Keep terrain and water branches in the verification batch.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67d–e)
+
+[Five engine inputs](docs/engine/boundary-coverage/world62.md#world67d-opaque-frame-inputs-before-console-binding) resolved. The frame-zero D32 clear reached B257 and job 69 recorded an indirect proxy draw at epoch 1245. Pass 24 has no proven mesh selector. Five resource and 261 host tests passed. 20 canonical entries verified, 25 pseudo-C bodies refreshed and one manual excerpt extended.
 
 ### 2026-12-12 (world67c)
 

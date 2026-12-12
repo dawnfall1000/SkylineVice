@@ -15370,6 +15370,15 @@ va	name	kind
 00937F2E	ResumeBillboardDepthAfterPrimaryBind	code
 00937F7F	BindBillboardDepthTextureCompanion	code
 00937FB5	ReturnBillboardDepthAfterTextureBinds	code
+00939FE0	UpdateFrameRowsAndBindTopDownInputs	function
+0093AA56	TailBindTopDownWithLiveSelection	code
+0093C190	BindTopDownCascadeAndWeatheringInputs	function
+0093C1BF	LoadTopDownComparisonSemantic	code
+0093C1DD	SelectOneScalarForTopDownComparison	code
+0093C2E5	SelectOneScalarForWeatheringSample	code
+0093CE02	LoadTopDownComparisonBacking	code
+0093CE1D	TestWeatheringSampleReady	code
+0093CE35	BindWeatheringSampleTexture	code
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
 0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function
 0093F9C0	BeginStandardRdpFrameResourceBody	code
@@ -93008,6 +93017,7 @@ va	name	kind
 0386B480	ReleaseColorPickerDepthTarget	code
 0386B4A0	BuildRetailDepthTargetAndWritableAlias	function
 0386B4AB	reference___stack_chk_guard_386b4ab	code
+0386B519	PublishTopDownDepthWrapper	code
 0386B55A	call___stack_chk_fail_386b55a	code
 0386B570	BuildRetailTaa2TransientBasePair	function
 0386B581	reference___stack_chk_guard_386b581	code
@@ -114565,6 +114575,7 @@ va	name	kind
 041E98C8	call___stack_chk_fail_41e98c8	code
 041EA650	CreateWeatheringTiledResources	function
 041EA661	reference___stack_chk_guard_41ea661	code
+041EAC24	PublishWeatheringFilteredWrapper	code
 041EAFBB	site_CaptureWeatheringPixelExtent	code
 041EAFE7	site_WeatheringTileCountShift	code
 041EB342	reference___stack_chk_guard_41eb342	code
@@ -169795,6 +169806,7 @@ va	name	kind
 064572C0	TopDownCascadeRenderPhase_RenderSceneContent	function
 064572CD	reference___stack_chk_guard_64572cd	code
 0645744E	call_memcpy_645744e	code
+06457460	PublishTopDownEnabledByte	code
 064574EB	call___stack_chk_fail_64574eb	code
 06457510	TopDownCascadeRenderPhase_Slot10	function
 06457520	ColorPickerRenderPhase_Destructor	function
@@ -171643,6 +171655,8 @@ va	name	kind
 0654DB62	PublishRetailFullReadyCameraProjectionCallback	code
 0654DB69	ResumeRetailFullReadyAfterCameraCallbackPublication	code
 0654DBA1	ResolveRetailFullReadyStandardRdpBaseEffect	code
+0654DBC0	StoreTopDownComparisonSemantic	code
+0654DBCC	StoreWeatheringSampleSemantic	code
 0654DBD8	PublishRetailFullReadyStandardRdpSemantics	code
 0654DDD9	PublishRetailSharedParticle1DSemantic	code
 0654DE84	PublishRetailC6F8AAEESemantic	code
@@ -268509,6 +268523,7 @@ va	name	kind
 0A91ECBC	g_ScaledFrameSceneWidth1	data
 0A91ECC0	g_ScaledFrameSceneWidth2	data
 0A91ECC4	g_ScaledFrameSceneWidth3	data
+0A921CF8	TopDownCascadeEnabledByte	data
 0A921EB8	RetailStartupImRecipeSentinel	data
 0AAABD28	g_retailBinkScriptTechniqueSelector	data
 0AAE244C	Row189VehicleDepthStateStateGlobal	data
@@ -268792,8 +268807,10 @@ va	name	kind
 0B3F53D8	g_weatheringTileListAlias	data
 0B3F53E4	g_weatheringTileCountX	data
 0B3F53E8	g_weatheringTileCountY	data
+0B3F5488	WeatheringFilteredTextureWrapper	data
 0B3F54B8	g_weatheringSelector2	data
 0B3F54B9	g_weatheringSelector3	data
+0B3F54C0	WeatheringFilteredTextureReady	data
 0B3F59C0	MeshletCullingWorkItemQueue8	data
 0B3F5A50	MeshletOutputWriteViews	data
 0B422E10	g_trailmapEffect	data
@@ -269221,6 +269238,8 @@ va	name	kind
 0C036A9A	RetailEarlyImSemanticFifthId	data
 0C036A9C	RetailEarlyImSemanticSixthId	data
 0C036A9E	RetailEarlyImSemanticSeventhId	data
+0C036AA0	TopDownComparisonSemanticId	data
+0C036AA2	WeatheringSampleSemanticId	data
 0C036AB0	RetailSharedParticleGridSemanticId	data
 0C036AB2	RetailSharedParticle1DSemanticId	data
 0C036AC4	RetailRdpC6F8AAEESemanticId	data
@@ -269436,6 +269455,7 @@ va	name	kind
 0D6FF2D0	BillboardParameterBufferSemantic	data
 0D6FF2D8	BillboardParameterBufferMap	data
 0D6FF330	g_retailSceneSecondR8UintPrimary	data
+0D700078	TopDownDepthTargetWrapper	data
 0D700094	WorldRegistryExtensionType25Id	data
 0D748E00	PedSamplersPedOwner	data
 0D748E10	TelescopicSightSweepReceiver	data

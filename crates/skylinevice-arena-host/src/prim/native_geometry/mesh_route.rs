@@ -168,6 +168,14 @@ fn meshlet_slot(word: u16) -> Result<(u16, usize)> {
     Ok((slot, TABLE_A + 8 * usize::from(slot)))
 }
 
+// Proxy passes 18/19 read the same rotating root as model and depth. Its
+// table-A field varies by pass, so match the current semantic's slot.
+fn first_frame_slot(mem: &dyn TitleMemory, model: bool, proxy: bool) -> Result<Option<u16>> {
+    if !model && !proxy { return Ok(None); }
+    let first = mem.u16_at(mem.global(0x0C03_6A94))?;
+    Ok((first != 0).then_some(first >> 2))
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct Attachments {
     colors: Vec<vk::Format>,
@@ -501,6 +509,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             sv_core::startup_guard_log::observe_once("model cascade choice", label.handle as u64, ||
                 mesh_shared_texture::cascade_diagnostic(&mem, image).unwrap_or_else(|e| format!("{e:#}")));
         }
+        let mut top_down = None;
         let mut views = Vec::with_capacity(keys.len());
         for key in &keys {
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
@@ -529,14 +538,13 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                             SlotView::Null
                         }
                     }
-                    // Preserve every live publication. The two common read-only
-                    // textures have engine roots even when the console bind was cut.
+                    // Preserve live publications. Select shared inputs only for empty sampled slots.
                     Classified::View(SlotView::Null) if (model.is_some() || rows.is_some()) && key.table == Table::B => {
                         let mut aliases = plan.bindings.iter().filter(|b| b.slot == Some(*key));
                         let shared = match aliases.next() {
                             Some(b) if b.ty == vk::DescriptorType::SAMPLED_IMAGE
                                 && aliases.all(|a| a.ty == b.ty && a.kind == b.kind) =>
-                                mesh_shared_texture::resolve(&mem, image, *key, &b.kind)
+                                mesh_shared_texture::resolve(&mem, image, *key, &b.kind, &mut top_down)
                                     .with_context(|| format!("mesh shared texture {key:?}"))?,
                             _ => None,
                         };
@@ -594,18 +602,21 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         // Resolve inside this recording, preserving each buffer's generation lease.
         let mut supplied = Vec::new();
         let mut resolve_root = |slot: u16| {
-            let Some(cull) = &model else { return Ok(None); };
-            let first = mem.u16_at(mem.global(0x0C03_6A94))?;
-            let slice = if first != 0 && first >> 2 == slot {
+            let slice = if first_frame_slot(&mem, model.is_some(), rows.is_some())? == Some(slot) {
                 Some(super::depth_lists::acquire_first_root(&mem)?)
-            } else if let Some(extra) = crate::sched::startup_instance_culling::model_extra(image, rec, slot)? {
-                Some(extra)
+            } else if let Some(cull) = &model {
+                if let Some(extra) = crate::sched::startup_instance_culling::model_extra(image, rec, slot)? {
+                    Some(extra)
+                } else {
+                    crate::sched::startup_instance_culling::model_row_zero(image, rec, slot, &cull.memory, &cull.limits)?
+                }
             } else {
-                crate::sched::startup_instance_culling::model_row_zero(image, rec, slot, &cull.memory, &cull.limits)?
+                None
             };
             if let Some(buffer) = &slice {
                 supplied.push(slot);
-                sv_core::startup_guard_log::observe_once("model shared frame buffer", u64::from(slot), ||
+                let route = if model.is_some() { "model shared frame buffer" } else { "proxy shared frame buffer" };
+                sv_core::startup_guard_log::observe_once(route, u64::from(slot), ||
                     format!("A{slot} bytes={} buffer={:?} frame={:?}", buffer.range, buffer.buffer, rec.key));
             }
             Ok(slice)
@@ -701,6 +712,22 @@ mod tests {
         }
         assert!(meshlet_slot(0).is_err());
         assert!(meshlet_slot(0x2000).is_err());
+    }
+
+    #[test]
+    fn first_frame_root_follows_live_model_and_proxy_semantic() -> Result<()> {
+        let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
+        assert_eq!(first_frame_slot(&mem, false, false)?, None);
+        let cell = mem.global(0x0C03_6A94);
+        mem.write(cell, &0x0248u16.to_le_bytes())?;
+        assert_eq!(first_frame_slot(&mem, false, true)?, Some(146));
+        assert_eq!(first_frame_slot(&mem, true, false)?, Some(146));
+        assert_eq!(first_frame_slot(&mem, false, false)?, None);
+        mem.write(cell, &0x024fu16.to_le_bytes())?;
+        assert_eq!(first_frame_slot(&mem, false, true)?, Some(147));
+        mem.write(cell, &0u16.to_le_bytes())?;
+        assert_eq!(first_frame_slot(&mem, false, true)?, None);
+        Ok(())
     }
 
     #[test]

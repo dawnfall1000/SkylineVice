@@ -113,6 +113,27 @@ fn mounted_model_shared_fields() -> Result<()> {
         let key = SlotKey { stage, table, slot, dword };
         ensure!(keys.contains(&key), "{hash:08X} missing {key:?}");
     }
+    // Job 69, 001AE14C. Both packed pairs share the depth and frame
+    // producers despite the different dword offsets in the model pass.
+    let name = "prop_batch_slod_regiontint_cpv";
+    let effect = ready.effect(name).context("missing proxy effect")?;
+    for ordinal in [18, 19] {
+        let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
+            full.semantics().lookup(class, hash).map_or(0, |id| id.value())
+        })?;
+        let keys = link.keys();
+        for (stage, table, dword, hash, id) in [
+            (0, A, 110, 0x6E8725E4, 0x248),
+            (0, B, 206, 0x7CC91648, 0x3E8),
+            (0, B, 462, 0x362BE893, 0x408),
+            (0, B, 466, 0xFA3E02F7, 0x404),
+            (1, A, 10, 0x314B8C17, 0x479),
+        ] {
+            assert_eq!(full.semantics().lookup(0, hash).context("missing proxy semantic")?.value(), id);
+            let key = SlotKey { stage, table, slot: id >> 2, dword };
+            ensure!(keys.contains(&key), "pass {ordinal} {hash:08X} missing {key:?}");
+        }
+    }
     Ok(())
 }
 

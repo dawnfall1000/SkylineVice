@@ -1,0 +1,21 @@
+va	name	kind	comment
+0093C190	BindTopDownCascadeAndWeatheringInputs	function	Loads FA3E02F7 and 362BE893 for paired B257 and B258. Low bit of argument forces the default pair. Also updates frame constants. Static role. PS2489 uses the first for Dref and the second for ordinary sampling.
+00939FE0	UpdateFrameRowsAndBindTopDownInputs	function	Updates selected frame row masks then tail calls 0093C190 with EDI zero at 0093AA56. Other callers can force defaults.
+0093AA56	TailBindTopDownWithLiveSelection	code	0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.
+0093C1BF	LoadTopDownComparisonSemantic	code	Reads 0C036AA0 before 0093C1CF. Mounted prop_batch_slod_regiontint_cpv passes 18 and 19 use dword 466. PS2489 PC1C0 reads USER2+E90h for Dref at PC1CC.
+0093C1DD	SelectOneScalarForTopDownComparison	code	Disabled or forced path selects 0E3D1C38, original one-scalar default. Read its sampled record at +28h and publish to the first context at 0093C21C.
+0093C2E5	SelectOneScalarForWeatheringSample	code	Disabled or forced path also publishes 0E3D1C38 to the 362BE893 context field at 0093C324.
+0093CE02	LoadTopDownComparisonBacking	code	Live path takes 0D700078 wrapper+8 to 0092A310 with FA3E02F7. Null child is distinct from absent wrapper.
+0093CE1D	TestWeatheringSampleReady	code	Use 0B3F5488 wrapper+8 only if nonnull wrapper and 0B3F54C0 equals one. Otherwise 0093CFDD uses the one-scalar texture for the second input.
+0093CE35	BindWeatheringSampleTexture	code	Bind 362BE893. Passes 18 and 19 use dword 462. PS2489 PCB4 USER2+E70h feeds the ordinary sample at PC100.
+0386B519	PublishTopDownDepthWrapper	code	0386B4BA..4FB requests key 00440024, 1024 square format 76 depth plus stencil. 0093CE02 consumes wrapper+8 when enabled.
+041EAC24	PublishWeatheringFilteredWrapper	code	041EAB6E..ABA5 requests key 0044000C, 256 square 36 R16_SFLOAT. 0093CE31 consumes wrapper+8 when ready. Separate writable view 0B3F5490.
+06457460	PublishTopDownEnabledByte	code	TopDownCascadeRenderPhase copies byte 0A919909 into 0A921CF8. 0093C190 also checks wrapper and caller mode.
+0654DBC0	StoreTopDownComparisonSemantic	code	Class zero FA3E02F7 from 0654DBA6/B4. Mounted retail ID 404h gives B257.
+0654DBCC	StoreWeatheringSampleSemantic	code	Class zero 362BE893 from 0654DBB9/C7. Mounted retail ID 408h gives B258.
+0C036AA0	TopDownComparisonSemanticId	data	FA3E02F7 written at 0654DBC0, read at 0093C1BF.
+0C036AA2	WeatheringSampleSemanticId	data	362BE893 written at 0654DBCC, read on both branches of 0093C190.
+0D700078	TopDownDepthTargetWrapper	data	Published by 0386B519. The comparison input uses the backing at +8, independent of the writable alias.
+0A921CF8	TopDownCascadeEnabledByte	data	Published at 06457460, tested at 0093C190 before loading the depth wrapper.
+0B3F5488	WeatheringFilteredTextureWrapper	data	Published by 041EAC24 and cleared at 0633A6C1. 0093CE0D tests this wrapper before checking ready.
+0B3F54C0	WeatheringFilteredTextureReady	data	0093CE1D requires exactly one for the weathering texture. See also 0134F0C2.

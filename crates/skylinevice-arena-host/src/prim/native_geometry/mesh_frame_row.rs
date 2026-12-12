@@ -8,6 +8,7 @@ const A_ROWS: &[(u32, u32, usize)] = &[
     (0x0C03_6A98, 0x0C03_21B0, 0x80),  // E688861E, also used by depth
     (0x0C03_6A9A, 0x0C03_2430, 0x44),  // 065494C6, 06549543/48 and 0654AE02
     (0x0C03_6A9C, 0x0C03_2590, 0x154), // 065495F2, 0654966D/72 and 0654AF2C
+    (0x0C03_6A9E, 0x0C03_6140, 0x120), // 314B8C17 projection, 00136D07/15/27
     (0x0C03_6A96, 0x0C03_2C40, 0x7FC), // 0048742C, also used by depth
 ];
 // Bit 5 at 0654A126 and 0654BA4C. PS5996 reads A6D779F9 via USER[4]+60h.
@@ -140,6 +141,7 @@ mod tests {
             (0x0C03_6A98, 283u16, 0x0C03_21B0, 0x80),
             (0x0C03_6A9A, 284, 0x0C03_2430, 0x44),
             (0x0C03_6A9C, 285, 0x0C03_2590, 0x154),
+            (0x0C03_6A9E, 286, 0x0C03_6140, 0x120),
             (0x0C03_6A96, 144, 0x0C03_2C40, 0x7FC),
         ] {
             let key = draws::SlotKey {
@@ -156,6 +158,23 @@ mod tests {
             assert!(resolve(&mem, BASE, key)?.is_none());
             mem.write(mem.g(semantic), &0u16.to_le_bytes())?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn job69_projection_uses_live_pass_18_and_19_semantic() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let key = draws::SlotKey {
+            stage: 1,
+            table: draws::Table::A,
+            slot: 286,
+            dword: 10,
+        };
+        mem.write(mem.g(0x0C03_6A9E), &0x479u16.to_le_bytes())?;
+        mem.put_u8(BASE - tls::LANE, 1)?;
+        mem.put_u8(BASE - tls::STACK, 3)?;
+        assert!(matches!(resolve(&mem, BASE, key)?,
+            Some(draws::SlotView::Cpu { ptr, len: 0x120 }) if ptr == mem.g(0x0C03_6140) + 4 * 0x120));
         Ok(())
     }
 

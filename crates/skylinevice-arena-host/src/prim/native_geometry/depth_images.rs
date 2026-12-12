@@ -49,18 +49,43 @@ fn field(user: &PassUserData, b: &PlannedBinding) -> Result<u16> {
     Ok(slot)
 }
 
-fn texture(mem: &dyn TitleMemory, slot: u16) -> Result<usize> {
+fn fixed_semantic(mem: &dyn TitleMemory, slot: u16) -> Result<Option<(u32, u16)>> {
     let semantic = match slot {
         248 => 0x0C03_6AEC,
         250 => 0x0B3F_4F84,
         249 => 0x0C03_6B02,
-        _ => bail!("unexpected fixed texture B{slot}"),
+        _ => return Ok(None),
     };
     let id = mem.u16_at(mem.global(semantic))?;
+    Ok(Some((semantic, id)))
+}
+
+// Other passes can share these globals only while the published semantic
+// selects this slot. A matched publication must still be valid.
+pub(in crate::native_geometry) fn shared_fixed_texture(
+    mem: &dyn TitleMemory,
+    slot: u16,
+) -> Result<Option<usize>> {
+    let Some((_, id)) = fixed_semantic(mem, slot)? else {
+        return Ok(None);
+    };
+    if id >> 2 != slot {
+        return Ok(None);
+    }
+    published_texture(mem, slot).map(Some)
+}
+
+fn texture(mem: &dyn TitleMemory, slot: u16) -> Result<usize> {
+    let (semantic, id) = fixed_semantic(mem, slot)?
+        .with_context(|| format!("unexpected fixed texture B{slot}"))?;
     ensure!(
         id >> 2 == slot,
         "B{slot} semantic {id:#x} at ELF {semantic:#x}"
     );
+    published_texture(mem, slot)
+}
+
+fn published_texture(mem: &dyn TitleMemory, slot: u16) -> Result<usize> {
     match slot {
         248 => {
             // 0094052E requires the base even when 0094054F selects the override.
@@ -292,6 +317,12 @@ mod tests {
     #[test]
     fn depth_images_weather_uses_indexed_wrapper() {
         let mut m = FakeMemory::default();
+        assert_eq!(shared_fixed_texture(&m, 247).unwrap(), None);
+        m.put_u32(m.g(0x0B3F_4F84), 0).unwrap();
+        assert_eq!(shared_fixed_texture(&m, 250).unwrap(), None);
+        m.put_u32(m.g(0x0B3F_4F84), 249 << 2).unwrap();
+        assert_eq!(shared_fixed_texture(&m, 250).unwrap(), None);
+        assert!(texture(&m, 250).is_err());
         m.put_u32(m.g(0x0B3F_4F84), 250 << 2).unwrap();
         m.put_u32(m.g(0x0BE4_5B6C), 1).unwrap();
         assert!(texture(&m, 250).is_err());
@@ -299,9 +330,11 @@ mod tests {
         assert!(texture(&m, 250).is_err());
         m.put_u64(0x91008, 0x92000).unwrap();
         assert_eq!(texture(&m, 250).unwrap(), 0x92000);
+        assert_eq!(shared_fixed_texture(&m, 250).unwrap(), Some(0x92000));
         m.put_u64(m.g(0x0BE4_4D10), 0x91000).unwrap();
         m.put_u32(m.g(0x0BE4_5B6C), 2).unwrap();
         assert!(texture(&m, 250).is_err());
+        assert!(shared_fixed_texture(&m, 250).is_err());
     }
 
     #[test]

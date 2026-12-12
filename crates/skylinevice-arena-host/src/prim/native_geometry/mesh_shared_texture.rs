@@ -9,6 +9,9 @@ use std::sync::Arc;
 use sv_prim::startup_prim_texfamily as tex;
 use sv_shader::{Comp, DescKind, ImageDim};
 
+#[path = "mesh_top_down.rs"]
+mod top_down;
+
 const FRAME_ID: u32 = 0x0C03_6ACC;
 const FRAME_TEXTURE: u32 = 0x0C03_6BD0;
 const PARTICLE_ID: u32 = 0x0C03_6AB2;
@@ -83,7 +86,24 @@ pub(super) fn resolve(
     image: usize,
     key: draws::SlotKey,
     kind: &DescKind,
+    pair: &mut Option<top_down::Pair>,
 ) -> Result<Option<draws::SlotView>> {
+    if key.table == draws::Table::B && matches!(kind, DescKind::SampledImage {
+        dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+    }) {
+        if let Some(texture) = super::super::depth_lists::shared_fixed_texture(mem, key.slot)? {
+            let record = cascade_record(mem, texture)?;
+            let binding = super::super::depth_lists::fixed_sampled_as(
+                mem, image, texture, record, vk::ImageViewType::TYPE_2D,
+            ).with_context(|| format!("mesh B{} texture={texture:#x} record={record:#x}", key.slot))?;
+            sv_core::startup_guard_log::observe_once("mesh fixed texture", u64::from(key.slot), ||
+                format!("B{} texture={texture:#x} record={record:#x} {binding:?}", key.slot));
+            return Ok(Some(draws::SlotView::Native(binding)));
+        }
+        if let Some(binding) = top_down::resolve(mem, image, key, pair)? {
+            return Ok(Some(draws::SlotView::Native(binding)));
+        }
+    }
     let Some(Source {
         semantic,
         id,
@@ -435,9 +455,9 @@ mod tests {
         ] {
             assert!(!cascade_slot(&mem, KEY, &kind)?);
         }
-        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &PLANE, &mut None)?.is_none());
         mem.put_u64(mem.g(CASCADE_SHARED), 0x90000)?;
-        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &PLANE, &mut None)?.is_none());
         Ok(())
     }
 
@@ -619,18 +639,18 @@ mod tests {
         mem.put_u64(0x80028, 0x90000)?;
         mem.put_u64(0x28, 0xA0000)?;
         for kind in [ARRAY, LINE, PLANE] {
-            assert!(resolve(&mem, 0, KEY, &kind)?.is_none());
+            assert!(resolve(&mem, 0, KEY, &kind, &mut None)?.is_none());
         }
         mem.put_u64(mem.g(FRAME_TEXTURE), 0x20000)?;
         mem.put_u64(mem.g(PARTICLE_ROOT), 0x30000)?;
         mem.put_u64(mem.g(RDP_ROOT), 0x50000)?;
-        assert!(resolve(&mem, 0, KEY, &ARRAY)?.is_none());
-        assert!(resolve(&mem, 0, KEY, &LINE)?.is_none());
-        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &ARRAY, &mut None)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &LINE, &mut None)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &PLANE, &mut None)?.is_none());
         mem.put_u64(0x30008, 0x40000)?;
         mem.put_u64(0x50008, 0x60000)?;
-        assert!(resolve(&mem, 0, KEY, &LINE)?.is_none());
-        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &LINE, &mut None)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &PLANE, &mut None)?.is_none());
         Ok(())
     }
 }

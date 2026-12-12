@@ -491,6 +491,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
             });
             Ok(())
         })?;
+        // 01BC4671 has published the one-scalar source. Register the
+        // comparison plane before either regular or early-job frame begin
+        // drains first-use clears. Mesh reads only acquire this generation.
+        sv_prim::startup_prim_texfamily::prepare_default_one_depth(image as usize)
+            .context("publish one-scalar comparison plane")?;
         // Stock 01BC4DA3..4E50 publications from the cells' registry records.
         let pairs = TAIL_TEXTURE_SOURCES.map(|request| {
             (
