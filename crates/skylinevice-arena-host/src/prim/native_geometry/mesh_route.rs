@@ -537,7 +537,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             Some(model)
         } else { None };
         let material = work.and_then(|w| w.material.as_ref()).map(|payload| {
-            model_material::claim(&mut plan).map(|layout| (layout, payload))
+            model_material::claim(&mut plan, &program.pass, payload.kind).map(|layout| (layout, payload))
         }).transpose().context("model material layout")?;
         let proxy_material = if primary.is_some() && proxy_contract::material_word(&input).is_some() {
             let source = super::material_bind::proxy_material_image(image, env.tls, ctx, label.handle)
@@ -656,8 +656,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
         let proxy_push = list_word.map(|word| {
-            if material.is_some() {
-                model_material::push(&plan, word)
+            if let Some((_, payload)) = material.as_ref() {
+                model_material::push(&plan, word, payload.kind)
             } else {
                 let parameter = if let Some((layout, source)) = proxy_material {
                     extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, source)

@@ -36,7 +36,7 @@
 //! * Path B (`a1+48 != 0`, `002EBB00.c:375-626`): `id != 0xFF` selects the SH scalar.
 //!   When every linked graphics stage excludes its dword, stamp the trailing epoch regardless
 //!   of the flag and continue with textures and constants. The model path also snapshots the
-//!   active structure_lod_wetness record before the same stamp. The generic prop_batch_slod
+//!   active structure and grass wetness records before the same stamp. The generic prop_batch_slod
 //!   mesh path snapshots the T32 1D image ID at +4 and publishes it with its binding set
 //!   and effect when the bind commits. Paired prop_batch_lod stages share five image IDs.
 //!   Other verified batch pairs use six to eight IDs with the mesh ID at +8,
@@ -289,8 +289,8 @@ pub(crate) trait PassRegistry {
     fn inactive_graphics_scalar(&self, _image: usize, _pass: usize, _id: u8) -> bool {
         false
     }
-    fn model_wetness_scalar(&self, _image: usize, _pass: usize) -> bool {
-        false
+    fn model_wetness_scalar(&self, _image: usize, _pass: usize) -> Option<Wetness> {
+        None
     }
     fn proxy_material_scalar(&self, _image: usize, _pass: usize) -> Option<ProxyLayout> {
         None
@@ -317,8 +317,50 @@ pub(crate) enum Op {
     Stamp { address: usize },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Wetness {
+    Structure,
+    Grass,
+}
+
+fn wetness_identity(name: &str, ordinal: usize) -> Option<Wetness> {
+    match (name, ordinal) {
+        ("structure_lod_wetness", 0..=2) => Some(Wetness::Structure),
+        ("terrain_lod_grass_wetness", 1..=3) => Some(Wetness::Grass),
+        _ => None,
+    }
+}
+
+/// Pass inputs retain the vertex-facing NGG stage and the reflected USER end.
+/// Structure reads mesh word 3 and pixel words 0,1,2,4. Grass only uses
+/// USER[11] in the pixel pair loads (PS6063 5C8/E70, PS6064 57C/BDC).
+pub(super) fn wetness_pair(
+    name: &str,
+    ordinal: usize,
+    mesh: &sv_shader::StageInput<'_>,
+    pixel: &sv_shader::StageInput<'_>,
+) -> Option<Wetness> {
+    use sv_shader::Stage;
+    let kind = wetness_identity(name, ordinal)?;
+    let (mesh_id, mesh_hash, pixel_id, pixel_hash) = match (kind, ordinal) {
+        (Wetness::Structure, 0) => (6257, 0xc86b_6812_06be_16fd, 5996, 0xd544_8b76_0be4_ced1),
+        (Wetness::Structure, 1) => (6258, 0xd33d_854a_ac67_c5fd, 5997, 0x0c6e_d66d_8965_7082),
+        (Wetness::Structure, 2) => (6259, 0xdf4f_c18f_964c_d2c5, 5997, 0x0c6e_d66d_8965_7082),
+        (Wetness::Grass, 1) => (6304, 0x0367_c83e_bd44_895e, 6063, 0xee6f_d538_2840_0e04),
+        (Wetness::Grass, 2) => (6305, 0xa4c5_8a5a_5b69_fadf, 6064, 0x9c82_7a08_5667_5b2b),
+        (Wetness::Grass, 3) => (6306, 0xf531_095d_eec5_fb2c, 6064, 0x9c82_7a08_5667_5b2b),
+        _ => return None,
+    };
+    let mesh_end = if kind == Wetness::Grass { 11 } else { 12 };
+    ((mesh.stage, mesh.key.family, mesh.key.ordinal, mesh.user_sgprs) == (Stage::Vertex, 0, mesh_id, mesh_end)
+        && (pixel.stage, pixel.key.family, pixel.key.ordinal, pixel.user_sgprs) == (Stage::Pixel, 1, pixel_id, 12)
+        && sv_shader::fnv1a64(mesh.code) == mesh_hash && sv_shader::fnv1a64(pixel.code) == pixel_hash)
+        .then_some(kind)
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct ModelPayload {
+    pub(super) kind: Wetness,
     pub(super) set: usize,
     pub(super) effect: usize,
     pub(super) bytes: Vec<u8>,
@@ -432,9 +474,12 @@ pub(crate) fn plan<M: TitleMemory>(
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
-        let wetness = trailing_scalar && ordinal == 0 && name == "structure_lod_wetness"
-            && registry.model_wetness_scalar(image, pass);
-        let proxy = if trailing_scalar && !wetness {
+        let wetness = if trailing_scalar {
+            wetness_identity(name, ordinal).filter(|&kind| registry.model_wetness_scalar(image, pass) == Some(kind))
+        } else {
+            None
+        };
+        let proxy = if trailing_scalar && wetness.is_none() {
             registry.proxy_material_scalar(image, pass)
         } else {
             None
@@ -445,7 +490,7 @@ pub(crate) fn plan<M: TitleMemory>(
             Some(ProxyLayout::Slod) => Some(1),
             None => None,
         };
-        if active && mesh_word.is_none() && !wetness {
+        if active && mesh_word.is_none() && wetness.is_none() {
             return skip(
                 Refusal::PrebuiltScalarStorageRelative,
                 format!(
@@ -463,11 +508,12 @@ pub(crate) fn plan<M: TitleMemory>(
                 return skip(Refusal::UnreadableInput, "prebuilt trailing record overflow");
             };
             if active {
-                // Wetness and the paired LOD stages read through dword 4 via USER[11].
+                // Grass reads four words. Structure and paired LOD read through dword 4.
                 // Mesh 2274/75/77/78 shift the ID at +4 by five to index T32.
                 let required = match proxy {
                     Some(ProxyLayout::Slod) => 8,
                     Some(ProxyLayout::Batch { count, .. }) => (count * 4) as u64,
+                    None if wetness == Some(Wetness::Grass) => 16,
                     Some(ProxyLayout::Lod) | None => 20,
                 };
                 if param_bytes < required {
@@ -505,10 +551,12 @@ pub(crate) fn plan<M: TitleMemory>(
                     let mut word = [0; 4];
                     read(src + 4, &mut word)?;
                     proxy_image = Some(ProxyImage { set, effect, id: u32::from_le_bytes(word), record: ProxyRecord::Slod });
-                } else {
+                } else if let Some(kind) = wetness {
                     let mut bytes = vec![0; param_bytes as usize];
                     read(src, &mut bytes)?;
-                    payload = Some(ModelPayload { set, effect, bytes });
+                    payload = Some(ModelPayload { kind, set, effect, bytes });
+                } else {
+                    return skip(Refusal::PrebuiltScalarStorageRelative, "unowned active material scalar");
                 }
             } else if id == 0xFF && param_bytes != 0 && trailing != 0 {
                 check_constant_slot(name, trailing)?;
@@ -875,32 +923,27 @@ impl PassRegistry for LiveRegistry {
         scalar_outside_stages(id, window, ends)
     }
 
-    fn model_wetness_scalar(&self, image: usize, pass: usize) -> bool {
+    fn model_wetness_scalar(&self, image: usize, pass: usize) -> Option<Wetness> {
         use crate::startup_effect_readiness::PassStages;
         use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
         use crate::startup_output::startup_row180_passtables::native_pass_identity;
 
         if !matches!(self, Self::Model) {
-            return false;
+            return None;
         }
         let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window);
         if !matches!(window, Some((10, count)) if count > 1) {
-            return false;
+            return None;
         }
-        let Some((_, ready, effect_ordinal, 0)) = native_pass_identity(image, pass) else { return false };
-        let Some(entry) = ready.effects().iter().find(|e| e.ordinal == effect_ordinal) else { return false };
-        let Some(PassStages::Graphics { vertex, fragment: Some(pixel), .. }) = entry.passes.first().map(|p| &p.stages) else {
-            return false;
+        let (name, ready, effect_ordinal, ordinal) = native_pass_identity(image, pass)?;
+        let entry = ready.effects().iter().find(|e| e.ordinal == effect_ordinal)?;
+        let row = entry.passes.get(ordinal)?;
+        let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = &row.stages else {
+            return None;
         };
-        (vertex.family, vertex.ordinal, pixel.family, pixel.ordinal) == (0, 6257, 1, 5996)
-            && [(*vertex, 0xc86b_6812_06be_16fd), (*pixel, 0xd544_8b76_0be4_ced1)].into_iter().all(|(stage, hash)| {
-                let Ok(input) = sv_shader::fxdb::pass_stage_input(&ready, &entry.passes[0].stages, stage) else {
-                    return false;
-                };
-                if sv_shader::fnv1a64(input.code) != hash { return false; }
-                ready.stage(stage).and_then(|s| s.program.as_ref())
-                    .is_some_and(|p| p.reflection.user_data_dwords.end > 11)
-            })
+        let mesh = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, *vertex).ok()?;
+        let pixel = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, *pixel).ok()?;
+        wetness_pair(name, ordinal, &mesh, &pixel)
     }
 
     fn proxy_material_scalar(&self, image: usize, pass: usize) -> Option<ProxyLayout> {
@@ -1787,22 +1830,20 @@ mod tests {
         with_native_recording(scope(), || assert!(read().is_err()));
     }
 
-    struct WetnessRegistry {
-        model: bool,
-    }
+    struct WetnessRegistry(&'static str, usize, Option<Wetness>);
 
     impl PassRegistry for WetnessRegistry {
         fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
-            (image == IMAGE && effect == E).then_some("structure_lod_wetness")
+            (image == IMAGE && effect == E).then_some(self.0)
         }
         fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
-            (image == IMAGE && pass == PASS0).then_some(("structure_lod_wetness", 0))
+            (image == IMAGE && pass == PASS0).then_some((self.0, self.1))
         }
         fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
             Ok(())
         }
-        fn model_wetness_scalar(&self, _: usize, _: usize) -> bool {
-            self.model
+        fn model_wetness_scalar(&self, _: usize, _: usize) -> Option<Wetness> {
+            self.2
         }
     }
 
@@ -1821,13 +1862,55 @@ mod tests {
         let mut p = publisher();
         let expected: Vec<u8> = (0..32).collect();
         m.write(DATA, &expected).unwrap();
-        let plan = serve(&mut m, &WetnessRegistry { model: true }, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap();
+        let registry = WetnessRegistry("structure_lod_wetness", 0, Some(Wetness::Structure));
+        let plan = serve(&mut m, &registry, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap();
         m.write(DATA, &[0; 32]).unwrap();
-        assert_eq!(plan.payload, Some(ModelPayload { set: SET, effect: E, bytes: expected }));
+        assert_eq!(plan.payload, Some(ModelPayload { kind: Wetness::Structure, set: SET, effect: E, bytes: expected }));
         assert_eq!(plan.ops, vec![Op::Stamp { address: PREBUILT + 24 }]);
         assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
         assert_eq!(m.u64_at(PREBUILT + 16).unwrap(), DATA as u64);
         assert!(p.1.is_empty());
+    }
+
+    #[test]
+    fn model_wetness_grass_pass_two_captures_four_words_and_preserves_surplus() {
+        let registry = WetnessRegistry("terrain_lod_grass_wetness", 2, Some(Wetness::Grass));
+        for size in [4, 6] {
+            let mut m = wetness(size, DATA);
+            m.put_u32(WORDS, (1 << 24) | (2 << 15)).unwrap();
+            put16(&mut m, E + E_PASS_COUNT, 3);
+            put16(&mut m, LAYOUT + L_PASS_COUNT, 3);
+            m.put_u64(PAIRS + 16, PASS0 as u64).unwrap();
+            put16(&mut m, STARTS + 4, 0);
+            let expected: Vec<u8> = (0..4 * size).collect();
+            m.write(DATA, &expected).unwrap();
+            let plan = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap();
+            m.write(DATA, &[0; 24]).unwrap();
+            assert_eq!(plan.ordinal, 2);
+            assert_eq!(plan.payload, Some(ModelPayload { kind: Wetness::Grass, set: SET, effect: E, bytes: expected }));
+            assert_eq!(plan.ops, vec![Op::Stamp { address: PREBUILT + 24 }]);
+            assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
+        }
+    }
+
+    #[test]
+    fn model_wetness_rejects_short_grass_and_mismatched_identity_before_stores() {
+        let grass = "terrain_lod_grass_wetness";
+        for (name, ordinal, kind, size, reason) in [
+            (grass, 1, Wetness::Grass, 3, Refusal::UnreadableInput),
+            (grass, 0, Wetness::Grass, 5, Refusal::PrebuiltScalarStorageRelative),
+            (grass, 1, Wetness::Structure, 5, Refusal::PrebuiltScalarStorageRelative),
+            ("structure_lod_wetness", 1, Wetness::Grass, 5, Refusal::PrebuiltScalarStorageRelative),
+            ("unknown", 1, Wetness::Grass, 5, Refusal::PrebuiltScalarStorageRelative),
+        ] {
+            let mut m = wetness(size, DATA);
+            m.put_u64(PAIRS + 8 * ordinal, PASS0 as u64).unwrap();
+            let before = m.bytes.clone();
+            let registry = WetnessRegistry(name, ordinal, Some(kind));
+            let err = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, ordinal as u32).unwrap_err();
+            assert_eq!(err.reason, reason, "{}", err.detail);
+            assert_eq!(m.bytes, before);
+        }
     }
 
     #[test]
@@ -1845,7 +1928,8 @@ mod tests {
             m.put_u8(LAYOUT + L_K3, k3).unwrap();
             let mut p = publisher();
             let before = m.bytes.clone();
-            let err = serve(&mut m, &WetnessRegistry { model }, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap_err();
+            let registry = WetnessRegistry("structure_lod_wetness", 0, model.then_some(Wetness::Structure));
+            let err = serve(&mut m, &registry, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap_err();
             assert_eq!(err.reason, reason, "{}", err.detail);
             assert!(p.1.is_empty());
             assert_eq!(m.bytes, before);

@@ -1,0 +1,41 @@
+/* Manual partial pseudo-C, PS5 ELF 0009B250..000AEFFD.
+ * Inline material scalar, output item and meshlet decision excerpts. Omitted
+ * state, descriptor writes and continuations are not safe to skip.
+ * See world64w-names.tsv, world66l-names.tsv and world67s-names.tsv for verified sites. */
+void RunRetailPassDrawIndirectAndDispatch_9B250_partial(
+    Context *ctx, int kind, Model *model, unsigned outputOrdinal)
+{
+    // 0031299B can advance the ordinal after selecting the material.
+    int tier = kind <= 7 ? kind + 8 : kind;
+    byte(ctx, 0x125D3) = (uint8_t)tier;                 // 0009B3FE
+    // 0009B44A after pass selection. Only the prebuilt graphics scalar
+    // branch is shown. Keep alternate constant, compute, release and dirty
+    // handling in the original function. See also 002EBB00.
+    Record *prebuilt = ptr(bindingSet, 0x30);           // 0009B4F9
+    if (!prebuilt) goto loc_A83F9;
+    unsigned id = bindList[0];                        // 0009B52D
+    if (id == 0xFF) goto loc_A6B4F;
+    Record *trailing = &prebuilt[byte(layout,0)];      // stride 16
+    uint32_t relative = (uint32_t)trailing->ptr
+                      - (uint32_t)RendererLegacyStorageBaseInput; // 0009B559
+    if (id & 0x80) goto loc_AAC3A;
+    unsigned at = byte(link,0x56) + (id & 0x7F);     // 0009B576
+    if (qword(ctx,0x1E6E8+8*(at>>1))) goto loc_A9822;
+    dword(ctx,0x1E6A8+4*at) = relative;              // 0009B5AA
+    // Dirty low-water updates omitted. The two recipients have independent
+    // exclusive limits. With index 11 the 6304..6306 mesh ends at 11 and
+    // only PS6063/6064 consumes the four D2 words. Structure 6257..6259
+    // reads word 3 as D1 and PS5996/5997 reads words 0,1,2,4 as D2.
+    Stage *first = ptr(link,0x168); // 0009B5EA LoadInlineModelFirstGraphicsStage
+    if (first && at < byte(first,7)) { // 0009B5FD skips to 0009B620
+        SetShRegisterRangeDirect(ctx+0x12610,dword(first,8)+byte(first,6)+at,
+                                 &dword(ctx,0x1E6A8+4*at),1);
+    }
+    Stage *second = ptr(link,0x178); // 0009B620 LoadInlineModelSecondGraphicsStage
+    if (second && at < byte(second,7)) { // 0009B633 skips to 0009B658
+        SetShRegisterRangeDirect(ctx+0x12610,dword(second,8)+byte(second,6)+at,
+                                 &dword(ctx,0x1E6A8+4*at),1);
+    }
+    trailing->epoch = (uint32_t)RendererFrameEpoch;   // 0009B69B
+    // Remaining original operations omitted.
+}

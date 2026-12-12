@@ -1791,3 +1791,18 @@ Across all pass numbers, the offline probe found 470 pairs with USER10 bit 28 an
 302 focused checks passed. [Three labels and comments](world67r-names.tsv) [verified on reopen](world67r-verify.tsv) at SHA-256 `7fcd89875c46ebd3c07d4a30f08b2f7d685742bb21bb00863a8934bd33fcdada`. Refreshed all eight query copies and the named 002EBB00 pseudo-C without fallback. Zword verified 16,037 names at revision 18. Four staged PE checks passed. DLL `40dc76f5bae27f8e318dc5df7d9056d601b0fcfad3573051da21d44b9c855951` resolved 989 imports from 1,062 exports. The staged census reported 327 uncovered entries.
 
 Normal startup reached intro frame 450. At epoch 1214 job 69 recorded twelve distinct effect/pass combinations. The prop_2lyr_batch 4 snapshot included mesh DB3495FD and layered 133B, plus repeated flat IDs 1DAC, 1DAD and 1DAF. It recorded indirect offset 73476, followed by cleared prop_batch 26. Job 70 then inherited the scissor and stopped at 0009B250 phase 0, terrain_lod_grass_wetness pass 2 prebuilt id 1. No model draw or completed world frame yet. See `target/ps5-kyty-world67r.log.err`. Mesh 6305 shares PS6064 with 6306. Its PC D98 implicit-LOD access also lacks a uniformity proof.
+
+## world67s Model material recipients
+
+The original 0009B250 inline path checks pass+168 and +178 independently at 0009B5FD and 0009B633. USER10 selects the list. USER11 is the record offset only for recipients whose exclusive user limit exceeds 11. Zword graph `123c4a14e9ba7fe16a1d1dd7c49791bf14fa206a14d53aae5994dde212406747`, decompilation `2685b242a9367f29b094249146a60a0c3a0e2eeccb8af8abab6f4bd3a7c79ec3` is partial. [Verified ELF sites](world67s-names.tsv) [reopened](world67s-verify.tsv) at SHA-256 `40f5f588ceb7577b34f04b67a6e83df14ffc1f224783d3f87ddc7eea4cbc673a`. Hex-Rays returned no body. Refreshed the [manual excerpt](world67s-pass.c), IDA header, eight copies and Zword (16,037 names).
+
+| Family and passes | Linked pairs | USER2 field | Minimum and consumers |
+| --- | --- | --- | --- |
+| terrain_lod_grass_wetness 1–3 | 6304/6063, 6305/6064, 6306/6064 | 540h then 560h | 16 bytes, pixel words 0–3 D2. Mesh ends at 11. |
+| structure_lod_wetness 0–2 | 6257/5996, 6258/5997, 6259/5997 | 540h then 560h | 20 bytes, mesh word 3 D1 and pixel words 0,1,2,4 D2. |
+
+Correction to world67r above. The PC D98 refusal was from the old world66i census. Both current PS6064 and PS6063 lower. PS6064 uses two dword pairs at 57C and BDC, PS6063 at 5C8 and E70. A first compile started before the consumer method was in place. The integrated run passed all 308 checks, including linked pushes and relocated stages for all six pairs.
+
+The [batch runner](../../../tools/boot/world-batch.sh) overlapped 53.35 seconds of tests with staging. The reports in `target/world67s/` cover 12,239 model candidates (5,424 distinct stage pairs) and 1,411 proxy candidates (736 pairs). 3,315 model candidates planned, including 450 with a flat pixel bank alone, 296 with mesh D1, pixel D2 and pixel D2Array, and 42 with mesh D1 and pixel D2. A plan may still have unresolved ownership. The [grouping tool](../../../tools/census/world_families.py) preserves that distinction. Results are per batch.
+
+The staged DLL `e40996d63005ea3f2649b4cedc9e81907425817abd04464149cf7de262606ecd` resolved all 989 imports from 1,062 exports. Four PE checks passed and the census listed 327 uncovered entries. Normal startup reached intro frame 450 and recorded twelve combinations in job 69. Job 70 stopped at 0009B250 phase 0, standard 20 prebuilt id 1. This run did not demonstrate a live grass draw or world submission. See `target/ps5-kyty-world67s.log.err`.

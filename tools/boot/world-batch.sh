@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Build the test executable once. Run the two mounted censuses and owner
+# tests while stage-gate builds the DLL. Never start the title from here.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+label=${1:-}
+symbols=${2:-}
+if [[ ! "$label" =~ ^[a-zA-Z0-9_-]+$ || ! -f "$symbols" ]]; then
+    echo 'usage: world-batch.sh <new-label> <previous-stage/skylinevice_arena.svsym>' >&2
+    exit 2
+fi
+root=$(pwd -W 2>/dev/null || pwd)
+out="$root/target/$label"
+stage="$root/target/$label-stage"
+if [[ -e "$stage" || -e "$out/integrated.log" || -e "$out/proxy.tsv" || -e "$out/model.tsv" ]]; then
+    echo "Use a fresh batch label. Existing outputs for $label" >&2
+    exit 2
+fi
+mkdir -p "$out"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/wk-r57}"
+export SKYLINEVICE_RUNTIME_SYMBOLS="$symbols" SV_MODEL_CENSUS="$out/model.tsv" SV_PROXY_CENSUS="$out/proxy.tsv"
+if ! cargo test --locked --release -p skylinevice-arena-host --lib --no-run \
+    --message-format=json-render-diagnostics >"$out/artifacts.jsonl" 2>"$out/compile.log"; then
+    grep -A8 '^error' "$out/compile.log" | head -60 || tail -12 "$out/compile.log"
+    exit 1
+fi
+exe=$(py -3.12 -B -c '
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as src:
+    [test] = [r["executable"] for r in map(json.loads, src)
+              if r.get("executable") and r["profile"]["test"]]
+print(test.replace(chr(92), "/"), end="")
+' "$out/artifacts.jsonl")
+[[ -f "$exe" ]] || { echo "Missing test executable $exe" >&2; exit 1; }
+tests=(
+    instance_records_ rotating_root_lifetime_ startup_mode2_geometry::tests mounted_model_family
+    mounted_model_shared_fields startup_crenderer_init::tests model_row_zero model_extra
+    native_geometry::mesh_route::tests proxy_contract::tests first_frame_root_follows mesh_shared_texture::top_down::tests
+    mesh_shared_buffer::tests mesh_shared_texture::tests depth_first_root::tests startup_terrain_pass::tests
+    world_raster::tests static_sampler_ auxiliary_camera_semantic native_renderer_context::tests
+    mesh_frame_row::tests model_material::tests depth_images::tests depth_bank::tests
+    mounted_proxy_family proxy_bank::tests mesh_samplers::tests terrain_item::
+    mounted_meshlet_tessellation_family meshlet_capture:: startup_meshlet_resources:: startup_meshlet_tessellation::
+    world_profile_admission_is_frozen_at_owner_publication profile_capture_failure_does_not_block world_profile_publication:: native_mainview::
+    native_rotating_rows:: startup_boundary_frame_flush:: frame_root_target material_bind::tests
+    model_pass::tests proxy_rows:: proxy_primary:: mesh_lists::
+    world_select::tests item_entry::tests depth_setup::tests model_image_bank_layout
+    proxy_image_bank_layout
+)
+"$exe" --include-ignored "${tests[@]}" >"$out/integrated.log" 2>&1 &
+check=$!
+ret=0
+bash tools/boot/stage-gate.sh --stage "$stage" --label "$label" || ret=$?
+wait "$check" || ret=1
+for family in model proxy; do
+    if ! grep -Fq "::mounted_${family}_family ... ok" "$out/integrated.log" ||
+       [[ ! -s "$out/$family.tsv" ]] || [[ $(wc -l < "$out/$family.tsv") -lt 2 ]]; then
+        echo "Missing successful mounted $family census" >&2
+        ret=1
+    fi
+done
+tail -10 "$out/integrated.log"
+if [[ "$ret" == 0 ]]; then
+    py -3.12 -B tools/census/world_families.py "$out"
+fi
+exit "$ret"

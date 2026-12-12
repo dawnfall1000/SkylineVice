@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0009B5EA	LoadInlineModelFirstGraphicsStage	0009B5EA	ELF_BYTES_MATCH	PASS
+0009B5FD	SkipFirstModelStageOutsideUserWindow	0009B5FD	ELF_BYTES_MATCH	PASS
+0009B620	LoadInlineModelSecondGraphicsStage	0009B620	ELF_BYTES_MATCH	PASS
+0009B633	SkipSecondModelStageOutsideUserWindow	0009B633	ELF_BYTES_MATCH	PASS

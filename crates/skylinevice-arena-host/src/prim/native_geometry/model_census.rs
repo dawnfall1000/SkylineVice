@@ -223,7 +223,7 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = false;
     let mut layered = false;
-    let mut wetness = false;
+    let mut wetness = std::collections::BTreeSet::new();
     let mut siblings = std::collections::BTreeSet::new();
     let mut totals = [0; 4];
     for effect in ready.effects() {
@@ -312,16 +312,28 @@ fn mounted_model_family() -> Result<()> {
                     ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);
                     traced = true;
                 }
-                if name == "structure_lod_wetness" && pass.ordinal == 0 {
-                    ensure!((id.family, id.ordinal, hash) == (0, 6257, 0xc86b_6812_06be_16fd), "wetness mesh changed");
+                // 0009B250 tests each recipient independently. The terrain
+                // selector is shared but its material offset is pixel-only.
+                if (name == "structure_lod_wetness" && pass.ordinal <= 2)
+                    || (target && matches!(pass.ordinal, 1..=3)) {
+                    use super::super::material_bind::{Wetness, wetness_pair};
                     let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("wetness PS")?)?;
-                    ensure!(sv_shader::fnv1a64(ps.code) == 0xd544_8b76_0be4_ced1, "wetness pixel changed");
+                    let kind = wetness_pair(&name, pass.ordinal, &input, &ps).context("unverified wetness pair")?;
+                    ensure!((kind == Wetness::Grass) == target, "wetness stage ownership mismatch");
+                    ensure!(crate::startup_native_pass_slots::linked_scalar_window(&link.user)
+                        .is_some_and(|(base, count)| base == 10 && count >= 2), "missing wetness scalar window");
                     let mut joined = bound.clone();
-                    super::model_material::claim(&mut joined)?;
-                    let pushes = super::model_material::push(&joined, 0x1000_0000)?;
+                    let _layout = super::model_material::claim(&mut joined, &mesh, kind)?;
+                    let pushes = super::model_material::push(&joined, 0x1000_0000, kind)?;
                     ensure!(pushes.len() == 2 && pushes.iter().all(|(_, _, bytes)|
                         bytes[40..44] == 0x1000_0000u32.to_le_bytes() && bytes[44..48] == [0; 4]), "wetness push");
-                    wetness = true;
+                    for stage in &mesh.stages {
+                        let linked = joined.stage(stage.flags)?;
+                        let code = binder::relocate(&stage.lowered.spirv, &linked.remap, linked.push_offset)?;
+                        let report = sv_shader::harness::spvcheck::check_module(&code);
+                        ensure!(report.ok(), "model SPIR-V structure: {:?}", report.errors);
+                    }
+                    wetness.insert((target, pass.ordinal));
                 }
                 if pxm {
                     ensure!((id.family, id.ordinal, hash) == (0, 2715, 0xe68f_78d0_2195_ba4f),
@@ -355,7 +367,8 @@ fn mounted_model_family() -> Result<()> {
     ensure!(traced && totals[3] == 10, "missing job 70 model bank or compute plan");
     ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
         "missing scheduled model list sibling in {siblings:?}");
-    ensure!(wetness, "missing structure_lod_wetness material plan");
+    ensure!(wetness == [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2), (true, 3)]
+        .into_iter().collect(), "incomplete wetness material plans {wetness:?}");
     ensure!(layered, "missing standard_2lyr_pxm pass zero plan");
     ensure!(compute == [true; 10], "selector zero coverage {compute:?}");
     Ok(())

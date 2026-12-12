@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67r](docs/engine/boundary-coverage/world62.md#world67r-two-layer-material-records) recorded twelve job 69 combinations and entered job 70. Terrain grass wetness pass 2 failed at 0009B250 before world submission.
-- **Next** — Map terrain_lod_grass_wetness prebuilt id 1 across the model family, PS6064 PC D98 and the visibility/texture banks.
+- **Last boot** — [world67s](docs/engine/boundary-coverage/world62.md#world67s-model-material-recipients) reached job 70. Standard 20 refused at 0009B250 phase 0. No completed world frame.
+- **Next** — Use the same-batch family report to map standard 20/21 and siblings with mesh D1 and flat and layered pixel banks.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67s)
+
+- Implemented six wetness material plans. 308 checks passed. Both mounted reports now run concurrently with staging. Grass draw remains unverified.
+- Refreshed canonical IDA, manual pseudo-C, Zword and [evidence](docs/engine/boundary-coverage/world62.md#world67s-model-material-recipients).
 
 ### 2026-12-12 (world67r)
 

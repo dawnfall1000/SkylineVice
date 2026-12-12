@@ -1,7 +1,8 @@
-//! Job 70 splits five material T32 references by consuming view type.
+//! Job 70 splits structure T32 references by view type. Grass uses four
+//! fragment textures and leaves the mesh stage independent of the record.
 //! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight
 //! or twelve words for layered prop materials.
-use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, batch_mesh_word}};
+use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, Wetness, batch_mesh_word}};
 use super::*;
 use binder::{Class, Source};
 use draws::{DescriptorResource, DescriptorWrite};
@@ -213,12 +214,54 @@ impl ProxyBank {
     }
 }
 
-pub(super) fn claim(plan: &mut BindPlan) -> Result<Material> {
-    let record = mapped(plan, MESH, 3)?;
-    ensure!(
-        mapped(plan, PIXEL, 3)? == record,
-        "material readers disagree"
-    );
+#[derive(Debug)]
+pub(super) enum ModelMaterial {
+    Structure(Material),
+    Grass(Material<1>),
+}
+
+fn record_offset(kind: Wetness, mesh: u32, pixel: u32) -> Result<u32> {
+    match (kind, mesh, pixel) {
+        (Wetness::Structure, 6257, 5996) | (Wetness::Grass, 6304, 6063) => Ok(0x540),
+        (Wetness::Structure, 6258 | 6259, 5997) | (Wetness::Grass, 6305 | 6306, 6064) => Ok(0x560),
+        _ => bail!("unsupported {kind:?} material pair {mesh}/{pixel}"),
+    }
+}
+
+fn record_binding(descriptors: &[sv_shader::Descriptor], offset: u32) -> Result<u32> {
+    let path = sv_shader::ResourcePath::user(2, offset);
+    let mut reads = descriptors.iter().filter(|d| d.source == path);
+    let d = reads.next().with_context(|| format!("missing wetness record {}", path.key()))?;
+    ensure!(reads.next().is_none() && d.set == 0 && !d.writable
+        && d.kind == DescKind::StorageBuffer && d.detail == BindingDetail::Single,
+        "invalid wetness record {d:?}");
+    Ok(d.binding)
+}
+
+pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Wetness) -> Result<ModelMaterial> {
+    let [vertex, fragment] = pass.stages.as_slice() else { bail!("missing wetness stages") };
+    let mesh = &vertex.lowered;
+    let pixel = &fragment.lowered;
+    ensure!(vertex.flags == MESH && mesh.stage == sv_shader::Stage::Mesh && mesh.key.family == 0
+        && fragment.flags == PIXEL && pixel.stage == sv_shader::Stage::Pixel && pixel.key.family == 1,
+        "unexpected wetness stages {} and {}", mesh.key, pixel.key);
+    let offset = record_offset(kind, mesh.key.ordinal, pixel.key.ordinal)?;
+    let field = u16::try_from(offset / 8)?;
+    let record = mapped(plan, PIXEL, record_binding(&pixel.descriptors, offset)?)?;
+    let stages = match kind {
+        Wetness::Structure => {
+            ensure!(mapped(plan, MESH, record_binding(&mesh.descriptors, offset)?)? == record,
+                "material readers disagree");
+            MESH | PIXEL
+        }
+        Wetness::Grass => {
+            let path = sv_shader::ResourcePath::user(2, offset);
+            ensure!(!mesh.descriptors.iter().any(|d| d.source == path
+                || matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. })),
+                "grass mesh unexpectedly reads the wetness material");
+            PIXEL
+        }
+    };
     let b = plan
         .bindings
         .iter_mut()
@@ -228,18 +271,19 @@ pub(super) fn claim(plan: &mut BindPlan) -> Result<Material> {
         b.source
             == (Source::Block {
                 dword: 2,
-                field: 168,
+                field,
                 class: Class::Buffer16
             })
-            && b.stages == (MESH | PIXEL)
+            && b.stages == stages
+            && b.immutable.is_none()
             && b.ty == STORAGE
             && b.kind == DescKind::StorageBuffer
             && b.detail == BindingDetail::Single,
-        "expected shared USER[2]+540h, got {b:?}"
+        "expected {kind:?} USER[2]+{offset:#x}, got {b:?}"
     );
     let key = b.slot.take().context("material storage slot")?;
     ensure!(
-        key.table == Table::A && key.stage == 0 && key.dword == 168,
+        key.table == Table::A && key.stage == 0 && key.dword == field,
         "material slot {key:?}"
     );
     let (_, target) = plan
@@ -252,39 +296,46 @@ pub(super) fn claim(plan: &mut BindPlan) -> Result<Material> {
         "unexpected material target {target:?}"
     );
     *target = SlotTarget::Unused;
-    let (a, ac) = claim_bank(plan, MESH, 6, 13, ImageDim::D1, false)?;
-    let (b, bc) = claim_bank(plan, PIXEL, 4, 19, ImageDim::D2, false)?;
+    let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, false)?;
+    let (b, bc) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, false)?;
+    let layout = match kind {
+        Wetness::Structure => {
+            let (array, count) = typed_bindings(&mesh.descriptors, ImageDim::D1, false)?;
+            let (a, ac) = claim_bank(plan, MESH, array, count, ImageDim::D1, false)?;
+            ModelMaterial::Structure(Material { record, arrays: [a, b], counts: [ac, bc] })
+        }
+        Wetness::Grass => ModelMaterial::Grass(Material { record, arrays: [b], counts: [bc] }),
+    };
     ensure!(
         plan.owner_claims.is_empty(),
         "unserved model wetness claims {:?}",
         plan.owner_claims
     );
-    Ok(Material {
-        record,
-        arrays: [a, b],
-        counts: [ac, bc],
-    })
+    Ok(layout)
 }
 
 pub(super) fn push(
     plan: &BindPlan,
     word: u32,
+    kind: Wetness,
 ) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
     let mesh = plan.stage(MESH)?;
     let pixel = plan.stage(PIXEL)?;
+    let (base, values): (u32, &[(vk::ShaderStageFlags, u16)]) = match kind {
+        Wetness::Structure => (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
+        Wetness::Grass => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
+    };
     ensure!(
-        mesh.meshlet_base == Some(12)
-            && mesh.push_dwords == 13
-            && pixel.push_dwords == 12
-            && [mesh, pixel]
-                .iter()
-                .all(|s| s.strides.is_empty() && s.user_at == 0 && s.user.len() == 12)
-            && plan.value_dwords == [(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)],
+        mesh.meshlet_base == Some(base) && mesh.push_dwords == base + 1
+            && mesh.user.len() == base as usize
+            && pixel.push_dwords == 12 && pixel.user.len() == 12
+            && [mesh, pixel].iter().all(|s| s.strides.is_empty() && s.user_at == 0)
+            && plan.value_dwords == values,
         "unsupported material push {:?}",
         plan.value_dwords
     );
-    // The private record begins at byte zero. Both stages receive the
-    // same selector and relative offset as one linked graphics window.
+    // Both stages receive the selector. Only readers get a private record
+    // offset. Grass mesh dword 11 remains the meshlet base.
     plan.push(|_, d| match d {
         10 => Some(word),
         11 => Some(0),
@@ -345,14 +396,32 @@ fn remap<T>(
     Ok((record, banks))
 }
 
+// PS6064 PC57C and PCBDC read dword pairs at +8 and +0. Keep distinct
+// destination leases even if the T32 IDs in the source are identical.
+fn remap_grass<T>(
+    raw: &[u8],
+    mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
+) -> Result<(Vec<u8>, [Vec<T>; 1])> {
+    ensure!(raw.len() >= 16 && raw.len() % 4 == 0, "short grass material payload {}", raw.len());
+    let mut record = raw.to_vec();
+    let mut views = Vec::with_capacity(4);
+    for (i, word) in record[..16].chunks_exact_mut(4).enumerate() {
+        let id = u32::from_le_bytes((&*word).try_into()?);
+        views.push(resolve(i, id, vk::ImageViewType::TYPE_2D)
+            .with_context(|| format!("grass material dword {i} T32 {id:#x}"))?);
+        word.copy_from_slice(&(i as u32).to_le_bytes());
+    }
+    Ok((record, [views]))
+}
+
 /// Only on an unsuccessful recording. Report all independent texture
 /// owners even if an earlier fixed slot prevented binding the material.
 pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
     let Ok(mem) = ImageMemory::live() else {
         return "missing title image".into();
     };
-    let mut report = format!("material={:#x} bytes={}", payload.set, payload.bytes.len());
-    let _ = remap(&payload.bytes, 3, |dest, id, ty| {
+    let mut report = format!("material={:#x} {:?} bytes={}", payload.set, payload.kind, payload.bytes.len());
+    let resolve = |dest, id, ty| {
         use std::fmt::Write;
         let result =
             depth_lists::material_image(&mem, image, payload.set, payload.effect, dest, id, ty);
@@ -373,11 +442,15 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
             }
         }
         Ok(())
-    });
+    };
+    match payload.kind {
+        Wetness::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
+        Wetness::Grass => { let _ = remap_grass(&payload.bytes, resolve); }
+    }
     report
 }
 
-impl Material {
+impl ModelMaterial {
     pub(super) fn bind(
         &self,
         image: usize,
@@ -392,10 +465,20 @@ impl Material {
             "missing sampled array indexing"
         );
         let limits = proxy_bank::queue_limits(rec, enabled)?;
-        let (record, banks) = remap(&payload.bytes, 3, |dest, id, ty| {
+        let resolve = |dest, id, ty| {
             depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
-        })?;
-        self.writes(image, plan, &limits, &record, banks)
+        };
+        match (self, payload.kind) {
+            (Self::Structure(layout), Wetness::Structure) => {
+                let (record, banks) = remap(&payload.bytes, 3, resolve)?;
+                layout.writes(image, plan, &limits, &record, banks)
+            }
+            (Self::Grass(layout), Wetness::Grass) => {
+                let (record, banks) = remap_grass(&payload.bytes, resolve)?;
+                layout.writes(image, plan, &limits, &record, banks)
+            }
+            _ => bail!("mismatched wetness payload and shader layout"),
+        }
     }
 
 }
@@ -429,7 +512,8 @@ impl<const N: usize> Material<N> {
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
             b.source = match (i, elements.len()) {
-                (0, 1) | (1, 4) => Source::ModelImageBank,
+                (0, 4) if N == 1 => Source::ModelImageBank,
+                (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
                 (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
                 (2, 1) => Source::ProxyImageBank,
                 (_, n) => bail!("invalid material bank {i} length {n}"),
@@ -567,6 +651,79 @@ mod tests {
         assert_eq!(record, [0u32, 1, 0, 2, 3].map(u32::to_le_bytes).as_flattened());
         assert_eq!(mesh, [(2, 5, vk::ImageViewType::TYPE_1D)]);
         assert_eq!(pixel, [(0, 8), (1, 3), (3, 8), (4, 2)].map(|(i,id)| (i,id,vk::ImageViewType::TYPE_2D)));
+        Ok(())
+    }
+
+    #[test]
+    fn wetness_record_follows_pair_and_reflected_resource_path() -> Result<()> {
+        for (kind, mesh, pixel, offset) in [
+            (Wetness::Structure, 6257, 5996, 0x540),
+            (Wetness::Structure, 6258, 5997, 0x560),
+            (Wetness::Structure, 6259, 5997, 0x560),
+            (Wetness::Grass, 6304, 6063, 0x540),
+            (Wetness::Grass, 6305, 6064, 0x560),
+            (Wetness::Grass, 6306, 6064, 0x560),
+        ] {
+            assert_eq!(record_offset(kind, mesh, pixel)?, offset);
+        }
+        assert!(record_offset(Wetness::Grass, 6304, 6064).is_err());
+        assert!(record_offset(Wetness::Structure, 6305, 6064).is_err());
+        let mut d = sv_shader::Descriptor {
+            set: 0, binding: 6, kind: DescKind::StorageBuffer,
+            source: sv_shader::ResourcePath::user(2, 0x560),
+            detail: BindingDetail::Single, writable: false,
+        };
+        assert_eq!(record_binding(std::slice::from_ref(&d), 0x560)?, 6);
+        assert!(record_binding(std::slice::from_ref(&d), 0x540).is_err());
+        assert!(record_binding(&[d.clone(), d.clone()], 0x560).is_err());
+        d.writable = true;
+        assert!(record_binding(&[d], 0x560).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn wetness_grass_push_reserves_mesh_base_and_zeroes_only_pixel_offset() -> Result<()> {
+        let mut user = vec![Some("pointer"); 10];
+        user.push(None);
+        let mesh = binder::StagePlan {
+            flags: MESH, remap: vec![], push_offset: 0, push_dwords: 12, user,
+            user_at: 0, strides: vec![], meshlet_base: Some(11),
+        };
+        let mut pixel = mesh.clone();
+        pixel.flags = PIXEL;
+        pixel.push_offset = 48;
+        pixel.meshlet_base = None;
+        pixel.user.push(None);
+        let mut plan = BindPlan::fixture(vec![], vec![], vec![mesh, pixel], vec![],
+            vec![(MESH, 10), (PIXEL, 10), (PIXEL, 11)]);
+        let selector = 0x1000_0035;
+        let pushed = push(&plan, selector, Wetness::Grass)?;
+        assert_eq!(pushed.len(), 2);
+        for (_, _, bytes) in pushed {
+            assert_eq!(bytes[40..44], selector.to_le_bytes());
+            assert_eq!(bytes[44..], [0; 4]);
+        }
+        assert!(push(&plan, selector, Wetness::Structure).is_err());
+        plan.value_dwords.remove(2);
+        assert!(push(&plan, selector, Wetness::Grass).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn wetness_grass_remaps_four_independent_fragment_views_and_preserves_tail() -> Result<()> {
+        let raw = [23u32, 8, 23, 8, 0xdead_beef].map(u32::to_le_bytes);
+        let (record, [pixel]) = remap_grass(raw.as_flattened(), |i, id, ty| {
+            assert_eq!(ty, vk::ImageViewType::TYPE_2D);
+            Ok((i, id))
+        })?;
+        assert_eq!(pixel, [(0, 23), (1, 8), (2, 23), (3, 8)]);
+        assert_eq!(record, [0u32, 1, 2, 3, 0xdead_beef].map(u32::to_le_bytes).as_flattened());
+        assert_eq!(raw[0], 23u32.to_le_bytes());
+        assert!(remap_grass(&raw.as_flattened()[..12], |_, _, _| Ok(())).is_err());
+        assert!(remap_grass(&raw.as_flattened()[..16], |i, _, _| {
+            ensure!(i != 3, "missing final grass view");
+            Ok(())
+        }).is_err());
         Ok(())
     }
 
