@@ -1,4 +1,4 @@
-//! Mounted InstanceCulling pipelines CS619, CS621 and CS624.
+//! Mounted InstanceCulling pipelines CS619, CS621, CS624 and CS625.
 //! The caller retains the buffers and sampled views through the frame fence.
 
 use anyhow::{Context, Result, ensure};
@@ -26,19 +26,20 @@ enum Pass {
     Cs621,
     Cs619 { images: u32 },
     Cs624 { images: u32 },
+    Cs625 { images: u32 },
 }
 
 impl Pass {
     fn ordinal(self) -> u32 {
-        match self { Self::Cs621 => 621, Self::Cs619 { .. } => 619, Self::Cs624 { .. } => 624 }
+        match self { Self::Cs621 => 621, Self::Cs619 { .. } => 619, Self::Cs624 { .. } => 624, Self::Cs625 { .. } => 625 }
     }
 
     fn image_count(self) -> u32 {
-        match self { Self::Cs621 => 0, Self::Cs619 { images } | Self::Cs624 { images } => images }
+        match self { Self::Cs621 => 0, Self::Cs619 { images } | Self::Cs624 { images } | Self::Cs625 { images } => images }
     }
 
     fn image_binding(self) -> Option<usize> {
-        match self { Self::Cs621 => None, Self::Cs619 { .. } => Some(4), Self::Cs624 { .. } => Some(6) }
+        match self { Self::Cs621 => None, Self::Cs619 { .. } => Some(4), Self::Cs624 { .. } | Self::Cs625 { .. } => Some(6) }
     }
 
     fn is_image(self, binding: usize) -> bool {
@@ -46,7 +47,7 @@ impl Pass {
     }
 
     fn push_words(self) -> u32 {
-        match self { Self::Cs624 { .. } => 10, _ => 9 }
+        match self { Self::Cs624 { .. } | Self::Cs625 { .. } => 10, _ => 9 }
     }
 
     fn strides_binding(self) -> usize {
@@ -70,11 +71,11 @@ impl Pass {
     }
 
     fn work_binding(self) -> usize {
-        match self { Self::Cs621 => 6, Self::Cs619 { .. } => 9, Self::Cs624 { .. } => 12 }
+        match self { Self::Cs621 => 6, Self::Cs619 { .. } => 9, Self::Cs624 { .. } | Self::Cs625 { .. } => 12 }
     }
 
     fn len(self) -> usize {
-        match self { Self::Cs621 => 8, Self::Cs619 { .. } => 12, Self::Cs624 { .. } => 16 }
+        match self { Self::Cs621 => 8, Self::Cs619 { .. } => 12, Self::Cs624 { .. } | Self::Cs625 { .. } => 16 }
     }
 
     fn storage_count(self, sources: u32) -> Result<u32> {
@@ -172,12 +173,12 @@ fn check_shader(pass: Pass, shader: &Lowered) -> Result<()> {
     );
     ensure!(shader.workgroup == Some([64, 1, 1]), "CS{cs} workgroup mismatch");
     ensure!(shader.push.dwords == pass.push_words(), "CS{cs} push layout mismatch");
-    if matches!(pass, Pass::Cs624 { .. }) {
+    if matches!(pass, Pass::Cs624 { .. } | Pass::Cs625 { .. }) {
         let fields = [("user", 0, 7), ("buffer_stride_11", 7, 1),
             ("buffer_stride_12", 8, 1), ("buffer_stride_13", 9, 1)];
         ensure!(shader.push.fields.len() == fields.len() && fields.iter().all(|&(name, at, n)| {
             shader.push.field(name).is_some_and(|f| f.at == at && f.dwords == n)
-        }), "CS624 expected seven user words and strides for bindings 11..13");
+        }), "CS{cs} expected seven user words and strides for bindings 11..13");
     }
     ensure!(shader.descriptors.len() == pass.len(), "CS{cs} binding count mismatch");
     let mut seen = [false; MAX_BINDINGS];
@@ -275,15 +276,21 @@ pub(super) fn pipeline619(
     cached(device, limits, Pass::Cs619 { images: image_count }, count, work_records, lower)
 }
 
-/// Layout and pipeline only. No descriptor set is written for CS624 here.
-pub(super) fn pipeline624(
+/// Shared descriptor contract, distinct shader identities in the cache.
+pub(super) fn billboard_pipeline(
+    ordinal: u32,
     device: &Device,
     limits: &vk::PhysicalDeviceLimits,
     count: u32,
     image_count: u32,
     lower: impl FnOnce() -> Result<Lowered>,
 ) -> Result<Arc<Pipeline>> {
-    cached(device, limits, Pass::Cs624 { images: image_count }, count, WorkRecords::Bound, lower)
+    let pass = match ordinal {
+        624 => Pass::Cs624 { images: image_count },
+        625 => Pass::Cs625 { images: image_count },
+        _ => anyhow::bail!("unexpected billboard stage CS{ordinal}"),
+    };
+    cached(device, limits, pass, count, WorkRecords::Bound, lower)
 }
 
 fn cached(
@@ -336,8 +343,8 @@ pub(super) fn bind619(
     bind_set(device, pipeline, buffers, sources, images)
 }
 
-/// CS624 supplies bindings 2 and 6 through the two runtime arrays.
-pub(super) fn bind624(
+/// CS624 and CS625 supply bindings 2 and 6 through the two runtime arrays.
+pub(super) fn bind_billboard(
     device: &Device,
     pipeline: Arc<Pipeline>,
     buffers: [vk::Buffer; 16],
@@ -449,6 +456,16 @@ mod tests {
             let mut missing = buffers;
             missing[i] = vk::Buffer::null();
             assert!(pass.check_buffers(WorkRecords::Bound, &missing, &[buffer], &views).is_err());
+        }
+        let other = Pass::Cs625 { images: 2 };
+        assert_ne!(pass, other);
+        assert_eq!(other.ordinal(), 625);
+        assert_eq!(other.len(), pass.len());
+        assert_eq!(other.push_words(), pass.push_words());
+        assert_eq!(other.work_binding(), pass.work_binding());
+        for i in 0..pass.len() {
+            assert_eq!(pass.detail(i), other.detail(i));
+            assert_eq!(pass.writable(i), other.writable(i));
         }
         assert_ne!(pass, Pass::Cs619 { images: 2 });
         assert_eq!(pass.len(), 16);

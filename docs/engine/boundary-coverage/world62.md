@@ -1007,3 +1007,19 @@ At 013212B1 the fourth structured close checks the selected child and uses the s
 At epoch 1838 slot 2 generation 611 the title recorded all 960 depth draws and three pyramid passes. This time phase 35 ordered the groups 624, 619, 625, 634, 629, 639, 621. CS619 correctly did not run past CS624. The CS624 preparation previously attached to the CS619 continuation was therefore missed. The writer trace proves the data reached the close. A native lease for the consumer still needs confirmation.
 
 Table 10A0046D720, work 102DE33E00, args 10AAC82A700 and list 10AA8561500 joined at proxy row 1607 segment zero before 063EF15D wrote to 8. See target/ps5-kyty-world65r.log(.err) and target/svtrace/world65r/probes.jsonl.
+
+## World65s phase 35 order
+
+CS624 uses 16 descriptors and ten push words. Bindings 3 and 4 snapshot the CPU-written geometry ranges into frame-owned Vulkan storage at offset zero. The source ending in 9D8 is not aligned for a 16-byte storage offset. Binding 8 reads the 44-byte record and binding 13 retains the selected output view. The [writer and close](world65r-names.tsv) were [verified on reopen](world65r-verify.tsv). All eleven words at 10768DB500 for child 10188F39A0 matched the writer, including 44340000.
+
+At epoch 1946 slot 2 generation 647 the title recorded 960 depth draws, three depth reductions and 720 CS619 groups. Phase 35 selected 619, 625, 624, 634, 629, 639, 621. The code only prepared CS624 when it was next, so this run never tested those bindings. CS625 uses technique 1 pass 1 with the same descriptor layout and a distinct pipeline key.
+
+Work 102DC7ABB0, table 10A0046B530, args 10AAB45AE80 and list 10AA8391780 joined at row 1063 segment zero. CPU selection remained zero and args were [0,1,0,0] before the write to 8 at 063EF15D. No submission. All 453 focused host tests and nine staged checks passed. See target/world65s-test.log, target/ps5-kyty-world65s.log(.err) and target/svtrace/world65s/probes.jsonl.
+
+## World65t billboard bindings
+
+The phase 35 callback prepares CS624 and CS625 through the first capacity flush, with separate pipelines and shared geometry, billboard leases and pyramid views. At epoch 2078 slot 2 generation 693, CS624 retained segment 0 (302 groups) and CS625 retained segment 2 (187 groups). CS619 did not dispatch ahead of CS624. The 960 depth draws and three reductions were recorded.
+
+The two snapshots covered 960000 and 608000 bytes at zero buffer offset. Child 10188F7A00 matched binding 8 and all eleven words at 106DBFFF00 matched the writer. Binding 13 selected lane zero of shell 1018774A80, root 1018ADA3E0, generation 277, with 801 records in 6416 bytes. A valid lease does not establish initial atomic values. Both billboard dispatches remain pending.
+
+Work 102DC89E70, table 10A0046E8D0, args 10AAC4F8800 and list 10AA822FD00 joined at row 2949 segment zero. CPU selection was zero and args [0,1,0,0]. The proxy still faulted writing to 8 at 063EF15D before submission. The mask restore probe installed without a hit. Nine staged checks and 453 focused host tests passed. See target/world65t-test.log, target/ps5-kyty-world65t.log(.err) and target/svtrace/world65t/probes.jsonl.

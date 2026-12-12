@@ -1,4 +1,4 @@
-//! Prepare the mounted InstanceCulling CS619, CS621 and CS624 bindings at the job callback.
+//! Prepare the mounted InstanceCulling CS619, CS621, CS624 and CS625 bindings at the job callback.
 //! Only phase 35's leading CS619 dispatch is recorded. Later dispatches and
 //! capacity flushes remain pending.
 
@@ -27,14 +27,20 @@ enum Pass {
     Cs619,
     Cs621,
     Cs624,
+    Cs625,
 }
 
 impl Pass {
+    fn billboard(self) -> bool {
+        matches!(self, Self::Cs624 | Self::Cs625)
+    }
+
     fn ordinal(self) -> u32 {
         match self {
             Self::Cs619 => 619,
             Self::Cs621 => 621,
             Self::Cs624 => 624,
+            Self::Cs625 => 625,
         }
     }
 
@@ -43,6 +49,7 @@ impl Pass {
             Self::Cs619 => Variant::Prop,
             Self::Cs621 => Variant::Cs621,
             Self::Cs624 => Variant::Cs624,
+            Self::Cs625 => Variant::Cs625,
         }
     }
 
@@ -51,6 +58,7 @@ impl Pass {
             Self::Cs619 => 0x81ce_f02d_99e1_1681,
             Self::Cs621 => 0x0a17_04d6_bc4a_1989,
             Self::Cs624 => 0xd1e3_6b98_85a2_2bad,
+            Self::Cs625 => 0xc1cb_9815_439f_90d2,
         }
     }
 
@@ -59,6 +67,7 @@ impl Pass {
             Self::Cs619 => "instance culling CS619 descriptors",
             Self::Cs621 => "instance culling CS621 descriptors",
             Self::Cs624 => "instance culling CS624 descriptors",
+            Self::Cs625 => "instance culling CS625 descriptors",
         }
     }
 }
@@ -152,7 +161,7 @@ fn work_list(indices: &[u32], offset: usize, groups: u32, records: u32) -> Resul
 
 fn push(dispatch: Dispatch, pass: Pass) -> Vec<u32> {
     let mut words = vec![0, 0, 0, 0, 0, 0, dispatch.first_lane, 4, 16];
-    if pass == Pass::Cs624 {
+    if pass.billboard() {
         words.push(8); // b13 billboard output stride
     }
     words
@@ -233,9 +242,9 @@ fn mounted_pipeline(
     match pass {
         Pass::Cs619 => prop_pipeline::pipeline619(device, limits, count, image_count, mode, lower),
         Pass::Cs621 => prop_pipeline::pipeline(device, limits, count, mode, lower),
-        Pass::Cs624 => {
-            ensure!(mode == WorkRecords::Bound, "CS624 requires bound work records");
-            prop_pipeline::pipeline624(device, limits, count, image_count, lower)
+        Pass::Cs624 | Pass::Cs625 => {
+            ensure!(mode == WorkRecords::Bound, "billboard culling requires bound work records");
+            prop_pipeline::billboard_pipeline(pass.ordinal(), device, limits, count, image_count, lower)
         }
     }
 }
@@ -255,6 +264,37 @@ struct PreparedBindings {
     storage: Arc<Storage>,
 }
 
+// The four additional buffers and the job 65 receipt belong to this batch.
+// Keep failures too, so another stage cannot repeat a partial acquisition.
+#[derive(Default)]
+struct Shared {
+    images: std::cell::OnceCell<Result<()>>,
+    billboard: std::cell::OnceCell<Result<[vk::Buffer; 4]>>,
+}
+
+impl Shared {
+    fn images(&self, image: usize, rec: &mut Recording<'_>, storage: &Storage) -> Result<()> {
+        self.images.get_or_init(|| {
+            let layout = storage.read_layout.as_ref().context("missing sampled read layout")?;
+            prop_images::prepare(image, rec, storage.prepared.work, &layout.views)
+        }).as_ref().copied().map_err(|e| anyhow::anyhow!("job 65 pyramid receipt and sampled views: {e:#}"))
+    }
+
+    fn buffers(
+        &self,
+        image: usize,
+        rec: &mut Recording<'_>,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        limits: &vk::PhysicalDeviceLimits,
+    ) -> Result<[vk::Buffer; 4]> {
+        self.billboard.get_or_init(|| {
+            let [a, b] = geometry_views::buffers(image, rec, memory, limits)?;
+            let [input, output] = billboard_views::buffers(image, rec)?;
+            Ok([a, b, input, output])
+        }).as_ref().copied().map_err(|e| anyhow::anyhow!("billboard buffers: {e:#}"))
+    }
+}
+
 fn prepare_segments(
     image: usize,
     rec: &mut Recording<'_>,
@@ -264,7 +304,8 @@ fn prepare_segments(
     enabled: EnabledShaderFeatures,
     schedule: &Schedule,
     pass: Pass,
-    only: Option<usize>,
+    indices: &[usize],
+    shared: &Shared,
 ) -> Result<(WorkRecords, usize, Arc<PreparedBindings>)> {
     ensure!(
         enabled.runtime_descriptor_array() && enabled.storage_buffer_array_non_uniform_indexing(),
@@ -372,13 +413,9 @@ fn prepare_segments(
     }
     let stride_buffer = upload(rec.device, memory, &words)?;
     let mut segments = Vec::new();
-    for (schedule_index, scheduled) in schedule.segments.iter().enumerate() {
-        if only.is_some_and(|index| index != schedule_index) || scheduled.stage_ordinal != pass.ordinal() {
-            continue;
-        }
-        let Some(d) = scheduled.segment.dispatch else {
-            continue;
-        };
+    for &schedule_index in indices {
+        let scheduled = &schedule.segments[schedule_index];
+        let d = scheduled.segment.dispatch.context("missing culling dispatch")?;
         let group = storage
             .prepared
             .groups
@@ -405,15 +442,15 @@ fn prepare_segments(
         )?;
         let work = upload(rec.device, memory, &list)?;
         let bound = if let Some((projection, depth, count)) = &image_bindings {
-            if pass == Pass::Cs624 {
-                let [geometry_a, geometry_b] = geometry_views::buffers(image, rec, memory, limits)?;
-                let [billboard, output] = billboard_views::buffers(image, rec)?;
+            if pass.billboard() {
+                let [geometry_a, geometry_b, billboard, output] =
+                    shared.buffers(image, rec, memory, limits)?;
                 let buffers = [
                     work.handle(), read, vk::Buffer::null(), geometry_a, geometry_b,
                     *projection, vk::Buffer::null(), *depth, billboard, writable,
                     dispatch, selection, work_records, output, stride_buffer.handle(), count.handle(),
                 ];
-                prop_pipeline::bind624(rec.device, pipeline, buffers, &sources, &images)?
+                prop_pipeline::bind_billboard(rec.device, pipeline, buffers, &sources, &images)?
             } else {
                 // CS619 bindings 2 and 4 are supplied by the two runtime arrays.
                 let buffers = [
@@ -453,10 +490,8 @@ fn prepare_segments(
             push: push(d, pass),
         });
     }
-    if pass == Pass::Cs624 {
-        ensure!(segments.len() == 1, "CS624 requires one scheduled segment");
-        prop_images::prepare(image, rec, storage.prepared.work, &layout.views)
-            .context("CS624 job 65 pyramid receipt and sampled views")?;
+    if pass.billboard() {
+        shared.images(image, rec, storage)?;
     }
     let prepared = Arc::new(PreparedBindings {
         segments,
@@ -482,31 +517,22 @@ fn leading(phase: u32, schedule: &Schedule) -> Option<usize> {
         .then_some(index)
 }
 
-// A capacity flush is an operation in its own right, even if the group
-// consumed items without dispatching. Only inspect the next live segment.
-fn next_cs624(schedule: &Schedule, recorded: usize) -> Option<(usize, Dispatch)> {
-    let current = schedule.segments.get(recorded)?;
-    if current.flush_after || current.stage_ordinal != 619 || current.segment.dispatch.is_none() {
-        return None;
+// Descriptor preparation is independent of dispatch order. A flush occurs
+// after its segment, so include that dispatch and stop before the next one.
+fn segment_indices(phase: u32, schedule: &Schedule, pass: Pass) -> Vec<usize> {
+    let mut indices = Vec::new();
+    if pass.billboard() && phase != 35 {
+        return indices;
     }
-    let (index, next) = schedule.segments.iter().enumerate().skip(recorded + 1)
-        .find(|(_, s)| s.segment.dispatch.is_some() || s.flush_after)?;
-    (next.stage_ordinal == Pass::Cs624.ordinal()).then_some((index, next.segment.dispatch?))
-}
-
-fn eligible_cs624(phase: u32, schedule: &Schedule, recorded: Option<usize>) -> Option<usize> {
-    if phase != 35 {
-        return None;
-    }
-    if let Some(index) = recorded {
-        if leading(phase, schedule) != Some(index) {
-            return None;
+    for (i, segment) in schedule.segments.iter().enumerate() {
+        if segment.stage_ordinal == pass.ordinal() && segment.segment.dispatch.is_some() {
+            indices.push(i);
         }
-        return next_cs624(schedule, index).map(|(i, _)| i);
+        if pass.billboard() && segment.flush_after {
+            break;
+        }
     }
-    let index = schedule.segments.iter().position(|s| s.segment.dispatch.is_some() || s.flush_after)?;
-    let first = &schedule.segments[index];
-    (first.stage_ordinal == Pass::Cs624.ordinal() && first.segment.dispatch.is_some()).then_some(index)
+    indices
 }
 
 fn record_first(
@@ -517,6 +543,7 @@ fn record_first(
     index: usize,
     mode: WorkRecords,
     prepared: &PreparedBindings,
+    shared: &Shared,
 ) -> Result<()> {
     let key = rec.key.context("CS619 missing recording generation")?;
     ensure!(mode == WorkRecords::Bound, "CS619 requires bound work records");
@@ -529,8 +556,7 @@ fn record_first(
     );
     let storage = &prepared.storage;
     let batch = &storage.prepared;
-    let layout = storage.read_layout.as_ref().context("missing CS619 read layout")?;
-    prop_images::prepare(image, rec, batch.work, &layout.views)?;
+    shared.images(image, rec, storage)?;
 
     let bound = &segment.bound;
     let compute = vk::PipelineBindPoint::COMPUTE;
@@ -582,51 +608,39 @@ pub(super) fn prepare(
     let Some(schedule) = batch.schedule.as_ref() else {
         return;
     };
-    let mut recorded = None;
-    for pass in [Pass::Cs619, Pass::Cs624, Pass::Cs621] {
-        if pass == Pass::Cs624 {
-            let Some(index) = eligible_cs624(batch.phase, schedule, recorded) else { continue };
-            let segment = &schedule.segments[index];
-            let Some(d) = segment.segment.dispatch else { continue };
-            let result = prepare_segments(image, rec, storage, memory, limits, enabled, schedule, pass, Some(index));
-            sv_core::startup_guard_log::observe_once(pass.site(), u64::from(batch.phase), || {
-                let outcome = match result {
-                    Ok((_, _, prepared)) => format!("bound={} retained job65 receipt verified", prepared.segments.len()),
-                    Err(error) => format!("bound=0 preparation failed: {error:#}"),
-                };
-                format!(
-                    "phase={} table={:#x} key={:?} segment={index} group_index={} groups={:?} first_lane={} flush_after={} {outcome} CS624 dispatch pending",
-                    batch.phase, batch.table, rec.key, segment.group_index, d.groups, d.first_lane, segment.flush_after
-                )
-            });
+    let shared = Shared::default();
+    for pass in [Pass::Cs619, Pass::Cs624, Pass::Cs625, Pass::Cs621] {
+        let indices = segment_indices(batch.phase, schedule, pass);
+        if indices.is_empty() {
             continue;
         }
-        let mut groups = 0u64;
-        let mut segments = 0usize;
-        for s in &schedule.segments {
-            if s.stage_ordinal == pass.ordinal() {
-                if let Some(dispatch) = s.segment.dispatch {
-                    groups += u64::from(dispatch.groups[0]);
-                    segments += 1;
-                }
-            }
-        }
-        if segments == 0 {
-            continue;
-        }
+        let groups: u64 = indices.iter()
+            .filter_map(|&i| schedule.segments[i].segment.dispatch)
+            .map(|d| u64::from(d.groups[0]))
+            .sum();
+        let segments = indices.len();
         // Readiness and frame leases are independent. In particular a missing
         // pyramid cannot suppress preparation of the image-free CS621.
-        let result = prepare_segments(image, rec, storage, memory, limits, enabled, schedule, pass, None);
+        let result = prepare_segments(image, rec, storage, memory, limits, enabled, schedule, pass, &indices, &shared);
         sv_core::startup_guard_log::observe_once(pass.site(), u64::from(batch.phase), || {
             use std::fmt::Write;
             let outcome = match &result {
-                Ok((mode, triples, _)) => format!("retained work_records={mode:?} triples={triples}"),
-                Err(error) => format!("preparation failed: {error:#}"),
+                Ok((mode, triples, prepared)) => format!("retained bound={} work_records={mode:?} triples={triples}", prepared.segments.len()),
+                Err(error) => format!("bound=0 preparation failed: {error:#}"),
             };
             let mut message = format!(
                 "phase={} table={:#x} groups={groups} segments={segments} {outcome} before dispatch",
                 batch.phase, batch.table
             );
+            if pass.billboard() {
+                let _ = write!(message, " CS{} key={:?} indices={indices:?} dispatch pending", pass.ordinal(), rec.key);
+                for &index in &indices {
+                    let s = &schedule.segments[index];
+                    if let Some(d) = s.segment.dispatch {
+                        let _ = write!(message, " [segment={index} group_index={} groups={:?} first_lane={} flush_after={}]", s.group_index, d.groups, d.first_lane, s.flush_after);
+                    }
+                }
+            }
             if pass == Pass::Cs619 {
                 if let Some(layout) = &storage.read_layout {
                     for (i, view) in layout.views.iter().enumerate() {
@@ -649,12 +663,10 @@ pub(super) fn prepare(
         });
         if pass == Pass::Cs619 {
             if let (Ok((mode, _, prepared)), Some(index)) = (result, leading(batch.phase, schedule)) {
-                if let Err(error) = record_first(image, rec, limits, schedule, index, mode, &prepared) {
+                if let Err(error) = record_first(image, rec, limits, schedule, index, mode, &prepared, &shared) {
                     sv_core::startup_guard_log::observe_once("instance culling CS619 recording failed", batch.phase as u64, || {
                         format!("phase={} table={:#x} key={:?} segment={index}: {error:#}", batch.phase, batch.table, rec.key)
                     });
-                } else {
-                    recorded = Some(index);
                 }
             }
         }
@@ -673,7 +685,7 @@ mod tests {
             stage_ordinal,
             index_offset: 0,
             segment: Segment {
-                variant: if stage_ordinal == 619 { Variant::Prop } else { Variant::Cs624 },
+                variant: match stage_ordinal { 619 => Variant::Prop, 625 => Variant::Cs625, _ => Variant::Cs624 },
                 consumed: 1,
                 state: Accumulators { charged: 0, min_start: 0, max_end: 0 },
                 dispatch: live.then_some(Dispatch {
@@ -690,36 +702,26 @@ mod tests {
         schedule.segments.push(entry(624, true, false));
         schedule.segments.push(entry(619, true, false));
         assert_eq!(leading(35, &schedule), Some(0));
-        assert_eq!(next_cs624(&schedule, 0), Some((1, schedule.segments[1].segment.dispatch.unwrap())));
-        assert_eq!(next_cs624(&schedule, 2), None);
-        assert_eq!(eligible_cs624(35, &schedule, None), None);
-        assert_eq!(eligible_cs624(35, &schedule, Some(0)), Some(1));
-        assert_eq!(eligible_cs624(22, &schedule, Some(0)), None);
-        schedule.segments.insert(1, entry(619, true, false));
-        assert_eq!(next_cs624(&schedule, 0), None);
-        schedule.segments[1] = entry(619, false, true);
-        assert_eq!(eligible_cs624(35, &schedule, Some(0)), None);
-        assert_eq!(next_cs624(&schedule, 0), None);
-        schedule.segments[1] = entry(619, false, false);
-        assert_eq!(next_cs624(&schedule, 0).unwrap().0, 2);
-        schedule.segments.remove(1);
+        assert_eq!(segment_indices(35, &schedule, Pass::Cs624), [1]);
         assert_eq!(leading(22, &schedule), None);
-        schedule.segments[0].flush_after = true;
-        assert_eq!(eligible_cs624(35, &schedule, Some(0)), None);
-        assert_eq!(next_cs624(&schedule, 0), None);
+        schedule.segments[2] = entry(624, true, false);
+        schedule.segments[1] = entry(625, true, false);
         assert_eq!(leading(35, &schedule), Some(0));
-        schedule.segments.swap(0, 1);
+        assert_eq!(segment_indices(35, &schedule, Pass::Cs625), [1]);
+        assert_eq!(segment_indices(35, &schedule, Pass::Cs624), [2]);
+        assert!(segment_indices(22, &schedule, Pass::Cs624).is_empty());
+        schedule.segments.insert(0, entry(624, true, false));
         assert_eq!(leading(35, &schedule), None);
-        assert_eq!(eligible_cs624(35, &schedule, None), Some(0));
-        assert_eq!(eligible_cs624(22, &schedule, None), None);
-        assert_eq!(eligible_cs624(35, &schedule, Some(1)), None);
+        assert_eq!(segment_indices(35, &schedule, Pass::Cs624), [0, 3]);
+        schedule.segments[2].flush_after = true;
+        assert_eq!(segment_indices(35, &schedule, Pass::Cs625), [2]);
+        assert_eq!(segment_indices(35, &schedule, Pass::Cs624), [0]);
         schedule.segments[0] = entry(624, false, true);
-        assert_eq!(eligible_cs624(35, &schedule, None), None);
         assert_eq!(leading(35, &schedule), None);
+        assert!(segment_indices(35, &schedule, Pass::Cs625).is_empty());
+        assert!(segment_indices(35, &schedule, Pass::Cs624).is_empty());
         schedule.segments[0] = entry(624, false, false);
         assert_eq!(leading(35, &schedule), Some(1));
-        schedule.segments[1] = entry(619, false, true);
-        assert_eq!(leading(35, &schedule), None);
     }
 
     #[test]
@@ -772,6 +774,7 @@ mod tests {
             work_list(&[0, 4, 4, 2, 3], 1, d.groups[0], 5)?,
             [368, 368, 184]
         );
+        assert_eq!(push(d, Pass::Cs625), push(d, Pass::Cs624));
         assert_eq!(push(d, Pass::Cs624), [0, 0, 0, 0, 0, 0, 192, 4, 16, 8]);
         assert_eq!(push(d, Pass::Cs619), [0, 0, 0, 0, 0, 0, 192, 4, 16]);
         assert!(work_list(&[1], 1, 1, 2).is_err());
