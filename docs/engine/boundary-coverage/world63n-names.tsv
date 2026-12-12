@@ -1,0 +1,14 @@
+va	name	kind	comment
+001A9560	SelectProxyInstanceResource64	code	Source +68h precedes direct +78h. Count +8. Matches 024A16AB. Mounted CS619,621,624,625 direct addresses shift lane by six.
+001A95AD	LoadProxyPrimaryResourceView64	code	Engine resource +28h used for primary semantic instead of inline 64-byte array.
+001A9C98	SelectProxyInstanceResource16	code	Source +68h precedes direct +78h. Mounted CS629,634,639 direct addresses shift lane by four.
+001A9CF1	LoadProxyPrimaryResourceView16	code	Engine resource +28h used for primary semantic instead of inline 16-byte array.
+001A9E9D	LoadProxyPrimaryArray16	code	Source +78h and count at +8 when +68h absent. 001A9EFF selects stride 16.
+024A16AB	SelectCullSourceResource	code	Resource at source +68h has precedence over inline array +78h as in 001A9560 and 001A9C98.
+024A16E0	LoadCullDirectInstanceArray	code	Low dword of source +78h for arena subtraction. Recover full pointer before lowering. Direct stride 64 for CS619,621,624,625 and 16 for 629,634,639.
+024A1703	StoreCullOptionalInputOffset	code	Owner +18h then first qword minus arena base via 024A1BA1, otherwise UINT_MAX.
+024A1727	StoreCullSecondaryInputOffset	code	Owner +20h then first qword minus arena base or UINT_MAX. CS619 PC188, CS621 PC164, CS624 PC1DC, CS625 PC2A8 read record +34h.
+024A17C9	StoreCullOwnerWord98	code	Owner +98h copied to record +38h. CS624 and CS625 read at PC144, CS629 and CS639 at PCD0, CS634 at PC174.
+024A1837	StoreCullListDataOffset	code	Owner +88h minus arena base to record +4Ch on nonempty branch. 024A1844 divides owner +90h by 12.
+024A1848	StoreCullListElementCount	code	Record +50h. Owner +90h divided by 12 for +88h path, owner +70h divided by four for packed +68h path.
+024A18ED	StoreCullPackedRowOffset	code	Record +54h uses owner +68h relative to arena. CS629 PC2014 and CS639 PC1FD0 read +50h and +54h.

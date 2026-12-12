@@ -17705,12 +17705,17 @@ va	kind	text
 001A8704	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 001A8C69	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 001A8C88	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+001A9560	line_rpt	world63n [c4e31e5dc0d1:2] | Source +68h precedes direct +78h. Count +8. Matches 024A16AB. Mounted CS619,621,624,625 direct addresses shift lane by six.
+001A95AD	line_rpt	world63n [c4e31e5dc0d1:3] | Engine resource +28h used for primary semantic instead of inline 64-byte array.
 001A9737	line_rpt	world62mt [e82ec9fb8005:8] | Source +78h into R13. Count dword +8 into R10D. 64 byte stride.
 001A9774	line_rpt	world62mt [e82ec9fb8005:9] | world62z native context 10D7A16B100 slot 2DDh, ptr 10AAD7314C0 and count 31.
 001A9789	line_rpt	world62mt [e82ec9fb8005:10] | world62z attempted write at 8. The native context has no console descriptor at inline record +18h.
 001A97A8	line_rpt	world62mt [e82ec9fb8005:11] | Low semantic bits select dirty bit. Legacy release and pending size clear follow.\nworld63a [b0d3b5f220db:2] | world63a reached with context 10D885A3100 slot 2DDh count 27. Upload and consumption unverified.
 001A9832	line_rpt	world62mt [e82ec9fb8005:12] | Optional +80h source, R10D count, semantic 0C08BBA2. Dirty tail at 001A9866.
 001A9866	line_rpt	world63a [b0d3b5f220db:3] | world63a reached with same context slot 535h count 27.
+001A9C98	line_rpt	world63n [c4e31e5dc0d1:4] | Source +68h precedes direct +78h. Mounted CS629,634,639 direct addresses shift lane by four.
+001A9CF1	line_rpt	world63n [c4e31e5dc0d1:5] | Engine resource +28h used for primary semantic instead of inline 16-byte array.
+001A9E9D	line_rpt	world63n [c4e31e5dc0d1:6] | Source +78h and count at +8 when +68h absent. 001A9EFF selects stride 16.
 001A9ED9	line_rpt	world62mt [e82ec9fb8005:13] | Source +78h in R13, EDX count, stride 16. Dirty tail at 001A9F08.
 001A9F91	line_rpt	world62mt [e82ec9fb8005:14] | Optional +80h source, EDX count, stride 16. Dirty tail at 001A9FC0.
 001AA111	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -101606,17 +101611,24 @@ va	kind	text
 024A1419	line_rpt	world63i [70d5dde00d3b:18] | Flag +A4h bit zero overrides the phase and source variation. Optional resource override follows.
 024A143C	line_rpt	r21-r24: IndexInstanceCullingTechniqueSelectorForBatch: BuildScheduledComputeItemBatches indexes authored technique selectors 0BF6EC50..54 immediately after this RIP load; used as part of the batch key. Confirmed in original ELF and stock in r21 PE. [ida-queue-r21-p5-r22-addendum.json]
 024A1443	line_rpt	world63i [70d5dde00d3b:19] | Select technique byte for group key with variation. 024A149F and 024A14A6 compare both components.
+024A16AB	line_rpt	world63n [c4e31e5dc0d1:7] | Resource at source +68h has precedence over inline array +78h as in 001A9560 and 001A9C98.
 024A16CB	line_rpt	world63m [2fe8791dee47:15] | Source +68h present. Reference derived from resource +28h then +18h, in 16-byte units. CS619 PC54 reads +28h.
+024A16E0	line_rpt	world63n [c4e31e5dc0d1:8] | Low dword of source +78h for arena subtraction. Recover full pointer before lowering. Direct stride 64 for CS619,621,624,625 and 16 for 629,634,639.
 024A16E9	line_rpt	world63m [2fe8791dee47:16] | Alternative to descriptor index. Uses source +78h relative to shared arena or minus one for descriptor path.
+024A1703	line_rpt	world63n [c4e31e5dc0d1:9] | Owner +18h then first qword minus arena base via 024A1BA1, otherwise UINT_MAX.
+024A1727	line_rpt	world63n [c4e31e5dc0d1:10] | Owner +20h then first qword minus arena base or UINT_MAX. CS619 PC188, CS621 PC164, CS624 PC1DC, CS625 PC2A8 read record +34h.
+024A17C9	line_rpt	world63n [c4e31e5dc0d1:11] | Owner +98h copied to record +38h. CS624 and CS625 read at PC144, CS629 and CS639 at PCD0, CS634 at PC174.
 024A17CF	line_rpt	world63i [70d5dde00d3b:20] | First qword of item is source. Its dword +8 goes to record +40h and contributes ceil of f32 count divided by 64 workgroups.
 024A17DB	line_rpt	world63m [2fe8791dee47:17] | Prior padded lane count. CS619 PC38 reads this and source count then subtracts lane base at PC44.
 024A17DE	line_rpt	scheduled_compute_test_twelve_byte_item_span. Tests item +0x88 for the 12-byte span path. The source view can be explicit or fall back to aggregate binding. Access direction remains unverified.
 024A1815	line_rpt	scheduled_compute_item_read_fallback_aggregate_index. When no separate resource is present on the selected source branch, stores aggregate index at record +0x44 and source +0x78 pointer relative to legacy base at +0x48. Source range bounds and GPU access directions are unverified.
-024A1837	line_rpt	scheduled_compute_item_write_span_offset_and_count. Stores record +0x4C offset and +0x50 count in 12-byte units on this branch. Complement uses offset +0x54 and four-byte units. The count supplies contiguous coverage only for complete elements. Shader use remains unverified.
+024A1837	line_rpt	scheduled_compute_item_write_span_offset_and_count. Stores record +0x4C offset and +0x50 count in 12-byte units on this branch. Complement uses offset +0x54 and four-byte units. The count supplies contiguous coverage only for complete elements. Shader use remains unverified.\nworld63n [c4e31e5dc0d1:12] Role/alias: StoreCullListDataOffset. | Owner +88h minus arena base to record +4Ch on nonempty branch. 024A1844 divides owner +90h by 12.
+024A1848	line_rpt	world63n [c4e31e5dc0d1:13] | Record +50h. Owner +90h divided by 12 for +88h path, owner +70h divided by four for packed +68h path.
 024A184B	line_rpt	world63h [b892a4df75a0:5] | Shared table +38h. The following item +74h ordinal scales by 16 before the record offset store.
 024A1862	line_rpt	world63h [b892a4df75a0:6] | Destination +58h receives relative byte offset of shared indirect row or minus one. Native owner needs the backing and offset before subtraction.\nworld63m [2fe8791dee47:18] Role/alias: StoreCullArgumentRowOffset. | Arguments table +38h plus owner +74h times 16, relative to arena. Native equivalent needs a row index.
 024A187F	line_rpt	scheduled_compute_append_item_to_selected_batch. Appends the item after assembling its CPU record. The later CPU work-list builder retains record offsets and contribution count.\nworld63m [2fe8791dee47:4] Role/alias: AppendCullGroupOwner. | Append the item pointer to the group vector in source-pair order.
 024A18B2	line_rpt	world63i [70d5dde00d3b:21] | Two dword counters per group track total input count and total padded lanes. Prior padded count goes to record +3Ch.
+024A18ED	line_rpt	world63n [c4e31e5dc0d1:14] | Record +54h uses owner +68h relative to arena. CS629 PC2014 and CS639 PC1FD0 read +50h and +54h.
 024A1A2E	line_rpt	world63m [2fe8791dee47:2] | TZCNT of available bucket lanes, starting in bucket zero. Fresh seven-key batches fit below the 13-key resize threshold.
 024A1AB2	line_rpt	world63m [2fe8791dee47:3] | 32-byte slot. Variation at zero and technique at four. Counters start at zero.
 024A1B7B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
