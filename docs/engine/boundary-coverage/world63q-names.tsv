@@ -1,0 +1,19 @@
+va	name	kind	comment
+06447AD0	BuildPhaseCullInputsAndDrawWork	function	Worker registered at 0645C760. Publishes 3CCh-byte constants at work +150h, then populates draw counts and allocates item storage. Read by scheduled instance culling at 024A04FB and 024A074A.
+06447AFC	LoadCullInputPhaseWork	code	Job +20h is phase, phase +760h is work. Same object in 024A0070.
+06447B6D	ReservePhaseCullInputBlock	code	Subtract 3CCh before 128-byte alignment and ring bias. Matches fallback size at 0645C517.
+06447C61	ClearPhaseCullInputPrefix	code	Zero 10Ch bytes starting at +8h before copying scene fields.
+06447DD5	InitializePhaseCullTailScalar	code	Last dword +3C8h initialized to float 1.0, read in CS619. Ends at +3CCh.
+064488E3	SelectPhaseCullImageRoute	code	Return 2 uses 0E769EE8. Other results index the bank rooted at 0B9C7D58.
+0644890D	StorePhaseCullDefaultImageIndex	code	+39Ch from default image +28h view. Legacy T32 heap index, never reuse in a native shader.
+064489B0	SelectPhaseCullMipBank	code	Per-route bank from 0B9C7D58. Bank flags determine rotating lane selection.
+06448A04	LoadPhaseCullImageLane	code	Selected engine image before +28h view load and descriptor conversion.
+06448A1E	StorePhaseCullBankImageIndex	code	+39Ch primary T32 index. Recover engine image at 06448A04 instead.
+06448A2B	LoadPhaseCullDepthCompanion	code	For route zero use whole view 0B3EFCA0, otherwise secondary index zero. Image readiness needs independent native proof.
+06448A41	StorePhaseCullCompanionIndex	code	+3A0h secondary T32 index. CS619 shared phase read of +39Ch spans both slots.
+06448A7C	PublishPhaseCullInputBlock	code	Work +150h receives the current phase block. 024A1771 stores the worker-relative offset at item +0.
+0645C517	SizeFallbackPhaseCullInputs	code	Allocate 3CCh bytes via 014A8520 before processing phases.
+0645C537	PublishFallbackPhaseCullInputs	code	Fallback pointer 0BF04578 read at 024A1926. Same block layout as the worker phase.
+0645C665	ClearFallbackCullImageSlots	code	Initial zero +39Ch and +3A0h. Fallback flags +114h set to 80000000h.
+0645C760	RegisterPhaseCullInputBuilder	code	Callback 06447AD0 at job +38h, phase pointer at job +58h.
+028C7920	LoadPlacedMeshletViewForCullTriple	code	Engine mesh root +28h auxiliary alias. Same identity as geometry +40h wrapper then first qword and root +28h used for meshlet draws. Native placement owner 01357CF0.

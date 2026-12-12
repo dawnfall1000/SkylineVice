@@ -4084,6 +4084,7 @@ va	kind	text
 06447A10	func_rpt	rmap r63: rmap[phases|verified] render.phase: base dtor: sets vptr A1BA650, frees owned 432-byte object at +0x760 via 06496BC0, clears +0x758, vptr A2B8710 (evidence: slot0 of A1BA650/A1BA720 and 22 more)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06447A40>003A4CA0 RetailTlsAllocatorFree, 06447A33>06496BC0; data slots 0A1BA650,0A1BA720,0A1BA800,0A1BA8E0; data 06447A17>0A1BA650, 06447A45>0A2B8710; ELF FDE 09670870, IDA end 06447A5F; [06447A10,06447A5F); 22 d)
 06447A60	func_rpt	rmap r63: rmap[phases|verified] render.phase: base deleting dtor (frees 1904 bytes) (evidence: slot1 of A1BA650 & A1BB6C0)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06447AA1>003A4CA0 RetailTlsAllocatorFree, 06447A83>06496BC0; data slots 0A1BA658,0A1BB6C8,0A1BBA08,0A1BBD78; data 06447A67>0A1BA650; ELF FDE 09670894, IDA end 06447AA6; [06447A60,06447AA6); 21 decoded instructions)
 06447AB0	func_rpt	rmap r63: rmap[phases|verified] render.phase: default UpdateViewport: if owner (+0x758) memcpy(this+0x20, owner+0x10, 0x730) (evidence: slot12 of 12 phase vtables; direct callers 06216150 (scheduler task))\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06447AC9>08F67840 plt_memcpy_8f67840; data slots 0A1BA6B0,0A1BAA20,0A1BABE0,0A1BB2C0; interior 06447AC9 tail_jump_memcpy_6447ac9; ELF FDE 096708B8, IDA end 06447ACF; [06447AB0,06447ACF); 8 decoded instructions)
+06447AD0	func_rpt	world63q [1265f022f02d:2] | Worker registered at 0645C760. Publishes 3CCh-byte constants at work +150h, then populates draw counts and allocates item storage. Read by scheduled instance culling at 024A04FB and 024A074A.
 064493F0	func_rpt	rmap r63: rmap[phases|inferred] render.phase: ScannedRenderPhaseBase vslot 12 of 0A1BA720 (evidence: slot12 (+0x60): base impl 06447AB0 memcpy(this+32, owner+16, 1840) = per-phase viewport sync; called directly by scheduler tasks 06216150/06221170/0622EE90/062341C0; reloc)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06449412>08F67840 plt_memcpy_8f67840; data slots 0A1BA780; data 06449422>09C7BE20; interior 06449412 call_memcpy_6449412; ELF FDE 09670A4C, IDA end 06449469; [064493F0,06449469); 27 decoded instructions)
 06449470	func_rpt	rmap r63: rmap[phases|verified] render.phase: shared deleting destructor (evidence: slot1 of A1BA800/A1BB0A0)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 064494B1>003A4CA0 RetailTlsAllocatorFree, 06449493>06496BC0; data slots 0A1BA808,0A1BB0A8; data 06449477>0A1BA650; ELF FDE 09670AF0, IDA end 064494B6; [06449470,064494B6); 21 decoded instructions)
 064494C0	func_rpt	rmap r63: rmap[phases|inferred] render.phase: RenderPhaseType42 vslot 13 of 0A1BA800 (evidence: slot13 (+0x68): gate in SchedulerRegistryLoop 0627E168/0627E276 together with bytes +1875==1 and +1873==0)\nrmap[sweep-60|inferred] unknown-renderer: Return value read from RIP-relative storage (evidence: Read at 064494C0 from 0BE848E0; mov al, [rip+0x5a3b41a]; data slots 0A1BA868; data 064494C0>0BE848E0; ELF FDE 09670B60, IDA end 064494C7; [064494C0,064494C7); 2 decoded instructions)
@@ -110860,6 +110861,7 @@ va	kind	text
 028C78DE	line_rpt	world63p [904b553b7927:8] | Per detailed mesh, rounded groups times source multiplier. Simple triples add no charge.
 028C78F8	line_rpt	world63o [43b0b2a334a7:6] | Element +40h points to mesh. Its first qword is resource identity before the 028C7920 view load.
 028C7917	line_rpt	world63p [904b553b7927:6] | Group +20h array of u16 material ordinals for detailed triples.
+028C7920	line_rpt	world63q [1265f022f02d:19] | Engine mesh root +28h auxiliary alias. Same identity as geometry +40h wrapper then first qword and root +28h used for meshlet draws. Native placement owner 01357CF0.
 028C793F	line_rpt	world63p [904b553b7927:7] | Payload +10h owner, +10h table, indexed material byte +39h low seven bits. Three selects reduced mask.
 028C7947	line_rpt	world63o [43b0b2a334a7:10] | Mesh resource through +28h and +18h then heap-relative descriptor index. Recover engine mesh resource before this conversion.
 028C7960	line_rpt	world63o [43b0b2a334a7:11] | Flags OR ceil(low15/64). Material byte +39h low seven bits equal three selects alternate mask.
@@ -234341,10 +234343,21 @@ va	kind	text
 0644775B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0644786E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06447AC9	line_rpt	tail_jump libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+06447AFC	line_rpt	world63q [1265f022f02d:3] | Job +20h is phase, phase +760h is work. Same object in 024A0070.
+06447B6D	line_rpt	world63q [1265f022f02d:4] | Subtract 3CCh before 128-byte alignment and ring bias. Matches fallback size at 0645C517.
 06447B9E	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 06447BBD	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 06447C01	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
-06447C61	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+06447C61	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830\nworld63q [1265f022f02d:5] Role/alias: ClearPhaseCullInputPrefix. | Zero 10Ch bytes starting at +8h before copying scene fields.
+06447DD5	line_rpt	world63q [1265f022f02d:6] | Last dword +3C8h initialized to float 1.0, read in CS619. Ends at +3CCh.
+064488E3	line_rpt	world63q [1265f022f02d:7] | Return 2 uses 0E769EE8. Other results index the bank rooted at 0B9C7D58.
+0644890D	line_rpt	world63q [1265f022f02d:8] | +39Ch from default image +28h view. Legacy T32 heap index, never reuse in a native shader.
+064489B0	line_rpt	world63q [1265f022f02d:9] | Per-route bank from 0B9C7D58. Bank flags determine rotating lane selection.
+06448A04	line_rpt	world63q [1265f022f02d:10] | Selected engine image before +28h view load and descriptor conversion.
+06448A1E	line_rpt	world63q [1265f022f02d:11] | +39Ch primary T32 index. Recover engine image at 06448A04 instead.
+06448A2B	line_rpt	world63q [1265f022f02d:12] | For route zero use whole view 0B3EFCA0, otherwise secondary index zero. Image readiness needs independent native proof.
+06448A41	line_rpt	world63q [1265f022f02d:13] | +3A0h secondary T32 index. CS619 shared phase read of +39Ch spans both slots.
+06448A7C	line_rpt	world63q [1265f022f02d:14] | Work +150h receives the current phase block. 024A1771 stores the worker-relative offset at item +0.
 06448CAB	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06449076	line_rpt	call libkernel/libkernel sceKernelSetEventFlag, NID IOnSvHzqu6A, target ELF VA 0x8f677d0
 06449168	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -234467,7 +234480,11 @@ va	kind	text
 0645B987	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0645BAEA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0645C4E8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0645C517	line_rpt	world63q [1265f022f02d:15] | Allocate 3CCh bytes via 014A8520 before processing phases.
+0645C537	line_rpt	world63q [1265f022f02d:16] | Fallback pointer 0BF04578 read at 024A1926. Same block layout as the worker phase.
 0645C549	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+0645C665	line_rpt	world63q [1265f022f02d:17] | Initial zero +39Ch and +3A0h. Fallback flags +114h set to 80000000h.
+0645C760	line_rpt	world63q [1265f022f02d:18] | Callback 06447AD0 at job +38h, phase pointer at job +58h.
 0645C810	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0645C82F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0645CE09	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
