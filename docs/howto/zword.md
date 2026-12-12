@@ -4,6 +4,8 @@ Use Zword for the first static pass. Keep the durable analysis in the existing I
 
 ## Continuing a renderer batch
 
+Follow the [renderer development rule](../../AGENTS.md#development-rule-for-renderer-work) on every continuation. Get the shared operation working before AGC. If the operation is incomplete, investigate missing inputs, decisions, dependencies and consumer results first. Keep lower-level discoveries in the evidence record. Begin performance work once normal startup verifies the operation and there is a measured cost to reduce.
+
 - Start from the latest [boot record](../../PROGRESS.md), worktree and outstanding gameplay blockers. Use the [project skill](../../.agents/skills/skylinevice-zword/SKILL.md) to map the affected producer family, sibling branches, shader variants, dependencies and consumers. Compare the original ELF, canonical IDA, installed hooks and mounted shader contracts.
 - For each renderer family, compare the shared pass or batch producer with the current hook. Pick the highest point that preserves CPU decisions and exposes complete work before console packing. Trace storage back to creation and streaming. Reuse native resource owners and keep GPU outputs resident through their last consumer. Record what still requires a lower hook. See [the renderer handoff policy](../../AGENTS.md#map-first-then-hand-complete-engine-operations-to-vulkan).
 - Diagnose independent issues together, delegate verified implementation work as described in [AGENTS.md](../../AGENTS.md) and integrate related fixes. Preserve stock CPU behavior and resource lifetimes. Implement the native Vulkan operation where the engine still owns its inputs.

@@ -70,4 +70,4 @@ bash tools/boot/stage-gate.sh --label <name> [--stage <dir>]
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) first. Use the [Zword skill](.agents/skills/skylinevice-zword/SKILL.md) to trace a producer before changing its owner. In short: implement rendering and memory operations at their engine producers with one native owner per primitive, let the game's code run, boot once per integrated batch, and write findings to the docs, PROGRESS.md and the canonical IDA database, never only to `target/`.
+Read [AGENTS.md](AGENTS.md) first. Use the [Zword skill](.agents/skills/skylinevice-zword/SKILL.md) to trace a producer before changing its owner. Follow the [renderer development rule](AGENTS.md#development-rule-for-renderer-work). Get the complete engine operation working before AGC. Verify its output through normal startup, then optimize measured costs using the lower-level findings. Keep the game's decisions and resource lifetimes intact. Commit implementation, tests, documentation and verified IDA exports together.

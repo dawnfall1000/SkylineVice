@@ -1364,3 +1364,45 @@ Six texture registry tests and 147 focused host tests passed. Regression cases c
 [Six sites](world66w-names.tsv) passed [fresh reopen verification](world66w-verify.tsv) with four new instruction names. The database and all eight query copies have SHA-256 `4cd6383c76deb0733955ba35bb6eb8ffe055a5c4be080d796e1a00dd7d0210bc`. The named body for 0854A0C0 regenerated. Zword verified 15,985 names at revision 10. The PE stayed at the world66v hash and the arena DLL changed to `6dfd396461f33b79234e171006f12507c2b4a5336826c33420b7595ccc830307`. Six model redirects passed the staged checks. All 987 armed imports resolved. The pre-boot census still lists 327 uncovered entries. Local evidence is in `target/world66w/registry.log`, `target/world66w/integrated.log`, `target/world66w-coverage.log`, `target/ps5-kyty-world66w.log.err`, `target/ps5-kyty-world66w.log` and `target/world66w-run.txt`.
 
 Normal startup decoded all 450 intro frames. At epoch 1281, slot 0, generation 428, prop_batch again recorded 54 direct groups. The new path leased a live TYPE_1D view for destination 3, record 10834BE24F0, token 10BAB4EA4E0 and packed ID DD393BA0. The renderer advanced to type 1, 0369E580, and began the main-view job. The first refusal is row 10, 0369EA14 calling 06511AC0. The later exception follows that explicit refusal. The dispatcher also reports unowned job bodies in the earlier visibility and shadow ranges. Entry to the main view establishes neither complete preceding work nor world-frame submission.
+
+### world66x Main-view water handoff
+
+The [renderer development rule](../../../AGENTS.md#development-rule-for-renderer-work) applies at the main-view job. The world66w refusal in `native_mainview/job.rs` combines row 10 with viewport activation. The original 0369EA14 operation is conditional water work with an unconditional prefix. Keep the viewport job at 0195B800 separate.
+
+The ELF, IDA and staged PE agree on the following boundaries. [The static test](../../../tools/title-startup/tests/sched/test_ps5_main_view_water.py) checks the call, prefix, installed shared cuts, water gates, object publication and five virtual targets. It passed against `target/world66w-stage/retail.exe`. The current native main-view owner walks a plan. The presence of original instructions in the PE does not establish their execution.
+
+| Step | Evidence | Required behavior |
+| --- | --- | --- |
+| Caller | 0369E9DD and 0369E9F0 | Missing view or out-of-range resource bypasses the caller's declaration. Both paths still reach 0369EA14. |
+| Common prefix | 06511B9D, 06511BC6, 06511BF8 or 06511C1B | 00227B60 declares the indexed record with 87h and two parity-selected records with 83h where applicable. Use the existing rotating-row and frame-flush owners for row 24 and 01202760. Preserve the full-row phase clear. |
+| Receiver | 064892E0, 06489390, 062D5F02, 0650D30C, 0650D352 | 0BF63EE0 is a static water object. Row 181 publishes its address at 0BF68970. The constructor installs vtable 0A34E100. Both +60h and +68h relocate to the single ret at 000012D0. |
+| Branch | 06511C4F, 06511C5C | Only mode byte 0BF5F4DC equal to one with flag 0BF5F4DE bit zero set enters the body. Either false edge goes to 06514478. A static zero in BSS does not establish the live branch. |
+| Active body | 0651270F, 06513C49, 065143DD | The +50h and +88h slots point to 062D79C0 and 062D9FD0. Preserve the view loop and [attachment evidence](r440a.md). Slot +90h leads to WaterGridTileSamplePass for the separate viewport path. |
+| Continuation | 0369EA3D or 0369EA5E, 0369EA78 | The title selects ranges 65 and 66. The native job must keep this order. |
+
+Zword pinned partial graph `f38ace3eff3b40449a8b90263ef692818b75686e2ec1ea591c9d1694b78e0465` and decompilation `a4b0b3adb7445cb5864ba959da694c25632d9907e55fd51fa59dcd397de152e8` for 06511AC0. The constructor and row 181 also had partial coverage. 00227B60 was complete. Check the original bytes and ELF relocations for the virtual edges.
+
+[24 annotations](world66x-names.tsv) passed [fresh reopen verification](world66x-verify.tsv) with 23 new names. Pin `da180187e4942b590604a7a71cb184b5728c475905e710a4b79e01a4ffd630e8` matches all eight query copies. Zword verified 15,992 names at revision 11. Hex-Rays produced 58 bodies and a header for 0369E590. Its separate partial manual excerpt is reproduced below. This batch changes development rules and static evidence. The latest normal boot remains world66w. Row 10 still requires native implementation and live verification.
+
+```c
+/* Manual partial pseudo-C, PS5 ELF 0369E590, excerpt 0369E9D3..0369EA7C.
+ * Entry assumes RCX already selects the texture cell. The earlier selection,
+ * weak callbacks, and all later main-view rows are outside this excerpt.
+ * See world66x-names.tsv. This is separate from the Hex-Rays header. */
+void MainViewRenderPhase_ExecuteJob_row10_partial(Context *ctx, Texture **cell)
+{
+    View *view = load_ptr(*cell, 0x28);
+    if (view) {
+        Resource *resource = load_ptr(view, 8);
+        if ((uint16_t)(load_u16(resource, 0x12) - 1) < RendererResourceRegistryCapacity) {
+            uint64_t range = load_u32(view, 0x12) | ((uint64_t)load_u16(view, 0x16) << 32);
+            store_u8(ctx, 0x12124, 1);
+            RecordResourceAccessBookkeeping(ctx, 0, resource, range, 0x83);
+        }
+    }
+    /* Both 0369E9DD and 0369E9F0 branch to the call. */
+    RecordMainViewTargetSubpasses();
+    SwitchRetailLegacyCommandRange(current_context(), 65);
+    SwitchRetailLegacyCommandRange(current_context(), 66);
+}
+```

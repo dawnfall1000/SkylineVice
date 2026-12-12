@@ -1,5 +1,15 @@
 # SkylineVice
 
+## Development rule for renderer work
+
+**Get the engine operation working before AGC, then optimize down the chain.** Apply this to every renderer and GPU memory path. Start with the highest shared producer that still has the complete request before console packing. Keep the engine's choices, callbacks, failure paths and cleanup intact.
+
+1. **Make it work.** Hand Vulkan the pass or batch with its resources, formats, ranges, dependencies and lifetime. Use existing native owners. Follow data upstream when a pointer already names console-prepared bytes. Recover lower-level details now where correctness depends on them.
+2. **Prove the result.** Boot normally and check the actual consumer. Record what was selected, submitted and completed. Check visible output for display work and downstream results for intermediate work. Treat recording alone as progress.
+3. **Optimize the verified path.** Use the recovered layouts, access patterns and timing to choose a measured bottleneck. Compare the same workload against the working result, including resource retirement and output. Keep the higher-level contract stable.
+
+A lower hook can stay when it preserves behavior the higher point cannot yet express. Document that dependency. Keep the low-level evidence and working paths available during migration. See [the boundary workflow](#map-first-then-hand-complete-engine-operations-to-vulkan).
+
 ## Scope and executing base
 
 - **Native owners:** the renderer (resources, descriptors, views, command spans, shader/state, GPU memory), streamed memory and its I/O, input (`crates/sv-input`) and audio (`crates/sv-audio`). Kernel, threads, files, libc, save data and system services run through the executing base.

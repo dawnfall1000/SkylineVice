@@ -4325,6 +4325,7 @@ va	name	kind
 0022723C	call___stack_chk_fail_22723c	code
 002272E0	RetailComputeContextDispatch	function
 002273BB	call_sceKernelWaitSema_2273bb	code
+00227B60	DeclareWaterViewResourceAccesses	function
 00229C88	reference___stack_chk_guard_229c88	code
 0022A626	ClearBillboardCountCell	code
 0022A777	InitializeRendererTechniqueProfileDefaults	code
@@ -89500,6 +89501,7 @@ va	name	kind
 0369E580	MainViewRenderPhase_ExecuteJobThunk	function
 0369E590	MainViewRenderPhase_ExecuteJob	function
 0369E5A8	reference___stack_chk_guard_369e5a8	code
+0369EA14	CallMainViewWaterTargetSubpasses	code
 0369ED2C	call_sceAgcCbReleaseMem_369ed2c	code
 0369F155	load_published_render_configuration_for_draw_context	code
 0369F58B	CallWeatheringWorldPassUnprofiled	code
@@ -167546,6 +167548,8 @@ va	name	kind
 062D5DB8	reference___stack_chk_guard_62d5db8	code
 062D5EBA	reference___stack_chk_guard_62d5eba	code
 062D5ED9	call___stack_chk_fail_62d5ed9	code
+062D5EE0	ConstructRetailWaterViewSystem	function
+062D5F02	InstallRetailWaterViewVptr	code
 062D5F76	call_memset_62d5f76	code
 062D5FA4	call_memset_62d5fa4	code
 062D5FD2	call_memset_62d5fd2	code
@@ -170007,6 +170011,8 @@ va	name	kind
 064875D4	call_memset_64875d4	code
 06487769	call_memset_6487769	code
 06487C34	call_memset_6487c34	code
+064892E0	SelectStaticWaterViewSystem	code
+06489390	ConstructStaticWaterViewSystem	code
 06489A11	reference___stack_chk_guard_6489a11	code
 06489ADC	call___stack_chk_fail_6489adc	code
 0648A3C0	WaterGrid_StaticInitGlobals	function
@@ -171013,6 +171019,8 @@ va	name	kind
 0650D1D9	call_memcpy_650d1d9	code
 0650D266	call_strlen_650d266	code
 0650D2A0	call_memcpy_650d2a0	code
+0650D30C	SelectWaterSystemForRow181	code
+0650D352	PublishActiveWaterViewSystem	code
 0650E095	call_strlen_650e095	code
 0650E0CF	call_memcpy_650e0cf	code
 0650E1BF	call_strlen_650e1bf	code
@@ -171040,10 +171048,20 @@ va	name	kind
 06511AC0	RecordMainViewTargetSubpasses	function
 06511AD4	reference___stack_chk_guard_6511ad4	code
 06511B94	call_sceAgcCbReleaseMem_6511b94	code
+06511B9D	DeclareMainViewWaterInputs	code
+06511BC6	BindMainViewWaterRotatingRow24	code
+06511C3D	EnterMainViewWaterCallback	code
+06511C4F	TestMainViewWaterMode	code
+06511C5C	TestMainViewWaterEnabledBit	code
+0651270F	InvokeWaterViewSlot50	code
 06512A92	reference___stack_chk_guard_6512a92	code
 06512ABC	reference___stack_chk_guard_6512abc	code
 06512AD5	reference___stack_chk_guard_6512ad5	code
 06512B03	reference___stack_chk_guard_6512b03	code
+06513C49	AdvanceWaterTargetViewLoop	code
+065143DD	InvokeWaterViewSlot88	code
+06514466	LeaveMainViewWaterCallback	code
+06514478	FinishMainViewWaterScope	code
 0651468C	call___stack_chk_fail_651468c	code
 065153B0	RecordAlternateViewWaterAndSrPasses	function
 065153C4	reference___stack_chk_guard_65153c4	code
@@ -266349,6 +266367,7 @@ va	name	kind
 0A34C4E0	Taa2ReconstructionVtable	data
 0A34C548	Taa2ReconstructionRecordSlot	data
 0A34CC00	DepthEmbeddedOrMixedProxyVtable	data
+0A34E100	RetailWaterViewSystemVtable	data
 0A34E540	TextureViewBankOwnerVtable	data
 0A3502F8	HeightMapStoreVtable	data
 0A350438	HeightMapStoreDerivedVtable	data
@@ -269068,7 +269087,11 @@ va	name	kind
 0BF2AF40	g_billboardInstances	data
 0BF2B000	g_RetailBillboard4VertexShell	data
 0BF2B008	g_RetailBillboard32VertexShell	data
+0BF5F4DC	MainViewWaterModeByte	data
+0BF5F4DE	MainViewWaterEnableFlags	data
+0BF63EE0	RetailWaterViewSystem	data
 0BF63F28	FrameIndexUploadDestination	data
+0BF68970	ActiveRetailWaterViewSystem	data
 0BF68980	g_WaterGridState	data
 0BF68BD8	g_WaterGridEdge	data
 0BF68C50	g_WaterGridTiles	data

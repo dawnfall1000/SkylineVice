@@ -1,0 +1,25 @@
+va	name	kind	comment
+00227B60	DeclareWaterViewResourceAccesses	function	06511B9D prefix uses 0023F890 with access 87h for the indexed view and 83h for two conditional parity-selected records. Runs before testing the water flags.
+0369EA14	CallMainViewWaterTargetSubpasses	code	0369E9F0 branches to this call. Both sides invoke 06511AC0 before the next range.
+062D5EE0	ConstructRetailWaterViewSystem	function	064892E0 supplies 0BF63EE0. Initializes the vptr at +0 and child state. The water renderer later publishes this same object at 0650D352.
+062D5F02	InstallRetailWaterViewVptr	code	Stores 0A34E100 at the object base. ELF relative relocations at +60h and +68h both reference 000012D0.
+064892E0	SelectStaticWaterViewSystem	code	Address of the water object at 0BF63EE0 remains RDI up to 06489390.
+06489390	ConstructStaticWaterViewSystem	code	Call 062D5EE0 before the row 181 renderer initialization.
+0650D30C	SelectWaterSystemForRow181	code	RBX points to 0BF63EE0 across InitWaterMicroGeomAndWaterPoolAndWaterBucketEffects and the later publication.
+0650D352	PublishActiveWaterViewSystem	code	Publish object address 0BF63EE0 in 0BF68970. The latter is a pointer to the object rather than a second vtable.
+06511AC0	RecordMainViewTargetSubpasses	function	Water target subpasses at main-view row 10. Run declarations, rotating row 24 and frame constant flush before testing 0BF5F4DC and 0BF5F4DE. Both false edges go to 06514478.
+06511B9D	DeclareMainViewWaterInputs	code	Unconditional resource declaration prefix after the optional progress marker. Calls 00227B60.
+06511BC6	BindMainViewWaterRotatingRow24	code	0120ACB0 with ESI 18h and current context. Followed by 01202760 on either weak-cell arm.
+06511C3D	EnterMainViewWaterCallback	code	Active water object vptr +60h. Relative relocation 0A34E160 targets 000012D0, a single ret.
+06511C4F	TestMainViewWaterMode	code	Compare 0BF5F4DC with one. Inequality goes to 06514478, after the target work.
+06511C5C	TestMainViewWaterEnabledBit	code	Test bit zero of 0BF5F4DE. Zero goes to 06514478 before sampled bindings or view processing.
+0651270F	InvokeWaterViewSlot50	code	Vptr loaded at 065126B4 from 0BF63EE0. Relative relocation 0A34E150 selects 062D79C0. Conditional work only.
+06513C49	AdvanceWaterTargetViewLoop	code	Compare next view against 0BF69B40 and branch back to 065132E5 when more remain.
+065143DD	InvokeWaterViewSlot88	code	Active water system in RDI. Static object vptr +88h at 0A34E188 selects 062D9FD0 on this branch.
+06514466	LeaveMainViewWaterCallback	code	Active water object vptr +68h. Relative relocation 0A34E168 selects NullVirtual_ret like the entry callback.
+06514478	FinishMainViewWaterScope	code	Common exit of disabled and completed water work. Restore marker depth when enabled, check stack cookie and return.
+0A34E100	RetailWaterViewSystemVtable	data	ELF relative relocations include +10h init 0394AD40, +18h release 062D64F0, +60h and +68h return, +88h 062D9FD0, +90h WaterGridTileSamplePass.
+0BF63EE0	RetailWaterViewSystem	data	Static object constructed at 06489390 and published to 0BF68970 at 0650D352. First qword holds the vptr.
+0BF68970	ActiveRetailWaterViewSystem	data	Pointer published by RenderRow181WaterCallback. Main-view water operations consume this as their receiver.
+0BF5F4DC	MainViewWaterModeByte	data	06511C4F compares this byte with one before testing the second water flag. Other uses may give it wider meaning.
+0BF5F4DE	MainViewWaterEnableFlags	data	06511C5C requires bit zero for target work. Other bits and uses are unresolved.

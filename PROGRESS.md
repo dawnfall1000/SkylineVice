@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
 - **Last boot** — [world66w](docs/engine/boundary-coverage/world62.md#world66w-material-texture-identity) acquired the 1D dictionary view and reached main-view job type 1. Its row 10 refused at 0369EA14. World submission and presentation remain unverified.
-- **Next** — Trace the common prefix and conditional water target work in 06511AC0, then the viewport operation at 0195B800. Keep submission, visible output and the reported transition flash as separate verification checks.
+- **Next** — Apply the [development rule](AGENTS.md#development-rule-for-renderer-work) to [main-view water](docs/engine/boundary-coverage/world62.md#world66x-main-view-water-handoff). Implement the common prefix, verify both live flags and retain the conditional work. Handle viewport activation separately. Verify submission, visible output and the reported flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66x)
+
+Adopted the pre-AGC development rule. The staged test verified the water object, flags and five virtual targets. Reopened 24 IDA sites, refreshed 58 bodies and one header, wrote a partial manual excerpt for 0369E590 and synced Zword revision 11. [Evidence](docs/engine/boundary-coverage/world62.md#world66x-main-view-water-handoff). No runtime change.
 
 ### 2026-12-12 (world66w)
 
