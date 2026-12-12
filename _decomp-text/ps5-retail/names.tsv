@@ -2563,6 +2563,7 @@ va	name	kind
 00136B79	IdentifyJustPublishedActiveCameraForBindings	code
 00136B97	CheckOriginalCameraProjectionCallback	code
 00136D07	SelectRetailProjectionParameterRowTable	code
+00136D15	CombineProjectionParameterRowIndex	code
 00136D27	WriteRetailProjectionParameterRowFirstVector	code
 00136D48	MarkRetailPrimaryProjectionParameterDirty	code
 00136D6F	MarkRetailCompanionProjectionParameterDirty	code
@@ -30638,6 +30639,8 @@ va	name	kind
 011DF06B	call___cxa_guard_release_11df06b	code
 011DF075	call___stack_chk_fail_11df075	code
 011E0630	ResetCameraAndDefaultConstantBinding	function
+011E07A4	LocateResetFrameBitZeroRows	code
+011E07B4	ScaleResetFrameBitZeroRowIndex	code
 011E0BF7	zero_per_camera_vector_and_mark_update	code
 011E0C2F	select_zero_camera_constant_record_for_reset	code
 011E0C44	bind_zero_camera_constants_in_reset_context	code
@@ -30984,7 +30987,13 @@ va	name	kind
 012076E8	call___stack_chk_fail_12076e8	code
 01207AB0	UploadRetailRotatingFrameConstantRows	function
 01207AC1	reference___stack_chk_guard_1207ac1	code
+01207B18	CombineRotatingAmbientRowIndex	code
 01207B84	call_memcpy_1207b84	code
+01207BEA	LoadRotatingAmbientSemantic	code
+01207C08	LocateRotatingAmbientRows	code
+01207C14	ScaleRotatingAmbientRowIndex	code
+01207C32	PublishRotatingAmbientRowAddress	code
+01207C37	PublishRotatingAmbientRowSize	code
 01207D50	call___cxa_guard_acquire_1207d50	code
 01207D94	call___cxa_guard_release_1207d94	code
 01207DE6	call_memcpy_1207de6	code

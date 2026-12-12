@@ -1,0 +1,10 @@
+va	name	kind	comment
+00136D15	CombineProjectionParameterRowIndex	code	Combine thread and frame selector before multiplying by 9*32. Class 0 hash 314B8C17 also feeds mounted 0-5136 side 1 field 4, A[286].
+011E07A4	LocateResetFrameBitZeroRows	code	0C0321B0. The mounted class 0 hash E688861E also feeds stage 0-5136 side 1 field 0, A[283].
+011E07B4	ScaleResetFrameBitZeroRowIndex	code	Stride 80h after addition of bytes at TLS-144h and TLS-3F8h.
+01207B18	CombineRotatingAmbientRowIndex	code	Add TLS-144h and TLS-3F8h into R13D used for the 7FCh row. This is separate from the two-lane root serial.
+01207BEA	LoadRotatingAmbientSemantic	code	Read 0C036A96. Class 0 hash 0048742C, mounted id 0240h. Stage 0-5136 side 0 field 100 consumes A[144].
+01207C08	LocateRotatingAmbientRows	code	Base 0C032C40 for class 0 ambient rows. The mounted 0-5136 reads include byte offsets 180h through 3BCh.
+01207C14	ScaleRotatingAmbientRowIndex	code	Stride 7FCh. R13 receives base plus offset at 01207C21.
+01207C32	PublishRotatingAmbientRowAddress	code	Store selected CPU address at context+40h+8*(semantic>>2).
+01207C37	PublishRotatingAmbientRowSize	code	Store size 7FCh at context+6200h+2*(semantic>>2).

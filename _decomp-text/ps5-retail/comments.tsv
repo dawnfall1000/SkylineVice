@@ -15599,6 +15599,7 @@ va	kind	text
 00136B79	line_rpt	IdentifyJustPublishedActiveCameraForBindings. Static identity comparison uses the newly published pointer, with renderer presence an additional predicate. A cold previous pointer still permits the active-match arm.
 00136B97	line_rpt	CheckOriginalCameraProjectionCallback. Static callback publication at 0x0E3D03E0 (original target 0x0654C590). Resolve genuine callback and TLS state before CPU projection/parameter computation and viewport dirtying.\nCheckOriginalCameraProjectionCallback. Live full-depth inline CPU projection activates when 0x0E3D03E0 is present. The branch tests presence and computes the row itself.
 00136D07	line_rpt	SelectRetailProjectionParameterRowTable. Computes the address of 0x0C036140. The full-depth activation bracket observed changed row-zero contents.
+00136D15	line_rpt	world65g [3ba9416399c9:2] | Combine thread and frame selector before multiplying by 9*32. Class 0 hash 314B8C17 also feeds mounted 0-5136 side 1 field 4, A[286].
 00136D27	line_rpt	WriteRetailProjectionParameterRowFirstVector. Stock first vector store uses selector sum times 0x120. Epoch 6 retained a by-value 288-byte copy of the updated row.
 00136D48	line_rpt	MarkRetailPrimaryProjectionParameterDirty. Static available legacy primary context branch sets dirty bit 40. Its TLS pointer was zero in the full-depth witness.
 00136D6F	line_rpt	MarkRetailCompanionProjectionParameterDirty. Static available legacy companion context branch sets dirty bit 40. Its TLS pointer was zero in the full-depth witness.
@@ -57805,6 +57806,8 @@ va	kind	text
 011DF06B	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 011DF075	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011E0630	line_rpt	ResetCameraAndDefaultConstantBinding. Context-dependent reset can clear camera state and select the default zero constant object. Guarded in the verified camera/atlas startup.
+011E07A4	line_rpt	world65g [3ba9416399c9:3] | 0C0321B0. The mounted class 0 hash E688861E also feeds stage 0-5136 side 1 field 0, A[283].
+011E07B4	line_rpt	world65g [3ba9416399c9:4] | Stride 80h after addition of bytes at TLS-144h and TLS-3F8h.
 011E0BF7	line_rpt	zero_per_camera_vector_and_mark_update. Resets vectors at camera +0x640, bounded by the reflected vector count. Does not write the default backing.
 011E0C2F	line_rpt	select_zero_camera_constant_record_for_reset. Reset chooses the same zero default object after checking the semantic ID.
 011E0C44	line_rpt	bind_zero_camera_constants_in_reset_context. Sets the context binding slot on identity change and retires previous transient backing.
@@ -58127,8 +58130,14 @@ va	kind	text
 012076E8	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01207AB0	line_rpt	UploadRetailRotatingFrameConstantRows. Static regular consumer. Its alternate path copies a context row of 0x7FC bytes from 0x0C032C40 + index * 0x7FC.
 01207AC1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01207B18	line_rpt	world65g [3ba9416399c9:5] | Add TLS-144h and TLS-3F8h into R13D used for the 7FCh row. This is separate from the two-lane root serial.
 01207B23	line_rpt	r66 [r62-w2-15] w2-15: a3 (r15) null skips the lane-bookkeeping arm; 0120ACB0 calls at 0120AE40/0120AEAB pass edx=0, so 01207F04 is unreachable on the menu-ui path. Other callers: 01207ED4..EE2 skips id-0 (native) lane roots.
 01207B84	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840\nCopyRetailRotatingConstantContextRow. Static copy call with source row and 0x7FC-byte count. Native slot selection and binding remained pending in the full-depth trace.
+01207BEA	line_rpt	world65g [3ba9416399c9:6] | Read 0C036A96. Class 0 hash 0048742C, mounted id 0240h. Stage 0-5136 side 0 field 100 consumes A[144].
+01207C08	line_rpt	world65g [3ba9416399c9:7] | Base 0C032C40 for class 0 ambient rows. The mounted 0-5136 reads include byte offsets 180h through 3BCh.
+01207C14	line_rpt	world65g [3ba9416399c9:8] | Stride 7FCh. R13 receives base plus offset at 01207C21.
+01207C32	line_rpt	world65g [3ba9416399c9:9] | Store selected CPU address at context+40h+8*(semantic>>2).
+01207C37	line_rpt	world65g [3ba9416399c9:10] | Store size 7FCh at context+6200h+2*(semantic>>2).
 01207D39	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01207D50	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 01207D94	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540

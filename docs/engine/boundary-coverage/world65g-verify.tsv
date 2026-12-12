@@ -1,0 +1,10 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00136D15	CombineProjectionParameterRowIndex	00136D15	ELF_BYTES_MATCH	PASS
+011E07A4	LocateResetFrameBitZeroRows	011E07A4	ELF_BYTES_MATCH	PASS
+011E07B4	ScaleResetFrameBitZeroRowIndex	011E07B4	ELF_BYTES_MATCH	PASS
+01207B18	CombineRotatingAmbientRowIndex	01207B18	ELF_BYTES_MATCH	PASS
+01207BEA	LoadRotatingAmbientSemantic	01207BEA	ELF_BYTES_MATCH	PASS
+01207C08	LocateRotatingAmbientRows	01207C08	ELF_BYTES_MATCH	PASS
+01207C14	ScaleRotatingAmbientRowIndex	01207C14	ELF_BYTES_MATCH	PASS
+01207C32	PublishRotatingAmbientRowAddress	01207C32	ELF_BYTES_MATCH	PASS
+01207C37	PublishRotatingAmbientRowSize	01207C37	ELF_BYTES_MATCH	PASS
