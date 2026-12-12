@@ -679,12 +679,36 @@ MASK_END = (
 )
 
 
-def build_mask_end(base, iat, row):
-    va, window, rejoin, op = row
+# 01A1DD50. After removing the mask, the CPU compares the remaining count
+# with the cached mode/reference. Preserve both unchanged-state branches and
+# the cleanup before them. Mode 1 and mode 6 have colour class 1 in the
+# 09EC3B60 rows, so op 3 reproduces the inline BT 362h colour decision.
+MASK_POP_ROOT = sym("ScaleformHalComplexEmitFilterPop")
+MASK_POP_JOIN = MASK_POP_ROOT + 0x144  # 01A1DE94
+MASK_POP_ANCHORS = (
+    (MASK_POP_ROOT + 0x8C, "418b76d4488b038b8bf80100008b93fc01000085f60f856201000089ce83f60109d60f8490000000"),
+    (MASK_POP_ROOT + 0x209, "83f906750839f20f842effffff"),
+    (MASK_POP_JOIN, "4883c4085b415e415f5dc3"),
+)
+MASK_POP = (
+    (MASK_POP_ROOT + 0xB4,
+     "488b93a09b00000fb7b3569f00006639b21e2201000f85cf00000083ba18220100000f85f6000000"
+     "be62030000c783fc01000000000000480fa3ce7249c783f80100000100000031c9be14000000488d3d479f2d07"
+     "80bb1002000000440fb782282201000f44f103b30c0200004839b8a00200000fb78c73029f0000664139c8"
+     "0f856c010000c783f801000001000000", MASK_POP_JOIN, "ba01000000"),  # mode 1, ref 0
+    (MASK_POP_ROOT + 0x216,
+     "488b93a09b00000fb7bb609f00006639ba1e2201000f858800000039b2182201000f85b2000000"
+     "89b3fc010000be62030000480fa3ce7249c783f80100000600000031c9be14000000488d3dea9d2d07"
+     "80bb1002000000440fb782282201000f44f103b30c0200004839b8a00200000fb78c73029f0000664139c8"
+     "0f85d9000000c783f801000006000000e99efeffff", MASK_POP_JOIN, "89f248c1e2204883ca06"),  # mode 6, ref ESI
+)
+
+
+def build_mask_inline(base, iat, va, window, rejoin, op, pack):
     t = _StockVcallThunk(base, va + SHIFT, window[:14], {"begin": iat})
     t.emit("4883bba09b000000")              # [rbx+9BA0] live: stock
     t.rel("0f85", "stock")
-    t.emit("48c1e2204883ca06" if op == 4 else "89c2")  # (ref << 32) | 6, or EAX
+    t.emit(pack)                            # Pack RDX before replacing RSI with HAL
     t.emit(_move("rsi", "rbx"))
     t.emit(b"\xb9" + struct.pack("<I", op))
     t.image()
@@ -695,6 +719,12 @@ def build_mask_end(base, iat, row):
     t.restore()
     t.replay()
     return t
+
+
+def build_mask_end(base, iat, row):
+    va, window, rejoin, op = row
+    pack = "48c1e2204883ca06" if op == 4 else "89c2"  # (ref << 32) | 6, or EAX
+    return build_mask_inline(base, iat, va, window, rejoin, op, pack)
 
 
 def build_mask_mode(base, iat):
@@ -842,8 +872,8 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected Scaleform child viewport bytes at ELF {va:08X}")
-        for va, hex_bytes in (CHILD_BEGIN_ANCHORS + END_ANCHORS + (END_JOIN[:2], MASK_MODE)
-                              + tuple((va, sig) for va, sig, _, _ in CHILD_BEGIN_SITES + MASK_END)):
+        for va, hex_bytes in (CHILD_BEGIN_ANCHORS + END_ANCHORS + MASK_POP_ANCHORS + (END_JOIN[:2], MASK_MODE)
+                              + tuple((va, sig) for va, sig, _, _ in CHILD_BEGIN_SITES + MASK_END + MASK_POP)):
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected Scaleform child begin bytes at ELF {va:08X}")
@@ -901,6 +931,10 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t = build_mask_mode(scene_code_rva + len(scene_code), iat)
         scene_code.extend(t.finish())
         app_retarget(t.site, MASK_MODE[1], t.base, b"\xe9")
+        for va, window, rejoin, pack in MASK_POP:
+            t = build_mask_inline(scene_code_rva + len(scene_code), iat, va, window, rejoin, 3, pack)
+            scene_code.extend(t.finish())
+            app_retarget(t.site, window[:14], t.base, b"\xe9")
         for row in MASK_END:
             t = build_mask_end(scene_code_rva + len(scene_code), iat, row)
             scene_code.extend(t.finish())

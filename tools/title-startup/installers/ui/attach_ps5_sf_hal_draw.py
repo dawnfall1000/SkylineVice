@@ -78,11 +78,19 @@ DEFAULT_TARGET_SITE = (sym("SfHalDefaultTargetContextLoad"), "488b83a09b00004885
 
 MASK_BEGIN_DEPTH = (sym("SfHalMaskBeginDepthLoad"), "488b8ba09b0000488b8910250100", sym("SfHalMaskBeginDepthTest"))
 MASK_REPEAT_DEPTH = (sym("SfHalMaskRepeatDepthLoad"), "488b93a09b0000488b9210250100", sym("SfHalMaskRepeatDepthTest"))
+MASK_POP_ROOT = sym("ScaleformHalComplexEmitFilterPop")
+MASK_POP_DEPTH = (MASK_POP_ROOT + 0x159, "488b93a09b0000488b9210250100", MASK_POP_ROOT + 0x167)
+MASK_DEPTH_SITES = (MASK_BEGIN_DEPTH, MASK_REPEAT_DEPTH, MASK_POP_DEPTH)
 
 # Original bytes the cuts depend on (ELF VA, bytes).
 ANCHORS = (
     (MASK_BEGIN_DEPTH[2], "4885c97426"),
     (MASK_REPEAT_DEPTH[2], "4885d2741e"),
+    # 01A1DD71..01A1DDA4 forms R14 = [HAL+1A8] + [HAL+1B0]*340h.
+    (MASK_POP_ROOT + 0x21, "488b93b00100004c8bb3a80100004869ca40030000418b440ed485c00f8401010000"
+                           "4885d20f84f80000004901ce41807ef0010f85f5000000"),
+    (MASK_POP_ROOT + 0x14F, "31c941884ef141884ef3"),
+    (MASK_POP_DEPTH[2], "4885d27428"),
     (sym("SfHalDrawConstantsResume"), "488b85e8feffff488b8d50ffffff"),   # 01A20E2E: rax=[rbp-118], rcx=[rbp-B0]
     (sym("SfHalDrawDeclarationResume"), "48898188250000"),               # 01A20E81: HAL+2588 = decl (CPU)
     (sym("SfHalDrawTextureResume"), "418b44245c488b9de0feffffa820"),     # 01A21023: flags, batch, bit 20
@@ -226,7 +234,7 @@ def build_default_target(base, iat):
 
 
 SITES = (CONST_SITE, DECL_SITE, TEX_SITE, BLEND_LOAD, COLOUR_SITE, STREAM_SITE, SUBMIT_SITE, INSTANCED_SITE,
-         DEFAULT_TARGET_SITE, MASK_BEGIN_DEPTH, MASK_REPEAT_DEPTH)
+         DEFAULT_TARGET_SITE) + MASK_DEPTH_SITES
 
 # The indexed submit has one owner (this installer). With a live console
 # context the stock route continues from 01A21271 into these two typed taps of
@@ -268,12 +276,13 @@ def install_publish_taps(scene_code, scene_code_rva, export_iat_rva, app_retarge
 
 def build_mask_depth(base, site):
     # The stock test at the join overwrites flags. Only use its input register
-    # as scratch, preserving the pre-zeroed AL (begin) or CL (repeat).
+    # as scratch, preserving the pre-zeroed AL (begin) or CL (repeat/pop).
     _, original, resume = site
     if site == MASK_BEGIN_DEPTH:
         test, top, holder, depth = "4885c9", "488b8fc0fcffff", "488b4918", "488b4928"  # RCX, E=RDI
     else:
-        test, top, holder, depth = "4885d2", "488b90c0fcffff", "488b5218", "488b5228"  # RDX, E=RAX
+        top = "498b96c0fcffff" if site == MASK_POP_DEPTH else "488b90c0fcffff"  # E=R14 or RAX
+        test, holder, depth = "4885d2", "488b5218", "488b5228"  # RDX
     t = _Light(base)
     t.raw(original[:14])                # context from HAL+9BA0
     t.raw(test)
@@ -308,7 +317,7 @@ def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget
                   export_iat_rva(DEFAULT_TARGET_EXPORT) if build is build_default_target else iat)
         scene_code.extend(t.finish())
         patches.append((t.site, raw, t.base, b"\xe9"))
-    for site in (MASK_BEGIN_DEPTH, MASK_REPEAT_DEPTH):
+    for site in MASK_DEPTH_SITES:
         va, raw, _ = site
         entry = scene_code_rva + len(scene_code)
         scene_code.extend(build_mask_depth(entry, site))

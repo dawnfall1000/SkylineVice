@@ -15,9 +15,10 @@ def verify(elf, stock, staged):
     hal = BASE + SCRATCH
     ctx, end, rt, holder = (hal + i * 0x20000 for i in range(1, 5))
     live_depth, native_depth = 0x10_2300_1100, 0x10_2400_2200
-    for va, original, join, test, dest in (
-        (0x02588ACE, "488b8ba09b0000488b8910250100", 0x02588ADC, "4885c97426", "rcx"),
-        (0x025896FD, "488b93a09b0000488b9210250100", 0x0258970B, "4885d2741e", "rdx"),
+    for va, original, join, test, dest, top in (
+        (0x02588ACE, "488b8ba09b0000488b8910250100", 0x02588ADC, "4885c97426", "rcx", "rdi"),
+        (0x025896FD, "488b93a09b0000488b9210250100", 0x0258970B, "4885d2741e", "rdx", "rax"),
+        (0x01A1DEA9, "488b93a09b0000488b9210250100", 0x01A1DEB7, "4885d27428", "rdx", "r14"),
     ):
         check_window(elf, stock, va, original + test)
         thunk = jump_target(staged, va, 14)
@@ -34,10 +35,8 @@ def verify(elf, stock, staged):
             emu = Emu(staged, thunk, exports=())
             regs = base_regs()
             regs["rbx"] = hal
-            if dest == "rcx":
-                regs.update(rdi=end, rax=0xABCDEF00)
-            else:
-                regs.update(rax=end, rcx=0xABCDEF00)
+            regs[top] = end
+            regs["rax" if dest == "rcx" else "rcx"] = 0xABCDEF00
             for address, value in (
                 (hal + 0x9BA0, context), (ctx + 0x12510, expected if context else live_depth),
                 (end - 0x340, target), (rt + 0x18, link), (holder + 0x28, record),
