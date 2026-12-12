@@ -1752,3 +1752,24 @@ The integrated run passed 301 host checks, including actual Vulkan transfer of t
 [Geometry and key symbols](world67p-names.tsv) [verified on reopen](world67p-verify.tsv) with eleven names and fifteen comments at SHA-256 `853b58e0eebfda6a000670953a8d9f66e71bf6698f675e23b4a8e415f6a75500`. This also promoted BindRotatingRippleAndRelatedInputs after verifying its two ID and wrapper pairs. The eight copies and 19 named pseudo-C functions refreshed. Zword verified 16,037 names at revision 18.
 
 Normal startup reached decoded intro frame 450. Job 69 serial 23437 acquired A142 (448,000 bytes), A63 (104,000), A79 (9,216), A146 (2,048) and A145 (960,000). Prop_batch_dirt 20 recorded the indirect draw at offset 11832 with the seven-word record and layered destination 4. Eight distinct effect/pass combinations recorded. The next 002EBB00 refusal was standard_retroreflection_batch 20. The mounted census shows that the mesh and pixel IDs are shared with the already recorded prop_batch_retroreflection 20. World submission and presentation remain unverified.
+
+## world67q Shared programs across effects
+
+World67o reached standard_retroreflection_batch 20 with an active trailing scalar after recording prop_batch_retroreflection 20. Both use the same mounted shader pair, scalar window and side blocks. The generic material reader had an independent name check. 002EBC5E loads the active pass from context +121D8h, and 002EBCE7 and 002EBD18 read the two user limits. This is the point at which the selected pass can supply a typed layout.
+
+Capture now consumes a single layout from the linked graphics stages. The layered path checks the caller's recording scope, scalar ID and position, 12-dword stage windows, selection and queue semantics at 560h and 320h, exact stage ordinals, code hashes and scalar reads. Only one paired profile may match. Wind remains unserved. The material still belongs to the original effect and set. The test census retains the effect names for regression coverage.
+
+| Pass | Mesh / pixel | First local block length and FNV-1a hash |
+| --- | --- | --- |
+| 20 | 2252 / 2421 | 112 bytes, 46834A743E1D29DE |
+| 21 | 2253 / 2422 | 120 bytes, B1E3F590964C861C |
+| 26 | 2256 / 2427 | 128 bytes, A321A8934DB25F10 |
+| 27 | 2257 / 2428 | 136 bytes, 746489099E1700C8 |
+
+The shared global block has 1,600 bytes (9B7DE38A109F94DB), and the last local block has 32 bytes (6C1897BCB1579BFA). The mounted test compares all linked block bytes across both names. Passes 23/24/29/30 reuse the meshes with PS2424/2425/2430/2431. Those eight combinations must remain outside the verified material contract. See `target/world67q/compare.tsv` and the [mounted census](../../../crates/skylinevice-arena-host/src/prim/native_geometry/proxy_census.rs).
+
+The offline survey joined `target/world67q/all.tsv` and `selector.tsv` by effect, pass and both stage IDs. There were 2,155 fast-launch pairs with 12 user dwords in each stage in passes 18–30. Of these, 164 combinations across 38 effects and 85 meshes had the primary USER10 bit-28 selector. The single-sample pixel probe lowered 32. The other results were 72 wave-control failures, 48 memory failures, six ballot failures, four input layout failures and two half-interpolation failures. This probe cannot establish mesh linkage, runtime reachability or GPU completion. Cleared selectors are a separate family.
+
+The first host build caught a helper visible only inside mesh_route. The corrected helper is scoped to native_geometry. All 301 checks then passed, including 40 supported layered combinations and the eight wind cases with an unresolved secondary bank. [Two new labels and three comments](world67q-names.tsv) [verified on reopen](world67q-verify.tsv) at SHA-256 `3eb5d6aaa762ddcbdf59e102da97657cc19a6b991d4547a90d000dc645f924ea`. The eight copies and the named 002EBB00 pseudo-C refreshed. Zword verified 16,037 names at revision 18.
+
+The staged DLL `e06b334e17f8b37de1a2f324dd6aee746b5f9d3ac778ab368879ac0cd9895db0` resolved all 989 armed entries against 1,062 exports. The PE was unchanged, four staged checks passed and the census reported 327 uncovered entries. Normal startup reached intro frame 450. Job 69 recorded nine distinct effect/pass combinations including standard_retroreflection_batch 20 at epoch 1196. The next prebuilt id 1 was prop_2lyr_batch **pass 4**. Its material bind was skipped and 002F4EF0 refused the missing native identity before world submission. This pass lies outside the 18–30 survey. See `target/ps5-kyty-world67q.log.err`.

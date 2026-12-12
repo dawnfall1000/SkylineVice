@@ -45,6 +45,7 @@ fn mounted_proxy_family() -> Result<()> {
     let mut lod_passes = Vec::new();
     let mut batch_passes = Vec::new();
     let mut missing_wind_banks = Vec::new();
+    let mut shared_blocks = std::collections::BTreeMap::new();
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -66,6 +67,27 @@ fn mounted_proxy_family() -> Result<()> {
                     .chunks_exact(4)
                     .any(|w| w[1..] == [b, 0x0d, 0xbf])
             };
+            // The same mesh also appears with a different pixel stage in
+            // passes 23/24/29/30. A matching name or mesh must not claim it.
+            if matches!(name.as_ref(), "standard_retroreflection_batch" | "prop_batch_retroreflection")
+                && matches!(pass.ordinal, 20 | 21 | 23 | 24 | 26 | 27 | 29 | 30)
+            {
+                use crate::startup_effect_readiness::SideSource;
+                let id = fragment.ok_or_else(|| anyhow::anyhow!("missing retroreflection fragment"))?;
+                let pixel = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
+                let expected = matches!(pass.ordinal, 20 | 21 | 26 | 27).then_some((7, 3));
+                ensure!(proxy_contract::batch_layout(&input, &pixel) == expected,
+                    "incorrect retroreflection span {name} pass {}", pass.ordinal);
+                let blocks: Vec<_> = pass.side_indices.iter().map(|side| side.map(|index| {
+                    let range = match &effect.side_records[index as usize] {
+                        SideSource::Inline(r) | SideSource::Shared { bytes: r, .. } => r.clone(),
+                    };
+                    &ready.catalog().bytes()[range]
+                })).collect();
+                if let Some(other) = shared_blocks.insert(pass.ordinal, blocks.clone()) {
+                    ensure!(blocks == other, "retroreflection link differs at pass {}", pass.ordinal);
+                }
+            }
             let direct = proxy_contract::cleared(&input);
             if direct.is_none() && !(bit_test(0x9c) && bit_test(0x9b)) {
                 continue;
@@ -129,8 +151,14 @@ fn mounted_proxy_family() -> Result<()> {
                     if paired {
                         let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages,
                             fragment.ok_or_else(|| anyhow::anyhow!("no material pixel stage"))?)?;
-                        ensure!(proxy_contract::lod_pair(&input, &ps) || proxy_contract::batch_pair(&name, &input, &ps),
-                            "unsupported proxy shader pair");
+                        if let Some((count, layered, wind)) = proxy_contract::expected_batch(&name) {
+                            ensure!(offsets == (0x560, 0x320)
+                                && proxy_contract::wind_pair(&input, &ps) == wind
+                                && proxy_contract::batch_layout(&input, &ps) == (!wind).then_some((count, layered)),
+                                "unexpected paired material {name} pass {}", pass.ordinal);
+                        } else {
+                            ensure!(proxy_contract::lod_pair(&input, &ps), "unsupported proxy shader pair");
+                        }
                         expected.extend([(Flags::FRAGMENT, 10), (Flags::FRAGMENT, 11)]);
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
@@ -162,7 +190,7 @@ fn mounted_proxy_family() -> Result<()> {
                         }
                     }
                     let bank = super::model_material::claim_proxy(&mut plan, &mesh, paired)?;
-                    if proxy_contract::batch_layout(&name).is_some() {
+                    if proxy_contract::expected_batch(&name).is_some() {
                         ensure!(matches!(bank, super::model_material::ProxyBank::Batch(_)),
                             "missing layered material bank");
                     }
@@ -248,7 +276,7 @@ fn mounted_proxy_family() -> Result<()> {
                     if name == "prop_batch_lod" && proxy_contract::material_word(&input).is_some() {
                         lod_passes.push(pass.ordinal);
                     }
-                    if proxy_contract::batch_layout(&name).is_some() && proxy_contract::material_word(&input).is_some() {
+                    if proxy_contract::expected_batch(&name).is_some() && proxy_contract::material_word(&input).is_some() {
                         batch_passes.push((name.to_string(), pass.ordinal));
                     }
                     if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
@@ -275,8 +303,7 @@ fn mounted_proxy_family() -> Result<()> {
             if matches!(name.as_ref(), "prop_batch_um_wind" | "prop_batch_dirt_um_wind")
                 && matches!(pass.ordinal, 20 | 21 | 26 | 27)
             {
-                ensure!(proxy_contract::batch_layout(&name).is_none()
-                    && result.contains("unserved") && result.contains("RuntimeSampledImageArray { entry_bytes: 32, dim: D2 }")
+                ensure!(result.contains("unserved") && result.contains("RuntimeSampledImageArray { entry_bytes: 32, dim: D2 }")
                     && result.contains("RuntimeSampledImageCount"),
                     "unexpected wind ownership {name} pass {} {result}", pass.ordinal);
                 missing_wind_banks.push((name.to_string(), pass.ordinal));

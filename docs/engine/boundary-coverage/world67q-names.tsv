@@ -1,0 +1,4 @@
+va	name	kind	comment
+002EBC5E	LoadActiveGraphicsPassForMaterialScalar	code	Load the linked graphics pass from context +121D8h. World67o reached standard_retroreflection_batch 20 after prop_batch_retroreflection 20. Both use identical mounted 2252/2421 programs and three identical side records. The seven-word material layout follows the pair and window independently of the effect label.
+002EBCE7	ReadFirstMaterialStageUserLimit	code	The first stage user limit participates in selecting recipients. Mesh 2252 also pairs with PS2424 in pass 23. The shared mesh cannot justify using the PS2421 contract for that pass.
+002EBD18	ReadSecondMaterialStageUserLimit	code	Mounted standard_retroreflection_batch and prop_batch_retroreflection share 2252/2421, 2253/2422, 2256/2427 and 2257/2428 for 20/21/26/27. Both stages end at 12 and read the USER11 record. Keep the unsupported pixel variants 2424/2425/2430/2431 separate.

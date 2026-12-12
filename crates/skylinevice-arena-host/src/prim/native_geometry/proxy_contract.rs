@@ -41,7 +41,7 @@ fn global_fields(record: &[u8]) -> Result<(u32, u32)> {
     Ok((selection, queue))
 }
 
-pub(super) fn offsets(
+pub(in crate::native_geometry) fn offsets(
     ready: &EffectReadiness,
     effect: &EffectReadinessEntry,
     pass: &PassReadiness,
@@ -224,7 +224,9 @@ fn lod_pixel(kind: MaterialKind, input: &sv_shader::StageInput<'_>) -> bool {
 // Each profile pins both programs and the USER11 reads before exposing a size.
 // Ordered pairs correspond to passes 20, 21, 26 and 27.
 struct BatchProfile {
-    name: &'static str,
+    #[cfg(test)]
+    effects: &'static [&'static str],
+    requires_wind_bank: bool,
     words: usize,
     layered: usize,
     pairs: [(u32, u32, u64); 4],
@@ -361,7 +363,9 @@ const PROP_BATCH_UM_WIND_READS: &[(usize, u32, u32)] = &[
 
 const BATCHES: &[BatchProfile] = &[
     BatchProfile {
-        name: "prop_batch", words: 6, layered: 3, reads: PROP_BATCH_READS,
+        #[cfg(test)]
+        effects: &["prop_batch"],
+        requires_wind_bank: false, words: 6, layered: 3, reads: PROP_BATCH_READS,
         pairs: [
             (1873, 2007, 0x8d96_7ec0_836d_fca2),
             (1874, 2008, 0xe074_8ee0_21af_6c5d),
@@ -370,7 +374,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_anisotropy", words: 7, layered: 3, reads: PROP_BATCH_ANISOTROPY_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_anisotropy"],
+        requires_wind_bank: false, words: 7, layered: 3, reads: PROP_BATCH_ANISOTROPY_READS,
         pairs: [
             (1917, 2076, 0x6fde_10dc_c797_d3ef),
             (1918, 2077, 0x32c8_158c_2e63_d30b),
@@ -379,7 +385,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_cutout_hbb", words: 6, layered: 3, reads: PROP_BATCH_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_cutout_hbb"],
+        requires_wind_bank: false, words: 6, layered: 3, reads: PROP_BATCH_READS,
         pairs: [
             (1945, 2114, 0x2503_4485_a1df_d4ea),
             (1946, 2115, 0x3763_e933_919b_ec7d),
@@ -388,7 +396,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_dirt", words: 7, layered: 4, reads: PROP_BATCH_DIRT_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_dirt"],
+        requires_wind_bank: false, words: 7, layered: 4, reads: PROP_BATCH_DIRT_READS,
         pairs: [
             (2042, 2208, 0x7bdc_ff57_3f11_d6fb),
             (2043, 2209, 0x7493_a4da_6d8e_5753),
@@ -397,7 +407,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_dirt_um_wind", words: 7, layered: 4, reads: PROP_BATCH_DIRT_UM_WIND_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_dirt_um_wind"],
+        requires_wind_bank: true, words: 7, layered: 4, reads: PROP_BATCH_DIRT_UM_WIND_READS,
         pairs: [
             (2066, 2227, 0x2e4b_5ddf_c601_0093),
             (2067, 2228, 0x68df_3aa1_0138_1305),
@@ -406,7 +418,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_dirt_cutout", words: 7, layered: 4, reads: PROP_BATCH_DIRT_CUTOUT_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_dirt_cutout"],
+        requires_wind_bank: false, words: 7, layered: 4, reads: PROP_BATCH_DIRT_CUTOUT_READS,
         pairs: [
             (2146, 2300, 0x0a24_2c25_e7b6_8a31),
             (2147, 2301, 0xa8b7_e0ec_5b14_ac75),
@@ -415,7 +429,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_retroreflection", words: 7, layered: 3, reads: PROP_BATCH_RETROREFLECTION_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_retroreflection", "standard_retroreflection_batch"],
+        requires_wind_bank: false, words: 7, layered: 3, reads: PROP_BATCH_RETROREFLECTION_READS,
         pairs: [
             (2252, 2421, 0x0bfe_6306_fc55_5d62),
             (2253, 2422, 0xe725_cea3_16a3_3922),
@@ -424,7 +440,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_retroreflection_dirt", words: 8, layered: 4, reads: PROP_BATCH_RETROREFLECTION_DIRT_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_retroreflection_dirt"],
+        requires_wind_bank: false, words: 8, layered: 4, reads: PROP_BATCH_RETROREFLECTION_DIRT_READS,
         pairs: [
             (2146, 2438, 0xbb06_7fb8_a146_7ed7),
             (2147, 2439, 0xd7a3_f6c9_c8c0_5e31),
@@ -433,7 +451,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_standard_fabric", words: 6, layered: 3, reads: PROP_BATCH_STANDARD_FABRIC_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_standard_fabric"],
+        requires_wind_bank: false, words: 6, layered: 3, reads: PROP_BATCH_STANDARD_FABRIC_READS,
         pairs: [
             (2391, 2585, 0xd14a_9078_a70f_8663),
             (2392, 2586, 0x0c91_b577_8e1b_ba3d),
@@ -442,7 +462,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_standard_fabric_dirt", words: 7, layered: 4, reads: PROP_BATCH_STANDARD_FABRIC_DIRT_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_standard_fabric_dirt"],
+        requires_wind_bank: false, words: 7, layered: 4, reads: PROP_BATCH_STANDARD_FABRIC_DIRT_READS,
         pairs: [
             (2409, 2604, 0xa807_39bc_25f5_f462),
             (2410, 2605, 0x0c28_615c_3dd5_0065),
@@ -451,7 +473,9 @@ const BATCHES: &[BatchProfile] = &[
         ],
     },
     BatchProfile {
-        name: "prop_batch_um_wind", words: 6, layered: 3, reads: PROP_BATCH_UM_WIND_READS,
+        #[cfg(test)]
+        effects: &["prop_batch_um_wind"],
+        requires_wind_bank: true, words: 6, layered: 3, reads: PROP_BATCH_UM_WIND_READS,
         pairs: [
             (2429, 2645, 0xed05_968c_af8a_7f8e),
             (2430, 2646, 0x3323_8e68_efab_6ca5),
@@ -461,32 +485,42 @@ const BATCHES: &[BatchProfile] = &[
     },
 ];
 
-fn profile(name: &str) -> Option<&'static BatchProfile> {
-    BATCHES.iter().find(|p| p.name == name)
-}
-
-pub(crate) fn batch_layout(name: &str) -> Option<(usize, usize)> {
-    // Wind meshes additionally index a D2 array from a separate 0x90-byte
-    // record (2429 PC 123C, field +8C). Keep the proven shader pairs in
-    // the census but do not publish partial material ownership at 002EBB00.
-    if matches!(name, "prop_batch_um_wind" | "prop_batch_dirt_um_wind") {
+// An effect label is not a layout. In the mounted catalog two distinct
+// effects use 2252/2421. Conversely mesh 2146 can pair with either 2300
+// or 2438, with different record sizes. Require one exact shader pair.
+fn batch_profile(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> Option<&'static BatchProfile> {
+    let load = material_load(mesh)?;
+    if !matches!(load.kind, MaterialKind::Batch) {
         return None;
     }
-    profile(name).map(|p| (p.words, p.layered))
+    let mut profiles = BATCHES.iter().filter(|p| p.pairs.iter().any(|&(m, f, hash)| {
+        mesh.key.ordinal == m && paired_pixel(pixel, f, hash, p.reads)
+    }));
+    let chosen = profiles.next()?;
+    profiles.next().is_none().then_some(chosen)
+}
+
+pub(crate) fn batch_layout(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> Option<(usize, usize)> {
+    // PC123C in mesh 2429 also reads a texture from a separate 90h
+    // wind record. Until that bank has an owner, keep it census-only.
+    let p = batch_profile(mesh, pixel)?;
+    (!p.requires_wind_bank).then_some((p.words, p.layered))
 }
 
 #[cfg(test)]
 pub(super) fn batch_effects() -> impl Iterator<Item = &'static str> {
-    BATCHES.iter().map(|p| p.name)
+    BATCHES.iter().flat_map(|p| p.effects.iter().copied())
 }
 
-pub(crate) fn batch_pair(name: &str, mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {
-    let Some(p) = profile(name) else { return false };
-    let Some(load) = material_load(mesh) else { return false };
-    matches!(load.kind, MaterialKind::Batch)
-        && p.pairs.iter().any(|&(m, f, hash)| {
-            mesh.key.ordinal == m && paired_pixel(pixel, f, hash, p.reads)
-        })
+#[cfg(test)]
+pub(super) fn expected_batch(name: &str) -> Option<(usize, usize, bool)> {
+    BATCHES.iter().find(|p| p.effects.contains(&name))
+        .map(|p| (p.words, p.layered, p.requires_wind_bank))
+}
+
+#[cfg(test)]
+pub(super) fn wind_pair(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {
+    batch_profile(mesh, pixel).is_some_and(|p| p.requires_wind_bank)
 }
 
 pub(crate) fn lod_pair(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {

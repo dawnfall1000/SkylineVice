@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002EBC5E	LoadActiveGraphicsPassForMaterialScalar	002EBC5E	ELF_BYTES_MATCH	PASS
+002EBCE7	ReadFirstMaterialStageUserLimit	002EBCE7	ELF_BYTES_MATCH	PASS
+002EBD18	ReadSecondMaterialStageUserLimit	002EBD18	ELF_BYTES_MATCH	PASS

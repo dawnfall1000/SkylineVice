@@ -260,6 +260,14 @@ pub(crate) fn counts() -> (u64, Vec<(&'static str, u64)>) {
 
 // ---------------------------------------------------------------------------- seams
 
+/// Material span established by the linked graphics stages for this pass.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ProxyLayout {
+    Slod,
+    Lod,
+    Batch { count: usize, layered: usize },
+}
+
 /// Identity of native effects and passes (address matching only; nothing is dereferenced).
 pub(crate) trait PassRegistry {
     fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str>;
@@ -274,8 +282,8 @@ pub(crate) trait PassRegistry {
     fn model_wetness_scalar(&self, _image: usize, _pass: usize) -> bool {
         false
     }
-    fn proxy_material_scalar(&self, _image: usize, _pass: usize) -> bool {
-        false
+    fn proxy_material_scalar(&self, _image: usize, _pass: usize) -> Option<ProxyLayout> {
+        None
     }
     fn read_model_bytes(&self, mem: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
         mem.read(src, bytes)
@@ -414,13 +422,17 @@ pub(crate) fn plan<M: TitleMemory>(
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
-        let batch = super::mesh_route::proxy_contract::batch_layout(name)
-            .filter(|&(count, layered)| (6..=8).contains(&count) && layered < count && layered != 2);
-        let proxy = trailing_scalar && (matches!(name, "prop_batch_slod" | "prop_batch_lod") || batch.is_some())
-            && registry.proxy_material_scalar(image, pass);
         let wetness = trailing_scalar && ordinal == 0 && name == "structure_lod_wetness"
             && registry.model_wetness_scalar(image, pass);
-        if active && !proxy && !wetness {
+        let proxy = if trailing_scalar && !wetness {
+            registry.proxy_material_scalar(image, pass).filter(|&proof| match proof {
+                ProxyLayout::Batch { count, layered } => (6..=8).contains(&count) && layered < count && layered != 2,
+                ProxyLayout::Slod | ProxyLayout::Lod => true,
+            })
+        } else {
+            None
+        };
+        if active && proxy.is_none() && !wetness {
             return skip(
                 Refusal::PrebuiltScalarStorageRelative,
                 format!(
@@ -440,10 +452,10 @@ pub(crate) fn plan<M: TitleMemory>(
             if active {
                 // Wetness and the paired LOD stages read through dword 4 via USER[11].
                 // Mesh 2274/75/77/78 shift the ID at +4 by five to index T32.
-                let required = match (name, batch) {
-                    ("prop_batch_slod", _) => 8,
-                    (_, Some((count, _))) => (count * 4) as u64,
-                    _ => 20,
+                let required = match proxy {
+                    Some(ProxyLayout::Slod) => 8,
+                    Some(ProxyLayout::Batch { count, .. }) => (count * 4) as u64,
+                    Some(ProxyLayout::Lod) | None => 20,
                 };
                 if param_bytes < required {
                     return skip(Refusal::UnreadableInput, format!("{name} prebuilt[1] has only {param_bytes} bytes"));
@@ -460,7 +472,7 @@ pub(crate) fn plan<M: TitleMemory>(
                 }
                 let read = |address, dest: &mut [u8]| registry.read_model_bytes(mem, address, dest)
                     .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} payload: {error:#}") });
-                if proxy && name != "prop_batch_slod" {
+                if matches!(proxy, Some(ProxyLayout::Batch { .. } | ProxyLayout::Lod)) {
                     // Copy only the verified span. The unused tail lives solely
                     // in the native snapshot and never aliases adjacent title data.
                     let mut raw = [0; 32];
@@ -469,13 +481,13 @@ pub(crate) fn plan<M: TitleMemory>(
                         let at = i * 4;
                         u32::from_le_bytes([raw[at], raw[at + 1], raw[at + 2], raw[at + 3]])
                     };
-                    let record = if let Some((count, layered)) = batch {
+                    let record = if let Some(ProxyLayout::Batch { count, layered }) = proxy {
                         ProxyRecord::Batch { words: std::array::from_fn(word), count, layered }
                     } else {
                         ProxyRecord::Lod(std::array::from_fn(word))
                     };
                     proxy_image = Some(ProxyImage { set, effect, id: word(2), record });
-                } else if proxy {
+                } else if proxy == Some(ProxyLayout::Slod) {
                     // The checked parameter range above includes bytes 4..8.
                     let mut word = [0; 4];
                     read(src + 4, &mut word)?;
@@ -878,45 +890,46 @@ impl PassRegistry for LiveRegistry {
             })
     }
 
-    fn proxy_material_scalar(&self, image: usize, pass: usize) -> bool {
+    fn proxy_material_scalar(&self, image: usize, pass: usize) -> Option<ProxyLayout> {
         use super::mesh_route::proxy_contract;
         use crate::startup_effect_readiness::PassStages;
         use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
         use crate::startup_output::startup_row180_passtables::native_pass_identity;
 
         if !matches!(self, Self::Generic) || proxy_invocation(image).is_none() {
-            return false;
+            return None;
         }
-        let Some((name, ready, effect, ordinal)) = native_pass_identity(image, pass) else {
-            return false;
-        };
-        let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window);
-        if !matches!(window, Some((10, count)) if count >= 2) {
-            return false;
+        let (name, ready, effect, ordinal) = native_pass_identity(image, pass)?;
+        let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window)?;
+        if window.0 != 10 || window.1 < 2 {
+            return None;
         }
-        let Some(entry) = ready.effects().iter().find(|e| e.ordinal == effect) else { return false };
-        let Some(row) = entry.passes.get(ordinal) else { return false };
-        let PassStages::Graphics { vertex, fragment, .. } = &row.stages else { return false };
-        let Ok(input) = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, *vertex) else { return false };
+        let entry = ready.effects().iter().find(|e| e.ordinal == effect)?;
+        let row = entry.passes.get(ordinal)?;
+        let PassStages::Graphics { vertex, fragment, .. } = &row.stages else { return None };
+        let input = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, *vertex).ok()?;
         let user_end = |stage| ready.stage(stage).and_then(|s| s.program.as_ref())
             .map(|p| p.reflection.user_data_dwords.end);
-        match name {
-            "prop_batch_slod" => proxy_contract::slod_material(&input)
-                && fragment.is_none_or(|pixel| user_end(pixel).is_some_and(|end| end <= 11)),
-            _ if name == "prop_batch_lod" || proxy_contract::batch_layout(name).is_some() => {
-                let Some(pixel) = *fragment else { return false };
-                if user_end(*vertex) != Some(12) || user_end(pixel) != Some(12) {
-                    return false;
-                }
-                let Ok(pixel) = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, pixel) else { return false };
-                if name == "prop_batch_lod" {
-                    proxy_contract::lod_pair(&input, &pixel)
-                } else {
-                    proxy_contract::batch_pair(name, &input, &pixel)
-                }
-            }
-            _ => false,
+        if name == "prop_batch_slod" {
+            return (proxy_contract::slod_material(&input)
+                && fragment.is_none_or(|pixel| user_end(pixel).is_some_and(|end| end <= 11)))
+                .then_some(ProxyLayout::Slod);
         }
+        let pixel = (*fragment)?;
+        if user_end(*vertex)? != 12 || user_end(pixel)? != 12 {
+            return None;
+        }
+        let pixel = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, pixel).ok()?;
+        if name == "prop_batch_lod" {
+            return proxy_contract::lod_pair(&input, &pixel).then_some(ProxyLayout::Lod);
+        }
+        // A shared shader pair can serve more than one effect. Require its
+        // selection and queue fields in the same linked global block.
+        if proxy_contract::offsets(&ready, entry, row).ok() != Some((0x560, 0x320)) {
+            return None;
+        }
+        let (count, layered) = proxy_contract::batch_layout(&input, &pixel)?;
+        Some(ProxyLayout::Batch { count, layered })
     }
 
     fn read_model_bytes(&self, _: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
@@ -1565,7 +1578,7 @@ mod tests {
         }
     }
 
-    struct ProxyRegistry(&'static str, bool);
+    struct ProxyRegistry(&'static str, Option<ProxyLayout>);
 
     impl PassRegistry for ProxyRegistry {
         fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
@@ -1577,7 +1590,7 @@ mod tests {
         fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
             Ok(())
         }
-        fn proxy_material_scalar(&self, _: usize, _: usize) -> bool {
+        fn proxy_material_scalar(&self, _: usize, _: usize) -> Option<ProxyLayout> {
             self.1
         }
     }
@@ -1596,7 +1609,8 @@ mod tests {
             m.put_u8(LISTS, id).unwrap();
             m.put_u8(LAYOUT + L_K3, k3).unwrap();
             let before = m.bytes.clone();
-            let err = serve(&mut m, &ProxyRegistry("prop_batch_slod", owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap_err();
+            let registry = ProxyRegistry("prop_batch_slod", owned.then_some(ProxyLayout::Slod));
+            let err = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap_err();
             assert_eq!(err.reason, reason, "{}", err.detail);
             assert_eq!(m.bytes, before);
         }
@@ -1614,8 +1628,9 @@ mod tests {
         for (i, word) in words.iter().enumerate() {
             m.put_u32(DATA + i * 4, *word).unwrap();
         }
-        let bind = |m: &mut FakeMemory, owned| generic_bind(IMAGE, TLS, CTX, || {
-            serve(m, &ProxyRegistry("prop_batch_lod", owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+        let bind = |m: &mut FakeMemory, owned: bool| generic_bind(IMAGE, TLS, CTX, || {
+            let registry = ProxyRegistry("prop_batch_lod", owned.then_some(ProxyLayout::Lod));
+            serve(m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0)
         });
         with_native_recording(scope, || {
             let read = || proxy_material_image(IMAGE, TLS, CTX, PASS0);
@@ -1644,11 +1659,13 @@ mod tests {
         for (name, count, layered) in [
             ("prop_batch", 6usize, 3),
             ("prop_batch_retroreflection", 7, 3),
+            ("standard_retroreflection_batch", 7, 3),
             ("prop_batch_dirt", 7, 4),
             ("prop_batch_retroreflection_dirt", 8, 4),
         ] {
-            let bind = |m: &mut FakeMemory, owned| {
-                serve(m, &ProxyRegistry(name, owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+            let bind = |m: &mut FakeMemory, owned: bool| {
+                let registry = ProxyRegistry(name, owned.then_some(ProxyLayout::Batch { count, layered }));
+                serve(m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0)
             };
             let size = count as u8;
             let mut words = source;
@@ -1682,11 +1699,20 @@ mod tests {
     }
 
     #[test]
-    fn proxy_material_batch_refuses_unknown_effect_before_stores() {
-        for name in ["prop_batch_unknown", "prop_batch_um_wind", "prop_batch_dirt_um_wind"] {
+    fn proxy_material_batch_refuses_missing_or_invalid_proof_before_stores() {
+        for (name, proof) in [
+            ("prop_batch_unknown", None),
+            ("prop_batch_um_wind", None),
+            ("prop_batch_dirt_um_wind", None),
+            ("standard_retroreflection_batch", None),
+            ("prop_batch", Some(ProxyLayout::Batch { count: 5, layered: 3 })),
+            ("prop_batch", Some(ProxyLayout::Batch { count: 9, layered: 3 })),
+            ("prop_batch", Some(ProxyLayout::Batch { count: 6, layered: 6 })),
+            ("prop_batch", Some(ProxyLayout::Batch { count: 6, layered: 2 })),
+        ] {
             let mut m = wetness(8, DATA);
             let before = m.bytes.clone();
-            let registry = ProxyRegistry(name, true);
+            let registry = ProxyRegistry(name, proof);
             let err = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap_err();
             assert_eq!(err.reason, Refusal::PrebuiltScalarStorageRelative);
             assert_eq!(m.bytes, before);
@@ -1705,7 +1731,8 @@ mod tests {
         let mut m = wetness(2, DATA);
         m.put_u64(DATA, 0xa1234567_99887766).unwrap();
         let bind = |m: &mut FakeMemory| generic_bind(IMAGE, TLS, CTX, || {
-            serve(m, &ProxyRegistry("prop_batch_slod", true), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+            let registry = ProxyRegistry("prop_batch_slod", Some(ProxyLayout::Slod));
+            serve(m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0)
         });
         with_native_recording(scope(), || {
             bind(&mut m).unwrap();

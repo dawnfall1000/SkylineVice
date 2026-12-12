@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67o](docs/engine/boundary-coverage/world62.md#world67o-shared-geometry-and-key-records) recorded eight combinations through prop_batch_dirt 20. Standard_retroreflection_batch 20 stopped at material capture. No world submission yet.
-- **Next** — Select the verified material contract from the exact paired stages and pass semantics. The next effect shares both stages with a recorded pair. Keep the extra wind image bank distinct.
+- **Last boot** — [world67q](docs/engine/boundary-coverage/world62.md#world67q-shared-programs-across-effects) recorded standard_retroreflection_batch 20 after the intro. prop_2lyr_batch 4 lost the material identity before submission.
+- **Next** — Map two-layer pass 4 and its siblings, including the shared A87 binding and material record.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67q)
+
+- Reused linked shader contracts across effects. 301 checks passed. Nine distinct combinations recorded in job 69, no world submission.
+- Refreshed canonical IDA, pseudo-C, Zword and [evidence](docs/engine/boundary-coverage/world62.md#world67q-shared-programs-across-effects).
 
 ### 2026-12-12 (world67o–p)
 
