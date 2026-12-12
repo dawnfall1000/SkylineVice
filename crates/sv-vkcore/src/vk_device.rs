@@ -77,6 +77,7 @@ pub struct EnabledShaderFeatures {
     maximal_reconvergence: bool,
     runtime_descriptor_array: bool,
     sampled_image_array_non_uniform_indexing: bool,
+    storage_buffer_array_non_uniform_indexing: bool,
     sampler_filter_minmax: bool,
     sampler_mirror_clamp_to_edge: bool,
     descriptor_indexing: DescriptorIndexing,
@@ -368,6 +369,8 @@ impl EnabledShaderFeatures {
         self.runtime_descriptor_array = enabled.runtime_descriptor_array == vk::TRUE;
         self.sampled_image_array_non_uniform_indexing =
             enabled.shader_sampled_image_array_non_uniform_indexing == vk::TRUE;
+        self.storage_buffer_array_non_uniform_indexing =
+            enabled.shader_storage_buffer_array_non_uniform_indexing == vk::TRUE;
         self.sampler_filter_minmax = enabled.sampler_filter_minmax == vk::TRUE;
         self.sampler_mirror_clamp_to_edge = enabled.sampler_mirror_clamp_to_edge == vk::TRUE;
         self.descriptor_indexing = DescriptorIndexing {
@@ -389,6 +392,10 @@ impl EnabledShaderFeatures {
 
     pub fn sampled_image_array_non_uniform_indexing(self) -> bool {
         self.sampled_image_array_non_uniform_indexing
+    }
+
+    pub fn storage_buffer_array_non_uniform_indexing(self) -> bool {
+        self.storage_buffer_array_non_uniform_indexing
     }
 
     pub fn sampler_filter_minmax(self) -> bool {
@@ -789,6 +796,20 @@ mod tests {
     }
 
     #[test]
+    fn storage_buffer_and_sampled_image_non_uniform_indexing_are_independent() {
+        for storage in [false, true] {
+            for sampled in [false, true] {
+                let v12 = vk::PhysicalDeviceVulkan12Features::default()
+                    .shader_storage_buffer_array_non_uniform_indexing(storage)
+                    .shader_sampled_image_array_non_uniform_indexing(sampled);
+                let enabled = EnabledShaderFeatures::default().with_enabled_vulkan12(&v12);
+                assert_eq!(enabled.storage_buffer_array_non_uniform_indexing(), storage);
+                assert_eq!(enabled.sampled_image_array_non_uniform_indexing(), sampled);
+            }
+        }
+    }
+
+    #[test]
     fn clip_distance_negotiation_and_admission_follow_core_support() {
         for supported in [false, true] {
             let available = vk::PhysicalDeviceFeatures::default().shader_clip_distance(supported);
@@ -1150,6 +1171,10 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .shader_sampled_image_array_non_uniform_indexing(
                 v12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE,
             )
+            // InstanceCulling declares StorageBufferArrayNonUniformIndexing (5308).
+            .shader_storage_buffer_array_non_uniform_indexing(
+                v12.shader_storage_buffer_array_non_uniform_indexing == vk::TRUE,
+            )
             .sampler_filter_minmax(v12.sampler_filter_minmax == vk::TRUE)
             .sampler_mirror_clamp_to_edge(v12.sampler_mirror_clamp_to_edge == vk::TRUE)
             .shader_storage_image_array_non_uniform_indexing(
@@ -1295,13 +1320,14 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     properties.limits.max_sampler_anisotropy,
                 );
                 eprintln!(
-                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}",
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}, shaderStorageBufferArrayNonUniformIndexing {}",
                     enabled_shader_features.fragment_quad_control(),
                     enabled_shader_features.maximal_reconvergence(),
                     core_features.fragment_stores_and_atomics == vk::TRUE,
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
                     enabled_shader_features.shader_clip_distance(),
+                    enabled_shader_features.storage_buffer_array_non_uniform_indexing(),
                 );
                 match enabled_shader_features.ray_tracing {
                     RayTracingSupport::Enabled(caps) => eprintln!(

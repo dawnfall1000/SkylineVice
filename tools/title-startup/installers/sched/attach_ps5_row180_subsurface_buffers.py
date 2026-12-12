@@ -23,6 +23,7 @@ _SYMBOLS = {
     "prepare": b"skylinevice_prepare_row180_subsurface_buffer",
     "guard": b"skylinevice_guard_row180_subsurface_buffer",
     "retire": b"skylinevice_retire_row180_subsurface_buffer",
+    "upload": b"skylinevice_upload_row180_subsurface_table",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
@@ -36,11 +37,13 @@ _PRODUCERS = (
     (sym("Row180SubsurfaceBuffersProducersAnchor5"), "e85c639cfe", True),   # Second whole-buffer byte view.
 )
 
+_UPLOAD = (sym("Row180SubsurfaceBuffersGuardsAnchor7"), "488b15a45aeb07")
+_DIRTY_CLEAR = sym("ClearSubsurfaceTableUploadDirty")
+
 # Fence the loads, not the later declaration guards: several stock branches
 # null-test the shell and would otherwise silently skip native work.
 _GUARDS = (
     (sym("Row180SubsurfaceBuffersGuardsAnchor6"), "488b0d57d75e0b"),  # Table inline read view.
-    (sym("Row180SubsurfaceBuffersGuardsAnchor7"), "488b15a45aeb07"),  # Table bookkeeping before the upload.
     (sym("Row180SubsurfaceBuffersGuardsAnchor8"), "488b052f5aeb07"),  # Full table DMA destination.
     (sym("Row180SubsurfaceBuffersGuardsAnchor9"), "488b15dd59eb07"),  # Table bookkeeping after the upload.
     (sym("Row180SubsurfaceBuffersGuardsAnchor10"), "488b05bf3da705"),  # First writable view, then reload.
@@ -67,6 +70,8 @@ _RETIRE = (
 # sibling detours. The CPU/file call at 02997419 stays stock; the reflection
 # lookup calls at 029976DD/029976F0/029977F5 stay owned by the SSS effect hook.
 _ANCHORS = (
+    (sym("CopySubsurfaceRecordsFromStack"), "e84d0420fc"),
+    (_DIRTY_CLEAR, "c605d459eb0700"),
     (sym("AssertRetailSlotChildDescriptorPoolCapacity"), "cd41"),  # Stock table capacity assertion, not a detour.
     (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41"),  # Stock explicit-view failure if its root is null.
     (sym("Row180SubsurfaceBuffersAnchorsAnchor25"), "e8f20e8101"),
@@ -83,6 +88,23 @@ _ANCHORS = (
     (sym("Row180SubsurfaceBuffersAnchorsAnchor31"), "4883c420488db57cffffff4889c74d893e31d2488905a586580945896608"),
     (sym("Row180SubsurfaceBuffersAnchorsAnchor32"), "bf5d356c3cbe0300000048890593865809"),
 )
+
+
+def _upload_table(thunk):
+    # The stock dirty branch has already built 128 x 48 bytes on the stack.
+    # Only replace the native table declarations and copy, not the dirty reset.
+    thunk.image()
+    thunk.emit("4c89f6")  # rsi = r14
+    thunk.call("upload")
+    thunk.emit("85c0")
+    thunk.rel("0f84", "stock")
+    thunk.emit("83f801")
+    thunk.rel("0f85", "reject")
+    thunk.restore()
+    thunk.resume(_DIRTY_CLEAR)
+    thunk.at("stock")
+    thunk.restore()
+    thunk.replay(3, 7)  # relocated mov rdx,[rip+BF1FEA0]
 
 
 def install_row180_subsurface_buffers(scene_code, scene_code_rva, export_iat_rva,
@@ -152,6 +174,10 @@ def install_row180_subsurface_buffers(scene_code, scene_code_rva, export_iat_rva
         thunk.restore()
         thunk.replay(3, 7)
         fragment.extend(thunk.finish())
+
+    thunk = begin(*_UPLOAD)
+    _upload_table(thunk)
+    fragment.extend(thunk.finish())
 
     for site, original in _GUARDS:
         replay_load(site, original, "guard")

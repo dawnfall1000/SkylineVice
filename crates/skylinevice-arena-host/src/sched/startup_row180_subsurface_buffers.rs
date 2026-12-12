@@ -8,7 +8,9 @@
 //! 064ACAEC / 064AD354 consume the respective roots as offset-zero dispatch
 //! arguments (00923D92 / 00923DC5). Do not deduplicate the literal uploads.
 //!
-//! Stock consumer guards must precede the loads in `consumer_cut`, including
+//! At 0406A3F5 the stock writer has filled R14. The native copy replaces
+//! the 99h/81h declarations and kind-1 transfer before the stock dirty reset.
+//! Remaining consumer guards precede the loads in `consumer_cut`, including
 //! the null-skipping bookkeeping branches. The existing declaration guards
 //! are later than some of these loads. This module does not lower those passes.
 
@@ -23,6 +25,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex, MutexGuard};
+use sv_prim::startup_prim_rawview::RootBacking;
 
 const PE_SHIFT: usize = 0x10000;
 static LITERAL: sv_core::startup_symbols::Address =
@@ -247,7 +250,7 @@ unsafe fn guest_slot(image: usize, index: usize) -> Result<usize> {
 
 fn consumer_cut(site: usize) -> Option<usize> {
     match site {
-        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor6") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor7") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor8") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor9") => Some(0),
+        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor6") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor8") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor9") => Some(0),
         candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor12") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor13") => Some(1),
         candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor10") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor11") => Some(2),
         candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor16") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor17") => Some(3),
@@ -398,6 +401,64 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_subsurface_buffer(
     .unwrap_or(2)
 }
 
+// Resolve and retain under the same lock, then drop the lock before entering
+// the recorder. An allocation failure is still a native publication.
+fn upload_target(image: usize, publication: Option<&Publication>) -> Result<Option<RootBacking>> {
+    let Some(owner) = publication else { return Ok(None) };
+    ensure!(owner.image == image, "foreign subsurface table upload");
+    let Some(Resource::Buffer(root)) = &owner.resource else {
+        anyhow::bail!("subsurface upload table allocation missing");
+    };
+    Ok(Some(RootBacking {
+        buffer: root.backing.handle(),
+        base: 0,
+        size: TABLE_SIZE,
+        generation: 0,
+        lease: root.clone(),
+    }))
+}
+
+/// # Safety
+/// For a published table, records points at the 128 packed 48-byte records
+/// built by 0406A342..0406A3E1. The producer owns them until this call returns.
+unsafe fn upload_table(
+    target: Option<RootBacking>,
+    records: *const u8,
+    record: impl FnOnce(&RootBacking, &[u8]) -> Result<bool>,
+) -> Result<u32> {
+    let Some(target) = target else { return Ok(0) };
+    ensure!(!records.is_null(), "missing subsurface table CPU records");
+    let bytes = unsafe { std::slice::from_raw_parts(records, TABLE_SIZE as usize) };
+    ensure!(record(&target, bytes)?, "subsurface table upload has no active native recording");
+    Ok(1)
+}
+
+/// # Safety
+/// Only the 0406A3F5 thunk may pass the mapped title image and live R14.
+/// Status 0 replays the original load, 1 resumes at the stock dirty clear,
+/// and 2 stops without acknowledging the update.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_upload_row180_subsurface_table(
+    image: usize,
+    records: *const u8,
+) -> u32 {
+    effect_bridge_result("row 180 subsurface table upload 0406A3F5", || {
+        let target = upload_target(image, owners()?[0].as_ref())?;
+        let record = |root: &RootBacking, bytes: &[u8]| {
+            crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
+                // Shared copy retains staging and destination until retirement,
+                // orders prior accesses before COPY and publishes the range
+                // through the Toolkit transfer-write dependency.
+                sv_prim::startup_reader_draws::copy_transfer::record_cpu_buffer_copy(
+                    image, root, 0, bytes, rec,
+                ).context("subsurface table copy at 0406A4AE")
+            })
+        };
+        unsafe { upload_table(target, records, record) }
+    })
+    .unwrap_or(2)
+}
+
 /// 0 replays the original load; 2 traps until that consumer is lowered.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_guard_row180_subsurface_buffer(
@@ -455,6 +516,37 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_subsurface_buffer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subsurface_upload_unpublished_replays_and_failed_publication_refuses() {
+        let target = upload_target(1, None).unwrap();
+        assert_eq!(unsafe { upload_table(target, std::ptr::null(), |_, _| unreachable!()) }.unwrap(), 0);
+        let failed = Publication { image: 1, resource: None };
+        assert!(upload_target(1, Some(&failed)).is_err());
+        assert!(upload_target(2, Some(&failed)).is_err());
+        assert_eq!(consumer_cut(sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor7")), None);
+        for site in [sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor6"),
+                     sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor8"),
+                     sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor9")] {
+            assert_eq!(consumer_cut(site), Some(0));
+        }
+    }
+
+    #[test]
+    fn subsurface_upload_requires_recording_and_copies_all_records() {
+        let bytes = std::array::from_fn::<_, {128 * 48}, _>(|i| (i / 48) as u8);
+        let target = || Some(RootBacking {
+            buffer: vk::Buffer::null(), size: TABLE_SIZE, base: 0, generation: 0, lease: Arc::new(()),
+        });
+        let result = unsafe { upload_table(target(), bytes.as_ptr(), |root, source| {
+            assert_eq!(root.size, 0x1800);
+            assert_eq!(source, bytes.as_slice());
+            Ok(true)
+        }) };
+        assert_eq!(result.unwrap(), 1);
+        assert!(unsafe { upload_table(target(), bytes.as_ptr(), |_, _| Ok(false)) }.is_err());
+        assert!(unsafe { upload_table(target(), bytes.as_ptr(), |_, _| anyhow::bail!("record failed")) }.is_err());
+    }
 
     #[test]
     fn dispatch_arguments_and_view_guards_correspond() {

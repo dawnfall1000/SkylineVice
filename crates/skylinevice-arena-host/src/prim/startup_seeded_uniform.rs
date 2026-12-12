@@ -60,6 +60,7 @@ pub(crate) fn resolve(image: usize, record: usize) -> Result<Option<NativeBindin
             buffer: p.buffer.0.handle(),
             offset: 0,
             range: p.bytes,
+            element_stride: None,
             shader_offset: 0,
             format: None,
             lease: p.buffer.clone(),

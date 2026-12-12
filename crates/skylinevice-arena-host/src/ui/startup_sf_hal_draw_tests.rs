@@ -115,16 +115,31 @@ fn draw_batch(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Repl
 /// (and, for a combined format, the same view as its stencil attachment), and the
 /// owner's pipeline names the same formats (r86: engine 0x14 = D32_SFLOAT_S8_UINT).
 fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Replay, w: u32, h: u32, depth_format: vk::Format) -> Result<Vec<[u8; 4]>> {
-    let (technique, variation, pass) = find_pass(ready, vertex, fragment)?;
-    let entry = ready.effect(EFFECT).context("effect")?;
+    let (technique, variation, _) = find_pass(ready, vertex, fragment)?;
+    draw_selected(ready, EFFECT, technique, variation, replay, w, h, depth_format, None)
+}
+
+fn draw_selected(
+    ready: &EffectReadiness,
+    effect: &'static str,
+    technique: usize,
+    variation: usize,
+    replay: &Replay,
+    w: u32,
+    h: u32,
+    depth_format: vk::Format,
+    stencil_wrap: Option<&mut Vec<u8>>,
+) -> Result<Vec<[u8; 4]>> {
+    let entry = ready.effect(effect).context("effect")?;
+    let pass = entry.pass(technique, variation).context("selected Scaleform pass")?;
     let mut ids = HashMap::new();
-    let link = crate::startup_native_pass_slots::link_graphics_pass(ready, entry, EFFECT, pass.ordinal, &mut |class, hash| {
+    let link = crate::startup_native_pass_slots::link_graphics_pass(ready, entry, effect, pass.ordinal, &mut |class, hash| {
         let next = ids.len() as u16 + 1;
         *ids.entry((class, hash)).or_insert(next)
     })?;
     let user = binder::PassUserData::from_link_bytes(link.user)?;
     let slots = link.keys();
-    let mut route: SvRoute<DrawKey> = SvRoute::from_pass(ready, EFFECT, technique, variation, &pass.stages, Default::default())?;
+    let mut route: SvRoute<DrawKey> = SvRoute::from_pass(ready, effect, technique, variation, &pass.stages, Default::default())?;
     // The F span the VS reads (stage 0); the PS has no uniforms (stock psend -1).
     let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
     let plan = binder::plan(&user, &slots, &programs)?;
@@ -136,12 +151,13 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
     // One F span, read by the VS only (the PS has no uniforms: stock psend -1).
     ensure!(
         f_slots.len() == 1 && f_slots[0].1 == vk::ShaderStageFlags::VERTEX,
-        "{vertex}/{fragment}: F slots {f_slots:?}"
+        "{effect} technique {technique}: F slots {f_slots:?}"
     );
     let f_slots: Vec<_> = f_slots.into_iter().map(|(k, _)| k).collect();
     let constants = HashMap::from([((0u8, f_slots[0].slot), Arc::new(replay.rows.clone()))]);
     eprintln!(
-        "sf-hal fixture: {EFFECT} technique {technique} variation {variation} (VS 0-{vertex} PS 1-{fragment}), F slot {:?}, {} rows bytes",
+        "sf-hal fixture: {effect} technique {technique} variation {variation} ({}), F slot {:?}, {} rows bytes",
+        program_ids(&pass.stages),
         f_slots[0],
         replay.rows.len()
     );
@@ -194,7 +210,21 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
         let (vb, _) = host_buffer(&replay.vertices, vk::BufferUsageFlags::VERTEX_BUFFER)?;
         let index_bytes: Vec<u8> = replay.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
         let (ib, _) = host_buffer(&index_bytes, vk::BufferUsageFlags::INDEX_BUFFER)?;
-        let (readback, readback_memory) = host_buffer(&vec![0u8; (w * h * 4) as usize], vk::BufferUsageFlags::TRANSFER_DST)?;
+        // RGBA8 ends on a four-byte boundary. A stencil-only copy packs one byte per pixel.
+        let stencil_offset = w as usize * h as usize * 4;
+        let mut readback_size = stencil_offset;
+        let mut depth_key = NO_DEPTH;
+        let mut depth_usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
+        let mut stencil_clear = 0;
+        if stencil_wrap.is_some() {
+            ensure!(depth_format == vk::Format::D32_SFLOAT_S8_UINT);
+            depth_key[3..10].copy_from_slice(&[1, 0xff, 0xff, 1, 1, 7, 8]);
+            depth_key[22] = 1;
+            stencil_clear = 255;
+            depth_usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+            readback_size += w as usize * h as usize;
+        }
+        let (readback, readback_memory) = host_buffer(&vec![0u8; readback_size], vk::BufferUsageFlags::TRANSFER_DST)?;
         let range = vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
         let format = vk::Format::R8G8B8A8_UNORM; // stock RT fmt 10 / vk 37
         let target = device.create_image(
@@ -228,7 +258,7 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
                     .mip_levels(1)
                     .array_layers(1)
                     .samples(vk::SampleCountFlags::TYPE_1)
-                    .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED),
+                    .usage(depth_usage),
                 None,
             )?;
             let memory = choose(device.get_image_memory_requirements(image), vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
@@ -250,7 +280,7 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
         let batch = Batch {
             ids: (1, 0, 0, 4),
             colour_slot: STOCK_BLEND,
-            depth_key: NO_DEPTH,
+            depth_key,
             raster_key: NO_CULL,
             context_mask: 0xf,
             stencil_reference: 0,
@@ -290,6 +320,11 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
             .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: prior } })];
         record_load_scope(&device, cb, &[reuse_attachment(target, range, undefined, color)],
             &vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&init), || Ok(()))?;
+        let depth_access = AttachmentAccess {
+            layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            stage: vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+            access: vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+        };
         let mut retained: Vec<Lease> = vec![];
         {
             let mut rec = Recording {
@@ -305,17 +340,12 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
             };
             draws::prepare_reads(&mut rec, 0x7b1d_0000_0000, &draw)?;
             let attachment = [rendering_attachment(view, color.layout)];
-            let depth_access = AttachmentAccess {
-                layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-                stage: vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
-                access: vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
-            };
             let mut barriers = vec![reuse_attachment(target, range, color, color)];
             let depth_info = depth_target.map(|(image, dview)| {
                 barriers.push(reuse_attachment(image, depth_range, undefined, depth_access));
                 rendering_attachment(dview, depth_access.layout)
                     .load_op(vk::AttachmentLoadOp::CLEAR)
-                    .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } })
+                    .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: stencil_clear } })
             });
             let mut info = vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&attachment);
             if let Some(depth) = depth_info.as_ref() {
@@ -328,10 +358,20 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
         }
         commands.retain(frame.key(), Arc::new(retained))?;
         let copy = AttachmentAccess { layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL, stage: vk::PipelineStageFlags2::COPY, access: vk::AccessFlags2::TRANSFER_READ };
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&[reuse_attachment(target, range, color, copy)]));
+        let mut transfers = vec![reuse_attachment(target, range, color, copy)];
+        if stencil_wrap.is_some() {
+            transfers.push(reuse_attachment(depth_target.unwrap().0, depth_range, depth_access, copy));
+        }
+        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&transfers));
         device.cmd_copy_image_to_buffer(cb, target, copy.layout, readback, &[vk::BufferImageCopy::default()
             .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
             .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })]);
+        if stencil_wrap.is_some() {
+            device.cmd_copy_image_to_buffer(cb, depth_target.unwrap().0, copy.layout, readback, &[vk::BufferImageCopy::default()
+                .buffer_offset(stencil_offset as u64)
+                .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::STENCIL).layer_count(1))
+                .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })]);
+        }
         device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[vk::MemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::COPY)
             .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
@@ -339,8 +379,11 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
             .dst_access_mask(vk::AccessFlags2::HOST_READ)]));
         let submitted = commands.submit(frame.key(), vk::SubmitInfo::default())?;
         ensure!(commands.wait_complete(submitted, u64::MAX)?, "fixture GPU did not complete");
-        let mapped = device.map_memory(readback_memory, 0, u64::from(w * h * 4), vk::MemoryMapFlags::empty())?;
+        let mapped = device.map_memory(readback_memory, 0, readback_size as u64, vk::MemoryMapFlags::empty())?;
         let pixels = std::slice::from_raw_parts(mapped.cast::<[u8; 4]>(), (w * h) as usize).to_vec();
+        if let Some(stencil) = stencil_wrap {
+            *stencil = std::slice::from_raw_parts(mapped.cast::<u8>().add(stencil_offset), readback_size - stencil_offset).to_vec();
+        }
         device.unmap_memory(readback_memory);
         drop(commands);
         drop(draw);
@@ -431,6 +474,60 @@ fn compare(pixels: &[[u8; 4]], w: u32, inside: [u8; 4], outside: [u8; 4]) -> Res
 
 fn rows(values: &[[f32; 4]]) -> Vec<u8> {
     values.iter().flatten().flat_map(|f| f.to_le_bytes()).collect()
+}
+
+/// The non-batched shader uses factor.w for edge alpha. The stray green and
+/// blue bytes of vertex 3 must contribute no colour to the second triangle.
+#[test]
+fn vertex_ealpha_keeps_factor_rgb_out_of_solid_color() -> Result<()> {
+    check_vertex_ealpha(false)
+}
+
+#[test]
+fn vertex_ealpha_stencil_wrap_increments_only_covered_pixels() -> Result<()> {
+    check_vertex_ealpha(true)
+}
+
+fn check_vertex_ealpha(stencil_wrap: bool) -> Result<()> {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
+        eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
+        return Ok(());
+    };
+    const BASE: &str = "scaleform_shaders_base";
+    const W: u32 = 16;
+    let ready = full_readiness(&path)?;
+    let entry = ready.effect(BASE).context("Scaleform base effect")?;
+    let technique = entry.techniques.get(32).context("base technique 32")?;
+    assert_eq!(&ready.catalog().bytes()[technique.name.clone()], b"SF_VertexEAlpha");
+    let pass = entry.pass(32, 0).context("SF_VertexEAlpha pass")?;
+    assert_eq!(program_ids(&pass.stages), "VS 0-54 / PS 1-119");
+    let color = [32, 32, 44, 255];
+    for alpha in [255, 128] {
+        let (mut vertices, indices) = quad(color, alpha);
+        vertices[3 * 16 + 4..3 * 16 + 8].copy_from_slice(&[0, 255, 235, alpha]);
+        let replay = Replay {
+            vertices,
+            indices,
+            rows: rows(&[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]]),
+            prior: [180, 90, 12, 64],
+        };
+        let mut stencil = Vec::new();
+        let depth = if stencil_wrap { vk::Format::D32_SFLOAT_S8_UINT } else { vk::Format::UNDEFINED };
+        let pixels = draw_selected(&ready, BASE, 32, 0, &replay, W, W, depth, stencil_wrap.then_some(&mut stencil))?;
+        if stencil_wrap {
+            for y in 0..W {
+                for x in 0..W {
+                    let expected = if covered(x, y, W) { 0 } else { 255 };
+                    assert_eq!(stencil[(y * W + x) as usize], expected, "stencil ({x},{y}) alpha {alpha}");
+                }
+            }
+        }
+        let mut src = color.map(|v| f32::from(v) / 255.0);
+        src[3] *= f32::from(alpha) / 255.0;
+        compare(&pixels, W, blend(src, replay.prior), replay.prior)
+            .with_context(|| format!("SF_VertexEAlpha factor alpha {alpha}"))?;
+    }
+    Ok(())
 }
 
 /// VS 0-102 / PS 1-119 (VBatchVertexEAlpha / FVertexEAlpha). Rows per batch:

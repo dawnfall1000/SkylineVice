@@ -31,9 +31,9 @@ class WorldItemsTest(unittest.TestCase):
             at = thunk.index(bytes.fromhex('c5f877ff15')) + 5
             self.assertEqual(base + at + 4 + struct.unpack_from('<i', thunk, at)[0], iat)
 
-    def test_validates_both_entries_before_mutating_stage(self):
+    def test_validates_all_entries_before_mutating_stage(self):
         self.assertEqual(tuple(va for va, _ in cut.WINDOWS), (0x002E2040, 0x002DD270))
-        stock = {va + 0x10000: bytes.fromhex(original) for va, original in cut.WINDOWS}
+        stock = {va + 0x10000: bytes.fromhex(original) for va, original in (*cut.WINDOWS, cut.MODE_WINDOW)}
         for bad in stock:
             scene, patches = bytearray(b'prefix'), []
             def read(rva, size):
@@ -50,8 +50,8 @@ def preflight(elf, pe):
         with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
             scene, patches = bytearray(), []
             assert cut.install_world_items(scene, 0x10000000, lambda _: 0x11000000,
-                                           lambda *p: patches.append(p), lambda r, n: reader(data, r, n)) == 2
-            assert [p[0] for p in patches] == [va + 0x10000 for va, _ in cut.WINDOWS]
+                                           lambda *p: patches.append(p), lambda r, n: reader(data, r, n)) == 3
+            assert [p[0] for p in patches] == [va + 0x10000 for va, _ in (*cut.WINDOWS, cut.MODE_WINDOW)]
 
 
 if __name__ == '__main__':

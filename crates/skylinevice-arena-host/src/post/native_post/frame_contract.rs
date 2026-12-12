@@ -115,6 +115,7 @@ impl BufferRef {
             buffer: self.facts.fact().buffer,
             offset: self.offset,
             range: self.length,
+            element_stride: None,
             shader_offset: 0,
             format: None,
             lease: self.lease.clone(),

@@ -1,5 +1,6 @@
 //! Cold native backing for the subsurface owner at ELF 0x0BF1FDB0.
-//! Guest stores own publication; tokens never enter an unported consumer or destructor.
+//! Guest stores own publication. The stock CPU packer at 0133DEE0 reads the
+//! dimensions and counts below. GPU consumers and the legacy destructor remain gated.
 
 use crate::startup_targets::StartupClear;
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
@@ -16,7 +17,57 @@ use std::sync::{
 #[unsafe(no_mangle)]
 pub static skylinevice_row180_nested_subsurface_active: AtomicU8 = AtomicU8::new(0);
 
+// Only the fields read at 0133DF7B..92 and 0133E0B3..CC have established
+// semantics. Keep these immutable CPU records independent of Vulkan layouts.
+#[repr(C)]
+struct CpuImageBacking {
+    _reserved: [u8; 0x38],
+    width: u16,
+    height: u16,
+}
+
+#[repr(C)]
+struct CpuImageView {
+    _reserved: u64,
+    backing: usize,
+}
+
+struct CpuImage {
+    view: Box<CpuImageView>,
+    _backing: Box<CpuImageBacking>,
+}
+
+impl CpuImage {
+    fn new(extent: vk::Extent2D) -> Self {
+        // image_recipe decodes both dimensions directly from u16 fields.
+        let backing = Box::new(CpuImageBacking {
+            _reserved: [0; 0x38],
+            width: extent.width as u16,
+            height: extent.height as u16,
+        });
+        let view = Box::new(CpuImageView {
+            _reserved: 0,
+            backing: std::ptr::from_ref(backing.as_ref()).expose_provenance(),
+        });
+        Self { view, _backing: backing }
+    }
+}
+
+#[repr(C)]
+struct CpuBufferRoot {
+    _reserved: u64,
+    count: u32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(CpuImageView, backing) == 8);
+    assert!(std::mem::offset_of!(CpuImageBacking, width) == 0x38);
+    assert!(std::mem::offset_of!(CpuImageBacking, height) == 0x3a);
+    assert!(std::mem::offset_of!(CpuBufferRoot, count) == 8);
+};
+
 struct BufferRoot {
+    record: Box<CpuBufferRoot>,
     buffer: OwnedBuffer,
     size: u64,
     texel: bool,
@@ -41,14 +92,16 @@ struct Bank {
     owner: usize,
     image_alias: Option<Box<OwnedImageView>>,
     images: BTreeMap<u8, Box<OwnedAttachment>>,
+    cpu_image_90: Option<CpuImage>,
     buffer_aliases: BTreeMap<u8, Box<BufferAlias>>,
-    buffers: BTreeMap<u8, Box<BufferRoot>>,
+    buffers: BTreeMap<u8, BufferRoot>,
 }
 
 static BANK: Mutex<Bank> = Mutex::new(Bank {
     owner: 0,
     image_alias: None,
     images: BTreeMap::new(),
+    cpu_image_90: None,
     buffer_aliases: BTreeMap::new(),
     buffers: BTreeMap::new(),
 });
@@ -215,7 +268,14 @@ pub unsafe extern "sysv64" fn skylinevice_create_row180_nested_image(
             return Ok(0);
         };
         let image = Box::new(image);
-        let token = handle_token(&image.view);
+        let token = if slot == 0x90 {
+            let cpu = CpuImage::new(extent);
+            let token = std::ptr::from_ref(cpu.view.as_ref()).expose_provenance();
+            bank.cpu_image_90 = Some(cpu);
+            token
+        } else {
+            handle_token(&image.view)
+        };
         bank.images.insert(slot, image);
         Ok(token)
     })
@@ -336,6 +396,7 @@ pub extern "sysv64" fn skylinevice_create_row180_nested_buffer(
                 )
             }?;
             Ok(BufferRoot {
+                record: Box::new(CpuBufferRoot { _reserved: 0, count }),
                 buffer,
                 size,
                 texel,
@@ -344,8 +405,7 @@ pub extern "sysv64" fn skylinevice_create_row180_nested_buffer(
         let Some(buffer) = nullable(site, result)? else {
             return Ok(0);
         };
-        let buffer = Box::new(buffer);
-        let token = handle_token(buffer.as_ref());
+        let token = std::ptr::from_ref(buffer.record.as_ref()).expose_provenance();
         bank.buffers.insert(root, buffer);
         Ok(token)
     })
@@ -376,7 +436,7 @@ pub extern "sysv64" fn skylinevice_create_row180_nested_buffer_view(
             .get(&root)
             .context("missing subsurface buffer backing")?;
         ensure!(
-            source == handle_token(backing.as_ref()),
+            source == handle_token(backing.record.as_ref()),
             "wrong subsurface buffer backing"
         );
         let result = with_startup_device(|_, _, device| {
@@ -428,7 +488,7 @@ mod tests {
         let owner = 0x1234;
         let valid = |token| token != 0 && token != usize::MAX;
         let uint = [32, 0, 16, 0, 1, 0, 1, 0x39, 0xff, 0, 1, 0, 0, 0];
-        let float = [128, 0, 64, 0, 1, 0, 1, 0x0a, 0xff, 0, 4, 0, 0, 0];
+        let float = [1, 2, 3, 1, 1, 0, 1, 0x0a, 0xff, 0, 4, 0, 0, 0];
         let root = unsafe {
             skylinevice_create_row180_nested_image(sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26"), owner, &uint, 0x88, &[0; 4], 0)
         };
@@ -447,18 +507,36 @@ mod tests {
         };
         assert!(valid(float_root) && float_root != root);
         let mut tokens = std::collections::BTreeSet::from([root, alias, float_root]);
+        let mut slots = [0usize; 0xa0 / 8];
+        slots[0x90 / 8] = float_root;
         for (root_site, alias_site, root_slot, _, stride) in *PAIRS {
-            let count = if matches!(root_slot, 0x20 | 0x40) {
-                1
-            } else {
-                128
+            let count = match root_slot {
+                0x20 | 0x40 => 1,
+                0x50 => 129,
+                0x58 => 257,
+                0x60 => 1025,
+                0x68 => 65537,
+                _ => 128,
             };
             let root = skylinevice_create_row180_nested_buffer(root_site, owner, count, stride, 0);
             assert!(valid(root) && tokens.insert(root));
+            slots[usize::from(root_slot) / 8] = root;
             let alias = skylinevice_create_row180_nested_buffer_view(alias_site, owner, root, 0);
             assert!(valid(alias) && tokens.insert(alias));
         }
         assert_eq!(tokens.len(), 19);
+        // Read through the published identities after every factory and alias
+        // insertion. The bank retains all records for the boot lifetime.
+        unsafe {
+            let backing = ((slots[0x90 / 8] + 8) as *const usize).read_unaligned();
+            assert_eq!(((backing + 0x38) as *const u32).read_unaligned(), 0x0103_0201);
+            assert_eq!(((backing + 0x38) as *const u16).read_unaligned(), 513);
+            assert_eq!(((backing + 0x3a) as *const u16).read_unaligned(), 259);
+            let counts = [0x58, 0x60, 0x50, 0x68].map(|slot: usize| {
+                ((slots[slot / 8] + 8) as *const u32).read_unaligned()
+            });
+            assert_eq!(counts, [257, 1025, 129, 65537]);
+        }
         let bank = BANK.lock().map_err(|_| anyhow::anyhow!("bank poisoned"))?;
         assert_eq!(bank.images[&0x90].spec.range.level_count, 4);
         for (_, _, root, alias, stride) in *PAIRS {

@@ -149,6 +149,25 @@ pub unsafe fn declare_engine(image: usize, sink: Sink<'_, '_>, lane: u8, a2: u8,
     }
 }
 
+/// Whole-buffer compute declaration (0023F890, a2=1, mode 0x85) when
+/// the producer already owns the native resource and has no guest record.
+/// The key identifies this publication and the lease keeps its backing live.
+pub fn declare_whole_buffer_85(
+    rec: &mut Recording<'_>,
+    image: usize,
+    key: u64,
+    buffer: vk::Buffer,
+    lease: Lease,
+) -> Result<Declared> {
+    if !ra::declare_enabled() {
+        return Ok(Declared::Disabled);
+    }
+    ensure!(key != 0 && buffer != vk::Buffer::null(), "missing native whole-buffer declaration identity");
+    let (access, _) = ra::decode_access(0x85, 1)?;
+    let op = AccessOp { lane: 1, key, range: Range::Whole, access: Access::Engine(access) };
+    apply_declaration(rec, image, &op, Resolved::Buffer { owner: "native whole buffer", buffer, lease })
+}
+
 fn engine_range(fields: &ResourceRecord, packed: u64, found: &Resolved) -> Result<Range> {
     if !fields.is_typed_texture() {
         return Ok(Range::Whole);
@@ -391,6 +410,38 @@ mod tests {
         let bad = AccessOp { lane: 0, key: 1, range: Range::Whole, access: Access::Engine(decode_access_fields(0x84, 0).unwrap()) };
         assert!(declare(image, Sink::Log(7), bad).is_err());
         assert_eq!(resolve(image, 0).map(|_| ()), None);
+    }
+
+    #[test]
+    fn whole_buffer_85_respects_gate_retains_and_forgets() -> Result<()> {
+        use ash::vk::Handle;
+        use std::sync::Arc;
+
+        // A first declaration has no earlier access to order, so this test
+        // does not need a driver. Forgetting the tracker restores that state.
+        let device = unsafe { ash::Device::load_with(|_| std::ptr::null(), vk::Device::null()) };
+        let image = 0x1890_0085;
+        let buffer = vk::Buffer::from_raw(0x189);
+        let owner = Arc::new(0u8);
+        let key = Arc::as_ptr(&owner) as u64;
+        let mut leases = Vec::new();
+        let mut retain = |lease: Lease| { leases.push(lease); Ok(()) };
+        let mut rec = Recording {
+            device: &device, command: vk::CommandBuffer::null(), frame: 0,
+            key: None, dynamic_rendering: false, retain: &mut retain,
+        };
+        {
+            let _gate = ra::DeclareScope::new(false);
+            assert_eq!(declare_whole_buffer_85(&mut rec, image, key, buffer, owner.clone())?, Declared::Disabled);
+            assert_eq!(Arc::strong_count(&owner), 1);
+        }
+        let _gate = ra::DeclareScope::new(true);
+        for count in [2, 3] {
+            assert_eq!(declare_whole_buffer_85(&mut rec, image, key, buffer, owner.clone())?, Declared::Recorded { barriers: 0 });
+            assert_eq!(Arc::strong_count(&owner), count);
+            forget_buffer(image, buffer);
+        }
+        Ok(())
     }
 
     #[test]

@@ -429,6 +429,50 @@ pub extern "sysv64" fn skylinevice_retire_deferred_lighting_targets(image: usize
     }).unwrap_or(2)
 }
 
+/// Job 62, 06F68675..06F686C2: the graphics 0x83 declaration orders the
+/// child's 1c image without changing its layout. The stock wrapper is absent,
+/// so conservatively order the complete six-mip chain and retain its generation.
+fn order_1c(rec: &mut crate::startup_reader_chokes::Recording<'_>, image: usize, target: &Arc<DeferredLightingTarget>) -> Result<usize> {
+    let lease: Lease = target.clone();
+    crate::startup_reader_chokes::apply_image_access(
+        rec,
+        image,
+        target.base.image,
+        target.base.spec.format,
+        Some((DeferredLightingSlot::Format1c.mip_levels(), 1)),
+        None,
+        sv_frame::resource_access::Want::OrderOnly,
+        &lease,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_deferred_lighting_declare_1c(image: usize, child: usize) -> u32 {
+    effect_bridge_result("job 62 deferred-lighting 1c declaration", || {
+        // Release the registry lock before entering the recording services.
+        // A tagged child can never fall back to a console wrapper.
+        let target = with_startup_deferred_lighting(|_, _, _, owners| {
+            Ok(owners.get(&(image, child)).and_then(|g| g.acquire(DeferredLightingSlot::Format1c)))
+        })?
+        .flatten()
+        .with_context(|| format!("no 1c target for image {image:#x} child {child:#x}"))?;
+        if !sv_frame::resource_access::declare_enabled() {
+            return Ok(1);
+        }
+        let mut barriers = 0;
+        let recorded = crate::startup_resource_access_bridge::try_record(image, |rec| {
+            barriers = order_1c(rec, image, &target)?;
+            Ok(())
+        })?;
+        ensure!(recorded, "06F686BD child {child:#x} has no active native recording");
+        sv_core::startup_guard_log::observe_once("job 62 deferred-lighting 1c declaration", child as u64, || {
+            format!("06F686BD deferred-lighting child {child:#x} 1c order-only barriers={barriers}")
+        });
+        Ok(1)
+    })
+    .unwrap_or(2)
+}
+
 /// Native mip generation for the two child mip calls `01985A41` (`rdi = [child+0x7fe8]`, format
 /// 0x1c) and `01986435` (`rdi = [child+0x8028]`, format 0x31), both `call 01987B40` with first
 /// source mip 0. The native child leaves those fields null, so a null `rdi` at these two calls
@@ -486,6 +530,14 @@ pub extern "sysv64" fn skylinevice_deferred_lighting_runtime_status(image: usize
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_lighting_declaration_refuses_missing_child() {
+        for enabled in [false, true] {
+            let _gate = sv_frame::resource_access::DeclareScope::new(enabled);
+            assert_eq!(skylinevice_deferred_lighting_declare_1c(0, 0), 2);
+        }
+    }
 
     struct VulkanInstance(Instance);
     impl Drop for VulkanInstance {
@@ -560,7 +612,22 @@ mod tests {
                 assert_ne!(target.sampled_chain(), vk::ImageView::null());
                 assert!(target.sampled_mip(last).is_some());
                 assert!(target.color_attachment(last + 1).is_none());
-                target.retain_for_recording(&mut commands, frame.key())?;
+                if slot == DeferredLightingSlot::Format1c {
+                    // A fresh untracked image has no earlier access to order.
+                    // Even then this lease must survive bank retirement below.
+                    let key = frame.key();
+                    let mut rec = crate::startup_reader_chokes::Recording {
+                        device,
+                        command: frame.command_buffer(),
+                        frame: key.generation(),
+                        key: Some(key),
+                        dynamic_rendering: false,
+                        retain: &mut |lease| commands.retain(key, lease),
+                    };
+                    assert_eq!(order_1c(&mut rec, 0x1c00, &target)?, 0);
+                } else {
+                    target.retain_for_recording(&mut commands, frame.key())?;
+                }
                 let barrier = vk::ImageMemoryBarrier::default()
                     .image(target.image())
                     .subresource_range(color_mips(0, slot.mip_levels()))

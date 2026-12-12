@@ -44,6 +44,66 @@ pub fn kyty_host() -> bool {
     !abi.is_null() && unsafe { core::mem::transmute::<*const c_void, Abi>(abi)() } == KYTY_HOST_ABI
 }
 
+type TcbGsOffset = unsafe extern "C" fn() -> u32;
+
+enum ThreadHost {
+    AnyPs5,
+    Kyty(Option<TcbGsOffset>),
+}
+
+static THREAD_HOST: std::sync::LazyLock<ThreadHost> = std::sync::LazyLock::new(|| {
+    if !kyty_host() {
+        return ThreadHost::AnyPs5;
+    }
+    let export = kyty_export(c"skylinevice_kyty_tcb_gs_offset");
+    // SAFETY: this process-lifetime Kyty bridge export returns a uint32_t.
+    ThreadHost::Kyty((!export.is_null()).then(|| unsafe {
+        core::mem::transmute::<*const c_void, TcbGsOffset>(export)
+    }))
+});
+
+impl ThreadHost {
+    fn tcb(&self, read_gs: impl FnOnce(usize) -> usize) -> Option<usize> {
+        let Self::Kyty(export) = self else { return None };
+        // The bridge publishes its GS offset at attach. Neither that offset
+        // nor the calling thread's TCB may be cached with the process host.
+        let offset = export.map_or(0, |get| unsafe { get() }) as usize;
+        Some(if offset == 0 { 0 } else { read_gs(offset) })
+    }
+}
+
+/// Current guest FS:[0] on Kyty. Only AnyPS5 returns None. A missing
+/// export, pending attach, or unbound Kyty thread returns Some(0).
+pub fn kyty_thread_tcb() -> Option<usize> {
+    THREAD_HOST.tcb(|offset| {
+        let tcb: usize;
+        // SAFETY: the compatible host supplies a TEB-relative slot for the
+        // calling thread. This is the TCB itself, without a PE TLS bias.
+        unsafe {
+            core::arch::asm!("mov {}, gs:[{}]", out(reg) tcb, in(reg) offset, options(nostack, readonly, preserves_flags));
+        }
+        tcb
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kyty_tcb_never_falls_back_to_pe_tls() {
+        unsafe extern "C" fn pending() -> u32 { 0 }
+        unsafe extern "C" fn attached() -> u32 { 0x14d8 }
+        assert_eq!(ThreadHost::AnyPs5.tcb(|_| unreachable!()), None);
+        assert_eq!(ThreadHost::Kyty(None).tcb(|_| unreachable!()), Some(0));
+        assert_eq!(ThreadHost::Kyty(Some(pending)).tcb(|_| unreachable!()), Some(0));
+        let host = ThreadHost::Kyty(Some(attached));
+        for value in [0, 0x20004D300, 0x200050000] {
+            assert_eq!(host.tcb(|offset| { assert_eq!(offset, 0x14d8); value }), Some(value));
+        }
+    }
+}
+
 /// Address of a console-service provider export.
 ///
 /// AnyPS5: `GetProcAddress(GetModuleHandleA(module), name)`. KytyPS5: the

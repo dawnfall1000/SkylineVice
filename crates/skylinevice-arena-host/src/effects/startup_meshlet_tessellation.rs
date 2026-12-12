@@ -63,6 +63,50 @@ struct Registration {
 static TESSELLATION_BINDING: Mutex<Option<Binding>> = Mutex::new(None);
 static CULLING_BINDING: Mutex<Option<Binding>> = Mutex::new(None);
 
+/// The selected pass 11 program at PCs 0..28 writes one zero per active
+/// dword. Only this mounted program can be replaced by the native fill.
+pub(crate) fn verify_selection_clear(image: usize) -> Result<()> {
+    verify_culling_program(image, 11, 663, 0x6293_c1df_a99c_200a)
+}
+
+/// Pass 10 stores [0, 1, 1] with buffer_store_dwordx3 at PC 0x18.
+pub(crate) fn verify_dispatch_setup(image: usize) -> Result<()> {
+    verify_culling_program(image, 10, 662, 0x31a6_0d63_03b2_9a4d)
+}
+
+fn verify_culling_program(image: usize, variation: usize, ordinal: u32, expected_hash: u64) -> Result<()> {
+    let (ready, selector, id) = {
+        let slot = CULLING_BINDING.lock().map_err(|_| anyhow::anyhow!("meshlet culling lock poisoned"))?;
+        let binding = slot.as_ref().filter(|b| b.image == image)
+            .context("missing meshlet culling registration for image")?;
+        let id = *binding._stages.get(variation)
+            .with_context(|| format!("meshlet culling pass {variation} not registered"))?;
+        (Arc::clone(&binding._readiness), binding.selector, id)
+    };
+    ensure!(
+        id.family == 5 && id.ordinal == ordinal,
+        "unexpected meshlet culling pass {variation} stage {id:?}"
+    );
+    let effect = ready.effect("meshlet_culling").context("missing meshlet_culling effect")?;
+    let index = effect.techniques.get(usize::from(selector))
+        .context("missing meshlet culling technique")?
+        .passes.clone().nth(variation)
+        .with_context(|| format!("missing meshlet culling variation {variation}"))?;
+    let pass = effect.passes.get(index)
+        .with_context(|| format!("missing meshlet culling pass {variation}"))?;
+    ensure!(
+        matches!(pass.stages, PassStages::Compute(selected) if selected == id),
+        "meshlet culling pass {variation} stage differs from registration"
+    );
+    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
+    let hash = sv_shader::fnv1a64(input.code);
+    ensure!(
+        hash == expected_hash,
+        "unexpected meshlet culling pass {variation} program {hash:#018x}"
+    );
+    Ok(())
+}
+
 /// Reproduce the three independent semantic lookups at the outer startup
 /// call, keeping their original store order and zero-on-miss behavior.
 ///

@@ -23,7 +23,7 @@ use crate::vk_device::{self, EnabledShaderFeatures};
 use super::draw_ops::GeomOp;
 use super::inline_vertex;
 use super::mesh_draw::{self, MeshPass, MeshletHeader};
-use super::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
+use super::title_mem::{ImageMemory, TitleMemory};
 use super::vk_record::{self, OpResources};
 
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
@@ -187,15 +187,17 @@ struct PipelineKey {
     attach: Attachments,
 }
 
-struct Program {
+pub(crate) struct Program {
+    key: ProgramKey,
     // Keeps the readiness address in ProgramKey from being recycled.
     _ready: Arc<EffectReadiness>,
-    pass: MeshPass,
+    pub(crate) pass: MeshPass,
 }
 
 #[derive(Default)]
 struct Cache {
-    programs: HashMap<ProgramKey, Result<Arc<Program>, String>>,
+    // Negative results must pin the readiness identity just as successful programs do.
+    programs: HashMap<ProgramKey, Result<Arc<Program>, (Arc<EffectReadiness>, String)>>,
     pipelines: HashMap<PipelineKey, (Arc<SvPipeline>, binder::Signature)>,
 }
 
@@ -212,10 +214,54 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, stages: &PassStages, 
     let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
     let program = cache.programs.entry(key.clone()).or_insert_with(|| {
         mesh_draw::lower_pass_mesh(ready, stages, enabled)
-            .map(|pass| Arc::new(Program { _ready: ready.clone(), pass }))
-            .map_err(|why| format!("{why:#}"))
+            .map(|pass| Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass }))
+            .map_err(|why| (ready.clone(), format!("{why:#}")))
     });
-    program.as_ref().map(Arc::clone).map_err(|why| anyhow::anyhow!("{why}"))
+    program.as_ref().map(Arc::clone).map_err(|(_, why)| anyhow::anyhow!("{why}"))
+}
+
+/// Resolve the same mounted variation and cache entry as a direct mesh draw.
+/// No pass globals, renderer lock or active command buffer are needed here.
+pub(crate) fn depth_program(
+    device: vk::Device,
+    enabled: EnabledShaderFeatures,
+    plan: &super::world_material::MaterialPlan<Arc<EffectReadiness>>,
+    selector: u8,
+    relative: u32,
+) -> Result<Arc<Program>> {
+    let ready = &plan.readiness;
+    let entry = ready.effect(plan.name).context("missing mounted depth effect")?;
+    ensure!(entry.ordinal == plan.effect_ordinal, "depth effect ordinal changed");
+    let key = ProgramKey {
+        image: plan.image,
+        device,
+        readiness: Arc::as_ptr(ready) as usize,
+        effect: entry.ordinal,
+        technique: usize::from(selector),
+        variation: relative as usize,
+    };
+    let pass = entry.pass(key.technique, key.variation).context("missing selected depth variation")?;
+    ensure!(pass.ordinal == plan.pass_ordinal, "depth pass {} differs from selected {}", plan.pass_ordinal, pass.ordinal);
+    program(&key, ready, &pass.stages, enabled)
+}
+
+/// Job 65 binds the combined depth/stencil view without colour attachments.
+pub(super) fn depth_pipeline(
+    device: &Device,
+    enabled: EnabledShaderFeatures,
+    program: &Program,
+    plan: &BindPlan,
+    state: InternerState,
+    format: vk::Format,
+) -> Result<Arc<SvPipeline>> {
+    ensure!(program.key.device == device.handle(), "depth mesh program belongs to another device");
+    ensure!(format == vk::Format::D32_SFLOAT_S8_UINT, "unsupported depth mesh format {format:?}");
+    let key = PipelineKey {
+        program: program.key.clone(),
+        state,
+        attach: Attachments { colors: vec![], depth: format, stencil: format },
+    };
+    pipeline(device, enabled, key, &program.pass, plan)
 }
 
 fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, pass: &MeshPass, plan: &BindPlan) -> Result<Arc<SvPipeline>> {
@@ -263,8 +309,13 @@ struct MeshletBinding {
     binding: NativeBinding,
 }
 
+/// Shared table-A identity for direct draws and job 65's placed meshlet views.
+pub(crate) fn meshlet_location(mem: &dyn TitleMemory) -> Result<(u16, usize)> {
+    meshlet_slot(mem.u16_at(mem.global(u32::try_from(*MESHLET_SEMANTIC)?))?)
+}
+
 fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<MeshletBinding> {
-    let (mesh_slot, offset) = meshlet_slot(mem.u16_at(image + PE_BIAS + *MESHLET_SEMANTIC)?)?;
+    let (mesh_slot, offset) = meshlet_location(mem)?;
     let record = mem.u64_at(ctx + offset)? as usize;
     ensure!(record != 0, "meshlet table-A slot {mesh_slot} is null");
     // The slot holds the aux view, not the root. The raw-view owner takes the

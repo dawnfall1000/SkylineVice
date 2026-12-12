@@ -522,21 +522,77 @@ pub(crate) struct InternerState {
     pub blend_constants: [u32; 4],
 }
 
+/// Read the interned keys before any context-dependent dynamic values.
+/// Raster ids fit in one byte and are always below POOL_IDS.
+unsafe fn interner_keys(
+    image: usize,
+    color: u16,
+    depth: u16,
+    raster: u8,
+) -> Result<([u8; COLOR_RECORD], [u8; DEPTH_RECORD], [u8; RASTER_RECORD])> {
+    ensure!(usize::from(color) < POOL_IDS && usize::from(depth) < POOL_IDS,
+        "state id outside the interner pools: color {}, depth {}", color, depth);
+    let at = |va: usize| image + PE_SHIFT + va;
+    Ok(unsafe {
+        (
+            rd(at(*COLOR_TABLE) + usize::from(color) * COLOR_RECORD),
+            rd(at(*DEPTH_TABLE) + usize::from(depth) * DEPTH_RECORD),
+            rd(at(*RASTER_TABLE) + usize::from(raster) * RASTER_RECORD),
+        )
+    })
+}
+
 /// # Safety
 /// `image` and `ctx` describe the live title image and draw context.
 pub(crate) unsafe fn interner_state(image: usize, ctx: usize) -> Result<InternerState> {
     let ids = unsafe { engine_ids(ctx) };
-    ensure!((ids.color as usize) < POOL_IDS && (ids.depth as usize) < POOL_IDS,
-        "state id outside the interner pools: color {}, depth {}", ids.color, ids.depth);
-    let at = |va: usize| image + PE_SHIFT + va;
+    let (color_key, depth_key, raster_key) =
+        unsafe { interner_keys(image, ids.color, ids.depth, ids.raster)? };
     Ok(unsafe { InternerState {
-        color_key: rd(at(*COLOR_TABLE) + ids.color as usize * COLOR_RECORD),
-        depth_key: rd(at(*DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD),
-        raster_key: rd(at(*RASTER_TABLE) + ids.raster as usize * RASTER_RECORD),
+        color_key,
+        depth_key,
+        raster_key,
         write_mask: rd(ctx + CTX_WRITE_MASK),
         stencil_reference: rd(ctx + CTX_STENCIL_REF),
         blend_constants: rd(ctx + CTX_BLEND_CONSTANTS),
     } })
+}
+
+/// Fixed state for an engine producer with explicit ids and dynamic values.
+///
+/// # Safety
+/// For in-range ids, `image` must be the live title image with readable interner tables.
+pub(crate) unsafe fn interner_state_from_ids(
+    image: usize,
+    color: u16,
+    depth: u16,
+    raster: u8,
+    write_mask: u64,
+    stencil_reference: u32,
+    blend_constants: [u32; 4],
+) -> Result<InternerState> {
+    let (color_key, depth_key, raster_key) = unsafe { interner_keys(image, color, depth, raster)? };
+    Ok(InternerState {
+        color_key,
+        depth_key,
+        raster_key,
+        write_mask,
+        stencil_reference,
+        blend_constants,
+    })
+}
+
+#[test]
+fn explicit_interner_ids_reject_out_of_range_before_title_reads() {
+    for (color, depth) in [(0x200, 11), (37, 0x200), (u16::MAX, u16::MAX)] {
+        // SAFETY: each pair fails the pool check before the image is accessed.
+        let error = unsafe { interner_state_from_ids(0, color, depth, 0, !0, 255, [1f32.to_bits(); 4]) }
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("state id outside the interner pools: color {color}, depth {depth}")
+        );
+    }
 }
 
 pub(crate) fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {

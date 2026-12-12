@@ -1,6 +1,9 @@
-//! Row 180 hair key tables: CPU state remains guest-owned. Native GPU use is
-//! deliberately fenced off at the transfer call until its recorder is lowered.
-use std::{ptr, sync::Mutex};
+//! Row 180 hair key tables. The guest updates a persistent shadow. Job 62
+//! snapshots it at each full-bank copy so the next open cannot race the GPU.
+use std::{ptr, sync::{Arc, Mutex}};
+
+use crate::startup_reader_chokes::{Lease, Recording, apply_image_access};
+use sv_frame::resource_access::{NativeAccess, Want};
 
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
@@ -280,6 +283,19 @@ impl Shadow {
     ) -> Result<Self> {
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         let layout = ShadowLayout::new(height, limits.optimal_buffer_copy_row_pitch_alignment)?;
+        let shadow = unsafe { Self::allocate(instance, physical, device, layout)? };
+        // Only a new generation clears the shadow. Reopening preserves untouched rows.
+        unsafe { (shadow.mapped as *mut u8).write_bytes(0, layout.extent as usize) };
+        shadow.flush()?;
+        Ok(shadow)
+    }
+
+    unsafe fn allocate(
+        instance: &Instance,
+        physical: vk::PhysicalDevice,
+        device: &Device,
+        layout: ShadowLayout,
+    ) -> Result<Self> {
         let info = vk::BufferCreateInfo::default()
             .size(layout.extent.into())
             .usage(vk::BufferUsageFlags::TRANSFER_SRC)
@@ -315,10 +331,6 @@ impl Shadow {
         .context("persistently map the hair source shadow")?;
         ensure!(!ptr.is_null(), "hair shadow returned a null mapping");
         result.mapped = ptr as usize;
-        // Only a new generation clears the shadow; opening another write
-        // lease or recycling keys preserves all untouched rows.
-        unsafe { ptr.cast::<u8>().write_bytes(0, layout.extent as usize) };
-        result.flush()?;
         Ok(result)
     }
 
@@ -351,7 +363,7 @@ impl Drop for Shadow {
 struct Generation {
     roots: [Box<Shell<0x50>>; 2],
     _inline: Box<Shell<0x20>>,
-    destination: Image,
+    destination: Arc<Image>,
     source: Shadow,
     leased: bool,
 }
@@ -395,7 +407,7 @@ impl Generation {
         Ok(Self {
             roots,
             _inline: inline,
-            destination,
+            destination: Arc::new(destination),
             source,
             leased: false,
         })
@@ -408,63 +420,57 @@ impl Generation {
         [self.root(0), self.root(1)]
     }
 
-    /// Prepared recording primitive; the retail guard does NOT call this.
-    /// Caller must exclusively own the command buffer, retain this generation
-    /// through abort or completion, and block reopen until the copy retires.
-    /// `previous_stages` and `previous_access` describe the actual last use.
-    #[allow(dead_code)]
-    unsafe fn record_upload(
-        &self,
-        command: vk::CommandBuffer,
-        recipe: Recipe,
-        old_layout: vk::ImageLayout,
-        previous_stages: vk::PipelineStageFlags2,
-        previous_access: vk::AccessFlags2,
-        readers: vk::PipelineStageFlags2,
-    ) -> Result<()> {
+    /// Copy the padding too. VkBufferImageCopy takes the pitch in texels.
+    ///
+    /// # Safety
+    /// Hold OWNER after writer quiescence. `owner` addresses this live title bank.
+    unsafe fn snapshot(&self, owner: usize, recipe: Recipe) -> Result<Upload> {
         ensure!(!self.leased, "hair transfer overlaps a CPU write lease");
-        ensure!(
-            !readers.is_empty(),
-            "hair transfer requires a consumer stage"
-        );
-        let image = self.destination.handle;
-        let device = &self.destination.device;
-        let transition = vk::ImageMemoryBarrier2::default()
-            .image(image)
-            .subresource_range(color_range())
-            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED);
-        let before = [transition
-            .old_layout(old_layout)
-            .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
-            .src_stage_mask(previous_stages)
-            .src_access_mask(previous_access)
-            .dst_stage_mask(vk::PipelineStageFlags2::COPY)
-            .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)];
-        let after = [transition
-            .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
-            .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
-            .src_stage_mask(vk::PipelineStageFlags2::COPY)
-            .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-            .dst_stage_mask(readers)
-            .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)];
+        // The caller has matched this exact live title bank for this generation.
+        let roots = unsafe { [get::<usize>(owner, 0), get::<usize>(owner, 8)] };
+        ensure!(roots == self.identities(), "hair transfer root generation mismatch");
+        ensure!(unsafe { get::<usize>(owner, 0x18) } == 0, "hair transfer mapping still open");
+        let source = with_startup_device(|instance, physical, device| unsafe {
+            ensure!(device.handle() == self.destination.device.handle(), "hair transfer device changed");
+            let copy = Shadow::allocate(instance, physical, device, self.source.layout)?;
+            ptr::copy_nonoverlapping(self.source.mapped as *const u8, copy.mapped as *mut u8, copy.layout.extent as usize);
+            copy.flush()?;
+            Ok(Arc::new(copy))
+        })?;
+        Ok(Upload { source, destination: self.destination.clone(), recipe })
+    }
+}
+
+struct Upload {
+    source: Arc<Shadow>,
+    destination: Arc<Image>,
+    recipe: Recipe,
+}
+
+impl Upload {
+    /// Called between passes in the synchronous primary recording. Each
+    /// apply_image_access retains the destination through the frame fence.
+    fn record_upload(&self, image: usize, rec: &mut Recording<'_>) -> Result<()> {
+        ensure!(rec.key.is_some() && rec.command != vk::CommandBuffer::null(), "hair transfer has no active primary");
+        ensure!(rec.device.handle() == self.destination.device.handle(), "wrong hair transfer recording device");
+        (rec.retain)(self.source.clone())?;
+        let lease: Lease = self.destination.clone();
+        let transition = |rec: &mut Recording<'_>, state| {
+            apply_image_access(rec, image, self.destination.handle, self.recipe.vk_format, Some((1, 1)), None, Want::State(state), &lease)
+        };
+        transition(rec, NativeAccess::TransferDst.state())?;
         unsafe {
-            device.cmd_pipeline_barrier2(
-                command,
-                &vk::DependencyInfo::default().image_memory_barriers(&before),
-            );
-            device.cmd_copy_buffer_to_image(
-                command,
+            rec.device.cmd_copy_buffer_to_image(
+                rec.command,
                 self.source.handle,
-                image,
+                self.destination.handle,
                 vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                &[self.source.layout.copy_region(recipe.height)],
-            );
-            device.cmd_pipeline_barrier2(
-                command,
-                &vk::DependencyInfo::default().image_memory_barriers(&after),
+                &[self.source.layout.copy_region(self.recipe.height)],
             );
         }
+        let mut sampled = NativeAccess::Sampled.state();
+        sampled.stage |= vk::PipelineStageFlags2::COMPUTE_SHADER;
+        transition(rec, sampled)?;
         Ok(())
     }
 }
@@ -744,10 +750,11 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_close(image: usize, site: u32
     1
 }
 
-/// 0 = replay original CALL; 2 = focused unsupported-operation trap.
-/// Transfer and retail destructor never consume native texture shells.
+/// 0 replays the original call, 1 resumes after a recorded copy, 2 refuses.
+/// # Safety
+/// The checked call supplies the live image containing all three bank globals.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_hair_key_guard(
+pub unsafe extern "sysv64" fn skylinevice_hair_key_guard(
     image: usize,
     site: u32,
     operand: usize,
@@ -758,15 +765,41 @@ pub extern "sysv64" fn skylinevice_hair_key_guard(
     let Some(state) = guard.as_ref().filter(|state| state.image == image) else {
         return 0;
     };
-    for (i, bank) in BANKS.iter().enumerate() {
+    if let Some(i) = BANKS.iter().position(|b| b.copy == site) {
+        let recipe = BANKS[i];
         let slot = &state.slots[i];
-        if BANKS.iter().any(|b| b.copy == site)
-            && va(image, bank.owner) == Some(operand)
-            && slot.owns()
-        {
-            eprintln!("[arena] hair key bank transfer has no native recorder at {site:#010x}");
+        if va(image, recipe.owner) != Some(operand) {
+            let other_native = BANKS.iter().zip(&state.slots).any(|(b, s)| va(image, b.owner) == Some(operand) && s.owns());
+            return if slot.owns() || other_native { REJECT } else { 0 };
+        }
+        if !slot.owns() {
+            return 0;
+        }
+        if slot.pending.is_some() || slot.failed {
             return REJECT;
         }
+        let Some(pair) = slot.active.as_ref() else { return REJECT };
+        let Some(upload) = sv_core::startup_guard_log::effect_bridge_result("hair key bank snapshot", || {
+            unsafe { pair.snapshot(operand, recipe) }
+        }) else { return REJECT };
+        drop(guard);
+        return sv_core::startup_guard_log::effect_bridge_result("hair key bank transfer", || {
+            let mut frame = None;
+            let recorded = crate::startup_resource_access_bridge::try_record(image, |rec| {
+                upload.record_upload(image, rec)?;
+                frame = rec.key;
+                Ok(())
+            })?;
+            let frame = frame.filter(|_| recorded).with_context(|| format!("hair key bank transfer {site:08X} has no active primary"))?;
+            sv_core::startup_guard_log::observe_once("hair key bank transfer", u64::from(site), || {
+                let layout = upload.source.layout;
+                format!("hair key transfer {site:08X} height={} pitch={} bytes={} frame={frame:?}", recipe.height, layout.pitch, layout.extent)
+            });
+            Ok(1)
+        }).unwrap_or(REJECT);
+    }
+    for (i, bank) in BANKS.iter().enumerate() {
+        let slot = &state.slots[i];
         if let Some(n) = bank.release.iter().position(|&s| s == site) {
             let matches = |g: &Generation| g.root(n) == operand;
             if slot.active.as_ref().is_some_and(matches)
@@ -783,4 +816,129 @@ pub extern "sysv64" fn skylinevice_hair_key_guard(
         }
     }
     0
+}
+
+#[test]
+#[ignore = "requires an isolated Vulkan renderer pool"]
+fn hair_key_bank_upload_vulkan() -> Result<()> {
+    let mut guest = vec![0u8; 0x10140];
+    let first = guest.as_mut_ptr() as usize + 0x10000;
+    let image = first - 0x0e686418;
+    let recipes = [(150u16, 0x1d, 0x08b89618, 0x0626e8ac, 0x06f6a05d, 0x064debd8),
+                   (128, 0x1c, 0x08b8962e, 0x0626e7e1, 0x06f6a04e, 0x064dec38),
+                   (320, 0x29, 0x08b89644, 0x0626e977, 0x06f6a06c, 0x064dec98)];
+    ensure!(crate::renderer_resources::skylinevice_initialize_renderer_pool(256));
+    let mut commands = crate::renderer_resources::create_startup_frame_commands()?;
+    let device = with_startup_device(|_, _, device| Ok(device.clone()))?;
+    let frame = commands.begin(0)?.context("busy hair upload fixture")?;
+    let key = frame.key();
+    let mut retired = Vec::new();
+    unsafe {
+        for (i, (height, format, caller, map, copy, release)) in recipes.into_iter().enumerate() {
+            let owner = first + i * 0x68;
+            let [lo, hi] = height.to_le_bytes();
+            let desc = [64u8, 0, lo, hi, 1, 0, 1, format, 0, 0, 1, 0, 0, 0];
+            let caller = image + 0x10000 + caller;
+            let desc = desc.as_ptr() as usize;
+            put(owner - 0x10000, 0, 0xDEADC0DEusize);
+            put(owner, 0x10, 0x0123456789usize);
+            put(owner, 0x60, 0x100u32);
+            assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller+1, 0, 0), 1);
+            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x19), 3);
+            assert_eq!(skylinevice_hair_key_guard(image, copy, owner), 0);
+            if i == 0 {
+                // Prior stock state: both calls replay, even when the first stock return was NULL.
+                put(owner, 0, 0x1111usize);
+                assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, 0x1111), 1);
+                put(owner, 0, 0usize);
+                assert_eq!(skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, 0), 1);
+                // Simulate the pending null pair from a failed allocation.
+                OWNER.lock().unwrap().as_mut().unwrap().slots[i].pending = Some(None);
+                assert_eq!(skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, 0), 0);
+                assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 0);
+            }
+            let dst = skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, 0);
+            assert!(dst > 2);
+            put(owner, 0, dst);
+            assert_eq!(skylinevice_hair_key_guard(image, copy, owner), REJECT);
+            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 2);
+            let src = skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, 0);
+            assert!(src > 2 && dst != src);
+            put(owner, 8, src);
+            let view = get::<usize>(dst, 0x28);
+            assert_eq!(get::<usize>(view, 8), dst);
+            assert_eq!(get::<usize>(src, 0x28), 0);
+            assert_eq!(get::<u16>(src, 0x10) & 0x1f80, 0x0980);
+            assert_eq!(get::<u8>(dst, 0x3f), format);
+            // The thread has no active primary. Replaying into stock would dereference the native shell.
+            assert_eq!(skylinevice_hair_key_guard(image, copy, owner), REJECT);
+            assert_eq!(skylinevice_hair_key_guard(image, BANKS[(i + 1) % 3].copy, owner), REJECT);
+            assert_eq!(skylinevice_hair_key_guard(image, release, dst), 2);
+            put(owner, 0x48, src);
+            put(owner, 0x54, 2u8);
+            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 1);
+            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 2);
+            let mapped = get::<usize>(owner, 0x18);
+            let pitch = get::<u32>(owner, 0x20);
+            let size = (usize::from(height)-1) * pitch as usize;
+            assert_eq!(mapped, get::<usize>(src, 0x18));
+            assert!(pitch >= 256 && pitch % 4 == 0);
+            assert_eq!(get::<u32>(owner, 0x24), u32::from(height)*pitch);
+            assert_eq!(get::<u32>(owner, 0x30), u32::from(height)*pitch);
+            put(mapped, size + 252, 0xCAFEDEADu32);
+            assert_eq!(skylinevice_hair_key_guard(image, copy, owner), REJECT);
+            assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, dst), 2);
+            assert_eq!(skylinevice_hair_key_close(image, 0x06288274), 1);
+            assert_eq!(get::<usize>(owner, 0x18), 0);
+            let upload = {
+                let guard = OWNER.lock().unwrap();
+                let pair = guard.as_ref().unwrap().slots[i].active.as_ref().unwrap();
+                pair.snapshot(owner, BANKS[i])?
+            };
+            assert_ne!(upload.source.mapped, mapped);
+            assert_eq!(upload.source.layout.pitch, pitch);
+            assert_eq!(upload.source.layout.extent, pitch * u32::from(height));
+            let region = upload.source.layout.copy_region(height);
+            assert_eq!(region.buffer_row_length, pitch / 4);
+            assert_eq!(region.image_extent.height, u32::from(height));
+            let mut rec = Recording {
+                device: &device,
+                command: frame.command_buffer(),
+                key: Some(key),
+                frame: key.generation(),
+                dynamic_rendering: true,
+                retain: &mut |lease| commands.retain(key, lease),
+            };
+            upload.record_upload(image, &mut rec)?;
+            retired.push((Arc::downgrade(&upload.source), Arc::downgrade(&upload.destination)));
+            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 1);
+            assert_eq!(get::<usize>(owner, 0x18), mapped);
+            assert_eq!(get::<u32>(mapped, size + 252), 0xCAFEDEAD);
+            assert_eq!(get::<u32>(mapped, 0), 0);
+            put(mapped, size + 252, 0x12345678u32);
+            assert_eq!(get::<u32>(upload.source.mapped, size + 252), 0xCAFEDEAD);
+            drop(upload);
+            assert_eq!(skylinevice_hair_key_close(image, 0x06288274), 1);
+            let new_dst = skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, dst);
+            assert!(new_dst > 2 && new_dst != dst);
+            put(owner, 0, new_dst);
+            let new_src = skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, src);
+            assert!(new_src > 2 && new_src != src);
+            put(owner, 8, new_src);
+            assert_eq!(get::<usize>(view, 8), dst);
+            assert_eq!(get::<u32>(mapped, size + 252), 0x12345678);
+            assert_eq!(skylinevice_hair_key_guard(image, release, dst), REJECT);
+            assert_eq!(get::<u32>(owner, 0x60), 0x100);
+            assert_eq!(get::<usize>(owner, 0x10), 0x0123456789);
+            assert_eq!(get::<usize>(owner - 0x10000, 0), 0xDEADC0DE);
+            println!("{height}-row bank: pitch={pitch}, map/close/reopen/recreation passed");
+        }
+        // The submitted commands are independent of every guest shell and live writer.
+        OWNER.lock().unwrap().take();
+        assert!(retired.iter().all(|(src, dst)| src.upgrade().is_some() && dst.upgrade().is_some()));
+        let submitted = commands.submit(key, vk::SubmitInfo::default())?;
+        ensure!(commands.wait_complete(submitted, u64::MAX)?, "hair upload fence did not retire");
+        assert!(retired.iter().all(|(src, dst)| src.upgrade().is_none() && dst.upgrade().is_none()));
+    }
+    Ok(())
 }

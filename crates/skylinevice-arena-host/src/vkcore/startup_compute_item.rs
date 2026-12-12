@@ -70,8 +70,8 @@
 //!   (`frame_graph::defer_to_running_job`) when the entry commits, and run at the job's next
 //!   context access, after every publication queued before them (contract
 //!   null-ctx-constants-and-release.md section 3: publication and continuation apply in FIFO
-//!   order before a consumer snapshots them). CPU sources bound by pointer (`bind_inline`,
-//!   `bind_cpu_constants`) are therefore read when the queue drains, not at the title call.
+//!   order before a consumer snapshots them). `bind_inline` reads its CPU source at dispatch.
+//!   `bind_cpu_constants` snapshots the item's constants cell before the title call returns.
 //! * `BindOwner::ActiveFrame` (stock-replayed job, direct runner, self-contained item): the
 //!   thread-local registry tables of the owner generation (`compute_item_key`).
 //!
@@ -558,13 +558,17 @@ impl ItemCx {
         self.mutate(SlotClass::C0, id, move |tables| bind_inline_cpu(tables, Route::ComputeOnly, id, ptr, bytes, stride, fmt).map(drop))
     }
 
-    /// 085425C0 class-3 bind of the item's embedded CPU constants cell: the slot reads `bytes` at
-    /// `ptr` when the dispatch resolves it (the engine may refill it until then).
-    pub fn bind_cpu_constants(&self, id: u16, ptr: usize, bytes: usize) -> Result<()> {
+    /// Snapshot the 085425C0 constants cell before the title can reuse its storage.
+    ///
+    /// # Safety
+    /// For an admitted length, `ptr` must point to `bytes` initialized, readable bytes
+    /// in one allocation with no concurrent writes during the copy.
+    pub unsafe fn bind_cpu_constants(&self, id: u16, ptr: usize, bytes: usize) -> Result<()> {
         ensure!(bytes != 0 && bytes <= lane::ITEM_MAX_CONSTANT_BYTES, "constants cell of {bytes} bytes");
+        let snapshot: Arc<[u8]> = Arc::from(unsafe { std::slice::from_raw_parts(ptr as *const u8, bytes) });
         self.mutate(SlotClass::C3, id, move |tables| {
             for domain in tables.domains_mut(Route::ComputeOnly)? {
-                domain.bind_pending_cpu(SlotClass::C3, id, ptr, bytes as u16)?;
+                domain.bind_owned_cpu(SlotClass::C3, id, Arc::clone(&snapshot), bytes as u16)?;
             }
             Ok(())
         })
@@ -1062,6 +1066,35 @@ mod tests {
     fn job_entry(ctx: &mut sv_frame::frame_graph::JobCtx<'_>, slot: SlotKey) -> Option<bind_tables::SlotEntry> {
         let tables = &ctx.binds::<ArenaBindTables>().unwrap().tables;
         sv_prim::startup_reader_draws::compute_entry_in(tables, slot)
+    }
+
+    #[test]
+    fn item_constants_cell_is_copied_before_job_drain_and_released_at_runner_exit() {
+        std::thread::spawn(|| {
+            let id = (7 << 2) | 1;
+            let slot = SlotKey { stage: 0, table: Table::F, slot: 7, dword: 0 };
+            in_job(|ctx| {
+                let token = unsafe { skylinevice_item_runner_enter(0x4000_0000, 0x0815_71D0) };
+                assert_ne!(token, 0);
+                let mut cell = [0x5Au8; 32];
+                run_entry(0x4000_0000, 0x0854_25C0, Admission::Consume, |cx| unsafe {
+                    cx.bind_cpu_constants(id, cell.as_ptr() as usize, cell.len())
+                })
+                .unwrap();
+                cell.fill(0xEE);
+                ctx.sync_deferred();
+                let held = job_entry(ctx, slot).expect("constants cell slot");
+                let Bound::OwnedCpu { bytes, len } = held.bound else { panic!("expected an owned cell") };
+                assert_eq!(len, 32);
+                assert_eq!(&bytes[..], &[0x5Au8; 32]);
+                assert_eq!(unsafe { skylinevice_item_runner_exit(token) }, 1);
+                ctx.sync_deferred();
+                assert!(job_entry(ctx, slot).unwrap().bound.is_null());
+                assert!(ctx.take_deferred_errors().is_empty());
+            });
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]

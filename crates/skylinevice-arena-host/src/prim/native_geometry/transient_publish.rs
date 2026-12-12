@@ -617,6 +617,17 @@ fn served(result: Result<u64>, what: &'static str) -> Handled {
     }
 }
 
+/// Checked publication for native callers. The guest value is a release-table
+/// word and can be zero on success, so keep the error until the ABI boundary.
+///
+/// # Safety
+/// `ctx` must be the calling thread's live state block. For a non-null
+/// `src`, the source must remain readable for `bytes` through the copy.
+pub(crate) unsafe fn publish_live_constant(ctx: usize, id: u16, src: usize, bytes: u64) -> Result<u64> {
+    let mut arena = LiveArena::new(ctx);
+    publish_constant(&mut RawMemory(0), &mut arena, ctx, id, src, bytes)
+}
+
 /// Entry cut of `PublishTransientShaderConstantRecord` (`00090520`): `rdi` ctx, `esi` id, `rdx` src,
 /// `rcx` bytes. A ctx that is not a state block returns `handled = 0` and the thunk replays stock.
 ///
@@ -628,8 +639,7 @@ pub unsafe extern "sysv64" fn skylinevice_render_state_publish_constant(ctx: usi
     if !is_block(ctx) {
         return DECLINED;
     }
-    let mut arena = LiveArena::new(ctx);
-    served(publish_constant(&mut RawMemory(0), &mut arena, ctx, id as u16, src, bytes), "publish-constant")
+    served(unsafe { publish_live_constant(ctx, id as u16, src, bytes) }, "publish-constant")
 }
 
 /// Entry cut of `UploadAndBindTransientBufferViewDcb` (`00090C10`): `rdi` ctx, `esi` slot, `rdx` src,

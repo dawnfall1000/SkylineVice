@@ -109,6 +109,26 @@ class EntryTests(unittest.TestCase):
         self.assertFalse(bc.whole_entry_installed(0x10, cuts, lambda r, n: b"wrong",
                                                 lambda r, n: b"\xe9abcd"))
 
+    def test_resource_access_requires_both_owners(self):
+        image = bytearray(256)
+        def read(at, n):
+            return bytes(image[at:at+n])
+        def jump(at, dest):
+            image[at:at+5] = b"\xe9" + struct.pack("<i", dest - at - 5)
+        jump(0, 32)
+        self.assertFalse(bc.resource_access_chain(0, read))
+        block = bytes.fromhex("57565251415041514883ec084c8d0d") + struct.pack("<i", -51)
+        block += bytes.fromhex("ff15000000004883c4084885d20f84050000004883c430c341594158595a5e5f")
+        image[32:32+len(block)] = block
+        jump(32+len(block), 128)
+        self.assertFalse(bc.resource_access_chain(0, read))
+        access = bytes.fromhex("488d3d") + struct.pack("<i", -135)
+        access += bytes.fromhex("4883ec08ff15000000004883c40885c07501c30f0b")
+        image[128:128+len(access)] = access
+        self.assertTrue(bc.resource_access_chain(0, read))
+        jump(32+len(block), 6)  # observer rejoins the stock body
+        self.assertFalse(bc.resource_access_chain(0, read))
+
     def test_known_probe_and_partial_manifest(self):
         cuts = bc.load_entry_cuts(bc.ROOT / "docs/engine/boundary-coverage/entry-cuts.tsv")
         self.assertEqual(cuts[0x05309A50].scope, "observer")

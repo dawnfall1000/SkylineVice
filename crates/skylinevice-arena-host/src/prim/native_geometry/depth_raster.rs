@@ -1,0 +1,274 @@
+//! Logical state only. The batch callback may leave an unknown incoming
+//! scissor untouched. Fixed candidates include the list seed and pass writes.
+use super::{BatchTransition, TitleMemory, depth_fixed, depth_techniques::Packet};
+use crate::native_geometry::{
+    world_material::{FixedChanges, FixedState},
+    world_scissor::{BATCH_SCISSOR_BIT, ScissorRect, ScissorSource, batch_scissor_transition, job_reset_default_scissor},
+};
+use crate::startup_worker_context::WORKER_CONTEXT;
+use anyhow::Result;
+use ash::vk;
+use sv_frame::FrameGeneration;
+use std::fmt::Write;
+
+/// 019889D0 -> 01989525 initializes the pending worker scissor. Early job
+/// recordings inherit that state until a job or batch supplies its own crop.
+pub(super) fn inherited(
+    mem: &dyn TitleMemory,
+    frame: Option<FrameGeneration>,
+) -> Option<ScissorRect> {
+    let requested = frame?;
+    WORKER_CONTEXT.with(|cell| {
+        let context = cell.try_borrow().ok()?;
+        let (owner, _) = context.binding?;
+        context.slot.cpu_state(owner).ok()?;
+        let first = context.first_frame.as_ref()?;
+        if first.owner != owner {
+            return None;
+        }
+        let active = first.commands.active()?.key();
+        pending(mem, requested, active, first.pending_scissor)
+    })
+}
+
+fn pending(
+    mem: &dyn TitleMemory,
+    requested: FrameGeneration,
+    active: FrameGeneration,
+    rect: vk::Rect2D,
+) -> Option<ScissorRect> {
+    if requested != active {
+        return None;
+    }
+    // 011E1150 and 02E33470 can replace this rectangle with a job-local crop.
+    let flag = mem.u8_at(mem.global(0x0BF6_DF00)).ok()?;
+    let word = mem.u16_at(mem.global(0x0BF6_DF10)).ok()?;
+    if job_reset_default_scissor(flag, word) {
+        return None;
+    }
+    Some(ScissorRect {
+        x: rect.offset.x,
+        y: rect.offset.y,
+        width: rect.extent.width.try_into().ok()?,
+        height: rect.extent.height.try_into().ok()?,
+    })
+}
+
+fn transition(mem: &dyn TitleMemory, from: u16, to: u16) -> Result<Option<ScissorRect>> {
+    let source = if from & BATCH_SCISSOR_BIT == 0 && to & BATCH_SCISSOR_BIT != 0 {
+        let start = mem.global(0x0E6F_9C20);
+        let mut bounds = [0.0; 4];
+        for (i, value) in bounds.iter_mut().enumerate() {
+            *value = mem.f32_at(start + i * 4)?;
+        }
+        Some(ScissorSource {
+            bounds,
+            width: mem.u32_at(mem.global(0x0D6F_ABB0))? as i32,
+            height: mem.u32_at(mem.global(0x0D6F_ABB4))? as i32,
+        })
+    } else {
+        None
+    };
+    Ok(batch_scissor_transition(from, to, source.as_ref())?)
+}
+
+pub(super) struct State {
+    pub(super) scissor: Option<ScissorRect>,
+    changes: Vec<(BatchTransition, ScissorRect)>,
+    rects: Vec<(ScissorRect, usize)>,
+    unknown: usize,
+    first_error: Option<String>,
+    fixed: Result<FixedState>,
+    states: Vec<(FixedState, usize)>,
+    overrides: [usize; 4],
+    image: Option<usize>,
+}
+
+fn count<T: Copy + Eq>(counts: &mut Vec<(T, usize)>, value: T) {
+    if let Some((_, n)) = counts.iter_mut().find(|(v, _)| *v == value) {
+        *n += 1;
+    } else {
+        counts.push((value, 1));
+    }
+}
+
+impl State {
+    pub(super) fn new(mem: &dyn TitleMemory, scissor: Option<ScissorRect>) -> Self {
+        Self {
+            scissor,
+            changes: Vec::new(),
+            rects: Vec::new(),
+            unknown: 0,
+            first_error: None,
+            fixed: depth_fixed::initial(mem),
+            states: Vec::new(),
+            overrides: [0; 4],
+            image: None,
+        }
+    }
+
+    pub(super) fn transition(&mut self, mem: &dyn TitleMemory, change: BatchTransition) {
+        match transition(mem, change.from, change.to) {
+            Ok(Some(rect)) => {
+                self.scissor = Some(rect);
+                if self.changes.len() < 4 {
+                    self.changes.push((change, rect));
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                self.scissor = None;
+                self.first_error
+                    .get_or_insert_with(|| format!("{change:?} {error:#}"));
+            }
+        }
+    }
+
+    fn advance(&mut self, changes: &FixedChanges) -> Option<FixedState> {
+        match self.scissor {
+            Some(rect) => count(&mut self.rects, rect),
+            None => self.unknown += 1,
+        }
+        self.overrides[0] += usize::from(changes.raster.is_some());
+        self.overrides[1] += usize::from(changes.depth.is_some());
+        self.overrides[2] += usize::from(changes.color.is_some());
+        self.overrides[3] += usize::from(changes.stencil.is_some());
+        let fixed = self.fixed.as_mut().ok()?;
+        depth_fixed::advance(fixed, changes);
+        count(&mut self.states, *fixed);
+        Some(*fixed)
+    }
+
+    pub(super) fn apply(&mut self, packet: &mut Packet) {
+        self.image.get_or_insert(packet.plan.image);
+        packet.fixed = self.advance(&packet.plan.fixed);
+        packet.scissor = self.scissor;
+    }
+
+    pub(super) fn describe(&self, line: &mut String) {
+        let _ = write!(
+            line,
+            " packet_scissor_unknown={} rects={:?} first_changes={:?} scissor_error={:?} fixed_candidates={} overrides(raster/depth/color/stencil)={:?}",
+            self.unknown,
+            self.rects,
+            self.changes,
+            self.first_error,
+            self.states.len(),
+            self.overrides
+        );
+        if let Err(error) = &self.fixed {
+            let _ = write!(line, " fixed_seed_error={error:#}");
+        }
+        if let Some(image) = self.image {
+            for &(state, n) in self.states.iter().take(3) {
+                let _ = write!(
+                    line,
+                    " candidate(count={n} {})",
+                    depth_fixed::describe(image, state)
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::{
+        title_mem::FakeMemory, world_list::ListStage, world_scissor::DEFAULT_RECT,
+    };
+
+    #[test]
+    fn depth_raster_inherits_only_matching_uncropped_frame() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let frame = FrameGeneration::synthetic(1, 4);
+        let mut rect = vk::Rect2D {
+            offset: vk::Offset2D { x: 7, y: 9 },
+            extent: vk::Extent2D { width: 1234, height: 567 },
+        };
+        mem.put_u8(mem.g(0x0BF6_DF00), 0)?;
+        mem.put_u32(mem.g(0x0BF6_DF10), 255)?;
+        assert_eq!(
+            pending(&mem, frame, frame, rect),
+            Some(ScissorRect { x: 7, y: 9, width: 1234, height: 567 })
+        );
+        assert_eq!(inherited(&mem, None), None);
+        assert_eq!(pending(&mem, frame, FrameGeneration::synthetic(2, 4), rect), None);
+        assert_eq!(pending(&mem, frame, FrameGeneration::synthetic(1, 5), rect), None);
+        mem.put_u32(mem.g(0x0BF6_DF10), 511)?;
+        assert_eq!(pending(&mem, frame, frame, rect), None);
+        mem.put_u8(mem.g(0x0BF6_DF00), 1)?;
+        assert!(pending(&mem, frame, frame, rect).is_some());
+        rect.extent.width = u32::MAX;
+        assert_eq!(pending(&mem, frame, frame, rect), None);
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_toggle_establishes_a_rect_and_close_carries_into_execute() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let mut state = State::new(&mem, None);
+        let change = |from, to| BatchTransition {
+            stage: ListStage::Prepare,
+            from,
+            to,
+        };
+        state.transition(&mem, change(0, 2));
+        state.advance(&FixedChanges::default());
+        assert_eq!(state.unknown, 1);
+        for (i, value) in [-0.5, -0.5, 0.5, 0.5].into_iter().enumerate() {
+            mem.put_f32(mem.g(0x0E6F_9C20) + i * 4, value)?;
+        }
+        mem.put_u32(mem.g(0x0D6F_ABB0), 800)?;
+        mem.put_u32(mem.g(0x0D6F_ABB4), 600)?;
+        state.transition(&mem, change(2, 8));
+        let expected = ScissorRect {
+            x: 200,
+            y: 150,
+            width: 401,
+            height: 301,
+        };
+        assert_eq!(state.scissor, Some(expected));
+        mem.put_f32(mem.g(0x0E6F_9C20), f32::NAN)?;
+        state.transition(&mem, change(8, 10));
+        assert_eq!(state.scissor, Some(expected));
+        state.transition(&mem, change(10, 0));
+        state.transition(
+            &mem,
+            BatchTransition {
+                stage: ListStage::Execute,
+                from: 0,
+                to: 2,
+            },
+        );
+        assert_eq!(state.scissor, Some(DEFAULT_RECT));
+        assert!(state.first_error.is_none());
+        state.transition(&mem, change(2, 8));
+        assert!(state.scissor.is_none() && state.first_error.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn pass_updates_persist_and_list_begin_reseeds_fixed_only() {
+        let mem = FakeMemory::default();
+        let mut state = State::new(&mem, Some(DEFAULT_RECT));
+        let original = *state.fixed.as_ref().unwrap();
+        state.advance(&FixedChanges {
+            depth: Some(51),
+            ..Default::default()
+        });
+        let latest = state
+            .advance(&FixedChanges {
+                raster: Some(7),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(latest.depth, Some(51));
+        assert_eq!(latest.raster, Some(7));
+        assert_eq!(state.overrides, [1, 1, 0, 0]);
+        assert_eq!(state.rects, [(DEFAULT_RECT, 2)]);
+        let next = State::new(&mem, state.scissor);
+        assert_eq!(next.fixed.unwrap(), original);
+        assert_eq!(next.scissor, Some(DEFAULT_RECT));
+    }
+}

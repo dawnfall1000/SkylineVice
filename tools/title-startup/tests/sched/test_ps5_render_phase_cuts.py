@@ -7,7 +7,7 @@ Checks on the combined attach of the baseline PE (independent ELF literals):
 2. Each entry holds ``jmp thunk`` + nop padding; the thunk is ``lea rcx|rdi,[PE base]; jmp [IAT slot]``
    of the matching export; every other byte of both bodies equals the baseline PE.
 
-usage: py -3.12 tools/title-startup/tests/sched/test_ps5_render_phase_cuts.py [--stock-pe PE] [--elf ELF]
+usage: py -3.12 tools/title-startup/tests/sched/test_ps5_render_phase_cuts.py [--stock-pe PE] [--elf ELF] [--staged PE]
 """
 
 import argparse
@@ -56,19 +56,220 @@ def callers(segments, target):
     return found
 
 
+def verify_phase_bind(elf, stock, staged):
+    from test_ps5_hair_region_cuts import (
+        BASE, SCRATCH, ZF, Emu, base_regs, check_window, jump_target, preserved)
+
+    va, original = 0x00937EBE, "4a3944eb40"
+    check_window(elf, stock, va, original)
+    thunk = jump_target(staged, va, 5)
+    live, done = PE_DELTA + 0x00937EC3, PE_DELTA + 0x00937F2E
+    assert pe_bytes(staged, live, 2) == bytes.fromhex("7469")
+    assert pe_bytes(staged, done, 8) == bytes.fromhex("48833d321eab0900")
+    code = pe_bytes(staged, thunk, 0x800)
+    reject = thunk + code.index(b"\x0f\x0b", code.index(bytes.fromhex(original)) + 10)
+    export = b"skylinevice_phase_bind_texture"
+    stops = {live, done, reject}
+    for record in (0x10_1E42_7380, 0):
+        regs = base_regs()
+        regs.update(rbx=0, rax=record, r15=0xABCD07DC, r13=0x7DC >> 2)
+        for answer in (1, 0, 2):
+            emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+            assert emu.run(regs, stops) == (done if answer == 1 else reject)
+            preserved(emu, regs)
+            assert [c[:4] for c in emu.calls] == [(export, 0x7DC, record, BASE)]
+            assert emu.calls[0][7] == 8
+        regs["rbx"] = BASE + SCRATCH
+        for old in (record, record ^ 8):
+            emu = Emu(staged, thunk, exports=(export,))
+            emu.mu.mem_write(regs["rbx"] + 0xFF8, struct.pack("<Q", old))
+            assert emu.run(regs, stops) == live
+            preserved(emu, regs)
+            assert not emu.calls and bool(emu.flags() & ZF) == (old == record)
+
+
+def verify_structured_binds(elf, stock, staged):
+    from test_ps5_hair_region_cuts import (
+        BASE, SCRATCH, Emu, base_regs, check_window, jump_target, preserved)
+
+    export = b"skylinevice_phase_bind_structured"
+    context, slot, ptr, count = BASE + SCRATCH, 0x31, 0x10_3210_8000, 0x1234
+    for va, rejoin, stride in (
+        (0x001A9774, 0x001A97A8, 64), (0x001A9832, 0x001A9866, 64),
+        (0x001A9ED9, 0x001A9F08, 16), (0x001A9F91, 0x001A9FC0, 16),
+        (0x001ADA25, 0x001ADA55, 4),
+    ):
+        regs = base_regs()
+        regs.update(rax=0x11223344AB, rcx=slot * 32, r13=ptr)
+        if stride == 64:
+            original, dest = "488d940b40e80100", "rdx"
+            regs.update(rbx=context, r14=slot, r10=0xABCD00000000 | count)
+        elif stride == 4:
+            original, dest = "498d8c0c40e80100", "rcx"
+            regs.update(r12=context, rbx=0xABC000000000 | slot, r15=0xABCD00000000 | count)
+        else:
+            original, dest = "498d8c0e40e80100", "rcx"
+            regs.update(r14=context, r15=slot, rdx=0xABCD00000000 | count)
+        check_window(elf, stock, va, original)
+        thunk = jump_target(staged, va, 8)
+        replay, done = va + PE_DELTA + 8, rejoin + PE_DELTA
+        assert pe_bytes(staged, replay, done - replay) == pe_bytes(stock, replay, done - replay)
+        assert pe_bytes(staged, done, 10) == bytes.fromhex("b901000000c4e2f9f7c1")
+        code = pe_bytes(staged, thunk, 0x800)
+        reject = thunk + code.index(b"\x0f\x0b", code.index(bytes.fromhex(original)) + 13)
+        for answer, expected in ((1, done), (0, replay), (2, reject)):
+            emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+            assert emu.run(regs, {done, replay, reject}, flags=0x243) == expected
+            preserved(emu, regs, (dest,) if answer == 0 else ())
+            assert emu.flags() == 0x243
+            if answer == 0:
+                assert emu.reg(dest) == context + regs["rcx"] + 0x1E840
+            assert [c[:6] for c in emu.calls] == [(export, context, slot, ptr, count, stride)]
+            assert emu.calls[0][7] == 8
+
+
+def verify_shared_structured_bind(elf, stock, staged):
+    from test_ps5_hair_region_cuts import (
+        BASE, SCRATCH, Emu, base_regs, check_window, jump_target, preserved)
+
+    va = 0x009365CA
+    original = "4189470841c7470c04520000"
+    rest = "45893749c1ee20410fb7c609c141894f044585c0750841c7470c04520030"
+    dirty = "80e303b801000000c4e2e1f7c048094720"
+    check_window(elf, stock, va, original + rest + dirty)
+    thunk = jump_target(staged, va, 12)
+    replay, done = va + PE_DELTA + 12, 0x009365F4 + PE_DELTA
+    assert pe_bytes(staged, replay, len(rest + dirty) // 2) == bytes.fromhex(rest + dirty)
+    code = pe_bytes(staged, thunk, 0x800)
+    reject = thunk + code.index(b"\x0f\x0b", code.index(bytes.fromhex(original)) + 17)
+    export = b"skylinevice_phase_bind_structured"
+    regs = base_regs()
+    regs.update(rdi=BASE + SCRATCH, rbx=0xABC0000001C7, r14=0x10_3210_8000,
+                rax=0xABCD00001234, r8=24)
+    for answer, expected in ((1, done), (0, replay), (2, reject)):
+        regs["r15"] = BASE + SCRATCH + 0x200 if answer == 0 else 0
+        emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+        assert emu.run(regs, {done, replay, reject}, flags=0x243) == expected
+        preserved(emu, regs)
+        assert emu.flags() == 0x243
+        assert [c[:6] for c in emu.calls] == [(export, regs["rdi"], 0x71, regs["r14"], 0x1234, 24)]
+        assert emu.calls[0][7] == 8
+        if answer == 0:
+            assert emu.mem(SCRATCH + 0x208, 8) == struct.pack("<II", 0x1234, 0x5204)
+
+
+def verify_synthesized_views(elf, stock, staged):
+    from test_ps5_hair_region_cuts import (
+        BASE, SCRATCH, Emu, base_regs, check_window, jump_target, preserved)
+
+    mask = b"skylinevice_row180_synthesized_native_mask"
+    export = b"skylinevice_row180_synthesized_view_record"
+    mask_slot = BASE + import_slot(staged, mask)
+    for va, member in (
+        (0x001ADAFE, 1), (0x001ADBA7, 3), (0x0091D24B, 1), (0x0091D2E2, 3),
+        (0x0091D374, 3), (0x0092F0A5, 1), (0x0092F13C, 3), (0x0092F22E, 3),
+        (0x06340048, 1), (0x063400B5, 3), (0x0634A102, 1), (0x0634A1DB, 3),
+        (0x0653AA63, 3), (0x0654027D, 3),
+    ):
+        dest = "rax" if va in (0x0634A1DB, 0x0654027D) else "rcx"
+        load = "488b05" if dest == "rax" else "488b0d"
+        cell = 0x0C08BAF8 if member == 1 else 0x0C08BB08
+        check_window(elf, stock, va, load + struct.pack("<i", cell - va - 7).hex())
+        thunk = jump_target(staged, va, 7)
+        done = va + PE_DELTA + 7
+        code = pe_bytes(staged, thunk, 0x800)
+        end = bytes.fromhex("9d488da424800000000f0b")
+        reject = thunk + code.index(end) + len(end) - 2
+        regs = base_regs()
+        record, original = 0x10_3210_8000, 0x10_5400_1000
+        for native, answer in ((False, 0), (True, record), (True, 0)):
+            emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+            emu.mu.mem_write(mask_slot, struct.pack("<Q", BASE + SCRATCH))
+            bit = 1 << member
+            emu.mu.mem_write(BASE + SCRATCH, bytes([bit if native else 0xFF ^ bit]))
+            emu.mu.mem_write(BASE + PE_DELTA + cell, struct.pack("<Q", original))
+            failed = native and not answer
+            assert emu.run(regs, {done, reject}, flags=0x243) == (reject if failed else done)
+            preserved(emu, regs, () if failed else (dest,))
+            assert emu.flags() == 0x243
+            if native:
+                assert [c[:3] for c in emu.calls] == [(export, BASE, member)]
+                assert emu.calls[0][7] == 8
+            else:
+                assert not emu.calls
+            if not failed:
+                assert emu.reg(dest) == (record if native else original)
+
+
+def verify_proxy_draw_mode(elf, stock, staged):
+    from test_ps5_hair_region_cuts import (
+        BASE, CALLER_RET, ENTRY_SP, SCRATCH, Emu, base_regs, check_window,
+        jump_target, preserved)
+    from unicorn.x86_const import UC_X86_REG_GS_BASE, UC_X86_REG_RSP
+
+    va = 0x002F4EF0
+    original = "554889e54157415641554154534883e4e04881ece0010000"
+    check_window(elf, stock, va, original)
+    thunk = jump_target(staged, va, 24)
+    replay = va + PE_DELTA + 24
+    code = pe_bytes(staged, thunk, 0x800)
+    reject = thunk + code.index(b"\x0f\x0b", code.index(bytes.fromhex(original)) + 29)
+    export = b"skylinevice_proxy_draw_mode"
+    regs = base_regs()
+    regs["rdi"] = 0x10_3210_8000
+    gs = BASE + SCRATCH
+    slots, block = gs + 0x1000, gs + 0x2000
+    for answer in (0, 1, 2, 3, 4, 0xFFFFFFFF):
+        emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+        emu.mu.reg_write(UC_X86_REG_GS_BASE, gs)
+        emu.mu.mem_write(gs + 0x58, struct.pack("<Q", slots))
+        emu.mu.mem_write(BASE + 0x0F621028, struct.pack("<I", 7))
+        emu.mu.mem_write(slots + 7 * 8, struct.pack("<Q", block))
+        emu.mu.mem_write(BASE + ENTRY_SP, struct.pack("<Q", BASE + CALLER_RET))
+        hit = emu.run(regs, {CALLER_RET, replay, reject}, rsp=ENTRY_SP, flags=0x243)
+        assert [c[:4] for c in emu.calls] == [(export, BASE, regs["rdi"], block + 0x1340)]
+        assert emu.calls[0][7] == 8
+        if answer < 3:
+            assert hit == CALLER_RET and emu.reg("rax") == answer
+            preserved(emu, regs, ("rax",))
+            assert emu.flags() == 0x243
+        else:
+            assert hit == (replay if answer == 3 else reject)
+            expected = regs.copy()
+            sp = BASE + ENTRY_SP
+            if answer == 3:
+                expected["rbp"] = sp - 8
+                for i, name in enumerate(("rbp", "r15", "r14", "r13", "r12", "rbx"), 1):
+                    assert emu.mem(ENTRY_SP - i * 8, 8) == struct.pack("<Q", regs[name])
+                sp = ((sp - 48) & ~31) - 0x1E0
+            else:
+                assert emu.flags() == 0x243
+            assert emu.mu.reg_read(UC_X86_REG_RSP) == sp
+            assert all(emu.reg(name) == value for name, value in expected.items())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--stock-pe", type=Path,
                     default=Path(os.environ.get("SKYLINEVICE_BASELINE_PE", "D:/SkylineVice/target/ps5-boot-current/retail.exe")))
     ap.add_argument("--elf", type=Path, default=Path("D:/SkylineVice/_decomp/ps5-retail/eboot.elf"))
+    ap.add_argument("--staged", type=Path)
     args = ap.parse_args()
     elf, stock = args.elf.read_bytes(), args.stock_pe.read_bytes()
     segments = exec_segments(elf)
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "attached.exe"
-        subprocess.run([sys.executable, str(ROOT / "tools/title-startup/installers/abi/attach_ps5_arena.py"),
-                        str(args.stock_pe), str(out)], check=True, cwd=ROOT)
-        staged = out.read_bytes()
+    if args.staged:
+        staged = args.staged.read_bytes()
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "attached.exe"
+            subprocess.run([sys.executable, str(ROOT / "tools/title-startup/installers/abi/attach_ps5_arena.py"),
+                            str(args.stock_pe), str(out)], check=True, cwd=ROOT)
+            staged = out.read_bytes()
+    verify_phase_bind(elf, stock, staged)
+    verify_structured_binds(elf, stock, staged)
+    verify_shared_structured_bind(elf, stock, staged)
+    verify_synthesized_views(elf, stock, staged)
+    verify_proxy_draw_mode(elf, stock, staged)
     for entry, end, export, lea in CUTS:
         assert elf_bytes(elf, entry, len(ENTRY_BYTES)) == ENTRY_BYTES, f"ELF entry {entry:#x}"
         assert pe_bytes(stock, entry + PE_DELTA, len(ENTRY_BYTES)) == ENTRY_BYTES, f"baseline entry {entry:#x}"

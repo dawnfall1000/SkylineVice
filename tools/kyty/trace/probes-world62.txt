@@ -1,0 +1,85 @@
+# PS5 retail job 62, bridge base 0x900000000. Frame preparation and first lookup.
+mask_begin main:02588A20 limit=2 hal=rdi mask=rsi ctx=u64[rdi+0x9BA0] flags=u32[rdi+0x5C] count=u64[rdi+0x1B0]
+mask_depth main:02588ADC limit=2 ctx=u64[rbx+0x9BA0] end=rdi depth=rcx offscreen=u8[r15+0x30] rects=u64[r15+0x20] active=u32[rdi-0x2c]
+mask_rect_material main:01A1F17A limit=4 hal=rbx ctx=u64[rbx+0x9BA0] mode=u32[rbx+0x1F8] ref=u32[rbx+0x1FC] count=r14 caller=u64[rbp+8] rows=u64[rbp-0x60]
+mask_rect_resume main:01A1F2EF limit=4 hal=rbx ctx=u64[rbx+0x9BA0] offset=r13 count=r14 caller=u64[rbp+8]
+mask_write_resume main:0258919C limit=4 hal=rbx mode=u32[rbx+0x1F8] ref=u32[rbx+0x1FC]
+mask_depth_repeat main:0258970B limit=2 ctx=u64[rbx+0x9BA0] end=rax depth=rdx
+index_count main:01345249 limit=2 count=u32[r14+0x10] dst=rbx ctx=r12
+scene_view main:01325CA2 limit=1 view=rax backing=u64[rax+8] width=u16[u64[rax+8]+0x38] mip=u8[rax+0x12]
+pack_entry main:0133DEE0 limit=1 width=rsi row=u64[rdi+0x98] lane0=u64[u64[rdi+0x98]] lane1=u64[u64[rdi+0x98]+8] lane2=u64[u64[rdi+0x98]+16] flags=u32[u64[rdi+0x98]+24] view=u64[rdi+0x90]
+pack_inputs main:0133E0B3 limit=1 extent=u32[rax+0x38] c0=u32[rcx+8] c1=u32[rdx+8] c2=u32[rsi+8] c3=u32[r8+8]
+row_map main:0133E121 limit=1 cpu=u64[rbp-0x70] bytes=u32[rbp-0x58] child=u64[rbp-0x40]
+row_first main:0133E1B0 limit=1 dst=rax first=rcx
+pack_writes main:0133E222 limit=1 dest=rax
+row_done main:0133E269 limit=1 mapped=u64[rbp-0x70] counts=hex[u64[rbp-0x70]+0x30,16] extents=hex[u64[rbp-0x70]+0x40,32]
+pack_return main:01325D17 limit=1
+picker_entry main:013394F0 limit=2 semantic=u16[0x90C036AD4]
+picker_return main:0133456C limit=2
+frame_return main:06F6853D limit=2
+lighting_child main:06F68561 limit=1 child=rax wrapper=u64[rax+0x7FE8]
+lighting_first main:06F6857A limit=1 first=r15 second=r14
+lighting_third main:06F6865E limit=1
+lighting_resume main:06F686C2 limit=1
+table_entry main:0406A280 limit=2 dirty=u8[0x90BF1FEE0]
+table_return main:06F6872A limit=2 dirty=u8[0x90BF1FEE0]
+key_records main:06F6C463 limit=1 ctx=rdi object=rax source=rcx trigger=u8[0x90BF13920]
+key_return main:06F6C4A0 limit=1 trigger=u8[0x90BF13920]
+key_resume main:06F6875E limit=1 trigger=u8[0x90BF13920]
+record_writer_return main:0133C589 limit=2
+record_owner main:06F69FD3 limit=1 shell=r14 mode=u32[r14+0x18]
+record_resume main:06F6A026 limit=1
+bank128_return main:06F6A053 limit=1
+bank150_return main:06F6A062 limit=1
+bank_return main:06F6A071 limit=1
+lookup_gate main:06F6A409 limit=2 ready=u32[0x90B3EFA5E]
+lookup_squares main:06F6AE12 limit=2
+lookup_strip main:06F6B1EF limit=2
+lookup_rect main:06F6B5B5 limit=2
+lookup_small main:06F6B98F limit=2
+lookup_done main:06F6B996 limit=2 ready=u32[0x90B3EFA5E]
+lookup_next main:06F6B9E8 limit=1 owner=r12 table=r14 context=rbx enabled=u8[r12+0x2953c]
+lookup_next_view main:06F6B9F7 limit=1 view=rax table=r14
+particle_clear_return main:06F6D3D8 limit=1
+particle_map_return main:06F6D42D limit=1 result=rax
+particle_rows_bind main:06F6D627 limit=1
+rotating_upload main:06F6F027 limit=1 bytes=rax root=rdx source=r13
+rotating_uploaded main:06F6F07E limit=1
+rotating_join main:06F6D718 limit=1 root=rdx
+shared_view_join main:06F6D8B9 limit=1 semantic=rax view=rdx
+shared_item main:06F6D8C4 limit=1 item=rdi row=rsi callback=u64[rdi+0x28]
+shared_item_return main:06F6D8C9 limit=1
+item_first_select main:08542CA1 limit=1 item=rbx technique=rdx ids=u64[rbx+0x30] more=u64[rbx+0x38] first=u64[rbx+0x88] second=u64[rbx+0x90]
+item_second_select main:08542F12 limit=1 groups=rsi pass=rcx third=u64[rbx+0x98] fourth=u64[rbx+0xA0] fifth=u64[rbx+0xA8] args=u64[rbx+0xB0]
+item_indirect_root main:08542FD1 limit=1 item=rbx root=r12 row=r14
+item_selector_return main:03C5A220 limit=1 item=r14 ids=u64[r14+0x30] more=u64[r14+0x38] last=u16[r14+0x40]
+item_indirect_return main:085431B1 limit=1 item=rbx extra=u8[rbx+0xB8]
+after_item_flush main:06F6D909 limit=1
+vfx_order_join main:06F6DB46 limit=1
+late_item_bind main:06F6E480 limit=1
+late_dispatch_join main:06F6EE1E limit=1
+billboard_phase main:00937C40 limit=2 phase=rdi
+billboard_primary_join main:00937F2E limit=2 semantic=r15 owner=r12
+billboard_phase_exit main:00937FB5 limit=2
+scene_target_tls main:011E3BD1 limit=2 tcb=rax
+scene_target_count main:011E3C01 limit=2 ctx=rbx count=rdx
+proxy_primary64 main:001A97A8 limit=2 ctx=rbx slot=r14 ptr=r13 count=r10
+proxy_secondary64 main:001A9866 limit=2 ctx=rbx slot=r14 ptr=r13 count=r10
+proxy_primary16 main:001A9F08 limit=2 ctx=r14 slot=r15 ptr=r13 count=rdx
+proxy_secondary16 main:001A9FC0 limit=2 ctx=r14 slot=r15 ptr=r13 count=rdx
+proxy_dwords main:001ADA55 limit=2 ctx=r12 slot=rbx ptr=r13 count=r15
+proxy_bitset main:06540230 limit=2 semantic=rdi
+structured_dirty main:009365F4 limit=2 ctx=rdi semantic=rbx
+proxy_default_c0 main:06540284 limit=2 ctx=r14 slot=r15 record=rax
+proxy_default_return main:065402B9 limit=2
+proxy_draw_default1 main:001ADB05 limit=2 ctx=r12 slot=rbx record=rcx
+proxy_draw_default3 main:001ADBAE limit=2 ctx=r12 slot=rbx record=rcx
+proxy_material main:001AD969 limit=2 set=u64[rbp-0x48] ctx=rsi ordinal=r14 effect=u64[u64[rbp-0x48]] records=u64[u64[rbp-0x48]+0x30] trailing=u64[u64[u64[rbp-0x48]+0x30]+0x10]
+proxy_linked_pass main:002F54DD limit=2 ctx=r14 pass=u64[r14+0x121D8] pending=u64[r14+0x125D8]
+proxy_mode2 main:001ADCA9 limit=2 ctx=rax pass=u64[rax+0x121D8] pending=u64[rax+0x125D8]
+proxy_list main:001ADD34 limit=2 owner=rax flags=u8[rax+0xA4] base=u32[rax+0x74] segment=rbx header=rcx table=rdi args=u64[rdi+0x38] list=u64[rdi+0x50] alt=u64[rdi+0x78]
+proxy_list_selected main:001AE161 limit=2 offset=rcx shift=rsi segment=rbx base=u32[rax+0x74] flags=u8[rax+0xA4] row38=u64[rdi+0x38] row88=u64[rax+0x88] data50=hex[u64[rdi+0x50],16] data78=hex[u64[rdi+0x78],16]
+proxy_list_word main:063EF070 limit=2 value=rdi shift=rsi
+proxy_list_rows main:001AE14C limit=2 base=u32[rax+0x74] segment=rbx selected=u32[u64[rdi+0x50]+(u32[rax+0x74]+rbx)*4] indirect=hex[u64[rdi+0x38]+(u32[rax+0x74]+rbx)*16,16] table=hex[rdi,128] owner=hex[rax+0x70,64]
+proxy_cull_enqueue main:014A7DE5 limit=4096 phase=rdi id=u32[rdi+8] job=rsi work=u64[rdi+0x760] table=u64[u64[rdi+0x760]+0x158] count=u16[u64[rdi+0x760]+0x196]
+proxy_cull_defaults main:06498BF1 limit=4096 work=r10 table=r12 count=u16[r10+0x196] rows=u32[r12+0x1C] args=u64[r12+0x38] list=u64[r12+0x50] aux=u64[r12+0x58] size=u32[r12+0x60] secondary=u64[r12+0x68] bytes=u32[r12+0x70]

@@ -241,8 +241,10 @@ const CASES: &[Case] = &[
         roots: [4, 6],
         loads: &[
             (0xf0, 0, 0, 2, 2),
-            (0x194, 24, 1, 0, 4),
-            (0x1e4, 25, 2, 1, 4),
+            // VS54: 0x4c loads slots 0/1 into s14/s15. Descriptor 0x114 uses s15
+            // for the 0x194 fetch, while 0x11c uses s14 for 0x1e4.
+            (0x194, 25, 2, 1, 4),
+            (0x1e4, 24, 1, 0, 4),
         ],
     },
     Case {

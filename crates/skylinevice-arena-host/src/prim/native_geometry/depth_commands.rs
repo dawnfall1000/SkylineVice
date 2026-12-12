@@ -1,0 +1,94 @@
+//! Job 65 direct mesh draws. The packet and descriptor owner retain the
+//! resources referenced by these calls. The rendering scope owns the viewport.
+use super::depth_techniques::Packet;
+use crate::native_geometry::{
+    draw_ops::GeomOp,
+    mesh_draw,
+    vk_record::{self, OpResources, VkCall},
+    world_scissor::ScissorRect,
+};
+use crate::vk_device::MeshShaderCaps;
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+
+pub(super) struct Commands {
+    pub(super) calls: Vec<VkCall>,
+    pub(super) scissor: vk::Rect2D,
+    pub(super) groups: u64,
+}
+
+// 0012A400..0012A47F uses offset and size. Clip endpoints independently
+// after widening so a large positive size cannot wrap the right or bottom edge.
+fn clip(rect: ScissorRect, extent: vk::Extent2D) -> Result<vk::Rect2D> {
+    fn axis(origin: i32, size: i32, limit: u32) -> Result<(i32, u32)> {
+        ensure!(size >= 0, "negative depth scissor size {size}");
+        let limit = i64::from(limit);
+        let start = i64::from(origin).clamp(0, limit);
+        let end = (i64::from(origin) + i64::from(size)).clamp(start, limit);
+        // Vulkan requires offset + extent to fit in signed 32 bits.
+        ensure!(end <= i64::from(i32::MAX), "depth scissor endpoint {end} overflows");
+        Ok((start as i32, (end - start) as u32))
+    }
+    let (x, width) = axis(rect.x, rect.width, extent.width)?;
+    let (y, height) = axis(rect.y, rect.height, extent.height)?;
+    Ok(vk::Rect2D {
+        offset: vk::Offset2D { x, y },
+        extent: vk::Extent2D { width, height },
+    })
+}
+
+pub(super) fn plan(
+    packet: &Packet,
+    set: vk::DescriptorSet,
+    caps: &MeshShaderCaps,
+    extent: vk::Extent2D,
+) -> Result<Commands> {
+    let scissor = clip(packet.scissor.context("missing depth scissor")?, extent)?;
+    let pipeline = packet.pipeline.as_ref().context("missing depth pipeline")?;
+    let storage = packet.storage.as_ref().context("missing depth storage")?;
+    let program = packet.program.as_ref().context("missing depth program")?;
+    let mesh = packet.mesh.as_ref().context("missing depth mesh")?;
+    ensure!(set != vk::DescriptorSet::null(), "missing depth descriptor set");
+    let inputs = mesh_draw::draw_inputs(
+        &storage.plan,
+        pipeline,
+        Some(set),
+        &storage.push,
+        &program.pass,
+        &mesh.header,
+        caps,
+    )?;
+    let calls = vk_record::plan(
+        &GeomOp::DirectIndexAuto { count: mesh.blocks },
+        pipeline.pipeline,
+        &OpResources { mesh: Some(inputs), ..Default::default() },
+    )?;
+    let groups = calls.iter().filter_map(|call| match call {
+        VkCall::DrawMeshTasks([x, y, z]) => Some(u64::from(*x) * u64::from(*y) * u64::from(*z)),
+        _ => None,
+    }).sum();
+    Ok(Commands { calls, scissor, groups })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn depth_scissor_clips_wide_endpoints_and_preserves_empty_intersections() -> Result<()> {
+        let extent = vk::Extent2D { width: 1280, height: 720 };
+        let rect = ScissorRect { x: -7, y: 8, width: 50, height: i32::MAX };
+        let area = clip(rect, extent)?;
+        assert_eq!(area.offset, vk::Offset2D { x: 0, y: 8 });
+        assert_eq!(area.extent, vk::Extent2D { width: 43, height: 712 });
+
+        let outside = ScissorRect { x: i32::MAX, y: -30, width: 100, height: 20 };
+        let empty = clip(outside, extent)?;
+        assert_eq!(empty.offset, vk::Offset2D { x: 1280, y: 0 });
+        assert_eq!(empty.extent, vk::Extent2D::default());
+        assert_eq!(clip(ScissorRect { height: 0, ..rect }, extent)?.extent.height, 0);
+        assert!(clip(ScissorRect { width: -1, ..rect }, extent).is_err());
+        assert!(clip(outside, vk::Extent2D { width: u32::MAX, ..extent }).is_err());
+        Ok(())
+    }
+}

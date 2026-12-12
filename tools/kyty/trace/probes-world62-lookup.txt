@@ -1,0 +1,4 @@
+# Retail ELF, guest mapping base 0x900000000. Stage zero recipe before PSO interning.
+lookup_recipe main:02530895 limit=1 state=hex[rbx+8,15] format=rax selector=u8[0x90B3EFA50] second=u8[0x90B3EFA51]
+lookup_tls main:06F6A433 limit=1 thread=u8[rax-0x144] lane=u8[rax-0x3f8] phase=u32[rax-0xa3c] primary=u64[rax-0x28] semantic=u16[0x90C036A9E] divisor=u32[0x90D79C0EC]
+lookup_inputs main:06F6A442 limit=1 ctx=rbx row0=hex[0x90C036140,52] row1=hex[0x90C036260,52] row2=hex[0x90C036380,52] row3=hex[0x90C0364A0,52] row4=hex[0x90C0365C0,52]

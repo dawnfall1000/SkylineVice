@@ -5,20 +5,22 @@ use anyhow::{Result, ensure};
 use sv_frame::resource_access as ra;
 use sv_prim::startup_resource_access as access;
 
-fn record(image: usize, entry: u64, mut work: impl FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> u32 {
+/// Both ingress routes record into the active primary. The caller handles
+/// the declaration gate and decides whether absence of a recording is legal.
+pub(crate) fn try_record(image: usize, mut work: impl FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+    if let Ok(env) = crate::native_mainview::services::job_env() {
+        ensure!(env.image == image, "resource access crossed native job images");
+        crate::native_mainview::services::try_job_resource_access_recording(&mut work)
+    } else {
+        crate::startup_output::try_resource_access_recording(image, &mut work)
+    }
+}
+
+fn record(image: usize, entry: u64, work: impl FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> u32 {
     if !ra::declare_enabled() {
         return 0;
     }
-    let run = || {
-        // Both ingress routes record into the same active primary. Native
-        // jobs are synchronous, not producers of detached title replay logs.
-        if let Ok(env) = crate::native_mainview::services::job_env() {
-            ensure!(env.image == image, "resource access crossed native job images");
-            crate::native_mainview::services::try_job_resource_access_recording(&mut work)
-        } else {
-            crate::startup_output::try_resource_access_recording(image, &mut work)
-        }
-    };
+    let run = || try_record(image, work);
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
         Ok(Ok(true)) => 0,
         Ok(Ok(false)) => {

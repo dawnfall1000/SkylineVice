@@ -292,6 +292,17 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         let outcome = with_native_recording(request, || {
             crate::startup_compute_item::with_job_c3_domain(c3_compute, || {
                 let outcome = consumer.dispatcher.dispatch(&mut ctx);
+                if matches!(outcome, sv_frame::frame_graph::Outcome::SkippedUnowned) {
+                    match job.fn_va {
+                        0x024A0070 => crate::sched::startup_instance_culling::prepare_pending(
+                            image as usize, job.argument as usize,
+                        ),
+                        0x02E33460 | 0x0134EF90 => crate::startup_output::startup_row180_effects::prepare_pending_depth(
+                            image as usize, job.fn_va, job.argument as usize, &mut ctx,
+                        ),
+                        _ => {}
+                    }
+                }
                 // The job owner's compute-item entries leave the JobServices tables with the job
                 // (t_47b44aa2 finding 1): queued now, applied by the final drain below.
                 crate::startup_compute_item::release_job_owner();

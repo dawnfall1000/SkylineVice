@@ -5,7 +5,6 @@ use crate::startup_default_tail::DefaultTail;
 use crate::startup_effect_db::EffectCatalog;
 use sv_effects::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::SemanticId;
-use crate::startup_post_default_roots::PostDefaultRoots;
 use crate::startup_targets::{AuxiliaryTargets, TitleAttachmentDesc};
 use crate::startup_output::{
     startup_alpha_resolve, startup_bink_script_effect::BinkScriptEffect,
@@ -66,7 +65,6 @@ pub(crate) struct ArchiveComposition {
     pub(crate) im: Option<StartupIm>,
     pub(crate) auxiliary: Option<AuxiliaryStartup>,
     pub(crate) default_tail: Option<StartupDefaultTail>,
-    pub(crate) post_default_roots: Option<Arc<PostDefaultRoots>>,
 }
 
 

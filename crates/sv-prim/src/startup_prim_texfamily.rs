@@ -155,7 +155,7 @@ pub use startup_bink_planes::{BinkPlaneStaging, map_decoder_plane, resolve_bink_
 // r225: CPU-lockable textures at the 0133E600 texture arm (host staging + explicit upload).
 #[path = "startup_texfamily_cpu_lock.rs"]
 mod cpu_lock;
-pub use cpu_lock::{CpuLockUpload, flush_cpu_locked, register_cpu_lock_upload};
+pub use cpu_lock::{CpuLockUpload, cpu_lock_receipt, flush_cpu_locked, register_cpu_lock_upload};
 
 // ---------------------------------------------------------------- pure engine math
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -586,18 +586,19 @@ impl InitialContent {
     pub fn upload_dependency(self) -> sv_vkcore::vk_upload_ring::UploadPoint { self.point }
 }
 
-/// One coherent sampled view/backing/content capture. No guest pointer is read
-/// after acquisition. Keeping this lease does not establish a memory dependency.
+/// Coherent sampled-view identity and allocation lifetime. The producer
+/// must separately establish content readiness and synchronization.
 #[derive(Clone)]
-pub struct OwnedSampledRead {
+pub struct OwnedSampledView {
+    backing_key: usize,
     backing: Arc<NativeBacking>,
     view: vk::ImageView,
     view_generation: u64,
     format: vk::Format,
     range: ViewRange,
-    content: InitialContent,
 }
-impl OwnedSampledRead {
+impl OwnedSampledView {
+    pub fn backing_key(&self) -> usize { self.backing_key }
     pub fn image(&self) -> &Arc<NativeImage> { &self.backing.image }
     pub fn backing_generation(&self) -> u64 { self.backing.generation }
     pub fn view_generation(&self) -> u64 { self.view_generation }
@@ -609,6 +610,23 @@ impl OwnedSampledRead {
             base_array_layer: self.range.first_layer, layer_count: self.range.layers }
     }
     pub fn view_type(&self) -> vk::ImageViewType { self.range.view_type }
+}
+
+/// A sampled view and its matching initial-upload receipt, captured under
+/// one bank lock. Keeping this lease does not establish a memory dependency.
+#[derive(Clone)]
+pub struct OwnedSampledRead {
+    sampled: OwnedSampledView,
+    content: InitialContent,
+}
+impl OwnedSampledRead {
+    pub fn image(&self) -> &Arc<NativeImage> { self.sampled.image() }
+    pub fn backing_generation(&self) -> u64 { self.sampled.backing_generation() }
+    pub fn view_generation(&self) -> u64 { self.sampled.view_generation() }
+    pub fn view(&self) -> vk::ImageView { self.sampled.view() }
+    pub fn format(&self) -> vk::Format { self.sampled.format() }
+    pub fn range(&self) -> vk::ImageSubresourceRange { self.sampled.range() }
+    pub fn view_type(&self) -> vk::ImageViewType { self.sampled.view_type() }
     pub fn content(&self) -> InitialContent { self.content }
 }
 
@@ -1218,10 +1236,12 @@ fn with_bank<T>(image: usize, f: impl FnOnce(&mut Bank) -> T) -> T {
 }
 
 impl Bank {
-    fn acquire_sampled_read(&self, record: usize, expected_backing: usize) -> Result<OwnedSampledRead> {
+    fn acquire_sampled_view(&self, record: usize, expected_backing: Option<usize>) -> Result<OwnedSampledView> {
         let r = self.records.get(&record).context("sampled read: native record unavailable")?;
-        ensure!(r.backing == expected_backing, "sampled read: record/backing mismatch");
-        let backing = self.backings.get(&expected_backing).context("sampled read: native backing unavailable")?;
+        if let Some(expected) = expected_backing {
+            ensure!(r.backing == expected, "sampled read: record/backing mismatch");
+        }
+        let backing = self.backings.get(&r.backing).context("sampled read: native backing unavailable")?;
         ensure!(r.role == Role::Sampled && !r.image.depth
             && r.image.usage.contains(vk::ImageUsageFlags::SAMPLED)
             && Arc::ptr_eq(&r.image, &backing.image) && r.generation == backing.generation,
@@ -1230,13 +1250,25 @@ impl Bank {
             && r.range.first_mip.checked_add(r.range.mips).is_some_and(|end| end <= r.image.mips)
             && r.range.first_layer.checked_add(r.range.layers).is_some_and(|end| end <= r.image.layers),
             "sampled read: invalid view range");
+        Ok(OwnedSampledView { backing_key: r.backing, backing: backing.clone(), view: r.view,
+            view_generation: r.read_generation, format: r.format, range: r.range })
+    }
+
+    fn acquire_sampled_read(&self, record: usize, expected_backing: usize) -> Result<OwnedSampledRead> {
+        let sampled = self.acquire_sampled_view(record, Some(expected_backing))?;
         let content = *self.initial_content.get(&expected_backing)
             .context("sampled read: tracked content upload unavailable")?;
-        ensure!(content.backing_generation == backing.generation,
+        ensure!(content.backing_generation == sampled.backing_generation(),
             "sampled read: stale content publication");
-        Ok(OwnedSampledRead { backing: backing.clone(), view: r.view,
-            view_generation: r.read_generation, format: r.format, range: r.range, content })
+        Ok(OwnedSampledRead { sampled, content })
     }
+}
+
+/// Lease the registered sampled view without requiring an initial upload.
+/// With no expected backing, the bank record supplies the backing key.
+/// GPU-produced images still require a producer dependency before sampling.
+pub fn acquire_sampled_view(image: usize, record: usize, expected_backing: Option<usize>) -> Result<OwnedSampledView> {
+    with_bank(image, |b| b.acquire_sampled_view(record, expected_backing))
 }
 
 /// Acquire inside the existing bank lock while the caller owns its real CPU

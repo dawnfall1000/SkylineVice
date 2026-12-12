@@ -4,7 +4,8 @@ from installers.frame.attach_ps5_frame_graph_jobs import _guest_tls
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.symbols import sym
 
-EXPORTS = (b"skylinevice_world_item",)
+EXPORTS = (b"skylinevice_world_item", b"skylinevice_proxy_draw_mode")
+MODE_WINDOW = (0x002F4EF0, "554889e54157415641554154534883e4e04881ece0010000")
 # Verified against _decomp/ps5-retail/eboot.elf and ps5-boot-current/retail.exe.
 # End before the first RIP-relative load; the two stack sizes are distinct.
 WINDOWS = (
@@ -35,8 +36,27 @@ def entry_thunk(base, entry, original, iat):
     return t.finish()
 
 
+def proxy_mode_thunk(base, iat):
+    entry, original = MODE_WINDOW
+    t = _Thunk(base, _pe(entry), original, {"mode": iat})
+    _guest_tls(t)
+    t.emit("4889c24889fe")  # rdx = guest TLS, rsi = original rdi (item)
+    t.image()
+    t.call("mode")
+    t.emit("83f803")
+    t.rel("0f87", "reject")
+    t.rel("0f84", "stock")
+    t.keep_result()         # modes 0..2 are the return value
+    t.restore()
+    t.emit("c3")
+    t.at("stock")
+    t.restore()
+    t.replay()
+    return t.finish()
+
+
 def install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
-    for elf, original in WINDOWS:
+    for elf, original in (*WINDOWS, MODE_WINDOW):
         raw = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(raw)) != raw:
             raise ValueError(f"unexpected world item entry bytes at ELF {elf:#010x}")
@@ -46,6 +66,10 @@ def install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget
         thunk = scene_code_rva + len(scene_code) + len(code)
         code.extend(entry_thunk(thunk, elf, original, iat))
         patches.append((_pe(elf), original, thunk, b"\xe9"))
+    elf, original = MODE_WINDOW
+    thunk = scene_code_rva + len(scene_code) + len(code)
+    code.extend(proxy_mode_thunk(thunk, export_iat_rva(EXPORTS[1])))
+    patches.append((_pe(elf), original, thunk, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(code)

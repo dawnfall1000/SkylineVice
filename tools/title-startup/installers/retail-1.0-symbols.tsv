@@ -11766,3 +11766,28 @@ PluginUiGet	function	0x01d49810	20	554889e54157415641554154534881ec98000000	Pinn
 PluginUiSet	function	0x01d4c170	20	554889e54157415641554154534881ec68040000	Pinned retail ELF: stock GFx set entry, called at 01D51291
 PluginUiInvoke	function	0x01d516d0	20	554889e54157415641554154534881ec18010000	Pinned retail ELF: stock GFx InvokeMember entry, called at 01D512C2
 PluginUiRelease	function	0x01d513d0	25	554889e55350b88f0000002347184889fb8d48f883f9037328	Pinned retail ELF: stock GFx release entry, called at 01D51376
+HairViewBindA	site	0x06f6e539	8	48398cd7c0390000	Job 62 hair C12 view compare, null context calls skylinevice_hair_bind_view
+HairRotatingViewBindB	site	0x06f6e70a	8	483984cfc0390000	Job 62 hair C12 view compare, null context calls skylinevice_hair_bind_view
+HairFirstViewBindB	site	0x06f6e828	8	48398cd7c0390000	Job 62 hair C12 view compare, null context calls skylinevice_hair_bind_view
+HairSecondViewBindB	site	0x06f6e881	8	48398cd7c0390000	Job 62 hair C12 view compare, null context calls skylinevice_hair_bind_view
+CheckFirstRootChildAfterFrameWrites	site	0x01333a9b	16	4885d274130fb74212ffc8663b05a381	Job 62 structured child completion after stock CPU writes, docs/engine/boundary-coverage/world62-names.tsv
+CheckSecondRootChildAfterFrameCopy	site	0x01333c9c	16	4885d274130fb74212ffc8663b05a27f	Job 62 structured child completion after stock CPU writes, docs/engine/boundary-coverage/world62-names.tsv
+CheckThirdRootChildAfterFramePack	site	0x0133454f	16	4885d274130fb74212ffc8663b05ef76	Job 62 structured child completion after stock CPU writes, docs/engine/boundary-coverage/world62-names.tsv
+ClearSubsurfaceTableUploadDirty	site	0x0406a505	7	c605d459eb0700	ELF 0406A280 subsurface table, 128 x 48 CPU records at R14
+CopySubsurfaceRecordsFromStack	site	0x0406a4ae	5	e84d0420fc	ELF 0406A280 subsurface table, 128 x 48 CPU records at R14
+SetFrameProjectionVectorC0	function	0x065597c0	0		ELF 06F6A4E2 CPU projection vector setter
+DeferredLookupProjectionDivisor	global	0x0d79c0ec	0		ELF 06F6A48F reciprocal input
+SfHalMaskBeginDepthLoad	site	0x02588ace	14	488b8ba09b0000488b8910250100	Scaleform mask depth from HAL context or retained top target at RDI-340h
+SfHalMaskBeginDepthTest	site	0x02588adc	5	4885c97426	Scaleform mask begin stock depth record test in RCX
+SfHalMaskRepeatDepthLoad	site	0x025896fd	14	488b93a09b0000488b9210250100	Scaleform repeated mask depth from HAL context or retained top target at RAX-340h
+SfHalMaskRepeatDepthTest	site	0x0258970b	5	4885d2741e	Scaleform repeated mask stock depth record test in RDX
+ScaleformMaskModeRows	global	0x09ec3b60	0		ELF 08CF7CA2 mode table, 36-byte rows, dword +0C selects colour refresh
+SfRectSaveRows	site	0x01a1f0c8	4	488975a0	Scaleform rectangle producer saves rows at [rbp-60h]
+SfRectMaterialCall	site	0x01a1f175	5	e836470000	Scaleform rectangle material selection call
+SfRectMaterialReturn	site	0x01a1f17a	7	80bba812000000	Scaleform rectangle material selection return
+SfRectPublishCall	site	0x01a1f2cd	5	e8ee1df0fe	Rectangle transient constants at 009210C0
+SfRectSourceBind	site	0x01a1f2d2	14	488b034889df42ff94f838030000	Scaleform rectangle source vcall
+SfRectSubmit	site	0x01a1f2e0	15	4501f64889df438d3476e801010000	Scaleform rectangle batch submission
+SfRectCpuResume	site	0x01a1f2ef	15	4c8b6598b8180000004589e64529ee	Scaleform rectangle CPU loop continuation
+InternTextStateDescription	function	0x0394cfe0	16	554889e54157415641554154534883ec	0851EE40 CPU sampler interner for FXDB keys, native sampler publication at 0394D33D
+RendererDefaultStateInternLock	global	0x0e392a20	0		0851EDE6 lock address for FXDB sampler intern at 0851EE38 and unlock 0851EE48

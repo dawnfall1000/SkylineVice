@@ -33,7 +33,9 @@
 //! * Path A (`a1+48 == 0`, `002EBB00.c:287-373`, `002EC5A0.c`): `flag != 0` and `n = E+CFD != 0`
 //!   and `slot = word_E3F5362 != 0` -> publish `4n` zero bytes to `slot`; textures; constants from
 //!   `a1[1][D[i]]`.
-//! * Path B (`a1+48 != 0`, `002EBB00.c:375-626`): `id != 0xFF` is the SH scalar (refused, below);
+//! * Path B (`a1+48 != 0`, `002EBB00.c:375-626`): `id != 0xFF` selects the SH scalar.
+//!   When every linked graphics stage excludes its dword, stamp the trailing epoch regardless
+//!   of the flag and continue with textures and constants. Otherwise refuse as described below.
 //!   `id == 0xFF && flag != 0`: trailing record `prebuilt[k3].ptr` (`4n` bytes) into
 //!   `word_E3F5362` when `n` and the slot are nonzero, then the epoch stamp
 //!   `prebuilt[k3].epoch = RendererFrameEpoch`; `flag == 0`: neither. Textures. Constants from
@@ -51,7 +53,7 @@
 //! * Path B `id != 0xFF`: stock writes `(u32)prebuilt[k3].ptr - RendererLegacyStorageBaseInput` (an
 //!   offset into the console legacy storage) as an SH user-data dword through
 //!   `WriteComputeScalarArguments` / `CbSetShRegisterRangeDirect`. That value has no native meaning
-//!   and the native pass has no SH register layout: [`Refusal::PrebuiltScalarStorageRelative`].
+//!   so active or unproven scalar writes return [`Refusal::PrebuiltScalarStorageRelative`].
 //! * Every input outside the shapes above (non-native effect or pass, selector or ordinal out of
 //!   range, null parameter layout, bind list outside the layout's list array, index outside the
 //!   k0/k3 counts, slot group outside the context tables, null constant source or prebuilt record,
@@ -260,6 +262,10 @@ pub(crate) trait PassRegistry {
     fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)>;
     /// The FXDB link owner can link the handle.
     fn pass_link(&self, image: usize, pass: usize) -> std::result::Result<(), String>;
+    /// True only when the linked scalar has no recipient in this graphics pass.
+    fn inactive_graphics_scalar(&self, _image: usize, _pass: usize, _id: u8) -> bool {
+        false
+    }
 }
 
 /// The native constant publisher (`PublishTransientShaderConstantRecord` on the block).
@@ -381,7 +387,7 @@ pub(crate) fn plan<M: TitleMemory>(
             ops.push(Op::Constant { slot: trailing, src: ZEROS.as_ptr() as usize, bytes: param_bytes });
         }
     } else {
-        if id != 0xFF {
+        if id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id) {
             return skip(
                 Refusal::PrebuiltScalarStorageRelative,
                 format!(
@@ -391,9 +397,11 @@ pub(crate) fn plan<M: TitleMemory>(
                 ),
             );
         }
-        if flag != 0 {
+        // 002EBC2F..002EBD3A: even when no stage accepts the scalar, LABEL_27
+        // joins the epoch store at LABEL_28. Only the FF arm publishes a constant.
+        if id != 0xFF || flag != 0 {
             let entry = prebuilt + PREBUILT_BYTES * layout.k3;
-            if param_bytes != 0 && trailing != 0 {
+            if id == 0xFF && param_bytes != 0 && trailing != 0 {
                 check_constant_slot(name, trailing)?;
                 let src = mem.u64_at(entry).or_skip("prebuilt trailing record")? as usize;
                 if src == 0 {
@@ -710,7 +718,25 @@ pub(crate) fn serve<M: TitleMemory>(
 
 // ---------------------------------------------------------------------------- live export
 
+/// Stock emits a scalar only for an absolute dword below the stage's exclusive
+/// user-data end. A present stage without reflection cannot prove inactivity.
+fn scalar_outside_stages(id: u8, window: Option<(u8, u8)>, ends: impl IntoIterator<Item = Option<u16>>) -> bool {
+    let Some((base, count)) = window else { return false };
+    if id >= 0x80 || id >= count {
+        return false;
+    }
+    let at = u16::from(base) + u16::from(id);
+    let mut ends = ends.into_iter().peekable();
+    ends.peek().is_some() && ends.all(|end| end.is_some_and(|end| at >= end))
+}
+
 struct LiveRegistry;
+
+/// Shared reflection proof for a linked graphics pass. Missing metadata is
+/// insufficient to discard a storage-relative scalar.
+pub(crate) fn inactive_graphics_scalar(image: usize, pass: usize, id: u8) -> bool {
+    LiveRegistry.inactive_graphics_scalar(image, pass, id)
+}
 
 impl PassRegistry for LiveRegistry {
     fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
@@ -719,6 +745,24 @@ impl PassRegistry for LiveRegistry {
     fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
         crate::startup_output::startup_row180_passtables::native_pass_identity(image, pass).map(|(name, _, _, ordinal)| (name, ordinal))
     }
+    fn inactive_graphics_scalar(&self, image: usize, pass: usize, id: u8) -> bool {
+        use crate::startup_effect_readiness::PassStages;
+        use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
+        use crate::startup_output::startup_row180_passtables::native_pass_identity;
+
+        let Some((_, ready, effect_ordinal, ordinal)) = native_pass_identity(image, pass) else { return false };
+        let Some(entry) = ready.effects().iter().find(|e| e.ordinal == effect_ordinal) else { return false };
+        let Some(PassStages::Graphics { vertex, fragment, .. }) = entry.passes.get(ordinal).map(|p| &p.stages) else {
+            return false;
+        };
+        let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window);
+        let ends = std::iter::once(*vertex).chain(*fragment).map(|stage| {
+            let program = ready.stage(stage)?.program.as_ref()?;
+            Some(program.reflection.user_data_dwords.end)
+        });
+        scalar_outside_stages(id, window, ends)
+    }
+
     fn pass_link(&self, image: usize, pass: usize) -> std::result::Result<(), String> {
         match crate::startup_native_pass_slots::native_pass_link(image, pass) {
             Ok(Some(_)) => Ok(()),
@@ -728,22 +772,20 @@ impl PassRegistry for LiveRegistry {
     }
 }
 
-/// Routes to the existing block publisher export (`transient_publish`, live per-thread arena).
+/// Uses the checked block publisher before the ABI maps errors to a guest release word.
 struct LivePublisher;
 
 impl ConstantPublisher for LivePublisher {
     fn publish(&mut self, _mem: &mut dyn TitleMemory, ctx: usize, slot: u16, src: usize, bytes: u64) -> Result<()> {
+        ensure!(transient_publish::is_block(ctx), "native constant publisher declined ctx {ctx:#x}");
         // Path B stock can publish a borrowed pointer without reading it here. The native
         // owner copies now: make an unreadable/short span a transactional refusal, not an AV.
         let mut payload = vec![0u8; usize::try_from(bytes)?];
         if !payload.is_empty() {
             sv_core::startup_title_memory::read_title_memory(src as *const u8, &mut payload)?;
         }
-        // SAFETY: the source is our owned snapshot; the arena copies it synchronously.
-        let served = unsafe { transient_publish::skylinevice_render_state_publish_constant(ctx, u32::from(slot), payload.as_ptr().addr(), bytes) };
-        ensure!(served.handled == 1, "native constant publisher declined ctx {ctx:#x}");
-        ensure!(bytes == 0 || served.value != 0, "native constant publisher refused slot {slot:#x} ({bytes} bytes)");
-        Ok(())
+        // SAFETY: the caller owns this checked block and the arena copies our snapshot synchronously.
+        unsafe { transient_publish::publish_live_constant(ctx, slot, payload.as_ptr() as usize, bytes) }.map(drop)
     }
 }
 
@@ -848,6 +890,9 @@ mod tests {
                 PASS1 => Some(("fx", 1)),
                 _ => None,
             }
+        }
+        fn inactive_graphics_scalar(&self, _: usize, pass: usize, id: u8) -> bool {
+            pass == PASS0 && scalar_outside_stages(id, Some((10, 2)), [Some(11)])
         }
         fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
             if self.linked { Ok(()) } else { Err("unlinked".into()) }
@@ -1191,6 +1236,102 @@ mod tests {
     }
 
     #[test]
+    fn path_b_mounted_world_depth_scalar_reflection() -> Result<()> {
+        use crate::startup_effect_db::{MountedMember, decode_mode_one};
+        use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+        use crate::startup_native_pass_slots::{link_graphics_pass, linked_scalar_window};
+        use std::io::{Read, Seek, SeekFrom};
+        use std::sync::Arc;
+
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+            return Ok(());
+        };
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+
+        // VS 5136 copies s19 to s45 at PC 14h and consumes it at
+        // 738h/7C0h/7C8h. Its last user dword must remain live.
+        for (name, vs, end, inactive) in [
+            ("standard", 552, 11, true),
+            ("standard_uber_4lyr_spx_dm_hbb", 5108, 11, true),
+            ("standard_uber_4lyr_dpm_dfm_dm_hbb", 5136, 12, false),
+        ] {
+            let ready = EffectReadiness::build_for_effect(Arc::clone(&db), false, name)?;
+            let effect = ready.effect(name).unwrap();
+            let PassStages::Graphics { vertex, fragment, .. } = &effect.passes[0].stages else {
+                panic!("{name} pass 0 expected graphics");
+            };
+            assert_eq!((vertex.family, vertex.ordinal), (0, vs), "{name}");
+            // Only the layout matters. Give each semantic a stable test slot
+            // without a live title registry or publishing any bindings.
+            let mut ids = HashMap::new();
+            let link = link_graphics_pass(&ready, effect, name, 0, &mut |class, hash| {
+                let next = (ids.len() as u16 + 1) << 2;
+                *ids.entry((class, hash)).or_insert(next)
+            })?;
+            assert_eq!(link.tables.len(), 3, "{name}");
+            let window = linked_scalar_window(&link.user);
+            assert_eq!(window, Some((10, 2)), "{name}");
+            let ends: Vec<_> = std::iter::once(*vertex)
+                .chain(*fragment)
+                .map(|stage| {
+                    let program = ready.stage(stage)?.program.as_ref()?;
+                    Some(program.reflection.user_data_dwords.end)
+                })
+                .collect();
+            assert_eq!(ends[0], Some(end), "{name}");
+            assert!(ends.iter().all(Option::is_some), "{name}: {ends:?}");
+            assert_eq!(scalar_outside_stages(1, window, ends), inactive, "{name}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn path_b_scalar_requires_a_linked_index_beyond_every_present_stage() {
+        let window = Some((10, 2));
+        assert!(scalar_outside_stages(1, window, [Some(11)]));
+        assert!(scalar_outside_stages(1, window, [Some(11), Some(10)]));
+        assert!(!scalar_outside_stages(0, window, [Some(11)]));
+        assert!(!scalar_outside_stages(1, window, [Some(11), Some(12)]));
+        assert!(!scalar_outside_stages(1, window, [Some(11), None]));
+        assert!(!scalar_outside_stages(1, window, []));
+        assert!(!scalar_outside_stages(1, None, [Some(11)]));
+        assert!(!scalar_outside_stages(2, window, [Some(11)]));
+        assert!(!scalar_outside_stages(0x80, Some((0, 0xff)), [Some(11)]));
+    }
+
+    #[test]
+    fn path_b_inactive_scalar_stamps_with_either_flag_and_continues_normal_binds() {
+        for flag in [0, 1] {
+            let mut m = world(&[1, flag, 1, 0, 1, 0], 8);
+            let mut p = publisher();
+            m.put_u64(SET + SET_PREBUILT, PREBUILT as u64).unwrap();
+            m.put_u64(PREBUILT, DATA as u64).unwrap();
+            // The console pointer is not a native constant source.
+            m.put_u64(PREBUILT + 32, 0xdead_beef).unwrap();
+            let plan = run(&mut m, &mut p, true, 0).unwrap();
+            assert_eq!(plan.ops.first(), Some(&Op::Stamp { address: PREBUILT + 40 }));
+            assert_eq!(m.u64_at(PREBUILT + 40).unwrap(), 0x55);
+            assert_eq!(m.u64_at(PREBUILT + 32).unwrap(), 0xdead_beef);
+            assert_eq!(m.u64_at(PREBUILT + 8).unwrap(), 0x55);
+            assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0);
+            assert_eq!(m.u64_at(CTX + 0x40 + 8 * 5).unwrap(), 0xAAAA_0000);
+            assert_eq!(p.1, vec![(0x2B, DATA, 48)]);
+        }
+    }
+
+    #[test]
     fn path_b_scalar_is_refused_before_any_store() {
         let mut m = world(&[0x83, 1, 1, 0, 1, 0], 8);
         let mut p = publisher();
@@ -1249,6 +1390,41 @@ mod tests {
             Refusal::ApplyFailed, Refusal::Panicked,
         ];
         assert_eq!(all.iter().map(|r| r.name()).collect::<HashSet<_>>().len(), all.len());
+    }
+
+    #[test]
+    fn live_material_constant_accepts_zero_guest_word_and_propagates_publisher_errors() -> Result<()> {
+        // The block registry keys by TLS base for the life of the process.
+        let tls = Box::leak(Box::new([0usize; 64])).as_mut_ptr() as usize + 0x100;
+        let lane = sv_frame::renderer_context::thread_context_id();
+        let ctx = unsafe { sv_frame::thread_render_state::block_for_publication(IMAGE, tls, lane)? };
+        let mut mem = RawMemory(0);
+        let id = 0x152u16;
+        let group = usize::from(id >> 2);
+        let slot = ctx + 0x5540 + 8 * group;
+        let record = ctx + 0x73c0 + 0x40 * group;
+        let data = [0x5au8; 192];
+        let source = data.as_ptr() as usize;
+        let guest = unsafe { transient_publish::skylinevice_render_state_publish_constant(ctx, id.into(), source, 192) };
+        assert_eq!(guest, Handled { value: 0, handled: 1 });
+        let previous = mem.u64_at(record + 0x18)?;
+        assert_ne!(previous, 0);
+
+        let next = [0xc3u8; 192];
+        LivePublisher.publish(&mut mem, ctx, id, next.as_ptr() as usize, 192)?;
+        assert_eq!(mem.u64_at(slot)?, record as u64);
+        assert_eq!(mem.u32_at(record + 8)?, 12);
+        let dst = mem.u64_at(record + 0x18)?;
+        assert_ne!(dst, previous);
+        let mut copy = [0; 192];
+        mem.read(dst as usize, &mut copy)?;
+        assert_eq!(copy, next);
+
+        let err = LivePublisher.publish(&mut mem, ctx, 0x4000, source, 192).unwrap_err();
+        assert!(err.to_string().contains("outside the 408 record cells"), "{err:#}");
+        assert_eq!(mem.u64_at(record + 0x18)?, dst);
+        assert!(LivePublisher.publish(&mut mem, 0, id, source, 192).is_err());
+        Ok(())
     }
 
     #[test]

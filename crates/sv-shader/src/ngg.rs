@@ -36,7 +36,7 @@ pub mod cascade;
 mod entry_defs;
 pub mod mesh_output;
 pub mod mesh_lower;
-pub use mesh_lower::{MESHLET_BASE_FIELD, MeshLowered, is_fast_launch, lower_mesh, lower_mesh_stage};
+pub use mesh_lower::{MESHLET_BASE_FIELD, MeshLowered, direct_material_selector, direct_selector_only, is_fast_launch, lower_mesh, lower_mesh_list_stage, lower_mesh_stage};
 pub mod meshlet;
 pub mod title_mesh;
 
@@ -122,6 +122,9 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
             Ok(meshlet::MeshletFacts {
                 topology: meshlet::Topology::TableTriangle { load_pc }, ..
             }) => format!("triangle table load at {load_pc:#x}; lowered as a native MeshEXT workgroup by ngg::lower_mesh"),
+            Ok(meshlet::MeshletFacts {
+                topology: meshlet::Topology::BaseAdjustedTriangle { load_pc }, ..
+            }) => format!("base-adjusted triangle table load at {load_pc:#x}; lowered as a native MeshEXT workgroup by ngg::lower_mesh"),
             Ok(meshlet::MeshletFacts {
                 topology: meshlet::Topology::Generated { second_barrier_pc }, ..
             }) => format!("generated connectivity after LDS barrier at {second_barrier_pc:#x}; lowered as a native MeshEXT workgroup by ngg::lower_mesh"),

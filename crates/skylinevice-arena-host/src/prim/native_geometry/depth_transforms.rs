@@ -1,0 +1,183 @@
+//! 002EB080 derives the two T matrices for A282 from the current proxy and
+//! the active camera origin. Keep each pair local to this job and phase.
+use super::{TitleMemory, depth_techniques::Packet, depth_transform};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use std::collections::HashMap;
+use sv_prim::bind_tables::ring::RingSlice;
+
+#[derive(Default)]
+pub(super) struct Batch {
+    // Failed proxies also occupy an entry so repeated passes cannot resample them.
+    indices: HashMap<usize, Option<usize>>,
+    records: Vec<[u8; 128]>,
+    first_error: Option<String>,
+}
+
+impl Batch {
+    pub(super) fn capture(
+        mem: &dyn TitleMemory,
+        camera: Option<usize>,
+        packets: &[Packet],
+    ) -> Self {
+        Self::collect(packets.iter().map(|p| p.item.proxy), |proxy| {
+            let camera = camera.context("no successfully published depth camera")?;
+            depth_transform::model_transform(mem, camera, proxy)
+        })
+    }
+
+    fn collect(
+        proxies: impl Iterator<Item = usize>,
+        mut read: impl FnMut(usize) -> Result<[u8; 128]>,
+    ) -> Self {
+        let mut batch = Self::default();
+        for proxy in proxies {
+            batch
+                .indices
+                .entry(proxy)
+                .or_insert_with(|| match read(proxy) {
+                    Ok(pair) => {
+                        let i = batch.records.len();
+                        batch.records.push(pair);
+                        Some(i)
+                    }
+                    Err(error) => {
+                        batch
+                            .first_error
+                            .get_or_insert_with(|| format!("proxy={proxy:#x} {error:#}"));
+                        None
+                    }
+                });
+        }
+        batch
+    }
+
+    fn lookup<'a, T>(&self, proxy: usize, slices: &'a [T]) -> Option<&'a T> {
+        slices.get((*self.indices.get(&proxy)?)?)
+    }
+
+    pub(super) fn upload(
+        self,
+        packets: &mut [Packet],
+        write: impl FnOnce(&[[u8; 128]]) -> Result<Vec<RingSlice>>,
+    ) -> Summary {
+        let mut summary = Summary {
+            unique: self.indices.len(),
+            captured: self.records.len(),
+            first_error: self.first_error.clone(),
+            ..Default::default()
+        };
+        for packet in packets.iter_mut() {
+            packet.transform = None;
+        }
+        if self.records.is_empty() {
+            return summary;
+        }
+        // Validate the complete receipt before exposing a single transform.
+        let result = write(&self.records).and_then(|slices| {
+            ensure!(
+                slices.len() == self.records.len(),
+                "transform upload returned {} slices for {} records",
+                slices.len(),
+                self.records.len()
+            );
+            for slice in &slices {
+                ensure!(
+                    slice.buffer != vk::Buffer::null()
+                        && slice.generation != 0
+                        && slice.range == 128
+                        && slice.offset % 16 == 0
+                        && slice.offset.checked_add(slice.range).is_some(),
+                    "invalid transform slice {slice:?}"
+                );
+            }
+            Ok(slices)
+        });
+        let slices = match result {
+            Ok(slices) => slices,
+            Err(error) => {
+                summary.upload_error = Some(format!("{error:#}"));
+                return summary;
+            }
+        };
+        summary.uploaded = slices.len();
+        for packet in packets {
+            let proxy = packet.item.proxy;
+            if let Some(slice) = self.lookup(proxy, &slices) {
+                summary.attached += 1;
+                summary
+                    .first
+                    .get_or_insert((proxy, slice.offset, slice.generation));
+                packet.transform = Some(slice.clone());
+            }
+        }
+        summary.last = slices.last().map(|s| (s.offset, s.generation));
+        summary
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Summary {
+    unique: usize,
+    captured: usize,
+    uploaded: usize,
+    attached: usize,
+    first: Option<(usize, u64, u64)>,
+    last: Option<(u64, u64)>,
+    first_error: Option<String>,
+    upload_error: Option<String>,
+}
+
+impl Summary {
+    pub(super) fn describe(&self) -> String {
+        format!(
+            "A282 unique={} captured={} uploaded={} attached={} first(proxy,offset,generation)={:?} last(offset,generation)={:?} first_capture_error={:?} upload_error={:?}",
+            self.unique,
+            self.captured,
+            self.uploaded,
+            self.attached,
+            self.first,
+            self.last,
+            self.first_error,
+            self.upload_error
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_proxy_join_preserves_order_across_missing_transforms() {
+        let mut reads = Vec::new();
+        let batch = Batch::collect([9, 3, 9, 7, 3].into_iter(), |proxy| {
+            reads.push(proxy);
+            ensure!(proxy != 3, "missing pair");
+            Ok([proxy as u8; 128])
+        });
+        assert_eq!(reads, [9, 3, 7]);
+        assert_eq!(batch.records, [[9; 128], [7; 128]]);
+        let generations = [40, 41];
+        assert_eq!(batch.lookup(9, &generations), Some(&40));
+        assert_eq!(batch.lookup(3, &generations), None);
+        assert_eq!(batch.lookup(7, &generations), Some(&41));
+        assert_eq!(batch.lookup(55, &generations), None);
+        assert_eq!(batch.lookup(7, &generations[..1]), None);
+        assert!(batch.first_error.unwrap().contains("proxy=0x3"));
+    }
+
+    #[test]
+    fn no_successful_capture_skips_upload_and_short_receipts_are_rejected() {
+        let failed = Batch::collect([1, 1].into_iter(), |_| anyhow::bail!("no camera"));
+        let summary = failed.upload(&mut [], |_| panic!("empty upload"));
+        assert_eq!(
+            (summary.unique, summary.uploaded, summary.attached),
+            (1, 0, 0)
+        );
+        let batch = Batch::collect([1, 2].into_iter(), |_| Ok([9; 128]));
+        let summary = batch.upload(&mut [], |_| Ok(Vec::new()));
+        assert!(summary.upload_error.unwrap().contains("0 slices for 2"));
+        assert_eq!((summary.uploaded, summary.attached), (0, 0));
+    }
+}

@@ -6,7 +6,11 @@ use crate::{
 
 pub(crate) fn register() {
     startup_reader_chokes::register_early_resolver(|image, record, field| {
-        // Packed scene objects resolve by identity before any other probe touches them.
+        // Resolve even retired identities before any probe interprets a CPU record.
+        if let Some(binding) = crate::startup_row180_synthesized_buffers::resolve_view_record(image, record)? {
+            return Ok(Some(binding));
+        }
+        // Packed scene objects resolve by identity before generic field probes.
         if let Some(binding) = startup_packed_scene_reader::resolve(record, field)? {
             return Ok(Some(binding));
         }

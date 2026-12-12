@@ -8,6 +8,9 @@ use anyhow::{Result, bail, ensure};
 pub enum Topology {
     /// A TRI word is loaded from a buffer and repacked from 7-bit source indices into 9-bit EXP slots.
     TableTriangle { load_pc: u32 },
+    /// Each extracted index receives a live base before packing. Only the GPU
+    /// path executes these adds, so table_triangle_indices alone cannot decode it.
+    BaseAdjustedTriangle { load_pc: u32 },
     /// A second LDS/barrier phase precedes allocation; the primitive payload is generated, not the
     /// table-repack form. The statically linked pass labels these PNTri.
     Generated { second_barrier_pc: u32 },
@@ -82,10 +85,7 @@ pub fn classify(prog: &Program) -> Result<MeshletFacts> {
     );
 
     let topology = match &barriers[..] {
-        [_] if ds.len() == 2 => {
-            let load = immutable_table_repack(prog, &cfg, primitive)?;
-            Topology::TableTriangle { load_pc: load }
-        }
+        [_] if ds.len() == 2 => table_repack(prog, &cfg, primitive)?,
         [_, b] if read < *b && *b < allocation && ds.len() > 2 => Topology::Generated {
             second_barrier_pc: prog.ins[*b].pc,
         },
@@ -106,14 +106,15 @@ fn vgpr(raw: u32) -> Option<u32> {
 
 /// Match the connected use-def chain and its EXEC-empty bypass. Registers are allowed to vary,
 /// but no fields, load type, def ordering or uses are inferred from the effect/string name.
-fn immutable_table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> Result<u32> {
+fn table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> Result<Topology> {
     let err = || {
         anyhow::anyhow!(
             "primitive table repack does not match at {:#x}",
             prog.ins[at].pc
         )
     };
-    let start = at.checked_sub(12).ok_or_else(err)?;
+    let adjusted = at >= 14 && prog.ins[at - 6].name == "v_or3_b32";
+    let start = at.checked_sub(if adjusted { 14 } else { 12 }).ok_or_else(err)?;
     let join = at - 5; // EXEC-empty edge skips exactly the table read and repack.
     let body = cfg
         .blocks
@@ -134,8 +135,7 @@ fn immutable_table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> R
         wait,
         mid,
         high,
-        sh,
-        low_mid,
+        arithmetic @ ..,
         pack,
         test,
         set_exec,
@@ -153,7 +153,6 @@ fn immutable_table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> R
     let vsrc = |i: &Inst, k: usize| vgpr(i.vop3_src_raw(k));
     let vd = |i: &Inst| i.w[0] & 0xff;
     let source = (load.w[1] >> 8) & 0xff;
-    let sh_dst = (sh.w[0] >> 17) & 0xff;
     let packed = vd(pack);
     let exec_pair = set_exec.w[0] & 0xff;
     ensure!(
@@ -173,31 +172,14 @@ fn immutable_table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> R
             && high.vop3_src_raw(2) == 135
             && vd(mid) != vd(high)
             && vd(mid) != source
-            && sh.enc == Enc::VOP2
-            && sh.name == "v_lshlrev_b32"
-            && sh.nw == 1
-            && sh.w[0] & 0x1ff == 138
-            && ((sh.w[0] >> 9) & 0xff) == vd(mid)
-            && sh_dst != source
-            && sh_dst != vd(high)
-            && vop3(low_mid, 0xd771_0000)
-            && low_mid.nw == 3
-            && low_mid.lit() == Some(0x7f)
-            && low_mid.vop3_src_raw(0) == 255
-            && vsrc(low_mid, 1) == Some(source)
-            && vsrc(low_mid, 2) == Some(sh_dst)
-            && vd(low_mid) != vd(high)
-            && vop3(pack, 0xd76f_0000)
-            && pack.nw == 2
-            && vsrc(pack, 0) == Some(vd(high))
-            && pack.vop3_src_raw(1) == 148
-            && vsrc(pack, 2) == Some(vd(low_mid))
             && test.enc == Enc::SOPC
             && test.name == "s_cmp_lg_u32"
             && test.w[0] & 0xff == 128
             && set_exec.w[0] & !0xff == 0xbefe_0400
             && exec_pair % 2 == 0
-            && exec_pair < 106
+            // The adjusted form may save EXEC in VCC. s_mov_b64 reads the
+            // pair before s_cselect_b64 replaces VCC for v_cndmask_b32.
+            && (exec_pair < 106 || (adjusted && exec_pair == 106))
             && words_match(mask, (0x85ea_8000 | exec_pair, None))
             && choose.enc == Enc::VOP2
             && choose.name == "v_cndmask_b32"
@@ -209,7 +191,74 @@ fn immutable_table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> R
         "{}",
         err()
     );
-    Ok(load.pc)
+    let load_pc = load.pc;
+    let vdst = |i: &Inst| (i.w[0] >> 17) & 0xff;
+    let vs1 = |i: &Inst| (i.w[0] >> 9) & 0xff;
+    if let [low, add_mid, add_high, add_low] = arithmetic {
+        let base = vsrc(add_mid, 0).ok_or_else(err)?;
+        let shifted = |i: &Inst, field: u32, shift: u32| {
+            vop3(i, 0xd747_0000)
+                && i.nw == 2
+                && vsrc(i, 0) == Some(base)
+                && vsrc(i, 1) == Some(field)
+                && i.vop3_src_raw(2) == 128 + shift
+        };
+        // BFE and AND still need the load. The base stays live through the
+        // final add. Allow in-place updates only after the previous last use.
+        ensure!(
+            vd(high) != source
+                && low.enc == Enc::VOP2
+                && low.w[0] & 0xfe00_01ff == 0x3600_00ff
+                && low.nw == 2
+                && low.lit() == Some(127)
+                && vs1(low) == source
+                && ![vd(mid), vd(high)].contains(&vdst(low))
+                && ![source, vd(mid), vd(high), vdst(low)].contains(&base)
+                && shifted(add_mid, vd(mid), 10)
+                && ![base, vd(high), vdst(low)].contains(&vd(add_mid))
+                && shifted(add_high, vd(high), 20)
+                && ![base, vd(add_mid), vdst(low)].contains(&vd(add_high))
+                && add_low.enc == Enc::VOP2
+                && add_low.nw == 1
+                && add_low.w[0] & 0xfe00_01ff == (0x4a00_0100 | base)
+                && vs1(add_low) == vdst(low)
+                && ![vd(add_mid), vd(add_high)].contains(&vdst(add_low))
+                && vop3(pack, 0xd772_0000)
+                && pack.nw == 2
+                && vsrc(pack, 0) == Some(vdst(add_low))
+                && vsrc(pack, 1) == Some(vd(add_mid))
+                && vsrc(pack, 2) == Some(vd(add_high)),
+            "{}",
+            err()
+        );
+        return Ok(Topology::BaseAdjustedTriangle { load_pc });
+    }
+    let [sh, low_mid] = arithmetic else { return Err(err()) };
+    let sh_dst = vdst(sh);
+    ensure!(
+        sh.enc == Enc::VOP2
+        && sh.name == "v_lshlrev_b32"
+        && sh.nw == 1
+        && sh.w[0] & 0x1ff == 138
+        && ((sh.w[0] >> 9) & 0xff) == vd(mid)
+        && sh_dst != source
+        && sh_dst != vd(high)
+        && vop3(low_mid, 0xd771_0000)
+        && low_mid.nw == 3
+        && low_mid.lit() == Some(0x7f)
+        && low_mid.vop3_src_raw(0) == 255
+        && vsrc(low_mid, 1) == Some(source)
+        && vsrc(low_mid, 2) == Some(sh_dst)
+        && vd(low_mid) != vd(high)
+        && vop3(pack, 0xd76f_0000)
+        && pack.nw == 2
+        && vsrc(pack, 0) == Some(vd(high))
+        && pack.vop3_src_raw(1) == 148
+        && vsrc(pack, 2) == Some(vd(low_mid)),
+        "{}",
+        err()
+    );
+    Ok(Topology::TableTriangle { load_pc })
 }
 
 /// The connected ALU above maps source bits [6:0], [13:7], [20:14] to EXP offsets 0, 10, 20.
@@ -217,4 +266,82 @@ fn immutable_table_repack(prog: &Program, cfg: &crate::cfg::Cfg, at: usize) -> R
 /// This does not decide whether the producer's EXEC and conditional mask actually emit this slot.
 pub fn table_triangle_indices(word: u32) -> [u32; 3] {
     [word & 127, (word >> 7) & 127, (word >> 14) & 127]
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn adjusted_program() -> Program {
+        // Synthetic VGPRs: v12 base, v18 source/low, v19 mid, v20 high,
+        // v21 packed, v22 export. Use VCC to restore EXEC.
+        let src = |a: u32, b: u32, c: u32| a | (b << 9) | (c << 18);
+        let words = [
+            0xbf88_0010,
+            0xe030_100c, 0x8004_1203,
+            0xbf8c_3f70,
+            0xd548_0013, src(274, 135, 135),
+            0xd548_0014, src(274, 142, 135),
+            0x3600_00ff | (18 << 17) | (18 << 9), 127,
+            0xd747_0013, src(268, 275, 138),
+            0xd747_0014, src(268, 276, 148),
+            0x4a00_010c | (12 << 17) | (18 << 9),
+            0xd772_0015, src(268, 275, 276),
+            0xbf07_1880,
+            0xbefe_046a,
+            0x85ea_806a,
+            0x0200_0080 | (22 << 17) | (21 << 9),
+            0xbf80_0000,
+            0xf800_0941, 22,
+            0xbf81_0000,
+        ];
+        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        crate::decode::decode_program_general(&bytes).unwrap()
+    }
+
+    #[test]
+    fn adjusted_table_keeps_live_base_and_exec_bypass() {
+        let prog = adjusted_program();
+        let cfg = crate::cfg::build(&prog).unwrap();
+        assert_eq!(
+            table_repack(&prog, &cfg, 15).unwrap(),
+            Topology::BaseAdjustedTriangle { load_pc: 4 }
+        );
+        for (inst, word, xor) in [
+            (0, 0, 1),          // branch misses the join
+            (5, 1, 1),          // wrong low mask
+            (6, 1, 1 << 18),    // wrong mid shift
+            (7, 1, 1),          // different base
+            (7, 1, 1 << 18),    // wrong high shift
+            (8, 0, 1 << 9),     // wrong low add source
+            (9, 1, 1 << 9),     // wrong packed field
+            (12, 0, 2),         // EXEC and mask pairs disagree
+            (13, 0, 1 << 9),    // stale packed value
+        ] {
+            let mut mutated = adjusted_program();
+            mutated.ins[inst].w[word] ^= xor;
+            let cfg = crate::cfg::build(&mutated).unwrap();
+            assert!(table_repack(&mutated, &cfg, 15).is_err(), "inst {inst}");
+        }
+    }
+
+    #[test]
+    fn adjusted_table_rejects_clobbers_even_with_matching_consumers() {
+        for base in [18, 19, 20] {
+            let mut prog = adjusted_program();
+            for inst in [6, 7, 8] {
+                prog.ins[inst].w[usize::from(inst != 8)] ^= 12 ^ base;
+            }
+            let cfg = crate::cfg::build(&prog).unwrap();
+            assert!(table_repack(&prog, &cfg, 15).is_err());
+        }
+        let mut prog = adjusted_program();
+        // Redirect the shifted middle result and its matching OR input to
+        // the register that still holds the unshifted high field.
+        prog.ins[6].w[0] ^= 19 ^ 20;
+        prog.ins[9].w[1] ^= (19 ^ 20) << 9;
+        let cfg = crate::cfg::build(&prog).unwrap();
+        assert!(table_repack(&prog, &cfg, 15).is_err());
+    }
 }

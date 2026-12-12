@@ -377,6 +377,25 @@ pub struct Descriptor {
     pub generation: u64,
 }
 
+/// Snapshot of the native allocation and the engine's initialized alias range.
+/// The consumer determines shader interpretation and orders GPU accesses.
+#[derive(Clone)]
+pub struct InitializedView {
+    pub buffer: Arc<OwnedBuffer>,
+    pub plan: Plan,
+    pub root_generation: u64,
+    pub alias_generation: u64,
+    pub content_revision: u64,
+}
+
+fn check_initialized_view(plan: Plan, size: u64, initialized_bytes: u64) -> Result<()> {
+    ensure!(!plan.unbacked && plan.byte_len != 0, "initialized view: unbacked or empty alias");
+    let end = plan.byte_offset.checked_add(plan.byte_len).context("initialized view: alias range overflow")?;
+    ensure!(end <= size, "initialized view: alias exceeds native root");
+    ensure!(end <= initialized_bytes, "initialized view: alias exceeds initialized prefix");
+    Ok(())
+}
+
 /// Exact storage allocation lease. Logical alias removal never requires a later
 /// address-keyed `release`: dropping this value releases the captured allocation.
 #[derive(Clone)]
@@ -595,6 +614,60 @@ impl ViewOwner {
             "structured read: mutable root requires its own access contract");
         Ok(OwnedStructuredRead { buffer: root.buffer.clone(), root_generation: root.generation,
             alias_generation: view.generation, content_revision: root.content_revision, bytes: initialized_bytes, sinks })
+    }
+
+    /// Initialize padding before partial stock field stores. Do not mark the
+    /// GPU range ready until the stock write closes and refreshes the root.
+    ///
+    /// # Safety
+    /// The caller owns a newly constructed lane with live, owned CPU backing.
+    pub unsafe fn initialize_lane_padding(&self, child: usize, bytes: u64) {
+        let Some(root) = self.roots.get(&child) else { return };
+        if root.initialized_bytes != 0 || root.size != bytes
+            || root.count_store.is_some() || root.rotating_prefix.is_some() {
+            return;
+        }
+        let backing = unsafe { ((child + 0x18) as *const *mut u8).read_unaligned() };
+        let owned = unsafe { ((child + 0x10) as *const u8).read() } & 4 != 0;
+        if owned && !backing.is_null() {
+            unsafe { backing.write_bytes(0, bytes as usize) };
+        }
+    }
+
+    /// Lease the current allocation behind the selected alias. Alias identity
+    /// survives copy-on-write refresh, but not teardown and address reuse.
+    pub fn structured_lane(
+        &self, child: usize, aux: usize, generation: u64, stride: u32, bytes: u64,
+    ) -> Result<Arc<OwnedBuffer>> {
+        let view = self.views.get(&aux).context("rotating lane alias retired")?;
+        ensure!(view.obj == child && view.generation == generation, "rotating lane alias replaced");
+        let root = self.roots.get(&child).context("rotating lane retired")?;
+        ensure!(view.plan.layout == Layout::Structured && !view.plan.unbacked
+            && view.plan.stride == stride && view.plan.byte_offset == 0 && view.plan.byte_len == bytes
+            && root.size == bytes && root.initialized_bytes == bytes
+            && root.count_store.is_none() && root.rotating_prefix.is_none(),
+            "rotating lane layout or initialized range mismatch");
+        Ok(root.buffer.clone())
+    }
+
+    /// Capture the alias and root together under the owner lock. Mesh resources
+    /// from 028C7910 and 028C7920 may carry raw, typed or structured subranges.
+    pub fn lease_initialized_view(&self, object: usize, aux: usize) -> Result<InitializedView> {
+        let view = self.views.get(&aux).context("initialized view: no native alias")?;
+        ensure!(view.obj == object, "initialized view: auxiliary/root mismatch");
+        let root = self.roots.get(&object).context("initialized view: no native root")?;
+        ensure!(
+            root.rotating_prefix.is_none() && root.count_store.is_none(),
+            "initialized view: externally mapped root requires its own access contract"
+        );
+        check_initialized_view(view.plan, root.size, root.initialized_bytes)?;
+        Ok(InitializedView {
+            buffer: Arc::clone(&root.buffer),
+            plan: view.plan,
+            root_generation: root.generation,
+            alias_generation: view.generation,
+            content_revision: root.content_revision,
+        })
     }
 
     /// Whole native root of an engine object (not a possibly clipped alias):
@@ -1412,6 +1485,24 @@ mod tests {
     use ash::Entry;
 
     #[test]
+    fn initialized_view_checks_both_root_and_prefix_ends() {
+        let plan = Plan { layout: Layout::Raw, byte_offset: 8, byte_len: 12, stride: 4, unbacked: false };
+        assert!(check_initialized_view(plan, 32, 20).is_ok());
+        assert!(check_initialized_view(plan, 20, 20).is_ok());
+        assert!(check_initialized_view(plan, 19, 20).is_err());
+        assert!(check_initialized_view(plan, 32, 19).is_err());
+    }
+
+    #[test]
+    fn initialized_view_rejects_empty_unbacked_and_wrapping_ranges() {
+        let plan = Plan { layout: Layout::Typed { code: 1, agc: 2 }, byte_offset: 4, byte_len: 4, stride: 4, unbacked: false };
+        assert!(check_initialized_view(plan, 8, 8).is_ok());
+        assert!(check_initialized_view(Plan { byte_len: 0, ..plan }, 8, 8).is_err());
+        assert!(check_initialized_view(Plan { unbacked: true, ..plan }, 8, 8).is_err());
+        assert!(check_initialized_view(Plan { byte_offset: u64::MAX - 3, ..plan }, u64::MAX, u64::MAX).is_err());
+    }
+
+    #[test]
     fn model_geometry_alias_root_has_vertex_and_index_usage() {
         let usage = alias_root_usage();
         use vk::BufferUsageFlags as U;
@@ -1714,6 +1805,33 @@ mod tests {
                 self.instance.destroy_instance(None);
             }
         }
+    }
+
+    #[test]
+    #[ignore = "offscreen Vulkan allocation/readback; integration owner runs explicitly"]
+    fn rotating_root_lifetime_padding_refresh_and_reuse() {
+        let d = Device0::new();
+        let gpu = d.gpu();
+        let mut bytes = vec![0xabu8; 0x800];
+        let mut child = [0usize; 8];
+        child[2] = 4;
+        child[3] = bytes.as_mut_ptr() as usize;
+        let address = child.as_ptr() as usize;
+        let obj = object(1, 0x800, 4, child[3]);
+        let plan = Plan { layout: Layout::Structured, stride: 0x800, byte_offset: 0, byte_len: 0x800, unbacked: false };
+        let mut owner = ViewOwner::new(1);
+        let desc = unsafe { owner.bind(&gpu, 0x1000, address, &obj, plan, &[]) }.unwrap();
+        unsafe { owner.initialize_lane_padding(address, 0x800) };
+        assert!(bytes.iter().all(|&b| b == 0));
+        assert!(owner.structured_lane(address, 0x1000, desc.generation, 0x800, 0x800).is_err());
+        bytes[7] = 0x42;
+        unsafe { owner.refresh(address, &bytes) }.unwrap();
+        let lease = owner.structured_lane(address, 0x1000, desc.generation, 0x800, 0x800).unwrap();
+        unsafe { owner.retire(Some(&gpu), 0x1000) }.unwrap();
+        unsafe { owner.bind(&gpu, 0x1000, address, &obj, plan, &bytes) }.unwrap();
+        assert!(owner.structured_lane(address, 0x1000, desc.generation, 0x800, 0x800).is_err());
+        assert_eq!(d.read_back(lease.handle(), 0, 0x800), bytes);
+        unsafe { owner.retire(Some(&gpu), 0x1000) }.unwrap();
     }
 
     #[test]

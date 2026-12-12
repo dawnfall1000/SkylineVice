@@ -46,11 +46,19 @@ SF_SURFACE_FILL = b"skylinevice_ordered_sf_surface_fill"
 EXPORTS = (SF_SURFACE_FILL,)
 OP_CLIP = 0
 OP_DRAW = 1
+OP_RECT = 2
 # (ELF VA, original, rejoin, op). Both sites are in the 08D05150 frame (RBP).
 CLIP_SITE = (sym("SfSurfaceFillClipSiteAnchor1"), "488b8b58020000", sym("SfSurfaceFillClipSiteSite2"), OP_CLIP)    # mov rcx,[rbx+258]
 DRAW_SITE = (sym("SfSurfaceFillDrawSiteAnchor3"), "e8f3bbc1f7", sym("SfSurfaceFillAnchorsAnchor14"), OP_DRAW)        # call 009210C0 .. Submit
-SITES = (CLIP_SITE, DRAW_SITE)
+RECT_SITE = (sym("SfRectPublishCall"), "e8ee1df0fe", sym("SfRectCpuResume"), OP_RECT)
+SITES = (CLIP_SITE, DRAW_SITE, RECT_SITE)
 ANCHORS = (
+    (sym("SfRectSaveRows"), "488975a0"),
+    (sym("SfRectMaterialCall"), "e836470000"),
+    (sym("SfRectMaterialReturn"), "80bba812000000"),
+    (sym("SfRectSourceBind"), "488b034889df42ff94f838030000"),
+    (sym("SfRectSubmit"), "4501f64889df438d3476e801010000"),
+    (sym("SfRectCpuResume"), "4c8b6598b8180000004589e64529ee"),
     (sym("SfSurfaceFillAnchorsAnchor5"), "554889e54157415641554154534883ec58"),   # prologue (frame layout: saved RBX at -0x28)
     (sym("SfSurfaceFillAnchorsAnchor6"), "488b07ff9018010000"),                   # vcall +118 (FrameCleanupVtableA_Slot118)
     (sym("SfSurfaceFillAnchorsAnchor7"), "83bb0802000000"),                       # [HAL+208] == 0 gate: no legacy context deref
@@ -119,13 +127,39 @@ def build_draw(base, iat):
     return t
 
 
+def build_rect(base, iat):
+    """01A1F0B0 rectangle batches keep the CPU row and material preparation."""
+    va, original, rejoin, op = RECT_SITE
+    t = _Thunk(base, va + SHIFT, original, {"fill": iat})
+    t.emit("4883bba09b000000")  # cmp qword [rbx+9BA0],0
+    t.rel("0f85", "stock")
+    t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
+    t.emit(b"\xb9" + struct.pack("<I", op))
+    t.emit(_move("r8", "r13"))
+    t.emit("4589f1")            # mov r9d,r14d (zero-extend rectangle count)
+    t.image()
+    t.call("fill")
+    t.emit("4883f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(rejoin)
+    t.at("stock")
+    t.restore()
+    # Transfer to 009210C0 with the original 01A1F2D2 return word and registers.
+    t.emit("50")
+    t.rel("488d05", sym("SfRectSourceBind") + SHIFT)
+    t.emit("48870424")
+    t.rel("e9", sym("SfSurfaceFillBuildDrawSite17") + SHIFT)
+    return t
+
+
 def install_sf_surface_fill(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     for va, raw in ANCHORS + tuple(site[:2] for site in SITES):
         value = bytes.fromhex(raw)
         if read_instructions(va + SHIFT, len(value)) != value:
             raise ValueError(f"unexpected Scaleform surface fill bytes at ELF {va:08X}")
     iat = export_iat_rva(SF_SURFACE_FILL)
-    for build, (_, raw, _, _) in ((build_clip, CLIP_SITE), (build_draw, DRAW_SITE)):
+    for build, (_, raw, _, _) in ((build_clip, CLIP_SITE), (build_draw, DRAW_SITE), (build_rect, RECT_SITE)):
         t = build(scene_code_rva + len(scene_code), iat)
         scene_code.extend(t.finish())
         app_retarget(t.site, raw, t.base, b"\xe9")

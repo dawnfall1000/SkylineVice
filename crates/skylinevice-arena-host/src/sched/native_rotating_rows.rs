@@ -386,8 +386,15 @@ pub fn mark_native_frame(req: &LaneRequest, cells_pool: usize, third_cell: usize
     let applied = WORKER_CONTEXT.with_borrow_mut(|context| {
         let frame = context.first_frame.as_mut()?;
         let generation = frame.commands.active().map(|active| active.key());
-        let roots: Vec<(PostDefaultRoot, u16)> = match frame.roots.as_ref() {
-            Some(roots) if Some(roots.generation) == generation => roots.semantics.iter().map(|(r, s)| (*r, s.value())).collect(),
+        let roots: Vec<(PostDefaultRoot, u16)> = match frame.roots.as_mut() {
+            Some(roots) if Some(roots.generation) == generation => {
+                for (bit, root) in ROOT_PHASES {
+                    if req.root_phases & bit != 0 {
+                        roots.owner.reselect(root);
+                    }
+                }
+                roots.semantics.iter().map(|(r, s)| (*r, s.value())).collect()
+            }
             Some(_) => {
                 note(&format!("roots-generation:{who}"), || format!("{who}: native rotating roots belong to another recording; root lanes not marked"));
                 Vec::new()

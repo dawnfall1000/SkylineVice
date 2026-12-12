@@ -105,9 +105,8 @@ pub(crate) struct StartupFrameConstants {
 
 #[derive(Clone)]
 pub(crate) struct StartupFrameRoots {
-    pub(crate) owner: Arc<PostDefaultRoots>,
+    pub(crate) owner: PostDefaultRoots,
     pub(crate) semantics: [(PostDefaultRoot, SemanticId); 3],
-    pub(crate) serial: u32,
     pub(crate) generation: sv_frame::FrameGeneration,
 }
 
@@ -121,10 +120,7 @@ impl StartupFrameRoots {
         let Some((root, _)) = self.semantics.iter().find(|(_, id)| id.value() >> 2 == slot) else {
             return Ok(None);
         };
-        let binding = self.owner.binding(*root, self.serial)?
-            .ok_or_else(|| anyhow::anyhow!("{root:?} rotating root has no writer receipt for lane {} (serial {})",
-                self.serial & 1, self.serial))?;
-        Ok(Some(binding.into_buffer_slice()))
+        Ok(Some(self.owner.binding(*root)?))
     }
 }
 

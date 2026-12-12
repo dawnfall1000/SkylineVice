@@ -20,7 +20,7 @@ from pathlib import Path
 import struct
 
 import installers.sched.attach_ps5_row180_nested_subsurface as bank
-from installers.vkcore.attach_ps5_row181_mirror import _Thunk
+from installers.vkcore.attach_ps5_row181_mirror import _MIRROR_OWNER_CELL, _Thunk
 
 
 def readers(elf, pe):
@@ -62,12 +62,17 @@ def run(read_elf, read_pe):
     bank.install_row180_nested_subsurface(scene, scene_rva, iat, patch, read_elf)
     shared = {0x0386E98C, 0x0386E9BD, 0x0386ED5A, 0x0386EE38,
               *(site for site, _ in bank._BUFFERS), *(site for site, _ in bank._BUFFER_VIEWS)}
-    assert len(shared) == 20 and len(patches) == 24
-    for site in shared:
+    assert len(shared) == 20 and len(patches) == 23
+    assert 0x01325D12 + bank._BASE not in patches
+    assert read_pe(0x01325D12 + bank._BASE, 5) == bytes.fromhex("e8c9810100")
+    guards = {site for site, _ in bank._GUARDS}
+    assert guards == {0x036B68D2, 0x036B697E, 0x064DDA53}
+    assert set(patches) == {site + bank._BASE for site in shared | guards}
+    for site in shared | guards:
         assert read_pe(site + bank._BASE, 1) == b'\xe9', f'no existing staged hook: {site:#x}'
-    for site, original in (*bank._GUARDS, *bank._ANCHORS):
+    for site, original in bank._ANCHORS:
         assert read_pe(site + bank._BASE, len(original) // 2).hex() == original
-    print('24 original ELF cuts checked; 20 existing staged JMPs plus untouched guards and anchors confirmed')
+    print('23 original ELF cuts checked; 20 staged factories, three staged guards and untouched anchors confirmed')
 
     kernel = C.WinDLL('kernel32', use_last_error=True)
     allocate = kernel.VirtualAlloc
@@ -88,6 +93,7 @@ def run(read_elf, read_pe):
     leaf = reg_rva + 0x1000
     child = reg_rva + 0x1100
     owner = base + bank._OWNER + bank._BASE
+    mirror_owner = base + leaf
 
     def stub(rva, value, stock=False):
         t = _Thunk(rva)
@@ -109,7 +115,7 @@ def run(read_elf, read_pe):
         for ret, offset in zip(chain, ('48','58'), strict=True):
             t.rel('488d05', ret + bank._BASE)
             t.raw('48894424' + offset)
-        for value, encoding in zip((*args, owner if real_owner else 1234, r12),
+        for value, encoding in zip((*args, owner if real_owner else mirror_owner, r12),
                                    ('48bf','48be','48ba','48b9','49b8','49b9','48bb','49bc'), strict=True):
             t.raw(encoding)
             t.code.extend(struct.pack('<Q', value))
@@ -132,6 +138,8 @@ def run(read_elf, read_pe):
         put(reg_rva, b'\0' * 64)
         put(leaf, b'\0' * 0x140)
         put(bank._OWNER + bank._BASE, b'\0' * 0x98 + struct.pack('<Q', base + child))
+        # Mirror factories require the published owner in addition to the ancestry.
+        put(_MIRROR_OWNER_CELL + bank._BASE, struct.pack('<Q', mirror_owner))
         for index, name in enumerate((*bank._ROW_EXPORTS.values(), *bank._MIRROR_EXPORTS.values())):
             code = reg_rva + 0x3000 + 0x80 * index
             stub(code, 101 + index)
@@ -156,7 +164,7 @@ def run(read_elf, read_pe):
             expected = (11, 22, 99) if site < 0x0386EB9B else (22, 33, 77)
             assert result == 103 and cap[:5] == (site, owner, *expected)
             result, cap = execute(site, bank._NESTED, real_owner=False)
-            assert result == 107 and cap[:5] == (site, 1234, *expected)
+            assert result == 107 and cap[:5] == (site, mirror_owner, *expected)
         for site, _ in bank._BUFFER_VIEWS:
             result, cap = execute(site, bank._ROW)
             assert result == 104 and cap[:4] == (site, owner, 11, 33)
@@ -166,6 +174,15 @@ def run(read_elf, read_pe):
         assert result == 213 and cap == (11,22,33,44,55,66,base+0x0386EA36+bank._BASE,77)
         result, cap = execute(0x0386EE38, (0,0), real_owner=False)
         assert result == 213 and cap[6] == base + 0x0386EE3D + bank._BASE
+        # A zeroed child with the stock arguments is admitted to the geometry
+        # producer. Both Boolean results rejoin the stock test of AL.
+        geometry = reg_rva + 0x3500
+        put(iats[bank._GEOMETRY], struct.pack('<Q', base + geometry))
+        valid_args = (base + child, 0, 8, 16, 1, 4)
+        for status in (0, 1):
+            stub(geometry, status)
+            result, cap = execute(0x0386EE38, bank._ROW, args=valid_args)
+            assert result == status and cap[:6] == valid_args and cap[7] == owner
         # A scoped VEH resumes only this synthetic cold trampoline. There is
         # deliberately no Win64 unwind metadata on the emitted test shims.
         trap_resume = leaf + 0x200
@@ -194,15 +211,13 @@ def run(read_elf, read_pe):
         veh = add(1, resume_cold)
         assert veh
         try:
-            for chain, real, args in [(bank._ROW, True, (base+child,0,8,16,1,4)),
-                                      (bank._ROW, True, (base+child,0,8,16,1,5)),
+            for chain, real, args in [(bank._ROW, True, (base+child,0,8,16,1,5)),
                                       (bank._NESTED, False, (0,0,0,0,0,0))]:
                 assert execute(0x0386EE38, chain, real_owner=real, args=args)[0] == 166
-            assert len(trapped) == 3 and len(set(trapped)) == 3
-            assert trapped[0] + 2 == trapped[1]
+            assert len(trapped) == len(set(trapped)) == 2
         finally:
             assert remove(veh)
-        print('synthetic x64: both owner routes, 19 native producer ABIs, null-root stock route, cold trips and stock return checked')
+        print('synthetic x64: both owner routes, 19 native producer ABIs, null-root stock route, geometry Boolean returns, rejected arguments and stock return checked')
     finally:
         release(base, 0, 0x8000)
 

@@ -775,6 +775,7 @@ pub(crate) fn c17_graphics_binding(
         buffer: root.handle(),
         offset: 0,
         range: root.size,
+        element_stride: None,
         shader_offset: 0,
         format: None,
         lease: root.clone(),
@@ -824,7 +825,7 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_c17_fence(image: usize, site: u3
                     let (tls, primary) = crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image);
                     ensure!(tls != 0, "ColorPicker graphics bind without guest TLS");
                     let secondary = get::<usize>(tls - 0x3f0, 0);
-                    bind_c17_graphics(primary, secondary, semantic, token)?;
+                    publish_c17_graphics(image, site, tls, primary, secondary, semantic, token)?;
                 }
             },
             _ => bail!("unknown C17 fence {site:#010x}"),
@@ -839,6 +840,30 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_c17_fence(image: usize, site: u3
         }
         Err(_) => REJECT,
     }
+}
+
+/// 013394FE can publish the ColorPicker alias before a render job installs its block.
+/// # Safety
+/// Same guest thread, image and live contexts as [`skylinevice_ph_g4_c17_fence`].
+unsafe fn publish_c17_graphics(
+    image: usize,
+    site: u32,
+    tls: usize,
+    primary: usize,
+    secondary: usize,
+    semantic: u16,
+    token: usize,
+) -> Result<()> {
+    if primary != 0 || semantic == 0 {
+        return unsafe { bind_c17_graphics(primary, secondary, semantic, token) };
+    }
+    let lane = sv_frame::renderer_context::thread_context_id();
+    let block = unsafe { sv_frame::thread_render_state::block_for_publication(image, tls, lane)? };
+    unsafe { bind_c17_graphics(block, secondary, semantic, token)? };
+    sv_core::startup_guard_log::observe_once("C17 native graphics publication", u64::from(site), || {
+        format!("C17 site {site:#010x} primary {primary:#x} semantic {semantic:#x} token {token:#x} block {block:#x}")
+    });
+    Ok(())
 }
 
 unsafe fn bind_c17_graphics(
@@ -1094,6 +1119,29 @@ mod tests {
         assert!(unsafe { color_picker_target(IMAGE, 0, 0x0c, true) }.unwrap().is_none());
     }
 
+    #[test]
+    fn c17_null_primary_publishes_to_the_thread_block_and_live_secondary_without_installing_tls() -> Result<()> {
+        let tls = Box::leak(Box::new([0usize; 128])).as_mut_ptr() as usize + 0x400;
+        let mut secondary = vec![0u64; 0xD00];
+        let other = secondary.as_mut_ptr().addr();
+        let semantic = (0x11 << 2) | 2;
+        let slot = 0x40 / 8 + 0x11;
+        let lane = sv_frame::renderer_context::thread_context_id();
+        unsafe {
+            let block = sv_frame::thread_render_state::block_for_publication(IMAGE, tls, lane)?;
+            publish_c17_graphics(IMAGE, 0x0133_94FE, tls, 0, other, 0, 0x5555)?;
+            assert_eq!((get::<usize>(block, 8 * slot), secondary[slot]), (0, 0));
+            publish_c17_graphics(IMAGE, 0x0133_94FE, tls, 0, other, semantic, 0x5555)?;
+            assert_eq!((get::<usize>(block, 8 * slot), secondary[slot]), (0x5555, 0x5555));
+            assert_eq!((get::<u64>(block, 0x20), secondary[4]), (4, 4));
+            publish_c17_graphics(IMAGE, 0x0133_94FE, tls, 0, 0, semantic, 0x6666)?;
+            assert_eq!((get::<usize>(block, 8 * slot), secondary[slot]), (0x6666, 0x5555));
+            assert_eq!(get::<usize>(tls - 0x28, 0), 0);
+            assert_eq!(sv_frame::thread_render_state::current(), None);
+        }
+        Ok(())
+    }
+
     fn c17_vulkan_lifetime() -> Result<()> {
         use crate::startup_reader_chokes::{self as chokes, NativeBinding};
         crate::startup_sched_reader_hooks::register();
@@ -1104,6 +1152,7 @@ mod tests {
         for site in reads.into_iter().chain(closes).chain([sv_core::sym!("Row180PhG4C17FencesAnchor100") as u32]) {
             assert_eq!(fence(site), STOCK);
         }
+        let tls = Box::leak(Box::new([0usize; 128])).as_mut_ptr() as usize + 0x400;
         let mut old_token = 0;
         for site in closes {
             let root = allocate_buffer(C17_DWORDS, 4)?.context("fixture allocation failed")?;
@@ -1131,6 +1180,12 @@ mod tests {
             }
             assert_eq!((primary[slot], secondary[slot]), (token as u64, token as u64));
             assert_eq!((primary[4], secondary[4]), (4, 4));
+            unsafe {
+                publish_c17_graphics(image, 0x0133_94FE, tls, 0, 0, semantic, token)?;
+                let lane = sv_frame::renderer_context::thread_context_id();
+                let block = sv_frame::thread_render_state::block_for_publication(image, tls, lane)?;
+                assert_eq!(get::<usize>(block, 8 * slot), token);
+            }
             let binding = chokes::resolve_binding(image, token)?.context("unbound C17 storage descriptor")?;
             let NativeBinding::Buffer { buffer, offset, range, shader_offset, .. } = &binding else {
                 bail!("C17 slot did not resolve as a storage range");

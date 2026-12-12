@@ -1,8 +1,9 @@
 //! Row 180's cold `+0x98` subsurface parameter bank at ELF `0386EE38`.
 //!
-//! `05C7E740 → 08541E80 → 05C7E880 → 02C16D50` makes three private
+//! `05C7E740 → 08541E80 → 05C7E880 → 02C16D50` makes two private
 //! `8 × 16` roots. No source copy or internal alias on this recipe. The
-//! guarded CPU path selects the title epoch modulo three (`0133E655..72`),
+//! shell selector is zero (`0386EE26`, `05C7E7EC`), so `08541EA6` builds two
+//! lanes. The stock CPU path selects the title epoch modulo two (`0133E660..72`),
 //! obtains the backing at `0133E907` and writes all 128 bytes by `0133E264`.
 //! `064AB179..BC` selects by the same modulo rule (`0021EC00`) and caches
 //! the selected root in the constant-buffer table. No GPU use observed yet.
@@ -13,10 +14,11 @@ use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_targets::startup_row180_nested_subsurface::skylinevice_row180_nested_subsurface_active;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
+use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const SLOT_COUNT: usize = 3;
+const SLOT_COUNT: usize = 2;
 const SHELL_BYTES: usize = 0x40;
 const SHELL_FLAGS: usize = 0x18;
 const OWNER_CHILD: usize = 0x98;
@@ -28,6 +30,54 @@ const FAILED: u32 = 0;
 const READY: u32 = 1;
 const TRAP: u32 = 2;
 
+/// Title-visible count/stride object from 02C1F370. The stock writer follows
+/// +0x18. Keep the staging bytes in this stable allocation, independent of
+/// any GPU lease, with no console view, registry entry or ownership bit.
+#[repr(C, align(16))]
+struct CpuLane {
+    vtable: usize,
+    count: u32,
+    stride: u16,
+    flags: u16,
+    kind: u16,
+    registry: u16,
+    reserved: u32,
+    cpu: usize,
+    console: [usize; 4],
+    staging: UnsafeCell<[u8; BACKING_BYTES]>,
+}
+
+impl CpuLane {
+    fn new() -> Box<Self> {
+        let mut lane = Box::new(Self {
+            vtable: 0,
+            count: ELEMENTS as u32,
+            stride: STRIDE as u16,
+            flags: 4,
+            kind: 0x1609, // structured | kind 1 | (mode 1 << 3), borrowed storage
+            registry: 0,
+            reserved: 0,
+            cpu: 0,
+            console: [0; 4],
+            staging: UnsafeCell::new([0; BACKING_BYTES]),
+        });
+        lane.cpu = lane.staging.get().expose_provenance();
+        lane
+    }
+
+    fn address(&self) -> usize {
+        std::ptr::from_ref(self).expose_provenance()
+    }
+
+    /// # Safety
+    /// The caller orders this read after the stock writer completes and
+    /// before the next write to this lane. The registry lock alone cannot
+    /// synchronize CPU stores performed by the title.
+    unsafe fn completed_bytes(&self) -> [u8; BACKING_BYTES] {
+        unsafe { self.staging.get().read() }
+    }
+}
+
 struct Root {
     buffer: OwnedBuffer,
     written: Option<(u32, FrameGeneration)>,
@@ -36,11 +86,12 @@ struct Root {
 struct Bank {
     owner: usize,
     shell: usize,
+    records: [Box<CpuLane>; SLOT_COUNT],
     slots: [Arc<Root>; SLOT_COUNT],
 }
 
-// Kept for boot lifetime. Neither the legacy destructor nor a reload may
-// see the opaque native tokens. Later native teardown must quiesce writers.
+// Kept for boot lifetime. Native teardown must quiesce the stock writers
+// before releasing their CPU records.
 static BANK: Mutex<Option<Bank>> = Mutex::new(None);
 
 fn validate_recipe(args: [u32; 5]) -> Result<()> {
@@ -52,19 +103,9 @@ fn validate_recipe(args: [u32; 5]) -> Result<()> {
 }
 
 fn allocate_slots<T>(mut allocate: impl FnMut() -> Result<T>) -> Result<[T; SLOT_COUNT]> {
-    // The title shell is guarded, so defer publication until all three exist.
-    // Roll back successful callbacks in title slot order on refusal.
-    let first = allocate()?;
-    let second = allocate()?;
-    let third = match allocate() {
-        Ok(third) => third,
-        Err(error) => {
-            drop(first);
-            drop(second);
-            return Err(error);
-        }
-    };
-    Ok([first, second, third])
+    // 08541EA6 selects two lanes when ESI is zero. Drop the first on
+    // second-lane failure before publishing either address.
+    Ok([allocate()?, allocate()?])
 }
 
 fn allocate() -> Result<[Arc<Root>; SLOT_COUNT]> {
@@ -146,14 +187,16 @@ unsafe fn prepare(
         }
         Err(error) => return Err(error),
     };
-    let tokens = slots.each_ref().map(|root| Arc::as_ptr(root).addr());
+    let records = std::array::from_fn(|_| CpuLane::new());
+    let tokens = records.each_ref().map(|record| record.address());
     *registry = Some(Bank {
         owner: owner.addr(),
         shell: shell.addr(),
+        records,
         slots,
     });
     // Activate all existing row 180 reader/teardown guards before publishing
-    // any opaque pointers. The original owner+98 publication is not changed.
+    // the two CPU records. The zeroed third qword and owner+98 stay intact.
     guard.store(1, Ordering::Release);
     // SAFETY: this is the same exclusively writable 64-byte title shell.
     unsafe { shell.cast::<[usize; SLOT_COUNT]>().write_unaligned(tokens) };
@@ -229,6 +272,13 @@ impl Bank {
         Ok(())
     }
 
+    /// # Safety
+    /// The selected title writer has completed and cannot race this snapshot.
+    unsafe fn snapshot(&mut self, title_epoch: u32, frame: FrameGeneration) -> Result<()> {
+        let bytes = unsafe { self.records[slot(title_epoch)].completed_bytes() };
+        self.write(title_epoch, frame, &bytes)
+    }
+
     fn retain(
         &self,
         title_epoch: u32,
@@ -262,6 +312,26 @@ pub(crate) fn write_row180_nested_parameters(
     let bank = registry.as_mut().context("missing cold subsurface bank")?;
     bank.validate_owner(owner, shell)?;
     bank.write(title_epoch, frame, bytes)
+}
+
+/// Snapshot the CPU record into the matching GPU slot before a native bind.
+/// Publication alone never initializes a GPU slot.
+///
+/// # Safety
+/// Caller must observe the end of 0133E1B0..0133E264 for this exact title
+/// epoch and exclude the next stock write until this call returns.
+#[allow(dead_code)] // 064AB179 is still guarded.
+pub(crate) unsafe fn snapshot_row180_nested_parameters(
+    owner: usize,
+    shell: usize,
+    title_epoch: u32,
+    frame: FrameGeneration,
+) -> Result<()> {
+    let mut registry = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cold subsurface bank lock poisoned"))?;
+    let bank = owned(&mut registry, owner, shell)?;
+    unsafe { bank.snapshot(title_epoch, frame) }
 }
 
 /// Only bind to the exact recording passed here. This pins the selected
@@ -381,41 +451,42 @@ fn retire_from(
     owner: usize,
     shell: usize,
     title_slots: [usize; SLOT_COUNT],
-) -> Result<[Arc<Root>; SLOT_COUNT]> {
+) -> Result<Bank> {
     let mut registry = registry
         .lock()
         .map_err(|_| anyhow::anyhow!("cold geometry bank lock poisoned"))?;
     let bank = owned(&mut registry, owner, shell)?;
     ensure!(
-        title_slots == bank.slots.each_ref().map(|root| Arc::as_ptr(root).addr()),
+        title_slots == bank.records.each_ref().map(|record| record.address()),
         "cold geometry shell no longer holds this bank's tokens"
     );
     ensure!(
         bank.slots.iter().all(|root| Arc::strong_count(root) == 1),
         "cold geometry slot still recording or in flight"
     );
-    Ok(registry.take().context("missing cold geometry bank")?.slots)
+    registry.take().context("missing cold geometry bank")
 }
 
 /// Owner-qualified retirement for a future native `064AECB0` replacement.
 /// Refuses a foreign owner/shell, changed tokens, or any slot still pinned by
-/// a recording or submit. On success the three shell slots are nulled before
-/// the roots drop; the shell and owner stay title-owned. The active flag is
+/// a recording or submit. On success the two shell slots are cleared before
+/// the CPU records and roots drop. The shell and owner stay title-owned. The active flag is
 /// left set because the sibling nested children remain native.
 ///
 /// # Safety
 /// `shell` must be the live, exclusively writable 64-byte title child.
+/// All title reads and writes to its records must have completed.
 #[allow(dead_code)] // No native mirror teardown is wired; `0699E602` stays fenced.
 pub(crate) unsafe fn retire_mirror_nested_parameters(owner: usize, shell: *mut u8) -> Result<()> {
     ensure!(!shell.is_null(), "null mirror cold geometry shell");
     let slots = shell.cast::<[usize; SLOT_COUNT]>();
     // SAFETY: guaranteed readable and writable by the caller.
-    let roots = retire_from(&MIRROR_BANK, owner, shell.addr(), unsafe {
+    let bank = retire_from(&MIRROR_BANK, owner, shell.addr(), unsafe {
         slots.read_unaligned()
     })?;
     // SAFETY: as above; no token outlives its root.
     unsafe { slots.write_unaligned([0; SLOT_COUNT]) };
-    drop(roots);
+    drop(bank);
     Ok(())
 }
 
@@ -507,6 +578,7 @@ mod tests {
                     .read(),
                 [0; SHELL_BYTES - SHELL_FLAGS]
             );
+            assert_eq!(child.add(0x10).cast::<usize>().read_unaligned(), 0);
             child.cast::<[usize; SLOT_COUNT]>().read_unaligned()
         };
         for (i, &token) in tokens.iter().enumerate() {
@@ -533,7 +605,7 @@ mod tests {
         assert_eq!(binding.range, 128);
         assert_ne!(binding.buffer, vk::Buffer::null());
         // Leased: neither rewrite nor retirement may proceed.
-        assert!(write_mirror_nested_parameters(own, shell, 3, frame, &payload).is_err());
+        assert!(write_mirror_nested_parameters(own, shell, 2, frame, &payload).is_err());
         unsafe {
             assert!(retire_mirror_nested_parameters(own, child).is_err());
             assert_eq!(child.cast::<[usize; SLOT_COUNT]>().read_unaligned(), tokens);
@@ -552,8 +624,49 @@ mod tests {
         Ok(())
     }
 
+    // 0133E907 maps child+18. Emulate the eight 16-byte stores without a
+    // mutable reference to the record or access to the GPU allocation.
+    unsafe fn stock_write(token: usize, payload: &[u8; BACKING_BYTES]) {
+        let destination = unsafe { ((token + 0x18) as *const usize).read() };
+        assert_ne!(destination, 0);
+        assert_eq!(destination & 15, 0);
+        for (i, chunk) in payload.chunks_exact(16).enumerate() {
+            unsafe {
+                std::ptr::copy_nonoverlapping(chunk.as_ptr(), (destination + i * 16) as *mut u8, 16);
+            }
+        }
+    }
+
+    #[test]
+    fn row180_nested_geometry_stock_cpu_lanes() {
+        let records = [CpuLane::new(), CpuLane::new()];
+        let tokens = records.each_ref().map(|record| record.address());
+        assert_ne!(tokens[0], tokens[1]);
+        for (i, &token) in tokens.iter().enumerate() {
+            assert_eq!(token & 15, 0);
+            unsafe {
+                assert_eq!(((token + 8) as *const u32).read(), 8);
+                assert_eq!(((token + 0xc) as *const u16).read(), 16);
+                assert_eq!(((token + 0xe) as *const u16).read(), 4);
+                assert_eq!(((token + 0x10) as *const u16).read(), 0x1609);
+                assert_eq!(((token + 0x12) as *const u16).read(), 0);
+                assert_eq!(records[i].completed_bytes(), [0; BACKING_BYTES]);
+            }
+        }
+        let payload = std::array::from_fn(|i| i as u8);
+        unsafe {
+            stock_write(tokens[slot(u32::MAX)], &payload);
+            assert_eq!(records[1].completed_bytes(), payload);
+            assert_eq!(records[0].completed_bytes(), [0; BACKING_BYTES]);
+            stock_write(tokens[slot(2)], &[0x55; BACKING_BYTES]);
+            assert_eq!(records[0].completed_bytes(), [0x55; BACKING_BYTES]);
+            assert_eq!(records[1].completed_bytes(), payload);
+        }
+    }
+
     #[test]
     fn row180_nested_geometry_admission() {
+        assert_eq!(SLOT_COUNT, 2);
         assert_eq!(BACKING_BYTES, 128);
         assert!(validate_recipe([0, 8, 16, 1, 4]).is_ok());
         for (index, _) in [0, 8, 16, 1, 4].iter().enumerate() {
@@ -561,7 +674,7 @@ mod tests {
             changed[index] ^= 1;
             assert!(validate_recipe(changed).is_err());
         }
-        assert_eq!([0, 1, 2, 3, 4, u32::MAX].map(slot), [0, 1, 2, 0, 1, 0]);
+        assert_eq!([0, 1, 2, 3, 4, u32::MAX].map(slot), [0, 1, 0, 1, 0, 1]);
     }
 
     #[test]
@@ -677,6 +790,7 @@ mod tests {
                     .read(),
                 [0; SHELL_BYTES - SHELL_FLAGS]
             );
+            assert_eq!(child.add(0x10).cast::<usize>().read_unaligned(), 0);
             child.cast::<[usize; SLOT_COUNT]>().read_unaligned()
         };
         assert_eq!(
@@ -701,9 +815,21 @@ mod tests {
                 retain_row180_nested_parameters(own, shell, title_epoch, &mut commands, frame)
                     .is_err()
             );
-            write(own, shell, title_epoch)?;
+            let payload = [0xA5 + title_epoch as u8; BACKING_BYTES];
+            unsafe {
+                stock_write(tokens[slot(title_epoch)], &payload);
+                snapshot_row180_nested_parameters(own, shell, title_epoch, frame)?;
+            }
+            let check_readback = |expected: &[u8]| -> Result<()> {
+                let registry = BANK.lock().unwrap();
+                let root = &registry.as_ref().unwrap().slots[slot(title_epoch)];
+                // No GPU writes to this uniform, no pending submit at call sites.
+                assert!(unsafe { root.buffer.readback_matches(expected) }?);
+                Ok(())
+            };
+            check_readback(&payload)?;
             assert!(
-                retain_row180_nested_parameters(own, shell, title_epoch + 3, &mut commands, frame)
+                retain_row180_nested_parameters(own, shell, title_epoch + 2, &mut commands, frame)
                     .is_err()
             );
             let binding =
@@ -712,12 +838,22 @@ mod tests {
             assert_ne!(binding.buffer, vk::Buffer::null());
             assert!(!buffers.contains(&binding.buffer));
             buffers.push(binding.buffer);
-            assert!(write(own, shell, title_epoch + 3).is_err());
+            // Stock may fill the CPU slot again while a recording pins its
+            // previous GPU snapshot. The snapshot itself must still refuse.
+            unsafe {
+                stock_write(tokens[slot(title_epoch + 2)], &[0x5A; BACKING_BYTES]);
+                assert!(snapshot_row180_nested_parameters(own, shell, title_epoch + 2, frame).is_err());
+            }
+            check_readback(&payload)?;
+            assert!(write(own, shell, title_epoch + 2).is_err());
             if title_epoch == 0 {
                 unsafe { commands.abort(frame)? };
             } else {
                 let submitted = unsafe { commands.submit(frame, vk::SubmitInfo::default())? };
-                assert!(write(own, shell, title_epoch + 3).is_err());
+                assert!(write(own, shell, title_epoch + 2).is_err());
+                assert!(unsafe {
+                    snapshot_row180_nested_parameters(own, shell, title_epoch + 2, frame)
+                }.is_err());
                 assert!(commands.wait_complete(submitted, u64::MAX)?);
             }
             let next = commands
@@ -729,20 +865,15 @@ mod tests {
                 retain_row180_nested_parameters(own, shell, title_epoch, &mut commands, next)
                     .is_err()
             );
-            write_row180_nested_parameters(
-                own,
-                shell,
-                title_epoch + 3,
-                next,
-                &[0x5A; BACKING_BYTES],
-            )?;
+            unsafe { snapshot_row180_nested_parameters(own, shell, title_epoch + 2, next)? };
+            check_readback(&[0x5A; BACKING_BYTES])?;
             unsafe { commands.abort(next)? };
         }
         let mut registry = BANK.lock().unwrap();
         let bank = registry.take().context("missing published fixture bank")?;
         assert_eq!(
             tokens,
-            bank.slots.each_ref().map(|root| Arc::as_ptr(root).addr())
+            bank.records.each_ref().map(|record| record.address())
         );
         for (i, &token) in tokens.iter().enumerate() {
             assert_ne!(token, 0);

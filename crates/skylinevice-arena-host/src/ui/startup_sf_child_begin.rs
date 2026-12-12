@@ -453,8 +453,102 @@ fn with_scope<R>(
     })
 }
 
+/// 08CF7C50..08CF7D12, including the repeated mask changes at 02588FF8.
+/// Only an existing ordered child owns native state. The independent HAL cache
+/// stores also run outside that scope.
+unsafe fn mask_mode(image: usize, hal: usize, packed: usize, state: Option<&mut BeginState>) -> bool {
+    let mode = packed as u32;
+    let reference = (packed >> 32) as u32;
+    let old = unsafe { read::<u32>(hal + 0x1f8) };
+    if old == mode && unsafe { read::<u32>(hal + 0x1fc) } == reference {
+        return false;
+    }
+    unsafe {
+        write(hal + 0x1fc, reference);
+        write(hal + 0x1f8, mode);
+    }
+    if let Some(state) = state {
+        state.depth_stencil = unsafe { read(hal + 0x9f54 + 2 * mode as usize) };
+        state.stencil_reference = reference;
+        // 08CF7CA2: RIP + 011CBEB7. The dword at +0C, not the
+        // mode number itself, determines whether the colour ID changes.
+        let rows = image + PE + sv_core::sym!("ScaleformMaskModeRows");
+        let colour_class = |index: u32| unsafe { read::<u32>(rows + 36 * index as usize + 12) };
+        if colour_class(old) != colour_class(mode) {
+            let index = if 0x9cu64 & (1u64 << (mode & 63)) != 0 {
+                40
+            } else {
+                unsafe { colour_index(hal) }
+            };
+            state.colour = unsafe { read(hal + 0x9f02 + 2 * index) };
+        }
+    }
+    true
+}
+
+unsafe fn colour_index(hal: usize) -> usize {
+    let base = unsafe { read::<u32>(hal + 0x20c) };
+    let delta = if unsafe { read::<u8>(hal + 0x210) } != 0 { 20 } else { 0 };
+    base.wrapping_add(delta) as usize
+}
+
+/// 01A1E1B6..01A1E241. Stock already compared mode and reference.
+/// Its BT reads the old mode modulo 64, independent of the mode-row table.
+unsafe fn end_mask(hal: usize, packed: usize, state: Option<&mut BeginState>) {
+    let old = unsafe { read::<u32>(hal + 0x1f8) };
+    let reference = (packed >> 32) as u32;
+    unsafe {
+        write(hal + 0x1fc, reference);
+        write(hal + 0x1f8, 6u32);
+    }
+    if let Some(state) = state {
+        state.depth_stencil = unsafe { read(hal + 0x9f60) };
+        state.stencil_reference = reference;
+        if 0x362u64 & (1u64 << (old & 63)) == 0 {
+            state.colour = unsafe { read(hal + 0x9f02 + 2 * colour_index(hal)) };
+        }
+    }
+}
+
+/// 01A1E31E..01A1E334. Stock writes the CPU cache from EAX at the join.
+unsafe fn end_mask_raster(hal: usize, selector: usize, state: Option<&mut BeginState>) {
+    if let Some(state) = state {
+        state.raster = Some(unsafe { read(hal + 0x9f68 + selector) });
+    }
+}
+
+unsafe fn set_mask_mode(image: usize, hal: usize, packed: usize, op: u32) {
+    let missing = WORKER_CONTEXT.with_borrow_mut(|context| {
+        let state = context.first_frame.as_mut().and_then(|frame| {
+            let key = frame.commands.active()?.key();
+            let content = &mut frame.regular_ui.as_mut()?.ordered_content;
+            let scope = content.scope?;
+            if content.failed || scope.image != image || scope.receiver.get() != hal {
+                return None;
+            }
+            let receipt = content.child_begin.as_mut()?;
+            (receipt.stage == Stage::Begun && receipt.hal == hal && receipt.target.frame() == key)
+                .then_some(&mut receipt.state)
+        });
+        let missing = state.is_none();
+        match op {
+            4 => unsafe { end_mask(hal, packed, state) },
+            5 => unsafe { end_mask_raster(hal, packed, state) },
+            _ => return unsafe { mask_mode(image, hal, packed, state) && missing },
+        }
+        missing
+    });
+    if missing {
+        observe("Scaleform mask mode without an ordered child", hal as u64, || {
+            format!("HAL {hal:#x} mask op {op} argument {packed:#x} CPU stores only")
+        });
+    }
+}
+
 /// Op 0 at `0050E138` (RBP = `0050DFB0` frame), op 1 at `0050E4AB` (RBP =
 /// `0050E380` frame), op 2 at the end join `0051357B` (RBP = parent frame).
+/// Ops 3 (08CF7C50) and 4 (01A1E1B6) take packed (reference << 32) | mode.
+/// Op 5 (01A1E31E) takes the raster selector instead of RBP.
 /// Status 1 continues natively; anything else is the focused stop, because
 /// all three stock windows dereference the null context.
 #[unsafe(no_mangle)]
@@ -465,6 +559,10 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
     op: u32,
 ) -> u32 {
     effect_bridge_result("ordered Scaleform child begin", || {
+        if matches!(op, 3..=5) {
+            unsafe { set_mask_mode(image, hal, rbp, op) };
+            return Ok(1);
+        }
         ensure!(image != 0 && hal != 0 && rbp != 0, "missing ordered child begin identity");
         let flags = unsafe { check_hal(image, hal)? };
         match op {
@@ -741,6 +839,80 @@ mod tests {
         // KEEP-b: a live console context still refuses the native half.
         hal[0x9ba0] = 1;
         assert!(unsafe { check_hal(image, h) }.is_err());
+    }
+
+    #[test]
+    fn mask_mode_replays_hal_cache_and_refreshes_only_changed_colour_classes() {
+        let mut rows = [0u32; 9 * 8];
+        rows[9 * 2 + 3] = 1;
+        rows[9 * 3 + 3] = 1;
+        assert_eq!(sv_core::sym!("ScaleformMaskModeRows"), 0x09ec_3b60);
+        let image = rows.as_ptr().addr() - PE - 0x09ec_3b60;
+        let mut bytes = vec![0u8; 0xa000];
+        let hal = bytes.as_mut_ptr().addr();
+        let mut state = BeginState { depth_stencil: 77, stencil_reference: 8, colour: 99, raster: Some(5), primitive: Some(4) };
+        unsafe {
+            write(hal + 0x9f54 + 4, 12u16);
+            write(hal + 0x9f54 + 6, 13u16);
+            write(hal + 0x9f54, 10u16);
+            write(hal + 0x9f02 + 80, 45u16);
+            write(hal + 0x20c, 2u32);
+            write(hal + 0x210, 1u8);
+            write(hal + 0x9f02 + 44, 46u16);
+            assert!(!mask_mode(image, hal, 0, Some(&mut state)));
+            assert_eq!((state.depth_stencil, state.stencil_reference, state.colour), (77, 8, 99));
+            assert!(mask_mode(image, hal, (9 << 32) | 2, Some(&mut state)));
+            assert_eq!(read::<u64>(hal + 0x1f8), (9 << 32) | 2);
+            assert_eq!((state.depth_stencil, state.stencil_reference, state.colour), (12, 9, 45));
+            write(hal + 0x9f02 + 80, 66u16);
+            assert!(mask_mode(image, hal, (9 << 32) | 3, Some(&mut state)));
+            assert!(mask_mode(image, hal, (10 << 32) | 3, Some(&mut state)));
+            assert_eq!((state.depth_stencil, state.stencil_reference, state.colour), (13, 10, 45));
+            assert!(mask_mode(image, hal, 0, Some(&mut state)));
+            assert_eq!((state.depth_stencil, state.stencil_reference, state.colour), (10, 0, 46));
+            assert_eq!((state.raster, state.primitive), (Some(5), Some(4)));
+            assert!(mask_mode(image, hal, (11 << 32) | 2, None));
+            assert_eq!(read::<u64>(hal + 0x1f8), (11 << 32) | 2);
+            assert_eq!(skylinevice_ordered_sf_child_begin(image, hal, 0, 3), 1);
+            assert_eq!(read::<u64>(hal + 0x1f8), 0);
+        }
+    }
+
+    #[test]
+    fn end_mask_preserves_colour_by_old_mode_and_leaves_raster_cache_to_stock() {
+        let mut bytes = vec![0u8; 0xa000];
+        let hal = bytes.as_mut_ptr().addr();
+        let mut state = BeginState {
+            depth_stencil: 77, stencil_reference: 8, colour: 99, raster: Some(5), primitive: Some(4),
+        };
+        let packed = 0xfedc_ba98_0000_0006usize;
+        unsafe {
+            write(hal + 0x9f60, 33u16);
+            write(hal + 0x20c, 2u32);
+            write(hal + 0x9f02 + 4, 45u16);
+            write(hal + 0x9f02 + 44, 46u16);
+            for (old, flag, expected) in [(4u32, 0u8, 45), (68, 1, 46), (65, 1, 99), (6, 0, 99)] {
+                state.colour = 99;
+                write(hal + 0x1f8, old);
+                write(hal + 0x1fc, 0u32);
+                write(hal + 0x210, flag);
+                end_mask(hal, packed, Some(&mut state));
+                assert_eq!(read::<usize>(hal + 0x1f8), packed);
+                assert_eq!((state.depth_stencil, state.stencil_reference, state.colour), (33, 0xfedc_ba98, expected));
+                assert_eq!((state.raster, state.primitive), (Some(5), Some(4)));
+            }
+            write(hal + 0x208, 1u32);
+            write(hal + 0x9f68 + 2, 17u8);
+            let before = state;
+            end_mask_raster(hal, 2, Some(&mut state));
+            assert_eq!(state, BeginState { raster: Some(17), ..before });
+            assert_eq!(read::<u32>(hal + 0x208), 1);
+            write(hal + 0x1f8, 4u32);
+            assert_eq!(skylinevice_ordered_sf_child_begin(1, hal, 6, 4), 1);
+            assert_eq!(read::<usize>(hal + 0x1f8), 6);
+            assert_eq!(skylinevice_ordered_sf_child_begin(1, hal, 2, 5), 1);
+            assert_eq!(read::<u32>(hal + 0x208), 1);
+        }
     }
 
     #[test]

@@ -292,23 +292,36 @@ impl FrameIdentity {
 }
 
 /// The PE TLS directory owns the loader-assigned index at RVA 0x0F621028.
-/// Translated retail reads use GS:[58] → TLS[index] + 0x1340 for FS:[0].
+/// AnyPS5 retail reads use GS:[58] → TLS[index] + 0x1340 for FS:[0].
 /// SAFETY: `image` is the current mapped retail PE and this is its callback
 /// thread. Call only with the worker's independently checked image base.
-pub unsafe fn guest_thread_context(image: usize) -> (usize, usize) {
+unsafe fn pe_thread_tcb(image: usize) -> usize {
     let blocks: usize;
     unsafe {
         core::arch::asm!("mov {}, gs:[0x58]", out(reg) blocks, options(nostack, readonly, preserves_flags));
     }
     if blocks == 0 {
-        return (0, 0);
+        return 0;
     }
     let index = unsafe { ((image + 0x0F621028) as *const u32).read_unaligned() };
     let block = unsafe { (blocks as *const usize).add(index as usize).read() };
     if block == 0 {
+        return 0;
+    }
+    block + 0x1340
+}
+
+/// Read the same FS:[0] and TCB-0x28 context as 011E3BC8 / 011E3C01.
+/// SAFETY: the caller is a guest callback thread with a verified image base.
+pub unsafe fn guest_thread_context(image: usize) -> (usize, usize) {
+    #[cfg(not(reader_deferred_fixture))]
+    let tls = sv_core::startup_core_win32::kyty_thread_tcb()
+        .unwrap_or_else(|| unsafe { pe_thread_tcb(image) });
+    #[cfg(reader_deferred_fixture)]
+    let tls = unsafe { pe_thread_tcb(image) };
+    if tls == 0 {
         return (0, 0);
     }
-    let tls = block + 0x1340;
     let ctx = unsafe { ((tls - 0x28) as *const usize).read_unaligned() };
     (tls, ctx)
 }

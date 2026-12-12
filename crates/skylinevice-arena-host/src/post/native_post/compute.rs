@@ -3969,6 +3969,7 @@ mod tests {
             buffer: vk::Handle::from_raw(0x30),
             offset,
             range,
+            element_stride: None,
             shader_offset: 0,
             format: None,
             lease: lease(),

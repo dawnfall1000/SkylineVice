@@ -22,7 +22,8 @@ _PREPARE = b"skylinevice_prepare_row180_synthesized_buffer"
 _HALF_PRESENT = b"skylinevice_row180_synthesized_half_present"
 _RETIRE = b"skylinevice_retire_row180_synthesized_buffer"
 _NATIVE = b"skylinevice_row180_synthesized_native_mask"
-EXPORTS = (_PREPARE, _HALF_PRESENT, _RETIRE, _NATIVE)
+_VIEW_RECORD = b"skylinevice_row180_synthesized_view_record"
+EXPORTS = (_PREPARE, _HALF_PRESENT, _RETIRE, _NATIVE, _VIEW_RECORD)
 
 _FACTORIES = (
     (sym("Row180SynthesizedBuffersFactoriesAnchor1"), "e8c7a9dcfa", 0),
@@ -69,6 +70,7 @@ def install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rv
         "half_present": export_iat_rva(_HALF_PRESENT),
         "retire": export_iat_rva(_RETIRE),
         "native": export_iat_rva(_NATIVE),
+        "view_record": export_iat_rva(_VIEW_RECORD),
     }
     fragment, patches = bytearray(), []
 
@@ -137,6 +139,30 @@ def install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rv
 
     for site, original, member in _READS:
         thunk = begin(site, original)
+        if member in (1, 3):
+            # Replace only the C0 load. Stock still compares, publishes and releases.
+            thunk.test_mask("native", 1 << member)
+            thunk.rel("0f84", "stock")
+            thunk.image()
+            thunk.emit(b"\xbe" + struct.pack("<I", member))
+            thunk.call("view_record")
+            thunk.emit("4885c0")
+            thunk.rel("0f84", "reject")
+            if original.startswith("488b05"):
+                thunk.keep_result()
+            elif original.startswith("488b0d"):
+                # _SAVE stores the spill pointer at rsp+200h, RCX at spill+38h.
+                thunk.emit("4c8b9c240002000049894338")
+            else:
+                raise ValueError(f"Unknown synthesized view load at ELF {site:#x}")
+            thunk.restore()
+            thunk.resume()
+            thunk.at("stock")
+            thunk.restore()
+            thunk.replay(3, 7)
+            fragment.extend(thunk.finish())
+            continue
+
         # Preserve flags and the red zone. A stock bind needs no host call.
         thunk.code = bytearray.fromhex("488d6424809c50")
         if member == 4:

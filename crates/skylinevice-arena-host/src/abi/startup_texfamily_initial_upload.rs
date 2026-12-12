@@ -145,8 +145,8 @@ pub(super) fn upload_tracked(image: usize, target: &Arc<NativeImage>, source: us
 
 /// r225: upload a CPU-locked staging span (already detiled into tight levels) over the whole
 /// image. Registered as the texfamily `CpuLockUpload`.
-pub(super) fn upload_cpu_locked(image: usize, target: &Arc<NativeImage>, levels: &[Vec<u8>]) -> Result<()> {
-    submit_levels(image, target, levels, true).map(|_| ())
+pub(super) fn upload_cpu_locked(image: usize, target: &Arc<NativeImage>, levels: &[Vec<u8>]) -> Result<UploadPoint> {
+    submit_levels(image, target, levels, true)
 }
 
 #[cfg(test)]

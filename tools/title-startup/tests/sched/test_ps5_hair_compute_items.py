@@ -30,7 +30,26 @@ def rel32(staged, at, code, offset):
     return at + offset + 4 + struct.unpack_from("<i", code, offset)[0]
 
 
+def verify_semantics(elf, stock, staged):
+    # The null source still branches directly to the original leaf return.
+    for va, expected in ((0x041C2B24, "4885f60f8498030000"), (0x041C2EC5, "c3"),
+                         (0x041C2B56, "884730")):
+        original = bytes.fromhex(expected)
+        assert elf_bytes(elf, va, len(original)) == original
+        assert pe_bytes(stock, va + SHIFT, len(original)) == original
+        assert pe_bytes(staged, va + SHIFT, len(original)) == original
+    va = 0x041C2B59
+    assert elf_bytes(elf, va, 6) == bytes.fromhex("8b15c93f1e0a") == pe_bytes(stock, va + SHIFT, 6)
+    thunk = jump_target(staged, va, 6)
+    code = pe_bytes(staged, thunk, 13)
+    assert code[:3] == bytes.fromhex("488d35"), "preserve item in RDI and load image in RSI"
+    assert rel32(staged, thunk, code, 3) == 0
+    assert code[7:9] == bytes.fromhex("ff25"), "tail jump with original leaf stack"
+    assert rel32(staged, thunk, code, 9) == import_slot(staged, b"skylinevice_item_publish_semantics")
+
+
 def verify(elf, stock, staged):
+    verify_semantics(elf, stock, staged)
     for symbol, original, export, lea in LIGHT:
         va, original = sym(symbol), bytes.fromhex(original)
         assert elf_bytes(elf, va, len(original)) == original, f"ELF {va:08X}"

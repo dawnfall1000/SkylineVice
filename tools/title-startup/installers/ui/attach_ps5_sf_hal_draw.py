@@ -56,6 +56,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 from installers.symbols import sym
+from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _Light
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORT = b"skylinevice_sf_hal_draw"
@@ -75,8 +76,13 @@ SUBMIT_SITE = (sym("SfHalDrawSubmitContextLoad"), "4d8bb424a09b0000", sym("Scale
 INSTANCED_SITE = (sym("SfHalDrawInstancedSubmit"), "8b4b484c89e74989d0", None)
 DEFAULT_TARGET_SITE = (sym("SfHalDefaultTargetContextLoad"), "488b83a09b00004885c00f84cd000000", sym("SfHalDefaultTargetBuild"))
 
+MASK_BEGIN_DEPTH = (sym("SfHalMaskBeginDepthLoad"), "488b8ba09b0000488b8910250100", sym("SfHalMaskBeginDepthTest"))
+MASK_REPEAT_DEPTH = (sym("SfHalMaskRepeatDepthLoad"), "488b93a09b0000488b9210250100", sym("SfHalMaskRepeatDepthTest"))
+
 # Original bytes the cuts depend on (ELF VA, bytes).
 ANCHORS = (
+    (MASK_BEGIN_DEPTH[2], "4885c97426"),
+    (MASK_REPEAT_DEPTH[2], "4885d2741e"),
     (sym("SfHalDrawConstantsResume"), "488b85e8feffff488b8d50ffffff"),   # 01A20E2E: rax=[rbp-118], rcx=[rbp-B0]
     (sym("SfHalDrawDeclarationResume"), "48898188250000"),               # 01A20E81: HAL+2588 = decl (CPU)
     (sym("SfHalDrawTextureResume"), "418b44245c488b9de0feffffa820"),     # 01A21023: flags, batch, bit 20
@@ -220,7 +226,7 @@ def build_default_target(base, iat):
 
 
 SITES = (CONST_SITE, DECL_SITE, TEX_SITE, BLEND_LOAD, COLOUR_SITE, STREAM_SITE, SUBMIT_SITE, INSTANCED_SITE,
-         DEFAULT_TARGET_SITE)
+         DEFAULT_TARGET_SITE, MASK_BEGIN_DEPTH, MASK_REPEAT_DEPTH)
 
 # The indexed submit has one owner (this installer). With a live console
 # context the stock route continues from 01A21271 into these two typed taps of
@@ -260,6 +266,30 @@ def install_publish_taps(scene_code, scene_code_rva, export_iat_rva, app_retarge
     return len(patches)
 
 
+def build_mask_depth(base, site):
+    # The stock test at the join overwrites flags. Only use its input register
+    # as scratch, preserving the pre-zeroed AL (begin) or CL (repeat).
+    _, original, resume = site
+    if site == MASK_BEGIN_DEPTH:
+        test, top, holder, depth = "4885c9", "488b8fc0fcffff", "488b4918", "488b4928"  # RCX, E=RDI
+    else:
+        test, top, holder, depth = "4885d2", "488b90c0fcffff", "488b5218", "488b5228"  # RDX, E=RAX
+    t = _Light(base)
+    t.raw(original[:14])                # context from HAL+9BA0
+    t.raw(test)
+    native = t.branch("0f84")
+    t.raw(original[14:])                # live context+12510
+    t.rel("e9", _pe(resume))
+    t.bind([native])
+    for load in (top, holder):           # [E-340h] -> [target+18h]
+        t.raw(load)
+        t.raw(test)
+        t.rel("0f84", _pe(resume))      # absent link: stock provisioning sees zero
+    t.raw(depth)                        # retained holder+28h
+    t.rel("e9", _pe(resume))
+    return t.code
+
+
 def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     for va, raw in windows():
         value = bytes.fromhex(raw)
@@ -278,6 +308,11 @@ def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget
                   export_iat_rva(DEFAULT_TARGET_EXPORT) if build is build_default_target else iat)
         scene_code.extend(t.finish())
         patches.append((t.site, raw, t.base, b"\xe9"))
+    for site in (MASK_BEGIN_DEPTH, MASK_REPEAT_DEPTH):
+        va, raw, _ = site
+        entry = scene_code_rva + len(scene_code)
+        scene_code.extend(build_mask_depth(entry, site))
+        patches.append((_pe(va), raw, entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     return len(patches) + install_publish_taps(scene_code, scene_code_rva, export_iat_rva, app_retarget,

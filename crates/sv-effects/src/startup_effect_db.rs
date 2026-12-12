@@ -51,6 +51,7 @@ pub struct Effect {
     pub name: Range<usize>,
     pub body: Range<usize>,
     pub family_indices: [Vec<u32>; FAMILY_COUNT],
+    sampler_rows: Range<usize>,
     pub techniques: Range<usize>,
     pub passes: Range<usize>,
     pub technique_names: Range<usize>,
@@ -114,6 +115,15 @@ impl AsRef<[u8]> for MemberBytes {
 impl EffectCatalog {
     pub fn bytes(&self) -> &[u8] {
         self.bytes.as_ref()
+    }
+
+    /// Raw keys consumed by the sampler interner at 0851EE40, in effect
+    /// and row order. Keep duplicates and the original serialized IDs.
+    pub fn sampler_keys(&self) -> impl Iterator<Item = &[u8; 36]> + '_ {
+        let bytes = self.bytes();
+        self.effects.iter().flat_map(move |effect| {
+            bytes[effect.sampler_rows.clone()].as_chunks::<36>().0.iter()
+        })
     }
 
     pub fn effect(&self, name: &str) -> Option<&Effect> {
@@ -315,9 +325,11 @@ fn effect(
         }
     }
     reader.take(0x50)?;
-    for stride in [0x10, 0x18, 0x44, 0x24] {
+    for stride in [0x10, 0x18, 0x44] {
         reader.array(stride)?;
     }
+    // 0851EDD4..0851EE50 consumes the fourth counted array as 36-byte keys.
+    let sampler_rows = reader.array(0x24)?;
     let techniques = reader.array(4)?;
     let passes = reader.array(24)?;
     reader.array(4)?;
@@ -387,6 +399,7 @@ fn effect(
         name,
         body: start..reader.at,
         family_indices,
+        sampler_rows,
         techniques,
         passes,
         technique_names,
@@ -764,6 +777,41 @@ mod tests {
             catalog.bytes()[program.code.clone()],
             0x1234u32.to_le_bytes()
         );
+    }
+
+    #[test]
+    fn sampler_keys_preserve_effect_order_duplicates_and_raw_bytes() {
+        let (mut bytes, ..) = fixture();
+        let empty = decode(&bytes).unwrap();
+        assert_eq!(empty.sampler_keys().count(), 0);
+        let start = empty.effects[0].name.start - 1;
+        let arrays = bytes.len() - 12 * 4;
+        let mut second = bytes[start..].to_vec();
+        second[1..3].copy_from_slice(b"ui");
+        let a = std::array::from_fn::<_, 36, _>(|i| i as u8);
+        let b = [0xff; 36];
+        let mut tables = Vec::new();
+        for stride in [16, 24, 68] {
+            word(&mut tables, 1);
+            tables.extend(vec![0x55; stride]);
+        }
+        word(&mut tables, 2);
+        tables.extend(a);
+        tables.extend(a);
+        bytes.splice(arrays..arrays + 16, tables);
+        let second_count = arrays - start + 12;
+        second[second_count..second_count + 4].copy_from_slice(&1u32.to_le_bytes());
+        second.splice(second_count + 4..second_count + 4, b);
+        bytes[start - 4..start].copy_from_slice(&2u32.to_le_bytes());
+        bytes.extend(second);
+        let catalog = decode(&bytes).unwrap();
+        assert_eq!(catalog.sampler_keys().copied().collect::<Vec<_>>(), [a, a, b]);
+        assert_eq!(catalog.parsed_len, bytes.len());
+
+        let last = catalog.effects[1].sampler_rows.clone();
+        let err = decode(&bytes[..last.end - 1]).err().unwrap();
+        assert_eq!(err.offset, last.start);
+        assert_eq!(err.reason, "record count exceeds remaining stream");
     }
 
     #[test]

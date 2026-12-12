@@ -207,11 +207,98 @@ def relinker_spans(elf_text, stock_text, pe, text_va):
     return spans
 
 
-def lower_tls_idioms(svtext, sv_rva, *, first_only=False):
+def arena_imports(pe):
+    # Import descriptors live in .svboot; bind only the arena DLL at runtime.
+    imp_rva, imp_size = pe.imports
+    if pe.section_of(imp_rva) != ".svboot":
+        fail("import directory is not in .svboot")
+    imports = []
+    for k in range(0, imp_size - 20, 20):
+        ilt, _, _, name_rva, iat = struct.unpack_from("<IIIII", pe.read(imp_rva + k, 20))
+        if name_rva == 0:
+            break
+        dll = pe.cstr(name_rva).decode()
+        if dll.lower() != ARENA_DLL:
+            continue
+        n = 0
+        while True:
+            entry, = struct.unpack("<Q", pe.read(ilt + 8 * n, 8))
+            if entry == 0:
+                break
+            if entry >> 63:
+                fail("ordinal imports from the arena DLL are not supported")
+            imports.append((iat + 8 * n, pe.cstr(entry + 2).decode()))
+            n += 1
+    if not imports:
+        fail("attached PE does not import the arena DLL")
+    for iat_rva, _ in imports:
+        if pe.section_of(iat_rva) != ".svboot":
+            fail(f"arena IAT slot {iat_rva:#x} is outside .svboot")
+
+    return imports
+
+
+def svtext_literals(pe, code, base, imports):
+    """Return (terminal instruction, data start, data end) offsets in .svtext.
+
+    Only exclude a guard name if its PLT detour leads to the exact emitted
+    thunk, including both IAT slots, LEA RCX, stock GOT jump and NUL suffix.
+    Unknown or modified patterns remain subject to normal decoding.
+    """
+    from installers.frame import attach_ps5_render_state_imports as state
+
+    ranges = []
+    iats = {}
+    for rva, name in imports:
+        iats.setdefault(name.encode(), rva)  # installer uses names.index()
+    if state.EXPORT_BOUNDS in iats and state.EXPORT_REFUSE in iats:
+        for index, row in enumerate(state.load_table()):
+            if row["owner"] != "guard":
+                continue
+            plt = row["plt_va"] + PE_BIAS
+            detour = pe.read(plt, 6)
+            if detour[0] != 0xe9 or detour[5] != 0x90:
+                continue
+            entry = plt + 5 + struct.unpack_from("<i", detour, 1)[0]
+            offset = entry - base
+            if not 0 <= offset < len(code):
+                continue
+            expected = state.emit_thunk(entry, row, index, iats)
+            if code.startswith(expected, offset):
+                end = offset + len(expected)
+                start = end - len(row["name"]) - 1
+                ranges.append((start - 6, start, end))
+
+    # attach_ps5_row252_placement: UD2, short jump back to UD2, literal R252.
+    for match in re.finditer(bytes.fromhex("0f0bebfc") + b"R252", code):
+        ranges.append((match.start() + 2, match.start() + 4, match.end()))
+    return sorted(ranges)
+
+
+def decode_code(code, base, literals=()):
+    """Decode instruction spans at their original RVAs without editing the bytes."""
+    from iced_x86 import Decoder
+    cursor = 0
+    for terminal, start, end in literals:
+        if terminal < cursor:
+            fail(f"overlapping .svtext literal at RVA {base + start:#x}")
+        previous = last = None
+        for ins in Decoder(64, code[cursor:start], ip=base + cursor):
+            previous, last = last, ins
+            yield ins
+        if last is None or last.ip != base + terminal or last.is_invalid:
+            fail(f"misaligned .svtext literal at RVA {base + start:#x}")
+        if start - terminal == 2 and (previous is None or previous.ip != base + terminal - 2):
+            fail(f"misaligned R252 UD2 at RVA {base + terminal - 2:#x}")
+        cursor = end
+    yield from Decoder(64, code[cursor:], ip=base + cursor)
+
+
+def lower_tls_idioms(svtext, sv_rva, *, first_only=False, literals=()):
     """Rewrite AnyPS5 TLS reads into Kyty TCB reads; return fixup RVAs."""
-    from iced_x86 import Decoder, InstructionInfoFactory, Register, RegisterExt, OpAccess, Mnemonic, OpKind
+    from iced_x86 import InstructionInfoFactory, Register, RegisterExt, OpAccess, Mnemonic, OpKind
     code = bytearray(svtext)
-    ins_list = list(Decoder(64, bytes(code), ip=sv_rva))
+    ins_list = list(decode_code(bytes(code), sv_rva, literals))
     index_refs = [i for i, ins in enumerate(ins_list)
                   if ins.is_ip_rel_memory_operand and ins.ip_rel_memory_address == TLS_INDEX_RVA]
     info = InstructionInfoFactory()
@@ -443,7 +530,8 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
 
     # Branches from .svtext must land on ELF instruction starts, never inside a
     # relinker trampoline's padding, and never in relinker-only sections.
-    from iced_x86 import Decoder, OpKind
+    from iced_x86 import OpKind
+    imports = arena_imports(pe)
     sv = pe.section(".svtext")
     svb = attached[sv[4]:sv[4] + sv[2]]
     span_inside = {}
@@ -451,7 +539,8 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
         for k in range(s + 1, e):
             span_inside[k] = (s, e)
     bad, accepted = [], []
-    for ins in Decoder(64, svb, ip=sv[1]):
+    literals = svtext_literals(pe, svb, sv[1], imports)
+    for ins in decode_code(svb, sv[1], literals):
         targets = []
         if ins.op_count and ins.op0_kind == OpKind.NEAR_BRANCH64:
             targets.append(("branch", ins.near_branch_target))
@@ -473,7 +562,7 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
         print("\n".join(bad[:50]), file=sys.stderr)
         fail(f"{len(bad)} .svtext references are AnyPS5-relinker specific")
 
-    svtext, tls_fixups, tls_sites, tls_unresolved = lower_tls_idioms(svb, sv[1])
+    svtext, tls_fixups, tls_sites, tls_unresolved = lower_tls_idioms(svb, sv[1], literals=literals)
     svtext, dir_fixups, dir_sites = lower_pe_tls_directory(svtext, sv[1])
     tls_fixups += dir_fixups
     tls_sites += dir_sites
@@ -489,33 +578,6 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
         tls_unresolved.extend(unresolved)
     svboot_sec = pe.section(".svboot")
     svboot = attached[svboot_sec[4]:svboot_sec[4] + svboot_sec[2]]
-
-    # Import descriptors live in .svboot; bind only the arena DLL at runtime.
-    imp_rva, imp_size = pe.imports
-    if pe.section_of(imp_rva) != ".svboot":
-        fail("import directory is not in .svboot")
-    imports = []
-    for k in range(0, imp_size - 20, 20):
-        ilt, _, _, name_rva, iat = struct.unpack_from("<IIIII", pe.read(imp_rva + k, 20))
-        if name_rva == 0:
-            break
-        dll = pe.cstr(name_rva).decode()
-        if dll.lower() != ARENA_DLL:
-            continue
-        n = 0
-        while True:
-            entry, = struct.unpack("<Q", pe.read(ilt + 8 * n, 8))
-            if entry == 0:
-                break
-            if entry >> 63:
-                fail("ordinal imports from the arena DLL are not supported")
-            imports.append((iat + 8 * n, pe.cstr(entry + 2).decode()))
-            n += 1
-    if not imports:
-        fail("attached PE does not import the arena DLL")
-    for iat_rva, _ in imports:
-        if pe.section_of(iat_rva) != ".svboot":
-            fail(f"arena IAT slot {iat_rva:#x} is outside .svboot")
 
     sections = [
         (svboot_sec[1], svboot_sec[2], 0x3, svboot),    # ReadWrite

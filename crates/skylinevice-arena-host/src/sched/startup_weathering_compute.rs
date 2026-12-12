@@ -248,6 +248,7 @@ fn upload_storage(image: usize, bytes: &[u8]) -> Result<NativeBinding> {
         buffer: slice.buffer,
         offset: slice.offset,
         range: slice.range,
+        element_stride: None,
         shader_offset: 0,
         format: None,
         lease: slice.lease,

@@ -157,23 +157,14 @@ fn load_time_tail_rows_are_misses_but_invalid_profile_and_kind_are_errors() {
 
 #[test]
 fn empty_technique_names_hash_as_stock_but_absent_profile_rows_stay_ff() {
-    let effect = owned(readiness(&[("", 1)]));
-    let keys = admit(&effect, &[row(&[])]);
-    assert_eq!(name_hash(b""), 0);
-    assert_eq!(
-        keys.select(&effect, TechniqueProfiles::current_only(ProfileId(0)), KIND)
-            .unwrap()
-            .unwrap()
-            .selector(),
-        0
-    );
-    let no_rows = admit(&effect, &[]);
-    assert!(
-        no_rows
-            .select(&effect, TechniqueProfiles::current_only(ProfileId(0)), KIND)
-            .unwrap()
-            .is_none()
-    );
+    // Readiness rejects empty names. Exercise the zero hash directly at lookup.
+    let hash = name_hash(b"");
+    assert_eq!(hash, 0);
+    let map = HashMap::from([(hash, 0usize)]);
+    let keys = ProfileKeys::new(&[row(&[])]).unwrap();
+    assert_eq!(lookup(&keys, &map, ProfileId(0), KIND).unwrap(), 0);
+    let no_rows = ProfileKeys::new(&[]).unwrap();
+    assert_eq!(lookup(&no_rows, &map, ProfileId(0), KIND).unwrap(), MISS);
 }
 
 #[test]
@@ -296,12 +287,11 @@ fn setup_probe_is_current_only_at_columns_16_and_17() {
     assert!(keys.select(&effect, profiles(0, 1), 16).unwrap().is_some());
     assert!(keys.probe_setup(&effect, ProfileId(0), true).unwrap());
     assert!(!keys.probe_setup(&effect, ProfileId(1), true).unwrap());
+    assert!(!keys.probe_setup(&effect, ProfileId(2), true).unwrap());
+    assert!(!keys.probe_setup(&effect, ProfileId(154), false).unwrap());
     assert!(matches!(
-        keys.probe_setup(&effect, ProfileId(2), true),
-        Err(SelectorError::ProfileNotAdmitted {
-            id: ProfileId(2),
-            admitted: 2,
-        })
+        keys.probe_setup(&effect, ProfileId(155), true),
+        Err(SelectorError::MissingProfile(ProfileId(155)))
     ));
 }
 

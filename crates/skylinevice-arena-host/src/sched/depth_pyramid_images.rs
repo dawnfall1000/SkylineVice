@@ -1,0 +1,329 @@
+//! Native images selected at 01352640. Keep the previous mip and every
+//! output as distinct published views for the subresource tracker.
+use crate::native_geometry::title_mem::TitleMemory;
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use sv_prim::startup_prim_texfamily as tex;
+use sv_prim::startup_reader_chokes::{ImageRole, ImageUse, NativeBinding, resolve_binding};
+use sv_prim::startup_reader_draws::{DescriptorResource, DescriptorWrite};
+
+const READS: u32 = 0x0B3E_FCB0;
+const WRITES: u32 = 0x0B3E_FD30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Input {
+    Rotating,
+    Depth,
+    Previous,
+    Output,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Request {
+    binding: u32,
+    backing: usize,
+    record: usize,
+    mip: u8,
+    input: Input,
+}
+
+fn select(
+    mem: &dyn TitleMemory,
+    rotating: usize,
+    source: usize,
+    target: usize,
+    first: u8,
+    outputs: u8,
+    mut emit: impl FnMut(Request) -> Result<()>,
+) -> Result<()> {
+    ensure!(
+        target != 0
+            && (1..=4).contains(&outputs)
+            && first % 4 == 0
+            && u32::from(first) + u32::from(outputs) <= (WRITES - READS) / 8,
+        "invalid pyramid block target={target:#x} first={first} outputs={outputs}"
+    );
+    let array = |va, mip: u8| mem.global_ptr(va + 8 * u32::from(mip));
+    let start = if first == 0 {
+        for (binding, backing, input) in [(2, rotating, Input::Rotating), (3, source, Input::Depth)]
+        {
+            ensure!(backing != 0, "missing pyramid {input:?} backing");
+            let record = mem.u64_at(
+                backing
+                    .checked_add(0x28)
+                    .context("pyramid alias overflow")?,
+            )? as usize;
+            emit(Request {
+                binding,
+                backing,
+                record,
+                mip: 0,
+                input,
+            })?;
+        }
+        4
+    } else {
+        let mip = first - 1;
+        emit(Request {
+            binding: 0,
+            backing: target,
+            record: array(READS, mip)?,
+            mip,
+            input: Input::Previous,
+        })?;
+        1
+    };
+    for delta in 0..outputs {
+        let mip = first + delta;
+        emit(Request {
+            binding: start + u32::from(delta),
+            backing: target,
+            record: array(WRITES, mip)?,
+            mip,
+            input: Input::Output,
+        })?;
+    }
+    Ok(())
+}
+
+fn validate(req: Request, binding: &NativeBinding) -> Result<()> {
+    let NativeBinding::Image {
+        owner,
+        role,
+        image,
+        view,
+        format,
+        range,
+        dimensions,
+        usage,
+        extent,
+        ..
+    } = binding
+    else {
+        anyhow::bail!("pyramid record is not an image");
+    };
+    let required = if req.input == Input::Output {
+        vk::ImageUsageFlags::STORAGE
+    } else {
+        vk::ImageUsageFlags::SAMPLED
+    };
+    let aspect = if req.input == Input::Depth {
+        vk::ImageAspectFlags::DEPTH
+    } else {
+        vk::ImageAspectFlags::COLOR
+    };
+    ensure!(
+        *owner == "texfamily"
+            && *role == ImageRole::Sampled
+            && *image != vk::Image::null()
+            && *view != vk::ImageView::null()
+            && *format != vk::Format::UNDEFINED
+            && (req.input == Input::Depth || *format == vk::Format::R32_SFLOAT)
+            && extent.depth == 1
+            && usage.contains(required)
+            && range.aspect_mask == aspect
+            && range.base_array_layer == 0
+            && range.layer_count == 1
+            && dimensions.1 > 0
+            && range.base_mip_level == u32::from(req.mip)
+            && (req.input == Input::Rotating || range.level_count == 1)
+            && range.level_count > 0
+            && range
+                .base_mip_level
+                .checked_add(range.level_count)
+                .is_some_and(|end| end <= dimensions.0),
+        "unexpected pyramid view {binding:?} dimensions={dimensions:?} usage={usage:?}"
+    );
+    Ok(())
+}
+
+fn write(mem: &dyn TitleMemory, image: usize, req: Request) -> Result<DescriptorWrite> {
+    let Request {
+        backing, record, ..
+    } = req;
+    ensure!(record != 0, "missing pyramid view record");
+    // Depth is excluded from acquire_sampled_view. Join the live sampled
+    // token to its exact engine owner before resolving its depth-only alias.
+    let token = mem.u64_at(record.checked_add(0x18).context("pyramid token overflow")?)? as usize;
+    ensure!(
+        tex::owner_of_token(token) == Some((image, record, backing)),
+        "pyramid token {token:#x} owner mismatch"
+    );
+    let binding = resolve_binding(image, record)?.context("missing native pyramid binding")?;
+    validate(req, &binding)?;
+    let NativeBinding::Image {
+        image: handle,
+        view,
+        ..
+    } = &binding
+    else {
+        unreachable!()
+    };
+    if req.input == Input::Depth {
+        let live = tex::resolve_backing(image, backing).context("depth backing retired")?;
+        ensure!(
+            live.image.depth
+                && live.image.image == *handle
+                && tex::view_type_of(image, record) == Some(vk::ImageViewType::TYPE_2D),
+            "pyramid depth generation or view type mismatch"
+        );
+    } else {
+        let live = tex::acquire_sampled_view(image, record, Some(backing))?;
+        ensure!(
+            live.image().image == *handle
+                && live.view() == *view
+                && live.view_type() == vk::ImageViewType::TYPE_2D,
+            "pyramid color generation or view type mismatch"
+        );
+    }
+    let (ty, layout_use) = if req.input == Input::Output {
+        (
+            vk::DescriptorType::STORAGE_IMAGE,
+            ImageUse::ComputeStorageWrite,
+        )
+    } else {
+        (vk::DescriptorType::SAMPLED_IMAGE, ImageUse::ComputeSampled)
+    };
+    Ok(DescriptorWrite {
+        set: 0,
+        binding: req.binding,
+        ty,
+        sampler: vk::Sampler::null(),
+        resource: DescriptorResource::Image {
+            binding,
+            layout_use,
+        },
+    })
+}
+
+pub(super) fn images(
+    mem: &dyn TitleMemory,
+    image: usize,
+    rotating: usize,
+    source: usize,
+    target: usize,
+    first: u8,
+    outputs: u8,
+) -> Result<Vec<DescriptorWrite>> {
+    let mut result = Vec::with_capacity(6);
+    select(mem, rotating, source, target, first, outputs, |req| {
+        result.push(write(mem, image, req).with_context(|| {
+            format!(
+                "pyramid {:?} binding={} backing={:#x} record={:#x} mip={}",
+                req.input, req.binding, req.backing, req.record, req.mip
+            )
+        })?);
+        Ok(())
+    })?;
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+    use ash::vk::Handle;
+    use std::sync::Arc;
+
+    #[test]
+    fn pyramid_images_follow_published_mip_arrays() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(0x10028, 0x11000)?;
+        mem.put_u64(0x20028, 0x21000)?;
+        for mip in 0..9 {
+            mem.put_u64(mem.g(READS + 8 * mip), 0x31000 + u64::from(mip))?;
+            mem.put_u64(mem.g(WRITES + 8 * mip), 0x32000 + u64::from(mip))?;
+        }
+        let block = |first, outputs| -> Result<Vec<_>> {
+            let mut list = Vec::new();
+            select(&mem, 0x10000, 0x20000, 0x30000, first, outputs, |r| {
+                list.push((r.binding, r.record, r.mip));
+                Ok(())
+            })?;
+            Ok(list)
+        };
+        assert_eq!(
+            block(0, 4)?,
+            [
+                (2, 0x11000, 0),
+                (3, 0x21000, 0),
+                (4, 0x32000, 0),
+                (5, 0x32001, 1),
+                (6, 0x32002, 2),
+                (7, 0x32003, 3)
+            ]
+        );
+        assert_eq!(
+            block(4, 4)?,
+            [
+                (0, 0x31003, 3),
+                (1, 0x32004, 4),
+                (2, 0x32005, 5),
+                (3, 0x32006, 6),
+                (4, 0x32007, 7)
+            ]
+        );
+        assert_eq!(block(8, 1)?, [(0, 0x31007, 7), (1, 0x32008, 8)]);
+        assert!(block(8, 0).is_err());
+        assert!(block(16, 1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn pyramid_images_require_exact_aspect_mip_and_usage() -> Result<()> {
+        let mut req = Request {
+            binding: 1,
+            backing: 1,
+            record: 2,
+            mip: 4,
+            input: Input::Output,
+        };
+        let binding = |aspect, usage, format, mips| NativeBinding::Image {
+            owner: "texfamily",
+            role: ImageRole::Sampled,
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format,
+            extent: vk::Extent3D {
+                width: 512,
+                height: 256,
+                depth: 1,
+            },
+            usage,
+            dimensions: (9, 1),
+            clear: None,
+            lease: Arc::new(()),
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(aspect)
+                .base_mip_level(4)
+                .level_count(mips)
+                .layer_count(1),
+        };
+        let color = vk::ImageAspectFlags::COLOR;
+        let sampled = vk::ImageUsageFlags::SAMPLED;
+        let storage = vk::ImageUsageFlags::STORAGE;
+        let fmt = vk::Format::R32_SFLOAT;
+        validate(req, &binding(color, storage, fmt, 1))?;
+        assert!(validate(req, &binding(color, sampled, fmt, 1)).is_err());
+        assert!(validate(req, &binding(color, storage, fmt, 2)).is_err());
+        req.mip = 3;
+        assert!(validate(req, &binding(color, storage, fmt, 1)).is_err());
+        req.mip = 4;
+        req.input = Input::Depth;
+        let depth = vk::ImageAspectFlags::DEPTH;
+        validate(req, &binding(depth, sampled, vk::Format::D32_SFLOAT, 1))?;
+        assert!(
+            validate(
+                req,
+                &binding(
+                    depth | vk::ImageAspectFlags::STENCIL,
+                    sampled,
+                    vk::Format::D32_SFLOAT_S8_UINT,
+                    1
+                )
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+}

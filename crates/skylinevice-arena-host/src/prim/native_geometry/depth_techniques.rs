@@ -1,0 +1,193 @@
+//! Job 65 mode 0, 0009B2A4..0009B2C2. One profile snapshot and effect
+//! cache per list. Selection retains the mounted effect and its admitted keys.
+
+#[path = "depth_passes.rs"]
+mod depth_passes;
+pub(crate) use depth_passes::{Packet, upload};
+
+use super::{TitleMemory, depth_item::Item};
+use crate::native_geometry::world_select::{
+    ProfileId, SelectedTechnique, TechniqueProfiles, kind_0009b250,
+};
+use crate::startup_output::startup_row180_passtables::owned_world_profiles;
+use anyhow::{Context, Result};
+use std::collections::HashMap;
+use std::fmt::Write;
+use std::ops::Range;
+
+pub(super) struct List {
+    image: usize,
+    profile: Result<u8>,
+    cache: HashMap<usize, Result<Option<SelectedTechnique>>>,
+    counts: Counts,
+    plans: depth_passes::Plans,
+}
+
+#[derive(Default)]
+struct Counts {
+    selected: usize,
+    passes: usize,
+    misses: usize,
+    errors: usize,
+    first: Option<(usize, u8, Range<usize>)>,
+    first_miss: Option<usize>,
+    first_error: Option<String>,
+}
+
+impl Counts {
+    fn hit(&mut self, effect: usize, selector: u8, range: Range<usize>) {
+        self.selected += 1;
+        self.passes += range.len();
+        self.first.get_or_insert((effect, selector, range));
+    }
+
+    fn error(&mut self, address: usize, what: &str, error: &anyhow::Error) {
+        self.errors += 1;
+        self.first_error
+            .get_or_insert_with(|| format!("{what}={address:#x} {error:#}"));
+    }
+}
+
+impl List {
+    pub(super) fn new(image: usize, profile: Result<u8>) -> Self {
+        Self {
+            image,
+            profile,
+            cache: HashMap::new(),
+            counts: Counts::default(),
+            plans: depth_passes::Plans::default(),
+        }
+    }
+
+    pub(super) fn setup_profile(&self) -> Option<(usize, u8)> {
+        self.profile
+            .as_ref()
+            .ok()
+            .map(|&profile| (self.image, profile))
+    }
+
+    pub(super) fn capture(&mut self, mem: &dyn TitleMemory, item: Item) {
+        let material = item.material;
+        let effect = match mem.u64_at(material) {
+            Ok(value) => value as usize,
+            Err(error) => return self.counts.error(material, "material", &error),
+        };
+        let profile = match &self.profile {
+            Ok(value) => *value,
+            Err(error) => return self.counts.error(effect, "effect", error),
+        };
+        let image = self.image;
+        let result = self.cache.entry(effect).or_insert_with(|| {
+            let keys = owned_world_profiles(image, effect).context("depth effect profiles")?;
+            Ok(keys.select(
+                keys.effect(),
+                TechniqueProfiles::current_only(ProfileId(profile)),
+                kind_0009b250(0),
+            )?)
+        });
+        match result {
+            Ok(Some(selected)) => {
+                self.counts
+                    .hit(effect, selected.selector(), selected.absolute_passes());
+                self.plans.capture(mem, item, selected);
+            }
+            Ok(None) => {
+                self.counts.misses += 1;
+                self.counts.first_miss.get_or_insert(effect);
+            }
+            Err(error) => self.counts.error(effect, "effect", error),
+        }
+    }
+
+    pub(super) fn packets(&mut self) -> &mut [Packet] {
+        &mut self.plans.packets
+    }
+
+    pub(super) fn append_packets(&mut self, packets: &mut Vec<Packet>) {
+        packets.append(&mut self.plans.packets);
+    }
+
+    /// The exact retained technique for downstream relative-pass selection.
+    pub(super) fn selected(&self, effect: usize) -> Option<&SelectedTechnique> {
+        self.cache.get(&effect)?.as_ref().ok()?.as_ref()
+    }
+
+    pub(super) fn describe(&self, line: &mut String) {
+        let c = &self.counts;
+        let _ = write!(
+            line,
+            " mode0_techniques profile={:?} kind={} selections={} passes={} misses={} errors={}",
+            self.profile,
+            kind_0009b250(0),
+            c.selected,
+            c.passes,
+            c.misses,
+            c.errors,
+        );
+        if let Some((effect, selector, range)) = &c.first {
+            let _ = write!(
+                line,
+                " first_effect={effect:#x} selector={selector} range={range:?}"
+            );
+        }
+        if let Some(effect) = c.first_miss {
+            let _ = write!(line, " first_ff_effect={effect:#x}");
+        }
+        if let Some(error) = &c.first_error {
+            let _ = write!(line, " first_technique_error={error}");
+        }
+        self.plans.describe(line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    fn item(material: usize) -> Item {
+        Item {
+            proxy: 1,
+            drawable: 2,
+            model: 3,
+            material,
+            source_geometry: 4,
+            source_index: 5,
+            output_index: 6,
+        }
+    }
+
+    #[test]
+    fn count_candidates_and_passes_separately_and_cache_misses_and_errors() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let mut list = List::new(0x10000, Ok(9));
+        list.counts.hit(0x20000, 0, 2..5);
+        list.counts.hit(0x20000, 0, 2..5);
+        assert_eq!((list.counts.selected, list.counts.passes), (2, 6));
+        list.cache.insert(0x30000, Ok(None));
+        list.cache
+            .insert(0x40000, Err(anyhow::anyhow!("fixture unavailable")));
+        for effect in [0x30000, 0x40000, 0x30000, 0x40000] {
+            mem.put_u64(0x50000, effect)?;
+            list.capture(&mem, item(0x50000));
+        }
+        assert_eq!((list.counts.misses, list.counts.errors), (2, 2));
+        assert_eq!(list.cache.len(), 2);
+        assert!(list.selected(0x30000).is_none());
+        let mut line = String::new();
+        list.describe(&mut line);
+        assert!(line.contains("first_effect=0x20000 selector=0 range=2..5"));
+        assert!(line.contains("first_ff_effect=0x30000"));
+        assert!(line.contains("effect=0x40000 fixture unavailable"));
+        Ok(())
+    }
+
+    #[test]
+    fn missing_profile_is_an_error_without_using_a_default() {
+        let mut list = List::new(1, Err(anyhow::anyhow!("no profile")));
+        list.capture(&FakeMemory::default(), item(0x20000));
+        assert!(list.cache.is_empty());
+        assert_eq!(list.counts.errors, 1);
+        assert_eq!(list.counts.misses, 0);
+    }
+}

@@ -333,6 +333,7 @@ pub(crate) unsafe fn binding(image: usize, record: usize) -> Result<Option<Nativ
             buffer: range.buffer,
             offset: range.offset,
             range: range.range,
+            element_stride: Some(view.shape.class.element_stride()),
             shader_offset: view.shader_offset,
             format: None,
             lease: view,

@@ -57,7 +57,10 @@ EXPORTS = (
     b"skylinevice_item_bind_targets",
     b"skylinevice_item_scalar_args",
     b"skylinevice_hair_mip_item_region",
+    b"skylinevice_item_publish_semantics",
 )
+SEMANTICS = 0x041C2B59
+SEMANTICS_ORIGINAL = "8b15c93f1e0a"
 ENTRY = "554889e54157"  # push rbp; mov rbp,rsp; push r15
 # symbol, whole-instruction stock window, export, `lea <image reg>,[rip]` opcode.
 LIGHT = (
@@ -185,6 +188,8 @@ def region_thunk(base, iat):
 
 
 def install_hair_compute_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    if read_instructions(_pe(SEMANTICS), 6) != bytes.fromhex(SEMANTICS_ORIGINAL):
+        raise ValueError(f"Unexpected item semantic lookup bytes at ELF {SEMANTICS:#010x}")
     for symbol, original, _, _ in LIGHT:
         va = sym(symbol)
         if read_instructions(_pe(va), len(original) // 2) != bytes.fromhex(original):
@@ -229,4 +234,12 @@ def install_hair_compute_items(scene_code, scene_code_rva, export_iat_rva, app_r
         app_retarget(_pe(sym(runner[0])), runner[1], base, b"\xe9")
         scene_code.extend(code)
         count += 1
-    return count
+    # Stock leaf has stored the technique and still holds the item in RDI.
+    # Replace only the inline semantic lookups, leaving the null-source RET intact.
+    base = scene_code_rva + len(scene_code)
+    t = _Light(base)
+    t.rel("488d35", 0)  # RSI = image
+    t.rel("ff25", export_iat_rva(EXPORTS[5]))  # void tail call, original return address
+    app_retarget(_pe(SEMANTICS), SEMANTICS_ORIGINAL, base, b"\xe9")
+    scene_code.extend(t.code)
+    return count + 1

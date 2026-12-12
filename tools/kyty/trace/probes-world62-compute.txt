@@ -1,0 +1,4 @@
+# Job 62, ELF names. Sample before the wrapper access to preserve the fault PC.
+lookup_done main:06F6B996 limit=1 ready=u32[0x90B3EFA5E]
+compute_inputs main:06F6D276 limit=1 ctx=u64[rsp+0x40] effect=u64[0x90E774440] technique=u8[0x90E774448] first=u16[0x90E77CD88] second=u16[0x90E77CD84]
+compute_resources main:06F6D27B limit=1 ctx=rax counter=u64[0x90E77CD10] counter_view=u64[0x90E77CD18] records=u64[0x90E77CCF0] records_view=u64[0x90E77CCF8]

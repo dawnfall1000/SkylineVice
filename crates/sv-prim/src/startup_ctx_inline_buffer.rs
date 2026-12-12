@@ -40,6 +40,7 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -319,6 +320,50 @@ impl InlineBuffer {
     }
 }
 
+thread_local! {
+    // The title slot stores the stable address of its native metadata. HashMap
+    // growth and subsequent binds must not change that address.
+    static STRUCTURED: RefCell<HashMap<(usize, u16), Box<InlineBuffer>>> = RefCell::new(HashMap::new());
+}
+
+/// Publish the engine inputs of the four inlined structured array binds in
+/// 001A8C70. The continuation owns the dirty bit, old reference and pending
+/// length. A non-native context replays the original descriptor writer.
+///
+/// # Safety
+/// The caller owns the current thread's block and must keep any nonempty CPU
+/// range readable through its last consumer or until the slot is overwritten.
+pub unsafe fn publish_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32) -> Result<bool> {
+    if !sv_frame::thread_render_state::is_state_block(ctx) {
+        return Ok(false);
+    }
+    unsafe { store_structured(ctx, slot, ptr, count, stride)? };
+    Ok(true)
+}
+
+unsafe fn store_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32) -> Result<()> {
+    ensure!((slot as usize) < crate::bind_tables::table::C0_SLOTS, "structured CPU slot {slot:#x} outside C0");
+    ensure!((1..=0x3fff).contains(&stride), "invalid structured CPU stride {stride}");
+    let bytes = count.checked_mul(stride).context("structured CPU byte count overflow")?;
+    ensure!(bytes == 0 || (ptr != 0 && ptr.checked_add(bytes as usize).is_some()),
+        "invalid structured CPU span {ptr:#x}+{bytes:#x}");
+    let buffer = InlineBuffer::from_engine(ptr, bytes, stride, 0)?;
+    let word = STRUCTURED.with_borrow_mut(|entries| {
+        let entry = entries.entry((ctx, slot as u16)).or_insert_with(|| Box::new(buffer));
+        **entry = buffer;
+        std::ptr::from_ref(entry.as_ref()) as usize
+    });
+    unsafe { ((ctx + 0x40 + 8 * slot as usize) as *mut usize).write_unaligned(word) };
+    Ok(())
+}
+
+fn structured_source(ctx: usize, slot: u16, word: usize) -> Option<InlineBuffer> {
+    STRUCTURED.with_borrow(|entries| {
+        let entry = entries.get(&(ctx, slot))?;
+        (std::ptr::from_ref(entry.as_ref()) as usize == word).then_some(**entry)
+    })
+}
+
 /// The CPU bytes a recognised inline record describes, read at bind time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
@@ -390,8 +435,8 @@ pub unsafe fn snapshot_cpu(buffer: &InlineBuffer, readable: &dyn Fn(usize, usize
 
 // ------------------------------------------------------------- stride query
 
-/// Element stride of live inline bindings by (buffer, offset): `NativeBinding::Buffer` carries no
-/// stride, and a lowered `buffer_stride_N` push field must come from the typed owner.
+/// Element stride of live inline bindings by (buffer, offset), also used as
+/// the fallback for bindings without a captured stride.
 static STRIDES: Mutex<Option<HashMap<(u64, u64), u32>>> = Mutex::new(None);
 
 struct InlineLease {
@@ -423,6 +468,10 @@ pub const OWNER: &str = "ctx-inline";
 /// # Safety
 /// As [`snapshot`].
 pub unsafe fn bind(image: usize, ctx: usize, slot: u16, word: usize) -> Result<Option<NativeBinding>> {
+    // Copy metadata only. Release the thread-local borrow before snapshot and upload.
+    if let Some(buffer) = structured_source(ctx, slot, word) {
+        return unsafe { bind_cpu(image, &buffer) }.map(Some);
+    }
     let readable = |addr: usize, len: usize| crate::startup_rawview_pool::readable(addr, len);
     let Some(snap) = (unsafe { snapshot(ctx, slot, word, &readable) })? else { return Ok(None) };
     let area_key = match snap.area {
@@ -494,6 +543,7 @@ fn upload_snapshot(image: usize, decoded: &Decoded, bytes: &[u8], log_key: u64, 
         buffer,
         offset,
         range,
+        element_stride: Some(decoded.stride),
         shader_offset: 0,
         format: decoded.format,
         lease,
@@ -511,6 +561,49 @@ mod tests {
     }
     fn hi(addr: u64) -> u32 {
         (addr >> 32) as u32 & 0xFFFF
+    }
+
+    #[test]
+    fn phase_structured_rebind_keeps_identity_and_snapshots_only_at_consumption() {
+        let mut block = vec![0usize; 0x800];
+        let ctx = block.as_mut_ptr() as usize;
+        let slot = 0x2ddu16;
+        let at = 0x40 / 8 + usize::from(slot);
+        let mut data = [1u8; 31 * 64];
+        let ptr = data.as_mut_ptr() as usize;
+        unsafe { store_structured(ctx, slot.into(), ptr, 31, 64) }.unwrap();
+        let word = block[at];
+        let source = structured_source(ctx, slot, word).unwrap();
+        assert_eq!((source.bytes, source.stride), (31 * 64, 64));
+        data[0] = 77;
+        let (_, snap) = unsafe { snapshot_cpu(&source, &|p, n| p == ptr && n == data.len()) }.unwrap();
+        assert_eq!(snap, data);
+        unsafe { store_structured(ctx, slot.into(), ptr + 64, 2, 32) }.unwrap();
+        assert_eq!(block[at], word);
+        let rebound = structured_source(ctx, slot, word).unwrap();
+        assert_eq!((rebound.ptr, rebound.bytes, rebound.stride), (ptr + 64, 64, 32));
+        assert!(structured_source(ctx, slot, ctx + CTX_INLINE_RECORDS + 32 * usize::from(slot)).is_none());
+        assert!(structured_source(ctx, slot + 1, word).is_none());
+        assert!(structured_source(ctx + 8, slot, word).is_none());
+        assert!(std::thread::spawn(move || structured_source(ctx, slot, word)).join().unwrap().is_none());
+    }
+
+    #[test]
+    fn phase_structured_sizes_and_replay_preserve_unrelated_slots() {
+        let mut block = vec![0usize; 0x800];
+        let ctx = block.as_mut_ptr() as usize;
+        assert!(!unsafe { publish_structured(ctx, 1, 0, 0, 0) }.unwrap());
+        for (slot, ptr, count, stride) in [
+            (1, 0, 1, 64), (1, 8, u32::MAX, 64), (1, 8, 1, 0),
+            (1, usize::MAX, 1, 64), (crate::bind_tables::table::C0_SLOTS as u32, 0, 0, 64),
+        ] {
+            assert!(unsafe { store_structured(ctx, slot, ptr, count, stride) }.is_err());
+        }
+        assert!(block.iter().all(|word| *word == 0));
+        unsafe { store_structured(ctx, 1, 0, 0, 64) }.unwrap();
+        let empty = structured_source(ctx, 1, block[9]).unwrap();
+        let (_, bytes) = unsafe { snapshot_cpu(&empty, &|_, _| false) }.unwrap();
+        assert_eq!(bytes, vec![0; 64]);
     }
 
     #[test]

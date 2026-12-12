@@ -19,7 +19,7 @@ from installers.sched.attach_ps5_hair_region_cuts import (
     DIRTY_ARM, DIRTY_ARM_BYTES, DIRTY_ARM_CONTINUE, DIRTY_ARM_REJOIN, DIRTY_ARM_SLOT, DISPATCH_CALL,
     DISPATCH_CALL_BYTES, DISPATCH_REJOIN, DISPATCH_TAIL, DISPATCH_TARGET, EXPORTS, FLAG_DECLARATIONS,
     FLAG_DECLARATIONS_BYTES, FRAME_BEGIN_CALL, FRAME_BEGIN_CALL_BYTES, SELECT_PASS, SELECTS, STORE_1,
-    null_skip_sites)
+    LEAF_PENDING, PENDING_08542C60, VIEW_BINDS, WORLD_PENDING, null_skip_sites)
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE
 from unicorn.x86_const import (
     UC_X86_REG_EFLAGS, UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_R10, UC_X86_REG_R11, UC_X86_REG_R12,
@@ -59,7 +59,8 @@ def blank_avx(code):
 class Emu:
     """One thunk run: GPR snapshot, IAT slots wired to a `ret` stub, stop at given RVAs."""
 
-    def __init__(self, staged, thunk, answers=None):
+    def __init__(self, staged, thunk, answers=None, exports=EXPORTS):
+        self.exports = exports
         self.mu = Uc(UC_ARCH_X86, UC_MODE_64)
         self.mu.mem_map(BASE, SPAN)
         self.mu.mem_write(BASE + thunk, blank_avx(pe_bytes(staged, thunk, 0x800)))
@@ -68,11 +69,11 @@ class Emu:
         self.calls = []
         self.answers = answers or {}
         self.slots = {}
-        for name in EXPORTS:
+        for index, name in enumerate(self.exports):
             slot = import_slot(staged, name)
             self.slots[slot] = name
-            self.mu.mem_write(BASE + slot, struct.pack("<Q", BASE + STUB + 0x10 * EXPORTS.index(name)))
-            self.mu.mem_write(BASE + STUB + 0x10 * EXPORTS.index(name), b"\xc3")
+            self.mu.mem_write(BASE + slot, struct.pack("<Q", BASE + STUB + 0x10 * index))
+            self.mu.mem_write(BASE + STUB + 0x10 * index, b"\xc3")
         self.thunk = thunk
 
     def run(self, regs, stops, rsp=STACK, flags=0x202, steps=20000):
@@ -82,7 +83,7 @@ class Emu:
         mu.reg_write(UC_X86_REG_RSP, BASE + rsp)
         mu.reg_write(UC_X86_REG_EFLAGS, flags)
         stops = {BASE + s for s in stops}
-        stubs = {BASE + STUB + 0x10 * i: name for i, name in enumerate(EXPORTS)}
+        stubs = {BASE + STUB + 0x10 * i: name for i, name in enumerate(self.exports)}
         hit = []
 
         def hook(uc, address, size, _):
@@ -130,12 +131,106 @@ def preserved(emu, regs, except_=()):
     assert emu.mu.reg_read(UC_X86_REG_RSP) == BASE + STACK, "stack balanced"
 
 
+def verify_key_transfer(elf, stock, staged):
+    # The pending-store thunk rejoins before both stock records are built.
+    # Only the copy CALL is redirected. Its return PC still clears BF13920.
+    start, call, clear = 0x06F6C463, 0x06F6C49B, 0x06F6C4A0
+    setup = elf_bytes(elf, start, call - start)
+    assert pe_bytes(stock, start + SHIFT, len(setup)) == pe_bytes(staged, start + SHIFT, len(setup)) == setup
+    check_window(elf, stock, call, "e860e42ff9")
+    check_window(elf, stock, clear, "c6057974fa0400")
+    assert pe_bytes(staged, clear + SHIFT, 7) == elf_bytes(elf, clear, 7)
+    thunk = jump_target(staged, call, 5)
+    name = b"skylinevice_crenderer_key_transfer"
+    for ctx in (0, BASE + SCRATCH):
+        for native in (0, 1):
+            emu = Emu(staged, thunk, answers={name: native}, exports=(name,))
+            regs = base_regs()
+            regs.update(rdi=ctx, rsi=BASE + STACK + 0x280, rdx=BASE + STACK + 0x1B0)
+            target = 0x0026A900 + SHIFT
+            stop = emu.run(regs, {clear + SHIFT, target})
+            assert len(emu.calls) == 1
+            assert emu.calls[0][:5] == (name, BASE, ctx, regs["rsi"], regs["rdx"])
+            if native:
+                assert stop == clear + SHIFT
+                preserved(emu, regs)
+            else:
+                assert stop == target
+                assert emu.mu.reg_read(UC_X86_REG_RSP) == BASE + STACK - 8
+                assert emu.mem(STACK - 8, 8) == struct.pack("<Q", BASE + clear + SHIFT)
+                assert all(emu.reg(reg) == value for reg, value in regs.items())
+
+
+def verify_world_cpu_copy(elf, stock, staged, thunk):
+    start, call, target = 0x06F6F036, 0x06F6F079, 0x0026A900
+    size = call + 5 - start
+    code = elf_bytes(elf, start, size)
+    assert code == pe_bytes(stock, start + SHIFT, size) == pe_bytes(staged, start + SHIFT, size)
+    assert code[-5] == 0xe8 and call + 5 + struct.unpack("<i", code[-4:])[0] == target
+    assert pe_bytes(staged, target + SHIFT, 1) == b"\xe9", "expected installed copy entry"
+    # Unicorn lacks VEX support. Use same-length SSE equivalents for the
+    # zero vector and two unaligned stores in the emulation copy only.
+    for original, equivalent in (("c5f857c0", "0f57c090"), ("c5f8114620", "0f11462090"),
+                                 ("c5f811462c", "0f11462c90")):
+        assert code.count(bytes.fromhex(original)) == 1
+        code = code.replace(bytes.fromhex(original), bytes.fromhex(equivalent))
+    emu = Emu(staged, thunk)
+    emu.mu.mem_write(BASE + start + SHIFT, code)
+    dst, src = STACK + 0x280, STACK + 0x1b0
+    emu.mu.mem_write(BASE + dst, bytes([0xcd]) * 0x3c)
+    emu.mu.mem_write(BASE + src, bytes([0xcd]) * 0x20)
+    regs = base_regs()
+    regs.update(rdi=0, rax=0x1f40, rdx=BASE + SCRATCH, r13=BASE + SCRATCH + 0x400, rsi=BASE + dst)
+    assert emu.run(regs, {target + SHIFT}) == target + SHIFT
+    assert emu.reg("rdi") == emu.reg("r14") == 0
+    assert emu.reg("rsi") == BASE + dst and emu.reg("rdx") == BASE + src
+    assert emu.reg("rax") == 0x1f40 and emu.reg("r13") == regs["r13"]
+    assert emu.mem(dst, 4) == bytes(4)
+    assert emu.mem(dst + 8, 24) == struct.pack("<QQQ", regs["rdx"], 0, (1 << 64) - 1)
+    assert emu.mem(dst + 0x20, 0x1c) == bytes(0x1c)
+    assert emu.mem(src, 4) == struct.pack("<I", 1)
+    assert emu.mem(src + 8, 24) == struct.pack("<QQQ", regs["r13"], 8000, 0)
+    assert emu.mem(STACK - 8, 8) == struct.pack("<Q", BASE + SHIFT + call + 5)
+
+
 def verify_null_skips(elf, stock, staged):
-    for va, original, reg in null_skip_sites():
+    sites = null_skip_sites()
+    assert len(sites) == len({va for va, _, _ in sites}) == 44 + 14 + 3 + 5 + 5
+    assert dict(LEAF_PENDING) == {0x00219C9B: "r14", 0x00219CDD: "r14", 0x00219D04: "r14",
+                                  0x00219D23: "rbx", 0x00219D56: "r14"}
+    assert len(PENDING_08542C60) == 5
+    assert dict(PENDING_08542C60) == {
+        0x08542CE2: "rdi", 0x08542D36: "rdi", 0x08542D94: "rdi",
+        0x08542DE5: "rdi", 0x08542F57: "rdi",
+    }
+    assert {va for va, _ in WORLD_PENDING} == {
+        0x06F6C45C, 0x06F6F02F,
+        0x01328383, 0x013283C7, 0x0133607A, 0x01336258, 0x013362A2,
+        0x01345197, 0x013451BA, 0x0134523B, 0x01345624, 0x0134564C, 0x01345674, 0x013457BF,
+    }
+    for va, original, reg in sites:
         check_window(elf, stock, va, original)
         n = len(original) // 2
         thunk = jump_target(staged, va, n)
         resume = va + SHIFT + n
+        if va == 0x06F6C45C:
+            assert reg == "rdi" and resume == 0x06F6C463 + SHIFT
+            verify_key_transfer(elf, stock, staged)
+        elif va == 0x06F6F02F:
+            assert reg == "rdi" and resume == 0x06F6F036 + SHIFT
+            verify_world_cpu_copy(elf, stock, staged, thunk)
+        elif (va, reg) in WORLD_PENDING:
+            # All eleven declaration calls immediately follow the byte store.
+            # The copy builds its operands before the call. Check that the
+            # entire intervening span stays stock on both paths.
+            copy = va == 0x013451BA
+            call = 0x01345209 if copy else va + n
+            target = 0x0026A900 if copy else 0x0023F890
+            size = call + 5 - (va + n)
+            continuation = elf_bytes(elf, va + n, size)
+            assert pe_bytes(stock, resume, size) == pe_bytes(staged, resume, size) == continuation
+            assert continuation[-5] == 0xE8
+            assert call + 5 + struct.unpack("<i", continuation[-4:])[0] == target
         # Null context: nothing written, every register kept.
         emu = Emu(staged, thunk)
         regs = base_regs()
@@ -154,6 +249,38 @@ def verify_null_skips(elf, stock, staged):
         else:
             assert emu.mem(SCRATCH + 0x125D8, 8) == b"\0" * 8, f"{va:08X} live clear"
     print(f"{len(null_skip_sites())} null-context console byte windows: null skips, live replays stock")
+
+
+def verify_leaf_continuations(elf, stock, staged):
+    # Exercise the original short branch and shared epilogue through the
+    # tail jump, as well as each direct call, with and without a context.
+    target = 0x0023F890 + SHIFT
+    for va, reg in LEAF_PENDING:
+        n = len(STORE_1[reg]) // 2
+        thunk = jump_target(staged, va, n)
+        resume = va + n
+        tail = va in (0x00219C9B, 0x00219D23)
+        spans = [(0x00219D2A, 0x00219D41)] if tail else [(resume, resume + 5)]
+        if va == 0x00219C9B:
+            spans.append((resume, 0x00219CB2))
+        for ctx in (0, BASE + SCRATCH):
+            emu = Emu(staged, thunk)
+            for start, end in spans:
+                code = elf_bytes(elf, start, end - start)
+                assert code == pe_bytes(stock, start + SHIFT, len(code)) == pe_bytes(staged, start + SHIFT, len(code))
+                emu.mu.mem_write(BASE + SHIFT + start, code)
+            regs = base_regs()
+            regs[reg] = ctx
+            if va != 0x00219C9B:
+                regs.update(rdi=ctx, rcx=0xFFFFFFFFFFFF)
+            if not tail:
+                regs.update(r8=0x81, rsi=0)
+            assert emu.run(regs, {target}) == target
+            assert (emu.reg("rdi"), emu.reg("rsi"), emu.reg("rdx"), emu.reg("rcx"), emu.reg("r8")) == (
+                ctx, 0, regs["rdx"], 0xFFFFFFFFFFFF, 0x81)
+            assert emu.mu.reg_read(UC_X86_REG_RSP) == BASE + STACK + (40 if tail else -8)
+            if not tail:
+                assert struct.unpack("<Q", emu.mem(STACK - 8, 8))[0] == BASE + SHIFT + resume + 5
 
 
 def verify_selects(elf, stock, staged):
@@ -206,6 +333,77 @@ def verify_selects(elf, stock, staged):
         assert emu.calls == []
         assert struct.unpack("<QQ", emu.mem(SCRATCH + 0x10, 8) + emu.mem(SCRATCH + 0x20, 8)) == (0x9000, 0x2_1015)
     print("hair stage selection: select A 06F6E5ED/06F6E603, select B 06F6E933/06F6E949, binds 06F6EA64/06F6EB64 (null -> scope shadow exports, live -> stock)")
+
+
+def verify_view_binds(elf, stock, staged):
+    # Independent stock rejoin and register inventory. Include a clear and a 64-bit view.
+    expected = {0x06F6D897: 0x06F6D8B9, 0x06F6E539: 0x06F6E55B, 0x06F6E70A: 0x06F6E72E,
+                0x06F6E828: 0x06F6E84A, 0x06F6E881: 0x06F6E8A3,
+                0x08542E1F: 0x08542E41, 0x08542E56: 0x08542E78, 0x08542EA0: 0x08542EC2,
+                0x08542EE3: 0x08542F05, 0x08542F99: 0x08542FBC}
+    assert [va for va, _ in VIEW_BINDS] == list(expected)
+    for va, window in VIEW_BINDS:
+        check_window(elf, stock, va, window)
+        thunk = jump_target(staged, va, 8)
+        je, rejoin = va + SHIFT + 8, expected[va] + SHIFT
+        assert pe_bytes(staged, je, rejoin - je) == bytes.fromhex(window[16:])
+        for record in (0, 0x2_1234_5678):
+            regs = base_regs()
+            context = "rcx" if va == 0x06F6D897 else "rdi"
+            regs[context] = 0
+            semantic = 0x961 if va == 0x06F6D897 else 0x12B
+            if va == 0x06F6D897:
+                regs.update(rax=0xABCD0000 | semantic, rsi=0x258, rdx=record)
+            elif va == 0x08542EE3:
+                regs.update(rax=0xABCD0000 | semantic, r8=semantic >> 2, rdx=record)
+            elif va == 0x08542F99:
+                regs.update(rcx=0xABCD0000 | semantic, rdx=semantic >> 2, rax=record)
+            elif va == 0x06F6E70A:
+                regs.update(rsi=0xABCD0000 | semantic, rcx=semantic >> 2, rax=record)
+            else:
+                regs.update(rax=semantic, rdx=semantic >> 2, rcx=record)
+            emu = Emu(staged, thunk, {EXPORTS[6]: 1})
+            assert emu.run(regs, {je, rejoin}) == rejoin
+            preserved(emu, regs)
+            assert [c[:5] for c in emu.calls] == [(EXPORTS[6], semantic, record, BASE, va)]
+            assert emu.calls[0][7] == 8
+            regs[context] = BASE + SCRATCH
+            for old in (record, record ^ 8):
+                emu = Emu(staged, thunk)
+                slot = BASE + SCRATCH + 0x39C0 + 8 * (semantic >> 2)
+                emu.mu.mem_write(slot, struct.pack("<Q", old))
+                assert emu.run(regs, {je, rejoin}) == je
+                preserved(emu, regs)
+                assert not emu.calls and bool(emu.flags() & ZF) == (old == record)
+    print("hair C12 binds: native record/clear, live stock compare and continuation")
+
+
+def verify_indirect_pass(elf, stock, staged):
+    va, original = 0x08542FF1, "410fb6ce488bb8700c0000"
+    check_window(elf, stock, va, original)
+    thunk = jump_target(staged, va, 11)
+    live, done = SHIFT + 0x08542FFC, SHIFT + 0x085431B1
+    code = pe_bytes(staged, thunk, 0x800)
+    reject = thunk + code.index(b"\x0f\x0b", code.index(bytes.fromhex(original)) + 16)
+    stops = {live, done, reject}
+    regs = base_regs()
+    regs.update(rax=BASE + SCRATCH, r14=0xFF80D3, r15=BASE + SCRATCH + 0x1000)
+    emu = Emu(staged, thunk)
+    emu.mu.mem_write(regs["rax"] + 0xC70, struct.pack("<Q", 0x1020304050))
+    assert emu.run(regs, stops) == live
+    preserved(emu, regs, ("rcx", "rdi"))
+    assert emu.flags() == 0x202
+    assert not emu.calls and emu.reg("rcx") == 0xD3 and emu.reg("rdi") == 0x1020304050
+
+    regs.update(rax=0, r15=0)  # null path must not issue the stock load
+    export = b"skylinevice_item_dispatch_indirect"
+    for answer in (1, 0, 2):
+        emu = Emu(staged, thunk, {export: answer})
+        assert emu.run(regs, stops) == (done if answer == 1 else reject)
+        preserved(emu, regs)
+        assert emu.flags() == 0x202
+        assert [c[:5] for c in emu.calls] == [(export, regs["rbx"], 0xD3, regs["r12"], BASE)]
+        assert emu.calls[0][7] == 8
 
 
 def verify_dispatch_tail(elf, stock, staged):
@@ -279,11 +477,87 @@ def verify_entries(elf, stock, staged):
     print("00933580 entry: null ctx -> skylinevice_item_bind_cpu_array, ret; live -> test/je/push replay")
 
 
+def verify_deferred_order(elf, stock, staged):
+    status = b"skylinevice_deferred_lighting_runtime_status"
+    declare = b"skylinevice_deferred_lighting_declare_1c"
+    exports = (status, declare)
+    check_window(elf, stock, 0x06F68569, "488b80e87f0000488b58080f859a430000")
+    check_window(elf, stock, 0x06F68675, "488b4328488b5008")
+    first = jump_target(staged, 0x06F68569, 7)
+    second = jump_target(staged, 0x06F68675, 8)
+    jne = 0x06F68574 + SHIFT
+    stock_load = 0x06F68570 + SHIFT
+    assert pe_bytes(staged, stock_load, 10) == bytes.fromhex("488b58080f859a430000")
+    child = BASE + SCRATCH
+    wrapper, backing, view, body = (child + i * 0x100 for i in range(1, 5))
+    for owned in (0, 1):
+        for flags in (0x203, 0x242):
+            emu = Emu(staged, first, {status: owned}, exports)
+            emu.mu.mem_write(child + 0x7FE8, struct.pack("<Q", 0 if owned else wrapper))
+            emu.mu.mem_write(wrapper + 8, struct.pack("<Q", backing))
+            emu.mu.mem_write(BASE + stock_load, pe_bytes(staged, stock_load, 4))
+            regs = base_regs()
+            regs["rax"] = child
+            assert emu.run(regs, {jne}, flags=flags) == jne
+            preserved(emu, regs, ("rax", "rbx"))
+            assert emu.flags() == flags and emu.reg("rax") == (child if owned else wrapper)
+            assert [c[:3] for c in emu.calls] == [(status, BASE, child)]
+            regs["rbx"] = emu.reg("rbx")
+            assert regs["rbx"] == (child ^ 0xFFFFFFFFFFFFFFFF if owned else backing)
+        emu = Emu(staged, second, {declare: 1}, exports)
+        emu.mu.mem_write(backing + 0x28, struct.pack("<Q", view))
+        emu.mu.mem_write(view + 8, struct.pack("<Q", body))
+        stock_resume, native_resume = 0x06F6867D + SHIFT, 0x06F686C2 + SHIFT
+        assert emu.run(regs, {stock_resume, native_resume}) == (native_resume if owned else stock_resume)
+        if owned:
+            preserved(emu, regs)
+            assert [c[:3] for c in emu.calls] == [(declare, BASE, child)] and emu.calls[0][7] == 8
+        else:
+            preserved(emu, regs, ("rax", "rdx"))
+            assert not emu.calls and (emu.reg("rax"), emu.reg("rdx")) == (view, body)
+    print("job 62 deferred 1c: preserved JNE, native child order and stock loads")
+
+
+def verify_frame_record_order(elf, stock, staged):
+    site = 0x06F69FED
+    check_window(elf, stock, site, "498b14c64885d27430")
+    thunk = jump_target(staged, site, 7)
+    name = b"skylinevice_declare_startup_frame_records"
+    resume, join = site + SHIFT + 7, 0x06F6A026 + SHIFT
+    assert pe_bytes(staged, resume, 2) == b"\x74\x30"
+    for status, slot, child in ((0, 0, 0), (0, 2, 0xFEED), (1, 1, None), (2, 3, None)):
+        emu = Emu(staged, thunk, {name: status}, (name,))
+        regs = base_regs()
+        regs.update(rax=slot, r14=BASE + SCRATCH if child is not None else BASE + SPAN)
+        if child is not None:
+            emu.mu.mem_write(regs["r14"] + 8 * slot, struct.pack("<Q", child))
+        stops = {resume, join}
+        if status == 2:
+            invalid = thunk + pe_bytes(staged, thunk, 0x800).index(b"\x0f\x0b")
+            stops.add(invalid)
+        stop = emu.run(regs, stops)
+        assert len(emu.calls) == 1 and emu.calls[0][:4] == (name, BASE, regs["r14"], slot)
+        assert emu.calls[0][-1] == 8
+        if status == 0:
+            assert stop == resume and emu.reg("rdx") == child
+            assert bool(emu.flags() & ZF) == (child == 0)
+            preserved(emu, regs, ("rdx",))
+        else:
+            assert stop == (join if status == 1 else invalid)
+            preserved(emu, regs)
+    print("job 62 frame records: stock child load and flags, native order, invalid slot refusal")
+
+
 def verify(elf, stock, staged):
     check_window(elf, stock, FRAME_BEGIN_CALL, FRAME_BEGIN_CALL_BYTES)
     assert pe_bytes(staged, FRAME_BEGIN_CALL + SHIFT, 5) == bytes.fromhex(FRAME_BEGIN_CALL_BYTES), "06F684EA stays the stock 0318C870 call"
     verify_null_skips(elf, stock, staged)
+    verify_leaf_continuations(elf, stock, staged)
+    verify_frame_record_order(elf, stock, staged)
+    verify_deferred_order(elf, stock, staged)
     verify_selects(elf, stock, staged)
+    verify_view_binds(elf, stock, staged)
+    verify_indirect_pass(elf, stock, staged)
     verify_dispatch_tail(elf, stock, staged)
     verify_dirty_arm(elf, stock, staged)
     verify_entries(elf, stock, staged)

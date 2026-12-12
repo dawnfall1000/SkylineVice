@@ -35,7 +35,9 @@ use super::{
 use anyhow::{Context, Result};
 use std::collections::{HashMap, HashSet};
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use sv_vkcore::vk_upload_ring::UploadPoint;
 use sv_stream_bridge::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_surface};
 
 const STAGING_ALIGN: usize = 256;
@@ -81,6 +83,37 @@ impl Drop for HostSpan {
     }
 }
 
+// Upload callbacks run outside STATE. A fresh revision per snapshot prevents
+// an old callback from replacing a newer submission, including after address
+// reuse or teardown. A relock immediately revokes both pending and submitted data.
+enum LaneUpload<P> {
+    Dirty,
+    Pending(u64),
+    Submitted(u64, P),
+}
+
+impl<P: Copy> LaneUpload<P> {
+    fn snapshot(&mut self) -> u64 {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let revision = NEXT.fetch_add(1, Ordering::Relaxed);
+        *self = Self::Pending(revision);
+        revision
+    }
+
+    fn submitted(&mut self, revision: u64, frame: u64, point: P) {
+        if matches!(self, Self::Pending(current) if *current == revision) {
+            *self = Self::Submitted(frame, point);
+        }
+    }
+
+    fn receipt(&self, generation: u64, expected: u64) -> Option<(u64, P)> {
+        match self {
+            Self::Submitted(frame, point) if generation == expected => Some((*frame, *point)),
+            _ => None,
+        }
+    }
+}
+
 struct Staging {
     span: HostSpan,
     layout: TxdLayout,
@@ -88,6 +121,7 @@ struct Staging {
     layers: u32,
     mips: u32,
     flushed: bool,
+    upload: LaneUpload<UploadPoint>,
 }
 
 #[derive(Default)]
@@ -110,11 +144,19 @@ fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> T {
 
 /// Upload of tight levels (all layers per level, every level of the image) into a native image
 /// whose previous content may be sampled by earlier queue work.
-pub type CpuLockUpload = fn(usize, &Arc<NativeImage>, &[Vec<u8>]) -> Result<()>;
+pub type CpuLockUpload = fn(usize, &Arc<NativeImage>, &[Vec<u8>]) -> Result<UploadPoint>;
 static CPU_LOCK_UPLOAD: OnceLock<CpuLockUpload> = OnceLock::new();
 
 pub fn register_cpu_lock_upload(upload: CpuLockUpload) {
     CPU_LOCK_UPLOAD.get_or_init(|| upload);
+}
+
+/// Submission dependency for the latest CPU-written contents of this exact
+/// backing generation. This does not imply completion or cover initial seeds.
+pub fn cpu_lock_receipt(image: usize, backing: usize, generation: u64) -> Option<(u64, UploadPoint)> {
+    let guard = state();
+    let lane = guard.as_ref()?.staged.get(&(image, backing))?;
+    lane.upload.receipt(lane.generation, generation)
 }
 
 /// The console surface `0133EEE0` builds for `d` at the lock, through the shared planner.
@@ -217,8 +259,9 @@ pub(crate) unsafe fn lock_with(image: usize, backing: usize, native: Option<Nati
     let key = (image, backing);
     let mut current: usize = unsafe { rd(backing + 0x18) };
     with_state(|st| {
-        if let Some(s) = st.staged.get(&key) {
+        if let Some(s) = st.staged.get_mut(&key) {
             if s.generation == native.generation && current == s.span.addr() {
+                s.upload = LaneUpload::Dirty;
                 st.dirty.insert(key);
                 return Lock::Relocked(current);
             }
@@ -260,6 +303,7 @@ pub(crate) unsafe fn lock_with(image: usize, backing: usize, native: Option<Nati
             layers,
             mips: u32::from(native.desc.mips),
             flushed: false,
+            upload: LaneUpload::Dirty,
         });
         st.dirty.insert(key);
         Lock::Staged(address)
@@ -371,6 +415,7 @@ pub(crate) struct DirtySnapshot {
     pub generation: u64,
     pub levels: Vec<Vec<u8>>,
     pub first_flush: bool,
+    revision: u64,
 }
 
 /// Take (and clear) the dirty set of the images `select` accepts and snapshot each span.
@@ -383,10 +428,11 @@ pub(crate) fn take_dirty(select: impl Fn(usize) -> bool) -> Vec<Result<DirtySnap
                 let s = st.staged.get_mut(&key)?;
                 let first_flush = !s.flushed;
                 s.flushed = true;
+                let revision = s.upload.snapshot();
                 let bytes = s.span.snapshot();
                 Some(
                     detile_levels(&s.layout, s.layers, s.mips, &bytes)
-                        .map(|levels| DirtySnapshot { image, backing, generation: s.generation, levels, first_flush })
+                        .map(|levels| DirtySnapshot { image, backing, generation: s.generation, levels, first_flush, revision })
                         .map_err(|why| (backing, why)),
                 )
             })
@@ -418,8 +464,14 @@ pub fn flush_cpu_locked(frame: u64) -> Result<usize> {
         let Some(bk) = resolve_backing(snap.image, snap.backing).filter(|bk| bk.generation == snap.generation) else {
             continue; // retired or re-described since the lock
         };
-        upload(snap.image, &bk.image, &snap.levels)
+        let point = upload(snap.image, &bk.image, &snap.levels)
             .with_context(|| format!("texfamily CPU lock upload of lane {:#x}", snap.backing))?;
+        if let Some(lane) = state().as_mut()
+            .and_then(|st| st.staged.get_mut(&(snap.image, snap.backing)))
+            .filter(|lane| lane.generation == snap.generation)
+        {
+            lane.upload.submitted(snap.revision, frame, point);
+        }
         if snap.first_flush {
             eprintln!(
                 "SkylineVice texfamily CPU lock first flush: lane {:#x} frame {frame}: {} levels x {} layers uploaded ({} bytes)",
@@ -444,6 +496,37 @@ mod tests {
 
     fn facts(generation: u64) -> Option<NativeFacts> {
         Some(NativeFacts { generation, desc: IM_LANE, hw_format: Some(HW) })
+    }
+
+    #[test]
+    fn cpu_lock_receipt_matches_generation_and_expires_on_relock() {
+        let mut upload = LaneUpload::Dirty;
+        let revision = upload.snapshot();
+        assert_eq!(upload.receipt(9, 9), None);
+        upload.submitted(revision, 42, 123);
+        assert_eq!(upload.receipt(9, 9), Some((42, 123)));
+        assert_eq!(upload.receipt(9, 10), None);
+        upload = LaneUpload::Dirty;
+        assert_eq!(upload.receipt(9, 9), None);
+        upload.submitted(revision, 42, 123);
+        assert_eq!(upload.receipt(9, 9), None);
+    }
+
+    #[test]
+    fn cpu_lock_receipt_rejects_late_upload_after_new_snapshot_or_reuse() {
+        let mut upload = LaneUpload::Dirty;
+        let old = upload.snapshot();
+        upload = LaneUpload::Dirty;
+        let newer = upload.snapshot();
+        upload.submitted(old, 1, 100);
+        assert_eq!(upload.receipt(7, 7), None);
+        upload.submitted(newer, 2, 101);
+        upload.submitted(old, 1, 100);
+        assert_eq!(upload.receipt(7, 7), Some((2, 101)));
+        let mut replacement = LaneUpload::Dirty;
+        replacement.snapshot();
+        replacement.submitted(newer, 2, 101);
+        assert_eq!(replacement.receipt(7, 7), None);
     }
 
     #[test]

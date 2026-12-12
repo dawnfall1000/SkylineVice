@@ -140,6 +140,7 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
         offset: 0,
         range: entry.byte_len,
         shader_offset: 0,
+        element_stride: Some(2),
         format: Some(vk::Format::R16_UINT),
         lease: buffer as chokes::Lease,
     })

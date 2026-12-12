@@ -2,7 +2,7 @@
 use sv_vkcore::startup_scene_mips::SceneMipChain;
 use crate::startup_regular_targets::RegularTarget;
 use sv_vkcore::startup_targets::{
-    PackedSceneTarget, SceneAttachment, SceneColorTarget, SceneTargetBatch,
+    AttachmentBinding, PackedSceneTarget, SceneAttachment, SceneColorTarget, SceneTargetBatch,
 };
 use sv_vkcore::vk_buffers::OwnedBuffer;
 use ash::vk;
@@ -252,7 +252,7 @@ pub fn validate_scene13_source(source: &Scene13SourceLease, expected: Scene13Sou
 #[path = "startup_scene_source13_tests.rs"]
 mod source13_tests;
 
-/// Engine vtable addresses (absolute) the CPU objects of a packed scene carry.
+/// Engine vtable addresses shared by the packed and RGBA16F scene objects.
 /// ELF VAs from the stock constructors: backing `0A398C50` (texfamily backing,
 /// 01BC7E10/01BCBCD0), aux colour view `0A398CF8` (BuildAuxiliaryColorTargetView
 /// 01BC71C0), inline sampled view `0A398DE0` (01BCA490), same-backing texture
@@ -295,7 +295,7 @@ const WHOLE_HI: u16 = 0xffff;
 /// +0x10 type word, +0x12 mip byte/flag, +0x13 format, +0x18/+0x1C subresource
 /// bits, +0x20.. console descriptor/register body). The body stays null: it is
 /// where the console slots live, and the native resource is keyed by this
-/// record's address in [`PACKED_SCENE`].
+/// record's address in [`PACKED_SCENE`] or [`SCENE_COLOR`].
 #[repr(C, align(16))]
 pub struct PackedSceneRecord {
     bytes: [u8; PackedSceneRecord::SIZE],
@@ -373,7 +373,7 @@ impl PackedSceneBacking {
     pub const FAST_CLEAR_SIZE: usize = 0x5c;
     pub const INLINE_SAMPLED: usize = 0x60;
 
-    fn new(vtables: &PackedVtables, fields: &[u8; 14], flags: u16) -> Box<Self> {
+    fn new(vtables: &PackedVtables, fields: &[u8; 14], flags: u16, bytes_per_texel: u16) -> Box<Self> {
         let mut backing = Box::new(Self { bytes: [0; Self::SIZE] });
         let at = backing.address();
         let width = u32::from(u16::from_le_bytes([fields[0], fields[1]]));
@@ -384,7 +384,7 @@ impl PackedSceneBacking {
         // Linear texel count (texfamily `linear_elements`, one mip); inferred substitute
         // for the console tiled size.
         put(b, Self::ELEMENTS, width * height * layers);
-        put(b, Self::BYTES_PER_ELEMENT, 2u16); // 16-bit A1R5G5B5
+        put(b, Self::BYTES_PER_ELEMENT, bytes_per_texel);
         put(b, Self::FLAGS, flags);
         put(b, Self::KIND, 2432u16);
         put(b, Self::SAMPLED_VIEW, at + Self::INLINE_SAMPLED);
@@ -416,6 +416,20 @@ impl PackedSceneBacking {
     }
 }
 
+/// Both producers construct the backing, mip-zero colour view and companion
+/// with 01BC7E10, 01BC71C0 and 01BC9780. Box each object before linking it.
+fn scene_records(
+    vtables: &PackedVtables,
+    fields: &[u8; 14],
+    flags: u16,
+    bytes_per_texel: u16,
+) -> (Box<PackedSceneBacking>, Box<PackedSceneRecord>, Box<PackedSceneRecord>) {
+    let backing = PackedSceneBacking::new(vtables, fields, flags, bytes_per_texel);
+    let primary = PackedSceneRecord::colour_view(vtables.color_view, backing.address(), fields[7]);
+    let companion = PackedSceneRecord::same_backing_view(vtables.companion_view, backing.address());
+    (backing, primary, companion)
+}
+
 /// Which engine object of the packed scene an address names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackedPart {
@@ -442,16 +456,16 @@ pub struct PublishedPackedScene {
 }
 
 impl PublishedPackedScene {
+    const BYTES_PER_TEXEL: u16 = 2; // 0x56, A1R5G5B5
+
     pub fn new(
         output_generation: u64,
         inputs: ([u8; 14], u32, [u32; 4], u32),
         target: PackedSceneTarget,
         vtables: &PackedVtables,
     ) -> Box<Self> {
-        let backing = PackedSceneBacking::new(vtables, &inputs.0, inputs.1 as u16);
-        let at = backing.address();
-        let primary = PackedSceneRecord::colour_view(vtables.color_view, at, inputs.0[7]);
-        let companion = PackedSceneRecord::same_backing_view(vtables.companion_view, at);
+        let (backing, primary, companion) =
+            scene_records(vtables, &inputs.0, inputs.1 as u16, Self::BYTES_PER_TEXEL);
         let publication = [primary.address(), companion.address()];
         Box::new(Self {
             output_generation,
@@ -547,7 +561,10 @@ pub fn lookup_packed(address: usize) -> anyhow::Result<PackedLookup> {
 pub struct PublishedSceneColor {
     pub output_generation: u64,
     pub inputs: ([u8; 14], u32, [u32; 4]),
-    pub targets: SceneColorTarget,
+    targets: SceneColorTarget,
+    pub backing: Box<PackedSceneBacking>,
+    pub primary: Box<PackedSceneRecord>,
+    pub companion: Box<PackedSceneRecord>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -558,10 +575,33 @@ pub struct SceneColorPublication {
 }
 
 impl PublishedSceneColor {
+    const BYTES_PER_TEXEL: u16 = 8; // 0x0A, R16G16B16A16_SFLOAT
+
+    pub fn new(
+        output_generation: u64,
+        inputs: ([u8; 14], u32, [u32; 4]),
+        targets: SceneColorTarget,
+        vtables: &PackedVtables,
+    ) -> Box<Self> {
+        // SceneColorTarget::create already validated the exact format, mip
+        // count and 0x1A8 usage of the description passed to this producer.
+        let (backing, primary, companion) =
+            scene_records(vtables, &inputs.0, inputs.1 as u16, Self::BYTES_PER_TEXEL);
+        Box::new(Self { output_generation, inputs, targets, backing, primary, companion })
+    }
+
+    pub fn color(&self) -> AttachmentBinding<'_> {
+        AttachmentBinding { title: self.primary.address(), ..self.targets.color() }
+    }
+
+    pub fn companion(&self) -> AttachmentBinding<'_> {
+        AttachmentBinding { title: self.companion.address(), ..self.targets.companion() }
+    }
+
     pub fn publication(&self) -> SceneColorPublication {
         SceneColorPublication {
-            attachment: self.targets.color().title,
-            companion: self.targets.companion().title,
+            attachment: self.color().title,
+            companion: self.companion().title,
         }
     }
 }
@@ -612,6 +652,38 @@ mod packed_tests {
         companion_view: 0x1000_0300,
     };
 
+    #[test]
+    fn scene_color_cpu_records_serve_common_frame_extent_reads() {
+        let mut fields = description_fields();
+        fields[7] = 0x0a;
+        fields[13] = 0x10;
+        let (backing, primary, companion) =
+            scene_records(&VTABLES, &fields, 0x1a8, PublishedSceneColor::BYTES_PER_TEXEL);
+        let view = primary.address();
+        assert_ne!(view, companion.address());
+        unsafe {
+            // 01325CA2..01325CA9: view+8 supplies RCX for the width read.
+            let shared = read::<usize>(view, 8);
+            assert_eq!(shared, backing.address());
+            assert_eq!(read::<usize>(companion.address(), 8), shared);
+            let mip = (read::<u8>(view, 0x12) >> 1) & 0xf;
+            assert_eq!(mip, 0);
+            assert_eq!(read::<u16>(shared, 0x38) >> mip, 2560);
+            assert_eq!(read::<u16>(shared, 0x3a) >> mip, 1440);
+            assert_eq!(read::<u8>(view, 0x13), 0x0a);
+            assert_eq!(read::<u16>(shared, PackedSceneBacking::BYTES_PER_ELEMENT), 8);
+            assert_eq!(read::<u16>(shared, PackedSceneBacking::FLAGS), 0x1a8);
+            assert_eq!(read::<[u8; 14]>(shared, PackedSceneBacking::DESC_A), fields);
+            let sampled = read::<usize>(shared, PackedSceneBacking::SAMPLED_VIEW);
+            assert_eq!(sampled, backing.sampled_view_address());
+            assert_eq!(read::<usize>(sampled, 8), shared);
+            assert_eq!(read::<usize>(sampled, 0x18), 0);
+        }
+        for record in [primary, companion] {
+            assert!(record.bytes()[PackedSceneRecord::BODY..].iter().all(|&b| b == 0));
+        }
+    }
+
     /// Replays, over the CPU objects only, the field reads of every stock consumer of the
     /// published record and of the colour-target table cache (ELF VAs; r19-c handoff table).
     #[test]
@@ -619,11 +691,12 @@ mod packed_tests {
         assert_eq!(size_of::<PackedSceneRecord>(), PackedSceneRecord::SIZE);
         assert_eq!(size_of::<PackedSceneBacking>(), PackedSceneBacking::SIZE);
         let fields = description_fields();
-        let backing = PackedSceneBacking::new(&VTABLES, &fields, 0xa8);
-        let primary = PackedSceneRecord::colour_view(VTABLES.color_view, backing.address(), 0x56);
-        let companion = PackedSceneRecord::same_backing_view(VTABLES.companion_view, backing.address());
+        let (backing, primary, companion) =
+            scene_records(&VTABLES, &fields, 0xa8, PublishedPackedScene::BYTES_PER_TEXEL);
         let (b, p, c) = (backing.address(), primary.address(), companion.address());
         unsafe {
+            assert_eq!(read::<u16>(b, PackedSceneBacking::BYTES_PER_ELEMENT), 2);
+            assert_eq!(read::<u16>(b, PackedSceneBacking::FLAGS), 0xa8);
             // 2F318EF / 2F31983 / sub_11EBD40 cache / 4237595 / 22EDEBB / 3855208: +0x13.
             assert_eq!(read::<u8>(p, 0x13), 0x56);
             // Every reader of record+8 reaches a real CPU backing, not null.
@@ -654,8 +727,9 @@ mod packed_tests {
             // 129BB0 / 1989580 / 22EDB90 read the range bits `+0x18/+0x1C`: whole resource.
             assert_eq!(read::<u32>(p, 0x18), u32::MAX);
             assert_eq!(read::<u16>(p, 0x1c), u16::MAX);
-            // Console body (+0x20.. descriptor / register words) is null on all three.
-            for object in [p, c, sampled] {
+            // The two standalone records have a body at +0x20. The inline
+            // sampled view ends at +0x20, with its null console slot at +0x18.
+            for object in [p, c] {
                 assert_eq!(read::<u64>(object, 0x20), 0);
             }
             assert_eq!(read::<usize>(sampled, 0x18), 0);

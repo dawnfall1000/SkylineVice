@@ -424,3 +424,127 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_particle_emit_semantic
     })
     .unwrap_or(2)
 }
+
+const APPEND_CLEAR_ROW: usize = 22;
+const APPEND_CLEAR_SEMANTICS: [(u32, usize); 2] = [(0xef75_cba6, 0x68), (0xe4a4_0735, 0x64)];
+
+#[derive(Clone, Copy, Debug)]
+enum AppendOutput {
+    Scalar,
+    Records,
+}
+
+impl AppendOutput {
+    fn cells(self) -> (usize, usize) {
+        match self {
+            Self::Scalar => (sv_core::sym!("Row189ResourcesGlobal0E77CD10"), sv_core::sym!("Row189ResourcesGlobal0E77CD18")),
+            Self::Records => (sv_core::sym!("Row189ResourcesGlobal0E77CCF0"), sv_core::sym!("Row189ResourcesGlobal0E77CCF8")),
+        }
+    }
+
+    fn accepts(self, shape: sv_prim::startup_prim_rawview::ViewShape) -> bool {
+        use sv_prim::startup_prim_rawview::ViewClass;
+        shape.offset == 0 && match self {
+            Self::Scalar => shape.range == 4 && shape.records == 1 && matches!(shape.class, ViewClass::Typed { stride: 4, .. }),
+            Self::Records => shape.range == 4096 && shape.records == 512 && shape.class == ViewClass::Structured { stride: 8 },
+        }
+    }
+
+    /// The caller supplies the mapped image containing the row 189 publications.
+    unsafe fn acquire(self, image: *mut u8) -> Result<Arc<sv_prim::startup_prim_rawview::NativeRawView>> {
+        let (root_cell, view_cell) = self.cells();
+        let load = |va: usize| unsafe { image.add(ELF_TO_PE + va).cast::<usize>().read_unaligned() };
+        let (root, record) = (load(root_cell), load(view_cell));
+        ensure!(root != 0 && record != 0, "missing particle append {self:?} root or view");
+        let view = sv_prim::startup_prim_rawview::acquire(image.addr(), record)?
+            .with_context(|| format!("no live particle append {self:?} view {record:#x}"))?;
+        // These grid allocations carry both STORAGE_BUFFER and STORAGE_TEXEL_BUFFER.
+        // An arbitrary raw-view resolver alone cannot establish that usage contract.
+        let backing = crate::startup_prim_grid_roots::resolve_root(image.addr(), root)
+            .with_context(|| format!("missing particle append {self:?} grid root {root:#x}"))?;
+        ensure!(
+            view.image == image.addr() && view.root == root && view.view_record == record
+                && view.buffer == backing.buffer && view.backing_generation == backing.generation
+                && view.offset == backing.base && view.shader_offset == 0
+                && view.range == backing.size && view.range == view.shape.range && self.accepts(view.shape),
+            "particle append {self:?} root {root:#x} does not match view {record:#x} shape {:?} range {} generation {}",
+            view.shape, view.range, view.backing_generation
+        );
+        Ok(view)
+    }
+}
+
+/// Job 62, 06F6D282..06F6D3D8. Resolve the published GpuParticleEmit
+/// technique and storage views before recording CS401 on the active primary.
+///
+/// # Safety
+/// The installer supplies the mapped retail image with live row 189 cells.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_dispatch_particle_append_clear(image: *mut u8) -> u32 {
+    effect_bridge_result("particle append clear", || {
+        let (generation, ordinal, selector) = {
+            let active = PARTICLE_EFFECTS.lock().ok().context("particle effect lock poisoned")?;
+            let owner = owner_for_image(image, active.as_ref())?.context("missing particle effect publication")?;
+            let (effect_index, _) = TECHNIQUES[APPEND_CLEAR_ROW];
+            (Arc::clone(&owner.generation), owner._effect_ordinals[effect_index], owner.selectors[APPEND_CLEAR_ROW])
+        };
+        ensure!(Arc::ptr_eq(&generation, &full_effects()?), "particle append effect generation changed");
+        let published = unsafe { image.add(ELF_TO_PE + TECHNIQUE_ROWS + 16 * APPEND_CLEAR_ROW + 8).read() };
+        ensure!(selector != 0xff && selector == published, "particle append selector {published} differs from mounted {selector}");
+        for (hash, offset) in APPEND_CLEAR_SEMANTICS {
+            let semantic = generation.semantics().lookup(1, hash)
+                .with_context(|| format!("missing particle append semantic {hash:#x}"))?.value();
+            let word = unsafe { image.add(ELF_TO_PE + SEMANTIC_WORDS + offset).cast::<u16>().read_unaligned() };
+            ensure!(word == semantic, "particle append semantic {hash:#x} expected {semantic:#x}, found {word:#x}");
+        }
+        let db = crate::sched::effect_services::effect_readiness("GpuParticleEmit")?;
+        let emit = db.effect("GpuParticleEmit").context("missing GpuParticleEmit readiness")?;
+        ensure!(emit.ordinal == ordinal, "particle append effect ordinal differs from retained publication");
+        let pass = emit.pass(usize::from(selector), 0).context("missing particle append clear pass")?;
+        let scalar = unsafe { AppendOutput::Scalar.acquire(image)? };
+        let records = unsafe { AppendOutput::Records.acquire(image)? };
+        // The dispatch owner verifies the mounted pass selects compute family 5, ordinal 401.
+        let recorded = crate::startup_resource_access_bridge::try_record(image.addr(), |rec| {
+            crate::particle_append_clear_vk::dispatch(image.addr(), rec, &db, pass, scalar.clone(), records.clone())
+        })?;
+        ensure!(recorded, "06F6D282 particle append clear has no active native recording");
+        sv_core::startup_guard_log::observe_once("particle append clear", 0x06F6_D282, || {
+            format!("job 62 GpuParticleEmit {ordinal} selector {selector} CS401 recorded 8x1x1 scalar {:#x} records {:#x}",
+                scalar.view_record, records.view_record)
+        });
+        Ok(1)
+    }).unwrap_or(2)
+}
+
+#[cfg(test)]
+mod append_clear_tests {
+    use super::*;
+    use sv_prim::startup_prim_rawview::{ViewClass, ViewShape};
+
+    #[test]
+    fn particle_append_clear_matches_the_technique_and_semantic_publishers() {
+        assert_eq!(TECHNIQUES[APPEND_CLEAR_ROW], (2, 0xbafc_4f4c));
+        for (hash, offset) in APPEND_CLEAR_SEMANTICS {
+            assert!(SEMANTICS.contains(&(1, hash, offset)));
+        }
+        assert_eq!(AppendOutput::Scalar.cells(), (0x0e77_cd10, 0x0e77_cd18));
+        assert_eq!(AppendOutput::Records.cells(), (0x0e77_ccf0, 0x0e77_ccf8));
+    }
+
+    #[test]
+    fn particle_append_clear_requires_full_typed_scalar_and_structured_records() {
+        let scalar = ViewShape {
+            offset: 0, range: 4, records: 1,
+            class: ViewClass::Typed { engine_format: 0x2a, format: ash::vk::Format::R32_UINT, stride: 4 },
+        };
+        let records = ViewShape { offset: 0, range: 4096, records: 512, class: ViewClass::Structured { stride: 8 } };
+        assert!(AppendOutput::Scalar.accepts(scalar));
+        assert!(AppendOutput::Records.accepts(records));
+        assert!(!AppendOutput::Scalar.accepts(records));
+        assert!(!AppendOutput::Records.accepts(scalar));
+        assert!(!AppendOutput::Scalar.accepts(ViewShape { class: ViewClass::Raw, ..scalar }));
+        assert!(!AppendOutput::Records.accepts(ViewShape { offset: 8, ..records }));
+        assert!(!AppendOutput::Records.accepts(ViewShape { range: 4088, records: 511, ..records }));
+        assert!(!AppendOutput::Records.accepts(ViewShape { class: ViewClass::Structured { stride: 4 }, ..records }));
+    }
+}

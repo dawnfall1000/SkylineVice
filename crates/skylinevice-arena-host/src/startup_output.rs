@@ -202,7 +202,7 @@ mod startup_row180_binning;
 #[path = "sched/startup_row180_rope.rs"]
 mod startup_row180_rope;
 #[path = "sched/startup_row180_effects.rs"]
-mod startup_row180_effects;
+pub(crate) mod startup_row180_effects;
 #[path = "post/startup_deferred_gbuffer_fill.rs"]
 pub(crate) mod startup_deferred_gbuffer_fill;
 #[path = "sched/startup_row180_hair_graph.rs"]
@@ -217,6 +217,8 @@ pub(crate) mod startup_row180_next2;
 pub(crate) mod startup_row180_recipe_effects;
 #[path = "sched/startup_row180_passtables.rs"]
 pub(crate) mod startup_row180_passtables;
+#[path = "sched/startup_technique_bootstrap.rs"]
+mod startup_technique_bootstrap;
 #[path = "sched/startup_row180_p3_bind.rs"]
 mod startup_row180_p3_bind;
 pub(crate) use sv_effects::startup_effect_registry;
@@ -336,115 +338,20 @@ pub(crate) fn with_effect_owner<T>(
 
 
 
-static POST_DEFAULT_CPU_TABLES: std::sync::LazyLock<[(usize, usize); 7]> = std::sync::LazyLock::new(|| [
-    (sv_core::sym!("RetailFrameBitZeroConstantSource") + 0x10000, 0x280),
-    (sv_core::sym!("RetailFrameCameraBasisConstants") + 0x10000, 0x154),
-    (sv_core::sym!("RetailFrameCameraProjectionConstants") + 0x10000, 0x6a4),
-    (sv_core::sym!("RetailFrameEarlySemanticConstants") + 0x10000, 0x27ec),
-    (sv_core::sym!("RetailPostDefaultCpuTableTail") + 0x10000, 0xcd0),
-    (sv_core::sym!("RetailFramePostSemanticConstants") + 0x10000, 0x3c),
-    (sv_core::sym!("RetailPostDefaultSecondRootInitializerBytes") + 0x10000, 0x140),
-]);
-
-
-/// # Safety
-/// The pointers address the guarded PE and the current translated title TLS.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_create_post_default_roots(
-    image: *const u8,
-    tls: *const u8,
-) -> bool {
-    effect_bridge("post-default roots", || {
-        ensure!(
-            unsafe { tls.sub(0x3f8).read() } == 0
-                && unsafe { tls.sub(0x144).read() } == 0
-                && unsafe { tls.sub(0x3f0).cast::<u64>().read_unaligned() } == 0
-                && unsafe { tls.sub(0x28).cast::<u64>().read_unaligned() } == 0,
-            "unsupported title TLS state for post-default CPU initialization"
-        );
-        for rva in [
-            sv_core::sym!("RetailPostDefaultCallbackSlot0") + 0x10000,
-            sv_core::sym!("RetailPostDefaultCallbackSlot1") + 0x10000,
-            sv_core::sym!("RetailPostDefaultCallbackSlot2") + 0x10000,
-            sv_core::sym!("RetailPostDefaultCallbackSlot3") + 0x10000,
-            sv_core::sym!("RetailFirstPostDefaultRootSlot") + 0x10000,
-            sv_core::sym!("RetailSecondPostDefaultRootSlot") + 0x10000,
-            sv_core::sym!("RetailThirdPostDefaultRootSlot") + 0x10000,
-            sv_core::sym!("ThirdFinishWeakCell") + 0x10000,
-            sv_core::sym!("RetailPostCameraFirstWeakCell") + 0x10000,
-            sv_core::sym!("RetailPostCameraSecondWeakCell") + 0x10000,
-            sv_core::sym!("RetailFrameConstantsWeakCell") + 0x10000,
-        ] {
-            ensure!(
-                unsafe { image.add(rva).cast::<u64>().read_unaligned() } == 0,
-                "noncold post-default root, callback or weak slot at RVA {rva:#x}"
-            );
-        }
-        for (rva, length) in *POST_DEFAULT_CPU_TABLES {
-            let bytes = unsafe { std::slice::from_raw_parts(image.add(rva), length) };
-            ensure!(
-                bytes.iter().all(|&byte| byte == 0),
-                "post-default CPU prefix did not clear {length:#x} bytes at RVA {rva:#x}"
-            );
-        }
-        with_effect_owner(|archive, owner| {
-            ensure!(
-                archive
-                    .composition.effects
-                    .as_ref()
-                    .is_some_and(|effects| effects.renderer == owner)
-                    && archive
-                        .composition.default_tail
-                        .as_ref()
-                        .is_some_and(|tail| tail.early_im_published),
-                "post-default roots require the current renderer and early im"
-            );
-            ensure!(
-                archive.composition.post_default_roots.is_none(),
-                "post-default roots already allocated"
-            );
-            let roots = with_startup_device(|instance, physical, device| unsafe {
-                PostDefaultRoots::create(instance, physical, device)
-            })?;
-            let first = roots
-                .binding(PostDefaultRoot::Second, 0)?
-                .context("missing initialized second root slot 0")?;
-            let second = roots
-                .binding(PostDefaultRoot::Second, 1)?
-                .context("missing initialized second root slot 1")?;
-            ensure!(
-                first.info.buffer != second.info.buffer
-                    && first.info.range == 0x140
-                    && second.info.range == 0x140
-                    && roots.binding(PostDefaultRoot::First, 0)?.is_none()
-                    && roots.binding(PostDefaultRoot::First, 1)?.is_none()
-                    && roots.binding(PostDefaultRoot::Third, 0)?.is_none()
-                    && roots.binding(PostDefaultRoot::Third, 1)?.is_none(),
-                "unexpected post-default root initialization"
-            );
-            eprintln!(
-                "SkylineVice allocated six post-default native root buffers on {owner:?}, second root initialized for slots 0 and 1: {:?}/{:?}; other roots require their CPU writer",
-                first.info.buffer, second.info.buffer
-            );
-            archive.composition.post_default_roots = Some(roots);
-            Ok(())
-        })
-    })
-}
-
 /// # Safety
 /// The image is the guarded title PE after its CPU context table transform.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_finish_post_default_context(image: *mut u8) -> bool {
     effect_bridge("post-default context", || {
+        unsafe { PostDefaultRoots::initialize_padding(image.addr()) }?;
         with_effect_owner(|archive, owner| {
             let effects = archive
                 .composition.effects
                 .as_ref()
                 .context("missing FXDB CPU interfaces")?;
             ensure!(
-                effects.renderer == owner && archive.composition.post_default_roots.is_some(),
-                "missing current post-default roots"
+                effects.renderer == owner,
+                "post-default renderer changed"
             );
             let size = effects
                 .semantics
@@ -1424,7 +1331,12 @@ pub unsafe extern "sysv64" fn skylinevice_decode_startup_effect_stream(
             catalog.bytes().len(),
             extended,
         );
-        archive.composition.catalog = Some((Arc::new(catalog), extended != 0));
+        let catalog = Arc::new(catalog);
+        // 0854926F -> 0851FCD6 snapshots the profile rows during member decode.
+        if let Some((pe_base, _)) = sv_core::startup_core_win32::title_image() {
+            startup_row180_passtables::world_profile_publication::admit_member(pe_base, &catalog);
+        }
+        archive.composition.catalog = Some((catalog, extended != 0));
         Ok(())
     });
     match result {
@@ -2072,7 +1984,8 @@ pub extern "sysv64" fn skylinevice_prewarm_startup_format_pair(colors: u64, dept
 ///
 /// # Safety
 /// The pointers address the guarded producer's 14-byte logical image
-/// description, previous publication pair, and four-float clear color.
+/// description, previous publication pair at RetailSceneColorAttachment
+/// (the producer thunk's RIP-relative LEA into R8), and four-float clear color.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_color(
     description: *const [u8; 14],
@@ -2112,6 +2025,9 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_color(
             let output = output._output.lock().ok().context("scene output lock poisoned")?;
             Ok(output.generation())
         })?;
+        let image = previous.addr()
+            .checked_sub(sv_core::sym!("RetailSceneColorAttachment") + 0x10000)
+            .context("invalid scene color publication address")?;
         let mut scene = SCENE_COLOR.lock().ok().context("scene owner lock poisoned")?;
         let previous = unsafe { previous.read_unaligned() };
         if let Some(owner) = scene.as_ref() {
@@ -2131,14 +2047,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_color(
         let targets = with_startup_device(|instance, physical, device| unsafe {
             SceneColorTarget::create(instance, physical, device, description)
         })?;
-        let owner = Box::new(PublishedSceneColor {
-            output_generation,
-            inputs,
-            targets,
-        });
+        let owner = PublishedSceneColor::new(
+            output_generation, inputs, targets, &PackedVtables::from_image(image),
+        );
         let publication = owner.publication();
-        let attachment = owner.targets.color();
-        let companion = owner.targets.companion();
+        let attachment = owner.color();
+        let companion = owner.companion();
         ensure!(
             attachment.image == companion.image && attachment.view != companion.view,
             "scene color and companion must be distinct views of one image"
@@ -4339,6 +4253,8 @@ pub unsafe extern "sysv64" fn skylinevice_reserve_post_device_ranges(
         // r261: the title packet-size cache (stock caller 08517CA0), once, before any frame code.
         // SAFETY: image attached, AGC imports bound, on the renderer worker.
         unsafe { startup_legacy_descriptor_pools::cache_dcb_event_packet_sizes(pe_base) };
+        // SAFETY: still on the attached renderer worker, before mode-zero effects.
+        unsafe { startup_technique_bootstrap::register(pe_base) };
         WORKER_CONTEXT.with_borrow_mut(|context| context.ranges_reserved = true);
         Ok(())
     })
@@ -5455,7 +5371,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_frame_constants(
             let tail = archive.composition.default_tail.as_ref().context("missing early im publication")?;
             ensure!(tail.early_im_published && effects.renderer == owner, "frame semantic owner changed");
             let early = tail.prepared.early_im.semantics;
-            ensure!(archive.composition.post_default_roots.is_some(), "missing post-default roots");
             let root_semantic = early[1].context("missing first rotating root semantic")?;
             ensure!(effects.semantics.lookup(0, 0x6e87_25e4) == Some(root_semantic),
                 "first rotating root semantic changed");
@@ -5605,7 +5520,6 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
         with_effect_owner(|archive, owner| {
             let effects = archive.composition.effects.as_ref().context("missing frame semantic registry")?;
             ensure!(effects.renderer == owner, "frame semantic owner changed");
-            let roots = archive.composition.post_default_roots.as_ref().context("missing post-default roots")?;
             ensure!(effects.semantics.lookup(3, 0xa6d7_79f9).is_none(),
                 "unported late class-3 frame binding");
             let specifications = [
@@ -5641,7 +5555,8 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
                 }
                 // Bit 5 remains a genuine mounted miss. Consume the selected
                 // phases after publication, not after a GPU read or host upload.
-                frame.roots = Some(StartupFrameRoots { owner: Arc::clone(roots), semantics, serial, generation });
+                let owner = unsafe { PostDefaultRoots::select(image.addr(), serial_cell, serial) };
+                frame.roots = Some(StartupFrameRoots { owner, semantics, generation });
                 if trace_renderer_frame(generation.epoch()) {
                     eprintln!(
                         "SkylineVice selected frame roots at serial {serial}, lane {} (indirect {indirect}): {semantics:?}",

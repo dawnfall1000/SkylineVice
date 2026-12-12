@@ -225,6 +225,41 @@ def _slot_refresh(t):
     t.resume()  # 05C74B2F
 
 
+# 0131FD30 closes four CPU writes. Preserve the selected child check, its
+# short null branch and the original range/diagnostic branches after it.
+_POST_DEFAULT_CLOSES = (
+    (sym("CheckFirstRootChildAfterFrameWrites"), 0x560),
+    (sym("CheckSecondRootChildAfterFrameCopy"), 0x560),
+    (sym("CheckThirdRootChildAfterFramePack"), 0x5A0),
+    # 0132120B maps C02F0F8 for all 44 billboard bytes consumed by CS624 b8.
+    (0x013212B1, 0x5A0),
+)
+_POST_DEFAULT_CHECK = "4885d27413"
+
+
+def _post_default_close(cell):
+    def build(t):
+        t.emit("4885d2")  # test rdx,rdx
+        t.rel("0f84", "null")
+        t.emit("4889d6")  # rsi = selected child
+        # _SAVE puts original RSP - (128 red zone + 10 pushes) in R11.
+        # Read the actual CPU destination; refresh checks child+18 against it.
+        t.emit("498b93")
+        t.emit(struct.pack("<I", cell + 0xd0))
+        t.image()
+        t.call("slot_refresh")
+        t.emit("83f801")
+        t.rel("0f87", "reject")
+        t.restore()
+        t.emit("4885d2")
+        t.resume()
+        t.at("null")
+        t.restore()
+        t.emit("4885d2")
+        t.rel("e9", t.site + 5 + 0x13)
+    return build
+
+
 def _retire(t):
     t.emit("4c89ee")  # mov rsi,r13 (aux)
     t.image()
@@ -252,6 +287,7 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
         (*_RETIRE, _retire),
         *((elf, raw, _shell_write) for elf, raw in _SHELL_WRITES),
         (*_SLOT_REFRESH_COPY, _slot_refresh),
+        *((elf, _POST_DEFAULT_CHECK, _post_default_close(cell)) for elf, cell in _POST_DEFAULT_CLOSES),
     )
     for elf, raw, _ in specs:
         check(elf, raw)

@@ -555,6 +555,7 @@ fn add_native(image_base: usize, record: usize, kind: u32, aux: usize, bytes: &[
                 buffer: lease.buffer,
                 offset: 0,
                 range: bytes.len() as u64,
+                element_stride: None,
                 shader_offset: 0,
                 format: None,
                 lease,

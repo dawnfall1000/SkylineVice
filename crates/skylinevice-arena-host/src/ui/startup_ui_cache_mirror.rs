@@ -342,6 +342,7 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
         buffer: page.mirror.handle,
         offset: 0,
         range: page.mirror.capacity,
+        element_stride: None,
         shader_offset: 0,
         format: None,
         lease,

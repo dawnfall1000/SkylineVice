@@ -253,6 +253,8 @@ pub enum NativeBinding {
         offset: vk::DeviceSize,
         range: vk::DeviceSize,
         shader_offset: u32,
+        /// Element size in bytes captured with the view generation, when known.
+        element_stride: Option<u32>,
         format: Option<vk::Format>,
         lease: Lease,
     },
@@ -353,7 +355,7 @@ mod owners {
         // s686: whole seeded vertex/index shells carry a CPU mapping, not a descriptor.
         if let Some((buffer, range, format, lease)) = misc::count_store_parts(image, record) {
             return Ok(Some(NativeBinding::Buffer {
-                owner: "count/stride", buffer, offset: 0, range, shader_offset: 0, format, lease,
+                owner: "count/stride", buffer, offset: 0, range, element_stride: None, shader_offset: 0, format, lease,
             }));
         }
         // Texfamily: resolve the native token the record carries (+0x20 body
@@ -426,6 +428,7 @@ mod owners {
                 buffer: raw.buffer,
                 offset: raw.offset,
                 range: raw.range,
+                element_stride: Some(raw.shape.class.element_stride()),
                 shader_offset: raw.shader_offset,
                 format,
                 lease: raw.clone(),
@@ -434,7 +437,7 @@ mod owners {
         if let Some((descriptor, lease)) = misc::rotating_shell_binding(image, record)? {
             return Ok(Some(NativeBinding::Buffer {
                 owner: "row189-shell", buffer: descriptor.buffer.context("shell alias without a buffer")?,
-                offset: descriptor.offset, range: descriptor.range, shader_offset: 0,
+                offset: descriptor.offset, range: descriptor.range, element_stride: None, shader_offset: 0,
                 format: descriptor.format, lease,
             }));
         }
@@ -448,6 +451,7 @@ mod owners {
                 buffer,
                 offset: descriptor.offset,
                 range: descriptor.range,
+                element_stride: None,
                 shader_offset: 0,
                 format: descriptor.format,
                 lease,
@@ -789,6 +793,30 @@ fn attachment_state(role: ImageRole) -> Tracked {
 pub fn begin_color_image_attachment(rec: &mut Recording<'_>, image: usize, color: &NativeBinding) -> Result<()> {
     ensure!(matches!(color, NativeBinding::Image { role: ImageRole::Color, .. }), "not a color attachment");
     prepare_attachment(rec, image, color)
+}
+
+/// Job 65 (02E35CB1) loads the already initialized scene depth and stencil.
+/// The caller supplies its live image lease. A partial or missing tracker
+/// cannot establish a valid load and must never trigger a new creation clear.
+pub fn prepare_tracked_depth_stencil(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    image: vk::Image,
+    format: vk::Format,
+    lease: Lease,
+) -> Result<()> {
+    ensure!(image != vk::Image::null(), "missing depth/stencil image");
+    let aspect = aspect_of(format);
+    ensure!(
+        aspect == (vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL),
+        "expected combined depth/stencil format, got {format:?}"
+    );
+    let previous = tracked_whole_access(image_base, image)?
+        .context("missing whole-image depth/stencil access")?;
+    ensure!(previous.layout != vk::ImageLayout::UNDEFINED, "undefined depth/stencil load");
+    (rec.retain)(lease)?;
+    let key = (image_base, vk::Handle::as_raw(image));
+    transition(rec, key, image, aspect, false, attachment_state(ImageRole::Depth))
 }
 
 /// Initialize a native attachment on first use; synchronize later uses even
@@ -1475,6 +1503,37 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
     use_graphics_image(rec, image_base, binding, usage, vk::PipelineStageFlags2::VERTEX_SHADER)
 }
 
+// streamed_view_for_snapshot only exposes the resident, uploaded mip suffix.
+// Its upload submission already transitioned each level on the graphics queue
+// to SHADER_READ_ONLY_OPTIMAL for ALL_COMMANDS / SHADER_SAMPLED_READ. Retain
+// that exact snapshot without initializing or transitioning the absent levels.
+fn use_streamed_suffix(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
+    let NativeBinding::Image { owner, role, image, view, usage: flags, range, dimensions, lease, .. } = binding else {
+        bail!("native buffer used as a streamed image");
+    };
+    ensure!(
+        *owner == crate::startup_prim_texfamily::STREAMED_OWNER
+            && *role == ImageRole::Sampled && usage == ImageUse::Sampled
+            && flags.contains(vk::ImageUsageFlags::SAMPLED)
+            && *image != vk::Image::null() && *view != vk::ImageView::null(),
+        "partial upload {image:?} view {view:?} owner={owner} role={role:?} flags={flags:?} cannot serve {usage:?}"
+    );
+    ensure!(
+        range.aspect_mask == vk::ImageAspectFlags::COLOR && range.level_count != 0
+            && range.base_mip_level.checked_add(range.level_count) == Some(dimensions.0)
+            && range.base_array_layer == 0 && range.layer_count != 0 && range.layer_count == dimensions.1,
+        "partial upload {image:?} view {view:?} range {range:?} is not a streamed suffix of {dimensions:?}"
+    );
+    if rec.dynamic_rendering && in_open_scope(image_base, *image)? {
+        bail!("{}", feedback_message(image));
+    }
+    (rec.retain)(lease.clone())?;
+    sv_core::startup_guard_log::observe_once("streamed-texture-sampled-suffix", 0, || {
+        format!("streamed texture sampled uploaded suffix image={image:?} view={view:?} range={range:?} dimensions={dimensions:?}")
+    });
+    Ok(())
+}
+
 pub(crate) fn use_graphics_image(
     rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse,
     pre_raster: vk::PipelineStageFlags2,
@@ -1484,7 +1543,11 @@ pub(crate) fn use_graphics_image(
     };
     let key = (image_base, vk::Handle::as_raw(*image));
     let read = matches!(usage, ImageUse::Sampled | ImageUse::ComputeSampled | ImageUse::TransferSrc);
-    if with_state(|s| !s.images.contains_key(&key))? {
+    let (tracked, partial) = with_state(|s| (s.images.contains_key(&key), s.partial_uploads.contains(&key)))?;
+    if partial {
+        return use_streamed_suffix(rec, image_base, binding, usage);
+    }
+    if !tracked {
         ensure!(usage != ImageUse::ComputeStorageReadWrite,
             "native image {image:?} read/modified before any tracked producer wrote it");
         if *role != ImageRole::Sampled {
@@ -1593,6 +1656,18 @@ pub fn tracked_upload_layout(image_base: usize, vk_image: vk::Image) -> Result<O
 }
 
 // --------------------------------------------- S1 RA: ranged access interface
+
+/// Last access shared by the entire image. A whole-image tracker can have one
+/// cell regardless of mip count. Never infer a state from the first range.
+pub fn tracked_whole_access(image_base: usize, vk_image: vk::Image) -> Result<Option<AccessState>> {
+    with_state(|s| {
+        let key = (image_base, vk::Handle::as_raw(vk_image));
+        if s.partial_uploads.contains(&key) {
+            return None;
+        }
+        s.images.get(&key).and_then(|tracker| tracker.uniform())
+    })
+}
 
 /// Distinct runs of a tracked image (diagnostics, tests): `(mip0, mips, layer0, layers, layout)`.
 pub fn tracked_runs(image_base: usize, vk_image: vk::Image) -> Result<Vec<(u32, u32, u32, u32, Option<vk::ImageLayout>)>> {
@@ -1726,10 +1801,9 @@ mod attachment_sync_tests {
         }
     }
 
-    #[test]
-    fn same_layout_attachment_reuse_records_store_to_load_dependency() {
+    fn barrier_device() -> Device {
         // No driver or Vulkan objects: capture the barrier the production path records.
-        let device = unsafe {
+        unsafe {
             Device::load_with(
                 |name| match name.to_bytes() {
                     b"vkCmdPipelineBarrier2" => capture_barriers as *const std::ffi::c_void,
@@ -1737,7 +1811,55 @@ mod attachment_sync_tests {
                 },
                 vk::Device::null(),
             )
+        }
+    }
+
+    #[test]
+    fn tracked_depth_stencil_load_preserves_transfer_and_retains_only_valid_inputs() -> Result<()> {
+        const BASE: usize = 0x7_7700_6500;
+        let image: vk::Image = vk::Handle::from_raw(0x9_0065);
+        let format = vk::Format::D32_SFLOAT_S8_UINT;
+        let device = barrier_device();
+        let lease: Lease = Arc::new(());
+        let mut retained = Vec::new();
+        let mut retain = |value: Lease| { retained.push(value); Ok(()) };
+        let mut rec = Recording {
+            device: &device,
+            command: vk::CommandBuffer::null(),
+            frame: 0,
+            key: None,
+            dynamic_rendering: false,
+            retain: &mut retain,
         };
+        BARRIERS.with(|out| out.borrow_mut().clear());
+        assert!(prepare_tracked_depth_stencil(&mut rec, BASE, image, format, lease.clone()).is_err());
+        assert!(!image_tracked(BASE, image)?);
+        adopt_layout(BASE, image, vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE)?;
+        assert!(prepare_tracked_depth_stencil(&mut rec, BASE, image, format, lease.clone()).is_err());
+        let clear = Tracked {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        adopt_layout(BASE, image, clear.layout, clear.stage, clear.access)?;
+        for invalid in [vk::Format::D32_SFLOAT, vk::Format::S8_UINT, vk::Format::R8G8B8A8_UNORM] {
+            assert!(prepare_tracked_depth_stencil(&mut rec, BASE, image, invalid, lease.clone()).is_err());
+        }
+        assert!(prepare_tracked_depth_stencil(&mut rec, BASE, vk::Image::null(), format, lease.clone()).is_err());
+        assert_eq!(tracked_whole_access(BASE, image)?, Some(clear));
+        prepare_tracked_depth_stencil(&mut rec, BASE, image, format, lease.clone())?;
+        let expected = attachment_state(ImageRole::Depth);
+        assert_eq!(tracked_whole_access(BASE, image)?, Some(expected));
+        retire_image(BASE)?;
+        assert_eq!(retained.len(), 1);
+        assert!(Arc::ptr_eq(&lease, &retained[0]));
+        assert_eq!(BARRIERS.with(|out| out.take()), [(clear, expected)]);
+        Ok(())
+    }
+
+    #[test]
+    fn same_layout_attachment_reuse_records_store_to_load_dependency() {
+        let device = barrier_device();
         let mut retain = |_: Lease| Ok(());
         let mut rec = Recording {
             device: &device,
@@ -1827,6 +1949,111 @@ mod lease_tracker_tests {
         adopt_layout(BASE, handle, vk::ImageLayout::GENERAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
         with_state(|_| release_lease_image(handle)).unwrap();
         assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), None, "applied by the next lock holder");
+    }
+
+    #[test]
+    fn streamed_suffix_reads_retain_the_view_without_claiming_whole_image_state() -> Result<()> {
+        use crate::startup_prim_texfamily::{PLACEHOLDER_OWNER, STREAMED_OWNER};
+        use ash::vk::Handle;
+        let base = BASE + 0x4000;
+        let handle = vk::Image::from_raw(0x65_0007);
+        let lease: Lease = Arc::new(());
+        let range = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .base_mip_level(3).level_count(4).layer_count(2);
+        let binding = NativeBinding::Image {
+            owner: STREAMED_OWNER,
+            role: ImageRole::Sampled,
+            image: handle,
+            view: vk::ImageView::from_raw(0x65_0008),
+            format: vk::Format::R8G8B8A8_UNORM,
+            extent: vk::Extent3D { width: 64, height: 64, depth: 1 },
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range,
+            dimensions: (7, 2),
+            clear: None,
+            lease: lease.clone(),
+        };
+        adopt_partial_upload(base, handle)?;
+        // A valid suffix needs neither a first-read clear nor a Vulkan barrier.
+        let device = unsafe { Device::load_with(|_| std::ptr::null(), vk::Device::null()) };
+        let mut retained = Vec::new();
+        {
+            let mut rec = Recording {
+                device: &device,
+                command: vk::CommandBuffer::null(),
+                frame: 1,
+                key: None,
+                dynamic_rendering: true,
+                retain: &mut |owner| { retained.push(owner); Ok(()) },
+            };
+            let mut read = |b: &NativeBinding, usage| {
+                use_graphics_image(&mut rec, base, b, usage, vk::PipelineStageFlags2::MESH_SHADER_EXT)
+            };
+            read(&binding, ImageUse::Sampled)?;
+            for usage in [ImageUse::TransferSrc, ImageUse::Storage, ImageUse::ComputeSampled] {
+                assert!(read(&binding, usage).is_err());
+            }
+            for bad in [
+                range.level_count(0), range.level_count(3), range.level_count(5),
+                range.base_mip_level(u32::MAX), range.layer_count(1), range.base_array_layer(1),
+                range.aspect_mask(vk::ImageAspectFlags::DEPTH),
+            ] {
+                let mut other = binding.clone();
+                let NativeBinding::Image { range, .. } = &mut other else { unreachable!() };
+                *range = bad;
+                assert!(read(&other, ImageUse::Sampled).is_err());
+            }
+            for tag in [PLACEHOLDER_OWNER, "texfamily"] {
+                let mut other = binding.clone();
+                let NativeBinding::Image { owner, .. } = &mut other else { unreachable!() };
+                *owner = tag;
+                assert!(read(&other, ImageUse::Sampled).is_err());
+            }
+            let mut other = binding.clone();
+            let NativeBinding::Image { usage, .. } = &mut other else { unreachable!() };
+            *usage = vk::ImageUsageFlags::TRANSFER_DST;
+            assert!(read(&other, ImageUse::Sampled).is_err());
+        }
+        assert_eq!(retained.len(), 1);
+        assert!(Arc::ptr_eq(&retained[0], &lease));
+        assert_eq!(tracked_whole_access(base, handle)?, None);
+        let key = (base, handle.as_raw());
+        assert!(with_state(|s| s.partial_uploads.contains(&key) && !s.images.contains_key(&key))?);
+        retire_image(base)?;
+        Ok(())
+    }
+
+    #[test]
+    fn whole_access_requires_uniform_layout_stage_and_access() {
+        let base = BASE + 0x3000;
+        let handle: vk::Image = vk::Handle::from_raw(0x64b0_0007);
+        let upload = AccessState {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::ALL_TRANSFER,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        let clear = AccessState { stage: vk::PipelineStageFlags2::CLEAR, ..upload };
+        assert_eq!(tracked_whole_access(base, handle).unwrap(), None);
+        adopt_layout(base, handle, upload.layout, upload.stage, upload.access).unwrap();
+        assert_eq!(tracked_whole_access(base, handle).unwrap(), Some(upload));
+        assert_eq!(tracked_runs(base, handle).unwrap(), vec![(0, 1, 0, 1, Some(upload.layout))]);
+
+        with_state(|s| {
+            let tracker = s.images.get_mut(&(base, vk::Handle::as_raw(handle))).unwrap();
+            tracker.set_dims(7, 1).unwrap();
+            let range = SubRange {
+                mip0: 6, mips: 1, layer0: 0, layers: 1,
+                aspect: sv_frame::resource_access::AspectClass::Color,
+            };
+            tracker.plan(Some(range), Want::State(clear), false, vk::ImageAspectFlags::COLOR).unwrap();
+        }).unwrap();
+        assert_eq!(tracked_whole_access(base, handle).unwrap(), None);
+        adopt_layout(base, handle, clear.layout, clear.stage, clear.access).unwrap();
+        assert_eq!(tracked_whole_access(base, handle).unwrap(), Some(clear));
+        adopt_partial_upload(base, handle).unwrap();
+        assert_eq!(tracked_whole_access(base, handle).unwrap(), None);
+        retire_image(base).unwrap();
     }
 
     #[test]

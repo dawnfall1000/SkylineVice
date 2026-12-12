@@ -15,7 +15,8 @@ use std::sync::Mutex;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use sv_frame::frame_graph::{Gate, JobCtx, NativeJob, PassId};
-use sv_prim::bind_tables::{Bound, Route, SlotClass};
+use sv_prim::bind_tables::ring::RingSlice;
+use sv_prim::bind_tables::{Bound, FrameRing, Route, SlotClass};
 
 use super::camera::{self, CameraIds, CameraSnapshot, KBlock};
 use super::passlist::MV_ROWS;
@@ -118,6 +119,148 @@ fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c
     Some((binds, ring))
 }
 
+struct CameraActivation {
+    mode: u8,
+    tp: Option<camera::Published>,
+    k: &'static str,
+}
+
+/// The ordinary lane camera's projection lease, scoped to its recording.
+#[derive(Clone)]
+pub(crate) struct DepthProjection {
+    pub(crate) t_id: u16,
+    pub(crate) p_id: u16,
+    pub(crate) slice: RingSlice,
+    pub(crate) frame: sv_frame::FrameGeneration,
+}
+
+/// 02E35E36 -> 011E6BB0. The depth job owns the active lane camera
+/// (phase+7C0h+tid*730h) and the surrounding TLS save/restore scope.
+pub(crate) fn publish_depth_camera(
+    ctx: &mut JobCtx<'_>,
+    phase: usize,
+    camera: usize,
+) -> Result<Option<DepthProjection>> {
+    let env = job_env()?;
+    ensure!(env.tls != 0, "depth camera activation without guest TLS");
+    let ids = crate::native_renderer_context::camera_ids()?;
+    // SAFETY: job_env supplies this active worker's mapped title image.
+    let recording = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?;
+    let frame = recording.map(|r| r.key());
+    let publish = if let (Some((binds, ring)), Some(key)) = (services(ctx), frame) {
+        ring.enter_frame(key);
+        binds.camera.begin_frame(((key.slot() as u64) << 56) | key.generation());
+        true
+    } else {
+        false
+    };
+    let mut run = Run { env, phase, ids, publish, recording: frame, saved_camera: 0 };
+    let result = run.activate_camera(ctx, camera);
+    if result.is_ok() {
+        run.frame_dirty(ctx);
+    }
+    // Flush even on a partial publication, as in the MainView epilogue.
+    let mut publication = services(ctx);
+    let flush = publication.as_mut().map(|(_, ring)| ring.flush()).transpose();
+    log_once(if publish { "depth-camera" } else { "depth-camera-cpu" }, || {
+        let status = match &result {
+            Ok(active) => {
+                let state = |published| if published { "published" } else { "reused" };
+                let (t, p) = match active.tp {
+                    Some(done) => (state(done.t), state(done.p)),
+                    None if active.mode != 1 => ("alternate", "alternate"),
+                    None => ("unavailable", "unavailable"),
+                };
+                format!("mode={} T={t} P={p} K={}", active.mode, active.k)
+            }
+            Err(error) => format!("activation failed {error:#}"),
+        };
+        format!("job65 depth camera phase={phase:#x} camera={camera:#x} key={frame:?} {status} flush={flush:?}")
+    });
+    flush?;
+    let active = result?;
+    let (Some(frame), Some(_), 1) = (frame, active.tp, active.mode) else {
+        return Ok(None);
+    };
+    let (binds, _) = publication.context("depth camera lost its recording services")?;
+    let key = ((frame.slot() as u64) << 56) | frame.generation();
+    let slice = binds.camera.depth_projection(&binds.tables, ids.p, key)?;
+    Ok(Some(DepthProjection { t_id: ids.t, p_id: ids.p, slice, frame }))
+}
+
+fn write_depth_records<const N: usize>(ring: &mut FrameRing, records: &[[u8; N]]) -> Result<Vec<RingSlice>> {
+    let mut slices = Vec::new();
+    slices.try_reserve_exact(records.len())?;
+    for record in records {
+        slices.push(ring.write(record, N as u64)?);
+    }
+    Ok(slices)
+}
+
+/// Job 65 prepares one storage range per depth record. The caller retains the
+/// returned page leases independently of the camera and CPU list traversal.
+pub(crate) fn upload_depth_records(ctx: &mut JobCtx<'_>, records: &[[u8; 80]]) -> Result<Vec<RingSlice>> {
+    upload_depth_ranges(ctx, records, None, "depth-record-upload", "records")
+}
+
+/// One distinct T range per job 65 proxy. The caller retains these leases,
+/// leaving the camera's current T binding and generation untouched.
+pub(crate) fn upload_depth_transforms(
+    ctx: &mut JobCtx<'_>,
+    records: &[[u8; 128]],
+) -> Result<Vec<RingSlice>> {
+    upload_depth_ranges(ctx, records, None, "depth-transform-upload", "transforms")
+}
+
+/// Frame and material rows used by an already prepared depth packet must
+/// join its exact recording, even when two workers share a frame number.
+pub(crate) fn upload_depth_material_rows<const N: usize>(
+    ctx: &mut JobCtx<'_>,
+    frame: sv_frame::FrameGeneration,
+    records: &[[u8; N]],
+) -> Result<Vec<RingSlice>> {
+    upload_depth_ranges(ctx, records, Some(frame), "depth-material-upload", "material rows")
+}
+
+fn upload_depth_ranges<const N: usize>(
+    ctx: &mut JobCtx<'_>,
+    records: &[[u8; N]],
+    expected: Option<sv_frame::FrameGeneration>,
+    site: &'static str,
+    label: &'static str,
+) -> Result<Vec<RingSlice>> {
+    if records.is_empty() {
+        return Ok(Vec::new());
+    }
+    let env = job_env()?;
+    // SAFETY: job_env supplies this active worker's mapped title image.
+    let key = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?
+        .context("depth record upload has no recording")?
+        .key();
+    if let Some(frame) = expected {
+        ensure!(frame == key, "depth material recording changed from {frame:?} to {key:?}");
+    }
+    let (_, ring) = services(ctx).context("depth record upload has no frame ring")?;
+    ring.enter_frame(key);
+    let result = write_depth_records(&mut ring.ring, records);
+    // A later allocation can fail after earlier writes to a non-coherent page.
+    ring.flush()?;
+    let slices = result?;
+    if let Some(first) = slices.first() {
+        log_once(site, || {
+            format!(
+                "job65 depth {label} key={key:?} count={} first_generation={} range={} offset={}",
+                slices.len(), first.generation, first.range, first.offset
+            )
+        });
+    }
+    Ok(slices)
+}
+
+#[cfg(test)]
+#[path = "depth_record_tests.rs"]
+mod depth_record_tests;
+
 /// State of one main-view run.
 struct Run {
     env: JobEnv,
@@ -133,7 +276,7 @@ struct Run {
 impl Run {
     /// Camera activation (011E6BB0 head / 00136AE0): TLS active camera and axis byte, then the
     /// T/P blocks and the K binding of `C`.
-    fn activate_camera(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<()> {
+    fn activate_camera(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<CameraActivation> {
         ensure!(camera != 0, "camera activation with a null camera");
         tls_write::<usize>(self.env, TLS_ACTIVE_CAMERA, camera);
         // SAFETY: live title camera object.
@@ -145,6 +288,7 @@ impl Run {
             recording: self.recording, requested: true,
             callback_present: title::<usize>(self.env.image, 0x0E3D_03E0) != 0,
         };
+        let mut tp = None;
         if let Some((binds, ring)) = services(ctx) {
             // SAFETY: capture the independent CPU row BEFORE attempting a GPU publication.
             let event = match unsafe { binds.camera.temporal.observe_activation(activation, &snapshot, &binds.tables, self.ids.p, false) } {
@@ -157,13 +301,12 @@ impl Run {
                     None
                 }
             };
-            let mut p_published = false;
             if self.publish {
                 if snapshot.bytes[0x716] == 1 {
                     let (t, p) = camera::transform_and_projection(&snapshot);
                     let done = binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, self.ids, &t, &p);
                     match done {
-                        Ok(done) => p_published = done.p,
+                        Ok(done) => tp = Some(done),
                         Err(error) => {
                             binds.camera.temporal.projection_failed();
                             return Err(error);
@@ -176,19 +319,20 @@ impl Run {
             }
             // SAFETY: this is the native activation and the effective P was published above
             // from the same coherent snapshot, on the owning job's primary ring and tables.
-            if let Some(event) = event.filter(|_| p_published) {
+            if let Some(event) = event.filter(|_| tp.is_some_and(|done| done.p)) {
                 if let Err(error) = unsafe { binds.camera.temporal.observe_projection(event, &snapshot, &binds.tables, self.ids.p) } {
                     binds.camera.temporal.projection_failed();
                     log_once("temporal-projection-source-withdrawn", || format!("temporal projection source withdrawn: {error:#}"));
                 }
             }
         }
-        self.update_k(ctx, camera)
+        let k = self.update_k(ctx, camera)?;
+        Ok(CameraActivation { mode: snapshot.bytes[0x716], tp, k })
     }
 
     /// `UpdateCameraConstantBinding(C)` 0196D630 (S2b K steps 1-5): the shared native function
     /// (CPU stores: the `C+0x6C0/0x6C4` mirror) and the K publication on this job's ring.
-    fn update_k(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<()> {
+    fn update_k(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<&'static str> {
         ensure!(camera != 0, "K update with a null camera");
         let cells = CameraCells::from_image(self.env.image);
         // SAFETY: live title camera object.
@@ -196,17 +340,24 @@ impl Run {
         self.publish_k(ctx, &block)
     }
 
-    fn publish_k(&mut self, ctx: &mut JobCtx<'_>, block: &KBlock) -> Result<()> {
+    fn publish_k(&mut self, ctx: &mut JobCtx<'_>, block: &KBlock) -> Result<&'static str> {
         match services(ctx).filter(|_| self.publish) {
             Some((binds, ring)) => {
-                binds.camera.publish_k(&mut binds.tables, &mut ring.ring, self.ids.k, block)?;
+                let published = binds.camera.publish_k(&mut binds.tables, &mut ring.ring, self.ids.k, block)?;
+                Ok(match block {
+                    KBlock::Zero if published => "zero-bound",
+                    KBlock::Zero => "zero-reused",
+                    KBlock::Unchanged => "unchanged",
+                    KBlock::Publish(_) if published => "published",
+                    KBlock::Publish(_) => "reused",
+                })
             }
             None if *block != KBlock::Unchanged => {
                 log_once("k-without-recording", || "K camera block computed without a frame recording; not published".into());
+                Ok("unavailable")
             }
-            None => {}
+            None => Ok("unchanged"),
         }
-        Ok(())
     }
 
     /// `ResetCameraAndDefaultConstantBinding()` 011E0630: the shared native function (frame

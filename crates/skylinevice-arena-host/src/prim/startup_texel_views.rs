@@ -179,7 +179,7 @@ pub(crate) fn plan_window(
 fn binding_parts(
     binding: &NativeBinding,
 ) -> Result<(vk::Buffer, vk::DeviceSize, vk::DeviceSize, u32, vk::Format, Lease)> {
-    let NativeBinding::Buffer { buffer, offset, range, shader_offset, format, lease, owner } = binding else {
+    let NativeBinding::Buffer { buffer, offset, range, shader_offset, format, lease, owner, .. } = binding else {
         bail!("image bound where a texel buffer is read");
     };
     let format = format.with_context(|| format!("{owner} buffer {buffer:?} has no texel format"))?;
@@ -269,6 +269,7 @@ pub(crate) fn binding_from_placed(placed: &PlacedTransientView) -> Result<Native
                 buffer,
                 offset,
                 range,
+                element_stride: None,
                 shader_offset: 0,
                 format: Some(format),
                 lease: shared,
@@ -279,6 +280,7 @@ pub(crate) fn binding_from_placed(placed: &PlacedTransientView) -> Result<Native
             buffer,
             offset,
             range,
+            element_stride: None,
             shader_offset: 0,
             format: None,
             lease,

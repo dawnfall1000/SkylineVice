@@ -596,6 +596,7 @@ def build_child_viewport_tail(base, iat):
 # null-context caller is the focused stop, since stock would fault there.
 CHILD_BEGIN = b"skylinevice_ordered_sf_child_begin"
 EXPORTS = EXPORTS + (CHILD_BEGIN,)
+MASK_MODE = (sym("UiContextChildBeginHalMethod08CF7C50"), "448b87f8010000")
 CHILD_BEGIN_SITES = (
     # (ELF VA, original, rejoin, required [RBP+8] return)
     (sym("UiContextChildBeginSitesAnchor81"), "488b83a09b0000", sym("UiContextChildBeginAnchorsAnchor92"), sym("UiContextChildBeginSitesSite83")),
@@ -661,6 +662,54 @@ def build_end_join(base, iat):
     t.rel("0f85", "reject")
     t.restore()
     t.resume(rejoin)
+    t.at("stock")
+    t.restore()
+    t.replay()
+    return t
+
+
+# 01A1E140 has already compared mode/reference or raster against the CPU
+# cache. Check the full inline windows but displace only the context loads.
+MASK_END = (
+    (0x01A1E1B6, "488b83a09b00000fb7bb609f00006639b81e2201000f85890000003990182201000f85b3000000"
+                 "8993fc010000ba62030000480fa3f27249c783f80100000600000031d2be14000000488d3d9a9b2d07"
+                 "80bb1002000000440fb780282201000f44f203b30c0200004839b9a00200000fb79473029f0000"
+                 "664139d00f858b000000c783f801000006000000", 0x01A1E241, 4),
+    (0x01A1E31E, "488b8ba09b00008a9403689f000038911c2201007529", 0x01A1E334, 5),
+)
+
+
+def build_mask_end(base, iat, row):
+    va, window, rejoin, op = row
+    t = _StockVcallThunk(base, va + SHIFT, window[:14], {"begin": iat})
+    t.emit("4883bba09b000000")              # [rbx+9BA0] live: stock
+    t.rel("0f85", "stock")
+    t.emit("48c1e2204883ca06" if op == 4 else "89c2")  # (ref << 32) | 6, or EAX
+    t.emit(_move("rsi", "rbx"))
+    t.emit(b"\xb9" + struct.pack("<I", op))
+    t.image()
+    t.call("begin")
+    t.restore()                             # EAX still feeds the +208 cache store
+    t.resume(rejoin)
+    t.at("stock")
+    t.restore()
+    t.replay()
+    return t
+
+
+def build_mask_mode(base, iat):
+    # 08CF7C50 is a SysV leaf. _SAVE aligns the call and preserves its red zone.
+    va, original = MASK_MODE
+    t = _StockVcallThunk(base, va + SHIFT, original, {"begin": iat})
+    t.emit("4883bfa09b000000")             # cmp qword [rdi+9BA0],0
+    t.rel("0f85", "stock")
+    t.emit("89f048c1e2204809c2")           # RDX = (EDX << 32) | zero_extend(ESI)
+    t.emit(_move("rsi", "rdi"))            # HAL
+    t.emit("b903000000")                   # op 3
+    t.image()
+    t.call("begin")
+    t.restore()
+    t.emit("c3")
     t.at("stock")
     t.restore()
     t.replay()
@@ -793,8 +842,8 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected Scaleform child viewport bytes at ELF {va:08X}")
-        for va, hex_bytes in (CHILD_BEGIN_ANCHORS + END_ANCHORS + (END_JOIN[:2],)
-                              + tuple((va, sig) for va, sig, _, _ in CHILD_BEGIN_SITES)):
+        for va, hex_bytes in (CHILD_BEGIN_ANCHORS + END_ANCHORS + (END_JOIN[:2], MASK_MODE)
+                              + tuple((va, sig) for va, sig, _, _ in CHILD_BEGIN_SITES + MASK_END)):
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected Scaleform child begin bytes at ELF {va:08X}")
@@ -849,6 +898,13 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             t = build_child_begin(scene_code_rva + len(scene_code), op, iat)
             scene_code.extend(t.finish())
             app_retarget(t.site, raw, t.base, b"\xe9")
+        t = build_mask_mode(scene_code_rva + len(scene_code), iat)
+        scene_code.extend(t.finish())
+        app_retarget(t.site, MASK_MODE[1], t.base, b"\xe9")
+        for row in MASK_END:
+            t = build_mask_end(scene_code_rva + len(scene_code), iat, row)
+            scene_code.extend(t.finish())
+            app_retarget(t.site, row[1][:14], t.base, b"\xe9")
         t = build_end_join(scene_code_rva + len(scene_code), iat)
         scene_code.extend(t.finish())
         app_retarget(t.site, END_JOIN[1], t.base, b"\xe9")

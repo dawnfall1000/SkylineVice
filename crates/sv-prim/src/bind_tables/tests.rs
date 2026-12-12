@@ -32,7 +32,7 @@ fn id(slot: u16, lane: u16) -> u16 {
 }
 
 fn buffer_binding(owner: &'static str, offset: u64) -> NativeBinding {
-    NativeBinding::Buffer { owner, buffer: vk::Buffer::null(), offset, range: 16, shader_offset: 0, format: None, lease: Arc::new(()) }
+    NativeBinding::Buffer { owner, buffer: vk::Buffer::null(), offset, range: 16, element_stride: None, shader_offset: 0, format: None, lease: Arc::new(()) }
 }
 
 // ------------------------------------------------------------------ 1. bind_tables_idiom

@@ -23,7 +23,8 @@ _PREPARE = b"skylinevice_prepare_startup_frame_records"
 _IS_NATIVE = b"skylinevice_startup_frame_records_native"
 _WRITE = b"skylinevice_write_startup_frame_records"
 _RETIRE = b"skylinevice_retire_startup_frame_records"
-EXPORTS = (_PREPARE, _IS_NATIVE, _WRITE, _RETIRE)
+_DECLARE = b"skylinevice_declare_startup_frame_records"
+EXPORTS = (_PREPARE, _IS_NATIVE, _WRITE, _RETIRE, _DECLARE)
 
 # All anchors are PE RVAs (retail ELF address + 0x10000).
 _SHELL = sym("Row181FrameRecordShell")
@@ -32,17 +33,21 @@ _WRITE_SITE = sym("Row181FrameRecordWriteSite")
 _RETIRE_SITE = sym("Row181FrameRecordRetireSite")
 _PREPARE_CALL = "e853aba100"
 _WRITE_LOAD = "488b3d52a01f0a"
+_DECLARE_SITE = pe_sym("ArenaAttachAnchor1066")
+_DECLARE_LOAD = "498b14c64885d2"
+_DECLARE_JOIN = _DECLARE_SITE + 0x39  # 06F6A026, stock null-child JE target
 _RETIRE_LOAD = "488b3b4885ff"
 
 
 def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
-    """Append the three hooks. The integrator owns the downstream render readers."""
+    """Append allocation, upload, order-only declaration and retirement hooks."""
     for rva, original in (
         (_PREPARE_SITE, _PREPARE_CALL),
         (_PREPARE_SITE - 6, "4531c04531c9"),  # no source and no wrapper flags
         (_PREPARE_SITE + 5, "e86e150000"),
         (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor5"), "4883c42084c0752a"),  # cleanup and false branch of the wrapper
         (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor6"), "4883f8ff7402cd415dc3"),  # original error convention and epilogue
+        (_DECLARE_SITE, _DECLARE_LOAD + "7430"),
         (_WRITE_SITE, _WRITE_LOAD),
         (_WRITE_SITE + 7, "488db550c8ffffc5f857c0"),
         (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor7"), "e89320000084c07418488bbd50c8ffff488db590c8ffffba40370000e8b7b2c207"),
@@ -132,6 +137,21 @@ def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app
         relative("488b3d", _SHELL)
         relative("e9", _WRITE_SITE + 7)
 
+    def declare(code, emit, relative, label):
+        # 0021EC00 has already selected EAX. R14 is the exact title shell.
+        emit("89c24c89f6c5f877")  # edx = eax, rsi = r14
+        relative("488d3d", 0)
+        relative("ff15", iats[_DECLARE])
+        emit("83f801")
+        relative("0f87", "invalid")
+        relative("0f82", "stock_child")
+        code.extend(_RESTORE)
+        relative("e9", _DECLARE_JOIN)
+        label("stock_child")
+        code.extend(_RESTORE)
+        emit(_DECLARE_LOAD)
+        relative("e9", _DECLARE_SITE + 7)  # stock JE consumes test rdx,rdx
+
     def retire(code, emit, relative, _label):
         emit("4889dec5f877")  # shell in RBX at the stock nonnull branch
         relative("488d3d", 0)
@@ -144,4 +164,5 @@ def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app
 
     install(_PREPARE_SITE, _PREPARE_CALL, prepare)
     install(_WRITE_SITE, _WRITE_LOAD, write)
+    install(_DECLARE_SITE, _DECLARE_LOAD, declare)
     install(_RETIRE_SITE, _RETIRE_LOAD, retire)

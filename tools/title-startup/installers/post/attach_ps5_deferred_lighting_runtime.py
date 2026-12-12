@@ -1,8 +1,8 @@
 """Guard unlowered row 180 ripple/puddle runtime consumers in PS5 retail.
 
 The SysV export takes (image base, exact engine child), not a console image
-wrapper or a recipe pointer. Zero preserves the stock path. A native owner or
-an ownership error traps at the guard; no native pass is implemented here.
+wrapper or a recipe pointer. Zero preserves the stock path. Job 62 orders
+the native 1c image. Other native consumers still stop at their guards.
 """
 
 from pathlib import Path as _SV_Path
@@ -25,7 +25,12 @@ from installers.prim.attach_ps5_txd_views import _move
 
 _STATUS = b"skylinevice_deferred_lighting_runtime_status"
 _MIPGEN = b"skylinevice_deferred_lighting_mipgen"
-EXPORTS = (_STATUS, _MIPGEN)
+_DECLARE_1C = b"skylinevice_deferred_lighting_declare_1c"
+EXPORTS = (_STATUS, _MIPGEN, _DECLARE_1C)
+_JOB_CHILD = sym("DeferredLightingRuntimeGuardsAnchor9")
+_JOB_VIEW = 0x06F68675
+_JOB_VIEW_BYTES = "488b4328488b5008"
+_JOB_REJOIN = 0x06F686C2
 
 # r28-u7: the two child mip calls. Both are `mov rdi,[r15+field]; call 01987B40` with r15 = the
 # child; the native child leaves the field null, so a null rdi is "owned by the host child"
@@ -47,7 +52,7 @@ _GUARDS = (
     (sym("DeferredLightingRuntimeGuardsAnchor6"), "498b9f30800000", "r15"),  # +8030, conditional third pass
     (sym("DeferredLightingRuntimeGuardsAnchor7"), "488b82e87f0000", "rdx"),  # first of three sampled loads
     (sym("DeferredLightingRuntimeGuardsAnchor8"), "488b91e87f0000", "rcx"),  # first of two sampled loads
-    (sym("DeferredLightingRuntimeGuardsAnchor9"), "488b80e87f0000", "rax"),  # before [rax+8], flags live
+    (_JOB_CHILD, "488b80e87f0000", "rax"),  # before [rax+8], flags live
 )
 
 # Other recovered consumers stay unpatched. Each guard above tests ownership
@@ -71,6 +76,7 @@ _GUARDS = (
 def install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva, app_retarget):
     """Append checked guard thunks; creation, CPU recipes and release are separate."""
     iats = {"status": export_iat_rva(_STATUS), "mipgen": export_iat_rva(_MIPGEN)}
+    iats["declare_1c"] = export_iat_rva(_DECLARE_1C)
     for elf, stock, child in _GUARDS:
         base = scene_code_rva + len(scene_code)
         site = _pe(elf)
@@ -81,15 +87,43 @@ def install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva
         thunk.emit(_move("rsi", child))
         thunk.image()
         thunk.call("status")
+        if elf == _JOB_CHILD:
+            thunk.emit("83f801")
+            thunk.rel("0f84", "owned")
         thunk.emit("85c0")  # test eax,eax: only 0 allows stock execution.
         thunk.rel("0f85", "reject")
         thunk.restore()
         # All six stolen instructions are base+disp32 loads with no RIP
         # operands or branches. Replay unchanged, then jump to site+7.
         thunk.replay()
-        code = thunk.finish()  # Nonzero path restores state before its UD2.
+        if elf == _JOB_CHILD:
+            thunk.at("owned")
+            thunk.restore()
+            # RBX is callee-saved. Complementing the user pointer tags it
+            # without changing flags for the stock JNE at 06F68574. Run the
+            # two unrelated declarations before consuming this tag.
+            thunk.emit("4889c348f7d3")  # mov rbx,rax; not rbx
+            thunk.resume(_JOB_CHILD + 11)
+        code = thunk.finish()
         app_retarget(site, stock, base, b"\xe9")
         scene_code.extend(code)
+
+    base = scene_code_rva + len(scene_code)
+    thunk = _Thunk(base, _pe(_JOB_VIEW), _JOB_VIEW_BYTES, iats)
+    thunk.emit("4885db")  # test rbx,rbx
+    thunk.rel("0f89", "stock")  # jns: original user-mode backing
+    thunk.emit("4889de48f7d6")  # mov rsi,rbx; not rsi
+    thunk.image()
+    thunk.call("declare_1c")
+    thunk.emit("83f801")
+    thunk.rel("0f85", "reject")
+    thunk.restore()
+    thunk.resume(_JOB_REJOIN)  # fresh cmp, RBX dead
+    thunk.at("stock")
+    thunk.restore()
+    thunk.replay()
+    app_retarget(_pe(_JOB_VIEW), _JOB_VIEW_BYTES, base, b"\xe9")
+    scene_code.extend(thunk.finish())
 
     for site, field in _MIP_CALLS:
         original = b"\xe8" + struct.pack("<i", GENERATE_MIPS - (site + 5))

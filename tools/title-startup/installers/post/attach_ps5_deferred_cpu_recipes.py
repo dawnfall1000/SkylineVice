@@ -24,6 +24,8 @@ _SYMBOLS = {
     "recipes": b"skylinevice_prepare_deferred_cpu_recipes",
     "guard": b"skylinevice_guard_deferred_cpu_recipe",
     "retire": b"skylinevice_retire_deferred_cpu_recipes",
+    "lookup": b"skylinevice_draw_deferred_lookup_group",
+    "append_clear": b"skylinevice_dispatch_particle_append_clear",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
@@ -46,8 +48,74 @@ def _call(site, target):
     return (b"\xe8" + struct.pack("<i", target - site - 5)).hex()
 
 
+# 06F684C0: the stock predicates select each group and the original flush
+# publishes its ready byte. Only the null-context drawing region is replaced.
+_LOOKUP_GROUPS = (
+    (0x06F6A433, 0x06F6AE0A),
+    (0x06F6AE43, 0x06F6B1E7),
+    (0x06F6B220, 0x06F6B5AD),
+    (0x06F6B5E6, 0x06F6B987),
+)
+_PRIMARY = "488b98d8ffffff"  # mov rbx,[rax-28h], rax = guest TLS
+_BIND_ROWS = 0x01208090     # all four stock calls target this entry cut
+
+
+def _lookup_group(base, iats, group, site, flush):
+    t = _Thunk(base, _pe(site), _PRIMARY, iats)
+    t.emit("488378d800")  # cmp qword [rax-28h],0
+    t.rel("0f85", "live")
+    t.restore()
+    t.emit(_PRIMARY)
+    # The original call site has aligned RSP and ESI=1. Preserve guest TLS
+    # across BindRetailRotatingFrameConstantRows, which may overwrite RAX.
+    t.emit("4883ec1048890424")  # sub rsp,16; mov [rsp],rax
+    t.emit("4889df")            # mov rdi,rbx
+    t.rel("e8", _pe(_BIND_ROWS))
+    t.emit("488b1424")          # mov rdx,[rsp]
+    t.image()
+    t.emit(_imm("be", group))
+    t.call("lookup")
+    t.emit("4883c41083f801")    # add rsp,16; cmp eax,1
+    t.rel("0f84", _pe(flush))
+    t.emit("0f0b")              # no ready publication on failure
+    t.at("live")
+    t.restore()
+    t.replay()
+    return t.finish()
+
+
+_APPEND_CLEAR = 0x06F6D282
+_APPEND_READ = "448bb010210100"  # mov r14d,[rax+12110h]
+_APPEND_REJOIN = 0x06F6D3D8     # after the 8 x 1 x 1 dispatch
+
+
+def _particle_append_clear(base, iats):
+    t = _Thunk(base, _pe(_APPEND_CLEAR), _APPEND_READ, iats)
+    t.emit("4885c0")  # test rax,rax
+    t.rel("0f85", "live")
+    t.image()
+    t.call("append_clear")
+    t.emit("83f801")
+    t.rel("0f85", "reject")  # _Thunk restores the original machine state before UD2
+    t.restore()
+    t.resume(_APPEND_REJOIN)
+    t.at("live")
+    t.restore()
+    t.replay()
+    return t.finish()
+
+
 def install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget):
     iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
+
+    for group, (site, flush) in enumerate(_LOOKUP_GROUPS):
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(_lookup_group(base, iats, group, site, flush))
+        app_retarget(_pe(site), _PRIMARY, base, b"\xe9")
+
+    base = scene_code_rva + len(scene_code)
+    scene_code.extend(_particle_append_clear(base, iats))
+    app_retarget(_pe(_APPEND_CLEAR), _APPEND_READ, base, b"\xe9")
 
     def install(site, stock, symbol, arguments=b"", *, replay=(), rejoin=None, live_out=None):
         base = scene_code_rva + len(scene_code)
@@ -96,9 +164,10 @@ def install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app
         install(site, stock, "recipes", _imm("be", stage) + bytes.fromhex(args),
                 replay=(3, 7) if rip else (), rejoin=rejoin, live_out=live)
 
-    # Skip only the stock PSO-key interners. All authored CPU state and all
-    # callers' native TLS initialization/teardown stay in stock order.
-    recipe(sym("DeferredCpuRecipesDeferredCpuRecipesAnchor40"), "498b8424680c0000", 0, sym("DeferredCpuRecipesDeferredCpuRecipesSite41"), "4889d9",
+    # Stage zero starts before the first wrapper read. Native scene titles
+    # identify views and cannot supply [rax+13h]. Stock fallback replays
+    # mov al,[rax+13h]; mov [rbx+17h],al; mov [rbx+18h],r15.
+    recipe(sym("DeferredCpuRecipesDeferredCpuRecipesAnchor40") - 10, "8a40138843174c897b18", 0, sym("DeferredCpuRecipesDeferredCpuRecipesSite41"), "4889d9",
            live=lambda t: t.rel("488b0d", _pe(sym("PrimTextureviewGuardSlot"))))
     recipe(sym("DeferredCpuRecipesDeferredCpuRecipesAnchor42"), "498b96680c0000", 1, sym("DeferredCpuRecipesDeferredCpuRecipesSite43"), "4889da4889f94189c04589e1")
     # The stock suffix stores RAX as the final recipe pointer. Native

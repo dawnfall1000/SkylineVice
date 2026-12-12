@@ -13,10 +13,10 @@ const STRIDE: u32 = 0x88;
 const BYTES: usize = (ROWS * STRIDE) as usize;
 const SLOT_COUNT: usize = 3;
 
-struct FrameRecords {
+struct FrameRecords<T = OwnedBuffer> {
     image: usize,
     shell: usize,
-    slots: Option<[Arc<OwnedBuffer>; SLOT_COUNT]>,
+    slots: Option<[Arc<T>; SLOT_COUNT]>,
     populated: [bool; SLOT_COUNT],
 }
 
@@ -152,6 +152,35 @@ pub unsafe fn write_startup_frame_records(
     .unwrap_or(2)
 }
 
+/// Only an order-only declaration may accept an allocated slot before its first write.
+/// Actual bindings still require [`startup_frame_record_buffer`].
+pub enum FrameRecordOrder<T = OwnedBuffer> {
+    Foreign,
+    Unpopulated,
+    Populated(Arc<T>),
+}
+
+fn selected_order<T>(owner: Option<&FrameRecords<T>>, image: usize, shell: usize, slot: usize) -> Result<FrameRecordOrder<T>> {
+    let Some(owner) = owner.filter(|owner| owner.shell == shell) else {
+        return Ok(FrameRecordOrder::Foreign);
+    };
+    ensure!(owner.image == image, "frame record declaration crossed title images");
+    let slots = owner.slots.as_ref().context("frame record declaration after failed allocation")?;
+    let buffer = slots.get(slot).context("invalid frame record declaration slot")?;
+    Ok(if owner.populated[slot] {
+        FrameRecordOrder::Populated(Arc::clone(buffer))
+    } else {
+        FrameRecordOrder::Unpopulated
+    })
+}
+
+/// Resolve the exact shell and slot selected by 0021EC00 at 06F69FE6 in one
+/// registry lookup. A populated slot is leased before releasing the lock.
+pub fn startup_frame_record_order(image: usize, shell: usize, slot: usize) -> Result<FrameRecordOrder> {
+    let registry = RECORDS.lock().ok().context("frame record owner lock poisoned")?;
+    selected_order(registry.as_ref(), image, shell, slot)
+}
+
 /// Acquire a populated slot for a native binding. The submitter retains the
 /// returned owner through GPU completion.
 pub fn startup_frame_record_buffer(
@@ -193,4 +222,40 @@ pub fn retire_startup_frame_records(image: usize, shell: usize) -> u32 {
     }
     *registry = None;
     1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_record_order_distinguishes_foreign_unwritten_and_invalid_slots() {
+        let mut owner = FrameRecords { image: 1, shell: 2, slots: None, populated: [false; SLOT_COUNT] };
+        assert!(matches!(selected_order(Some(&owner), 1, 3, 0).unwrap(), FrameRecordOrder::Foreign));
+        assert!(selected_order(Some(&owner), 1, 2, 0).is_err());
+        owner.slots = Some(std::array::from_fn(Arc::new));
+        assert!(selected_order(Some(&owner), 3, 2, 0).is_err());
+        assert!(selected_order(Some(&owner), 1, 2, SLOT_COUNT).is_err());
+        assert!(matches!(selected_order(Some(&owner), 1, 2, 0).unwrap(), FrameRecordOrder::Unpopulated));
+        assert_eq!(Arc::strong_count(&owner.slots.as_ref().unwrap()[0]), 1);
+    }
+
+    #[test]
+    fn frame_record_order_leases_only_the_populated_selected_slot_until_completion() {
+        let owner = FrameRecords {
+            image: 1,
+            shell: 2,
+            slots: Some(std::array::from_fn(Arc::new)),
+            populated: [true, false, true],
+        };
+        let slots = owner.slots.as_ref().unwrap();
+        let weak = Arc::downgrade(&slots[2]);
+        let FrameRecordOrder::Populated(lease) = selected_order(Some(&owner), 1, 2, 2).unwrap() else { panic!() };
+        assert!(Arc::ptr_eq(&slots[2], &lease));
+        assert_eq!(Arc::strong_count(&slots[0]), 1);
+        drop(owner);
+        assert!(weak.upgrade().is_some());
+        drop(lease);
+        assert!(weak.upgrade().is_none());
+    }
 }

@@ -8,11 +8,12 @@
 //! the context before that call, so the entries are replaced whole and fill the native compute
 //! item of the current recording scope instead ([`crate::startup_compute_item`]: ownership,
 //! stickiness, transactions); the generic owner records the dispatch from it. Nothing is written
-//! into title memory except the stores stock makes to the item object itself (`08542A00`:
-//! `[item+0x1C]`).
+//! into title memory except the stores stock makes to the item object itself (declaration
+//! flags at `+0x1C` and six semantic words published after the technique store).
 //!
 //! | export | cut | admission | stock body |
 //! |---|---|---|---|
+//! | `skylinevice_item_publish_semantics` | `041C2B59` | none | six numeric probes after the technique store at `041C2B56` |
 //! | `skylinevice_item_select_dispatch` | `08542770` | consume | `08542A00` flag declarations, inlined technique select, dispatch `(groups,1,1)` |
 //! | `skylinevice_item_flag_declarations` | `08542A00` | none (declarations only) | `[item+0x1C] |= mask`, declare flagged records, clear (decal job `03182D12`) |
 //! | `skylinevice_item_triangle_clip` | `082043C0` | self-contained | CPU structured buffer bind (52 B x n), `g_VfxTriangleClipEffect` select, dispatch `(1,1,n)` |
@@ -72,6 +73,34 @@ fn caught<T>(entry: u32, what: &str, work: impl FnOnce() -> Result<T>) -> Option
     }
 }
 
+/// The numeric probes leave +0x3A and +0x3C to their original owners.
+/// A missing semantic writes zero even if this item was previously populated.
+unsafe fn publish_item_semantics(item: usize, mut resolve: impl FnMut(u8, u32) -> u16) {
+    for (offset, class, hash) in [
+        (0x32, 3, 0x94D7_266B),
+        (0x34, 1, 0x2ABA_53BA),
+        (0x36, 1, 0x6FFA_1143),
+        (0x38, 1, 0x5FD8_18B0),
+        (0x3E, 1, 0xF0AC_CFBA),
+        (0x40, 1, 0x7E08_2F31),
+    ] {
+        let id = resolve(class, hash);
+        unsafe { ((item + offset) as *mut u16).write_unaligned(id) };
+    }
+}
+
+/// 041C2B59: use the same stock and mounted semantic tables as the pass linker.
+///
+/// # Safety
+/// The installer supplies the current mapped image and a live item with
+/// writable semantic fields through byte +0x41 after the stock technique store.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_item_publish_semantics(item: usize, image: usize) {
+    unsafe {
+        publish_item_semantics(item, |class, hash| crate::startup_native_pass_slots::engine_semantic_id(image, class, hash))
+    };
+}
+
 /// The typed program of the stock inlined select `(effect, technique, pass)` on an owned effect.
 fn select_owned(image: usize, effect: usize, technique: usize, variation: usize) -> Result<SelectedProgram> {
     ensure!(effect != 0, "compute item without an effect object");
@@ -100,6 +129,26 @@ unsafe fn declare_record(image: usize, record: usize, mode: u32) -> Result<()> {
     let status = unsafe { crate::startup_resource_access_bridge::skylinevice_declare_resource_access(image, 1, backing, packed, mode) };
     ensure!(status == 0, "resource-access declaration of {backing:#x} (mode {mode:#x}) stopped");
     Ok(())
+}
+
+/// 08542FF1, after the stock declarations. The owned technique's variation
+/// zero supplies the pass selected by stock's C68 first-pass field. R12 is
+/// the argument root at [[item+0xB0]+8], with a zero relative dispatch offset.
+/// Return 1 after recording or FIFO admission. Deferred failures remain job errors.
+///
+/// # Safety
+/// The installer supplies a live item, the selected root and the current mapped image.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_item_dispatch_indirect(item: usize, technique: u32, root: usize, image: usize) -> u32 {
+    sv_core::startup_guard_log::effect_bridge_result("08542FF1 compute item indirect dispatch", || {
+        ensure!(item != 0 && root != 0, "missing indirect item {item:#x} or root {root:#x}");
+        run_entry(image, 0x0854_2FF1, Admission::Consume, |cx| {
+            let effect = unsafe { rd::<usize>(item + 0x28) };
+            cx.select(select_owned(image, effect, technique as usize, 0)?);
+            crate::startup_compute_items::dispatch_item_indirect(cx, root)
+        })?;
+        Ok(DONE)
+    }).unwrap_or(0)
 }
 
 /// `08542770(item, groups, technique, pass, mask)`: `08542A00(item, mask)` then the inlined
@@ -199,7 +248,8 @@ pub unsafe extern "sysv64" fn skylinevice_item_triangle_clip(buffer: usize, coun
 /// `085425C0(item)`: the item's bind block.
 ///
 /// # Safety
-/// Byte-checked entry cut; `item_object` is a live compute item object.
+/// Byte-checked entry cut; `item_object` is a live compute item object. Its nonempty
+/// constants cell must remain readable and stable for the indicated vector count during the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_item_bind_targets(item_object: usize, image: usize) -> u32 {
     caught(0x0854_25C0, "bind block", || {
@@ -226,8 +276,8 @@ unsafe fn bind_targets(cx: &ItemCx, item_object: usize, image: usize) -> Result<
     if id50 != 0 {
         // The class-3 slot names the item's embedded constants cell `item+72`
         // (`+0x08` = 16-byte vector count, `+0x18` = data pointer); stock leaves the pending
-        // length cell 0, so the cell itself is the source. Bound by pointer: the engine may
-        // refill the data until the dispatch reads it.
+        // length cell 0, so the cell itself is the source. Copy before returning to the
+        // engine because the job's deferred queue can outlive that storage.
         let (data, vec4) = (unsafe { rd::<usize>(item_object + 72 + 0x18) }, unsafe { rd::<u32>(item_object + 72 + 0x08) });
         if data == 0 || vec4 == 0 {
             sv_core::startup_guard_log::observe_once("compute-item constants cell empty", id50.into(), || {
@@ -235,7 +285,7 @@ unsafe fn bind_targets(cx: &ItemCx, item_object: usize, image: usize) -> Result<
             });
             cx.bind(SlotClass::C3, id50, 0)?;
         } else {
-            cx.bind_cpu_constants(id50, data, (vec4 as usize) << 4)?;
+            unsafe { cx.bind_cpu_constants(id50, data, (vec4 as usize) << 4)? };
         }
     }
     let id52 = unsafe { rd::<u16>(item_object + 52) };
@@ -457,6 +507,33 @@ unsafe fn mip_record(frame_base: usize, div: i32, mip: usize) -> [u8; 64] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_publish_semantics_preserves_technique_gaps_and_other_fields_even_on_misses() {
+        let mut item = [0xA5u8; 0x98];
+        let mut expected = item;
+        let probes = [
+            (0x32, 3, 0x94D7_266Bu32, 713u16),
+            (0x34, 1, 0x2ABA_53BA, 2349),
+            (0x36, 1, 0x6FFA_1143, 2357),
+            (0x38, 1, 0x5FD8_18B0, 2409),
+            (0x3E, 1, 0xF0AC_CFBA, 2405),
+            (0x40, 1, 0x7E08_2F31, 2413),
+        ];
+        for mounted in [true, false] {
+            unsafe {
+                publish_item_semantics(item.as_mut_ptr() as usize, |class, hash| {
+                    let &(_, _, _, id) = probes.iter().find(|&&(_, c, h, _)| (c, h) == (class, hash)).expect("unexpected probe");
+                    if mounted { id } else { 0 }
+                });
+            }
+            for (offset, _, _, id) in probes {
+                let value = if mounted { id } else { 0 };
+                expected[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+            }
+            assert_eq!(item, expected);
+        }
+    }
 
     #[test]
     fn scalar_offsets_are_the_linkers_value_base_after_descriptors_and_inline_pointers() {

@@ -201,6 +201,16 @@ pub enum ViewClass {
     },
 }
 
+impl ViewClass {
+    /// Byte distance between elements in this view, independent of root capacity.
+    pub fn element_stride(self) -> u32 {
+        match self {
+            Self::Raw => 1,
+            Self::Structured { stride } | Self::Typed { stride, .. } => stride,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ViewShape {
     /// Byte offset of the first element from the root data base.
@@ -289,10 +299,7 @@ pub fn shape(image: usize, root: RootGeometry, recipe: Recipe) -> Result<ViewSha
             },
         )
     };
-    let unit = match class {
-        ViewClass::Raw => 1,
-        ViewClass::Structured { stride } | ViewClass::Typed { stride, .. } => stride,
-    };
+    let unit = class.element_stride();
     Ok(ViewShape {
         offset,
         range: u64::from(records) * u64::from(unit),

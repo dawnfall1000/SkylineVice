@@ -13,6 +13,9 @@ use std::sync::{Arc, Mutex};
 use crate::native_geometry::title_mem::{PE_BIAS, TitleMemory};
 use crate::native_geometry::world_select::{AdmittedProfileKeys, OwnedEffect, ProfileKeys};
 
+#[path = "world_profile_publication.rs"]
+pub(crate) mod world_profile_publication;
+
 const COMPUTE: usize = 5;
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
@@ -93,6 +96,15 @@ impl Tables {
             memory.global(0x0E3F_2080),
             memory.global(0x0E3F_2090),
         )?);
+        self.attach_world_profiles(image, name, keys)
+    }
+
+    fn attach_world_profiles(
+        &mut self,
+        image: usize,
+        name: &str,
+        keys: Arc<ProfileKeys>,
+    ) -> Result<()> {
         let effect =
             OwnedEffect::from_readiness(image, self.address(), name, Arc::clone(&self.ready))?;
         self.world_profiles = Some(Arc::new(AdmittedProfileKeys::admit_at_load(effect, keys)?));
@@ -600,8 +612,13 @@ fn retain_inner(
         return Ok(tables.address());
     }
     let admission = (|| -> Result<()> {
-        let memory = profile_source.context(
-            "original title effect-load profile publication not supplied; native retain timing is not admission proof")?;
+        let Some(memory) = profile_source else {
+            let keys = candidate.ready.effect(name).and_then(|entry| {
+                world_profile_publication::admitted(image, candidate.ready.catalog(), entry.ordinal)
+            }).context(
+                "original title effect-load profile publication not supplied; native retain timing is not admission proof")?;
+            return candidate.attach_world_profiles(image, name, keys);
+        };
         ensure!(
             memory.global(0).checked_sub(PE_BIAS) == Some(image),
             "world profile admission: effect and profile registry belong to different images"

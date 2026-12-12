@@ -145,6 +145,86 @@ pub(crate) fn registry_effect_name(hash: u32) -> Result<Option<String>> {
     catalog::effect_name_by_hash(initial.as_deref(), full.as_deref(), hash)
 }
 
+// 0851EE30..0851EE48 publishes each explicit key, including repeats. The
+// title interner owns LOD policy and calls the native packer at 0394D3F0.
+fn replay_samplers<'a>(
+    keys: impl Iterator<Item = &'a [u8; 36]>,
+    mut lock: impl FnMut(),
+    mut intern: impl FnMut(&[u8; 36]) -> u32,
+    mut unlock: impl FnMut(),
+) -> (usize, std::collections::BTreeSet<u32>) {
+    let mut ids = std::collections::BTreeSet::new();
+    let mut count = 0;
+    for key in keys {
+        lock();
+        let id = intern(key);
+        unlock();
+        ids.insert(id);
+        count += 1;
+    }
+    (count, ids)
+}
+
+/// # Safety
+/// The pinned mode-one loader holds the mapped retail image and runs on
+/// the title thread with the renderer state registry initialized.
+unsafe fn publish_samplers(image: *const u8, owner: &FullEffectCatalog) -> Result<()> {
+    type Lock = unsafe extern "sysv64" fn(*mut u8);
+    type Intern = unsafe extern "sysv64" fn(*const u8) -> u32;
+    let helper = |va: usize, prologue: &[u8; 8]| -> Result<*const u8> {
+        let at = unsafe { image.add(va + 0x10000) };
+        ensure!(
+            unsafe { at.cast::<[u8; 8]>().read_unaligned() } == *prologue,
+            "unexpected sampler helper bytes at ELF {va:#010x}"
+        );
+        Ok(at)
+    };
+    let entry = b"\x55\x48\x89\xe5\x41\x57\x41\x56";
+    let lock = helper(sv_core::sym!("PedSamplerStockReplayCall"), entry)?;
+    let unlock = helper(
+        sv_core::sym!("FrameEndDeferredMutationUnlock"),
+        b"\x48\x8b\x07\x4c\x8b\x47\x08\xff",
+    )?;
+    let intern = helper(sv_core::sym!("InternTextStateDescription"), entry)?;
+    // SAFETY: verified retail SysV entry points and the same state lock
+    // passed by the effect deserializer. Each key spans all 36 raw bytes.
+    let mutex = unsafe { image.add(sv_core::sym!("RendererDefaultStateInternLock") + 0x10000).cast_mut() };
+    let lock: Lock = unsafe { std::mem::transmute(lock) };
+    let unlock: Lock = unsafe { std::mem::transmute(unlock) };
+    let intern: Intern = unsafe { std::mem::transmute(intern) };
+    let (count, ids) = replay_samplers(
+        owner.catalog.sampler_keys(),
+        || unsafe { lock(mutex) },
+        |key| unsafe { intern(key.as_ptr()) },
+        || unsafe { unlock(mutex) },
+    );
+    eprintln!(
+        "SkylineVice FXDB explicit samplers rows={count} unique={} ids={ids:?}",
+        ids.len()
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn full_fxdb_sampler_replay_locks_each_row_including_repeats() {
+    use std::cell::RefCell;
+    let events = RefCell::new(Vec::new());
+    let keys = [[67; 36], [64; 36], [67; 36]];
+    let (count, ids) = replay_samplers(
+        keys.iter(),
+        || events.borrow_mut().push(0),
+        |key| {
+            events.borrow_mut().push(key[35]);
+            u32::from(key[0])
+        },
+        || events.borrow_mut().push(1),
+    );
+    assert_eq!(events.into_inner(), [0, 67, 1, 0, 64, 1, 0, 67, 1]);
+    assert_eq!(count, 3);
+    assert_eq!(ids.into_iter().collect::<Vec<_>>(), [64, 67]);
+}
+
 /// # Safety
 /// Called only at the pinned mode-one read cut. All guest spans and the
 /// mounted stream must satisfy the original loader's checked ABI.
@@ -202,6 +282,10 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             MountedEffectReader::new(stream, opened, basename, expected_vtable)
         });
         let catalog = catalog::read_and_decode(&source, &expected, &opened_string, length, extended)?;
+        crate::startup_output::startup_row180_passtables::world_profile_publication::admit_member(
+            image.addr(),
+            &catalog,
+        );
         eprintln!("SkylineVice FXDB timing prepare_start tid={tid:?}");
         let prepare_started = Instant::now();
         let owner = FullEffectCatalog::prepare(initial, catalog, semantics, extended);
@@ -211,6 +295,7 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             owner.is_ok(),
         );
         let owner = Arc::new(owner?);
+        unsafe { publish_samplers(image, &owner) }?;
         // Prebuild this independently optional producer without holding the
         // archive lock. A refusal remains a localized native terrain miss,
         // not an unrelated full-catalog loader failure.

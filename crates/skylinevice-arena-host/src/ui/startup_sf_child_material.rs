@@ -42,7 +42,7 @@ use super::{PARENT_RETURN_RVA, effect_bridge_result};
 use crate::startup_ui_material::MENU_TECHNIQUES;
 
 const PE: usize = 0x10000;
-/// `01A2043B -> 01A238B0`: the only admitted material caller.
+/// `01A2043B -> 01A238B0`: the regular batch material caller.
 fn material_return() -> usize {
     sv_core::sym!("SfChildMaterialMaterialReturn_01A20440") + PE
 }
@@ -109,7 +109,7 @@ const RECORD_SIZE: usize = 24;
 /// `ctx+125D8` and the begin state after the record override).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SfChildMaterial {
-    /// `01A1FFA0` frame and its selected batch `[rbp-0x120]`.
+    /// Draw frame and its selected batch. Fills and rectangles use batch zero.
     pub draw_frame: usize,
     pub batch: usize,
     /// Material key (`rbx` after `01A23945`) and HAL effect-cache row.
@@ -276,6 +276,20 @@ unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
     )
 }
 
+/// 01A1F175 selects a material from the rectangle frame (01A1F0B0).
+/// Like the solid fill it has no 01A1FFA0 batch or saved interface locals.
+unsafe fn unbatched_chain(image: usize, hal: usize, rbp: usize) -> Option<Result<(usize, usize)>> {
+    let caller = unsafe { read::<usize>(rbp + 8) };
+    if caller == image + fill_material_return() {
+        Some(unsafe { fill_chain(image, hal, rbp) })
+    } else if caller == image + PE + sv_core::sym!("SfRectMaterialReturn") {
+        let draw = unsafe { read::<usize>(rbp) };
+        Some(unsafe { draw_chain(image, draw) }.map(|parent| (draw, parent)))
+    } else {
+        None
+    }
+}
+
 /// Frames walked from a draw to its ordered parent.
 const DRAW_CHAIN_LIMIT: usize = 16;
 
@@ -301,15 +315,16 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
             interface == hal + INTERFACE && unsafe { read::<usize>(interface + INTERFACE_OWNER) } == hal,
             "Scaleform material interface is not the HAL's own (03F78D4D)"
         );
-        let fill = unsafe { read::<usize>(rbp + 8) } == image + fill_material_return();
+        let standalone = unsafe { unbatched_chain(image, hal, rbp) };
+        let unbatched = standalone.is_some();
         // r125 (AGENTS.md "Let the game's code run"): the caller route is not a
         // gate. A material selected by a caller whose ordered parent cannot be
         // resolved rejoins 01A23A99 (the console half stays skipped) without a
         // native material; a later draw of it then refuses for its missing
         // native inputs (KEEP-a), not this selection.
         let chain = (|| -> Result<(usize, usize)> {
-            if fill {
-                unsafe { fill_chain(image, hal, rbp) }
+            if let Some(chain) = standalone {
+                chain
             } else {
                 let (draw, parent) = unsafe { material_chain(image, rbp)? };
                 ensure!(
@@ -360,9 +375,8 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
         ensure!(pass != 0, "material technique {technique} selects a null linked pass");
         let record = records + RECORD_SIZE * usize::from(pass_index);
         let record_bytes: [u8; RECORD_SIZE] = unsafe { read(record) };
-        // The fill has no batch list: batch 0 of its own frame.
-        let batch: usize = if fill { 0 } else { unsafe { read(draw - 0x120) } };
-        ensure!(fill || batch != 0, "ordered draw has no selected batch");
+        let batch: usize = if unbatched { 0 } else { unsafe { read(draw - 0x120) } };
+        ensure!(unbatched || batch != 0, "ordered draw has no selected batch");
 
         child_begin::with_begun(image, hal, parent, |state, slot| {
             let rebound = (*slot).is_none_or(|previous| previous.pass != pass);
@@ -410,6 +424,19 @@ pub(crate) fn draw_parent(image: usize, draw_rbp: usize) -> Result<usize> {
     unsafe { draw_chain(image, draw_rbp) }
 }
 
+/// Match the active receipt to the rectangle that selected it at 01A1F175.
+pub(crate) fn rect_material(image: usize, hal: usize, rect_rbp: usize) -> Result<SfChildMaterial> {
+    let parent = unsafe { draw_chain(image, rect_rbp)? };
+    child_begin::with_begun(image, hal, parent, |_, slot| {
+        let material = (*slot).context("Scaleform rectangle has no native material (01A23A60)")?;
+        ensure!(
+            material.draw_frame == rect_rbp && material.batch == 0,
+            "native material belongs to another rectangle or batch"
+        );
+        Ok(material)
+    })
+}
+
 /// Material identity of the solid surface fill in `fill_rbp` (an `08D05150`
 /// frame entered from `00514EC5`): its begun receipt and the selected key.
 pub(crate) fn fill_material(image: usize, hal: usize, fill_rbp: usize) -> Result<SfChildMaterial> {
@@ -431,6 +458,22 @@ pub(crate) fn fill_material(image: usize, hal: usize, fill_rbp: usize) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rectangle_material_uses_its_own_frame_without_batch_locals() {
+        let image = 0x8_ffff_0000usize;
+        assert_eq!(sv_core::sym!("SfRectMaterialReturn"), 0x01a1_f17a);
+        let parent = [0usize, image + *PARENT_RETURN_RVA];
+        let mask = [parent.as_ptr().addr(), image + ring_return()];
+        let rect = [mask.as_ptr().addr(), image + PE + 0x0258_9149];
+        let mut selection = [rect.as_ptr().addr(), image + PE + 0x01a1_f17a];
+        let chain = unsafe { unbatched_chain(image, 0, selection.as_ptr().addr()) };
+        assert_eq!(chain.unwrap().unwrap(), (rect.as_ptr().addr(), parent.as_ptr().addr()));
+        selection[1] = image + material_return();
+        assert!(unsafe { unbatched_chain(image, 0, selection.as_ptr().addr()) }.is_none());
+        selection = [0, image + PE + 0x01a1_f17a];
+        assert!(unsafe { unbatched_chain(image, 0, selection.as_ptr().addr()) }.unwrap().is_err());
+    }
 
     #[test]
     fn pass_index_is_bextr_15_9() {

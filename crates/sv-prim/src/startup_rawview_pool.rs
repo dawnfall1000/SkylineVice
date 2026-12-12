@@ -825,6 +825,7 @@ fn acquire_binding(pool: &mut Pool, image: usize, record: usize)
         buffer,
         offset: window.offset,
         range: window.range,
+        element_stride: None,
         shader_offset: window.shader_offset,
         format: descriptor.format,
         lease,

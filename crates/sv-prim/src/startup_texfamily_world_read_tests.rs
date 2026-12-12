@@ -60,6 +60,21 @@ fn world_sampled_read_receipt_coherence_and_generation_reuse() -> Result<()> {
         let old_weak = Arc::downgrade(&old.image);
         bank.records.insert(record, describe(&old)?);
         bank.backings.insert(root, old.clone());
+        {
+            // GPU-produced views can be leased before an initial upload exists.
+            let sampled = bank.acquire_sampled_view(record, None)?;
+            assert_eq!(sampled.backing_key(), root);
+            assert_eq!(sampled.backing_generation(), 701);
+            assert!(Arc::ptr_eq(sampled.image(), &old.image));
+            assert_eq!(sampled.view(), bank.records[&record].view);
+            assert_eq!(sampled.view_generation(), bank.records[&record].read_generation);
+            assert_eq!(sampled.view_type(), vk::ImageViewType::TYPE_1D);
+            assert_eq!(sampled.format(), vk::Format::R16_SFLOAT);
+            assert_eq!(sampled.range().level_count, 1);
+            assert_eq!(sampled.range().layer_count, 1);
+            assert_eq!(bank.acquire_sampled_view(record, Some(root))?.view(), sampled.view());
+            assert!(bank.acquire_sampled_view(record, Some(root + 1)).is_err());
+        }
         assert!(bank.acquire_sampled_read(record, root).is_err(), "no receipt is not ready");
         let point = upload(&mut uploads, &old)?;
         assert!(!uploads.is_complete(point), "submit did not sample completion");

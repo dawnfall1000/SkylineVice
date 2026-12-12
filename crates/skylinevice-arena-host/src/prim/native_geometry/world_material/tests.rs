@@ -102,10 +102,16 @@ struct Fake {
     row: [u8; 24],
     param_dwords: u8,
     techniques: Vec<usize>,
+    inactive_id: Option<u8>,
 }
 
 impl EffectCatalogue for Fake {
     type Readiness = ();
+
+    fn inactive_graphics_scalar(&self, image: usize, pass: usize, id: u8) -> bool {
+        image == IMAGE && pass == PASS && self.inactive_id == Some(id)
+    }
+
     fn resolve(
         &self,
         _mem: &dyn TitleMemory,
@@ -180,6 +186,7 @@ impl World {
                 row: [0; 24],
                 param_dwords,
                 techniques: vec![1],
+                inactive_id: None,
             },
         }
     }
@@ -504,6 +511,147 @@ fn path_b_flag_zero_stamps_only_the_listed_constants() {
             }
         ]
     );
+}
+
+#[test]
+fn depth_payload_copies_all_bytes_and_requires_a_depth_consumer() {
+    for flag in [0, 1] {
+        let mut w = World::new(&[(0, 0), (0, 0)], &[], &[1, flag, 0, 1, 0], 20);
+        let source: [u8; 80] = std::array::from_fn(|i| (i + 1) as u8);
+        let ptr = w.data(0, &source);
+        w.prebuilt(2, ptr);
+        w.mem.p64(PREBUILT + 40, 13);
+        assert_eq!(w.plan().unwrap_err().reason, Refusal::PrebuiltScalarStorageRelative);
+        let (plan, payload) = plan_with_scalar(&w.mem, &w.fake, IMAGE, SET, 0, 0, |pass, id, k3| {
+            (pass.param_dwords, id, k3) == (20, 1, 2)
+        }).unwrap();
+        w.mem.poke(ptr, &[0; 80]);
+        assert_eq!(payload, Some(source));
+        assert_eq!(plan.ops, vec![
+            MaterialOp::DepthPayloadRequired,
+            MaterialOp::Stamp { address: PREBUILT + 40, previous: 13 },
+            MaterialOp::Stamp { address: PREBUILT + 8, previous: 0 },
+        ]);
+        let mut state = seeded_state();
+        let mut tables = BindTables::new(false);
+        let (mut fr, _) = ring(1 << 16, usize::MAX);
+        assert!(apply_material(&plan, &mut w.mem, &mut tables, &mut fr, &mut state).is_err());
+        assert!(state.pass.is_none());
+        assert!(w.mem.writes.is_empty());
+        assert_eq!(w.mem.peek64(PREBUILT + 40), 13);
+    }
+}
+
+#[test]
+fn depth_payload_rejects_missing_or_overflowing_record() {
+    let mut w = World::new(&[(0, 0), (0, 0)], &[], &[1, 0, 0, 0], 20);
+    for (ptr, reason) in [(0, Refusal::NullPrebuiltRecord), (usize::MAX - 78, Refusal::UnreadableInput)] {
+        w.prebuilt(2, ptr);
+        let err = plan_with_scalar(&w.mem, &w.fake, IMAGE, SET, 0, 0, |_, _, _| true).unwrap_err();
+        assert_eq!(err.reason, reason);
+        assert!(w.mem.writes.is_empty());
+    }
+}
+
+#[test]
+fn depth_payload_mounted_vs5136_only() -> Result<()> {
+    use crate::startup_effect_db::{MountedMember, decode_mode_one};
+    use crate::startup_effect_readiness::PassStages;
+    use crate::startup_native_pass_slots::{link_graphics_pass, linked_scalar_window};
+    use std::io::{Read, Seek, SeekFrom};
+
+    let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+        return Ok(());
+    };
+    file.seek(SeekFrom::Start(0x40000))?;
+    let mut bytes = vec![0; 0x0E90_0DBF];
+    file.read_exact(&mut bytes)?;
+    let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+    let db = Arc::new(decode_mode_one(
+        MountedMember {
+            expected_path: path,
+            opened_path: path,
+            logical_len: bytes.len(),
+            extended_stages: false,
+        },
+        bytes,
+    )?);
+    for (name, vs) in [(DEPTH_EFFECT, 5136), ("standard", 552)] {
+        let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, name)?);
+        let effect = ready.effect(name).unwrap();
+        let PassStages::Graphics { vertex, .. } = &effect.passes[0].stages else {
+            panic!("expected graphics");
+        };
+        assert_eq!((vertex.family, vertex.ordinal), (0, vs));
+        let mut ids = std::collections::HashMap::new();
+        let link = link_graphics_pass(&ready, effect, name, 0, &mut |class, hash| {
+            let next = (ids.len() as u16 + 1) << 2;
+            *ids.entry((class, hash)).or_insert(next)
+        })?;
+        let window = linked_scalar_window(&link.user);
+        assert_eq!(window, Some((10, 2)));
+        let mut resolved = ResolvedPass {
+            name,
+            readiness: Arc::clone(&ready),
+            effect_ordinal: effect.ordinal,
+            pass_ordinal: 0,
+            pass: PASS,
+            row: [0; 24],
+            layout: L,
+            param_dwords: 20,
+        };
+        assert_eq!(depth_payload_proven(&resolved, 1, 2, window), vs == 5136);
+        for (id, k3, wrong_window) in [
+            (0, 2, window), (1, 1, window), (1, 2, None), (1, 2, Some((9, 2))),
+        ] {
+            assert!(!depth_payload_proven(&resolved, id, k3, wrong_window));
+        }
+        resolved.name = DEPTH_EFFECT;
+        assert_eq!(depth_payload_proven(&resolved, 1, 2, window), vs == 5136);
+        for wrong in [19, 21] {
+            resolved.param_dwords = wrong;
+            assert!(!depth_payload_proven(&resolved, 1, 2, window));
+        }
+        resolved.param_dwords = 20;
+        resolved.pass_ordinal = 1;
+        assert!(!depth_payload_proven(&resolved, 1, 2, window));
+    }
+    Ok(())
+}
+
+#[test]
+fn path_b_inactive_scalar_stamps_trailing_epoch_without_publishing() {
+    for flag in [0, 1] {
+        let mut w = World::new(&[(0x49, 16)], &[], &[1, flag, 0, 0], 1);
+        w.fake.inactive_id = Some(1);
+        // k3=1. A null trailing source would fail if handled as an FF constant.
+        w.prebuilt(1, 0);
+        let epoch = PREBUILT + 16 + 8;
+        w.mem.p64(epoch, 99);
+        let plan = w.plan().unwrap();
+        assert_eq!(plan.ops, vec![MaterialOp::Stamp { address: epoch, previous: 99 }]);
+        assert_eq!(w.mem.peek64(epoch), 99);
+        let mut tables = BindTables::new(false);
+        let (mut fr, _) = ring(1 << 16, usize::MAX);
+        let mut state = seeded_state();
+        serve_material(&mut w.mem, &w.fake, &mut tables, &mut fr, &mut state, IMAGE, SET, 0, 0)
+            .unwrap();
+        assert_eq!(w.mem.peek64(epoch), u64::from(EPOCH));
+        assert!(transient(&tables, TRAILING).is_none());
+    }
+}
+
+#[test]
+fn path_b_active_or_unproven_scalar_still_refuses() {
+    for inactive_id in [Some(1), None] {
+        for flag in [0, 1] {
+            let mut w = World::new(&[], &[], &[0, flag, 0, 0], 1);
+            w.fake.inactive_id = inactive_id;
+            w.prebuilt(0, 0);
+            assert_eq!(w.plan().unwrap_err().reason, Refusal::PrebuiltScalarStorageRelative);
+            assert!(w.mem.writes.is_empty());
+        }
+    }
 }
 
 #[test]

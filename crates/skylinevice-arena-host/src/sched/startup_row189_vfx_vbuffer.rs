@@ -11,9 +11,9 @@
 //! the view (e.g. 0092161E -> 00921629), then encode the element index in
 //! the draw constants (009216B8). 02523622/0252363B resolves and stores the
 //! binding key; 0207849D/020784B0 routes the view into the render-context
-//! binding cache before draw submission. 02F926BC also passes the view's
-//! descriptor ID to the resource tracker. Those stock GPU uses are not
-//! lowered here; leaving the guest cell null must not silently skip them.
+//! binding cache before draw submission. Five tracker paths (including
+//! 06F6DAF2) order the full buffer on the compute lane. The binder and
+//! capacity readers still require their own native consumers.
 
 use crate::{
     sched::renderer_banks::with_startup_row189_vfx_vbuffer, vk_buffers::OwnedBuffer,
@@ -145,11 +145,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_vfx_vbuffer(
     .unwrap_or(REJECT)
 }
 
-/// For an exact reader above, STOCK continues the original code and REJECT
-/// traps before the unlowered reader can interpret a null guest view.
+/// On a tracker path, declare the native buffer here and replay the original
+/// null load and branch. This also preserves the R15 reload after 031D98FA.
 /// `site` is the ELF instruction address, not the PE RVA or host pointer.
+///
+/// # Safety
+/// `image` must be a live retail PE mapping through the checked view cell.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_guard_startup_row189_vfx_vbuffer(
+pub unsafe extern "sysv64" fn skylinevice_guard_startup_row189_vfx_vbuffer(
     image: usize,
     site: usize,
 ) -> u32 {
@@ -158,9 +161,24 @@ pub extern "sysv64" fn skylinevice_guard_startup_row189_vfx_vbuffer(
             CAPACITY_READERS.contains(&site) || BINDERS.contains(&site) || TRACKERS.contains(&site),
             "unknown row 189 VFX vbuffer reader at ELF {site:#x}"
         );
-        if row189_vfx_vbuffer(image)?.is_some() {
-            anyhow::bail!("row 189 VFX vbuffer reader at ELF {site:#x} needs native lowering");
+        let Some(owner) = row189_vfx_vbuffer(image)? else { return Ok(STOCK) };
+        ensure!(TRACKERS.contains(&site), "row 189 VFX vbuffer reader at ELF {site:#x} needs native lowering");
+        let cell = image.checked_add(*VIEW_CELL).context("VFX vbuffer cell overflow")?;
+        ensure!(unsafe { (cell as *const usize).read_unaligned() } == 0,
+            "mixed native and stock VFX vbuffer at ELF {site:#x}");
+        if !sv_frame::resource_access::declare_enabled() {
+            return Ok(STOCK);
         }
+        let key = Arc::as_ptr(&owner) as u64;
+        let buffer = owner.binding().buffer;
+        let recorded = crate::startup_resource_access_bridge::try_record(image, |rec| {
+            sv_prim::startup_resource_access::declare_whole_buffer_85(rec, image, key, buffer, owner.clone())?;
+            Ok(())
+        })?;
+        ensure!(recorded, "row 189 VFX vbuffer declaration at ELF {site:#x} has no active primary");
+        sv_core::startup_guard_log::observe_once("row 189 VFX vbuffer declaration", site as u64, || {
+            format!("row 189 VFX vbuffer ELF {site:08X} declared {SIZE:#x} bytes on compute lane, mode 0x85")
+        });
         Ok(STOCK)
     })
     .unwrap_or(REJECT)
@@ -174,7 +192,8 @@ pub extern "sysv64" fn skylinevice_guard_startup_row189_vfx_vbuffer(
 pub extern "sysv64" fn skylinevice_retire_startup_row189_vfx_vbuffer(image: usize) -> u32 {
     effect_bridge_result("retire row 189 VFX vbuffer", || {
         Ok(with_startup_row189_vfx_vbuffer(|_, _, _, banks| {
-            Ok(if banks.remove(&image).is_some() {
+            Ok(if let Some(owner) = banks.remove(&image) {
+                sv_prim::startup_resource_access::forget_buffer(image, owner.binding().buffer);
                 NATIVE
             } else {
                 STOCK

@@ -71,6 +71,7 @@ pub fn transient_binding(t: &TransientConst) -> NativeBinding {
         buffer: slice.buffer,
         offset: slice.offset,
         range: slice.range,
+        element_stride: None,
         shader_offset: 0,
         format: t.view.and_then(|v| v.format),
         lease: slice.lease,

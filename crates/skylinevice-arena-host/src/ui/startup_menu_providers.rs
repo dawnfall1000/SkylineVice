@@ -722,24 +722,42 @@ pub(crate) fn depth_stencil_state(
         state = state.depth_compare_op(compare(k[2])?);
     }
     if k[3] != 0 {
-        let op = |code| -> Result<_> {
-            Ok(match code {
-                1 => vk::StencilOp::KEEP,
-                3 => vk::StencilOp::REPLACE,
-                _ => bail!("unsupported menu stencil opcode {code}"),
-            })
-        };
-        let face = vk::StencilOpState::default()
-            .compare_mask(u32::from(k[4]))
-            .write_mask(u32::from(k[5]))
-            .reference(stencil_reference)
-            .fail_op(op(k[6])?)
-            .depth_fail_op(op(k[7])?)
-            .pass_op(op(k[8])?)
-            .compare_op(compare(k[9])?);
+        for &code in &k[6..9] {
+            ensure!((1..=8).contains(&code), "unsupported menu stencil opcode {code}");
+        }
+        let face = sv_prim::startup_state_registry::DepthStencilState::from_key(&k)?
+            .to_vk()?
+            .front
+            .compare_op(compare(k[9])?)
+            .reference(stencil_reference);
         state = state.front(face).back(face);
     }
     Ok(state)
+}
+
+#[test]
+fn menu_stencil_wrap_preserves_reference_and_masks() -> Result<()> {
+    let mut key = [0; 24];
+    key[3..10].copy_from_slice(&[1, 0x7f, 0x3f, 1, 3, 7, 3]);
+    key[22] = 1;
+    let format = vk::Format::D24_UNORM_S8_UINT;
+    let state = depth_stencil_state(key, format, 5)?;
+    for face in [state.front, state.back] {
+        assert_eq!(face.reference, 5);
+        assert_eq!((face.compare_mask, face.write_mask), (0x7f, 0x3f));
+        assert_eq!(face.compare_op, vk::CompareOp::EQUAL);
+        assert_eq!(face.fail_op, vk::StencilOp::KEEP);
+        assert_eq!(face.depth_fail_op, vk::StencilOp::REPLACE);
+        assert_eq!(face.pass_op, vk::StencilOp::INCREMENT_AND_WRAP);
+    }
+    assert!(depth_stencil_state(key, vk::Format::UNDEFINED, 5).is_err());
+    key[22] = 2;
+    assert!(depth_stencil_state(key, format, 5).is_err());
+    key[8] = 3;
+    assert_eq!(depth_stencil_state(key, format, 5)?.front.pass_op, vk::StencilOp::REPLACE);
+    key[8] = 9;
+    assert!(depth_stencil_state(key, format, 5).is_err());
+    Ok(())
 }
 
 pub(crate) fn raster_cull(key: [u8; 16]) -> Result<vk::CullModeFlags> {

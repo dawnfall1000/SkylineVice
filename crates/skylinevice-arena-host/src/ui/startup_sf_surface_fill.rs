@@ -368,22 +368,146 @@ unsafe fn op_draw(image: usize, hal: usize, rbp: usize) -> Result<usize> {
     Ok(1)
 }
 
+/// 01A1F259 indexes the saved row array in rectangles, each containing two
+/// float4 rows for block 22. Block 8 is transparent black (01A1F27E/2AD).
+/// The caller owns the live row storage for the duration of this traversal.
+unsafe fn for_each_rect(
+    base: usize,
+    offset: usize,
+    count: usize,
+    mut emit: impl FnMut([[f32; 4]; 2], [u8; 4]) -> Result<()>,
+) -> Result<()> {
+    if count == 0 {
+        return Ok(());
+    }
+    ensure!(base != 0, "missing Scaleform rectangle rows");
+    let end = offset.checked_add(count).context("Scaleform rectangle index overflow")?;
+    end.checked_mul(32)
+        .and_then(|bytes| base.checked_add(bytes))
+        .context("Scaleform rectangle rows overflow")?;
+    for index in offset..end {
+        let rows = unsafe { read(base + 32 * index) };
+        emit(rows, [0; 4])?;
+    }
+    Ok(())
+}
+
+/// 01A1F2CD: replace the constant publication, stream bind and 6*count
+/// nonindexed draw with the equivalent ordered solid unit quads.
+unsafe fn op_rect(
+    image: usize,
+    hal: usize,
+    rbp: usize,
+    offset: usize,
+    count: usize,
+) -> Result<usize> {
+    let parent = super::child_material::draw_parent(image, rbp)?;
+    let material = super::child_material::rect_material(image, hal, rbp)?;
+    let provider = provider().context("Scaleform rectangle missing native effects")?;
+    match material.key {
+        KEY_SOLID => {}
+        KEY_BATCH_SOLID => batch_solid::admit(&provider.readiness)?,
+        key => bail!("unsupported Scaleform rectangle material {key}"),
+    }
+    let target = ordered_ui_target(image, parent)?;
+    ensure!(target.renderer().get() == hal, "foreign Scaleform rectangle renderer");
+    unsafe {
+        super::sf_default_target::require_default_target_top(
+            hal,
+            target.title_color().get(),
+            target.title_depth().map(std::num::NonZeroUsize::get),
+        )
+    }?;
+    let viewport = super::child_viewport::published_viewport(image, parent)?;
+    let base: usize = unsafe { read(rbp - 0x60) };
+    let ids = material.state;
+    let mut state = engine_state::state_from_ids(
+        &RawGuest,
+        image,
+        ids.colour,
+        ids.depth_stencil,
+        ids.raster.context("missing Scaleform rectangle raster id")?,
+        ids.stencil_reference,
+    )?;
+
+    with_startup_device(|instance, physical, device| {
+        WORKER_CONTEXT.with_borrow_mut(|context| {
+            let frame = context.first_frame.as_mut().context("missing ordered rectangle recording")?;
+            let active = frame.commands.active().context("missing rectangle command buffer")?;
+            ensure!(active.key() == target.frame(), "Scaleform rectangle frame changed");
+            let ui = frame.regular_ui.as_mut().context("missing rectangle UI state")?;
+            let content = &mut ui.ordered_content;
+            content.require_scope(image, parent)?;
+            ensure!(!content.temps.is_active(), "unsupported temporary Scaleform rectangle target");
+            state.blend.context_mask = content.output_masks.iter().flatten()
+                .find(|(renderer, _)| renderer.get() == hal)
+                .map_or(0xf, |(_, mask)| *mask);
+            let area = frame.pending_scissor;
+            let scissor = [
+                area.offset.x, area.offset.y,
+                i32::try_from(area.extent.width)?, i32::try_from(area.extent.height)?,
+            ];
+            let pass = frame.regular_pass.as_mut().context("missing rectangle UI pass")?;
+            let full = ash::vk::Rect2D { offset: Default::default(), extent: target.extent() };
+            let targets = crate::startup_ui_ingress::ordinary_targets(
+                &frame.commands, pass, target.title_color(), target.title_depth(), full,
+            )?;
+            content.failed = true;
+            if content.restore_gpu.is_none() {
+                content.restore_gpu =
+                    Some(unsafe { RestoreGpu::new(device, instance, physical, active) }?);
+            }
+            // Keep the frame-owned GPU resources even on a partial batch failure.
+            let gpu = content.restore_gpu.as_mut().unwrap();
+            let result = unsafe {
+                for_each_rect(base, offset, count, |rows, bgra| {
+                    let draw = SolidFillDraw {
+                        bgra,
+                        position: crate::startup_ui_material::UiTransformRows(rows),
+                        state,
+                        viewport,
+                        scissor,
+                        readiness: &provider.readiness,
+                    };
+                    record_solid_fill(
+                        device, instance, physical, &frame.commands, active, gpu,
+                        RestoreDest::Pass { pass: &mut *pass, targets: targets.clone() },
+                        &draw,
+                    )
+                })
+            };
+            content.failed = result.is_err();
+            result
+        })
+    })?;
+    unsafe { replay_constant_publication_cpu(hal)? };
+    sv_core::startup_guard_log::observe_once("ordered Scaleform rectangles", material.key.into(), || {
+        format!("01A1F2CD HAL={hal:#x} key={} offset={offset} count={count} viewport={viewport:?} mask={:#x} recorded",
+            material.key, state.blend.context_mask)
+    });
+    Ok(1)
+}
+
 /// Both windows of `08D05150` with `[HAL+258] == 0`. `op` 0: `08D05372`
 /// (returns `scratch - 0x1E0`); `op` 1: `08D054C8` (returns 1). 0 is the
-/// focused stop.
+/// focused stop. Op 2 owns the null-context `01A1F0B0` rectangle window.
 ///
 /// # Safety
-/// Byte-checked thunks; `rbp` is the live `08D05150` frame.
+/// Byte-checked thunks supply the live function frame and, for op 2,
+/// the rectangle offset and count from r13 and r14d.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_ordered_sf_surface_fill(
     image: usize,
     hal: usize,
     rbp: usize,
     op: u32,
+    offset: usize,
+    count: usize,
 ) -> usize {
     effect_bridge_result("ordered Scaleform surface fill", || match op {
         0 => unsafe { op_clip(image, hal, rbp) },
         1 => unsafe { op_draw(image, hal, rbp) },
+        2 => unsafe { op_rect(image, hal, rbp, offset, count) },
         _ => bail!("unknown surface fill operation {op}"),
     })
     .unwrap_or(0)
@@ -721,6 +845,34 @@ mod tests {
         let rcx = a - 0x1e0;
         assert_eq!(rcx + 0x1e0, a);
         assert_eq!(rcx + 0x1f0, a + 16);
+    }
+
+    #[test]
+    fn rectangle_rows_apply_offset_count_and_transparent_colour() {
+        let rows = [
+            [[99.0f32; 4]; 2],
+            [[0.5, 0.0, 0.0, -0.75], [0.0, -0.25, 0.0, 0.125]],
+            [[0.1, 0.2, 0.3, 0.4], [0.5, 0.6, 0.7, 0.8]],
+            [[88.0; 4]; 2],
+        ];
+        let mut draws = Vec::new();
+        unsafe {
+            for_each_rect(rows.as_ptr().addr(), 1, 2, |position, bgra| {
+                draws.push((position, bgra));
+                Ok(())
+            }).unwrap();
+        }
+        assert_eq!(draws, [(rows[1], [0; 4]), (rows[2], [0; 4])]);
+    }
+
+    #[test]
+    fn rectangle_empty_and_overflow_never_touch_rows() {
+        unsafe {
+            for_each_rect(0, 0, 0, |_, _| unreachable!()).unwrap();
+            assert!(for_each_rect(0, 0, 1, |_, _| unreachable!()).is_err());
+            assert!(for_each_rect(1, usize::MAX, 1, |_, _| unreachable!()).is_err());
+            assert!(for_each_rect(usize::MAX - 31, 0, 1, |_, _| unreachable!()).is_err());
+        }
     }
 
     #[test]

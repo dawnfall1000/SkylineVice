@@ -26,132 +26,6 @@ import installers.sched.attach_ps5_row180_hair_key_banks as hooks
 
 ROOT = _SV_ROOT
 OUT = ROOT / "target/wk-hairB2"
-DEPS = ROOT / "target/arena-host/release/deps"
-RUST = r'''
-use anyhow::{Context, Result};
-use ash::{Entry, Device, Instance, vk};
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
-static FAIL: AtomicBool = AtomicBool::new(false);
-static VK: OnceLock<(Entry, Instance, vk::PhysicalDevice, Device)> = OnceLock::new();
-mod renderer_memory {
-    use super::*;
-    pub(crate) fn with_startup_device<T>(f: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>) -> Result<T> {
-        anyhow::ensure!(!FAIL.load(Ordering::Relaxed), "injected renderer failure");
-        let (_, i, p, d) = VK.get().context("missing device")?;
-        f(i, *p, d)
-    }
-}
-#[path = "{module}"]
-mod key;
-use key::*;
-
-fn initialize() -> Result<()> {
-    unsafe {
-        let e = Entry::load()?;
-        let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
-        let i = e.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)?;
-        let mut available = i.enumerate_physical_devices()?;
-        available.sort_by_key(|&p| i.get_physical_device_properties(p).device_type != vk::PhysicalDeviceType::DISCRETE_GPU);
-        let (p, q) = available.into_iter().find_map(|p| {
-            i.get_physical_device_queue_family_properties(p).iter().position(|q| q.queue_count != 0 && q.queue_flags.contains(vk::QueueFlags::GRAPHICS)).map(|q| (p, q as u32))
-        }).context("no Vulkan graphics queue")?;
-        let name = std::ffi::CStr::from_ptr(i.get_physical_device_properties(p).device_name.as_ptr()).to_string_lossy().into_owned();
-        let q = [vk::DeviceQueueCreateInfo::default().queue_family_index(q).queue_priorities(&[1.0])];
-        let d = i.create_device(p, &vk::DeviceCreateInfo::default().queue_create_infos(&q), None)?;
-        assert!(VK.set((e,i,p,d)).is_ok());
-        println!("Vulkan device: {name}");
-    }
-    Ok(())
-}
-
-unsafe fn put<T>(addr: usize, offset: usize, data: T) { unsafe { ((addr + offset) as *mut T).write_unaligned(data); } }
-unsafe fn get<T>(addr: usize, offset: usize) -> T { unsafe { ((addr + offset) as *const T).read_unaligned() } }
-
-fn main() -> Result<()> {
-    let mut guest = vec![0u8; 0x10140];
-    let first = guest.as_mut_ptr() as usize + 0x10000;
-    let image = first - 0x0e686418;
-    let recipes = [(150u16, 0x1d, 0x08b89618, 0x0626e8ac, 0x06f6a05d, 0x064debd8),
-                   (128, 0x1c, 0x08b8962e, 0x0626e7e1, 0x06f6a04e, 0x064dec38),
-                   (320, 0x29, 0x08b89644, 0x0626e977, 0x06f6a06c, 0x064dec98)];
-    initialize()?;
-    unsafe {
-        for (i, (height, format, caller, map, copy, release)) in recipes.into_iter().enumerate() {
-            let owner = first + i * 0x68;
-            let [lo, hi] = height.to_le_bytes();
-            let desc = [64u8, 0, lo, hi, 1, 0, 1, format, 0, 0, 1, 0, 0, 0];
-            let caller = image + 0x10000 + caller;
-            let desc = desc.as_ptr() as usize;
-            put(owner - 0x10000, 0, 0xDEADC0DEusize);
-            put(owner, 0x10, 0x0123456789usize);
-            put(owner, 0x60, 0x100u32);
-            assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller+1, 0, 0), 1);
-            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x19), 3);
-            assert_eq!(skylinevice_hair_key_guard(image, copy, owner), 0);
-            if i == 0 {
-                // Prior stock state: both calls replay, even when the first stock return was NULL.
-                put(owner, 0, 0x1111usize);
-                assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, 0x1111), 1);
-                put(owner, 0, 0usize);
-                assert_eq!(skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, 0), 1);
-                FAIL.store(true, Ordering::Relaxed);
-                assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, 0), 0);
-                assert_eq!(skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, 0), 0);
-                assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 0);
-                FAIL.store(false, Ordering::Relaxed);
-            }
-            let dst = skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, 0);
-            assert!(dst > 2);
-            put(owner, 0, dst);
-            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 2);
-            let src = skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, 0);
-            assert!(src > 2 && dst != src);
-            put(owner, 8, src);
-            let view = get::<usize>(dst, 0x28);
-            assert_eq!(get::<usize>(view, 8), dst);
-            assert_eq!(get::<usize>(src, 0x28), 0);
-            assert_eq!(get::<u16>(src, 0x10) & 0x1f80, 0x0980);
-            assert_eq!(get::<u8>(dst, 0x3f), format);
-            assert_eq!(skylinevice_hair_key_guard(image, copy, owner), 2);
-            assert_eq!(skylinevice_hair_key_guard(image, release, dst), 2);
-            put(owner, 0x48, src);
-            put(owner, 0x54, 2u8);
-            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 1);
-            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 2);
-            let mapped = get::<usize>(owner, 0x18);
-            let pitch = get::<u32>(owner, 0x20);
-            let size = (usize::from(height)-1) * pitch as usize;
-            assert_eq!(mapped, get::<usize>(src, 0x18));
-            assert!(pitch >= 256 && pitch % 4 == 0);
-            assert_eq!(get::<u32>(owner, 0x24), u32::from(height)*pitch);
-            assert_eq!(get::<u32>(owner, 0x30), u32::from(height)*pitch);
-            put(mapped, size + 252, 0xCAFEDEADu32);
-            assert_eq!(skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, dst), 2);
-            assert_eq!(skylinevice_hair_key_close(image, 0x06288274), 1);
-            assert_eq!(get::<usize>(owner, 0x18), 0);
-            assert_eq!(skylinevice_hair_key_map(image, map, owner+0x18), 1);
-            assert_eq!(get::<usize>(owner, 0x18), mapped);
-            assert_eq!(get::<u32>(mapped, size + 252), 0xCAFEDEAD);
-            assert_eq!(get::<u32>(mapped, 0), 0);
-            assert_eq!(skylinevice_hair_key_close(image, 0x06288274), 1);
-            let new_dst = skylinevice_hair_key_create(image, 0x08b893fd, owner, caller, desc, dst);
-            assert!(new_dst > 2 && new_dst != dst);
-            put(owner, 0, new_dst);
-            let new_src = skylinevice_hair_key_create(image, 0x08b89432, owner, caller, desc, src);
-            assert!(new_src > 2 && new_src != src);
-            put(owner, 8, new_src);
-            assert_eq!(get::<usize>(view, 8), dst);
-            assert_eq!(get::<u32>(mapped, size + 252), 0xCAFEDEAD);
-            assert_eq!(get::<u32>(owner, 0x60), 0x100);
-            assert_eq!(get::<usize>(owner, 0x10), 0x0123456789);
-            assert_eq!(get::<usize>(owner - 0x10000, 0), 0xDEADC0DE);
-            println!("{height}-row bank: pitch={pitch}, map/close/reopen/recreation passed");
-        }
-    }
-    Ok(())
-}
-'''
 
 
 def pe_read(path):
@@ -313,6 +187,19 @@ def execute_thunks(code, patches, iats):
         write(0x5000, bytes.fromhex("31c0c3"))
         fn()
         assert all(C.c_uint64.from_address(base+addr).value == 0 for addr in maps)
+        # A recorded copy preserves the input registers and skips the stock helper.
+        # Status zero still calls stock, even at the same site.
+        write(hooks._pe(0x0026A660), imm("48b8", 0xD3000) + b"\xc3")
+        for idx, elf in enumerate(hooks.COPY):
+            copy, _, cp, _ = patches[5 + idx]
+            assert copy == hooks._pe(elf)
+            write(copy, rel("e9", copy, cp) + b"\x5f\xc3")
+            wrapper = b"\x57" + imm("48bf", 0x1017597430) + imm("48b8", 0xAA55)
+            write(0x1000, wrapper + rel("e9", 0x1000 + len(wrapper), copy))
+            for status, expected in ((1, 0xAA55), (0, 0xD3000)):
+                write(0x5000, stub + imm("48b8", status) + b"\xc3")
+                assert fn() == expected
+                assert list(out)[:3] == [base, elf, 0x1017597430]
         # Exercise the actual UD2 with a scoped handler. The guard has no
         # guest unwind metadata, so resume only the exact expected address.
         copy, _, cp, _ = patches[5]
@@ -356,25 +243,21 @@ def execute_thunks(code, patches, iats):
         assert fn() == 0xD3000
     finally:
         assert free(base, 0, 0x8000)
-    print("Windows thunk fixture passed: create/NULL/stock, map true/false/stock, close native/stock, copy UD2/stock")
+    print("Windows thunk fixture passed: create/NULL/stock, map true/false/stock, close native/stock, copy native/UD2/stock")
 
 
 def rust_fixture():
-    src = OUT / "hair_key_fixture.rs"
-    module = ROOT / "crates/skylinevice-arena-host/src/sched/startup_row180_hair_key_banks.rs"
-    src.write_text(RUST.replace("{module}", module.as_posix()), encoding="utf-8")
-    exe = OUT / "hair_key_fixture.exe"
-    subprocess.run(["rustc", "--edition=2024", "-L", f"dependency={DEPS}",
-                    "--extern", f"ash={DEPS / 'libash-1a73d902eb6b27d5.rlib'}",
-                    "--extern", f"anyhow={DEPS / 'libanyhow-f75d33db06c286de.rlib'}",
-                    str(src), "-o", str(exe)], check=True, timeout=90)
+    # Build with the real symbol resolver, recording service, and Vulkan dependencies.
     env = dict(os.environ, VK_LOADER_LAYERS_DISABLE="~implicit~")
-    subprocess.run([str(exe)], env=env, check=True, timeout=45)
+    subprocess.run(["cargo", "test", "--locked", "-p", "skylinevice-arena-host", "--lib",
+                    "hair_key_bank_upload_vulkan", "--", "--ignored", "--nocapture"],
+                   cwd=ROOT, env=env, check=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight-only", action="store_true")
+    parser.add_argument("--skip-vulkan", action="store_true", help="run the preflight and x64 routes without the Cargo Vulkan fixture")
     parser.add_argument("--pe", type=Path, action="append")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -383,7 +266,8 @@ def main():
     result = preflight(images)
     if not args.preflight_only:
         execute_thunks(*result)
-        rust_fixture()
+        if not args.skip_vulkan:
+            rust_fixture()
 
 
 if __name__ == "__main__":

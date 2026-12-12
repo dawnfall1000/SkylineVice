@@ -555,6 +555,7 @@ fn descriptor_sources(
             binder::Source::StaticSampler(words) => ResourceSource::Static(*words),
             binder::Source::GlobalSamplers => ResourceSource::Bank,
             binder::Source::GlobalSamplerCount => ResourceSource::Count,
+            binder::Source::MaterialImageBank => bail!("world raster cannot supply the depth material image bank"),
             // e3ff (91105b38) classifies the reflected inline root as InlineBuffer; before it was an
             // Owner. Both resolve through the same typed inline-range reflection below.
             binder::Source::Owner(_) | binder::Source::InlineBuffer { .. } => {
@@ -1322,6 +1323,7 @@ fn slot_resource(
                 buffer: slice.buffer,
                 offset: slice.offset,
                 range: slice.range,
+                element_stride: None,
                 shader_offset: 0,
                 format: None,
                 lease: slice.lease,

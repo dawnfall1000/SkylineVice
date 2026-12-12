@@ -88,7 +88,7 @@ pub(super) fn owners() -> impl Iterator<Item = (u32, Arc<dyn NativeJob>)> {
 }
 
 /// The two buffer banks are indexed by the signed high dword (11FD5B7/11FD5C8).
-fn list_address(mem: &dyn TitleMemory, phase: usize, list_offset: usize) -> Result<Option<usize>> {
+pub(super) fn list_address(mem: &dyn TitleMemory, phase: usize, list_offset: usize) -> Result<Option<usize>> {
     let buffer = mem.u32_at(mem.global(UPDATE_BUFFER) + 4)? as i32;
     let phase_id = mem.u32_at(phase + 12)?;
     if phase_id == u32::MAX {

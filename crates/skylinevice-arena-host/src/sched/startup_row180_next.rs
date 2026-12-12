@@ -265,6 +265,18 @@ pub unsafe extern "sysv64" fn skylinevice_row180_effect_declare(
     .unwrap_or(0)
 }
 
+/// Retain the mounted generation only for the exact object declared for this image and effect.
+pub(crate) fn declared_readiness(
+    image: usize,
+    name: &str,
+    pointer: usize,
+) -> Option<Arc<EffectReadiness>> {
+    let guard = REGISTRY.lock().ok()?;
+    let registry = guard.as_ref().filter(|registry| registry.image == image)?;
+    let declared = registry.by_effect.get(name)?;
+    (declared.pointer() == pointer).then(|| Arc::clone(&declared._readiness))
+}
+
 /// Is `pointer` one of the objects published by this owner? Pointer identity
 /// only; callers must never dereference an unknown pointer to decide. Frame
 /// readers of the console fields use this to select a native route or a trap.

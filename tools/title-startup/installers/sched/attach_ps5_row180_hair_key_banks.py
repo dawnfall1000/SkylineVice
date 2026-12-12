@@ -80,6 +80,9 @@ def _setup(t, key):
 
 def _route(t, key, stock_target):
     _setup(t, key)
+    # Only the three full-bank copies have a native completion route. A
+    # nonzero result from a release guard still refuses the legacy teardown.
+    copy = key == "guard" and t.site - _pe(0) in COPY
     if key == "create":
         t.emit("4883f801")
         t.rel("0f84", "stock")
@@ -92,7 +95,7 @@ def _route(t, key, stock_target):
         t.emit("83f801")
         t.rel("0f87", "reject")
         t.keep_result(low_byte=True)
-    elif key == "close":
+    elif key == "close" or copy:
         t.emit("85c0")
         t.rel("0f84", "stock")
         t.emit("83f801")
@@ -100,7 +103,7 @@ def _route(t, key, stock_target):
     else:
         t.emit("85c0")
         t.rel("0f85", "reject")
-    if key != "guard":
+    if key != "guard" or copy:
         t.restore()
         t.resume()
     t.at("stock")

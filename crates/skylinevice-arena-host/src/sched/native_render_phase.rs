@@ -485,9 +485,125 @@ pub unsafe extern "sysv64" fn skylinevice_end_render_phase_job(image: usize) -> 
     0
 }
 
+fn apply_phase_texture(tables: &mut sv_prim::bind_tables::BindTables, id: u16, record: usize) -> anyhow::Result<()> {
+    use sv_prim::bind_tables::{Route, entries::bind_record};
+    bind_record(tables, Route::GraphicsOnly, id, record)?;
+    sv_core::startup_guard_log::observe_once("billboard phase texture", u64::from(id), || {
+        format!("00937EBE billboard phase published graphics C0 id {id:#x} record {record:#x}")
+    });
+    Ok(())
+}
+
+fn publish_phase_texture(image: usize, id: u16, record: usize) -> anyhow::Result<()> {
+    use crate::native_mainview::services::{ArenaBindTables, job_env};
+    use anyhow::{Context, ensure};
+    use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
+    use sv_frame::recording_scope::{BindOwner, current_native_recording};
+    use sv_frame::renderer_context::thread_context_id;
+    use sv_prim::bind_tables::{ContextKey, context};
+
+    let scope = current_native_recording();
+    if let Some(active) = scope {
+        ensure!(active.image == image, "00937EBE graphics publication crossed title images");
+    }
+    if job_running_on_thread() {
+        let context_key = thread_context_id();
+        if let Some(BindOwner::JobServices { context_key: owner }) = scope.map(|s| s.bind_owner) {
+            ensure!(owner == context_key, "00937EBE graphics owner differs from the running worker");
+        }
+        // A live JobCtx already borrows these tables. Publish in order with the
+        // other title binds, before the next consumer drains the job queue.
+        let op = DeferredJobOp::RequiredServices(Box::new(move |services: &mut JobServices<'_>| {
+            ensure!(thread_context_id() == context_key, "00937EBE graphics publication changed worker");
+            ensure!(job_env()?.image == image, "00937EBE graphics publication changed job image");
+            let binds = services.binds.as_deref_mut()
+                .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+                .context("00937EBE missing graphics tables in native job")?;
+            apply_phase_texture(&mut binds.tables, id, record)
+        }));
+        return defer_to_running_job(op).map_err(|_| anyhow::anyhow!("00937EBE render job ended before texture bind"));
+    }
+    // Outside a job, use only a previously registered graphics owner. A
+    // compute-item generation or a synthetic title address cannot serve this bind.
+    let active = scope.context("00937EBE missing native graphics recording scope")?;
+    ensure!(active.bind_owner == BindOwner::ActiveFrame && active.owner == thread_context_id(),
+        "00937EBE missing active graphics owner on this worker");
+    let key = ContextKey::native(u64::from(active.owner)).context("00937EBE no registered graphics context key")?;
+    context::with_existing(key, |tables| apply_phase_texture(tables, id, record))
+        .context("00937EBE no registered graphics tables for active worker")?
+}
+
+/// Inlined CPU array producers in 001A8C70. Return 0 for stock replay,
+/// 1 for a native slot publication and 2 for an invalid native range.
+///
+/// # Safety
+/// The installer supplies the owning thread's context, C0 slot and a CPU
+/// source that remains live through consumption of the binding.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_phase_bind_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32) -> u32 {
+    sv_core::startup_guard_log::effect_bridge_result("001A8C70 phase structured CPU array", || {
+        unsafe { sv_prim::startup_ctx_inline_buffer::publish_structured(ctx, slot, ptr, count, stride) }.map(u32::from)
+    }).unwrap_or(2)
+}
+
+/// BillboardDepthRenderPhase_Slot9, primary-null arm at 00937EBE. The
+/// companion is handled by the original continuation. A null record clears C0.
+///
+/// # Safety
+/// The installer supplies the gated semantic and live title view identity on the
+/// owning worker. The view must remain live through the job's bind consumers.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_phase_bind_texture(id: u32, record: usize, image: usize) -> u32 {
+    sv_core::startup_guard_log::effect_bridge_result("00937EBE billboard phase texture", || {
+        publish_phase_texture(image, id as u16, record)?;
+        Ok(1)
+    }).unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phase_texture_publish_and_clear_leave_the_compute_companion_intact() {
+        use sv_prim::bind_tables::{BindTables, Route, SlotClass, entries::bind_record};
+        let mut tables = BindTables::new(true);
+        bind_record(&mut tables, Route::ComputeOnly, 0x7dc, 0x4444).unwrap();
+        for record in [0x10A1_60F2_770usize, 0] {
+            apply_phase_texture(&mut tables, 0x7dc, record).unwrap();
+            assert_eq!(tables.gfx.get(SlotClass::C0, 0x1f7).unwrap().word(), record);
+            assert_eq!(tables.domain(true).unwrap().get(SlotClass::C0, 0x1f7).unwrap().word(), 0x4444);
+        }
+    }
+
+    #[test]
+    fn phase_texture_drains_in_job_order_and_refuses_a_missing_owner() {
+        use crate::native_mainview::services::{ArenaBindTables, JobEnv, with_job_env};
+        use sv_frame::frame_graph::{EngineGlobals, JobCtx, JobKey, JobRef, JobServices, RangeRecorder};
+        use sv_prim::bind_tables::SlotClass;
+
+        std::thread::spawn(|| {
+            let image = 0x4000_0000;
+            assert!(publish_phase_texture(image, 0x7dc, 0x7777).is_err());
+            with_job_env(JobEnv { image, tls: 0 }, || {
+                let mut arena = ArenaBindTables::new(true);
+                let gates = EngineGlobals::default();
+                let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+                let job = JobRef { fn_va: 0x0093_7EBE, job_type: 1, argument: 0, flags: 1, serial: 3 };
+                let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 1 }, &gates, &mut ranges)
+                    .with_services(JobServices { declare: None, binds: Some(&mut arena), constants: None });
+                for record in [0x5555, 0] {
+                    publish_phase_texture(image, 0x7dc, 0x3333).unwrap();
+                    publish_phase_texture(image, 0x7dc, record).unwrap();
+                    ctx.sync_deferred();
+                    assert!(ctx.take_deferred_failure().is_none());
+                    let tables = &ctx.binds::<ArenaBindTables>().unwrap().tables;
+                    assert_eq!(tables.gfx.get(SlotClass::C0, 0x1f7).unwrap().word(), record);
+                }
+                ctx.end_job();
+            });
+        }).join().unwrap();
+    }
 
     const BLOCK: usize = 0x2000;
     const TLS_AT: usize = 0x1800;

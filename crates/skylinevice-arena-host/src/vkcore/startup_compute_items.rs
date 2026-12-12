@@ -19,7 +19,7 @@
 //!   images (`02499A20` mip chain) and the typed-buffer strides of the ctx-inline structured
 //!   CPU binds (`082043C0`: `00933580(ctx, sem, ptr, 52*n, 52)`).
 //! * user values: the compute mirror at `ctx+0x1E6A8` (16 dwords).
-//! * groups: `a2, a3, a4` of `00920B80`.
+//! * groups: `a2, a3, a4` of `00920B80` or the first 12 bytes of the grid root at `08543148`.
 //!
 //! # Null renderer context (t_c2645562, t_44dcb2dd)
 //!
@@ -52,6 +52,7 @@
 
 use crate::startup_compute_item::{Admission, ItemCx, ItemTables, run_entry};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_prim::startup_prim_rawview::RootBacking;
 use sv_frame::FrameGeneration;
 use sv_frame::renderer_context::{DispatchItem, SelectedProgram};
 use crate::startup_native_pass_slots::{engine_semantic_id, link_compute_stage};
@@ -159,6 +160,25 @@ fn stride_binding(plan: &BindPlan, name: &str) -> Option<u32> {
         .find_map(|&(from, to)| (from == local).then_some(to))
 }
 
+/// Take ownership only of the exact one-dword claims we can map to a compute
+/// descriptor. The live binding must still supply a nonzero stride at every dispatch.
+fn claim_compute_strides(plan: &mut BindPlan) -> Result<Vec<(u32, u32)>> {
+    let mut strides = Vec::new();
+    let mut served = Vec::new();
+    for stage in &plan.stages {
+        ensure!(stage.flags == vk::ShaderStageFlags::COMPUTE, "unexpected compute-item stage {:?}", stage.flags);
+        for (field, at) in &stage.strides {
+            let binding = stride_binding(plan, field)
+                .with_context(|| format!("stride field {field} has no planned binding"))?;
+            strides.push((*at, binding));
+            served.push(format!("push stride {field} (1 dword at {at}): only its typed buffer owner supplies it"));
+        }
+    }
+    plan.owner_claims.retain(|(stage, text)| *stage != vk::ShaderStageFlags::COMPUTE || !served.contains(text));
+    ensure!(plan.owner_claims.is_empty(), "bindings no engine slot serves: {:?}", plan.owner_claims);
+    Ok(strides)
+}
+
 fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId) -> Result<Arc<Route>> {
     ensure!(id.family == 5, "{name}: stage {}-{} is not compute", id.family, id.ordinal);
     let enabled = enabled_features()?;
@@ -177,16 +197,10 @@ fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, i
     })?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let keys = link.keys();
-    let plan = binder::plan(&user, &keys, &[stage.program()])
+    let mut plan = binder::plan(&user, &keys, &[stage.program()])
         .with_context(|| format!("{name} CS {}: binder join", id.ordinal))?;
-    // A kept `buffer_stride_N` field is an owner claim the typed buffer owner serves at dispatch
-    // (`ComputeBinds::strides`); every other claim is a binding no engine slot serves.
-    let unserved: Vec<_> = plan
-        .owner_claims
-        .iter()
-        .filter(|(_, what)| !what.starts_with("push stride"))
-        .collect();
-    ensure!(unserved.is_empty(), "{name} CS {}: bindings no engine slot serves: {unserved:?}", id.ordinal);
+    let strides = claim_compute_strides(&mut plan)
+        .with_context(|| format!("{name} CS {}: compute binding ownership", id.ordinal))?;
     ensure!(
         !plan
             .bindings
@@ -195,14 +209,6 @@ fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, i
         "{name} CS {}: reads the global sampler bank (no compute-item bank owner)",
         id.ordinal
     );
-    let mut strides = Vec::new();
-    for stage_plan in &plan.stages {
-        for (field, at) in &stage_plan.strides {
-            let binding = stride_binding(&plan, field)
-                .with_context(|| format!("{name} CS {}: stride field {field} has no planned binding", id.ordinal))?;
-            strides.push((*at, binding));
-        }
-    }
     Ok(Arc::new(Route { name, id, stage, plan, keys, strides, gpu: Mutex::new(None) }))
 }
 
@@ -405,11 +411,73 @@ fn admit(name: &'static str, id: StageId, shell: bool, groups: [u32; 3]) -> bool
     true
 }
 
+const INDIRECT_BYTES: u64 = std::mem::size_of::<vk::DispatchIndirectCommand>() as u64;
+
+enum DispatchGroups {
+    Direct([u32; 3]),
+    Indirect { root: usize, backing: RootBacking },
+}
+
+impl std::fmt::Debug for DispatchGroups {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Direct(groups) => write!(f, "{groups:?}"),
+            Self::Indirect { root, backing } => write!(f, "indirect root {root:#x} generation {}", backing.generation),
+        }
+    }
+}
+
+impl DispatchGroups {
+    fn indirect(root: usize, backing: RootBacking) -> Result<Self> {
+        ensure!(backing.buffer != vk::Buffer::null(), "indirect root {root:#x} has no Vulkan buffer");
+        ensure!(backing.base % 4 == 0, "unaligned indirect root {root:#x} offset {}", backing.base);
+        ensure!(backing.size >= INDIRECT_BYTES && backing.base.checked_add(INDIRECT_BYTES).is_some(),
+            "indirect root {root:#x} cannot supply a {INDIRECT_BYTES}-byte dispatch at offset {}", backing.base);
+        Ok(Self::Indirect { root, backing })
+    }
+
+    fn empty(&self) -> bool {
+        matches!(self, Self::Direct(groups) if groups.contains(&0))
+    }
+
+    fn within_limits(&self, limits: [u32; 3]) -> bool {
+        match self {
+            Self::Direct(groups) => groups.iter().zip(limits).all(|(&g, max)| g <= max),
+            // The producer owns the counts. They remain device-side until the indirect fetch.
+            Self::Indirect { .. } => true,
+        }
+    }
+}
+
+fn indirect_dependency(backing: &RootBacking) -> vk::BufferMemoryBarrier2<'static> {
+    vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+        .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::DRAW_INDIRECT)
+        .dst_access_mask(vk::AccessFlags2::INDIRECT_COMMAND_READ)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .buffer(backing.buffer)
+        .offset(backing.base)
+        .size(INDIRECT_BYTES)
+}
+
+/// 08543148 uses the first argument triplet of the selected grid allocation.
+/// Grid roots carry INDIRECT_BUFFER usage. Capture the generation before any
+/// deferred job work, and transfer its lease to the recording at drain.
+pub(crate) fn dispatch_item_indirect(cx: &ItemCx, root: usize) -> Result<()> {
+    let backing = crate::startup_prim_grid_roots::resolve_root(cx.image, root)
+        .with_context(|| format!("08543148 has no live indirect grid root {root:#x}"))?;
+    dispatch_with_groups(cx, DispatchGroups::indirect(root, backing)?)
+}
+
 /// `ctx == 0` dispatch of the current scope's item (`cx`): an owned snapshot of the sticky item,
-/// recorded synchronously on this worker's active native recording, which must be the scope's
-/// frame generation. `Err` = nothing recorded (the calling entry rolls back its own mutations; the
-/// item itself is not consumed).
+/// recorded on the scope's frame generation, at FIFO drain for JobServices.
 pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
+    dispatch_with_groups(cx, DispatchGroups::Direct(groups))
+}
+
+fn dispatch_with_groups(cx: &ItemCx, groups: DispatchGroups) -> Result<()> {
     // t_9035cb1c finding 2: state found stale at entry was dropped; refuse by name first.
     if cx.stale().is_some() {
         cx.check_recording()?;
@@ -423,7 +491,7 @@ pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
         bail!("{selected:?} dispatch {groups:?} out of scope: {why}");
     }
     let route = route(cx.image, selected.name, &selected.ready, selected.stage)?;
-    if groups.contains(&0) {
+    if groups.empty() {
         // 00920B80 with an empty grid emits nothing.
         return Ok(());
     }
@@ -447,8 +515,112 @@ pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
     }
 }
 
+// 01352640 supplies four relocated pointer dwords and inverse extents. The
+// pointer dwords have already been replaced by descriptors in the native ABI.
+fn pyramid_push(layout: &sv_shader::PushLayout, first: bool, words: &[u32]) -> Result<Vec<u8>> {
+    let count = if first { 8 } else { 6 };
+    ensure!(
+        layout.dwords == count && layout.fields.len() == 1
+            && layout.field("user").is_some_and(|field| field.at == 0 && field.dwords == count),
+        "unexpected depth pyramid push layout {layout:?}"
+    );
+    ensure!(words.len() == count as usize && words[..4] == [0; 4],
+        "depth pyramid requires {count} words with four relocated pointers");
+    Ok(words.iter().flat_map(|w| w.to_le_bytes()).collect())
+}
+
+fn pyramid_writes(plan: &BindPlan, writes: &[DescriptorWrite], limits: &vk::PhysicalDeviceLimits) -> Result<()> {
+    use crate::startup_reader_chokes::NativeBinding;
+    use ash::vk::DescriptorType as Ty;
+
+    let mut supplied = writes.iter();
+    for b in &plan.bindings {
+        ensure!(b.stages == vk::ShaderStageFlags::COMPUTE, "non-compute binding {}", b.binding);
+        if b.immutable.is_some() {
+            ensure!(b.ty == Ty::SAMPLER, "unexpected immutable binding {}", b.binding);
+            continue;
+        }
+        let write = supplied.next().with_context(|| format!("missing depth pyramid binding {}", b.binding))?;
+        ensure!((write.set, write.binding, write.ty) == (0, b.binding, b.ty),
+            "expected depth pyramid binding {} {:?}, got set {} binding {} {:?}",
+            b.binding, b.ty, write.set, write.binding, write.ty);
+        match (b.ty, &write.resource) {
+            (Ty::STORAGE_BUFFER, DescriptorResource::Buffer(slice)) => {
+                ensure!(
+                    slice.buffer != vk::Buffer::null() && slice.range != 0
+                        && slice.range <= u64::from(limits.max_storage_buffer_range)
+                        && slice.offset.checked_add(slice.range).is_some()
+                        && slice.offset % limits.min_storage_buffer_offset_alignment.max(1) == 0,
+                    "invalid depth pyramid storage range at binding {}", b.binding
+                );
+            }
+            (Ty::SAMPLED_IMAGE | Ty::STORAGE_IMAGE, DescriptorResource::Image { binding, .. }) => {
+                binder::check_native(b, binding)?;
+                let NativeBinding::Image { image, view, range, dimensions, .. } = binding else {
+                    bail!("depth pyramid binding {} is not an image", b.binding);
+                };
+                ensure!(
+                    *image != vk::Image::null() && *view != vk::ImageView::null()
+                        && !range.aspect_mask.is_empty() && range.layer_count == 1
+                        && range.base_array_layer < dimensions.1 && range.level_count > 0
+                        && range.base_mip_level.checked_add(range.level_count).is_some_and(|end| end <= dimensions.0)
+                        && (b.ty != Ty::STORAGE_IMAGE || range.level_count == 1),
+                    "invalid depth pyramid view range {range:?} of {dimensions:?} at binding {}", b.binding
+                );
+            }
+            _ => bail!("invalid depth pyramid resource at binding {} {:?}", b.binding, b.ty),
+        }
+    }
+    ensure!(supplied.next().is_none(), "extra depth pyramid descriptor write");
+    Ok(())
+}
+
+/// Record the producer's ordered depth reduction chain on job 65's recording.
+/// Validate the entire chain before the first image transition or dispatch.
+pub(crate) fn record_depth_pyramid(
+    image: usize,
+    frame: FrameGeneration,
+    ready: &Arc<EffectReadiness>,
+    passes: Vec<(StageId, Vec<DescriptorWrite>, Vec<u32>, [u32; 3])>,
+) -> Result<()> {
+    ensure!(!passes.is_empty(), "empty depth pyramid dispatch chain");
+    let limits = crate::vk_device::with_startup_device(|instance, physical, _| {
+        // SAFETY: the live renderer owns the physical device.
+        Ok(unsafe { instance.get_physical_device_properties(physical) }.limits)
+    })?;
+    let mut prepared = Vec::with_capacity(passes.len());
+    for (index, (id, writes, words, counts)) in passes.into_iter().enumerate() {
+        let route = route(image, "depth_pyramid", ready, id)?;
+        let lowered = &route.stage.lowered;
+        ensure!(lowered.workgroup == Some([8, 8, 1]) && route.strides.is_empty(),
+            "depth pyramid CS {} has unexpected workgroup or stride fields", id.ordinal);
+        let bytes = pyramid_push(&lowered.push, index == 0, &words)
+            .with_context(|| format!("depth pyramid CS {} push", id.ordinal))?;
+        pyramid_writes(&route.plan, &writes, &limits)
+            .with_context(|| format!("depth pyramid CS {} descriptors", id.ordinal))?;
+        let groups = DispatchGroups::Direct(counts);
+        ensure!(!groups.empty(), "depth pyramid CS {} empty groups {counts:?}", id.ordinal);
+        prepared.push((route, writes, [(vk::ShaderStageFlags::COMPUTE, 0, bytes)], groups));
+    }
+    crate::startup_reader_chokes::with_recording(image, &mut |rec| {
+        ensure!(rec.key == Some(frame), "depth pyramid recording changed: {:?} vs {frame:?}", rec.key);
+        for (route, _, _, groups) in &prepared {
+            let pipeline = gpu(route, rec.device)?;
+            ensure!(groups.within_limits(pipeline.max_groups),
+                "depth pyramid CS {} exceeds recording device limits", route.id.ordinal);
+        }
+        for (route, writes, push, groups) in &mut prepared {
+            // SAFETY: the recorder supplies the live matching command buffer and
+            // device. The validated writes retain their resources through record.
+            unsafe { record(rec, image, route, writes, push, groups) }
+                .with_context(|| format!("record depth pyramid CS {}", route.id.ordinal))?;
+        }
+        Ok(())
+    })
+}
+
 /// Record one resolved item dispatch on this worker's active recording, which must be `active`.
-fn record_item(image: usize, route: &Arc<Route>, binds: ComputeBinds, item: &DispatchItem, groups: [u32; 3], active: FrameGeneration) -> Result<()> {
+fn record_item(image: usize, route: &Arc<Route>, binds: ComputeBinds, item: &DispatchItem, groups: DispatchGroups, active: FrameGeneration) -> Result<()> {
     let recorded = record_route(image, route, binds, &|dword| item.user_dword(dword), groups, &mut |work| {
         crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
             ensure!(rec.key == Some(active), "compute item state of recording {active:?} handed recording {:?}", rec.key);
@@ -480,7 +652,7 @@ unsafe fn serve(
     let mirror: [u32; USER_DWORDS] =
         std::array::from_fn(|k| unsafe { rd::<u32>(ctx + CTX_COMPUTE_MIRROR + 4 * k) });
     let binds = unsafe { crate::startup_reader_draws::compute_descriptors(image, ctx, &route.keys, &route.plan.slots)? };
-    let recorded = record_route(image, &route, binds, &|dword| mirror.get(dword).copied(), groups, &mut |work| {
+    let recorded = record_route(image, &route, binds, &|dword| mirror.get(dword).copied(), DispatchGroups::Direct(groups), &mut |work| {
         crate::startup_output::deferred_recorder(image, ctx, work)
     })?;
     ensure!(recorded, "compute item has no active recording for this context");
@@ -496,7 +668,7 @@ fn record_route(
     route: &Arc<Route>,
     binds: ComputeBinds,
     user: &dyn Fn(usize) -> Option<u32>,
-    groups: [u32; 3],
+    groups: DispatchGroups,
     run: &mut dyn FnMut(&mut RecordWork<'_>) -> Result<bool>,
 ) -> Result<bool> {
     for (key, binding, native) in &binds.natives {
@@ -508,7 +680,7 @@ fn record_route(
             .with_context(|| format!("{key:?}: no planned binding {binding}"))?;
         binder::check_native(planned, native).with_context(|| format!("{key:?}"))?;
     }
-    let strides = stride_values(&route, &binds)?;
+    let strides = stride_values(&route.strides, &binds.strides)?;
     let user_len = route.plan.stages.first().map_or(0, |s| s.user.len());
     let push = route
         .plan
@@ -529,19 +701,33 @@ fn record_route(
         for lease in &leases {
             (rec.retain)(lease.clone())?;
         }
-        unsafe { record(rec, image, route, &mut writes, &push, groups) }
+        unsafe { record(rec, image, route, &mut writes, &push, &groups)? };
+        match &groups {
+            DispatchGroups::Indirect { root, backing } => {
+                sv_core::startup_guard_log::observe_once("compute item indirect recorded", log_key(route.name, route.id), || {
+                    format!("08543148 {} CS {} indirect root {root:#x} generation {} offset {} recorded on {:?}",
+                        route.name, route.id.ordinal, backing.generation, backing.base, rec.key)
+                });
+            }
+            DispatchGroups::Direct(counts) if route.name == "vfx_triangleClip" => {
+                sv_core::startup_guard_log::observe_once("triangle clip compute recorded", log_key(route.name, route.id), || {
+                    format!("{} CS {} groups {counts:?} binding strides {:?} push strides {strides:?} recorded on {:?}",
+                        route.name, route.id.ordinal, binds.strides, rec.key)
+                });
+            }
+            _ => {}
+        }
+        Ok(())
     })
 }
 
 /// `(absolute push dword, stride)` for every kept stride field, from the typed buffer owner of
 /// the binding it describes. A stride the owner does not know is a refusal, never a default.
-fn stride_values(route: &Route, binds: &ComputeBinds) -> Result<Vec<(u32, u32)>> {
-    route
-        .strides
+fn stride_values(fields: &[(u32, u32)], live: &[(u32, u32)]) -> Result<Vec<(u32, u32)>> {
+    fields
         .iter()
         .map(|&(at, binding)| {
-            let stride = binds
-                .strides
+            let stride = live
                 .iter()
                 .find(|(b, _)| *b == binding)
                 .map(|&(_, s)| s)
@@ -558,7 +744,7 @@ unsafe fn record(
     route: &Arc<Route>,
     writes: &mut [DescriptorWrite],
     push: &[(vk::ShaderStageFlags, u32, Vec<u8>)],
-    groups: [u32; 3],
+    groups: &DispatchGroups,
 ) -> Result<()> {
     // `Recording::dynamic_rendering` is the recorder's capability flag (the frame recorder always
     // sets it); native passes open and close their own rendering scope inside one call, so none is
@@ -566,12 +752,15 @@ unsafe fn record(
     // null-context item dispatch.
     let gpu = gpu(route, rec.device)?;
     ensure!(
-        groups.into_iter().zip(gpu.max_groups).all(|(g, max)| g <= max),
+        groups.within_limits(gpu.max_groups),
         "{} CS {}: group count {groups:?} exceeds device limits {:?}",
         route.name,
         route.id.ordinal,
         gpu.max_groups
     );
+    if let DispatchGroups::Indirect { backing, .. } = groups {
+        (rec.retain)(backing.lease.clone())?;
+    }
     crate::startup_reader_draws::prepare_compute_images(rec, image, writes)?;
     let device = rec.device;
     (rec.retain)(gpu.clone() as Lease)?;
@@ -699,7 +888,14 @@ unsafe fn record(
         for (stages, offset, bytes) in push {
             device.cmd_push_constants(cb, gpu.layouts.pipeline_layout, *stages, *offset, bytes);
         }
-        device.cmd_dispatch(cb, groups[0], groups[1], groups[2]);
+        match groups {
+            DispatchGroups::Direct([x, y, z]) => device.cmd_dispatch(cb, *x, *y, *z),
+            DispatchGroups::Indirect { backing, .. } => {
+                let barriers = [indirect_dependency(backing)];
+                device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().buffer_memory_barriers(&barriers));
+                device.cmd_dispatch_indirect(cb, backing.buffer, backing.base);
+            }
+        }
         device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[after]));
     }
     Ok(())
@@ -708,6 +904,148 @@ unsafe fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn depth_pyramid_push_preserves_inverse_extents_and_requires_relocated_words() -> Result<()> {
+        let mut layout = sv_shader::PushLayout {
+            dwords: 8,
+            fields: vec![sv_shader::PushField { name: "user".into(), at: 0, dwords: 8 }],
+        };
+        let mut words = [0, 0, 0, 0, (1.0f32 / 512.).to_bits(), (1.0f32 / 256.).to_bits(),
+            (1.0f32 / 1280.).to_bits(), (1.0f32 / 720.).to_bits()];
+        let bytes = pyramid_push(&layout, true, &words)?;
+        assert_eq!(bytes.len(), 32);
+        assert_eq!(&bytes[28..], &words[7].to_le_bytes());
+        assert!(pyramid_push(&layout, false, &words).is_err());
+        layout.dwords = 6;
+        layout.fields[0].dwords = 6;
+        assert_eq!(pyramid_push(&layout, false, &words[..6])?, bytes[..24]);
+        assert!(pyramid_push(&layout, false, &words).is_err());
+        layout.fields[0].at = 1;
+        assert!(pyramid_push(&layout, false, &words[..6]).is_err());
+        layout.fields[0].at = 0;
+        words[3] = 1;
+        assert!(pyramid_push(&layout, false, &words[..6]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn depth_pyramid_writes_check_order_ranges_and_skip_immutable_sampler() -> Result<()> {
+        use ash::vk::Handle;
+        use sv_shader::{BindingDetail, DescKind};
+        let binding = |binding| binder::PlannedBinding {
+            binding,
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            stages: vk::ShaderStageFlags::COMPUTE,
+            slot: None,
+            immutable: None,
+            source: Source::Block { dword: 0, field: 0, class: binder::Class::Address8 },
+            detail: BindingDetail::Single,
+            kind: DescKind::StorageBuffer,
+        };
+        let sampler = binder::PlannedBinding {
+            ty: vk::DescriptorType::SAMPLER,
+            immutable: Some([0; 4]),
+            source: Source::StaticSampler([0; 4]),
+            kind: DescKind::Sampler { static_words: Some([0; 4]) },
+            ..binding(2)
+        };
+        let plan = BindPlan::fixture(vec![binding(0), binding(1), sampler], vec![], vec![], vec![], vec![]);
+        let write = |binding, offset| DescriptorWrite {
+            set: 0, binding, ty: vk::DescriptorType::STORAGE_BUFFER, sampler: vk::Sampler::null(),
+            resource: DescriptorResource::Buffer(crate::startup_reader_draws::BufferSlice {
+                buffer: vk::Buffer::from_raw(1), offset, range: 128, lease: Arc::new(()),
+            }),
+        };
+        let limits = vk::PhysicalDeviceLimits {
+            min_storage_buffer_offset_alignment: 16, max_storage_buffer_range: 128, ..Default::default()
+        };
+        pyramid_writes(&plan, &[write(0, 0), write(1, 128)], &limits)?;
+        assert!(pyramid_writes(&plan, &[write(1, 128), write(0, 0)], &limits).is_err());
+        assert!(pyramid_writes(&plan, &[write(0, 0), write(1, 1)], &limits).is_err());
+        assert!(pyramid_writes(&plan, &[write(0, 0)], &limits).is_err());
+        assert!(pyramid_writes(&plan, &[write(0, 0), write(1, 128), write(2, 0)], &limits).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compute_item_indirect_checks_the_exact_argument_range_and_retains_its_generation() {
+        use ash::vk::Handle;
+        let lease = Arc::new(());
+        let backing = |handle, base, size| RootBacking {
+            buffer: vk::Buffer::from_raw(handle), base, size, generation: 42, lease: lease.clone(),
+        };
+        for bad in [backing(0, 0, 32), backing(1, 2, 32), backing(1, 4, 11), backing(1, u64::MAX - 3, 32)] {
+            assert!(DispatchGroups::indirect(0x1000, bad).is_err());
+        }
+        let groups = DispatchGroups::indirect(0x1000, backing(1, 16, 12)).unwrap();
+        assert_eq!(Arc::strong_count(&lease), 2);
+        assert!(!groups.empty());
+        let DispatchGroups::Indirect { backing, .. } = &groups else { panic!() };
+        let b = indirect_dependency(backing);
+        assert_eq!((b.buffer, b.offset, b.size), (vk::Buffer::from_raw(1), 16, 12));
+        assert_eq!(b.src_stage_mask, vk::PipelineStageFlags2::COMPUTE_SHADER);
+        assert_eq!(b.src_access_mask, vk::AccessFlags2::SHADER_STORAGE_WRITE);
+        assert_eq!(b.dst_stage_mask, vk::PipelineStageFlags2::DRAW_INDIRECT);
+        assert_eq!(b.dst_access_mask, vk::AccessFlags2::INDIRECT_COMMAND_READ);
+        drop(groups);
+        assert_eq!(Arc::strong_count(&lease), 1);
+    }
+
+    #[test]
+    fn compute_item_direct_keeps_empty_grid_and_per_axis_limits() {
+        let limits = [8, 4, 2];
+        assert!(!DispatchGroups::Direct(limits).empty());
+        assert!(DispatchGroups::Direct(limits).within_limits(limits));
+        for axis in 0..3 {
+            let mut counts = limits;
+            counts[axis] = 0;
+            assert!(DispatchGroups::Direct(counts).empty());
+            counts[axis] = limits[axis] + 1;
+            assert!(!DispatchGroups::Direct(counts).within_limits(limits));
+        }
+    }
+
+    #[test]
+    fn compute_item_stride_claim_requires_exact_stage_field_dword_and_live_owner() {
+        let cs = vk::ShaderStageFlags::COMPUTE;
+        let field = "buffer_stride_2";
+        let claim = "push stride buffer_stride_2 (1 dword at 4): only its typed buffer owner supplies it";
+        let fixture = || BindPlan::fixture(
+            vec![], vec![],
+            vec![binder::StagePlan {
+                flags: cs, remap: vec![(2, 7)], push_offset: 0, push_dwords: 5,
+                user: vec![], user_at: 0, strides: vec![(field.into(), 4)], meshlet_base: None,
+            }],
+            vec![(cs, claim.into())], vec![],
+        );
+        let mut plan = fixture();
+        let fields = claim_compute_strides(&mut plan).unwrap();
+        assert_eq!(fields, [(4, 7)]);
+        plan.require_complete().unwrap();
+        assert_eq!(stride_values(&fields, &[(7, 52)]).unwrap(), [(4, 52)]);
+        assert!(stride_values(&fields, &[]).is_err());
+        assert!(stride_values(&fields, &[(7, 0)]).is_err());
+        assert!(stride_values(&fields, &[(2, 52)]).is_err());
+        for extra in [
+            (vk::ShaderStageFlags::VERTEX, claim.to_owned()),
+            (cs, claim.replace("at 4", "at 5")),
+            (cs, claim.replace(field, "buffer_stride_3")),
+            (cs, "push stride without a reflected field".to_owned()),
+        ] {
+            let mut plan = fixture();
+            plan.owner_claims.push(extra.clone());
+            assert!(claim_compute_strides(&mut plan).is_err());
+            assert_eq!(plan.owner_claims, [extra]);
+        }
+        let mut missing = fixture();
+        missing.stages[0].remap.clear();
+        assert!(claim_compute_strides(&mut missing).is_err());
+        assert_eq!(missing.owner_claims.len(), 1);
+        let mut absent = fixture();
+        absent.stages[0].strides.clear();
+        assert!(claim_compute_strides(&mut absent).is_err());
+    }
 
     #[test]
     fn float_mode_scan_rejects_unsupported_width() {

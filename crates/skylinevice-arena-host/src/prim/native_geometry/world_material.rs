@@ -50,10 +50,11 @@
 //! * Path A (`S+48 == 0`): `flag != 0 && 4*[E+CFD] != 0 && word_E3F5362 != 0` publishes
 //!   `4*[E+CFD]` zero bytes to slot `word_E3F5362`; constants from `S+8`, only when slot and
 //!   size are nonzero.
-//! * Path B (`S+48 != 0`): `id != 0xFF` is refused ([`Refusal::PrebuiltScalarStorageRelative`]);
+//! * Path B (`S+48 != 0`): a proven inactive `id != 0xFF` only stamps the trailing epoch,
+//!   regardless of the flag (002EBC2F..002EBD3A). For the constant arm,
 //!   `id == 0xFF && flag != 0` publishes the trailing record `prebuilt[k3].ptr` (`4*[E+CFD]`
 //!   bytes) to `word_E3F5362` when both are nonzero, then stamps `prebuilt[k3].epoch`;
-//!   `flag == 0` does neither. Constants come from `prebuilt[D[i]].ptr` (size from `L+0x18`)
+//!   `id == 0xFF && flag == 0` does neither. Constants come from `prebuilt[D[i]].ptr` (size from `L+0x18`)
 //!   when slot and size are nonzero; every `D[i]` entry is stamped, also with a null slot.
 //! * Texture handle: plain pointer, or tagged (bit 63; the full u16 index at `[h & ~bit63] + 6`
 //!   (retail uses all 16 bits) into the `qword_E76F230` 16-byte entries; `min(entry[12], entry[14]) == 0` is a dead
@@ -62,9 +63,11 @@
 //! # Explicit limitation
 //!
 //! Path B `id != 0xFF`: stock writes `(u32)prebuilt[k3].ptr - RendererLegacyStorageBaseInput` as
-//! an SH scalar. That is a difference of a title pointer and a console legacy-storage base; no
-//! shader consumer of it is proven on the native pass, so it is not given a meaning here. The
-//! call is refused before any write, counted, and invalidates the pass.
+//! an SH scalar only for stages accepting that dword. The shared material binder verifies the
+//! linked window and every present stage's reflected user-data end. Active or unproven scalars
+//! still refuse before any write ([`Refusal::PrebuiltScalarStorageRelative`]). Only the
+//! depth-specific planner can additionally extract the verified VS 5136 block. Its consumer
+//! must bind the separate payload and cannot apply the generic plan alone.
 //!
 //! # Failure
 //!
@@ -160,7 +163,7 @@ pub(crate) enum Refusal {
     ConstantSlotOutOfRange,
     NullConstantSource,
     NullPrebuiltRecord,
-    /// Path B pass id byte `!= 0xFF`: a legacy-storage-relative scalar with no proven consumer.
+    /// Path B scalar is active or cannot be proven inactive across all graphics stages.
     PrebuiltScalarStorageRelative,
     ApplyFailed,
 }
@@ -341,6 +344,11 @@ pub(crate) struct ResolvedPass<R> {
 /// Native effect tables. Resolves `(effect, selector, pass_index)` without touching a handle.
 pub(crate) trait EffectCatalogue {
     type Readiness: Clone;
+
+    fn inactive_graphics_scalar(&self, _image: usize, _pass: usize, _id: u8) -> bool {
+        false
+    }
+
     fn resolve(
         &self,
         mem: &dyn TitleMemory,
@@ -377,6 +385,10 @@ pub(crate) struct OwnedEffects;
 
 impl EffectCatalogue for OwnedEffects {
     type Readiness = Arc<EffectReadiness>;
+
+    fn inactive_graphics_scalar(&self, image: usize, pass: usize, id: u8) -> bool {
+        super::material_bind::inactive_graphics_scalar(image, pass, id)
+    }
 
     fn resolve(
         &self,
@@ -483,6 +495,9 @@ pub(crate) struct TextureRecord {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum MaterialOp {
+    /// VS 5136 needs the owned 80-byte payload returned by plan_depth_material.
+    /// The generic publisher cannot provide this binding.
+    DepthPayloadRequired,
     /// Publish `bytes` (copied at plan time) as the transient constant of semantic id `slot`.
     Constant { slot: u16, bytes: Vec<u8> },
     /// Class-0 bind of the texture record at semantic id `slot`.
@@ -643,6 +658,76 @@ pub(crate) fn plan_material<M: TitleMemory, C: EffectCatalogue>(
     selector: u8,
     pass_index: u32,
 ) -> std::result::Result<MaterialPlan<C::Readiness>, Skip> {
+    plan_with_scalar(mem, catalogue, image, set, selector, pass_index, |_, _, _| false)
+        .map(|(plan, _)| plan)
+}
+
+const DEPTH_EFFECT: &str = "standard_uber_4lyr_dpm_dfm_dm_hbb";
+
+fn depth_payload_proven(
+    resolved: &ResolvedPass<Arc<EffectReadiness>>,
+    id: u8,
+    k3: usize,
+    window: Option<(u8, u8)>,
+) -> bool {
+    use crate::startup_effect_readiness::PassStages;
+    if resolved.name != DEPTH_EFFECT || resolved.pass_ordinal != 0 || id != 1
+        || k3 != 2 || resolved.param_dwords != 20 || window != Some((10, 2))
+    {
+        return false;
+    }
+    let ready = &resolved.readiness;
+    let Some(effect) = ready.effect(DEPTH_EFFECT) else { return false };
+    if effect.ordinal != resolved.effect_ordinal {
+        return false;
+    }
+    let Some(stages @ PassStages::Graphics { vertex, fragment: None, .. }) =
+        effect.passes.first().map(|pass| &pass.stages)
+    else { return false };
+    if (vertex.family, vertex.ordinal) != (0, 5136) {
+        return false;
+    }
+    let Some(program) = ready.stage(*vertex).and_then(|stage| stage.program.as_ref()) else {
+        return false;
+    };
+    if program.reflection.user_data_dwords.end != 12 {
+        return false;
+    }
+    let Ok(input) = sv_shader::fxdb::pass_stage_input(ready, stages, *vertex) else {
+        return false;
+    };
+    sv_shader::ngg::is_fast_launch(&input)
+        && input.code.len() == 5024
+        && sv_shader::fnv1a64(input.code) == 0xd76b_d433_eed8_e318
+}
+
+/// 002EBC6A: the active scalar selects prebuilt[k3]. Snapshot its contents for
+/// the depth consumer, never the guest pointer or its legacy-storage offset.
+pub(crate) fn plan_depth_material<M: TitleMemory>(
+    mem: &M,
+    image: usize,
+    set: usize,
+    selector: u8,
+    pass_index: u32,
+) -> std::result::Result<(MaterialPlan<Arc<EffectReadiness>>, Option<[u8; 80]>), Skip> {
+    plan_with_scalar(mem, &OwnedEffects, image, set, selector, pass_index, |resolved, id, k3| {
+        let Ok(Some(link)) = native_pass_link(image, resolved.pass) else { return false };
+        link.effect == resolved.name && link.ordinal == resolved.pass_ordinal
+            && depth_payload_proven(resolved, id, k3,
+                crate::startup_native_pass_slots::linked_scalar_window(&link.user))
+    })
+}
+
+fn plan_with_scalar<M: TitleMemory, C: EffectCatalogue>(
+    mem: &M,
+    catalogue: &C,
+    image: usize,
+    set: usize,
+    selector: u8,
+    pass_index: u32,
+    allow_payload: impl FnOnce(&ResolvedPass<C::Readiness>, u8, usize) -> bool,
+) -> std::result::Result<(MaterialPlan<C::Readiness>, Option<[u8; 80]>), Skip> {
+    let mut payload = None;
     let effect = mem.u64_at(set + SET_EFFECT).or_skip("binding set +0")? as usize;
     let resolved = catalogue.resolve(mem, image, effect, selector, pass_index)?;
     let name = resolved.name;
@@ -702,18 +787,42 @@ pub(crate) fn plan_material<M: TitleMemory, C: EffectCatalogue>(
             });
         }
     } else {
-        if id != 0xFF {
-            return skip(
-                Refusal::PrebuiltScalarStorageRelative,
-                format!(
-                    "{name} pass {ordinal}: id {id:#04x} writes a legacy-storage-relative scalar (prebuilt[{}]); no proven consumer",
-                    layout.k3
-                ),
-            );
+        if id != 0xFF && !catalogue.inactive_graphics_scalar(image, resolved.pass, id) {
+            if !allow_payload(&resolved, id, layout.k3) {
+                return skip(
+                    Refusal::PrebuiltScalarStorageRelative,
+                    format!(
+                        "{name} pass {ordinal}: legacy-storage-relative scalar {id:#04x} (prebuilt[{}]) is active or lacks reflection proof",
+                        layout.k3
+                    ),
+                );
+            }
+            let entry = prebuilt.checked_add(PREBUILT_BYTES * layout.k3)
+                .filter(|at| at.checked_add(PREBUILT_BYTES).is_some())
+                .ok_or_else(|| Skip {
+                    reason: Refusal::UnreadableInput,
+                    detail: "depth prebuilt record overflow".into(),
+                })?;
+            let src = mem.u64_at(entry).or_skip("depth prebuilt record")? as usize;
+            if src == 0 {
+                return skip(Refusal::NullPrebuiltRecord, "depth trailing record is null");
+            }
+            let mut bytes = [0; 80];
+            if src.checked_add(bytes.len()).is_none() {
+                return skip(Refusal::UnreadableInput, "depth payload range overflow");
+            }
+            mem.read(src, &mut bytes).map_err(|error| Skip {
+                reason: Refusal::UnreadableInput,
+                detail: format!("depth payload: {error:#}"),
+            })?;
+            payload = Some(bytes);
+            ops.push(MaterialOp::DepthPayloadRequired);
         }
-        if flag != 0 {
+        // 002EBC2F..002EBD3A: the scalar path joins the epoch store even
+        // when no stage accepts the dword. Only FF publishes a constant.
+        if id != 0xFF || flag != 0 {
             let entry = prebuilt + PREBUILT_BYTES * layout.k3;
-            if param_bytes != 0 && trailing != 0 {
+            if id == 0xFF && param_bytes != 0 && trailing != 0 {
                 check_constant_slot(name, trailing)?;
                 let src = mem.u64_at(entry).or_skip("prebuilt trailing record")? as usize;
                 if src == 0 {
@@ -818,7 +927,7 @@ pub(crate) fn plan_material<M: TitleMemory, C: EffectCatalogue>(
             ops.push(stamp_op(mem, entry + PREBUILT_EPOCH)?);
         }
     }
-    Ok(MaterialPlan {
+    let plan = MaterialPlan {
         image,
         effect,
         name,
@@ -829,7 +938,8 @@ pub(crate) fn plan_material<M: TitleMemory, C: EffectCatalogue>(
         fixed: FixedChanges::of_row(&resolved.row),
         epoch,
         ops,
-    })
+    };
+    Ok((plan, payload))
 }
 
 // ---------------------------------------------------------------------------- apply
@@ -848,13 +958,17 @@ pub(crate) fn apply_material<M: TitleMemory, R>(
     ring: &mut FrameRing,
     state: &mut MaterialState,
 ) -> Result<()> {
+    if plan.ops.contains(&MaterialOp::DepthPayloadRequired) {
+        state.invalidate();
+        anyhow::bail!("{} requires a depth draw owner with the VS 5136 payload", plan.name);
+    }
     let touched: Vec<(SlotClass, u16)> = plan
         .ops
         .iter()
         .filter_map(|op| match op {
             MaterialOp::Constant { slot, .. } => Some((SlotClass::C3, *slot)),
             MaterialOp::Texture { slot, .. } => Some((SlotClass::C0, *slot)),
-            MaterialOp::Stamp { .. } => None,
+            MaterialOp::Stamp { .. } | MaterialOp::DepthPayloadRequired => None,
         })
         .collect();
     let checkpoint = match tables.checkpoint(ROUTE, &touched) {

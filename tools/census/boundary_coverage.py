@@ -170,6 +170,33 @@ def load_entry_cuts(path):
     return cuts
 
 
+def resource_access_chain(entry_rva, rs):
+    """The state-block observer alone can still replay the unsafe stock body."""
+    def destination(at):
+        op = rs(at, 5)
+        if len(op) != 5 or op[0] != 0xE9:
+            return None
+        return at + 5 + struct.unpack_from("<i", op, 1)[0]
+
+    block = destination(entry_rva)
+    if block is None:
+        return False
+    # Saved argument registers, image in r9, IAT call, handled return or
+    # restored registers and a tail jump. Only the IAT displacement varies.
+    head = bytes.fromhex("57565251415041514883ec084c8d0d")
+    tail = bytes.fromhex("4883c4084885d20f84050000004883c430c341594158595a5e5f")
+    if (rs(block, 15) != head or rs(block + 15, 4) != struct.pack("<I", (-block - 19) & 0xFFFFFFFF)
+            or rs(block + 19, 2) != b"\xff\x15" or rs(block + 25, len(tail)) != tail):
+        return False
+    access = destination(block + 25 + len(tail))
+    if access is None:
+        return False
+    # S1 emit() loads the image into rdi and returns or traps on native error.
+    start = b"\x48\x8d\x3d" + struct.pack("<I", (-access - 7) & 0xFFFFFFFF)
+    return (rs(access, 13) == start + bytes.fromhex("4883ec08ff15")
+            and rs(access + 17, 11) == bytes.fromhex("4883c40885c07501c30f0b"))
+
+
 def whole_entry_installed(entry, cuts, rb, rs):
     cut = cuts.get(entry)
     if cut is None or cut.scope != "whole":
@@ -177,7 +204,8 @@ def whole_entry_installed(entry, cuts, rb, rs):
     n = len(cut.stock_prefix)
     original, staged = rb(entry + SHIFT, n), rs(entry + SHIFT, n)
     return (original == cut.stock_prefix and len(staged) == n and staged != original
-            and original[0] != 0xE9 and staged[0] == 0xE9)
+            and original[0] != 0xE9 and staged[0] == 0xE9
+            and (entry != 0x0023F890 or resource_access_chain(entry + SHIFT, rs)))
 
 
 def edge_status(caller, site, callee, rb, rs, cuts, coverage, native_jobs):
@@ -209,6 +237,12 @@ def main():
 
     rules = load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
     coverage = {callee: rule_status(rule, rb, rs) for callee, rule in rules.items()}
+    # All three producers keep stock declaration calls. The state-block
+    # observer alone would still allow stock replay without the S1 bridge.
+    if not whole_entry_installed(0x0023F890, cuts, rb, rs):
+        for producer in (0x013444E0, 0x00219B00, 0x0131FD30):
+            if coverage.get(producer):
+                coverage[producer] = None
     # Release-family rows additionally need the exact stock window, an .svtext detour and an
     # intact CPU rejoin anchor (CONSOLE_STORAGE_CUTS); a covered.tsv rule alone is not enough.
     for callee in CONSOLE_STORAGE_CUTS:

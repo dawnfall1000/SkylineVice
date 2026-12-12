@@ -58,14 +58,15 @@ _ANCHORS = (
                  "c5f857c031f6c5fc114020c5fc110048898398000000"),
     (sym("Row180NestedSubsurfaceAnchorsAnchor20"), "84c00f852bffffff"),
     (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41"),
+    # Preserve the stock call to 0133DEE0. Its CPU pack reads only the
+    # published view/backing dimensions and root counts from the native bank.
+    (sym("Row180NestedSubsurfaceGuardsAnchor22"), "e8c9810100"),
 )
 
 # First accesses that can take the row-180 bank into still-legacy readers.
-# 01325D12 is a CPU/compute-facing use of the owner; 036B68D2 and 036B697E
-# hand it to the subsurface passes. 064DDA53 otherwise enters the alias-first
-# legacy destructor at 064AECB0.
+# 036B68D2 and 036B697E hand it to the subsurface passes. 064DDA53
+# otherwise enters the alias-first legacy destructor at 064AECB0.
 _GUARDS = (
-    (sym("Row180NestedSubsurfaceGuardsAnchor22"), "e8c9810100"),
     (sym("Row180NestedSubsurfaceGuardsAnchor23"), "4c8d35d7948608"),
     (sym("Row180NestedSubsurfaceGuardsAnchor24"), "4c8d352b948608"),
     (sym("Row180NestedSubsurfaceGuardsAnchor25"), "e85812fdff"),

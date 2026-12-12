@@ -223,6 +223,18 @@ fn block_for(image: usize, tls: usize, lane: u32) -> Result<usize> {
     Ok(block)
 }
 
+/// Return this guest thread's persistent block for an engine binding published
+/// outside a render job. Leave TLS and the job's reset state untouched.
+///
+/// # Safety
+/// `image` must identify the current title and `tls` the calling guest thread's
+/// TLS base. Use the same lane as [`enter`]. Only the owning thread may access
+/// the returned block, and only for engine state, never console commands.
+pub unsafe fn block_for_publication(image: usize, tls: usize, lane: u32) -> Result<usize> {
+    ensure!(image != 0 && tls != 0, "thread render publication without a title image or guest TLS");
+    block_for(image, tls, lane)
+}
+
 /// The block that contains `addr`, if any (lock-free; any thread's block).
 pub fn block_containing(addr: usize) -> Option<usize> {
     let lo = BLOCK_BOUNDS[0].load(Ordering::Acquire);
@@ -441,6 +453,28 @@ mod tests {
     /// A fake guest TLS base (leaked, so every test gets its own block): the slot sits 0x28 below.
     fn fake_tls() -> usize {
         Box::leak(vec![0usize; 64].into_boxed_slice()).as_mut_ptr() as usize + 32 * 8
+    }
+
+    #[test]
+    fn publication_preserves_tls_and_carries_storage_and_dirty_bits_into_the_next_job() {
+        let image = fake_image();
+        let tls = fake_tls();
+        let slot = 0x40 + 8 * 0x11;
+        unsafe {
+            let block = block_for_publication(image, tls, 3).unwrap();
+            wr::<i32>(block + PASS_KIND, 7);
+            wr::<usize>(block + slot, 0x1234);
+            wr::<u64>(block + 0x20, 4);
+            assert_eq!(block_for_publication(image, tls, 3).unwrap(), block);
+            assert_eq!(rd::<i32>(block + PASS_KIND), 7, "no job reset at publication");
+            assert_eq!(rd::<usize>(tls - TLS_CONTEXT), 0);
+            assert_eq!(current(), None);
+            let scope = enter(image, tls, 3).unwrap();
+            assert_eq!(scope.ctx(), block);
+            assert_eq!(rd::<i32>(block + PASS_KIND), -1);
+            assert_eq!(rd::<usize>(block + slot), 0x1234);
+            assert_eq!(rd::<u64>(block + 0x20) & 4, 4);
+        }
     }
 
     #[test]

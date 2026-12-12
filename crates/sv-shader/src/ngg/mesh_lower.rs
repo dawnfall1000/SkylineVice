@@ -85,15 +85,25 @@ pub fn lower_mesh(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered>
     let prog = crate::decode(input.code)?;
     let mut code = input.code.to_vec();
     let mut required_zero_user_bits = vec![];
-    if let Some(sel) = indirect_selection(&prog) {
+    if let Some(sel) = direct_selector(&prog, input.user_sgprs) {
         let at = sel.branch_pc as usize;
         let w = u32::from_le_bytes(code[at..at + 4].try_into()?);
         // s_cbranch_scc0 (SOPP 4) -> s_branch (SOPP 2): the list-lookup arm is the fall-through and becomes dead.
         code[at..at + 4].copy_from_slice(&((w & !0x007f_0000) | (2 << 16)).to_le_bytes());
         required_zero_user_bits.push((sel.user_dword, sel.mask));
     }
+    lower_mesh_code(input, &code, opts, &Default::default(), required_zero_user_bits)
+}
+
+fn lower_mesh_code(
+    input: &StageInput<'_>,
+    code: &[u8],
+    opts: &Options,
+    reflection: &crate::reflect::ReflectOptions,
+    required_zero_user_bits: Vec<(u32, u32)>,
+) -> Result<MeshLowered> {
     let mut m = input.clone();
-    m.code = &code;
+    m.code = code;
     m.stage = Stage::Compute;
     m.compute = Some(ComputeIn {
         workgroup: [LANES, 1, 1],
@@ -103,7 +113,8 @@ pub fn lower_mesh(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered>
         scratch_dwords_per_thread: 0,
     });
     let o = Options { wave: WaveModel::Workgroup, ..opts.clone() };
-    let lowered = crate::driver::lower(&m, &o).with_context(|| format!("mesh lowering of {}", input.key))?;
+    let lowered = crate::driver::lower_with_reflection(&m, &o, reflection)
+        .with_context(|| format!("mesh lowering of {}", input.key))?;
     Ok(MeshLowered { required_zero_user_bits, lowered, max_vertices: MAX_VERTICES, max_primitives: MAX_PRIMITIVES, workgroup: [LANES, 1, 1] })
 }
 
@@ -123,7 +134,23 @@ pub fn is_fast_launch(input: &StageInput<'_>) -> bool {
 /// `meshlet_base + i`; [`MeshLowered::required_zero_user_bits`] must be clear in the pushed user dwords.
 pub fn lower_mesh_stage(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered> {
     ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
-    let mut m = lower_mesh(input, opts)?;
+    label_mesh_stage(input, lower_mesh(input, opts)?)
+}
+
+/// Preserve the retail GPU meshlet-list lookup and both selector bits. The caller
+/// supplies the runtime element type of the list table discovered in the shader.
+pub fn lower_mesh_list_stage(
+    input: &StageInput<'_>,
+    opts: &Options,
+    reflection: &crate::reflect::ReflectOptions,
+) -> Result<MeshLowered> {
+    ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
+    let prog = crate::decode(input.code)?;
+    list_selector(&prog, input.user_sgprs, reflection).with_context(|| format!("meshlet list of {}", input.key))?;
+    label_mesh_stage(input, lower_mesh_code(input, input.code, opts, reflection, vec![])?)
+}
+
+fn label_mesh_stage(input: &StageInput<'_>, mut m: MeshLowered) -> Result<MeshLowered> {
     ensure!(
         m.lowered.push.field(MESHLET_BASE_FIELD).is_some_and(|f| f.dwords == 1),
         "{}: mesh lowering has no one-dword {MESHLET_BASE_FIELD} push field",
@@ -555,11 +582,102 @@ pub struct IndirectSelection {
     pub branch_pc: u32,
 }
 
+// Follow the value at the test, not the register's final value. FXDB 0-5136
+// copies s[18:19] to s[44:45] before a forward conditional and tests s44.
+// Every reaching definition must trace back to the same entry SGPR.
+fn selector_origin(prog: &Program, test: usize, branch: u32, src: u32) -> Option<u32> {
+    let cfg = crate::cfg::build(prog).ok()?;
+    let start = cfg.blocks.iter().position(|b| b.first <= test && test <= b.last)?;
+    if prog.ins[cfg.blocks[start].last].pc != branch {
+        return None;
+    }
+    let mut work = vec![(start, test, src)];
+    let mut seen = std::collections::BTreeSet::new();
+    let mut origin = None;
+    while let Some((id, end, mut reg)) = work.pop() {
+        if !seen.insert((id, end, reg)) {
+            continue;
+        }
+        let block = &cfg.blocks[id];
+        for i in prog.ins[block.first..end].iter().rev() {
+            let Some((first, count)) = crate::sr::plan::sgpr_writes(i, false) else { continue };
+            if !(first..first + count).contains(&reg) {
+                continue;
+            }
+            if !matches!(i.name, "s_mov_b32" | "s_mov_b64") {
+                return None;
+            }
+            let source = i.w[0] & 0xff;
+            if source + count > 106 {
+                return None;
+            }
+            reg = source + (reg - first);
+        }
+        if id == 0 && origin.replace(reg).is_some_and(|prior| prior != reg) {
+            return None;
+        }
+        for &pred in &block.pred {
+            work.push((pred, cfg.blocks[pred].last + 1, reg));
+        }
+    }
+    origin?.checked_sub(USER_BASE)
+}
+
 /// `s_and_b32 t, s(8+k), MASK ; s_cmp_lg_u32 0, t ; s_cbranch_scc0 -> direct` where the fall-through arm loads the
 /// list entry with a typed buffer load and ends in an unconditional jump to the join shared with the direct arm.
 /// Native selection draws one workgroup per selected meshlet (`meshlet_base + WorkgroupID.x`), so the direct arm
 /// (flag clear) is the only arm the lowering keeps. Returns `None` when the program has no such switch.
 pub fn indirect_selection(prog: &Program) -> Option<IndirectSelection> {
+    direct_selector(prog, (106 - USER_BASE) as u16)
+}
+
+/// Prove that USER[10] is used only to select the list on the direct depth path.
+/// In these audited programs the entry value of s18 feeds the mask at 0x4c.
+/// Its reads at 0x88/0x90 are confined to the skipped list arm, and 0x2ec
+/// overwrites it before any further direct-path use. A matching branch alone
+/// cannot establish that the remaining bits are unused.
+pub fn direct_selector_only(input: &StageInput<'_>) -> Result<Option<IndirectSelection>> {
+    use sha2::{Digest, Sha256};
+    const AUDITED: [&str; 4] = [
+        "796e622db123eb0c92202245f20d20a7c05e0f724b8aed114961ece531c55155",
+        "c0b2b9e69826f67e090c96f30cb5c7b28049b5c6bd79d7da1271fdb5d950cb94",
+        "02237083e6adb52d6a8f046178a471e8930c7a22357f8452ed93e9b5974a0c39",
+        "6ab711509e2dbe502a3ac3deb65ddc12717ca1e127d23e8966ff57d40c6cad42",
+    ];
+    if !is_fast_launch(input) || super::user_sgpr_base(input) != 8 || input.user_sgprs != 11 {
+        return Ok(None);
+    }
+    let digest = format!("{:x}", Sha256::digest(input.code));
+    if !AUDITED.contains(&digest.as_str()) {
+        return Ok(None);
+    }
+    let prog = crate::decode(input.code)?;
+    let expected = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 0x7c };
+    Ok(direct_selector(&prog, input.user_sgprs).filter(|sel| *sel == expected))
+}
+
+/// Material variant of the direct depth path. At 0x14 the copy to s44:45
+/// preserves both the list selector and the material offset. The branch at
+/// 0x7c skips the list reads at 0x88/0x90, while s45 remains live for binding
+/// 7 at 0x71c, 0x738, 0x7c0 and 0x7c8. USER[11] needs a separate producer.
+pub fn direct_material_selector(input: &StageInput<'_>) -> Result<Option<IndirectSelection>> {
+    use sha2::{Digest, Sha256};
+    const AUDITED: &str = "818fb45511742872e1868e586aa00e7b727e49ca791e65a7c97571e134fc2da0";
+    if !is_fast_launch(input) || super::user_sgpr_base(input) != 8 || input.user_sgprs != 12
+        || input.code.len() != 5024 || format!("{:x}", Sha256::digest(input.code)) != AUDITED
+    {
+        return Ok(None);
+    }
+    let prog = crate::decode(input.code)?;
+    let expected = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 0x7c };
+    Ok(direct_selector(&prog, input.user_sgprs).filter(|sel| *sel == expected))
+}
+
+fn direct_selector(prog: &Program, user: u16) -> Option<IndirectSelection> {
+    // A nested selector's inner branch chooses between two lists, never the group ID.
+    if nested_list_selection(prog).is_some() {
+        return None;
+    }
     for (k, i) in prog.ins.iter().enumerate() {
         // form A: s_and_b32 t, s(8+k), BIT ; s_cmp_lg_u32 0, t ; form B: s_bitcmp1_b32 s(8+k), bit
         let (src, mask, dst) = if i.name == "s_and_b32" && i.nw == 2 && i.w[1].count_ones() == 1 {
@@ -569,7 +687,7 @@ pub fn indirect_selection(prog: &Program) -> Option<IndirectSelection> {
         } else {
             continue;
         };
-        if !(super::USER_SGPR_BASE..106).contains(&src) {
+        if src >= 106 {
             continue;
         }
         let Some(window) = prog.ins.get(k + 1..(k + 16).min(prog.ins.len())) else { continue };
@@ -580,8 +698,14 @@ pub fn indirect_selection(prog: &Program) -> Option<IndirectSelection> {
             })
         };
         // the SCC-producing instruction must be the last SCC writer before the branch
-        let Some(br) = (if dst.is_some() {
-            window.iter().position(is_cmp).and_then(|c| window.get(c + 1))
+        let Some(br) = (if let Some(temp) = dst {
+            window.iter().position(is_cmp).and_then(|c| {
+                let overwritten = window[..c].iter().any(|op| {
+                    crate::sr::plan::sgpr_writes(op, false)
+                        .is_some_and(|(first, count)| (first..first + count).contains(&temp))
+                });
+                if overwritten { None } else { window.get(c + 1) }
+            })
         } else {
             window.iter().find(|x| x.name == "s_cbranch_scc0" || x.name == "s_cbranch_scc1")
         }) else {
@@ -595,7 +719,61 @@ pub fn indirect_selection(prog: &Program) -> Option<IndirectSelection> {
         let Some(before) = t.checked_sub(1).and_then(|b| prog.ins.get(b)) else { continue };
         let loads = prog.ins.get(k..t).is_some_and(|r| r.iter().any(|x| x.enc == Enc::MUBUF && x.name.starts_with("buffer_load_format")));
         if before.name == "s_branch" && before.branch_target() > target && loads {
-            return Some(IndirectSelection { user_dword: src - super::USER_SGPR_BASE, mask, branch_pc: br.pc });
+            let user_dword = selector_origin(prog, k, br.pc, src)?;
+            return (user_dword < u32::from(user)).then_some(IndirectSelection { user_dword, mask, branch_pc: br.pc });
+        }
+    }
+    None
+}
+
+const LIST_TABLE: &str = "USER[0]{0x20}+0x0[]";
+
+fn list_selector(prog: &Program, user: u16, reflection: &crate::reflect::ReflectOptions) -> Result<IndirectSelection> {
+    let sel = nested_list_selection(prog).context("missing nested meshlet-list selector")?;
+    ensure!(sel.user_dword < u32::from(user), "meshlet-list selector outside user data");
+    ensure!(reflection.runtime_typed_vsharp.contains_key(LIST_TABLE), "missing runtime type for {LIST_TABLE}");
+    Ok(sel)
+}
+
+/// FXDB 0-2262, PCs 130..228. Bit 28 skips both typed loads. Bit 27
+/// selects between them, with the second load falling through to the join.
+/// The only instruction between the first compare and branch is an SCC-neutral move.
+fn nested_list_selection(prog: &Program) -> Option<IndirectSelection> {
+    let ins = &prog.ins;
+    for (k, window) in ins.windows(6).enumerate() {
+        let [outer, mov, skip, table, inner, alt] = window else { continue };
+        let src = outer.w[0] & 0xff;
+        let tests = |i: &Inst, bit: u32| {
+            i.name == "s_bitcmp1_b32" && i.nw == 1 && i.w[0] & 0xffff == src | ((128 + bit) << 8)
+        };
+        if !(USER_BASE..106).contains(&src)
+            || !tests(outer, 28)
+            || mov.name != "s_mov_b32"
+            || mov.sdst7() == src
+            || skip.name != "s_cbranch_scc0"
+            || table.name != "s_load_dwordx4"
+            || table.w[..2] != [0xf408_0104, 0xfa00_0020]
+            || !tests(inner, 27)
+            || alt.name != "s_cbranch_scc0"
+        {
+            continue;
+        }
+        let target = |br: &Inst| ins.binary_search_by_key(&br.branch_target(), |i| i.pc);
+        let (Ok(second), Ok(join)) = (target(alt), target(skip)) else { continue };
+        if second < k + 8 || second >= join {
+            continue;
+        }
+        let jump = &ins[second - 1];
+        let first = &ins[second - 2];
+        let last = &ins[join - 1];
+        let load = |i: &Inst| i.enc == Enc::MUBUF && i.name == "buffer_load_format_x";
+        if jump.name == "s_branch"
+            && jump.branch_target() == skip.branch_target()
+            && load(first)
+            && load(last)
+            && (first.w[1] ^ last.w[1]) & 0xff00 == 0
+        {
+            return Some(IndirectSelection { user_dword: src - USER_BASE, mask: 1 << 28, branch_pc: skip.pc });
         }
     }
     None
@@ -639,6 +817,149 @@ mod tests {
     fn decode(words: &[u32]) -> Program {
         let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
         crate::decode::decode_program_general(&code).unwrap()
+    }
+
+    fn nested_list_words() -> Vec<u32> {
+        // Preserve the retail branch displacements, replacing unrelated arithmetic with nops.
+        let mut words = vec![0xbf80_0000; (0x228 - 0x130) / 4 + 1];
+        words[..7].copy_from_slice(&[
+            0xbf0d_9c12, 0xbe8c_0380, 0xbf84_003b, 0xf408_0104, 0xfa00_0020, 0xbf0d_9b12, 0xbf84_002a,
+        ]);
+        let a = (0x1e8 - 0x130) / 4;
+        words[a..a + 3].copy_from_slice(&[0xe000_2000, 0x8001_1001, 0xbf82_000d]);
+        let b = (0x220 - 0x130) / 4;
+        words[b..b + 3].copy_from_slice(&[0xe000_2000, 0x8001_1001, 0xbf81_0000]);
+        words
+    }
+
+    #[test]
+    fn nested_list_requires_outer_user_bit_and_runtime_type() {
+        let prog = decode(&nested_list_words());
+        assert_eq!(indirect_selection(&prog), None);
+        let mut reflection = crate::reflect::ReflectOptions::default();
+        assert!(list_selector(&prog, 11, &reflection).is_err());
+        reflection.runtime_typed_vsharp.insert(LIST_TABLE.into(), crate::api::Comp::Uint);
+        assert!(list_selector(&prog, 10, &reflection).is_err());
+        assert_eq!(
+            list_selector(&prog, 11, &reflection).unwrap(),
+            IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 8 }
+        );
+    }
+
+    #[test]
+    fn nested_list_rejects_changed_tests_targets_or_loads() {
+        for (pc, word) in [
+            (0x130, 0xbf0d_9a12),
+            (0x134, 0xbf0d_9b12),
+            (0x134, 0xbe92_0380),
+            (0x138, 0xbf84_0039),
+            (0x140, 0xfa00_0030),
+            (0x144, 0xbf0d_9b13),
+            (0x148, 0xbf84_002b),
+            (0x1e8, 0xe004_2000),
+            (0x1f0, 0xbf82_000b),
+            (0x220, 0xe004_2000),
+            (0x224, 0x8001_1101),
+        ] {
+            let mut words = nested_list_words();
+            words[(pc - 0x130) / 4] = word;
+            assert!(nested_list_selection(&decode(&words)).is_none(), "pc {pc:x}");
+        }
+    }
+
+    #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
+    #[test]
+    #[ignore = "requires a local retail shaders.rpf via SKYLINEVICE_SHADERS_RPF"]
+    fn mounted_direct_selector_only_requires_audited_isa_and_layout() -> Result<()> {
+        use std::io::{Read, Seek, SeekFrom};
+        use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+        let mut file = std::fs::File::open(std::env::var("SKYLINEVICE_SHADERS_RPF")?)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0e90_0dbf];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let catalog = decode_mode_one(
+            MountedMember { expected_path: path, opened_path: path, logical_len: bytes.len(), extended_stages: false },
+            bytes,
+        ).map_err(|e| anyhow::anyhow!("decode: {e:?}"))?;
+        for ordinal in [165, 552, 2715, 2937, 3320, 3500, 3829, 4832, 5108, 5136, 6294, 6303] {
+            let program = catalog.stages[0][ordinal as usize].program.as_ref().context("missing program")?;
+            let mut input = crate::fxdb::extracted_stage_input(
+                StageKey { family: 0, ordinal },
+                &catalog.bytes()[program.header.clone()],
+                &catalog.bytes()[program.code.clone()],
+                None,
+            )?;
+            let expected = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 0x7c };
+            if ordinal == 5136 {
+                assert_eq!(direct_selector_only(&input)?, None);
+                assert_eq!(direct_material_selector(&input)?, Some(expected));
+                input.user_sgprs = 11;
+                assert_eq!(direct_material_selector(&input)?, None);
+                input.user_sgprs = 12;
+                let mut changed = input.code.to_vec();
+                changed[0x738] ^= 1;
+                input.code = &changed;
+                assert_eq!(direct_material_selector(&input)?, None);
+                continue;
+            }
+            assert_eq!(direct_material_selector(&input)?, None);
+            assert_eq!(direct_selector_only(&input)?, Some(expected));
+            input.user_sgprs = 12;
+            assert_eq!(direct_selector_only(&input)?, None);
+            input.user_sgprs = 11;
+            let mut changed = input.code.to_vec();
+            changed[0x2ec] ^= 1;
+            input.code = &changed;
+            assert_eq!(direct_selector_only(&input)?, None);
+        }
+        Ok(())
+    }
+
+    fn selector_words(prefix: &[u32], src: u32) -> Vec<u32> {
+        let mut words = prefix.to_vec();
+        words.extend([
+            0x8718_ff00 | src, 1 << 28, // s_and_b32 s24, src, bit 28
+            0xbf07_1880, 0xbf84_0003, // s_cmp_lg_u32 0, s24; skip list if clear
+            0xe000_2000, 0x8003_0101, 0xbf82_0001, 0xbf80_0000, 0xbf81_0000,
+        ]);
+        words
+    }
+
+    #[test]
+    fn indirect_selection_tracks_copies_across_conditional_and_checks_user_range() {
+        let mut prefix = [0xbf80_0000; 0x4c / 4];
+        prefix[0x14 / 4] = 0xbeac_0412; // s_mov_b64 s[44:45], s[18:19]
+        prefix[0x20 / 4] = 0xbf84_0005; // conditional skip to 0x38
+        prefix[0x24 / 4] = 0xbe92_0380; // the original s18 can change after the copy
+        let p = decode(&selector_words(&prefix, 44));
+        let sel = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 0x58 };
+        assert_eq!(indirect_selection(&p), Some(sel));
+        assert_eq!(direct_selector(&p, 12), Some(sel));
+        assert_eq!(direct_selector(&p, 10), None);
+        assert_eq!(direct_selector(&decode(&selector_words(&[], 18)), 12).unwrap().user_dword, 10);
+        assert_eq!(direct_selector(&decode(&selector_words(&[], 44)), 12), None);
+    }
+
+    #[test]
+    fn indirect_selection_tracks_high_half_through_scalar_copy() {
+        let p = decode(&selector_words(&[0xbeac_0412, 0xbe99_032d, 0xbead_0380], 25));
+        assert_eq!(indirect_selection(&p).unwrap().user_dword, 11);
+    }
+
+    #[test]
+    fn indirect_selection_rejects_clobbers_or_disagreeing_definitions() {
+        for prefix in [
+            [0xbeac_0412, 0xbf84_0001, 0xbeac_0380], // one arm writes a constant
+            [0xbeac_0412, 0xbf84_0001, 0xbeac_0313], // one arm selects s19
+            [0xbe92_0380, 0xbeac_0412, 0xbf80_0000], // s18 overwritten before copy
+            [0xbeac_0412, 0x872c_802c, 0xbf80_0000], // arithmetic overwrites s44
+        ] {
+            assert_eq!(indirect_selection(&decode(&selector_words(&prefix, 44))), None);
+        }
+        let mut words = selector_words(&[], 18);
+        words.insert(2, 0xbe98_0380); // clobber s24 between mask and compare
+        assert_eq!(indirect_selection(&decode(&words)), None);
     }
 
     #[test]

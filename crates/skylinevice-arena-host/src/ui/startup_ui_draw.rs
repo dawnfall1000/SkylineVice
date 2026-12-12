@@ -544,24 +544,45 @@ impl UiRetailDepthStencil {
             state = state.depth_compare_op(compare(k[2])?);
         }
         if k[3] != 0 {
-            let op = |code| -> Result<_> {
-                Ok(match code {
-                    1 => vk::StencilOp::KEEP,
-                    3 => vk::StencilOp::REPLACE,
-                    _ => bail!("unsupported UI stencil opcode {code}"),
-                })
-            };
-            let face = vk::StencilOpState::default()
-                .compare_mask(u32::from(k[4]))
-                .write_mask(u32::from(k[5]))
-                .fail_op(op(k[6])?)
-                .depth_fail_op(op(k[7])?)
-                .pass_op(op(k[8])?)
+            for &code in &k[6..9] {
+                ensure!((1..=8).contains(&code), "unsupported UI stencil opcode {code}");
+            }
+            // The test reference remains dynamic and is set at draw time.
+            let face = sv_prim::startup_state_registry::DepthStencilState::from_key(&k)?
+                .to_vk()?
+                .front
                 .compare_op(compare(k[9])?);
             state = state.front(face).back(face);
         }
         Ok(state)
     }
+}
+
+#[test]
+fn ui_stencil_wrap_keeps_dynamic_reference_and_validates_operand() -> Result<()> {
+    let mut key = [0; 24];
+    key[3..10].copy_from_slice(&[1, 0xff, 0x1f, 1, 3, 7, 8]);
+    key[22] = 1;
+    let state = |key| UiRetailDepthStencil(key).state(vk::Format::UNDEFINED, vk::Format::S8_UINT);
+    let enabled = state(key)?;
+    for face in [enabled.front, enabled.back] {
+        assert_eq!(face.reference, 0);
+        assert_eq!(face.fail_op, vk::StencilOp::KEEP);
+        assert_eq!(face.depth_fail_op, vk::StencilOp::REPLACE);
+        assert_eq!(face.pass_op, vk::StencilOp::INCREMENT_AND_WRAP);
+        assert_eq!(face.compare_op, vk::CompareOp::ALWAYS);
+    }
+    assert!(UiRetailDepthStencil(key).state(vk::Format::UNDEFINED, vk::Format::UNDEFINED).is_err());
+    key[22] = 0;
+    assert!(state(key).is_err());
+    key[8] = 1;
+    assert_eq!(state(key)?.front.pass_op, vk::StencilOp::KEEP);
+    key[9] = 0;
+    assert!(state(key).is_err());
+    key[9] = 8;
+    key[6] = 0;
+    assert!(state(key).is_err());
+    Ok(())
 }
 
 /// Pass scope and lifetime already selected by the render graph. The view and

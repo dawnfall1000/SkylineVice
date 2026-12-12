@@ -353,6 +353,31 @@ impl CameraPublisher {
         Ok(done)
     }
 
+    /// Snapshot the actual graphics P binding, including a reused publication.
+    /// A slot rebound since publish_tp cannot provide this camera's projection.
+    pub(super) fn depth_projection(
+        &self,
+        tables: &BindTables,
+        id: u16,
+        frame: u64,
+    ) -> Result<sv_prim::bind_tables::ring::RingSlice> {
+        ensure!(self.frame == Some(frame), "depth projection recording changed");
+        let (_, generation) = self.last_p.as_ref().context("missing camera P publication")?;
+        let Some(Bound::Transient(bound)) = tables.gfx.get(SlotClass::C3, usize::from(id >> 2)) else {
+            anyhow::bail!("depth projection {id:#x} is not a graphics transient");
+        };
+        let slice = bound.slice.ring().context("depth projection is not ring-backed")?;
+        ensure!(
+            bound.generation == *generation && slice.generation == *generation,
+            "depth projection {id:#x} generation changed"
+        );
+        ensure!(
+            bound.bytes as usize == P_BYTES && slice.range == P_BYTES as u64,
+            "depth projection {id:#x} has {} bytes in range {}", bound.bytes, slice.range
+        );
+        Ok(slice.clone())
+    }
+
     /// Transform half of the ordinary camera publication; not an alternate-mode owner.
     pub fn publish_t(&mut self, tables: &mut BindTables, ring: &mut FrameRing,
         id: u16, t: &[u8; T_BYTES]) -> Result<bool> {

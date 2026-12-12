@@ -19,14 +19,14 @@
 //! `[ctx+0x125D8] = 0`, the `ctx+2*slot+0x7080` pending cells) are console.
 //!
 //! * [`collect`] reads the ranges (and copies their bytes) before the flags are cleared.
-//! * [`apply_cpu_stores`] performs the title-visible stores in stock order; the sibling solid-fill
-//!   owner (`startup_sf_surface_fill`) uses the same function.
+//! * [`apply_cpu_stores`] performs the title-visible stores in stock order for
+//!   the solid fill at `08D054C8` and ordered rectangle at `01A1F2CD`.
 //! * [`StageStore`] is the pending-constants record per HAL: a slot without a new range keeps its
 //!   last span (as the context does); a set left unconsumed at the next call for the HAL or at
 //!   frame end is a named refusal.
 //!
-//! **No entry cut is installed.** Of the ten callers only `08D054C8` has a native draw owner and
-//! it already skips `009210C0`; the entry cut (`attach_ps5_boundary_ui_constants.py`) lands per
+//! **No entry cut is installed.** The solid fill and ordered rectangle share
+//! the CPU stores at their own cuts. The entry cut lands per
 //! caller route together with that route's draw owner, which takes the pending set with
 //! [`take_pending`]. The result of `009210C0` (RAX of `00920E20`) is dead at every caller: 0.
 
@@ -401,7 +401,8 @@ mod tests {
             self.put::<u8>(FLAGS + i, 1);
         }
         fn fill_uniforms(&mut self) {
-            for dword in 0..UNIFORM_BYTES / 4 {
+            // The synthetic interface embeds live pointers starting at OWNER.
+            for dword in 0..(OWNER - UNIFORMS) / 4 {
                 self.put::<u32>(UNIFORMS + 4 * dword, 0x1000_0000 + dword as u32);
             }
         }
@@ -411,6 +412,15 @@ mod tests {
     fn a_semantic_in_both_tables_goes_to_stage_b_only() {
         let mut rig = Rig::new();
         rig.fill_uniforms();
+        for (field, target) in [
+            (OWNER, 0x9600),
+            (REFLECTION_A, 0x9100),
+            (REFLECTION_B, 0x9200),
+            (DECL_OWNER, 0x9400),
+            (PASS_ENTRY, 0x9300),
+        ] {
+            assert_eq!(rig.get::<usize>(field), rig.base() + target, "field {field:#x}");
+        }
         rig.semantic(3, TABLE_A, 2, 20, 16);
         rig.semantic(3, TABLE_B, 4, 40, 32);
         rig.flag(3);
@@ -500,9 +510,16 @@ mod tests {
         assert_eq!(taken.decl, 0xDEC1);
         assert!(store.take(0xAA).is_none());
         // the stage keeps its last span for a draw without a new range
-        assert_eq!(store.current(0xAA, Stage::B).unwrap().bytes.len(), 16);
+        // 00921176 / 009211AB: 16 dwords from offset 8 span four vec4s (64 bytes).
+        let check_span = |store: &StageStore| {
+            let bytes = &store.current(0xAA, Stage::B).unwrap().bytes;
+            assert_eq!(bytes.len(), 64);
+            assert_eq!(&bytes[..4], &(0x1000_0000u32 + 8).to_le_bytes());
+            assert_eq!(&bytes[60..], &(0x1000_0000u32 + 23).to_le_bytes());
+        };
+        check_span(&store);
         store.record(PendingStageConstants { hal: 0xAA, ranges: StageRanges::default(), decl: 0, scalars: vec![] }).unwrap();
-        assert_eq!(store.current(0xAA, Stage::B).unwrap().bytes.len(), 16);
+        check_span(&store);
         assert!(store.end_frame().is_err(), "a stranded set at frame end is a refusal");
         assert!(store.end_frame().is_ok(), "the refusal clears the stranded set");
     }

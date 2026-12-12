@@ -10,7 +10,9 @@ into its interior (checked offline over 06F684C0..06F705E0 / 03180380 / 08542A00
 
 1. Null-context console bytes (`NULL_SKIP`): the "work pending" byte `mov byte [ctx+0x12124],1`
    of the 44 declaration arms in 06F684C0 that call the context-free S1 bridge 0023F890 next (the
-   registered-backing arm 06F685D2 and its siblings), and the three `mov qword [ctx+0x125D8],0`
+   registered-backing arm 06F685D2 and its siblings), 11 declarations in 0131FD30 and 013444E0,
+   the 013451BA pending byte before the 0026A900 copy, five 0x81 declaration arms in 00219B00,
+   and the three `mov qword [ctx+0x125D8],0`
    clears (06F6EBAA, 06F6EE40, decal 03182CE7). Thunk: `test ctx,ctx; jz resume; <stock>; jmp
    resume`. Flags are dead after every site (the next flag consumer is preceded by a flag write or
    a call; checked per site). The declarations themselves stay with 0023F890's native bridge.
@@ -63,11 +65,13 @@ EXPORTS = (
     b"skylinevice_hair_dirty_arm_skipped",
     b"skylinevice_item_flag_declarations",
     b"skylinevice_item_bind_cpu_array",
+    b"skylinevice_hair_bind_view",
+    b"skylinevice_item_dispatch_indirect",
 )
 
 # `test reg, reg` per context register.
-TEST = {"rdi": "4885ff", "rbx": "4885db", "r14": "4d85f6", "rax": "4885c0", "rcx": "4885c9"}
-STORE_1 = {"rdi": "c6872421010001", "rbx": "c6832421010001", "r14": "41c6862421010001"}
+TEST = {"rdi": "4885ff", "rbx": "4885db", "r12": "4d85e4", "r14": "4d85f6", "rax": "4885c0", "rcx": "4885c9"}
+STORE_1 = {"rdi": "c6872421010001", "rbx": "c6832421010001", "r12": "41c684242421010001", "r14": "41c6862421010001"}
 CLEAR_125D8 = {"rax": "48c780d825010000000000", "rcx": "48c781d825010000000000"}
 
 # 06F684C0 declaration arms: `mov byte [ctx+0x12124],1`, next call 0023F890 (ELF VA, register).
@@ -84,13 +88,45 @@ DECLARATION_ARMS = (
     (0x06F6F277, "rbx"), (0x06F6F319, "rbx"), (0x06F6F349, "rbx"), (0x06F6F7BE, "rdi"),
     (0x06F6F8A3, "rdi"), (0x06F6FE3E, "rdi"), (0x06F70479, "rbx"), (0x06F705A9, "rbx"),
 )
+# World-frame producers reached from job 62. The pending byte is the only
+# console operation here. Retain the stock declaration calls and the complete
+# copy setup at 013451C3..01345209 (including r12 as the context argument).
+WORLD_PENDING = (
+    # Dirty key bank: preserve 06F6C463..49B and the CRenderer transfer thunk.
+    (0x06F6C45C, "rdi"),
+    # Preserve the CPU source and destination setup for 06F6F079 -> 0026A900.
+    (0x06F6F02F, "rdi"),
+    # 0131FD30 post-default root writers
+    (0x01328383, "rbx"), (0x013283C7, "r14"), (0x0133607A, "rbx"),
+    (0x01336258, "rbx"), (0x013362A2, "rbx"),
+    # 013444E0 declarations and copy
+    (0x01345197, "r12"), (0x013451BA, "r12"), (0x0134523B, "r12"),
+    (0x01345624, "r12"), (0x0134564C, "r12"), (0x01345674, "r12"), (0x013457BF, "rdi"),
+)
 CLEARS = ((0x06F6EBAA, "rax"), (0x06F6EE40, "rax"), (sym("DecalJobPendingStateClear"), "rcx"))
+
+
+# 06F6DA34 / 06F6DA45 call 00219B00. Three arms call 0023F890 directly.
+# 00219C9B jumps to the same epilogue that 00219D23 falls through to,
+# with a tail jump to 0023F890 at 00219D3C. Leave both continuations stock.
+LEAF_PENDING = (
+    (0x00219C9B, "r14"), (0x00219CDD, "r14"), (0x00219D04, "r14"),
+    (0x00219D23, "rbx"), (0x00219D56, "r14"),
+)
+
+
+# 08542C60: retain the original calls and CPU continuations after each store.
+PENDING_08542C60 = (
+    (0x08542CE2, "rdi"), (0x08542D36, "rdi"), (0x08542D94, "rdi"),
+    (0x08542DE5, "rdi"), (0x08542F57, "rdi"),
+)
 
 
 def null_skip_sites():
     """(ELF VA, stock hex, context register) of every single-instruction null-skip window."""
-    out = [(va, STORE_1[reg], reg) for va, reg in DECLARATION_ARMS]
+    out = [(va, STORE_1[reg], reg) for va, reg in DECLARATION_ARMS + WORLD_PENDING]
     out += [(va, CLEAR_125D8[reg], reg) for va, reg in CLEARS]
+    out += [(va, STORE_1[reg], reg) for va, reg in LEAF_PENDING + PENDING_08542C60]
     return tuple(out)
 
 
@@ -102,6 +138,30 @@ SELECTS = (  # (pass store, compare window) of select A and B
     (sym("HairSelectBPassStore"), sym("HairSelectBBoundCompare")),
 )
 BINDS = (sym("HairStageRebindA"), sym("HairStageRebindB"))
+
+# The semantic-zero branch stays stock. Verify compare, je, store and dirty mask
+# as a unit, replacing only the compare. The je displacement lands after the OR.
+VIEW_AX = "48398cd7c0390000741848898cd7c03900002403b910000000c4e2f9f7c148094720"
+VIEW_SI = "483984cfc0390000741a488984cfc03900004080e603b810000000c4e2c9f7c048094720"
+VIEW_AX_RCX = "483994f1c03900007418488994f1c03900002403ba10000000c4e2f9f7c248094120"
+VIEW_AX_R8 = "4a3994c7c039000074184a8994c7c03900002403ba10000000c4e2f9f7c248094720"
+VIEW_CX = "483984d7c03900007419488984d7c039000080e103b810000000c4e2f1f7c048094720"
+VIEW_BINDS = (
+    (0x06F6D897, VIEW_AX_RCX),
+    (sym("HairViewBindA"), VIEW_AX),
+    (sym("HairRotatingViewBindB"), VIEW_SI),
+    (sym("HairFirstViewBindB"), VIEW_AX),
+    (sym("HairSecondViewBindB"), VIEW_AX),
+    (0x08542E1F, VIEW_AX),
+    (0x08542E56, VIEW_AX),
+    (0x08542EA0, VIEW_AX),
+    (0x08542EE3, VIEW_AX_R8),
+    (0x08542F99, VIEW_CX),
+)
+
+INDIRECT_PASS = 0x08542FF1
+INDIRECT_BYTES = "410fb6ce488bb8700c0000"
+INDIRECT_REJOIN = 0x085431B1  # stock item +B8 check after the console reset
 
 DISPATCH_TAIL = sym("HairDispatchTailMark")            # mov byte [r14+0x12124],1
 DISPATCH_CALL = sym("HairDispatchTailCall")            # e8 -> 00920B80
@@ -195,6 +255,49 @@ def bind_thunk(base, va, iats):
     return t.finish()
 
 
+def view_bind_thunk(base, va, window, iats):
+    from installers.prim.attach_ps5_txd_views import _SAVE
+    t = _Thunk(base, _pe(va), window[:16], iats)
+    t.code = bytearray.fromhex(TEST["rcx" if window == VIEW_AX_RCX else "rdi"])
+    t.rel("0f85", "live")
+    t.emit(_SAVE)
+    if window in (VIEW_AX_RCX, VIEW_AX_R8):
+        t.emit("0fb7f84889d6")        # edi = zero_extend(ax), rsi = rdx before rdx becomes image
+    elif window == VIEW_CX:
+        t.emit("0fb7f94889c6")        # edi = zero_extend(cx), rsi = rax
+    elif window == VIEW_SI:
+        t.emit("0fb7fe4889c6")        # edi = zero_extend(si), rsi = rax
+    else:
+        t.emit("0fb7f84889ce")        # edi = zero_extend(ax), rsi = rcx
+    t.rel("488d15", 0)                # rdx = image
+    t.emit(b"\xb9" + struct.pack("<I", va))
+    t.call("bind_view")
+    t.emit("83f801")
+    t.rel("0f85", "reject")           # binding failure would leave stale input at dispatch
+    t.restore()
+    t.resume(va + len(window) // 2)
+    t.at("live")
+    t.replay()                        # restore stock compare flags for the original je
+    return t.finish()
+
+
+def indirect_pass_thunk(base, iats):
+    t = _Thunk(base, _pe(INDIRECT_PASS), INDIRECT_BYTES, iats)
+    t.emit("4d85ff")                # test r15,r15 after saving flags below the red zone
+    t.rel("0f85", "live")
+    t.emit("4889df410fb6f64c89e2")  # rdi = item (rbx), esi = r14b, rdx = root (r12)
+    t.rel("488d0d", 0)              # rcx = image
+    t.call("dispatch_indirect")
+    t.emit("83f801")
+    t.rel("0f85", "reject")         # never consume uninitialized indirect arguments
+    t.restore()
+    t.resume(INDIRECT_REJOIN)
+    t.at("live")
+    t.restore()
+    t.replay()
+    return t.finish()
+
+
 def dispatch_tail_thunk(base):
     original = STORE_1["r14"]
     t = _Thunk(base, _pe(DISPATCH_TAIL), original, {})
@@ -254,6 +357,8 @@ def install_hair_region_cuts(scene_code, scene_code_rva, export_iat_rva, app_ret
         "bound_stage": export_iat_rva(EXPORTS[1]),
         "bind_stage": export_iat_rva(EXPORTS[2]),
         "dirty_arm": export_iat_rva(EXPORTS[3]),
+        "bind_view": export_iat_rva(EXPORTS[6]),
+        "dispatch_indirect": export_iat_rva(EXPORTS[7]),
     }
     sites = null_skip_sites()
     for va, original, _ in sites:
@@ -263,6 +368,9 @@ def install_hair_region_cuts(scene_code, scene_code_rva, export_iat_rva, app_ret
         check(read_instructions, compare, BOUND_CMP)
     for va in BINDS:
         check(read_instructions, va, BIND)
+    for va, window in VIEW_BINDS:
+        check(read_instructions, va, window)
+    check(read_instructions, INDIRECT_PASS, INDIRECT_BYTES)
     check(read_instructions, DISPATCH_TAIL, STORE_1["r14"])
     check(read_instructions, DISPATCH_CALL, DISPATCH_CALL_BYTES)
     check(read_instructions, DIRTY_ARM, DIRTY_ARM_BYTES)
@@ -289,12 +397,16 @@ def install_hair_region_cuts(scene_code, scene_code_rva, export_iat_rva, app_ret
     for va in BINDS:
         place(va, BIND, lambda base, va=va: bind_thunk(base, va, iats))
         count += 1
+    for va, window in VIEW_BINDS:
+        place(va, window[:16], lambda base, va=va, window=window: view_bind_thunk(base, va, window, iats))
+        count += 1
+    place(INDIRECT_PASS, INDIRECT_BYTES, lambda base: indirect_pass_thunk(base, iats))
     place(DISPATCH_TAIL, STORE_1["r14"], dispatch_tail_thunk)
     place(DIRTY_ARM, DIRTY_ARM_BYTES, lambda base: dirty_arm_thunk(base, iats))
     base = scene_code_rva + len(scene_code)
     scene_code.extend(light_thunk(base, "488d15", export_iat_rva(EXPORTS[4])))  # rdx = image
     app_retarget(_pe(FLAG_DECLARATIONS), FLAG_DECLARATIONS_BYTES, base, b"\xe9")
-    return count + 3
+    return count + 4
 
 
 def install_hair_cpu_array_bind(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):

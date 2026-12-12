@@ -25,7 +25,17 @@ from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.sched.attach_ps5_row181_terrain_ped import EXPORTS as _WORLD, world_fence
 
-EXPORTS = ()
+BEGIN_IMAGES = b"skylinevice_begin_cull_phase_images"
+CAPTURE_IMAGES = b"skylinevice_capture_cull_phase_images"
+EXPORTS = (BEGIN_IMAGES, CAPTURE_IMAGES)
+
+# Observe the published fallback first and the chosen primary immediately before
+# the sampled-record loads. All three continuations run the original instructions.
+CULL_IMAGES = (
+    (0x0645C53E, "31f6498d7c2408", BEGIN_IMAGES, None),
+    (0x064488FA, "488b4028488b4018", CAPTURE_IMAGES, "b902000000"),  # ecx = default route 2
+    (0x06448A08, "488b4028488b5018", CAPTURE_IMAGES, "4489f1"),      # ecx = bank r14d
+)
 
 # Class 4: RIP-relative loads of the pyramid cells in functions with console reach
 # (01352640, 02080EC0, 024A0420, 02E33470, 0369E590).
@@ -73,4 +83,15 @@ def install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, 
             t.resume()
         else:
             t.replay()
+        install(site, original, t.finish())
+
+    for site, original, export, route in CULL_IMAGES:
+        t = _Thunk(scene_code_rva + len(scene_code), _pe(site), original, {"images": export_iat_rva(export)})
+        if route is not None:
+            t.emit("4c89e64889c2")  # rsi = block (r12), rdx = primary (rax)
+            t.emit(route)
+        t.image()
+        t.call("images")
+        t.restore()
+        t.replay()
         install(site, original, t.finish())

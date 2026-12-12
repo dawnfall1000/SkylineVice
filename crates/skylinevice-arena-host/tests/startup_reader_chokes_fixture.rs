@@ -279,6 +279,7 @@ fn add_native(image_base: usize, record: usize, kind: u32, aux: usize) -> Result
                 buffer,
                 offset: 0x100,
                 range: 0x400,
+                element_stride: None,
                 shader_offset: 4,
                 format: Some(vk::Format::R32_UINT),
                 lease,

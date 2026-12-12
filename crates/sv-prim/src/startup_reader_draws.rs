@@ -708,9 +708,22 @@ pub unsafe fn prepare_mesh_reads(rec: &mut Recording<'_>, image: usize, draw: &N
     unsafe { prepare_graphics_reads(rec, image, draw, vk::PipelineStageFlags2::MESH_SHADER_EXT) }
 }
 
-unsafe fn prepare_graphics_reads(
-    rec: &mut Recording<'_>, image: usize, draw: &NativeDraw, pre_raster: vk::PipelineStageFlags2,
+/// Prepare mesh and fragment image reads before a rendering scope. The caller
+/// declares its own mesh buffers independently of these descriptor writes.
+pub fn prepare_mesh_images(rec: &mut Recording<'_>, image: usize, writes: &[DescriptorWrite]) -> Result<()> {
+    prepare_graphics_images(rec, image, writes, vk::PipelineStageFlags2::MESH_SHADER_EXT)
+}
+
+fn prepare_graphics_images(
+    rec: &mut Recording<'_>, image: usize, writes: &[DescriptorWrite], pre_raster: vk::PipelineStageFlags2,
 ) -> Result<()> {
+    fn describe(write: &DescriptorWrite, index: usize, binding: &NativeBinding) -> String {
+        let prefix = format!("graphics set {} binding {}[{index}] {binding:?}", write.set, write.binding);
+        match binding {
+            NativeBinding::Image { view, .. } => format!("{prefix} view {view:?}"),
+            _ => prefix,
+        }
+    }
     let prepare = |rec: &mut Recording<'_>, binding: &NativeBinding, layout_use: ImageUse| -> Result<()> {
         #[cfg(not(reader_chokes_fixture))]
         if let NativeBinding::Image { owner, role, usage, lease, .. } = binding {
@@ -729,17 +742,26 @@ unsafe fn prepare_graphics_reads(
         }
         chokes::use_graphics_image(rec, image, binding, layout_use, pre_raster)
     };
-    for write in &draw.descriptors {
+    for write in writes {
         match &write.resource {
-            DescriptorResource::Image { binding, layout_use } => prepare(rec, binding, *layout_use)?,
+            DescriptorResource::Image { binding, layout_use } => {
+                prepare(rec, binding, *layout_use).with_context(|| describe(write, 0, binding))?;
+            }
             DescriptorResource::ImageArray(bindings) => {
-                for binding in bindings.iter() {
-                    prepare(rec, binding, ImageUse::Sampled)?;
+                for (index, binding) in bindings.iter().enumerate() {
+                    prepare(rec, binding, ImageUse::Sampled).with_context(|| describe(write, index, binding))?;
                 }
             }
             _ => {}
         }
     }
+    Ok(())
+}
+
+unsafe fn prepare_graphics_reads(
+    rec: &mut Recording<'_>, image: usize, draw: &NativeDraw, pre_raster: vk::PipelineStageFlags2,
+) -> Result<()> {
+    prepare_graphics_images(rec, image, &draw.descriptors, pre_raster)?;
     let buffers = !draw.vertex.is_empty()
         || draw.index.is_some()
         || draw
@@ -1577,8 +1599,7 @@ pub struct ComputeBinds {
     pub writes: Vec<DescriptorWrite>,
     /// The native binding behind each slot-served descriptor (bind-time contract checks).
     pub natives: Vec<(SlotKey, u32, NativeBinding)>,
-    /// Element stride of each typed-buffer descriptor whose owner knows it, by planned binding
-    /// (the ctx-inline structured CPU binds of `00933580` / `00936560`: `inline_stride`).
+    /// Element stride by planned binding, from the leased view or the ctx-inline owner.
     pub strides: Vec<(u32, u32)>,
     /// Owned CPU constant copies (`Bound::OwnedCpu`) the dispatch read: the recording retains
     /// them until its fence (t_47b44aa2 finding 1), so a binding's bytes outlive the item that
@@ -1718,8 +1739,10 @@ fn compute_descriptors_with(
             bail!("{key:?}: compute dispatch admits descriptor targets only, got {target:?}");
         };
         if let SlotView::Native(native) = &view {
-            if let Some(stride) = crate::startup_ctx_inline_buffer::inline_stride(native) {
-                out.strides.push((binding, stride));
+            if let NativeBinding::Buffer { element_stride, .. } = native {
+                if let Some(stride) = element_stride.or_else(|| crate::startup_ctx_inline_buffer::inline_stride(native)) {
+                    out.strides.push((binding, stride));
+                }
             }
             out.natives.push((key, binding, native.clone()));
         }
@@ -1814,6 +1837,11 @@ pub struct Region {
     pub subresource: u32,
 }
 
+/// Decode a full copy region.
+///
+/// # Safety
+/// `record` must provide readable, initialized kind, object, box and subresource fields
+/// through +0x3B. A compact CPU source does not satisfy this contract.
 pub unsafe fn read_region(record: usize) -> Region {
     unsafe {
         Region {
@@ -1822,6 +1850,22 @@ pub unsafe fn read_region(record: usize) -> Region {
             bounds: std::array::from_fn(|i| rd(record + REGION_BOX + 4 * i)),
             subresource: rd(record + REGION_SUBRESOURCE),
         }
+    }
+}
+
+/// The CPU producer at 013451F4..01345209 supplies a 32-byte source header.
+/// The transfer owner reads the size and pitch directly from +0x10 and +0x18.
+/// The texture fields below are unused on that arm.
+///
+/// # Safety
+/// Kind 1 requires readable, initialized kind and CPU pointer fields at +0 and +8.
+/// Other kinds require the full record described by [`read_region`].
+unsafe fn read_copy_source(record: usize) -> Region {
+    let kind = unsafe { rd::<u32>(record + REGION_KIND) };
+    if kind == 1 {
+        Region { kind, object: unsafe { rd(record + REGION_OBJECT) }, bounds: [0; 6], subresource: 0 }
+    } else {
+        unsafe { read_region(record) }
     }
 }
 
@@ -1955,10 +1999,18 @@ pub(crate) unsafe fn deferred_pending(ctx: usize) -> bool {
 /// with a context; the copy records on the thread's active native recording
 /// ([`record_without_context`]). A copy with no native operand cannot replay stock there (the
 /// stock body dereferences the context), so it is a named refusal instead of `STOCK`.
+///
+/// # Safety
+/// `dst` must satisfy [`read_region`]. A kind-1 `src` needs only the 32-byte CPU header
+/// (kind, pointer, size and pitch) and readable payload for the requested transfer.
+/// Other sources require full regions. Referenced engine objects and any live context
+/// must remain valid for this operation.
 pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, caller: usize) -> Result<u32> {
     unsafe { copy_entry_with(image, ctx, dst, src, caller, chokes::try_with_recording) }
 }
 
+/// # Safety
+/// The same operand and context lifetimes as [`copy_entry`] apply.
 pub(crate) unsafe fn copy_entry_with(
     image: usize,
     ctx: usize,
@@ -1969,7 +2021,7 @@ pub(crate) unsafe fn copy_entry_with(
 ) -> Result<u32> {
     ensure!(dst != 0 && src != 0, "null copy argument");
     let d = unsafe { read_region(dst) };
-    let s = unsafe { read_region(src) };
+    let s = unsafe { read_copy_source(src) };
     // Stock replay reaches the incumbent G2 interior arm at 0026AA1C for
     // this return word. Do not steal it, even when operands have native roots.
     if caller.checked_sub(image) == Some(PE_SHIFT + sv_core::sym!("DefaultReadersEmitReaderSite10")) {
@@ -2126,6 +2178,7 @@ fn root_buffer(root: crate::startup_prim_rawview::RootBacking) -> NativeBinding 
         buffer: root.buffer,
         offset: root.base,
         range: root.size,
+        element_stride: None,
         shader_offset: 0,
         format: None,
         lease: root.lease,
@@ -2320,6 +2373,77 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
 mod tests {
     use super::*;
 
+    #[test]
+    fn compute_descriptor_stride_follows_view_class_and_binding() -> Result<()> {
+        use crate::startup_prim_rawview::ViewClass;
+        use ash::vk::Handle;
+
+        let key = SlotKey { stage: 5, table: Table::C, slot: 587, dword: 4 };
+        let target = SlotTarget::Descriptor {
+            set: 0, binding: 2, ty: vk::DescriptorType::STORAGE_BUFFER,
+            sampler: vk::Sampler::null(), shader_offset_ok: false,
+        };
+        let typed = ViewClass::Typed { engine_format: 0x29, format: vk::Format::R32_SFLOAT, stride: 4 };
+        for (class, expected) in [
+            (Some(ViewClass::Raw), Some(1)),
+            (Some(ViewClass::Structured { stride: 24 }), Some(24)),
+            (Some(typed), Some(4)),
+            (None, None),
+        ] {
+            let buffer = NativeBinding::Buffer {
+                owner: "stride-test", buffer: vk::Buffer::from_raw(1), offset: 0, range: 96, shader_offset: 0,
+                element_stride: class.map(ViewClass::element_stride), format: None, lease: Arc::new(()),
+            };
+            let binds = compute_descriptors_with(0, &[key], &[(key, target)], &mut |_| {
+                Classified::View(SlotView::Native(buffer.clone()))
+            })?;
+            assert_eq!(binds.strides, expected.map(|n| (2, n)).into_iter().collect::<Vec<_>>());
+        }
+        Ok(())
+    }
+
+    #[cfg(not(reader_chokes_fixture))]
+    #[test]
+    fn mesh_images_retain_mounted_single_and_array_views() -> Result<()> {
+        use ash::vk::Handle;
+        let device = unsafe { ash::Device::load_with(|_| std::ptr::null(), vk::Device::null()) };
+        let lease: Lease = Arc::new(());
+        let sample = NativeBinding::Image {
+            owner: MOUNTED_TXD_SAMPLE_OWNER,
+            role: ImageRole::Sampled,
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format: vk::Format::R8G8B8A8_UNORM,
+            extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            dimensions: (1, 1),
+            clear: None,
+            lease: lease.clone(),
+        };
+        let write = |binding, resource| DescriptorWrite {
+            set: 0, binding, ty: vk::DescriptorType::SAMPLED_IMAGE, sampler: vk::Sampler::null(), resource,
+        };
+        let mut retained = Vec::new();
+        let mut rec = Recording {
+            device: &device,
+            command: vk::CommandBuffer::null(),
+            frame: 1,
+            key: None,
+            dynamic_rendering: true,
+            retain: &mut |owner| { retained.push(owner); Ok(()) },
+        };
+        prepare_mesh_images(&mut rec, 0, &[
+            write(1, DescriptorResource::Image { binding: sample.clone(), layout_use: ImageUse::Sampled }),
+            write(8, DescriptorResource::ImageArray(vec![sample.clone(); 5].into())),
+        ])?;
+        let invalid = write(2, DescriptorResource::Image { binding: sample, layout_use: ImageUse::Storage });
+        assert!(prepare_mesh_images(&mut rec, 0, &[invalid]).is_err());
+        assert_eq!(retained.len(), 6);
+        assert!(retained.iter().all(|owner| Arc::ptr_eq(owner, &lease)));
+        Ok(())
+    }
+
     /// t_47b44aa2 finding 2: a compute item dispatch with no image writes on a reader recording
     /// (whose `dynamic_rendering` capability flag is always set) is not refused, and touches no
     /// device entry point.
@@ -2351,6 +2475,16 @@ mod tests {
         prepare_compute_images(&mut rec, 0x4000_0000, &mut []).expect("no writes at all");
         drop(rec);
         assert_eq!(retained, 0, "nothing to prepare");
+    }
+
+    #[test]
+    fn cpu_copy_source_uses_only_the_32_byte_producer_header() {
+        let payload = [0x5Au8; 16];
+        let ptr = payload.as_ptr() as usize;
+        let header = [1u64, ptr as u64, payload.len() as u64, 0];
+        assert_eq!(std::mem::size_of_val(&header), 0x20);
+        let source = unsafe { read_copy_source(header.as_ptr() as usize) };
+        assert_eq!(source, Region { kind: 1, object: ptr, bounds: [0; 6], subresource: 0 });
     }
 
     // ---- type 64 (06F705E0 at 06F70870): RendererCopyRegion with a null renderer context.

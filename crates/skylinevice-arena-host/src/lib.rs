@@ -715,6 +715,14 @@ pub unsafe extern "sysv64-unwind" fn skylinevice_read_app_parameter(
 mod startup_deferred_cpu_recipes;
 
 #[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/deferred_lookup_vk.rs"]
+mod deferred_lookup_vk;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/particle_append_clear_vk.rs"]
+mod particle_append_clear_vk;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_deferred_declarations.rs"]
 mod startup_deferred_declarations;
 #[path = "post/startup_deferred_tiled.rs"]

@@ -5,6 +5,7 @@ use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -68,19 +69,87 @@ impl SynthesizedBinding {
     }
 }
 
-struct Slot {
+struct Slot<T> {
     image: usize,
-    binding: Option<Arc<SynthesizedBinding>>,
+    binding: Option<Arc<T>>,
+    record: Option<usize>,
 }
 
-static SLOTS: Mutex<[Option<Slot>; CELL_COUNT]> = Mutex::new([const { None }; CELL_COUNT]);
+// C0 stores a CPU identity. Keep its address reserved even after retirement:
+// a late reader must never see a newer allocation through an old slot word.
+#[repr(C, align(64))]
+struct ViewRecord([u8; 64]);
+
+struct Registry<T = SynthesizedBinding> {
+    slots: [Option<Slot<T>>; CELL_COUNT],
+    // Tombstones retain only the zero record and its cell index, never a GPU lease.
+    records: BTreeMap<usize, (usize, Box<ViewRecord>)>,
+}
+
+impl<T> Registry<T> {
+    const fn new() -> Self {
+        Self { slots: [const { None }; CELL_COUNT], records: BTreeMap::new() }
+    }
+
+    fn publish(&mut self, index: usize, image: usize, binding: Option<Arc<T>>) {
+        let record = (matches!(index, 1 | 3) && binding.is_some()).then(|| {
+            let storage = Box::new(ViewRecord([0; 64]));
+            let address = std::ptr::from_ref(storage.as_ref()) as usize;
+            self.records.insert(address, (index, storage));
+            address
+        });
+        self.slots[index] = Some(Slot { image, binding, record });
+    }
+
+    fn view_record(&self, image: usize, index: usize) -> Result<usize> {
+        ensure!(matches!(index, 1 | 3), "synthesized member {index} is not a structured alias");
+        let slot = self.slots[index].as_ref().context("missing synthesized alias")?;
+        ensure!(image == slot.image, "foreign synthesized alias image");
+        slot.record.context("unallocated synthesized alias")
+    }
+
+    fn resolve(&self, image: usize, record: usize) -> Result<Option<Arc<T>>> {
+        let Some(&(index, _)) = self.records.get(&record) else { return Ok(None) };
+        let slot = self.slots[index].as_ref().context("retired synthesized view record")?;
+        ensure!(slot.image == image, "foreign synthesized view record {record:#x}");
+        ensure!(slot.record == Some(record), "stale synthesized view generation {record:#x}");
+        Ok(Some(Arc::clone(slot.binding.as_ref().context("missing synthesized view backing")?)))
+    }
+}
+
+static SLOTS: Mutex<Registry> = Mutex::new(Registry::new());
+
+/// Only the C0 member-1 and member-3 native arms request a record. The
+/// installed thunk rejects a zero result before it can enter the stock bind.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row180_synthesized_view_record(image: usize, index: u32) -> usize {
+    sv_core::startup_guard_log::effect_bridge_result("row 180 synthesized view record", || {
+        SLOTS.lock().ok().context("synthesized buffer lock poisoned")?.view_record(image, index as usize)
+    }).unwrap_or(0)
+}
+
+pub(crate) fn resolve_view_record(image: usize, record: usize) -> Result<Option<crate::startup_reader_chokes::NativeBinding>> {
+    let binding = SLOTS.lock().ok().context("synthesized buffer lock poisoned")?.resolve(image, record)?;
+    let Some(binding) = binding else { return Ok(None) };
+    let storage = binding.storage();
+    Ok(Some(crate::startup_reader_chokes::NativeBinding::Buffer {
+        owner: "row180-synthesized",
+        buffer: storage.buffer,
+        offset: storage.offset,
+        range: storage.range,
+        element_stride: Some(4),
+        shader_offset: 0,
+        format: None,
+        lease: binding,
+    }))
+}
 
 #[unsafe(no_mangle)]
 pub static skylinevice_row180_synthesized_native_mask: AtomicU8 = AtomicU8::new(0);
 
-fn publish_slot(slots: &mut [Option<Slot>; CELL_COUNT], index: usize, slot: Slot) {
-    let active = slot.binding.is_some();
-    slots[index] = Some(slot);
+fn publish_slot(slots: &mut Registry, index: usize, image: usize, binding: Option<Arc<SynthesizedBinding>>) {
+    let active = binding.is_some();
+    slots.publish(index, image, binding);
     if active {
         skylinevice_row180_synthesized_native_mask.fetch_or(1 << index, Ordering::Release);
     } else {
@@ -94,11 +163,11 @@ pub(crate) fn acquire(image: usize, cell: usize) -> Result<Option<Arc<Synthesize
         .iter()
         .position(|&entry| entry == cell)
         .context("unknown synthesized buffer cell")?;
-    let slots = SLOTS
+    let registry = SLOTS
         .lock()
         .ok()
         .context("synthesized buffer lock poisoned")?;
-    let Some(slot) = &slots[index] else {
+    let Some(slot) = &registry.slots[index] else {
         return Ok(None);
     };
     ensure!(slot.image == image, "synthesized buffer image changed");
@@ -202,23 +271,23 @@ unsafe fn prepare(image: usize, saved: usize, frame: usize, index: usize) -> Res
     if unsafe { word(frame, 8) } != image + PE_BIAS + *PARENT_RETURN {
         return Ok(0);
     }
-    let mut slots = SLOTS
+    let mut registry = SLOTS
         .lock()
         .ok()
         .context("synthesized buffer lock poisoned")?;
-    if let Some(slot) = &slots[index] {
+    if let Some(slot) = &registry.slots[index] {
         ensure!(slot.image == image, "synthesized buffer image changed");
     }
     if unsafe { stock_cell(image, index) } != 0 {
         ensure!(
-            slots[index].is_none(),
+            registry.slots[index].is_none(),
             "stock and native synthesized owners conflict"
         );
         return Ok(0);
     }
     let arg = |offset| unsafe { word(saved, offset) };
     if matches!(index, 1 | 3) {
-        let Some(root) = slots[index - 1].as_ref() else {
+        let Some(root) = registry.slots[index - 1].as_ref() else {
             return Ok(0);
         };
         ensure!(
@@ -240,19 +309,19 @@ unsafe fn prepare(image: usize, saved: usize, frame: usize, index: usize) -> Res
                 count: root.backing.count,
             })
         });
-        publish_slot(&mut slots, index, Slot { image, binding });
+        publish_slot(&mut registry, index, image, binding);
         return Ok(1);
     }
 
     if index < HALF && unsafe { stock_cell(image, index + 1) } != 0 {
         ensure!(
-            slots[index].is_none() && slots[index + 1].is_none(),
+            registry.slots[index].is_none() && registry.slots[index + 1].is_none(),
             "mixed synthesized root and stock view"
         );
         return Ok(0);
     }
     if index == HALF
-        && slots[index]
+        && registry.slots[index]
             .as_ref()
             .is_some_and(|slot| slot.binding.is_some())
     {
@@ -298,7 +367,7 @@ unsafe fn prepare(image: usize, saved: usize, frame: usize, index: usize) -> Res
         CELLS[index],
         binding.is_some()
     );
-    publish_slot(&mut slots, index, Slot { image, binding });
+    publish_slot(&mut registry, index, image, binding);
     Ok(1)
 }
 
@@ -346,10 +415,10 @@ pub extern "sysv64" fn skylinevice_retire_row180_synthesized_buffer(
     index: u32,
 ) -> bool {
     let index = index as usize;
-    let Ok(mut slots) = SLOTS.lock() else {
+    let Ok(mut registry) = SLOTS.lock() else {
         return false;
     };
-    let Some(slot) = slots.get_mut(index) else {
+    let Some(slot) = registry.slots.get_mut(index) else {
         return false;
     };
     if slot
@@ -361,4 +430,51 @@ pub extern "sysv64" fn skylinevice_retire_row180_synthesized_buffer(
     skylinevice_row180_synthesized_native_mask.fetch_and(!(1 << index), Ordering::Release);
     slot.take();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn synthesized_alias_identity_is_unique_aligned_and_generation_scoped() {
+        let mut registry = Registry::new();
+        registry.publish(1, 7, Some(Arc::new(11)));
+        registry.publish(3, 7, Some(Arc::new(13)));
+        let first = registry.view_record(7, 1).unwrap();
+        let other = registry.view_record(7, 3).unwrap();
+        assert_ne!(first, 0);
+        assert_ne!(first, other);
+        assert_eq!(first % 64, 0);
+        assert_eq!(registry.records[&first].1.0, [0; 64]);
+        assert_eq!(registry.view_record(7, 1).unwrap(), first);
+        assert!(registry.view_record(8, 1).is_err());
+        assert!(registry.resolve(8, first).is_err());
+        assert!(registry.resolve(7, first + 8).unwrap().is_none());
+        let lease = registry.resolve(7, first).unwrap().unwrap();
+        let weak = Arc::downgrade(&lease);
+        registry.publish(1, 7, Some(Arc::new(21)));
+        assert_ne!(registry.view_record(7, 1).unwrap(), first);
+        assert!(registry.resolve(7, first).is_err());
+        assert_eq!(*registry.resolve(7, other).unwrap().unwrap(), 13);
+        assert_eq!(*lease, 11);
+        drop(lease);
+        assert!(weak.upgrade().is_none());
+        registry.slots[3].take();
+        assert!(registry.resolve(7, other).is_err());
+        assert!(registry.view_record(7, 3).is_err());
+    }
+
+    #[test]
+    fn synthesized_roots_and_allocation_failures_have_no_c0_record() {
+        let mut registry = Registry::new();
+        for index in [0, 2, HALF] {
+            registry.publish(index, 7, Some(Arc::new(())));
+            assert!(registry.view_record(7, index).is_err());
+        }
+        registry.publish(1, 7, None);
+        assert!(registry.view_record(7, 1).is_err());
+        assert!(registry.view_record(7, CELL_COUNT).is_err());
+        assert!(registry.records.is_empty());
+    }
 }

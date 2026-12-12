@@ -35,6 +35,7 @@ use crate::startup_compute_item::{Admission, run_entry};
 use crate::startup_output::startup_row180_passtables::{native_compute_stage, owned_compute_program};
 use anyhow::{Context, Result};
 use sv_frame::recording_scope as scope;
+use sv_prim::bind_tables::SlotClass;
 use sv_frame::renderer_context::{ProgramSource, SelectedProgram};
 
 /// Size of one technique pass record (`lea rax,[rax+2*rax]; lea rax,[rsi+8*rax]` at 06F6E92B).
@@ -156,6 +157,25 @@ unsafe fn program_of(image: usize, stage: usize, record: usize) -> Result<Select
         }
     }
     Ok(SelectedProgram { name, ready, stage: id, pass, source: ProgramSource { effect, technique, variation } })
+}
+
+/// Inline C12 binds before hair select A and B. Stock has already gated the semantic
+/// and chosen the view (including the rotating lane at 06F6E70A). A zero view clears
+/// the binding. The item owns slot cleanup and resolves the record at dispatch.
+///
+/// # Safety
+/// Null-context arm of a byte-checked hair bind. `image` is the mapped title image.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_hair_bind_view(id: u32, record: usize, image: usize, site: u32) -> u32 {
+    match run_entry(image, site, Admission::Consume, |cx| cx.bind(SlotClass::C12, id as u16, record)) {
+        Ok(()) => 1,
+        Err(error) => {
+            sv_core::startup_guard_log::observe_once("hair compute view bind refused", u64::from(site), || {
+                format!("{site:08X} hair compute view {record:#x} for semantic {id:#x}: {error:#}")
+            });
+            0
+        }
+    }
 }
 
 /// `00933580(ctx, id, ptr, bytes, stride)` (`BindCpuStructuredBuffer`: `00936560(ctx, id, ptr,

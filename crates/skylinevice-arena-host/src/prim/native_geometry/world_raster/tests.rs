@@ -197,8 +197,9 @@ fn inline_buffer_maps_only_proved_range_and_never_console_address() -> Result<()
         inline: [Some((4, 2)), Some((4, 1))],
         ..Default::default()
     };
-    let plan = binder::plan(&ambiguous, &[], &programs)?;
-    assert!(descriptor_sources(&plan, &ambiguous, &programs).is_err());
+    let result = binder::plan(&ambiguous, &[], &programs)
+        .and_then(|p| descriptor_sources(&p, &ambiguous, &programs));
+    assert!(result.is_err());
     let mut dynamic = lower;
     dynamic.descriptors[0].source.dynamic = true;
     let programs = [program(&dynamic, vk::ShaderStageFlags::VERTEX)];
@@ -474,6 +475,7 @@ fn buffer(owner: Lease, handle: u64) -> NativeBinding {
         buffer: vk::Buffer::from_raw(handle),
         offset: 16,
         range: 64,
+        element_stride: None,
         shader_offset: 0,
         format: None,
         lease: owner,

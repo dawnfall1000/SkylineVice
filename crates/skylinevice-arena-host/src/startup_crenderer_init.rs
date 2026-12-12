@@ -338,12 +338,24 @@ pub(crate) mod owner {
     }
 }
 
+/// A native job with no console context has no deferred console queue.
+/// A live queue still has to be empty before a native copy can replace DMA.
+///
+/// # Safety
+/// Nonzero ctx must point to the live renderer TLS context.
+unsafe fn pending_operations(ctx: usize) -> u32 {
+    if ctx == 0 {
+        return 0;
+    }
+    unsafe { ((ctx + CTX_PENDING) as *const u32).read() }
+}
+
 /// Cut at `06F6C49B call 0026A900` (RDI = ctx, RSI = dst record, RDX = src
 /// record, as the stock call). The bridge gets (image, ctx, dst, src).
 ///
 /// # Safety
 /// The stock registers at the checked cut; both records are on the caller's
-/// stack and `ctx` is the renderer TLS context.
+/// stack and `ctx` is the renderer TLS context or zero on a native job.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
     image: usize,
@@ -352,12 +364,12 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
     src: *const u8,
 ) -> u32 {
     bridge("transfer", || {
-        ensure!(image != 0 && ctx != 0 && !dst.is_null() && !src.is_null(), "bad transfer arguments");
+        ensure!(image != 0 && !dst.is_null() && !src.is_null(), "bad transfer arguments");
         // SAFETY: checked cut; the records are the stock stack records.
         let records = unsafe { read_records(dst, src) };
         let cell = unsafe { (guest(image, (*KEY_CELL))? as *const usize).read() };
         let object = if cell != 0 && records.dst_obj == cell { unsafe { read_object(cell) } } else { None };
-        let pending = unsafe { ((ctx + CTX_PENDING) as *const u32).read() };
+        let pending = unsafe { pending_operations(ctx) };
         let admission = admit(cell, guest(image, (*KEY_SOURCE))?, &records, object.as_ref(), pending, |aux| {
             owner::is_native(image, aux)
         });
@@ -389,6 +401,14 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
                 let map = all.get_or_insert_with(HashMap::new);
                 done.transfers = map.get(&image).filter(|t| t.obj == cell).map_or(0, |t| t.transfers) + 1;
                 map.insert(image, done);
+                drop(all);
+                static FIRST_TRANSFER: std::sync::Once = std::sync::Once::new();
+                FIRST_TRANSFER.call_once(|| {
+                    eprintln!(
+                        "[arena] CRenderer native key transfer submitted image={image:#x} ctx={ctx:#x} cell={cell:#x} bytes={KEY_BYTES:#x} generation={}",
+                        done.generation
+                    );
+                });
                 Ok(NATIVE)
             }
         }
@@ -435,6 +455,25 @@ mod tests {
 
     fn object() -> KeyObject {
         KeyObject { count: 256, stride: 0x24, flags: 0x108, kind_word: (0x2D << 7) | 1, aux: 0x5040 }
+    }
+
+    #[test]
+    fn key_transfer_distinguishes_absent_and_live_console_queues() {
+        let (cell, src) = (0x5000, 0x9000);
+        let mut context = vec![0u32; CTX_PENDING / 4 + 1];
+        let transfer = |ctx, native| {
+            let pending = unsafe { pending_operations(ctx) };
+            admit(cell, src, &records(cell, src), Some(&object()), pending, |_| native)
+        };
+        let expected = Admission::Native { aux: 0x5040 };
+        assert_eq!(transfer(0, true), expected);
+        assert_eq!(transfer(0, false), Admission::Stock);
+        assert_eq!(transfer(context.as_ptr().expose_provenance(), true), expected);
+        context[CTX_PENDING / 4] = 3;
+        let ctx = context.as_ptr().expose_provenance();
+        assert_eq!(unsafe { pending_operations(ctx) }, 3);
+        assert!(matches!(transfer(ctx, true), Admission::Stop(_)));
+        assert_eq!(transfer(ctx, false), Admission::Stock);
     }
 
     #[test]

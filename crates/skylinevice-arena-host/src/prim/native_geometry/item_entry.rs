@@ -53,18 +53,36 @@ enum PassKind {
     FastLaunch,
 }
 
-fn pass_kind(image: usize, handle: usize) -> Result<PassKind> {
+enum PassUse {
+    WorldItem,
+    Proxy,
+}
+
+fn pass_kind(image: usize, handle: usize, usage: PassUse) -> Result<PassKind> {
     let (name, ready, effect, ordinal) = native_pass_identity(image, handle)
         .context("world item linked pass is not a native FXDB identity")?;
     let entry = ready.effect(name).filter(|e| e.ordinal == effect).context("world item FXDB effect not mounted")?;
     let pass = entry.passes.get(ordinal).filter(|p| p.ordinal == ordinal).context("world item FXDB pass missing")?;
     let PassStages::Graphics { vertex, .. } = &pass.stages else { bail!("world item pass is not graphics") };
-    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
-    if sv_shader::ngg::is_fast_launch(&input) {
-        return Ok(PassKind::FastLaunch);
+    if matches!(usage, PassUse::WorldItem) {
+        let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+        if sv_shader::ngg::is_fast_launch(&input) {
+            return Ok(PassKind::FastLaunch);
+        }
     }
     let stage = ready.stage(*vertex).context("world item vertex stage missing")?;
     let metadata = ready.catalog().bytes().get(stage.metadata.clone()).context("world item vertex metadata range")?;
+    match usage {
+        PassUse::Proxy => proxy_inputs(metadata),
+        PassUse::WorldItem => classic_inputs(metadata),
+    }
+}
+
+fn proxy_inputs(metadata: &[u8]) -> Result<PassKind> {
+    // 002F4EF0 tests both bits 56 and 57 of program+0x38 before bit 52.
+    if metadata.get(15).is_some_and(|byte| byte & 3 == 3) {
+        return Ok(PassKind::FastLaunch);
+    }
     classic_inputs(metadata)
 }
 
@@ -227,6 +245,66 @@ fn bind_streams(mem: &mut dyn TitleMemory, ctx: usize, vb: usize, layout: usize,
     Ok(())
 }
 
+/// 002F4EF0 receives the item directly. The caller still owns the eventual
+/// draw and must acquire its raw upload there, never across stock code.
+fn proxy_mode(mem: &mut dyn TitleMemory, ctx: usize, item: usize, kind: PassKind, cells: Cells) -> Result<u32> {
+    bind_primitive(mem, ctx, TRIANGLE_LIST)?;
+    match kind {
+        PassKind::FastLaunch => {
+            let wrapper = ptr(mem, item + 0x40)?;
+            if wrapper == 0 {
+                return Ok(0);
+            }
+            clear_streams(mem, ctx)?;
+            let vb = ptr(mem, item + 8)?;
+            bind_raw(mem, ctx, vb)?;
+            if mem.u16_at(mem.global(cells.mesh_semantic))? != 0 {
+                bind_meshlet_view(mem, ctx, wrapper, cells)?;
+            }
+            Ok(2)
+        }
+        PassKind::Classic { inputs, raw } => {
+            // CloseAndSubmitRetailTlsSharedBatch only drains a console batch.
+            // A native state block has none.
+            let ib = ptr(mem, item + 0x10)?;
+            bind_ptr(mem, ctx + INDEX, ib, ctx + DIRTY + 3, 1)?;
+            let vb = ptr(mem, item + 8)?;
+            let layout = ptr(mem, vb + 0x40)?;
+            if raw {
+                if mem.u32_at(layout)? == 0 {
+                    return Ok(0);
+                }
+                clear_streams(mem, ctx)?;
+                bind_raw(mem, ctx, vb)?;
+            } else {
+                let decl = ptr(mem, item + 0x20)?;
+                bind_streams(mem, ctx, vb, layout, decl, inputs, cells)?;
+            }
+            Ok(1)
+        }
+    }
+}
+
+/// 0/1/2 are the retail mode result, 3 replays stock, 4 refuses a stale draw.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_proxy_draw_mode(image: usize, item: usize, tls: usize) -> u32 {
+    let Some(ctx) = thread_render_state::current() else { return 3 };
+    let result = ImageMemory::live().and_then(|mut mem| {
+        let field = tls.checked_sub(tls::CTX).context("proxy draw guest TLS unavailable")?;
+        let observed = ptr(&mem, field)?;
+        if observed != ctx {
+            ensure!(!thread_render_state::is_state_block(observed), "proxy draw TLS points at a different native block");
+            return Ok(3);
+        }
+        let kind = pass_kind(image, ptr(&mem, ctx + draws::CTX_PASS)?, PassUse::Proxy)?;
+        proxy_mode(&mut mem, ctx, item, kind, cells())
+    });
+    result.unwrap_or_else(|err| {
+        eprintln!("SkylineVice SelectAndPrepareProxyDrawMode 002F4EF0 refused item={item:#x} ctx={ctx:#x}: {err:#}");
+        4
+    })
+}
+
 fn hash_meshlet_set(key: usize) -> u32 {
     let h = key as u64;
     let h = (h ^ (h >> 33)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
@@ -356,7 +434,7 @@ pub unsafe extern "sysv64" fn skylinevice_world_item(image: usize, entry: u32, g
         ensure!(observed == ctx, "world item TLS points at a different native block");
         // Always mode 0 (native below-C tier); report a violated pin without choosing stock modes 1/2.
         vis_mode::mode_for(&mem, mem.u8_at(tls - tls::LANE)?);
-        item_operation(&mut mem, ctx, tls, group, index, cells(), |handle| pass_kind(image, handle), |_, op, pass, raw| {
+        item_operation(&mut mem, ctx, tls, group, index, cells(), |handle| pass_kind(image, handle, PassUse::WorldItem), |_, op, pass, raw| {
             let slice = raw.map(|(root, bytes)| inline_vertex::acquire(image, root, bytes)).transpose()?;
             if let Some((root, _)) = raw {
                 use sv_frame::resource_access::{Access, AccessOp, NativeAccess, Range};
@@ -385,3 +463,64 @@ pub unsafe extern "sysv64" fn skylinevice_world_item(image: usize, entry: u32, g
 #[cfg(test)]
 #[path = "item_entry/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod proxy_tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    const CTX: usize = 0x40000;
+    const ITEM: usize = 0x71000;
+    const VB: usize = 0x72000;
+    const LAYOUT: usize = 0x73000;
+    const CELLS: Cells = Cells { path_a_gate: 0, remap: 0, dummy: 0, mesh_semantic: 0x500 };
+
+    #[test]
+    fn proxy_fast_requires_both_flags_and_binds_only_with_wrapper() -> Result<()> {
+        let mut metadata = [0; 16];
+        metadata[14] = 0x10;
+        for flag in 0..3 {
+            metadata[15] = flag;
+            assert!(matches!(proxy_inputs(&metadata)?, PassKind::Classic { raw: true, .. }));
+        }
+        metadata[15] = 3;
+        let fast = proxy_inputs(&metadata)?;
+        let mut mem = FakeMemory::default();
+        mem.put_u32(CTX + STREAM_COUNT, 1)?;
+        assert_eq!(proxy_mode(&mut mem, CTX, ITEM, fast, CELLS)?, 0);
+        assert_eq!(mem.u8_at(CTX + PRIMITIVE)?, TRIANGLE_LIST);
+        assert_eq!(mem.u32_at(CTX + STREAM_COUNT)?, 1);
+        mem.put_u64(ITEM + 8, VB as u64)?;
+        mem.put_u32(VB + 8, 16)?;
+        mem.put_u32(VB + 12, 32)?;
+        mem.put_u64(ITEM + 0x40, 0x74000)?;
+        mem.put_u64(0x74000, 0x75000)?;
+        mem.put_u64(0x75028, 0x76000)?;
+        mem.put_u32(mem.g(CELLS.mesh_semantic), (7 << 2) | 2)?;
+        assert_eq!(proxy_mode(&mut mem, CTX, ITEM, fast, CELLS)?, 2);
+        assert_eq!(mem.u32_at(CTX + STREAM_COUNT)?, 0);
+        assert_eq!(mem.u64_at(CTX + RAW_BYTES)?, 512);
+        assert_eq!(mem.u64_at(CTX + TABLE_A + 7 * 8)?, 0x76000);
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_classic_binds_index_before_layout_gate() -> Result<()> {
+        assert_eq!(unsafe { skylinevice_proxy_draw_mode(0, 0, 0) }, 3);
+        let mut mem = FakeMemory::default();
+        mem.put_u64(ITEM + 8, VB as u64)?;
+        mem.put_u64(ITEM + 0x10, 0x74000)?;
+        mem.put_u64(ITEM + 0x20, 0x75000)?;
+        mem.put_u64(VB + 0x40, LAYOUT as u64)?;
+        let raw = PassKind::Classic { inputs: 0, raw: true };
+        assert_eq!(proxy_mode(&mut mem, CTX, ITEM, raw, CELLS)?, 0);
+        assert_eq!(mem.u64_at(CTX + INDEX)?, 0x74000);
+        let streams = PassKind::Classic { inputs: 1, raw: false };
+        assert_eq!(proxy_mode(&mut mem, CTX, ITEM, streams, CELLS)?, 1);
+        assert_eq!(mem.u64_at(CTX + DECLARATION)?, 0x75000);
+        mem.put_u32(LAYOUT, 1)?;
+        assert_eq!(proxy_mode(&mut mem, CTX, ITEM, raw, CELLS)?, 1);
+        assert_eq!(mem.u64_at(CTX + DECLARATION)?, 0);
+        Ok(())
+    }
+}

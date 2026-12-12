@@ -294,6 +294,7 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
         buffer: view.buffer,
         offset: window.offset,
         range: window.range,
+        element_stride: None,
         shader_offset: window.shader_offset,
         format: view.format,
         lease,

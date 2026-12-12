@@ -170,7 +170,29 @@ pub(crate) fn lower_pass_stage_with_features(
     enabled: EnabledShaderFeatures,
 ) -> Result<Lowered> {
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, id)?;
+    if let Some(hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {
+        return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
+    }
     lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
+}
+
+fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option<sv_shader::reflect::ReflectOptions> {
+    // Both passes use the +50 selection view packed as in 00936560 case 42.
+    // Pass 12 (0634E710) reserves space atomically and writes the bit-31 tag.
+    // Pass 19 also reads the +68 row map with format 42 at 024A2E2A.
+    let (expected, offsets): (u64, &[u32]) = match (id.family, id.ordinal) {
+        (5, 664) => (0x8cb4_7ba6_f3b3_0e62, &[0x10]),
+        (5, 671) => (0x3a0c_4b9a_027a_1fca, &[0, 0x10]),
+        _ => return None,
+    };
+    if code_hash() != expected {
+        return None;
+    }
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    for &offset in offsets {
+        hints.comp_hints.insert(sv_shader::ResourcePath::user(0, offset).key(), sv_shader::Comp::Uint);
+    }
+    Some(hints)
 }
 
 /// Final check on the logical device that will own the module.
@@ -333,8 +355,32 @@ pub(crate) fn shadow_lower(readiness: &EffectReadiness) -> Vec<ShadowRow> {
 }
 
 #[cfg(test)]
+#[path = "startup_proxy_finalize_gpu_test.rs"]
+mod proxy_finalize_gpu_test;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn meshlet_culling_hints_require_exact_stage_and_code() {
+        let id = StageId { family: 5, ordinal: 671 };
+        let hash = 0x3a0c_4b9a_027a_1fcau64;
+        let hints = meshlet_culling_hints(id, || hash).unwrap();
+        assert_eq!(hints.comp_hints.len(), 2);
+        for offset in [0, 0x10] {
+            let key = sv_shader::ResourcePath::user(0, offset).key();
+            assert_eq!(hints.comp_hints.get(&key), Some(&sv_shader::Comp::Uint));
+        }
+        assert!(meshlet_culling_hints(id, || hash ^ 1).is_none());
+        assert!(meshlet_culling_hints(StageId { family: 4, ..id }, || hash).is_none());
+        assert!(meshlet_culling_hints(StageId { ordinal: 672, ..id }, || hash).is_none());
+        let reserve = StageId { ordinal: 664, ..id };
+        let reserve_hints = meshlet_culling_hints(reserve, || 0x8cb4_7ba6_f3b3_0e62).unwrap();
+        assert_eq!(reserve_hints.comp_hints.len(), 1);
+        assert_eq!(reserve_hints.comp_hints.get("USER[0]+0x10"), Some(&sv_shader::Comp::Uint));
+        assert!(meshlet_culling_hints(reserve, || hash).is_none());
+    }
 
     #[test]
     fn sample_count_accepts_single_bits_only() {

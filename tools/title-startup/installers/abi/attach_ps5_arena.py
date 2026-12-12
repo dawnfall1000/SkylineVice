@@ -456,7 +456,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_select_auxiliary_samples",
         b"skylinevice_publish_default_tail",
         b"skylinevice_publish_early_im",
-        b"skylinevice_create_post_default_roots",
         b"skylinevice_finish_post_default_context",
         b"skylinevice_app_primary_extent",
         b"skylinevice_app_ratio_axis",
@@ -742,6 +741,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + NATIVE_AUDIO  # native SDL3 device output; all AudioOut/AudioOut2 PLTs together
         + SLOT_REF_CONTINUATIONS  # t_38861195 null-ctx 009308D0/0092E0D0 leaf cuts + 331 publisher continuations; append only
         + (plugin_ui.EXPORT,)
+        + (b"skylinevice_register_world_profile",)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1300,6 +1300,20 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             b"\xe9" + struct.pack("<i", thunk - (hook + 5))
         ).ljust(size, b"\x90")
 
+    # 00329E30: keep the SysV seed in EDI and the original return address
+    # on the stack. The wrapper receives the image and a callable CPU gateway.
+    profile_hook = pe_sym("LookupOrRegisterRetailTechniqueGroup")
+    profile_entry = bytes.fromhex("55415741564155415453")
+    profile_thunk = scene_code_rva + len(scene_code)
+    profile_gateway = profile_thunk + 7 + 7 + 6
+    code = bytearray()
+    emit_rip(profile_thunk, b"\x48\x8d\x35", 0)  # RSI = image base
+    emit_rip(profile_thunk, b"\x48\x8d\x15", profile_gateway)  # RDX = gateway
+    emit_rip(profile_thunk, b"\xff\x25", va + iat + 8 * names.index(b"skylinevice_register_world_profile"))
+    code.extend(profile_entry)
+    jump(profile_thunk, profile_hook + len(profile_entry))
+    insert_fxdb_bridge(profile_hook, profile_entry, profile_thunk)
+
     # Preserve the actual file size and stream after the ordinary size method.
     # All named pointers are original loader locals or a checked retail class.
     full_effect = scene_code_rva + len(scene_code)
@@ -1479,6 +1493,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # memset and table transforms stay live. The guest callbacks stay cold.
     for lo, hi, digest in (
         (pe_sym("InitializeRetailPostTailCallbacksAndCpuState"), pe_sym("CreateLiveNativeSixPostDefaultRootBackings"), "2790da4855b80d5ba957f264b7e9005711756e575948a7d1e1577ef845ed5156"),
+        (pe_sym("CreateLiveNativeSixPostDefaultRootBackings"), pe_sym("ResumeLivePostDefaultCpuTableTransform"), "986291340d30fee9cda472386738015d071d6636335f586286284081b4722717"),
         (pe_sym("ResumeLivePostDefaultCpuTableTransform"), pe_sym("FinalizeLivePostDefaultReflectionAtNativeBridge"), "d12cfac09a572573c9d7119f47117bda7c080d662614244ef086c58a6cbaed77"),
         (pe_sym("CheckRetailRootsOwnerCookieAfterReflection"), pe_sym("ArenaAttachSite658"), "b68986efe15c1ace2c1bea61ee12f04d976f969fd9ddcc5996f7d28cb0a3cd5e"),
         (pe_sym("GuardNextRetailPostTailInitializer"), pe_sym("ArenaAttachAnchor1364"), "7b6b85f7ff62c345ce8d00604a63344d56e2a79401cad70c5381f0e1ffc4f90c"),
@@ -1494,18 +1509,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         at = file_offset(rva, 7)
         data[at:at + 7] = b"\x90" * 7
 
-    root_cut = pe_sym("CreateLiveNativeSixPostDefaultRootBackings")
-    code = bytearray(bytes.fromhex("65488b042558000000"))
-    emit_rip(root_cut, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
-    code.extend(bytes.fromhex("488b34c84881c640130000"))
-    emit_rip(root_cut, b"\x48\x8d\x3d", 0)
-    emit_rip(root_cut, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_post_default_roots"))
-    code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(root_cut, pe_sym("ResumeLivePostDefaultCpuTableTransform"))
-    replace_instructions(
-        root_cut, pe_sym("ResumeLivePostDefaultCpuTableTransform"),
-        "986291340d30fee9cda472386738015d071d6636335f586286284081b4722717", code,
-    )
+    # Stock 0394FF90 constructs the three two-child banks. Keep the CPU
+    # maps, readers and releases live over the shared 014C9990 owner.
     reflected_cut = pe_sym("FinalizeLivePostDefaultReflectionAtNativeBridge")
     code = bytearray()
     emit_rip(reflected_cut, b"\x48\x8d\x3d", 0)
@@ -1535,14 +1540,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # The preceding CMP at ELF 06F78057 feeds the original secondary branch.
     # Preserve its flags across the native query as well as SysV alignment.
-    extent_thunk = pe_sym("ArenaExtentThunk")
+    # The former extent cave at 03950628 is live stock root construction.
+    extent_thunk = scene_code_rva + len(scene_code)
     code = bytearray(bytes.fromhex("9c4883ec08"))
     emit_rip(extent_thunk, b"\x48\x8d\x3d", 0)
     emit_rip(extent_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_app_primary_extent"))
     code.extend(bytes.fromhex("4883c4084885c0740d48898538ffffff9d"))
     jump(extent_thunk, pe_sym("BranchRetailAppSettingsSecondaryExtentPath"))
     code.extend(bytes.fromhex("cd410f0b"))
-    app_code_cave(extent_thunk, pe_sym("ArenaAttachSite268"))
+    scene_code.extend(code)
     app_retarget(pe_sym("ReadRetailPrimaryExtentInsideAppSettings"), "488b01488b4008c5f96e4038c4e27933c0c5f9d68538ffffff",
                  extent_thunk, b"\xe9")
 
@@ -4520,7 +4526,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for site, original, owner in (
         (pe_sym("ArenaAttachAnchor1064"), "498b34c6488b3b", "4c89f7"),
         (pe_sym("ArenaAttachAnchor1065"), "488b04d348833dc02aac0900", "4889df"),
-        (pe_sym("ArenaAttachAnchor1066"), "498b14c64885d2", "4c89f7"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c5057565251415041514152415341544989e44883e4f04881ec00040000480fae0424")
@@ -4941,15 +4946,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1367"), bytes.fromhex("554889e5")),  # legacy callback execution
         (pe_sym("ArenaAttachAnchor1368"), bytes.fromhex("4885ff")),
         (pe_sym("ArenaAttachAnchor1369"), bytes.fromhex("4885ff")),
-        (pe_sym("DemandSelectedFirstRootForLaterCpuWrite"), bytes.fromhex("e851e80100")),  # untranslated root update producers
-        (pe_sym("MapRetailSecondRootBeforeLaterSourceCopy"), bytes.fromhex("e8d3a90000")),
-        (pe_sym("MapRetailThirdRootBeforeLaterCpuWrites"), bytes.fromhex("e862a50000")),
-        (pe_sym("ArenaAttachAnchor1373"), bytes.fromhex("488b1de4e6e20a")),  # alternate legacy root readers
-        (pe_sym("ArenaAttachAnchor1374"), bytes.fromhex("488b1ddbe4e20a")),
-        (pe_sym("ArenaAttachAnchor1375"), bytes.fromhex("488b1d68e3e20a")),
-        (pe_sym("ReleaseRetailFirstRootChildrenAtTeardown"), bytes.fromhex("488b3b")),  # legacy root release
-        (pe_sym("ReleaseRetailSecondRootChildrenAtTeardown"), bytes.fromhex("488b3b")),
-        (pe_sym("ReleaseRetailThirdRootChildrenAtTeardown"), bytes.fromhex("488b3b")),
         (pe_sym("BuildRetailImPredecessorAndNativeHandoff"), bytes.fromhex("554889e5415653")),  # legacy im lookup and binding
         (pe_sym("CreateRetailImColdBufferAggregate"), bytes.fromhex("e87bdc6f00")),  # legacy im aggregate backing
         (pe_sym("ConsumeColdRetailImPositionRecipeAndAggregate"), bytes.fromhex("554889e5415741565350")),  # legacy im position draw
