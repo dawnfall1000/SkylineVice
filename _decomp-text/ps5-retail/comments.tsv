@@ -101639,19 +101639,29 @@ va	kind	text
 024A17CF	line_rpt	world63i [70d5dde00d3b:20] | First qword of item is source. Its dword +8 goes to record +40h and contributes ceil of f32 count divided by 64 workgroups.
 024A17DB	line_rpt	world63m [2fe8791dee47:17] | Prior padded lane count. CS619 PC38 reads this and source count then subtracts lane base at PC44.
 024A17DE	line_rpt	scheduled_compute_test_twelve_byte_item_span. Tests item +0x88 for the 12-byte span path. The source view can be explicit or fall back to aggregate binding. Access direction remains unverified.
+024A17EC	line_rpt	world63w [08c6f6105ab7:2] | For owner +88h triples use source +68h structured resource or direct data at +78h. This is separate from the primary read at 024A16AB.
+024A180A	line_rpt	world63w [08c6f6105ab7:3] | Bit 31 identifies structured source in item +44h. CS621 PCs 580h and 59Ch select direct flag 200000h for the other branch.
+024A1812	line_rpt	world63w [08c6f6105ab7:4] | Direct source +78h becomes byte offset after subtracting the base at 024A181B.
 024A1815	line_rpt	scheduled_compute_item_read_fallback_aggregate_index. When no separate resource is present on the selected source branch, stores aggregate index at record +0x44 and source +0x78 pointer relative to legacy base at +0x48. Source range bounds and GPU access directions are unverified.
+024A181D	line_rpt	world63w [08c6f6105ab7:5] | Item +44h. Tagged structured index or direct backing key. Native table reserves slot zero for direct data.
+024A1820	line_rpt	world63w [08c6f6105ab7:6] | Item +48h. Zero for structured source. CS621 508h loads four dwords starting at +44h.
+024A1823	line_rpt	world63w [08c6f6105ab7:7] | Item +54h receives FFFFFFFFh on triple path.
 024A1837	line_rpt	scheduled_compute_item_write_span_offset_and_count. Stores record +0x4C offset and +0x50 count in 12-byte units on this branch. Complement uses offset +0x54 and four-byte units. The count supplies contiguous coverage only for complete elements. Shader use remains unverified.\nworld63n [c4e31e5dc0d1:12] Role/alias: StoreCullListDataOffset. | Owner +88h minus arena base to record +4Ch on nonempty branch. 024A1844 divides owner +90h by 12.
+024A183A	line_rpt	world63w [08c6f6105ab7:8] | Owner +90h byte count divided by twelve before storing item +50h.
 024A1848	line_rpt	world63n [c4e31e5dc0d1:13] | Record +50h. Owner +90h divided by 12 for +88h path, owner +70h divided by four for packed +68h path.
 024A184B	line_rpt	world63h [b892a4df75a0:5] | Shared table +38h. The following item +74h ordinal scales by 16 before the record offset store.
 024A1862	line_rpt	world63h [b892a4df75a0:6] | Destination +58h receives relative byte offset of shared indirect row or minus one. Native owner needs the backing and offset before subtraction.\nworld63m [2fe8791dee47:18] Role/alias: StoreCullArgumentRowOffset. | Arguments table +38h plus owner +74h times 16, relative to arena. Native equivalent needs a row index.
 024A187F	line_rpt	scheduled_compute_append_item_to_selected_batch. Appends the item after assembling its CPU record. The later CPU work-list builder retains record offsets and contribution count.\nworld63m [2fe8791dee47:4] Role/alias: AppendCullGroupOwner. | Append the item pointer to the group vector in source-pair order.
 024A18B2	line_rpt	world63i [70d5dde00d3b:21] | Two dword counters per group track total input count and total padded lanes. Prior padded count goes to record +3Ch.
 024A18ED	line_rpt	world63n [c4e31e5dc0d1:14] | Record +54h uses owner +68h relative to arena. CS629 PC2014 and CS639 PC1FD0 read +50h and +54h.
+024A18F0	line_rpt	world63w [08c6f6105ab7:9] | Item +4Ch receives FFFFFFFFh on count-only path. Owner +70h bytes divided by four for item +50h.
 024A1926	line_rpt	world63p [904b553b7927:20] | Select 0BF04578 when the shared work or shared input is absent.
 024A1A2E	line_rpt	world63m [2fe8791dee47:2] | TZCNT of available bucket lanes, starting in bucket zero. Fresh seven-key batches fit below the 13-key resize threshold.
 024A1AB2	line_rpt	world63m [2fe8791dee47:3] | 32-byte slot. Variation at zero and technique at four. Counters start at zero.
 024A1B7B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 024A1FAE	line_rpt	scheduled_compute_test_post_device_mode. Compares renderer mode byte 0x0E7BBB11 with 1. Other values branch to 0x024A1E35. Value 1 falls through into a separate conditional route, so publishing it can change workload reachability.
+024A2042	line_rpt	world63w [08c6f6105ab7:10] | Table +48h with capacity at +40h. Descriptor stride sixteen. CS621 PC 6C0h stores four dwords to USER[4]+20h. Native binding pending.
+024A20B3	line_rpt	world63w [08c6f6105ab7:11] | Table +50h with dword count derived from table +60h. CS621 PC 65Ch performs an indexed atomic through USER[4]+10h. Native binding pending.
 024A2159	line_rpt	world63m [2fe8791dee47:5] | Scan forward from lane zero over 16-slot buckets. 80h sentinel skipped by overflow from zero minus tag.
 024A2283	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A22C2	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -101661,7 +101671,13 @@ va	kind	text
 024A2409	line_rpt	world63m [2fe8791dee47:11] | Async queue flush before retry. 0634E739 resets charge and range.
 024A2463	line_rpt	r21-r24: CheckScheduledCullItemCapacityCharge: Static and byte-checked. S=owner[158]; add item+94 to state+8 and compare unsigned to state+40. Over-capacity item remains unconsumed; accepted items update charge and covered range at state+8/C/10. [ida-queue-r21-p4.json]\nr26: Role alias InstanceCulling_CheckItemSegmentCapacity: Static retail ELF: R8 is item (from the batch pointer list at 024A245F), R12 is segment state; add item+0x94 to state+8 and compare unsigned with state+0x40. Rejected item is not consumed. Runtime operand values unobserved in r25. [ida-queue-r26-s10.json] [kept existing name CheckScheduledCullItemCapacityCharge]
 024A246F	line_rpt	world63m [2fe8791dee47:8] Role/alias: TestCullWorkRecordCapacity. | Unsigned candidate charge above table +40h breaks before consumption. Retry after batch flush.
+024A247A	line_rpt	world63w [08c6f6105ab7:12] | Owner +60h points to the 92-byte item. Item +40h determines workgroup count.
+024A24D1	line_rpt	world63w [08c6f6105ab7:13] | Subtract aggregate base from the item pointer. CS619 PC 2Ch loads this byte offset, PC 38h reads item +3Ch and +40h through USER[2]+560h.
+024A24F0	line_rpt	world63w [08c6f6105ab7:14] | Repeat item byte offset once per workgroup, masked store at 024A253E.
 024A253E	line_rpt	scheduled_compute_populate_dword_work_list. Packs CPU item record offsets into the work list, repeating according to contribution count derived from record +0x40.\nr21-r24: Role alias WriteScheduledCullWorkgroupRecordRefs: WriteScheduledCullWorkgroupRecordRefs: Static and byte-checked. Masked vector store repeats record-relative offset once per ceil(f32(source count)/64), one list dword per dispatch workgroup. Pointer difference /4 gives X at 024A2571; no second rounding. [ida-queue-r21-p4.json] [kept existing name scheduled_compute_populate_dword_work_list]
+024A255A	line_rpt	world63w [08c6f6105ab7:15] | Four bytes per emitted group. Empty items do not advance.
+024A257A	line_rpt	world63w [08c6f6105ab7:16] | End minus start divided by four. Zero length skips dispatch.
+024A25A3	line_rpt	world63w [08c6f6105ab7:17] | Multiply group count by 64 to update lane origin. Corresponds to 64 by 1 by 1 mounted workgroup size.
 024A25AA	line_rpt	r21-r24: BindScheduledCullWorkgroupRecordList: Static and byte-checked. Nonempty generated list is bound through context+F8 with parameter at 0BF6EC44, 4*groups_x byte extent and stride four. Distinct from instance capacity and the later indirect argument triplet. [ida-queue-r21-p4.json]
 024A2624	line_rpt	r21-r24: ResolveScheduledInstanceCullingBatchStage: Loads InstanceCulling effect 0BF6EC48. +C68 technique base bits 15..23 plus batch variation index the +C70 24-byte row; byte 5 indexes +C60 family 5. x1 expensive stages are Prop:0 key B1CB6DC5CF83A872 and Slod:0 key 1D63F69627D8044A (exact cache-to-mounted byte join), not proved per CFI sample. [ida-queue-r21-p5-r22-addendum.json]
 024A2654	line_rpt	world63i [70d5dde00d3b:22] | Bits 15 through 23 from selected technique word. 024A265A adds variation to select FXDB pass.

@@ -1,0 +1,17 @@
+va	name	kind	comment
+024A17EC	SelectCullTripleSource	code	For owner +88h triples use source +68h structured resource or direct data at +78h. This is separate from the primary read at 024A16AB.
+024A180A	TagCullTripleStructuredSource	code	Bit 31 identifies structured source in item +44h. CS621 PCs 580h and 59Ch select direct flag 200000h for the other branch.
+024A1812	LoadCullTripleDirectSourceBytes	code	Direct source +78h becomes byte offset after subtracting the base at 024A181B.
+024A181D	StoreCullTripleSourceKey	code	Item +44h. Tagged structured index or direct backing key. Native table reserves slot zero for direct data.
+024A1820	StoreCullTripleDirectOffset	code	Item +48h. Zero for structured source. CS621 508h loads four dwords starting at +44h.
+024A1823	DisableCullCountListForTriples	code	Item +54h receives FFFFFFFFh on triple path.
+024A183A	LoadCullTripleListSize	code	Owner +90h byte count divided by twelve before storing item +50h.
+024A18F0	DisableCullTripleListForCounts	code	Item +4Ch receives FFFFFFFFh on count-only path. Owner +70h bytes divided by four for item +50h.
+024A2042	SelectCullWorkRecordStorage	code	Table +48h with capacity at +40h. Descriptor stride sixteen. CS621 PC 6C0h stores four dwords to USER[4]+20h. Native binding pending.
+024A20B3	SelectCullSelectionStorage	code	Table +50h with dword count derived from table +60h. CS621 PC 65Ch performs an indexed atomic through USER[4]+10h. Native binding pending.
+024A247A	LoadCullWorkListItem	code	Owner +60h points to the 92-byte item. Item +40h determines workgroup count.
+024A24D1	RebaseCullWorkListItem	code	Subtract aggregate base from the item pointer. CS619 PC 2Ch loads this byte offset, PC 38h reads item +3Ch and +40h through USER[2]+560h.
+024A24F0	BroadcastCullItemByteOffset	code	Repeat item byte offset once per workgroup, masked store at 024A253E.
+024A255A	AdvanceCullWorkListCursor	code	Four bytes per emitted group. Empty items do not advance.
+024A257A	CountCullDispatchGroups	code	End minus start divided by four. Zero length skips dispatch.
+024A25A3	ScaleCullDispatchLaneAdvance	code	Multiply group count by 64 to update lane origin. Corresponds to 64 by 1 by 1 mounted workgroup size.
