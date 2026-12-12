@@ -240,9 +240,13 @@ pub unsafe extern "sysv64" fn skylinevice_model_material_step(
     match std::panic::catch_unwind(|| step(image, phase, tls, frame, set, variation)) {
         Ok(Ok(status)) => status,
         Ok(Err(err)) => {
-            eprintln!(
-                "SkylineVice 0009B250 native model phase {phase} frame={frame:#x} set={set:#x} variation={variation}: {err:#}"
+            // The trap immediately follows the return. Send the root cause and
+            // all context in a single write, as on the primary proxy path.
+            let line = format!(
+                "SkylineVice 0009B250 native model phase {phase} refused: {} [frame={frame:#x} set={set:#x} variation={variation}: {err:#}]\n",
+                err.root_cause()
             );
+            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), line.as_bytes());
             REFUSED
         }
         Err(_) => {

@@ -1195,3 +1195,31 @@ The native path [joins the two shader stages](../ps5-instance-culling-contract.m
 Zword's 0009B250 graph `123c4a14e9ba7fe16a1d1dd7c49791bf14fa206a14d53aae5994dde212406747` and decompilation `2685b242a9367f29b094249146a60a0c3a0e2eeccb8af8abab6f4bd3a7c79ec3` are partial. Original ELF bytes verified [nine inline sites](world66l-names.tsv). The [reopened database](world66l-verify.tsv) and eight query slots have SHA-256 `2576545ff30aa8765440dffe9b68c7bd2acf60c6c6e9c5a10f1a7c286c86a0e2`. Hex-Rays returned a header only. The named manual partial pseudo-C now includes the prebuilt path. Zword sync verified 15,962 mirrored names at revision 5 and canonical lookup resolved 0009B5AA.
 
 The normal boot used arena DLL `ee57c269fde3f01045146a4856dd3c2b71833776c0eb537250ae52bed7acb120`. The stage resolved 987 imports against 1,060 exports. The pre-boot census counted 1,832 uncovered edges at 327 entries. Epoch 1290, slot 0, generation 429 recorded six job 70 model effects. The previous material refusal cleared and 0009B44A bound structure_lod_wetness pass 0, handle 10C36458F60. At 000A4CDF the model phase 2 hook refused while recording one DirectIndexAuto group, then reached its own UD2 at 91002C95B. The last stderr write ends after the outer recording context. The specific resource and cause are unverified. Local evidence is in `target/ps5-kyty-world66l.log.err`, `target/world66l-run.txt`, `target/world66l-coverage.log` and `target/world66l/`.
+
+### world66m wetness view identities
+
+The failure reporter now assembles the root error and material evidence before writing one stderr record. It probes the five independent material references only on recording failure. Normal startup with arena DLL `4e26091eecf09dd70f89245b4b679a2de05b5cc4815d90e454d30666b06509f5` reached epoch 1316, slot 2, generation 438. The loader resolved all 987 imports against 1,060 exports. The pre-boot census counted 1,832 of 5,116 edges uncovered at 327 entries.
+
+The live 32-byte structure_lod_wetness record resolved all five views. These IDs belong to this boot. The draw stopped before descriptor submission.
+
+| Dword | T32 index | Owner | Format | Extent |
+|---|---|---|---|---|
+| 0 | 182A | streamed-texture | BC1 RGBA UNORM | 256×256 |
+| 1 | 182F | streamed-texture | BC1 RGBA sRGB | 512×512 |
+| 2 | 1879 | streamed-texture | BC1 RGBA UNORM | 512×512 |
+| 3 | 14 | texfamily | RGBA8 sRGB, 1D | 256×1 |
+| 4 | 181D | streamed-texture | BC1 RGBA UNORM | 256×256 |
+
+The refusal at 000A4CDF was an empty F75 at table stage 1, field 12. PS5996 loads USER[4]+60h at PC EC. Its last observed read at PC 650 spans bytes 230h through 23Fh. The mounted side table identifies class 3 hash A6D779F9. The next two address fields at 68h and 70h are camera P (07487391) and K (0AFC9DFB). The material data itself follows semantic 7B09BD38 at USER[2]+540h. Local evidence is in `target/ps5-kyty-world66m.log.err`, `target/world66m-coverage.log` and `target/world66m/probe.txt`.
+
+### world66n mesh frame address row
+
+The stock job prologue installs the two table callbacks at 08BD2136 and 08BD215E. The native job route replaces this prologue. [The named sites](world66n-names.tsv) show how 065492A0 and 0654ABE0 read dirty masks from banks five dwords apart, while their payloads share the same source. The chosen row is byte fs:-144h plus byte fs:-3F8h. The original binders capture that sum separately from the loads that test and clear dirty bit 5. The selected ID comes from 0C036B24. The early startup catalog miss in [the historical account](../../history/ps5-frame-context-semantic-inputs.md) applies to that generation. The full FXDB links this semantic in PS5996.
+
+[The mesh reader](../../../crates/skylinevice-arena-host/src/prim/native_geometry/mesh_frame_row.rs) resolves the current semantic from an empty table F address only after checking every reflected alias is read-only. It supplies the 290h bytes at 0C035430 + row × 290h to the normal frame upload. A pending source, existing record or native view keeps precedence. It leaves the stock dirty masks alone. This is a draw-time read of the live row. General replacement of both callback bodies remains open. The selection and precedence tests passed, including all five source indices, missing semantics, invalid TLS and a changed slot.
+
+[Reopen verification](world66n-verify.tsv) covered all nineteen changes. IDA and eight query slots have pin `efc769b40e6a412ac7cab354bcae04b725de89ca4898ad6b2a0ef5b8724f826a`. Nine Hex-Rays bodies were regenerated, including both callback installers and binders, and Zword sync verified 15,967 names at revision 6. Zword reported complete coverage of the installers and binders. The 0318C870 startup path was partial, so the byte checks and the named callbacks establish the source.
+
+Normal boot used arena DLL `62f8658cc24ebef10e2be52132bb7739b2665bbb2fd6f9e72659e405acfa4b42` with 987 imports resolved, 1,060 exports and unchanged pre-boot census (1,832 of 5,116 edges uncovered at 327 entries). It reached 450 intro frames. In epoch 1246, slot 1, generation 414, F75 resolved ID 012D to row zero at 90C035430. The next refusal was F18 at stage 1 field 14. VS6257 PC 484 loads two addresses. PC 520 reads camera P and PC 534 reads the first K vector through the second address. The five material views resolved again.
+
+The log in `target/ps5-kyty-world66n.log.err` records auxiliary IDs 0469, 0045, 023C, 0049. It also shows job 65 publishing T and P while reporting K unchanged, despite the enabled mask being zero. The initial auxiliary hook retains 0049 but replaces the 01BC418F scalar store. Both native camera operations still consult that cell. The other evidence is in `target/world66n/host.log`, `target/world66n/prim.log`, `target/world66n-coverage.log` and `target/world66n-run.txt`.

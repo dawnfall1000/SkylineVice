@@ -351,6 +351,14 @@ mod tests {
         };
         check(&binding, Some(vk::ImageViewType::TYPE_2D)).unwrap();
         assert!(check(&binding, Some(vk::ImageViewType::TYPE_2D_ARRAY)).is_err());
+        let d1 = vk::ImageViewType::TYPE_1D;
+        assert!(check_as(&binding, Some(d1), d1).is_err());
+        if let NativeBinding::Image { extent, .. } = &mut binding {
+            extent.height = 1;
+        }
+        assert!(check_as(&binding, None, d1).is_err());
+        assert!(check_as(&binding, Some(vk::ImageViewType::TYPE_2D), d1).is_err());
+        check_as(&binding, Some(d1), d1).unwrap();
         if let NativeBinding::Image { owner, .. } = &mut binding {
             *owner = PLACEHOLDER_OWNER;
         }

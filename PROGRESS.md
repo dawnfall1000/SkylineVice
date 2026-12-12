@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66l](docs/engine/boundary-coverage/world62.md#world66l-wetness-material-analysis) bound structure_lod_wetness and reached job 70 phase 2. Recording refused before its indirect draw. The stderr tail cut off the underlying error. The world frame remains unsubmitted.
-- **Next** — Capture the recording error and live material inputs together. Verify the texture views, remaining slot owners, world submission, completion and visible 3D. Recheck the reported transition flash.
+- **Last boot** — [world66n](docs/engine/boundary-coverage/world62.md#world66n-mesh-frame-address-row) resolved the missing F75 frame row and all five wetness material views. Job 70 stopped at camera K (F18). The world frame remains unsubmitted.
+- **Next** — Restore the camera semantic ID retained by the auxiliary hook so the native camera publisher can serve K. Check the remaining fixed views, submission, completion, visible 3D and the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66m–n)
+
+[Material view diagnostics](docs/engine/boundary-coverage/world62.md#world66m-wetness-view-identities) confirmed four streamed BC1 views and one 1D RGBA8 view. [The frame-row reader](docs/engine/boundary-coverage/world62.md#world66n-mesh-frame-address-row) resolved F75 from row zero. Verified nineteen IDA sites, nine named pseudo-C bodies and Zword revision 6.
 
 ### 2026-12-12 (world66l)
 

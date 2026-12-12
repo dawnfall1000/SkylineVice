@@ -25,6 +25,8 @@ use super::mesh_draw::{self, MeshPass, MeshletHeader};
 use super::title_mem::{ImageMemory, TitleMemory};
 use super::vk_record::{self, OpResources};
 
+#[path = "mesh_frame_row.rs"]
+mod mesh_frame_row;
 #[path = "model_material.rs"]
 mod model_material;
 #[path = "proxy_bank.rs"]
@@ -101,7 +103,11 @@ pub(super) fn record_model(image: usize, ctx: usize, count: u32, work: Option<&s
         label.handle = rd(ctx + draws::CTX_PASS);
     }
     record(image, ctx, count, &mut label, None, work)
-        .with_context(|| format!("model mesh effect={:?} pass={:?} count={count}", label.effect, label.pass))
+        .with_context(|| {
+            let material = work.and_then(|w| w.material.as_ref())
+                .map(|payload| model_material::diagnostic(image, payload)).unwrap_or_default();
+            format!("model mesh effect={:?} pass={:?} count={count} {material}", label.effect, label.pass)
+        })
 }
 
 pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u32 {
@@ -479,6 +485,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let view = if used {
                 match if key.table == Table::A && key.slot == mesh_slot {
                     Classified::View(SlotView::Native(mesh_binding.clone()))
+                } else if key.table == Table::F && binder::read_only_frame_buffer(&plan, &programs, *key).is_some() {
+                    // Same image, guest TLS and job block as the draw. build_draw
+                    // copies the selected CPU row to a leased upload before returning.
+                    unsafe { draws::classify_with_frame_row(image, ctx, *key, ||
+                        mesh_frame_row::resolve(&mem, env.tls, *key))? }
                 } else {
                     unsafe { draws::classify_slot(image, ctx, *key) }
                 } {

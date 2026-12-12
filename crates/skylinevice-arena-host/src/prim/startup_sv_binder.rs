@@ -954,7 +954,14 @@ pub(crate) fn bind_request_views(request: &crate::startup_reader_draws::Pipeline
 // Inspect all reflected aliases of the merged binding, not only the first
 // stage: a later writable alias disqualifies this CPU-owned root.
 fn frame_root_target(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKey) -> Option<SlotTarget> {
-    if key.table != Table::A || programs.len() != plan.stages.len() {
+    if key.table != Table::A {
+        return None;
+    }
+    read_only_frame_buffer(plan, programs, key)
+}
+
+pub(crate) fn read_only_frame_buffer(plan: &BindPlan, programs: &[StageProgram<'_>], key: SlotKey) -> Option<SlotTarget> {
+    if programs.len() != plan.stages.len() {
         return None;
     }
     let b = plan.bindings.iter().find(|b| b.slot == Some(key))?;

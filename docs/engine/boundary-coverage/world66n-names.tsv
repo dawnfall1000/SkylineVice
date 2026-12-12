@@ -1,0 +1,20 @@
+va	name	kind	comment
+06548E30	InstallRetailFrameRowBinderLane0	function	Non-null context receives 0654ABE0 at +121A0h and zero at +121A8h. Uses dirty mask bank at 0C036A00.
+06548E50	InstallRetailFrameRowBinderLane5	function	Non-null context receives 065492A0 at +121A0h and zero at +121A8h. Uses dirty mask bank at 0C036A14.
+065492A0	BindRetailDirtyFrameRowsLane5	function	Consumes per-thread frame flags from the second mask bank. Both binders select the same five CPU rows. Compare 0654ABE0.
+0654938A	SaveLane5FrameRowSourceIndex	code	Captured fs:-3F8 plus fs:-144, independent of the later mask reread.
+0654A11A	TestLane5FrameAddressRowDirty	code	Test bit 5 in mask bank at 0C036A14. Clear path skips the class 3 publication.
+0654A126	ReadLane5FrameAddressSemantic	code	Read 0C036B24. Nonzero ID selects a table F slot. Zero bypasses publication and reaches bit clear.
+0654A148	ScaleLane5FrameAddressRow	code	Source 0C035430 plus captured index times 290h. Low two semantic bits select dirty group.
+0654A1A1	PublishLane5FrameAddressRow	code	Publish selected row at context +5540h plus 8 times slot. Pending extent at +7080h is 290h. PS5996 PC EC reads the A6D779F9 address via USER[4]+60h.
+0654A1FD	ClearLane5FrameAddressDirtyBit	code	Clear bit 5 only in the selected second-bank mask after the hit or miss.
+0654ABE0	BindRetailDirtyFrameRowsLane0	function	Consumes per-thread frame flags at 0C036A00. Alternate mask bank at 065492A0 shares source rows.
+0654ACC9	SaveLane0FrameRowSourceIndex	code	Captured sum of byte fs:-3F8 and byte fs:-144 selects one of five packed records.
+0654BA41	TestLane0FrameAddressRowDirty	code	Test bit 5 at 0C036A00 plus four times current index before reading semantic.
+0654BA4C	ReadLane0FrameAddressSemantic	code	Read 0C036B24 for A6D779F9. Zero skips the row stores and retains the clear edge.
+0654BA6E	ScaleLane0FrameAddressRow	code	Multiply saved source index by 290h for 0C035430. Same source as 0318D5DC and 0654A148.
+0654BAC7	PublishLane0FrameAddressRow	code	Write source pointer to table F at +5540h. Pending bytes at +7080h = 290h. PS5996 PC 650 reads bytes 230h through 23Fh.
+0654BB23	ClearLane0FrameAddressDirtyBit	code	Clear bit 5 of the selected first-bank mask following the class 3 branch.
+0654E1BF	CacheFrameAddressRowSemantic	code	Cache class 3 A6D779F9 at 0C036B24. Startup seed miss does not establish a miss in full FXDB. World66m linked PS5996 to F75 at field 12.
+02F2FDCB	LookupCascadeFrameAddressSemantic	code	Second class 3 A6D779F9 lookup in cascade configuration. 02F2FDDA stores at 0BE87798, separate from the frame binder cell.
+0BE87798	CascadeFrameAddressSemanticId	data	Cascade cache of A6D779F9. The frame binders consume the independent 0C036B24 cell.

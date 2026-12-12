@@ -265,6 +265,33 @@ pub unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classifie
 /// frame-constant rows live only there. Compute dispatches (`graphics_overlay = false`) and every
 /// other `ctx` keep the previous lookup byte for byte.
 unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> Classified {
+    classified(unsafe { resolve_slot_in(image, ctx, key, graphics_overlay) })
+}
+
+/// Give an engine row producer a chance to supply an absent address binding.
+/// An existing record, including one only stock can interpret, keeps precedence.
+///
+/// # Safety
+/// Same conditions as [`classify_slot`]. CPU views returned by the producer
+/// must remain readable through the caller's draw upload.
+pub unsafe fn classify_with_frame_row(
+    image: usize, ctx: usize, key: SlotKey,
+    row: impl FnOnce() -> Result<Option<SlotView>>,
+) -> Result<Classified> {
+    let resolved = unsafe { resolve_slot_in(image, ctx, key, true) };
+    with_frame_row(resolved, row)
+}
+
+fn with_frame_row(resolved: bind_tables::Resolution, row: impl FnOnce() -> Result<Option<SlotView>>) -> Result<Classified> {
+    if matches!(resolved, bind_tables::Resolution::DefaultAddress) {
+        if let Some(view) = row()? {
+            return Ok(Classified::View(view));
+        }
+    }
+    Ok(classified(resolved))
+}
+
+unsafe fn resolve_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> bind_tables::Resolution {
     let block = in_block_scope(ctx);
     let job = if graphics_overlay && block { job_graphics_entry(key) } else { None };
     let native = if job.as_ref().is_some_and(entry_is_set) {
@@ -274,7 +301,7 @@ unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_over
     };
     let (entry, title) = select_entry(block, job, native, || unsafe { title_entry(ctx, key) });
     let resolver = ReaderResolver { image, ctx, title };
-    classified(bind_tables::resolve(&resolver, key, entry.as_ref()))
+    bind_tables::resolve(&resolver, key, entry.as_ref())
 }
 
 /// Slot source precedence: a set entry of the running job's S3 graphics domain, then an
@@ -2647,6 +2674,19 @@ mod tests {
             let _g = reset();
             assert!(unsafe { copy_entry_with(IMAGE, 0, 0, 0, 0, active) }.is_err());
         }
+    }
+
+    #[test]
+    fn frame_row_replaces_only_an_empty_address() -> Result<()> {
+        use bind_tables::Resolution as R;
+        let supplied = with_frame_row(R::DefaultAddress, || Ok(Some(SlotView::Cpu {ptr:0x10000,len:0x290})))?;
+        assert!(matches!(supplied, Classified::View(SlotView::Cpu {ptr:0x10000,len:0x290})));
+        assert!(matches!(with_frame_row(R::DefaultAddress, || Ok(None))?, Classified::Stock));
+        assert!(matches!(with_frame_row(R::Stock, || panic!("existing record"))?, Classified::Stock));
+        assert!(matches!(with_frame_row(R::Cpu {ptr:42,len:16}, || panic!("pending constants"))?,
+            Classified::View(SlotView::Cpu {ptr:42,len:16})));
+        assert!(matches!(with_frame_row(R::Null, || panic!("null texture"))?, Classified::View(SlotView::Null)));
+        Ok(())
     }
 
     /// One stage resource table as 085146B0 leaves it after cooking: counts at +0A..+0F (A,B,C,D,_,F),

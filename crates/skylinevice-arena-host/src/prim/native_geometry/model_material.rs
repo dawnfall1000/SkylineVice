@@ -205,6 +205,38 @@ fn remap<T>(
     Ok((record, banks))
 }
 
+/// Only on an unsuccessful recording. Report all independent texture
+/// owners even if an earlier fixed slot prevented binding the material.
+pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
+    let Ok(mem) = ImageMemory::live() else {
+        return "missing title image".into();
+    };
+    let mut report = format!("material={:#x} bytes={}", payload.set, payload.bytes.len());
+    let _ = remap(&payload.bytes, |dest, id, ty| {
+        use std::fmt::Write;
+        let result =
+            depth_lists::material_image(&mem, image, payload.set, payload.effect, dest, id, ty);
+        let _ = write!(report, " [{dest} id={id:#x} {ty:?} ");
+        match result {
+            Ok(NativeBinding::Image {
+                owner,
+                view,
+                format,
+                extent,
+                ..
+            }) => {
+                let _ = write!(report, "{owner} {view:?} {format:?} {extent:?}]");
+            }
+            Ok(_) => report.push_str("unexpected buffer]"),
+            Err(e) => {
+                let _ = write!(report, "{e:#}]");
+            }
+        }
+        Ok(())
+    });
+    report
+}
+
 impl Material {
     pub(super) fn bind(
         &self,
