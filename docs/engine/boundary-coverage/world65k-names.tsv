@@ -1,0 +1,11 @@
+va	name	kind	comment
+0854A105	LoadMaterialTextureIndexLayout	code	Load the effect layout via the first qword of the effect at binding set plus zero.
+0854A150	ReadMaterialTextureIndexSourceCount	code	Layout byte one counts the handles at binding set plus 10h.
+0854A162	LoadMaterialTextureReferenceTable	code	0E76F230 is indexed by the full u16 tag times 16.
+0854A169	LoadMaterialTextureDestinationMap	code	Byte per handle at layout plus 8. FF skips, repeated destinations are written in source order.
+0854A194	ReadMaterialTextureSourceHandle	code	Select direct record or tagged indirection by high bit. Null takes default path.
+0854A1BE	ReadMaterialTextureReferenceTag	code	Word at untagged object plus six. Preserve all sixteen bits.
+0854A1D2	ResolveMaterialTextureReferenceOwner	code	Read qword zero of the sixteen byte reference entry. Absent owner takes the default path.
+0854A1DB	LoadMaterialTextureReferenceAlias	code	Load owner plus 28h. The following path reads the selected view token at record plus 18h.
+0E76F230	MaterialTextureReferenceTable	data	Pointer to shared 16-byte entries indexed by u16 in material texture resolution. Other subsystems also read this table.
+0E3BDDE0	MaterialDefaultTextureHeapIndices	data	0854A17F loads the base of the default u32 heap indices. Indexed with the layout fallback byte at 0854A1ED.

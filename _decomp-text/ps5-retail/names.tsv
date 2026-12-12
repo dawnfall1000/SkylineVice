@@ -232636,9 +232636,17 @@ va	name	kind
 0854A0C0	RefreshMaterialPrebuiltTextureIndices	function
 0854A0D8	reference___stack_chk_guard_854a0d8	code
 0854A0F6	ReadMaterialTextureIndexDwords	code
+0854A105	LoadMaterialTextureIndexLayout	code
 0854A12F	call_memset_854a12f	code
+0854A150	ReadMaterialTextureIndexSourceCount	code
+0854A162	LoadMaterialTextureReferenceTable	code
+0854A169	LoadMaterialTextureDestinationMap	code
 0854A186	ReadMaterialTextureRecordIndex	code
+0854A194	ReadMaterialTextureSourceHandle	code
 0854A19F	ResolveMaterialBindlessTextureIndex	code
+0854A1BE	ReadMaterialTextureReferenceTag	code
+0854A1D2	ResolveMaterialTextureReferenceOwner	code
+0854A1DB	LoadMaterialTextureReferenceAlias	code
 0854A1ED	ReadMaterialDefaultTextureIndex	code
 0854A1F1	WriteMaterialTextureRecordIndex	code
 0854A210	reference___stack_chk_guard_854a210	code
@@ -269147,6 +269155,7 @@ va	name	kind
 0E3BDD41	TemporalReconstructionOverrideDisableByte	data
 0E3BDD50	g_rendererScopeMutex	data
 0E3BDD70	g_rendererScopeCount	data
+0E3BDDE0	MaterialDefaultTextureHeapIndices	data
 0E3BDDF0	AdjacentComputeFirstProgram	data
 0E3BDE30	g_copySubresourceTexturePrograms	data
 0E3BE220	RetailAppPacingIntervalUsec	data
@@ -269452,6 +269461,7 @@ va	name	kind
 0E769EF0	RetailDefaultBlackOpaque2dSlot	data
 0E769EF8	RetailDefaultWhiteZeroAlpha2dSlot	data
 0E76B108	RetailScaleformStore	data
+0E76F230	MaterialTextureReferenceTable	data
 0E76F254	RetailSchedulerStockTscCalibration	data
 0E76F4D8	OrderedUiManagerCell	data
 0E76F510	RendererPostOwnerDispatchSource	data
