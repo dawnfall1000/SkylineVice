@@ -15092,6 +15092,8 @@ va	name	kind
 00920F40	call_sceAgcCbSetShRegisterRangeDirect_920f40	code
 00920F81	call_sceAgcCbSetShRegisterRangeDirect_920f81	code
 009210C0	PackAndPublishUiStageConstantsAndRegisterDrawState	function
+009211C8	PublishUiStageConstantRange	code
+009211CD	BindPublishedUiStageConstantRange	code
 009214D1	reference___stack_chk_guard_9214d1	code
 00921744	call___stack_chk_fail_921744	code
 00921860	RecordRetailSrPrepassCompute	function
@@ -43456,6 +43458,15 @@ va	name	kind
 01A1F0A5	call___stack_chk_fail_1a1f0a5	code
 01A1F0B0	DrawRetailScaleformRectGeometry	function
 01A1F0C1	reference___stack_chk_guard_1a1f0c1	code
+01A1F175	ChooseScaleformRectangleMaterial	code
+01A1F17A	ResumeScaleformRectangleMaterial	code
+01A1F259	ResolveScaleformRectangleRows	code
+01A1F27E	WriteScaleformRectangleTransform	code
+01A1F2AD	WriteTransparentScaleformRectangleColor	code
+01A1F2CD	PublishScaleformRectangleBatch	code
+01A1F2D8	BindScaleformRectangleStream	code
+01A1F2EA	SubmitScaleformRectangleVertices	code
+01A1F2EF	ContinueScaleformRectangleBatch	code
 01A1F337	reference___stack_chk_guard_1a1f337	code
 01A1F356	call___stack_chk_fail_1a1f356	code
 01A1F3F0	SubmitRetailScaleformNonIndexedBatch	function
@@ -62214,7 +62225,9 @@ va	name	kind
 02588AD5	ReadScaleformMaskDepthView	code
 02588ADC	TestScaleformMaskDepthView	code
 02588AEE	ClassifyScaleformMaskDepthFormat	code
+02588D8F	DrawPriorScaleformMaskRectangles	code
 02588FF8	SelectMaskRectangleSetupMode	code
+02589144	DrawSetupScaleformMaskRectangles	code
 02589173	reference___stack_chk_guard_2589173	code
 02589197	SelectMaskGeometryWriteMode	code
 025891AC	reference___stack_chk_guard_25891ac	code
@@ -250005,6 +250018,7 @@ va	name	kind
 08CF7C50	SetScaleformMaskModeAndReference	function
 08CF7C6A	LoadScaleformMaskStateContext	code
 08CF7CA2	LoadScaleformMaskModeClasses	code
+08CF7E40	BindScaleformRectangleVertexSource	function
 08CF815D	call_sceKernelWaitSema_8cf815d	code
 08CF8180	SubmitRetailScaleformInstancedIndexedBatch	function
 08CF825F	call_sceKernelWaitSema_8cf825f	code

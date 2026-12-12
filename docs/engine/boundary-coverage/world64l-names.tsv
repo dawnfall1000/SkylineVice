@@ -1,0 +1,16 @@
+va	name	kind	comment
+02588A20	BeginScaleformMaskSubmission	function	World64k mask_begin and mask_depth hit. Null console context, retained depth 10053CD750, offscreen false and one rectangle. Reached 02589144.
+02588D8F	DrawPriorScaleformMaskRectangles	code	Earlier rectangle draw through 01A1F0B0. Static path distinct from world64k return 02589149.
+02589144	DrawSetupScaleformMaskRectangles	code	World64k live call to 01A1F0B0 after 02588FF8 setup mode. RSI points at two float4 rows per rect and RDX is batch count.
+01A1F175	ChooseScaleformRectangleMaterial	code	Calls 01A238B0 for HAL+1248h. Different frame layout from 01A1FFA0.
+01A1F17A	ResumeScaleformRectangleMaterial	code	World64k material selection return. Use rectangle frame and ordered parent for the receipt.
+01A1F259	ResolveScaleformRectangleRows	code	Saved [RBP-60h] plus 32 times R13 points at the first transform of this batch.
+01A1F27E	WriteScaleformRectangleTransform	code	Slot 22, eight floats indexed by rectangle within the batch.
+01A1F2AD	WriteTransparentScaleformRectangleColor	code	Slot 8, four zero floats at index zero.
+01A1F2CD	PublishScaleformRectangleBatch	code	R13 offset, R14D count, RBX HAL. 009210C0 through 01A1F2EA is the console half after CPU selection and staging.
+01A1F2D8	BindScaleformRectangleStream	code	0A3E60E0 RELA slot 338h is 08CF7E40 and 340h is 000012D0. First batch binds the stream.
+08CF7E40	BindScaleformRectangleVertexSource	function	HAL+9DC8h source, console context at +9BA0h. Sets stride 12 and stream state.
+01A1F2EA	SubmitScaleformRectangleVertices	code	01A1F3F0 receives six vertices per rectangle. Native batch records ordered quads.
+01A1F2EF	ContinueScaleformRectangleBatch	code	Reload total from RBP-68h and continue original CPU loop and pool rotation.
+009211C8	PublishUiStageConstantRange	code	World64k 01A1F2CD to 009210C0 reached 00090520 with semantic D5h without native recording scope.
+009211CD	BindPublishedUiStageConstantRange	code	Return observed by C3 bridge in world64k. Stock 009308D0 follows on console path.
