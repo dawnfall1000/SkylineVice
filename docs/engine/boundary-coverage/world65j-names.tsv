@@ -1,0 +1,6 @@
+va	name	kind	comment
+0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function	Verified entry loads owner, tests it at 0093F9B7 and skips the body on null. The 0093F9C0 description applies to this function.
+0093F9C0	BeginStandardRdpFrameResourceBody	code	Non-null path after 0093F9BA. Prologue within 0093F9B0. Includes 0094052E and 009406B1.
+081FA69A	SeedSharedFrameIndexComplement	code	EAX starts at one for the shared selector read by 00936CF1 and other frame consumers.
+081FA6AA	ComplementSharedFrameIndex	code	Compute one minus 0BE45B6C. Observed frame lanes zero and one on the 0-5136 path.
+081FA6BD	PublishSharedFrameIndex	code	Update 0BE45B6C. Its WeatheringFrameTextureIndex name records one of multiple consumers.

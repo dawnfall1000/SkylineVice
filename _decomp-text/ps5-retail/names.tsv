@@ -15213,6 +15213,8 @@ va	name	kind
 00937F7F	BindBillboardDepthTextureCompanion	code
 00937FB5	ReturnBillboardDepthAfterTextureBinds	code
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
+0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function
+0093F9C0	BeginStandardRdpFrameResourceBody	code
 0093FA74	call_memcpy_93fa74	code
 0094052E	ReadStandardRdpTextureSemantic92B1B5AE	code
 0094054F	LoadStandardRdpTextureOverride4CA4DDFC	code
@@ -224363,6 +224365,9 @@ va	name	kind
 081F7F23	call___stack_chk_fail_81f7f23	code
 081F7F43	call_memcpy_81f7f43	code
 081F94D4	reference___stack_chk_guard_81f94d4	code
+081FA69A	SeedSharedFrameIndexComplement	code
+081FA6AA	ComplementSharedFrameIndex	code
+081FA6BD	PublishSharedFrameIndex	code
 081FADFA	call_fmodf_81fadfa	code
 081FAE60	call_sinf_81fae60	code
 081FB327	call_sceKernelWaitEventFlag_81fb327	code

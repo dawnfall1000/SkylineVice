@@ -392,6 +392,7 @@ va	kind	text
 00938B10	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function (placeholder name: role not decompiled) (evidence: graph-neighbour renderer seeds 001236D0 | inside renderer run (HMM over address order; local signal R, score 2.03, global 0.247))
 0093C190	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs g_ambientCameraConstantPool@0C032C40 (evidence: refs g_ambientCameraConstantPool@0C032C40 | graph-neighbour renderer seeds 0092A310)
 0093F120	func_rpt	rmap r63: rmap[sweep-00|inferred] grmodel: renderer grmodel function; refs RetailMeshletTessellationUint1Binding@0BDB04B8 (evidence: refs RetailMeshletTessellationUint1Binding@0BDB04B8; refs RetailMeshletTessellationUint2Root@0BDB04C8; refs RetailMeshletTessellationUint3Binding@0BDB04E8; refs ConsoleDescriptorHeapBase_16@0E7911A0)
+0093F9B0	func_rpt	world65j [89204f31feb7:2] | Verified entry loads owner, tests it at 0093F9B7 and skips the body on null. The 0093F9C0 description applies to this function.
 009DDD10	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x124A0,+0x124BC,+0x124C0 (evidence: accesses renderer-context fields +0x124A0,+0x124BC,+0x124C0)
 00A70390	func_rpt	rmap r63: rmap[sweep-00|inferred] render.scene: renderer render.scene function; refs RendererPostOwnerDispatchSource@0E76F510 (evidence: refs RendererPostOwnerDispatchSource@0E76F510 | calls EvaluateRetailCameraAgainstTlsActiveCamera@01963F50; calls UpdatePreparedCamera@03B23410 | graph-neighbour renderer seeds 01963F50,03B23410)
 00A734D0	func_rpt	rmap r63: rmap[sweep-00|inferred] render.present: renderer render.present function; refs RendererConfiguredOutputExtent@0E7BBA84 (evidence: refs RendererConfiguredOutputExtent@0E7BBA84; refs RetailAppEffectiveExtentRatio@0E7BBB18)
@@ -35682,7 +35683,7 @@ va	kind	text
 00937F7F	line_rpt	world62u [9923b47efd43:11] | Live companion only. Preserves its own release helper and size reset. Static branch.
 00937FB5	line_rpt	world62u [9923b47efd43:12] | Phase slot nine epilogue after the optional second domain.\nworld62v [2520a849261e:3] | world62yr reached exit.
 0093F1E3	line_rpt	ReadRetailMeshletFirstTessellationView. Static consumer of the first full-range tessellation view. Native allocation and the job return do not establish use by this site.
-0093F9C0	line_rpt	world65i [9ccd9d4e3935:7] Role/alias: BindFrameResourcesIncludingStandardRdpTextures. | Includes class zero 92B1B5AE and 0D0390FD. Static links to mounted stage 0-5136 B248 and B249, respectively.
+0093F9C0	line_rpt	world65i [9ccd9d4e3935:7] Role/alias: BindFrameResourcesIncludingStandardRdpTextures. | Includes class zero 92B1B5AE and 0D0390FD. Static links to mounted stage 0-5136 B248 and B249, respectively.\nworld65j [89204f31feb7:3] | Non-null path after 0093F9BA. Prologue within 0093F9B0. Includes 0094052E and 009406B1.
 0093FA74	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0094052E	line_rpt	world65i [9ccd9d4e3935:8] | Skip on zero semantic or missing base texture 0C036AF8.
 0094054F	line_rpt	world65i [9ccd9d4e3935:9] | Prefer nonnull override over required 3472EF9E base.
@@ -306978,6 +306979,9 @@ va	kind	text
 081F7F23	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 081F7F43	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 081F94D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+081FA69A	line_rpt	world65j [89204f31feb7:4] | EAX starts at one for the shared selector read by 00936CF1 and other frame consumers.
+081FA6AA	line_rpt	world65j [89204f31feb7:5] | Compute one minus 0BE45B6C. Observed frame lanes zero and one on the 0-5136 path.
+081FA6BD	line_rpt	world65j [89204f31feb7:6] | Update 0BE45B6C. Its WeatheringFrameTextureIndex name records one of multiple consumers.
 081FADFA	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 081FAE60	line_rpt	call libc/libc sinf, NID Q4rRL34CEeE, target ELF VA 0x8f68960
 081FB327	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
