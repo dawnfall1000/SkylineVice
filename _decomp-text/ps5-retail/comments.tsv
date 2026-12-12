@@ -21552,12 +21552,19 @@ va	kind	text
 00312834	line_rpt	world64k [94d80295f2e6:7] | After geometry flag exclusion retest model bounds +20h times (index+1) if callback retained. Zero skips the geometry.
 003128E3	line_rpt	world64j [b12957538bdd:14] | Without mask override, use material+3Ch via u16 model+20h index array and group+10h pointer array. Requires high and low intersections.
 00312990	line_rpt	world64j [b12957538bdd:15] | For non-4 mode, flags+30h masked by C0h equal 80h advances submission index by one.
+003129A4	line_rpt	world64q [6de0a1ac20f0:5] | With input mode four and no TLS -AB8h callback, pass four to 00312A10. Callback can change the index and mode on the other arm.
 003129AF	line_rpt	world64j [b12957538bdd:16] | Mode 4 enters 00312A10 after optional callback. Result 16 suppresses submission.
+003129B7	line_rpt	world64q [6de0a1ac20f0:6] | Result 16 skips the pass call. Other results become ESI for the shared 0009B250 producer.
 003129DB	line_rpt	world64j [b12957538bdd:17] | 0009B250 consumes selected model, geometry index and mode after material checks.
 003129E0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003129FF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00312A21	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00312A90	line_rpt	world64q [6de0a1ac20f0:7] | Modes 4 and 5 with a wrapper use columns 16 and 17 respectively in effect+8+20*current_profile. FF branches to 00312E22.
 00312AA2	line_rpt	r53: Static r51-t4. Draw variant 4/5, [geom+0x40] nonnull, selected effect layout byte != FF. 00312AA2 RSI=geometry, RCX=selector; [geom+0x40] carries wrapper with +8&0x7fff; TLS-0x10d3 splits dispatch and sizing. Need native selection/culling and indirect retirement before arming. ELF 488b4640; baseline PE 488b4640; staged r21 PE 488b4640. No title draw observed. | [ida-queue-r51-t4.json]
+00312AC1	line_rpt	world64q [6de0a1ac20f0:8] | EDX is ceil((wrapper count masked to 15 bits)/32). Nonzero TLS -10D3h reserves up to 1000h blocks. Zero selects 00312E39.
+00312DEA	line_rpt	world64q [6de0a1ac20f0:9] | If wrapper absent or mode outside 4 and 5, return incoming mode unless TLS -10D3h is set, then suppress with 16.
+00312E22	line_rpt	world64q [6de0a1ac20f0:10] | FF setup selector returns TLS byte -10D3h shifted left by four. Execute with zero returns mode zero.
+00312E39	line_rpt	world64q [6de0a1ac20f0:11] | Execution after setup technique hit. Advance TLS -10D0h by previous -10CCh before accounting for EDX blocks.
 00313128	line_rpt	r53: Static r51-t4. Reached only after dispatch setup and binding the source vertex span at 003130ED. RAX=index object, [rax+0x28] legacy binding; use mounted geometry identity upstream, not this console binding. ELF 4c8b6028; baseline PE 4c8b6028; staged r21 PE 4c8b6028. No title draw observed. | [ida-queue-r51-t4.json]
 003138CE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031390A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -122854,8 +122861,11 @@ va	kind	text
 02E365B1	line_rpt	world64f [c270e304a396:10] | Signed dword at 0E6B6FEC. Stride 548h.
 02E36637	line_rpt	world64f [c270e304a396:11] | 06456BA0 as callback zero alongside SelectBatchKeyScissor.
 02E3665D	line_rpt	world64f [c270e304a396:12] | WorldPhaseRecordTable + bank*548h + phase.slot*18h + 208h. Load list record pointer at +8.
+02E36695	line_rpt	world64q [6de0a1ac20f0:2] | Load the phase byte at +5E10h. Clear context+125D1h, save current profile and install this one at +125D2h for the traversal at 02E366D9. Restore at 02E3676E.
 02E366D9	line_rpt	world64f [c270e304a396:13] | Phase flag 2. Record+360 decimal. Kind 0, view 1, queue view from [RenderJobQueue+520h]+8Ch, input 1, slice -1.
+02E367A5	line_rpt	world64q [6de0a1ac20f0:3] | Fresh phase+5E10h for 02E367E9. Fallback disabled and current profile restored at 02E3687E.
 02E367E9	line_rpt	world64f [c270e304a396:14] | Phase flag 4. Record+320 decimal. Same two-pass selection and callbacks.
+02E368B5	line_rpt	world64q [6de0a1ac20f0:4] | Fresh phase+5E10h. Clear fallback at 02E368BB and install profile at 02E368C9 for 02E368F9.
 02E368F9	line_rpt	world64f [c270e304a396:15] | Phase flag 1. Record+400 decimal. Last depth list before frame constant flush.
 02E369C2	line_rpt	world64f [c270e304a396:16] | Restore TLS -12D0h before the pyramid gate.
 02E369C9	line_rpt	world64o [6fc69e8d56d8:6] | Clear TLS -A3Ch after restoring the previous selector and before reading dword phase flags at 02E369DF.
