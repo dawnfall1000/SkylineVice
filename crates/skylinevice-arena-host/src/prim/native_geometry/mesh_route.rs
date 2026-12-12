@@ -26,6 +26,11 @@ use super::mesh_draw::{self, MeshPass, MeshletHeader};
 use super::title_mem::{ImageMemory, TitleMemory};
 use super::vk_record::{self, OpResources};
 
+#[path = "proxy_bank.rs"]
+mod proxy_bank;
+#[path = "proxy_primary.rs"]
+mod proxy_primary;
+
 const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
 const CTX_WORK: usize = 0x12124;
 const TABLE_A: usize = 0x40;
@@ -40,6 +45,7 @@ struct PassLabel {
     effect: Option<&'static str>,
     technique: Option<usize>,
     pass: Option<usize>,
+    stage: Option<(u8, u32, u64)>,
 }
 
 fn skip(label: &PassLabel, reason: &str) {
@@ -86,7 +92,7 @@ pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u3
             ((ctx + CTX_WORK) as *mut u8).write(1);
             label.handle = rd(ctx + draws::CTX_PASS);
         }
-        record(image, ctx, count, &mut label)
+        record(image, ctx, count, &mut label, None)
     }));
     match result {
         Ok(Ok(())) => {}
@@ -178,6 +184,7 @@ struct ProgramKey {
     effect: usize,
     technique: usize,
     variation: usize,
+    primary_list: bool,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -213,8 +220,12 @@ pub(crate) fn retire_device() -> bool {
 fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, stages: &PassStages, enabled: EnabledShaderFeatures) -> Result<Arc<Program>> {
     let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
     let program = cache.programs.entry(key.clone()).or_insert_with(|| {
-        mesh_draw::lower_pass_mesh(ready, stages, enabled)
-            .map(|pass| Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass }))
+        let lowered = if key.primary_list {
+            mesh_draw::lower_mesh_variant(ready, stages, enabled, true)
+        } else {
+            mesh_draw::lower_pass_mesh(ready, stages, enabled)
+        };
+        lowered.map(|pass| Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass }))
             .map_err(|why| (ready.clone(), format!("{why:#}")))
     });
     program.as_ref().map(Arc::clone).map_err(|(_, why)| anyhow::anyhow!("{why}"))
@@ -239,6 +250,7 @@ pub(crate) fn depth_program(
         effect: entry.ordinal,
         technique: usize::from(selector),
         variation: relative as usize,
+        primary_list: false,
     };
     let pass = entry.pass(key.technique, key.variation).context("missing selected depth variation")?;
     ensure!(pass.ordinal == plan.pass_ordinal, "depth pass {} differs from selected {}", plan.pass_ordinal, pass.ordinal);
@@ -327,11 +339,11 @@ fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<Meshle
     Ok(MeshletBinding { slot: mesh_slot, record, root: snapshot.root, header, binding: snapshot.binding })
 }
 
-fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result<()> {
-    let env = services::job_env()?;
+fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: Option<proxy_primary::Primary>) -> Result<()> {
+    let env = services::job_env().context("mesh job environment")?;
     ensure!(env.image == image && env.tls >= TECHNIQUE_TLS_OFFSET, "mesh draw without a matching job image and TLS");
-    let mem = ImageMemory::live()?;
-    let selector = usize::from(mem.u8_at(env.tls - TECHNIQUE_TLS_OFFSET)?);
+    let mem = ImageMemory::live().context("mesh title image")?;
+    let selector = usize::from(mem.u8_at(env.tls - TECHNIQUE_TLS_OFFSET).context("technique selector")?);
     label.technique = Some(selector);
     let Some((name, ready, effect, ordinal)) = native_pass_identity(image, label.handle) else {
         return pass_kind(None).admit();
@@ -340,7 +352,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
     label.pass = Some(ordinal);
     // The same shared gate as the classic draws: a disabled pass records no Vulkan work.
     register_draw_enable();
-    if !draws::block_draw_enabled(image, label.handle)? {
+    if !draws::block_draw_enabled(image, label.handle).context("mesh pass enable")? {
         return Ok(());
     }
     let entry = ready.effect(name).context("effect not found in mounted readiness")?;
@@ -350,39 +362,65 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
     let pass = entry.pass(selector, variation).context("bound pass outside the selected technique")?;
     ensure!(pass.ordinal == ordinal, "selected variation differs from bound pass");
     let PassStages::Graphics { vertex, .. } = &pass.stages else { bail!("bound pass is not graphics") };
-    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex).context("mounted mesh input")?;
+    if let Some(draw) = primary {
+        label.stage = Some((vertex.family, vertex.ordinal, sv_shader::fnv1a64(input.code)));
+        sv_core::startup_guard_log::observe_once("native-proxy-primary-pass", label.handle as u64, || {
+            let scope = sv_frame::recording_scope::current_native_recording();
+            let slot = scope.and_then(|s| s.frame).map(|key| key.slot());
+            format!("001AE14C primary pass effect={name} stage={:x?} technique={selector} pass={ordinal} slot={slot:?} table={:#x} row={} vertex={:#x} scope={scope:?}",
+                label.stage, draw.table, draw.row, draw.vertex)
+        });
+    }
     pass_kind(Some(sv_shader::ngg::is_fast_launch(&input))).admit()?;
 
-    let link = native_pass_link(image, label.handle)?.context("mesh pass has no FXDB link")?;
+    let link = native_pass_link(image, label.handle).context("mesh pass link")?.context("mesh pass has no FXDB link")?;
     ensure!(link.misses.is_empty(), "mesh pass has unregistered semantics: {:?}", link.misses);
-    let user = PassUserData::from_link_bytes(link.user)?;
-    let MeshletBinding { slot: mesh_slot, record: mesh_record, root: mesh_root, header, binding: mesh_binding } = meshlet_binding(image, ctx, &mem)?;
+    let user = PassUserData::from_link_bytes(link.user).context("mesh user data")?;
+    let MeshletBinding { slot: mesh_slot, record: mesh_record, root: mesh_root, header, binding: mesh_binding } =
+        meshlet_binding(image, ctx, &mem).with_context(|| {
+            format!("meshlet location and record {:?}", meshlet_location(&mem).and_then(|(slot, offset)|
+                Ok((slot, mem.u64_at(ctx + offset)?))))
+        })?;
     let keys = link.keys();
-    let targets = unsafe { chokes::current_targets(image, ctx) }?;
-    let (attach, extent, attachments) = attachment_info(&targets)?;
-    let state = unsafe { state::interner_state(image, ctx) }?;
-    let (viewport, scissor) = unsafe { state::ctx_rectangles(ctx, extent) }?;
+    let targets = unsafe { chokes::current_targets(image, ctx) }.context("mesh attachment lookup")?;
+    let (attach, extent, attachments) = attachment_info(&targets).context("mesh attachment formats and extent")?;
+    let state = unsafe { state::interner_state(image, ctx) }.context("mesh fixed state")?;
+    let (viewport, scissor) = unsafe { state::ctx_rectangles(ctx, extent) }.context("mesh viewport and scissor")?;
     let mirror: [u32; 16] = unsafe { rd(ctx + Lane::Graphics.mirror()) };
     let values = |_: vk::ShaderStageFlags, d: u16| mirror.get(usize::from(d)).copied();
     let lane = u8::try_from(unsafe { rd::<u32>(ctx + sv_frame::thread_render_state::CONTEXT_ID) })?;
 
     services::with_job_recording(&mut |rec| {
         let (enabled, instance) = {
-            let guard = vk_device::lock_renderer_pool()?;
+            let guard = vk_device::lock_renderer_pool().context("mesh renderer lookup")?;
             let pool = guard.as_ref().context("missing renderer for mesh draw")?;
             ensure!(pool.device.handle() == rec.device.handle(), "job recording uses another device");
             (pool.enabled_shader_features, pool.owner.instance.clone())
         };
-        let caps = enabled.mesh_shader()?;
+        let caps = enabled.mesh_shader().context("mesh device features")?;
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
         let program_key = ProgramKey { image, device: rec.device.handle(), readiness: Arc::as_ptr(&ready) as usize,
-            effect, technique: selector, variation };
-        let program = program(&program_key, &ready, &pass.stages, enabled)?;
+            effect, technique: selector, variation, primary_list: primary.is_some() };
+        let program = program(&program_key, &ready, &pass.stages, enabled).context("mesh program")?;
         let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
-        let plan = binder::plan_with_inline(&user, &keys, &programs)?;
-        ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
-
+        let mut plan = binder::plan_with_inline(&user, &keys, &programs).with_context(|| {
+            let slots: Vec<_> = keys.iter().map(|key| (*key, unsafe { draws::block_slot_record(ctx, *key) })).collect();
+            format!("mesh link {user:?} slot records {slots:x?}")
+        })?;
         let mut read_keys = vec![mesh_root as u64];
+        let mut extra = Vec::new();
+        let rows = if let Some(draw) = primary {
+            let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.row)
+                .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
+            extra = proxy_bank::bind(image, rec, &rows, &mut plan, &program.pass.mesh().lowered, enabled)
+                .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy bank binding")?;
+            read_keys.push(draw.vertex as u64);
+            Some(rows)
+        } else {
+            ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+            None
+        };
         let mut views = Vec::with_capacity(keys.len());
         for key in &keys {
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
@@ -393,8 +431,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
                     unsafe { draws::classify_slot(image, ctx, *key) }
                 } {
                     Classified::View(view) => view,
-                    Classified::Stock => bail!("{key:?}: stock console view"),
-                    Classified::Unresolved(why) => bail!("{key:?}: {why}"),
+                    Classified::Stock => bail!("{key:?} record={:#x}: stock console view", unsafe { draws::block_slot_record(ctx, *key) }),
+                    Classified::Unresolved(why) => bail!("{key:?} record={:#x}: {why}", unsafe { draws::block_slot_record(ctx, *key) }),
                 }
             } else {
                 SlotView::Null
@@ -413,41 +451,64 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
         let request = PipelineRequest { image, ctx, pass: label.handle, recipe: 0, primitive: 4,
             call: DrawCall::Auto { vertex_count: count, first_vertex: 0, instances: 1 }, index_type: None,
             color_formats: &attach.colors, depth_format: attach.depth, extent, slots: &views };
-        let mut plan = binder::bind_request_views(&request, &programs, plan)?;
-        let inline = inline_vertex::prepare(rec.device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan)?;
-        let push = plan.push(values)?;
+        let proxy_push = primary.map(|draw| proxy_primary::push(ctx, &mut plan, &views, draw.word)).transpose().context("primary push constants")?;
+        let mut plan = binder::bind_request_views(&request, &programs, plan)
+            .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
+        let inline = inline_vertex::prepare(rec.device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan).context("mesh inline descriptor")?;
+        let push = match proxy_push { Some(push) => push, None => plan.push(values)? };
         let bank = if plan.bindings.iter().any(|b| b.source == binder::Source::GlobalSamplers) {
-            let (_, sampler_caps) = binder::sampler_device(rec.device)?;
-            Some(crate::startup_state_registry::sampler_bank(rec.device, &sampler_caps, image)?)
+            let (_, sampler_caps) = binder::sampler_device(rec.device).context("mesh sampler device")?;
+            Some(crate::startup_state_registry::sampler_bank(rec.device, &sampler_caps, image).context("mesh sampler bank")?)
         } else { None };
         let key = PipelineKey { program: program_key, state: state.clone(), attach: attach.clone() };
-        let pipeline = pipeline(rec.device, enabled, key, &program.pass, &plan)?;
+        let pipeline = pipeline(rec.device, enabled, key, &program.pass, &plan).context("mesh graphics pipeline")?;
         let mut native = NativePipeline { pipeline: pipeline.pipeline, layout: pipeline.layouts.pipeline_layout,
             set_layouts: pipeline.set_layouts(), immutable_samplers: u32::try_from(pipeline.layouts.samplers.len())?,
-            extra_descriptors: pipeline.sampler_writes(&plan, bank)?, slots: plan.slots.clone(), viewport, scissor,
+            extra_descriptors: pipeline.sampler_writes(&plan, bank).context("mesh sampler descriptors")?, slots: plan.slots.clone(), viewport, scissor,
             push: vec![], lease: pipeline.clone(), call: None, extra_vertex: vec![] };
+        native.extra_descriptors.extend(extra);
         inline_vertex::attach(&mut native, inline);
-        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |_| Ok(None)) }?;
-        let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }?;
+        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |_| Ok(None)) }
+            .with_context(|| format!("mesh draw assembly slot records {:x?}", proxy_primary::records(ctx, &views)))?;
+        let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }.context("mesh descriptor sets")?;
         ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
-        let mesh = mesh_draw::draw_inputs(&plan, &pipeline, sets.first().copied(), &push, &program.pass, &header, &caps)?;
-        let calls = vk_record::plan(&GeomOp::DirectIndexAuto { count }, pipeline.pipeline, &OpResources { mesh: Some(mesh), ..Default::default() })?;
+        let calls = if rows.is_some() {
+            ensure!(sets.len() == 1, "primary mesh draw requires set zero");
+            Vec::new()
+        } else {
+            let mesh = mesh_draw::draw_inputs(&plan, &pipeline, sets.first().copied(), &push, &program.pass, &header, &caps)?;
+            vk_record::plan(&GeomOp::DirectIndexAuto { count }, pipeline.pipeline, &OpResources { mesh: Some(mesh), ..Default::default() })?
+        };
 
         // The native S1 op carries the exact mesh access; declare_engine would decode it as a
         // stock OrderOnly declaration. Texture layouts use the same tracker as reader draws.
         for op in mesh_draw::read_declares(lane, &read_keys) {
-            declare(image, Sink::Record(rec), op)?;
+            declare(image, Sink::Record(rec), op).context("mesh read declaration")?;
         }
         unsafe {
-            draws::prepare_mesh_reads(rec, image, &draw)?;
-            let _extent = chokes::begin_mesh_rendering(rec, image, ctx)?;
+            draws::prepare_mesh_reads(rec, image, &draw).context("mesh read barriers")?;
+            let _extent = chokes::begin_mesh_rendering(rec, image, ctx).context("mesh begin rendering")?;
             rec.device.cmd_set_viewport(rec.command, 0, &[viewport]);
             rec.device.cmd_set_scissor(rec.command, 0, &[scissor]);
-            let result = vk_record::execute(rec.device, Some(&loader), rec.command, &calls);
+            let result = if let Some(rows) = &rows {
+                let layout = pipeline.layouts.pipeline_layout;
+                rec.device.cmd_bind_pipeline(rec.command, vk::PipelineBindPoint::GRAPHICS, pipeline.pipeline);
+                rec.device.cmd_bind_descriptor_sets(rec.command, vk::PipelineBindPoint::GRAPHICS, layout, 0, &sets, &[]);
+                for (flags, offset, bytes) in &push {
+                    rec.device.cmd_push_constants(rec.command, layout, *flags, *offset, bytes);
+                }
+                loader.cmd_draw_mesh_tasks_indirect(rec.command, rows.indirect, rows.offset, 1, 12);
+                Ok(())
+            } else {
+                vk_record::execute(rec.device, Some(&loader), rec.command, &calls)
+            };
             rec.device.cmd_end_rendering(rec.command);
+            if let (Some(draw), Some(rows)) = (primary, &rows) {
+                proxy_primary::observed(label, draw, rows, rec);
+            }
             result
         }
-    })
+    }).context("mesh job frame recording")
 }
 
 #[cfg(test)]
@@ -482,7 +543,7 @@ mod tests {
     #[test]
     fn changed_state_key_selects_another_pipeline() {
         let mut key = PipelineKey {
-            program: ProgramKey { image: 1, device: vk::Device::null(), readiness: 2, effect: 3, technique: 4, variation: 0 },
+            program: ProgramKey { image: 1, device: vk::Device::null(), readiness: 2, effect: 3, technique: 4, variation: 0, primary_list: false },
             attach: Attachments { colors: vec![vk::Format::R8G8B8A8_UNORM], depth: vk::Format::UNDEFINED, stencil: vk::Format::UNDEFINED },
             state: InternerState { color_key: [0; 0x44], depth_key: [0; 24], raster_key: [0; 16], write_mask: 15,
                 stencil_reference: 0, blend_constants: [0; 4] },

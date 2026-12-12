@@ -292,3 +292,22 @@ The mounted stage 5-665 hash A8FD95929BAB9D49 selects a specialized lowering. PC
 The async route at 024A287C flushes the last charged range. At 024A2881 and 024A288E absent selection or row map skips finalization. Table +70 is the map size in bytes. At 024A290B the title shifts it right by two. The pass at 024A2AB0 is 5-671 (3A0C4B9A027A1FCA). At 024A2BE6 and 024A2BE9 the title pushes the number of mapped rows and the argument stride 16. The console ACB emission tests context +1E240 bit zero and rounds up to 64 lanes at 024A2C79 through 024A2C95. Native recording binds the packed map, the selection and only the argument region of the writable buffer. Its push layout is [0,0,map_count,16,4,4].
 
 Stage 0-2262 is a separate consumer. With user word 10 bits 28 and 27 set, PC 164h reads the selected dword from USER[2]+560h using the low 27 bits as the row. The low 15 bits of that dword select a 16-element block or sentinel 7FFFh. PC 1B8h reads a descriptor index from USER[2]+320h at byte 7F8h, PC 1DCh uses it in the runtime table, and PC 1E8h reads the typed queue. The original DrawIndirect argument template is [count,1,0,0]. A Vulkan mesh dispatch needs a nonzero Z dimension for nonempty work. Direct reinterpretation of those first three words would launch no mesh groups.
+
+## Primary proxy consumer (world65z)
+
+The engine chooses the primary list at 001AE14C before truncating a pointer to a dword. The shared table is RDI, the packet R15, and geometry [RBP-38h]. The packet points to an owner whose +80h is the shared table and whose +74h is the base row. EBX adds the segment computed at 001ADD09 through 001ADD2C. ESI supplies the shift. Both header branches use this point. Alternate-list, private and direct paths do not enter it. The stock replay performs the original load and jumps to 001AE158. A completed native draw resumes at 001AE23D, where the title starts cleanup.
+
+The argument owner retains a separate 12-byte command per 16-byte engine row. It fills three dwords with one and copies only X from the finalized GPU arguments. The consumer looks up the current frame, table and queue generation and uses row times 12 as the indirect offset. The memory dependency covers indirect command reads, selection storage reads and queue uniform texel reads. No readback of count or visibility is needed.
+
+Stage 0-2262 in prop_batch_slod_regiontint_cpv, pass 0, hash 4F2C130CC76060E3, reads user dword 10. Its low 27 bits are the row relative to the beginning of the selection range. Bits 27 and 28 select the primary path, and the top three bits carry the shift. USER[2]+560h supplies the selection. The only read from USER[2]+320h is at byte 7F8h and selects index zero in the private one-entry R32_UINT queue bank. Binding 9 supplies count one. Indexing the bank requires the uniform texel nonuniform indexing feature separately from sampled image indexing.
+
+| Binding | Side table and hash | Source |
+|---|---|---|
+| 0 | 14 A E0BF99E7 | Meshlet auxiliary view |
+| 4 | 14 A 1AB3F264 | Dwords at 001ADA25, semantic 0BF6EC40 |
+| 5 | 14 F 07487391 | Camera projection |
+| 6 | Inline USER[8] | Raw vertex root at geometry +8 |
+| 7 | 14 A 97071119 | Primary array at 001A9774, semantic 0C08BBA0 |
+| 8 | 14 A F0B67341 | TLS bitset or default at 06540230, semantic 0BF6EC42 |
+
+The world65y draw used 40 dwords at slot 736, 40 records of 64 bytes at slot 733 and the 256-dword fallback at slot 1266. Native views carry these strides. Slot numbers and array lengths depend on the title state.

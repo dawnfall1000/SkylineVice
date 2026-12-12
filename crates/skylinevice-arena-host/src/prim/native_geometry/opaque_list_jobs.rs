@@ -376,6 +376,16 @@ fn begin_effect(
         live.dirty_constant(0x800, 0x09C7_E33C);
     }
     live.call(0x011E_3040); // Default state IDs, tier save/set, frame float +0xC.
+    // 019889D0 -> 01989525 seeds pending state before 011E1150 can
+    // replace it with a job-local crop. Preserve even an empty worker crop.
+    if let Some((frame, rect)) = ImageMemory::live().ok()
+        .and_then(|mem| super::depth_lists::opaque_scissor(&mem))
+    {
+        live.set_state(0x12200, 0x12270, 28, [rect.x, rect.y, rect.width, rect.height]);
+        sv_core::startup_guard_log::observe_once("opaque list inherited scissor", u64::from(job.ty), || {
+            format!("job={} key={frame:?} scissor={rect:?}", job.ty)
+        });
+    }
     if live.first_frame_scissor() {
         if let Some(rect) = TitleScratch::allocate(live, 16) {
             // SAFETY: title-owned temporary rect; state-only stock helper and scissor setter.

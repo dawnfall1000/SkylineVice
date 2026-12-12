@@ -18,6 +18,11 @@ pub(super) fn inherited(
     frame: Option<FrameGeneration>,
 ) -> Option<ScissorRect> {
     let requested = frame?;
+    let (active, rect) = worker_scissor()?;
+    pending(mem, requested, active, rect)
+}
+
+pub(super) fn worker_scissor() -> Option<(FrameGeneration, vk::Rect2D)> {
     WORKER_CONTEXT.with(|cell| {
         let context = cell.try_borrow().ok()?;
         let (owner, _) = context.binding?;
@@ -26,9 +31,17 @@ pub(super) fn inherited(
         if first.owner != owner {
             return None;
         }
-        let active = first.commands.active()?.key();
-        pending(mem, requested, active, first.pending_scissor)
+        Some((first.commands.active()?.key(), first.pending_scissor))
     })
+}
+
+pub(super) fn opaque_pending(
+    mem: &dyn TitleMemory,
+    requested: Option<FrameGeneration>,
+    (active, rect): (FrameGeneration, vk::Rect2D),
+) -> Option<(FrameGeneration, ScissorRect)> {
+    let frame = requested.unwrap_or(active);
+    Some((frame, pending(mem, frame, active, rect)?))
 }
 
 fn pending(
@@ -179,6 +192,23 @@ mod tests {
     };
 
     #[test]
+    fn opaque_scope_without_frame_uses_active_worker_but_rejects_stale_key() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u8(mem.g(0x0BF6_DF00), 0)?;
+        mem.put_u32(mem.g(0x0BF6_DF10), 255)?;
+        let active = FrameGeneration::synthetic(1, 4);
+        let worker = (active, vk::Rect2D {
+            offset: vk::Offset2D { x: 7, y: 9 },
+            extent: vk::Extent2D { width: 800, height: 600 },
+        });
+        let expected = Some((active, ScissorRect { x: 7, y: 9, width: 800, height: 600 }));
+        assert_eq!(opaque_pending(&mem, None, worker), expected);
+        assert_eq!(opaque_pending(&mem, Some(active), worker), expected);
+        assert_eq!(opaque_pending(&mem, Some(FrameGeneration::synthetic(1, 3)), worker), None);
+        Ok(())
+    }
+
+    #[test]
     fn depth_raster_inherits_only_matching_uncropped_frame() -> Result<()> {
         let mut mem = FakeMemory::default();
         let frame = FrameGeneration::synthetic(1, 4);
@@ -193,6 +223,10 @@ mod tests {
             Some(ScissorRect { x: 7, y: 9, width: 1234, height: 567 })
         );
         assert_eq!(inherited(&mem, None), None);
+        assert_eq!(
+            pending(&mem, frame, frame, vk::Rect2D::default()),
+            Some(ScissorRect { x: 0, y: 0, width: 0, height: 0 })
+        );
         assert_eq!(pending(&mem, frame, FrameGeneration::synthetic(2, 4), rect), None);
         assert_eq!(pending(&mem, frame, FrameGeneration::synthetic(1, 5), rect), None);
         mem.put_u32(mem.g(0x0BF6_DF10), 511)?;

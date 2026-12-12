@@ -820,11 +820,13 @@ pub(super) fn prepare(
         }
     }
     let mut current_segment = 0;
+    let mut queue = None;
     let result = record_prefix(batch.phase, schedule, |index, operation| {
         current_segment = index;
         let Operation::Cull(pass) = operation else {
             let state = schedule.segments[index].segment.state;
             let dispatch = storage.dispatch.as_ref().context("missing dispatch reset buffer")?.handle();
+            let pipeline = super::proxy_rows::pipeline(batch.table);
             let reserve = meshlet_reserve::record(image, rec, storage, state, limits, enabled, caps)
                 .context("CS664 reservation")?;
             sv_core::startup_guard_log::observe_once("instance culling CS664 reservation", index as u64, || {
@@ -837,6 +839,9 @@ pub(super) fn prepare(
                 image, rec, storage, limits, memory, enabled, caps,
             ).context("CS665 indirect")?;
             reset_dispatch(rec, dispatch);
+            // Capture the queue independently of cull execution. An unavailable
+            // handoff cannot suppress later groups or the original finalizer.
+            queue = Some(super::proxy_rows::capture(image, rec, batch, pipeline, queue.take()));
             sv_core::startup_guard_log::observe_once("instance culling CS665 indirect", index as u64, || {
                 format!(
                     "phase={} table={:#x} key={:?} segment={index} {indirect} pass10 reset={dispatch:?} [0,1,1]",
@@ -858,7 +863,19 @@ pub(super) fn prepare(
             // 024A287C..024A2C95: once after the complete schedule, never
             // between the two halves of a capacity split.
             let (site, detail) = match meshlet_finalize::record(image, rec, storage, limits, enabled, caps) {
-                Ok(detail) => ("instance culling schedule fully recorded", detail),
+                Ok(detail) => {
+                    let handoff = super::proxy_rows::publish(
+                        image, rec, storage, memory, limits, enabled, queue,
+                    );
+                    sv_core::startup_guard_log::observe_once("instance culling proxy rows", batch.phase as u64, || {
+                        let outcome = match handoff {
+                            Ok(buffer) => format!("indirect={buffer:?} stride=12 recorded"),
+                            Err(error) => format!("unavailable: {error:#}"),
+                        };
+                        format!("key={:?} table={:#x} rows={} {outcome}", rec.key, batch.table, batch.argument_rows)
+                    });
+                    ("instance culling schedule fully recorded", detail)
+                }
                 Err(error) => ("instance culling CS671 finalization failed", format!("{error:#}")),
             };
             sv_core::startup_guard_log::observe_once(site, batch.phase as u64, || {

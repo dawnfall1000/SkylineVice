@@ -1,0 +1,23 @@
+va	name	kind	comment
+001ADD09	LoadProxySegmentGroupIndex	code	Packet+8 selects geometry offsets at group+50. R15 is the live packet from 001AD610.
+001ADD15	ScaleProxySegmentByGroupWidth	code	Packet+10 times group+40 before adding group+50[index], packet+14 and packet+18.
+001ADD19	LoadProxyMeshSelectionTable	code	Full table owner+80 at packet[0]. world65y shared phase 35 table 10A0046E090 with job 83.
+001ADD80	BranchShiftedSharedProxyList	code	Nonzero header-derived shift on shared records goes directly to 001AE14C.
+001AE127	CheckProxyPrivateArguments	code	Owner+A4 bit two selects direct setup instead of the shared selection gate for non-mode-one headers.
+001AE130	CheckProxySelectionAvailability	code	Owner+94 zero goes to 001AE178. Nonzero tests flags and table bit zero.
+001AE14C	LoadProxyPrimarySelectionList	code	Primary producer before truncation. RDI table, R15 packet, RBP-38 geometry, EBX segment, ESI shift. world65y row 2517 and shift zero. Stage 0-2262 hash 4F2C130CC76060E3 PCs 130-1E8 read rebased selection and uint output queue.
+001AE158	RememberProxyIndirectTable	code	Both primary and alternate selection paths converge here. R12 retains the table for the argument lookup.
+001AE16B	SelectPrimaryMeshletQueueBit	code	Sets bit 27 on the storage-relative selection word. Stage 0-2262 PC 144 selects the packed list via this bit.
+001AE194	LoadProxyMeshIndirectRecordBase	code	Shared table+38 plus 16 times owner+74. Segment contribution follows at 001AE1D0.
+001AE1D0	AddProxyIndirectSegmentOffset	code	Add 16 times EBX to shared or private argument pointer. Native mesh commands have separate 12 byte rows.
+001AE1E2	EmitProxyMeshListIndirectDraw	code	Calls 00014620 with title DrawIndirect template count,1,0,0. Native mesh dispatch instead needs count,1,1.
+001AE23D	ResumeProxyAfterIndirectDraw	code	Common cleanup after one indirect draw. Context refreshed and R12 reloaded at 001AE255.
+063EF0C6	PackProxyMeshletShift	code	ESI low three bits become user word bits 29..31.
+063EF0EF	EnableProxyMeshletListBit	code	Bit 28 enables list lookup at stage 0-2262 PC 130. The primary contract additionally sets bit 27.
+063EF151	LoadStockProxyStageLayout	code	Reads pass+168. world65y ctx+121D8 points to a native 16 byte handle with ordinal zero and linked one. Stock layout unavailable.
+02996E77	PublishProxyDwordArraySemantic	code	Class zero hash 1AB3F264 at 02996E64. Stage 0-2262 binding 4 side 14 field 50. 001ADA25 publishes dwords.
+02996E8A	PublishProxyPrimaryArraySemantic	code	Class zero hash 97071119 at 02996E70. Stage 0-2262 binding 7 side 14 field 20. 001A9774 publishes 64 byte records.
+02996EB3	PublishProxyBitsetSemantic	code	Class zero hash F0B67341 at 02996E96. Stage 0-2262 binding 8 side 14 field 60. 06540230 binds TLS bitset or default.
+0BF6EC40	g_ProxyDrawDwordArraySemantic	data	world65y slot 736 count 40 stride 4. Mesh stage 0-2262 binding 4.
+0C08BBA0	g_ProxyPrimaryArraySemantic	data	world65y slot 733 count 40 stride 64. Mesh stage 0-2262 binding 7.
+0BF6EC42	ScheduledCullOptionalResourceSlot	data	world65y semantic 13C9 slot 1266 used the synthesized 256 dword alias. Mesh stage 0-2262 binding 8.

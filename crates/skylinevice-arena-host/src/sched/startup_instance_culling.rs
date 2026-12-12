@@ -11,6 +11,8 @@ mod phase_images;
 mod phase_inputs;
 mod prop;
 mod prop_pipeline;
+mod proxy_rows;
+pub(crate) use proxy_rows::{ProxyRows, proxy_rows};
 mod read_items;
 mod read_only;
 #[cfg(test)]

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world65y](docs/engine/boundary-coverage/world62.md#world65y-meshlet-finalization) recorded all 7,858 culling groups, both CS665 flushes and CS671. The proxy faulted at 063EF15D before submission.
-- **Next** — Bind the finalized selection, output queue and indirect arguments for the proxy at 001AE14C. Confirm the intermittent mask restore live. Keep proxy draws, submission, depth output and hair 02499A20 open.
+- **Last boot** — [world66a](docs/engine/boundary-coverage/world62.md#world66a-primary-proxy-attachments) reached the primary proxy draw and stopped on colour slot 0 before Vulkan submission.
+- **Next** — Trace the six scene colour targets from their factory to 011E3B20. Verify scissor inheritance, submission and depth output. Keep mask restore and hair 02499A20 open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66a)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world66a-primary-proxy-attachments) converted 1,265 proxy rows and passed the former console fault. Attachment lookup rejected the first colour target. Reopened IDA verified 22 annotations and refreshed three pseudo-C bodies.
 
 ### 2026-12-12 (world65y)
 

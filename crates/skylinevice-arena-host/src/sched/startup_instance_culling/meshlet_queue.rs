@@ -22,6 +22,7 @@ const MAX_RECORDS: u32 = 0x40000;
 pub(crate) struct Queue {
     pub counter: vk::DescriptorBufferInfo,
     pub output: vk::DescriptorBufferInfo,
+    pub output_lease: crate::startup_reader_chokes::Lease,
     pub capacity: u32,
 }
 
@@ -271,6 +272,7 @@ pub(crate) fn acquire(
     let queue = Queue {
         counter: counter.descriptor(),
         output: output.descriptor(),
+        output_lease: output.clone(),
         capacity,
     };
     (rec.retain)(counter)?;

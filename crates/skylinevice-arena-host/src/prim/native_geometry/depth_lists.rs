@@ -34,6 +34,15 @@ mod depth_pipeline;
 mod depth_programs;
 #[path = "depth_raster.rs"]
 mod depth_raster;
+
+/// Early opaque jobs can enter a recording scope before its frame is bound.
+pub(super) fn opaque_scissor(
+    mem: &dyn TitleMemory,
+) -> Option<(sv_frame::FrameGeneration, super::world_scissor::ScissorRect)> {
+    let requested = sv_frame::recording_scope::current_native_recording().and_then(|s| s.frame);
+    depth_raster::opaque_pending(mem, requested, depth_raster::worker_scissor()?)
+}
+
 #[path = "depth_reads.rs"]
 mod depth_reads;
 #[path = "depth_record.rs"]

@@ -278,11 +278,32 @@ pub(crate) fn lower_pass_mesh(
     pass: &crate::startup_effect_readiness::PassStages,
     enabled: crate::vk_device::EnabledShaderFeatures,
 ) -> Result<MeshPass> {
+    lower_mesh_variant(readiness, pass, enabled, false)
+}
+
+pub(crate) fn lower_mesh_variant(
+    readiness: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &crate::startup_effect_readiness::PassStages,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    primary_list: bool,
+) -> Result<MeshPass> {
     use crate::startup_effect_readiness::PassStages;
     let PassStages::Graphics { vertex, fragment, .. } = pass else { bail!("meshlet pass is not a graphics pass") };
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, *vertex)?;
     ensure!(sv_shader::ngg::is_fast_launch(&input), "stage {}-{} is not a fast-launch NGG stage", vertex.family, vertex.ordinal);
-    let mesh = sv_shader::ngg::lower_mesh_stage(&input, &sv_shader::Options::default())?;
+    let options = sv_shader::Options::default();
+    let mesh = if primary_list {
+        // 001AE14C selects the list arm. Only this verified program has
+        // the typed queue table and USER[10] packing used by the owner.
+        let hash = sv_shader::fnv1a64(input.code);
+        ensure!((vertex.family, vertex.ordinal, hash) == (0, 2262, 0x4f2c_130c_c760_60e3),
+            "unsupported primary list stage {}-{} hash={hash:016x}", vertex.family, vertex.ordinal);
+        let mut reflection = sv_shader::reflect::ReflectOptions::default();
+        reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
+        sv_shader::ngg::lower_mesh_list_stage(&input, &options, &reflection)?
+    } else {
+        sv_shader::ngg::lower_mesh_stage(&input, &options)?
+    };
     let user_end = |id: crate::startup_effect_readiness::StageId| -> Result<u16> {
         let program = readiness.stage(id).and_then(|s| s.program.as_ref())
             .with_context(|| format!("stage {}-{} has no mounted program", id.family, id.ordinal))?;

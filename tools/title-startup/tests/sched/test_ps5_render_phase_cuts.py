@@ -248,6 +248,49 @@ def verify_proxy_draw_mode(elf, stock, staged):
             assert all(emu.reg(name) == value for name, value in expected.items())
 
 
+def verify_proxy_primary_draw(elf, stock, staged):
+    from test_ps5_hair_region_cuts import (
+        BASE, STACK, Emu, base_regs, check_window, jump_target, preserved)
+    from installers.prim.attach_ps5_world_items import proxy_primary_thunk
+
+    va = 0x001AE14C
+    check_window(elf, stock, va, "8b4f50eb07")
+    for address, original in (
+        (0x001AE151, "85f674238b4f78"),  # alternate branch
+        (0x001AE158, "4989fc2b0d2f0c210e"),
+        (0x001AE171, "e8fa0e2406"),      # call 063EF070
+        (0x001AE1E2, "e83964e6ff"),      # call 00014620
+        (0x001AE23D, "48833d7bba230a00"),
+        (0x001AE255, "4c8ba570ffffff"),
+    ):
+        check_window(elf, stock, address, original)
+        assert pe_bytes(staged, address + PE_DELTA, len(original) // 2) == bytes.fromhex(original), hex(address)
+
+    thunk = jump_target(staged, va, 5)
+    export = b"skylinevice_proxy_primary_draw"
+    expected = proxy_primary_thunk(thunk, import_slot(staged, export))
+    assert pe_bytes(staged, thunk, len(expected)) == expected and expected[-2:] == b"\x0f\x0b"
+    reject = thunk + len(expected) - 2
+    replay, cleanup = 0x001AE158 + PE_DELTA, 0x001AE23D + PE_DELTA
+    table, packet, geometry = 0x10A0046E090, 0x7EE59C3E0, 0x1085C043980
+    regs = base_regs()
+    regs.update(rdi=table, r15=packet, rbx=0xABCDEF0100000007, rsi=0x1234567800000003,
+                rcx=0xFFFFEEEE11112222)
+    for answer in (0, 1, 2, 0xFFFFFFFF):
+        emu = Emu(staged, thunk, {export: answer}, exports=(export,))
+        emu.mu.mem_write(regs["rbp"] - 0x38, struct.pack("<Q", geometry))
+        if answer == 0:
+            # Only stock can load the original table field.
+            emu.mu.mem_map(table & ~0xFFF, 0x1000)
+            emu.mu.mem_write(table + 0x50, struct.pack("<I", 0xFEED5678))
+        hit = emu.run(regs, {replay, cleanup, reject}, flags=0x243)
+        assert emu.calls == [(export, BASE, table, packet, geometry, 7, 3, 8)]
+        assert hit == (replay if answer == 0 else cleanup if answer == 1 else reject)
+        preserved(emu, {**regs, "rcx": 0xFEED5678} if answer == 0 else regs)
+        assert emu.flags() == 0x243
+        assert emu.mem(STACK + 0x100 - 0x38, 8) == struct.pack("<Q", geometry)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--stock-pe", type=Path,
@@ -270,6 +313,7 @@ def main():
     verify_shared_structured_bind(elf, stock, staged)
     verify_synthesized_views(elf, stock, staged)
     verify_proxy_draw_mode(elf, stock, staged)
+    verify_proxy_primary_draw(elf, stock, staged)
     for entry, end, export, lea in CUTS:
         assert elf_bytes(elf, entry, len(ENTRY_BYTES)) == ENTRY_BYTES, f"ELF entry {entry:#x}"
         assert pe_bytes(stock, entry + PE_DELTA, len(ENTRY_BYTES)) == ENTRY_BYTES, f"baseline entry {entry:#x}"

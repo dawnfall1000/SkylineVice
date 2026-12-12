@@ -1,0 +1,232 @@
+//! 024A2BE9 indexes 16-byte argument rows. CS671 leaves Y=1, Z=0,
+//! so copy just X into native 12-byte [X,1,1] commands on the GPU.
+use super::{batch::Prepared, meshlet_queue, storage::{self, Storage}};
+use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
+use crate::startup_reader_chokes::Recording;
+use crate::vk_buffers::OwnedBuffer;
+use crate::vk_device::EnabledShaderFeatures;
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use std::sync::Arc;
+use sv_frame::FrameGeneration;
+
+pub(crate) struct ProxyRows {
+    pub selection: vk::DescriptorBufferInfo,
+    pub lease: crate::startup_reader_chokes::Lease,
+    pub output: vk::DescriptorBufferInfo,
+    pub output_lease: crate::startup_reader_chokes::Lease,
+    pub indirect: vk::Buffer,
+    pub offset: u64,
+    pub mapped: bool,
+    pub pipeline: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct QueueKey {
+    pipeline: usize,
+    counter: vk::Buffer,
+    output: vk::Buffer,
+}
+
+impl QueueKey {
+    fn new(index: usize, queue: &meshlet_queue::Queue) -> Self {
+        Self { pipeline: index, counter: queue.counter.buffer, output: queue.output.buffer }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Scope {
+    image: usize,
+    frame: FrameGeneration,
+    device: vk::Device,
+    table: usize,
+}
+
+pub(super) struct Receipt {
+    scope: Scope,
+    queue: QueueKey,
+    indirect: OwnedBuffer,
+}
+
+pub(super) fn pipeline(table: usize) -> Result<usize> {
+    Ok(ImageMemory::live()?.u32_at(table.checked_add(4).context("proxy table overflow")?)? as usize)
+}
+
+// Each successful flush must use the same live output bank. acquire retains
+// both native views, so a replacement cannot recycle a handle during this frame.
+pub(super) fn capture(
+    image: usize,
+    rec: &mut Recording<'_>,
+    batch: &Prepared,
+    index: Result<usize>,
+    prior: Option<Result<QueueKey>>,
+) -> Result<QueueKey> {
+    let prior = prior.transpose()?;
+    let index = index?;
+    ensure!(pipeline(batch.table)? == index, "proxy pipeline changed during flush");
+    let queue = meshlet_queue::acquire(image, rec, batch.work, index)?;
+    let key = QueueKey::new(index, &queue);
+    ensure!(prior.is_none_or(|old| old == key), "proxy queue replaced between flushes");
+    Ok(key)
+}
+
+fn region(row: u32) -> vk::BufferCopy {
+    vk::BufferCopy::default()
+        .src_offset(u64::from(row) * 16)
+        .dst_offset(u64::from(row) * 12)
+        .size(4)
+}
+
+fn address(row: u32, count: u32, map: &[u32]) -> Result<(u64, bool)> {
+    ensure!(row < count, "proxy row {row} outside {count} arguments");
+    Ok((region(row).dst_offset, map.iter().any(|packed| packed & 0x1fff_ffff == row)))
+}
+
+// PC 1E8 reads the output queue through a uniform texel buffer. Selection
+// uses storage reads and the converted commands feed the indirect stage.
+fn draw_barrier() -> vk::MemoryBarrier2<'static> {
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    vk::MemoryBarrier2::default()
+        .src_stage_mask(S::COMPUTE_SHADER | S::ALL_TRANSFER)
+        .src_access_mask(A::SHADER_STORAGE_WRITE | A::TRANSFER_WRITE)
+        .dst_stage_mask(S::DRAW_INDIRECT | S::MESH_SHADER_EXT)
+        .dst_access_mask(A::INDIRECT_COMMAND_READ | A::SHADER_STORAGE_READ | A::SHADER_SAMPLED_READ)
+}
+
+pub(super) fn publish(
+    image: usize,
+    rec: &mut Recording<'_>,
+    storage: &Arc<Storage>,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    limits: &vk::PhysicalDeviceLimits,
+    enabled: EnabledShaderFeatures,
+    queue: Option<Result<QueueKey>>,
+) -> Result<vk::Buffer> {
+    let queue = queue.context("no successful meshlet queue flush")??;
+    let batch = &storage.prepared;
+    let frame = rec.key.context("missing proxy frame")?;
+    let scope = Scope { image, frame, device: rec.device.handle(), table: batch.table };
+    ensure!(storage.proxy.get().is_none(), "proxy rows already recorded");
+    let count = batch.argument_rows;
+    let args = storage.writable_layout.arguments;
+    ensure!(count > 0 && args.offset == 0 && u64::from(args.bytes) == u64::from(count) * 16
+        && args.bytes <= storage.writable_layout.bytes, "invalid proxy argument range {args:?}");
+    let src = storage.writable.as_ref().context("missing proxy arguments")?.handle();
+    let selection = storage.selection.as_ref().context("missing proxy selection")?.handle();
+    let live = meshlet_queue::acquire(image, rec, batch.work, queue.pipeline)?;
+    ensure!(QueueKey::new(queue.pipeline, &live) == queue, "proxy queue changed after flush");
+    ensure!(selection != vk::Buffer::null() && live.output.offset == 0
+        && live.output.range.max(u64::from(count) * 4) <= u64::from(limits.max_storage_buffer_range),
+        "proxy storage descriptor exceeds available range");
+    let caps = enabled.mesh_shader()?;
+    // Pass 19 clamps counts to 17 bits before applying the packed row shift.
+    ensure!(caps.max_work_group_count[0].min(caps.max_work_group_total_count) >= 0x1ffff,
+        "mesh task limits below finalized proxy count");
+    let mut copies = Vec::new();
+    copies.try_reserve_exact(count as usize)?;
+    copies.extend((0..count).map(region));
+    let bytes = u64::from(count) * 12;
+    // SAFETY: this recording's device owns the memory properties. Storage is
+    // retained before preparation and owns this receipt until frame retirement.
+    let indirect = unsafe {
+        OwnedBuffer::allocate(rec.device, memory, bytes,
+            vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::INDIRECT_BUFFER,
+            vk::MemoryPropertyFlags::DEVICE_LOCAL)?
+    };
+    let dst = indirect.handle();
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let producers = S::COMPUTE_SHADER | S::ALL_TRANSFER;
+    let written = A::SHADER_STORAGE_WRITE | A::TRANSFER_WRITE;
+    let before = [vk::MemoryBarrier2::default()
+        .src_stage_mask(producers).src_access_mask(written)
+        .dst_stage_mask(S::ALL_TRANSFER).dst_access_mask(A::TRANSFER_READ)];
+    let filled = [vk::MemoryBarrier2::default()
+        .src_stage_mask(S::ALL_TRANSFER).src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::ALL_TRANSFER).dst_access_mask(A::TRANSFER_WRITE)];
+    let after = [draw_barrier()];
+    // Retain independently until the receipt is published after all commands.
+    let receipt = Arc::new(Receipt { scope, queue, indirect });
+    (rec.retain)(receipt.clone())?;
+    // SAFETY: disjoint, aligned, in-range X words. The new allocation has no
+    // readers until the fill and every X copy are visible to the draw.
+    unsafe {
+        let dev = rec.device;
+        let cmd = rec.command;
+        dev.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().memory_barriers(&before));
+        dev.cmd_fill_buffer(cmd, dst, 0, bytes, 1);
+        dev.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().memory_barriers(&filled));
+        dev.cmd_copy_buffer(cmd, src, dst, &copies);
+        dev.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().memory_barriers(&after));
+    }
+    ensure!(storage.proxy.set(receipt).is_ok(), "duplicate proxy row publication");
+    Ok(dst)
+}
+
+pub(crate) fn proxy_rows(
+    image: usize,
+    rec: &mut Recording<'_>,
+    table: usize,
+    row: u32,
+) -> Result<ProxyRows> {
+    let frame = rec.key.context("missing proxy draw frame")?;
+    let storage = storage::lookup(frame, table)
+        .with_context(|| format!("no culling storage for {frame:?} table={table:#x}"))?;
+    let receipt = storage.proxy.get().context("proxy rows not finalized")?;
+    let scope = Scope { image, frame, table, device: rec.device.handle() };
+    ensure!(receipt.scope == scope, "proxy receipt scope mismatch");
+    let batch = &storage.prepared;
+    let (offset, mapped) = address(row, batch.argument_rows, &batch.rows)?;
+    let pipeline = receipt.queue.pipeline;
+    let queue = meshlet_queue::acquire(image, rec, batch.work, pipeline)?;
+    ensure!(QueueKey::new(pipeline, &queue) == receipt.queue, "proxy queue replaced before draw");
+    let selection = vk::DescriptorBufferInfo::default()
+        .buffer(storage.selection.as_ref().context("missing proxy selection")?.handle())
+        .offset(0).range(u64::from(batch.argument_rows) * 4);
+    let indirect = receipt.indirect.handle();
+    let lease = storage.clone();
+    (rec.retain)(storage)?;
+    Ok(ProxyRows {
+        selection, lease, output: queue.output, output_lease: queue.output_lease,
+        indirect, offset, mapped, pipeline,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn proxy_draw_barrier_covers_indirect_storage_and_uniform_texel_reads() {
+        use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+        let barrier = draw_barrier();
+        assert!(barrier.src_stage_mask.contains(S::COMPUTE_SHADER | S::ALL_TRANSFER));
+        assert!(barrier.src_access_mask.contains(A::SHADER_STORAGE_WRITE | A::TRANSFER_WRITE));
+        assert!(barrier.dst_stage_mask.contains(S::DRAW_INDIRECT | S::MESH_SHADER_EXT));
+        assert!(barrier.dst_access_mask.contains(
+            A::INDIRECT_COMMAND_READ | A::SHADER_STORAGE_READ | A::SHADER_SAMPLED_READ
+        ));
+    }
+
+    #[test]
+    fn proxy_command_copies_only_x_and_does_not_require_a_map_entry() {
+        let copy = region(2517);
+        assert_eq!((copy.src_offset, copy.dst_offset, copy.size), (40272, 30204, 4));
+        assert_eq!(address(2517, 6238, &[0xe000_0000 | 2517]).unwrap(), (30204, true));
+        assert_eq!(address(2517, 6238, &[]).unwrap(), (30204, false));
+        assert_eq!(region(6237).dst_offset + 12, 6238 * 12);
+        assert!(address(6238, 6238, &[]).is_err());
+    }
+
+    #[test]
+    fn proxy_receipt_distinguishes_generation_device_and_queue_replacement() {
+        let scope = Scope { image: 1, frame: FrameGeneration::synthetic(2, 3),
+            table: 4, device: vk::Device::from_raw(5) };
+        assert!(scope != Scope { frame: FrameGeneration::synthetic(2, 4), ..scope });
+        assert!(scope != Scope { device: vk::Device::from_raw(6), ..scope });
+        assert!(scope != Scope { table: 7, ..scope });
+        let key = QueueKey { pipeline: 0, counter: vk::Buffer::from_raw(1), output: vk::Buffer::from_raw(2) };
+        assert!(key != QueueKey { pipeline: 1, ..key });
+        assert!(key != QueueKey { output: vk::Buffer::from_raw(3), ..key });
+    }
+}

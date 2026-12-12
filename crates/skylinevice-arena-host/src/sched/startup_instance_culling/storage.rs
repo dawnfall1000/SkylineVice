@@ -29,6 +29,7 @@ pub(super) struct ReserveCaps {
 }
 
 pub(crate) struct Storage {
+    pub(super) proxy: std::sync::OnceLock<Arc<super::proxy_rows::Receipt>>,
     pub(crate) prepared: Prepared,
     pub(crate) depth_params: Option<OwnedBuffer>,
     pub(crate) projection: Option<OwnedBuffer>,
@@ -124,7 +125,7 @@ impl Storage {
         let writable_layout = writable::Layout::new(argument_size, item_rows.len(), lanes.map_or(0, |l| l.bytes))?;
         let writable = allocate(
             u64::from(writable_layout.bytes),
-            Usage::STORAGE_BUFFER | Usage::INDIRECT_BUFFER | Usage::TRANSFER_DST,
+            Usage::STORAGE_BUFFER | Usage::INDIRECT_BUFFER | Usage::TRANSFER_DST | Usage::TRANSFER_SRC,
             Memory::DEVICE_LOCAL,
         )?;
         let writable_upload = upload(&writable_layout.prefix(item_rows)?, Usage::TRANSFER_SRC)?;
@@ -193,6 +194,7 @@ impl Storage {
             });
         }).ok();
         Ok(Self {
+            proxy: std::sync::OnceLock::new(),
             prepared,
             depth_params,
             projection,

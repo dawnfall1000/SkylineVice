@@ -4,7 +4,15 @@ from installers.frame.attach_ps5_frame_graph_jobs import _guest_tls
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.symbols import sym
 
-EXPORTS = (b"skylinevice_world_item", b"skylinevice_proxy_draw_mode")
+EXPORTS = (b"skylinevice_world_item", b"skylinevice_proxy_draw_mode", b"skylinevice_proxy_primary_draw")
+PRIMARY_WINDOW = (0x001AE14C, "8b4f50eb07")
+PRIMARY_ANCHORS = (
+    (0x001AE158, "4989fc2b0d2f0c210e"),
+    (0x001AE171, "e8fa0e2406"),
+    (0x001AE1E2, "e83964e6ff"),
+    (0x001AE23D, "48833d7bba230a00"),
+    (0x001AE255, "4c8ba570ffffff"),
+)
 MODE_WINDOW = (0x002F4EF0, "554889e54157415641554154534883e4e04881ece0010000")
 # Verified against _decomp/ps5-retail/eboot.elf and ps5-boot-current/retail.exe.
 # End before the first RIP-relative load; the two stack sizes are distinct.
@@ -55,8 +63,30 @@ def proxy_mode_thunk(base, iat):
     return t.finish()
 
 
+def proxy_primary_thunk(base, iat):
+    entry, original = PRIMARY_WINDOW
+    t = _Thunk(base, _pe(entry), original, {"draw": iat})
+    t.emit("4189f1")      # r9d = esi, shift, before replacing RSI
+    t.emit("4189d8")      # r8d = ebx, segment
+    t.emit("488b4dc8")    # rcx = [rbp-38h], geometry
+    t.emit("4c89fa")      # rdx = r15, packet
+    t.emit("4889fe")      # rsi = rdi, table
+    t.image()
+    t.call("draw")
+    t.emit("83f801")
+    t.rel("0f87", "reject")
+    t.rel("0f84", "native")
+    t.restore()
+    t.emit(t.original[:3])  # mov ecx,[rdi+50h], then relocate the short JMP
+    t.resume(0x001AE158)
+    t.at("native")
+    t.restore()
+    t.resume(0x001AE23D)   # per-draw cleanup, including the R12 reload
+    return t.finish()
+
+
 def install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
-    for elf, original in (*WINDOWS, MODE_WINDOW):
+    for elf, original in (*WINDOWS, MODE_WINDOW, PRIMARY_WINDOW, *PRIMARY_ANCHORS):
         raw = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(raw)) != raw:
             raise ValueError(f"unexpected world item entry bytes at ELF {elf:#010x}")
@@ -69,6 +99,10 @@ def install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget
     elf, original = MODE_WINDOW
     thunk = scene_code_rva + len(scene_code) + len(code)
     code.extend(proxy_mode_thunk(thunk, export_iat_rva(EXPORTS[1])))
+    patches.append((_pe(elf), original, thunk, b"\xe9"))
+    elf, original = PRIMARY_WINDOW
+    thunk = scene_code_rva + len(scene_code) + len(code)
+    code.extend(proxy_primary_thunk(thunk, export_iat_rva(EXPORTS[2])))
     patches.append((_pe(elf), original, thunk, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
