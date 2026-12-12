@@ -1,0 +1,13 @@
+va	name	kind	comment
+001A97A8	MarkProxyPrimaryArray64Dirty	code	world63a reached with context 10D885A3100 slot 2DDh count 27. Upload and consumption unverified.
+001A9866	MarkProxySecondaryArray64Dirty	code	world63a reached with same context slot 535h count 27.
+001AD5D0	BindProxyDrawInputsAndEmitDraw	function	Draw helper used from 001A8C70 and 06348130. Selects structured array or alternate resources before direct and indirect draw branches.
+001AD9D2	LoadProxyDrawArrayCount	code	R15D from object +8. R13 pointer computed from indexed table plus four times count times row index.
+001AD9F9	LoadProxyDrawArraySemantic	code	Word 0BF6EC40. Zero skips the four-byte array publication.
+001ADA25	PublishProxyDrawDwordArray	code	world63a R12 context 10D885A3100 slot 2E0h R13 source 10AA92A7A80 count 27 stride four.
+001ADA36	EncodeProxyDrawDwordArrayCount	code	world63a missing console descriptor write at address eight. C0 slot selected before this store.
+001ADA55	MarkProxyDrawDwordArrayDirty	code	Original dirty flag, release and pending size clear before 001ADAB5.
+06540230	BindProxyThreadBitsetOrDefault	function	Called at 001ADABC. TLS minus 1098h points to array with bit count at +12 rounded up to dwords. Otherwise binds 0C08BB08.
+009365CA	EncodeStructuredSlotElementCount	code	Structured branch after unsigned byte length divided by stride. RDI context, EBX semantic, R14 pointer, EAX count, R8D stride.
+009365F4	MarkStructuredBufferSlotDirty	code	Low two semantic bits select dirty flag. Caller 00933580 retains release and pending size clear.
+0BF6EC40	g_ProxyDrawDwordArraySemantic	data	Semantic read by 001AD9F9 before the proxy draw. Element meaning unverified.

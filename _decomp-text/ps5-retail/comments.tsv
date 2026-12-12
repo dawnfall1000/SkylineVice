@@ -63,6 +63,7 @@ va	kind	text
 00172790	func_rpt	reconcile_20261211 [983be07ad887] | Pure u32 getter from 0D700094; constructor-proved receiver 0A1C5410; not arbitrary list vcall.
 001945B0	func_rpt	rmap r63: rmap[agc-device|verified] grcore.context: caller of CbDispatch:1 CbSetShRegisterRangeDirect:1 CbSetShRegistersDirect:1 (evidence: direct AGC caller: CbDispatch:1 CbSetShRegisterRangeDirect:1 CbSetShRegistersDirect:1; 2 callers; outer unique-caller top 001945B0 MaterializeColorTargetClear (+0 hops); nearest indirect frontier 001236D0:EmitRetailCompu)\nrmap[cmdctx|verified] grcore.texture: Validates target flags, format, ranges and clear code; materializes metadata or uses selected storage-view clear dispatch. (evidence: 0002DDBC and 01989C88 call in; 00195070 builds alias view; 00195A91 gates 00195ACC->08F68F30.)\nrmap[sweep-00|verified] grcore.texture: existing analyst name kept (evidence: calls sceAgcCbSetShRegistersDirect; calls sceAgcCbSetShRegisterRangeDirect; calls sceAgcCbDispatch; census producer(180,181,183,189,menu-ui,post-group)->InitAgcToolkitProgramBank,MaterializeColorTargetClear | calls PackC)
 001A8C70	func_rpt	world62mt [e82ec9fb8005:7] | Called from TranslateBillboardDrawRecord twice and ProxyDrawScopedTransientModel. Structured array branches use source +78h and optional +80h, count +8. Identity of elements unresolved.
+001AD5D0	func_rpt	world63a [b0d3b5f220db:4] | Draw helper used from 001A8C70 and 06348130. Selects structured array or alternate resources before direct and indirect draw branches.
 001FDB60	func_rpt	close_20261211 [810a027e8f8f:3] | Projection visitor: legacy ctx in RDI; low kind 5 selects pipe 1; modifier from flag.
 00219770	func_rpt	rmap r63: rmap[cmdctx|inferred] not-renderer: Build Retail Texture Format And Tile Description (evidence: Named sites 00219782 reference___stack_chk_guard_219782, 0021981D SelectRetailTextureSampledFormatAndChannels, 002198D1 PreserveRetailExplicitTextureTileMode, 00219982 call___stack_chk_fail_219982; 0021981D->01342F90 Map)\nrmap[sweep-00|verified] grcore.texture: existing analyst name kept (evidence: existing name BuildRetailTextureFormatAndTileDescription; refs RetailTextureLayoutSampleModeTable@09E8DEB8 | called by PrepareSelectedRenderTargets@01989580; called by ConfigureRetailTextureBackingAndLayout@01BCC4E0 | gr)
 00219B00	func_rpt	world62c [26a19512864b:2] | Job 62 calls this twice. Tests optional inputs including owner+228h and submits 81h declarations via 0023F890.
@@ -4269,6 +4270,7 @@ va	kind	text
 0653BD90	func_rpt	rmap r63: rmap[sweep-60|inferred] grcore.buffer: Initialize mode-two geometry free list (evidence: 24 fixed key/stride pairs and terminator 0x1FFFF; 0653BECC link check and 0653BEFB store; direct 0653BEB7>005D0100 RetailTlsAllocatorAllocate, 0653BEC7>08F67830 plt_memset_8f67830, 0653BF9B>0299ADE0 LookupClassedFxdbSema)
 0653C490	func_rpt	reconcile_20261211 [5a0f8a392504] | Proposed role alias, not recovered symbol. Preserve meaningful canonical name; add repeatable comment. Static source split t_e2274ffd, baseline 0eacbddec779c5933e3b7c9185d2f4f566b892d7
 0653C670	func_rpt	close_20261211 [51dc47c72b1e:27] | Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.\nclose_20261211 [406ffd9e81ab:7] Role/alias: BindType18FramePacketOrIndependentZeroDefault. | Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
+06540230	func_rpt	world63a [b0d3b5f220db:10] | Called at 001ADABC. TLS minus 1098h points to array with bit count at +12 rounded up to dwords. Otherwise binds 0C08BB08.
 06542640	func_rpt	close_20261211 [406ffd9e81ab:3] | Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
 065426C0	func_rpt	close_20261211 [406ffd9e81ab:2] | Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
 06542960	func_rpt	rmap r63: rmap[sweep-60|inferred] grcore.state: Initialize default color write state (evidence: Existing exact analyst callback name; direct 06542964>03FD23D0; ELF FDE 09684784, IDA end 0654296D; [06542960,0654296D); 6 decoded instructions)
@@ -17704,8 +17706,9 @@ va	kind	text
 001A9737	line_rpt	world62mt [e82ec9fb8005:8] | Source +78h into R13. Count dword +8 into R10D. 64 byte stride.
 001A9774	line_rpt	world62mt [e82ec9fb8005:9] | world62z native context 10D7A16B100 slot 2DDh, ptr 10AAD7314C0 and count 31.
 001A9789	line_rpt	world62mt [e82ec9fb8005:10] | world62z attempted write at 8. The native context has no console descriptor at inline record +18h.
-001A97A8	line_rpt	world62mt [e82ec9fb8005:11] | Low semantic bits select dirty bit. Legacy release and pending size clear follow.
+001A97A8	line_rpt	world62mt [e82ec9fb8005:11] | Low semantic bits select dirty bit. Legacy release and pending size clear follow.\nworld63a [b0d3b5f220db:2] | world63a reached with context 10D885A3100 slot 2DDh count 27. Upload and consumption unverified.
 001A9832	line_rpt	world62mt [e82ec9fb8005:12] | Optional +80h source, R10D count, semantic 0C08BBA2. Dirty tail at 001A9866.
+001A9866	line_rpt	world63a [b0d3b5f220db:3] | world63a reached with same context slot 535h count 27.
 001A9ED9	line_rpt	world62mt [e82ec9fb8005:13] | Source +78h in R13, EDX count, stride 16. Dirty tail at 001A9F08.
 001A9F91	line_rpt	world62mt [e82ec9fb8005:14] | Optional +80h source, EDX count, stride 16. Dirty tail at 001A9FC0.
 001AA111	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -17714,6 +17717,11 @@ va	kind	text
 001ACAEC	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 001AD117	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 001AD171	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+001AD9D2	line_rpt	world63a [b0d3b5f220db:5] | R15D from object +8. R13 pointer computed from indexed table plus four times count times row index.
+001AD9F9	line_rpt	world63a [b0d3b5f220db:6] | Word 0BF6EC40. Zero skips the four-byte array publication.
+001ADA25	line_rpt	world63a [b0d3b5f220db:7] | world63a R12 context 10D885A3100 slot 2E0h R13 source 10AA92A7A80 count 27 stride four.
+001ADA36	line_rpt	world63a [b0d3b5f220db:8] | world63a missing console descriptor write at address eight. C0 slot selected before this store.
+001ADA55	line_rpt	world63a [b0d3b5f220db:9] | Original dirty flag, release and pending size clear before 001ADAB5.
 001AE9F6	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 001AEB5F	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 001AF09E	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
@@ -35474,6 +35482,8 @@ va	kind	text
 00933482	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 00933917	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00936571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+009365CA	line_rpt	world63a [b0d3b5f220db:11] | Structured branch after unsigned byte length divided by stride. RDI context, EBX semantic, R14 pointer, EAX count, R8D stride.
+009365F4	line_rpt	world63a [b0d3b5f220db:12] | Low two semantic bits select dirty flag. Caller 00933580 retains release and pending size clear.
 00936628	line	switch 61 cases
 00936668	line	switch jump
 0093666B	line_rpt	jumptable 0000000000936668 cases 20,40,41
@@ -358655,6 +358665,7 @@ va	kind	text
 0BF6DFC8	line_rpt	r24-r25: g_RetailPass46To55DepthRoot: Evidence: Existing root loaded 041FDC9D, replaced at 041FDD25. Subsequent 01BCA490/01BCA250/01BC9780 aliases use wrapper+8; cleanup at 063D0DE6/0DF7. [ida-queue-r25-c5.json]\nrmap r63: rmap[sweep-90|inferred] grcore.texture: Retail Pass46 To55 Depth Root (existing analyst label) (evidence: IDA prior comment: r24-r25: g_RetailPass46To55DepthRoot: Evidence: Existing root loaded 041FDC9D, replaced at 041FDD25. Subsequent 01BCA490/01BCA250/01BC9780 aliases use wrapper+8; cleanup at 063D0DE6/0DF7. [ida-queue-r2)
 0BF6E058	line_rpt	r53: r50-r1: wave tile state; 0386FA30 cells at +0x238.. +0x590. | [ida-queue-r50-r1.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Water Wave State (existing analyst label) (evidence: IDA prior comment: r53: r50-r1: wave tile state; 0386FA30 cells at +0x238.. +0x590. | [ida-queue-r50-r1.json]; IDA refs 0021D97E, 01158BAC, 01158C89, 01354A98)
 0BF6E580	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_compressed_simulation_rendertarget" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299F889; 6 code readers)
+0BF6EC40	line_rpt	world63a [b0d3b5f220db:13] | Semantic read by 001AD9F9 before the proxy draw. Element meaning unverified.
 0BF6EC48	line_rpt	g_row180InstanceCullingEffectObject. Static inference from stock code. Pointer cell for 'InstanceCulling' (02996EE2). Source: target/handoff-row180-next.md.\nrmap r63: rmap[effects|verified] render.scene: Effect object pointer for "InstanceCulling" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02996EE2; 2 code readers)\nrmap[sweep-90|inferred] grcore.shader: Row180 Instance Culling Effect Object (existing analyst label) (evidence: IDA prior comment: g_row180InstanceCullingEffectObject. Static inference from stock code. Pointer cell for 'InstanceCulling' (02996EE2). Source: target/handoff-row180-next.md.; IDA refs 024A2624 (BuildScheduledComputeIte)
 0BF71BD0	line_rpt	RetailDecorationBlendManager. Exact stock 0x6A0 owner. Atlas count/base pairs +34/+38, +44/+48, +54/+58, +64/+68 and +74/+78; copy +B4/+B8, update lock +694. Scene-receiver sampled all six pairs zero.\nrmap r63: rmap[sweep-90|verified] grmodel: Exact stock 0x6A0 owner. Atlas count/base pairs +34/+38, +44/+48, +54/+58, +64/+68 and +74/+78; copy +B4/+B8, update lock +694. Scene-receiver sampled all six pairs zero. (evidence: ELF RIP xref 0113C935; IDA refs 0113C935 (RenderRetailRegularCallback), 0149EE1A, 01BD32DD, 02BB3B83)
 0C02F010	line_rpt	RetailRow180StructuredDefaultBufferLegacySlot. Original result slot for one 576-byte initialized element. The native producer keeps the legacy slot nullable.\nrmap r63: rmap[sweep-90|verified] grcore.buffer: Original result slot for one 576-byte initialized element. The native producer keeps the legacy slot nullable. (evidence: ELF RIP xref 00147BBF; IDA refs 00147BBF, 0092F1A2, 038D789C, 05B9BF26)

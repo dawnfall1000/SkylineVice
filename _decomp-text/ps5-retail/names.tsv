@@ -3465,6 +3465,7 @@ va	name	kind
 001A9789	EncodeProxyPrimaryArrayCount64	code
 001A97A8	MarkProxyPrimaryArray64Dirty	code
 001A9832	PublishProxySecondaryArray64	code
+001A9866	MarkProxySecondaryArray64Dirty	code
 001A9ED9	PublishProxyPrimaryArray16	code
 001A9F91	PublishProxySecondaryArray16	code
 001AA111	reference___stack_chk_guard_1aa111	code
@@ -3473,6 +3474,12 @@ va	name	kind
 001ACAEC	call_sceKernelWaitSema_1acaec	code
 001AD117	call_sceKernelWaitSema_1ad117	code
 001AD171	call_sceKernelWaitSema_1ad171	code
+001AD5D0	BindProxyDrawInputsAndEmitDraw	function
+001AD9D2	LoadProxyDrawArrayCount	code
+001AD9F9	LoadProxyDrawArraySemantic	code
+001ADA25	PublishProxyDrawDwordArray	code
+001ADA36	EncodeProxyDrawDwordArrayCount	code
+001ADA55	MarkProxyDrawDwordArrayDirty	code
 001AE9F6	call_fmodf_1ae9f6	code
 001AEB5F	call_fmodf_1aeb5f	code
 001AF09E	call_fmodf_1af09e	code
@@ -15071,6 +15078,8 @@ va	name	kind
 00933917	call_sceKernelWaitSema_933917	code
 00936560	WriteRetailStructuredBufferSlotRecord	function
 00936571	reference___stack_chk_guard_936571	code
+009365CA	EncodeStructuredSlotElementCount	code
+009365F4	MarkStructuredBufferSlotDirty	code
 00936672	def_936668	code
 009369D0	call___stack_chk_fail_9369d0	code
 00937C40	BillboardDepthRenderPhase_Slot9	function
@@ -170465,6 +170474,7 @@ va	name	kind
 0653FBBD	call___cxa_guard_acquire_653fbbd	code
 0653FBE6	call___cxa_guard_release_653fbe6	code
 0653FCAB	call_memcpy_653fcab	code
+06540230	BindProxyThreadBitsetOrDefault	function
 065403D4	reference___stack_chk_guard_65403d4	code
 06541A22	reference___stack_chk_guard_6541a22	code
 06542165	reference___stack_chk_guard_6542165	code
@@ -268169,6 +268179,7 @@ va	name	kind
 0BF6DFC8	g_RetailPass46To55DepthRoot	data
 0BF6E058	g_WaterWaveState	data
 0BF6E580	g_WaterCompressedSimulationRendertargetEffect	data
+0BF6EC40	g_ProxyDrawDwordArraySemantic	data
 0BF6EC48	g_row180InstanceCullingEffectObject	data
 0BF71BD0	RetailDecorationBlendManager	data
 0C02F010	RetailRow180StructuredDefaultBufferLegacySlot	data
