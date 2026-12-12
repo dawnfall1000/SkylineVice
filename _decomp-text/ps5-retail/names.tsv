@@ -266157,6 +266157,7 @@ va	name	kind
 09E1F2B0	LodGeometryReadHash16	data
 09E2FE30	g_retailWaterQualityPresetTable	data
 09E632C4	g_retailHidUsageToVkTable	data
+09E7FDF0	RetailSmallStreamingAllocationPageClasses	data
 09E807A0	RetailOutputFormatPolicyTable	data
 09E80880	RetailResourceAccessActionFlags	data
 09E80950	EmbeddedHelveticaAtlasDds	data

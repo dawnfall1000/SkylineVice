@@ -1,0 +1,4 @@
+va	name	kind	comment
+09E7FDF0	RetailSmallStreamingAllocationPageClasses	data	25 byte page-class lookup. CreateRetailStreamingTextureBacking indexes by requested 4 KiB pages below 25, shifts the class by 12. Larger allocations round up to 64 KiB. Allocation capacity can exceed the stored texture record length.
+03004DA0	CreateRetailStreamingTextureBacking	function	Streaming allocation size selection uses RetailSmallStreamingAllocationPageClasses below 25 pages and rounds larger spans to 64 KiB. Keep face and mip strides separate from final allocation padding. See world68g-stream.c.
+0133FEE0	RebuildRetailStreamedTextureView	function	World68e cube residency: request+14h alone does not determine the source layout. At drop 3 initial 002EDEF3 BC6H record spans 204000h with just 18000h readable on first sample. Replacement from 002EE87E spans C000h. Full 512 cube BC1 and BC6H records at drop zero span 110000h and 210000h.
