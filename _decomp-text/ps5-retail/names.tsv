@@ -199135,6 +199135,8 @@ va	name	kind
 06F68725	CallDirtySubsurfaceTableUpload	code
 06F6872A	ResumeAfterSubsurfaceTableUpload	code
 06F68751	TestCRendererKeyTransferTrigger	code
+06F6875E	ResumeAfterCRendererKeyTransfer	code
+06F687EE	CallHairMipComputeItem	code
 06F68910	call_modff_6f68910	code
 06F68950	call_modff_6f68950	code
 06F68A5B	call_modff_6f68a5b	code
@@ -199152,6 +199154,11 @@ va	name	kind
 06F6968F	call_modff_6f6968f	code
 06F69A3E	call_memcpy_6f69a3e	code
 06F69E9E	call_memcpy_6f69e9e	code
+06F69FAC	LoadFrameRecordShellForGraphicsOrder	code
+06F69FE6	SelectFrameRecordGraphicsOrderLane	code
+06F69FED	LoadFrameRecordGraphicsOrderChild	code
+06F6A021	DeclareFrameRecordGraphicsOrder	code
+06F6A026	ResumeAfterFrameRecordGraphicsOrder	code
 06F6A04E	RecordHairKeyBank128Transfer	code
 06F6A05D	RecordHairKeyBank150Transfer	code
 06F6A06C	RecordHairKeyBank320Transfer	code

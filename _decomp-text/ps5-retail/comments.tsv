@@ -268893,6 +268893,8 @@ va	kind	text
 06F68725	line_rpt	world62c [26a19512864b:6] | Job 62 invokes 0406A280. Dirty branch has not been observed on startup.
 06F6872A	line_rpt	world62h [b6a60f93f91f:4] | world62g dirty byte 0BF1FEE0 changed from one at entry 0406A280 to zero here.
 06F68751	line_rpt	world62h [b6a60f93f91f:5] | Compare 0BF13920 to one. Taken edge leads to 06F6C3C5 in world62g.
+06F6875E	line_rpt	world62i [cf4c3aad413f:3] | world62h confirmed trigger zero after CPU key transfer submission. Completion not measured here.
+06F687EE	line_rpt	world62i [cf4c3aad413f:4] | Static call 02499A20. world62h logged skipped mip dispatch due to stock stage 1 table B slot 1152 dword 5. No output verified.
 06F68910	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68950	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68A5B	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
@@ -268910,6 +268912,11 @@ va	kind	text
 06F6968F	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F69A3E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F69E9E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+06F69FAC	line_rpt	world62i [cf4c3aad413f:5] | Load 0B536598. Native producer 02F35438 allocates three 104 by 136 byte buffers.
+06F69FE6	line_rpt	world62i [cf4c3aad413f:6] | 0021EC00 returns slot for current shell. world62h saved RAX at R12 +48h was zero.
+06F69FED	line_rpt	world62i [cf4c3aad413f:7] | world62h native guard status one at guest 1002C532. R14 1018700AC0 shell mode 2 had null guest children.
+06F6A021	line_rpt	world62i [cf4c3aad413f:8] | 0023F890 graphics 81h whole resource on a registered child. Order only. Does not read shader data.
+06F6A026	line_rpt	world62i [cf4c3aad413f:9] | Common continuation after declaration and both null branches, before three hair key bank transfers.
 06F6A04E	line_rpt	RecordHairKeyBank128Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A05D	line_rpt	RecordHairKeyBank150Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A06C	line_rpt	RecordHairKeyBank320Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
@@ -268943,7 +268950,7 @@ va	kind	text
 06F6C45C	line_rpt	world62h [b6a60f93f91f:10] | world62g AV write 12124h with RDI null. Console work byte before stock stack records and 06F6C49B.
 06F6C487	line_rpt	world62h [b6a60f93f91f:11] | Source length 2400h equals 256 rows of 24h bytes.
 06F6C49B	line_rpt	RecordCRendererKeyBufferTransfer. Static inference from stock code. Transfer record for the CRenderer key buffer. Source: target/handoff-crenderer-init.md.
-06F6C4A0	line_rpt	world62h [b6a60f93f91f:12] | Clear 0BF13920 after 06F6C49B and jump to 06F6875E.
+06F6C4A0	line_rpt	world62h [b6a60f93f91f:12] | Clear 0BF13920 after 06F6C49B and jump to 06F6875E.\nworld62i [cf4c3aad413f:2] | world62h returned here with trigger one after 2400h native transfer generation 4453. Trigger was zero at 06F6875E.
 06F6CBC1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F6D386	line	switch 4 cases
 06F6D39B	line	switch jump

@@ -1,0 +1,9 @@
+va	name	kind	comment
+06F6C4A0	ClearCRendererKeyTransferTrigger	code	world62h returned here with trigger one after 2400h native transfer generation 4453. Trigger was zero at 06F6875E.
+06F6875E	ResumeAfterCRendererKeyTransfer	code	world62h confirmed trigger zero after CPU key transfer submission. Completion not measured here.
+06F687EE	CallHairMipComputeItem	code	Static call 02499A20. world62h logged skipped mip dispatch due to stock stage 1 table B slot 1152 dword 5. No output verified.
+06F69FAC	LoadFrameRecordShellForGraphicsOrder	code	Load 0B536598. Native producer 02F35438 allocates three 104 by 136 byte buffers.
+06F69FE6	SelectFrameRecordGraphicsOrderLane	code	0021EC00 returns slot for current shell. world62h saved RAX at R12 +48h was zero.
+06F69FED	LoadFrameRecordGraphicsOrderChild	code	world62h native guard status one at guest 1002C532. R14 1018700AC0 shell mode 2 had null guest children.
+06F6A021	DeclareFrameRecordGraphicsOrder	code	0023F890 graphics 81h whole resource on a registered child. Order only. Does not read shader data.
+06F6A026	ResumeAfterFrameRecordGraphicsOrder	code	Common continuation after declaration and both null branches, before three hair key bank transfers.
