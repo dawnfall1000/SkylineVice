@@ -101587,6 +101587,10 @@ va	kind	text
 024A0438	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 024A044F	line_rpt	scheduled_compute_job_test_item_count. Tests the owner count at +0x196 before processing entries from the array at +0x160.\nr35-r41: Role alias scheduledCullingItemCountGate: Zero owner+196h takes original cookie/return at 024A05A8; only nonempty fallthrough reaches aggregate setup. [ida-queue-r40-g4.json] [kept existing name scheduled_compute_job_test_item_count]\nworld63h [b892a4df75a0:4] Role/alias: CheckScheduledCullWorkCount. | Word work +196h gates batching. world63h count 1613 and 6257 argument rows. Static only beyond skip.
 024A045D	line_rpt	r35-r41: Arena moves the unconditional entry guard to this fallthrough, before TLS or console aggregate allocations. Nonempty native producer remains unimplemented. [ida-queue-r40-g4.json]\nr53: Role alias: InstanceCullingNonEmptyBatchPathGuard | r51-s3: owner+196h != 0 fallthrough of BuildScheduledComputeItemBatches. With this edge cut only the empty return 024A044F->024A05A8 is reachable; 024A1815, 024A26A3, 024A2409/024A287C (0634E710 callers) and 0634EF6D are all dominated by it. Staged build holds UD2 here. Static CFG proof, no indirect jumps. | kept existing name scheduledCullingNonemptyFrontier | [ida-queue-r51-s3.json]
+024A04FB	line_rpt	world63p [904b553b7927:13] | Work +150h when present. Subtracts arena base before publishing per-worker dword.
+024A0557	line_rpt	world63p [904b553b7927:14] | Index is sum of two thread-local bytes, shared with 024A176D. Null input bypasses publication.
+024A074A	line_rpt	world63p [904b553b7927:15] | Async queue equivalent of 024A04FB.
+024A07A6	line_rpt	world63p [904b553b7927:16] | Same per-worker offset array as 024A0557.
 024A098D	line_rpt	world63i [70d5dde00d3b:5] | Table +20h nonzero path, reserve 16-byte work items. +40h receives capacity at 024A0A7A.
 024A09CE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A09E5	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -101617,6 +101621,9 @@ va	kind	text
 024A16E9	line_rpt	world63m [2fe8791dee47:16] | Alternative to descriptor index. Uses source +78h relative to shared arena or minus one for descriptor path.
 024A1703	line_rpt	world63n [c4e31e5dc0d1:9] | Owner +18h then first qword minus arena base via 024A1BA1, otherwise UINT_MAX.
 024A1727	line_rpt	world63n [c4e31e5dc0d1:10] | Owner +20h then first qword minus arena base or UINT_MAX. CS619 PC188, CS621 PC164, CS624 PC1DC, CS625 PC2A8 read record +34h.
+024A1771	line_rpt	world63p [904b553b7927:18] | Record +0 from 0A919DF0. Mounted CS619 reads at PC13C.
+024A178A	line_rpt	world63p [904b553b7927:19] | Shared phase via 0D65C1D0 then +760h and +150h. Either null selects fallback at 024A1926.
+024A17C0	line_rpt	world63p [904b553b7927:21] | Record +4 relative to arena. CS619 reads this field at PC1018.
 024A17C9	line_rpt	world63n [c4e31e5dc0d1:11] | Owner +98h copied to record +38h. CS624 and CS625 read at PC144, CS629 and CS639 at PCD0, CS634 at PC174.
 024A17CF	line_rpt	world63i [70d5dde00d3b:20] | First qword of item is source. Its dword +8 goes to record +40h and contributes ceil of f32 count divided by 64 workgroups.
 024A17DB	line_rpt	world63m [2fe8791dee47:17] | Prior padded lane count. CS619 PC38 reads this and source count then subtracts lane base at PC44.
@@ -101629,6 +101636,7 @@ va	kind	text
 024A187F	line_rpt	scheduled_compute_append_item_to_selected_batch. Appends the item after assembling its CPU record. The later CPU work-list builder retains record offsets and contribution count.\nworld63m [2fe8791dee47:4] Role/alias: AppendCullGroupOwner. | Append the item pointer to the group vector in source-pair order.
 024A18B2	line_rpt	world63i [70d5dde00d3b:21] | Two dword counters per group track total input count and total padded lanes. Prior padded count goes to record +3Ch.
 024A18ED	line_rpt	world63n [c4e31e5dc0d1:14] | Record +54h uses owner +68h relative to arena. CS629 PC2014 and CS639 PC1FD0 read +50h and +54h.
+024A1926	line_rpt	world63p [904b553b7927:20] | Select 0BF04578 when the shared work or shared input is absent.
 024A1A2E	line_rpt	world63m [2fe8791dee47:2] | TZCNT of available bucket lanes, starting in bucket zero. Fresh seven-key batches fit below the 13-key resize threshold.
 024A1AB2	line_rpt	world63m [2fe8791dee47:3] | 32-byte slot. Variation at zero and technique at four. Counters start at zero.
 024A1B7B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -110844,9 +110852,15 @@ va	kind	text
 028C761C	line_rpt	world63o [43b0b2a334a7:3] | First dword of owner +80h shared table. Bit zero enables descriptor form when group flags admit it. Bit one contributes bit 26.
 028C7666	line_rpt	world63o [43b0b2a334a7:4] | Twelve bytes per source +40h entry after subtracting two if source +88h bit zero is set.
 028C76D0	line_rpt	world63o [43b0b2a334a7:8] | Owner +88h, byte length +90h. 024A1837 and 024A1844 use 12-byte entries. Separate from owner +68h dwords.
+028C76E0	line_rpt	world63p [904b553b7927:5] | Context +8. Payload +10h leads to material owner. Same identity as pair second qword at 028C7B9F.
+028C7735	line_rpt	world63p [904b553b7927:9] | Previous nonnull list plus current. Null list bypasses update at 028C7766. Empty nonnull list contributes zero.
+028C773A	line_rpt	world63p [904b553b7927:10] | Maximum of adjacent charges carried to capacity check at 028C7D48.
 028C781D	line_rpt	world63o [43b0b2a334a7:9] | Simple case writes zero at +0 and mesh low 15 bits at +4. No store to +8 on this path.
 028C78A3	line_rpt	world63o [43b0b2a334a7:5] | Nonzero group +14h word or +35h low bit selects zero and count instead of a descriptor.
+028C78DE	line_rpt	world63p [904b553b7927:8] | Per detailed mesh, rounded groups times source multiplier. Simple triples add no charge.
 028C78F8	line_rpt	world63o [43b0b2a334a7:6] | Element +40h points to mesh. Its first qword is resource identity before the 028C7920 view load.
+028C7917	line_rpt	world63p [904b553b7927:6] | Group +20h array of u16 material ordinals for detailed triples.
+028C793F	line_rpt	world63p [904b553b7927:7] | Payload +10h owner, +10h table, indexed material byte +39h low seven bits. Three selects reduced mask.
 028C7947	line_rpt	world63o [43b0b2a334a7:10] | Mesh resource through +28h and +18h then heap-relative descriptor index. Recover engine mesh resource before this conversion.
 028C7960	line_rpt	world63o [43b0b2a334a7:11] | Flags OR ceil(low15/64). Material byte +39h low seven bits equal three selects alternate mask.
 028C7963	line_rpt	world63o [43b0b2a334a7:12] | Descriptor branch stores mesh header low 15 bits at +8.
@@ -110858,6 +110872,9 @@ va	kind	text
 028C7B43	line_rpt	world63o [43b0b2a334a7:18] | Owner +58h pointer to record +24h or UINT_MAX.
 028C7B46	line_rpt	world63o [43b0b2a334a7:19] | Sets owner +A0h bit 22 checked by 024A13E4.
 028C7B62	line_rpt	r33/r34: r33-z4: owner+160+index*8 receives item for old slot <=0x16; owner+2B0 counter at 028C7B53. 063487D0 reads same array/count and matches +A0 pass/subpass. [ida-queue-r33-z4.json]
+028C7B79	line_rpt	world63p [904b553b7927:2] | Input context +8 supplies the same payload selected at 028C76E0 for mesh list construction.
+028C7B9B	line_rpt	world63p [904b553b7927:3] | Work +160h pair array, 16 bytes per entry. First qword holds the item owner.
+028C7B9F	line_rpt	world63p [904b553b7927:4] | Second qword supplies payload with lists at +50h,+58h,+60h,+68h for 024A0420.
 028C7BA4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 028C7BD8	line_rpt	jumptable 00000000028C7C20 case 3
 028C7C12	line	switch 4 cases
@@ -110868,9 +110885,11 @@ va	kind	text
 028C7C49	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 028C7C49	line_rpt	jumptable 00000000028C7C20 default case
 028C7D48	line_rpt	world63o [43b0b2a334a7:7] | Over-budget branch uses the alternate list walk. Bound indexed by shared table +4.
+028C7DDD	line_rpt	world63p [904b553b7927:11] | Over-budget fallback replaces first word with zero and second with low 15 mesh header bits across all four lists.
 028C7EA2	line_rpt	world63o [43b0b2a334a7:20] | Owner +68h points to per-element counts. Byte size at +70h. Distinct from shared packed row map at table +68h.
 028C7F5F	line_rpt	world63o [43b0b2a334a7:21] | Mesh header low 15 bits to per-item array. 028C7F31 checks maximum of two 23-bit fields against 65 for type 1.
 028C83F0	line_rpt	jumptable 00000000028C73FC default case, cases 29-34,36-47,49-82
+028C840A	line_rpt	world63p [904b553b7927:12] | Rewritten simple triples have zero capacity charge.
 028C8417	line_rpt	world63o [43b0b2a334a7:22] | Owner +94h added at 024A2468 before capacity check. Following instructions increment shared +20h and add R14D to +24h.
 028C8444	line_rpt	world63o [43b0b2a334a7:23] | Sets owner +A4h bit 3 if any qualifying rows. Consumed at 024A1061.
 028C84A4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -359733,6 +359752,7 @@ va	kind	text
 0A3DC5E8	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): compute context interface vtable: +68 002266F0, +90 0195D300, +98 00226C20, +168 002272E0, +1B0 0025A160 (RELA) | [ida-queue-r54-p7.json]\nrmap r63: rmap[agc-device|verified] grcore.context: 96-slot vtable (evidence: RELA R_X86_64_RELATIVE entries)\nrmap[cmdctx|verified] grcore.context: Address point for mode-1/2 16-byte context wrapper; 96 contiguous relative function relocations; dispatch differs from mode 0. (evidence: 00126ED6/E2 tests ctx+0x12192 - 1 < 2; 00126F01 stores ctx at wrapper+8; 00126F05/F0C store vptr; +0x168->002272E0 scheduled path.)\nrmap[raytracing|verified] grcore.context: Retail command-context address point with PSR build/compact/finalize slots (evidence: 032364D4 LEA; 03236506 stores vptr; 03236509 publishes wrapper; +2E8/+2F0/+2F8 RELA 08553540 / 085535E0 / 08553600)\nrmap[vtables|verified] grcore.context: polymorphic vptr address point for RetailComputeContextWrapper (evidence: ELF RELATIVE slots; ABI top=+0x0, 
 0A60CFD0	line_rpt	reconcile_20261211 [3b210294e465] | Original RELATIVE vptr A390900;+0=016E9A90,+80=016E9B20. Role alias inference from use, not recovered source class name.
 0A60CFD8	line_rpt	reconcile_20261211 [3b210294e465] | Original RELATIVE vptr A390A40;+0=00011550 false, preventing+80=046F5890 from this helper. Role alias inference only.
+0A919DF0	line_rpt	world63p [904b553b7927:17] | Worker-indexed arena-relative dwords written at 024A0557 and 024A07A6 and read at 024A176D. Length not established.
 0AAFC0E0	line_rpt	reconcile_20261211 [e4ecd6c1f5e7] | Serialized Sh0601 effect,144517 bytes,SHA25664bdc14f70c1542148ffcbdd13e34fef76e7be256379d8c122829f7c77501899.125 compute stages. Selected index120=CS_CopySubresourceTex_1_Dst2d_Src2d;124 DS not selected. Preserve existing labels as aliases.
 0B9AB750	line_rpt	r340 [wk-r78-sfhal/ida-queue-r159.tsv] | 16-byte colour per pixel
 0BE7EF20	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed byte region: 0298FF80 copies 16-byte records, 0643D350 uploads 64*count with stride 16 (P 0298FF80:134–154; 0643D350:84–95).\nreconcile_20261211 [377cb3366ef8]

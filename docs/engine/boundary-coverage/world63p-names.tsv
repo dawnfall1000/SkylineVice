@@ -1,0 +1,21 @@
+va	name	kind	comment
+028C7B79	LoadScheduledProxyMeshPayload	code	Input context +8 supplies the same payload selected at 028C76E0 for mesh list construction.
+028C7B9B	StoreScheduledProxyItemOwner	code	Work +160h pair array, 16 bytes per entry. First qword holds the item owner.
+028C7B9F	StoreScheduledProxyItemPayload	code	Second qword supplies payload with lists at +50h,+58h,+60h,+68h for 024A0420.
+028C76E0	LoadProxyMeshListPayload	code	Context +8. Payload +10h leads to material owner. Same identity as pair second qword at 028C7B9F.
+028C7917	LoadProxyMeshMaterialOrdinal	code	Group +20h array of u16 material ordinals for detailed triples.
+028C793F	ReadProxyMeshMaterialFlags	code	Payload +10h owner, +10h table, indexed material byte +39h low seven bits. Three selects reduced mask.
+028C78DE	AccumulateProxyListCharge	code	Per detailed mesh, rounded groups times source multiplier. Simple triples add no charge.
+028C7735	CombineAdjacentProxyListCharges	code	Previous nonnull list plus current. Null list bypasses update at 028C7766. Empty nonnull list contributes zero.
+028C773A	MaximizeProxyListPairCharge	code	Maximum of adjacent charges carried to capacity check at 028C7D48.
+028C7DDD	RewriteOverBudgetProxyMeshTriple	code	Over-budget fallback replaces first word with zero and second with low 15 mesh header bits across all four lists.
+028C840A	ResetOverBudgetProxyCharge	code	Rewritten simple triples have zero capacity charge.
+024A04FB	LoadDirectCullWorkerInput	code	Work +150h when present. Subtracts arena base before publishing per-worker dword.
+024A0557	PublishDirectCullWorkerOffset	code	Index is sum of two thread-local bytes, shared with 024A176D. Null input bypasses publication.
+024A074A	LoadAsyncCullWorkerInput	code	Async queue equivalent of 024A04FB.
+024A07A6	PublishAsyncCullWorkerOffset	code	Same per-worker offset array as 024A0557.
+0A919DF0	CullWorkerInputOffsets	data	Worker-indexed arena-relative dwords written at 024A0557 and 024A07A6 and read at 024A176D. Length not established.
+024A1771	StoreCullWorkerInputOffset	code	Record +0 from 0A919DF0. Mounted CS619 reads at PC13C.
+024A178A	LoadCullSharedPhaseInput	code	Shared phase via 0D65C1D0 then +760h and +150h. Either null selects fallback at 024A1926.
+024A1926	SelectCullSharedPhaseFallback	code	Select 0BF04578 when the shared work or shared input is absent.
+024A17C0	StoreCullSharedInputOffset	code	Record +4 relative to arena. CS619 reads this field at PC1018.
