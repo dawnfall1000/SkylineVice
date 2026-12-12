@@ -1,0 +1,12 @@
+va	name	kind	comment
+06F6AE43	LoadLookupStripPrimaryContext	code	TLS -28h selects primary for 64x2 PS305 after independent ready check. RAX is the guest TLS base.
+06F6B220	LoadLookupRectanglePrimaryContext	code	TLS -28h selects primary for 127x128 PS307. Selector 8 variation 0.
+06F6B5E6	LoadLookupSmallSquarePrimaryContext	code	TLS -28h selects primary for 64x64 PS306. Selector 7 variation 4.
+06F6AE0A	FlushDeferredLookupSquareSet	code	After the three 256x256 draws and scissor restore. Pass RBX to 01202760 before 06F6AE12.
+06F6B1E7	FlushDeferredLookupStrip	code	After PS305. Pass RBX to 01202760 before 06F6B1EF.
+06F6B5AD	FlushDeferredLookupRectangle	code	After PS307. Pass RBX to 01202760 before 06F6B5B5.
+06F6B987	FlushDeferredLookupSmallSquare	code	After PS306. Pass RBX to 01202760 before 06F6B98F.
+06F6B996	BeginPostLookupAlternatingSlotUpdate	code	All four independent gates converge here. Negate bit zero and clear two 32 byte blocks before selecting the next view.
+06F6B9D9	LoadPostLookupViewTable	code	Owner +29550h yields table passed to 0021EC00. Table +40h holds indexed view references.
+06F6B9F7	CheckPostLookupSelectedView	code	Null skips view declaration. Otherwise inspect backing at +8 and count at backing +12h.
+06F6BA1F	MarkPostLookupContextForDeclaration	code	Only after nonnull view and count test. Sets primary +12124h before 0023F890 with state 81h.

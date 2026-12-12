@@ -268951,22 +268951,33 @@ va	kind	text
 06F6A8FE	line_rpt	world62b [4afa4dc7e1ba:39] | Static 0006E830 draw, target 0BF1A520, recipe 0B3EFA28. Native draw unverified.
 06F6ABB4	line_rpt	world62b [4afa4dc7e1ba:40] | Static 0006E830 draw, target 0BF1A528, recipe 0B3EFA30. Native draw unverified.
 06F6AD15	line_rpt	world62k [4662b064f942:12] | Restore prior TLS -A3Ch before three graphics declarations and phase flush. Static after fault.
+06F6AE0A	line_rpt	world62m [78aea270a17a:5] | After the three 256x256 draws and scissor restore. Pass RBX to 01202760 before 06F6AE12.
 06F6AE12	line_rpt	world62b [4afa4dc7e1ba:22] | Set after scissor restoration and phase flush.
 06F6AE19	line_rpt	world62b [4afa4dc7e1ba:24] | Test one-shot group flag before rotating frame row bind.
+06F6AE43	line_rpt	world62m [78aea270a17a:2] | TLS -28h selects primary for 64x2 PS305 after independent ready check. RAX is the guest TLS base.
 06F6AE52	line_rpt	world62b [4afa4dc7e1ba:26] | Save pending rectangle from TLS renderer +12200.
 06F6AE84	line_rpt	world62b [4afa4dc7e1ba:27] | Compare pending rectangle with RetailFirstFrameScissorDefault.
 06F6B023	line_rpt	world62b [4afa4dc7e1ba:41] | Static 0006E830 draw, target 0BF1A530, recipe 0B3EFA38. Native draw unverified.
+06F6B1E7	line_rpt	world62m [78aea270a17a:6] | After PS305. Pass RBX to 01202760 before 06F6B1EF.
 06F6B1EF	line_rpt	world62b [4afa4dc7e1ba:25] | Set after scissor restoration and phase flush.
 06F6B1F6	line_rpt	world62b [4afa4dc7e1ba:29] | Test one-shot group flag before rotating frame row bind.
+06F6B220	line_rpt	world62m [78aea270a17a:3] | TLS -28h selects primary for 127x128 PS307. Selector 8 variation 0.
 06F6B22F	line_rpt	world62b [4afa4dc7e1ba:31] | Save pending rectangle from TLS renderer +12200.
 06F6B261	line_rpt	world62b [4afa4dc7e1ba:32] | Compare pending rectangle with RetailFirstFrameScissorDefault.
 06F6B3ED	line_rpt	world62b [4afa4dc7e1ba:42] | Static 0006E830 draw, target 0BF1A538, recipe 0B3EFA40. Native draw unverified.
+06F6B5AD	line_rpt	world62m [78aea270a17a:7] | After PS307. Pass RBX to 01202760 before 06F6B5B5.
 06F6B5B5	line_rpt	world62b [4afa4dc7e1ba:30] | Set after scissor restoration and phase flush.
 06F6B5BC	line_rpt	world62b [4afa4dc7e1ba:34] | Test one-shot group flag before rotating frame row bind.
+06F6B5E6	line_rpt	world62m [78aea270a17a:4] | TLS -28h selects primary for 64x64 PS306. Selector 7 variation 4.
 06F6B5F5	line_rpt	world62b [4afa4dc7e1ba:36] | Save pending rectangle from TLS renderer +12200.
 06F6B627	line_rpt	world62b [4afa4dc7e1ba:37] | Compare pending rectangle with RetailFirstFrameScissorDefault.
 06F6B7C6	line_rpt	world62b [4afa4dc7e1ba:43] | Static 0006E830 draw, target 0BF1A540, recipe 0B3EFA48. Native draw unverified.
+06F6B987	line_rpt	world62m [78aea270a17a:8] | After PS306. Pass RBX to 01202760 before 06F6B98F.
 06F6B98F	line_rpt	world62b [4afa4dc7e1ba:35] | Set after scissor restoration and phase flush.
+06F6B996	line_rpt	world62m [78aea270a17a:9] | All four independent gates converge here. Negate bit zero and clear two 32 byte blocks before selecting the next view.
+06F6B9D9	line_rpt	world62m [78aea270a17a:10] | Owner +29550h yields table passed to 0021EC00. Table +40h holds indexed view references.
+06F6B9F7	line_rpt	world62m [78aea270a17a:11] | Null skips view declaration. Otherwise inspect backing at +8 and count at backing +12h.
+06F6BA1F	line_rpt	world62m [78aea270a17a:12] | Only after nonnull view and count test. Sets primary +12124h before 0023F890 with state 81h.
 06F6BF8C	line_rpt	world62 [d448fc967faa:4] | Static ELF. Store through rcx, compare against +12270 and update bit 28 at +123B0. Static unequal path.
 06F6C417	line_rpt	world62h [b6a60f93f91f:6] | Conditional 0023F890 graphics 99h on registered key buffer. Not individually observed.
 06F6C443	line_rpt	world62h [b6a60f93f91f:7] | CPU source 0BF0FEF0. RCX 90BF0FEF0 at world62g stop.
