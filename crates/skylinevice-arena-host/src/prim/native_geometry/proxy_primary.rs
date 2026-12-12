@@ -271,8 +271,21 @@ pub(super) fn push(
             .with_context(|| format!("{name} binding {mapped} has no slot"))?;
         let view = views.iter().find(|(k, _)| *k == key).map(|(_, view)| view);
         let context = || {
+            let classification = match view {
+                None => "absent".to_owned(),
+                Some(SlotView::Null) => "null".to_owned(),
+                Some(SlotView::Cpu { len, .. }) => format!("CPU len={len}"),
+                Some(SlotView::Native(NativeBinding::Image { owner, format, .. })) => {
+                    format!("image owner={owner} format={format:?}")
+                }
+                Some(SlotView::Native(NativeBinding::Buffer {
+                    owner, range, offset, format, element_stride, ..
+                })) => format!(
+                    "buffer owner={owner} range={range:#x} offset={offset:#x} format={format:?} element_stride={element_stride:?}"
+                ),
+            };
             format!(
-                "{name} binding {mapped} slot {key:?} record={:#x} lacks native element stride",
+                "{name} binding {mapped} slot {key:?} record={:#x} lacks native element stride ({classification})",
                 unsafe { draws::block_slot_record(ctx, key) }
             )
         };

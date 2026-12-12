@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66e](docs/engine/boundary-coverage/world62.md#world66e-shared-mesh-program) recorded both shader aliases across six effects. A later prop_batch_lod row lacked a native element stride for binding 7.
-- **Next** — Trace A[733] record 102C335E20 to its buffer producer. Keep submission, visible output, private rows and unowned mesh reads open.
+- **Last boot** — [world66f](docs/engine/boundary-coverage/world62.md#world66f-structured-view-stride) passed the A[733] stride stop and reached prop_2lyr_batch 0-1829, hash 2515201077AE5D58. Submission and visible gameplay remain open.
+- **Next** — Before another boot, map the full proxy draw family, sibling shader programs, bindings and downstream consumers. Batch independent fixes and validate offline, then boot through normal startup.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66f)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world66f-structured-view-stride) passed resource-backed stride handling. All 518 host, 54 primitive and 3 explicit Vulkan tests passed. The next shader is 0-1829.
 
 ### 2026-12-12 (world66e)
 

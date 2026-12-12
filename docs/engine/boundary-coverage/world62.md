@@ -1101,3 +1101,9 @@ Epoch 2141 slot 2 generation 714 recorded both 001AE14C row 0x9E6 and 001AE178 r
 Epoch 2081 slot 2 generation 692. The primary and cleared commands recorded with 0-2262 and the byte-identical 0-1859 variant. The eight sampled draw messages cover six effects including prop_batch_lod, prop_batch and prop_batch_retroreflection. This is a lower bound from diagnostic logging. Table 10A1506E500 had both mapped and unmapped rows.
 
 A later prop_batch_lod call at 001AE14C, row 0x178, stopped while preparing buffer_stride_7 for A[733] record 102C335E20. The native binding carried no element stride. Do not infer this record's stride from prior instances. GPU submission and gameplay remain open. See target/ps5-kyty-world66e.log.err, target/world66e-merged-test.log and the [shader comparison](../ps5-instance-culling-contract.md#primary-list-shader-aliases).
+
+### world66f structured view stride
+
+Normal startup reached 001A95AD with semantic B75 (slot 733), resource 102C76AC20, view 102C76AC60, count 2 and stride 64. The earlier missing-stride stop did not recur. 001AE14C reached prop_2lyr_batch technique 0 pass 0 on row 1715h. Vertex family 0 ordinal 1829 has a different program hash, 2515201077AE5D58. Its contract remains unverified. A MeshShaderRead declaration for 102C7467E0 still lacked a native owner. The run did not verify frame submission.
+
+For the next batch, compare the affected mounted pass family offline. Include shader inputs and descriptors, the selected and cleared paths, private argument production, resource access and frame submission. Record unresolved conditions for targeted probes and verify the batch with normal startup. Local evidence is in target/svtrace/world66f/probes.jsonl and target/ps5-kyty-world66f.log.err.

@@ -445,7 +445,7 @@ mod owners {
         if let Some((descriptor, lease)) = misc::rotating_shell_binding(image, record)? {
             return Ok(Some(NativeBinding::Buffer {
                 owner: "row189-shell", buffer: descriptor.buffer.context("shell alias without a buffer")?,
-                offset: descriptor.offset, range: descriptor.range, element_stride: None, shader_offset: 0,
+                offset: descriptor.offset, range: descriptor.range, element_stride: descriptor.element_stride, shader_offset: 0,
                 format: descriptor.format, lease,
             }));
         }
@@ -459,7 +459,7 @@ mod owners {
                 buffer,
                 offset: descriptor.offset,
                 range: descriptor.range,
-                element_stride: None,
+                element_stride: descriptor.element_stride,
                 shader_offset: 0,
                 format: descriptor.format,
                 lease,

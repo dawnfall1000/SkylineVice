@@ -372,6 +372,8 @@ pub struct Descriptor {
     pub buffer: Option<vk::Buffer>,
     pub offset: u64,
     pub range: u64,
+    /// Engine element pitch from this exact structured alias, independent of its byte range.
+    pub element_stride: Option<u32>,
     pub format: Option<vk::Format>,
     pub layout: Layout,
     pub generation: u64,
@@ -683,6 +685,8 @@ impl ViewOwner {
             buffer,
             offset: view.plan.byte_offset,
             range: view.plan.byte_len,
+            element_stride: (view.plan.layout == Layout::Structured && view.plan.stride != 0)
+                .then_some(view.plan.stride),
             format: view.format,
             layout: view.plan.layout,
             generation: view.generation,
@@ -1483,6 +1487,33 @@ pub extern "sysv64" fn skylinevice_prim_misc_is_native(image: *const u8, aux: *c
 mod tests {
     use super::*;
     use ash::Entry;
+
+    #[test]
+    fn retained_alias_reports_only_its_structured_plan_stride() {
+        let mut owner = ViewOwner::new(1);
+        for (aux, layout, stride, expected) in [
+            (1, Layout::Structured, 16, Some(16)),
+            (2, Layout::Structured, 64, Some(64)),
+            (3, Layout::Structured, 0, None),
+            (4, Layout::Raw, 16, None),
+            (5, Layout::Typed { code: 1, agc: 2 }, 64, None),
+        ] {
+            // Same root and byte span for every alias. Neither determines the stride.
+            owner.views.insert(aux, View {
+                generation: aux as u64,
+                obj: 0x2000,
+                plan: Plan { layout, byte_offset: 64, byte_len: 128, stride, unbacked: false },
+                format: None,
+                buffer_view: None,
+                leases: 0,
+            });
+            let alias = owner.retain(aux).unwrap();
+            assert_eq!(alias.element_stride, expected);
+            assert_eq!(alias, owner.descriptor(aux).unwrap());
+            assert_eq!(alias.generation, aux as u64);
+            owner.release(aux).unwrap();
+        }
+    }
 
     #[test]
     fn initialized_view_checks_both_root_and_prefix_ends() {

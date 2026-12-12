@@ -341,3 +341,9 @@ The mounted prop_batch_lod pass 0 (0-1859) and prop_batch_slod_regiontint_cpv pa
 | Generated mesh SPIR-V | 9232B9A971FF37EB43FD0A7FE43CE3216E6AD1861642FBB30366C8E54BEE36BB |
 
 Admission uses the vertex family and existing program fingerprint 4F2C130CC76060E3. Fast launch, exact descriptor layout, push layout and pass bindings remain checked. The comparison tool and logs are local under target/world66d-vs.rs and target/world66d-prop_batch_*.log.
+
+### Binding 7 resource-backed arrays
+
+BindAndDrawProxyInstanceArrays (001A8C70) checks source +68 before using the inline +78 array. Both 001A95AD and 001A9CF1 bind the resource's +28 auxiliary view to the same semantic, 0C08BBA0. The inline alternatives at 001A9774 and 001A9ED9 encode 64 and 16 bytes respectively. The slot number and range alone cannot choose the stride.
+
+The misc owner acquires that auxiliary view for culling in inputs.rs via structured_lane. The graphics reader now carries the nonzero structured Plan.stride through the same retained alias descriptor as its byte range and generation. A different alias on the same allocation can have a different stride. Raw and typed aliases do not inherit structured metadata. The existing inline upload path still owns inline views.
