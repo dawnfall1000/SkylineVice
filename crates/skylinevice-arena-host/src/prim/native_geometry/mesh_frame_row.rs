@@ -1,12 +1,17 @@
-//! Class 3 A6D779F9. The bit 5 arms at 0654A126 and 0654BA4C select
-//! the same CPU row for table F. PS5996 reads it through USER[4]+60h.
+//! CPU frame rows for the mesh draw's read-only table A and F bindings.
 use crate::native_geometry::title_mem::{LaneSlot, TitleMemory, tls};
 use crate::startup_reader_draws as draws;
 use anyhow::{Result, ensure};
 
-const SEMANTIC: u32 = 0x0C03_6B24;
-const ROWS: u32 = 0x0C03_5430;
-const ROW_BYTES: usize = 0x290;
+// ELF semantic cell, first row and size. Each size is also the row stride.
+const A_ROWS: &[(u32, u32, usize)] = &[
+    (0x0C03_6A98, 0x0C03_21B0, 0x80),  // E688861E, also used by depth
+    (0x0C03_6A9A, 0x0C03_2430, 0x44),  // 065494C6, 06549543/48 and 0654AE02
+    (0x0C03_6A9C, 0x0C03_2590, 0x154), // 065495F2, 0654966D/72 and 0654AF2C
+    (0x0C03_6A96, 0x0C03_2C40, 0x7FC), // 0048742C, also used by depth
+];
+// Bit 5 at 0654A126 and 0654BA4C. PS5996 reads A6D779F9 via USER[4]+60h.
+const F_ROWS: &[(u32, u32, usize)] = &[(0x0C03_6B24, 0x0C03_5430, 0x290)];
 
 /// For an empty read-only slot. The draw builder copies the selected bytes
 /// into its frame upload before the title thread resumes.
@@ -15,30 +20,44 @@ pub(super) fn resolve(
     tls_base: usize,
     key: draws::SlotKey,
 ) -> Result<Option<draws::SlotView>> {
-    if key.table != draws::Table::F {
-        return Ok(None);
-    }
-    let id = mem.u16_at(mem.global(SEMANTIC))?;
-    if id == 0 || id >> 2 != key.slot {
-        return Ok(None);
-    }
+    let rows = match key.table {
+        draws::Table::A => A_ROWS,
+        draws::Table::F => F_ROWS,
+        _ => return Ok(None),
+    };
+    for &(semantic, source, len) in rows {
+        let id = mem.u16_at(mem.global(semantic))?;
+        if id == 0 || id >> 2 != key.slot {
+            continue;
+        }
 
-    ensure!(
-        tls_base >= tls::STACK,
-        "missing TLS for frame semantic A6D779F9"
-    );
-    let index = LaneSlot::read(mem, tls_base)?.slot();
-    ensure!(index < 5, "A6D779F9 row {index} exceeds the five CPU rows");
-    let ptr = mem.global(ROWS) + index * ROW_BYTES;
-    sv_core::startup_guard_log::observe_once(
-        "mesh frame row A6D779F9",
-        (u64::from(id) << 8) | index as u64,
-        || format!("row={index} slot=F{} id={id:#x} source={ptr:#x}", key.slot),
-    );
-    Ok(Some(draws::SlotView::Cpu {
-        ptr,
-        len: ROW_BYTES,
-    }))
+        ensure!(
+            tls_base >= tls::STACK,
+            "missing TLS for frame semantic at {semantic:#x}"
+        );
+        let index = LaneSlot::read(mem, tls_base)?.slot();
+        ensure!(
+            index < 5,
+            "frame semantic at {semantic:#x} row {index} exceeds the five CPU rows"
+        );
+        let ptr = mem.global(source) + index * len;
+        sv_core::startup_guard_log::observe_once(
+            if key.table == draws::Table::F {
+                "mesh frame row A6D779F9"
+            } else {
+                "mesh frame row A"
+            },
+            (u64::from(semantic) << 24) | (u64::from(id) << 8) | index as u64,
+            || {
+                format!(
+                    "row={index} slot={:?}{} id={id:#x} source={ptr:#x} bytes={len:#x}",
+                    key.table, key.slot
+                )
+            },
+        );
+        return Ok(Some(draws::SlotView::Cpu { ptr, len }));
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -85,7 +104,7 @@ mod tests {
             ..KEY
         };
         assert!(resolve(&mem, 0, draws::SlotKey { slot: 0, ..KEY })?.is_none());
-        mem.write(mem.g(SEMANTIC), &(23u16 << 2).to_le_bytes())?;
+        mem.write(mem.g(0x0C03_6B24), &(23u16 << 2).to_le_bytes())?;
         assert!(resolve(&mem, 0, KEY)?.is_none());
         let wrong = draws::SlotKey {
             table: draws::Table::A,
@@ -102,13 +121,59 @@ mod tests {
     #[test]
     fn rejects_missing_tls_and_out_of_range_rows() -> Result<()> {
         let mut mem = FakeMemory::default();
-        mem.write(mem.g(SEMANTIC), &(KEY.slot << 2).to_le_bytes())?;
+        mem.write(mem.g(0x0C03_6B24), &(KEY.slot << 2).to_le_bytes())?;
         assert!(resolve(&mem, 0, KEY).is_err());
         mem.put_u8(BASE - tls::STACK, 1)?;
         for lane in [4, 255] {
             mem.put_u8(BASE - tls::LANE, lane)?;
             assert!(resolve(&mem, BASE, KEY).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn table_a_uses_each_live_row_stride_and_size() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u8(BASE - tls::LANE, 1)?;
+        mem.put_u8(BASE - tls::STACK, 2)?;
+        for (semantic, slot, source, stride) in [
+            (0x0C03_6A98, 283u16, 0x0C03_21B0, 0x80),
+            (0x0C03_6A9A, 284, 0x0C03_2430, 0x44),
+            (0x0C03_6A9C, 285, 0x0C03_2590, 0x154),
+            (0x0C03_6A96, 144, 0x0C03_2C40, 0x7FC),
+        ] {
+            let key = draws::SlotKey {
+                table: draws::Table::A,
+                slot,
+                ..KEY
+            };
+            mem.write(mem.g(semantic), &((slot << 2) | 2).to_le_bytes())?;
+            let Some(draws::SlotView::Cpu { ptr, len }) = resolve(&mem, BASE, key)? else {
+                panic!("expected CPU row for A{slot}");
+            };
+            assert_eq!((ptr, len), (mem.g(source) + 3 * stride, stride));
+            mem.write(mem.g(semantic), &(99u16 << 2).to_le_bytes())?;
+            assert!(resolve(&mem, BASE, key)?.is_none());
+            mem.write(mem.g(semantic), &0u16.to_le_bytes())?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn same_slot_in_two_tables_uses_independent_semantics() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.write(mem.g(0x0C03_6B24), &(KEY.slot << 2).to_le_bytes())?;
+        mem.write(mem.g(0x0C03_6A9A), &(KEY.slot << 2).to_le_bytes())?;
+        let a = draws::SlotKey {
+            table: draws::Table::A,
+            ..KEY
+        };
+        assert!(matches!(resolve(&mem, BASE, a)?,
+            Some(draws::SlotView::Cpu {ptr, len: 0x44}) if ptr == mem.g(0x0C03_2430)));
+        assert!(matches!(resolve(&mem, BASE, KEY)?,
+            Some(draws::SlotView::Cpu {ptr, len: 0x290}) if ptr == mem.g(0x0C03_5430)));
+        mem.put_u8(BASE - tls::LANE, 5)?;
+        assert!(resolve(&mem, BASE, a).is_err());
         Ok(())
     }
 }

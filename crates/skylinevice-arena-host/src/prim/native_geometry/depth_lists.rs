@@ -16,6 +16,7 @@ mod depth_commands;
 mod depth_extras;
 #[path = "depth_first_root.rs"]
 mod depth_first_root;
+pub(super) use depth_first_root::acquire as acquire_first_root;
 #[path = "depth_frame_rows.rs"]
 mod depth_frame_rows;
 #[path = "depth_fixed.rs"]
@@ -51,7 +52,7 @@ mod depth_record;
 mod depth_sets;
 #[path = "depth_storage.rs"]
 mod depth_storage;
-pub(super) use depth_storage::material_image;
+pub(super) use depth_storage::{fixed_sampled_as, material_image};
 #[path = "depth_target.rs"]
 mod depth_target;
 #[path = "depth_techniques.rs"]

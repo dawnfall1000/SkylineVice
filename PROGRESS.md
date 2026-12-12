@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66o](docs/engine/boundary-coverage/world62.md#world66o-camera-semantic-publication) passed camera K and stopped at a fourfold anisotropic sampler during job 70 pipeline creation. The world frame remains unsubmitted.
-- **Next** — Verify sampler state and common image records, then check submission, completion, visible 3D and the reported transition flash.
+- **Last boot** — [world66q](docs/engine/boundary-coverage/world62.md#world66q-shared-model-inputs) reached job 70. Current exposure A4 selected the correct grid but missed the parent allocation. The world frame remains unsubmitted.
+- **Next** — Verify the inline grid lookup, the outstanding shared inputs and cascade selection. Then check submission, completion, visible 3D and the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66p–q)
+
+[Sampler state](docs/engine/boundary-coverage/world62.md#world66p-model-sampler-state-and-common-textures) passed pipeline creation. The draw acquired both common texture views. [All 11 empty fields](docs/engine/boundary-coverage/world62.md#world66q-shared-model-inputs) were joined to the mounted catalogs. Verified 51 IDA sites across the two batches. Job 70 selected the current exposure grid and stopped at its inline view.
 
 ### 2026-12-12 (world66o)
 

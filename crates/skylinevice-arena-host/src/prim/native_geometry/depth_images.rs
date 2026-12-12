@@ -133,11 +133,12 @@ fn check_as(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: vk
             && match expected {
                 vk::ImageViewType::TYPE_2D => ty.is_none_or(|t| t == expected),
                 vk::ImageViewType::TYPE_1D => ty == Some(expected) && extent.height == 1,
+                vk::ImageViewType::TYPE_2D_ARRAY => ty == Some(expected) && range.layer_count > 1,
                 _ => false,
             }
             && range.aspect_mask == vk::ImageAspectFlags::COLOR
-            && range.layer_count == 1
-            && range.base_array_layer < dimensions.1
+            && (expected == vk::ImageViewType::TYPE_2D_ARRAY || range.layer_count == 1)
+            && range.base_array_layer.checked_add(range.layer_count).is_some_and(|end| end <= dimensions.1)
             && range.level_count != 0
             && range
                 .base_mip_level
@@ -177,7 +178,23 @@ pub(super) fn sampled_as(image: usize, record: usize, expected: vk::ImageViewTyp
 // Only fixed inputs carry both sides of the dictionary identity. Acquire
 // the exact published view, without creating an alternate view or guessing
 // an owner from the distance between the texture and its record.
+pub(in crate::native_geometry) fn fixed_sampled_as(
+    mem: &dyn TitleMemory, image: usize, backing: usize, record: usize, expected: vk::ImageViewType,
+) -> Result<NativeBinding> {
+    ensure!(backing != 0 && record != 0, "missing fixed texture or record");
+    if let Some(binding) = resolve_binding(image, record)? {
+        check_as(&binding, view_type_of(image, record), expected)?;
+        return Ok(binding);
+    }
+    mounted_as(mem, backing, record, expected)
+}
+
+#[cfg(test)]
 fn mounted(mem: &dyn TitleMemory, backing: usize, record: usize) -> Result<NativeBinding> {
+    mounted_as(mem, backing, record, vk::ImageViewType::TYPE_2D)
+}
+
+fn mounted_as(mem: &dyn TitleMemory, backing: usize, record: usize, expected: vk::ImageViewType) -> Result<NativeBinding> {
     ensure!(record != 0, "missing mounted texture record");
     let token = mem.u64_at(
         record
@@ -205,7 +222,7 @@ fn mounted(mem: &dyn TitleMemory, backing: usize, record: usize) -> Result<Nativ
         clear: None,
         lease: Arc::new(lease),
     };
-    check(&binding, Some(desc.view_type)).with_context(|| {
+    check_as(&binding, Some(desc.view_type), expected).with_context(|| {
         format!("mounted backing={backing:#x} record={record:#x} token={token:#x}")
     })?;
     Ok(binding)
@@ -226,11 +243,7 @@ pub(super) fn fixed(
                 .context("fixed texture alias address overflow")?,
         )
         .with_context(|| format!("B{slot} texture {texture:#x} primary alias"))? as usize;
-    let binding = primary(image, record)
-        .and_then(|resolved| match resolved {
-            Some(binding) => Ok(binding),
-            None => mounted(mem, texture, record),
-        })
+    let binding = fixed_sampled_as(mem, image, texture, record, vk::ImageViewType::TYPE_2D)
         .with_context(|| format!("B{slot} texture {texture:#x} record {record:#x}"))?;
     Ok(DescriptorWrite {
         set: 0,
@@ -351,6 +364,20 @@ mod tests {
         };
         check(&binding, Some(vk::ImageViewType::TYPE_2D)).unwrap();
         assert!(check(&binding, Some(vk::ImageViewType::TYPE_2D_ARRAY)).is_err());
+        let array = vk::ImageViewType::TYPE_2D_ARRAY;
+        let mut layered = binding.clone();
+        if let NativeBinding::Image { range, dimensions, .. } = &mut layered {
+            dimensions.1 = 8;
+            range.layer_count = 8;
+        }
+        check_as(&layered, Some(array), array).unwrap();
+        assert!(check_as(&layered, None, array).is_err());
+        assert!(check_as(&layered, Some(vk::ImageViewType::CUBE), array).is_err());
+        assert!(check_as(&binding, Some(array), array).is_err());
+        if let NativeBinding::Image { range, .. } = &mut layered {
+            range.base_array_layer = 1;
+        }
+        assert!(check_as(&layered, Some(array), array).is_err());
         let d1 = vk::ImageViewType::TYPE_1D;
         assert!(check_as(&binding, Some(d1), d1).is_err());
         if let NativeBinding::Image { extent, .. } = &mut binding {

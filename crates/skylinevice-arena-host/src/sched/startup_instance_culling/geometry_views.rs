@@ -4,18 +4,22 @@
 use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
 use crate::startup_geometry_arena::GeometryArena;
 use crate::startup_mode2_geometry::mode2_geometry;
-use crate::startup_reader_chokes::Recording;
+use crate::startup_reader_chokes::{Lease, Recording};
+use crate::startup_reader_draws::BufferSlice;
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
 use sv_core::startup_title_memory::read_title_memory;
+use sv_frame::FrameGeneration;
 
 const LOD_TABLE: u32 = 0x0BF8_F380;
 const LOD_TABLE_BYTES: u64 = 125 * 16;
 const EXTRA: u32 = 0x0E63_9E18;
 const EXTRA_BYTES: u32 = 0x0E63_9E20;
+const EXTRA_SEMANTIC: u32 = 0x0E63_9EB8;
 const ROW_OWNERS: u32 = 0x0BF8_F478 + 8;
+const ROW_READ_IDS: u32 = 0x0BF8_F608 + 8;
 
 // 009248CF..0092494B indexes the semantic (09E1F270), capacity key
 // (09E1F150) and qword stride (09E1F1B0) tables with the same ordinal.
@@ -32,6 +36,15 @@ const CS624_ROW: Row = Row {
     semantic: 0x9EA6_D244,
     key: 0xBDD1_2C78,
     stride: 76,
+};
+
+// 0653BF90..0653BFB9 publishes the first free-list read ID. VS6257
+// PC444/554 selects its table-A slot and addresses each record by index * 8.
+const MODEL_ROW_ZERO: Row = Row {
+    ordinal: 0,
+    semantic: 0x9B65_BDAD,
+    key: 0x8075_E6EB,
+    stride: 8,
 };
 
 fn lod_layout(ordinal: usize) -> Result<Row> {
@@ -52,12 +65,161 @@ fn lod_layout(ordinal: usize) -> Result<Row> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Span {
     owner: usize,
     address: usize,
     bytes: u64,
     stride: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SnapshotKey {
+    image: usize,
+    device: vk::Device,
+    frame: FrameGeneration,
+}
+
+struct SnapshotReceipt {
+    key: SnapshotKey,
+    span: Span,
+    generation: u64,
+    buffer: vk::Buffer,
+    lease: Weak<dyn Send + Sync>,
+}
+
+// CS624 b3 and VS6257 PC50C read the same 48-byte snapshot. Row zero
+// instead has its first reader in the mesh path and a separate lease.
+static EXTRA_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
+static ROW_ZERO_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
+
+fn publish(receipts: &mut Vec<SnapshotReceipt>, receipt: SnapshotReceipt) {
+    receipts.retain(|r| r.key != receipt.key && r.lease.strong_count() != 0);
+    receipts.push(receipt);
+}
+
+fn acquire(
+    receipts: &[SnapshotReceipt],
+    key: SnapshotKey,
+    span: Span,
+    generation: u64,
+) -> Result<BufferSlice> {
+    let receipt = receipts
+        .iter()
+        .find(|r| r.key == key)
+        .with_context(|| format!("missing CS624 b3 E9DA8713 snapshot for {key:?}"))?;
+    ensure!(
+        receipt.span == span && receipt.generation == generation,
+        "CS624 b3 E9DA8713 source changed for {key:?}: {:?} generation={} now {span:?} generation={generation}",
+        receipt.span,
+        receipt.generation
+    );
+    Ok(BufferSlice {
+        buffer: receipt.buffer,
+        offset: 0,
+        range: span.bytes,
+        lease: receipt
+            .lease
+            .upgrade()
+            .context("expired CS624 b3 E9DA8713 snapshot")?,
+    })
+}
+
+fn matches_slot(mem: &dyn TitleMemory, semantic: u32, slot: u16) -> Result<bool> {
+    let word = mem.u16_at(mem.global(semantic))?;
+    Ok(word != 0 && word >> 2 == slot)
+}
+
+fn row_zero_snapshot(
+    receipts: &mut Vec<SnapshotReceipt>,
+    key: SnapshotKey,
+    span: Span,
+    generation: u64,
+    create: impl FnOnce() -> Result<(vk::Buffer, Lease)>,
+) -> Result<BufferSlice> {
+    if let Some(receipt) = receipts
+        .iter()
+        .find(|r| r.key == key && r.span == span && r.generation == generation)
+        && let Some(lease) = receipt.lease.upgrade()
+    {
+        return Ok(BufferSlice {
+            buffer: receipt.buffer,
+            offset: 0,
+            range: span.bytes,
+            lease,
+        });
+    }
+    let (buffer, lease) = create()?;
+    publish(
+        receipts,
+        SnapshotReceipt {
+            key,
+            span,
+            generation,
+            buffer,
+            lease: Arc::downgrade(&lease),
+        },
+    );
+    Ok(BufferSlice {
+        buffer,
+        offset: 0,
+        range: span.bytes,
+        lease,
+    })
+}
+
+/// The returned lease goes to the draw recorder. Concurrent readers in
+/// the same frame share the upload while that frame is in flight.
+pub(crate) fn model_row_zero(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<Option<BufferSlice>> {
+    let mem = title(image)?;
+    if !matches_slot(&mem, ROW_READ_IDS, slot)? {
+        return Ok(None);
+    }
+    let key = SnapshotKey {
+        image,
+        device: rec.device.handle(),
+        frame: rec.key.context("missing model 9B65BDAD frame")?,
+    };
+    let arena = mode2_geometry(image).context("missing model mode-two arena")?;
+    let span = row(&mem, MODEL_ROW_ZERO).context("model 9B65BDAD row zero")?;
+    let mut receipts = ROW_ZERO_RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
+    row_zero_snapshot(&mut receipts, key, span, arena.generation(), || {
+        let buffer = upload(&arena, rec.device, memory, limits, &span)
+            .with_context(|| format!("model 9B65BDAD row zero {span:?}"))?;
+        let handle = buffer.handle();
+        sv_core::startup_guard_log::observe_once("model geometry snapshot", MODEL_ROW_ZERO.semantic as u64, || {
+            format!("9B65BDAD slot={slot} row=0 {span:?} mode2 generation={} buffer={handle:?} offset=0 frame={:?}", arena.generation(), key.frame)
+        });
+        Ok((handle, Arc::new(buffer)))
+    }).map(Some)
+}
+
+/// Only claim the registered table-A semantic. Once selected, an expired
+/// or stale snapshot cannot be replaced with a fresh CPU read.
+pub(crate) fn model_extra(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+) -> Result<Option<BufferSlice>> {
+    let mem = title(image)?;
+    if !matches_slot(&mem, EXTRA_SEMANTIC, slot)? {
+        return Ok(None);
+    }
+    let key = SnapshotKey {
+        image,
+        device: rec.device.handle(),
+        frame: rec.key.context("missing model E9DA8713 frame")?,
+    };
+    let arena = mode2_geometry(image).context("missing model mode-two arena")?;
+    let span = extra(&mem)?;
+    let receipts = EXTRA_RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
+    acquire(&receipts, key, span, arena.generation()).map(Some)
 }
 
 // 00924A16..2C uses the byte capacity published by the mode-two layout.
@@ -258,7 +420,23 @@ pub(super) fn buffers(
             .with_context(|| format!("CS624 b4 9EA6D244 {:?}", spans[1]))?,
     ];
     let handles = [buffers[0].handle(), buffers[1].handle()];
-    (rec.retain)(Arc::new(buffers)).context("CS624 geometry frame retention")?;
+    let lease: Lease = Arc::new(buffers);
+    (rec.retain)(lease.clone()).context("CS624 geometry frame retention")?;
+    if let Some(frame) = rec.key {
+        let receipt = SnapshotReceipt {
+            key: SnapshotKey {
+                image,
+                device: rec.device.handle(),
+                frame,
+            },
+            span: spans[0],
+            generation: arena.generation(),
+            buffer: handles[0],
+            lease: Arc::downgrade(&lease),
+        };
+        let mut receipts = EXTRA_RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
+        publish(&mut receipts, receipt);
+    }
     for (i, hash) in ["E9DA8713", "9EA6D244"].into_iter().enumerate() {
         let span = &spans[i];
         sv_core::startup_guard_log::observe_once("CS624 geometry snapshot", i as u64 + 3, || {
@@ -282,6 +460,165 @@ pub(super) fn buffers(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+    use ash::vk::Handle;
+
+    #[test]
+    fn model_row_zero_uses_the_first_id_and_eight_byte_owner() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u32(mem.g(0x0BF8_F608), 1)?;
+        assert!(!matches_slot(&mem, ROW_READ_IDS, 0)?);
+        mem.put_u32(mem.g(0x0BF8_F610), 400 | (404 << 16))?;
+        assert!(!matches_slot(&mem, ROW_READ_IDS, 101)?);
+        assert!(matches_slot(&mem, ROW_READ_IDS, 100)?);
+        mem.put_u64(mem.g(0x0BF8_F480), 0x30000)?;
+        mem.put_u64(0x30008, 0x50000)?;
+        mem.put_u32(0x30020, 8)?;
+        mem.put_u32(0x30024, 3)?;
+        mem.put_u32(0x30028, 0x8075_E6EB)?;
+        let span = row(&mem, MODEL_ROW_ZERO)?;
+        assert_eq!(
+            (span.owner, span.address, span.bytes, span.stride),
+            (0x30000, 0x50000, 24, 8)
+        );
+        mem.put_u32(0x30028, CS624_ROW.key)?;
+        assert!(row(&mem, MODEL_ROW_ZERO).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn model_row_zero_reuses_a_live_snapshot_only_for_the_same_frame_and_source() -> Result<()> {
+        let key = SnapshotKey {
+            image: 0x900000000,
+            device: vk::Device::from_raw(1),
+            frame: FrameGeneration::synthetic(2, 3),
+        };
+        let span = Span {
+            owner: 0x30000,
+            address: 0x50000,
+            bytes: 24,
+            stride: 8,
+        };
+        let mut receipts = Vec::new();
+        let mut uploads = 0;
+        let mut create = || -> Result<(vk::Buffer, Lease)> {
+            uploads += 1;
+            Ok((vk::Buffer::from_raw(uploads), Arc::new(())))
+        };
+        let first = row_zero_snapshot(&mut receipts, key, span, 7, &mut create)?;
+        let again = row_zero_snapshot(&mut receipts, key, span, 7, || unreachable!())?;
+        assert_eq!(
+            (again.buffer, again.offset, again.range),
+            (first.buffer, 0, 24)
+        );
+        assert!(Arc::ptr_eq(&again.lease, &first.lease));
+        drop(first);
+        drop(again);
+        let renewed = row_zero_snapshot(&mut receipts, key, span, 7, &mut create)?;
+        let new_arena = row_zero_snapshot(&mut receipts, key, span, 8, &mut create)?;
+        let moved = Span {
+            address: 0x60000,
+            ..span
+        };
+        let new_source = row_zero_snapshot(&mut receipts, key, moved, 8, &mut create)?;
+        let next = SnapshotKey {
+            frame: FrameGeneration::synthetic(2, 4),
+            ..key
+        };
+        let new_frame = row_zero_snapshot(&mut receipts, next, moved, 8, &mut create)?;
+        assert_eq!(
+            [renewed, new_arena, new_source, new_frame].map(|s| s.buffer.as_raw()),
+            [2, 3, 4, 5]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn model_extra_uses_registered_semantic_and_ignores_dirty_bits() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        assert!(!matches_slot(&mem, EXTRA_SEMANTIC, 0)?);
+        for bits in 0..4 {
+            mem.put_u32(mem.g(EXTRA_SEMANTIC), (145 << 2) | bits)?;
+            assert!(matches_slot(&mem, EXTRA_SEMANTIC, 145)?);
+            assert!(!matches_slot(&mem, EXTRA_SEMANTIC, 144)?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn model_extra_shares_only_the_live_frame_and_mode_two_snapshot() -> Result<()> {
+        let key = SnapshotKey {
+            image: 0x900000000,
+            device: vk::Device::from_raw(1),
+            frame: FrameGeneration::synthetic(2, 3),
+        };
+        let span = Span {
+            owner: 0x90e639e18,
+            address: 0x20000,
+            bytes: 960000,
+            stride: 48,
+        };
+        let buffer = vk::Buffer::from_raw(4);
+        let receipt = |key, lease: &Lease| SnapshotReceipt {
+            key,
+            span,
+            generation: 7,
+            buffer,
+            lease: Arc::downgrade(lease),
+        };
+        let mut receipts = Vec::new();
+        let lease: Lease = Arc::new(());
+        publish(&mut receipts, receipt(key, &lease));
+        for other in [
+            SnapshotKey { image: 1, ..key },
+            SnapshotKey {
+                device: vk::Device::from_raw(2),
+                ..key
+            },
+            SnapshotKey {
+                frame: FrameGeneration::synthetic(1, 3),
+                ..key
+            },
+            SnapshotKey {
+                frame: FrameGeneration::synthetic(2, 4),
+                ..key
+            },
+        ] {
+            assert!(acquire(&receipts, other, span, 7).is_err());
+        }
+        assert!(
+            acquire(
+                &receipts,
+                key,
+                Span {
+                    address: 0x30000,
+                    ..span
+                },
+                7
+            )
+            .is_err()
+        );
+        assert!(acquire(&receipts, key, Span { bytes: 48, ..span }, 7).is_err());
+        assert!(acquire(&receipts, key, span, 8).is_err());
+        let slice = acquire(&receipts, key, span, 7)?;
+        assert_eq!(
+            (slice.buffer, slice.offset, slice.range),
+            (buffer, 0, span.bytes)
+        );
+        assert!(Arc::ptr_eq(&slice.lease, &lease));
+        drop(lease);
+        assert!(acquire(&receipts, key, span, 7).is_ok());
+        drop(slice);
+        assert!(acquire(&receipts, key, span, 7).is_err());
+        let next = SnapshotKey {
+            frame: FrameGeneration::synthetic(2, 4),
+            ..key
+        };
+        let next_owner: Lease = Arc::new(());
+        publish(&mut receipts, receipt(next, &next_owner));
+        assert_eq!(receipts.len(), 1);
+        assert_eq!(receipts[0].key, next);
+        Ok(())
+    }
 
     #[test]
     fn lod_table_requires_readable_published_copy_of_exactly_125_rows() -> Result<()> {

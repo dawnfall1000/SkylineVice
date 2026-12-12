@@ -1,0 +1,382 @@
+//! Fill empty read-only model table A fields from the two live engine
+//! publications used by PS5996. The title still owns the ring and grid.
+use crate::native_geometry::title_mem::TitleMemory;
+use crate::startup_prim_rawview::{RootBacking, resolve_root};
+use crate::{startup_reader_chokes as chokes, startup_reader_draws as draws};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+
+const TEMPORAL_ID: u32 = 0x0C03_6B20;
+const RING_INDEX: u32 = 0x0BF0_3ABC;
+const TEMPORAL_TABLE: u32 = 0x0BF0_3728;
+const GRID_ID: u32 = 0x0C03_6AB0;
+const GRID_ROOT: u32 = 0x0D51_BC10;
+
+#[derive(Debug, PartialEq, Eq)]
+struct Source {
+    semantic: u32,
+    id: u16,
+    ring: Option<u32>,
+    backing: usize,
+    record: usize,
+    required: u64,
+}
+
+fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Source>> {
+    if key.table != draws::Table::A {
+        return Ok(None);
+    }
+    let temporal = mem.u16_at(mem.global(TEMPORAL_ID))?;
+    let (semantic, id, ring, backing, required) = if temporal != 0 && temporal >> 2 == key.slot {
+        // 0091E330(0) binds DAAF2AC8 from the current row. The rotating
+        // constants caller requires both backing pointers before the call.
+        let index = mem.u32_at(mem.global(RING_INDEX))?;
+        ensure!(index < 2, "DAAF2AC8 ring index {index:#x} outside the pair");
+        let rows = [
+            mem.global_ptr(TEMPORAL_TABLE + 0x38)?,
+            mem.global_ptr(TEMPORAL_TABLE + 0x40)?,
+        ];
+        if rows.contains(&0) {
+            return Ok(None);
+        }
+        // PS5996 PC9C0 reads the first two dwords.
+        (TEMPORAL_ID, temporal, Some(index), rows[index as usize], 8)
+    } else {
+        // 0164DD13..64 binds BD93BF83 from RetailParticleSharedGridRoot.
+        let grid = mem.u16_at(mem.global(GRID_ID))?;
+        if grid == 0 || grid >> 2 != key.slot {
+            return Ok(None);
+        }
+        // PS5996 PC8F4 needs bytes through EFh.
+        (GRID_ID, grid, None, mem.global_ptr(GRID_ROOT)?, 0xF0)
+    };
+    if backing == 0 {
+        return Ok(None);
+    }
+    let field = backing
+        .checked_add(0x28)
+        .context("shared buffer record address overflow")?;
+    field
+        .checked_add(7)
+        .context("shared buffer record read overflow")?;
+    let record = mem.u64_at(field)? as usize;
+    Ok((record != 0).then_some(Source {
+        semantic,
+        id,
+        ring,
+        backing,
+        record,
+        required,
+    }))
+}
+
+fn validate(binding: &chokes::NativeBinding, required: u64) -> Result<()> {
+    let chokes::NativeBinding::Buffer {
+        buffer,
+        offset,
+        range,
+        shader_offset,
+        ..
+    } = binding
+    else {
+        bail!("shared model buffer expected, got {binding:?}");
+    };
+    ensure!(
+        *buffer != vk::Buffer::null()
+            && *range >= required
+            && offset.checked_add(*range).is_some()
+            && *shader_offset == 0,
+        "shared model read needs {required:#x} bytes at view start, got {binding:?}"
+    );
+    Ok(())
+}
+
+fn root_binding(root: RootBacking) -> chokes::NativeBinding {
+    chokes::NativeBinding::Buffer {
+        owner: "shared model buffer root",
+        buffer: root.buffer,
+        offset: root.base,
+        range: root.size,
+        shader_offset: 0,
+        element_stride: None,
+        format: None,
+        lease: root.lease,
+    }
+}
+
+fn lookup(
+    input: &Source,
+    root: impl FnOnce(usize) -> Result<Option<RootBacking>>,
+    view: impl FnOnce(usize) -> Result<Option<chokes::NativeBinding>>,
+) -> Result<Option<chokes::NativeBinding>> {
+    // startup_prim_grid_roots::root_record publishes the inline auxiliary
+    // at +40h with a null descriptor slot. Its lease belongs to the root.
+    // A replacement +28h pointer has its own view and window.
+    if input.backing.checked_add(0x40) == Some(input.record)
+        && let Some(backing) = root(input.backing)?
+    {
+        return Ok(Some(root_binding(backing)));
+    }
+    view(input.record)
+}
+
+pub(super) fn resolve(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: draws::SlotKey,
+) -> Result<Option<(usize, draws::SlotView)>> {
+    let Some(input) = source(mem, key)? else {
+        return Ok(None);
+    };
+    let Some(binding) = lookup(
+        &input,
+        |backing| resolve_root(image, backing),
+        |record| chokes::resolve_binding(image, record),
+    )
+    .with_context(|| format!("shared A{} {input:#x?}", key.slot))?
+    else {
+        return Ok(None);
+    };
+    validate(&binding, input.required)
+        .with_context(|| format!("shared A{} {input:#x?}", key.slot))?;
+    sv_core::startup_guard_log::observe_once(
+        "mesh shared buffer",
+        (u64::from(input.semantic) << 17)
+            | (u64::from(input.id) << 1)
+            | u64::from(input.ring.unwrap_or(0)),
+        || format!("slot=A{} {input:x?} binding={binding:?}", key.slot),
+    );
+    Ok(Some((input.record, draws::SlotView::Native(binding))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+    use ash::vk::Handle;
+
+    const CURRENT: draws::SlotKey = draws::SlotKey {
+        stage: 1,
+        table: draws::Table::A,
+        slot: 4,
+        dword: 0,
+    };
+    const GRID: draws::SlotKey = draws::SlotKey {
+        slot: 153,
+        ..CURRENT
+    };
+
+    fn fixture() -> Result<FakeMemory> {
+        let mut mem = FakeMemory::default();
+        mem.write(mem.g(0x0C03_6B20), &((4u16 << 2) | 3).to_le_bytes())?;
+        mem.write(mem.g(0x0C03_6AB0), &((153u16 << 2) | 1).to_le_bytes())?;
+        mem.put_u64(mem.g(0x0BF0_3728) + 0x38, 0x20000)?;
+        mem.put_u64(mem.g(0x0BF0_3728) + 0x40, 0x30000)?;
+        mem.put_u64(mem.g(0x0D51_BC10), 0x40000)?;
+        mem.put_u64(0x20028, 0xA0000)?;
+        mem.put_u64(0x30028, 0xB0000)?;
+        mem.put_u64(0x40028, 0xC0000)?;
+        Ok(mem)
+    }
+
+    #[test]
+    fn selects_current_ring_and_independent_particle_grid() -> Result<()> {
+        let mut mem = fixture()?;
+        for (index, backing, record) in [(0, 0x20000, 0xA0000), (1, 0x30000, 0xB0000)] {
+            mem.put_u32(mem.g(0x0BF0_3ABC), index)?;
+            let before = mem.bytes.clone();
+            assert_eq!(
+                source(&mem, CURRENT)?,
+                Some(Source {
+                    semantic: TEMPORAL_ID,
+                    id: 19,
+                    ring: Some(index),
+                    backing,
+                    record,
+                    required: 8,
+                })
+            );
+            assert_eq!(
+                source(&mem, GRID)?,
+                Some(Source {
+                    semantic: GRID_ID,
+                    id: 613,
+                    ring: None,
+                    backing: 0x40000,
+                    record: 0xC0000,
+                    required: 0xF0,
+                })
+            );
+            assert_eq!(mem.bytes, before);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn requires_both_rows_and_a_nonzero_selected_record() -> Result<()> {
+        for index in 0..2 {
+            let mut mem = fixture()?;
+            mem.put_u32(mem.g(RING_INDEX), index)?;
+            let other = mem.g(TEMPORAL_TABLE) + 0x38 + 8 * (1 - index as usize);
+            mem.put_u64(other, 0)?;
+            assert!(resolve(&mem, 0, CURRENT)?.is_none());
+            mem.put_u64(other, 0x50000)?;
+            assert!(source(&mem, CURRENT)?.is_some());
+            mem.put_u64(0x20028 + index as usize * 0x10000, 0)?;
+            assert!(resolve(&mem, 0, CURRENT)?.is_none());
+        }
+        let mut mem = fixture()?;
+        mem.put_u64(0x40028, 0)?;
+        assert!(resolve(&mem, 0, GRID)?.is_none());
+        mem.put_u64(mem.g(GRID_ROOT), 0)?;
+        mem.put_u64(0x28, 0xD0000)?;
+        assert!(resolve(&mem, 0, GRID)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn ignores_neighbors_and_checks_only_the_selected_root() -> Result<()> {
+        let mut mem = fixture()?;
+        for index in [2, u32::MAX] {
+            mem.put_u32(mem.g(RING_INDEX), index)?;
+            assert!(source(&mem, CURRENT).is_err());
+            assert!(source(&mem, GRID)?.is_some());
+        }
+        for key in [CURRENT, GRID] {
+            assert!(
+                source(
+                    &mem,
+                    draws::SlotKey {
+                        slot: key.slot + 1,
+                        ..key
+                    }
+                )?
+                .is_none()
+            );
+            assert!(
+                source(
+                    &mem,
+                    draws::SlotKey {
+                        table: draws::Table::B,
+                        ..key
+                    }
+                )?
+                .is_none()
+            );
+        }
+        mem.put_u64(mem.g(GRID_ROOT), u64::MAX - 0x28)?;
+        assert!(source(&mem, GRID).is_err());
+        for word in [TEMPORAL_ID, GRID_ID] {
+            mem.write(mem.g(word), &0u16.to_le_bytes())?;
+        }
+        assert!(source(&mem, draws::SlotKey { slot: 0, ..CURRENT })?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn inline_root_precedes_view_and_retains_slab_window_and_lease() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(mem.g(RING_INDEX), 1)?;
+        mem.put_u64(0x30028, 0x30040)?;
+        let input = source(&mem, CURRENT)?.unwrap();
+        let held: chokes::Lease = std::sync::Arc::new(());
+        let binding = lookup(
+            &input,
+            |backing| {
+                assert_eq!(backing, 0x30000);
+                Ok(Some(RootBacking {
+                    buffer: vk::Buffer::from_raw(1),
+                    base: 0x200,
+                    size: 0xF0,
+                    generation: 7,
+                    lease: held.clone(),
+                }))
+            },
+            |_| panic!("inline record already owned by the root"),
+        )?
+        .unwrap();
+        assert!(validate(&binding, 0xF0).is_ok());
+        assert!(validate(&binding, 0xF4).is_err());
+        let chokes::NativeBinding::Buffer {
+            offset,
+            range,
+            lease,
+            ..
+        } = binding
+        else {
+            panic!("expected shared buffer root");
+        };
+        assert_eq!((offset, range), (0x200, 0xF0));
+        assert!(std::sync::Arc::ptr_eq(&lease, &held));
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_missing_inline_root_tries_the_view_and_errors_propagate() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u64(0x40028, 0x40040)?;
+        let input = source(&mem, GRID)?.unwrap();
+        let error = lookup(
+            &input,
+            |_| bail!("root error"),
+            |_| panic!("root error must propagate"),
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "root error");
+        let tried_root = std::cell::Cell::new(false);
+        let error = lookup(
+            &input,
+            |root| {
+                assert_eq!(root, 0x40000);
+                tried_root.set(true);
+                Ok(None)
+            },
+            |view| {
+                assert!(tried_root.get());
+                assert_eq!(view, 0x40040);
+                bail!("view error")
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "view error");
+        Ok(())
+    }
+
+    #[test]
+    fn override_uses_only_its_own_record() -> Result<()> {
+        let mem = fixture()?;
+        for key in [CURRENT, GRID] {
+            let input = source(&mem, key)?.unwrap();
+            let result = lookup(
+                &input,
+                |_| panic!("override cannot use the original root"),
+                |view| {
+                    assert_eq!(view, input.record);
+                    Ok(None)
+                },
+            )?;
+            assert!(result.is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn checks_buffer_coverage_before_binding() {
+        let window = |offset, range, shader_offset| chokes::NativeBinding::Buffer {
+            owner: "shared model test",
+            buffer: vk::Buffer::from_raw(1),
+            offset,
+            range,
+            shader_offset,
+            element_stride: None,
+            format: None,
+            lease: std::sync::Arc::new(()),
+        };
+        for size in [8, 0xF0] {
+            assert!(validate(&window(16, size, 0), size).is_ok());
+            assert!(validate(&window(16, size - 1, 0), size).is_err());
+            assert!(validate(&window(u64::MAX - 1, size, 0), size).is_err());
+            assert!(validate(&window(16, size, 4), size).is_err());
+        }
+    }
+}

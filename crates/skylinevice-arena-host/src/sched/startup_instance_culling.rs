@@ -10,6 +10,7 @@ pub(crate) mod meshlet_queue;
 mod phase_images;
 mod phase_inputs;
 mod prop;
+pub(crate) use prop::{model_extra, model_row_zero};
 mod prop_pipeline;
 mod proxy_rows;
 pub(crate) use proxy_rows::{ProxyRows, proxy_rows};

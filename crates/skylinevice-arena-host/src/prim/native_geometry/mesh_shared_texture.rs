@@ -1,0 +1,334 @@
+//! Shared frame and RDP textures for empty model table B fields. The semantic
+//! words select live slots, independently of a pass's USER[2] field offsets.
+use crate::native_geometry::title_mem::TitleMemory;
+use crate::startup_reader_draws as draws;
+use anyhow::{Context, Result};
+use ash::vk;
+use sv_shader::{Comp, DescKind, ImageDim};
+
+const FRAME_ID: u32 = 0x0C03_6ACC;
+const FRAME_TEXTURE: u32 = 0x0C03_6BD0;
+const PARTICLE_ID: u32 = 0x0C03_6AB2;
+const PARTICLE_ROOT: u32 = 0x0D51_BC18;
+const RDP_ID: u32 = 0x0C03_6AC4;
+const RDP_ROOT: u32 = 0x0BE4_5AE0;
+
+#[derive(Debug, PartialEq, Eq)]
+struct Source {
+    semantic: u32,
+    id: u16,
+    texture: usize,
+    record: usize,
+    expected: vk::ImageViewType,
+}
+
+fn source(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result<Option<Source>> {
+    if key.table != draws::Table::B {
+        return Ok(None);
+    }
+    let DescKind::SampledImage {
+        dim,
+        arrayed,
+        ms: false,
+        comp: Comp::Float,
+    } = kind
+    else {
+        return Ok(None);
+    };
+    let (semantic, root, expected) = match (*dim, *arrayed) {
+        // 00929083 reads the selected 36529973 texture directly for 12A7C75B.
+        (ImageDim::D2, true) => (FRAME_ID, FRAME_TEXTURE, vk::ImageViewType::TYPE_2D_ARRAY),
+        // 0164DE7F reads a wrapper for 136D4AF8.
+        (ImageDim::D1, false) => (PARTICLE_ID, PARTICLE_ROOT, vk::ImageViewType::TYPE_1D),
+        // 0164E8DE reads the C6F8AAEE wrapper published at 06419385.
+        (ImageDim::D2, false) => (RDP_ID, RDP_ROOT, vk::ImageViewType::TYPE_2D),
+        _ => return Ok(None),
+    };
+    let id = mem.u16_at(mem.global(semantic))?;
+    if id == 0 || id >> 2 != key.slot {
+        return Ok(None);
+    }
+    let mut texture = mem.global_ptr(root)?;
+    if texture != 0 && matches!(root, PARTICLE_ROOT | RDP_ROOT) {
+        texture = mem.u64_at(
+            texture
+                .checked_add(8)
+                .with_context(|| format!("shared texture wrapper overflow at root {root:#x}"))?,
+        )? as usize;
+    }
+    if texture == 0 {
+        return Ok(None);
+    }
+    let record = mem.u64_at(
+        texture
+            .checked_add(0x28)
+            .context("shared texture record overflow")?,
+    )? as usize;
+    Ok((record != 0).then_some(Source {
+        semantic,
+        id,
+        texture,
+        record,
+        expected,
+    }))
+}
+
+pub(super) fn resolve(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: draws::SlotKey,
+    kind: &DescKind,
+) -> Result<Option<draws::SlotView>> {
+    let Some(Source {
+        semantic,
+        id,
+        texture,
+        record,
+        expected,
+    }) = source(mem, key, kind)?
+    else {
+        return Ok(None);
+    };
+    let binding =
+        super::super::depth_lists::fixed_sampled_as(mem, image, texture, record, expected)
+            .with_context(|| {
+                format!(
+                    "shared B{} record {record:#x} expected {expected:?}",
+                    key.slot
+                )
+            })?;
+    sv_core::startup_guard_log::observe_once(
+        "mesh shared texture",
+        (u64::from(semantic) << 16) | u64::from(id),
+        || {
+            format!(
+                "source={semantic:#x} id={id:#x} slot=B{} record={record:#x} binding={binding:?}",
+                key.slot
+            )
+        },
+    );
+    Ok(Some(draws::SlotView::Native(binding)))
+}
+
+// Inspect the scene selection for the first model use. 00930E30 selects a shared
+// scalar when either low bit is clear or no wrapper is present. A present
+// wrapper with a null child explicitly clears the slot (0093141D).
+fn cascade_source(mem: &dyn TitleMemory) -> Result<(u32, u16, usize, usize)> {
+    let parity = mem.u32_at(mem.global(0x0BED_0A50))?;
+    anyhow::ensure!(parity <= 1, "invalid scene parity {parity}");
+    let row = mem.global(0x0BE8_5980) + (parity as usize ^ 1) * 0x3360;
+    let flags = mem.u16_at(row + 0x61B0)?;
+    let wrapper = if flags & 3 == 3 { mem.u64_at(row + 0x61B8)? as usize } else { 0 };
+    let texture = if wrapper == 0 {
+        mem.global_ptr(0x0E3D_1C30)?
+    } else {
+        mem.u64_at(wrapper.checked_add(8).context("cascade wrapper overflow")?)? as usize
+    };
+    Ok((parity, flags, wrapper, texture))
+}
+
+pub(super) fn cascade_diagnostic(mem: &dyn TitleMemory, image: usize) -> Result<String> {
+    let id = mem.u16_at(mem.global(0x0C03_69E8))?;
+    let (parity, flags, wrapper, texture) = cascade_source(mem)?;
+    let record = if texture == 0 { 0 } else {
+        mem.u64_at(texture.checked_add(0x28).context("cascade texture overflow")?)? as usize
+    };
+    let binding = if record != 0 {
+        crate::startup_reader_chokes::resolve_binding(image, record)?
+    } else { None };
+    Ok(format!("78262FB4 id={id:#x} parity={parity} flags={flags:#x} wrapper={wrapper:#x} texture={texture:#x} record={record:#x} {binding:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn cascade_opposite_bank_distinguishes_absent_wrapper_from_absent_child() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(mem.g(0x0E3D_1C30), 0x70000)?;
+        for parity in [0, 1] {
+            mem.put_u32(mem.g(0x0BED_0A50), parity)?;
+            let row = mem.g(0x0BE8_5980) + (parity as usize ^ 1) * 0x3360;
+            mem.write(row + 0x61B0, &3u16.to_le_bytes())?;
+            assert_eq!(cascade_source(&mem)?.3, 0x70000);
+            mem.put_u64(row + 0x61B8, 0x80000)?;
+            mem.put_u64(0x80008, 0)?;
+            assert_eq!(cascade_source(&mem)?.3, 0);
+            mem.put_u64(0x80008, 0x90000)?;
+            assert_eq!(cascade_source(&mem)?.3, 0x90000);
+            for flags in 0u16..3 {
+                mem.write(row + 0x61B0, &flags.to_le_bytes())?;
+                assert_eq!(cascade_source(&mem)?.3, 0x70000);
+            }
+        }
+        Ok(())
+    }
+
+    const KEY: draws::SlotKey = draws::SlotKey {
+        stage: 1,
+        table: draws::Table::B,
+        slot: 77,
+        dword: 5,
+    };
+    const ARRAY: DescKind = DescKind::SampledImage {
+        dim: ImageDim::D2,
+        arrayed: true,
+        ms: false,
+        comp: Comp::Float,
+    };
+    const LINE: DescKind = DescKind::SampledImage {
+        dim: ImageDim::D1,
+        arrayed: false,
+        ms: false,
+        comp: Comp::Float,
+    };
+    const PLANE: DescKind = DescKind::SampledImage {
+        dim: ImageDim::D2,
+        arrayed: false,
+        ms: false,
+        comp: Comp::Float,
+    };
+
+    #[test]
+    fn follows_exact_live_texture_chains() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let id = (KEY.slot << 2) | 3;
+        mem.write(mem.g(0x0C03_6ACC), &id.to_le_bytes())?;
+        mem.write(mem.g(0x0C03_6AB2), &id.to_le_bytes())?;
+        mem.write(mem.g(0x0C03_6AC4), &id.to_le_bytes())?;
+        mem.put_u64(mem.g(0x0C03_6BD0), 0x20000)?;
+        mem.put_u64(0x20028, 0xA0000)?;
+        mem.put_u64(mem.g(0x0D51_BC18), 0x30000)?;
+        mem.put_u64(0x30008, 0x40000)?;
+        mem.put_u64(0x40028, 0xB0000)?;
+        mem.put_u64(mem.g(0x0BE4_5AE0), 0x50000)?;
+        mem.put_u64(0x50008, 0x60000)?;
+        mem.put_u64(0x60028, 0xC0000)?;
+        // Misreading the direct texture as a wrapper or skipping the RDP wrapper
+        // would pick neighboring valid records.
+        mem.put_u64(0x20008, 0x40000)?;
+        mem.put_u64(0x30028, 0xA0000)?;
+        mem.put_u64(0x50028, 0xB0000)?;
+        let before = mem.bytes.clone();
+        assert_eq!(
+            source(&mem, KEY, &ARRAY)?,
+            Some(Source {
+                semantic: FRAME_ID,
+                id,
+                texture: 0x20000,
+                record: 0xA0000,
+                expected: vk::ImageViewType::TYPE_2D_ARRAY
+            })
+        );
+        assert_eq!(
+            source(&mem, KEY, &LINE)?,
+            Some(Source {
+                semantic: PARTICLE_ID,
+                id,
+                texture: 0x40000,
+                record: 0xB0000,
+                expected: vk::ImageViewType::TYPE_1D
+            })
+        );
+        assert_eq!(
+            source(&mem, KEY, &PLANE)?,
+            Some(Source {
+                semantic: RDP_ID,
+                id,
+                texture: 0x60000,
+                record: 0xC0000,
+                expected: vk::ImageViewType::TYPE_2D
+            })
+        );
+        assert_eq!(mem.bytes, before);
+        Ok(())
+    }
+
+    #[test]
+    fn ignores_other_semantics_tables_and_shapes() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(mem.g(FRAME_TEXTURE), u64::MAX)?;
+        mem.put_u64(mem.g(PARTICLE_ROOT), u64::MAX)?;
+        mem.put_u64(mem.g(RDP_ROOT), u64::MAX)?;
+        for kind in [ARRAY, LINE, PLANE] {
+            assert!(source(&mem, draws::SlotKey { slot: 0, ..KEY }, &kind)?.is_none());
+        }
+        for word in [FRAME_ID, PARTICLE_ID, RDP_ID] {
+            mem.write(mem.g(word), &(KEY.slot << 2).to_le_bytes())?;
+        }
+        for kind in [ARRAY, LINE, PLANE] {
+            assert!(
+                source(
+                    &mem,
+                    draws::SlotKey {
+                        slot: KEY.slot + 1,
+                        ..KEY
+                    },
+                    &kind
+                )?
+                .is_none()
+            );
+            assert!(
+                source(
+                    &mem,
+                    draws::SlotKey {
+                        table: draws::Table::A,
+                        ..KEY
+                    },
+                    &kind
+                )?
+                .is_none()
+            );
+            assert!(source(&mem, KEY, &kind).is_err());
+        }
+        for (dim, arrayed, ms, comp) in [
+            (ImageDim::D2, false, true, Comp::Float),
+            (ImageDim::D2, false, false, Comp::Uint),
+            (ImageDim::D1, true, false, Comp::Float),
+            (ImageDim::D2, true, true, Comp::Float),
+            (ImageDim::D1, false, false, Comp::Uint),
+        ] {
+            assert!(
+                source(
+                    &mem,
+                    KEY,
+                    &DescKind::SampledImage {
+                        dim,
+                        arrayed,
+                        ms,
+                        comp
+                    }
+                )?
+                .is_none()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn missing_links_never_reach_the_binding_registry() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        for word in [FRAME_ID, PARTICLE_ID, RDP_ID] {
+            mem.write(mem.g(word), &(KEY.slot << 2).to_le_bytes())?;
+        }
+        mem.put_u64(8, 0x80000)?;
+        mem.put_u64(0x80028, 0x90000)?;
+        mem.put_u64(0x28, 0xA0000)?;
+        for kind in [ARRAY, LINE, PLANE] {
+            assert!(resolve(&mem, 0, KEY, &kind)?.is_none());
+        }
+        mem.put_u64(mem.g(FRAME_TEXTURE), 0x20000)?;
+        mem.put_u64(mem.g(PARTICLE_ROOT), 0x30000)?;
+        mem.put_u64(mem.g(RDP_ROOT), 0x50000)?;
+        assert!(resolve(&mem, 0, KEY, &ARRAY)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &LINE)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        mem.put_u64(0x30008, 0x40000)?;
+        mem.put_u64(0x50008, 0x60000)?;
+        assert!(resolve(&mem, 0, KEY, &LINE)?.is_none());
+        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        Ok(())
+    }
+}

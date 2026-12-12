@@ -97,6 +97,8 @@ pub(super) fn contract(shader: &Lowered) -> Result<()> {
 }
 
 pub(super) struct Cull {
+    pub memory: vk::PhysicalDeviceMemoryProperties,
+    pub limits: vk::PhysicalDeviceLimits,
     pub output: NativeBinding,
     pub indirect: vk::Buffer,
     buffers: [vk::DescriptorBufferInfo; 6],
@@ -387,6 +389,8 @@ pub(super) fn prepare(
         )
     });
     Ok(Cull {
+        memory,
+        limits,
         output,
         indirect,
         shader,

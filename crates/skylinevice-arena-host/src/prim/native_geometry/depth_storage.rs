@@ -18,6 +18,7 @@ mod depth_bank;
 pub(in crate::native_geometry) use depth_bank::material_image;
 #[path = "depth_images.rs"]
 mod depth_images;
+pub(in crate::native_geometry) use depth_images::fixed_sampled_as;
 #[path = "depth_material_inputs.rs"]
 mod depth_material_inputs;
 #[path = "depth_push.rs"]

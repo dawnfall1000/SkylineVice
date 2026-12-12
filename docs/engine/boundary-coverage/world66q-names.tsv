@@ -1,0 +1,33 @@
+va	name	kind	comment
+0091E330	BindRetailExposureRingSemantics	function	Non-null argument supplies an override. Otherwise select current and opposite roots from 0BF03728 +38h using 0BF03ABC. Current ID 0C036B20 serves PS5996 A4.
+0091E35C	SelectRetailCurrentExposureRoot	code	Select qword at receiver +38h + 8 times the ring index. 0091E361 selects the opposite root.
+0091E376	LoadRetailCurrentExposureView	code	Current backing +28h for class 0 DAAF2AC8. PS5996 PC9C0 reads the second dword.
+0092C296	LoadRetailRdpC6F8AAEEForScene	code	0BE45AE0 -> +8h feeds 0092A310 with 0C036AC4. Same path as 0164E8DE.
+00930E30	BindRetailCascadeSceneTextures	function	Select opposite parity scene row and bind shared sampled views. Includes 78262FB4 at 00931162. Both low scene flags and wrapper identity matter.
+00930E85	LoadRetailCascadeComparisonWrapper	code	Scene 0BE85980 +3360h*(parity xor 1) +61B8h. For flags & 3 == 3 a present wrapper supplies its +8h child, otherwise use RetailDefaultZeroScalar2dSlot.
+00931162	ReadRetailCascadeComparisonSemantic	code	Class 0 78262FB4. PS5996 USER[2]+7C0h feeds image_sample_c_lz at PC5EC.
+009311AD	PublishRetailCascadeComparisonRecord	code	Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
+00931475	SelectRetailDefaultCascadeTextures	code	Either low bit absent at scene +61B0h selects RetailDefaultZeroScalar2dSlot in all three texture positions.
+0164DD13	LoadRetailParticleGridForRdp	code	0D51BC10 holds RetailParticleSharedGridRoot. Read +28h for BD93BF83. PS5996 USER[2]+3D0h needs bytes through EFh.
+0164DD64	PublishRetailSharedParticleGridToRdp	code	Changed record to context+40h+8*(0C036AB0 word >> 2).
+02078007	LoadRetailRdpC6F8AAEEForPhase	code	0BE45AE0 -> +8h, semantic 0C036AC4, calls 0092A310 at 02078019.
+0299A98D	PublishRetailCascadeComparisonSemantic	code	0299A973 selects hash 78262FB4 and class 0. Store returned AX into 0C0369E8. Mounted ID 0414h.
+06419385	PublishRetailRdpC6F8AAEEWrapper	code	06419366 calls CreateRetailColorTargetBacking in the volume bank. Store returned wrapper to 0BE45AE0, consumed via +8h then +28h.
+0648F238	LoadRetailRdpC6F8AAEEBeforeFrameArray	code	0BE45AE0 -> +8h with ID 0C036AC4 at 0648F24A immediately before the 00929050 call.
+0649141D	LoadRetailRdpC6F8AAEEForPostFx	code	0BE45AE0 -> +8h with ID 0C036AC4 through 0092A310 at 0649142F.
+06491F77	LoadRetailRdpC6F8AAEEBeforeSharedState	code	0BE45AE0 -> +8h with ID 0C036AC4 through 0092A310 at 06491F89.
+065494C6	ReadRetailCameraBasisSemanticLane5	code	Class 0 3D717C13 word at 0C036A9A. 0C032430 plus row index times 44h.
+06549543	PublishRetailCameraBasisRowLane5	code	CPU row to the selected slot. 06549548 sets pending byte length 44h. VS6257 A284.
+065495F2	ReadRetailCameraProjectionSemanticLane5	code	Class 0 A96F368C word at 0C036A9C. 0C032590 plus row index times 154h.
+0654966D	PublishRetailCameraProjectionRowLane5	code	CPU row to the selected slot. 06549672 sets pending length 154h. VS6257 A285.
+0654AE02	ReadRetailCameraBasisSemanticLane0	code	Paired 065494C6 path for 3D717C13. Same camera basis row stride 44h.
+0654AF2C	ReadRetailCameraProjectionSemanticLane0	code	Paired 065495F2 path for A96F368C. Same projection row stride 154h.
+06552CB0	BindRetailExplicitCascadeComparisonTexture	function	Explicit texture argument or null for 78262FB4. Called at 023FE14C immediately before 00930E30.
+06552D0C	PublishRetailExplicitCascadeComparisonRecord	code	Changed explicit texture record for the primary context. Read +28h or clear on null.
+0BE45AE0	RetailRdpC6F8AAEEWrapper	data	Volume bank color target wrapper. All six mapped bind branches take the +8h texture and +28h record.
+0C0369E8	RetailCascadeComparisonSemanticId	data	Class 0 78262FB4 at 0299A98D. PS5996 uses comparison sampler S48 with this view.
+0C036AB0	RetailSharedParticleGridSemanticId	data	Class 0 BD93BF83 used in 0164DB80. Mounted ID 0264h maps to A153.
+0C036B20	RetailCurrentExposureSemanticId	data	Class 0 DAAF2AC8. 0091E330 selects current average luminance or an explicit override. Mounted ID 0010h maps to A4.
+09E1F270	GeometryFreeListReadHashes	data	Ordinal zero 9B65BDAD is mounted A100, VS6257 USER[2]+480h at PC444. PC554 indexes it by 8 times the low word read through E9DA8713.
+09E1F150	GeometryFreeListCapacityKeys	data	Ordinal zero 8075E6EB matches the +28h key in the owner selected by 0092493F.
+09E1F1B0	GeometryFreeListEntryStrides	data	Ordinal zero qword 8 matches VS6257 PC54C shift by three. Related ordinals 7, 16 and 20 have strides 64, 912 and 76.

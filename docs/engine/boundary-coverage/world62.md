@@ -1250,3 +1250,31 @@ The initial mesh texture integration covers the array and 1D rows. The other two
 The split-mode shader test, frame-row precedence test and 73 focused host tests passed. Mounted VS6257 and PS5996 passed Vulkan 1.3 SPIR-V validation. Local files include `target/world66o/shader.log`, `target/world66p/host.log`, `target/world66p/5996.reflection` and `target/world66p/6257.reflection`.
 
 Normal startup with arena DLL `18e917258a0510a7e1693835f1a1ab2e0a0bac82442cc7fb51ea7e908f6d71ea` resolved all 987 imports against 1,060 exports. The pre-boot census counted 1,832 of 5,116 edges uncovered at 327 entries. The intro reached frame 450. Epoch 1234, slot 1, generation 412 recorded six model effects. The new reader acquired the 32-layer mounted R16_UNORM B168 and the one-dimensional A2B10G10R10_UNORM_PACK32 B154. The pipeline passed sampler creation. Descriptor assembly stopped on A4. The failure reporter captured all eleven empty reads listed below. Evidence is in `target/ps5-kyty-world66p.log.err`, `target/world66p-coverage.log` and `target/world66p-run.txt`.
+
+### world66q shared model inputs
+
+The local probe in `target/world66q/probe.rs` builds the initial semantic registry from the mounted init member and extends it with the full catalog. Applying the class 0 lookup and shifting each ID by two verified all eleven slot identities against the live failure list. Field offsets below are bytes. [The annotated sites](world66q-names.tsv) record the sources and alternate branches. The slot numbers identify this mounted pair. Selection uses the published ID words.
+
+| Input | Hash | Shader field | Producer and lifetime |
+|---|---|---|---|
+| A4 | DAAF2AC8 | PS +260h | 0091E330 selects current average luminance, with the opposite root also present. The explicit-argument path can override it. |
+| A144 | 0048742C | PS +300h | Ambient CPU row of 7FCh bytes uploaded for this recording. |
+| A146 | 6E8725E4 | PS +350h | First rotating root. Use the same selected 800h-byte structured child and generation lease as the depth pass. |
+| A153 | BD93BF83 | PS +3D0h | RetailParticleSharedGridRoot +28h. The shader reads through EFh. |
+| A100 | 9B65BDAD | VS +480h | Ordinal 0 of GeometryFreeListReadHashes. Key 8075E6EB, stride 8. PC 554 indexes the row with the low word read at PC 50C. Reuse its upload within the frame and geometry generation. |
+| A145 | E9DA8713 | VS +590h | Same stride-48 extra span as CS624 binding 3. Acquire the retained buffer by image, device, full frame identity, source span and arena generation. |
+| B261 | 78262FB4 | PS +7C0h | 00930E30 selects the opposite parity scene row. With both low bits set and a wrapper present, read its child. A null child clears the binding. Otherwise the engine uses RetailDefaultZeroScalar2dSlot. 06552CB0 also accepts an explicit texture. Inspect the active choice on failure. |
+| B165 | C6F8AAEE | PS +FA0h | All six readers select 0BE45AE0 → +8h → +28h. The volume bank publishes that wrapper at 06419385. |
+| A283 | E688861E | VS +0h | 80h-byte CPU row at 0C0321B0. |
+| A285 | A96F368C | VS +10h | 154h-byte projection row at 0C032590. |
+| A284 | 3D717C13 | VS +20h | 44h-byte camera basis row at 0C032430. |
+
+CPU rows use the live lane plus stack selector. Only empty read-only slots may request them. For the two geometry buffers the registry holds weak references while the recording retains the resources. The model reader leaves engine publications and dirty state alone. Zword reported complete coverage of 0091E330, 0092A310, 00930E30 and 06552CB0. The volume bank 064149E0 was partial. The ELF, existing named pseudo-C and the native texture family census agree on the 06419366 factory call and 06419385 store.
+
+[Reopen verification](world66q-verify.tsv) covered all 32 sites, with 29 names added and three existing names retained. IDA and eight query slots have pin `b67c93a6745043f5bbd344dbcfa9cec0bd1cf4edd32a9b8622623bc97034020b`. The pseudo-C refresh produced 43 bodies. Zword sync verified 15,980 names at revision 8.
+
+The 88 focused host tests in `target/world66q/integrated.log` passed. Normal startup with arena DLL `a7330132b1b1934e7b40dbc94ac8d4c13f31202ce3ccad91d5b307fb642bee06` passed loader checks (987 imports, 1,060 exports) and census (1,832 of 5,116 edges uncovered at 327 entries). Epoch 1300, slot 1, generation 432 recorded the first six model effects. The first unresolved input was A4. The live class 0 ID was 0010h. Ring 1 selected backing 10171747C0 and record 1017174800, whose +18h field was null. The generic view reader stopped there before the other inputs were tried. Local evidence is in `target/ps5-kyty-world66q.log.err`, `target/world66q-coverage.log` and `target/world66q-run.txt`.
+
+### world66r inline grid ownership
+
+The grid constructor in `startup_prim_grid_roots.rs` with flag 8 puts the backing's primary record at +40h and deliberately leaves its descriptor token empty. Both exposure roots and the particle grid use this layout. A matching inline view now looks up the backing first through the shared root registry, keeping its logical offset, range and lease. A separate override can only use its own view. The test cases exercise lookup order and errors. The model reader also observes the cascade selection before attempting the fixed inputs so a failure in one field cannot obscure the independent scene choice.

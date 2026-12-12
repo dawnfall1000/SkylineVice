@@ -15177,6 +15177,9 @@ va	name	kind
 0091D374	LoadSynthesized256ViewForC0_0091D374	code
 0091D4B8	reference___stack_chk_guard_91d4b8	code
 0091D4F6	call___stack_chk_fail_91d4f6	code
+0091E330	BindRetailExposureRingSemantics	function
+0091E35C	SelectRetailCurrentExposureRoot	code
+0091E376	LoadRetailCurrentExposureView	code
 0091F133	call_sceKernelWaitSema_91f133	code
 0091F18F	call_sceKernelWaitSema_91f18f	code
 0091F1A0	BindTerrainVirtualTexturePageBlocks	function
@@ -15243,6 +15246,7 @@ va	name	kind
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
+0092C296	LoadRetailRdpC6F8AAEEForScene	code
 0092C890	BindBillboardStructuredRing44	function
 0092C920	SelectBillboardStructuredRingBase	code
 0092CD20	BindCtxClass0PointerFromRecordBySemantic	function
@@ -15265,6 +15269,11 @@ va	name	kind
 00930790	ReleaseAndSetSlotRecordGroupAcbBound	function
 009308D0	ReplaceLegacyConstantSlotRefAndRelease	function
 009309F9	call_sceKernelWaitSema_9309f9	code
+00930E30	BindRetailCascadeSceneTextures	function
+00930E85	LoadRetailCascadeComparisonWrapper	code
+00931162	ReadRetailCascadeComparisonSemantic	code
+009311AD	PublishRetailCascadeComparisonRecord	code
+00931475	SelectRetailDefaultCascadeTextures	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function
@@ -37632,6 +37641,8 @@ va	name	kind
 0164CFE0	call___cxa_guard_acquire_164cfe0	code
 0164D017	call___cxa_guard_release_164d017	code
 0164DB80	BindRetailStandardRdpSharedResources	function
+0164DD13	LoadRetailParticleGridForRdp	code
+0164DD64	PublishRetailSharedParticleGridToRdp	code
 0164DE7F	LoadRetailSharedParticle1DRootForRdp	code
 0164DED4	PublishRetailSharedParticle1DToRdp	code
 0164E8DE	LoadRetailRdpC6F8AAEERoot	code
@@ -54353,6 +54364,7 @@ va	name	kind
 0207639B	call___stack_chk_fail_207639b	code
 02077BF5	call_scePthreadMutexLock_2077bf5	code
 02077C6C	call_scePthreadMutexUnlock_2077c6c	code
+02078007	LoadRetailRdpC6F8AAEEForPhase	code
 02078903	call_memcpy_2078903	code
 02078924	reference___stack_chk_guard_2078924	code
 02078E94	reference___stack_chk_guard_2078e94	code
@@ -68815,6 +68827,7 @@ va	name	kind
 0299A8B8	InternShallowWaterDisturberMaskConfig	code
 0299A91F	InternShallowWaterSampleHigherGridConfig	code
 0299A948	call___stack_chk_fail_299a948	code
+0299A98D	PublishRetailCascadeComparisonSemantic	code
 0299ADE0	LookupClassedFxdbSemanticId	function
 0299ADE6	Row180Next2Resume	code
 0299AF84	reference___stack_chk_guard_299af84	code
@@ -169229,6 +169242,7 @@ va	name	kind
 06418118	CreateVolumeDynamicGridRoot1	code
 0641817D	CreateVolumeDynamicGridRoot2	code
 064181D4	CreateVolumeDynamicGridRoot3	code
+06419385	PublishRetailRdpC6F8AAEEWrapper	code
 06419750	reference___stack_chk_guard_6419750	code
 06419772	call_scePthreadSelf_6419772	code
 0641979A	call___stack_chk_fail_641979a	code
@@ -169962,12 +169976,15 @@ va	name	kind
 0648E7B7	LoadBatchScissorBounds	code
 0648E80D	LoadBatchScissorScreenWidth	code
 0648F0D1	reference___stack_chk_guard_648f0d1	code
+0648F238	LoadRetailRdpC6F8AAEEBeforeFrameArray	code
 0648F869	call___stack_chk_fail_648f869	code
 0648FEF1	reference___stack_chk_guard_648fef1	code
 06490D9B	call___stack_chk_fail_6490d9b	code
 06491319	reference___stack_chk_guard_6491319	code
+0649141D	LoadRetailRdpC6F8AAEEForPostFx	code
 0649144B	call___stack_chk_fail_649144b	code
 06491C91	reference___stack_chk_guard_6491c91	code
+06491F77	LoadRetailRdpC6F8AAEEBeforeSharedState	code
 06491FAC	SelectC26LutSampledOperand	code
 06492329	call___stack_chk_fail_6492329	code
 06492410	ResizePostfxScratch_receiver	function
@@ -171427,6 +171444,10 @@ va	name	kind
 06548E50	InstallRetailFrameRowBinderLane5	function
 065492A0	BindRetailDirtyFrameRowsLane5	function
 0654938A	SaveLane5FrameRowSourceIndex	code
+065494C6	ReadRetailCameraBasisSemanticLane5	code
+06549543	PublishRetailCameraBasisRowLane5	code
+065495F2	ReadRetailCameraProjectionSemanticLane5	code
+0654966D	PublishRetailCameraProjectionRowLane5	code
 06549C04	LoadRetailFirstRootAtLaterBind	code
 06549D86	LoadRetailThirdRootAtLaterBind	code
 06549F23	LoadRetailSecondRootAtLaterBind	code
@@ -171437,6 +171458,8 @@ va	name	kind
 0654A1FD	ClearLane5FrameAddressDirtyBit	code
 0654ABE0	BindRetailDirtyFrameRowsLane0	function
 0654ACC9	SaveLane0FrameRowSourceIndex	code
+0654AE02	ReadRetailCameraBasisSemanticLane0	code
+0654AF2C	ReadRetailCameraProjectionSemanticLane0	code
 0654BA41	TestLane0FrameAddressRowDirty	code
 0654BA4C	ReadLane0FrameAddressSemantic	code
 0654BA6E	ScaleLane0FrameAddressRow	code
@@ -171512,6 +171535,8 @@ va	name	kind
 0654F452	StoreFrameTextureOverride4CA4DDFC	code
 0654F4F8	StoreFrameTexture375C13DA	code
 0654F50B	StoreFrameTexture375C13DADefault	code
+06552CB0	BindRetailExplicitCascadeComparisonTexture	function
+06552D0C	PublishRetailExplicitCascadeComparisonRecord	code
 065597C0	SetFrameProjectionVectorC0	function
 0655985D	WriteSelectedFrameProjectionVectorC0	code
 06559982	BroadcastFrameProjectionVectorC0	code
@@ -268734,6 +268759,7 @@ va	name	kind
 0BE459B0	g_volumeGridRoot_064181D4	data
 0BE459B8	g_volumeGridAlias_064181D4	data
 0BE45A28	g_ambientSkyInputTexture	data
+0BE45AE0	RetailRdpC6F8AAEEWrapper	data
 0BE45B6C	WeatheringFrameTextureIndex	data
 0BE45C58	g_Row181IndexRoot36	data
 0BE49928	g_shadowZCMParamWrapper	data
@@ -269016,6 +269042,7 @@ va	name	kind
 0C036980	RetailFirstPostDefaultRootSlot	data
 0C036988	RetailSecondPostDefaultRootSlot	data
 0C036990	RetailThirdPostDefaultRootSlot	data
+0C0369E8	RetailCascadeComparisonSemanticId	data
 0C036A00	RetailFrameDirtyPhaseMasks	data
 0C036A94	RetailEarlyImSemanticSecondId	data
 0C036A96	RetailEarlyImSemanticThirdId	data
@@ -269023,6 +269050,7 @@ va	name	kind
 0C036A9A	RetailEarlyImSemanticFifthId	data
 0C036A9C	RetailEarlyImSemanticSixthId	data
 0C036A9E	RetailEarlyImSemanticSeventhId	data
+0C036AB0	RetailSharedParticleGridSemanticId	data
 0C036AB2	RetailSharedParticle1DSemanticId	data
 0C036AC4	RetailRdpC6F8AAEESemanticId	data
 0C036ACC	RetailFrameArraySemanticId	data
@@ -269030,6 +269058,7 @@ va	name	kind
 0C036AEC	StandardRdpGlobal0C036AEC	data
 0C036AF8	FrameTexture3472EF9E	data
 0C036B02	StandardRdpGlobal0C036B02	data
+0C036B20	RetailCurrentExposureSemanticId	data
 0C036B24	RetailFrameBitFiveSemanticSlot	data
 0C036B26	RetailFrameBitEightSemanticSlot	data
 0C036B28	RetailSecondRootLaterBindSemanticId	data

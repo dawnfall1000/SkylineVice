@@ -6,6 +6,7 @@
 mod billboard_views;
 #[path = "geometry_views.rs"]
 mod geometry_views;
+pub(crate) use geometry_views::{model_extra, model_row_zero};
 #[path = "meshlet_finalize.rs"]
 mod meshlet_finalize;
 #[path = "meshlet_inputs.rs"]

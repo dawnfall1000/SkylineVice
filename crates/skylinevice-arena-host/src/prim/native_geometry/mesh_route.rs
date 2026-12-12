@@ -27,6 +27,10 @@ use super::vk_record::{self, OpResources};
 
 #[path = "mesh_frame_row.rs"]
 mod mesh_frame_row;
+#[path = "mesh_shared_buffer.rs"]
+mod mesh_shared_buffer;
+#[path = "mesh_shared_texture.rs"]
+mod mesh_shared_texture;
 #[path = "model_material.rs"]
 mod model_material;
 #[path = "proxy_bank.rs"]
@@ -479,9 +483,17 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             ensure!(model.is_some() || plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
             None
         };
+        // Observe the cascade choice independently of the order of the other
+        // fixed inputs. This is diagnostic only and never supplies a binding.
+        if model.is_some() && plan.bindings.iter().any(|b| b.slot.is_some_and(|k|
+            k.table == Table::B && k.slot == 261 && b.ty == vk::DescriptorType::SAMPLED_IMAGE)) {
+            sv_core::startup_guard_log::observe_once("model cascade choice", label.handle as u64, ||
+                mesh_shared_texture::cascade_diagnostic(&mem, image).unwrap_or_else(|e| format!("{e:#}")));
+        }
         let mut views = Vec::with_capacity(keys.len());
         for key in &keys {
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
+            let mut selected_record = None;
             let view = if used {
                 match if key.table == Table::A && key.slot == mesh_slot {
                     Classified::View(SlotView::Native(mesh_binding.clone()))
@@ -493,6 +505,30 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 } else {
                     unsafe { draws::classify_slot(image, ctx, *key) }
                 } {
+                    Classified::View(SlotView::Null) if model.is_some() && key.table == Table::A
+                        && binder::read_only_frame_buffer(&plan, &programs, *key).is_some() => {
+                        if let Some(cpu) = mesh_frame_row::resolve(&mem, env.tls, *key)? {
+                            cpu
+                        } else if let Some((record, view)) = mesh_shared_buffer::resolve(&mem, image, *key)? {
+                            selected_record = Some(record);
+                            view
+                        } else {
+                            SlotView::Null
+                        }
+                    }
+                    // Preserve every live publication. The two common read-only
+                    // textures have engine roots even when the console bind was cut.
+                    Classified::View(SlotView::Null) if model.is_some() && key.table == Table::B => {
+                        let mut aliases = plan.bindings.iter().filter(|b| b.slot == Some(*key));
+                        let shared = match aliases.next() {
+                            Some(b) if b.ty == vk::DescriptorType::SAMPLED_IMAGE
+                                && aliases.all(|a| a.ty == b.ty && a.kind == b.kind) =>
+                                mesh_shared_texture::resolve(&mem, image, *key, &b.kind)
+                                    .with_context(|| format!("mesh shared texture {key:?}"))?,
+                            _ => None,
+                        };
+                        shared.unwrap_or(SlotView::Null)
+                    }
                     Classified::View(view) => view,
                     Classified::Stock => bail!("{key:?} record={:#x}: stock console view", unsafe { draws::block_slot_record(ctx, *key) }),
                     Classified::Unresolved(why) => bail!("{key:?} record={:#x}: {why}", unsafe { draws::block_slot_record(ctx, *key) }),
@@ -501,7 +537,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 SlotView::Null
             };
             if used && matches!(&view, SlotView::Native(NativeBinding::Buffer { .. })) {
-                let record = unsafe { draws::block_slot_record(ctx, *key) };
+                let record = selected_record.unwrap_or_else(|| unsafe { draws::block_slot_record(ctx, *key) });
                 if record != mesh_record { read_keys.push(record as u64); }
             }
             views.push((*key, view));
@@ -541,8 +577,36 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             push: vec![], lease: pipeline.clone(), call: None, extra_vertex: vec![] };
         native.extra_descriptors.extend(extra);
         inline_vertex::attach(&mut native, inline);
-        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |_| Ok(None)) }
-            .with_context(|| format!("mesh draw assembly slot records {:x?}", proxy_primary::records(ctx, &views)))?;
+        // build_draw requests these only for empty ReadOnlyFrameRoot entries.
+        // Resolve inside this recording, preserving each buffer's generation lease.
+        let mut supplied = Vec::new();
+        let mut resolve_root = |slot: u16| {
+            let Some(cull) = &model else { return Ok(None); };
+            let first = mem.u16_at(mem.global(0x0C03_6A94))?;
+            let slice = if first != 0 && first >> 2 == slot {
+                Some(super::depth_lists::acquire_first_root(&mem)?)
+            } else if let Some(extra) = crate::sched::startup_instance_culling::model_extra(image, rec, slot)? {
+                Some(extra)
+            } else {
+                crate::sched::startup_instance_culling::model_row_zero(image, rec, slot, &cull.memory, &cull.limits)?
+            };
+            if let Some(buffer) = &slice {
+                supplied.push(slot);
+                sv_core::startup_guard_log::observe_once("model shared frame buffer", u64::from(slot), ||
+                    format!("A{slot} bytes={} buffer={:?} frame={:?}", buffer.range, buffer.buffer, rec.key));
+            }
+            Ok(slice)
+        };
+        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, &mut resolve_root) }
+            .with_context(|| {
+                let missing: Vec<_> = views.iter().filter_map(|(key, view)| {
+                    (matches!(view, SlotView::Null) && !(key.table == Table::A && supplied.contains(&key.slot))
+                        && plan.slots.iter().any(|(s, t)|
+                        s == key && *t != SlotTarget::Unused))
+                        .then_some((key.table, key.slot, key.stage, key.dword))
+                }).collect();
+                format!("mesh draw assembly missing (table, slot, stage, field) {missing:?}")
+            })?;
         let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }.context("mesh descriptor sets")?;
         ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
         let indirect = rows.as_ref().map(|r| (r.indirect, r.offset))

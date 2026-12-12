@@ -53,7 +53,7 @@ fn selected(mem: &dyn TitleMemory, tls_base: usize) -> Result<(usize, usize)> {
     Ok((child, aux))
 }
 
-pub(super) fn acquire(mem: &dyn TitleMemory) -> Result<BufferSlice> {
+pub(in crate::native_geometry) fn acquire(mem: &dyn TitleMemory) -> Result<BufferSlice> {
     let (image, end) =
         sv_core::startup_core_win32::title_image().context("missing A146 title image")?;
     ensure!(
