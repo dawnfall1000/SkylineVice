@@ -82298,7 +82298,13 @@ va	kind	text
 01BC7A50	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01BC7A57	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01BC7A91	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01BC7B3C	line_rpt	world63s [01bb95e45dd6:2] | Store root wrapper at 0B3EFC98. Using this wrapper as sampled backing failed the generation owner check on world63r.
+01BC7B43	line_rpt	world63s [01bb95e45dd6:3] | Wrapper +8h points to the engine backing. Same argument used by sampled and storage mip constructors at 01BC7BAE and 01BC7BC9.
+01BC7B47	line_rpt	world63s [01bb95e45dd6:4] | Backing +28h is the whole sampled record for phase route zero.
+01BC7B4B	line_rpt	world63s [01bb95e45dd6:5] | Store 0B3EFCA0 read at 06448A2B. Keep the corresponding wrapper +8h backing and its generation alive.
 01BC7B73	line_rpt	r66 [r62-w2-09] View loop skipped when depth-pyramid companion owns 01BC7B33; resume 01BC7BE3.
+01BC7BAE	line_rpt	world63s [01bb95e45dd6:6] | Load wrapper +8h as first argument to 01BCA490 for each mip.
+01BC7BC9	line_rpt	world63s [01bb95e45dd6:7] | Load wrapper +8h as first argument to 01BC9780 for each mip.
 01BC7BE3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01BC7C02	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01BC7D16	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_texfamily.rs:861 (PLACED_TARGET_RETURN)
@@ -101622,6 +101628,9 @@ va	kind	text
 024A16E0	line_rpt	world63n [c4e31e5dc0d1:8] | Low dword of source +78h for arena subtraction. Recover full pointer before lowering. Direct stride 64 for CS619,621,624,625 and 16 for 629,634,639.
 024A16E9	line_rpt	world63m [2fe8791dee47:16] | Alternative to descriptor index. Uses source +78h relative to shared arena or minus one for descriptor path.
 024A1703	line_rpt	world63n [c4e31e5dc0d1:9] | Owner +18h then first qword minus arena base via 024A1BA1, otherwise UINT_MAX.
+024A1706	line_rpt	world63s [01bb95e45dd6:8] | Owner +20h supplies optional indirection. Missing wrapper or null first qword leaves FFFFFFFFh at record +34h.
+024A170F	line_rpt	world63s [01bb95e45dd6:9] | First qword of owner +20h wrapper. Mounted CS619,621,624,625 consume as packed bit per source lane.
+024A1717	line_rpt	world63s [01bb95e45dd6:10] | Subtract arena base before store to record +34h. CS619 PCs 188h and 1ACh-1CCh use offset plus four times lane shifted right five. CS621,624,625 load words at PCs 19Ch,2E0h,2E4h.
 024A1727	line_rpt	world63n [c4e31e5dc0d1:10] | Owner +20h then first qword minus arena base or UINT_MAX. CS619 PC188, CS621 PC164, CS624 PC1DC, CS625 PC2A8 read record +34h.
 024A1771	line_rpt	world63p [904b553b7927:18] | Record +0 from 0A919DF0. Mounted CS619 reads at PC13C.
 024A178A	line_rpt	world63p [904b553b7927:19] | Shared phase via 0D65C1D0 then +760h and +150h. Either null selects fallback at 024A1926.

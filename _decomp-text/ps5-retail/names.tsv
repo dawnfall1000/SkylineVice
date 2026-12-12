@@ -46328,6 +46328,12 @@ va	name	kind
 01BC7995	call_scePthreadSelf_1bc7995	code
 01BC7A80	BuildScreenSizedMipViewTarget	function
 01BC7A91	reference___stack_chk_guard_1bc7a91	code
+01BC7B3C	PublishDepthPyramidCompanionWrapper	code
+01BC7B43	LoadDepthPyramidCompanionBacking	code
+01BC7B47	LoadDepthPyramidWholeSampledRecord	code
+01BC7B4B	PublishDepthPyramidWholeSampledRecord	code
+01BC7BAE	PassPyramidBackingToSampledMip	code
+01BC7BC9	PassPyramidBackingToStorageMip	code
 01BC7BE3	reference___stack_chk_guard_1bc7be3	code
 01BC7C02	call___stack_chk_fail_1bc7c02	code
 01BC7C10	CreateDepthTargetViewSet	function
@@ -60443,6 +60449,9 @@ va	name	kind
 024A16E0	LoadCullDirectInstanceArray	code
 024A16E9	StoreCullSourceDataOffset	code
 024A1703	StoreCullOptionalInputOffset	code
+024A1706	SelectOptionalCullBitsetWrapper	code
+024A170F	LoadOptionalCullBitsetBytes	code
+024A1717	ComputeCullBitsetArenaOffset	code
 024A1727	StoreCullSecondaryInputOffset	code
 024A1771	StoreCullWorkerInputOffset	code
 024A178A	LoadCullSharedPhaseInput	code
