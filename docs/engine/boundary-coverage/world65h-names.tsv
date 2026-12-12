@@ -1,0 +1,21 @@
+va	name	kind	comment
+012097AB	LoadFirstRotatingRootShell	code	Phase four loads shell 0C036980 and flags at +18h.
+012097CD	TestFirstRootThreadFrameOverride	code	Thread flags at TLS minus F0h select indirect frame counter if either bit in 6 is set.
+012097D6	LoadFirstRootIndirectFrameCounter	code	Load pointer from 0E7C53C8 then read dword at 012097E6.
+012097DF	SelectFirstRootDirectFrameCounter	code	Use counter at 0E7C53BC without TLS override.
+012097E8	TestFirstRootStampMode	code	Bit zero branches to separate stamp path at 01209A58.
+01209808	ReduceFirstRootFrameIndex	code	Normal path frame modulo two or three according to shell flag bit one.
+0120980A	LoadFirstRootFrameChild	code	Index child pointer by frame remainder in EDX.
+0120980E	ReadFirstRootSemanticId	code	Word 0C036A94. Shift by two to address the context binding.
+0120981A	ReadFirstRootChildAlias	code	Child plus 28h gives identity for 01209831. Null child yields zero.
+0394D043	TestExplicitSamplerRowPresent	code	First byte at 0E391808 plus 36 times the explicit ID. Absent rows branch to 0394D31A.
+0394D0CA	CheckExplicitSamplerRawKeyMatch	code	Existing explicit row compares all 36 original bytes. Mismatch takes the original trap at 0394D3B5.
+0394D31A	BeginSamplerDescriptionPublication	code	RDI is the raw key. EBX indexes the CPU rows. Pack call 0394D33D gets effective scratch instead.
+0394D3A1	TestExplicitSamplerBiasTag	code	With policy one only bit 20h in key byte eight enables the nonzero bias override.
+0394D3AB	ApplyExplicitSamplerBiasOverride	code	Replace effective description float at offset four without changing the raw key.
+0851EDD4	ReadFxdbEffectSamplerCount	code	Fourth counted state table after blend IDs. Zero skips the sampler loop.
+0851EDFD	SetFxdbSamplerRowReadSize	code	36 bytes into effect reader scratch at RBX plus A0h.
+0851EE30	ReadFxdbEffectSamplerKey	code	Raw byte zero selects explicit ID when nonzero. Mounted full database contains 10661 rows with 32 distinct keys.
+0851EE38	LockFxdbSamplerInternTable	code	Acquire RendererDefaultStateInternLock at 0E392A20 before each row.
+0851EE40	InternFxdbEffectSamplerKey	code	0394CFE0 uses explicit byte ID or automatic allocation. Result discarded. Mounted slots 64, 66, 67 feed mesh stage 0-5136.
+0851EE48	UnlockFxdbSamplerInternTable	code	Release the same state lock before the next row.

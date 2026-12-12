@@ -58163,6 +58163,15 @@ va	kind	text
 0120966E	line_rpt	write_second_resolved_constant_shader_argument. Stores backing in the other verified shader-argument path. Live binding remains unobserved.
 01209740	line_rpt	SelectRetailFrameRotatingRootBindings. Static helper selects roots 4,9,10 in order by serial parity. A changed descriptor uses child+0x28 and retires prior resolved binding. No payload read at this stage.
 01209797	line_rpt	TestRetailFirstRootPhaseFour. Static mask bit 4. Native startup records uninitialized first-root binding identity 0x0248, expected range 0x800.
+012097AB	line_rpt	world65h [67d5c944c44c:2] | Phase four loads shell 0C036980 and flags at +18h.
+012097CD	line_rpt	world65h [67d5c944c44c:3] | Thread flags at TLS minus F0h select indirect frame counter if either bit in 6 is set.
+012097D6	line_rpt	world65h [67d5c944c44c:4] | Load pointer from 0E7C53C8 then read dword at 012097E6.
+012097DF	line_rpt	world65h [67d5c944c44c:5] | Use counter at 0E7C53BC without TLS override.
+012097E8	line_rpt	world65h [67d5c944c44c:6] | Bit zero branches to separate stamp path at 01209A58.
+01209808	line_rpt	world65h [67d5c944c44c:7] | Normal path frame modulo two or three according to shell flag bit one.
+0120980A	line_rpt	world65h [67d5c944c44c:8] | Index child pointer by frame remainder in EDX.
+0120980E	line_rpt	world65h [67d5c944c44c:9] | Word 0C036A94. Shift by two to address the context binding.
+0120981A	line_rpt	world65h [67d5c944c44c:10] | Child plus 28h gives identity for 01209831. Null child yields zero.
 01209831	line_rpt	PublishRetailFirstRootDescriptorIdentity. Static first-root descriptor slot write. Live retains the owner and selected identity, with payload and GPU descriptor still pending.
 012098A2	line_rpt	ClearRetailFirstRootSelectedPhase. Static per-index bit-4 clear. Native clears the selected bit only after retaining all root references.
 012098E9	line_rpt	TestRetailThirdRootPhaseNine. Static bit 9. Native startup resolves class-0 key 0x9280A9BF to 0x0250 and retains an uninitialized identity for size 0x21C.
@@ -145985,14 +145994,19 @@ va	kind	text
 0394CFE0	line_rpt	InternTextStateDescription. Interns state descriptions using cache storage on misses. The startup callers supply state keys.\nInternSamplerDescription. Copies all 36 bytes. Nonzero byte +0 is an explicit slot tag; zero selects automatic lookup. Text startup passes separate keys and discards results.\nInternRetailPedStartupSampler. Original sampler interner called by the ped initializer after mode-two geometry publication; the geometry-arena run faulted before this interner returned.
 0394CFF1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0394D012	line_rpt	select_explicit_or_automatic_sampler_id. Tests key byte +0 after copying all 36 bytes. Startup default takes the zero-tag hash branch.
+0394D043	line_rpt	world65h [67d5c944c44c:11] | First byte at 0E391808 plus 36 times the explicit ID. Absent rows branch to 0394D31A.
+0394D0CA	line_rpt	world65h [67d5c944c44c:12] | Existing explicit row compares all 36 original bytes. Mismatch takes the original trap at 0394D3B5.
 0394D0EE	line_rpt	hash_automatic_sampler_description. Hashes the auto key to probe the sampler cache. The returned ID comes from a hit or the separate counter.
 0394D265	line_rpt	advance_automatic_sampler_id_counter. Updates the allocator counter at 0x0E392A40 for a miss.
+0394D31A	line_rpt	world65h [67d5c944c44c:13] | RDI is the raw key. EBX indexes the CPU rows. Pack call 0394D33D gets effective scratch instead.
 0394D32C	line_rpt	write_independent_state_internal_record. Stores a field in the independent state cache record on insertion.\nstore_sampler_key_tail_in_cache. Writes the last dword at offset +0x20 in the 36-byte stored key.
 0394D338	line_rpt	copy_independent_state_internal_record. Copies cached state bytes. Full record semantics and pass use remain open.\ncopy_sampler_key_prefix_into_cache. Copies the preceding 32 bytes into the stored key for the allocated ID.
 0394D33D	line_rpt	pack_descriptor_for_new_sampler_id. Calls the descriptor packer for a new ID after updating stored key bytes.
 0394D36E	line_rpt	return_existing_automatic_sampler_id. On hit loads the existing ID from the cache bucket, with no descriptor repack.
 0394D37E	line_rpt	grow_independent_state_cache. Calls the growth path of the independent state interner.\ngrow_sampler_lookup_table. Miss may grow the original cache table.
 0394D391	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0394D3A1	line_rpt	world65h [67d5c944c44c:14] | With policy one only bit 20h in key byte eight enables the nonzero bias override.
+0394D3AB	line_rpt	world65h [67d5c944c44c:15] | Replace effective description float at offset four without changing the raw key.
 0394D3B5	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0394D3B5	line_rpt	trap_independent_state_cache_failure. Failure trap in the independent state interner.\ntrap_on_conflicting_explicit_sampler_slot. Explicit nonzero-tag route can trap when the stored key disagrees.
 0394D3F0	line_rpt	PackSamplerDescriptorForSlot. Packs a 16-byte CPU descriptor at table base plus 16*ID. Startup descriptor dwords are 00000000 00FFF000 0A500000 00000000 (repeat, linear XY and mip, normalized, max LOD 4095/256 and comparison code NEVER). Binding controls comparison enable.\nPackRetailSamplerKey. Static inference from stock code. Packs the engine sampler key; axes tables 09E8CFA0/09E8CFF0/09E8CFC8. Source: target/handoff-sf-publish.md.
@@ -317577,6 +317591,12 @@ va	kind	text
 0851EA9B	line_rpt	jumptable 000000000851EA42 case 3
 0851EAB7	line_rpt	jumptable 000000000851EA42 case 1
 0851EAD6	line_rpt	jumptable 000000000851EA42 case 5
+0851EDD4	line_rpt	world65h [67d5c944c44c:16] | Fourth counted state table after blend IDs. Zero skips the sampler loop.
+0851EDFD	line_rpt	world65h [67d5c944c44c:17] | 36 bytes into effect reader scratch at RBX plus A0h.
+0851EE30	line_rpt	world65h [67d5c944c44c:18] | Raw byte zero selects explicit ID when nonzero. Mounted full database contains 10661 rows with 32 distinct keys.
+0851EE38	line_rpt	world65h [67d5c944c44c:19] | Acquire RendererDefaultStateInternLock at 0E392A20 before each row.
+0851EE40	line_rpt	world65h [67d5c944c44c:20] | 0394CFE0 uses explicit byte ID or automatic allocation. Result discarded. Mounted slots 64, 66, 67 feed mesh stage 0-5136.
+0851EE48	line_rpt	world65h [67d5c944c44c:21] | Release the same state lock before the next row.
 0851F03E	line_rpt	r57: Side-record count = word&0xFFFFFF, +CFD = word>>24; +CE8 = 8-aligned pointer array; records are inline (copied) or shared by key (len 0x80000000, global map, int 0x41 if absent). r55-n1 (target/handoff-r55-n1.md; tools/census/r55_n1_pass_slots.py, static capstone, 0 failures) | [ida-queue-r55-n1.json]
 0851F2D3	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0851F3B4	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
