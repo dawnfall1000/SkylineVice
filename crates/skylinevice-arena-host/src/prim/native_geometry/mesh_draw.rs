@@ -281,6 +281,12 @@ pub(crate) fn lower_pass_mesh(
     lower_mesh_variant(readiness, pass, enabled, false)
 }
 
+// Mounted ordinals can alias the same code. The primary list contract
+// belongs to that bytecode within the vertex family, not a catalog index.
+fn primary_list_program(stage: crate::startup_effect_readiness::StageId, hash: u64) -> bool {
+    stage.family == 0 && hash == 0x4f2c_130c_c760_60e3
+}
+
 pub(crate) fn lower_mesh_variant(
     readiness: &crate::startup_effect_readiness::EffectReadiness,
     pass: &crate::startup_effect_readiness::PassStages,
@@ -296,7 +302,7 @@ pub(crate) fn lower_mesh_variant(
         // 001AE14C selects the list arm. Only this verified program has
         // the typed queue table and USER[10] packing used by the owner.
         let hash = sv_shader::fnv1a64(input.code);
-        ensure!((vertex.family, vertex.ordinal, hash) == (0, 2262, 0x4f2c_130c_c760_60e3),
+        ensure!(primary_list_program(*vertex, hash),
             "unsupported primary list stage {}-{} hash={hash:016x}", vertex.family, vertex.ordinal);
         let mut reflection = sv_shader::reflect::ReflectOptions::default();
         reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
@@ -407,6 +413,18 @@ mod tests {
 
     fn le(words: &[u32]) -> Vec<u8> {
         words.iter().flat_map(|w| w.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn primary_list_identity_accepts_bytecode_aliases_only_in_the_vertex_family() {
+        use crate::startup_effect_readiness::StageId;
+        let hash = 0x4f2c_130c_c760_60e3;
+        for ordinal in [2262, 1859] {
+            let stage = StageId { family: 0, ordinal };
+            assert!(primary_list_program(stage, hash));
+            assert!(!primary_list_program(stage, hash ^ 1));
+            assert!(!primary_list_program(StageId { family: 1, ..stage }, hash));
+        }
     }
 
     #[test]

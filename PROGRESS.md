@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66d](docs/engine/boundary-coverage/world62.md#world66d-cleared-mesh-recording) recorded selected and cleared Vulkan proxy draws. The prop_batch_lod pass stopped on the 0-1859 ordinal check.
-- **Next** — Verify shared bytecode admission for 0-1859. Keep submission, visible output, private rows and unowned mesh reads open.
+- **Last boot** — [world66e](docs/engine/boundary-coverage/world62.md#world66e-shared-mesh-program) recorded both shader aliases across six effects. A later prop_batch_lod row lacked a native element stride for binding 7.
+- **Next** — Trace A[733] record 102C335E20 to its buffer producer. Keep submission, visible output, private rows and unowned mesh reads open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66e)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world66e-shared-mesh-program) recorded six distinct proxy effects. An A[733] stride was unavailable on a later row. All 518 host tests passed.
 
 ### 2026-12-12 (world66d)
 

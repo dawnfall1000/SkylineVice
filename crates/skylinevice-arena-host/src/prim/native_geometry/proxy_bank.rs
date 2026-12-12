@@ -1,4 +1,4 @@
-//! 001AE14C primary list, 0-2262 USER[10] bits 28 and 27 set. Both
+//! 001AE14C primary list, USER[10] bits 28 and 27 set. Both
 //! selection and output are the retained results of the matching flush.
 use crate::sched::startup_instance_culling::ProxyRows;
 use crate::startup_reader_chokes as chokes;
@@ -36,7 +36,7 @@ fn verify(d: &Descriptor) -> Result<()> {
     };
     ensure!(
         d.set == 0 && !d.writable && d.kind == kind && d.detail == detail && d.source.key() == key,
-        "0-2262 expected read-only binding {} {key} {kind:?} {detail:?}, received {d:?}",
+        "primary mesh list expected read-only binding {} {key} {kind:?} {detail:?}, received {d:?}",
         d.binding
     );
     Ok(())
@@ -51,23 +51,23 @@ fn detach(plan: &mut BindPlan, d: &Descriptor) -> Result<u32> {
     let mut resolved = remap.iter().filter(|(n, _)| *n == original);
     let &(_, binding) = resolved
         .next()
-        .with_context(|| format!("0-2262 b{original} missing remap"))?;
+        .with_context(|| format!("primary mesh list b{original} missing remap"))?;
     ensure!(
         resolved.next().is_none() && remap.iter().filter(|(_, r)| *r == binding).count() == 1,
-        "0-2262 b{original} shared or ambiguous remap {binding}"
+        "primary mesh list b{original} shared or ambiguous remap {binding}"
     );
     let planned = plan
         .bindings
         .iter_mut()
         .find(|b| b.binding == binding)
-        .with_context(|| format!("0-2262 b{original} missing destination {binding}"))?;
+        .with_context(|| format!("primary mesh list b{original} missing destination {binding}"))?;
     ensure!(
         planned.kind == d.kind
             && planned.detail == d.detail
             && planned.stages == MESH
             && planned.ty == binder::descriptor_type(&d.kind)
             && planned.immutable.is_none(),
-        "0-2262 b{original} incompatible destination {planned:?}"
+        "primary mesh list b{original} incompatible destination {planned:?}"
     );
     let source = binder::classify(d).map_err(anyhow::Error::msg)?;
     match (&planned.source, planned.slot) {
@@ -77,17 +77,17 @@ fn detach(plan: &mut BindPlan, d: &Descriptor) -> Result<u32> {
                     && source == planned.source
                     && key.dword == *field
                     && class.admits(key.table),
-                "0-2262 b{original} unrelated slot {key:?}"
+                "primary mesh list b{original} unrelated slot {key:?}"
             );
             let (_, target) = plan
                 .slots
                 .iter_mut()
                 .find(|(k, _)| *k == key)
-                .with_context(|| format!("0-2262 b{original} missing slot {key:?}"))?;
+                .with_context(|| format!("primary mesh list b{original} missing slot {key:?}"))?;
             ensure!(
                 matches!(*target,SlotTarget::Descriptor {set:0,binding:n,ty:STORAGE,..}
                 | SlotTarget::ReadOnlyFrameRoot {binding:n,ty:STORAGE} if n == binding),
-                "0-2262 b{original} unexpected target {target:?}"
+                "primary mesh list b{original} unexpected target {target:?}"
             );
             *target = SlotTarget::Unused;
             planned.slot = None;
@@ -100,21 +100,21 @@ fn detach(plan: &mut BindPlan, d: &Descriptor) -> Result<u32> {
                     d.source.key(),
                     binder::GLOBAL_BANK_CELL
                 ),
-                _ => bail!("0-2262 b{original} unproved owner {what}"),
+                _ => bail!("primary mesh list b{original} unproved owner {what}"),
             };
             ensure!(
                 *what == expected,
-                "0-2262 b{original} unexpected owner {what}"
+                "primary mesh list b{original} unexpected owner {what}"
             );
             let claim = (MESH, format!("binding {original}: {what}"));
             let index = plan
                 .owner_claims
                 .iter()
                 .position(|c| *c == claim)
-                .with_context(|| format!("0-2262 missing claim {claim:?}"))?;
+                .with_context(|| format!("primary mesh list missing claim {claim:?}"))?;
             plan.owner_claims.remove(index);
         }
-        _ => bail!("0-2262 b{original} unexpected source {planned:?}"),
+        _ => bail!("primary mesh list b{original} unexpected source {planned:?}"),
     }
     Ok(binding)
 }
@@ -142,14 +142,14 @@ pub(super) fn bind(
 ) -> Result<Vec<DescriptorWrite>> {
     rec.key.context("missing proxy frame generation")?;
     ensure!(
-        lowered.stage == Stage::Mesh && lowered.key.family == 0 && lowered.key.ordinal == 2262,
+        lowered.stage == Stage::Mesh && lowered.key.family == 0,
         "unsupported proxy mesh program {}",
         lowered.key
     );
     ensure!(
         enabled.runtime_descriptor_array()
             && enabled.uniform_texel_buffer_array_non_uniform_indexing(),
-        "0-2262 needs runtimeDescriptorArray and shaderUniformTexelBufferArrayNonUniformIndexing"
+        "primary mesh list needs runtimeDescriptorArray and shaderUniformTexelBufferArrayNonUniformIndexing"
     );
     let mut next = plan.clone();
     let mut resolve = |n| {
@@ -157,19 +157,19 @@ pub(super) fn bind(
             .descriptors
             .iter()
             .find(|d| d.binding == n && d.set == 0)
-            .with_context(|| format!("0-2262 missing descriptor {n}"))?;
+            .with_context(|| format!("primary mesh list missing descriptor {n}"))?;
         detach(&mut next, d)
     };
     let ids = [resolve(1)?, resolve(2)?, resolve(3)?, resolve(9)?];
     let limits = vk_device::with_startup_device(|instance, physical, device| {
         ensure!(
             device.handle() == rec.device.handle(),
-            "0-2262 recording device mismatch"
+            "primary mesh list recording device mismatch"
         );
         // SAFETY: this physical device belongs to the live renderer.
         Ok(unsafe { instance.get_physical_device_properties(physical) }.limits)
     })?;
-    storage(rows.selection, &limits).context("0-2262 PC164 selection")?;
+    storage(rows.selection, &limits).context("primary mesh list PC164 selection")?;
     let selection = draws::BufferSlice {
         buffer: rows.selection.buffer,
         offset: rows.selection.offset,
@@ -179,7 +179,7 @@ pub(super) fn bind(
     let output = rows.output;
     ensure!(
         output.buffer != vk::Buffer::null() && output.offset == 0 && output.range == 0x40000 * 4,
-        "0-2262 invalid meshlet queue {output:?}"
+        "primary mesh list invalid meshlet queue {output:?}"
     );
     // The grid registry marks dedicated queue buffers texel-capable.
     // The shared provider checks R32_UINT support, alignment and texel count.
@@ -193,12 +193,12 @@ pub(super) fn bind(
         format: Some(vk::Format::R32_UINT),
         lease: rows.output_lease.clone(),
     };
-    let texel = draws::texel_binding(&native, TEXEL).context("0-2262 PC1E8 queue view")?;
+    let texel = draws::texel_binding(&native, TEXEL).context("primary mesh list PC1E8 queue view")?;
     let metadata = |bytes: &[u8]| -> Result<draws::BufferSlice> {
         let slice = draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?;
         ensure!(
             slice.range == bytes.len() as u64,
-            "0-2262 short metadata upload"
+            "primary mesh list short metadata upload"
         );
         storage(
             vk::DescriptorBufferInfo::default()
@@ -211,8 +211,8 @@ pub(super) fn bind(
     };
     // PC1B8 reads only the dword at +7F8. Queue index zero is the
     // sole element of this private bank. No title metadata is patched.
-    let table = metadata(&[0; 2048]).context("0-2262 queue index table")?;
-    let count = metadata(&1u32.to_le_bytes()).context("0-2262 queue count")?;
+    let table = metadata(&[0; 2048]).context("primary mesh list queue index table")?;
+    let count = metadata(&1u32.to_le_bytes()).context("primary mesh list queue count")?;
     (rec.retain)(texel.lease.clone())?;
     let resources = [
         (STORAGE, DescriptorResource::Buffer(selection)),

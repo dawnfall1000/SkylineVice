@@ -330,3 +330,14 @@ For an attachment read, match the engine wrapper and its +8 backing to the live 
 ### Depth and stencil at the proxy draw
 
 In world66b, 011E3B60 supplied the same depth record (10055BA2D0) as job 65, with backing 10055D8800, image FF31EBC6D0 and view FF31EFB4D0. The Vulkan view was D32_SFLOAT_S8_UINT with both depth and stencil. The token reader reported only depth, which made mesh pipeline validation reject the title stencil state. The fix is local to native metadata. Creation and lookup derive the aspect mask from the same view format and role. A sampled depth view still exposes depth alone.
+
+### Primary list shader aliases
+
+The mounted prop_batch_lod pass 0 (0-1859) and prop_batch_slod_regiontint_cpv pass 0 (0-2262) had identical program bytes and identical Vulkan mesh modules in a direct comparison. Both modules passed spirv-val for Vulkan 1.3. Their flags were CB30000000050000, with 11 user SGPRs and 11 SRT dwords. The first effect used side indices 0/15/10, the second 0/14/9. Resolve each through its own catalog links. Both have 0048742C at A+320 and 7B09BD38 at A+560.
+
+| Local evidence | SHA-256 |
+|---|---|
+| Program bytes | EE253F03270AC06BD9E550D4956F25ACA4D8E1220D720EB11A28E5378F59DE1B |
+| Generated mesh SPIR-V | 9232B9A971FF37EB43FD0A7FE43CE3216E6AD1861642FBB30366C8E54BEE36BB |
+
+Admission uses the vertex family and existing program fingerprint 4F2C130CC76060E3. Fast launch, exact descriptor layout, push layout and pass bindings remain checked. The comparison tool and logs are local under target/world66d-vs.rs and target/world66d-prop_batch_*.log.

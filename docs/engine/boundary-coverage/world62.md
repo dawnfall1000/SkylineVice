@@ -1095,3 +1095,9 @@ Evidence in target/ps5-kyty-world66c.log, its .err companion, target/svtrace/wor
 The 063EF328 probe observed index 0 cleared in the CPU mirror. 063EF330 retains the original CPU tail while omitting both console register calls for the installed thread state. The original 001AE178 table save and 063EF260 call run before the draw bridge. Non-private arguments use the same GPU row as the selected arm, with a zero selector. A private null source skips like stock and a non-null private source still needs its own native producer.
 
 Epoch 2141 slot 2 generation 714 recorded both 001AE14C row 0x9E6 and 001AE178 row 0xB74 at offsets 0x76C8 and 0x8970 of FF3AB4DD50. The 063EF33C fault did not recur. The next 001AE14C refusal was prop_batch_lod 0-1859, row 0x4A7. All 517 host tests and staged checks passed. The new primary and cleared commands still lack submission evidence. See target/ps5-kyty-world66d.log.err and target/svtrace/world66d/probes.jsonl.
+
+### world66e shared mesh program
+
+Epoch 2081 slot 2 generation 692. The primary and cleared commands recorded with 0-2262 and the byte-identical 0-1859 variant. The eight sampled draw messages cover six effects including prop_batch_lod, prop_batch and prop_batch_retroreflection. This is a lower bound from diagnostic logging. Table 10A1506E500 had both mapped and unmapped rows.
+
+A later prop_batch_lod call at 001AE14C, row 0x178, stopped while preparing buffer_stride_7 for A[733] record 102C335E20. The native binding carried no element stride. Do not infer this record's stride from prior instances. GPU submission and gameplay remain open. See target/ps5-kyty-world66e.log.err, target/world66e-merged-test.log and the [shader comparison](../ps5-instance-culling-contract.md#primary-list-shader-aliases).
