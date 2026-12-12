@@ -58,9 +58,15 @@ For the first rendering milestone, execution must come through normal title star
 
 Discovery boots (null sink, stub returns, AGC sink) exist only to reach presentation and trace producers; they never replace a native owner. See [discovery boots](docs/howto/discovery-boots.md). Keep SDK matching, disassembly, and startup tracing in development tools. Prefer build-time resolution of known engine operations. Keep instrumentation and validation readbacks off the normal frame path, and measure performance claims on the integrated workload.
 
+## Zword
+
+- Use **Zword first** for static analysis and pseudo-C. It replaces REA as the default in this workspace. See [Zword setup and workflow](docs/howto/zword.md). If MCP has not loaded in this session, use `py -3.12 -B tools/zword/retail.py` from the repo root.
+- Use `lookup <name-or-VA>` for a canonical label and its comments. Use `decompile <function-name-or-VA> --find <text> --lines 8` or `--start <line> --lines 16` for a bounded answer. Check analysis status and verify relevant branches against the ELF. Keep Zword output under `target/zword/ps5-retail` separate from Hex-Rays and manual pseudo-C.
+- After a verified PS5 IDA batch and text refresh, run `py -3.12 -B tools/zword/retail.py sync` once. The Zword store is a local working copy. Preserve the canonical workflow below and keep findings for other builds separate.
+
 ## Canonical IDA database
 
-Maintain a named IDA database per build. Keep PS5 findings in `_decomp/ps5-retail/retail.i64` at verified ELF virtual addresses and Scarlett findings in `_decomp/game_scarlett_master.exe.i64`. Record the mapping when the open database uses SELF file offsets. IDA and Ghidra are both available for analysis. Findings from either tool, SDK research, or a runtime trace must be carried back into the corresponding named IDA database.
+Maintain a named IDA database per build. Keep PS5 findings in `_decomp/ps5-retail/retail.i64` at verified ELF virtual addresses and Scarlett findings in `_decomp/game_scarlett_master.exe.i64`. Record the mapping when the open database uses SELF file offsets. Findings from Zword, IDA, Ghidra, SDK research or runtime traces must be carried back into the corresponding named IDA database.
 
 - Give every newly identified engine function, global, table, and relevant instruction site a descriptive name at its verified address. Apply recovered types and field names when the layout is established. Preserve existing meaningful names and add the new role or alias in a repeatable comment.
 - Record the evidence and its limits next to the named object. For an inferred identity, record the candidate role as an inference. For findings in a DLL or shader, use its own address space and cross-reference the verified title call or dispatch site.

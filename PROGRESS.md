@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-12 (Zword tooling)
+
+[Zword 0.2.1](docs/howto/zword.md) is the default static analysis tool. Verified 15,962 mirrored names, two MCP pages, and named pseudo-C for 0031CB40, 0009B250 and 00920E20. All three analyses are partial. The paused world66h boot handoff is unchanged.
+
 ### 2026-12-12 (world66h)
 
 [Model pass handoff](docs/engine/boundary-coverage/world62.md#world66h-model-pass-handoff) passed 537 host tests, 18 shader tests and staged checks for all three hooks. The mounted census planned 311 passes. Verified 13 additional canonical sites, refreshed all eight IDA query slots and extended manual pseudo-C. The game has not booted on this batch.
