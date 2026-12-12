@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66a](docs/engine/boundary-coverage/world62.md#world66a-primary-proxy-attachments) reached the primary proxy draw and stopped on colour slot 0 before Vulkan submission.
-- **Next** — Trace the six scene colour targets from their factory to 011E3B20. Verify scissor inheritance, submission and depth output. Keep mask restore and hair 02499A20 open.
+- **Last boot** — [world66b](docs/engine/boundary-coverage/world62.md#world66b-keyed-scene-attachments) resolved six scene colours and inherited scissor. The primary mesh pipeline requires stencil but the bound depth view lacks that aspect.
+- **Next** — Trace the scene depth view and stencil state at 001AE14C. Keep submission, depth output, mask restore and hair 02499A20 open.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66b)
+
+[Normal startup](docs/engine/boundary-coverage/world62.md#world66b-keyed-scene-attachments) passed keyed attachment lookup and reached pipeline creation. All 516 host and 26 keyed tests passed. IDA verified 13 sites and refreshed two bodies.
 
 ### 2026-12-12 (world66a)
 

@@ -398,6 +398,14 @@ mod owners {
                 lease: img.clone(),
             }));
         }
+        if field == Field::Body {
+            // 011E3B20 may pass a factory wrapper directly. Its +8 word is
+            // an identity only. Never chase it into an unrelated backing.
+            let backing = unsafe { rd::<usize>(record + 8) };
+            if let Some(binding) = crate::startup_prim_keyedtarget::color_attachment(image, backing, record)? {
+                return Ok(Some(binding));
+            }
+        }
         // Streamed world textures: the embedded sampled view record of a backing seen at
         // 0133FEE0, matched by address only. Its native image over the resident levels, or the
         // logged placeholder of the same view shape when the texels are not held natively.

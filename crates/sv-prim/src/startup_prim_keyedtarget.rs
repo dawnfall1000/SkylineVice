@@ -44,7 +44,7 @@ use crate::device_service::with_startup_device;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 #[derive(Clone, Copy)]
 pub struct KeyedViews {
@@ -1183,6 +1183,9 @@ fn sampled_reinterpretations(root: vk::Format) -> &'static [vk::Format] {
 }
 
 struct Generation {
+    wrapper: Option<usize>,
+    attachment: Option<vk::ImageView>,
+    lease: Weak<dyn Send + Sync>,
     caller: u32,
     generation: u64,
     image: vk::Image,
@@ -1192,6 +1195,35 @@ struct Generation {
 /// Texture backings this owner published (the handles live in the shared
 /// transient registry; this only tracks ownership and generation).
 static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeMap::new());
+
+/// 0386AE1C/0386AE3E retain the 0386A690 factory wrapper itself. 011E3B20
+/// passes it as an attachment, unlike a sampled alias on the same backing.
+pub(crate) fn color_attachment(title: usize, backing: usize, wrapper: usize)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+    let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
+    let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
+    let info = g.info;
+    if g.wrapper != Some(wrapper) || !info.usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+        return Ok(None);
+    }
+    let identity = || format!("keyed colour wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
+    let view = g.attachment.filter(|v| *v != vk::ImageView::null())
+        .with_context(|| format!("{} missing attachment view", identity()))?;
+    let lease = g.lease.upgrade().with_context(|| format!("{} expired", identity()))?;
+    Ok(Some(NativeBinding::Image {
+        owner: "keyedtarget", role: ImageRole::Color, image: g.image, view,
+        format: info.format, extent: info.extent, usage: info.usage,
+        dimensions: (info.mips, info.layers),
+        range: vk::ImageSubresourceRange {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            base_mip_level: 0, level_count: 1,
+            base_array_layer: 0, layer_count: info.layers,
+        },
+        clear: None, lease,
+    }))
+}
 
 /// A packed 0x73 colour attachment (first seen at 041EB2F0) chooses its shared
 /// RGBA8 stand-in at allocation. Row 252 must report the *published* image format,
@@ -1369,7 +1401,7 @@ pub fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: u
         unsafe { get::<u8>(wrapper, 0x13) } == desc[7],
         "wrapper format differs from the description"
     );
-    publish_backing(image, caller, call.key, call.prior, desc, backing, hooks, retire_texture)?;
+    publish_backing(image, caller, call.key, call.prior, desc, backing, Some(wrapper), hooks, retire_texture)?;
     if caller == sv_core::sym!("PrimKeyedtargetAddress041FDD08") as u32 && sv_frame::startup_witness_trace::enabled()
         && sv_frame::startup_witness_trace::first("keyed_depth_publish", backing as u64)
     {
@@ -1382,7 +1414,7 @@ pub fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: u
 /// Native storage for one stock transient texture backing (`040D4180` tag-2
 /// arm). Shared by the `0386A690` factory and the `01BC6540` root factory:
 /// both queue the same planner node and differ only in the wrapper they build.
-fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8; 14], backing: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
+fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8; 14], backing: usize, wrapper: Option<usize>, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
     let id = unsafe { planner_node(backing, key) }?;
     let (fields, usage, kind) = unsafe {
         (
@@ -1400,6 +1432,15 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         .lock()
         .ok()
         .context("keyed texture registry poisoned")?;
+    // The title can recycle a wrapper before its old backing is retired.
+    // Revoke only its attachment association, leaving the backing owner intact.
+    if let Some(record) = wrapper {
+        for ((title, _), old) in owned.range_mut((image, 0)..=(image, usize::MAX)) {
+            if *title == image && old.wrapper == Some(record) {
+                old.wrapper = None;
+            }
+        }
+    }
     let generation = match owned.get(&(image, backing)) {
         Some(old) => old.generation + 1,
         None if prior != 0 => {
@@ -1427,6 +1468,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         sampled_aspect: texture.sampled_aspect,
     };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
+    let weak = Arc::downgrade(&lease);
     // r306: a keyed transient texture never receives initial data; queue its first
     // initialisation (zero: the stock transient has no creation clear) for the next frame begin.
     register_fresh_keyed(image, &recipe, &info, handle, &lease);
@@ -1444,7 +1486,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     debug_assert!(u32::from(id) != 0);
     owned.insert(
         (image, backing),
-        Generation { caller, generation, image: handle, info },
+        Generation { caller, generation, image: handle, info, wrapper, attachment: views.attachment, lease: weak },
     );
     Ok(())
 }
@@ -1779,7 +1821,7 @@ pub unsafe fn root_publish_bridge(
     let result = std::panic::catch_unwind(|| -> Result<()> {
         let key = key?;
         let desc = unsafe { get::<[u8; 14]>(backing, 0x38) };
-        publish_backing(image, caller, key, prior, desc, backing, hooks, retire_texture)
+        publish_backing(image, caller, key, prior, desc, backing, None, hooks, retire_texture)
     });
     if sv_frame::startup_witness_trace::enabled()
         && sv_frame::startup_witness_trace::first("keyedroot_publish", u64::from(caller))
@@ -1872,6 +1914,62 @@ mod w2_00_buffer_census {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyed_color_attachment_requires_live_factory_pair() -> Result<()> {
+        use ash::vk::Handle;
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let title = 0xff01_0000_0001;
+        let backing = 0xff02_0000_0001;
+        let wrapper = 0xff03_0000_0001;
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let weak = Arc::downgrade(&lease);
+        let view = vk::ImageView::from_raw(101);
+        let mut generation = Generation {
+            caller: 0, generation: 1, image: vk::Image::from_raw(100),
+            wrapper: None, attachment: Some(view), lease: weak.clone(),
+            info: KeyedImageInfo {
+                format: vk::Format::R8G8B8A8_UNORM, usage: vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                extent: vk::Extent3D { width: 48, height: 24, depth: 1 },
+                layers: 2, mips: 3, reinterpret_formats: [vk::Format::UNDEFINED; 3],
+                caller: 0, key: 1, sampled_swizzle: Default::default(),
+                sampled_aspect: vk::ImageAspectFlags::COLOR,
+            },
+        };
+        let key = (title, backing);
+        let lookup = || color_attachment(title, backing, wrapper);
+        TEXTURES.lock().unwrap().insert(key, generation);
+        assert!(lookup()?.is_none()); // bare 01BC6540 root
+        generation = TEXTURES.lock().unwrap().remove(&key).unwrap();
+        generation.wrapper = Some(wrapper);
+        generation.info.usage = vk::ImageUsageFlags::SAMPLED;
+        TEXTURES.lock().unwrap().insert(key, generation);
+        assert!(lookup()?.is_none());
+        {
+            let mut all = TEXTURES.lock().unwrap();
+            let g = all.get_mut(&key).unwrap();
+            g.info.usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT;
+            g.attachment = None;
+        }
+        assert!(lookup().is_err());
+        TEXTURES.lock().unwrap().get_mut(&key).unwrap().attachment = Some(view);
+        assert!(color_attachment(title, backing, wrapper + 0x60)?.is_none());
+        assert!(color_attachment(title + 1, backing, wrapper)?.is_none());
+        assert!(color_attachment(title, backing + 1, wrapper)?.is_none());
+        let Some(NativeBinding::Image { role: ImageRole::Color, view: actual, dimensions, range,
+            lease: retained, clear: None, .. }) = lookup()? else { panic!("missing keyed attachment") };
+        assert_eq!(actual, view);
+        assert_eq!(dimensions, (3, 2));
+        assert_eq!(range.aspect_mask, vk::ImageAspectFlags::COLOR);
+        assert_eq!((range.base_mip_level, range.level_count, range.layer_count), (0, 1, 2));
+        drop(lease);
+        retire(title, backing, |_, _| Ok(()))?;
+        assert!(lookup()?.is_none());
+        assert!(weak.upgrade().is_some());
+        drop(retained);
+        assert!(weak.upgrade().is_none());
+        Ok(())
+    }
 
     unsafe fn test_entry(image: usize, entry: u32, spill: usize, trampoline: usize, rbp: usize) -> u32 {
         unsafe {

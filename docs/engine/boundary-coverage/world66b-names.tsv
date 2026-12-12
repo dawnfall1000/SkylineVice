@@ -1,0 +1,14 @@
+va	name	kind	comment
+0386AD90	BuildRetailKeyedTextureTargetFamilyAtStartup	function	First six calls to 0386A690 publish scene colour wrappers in slot order 0,1,3,2,5,4. The root wrapper is distinct from companion views of its backing at +8.
+0386AE1C	CreateSceneColorSlot0Root	code	Factory key 00AA0028. The 0386AE21 return owns the attachment. 0386AE66 creates a distinct linear companion.
+0386AE3E	PublishSceneColorSlot0Root	code	Store factory wrapper to D6FABC0. Read by 011E3B67, observed at ctx+124D0 in world66a.
+0386AEAD	CreateSceneColorSlot1Root	code	Factory key 00A60028. Companion at 0386AEC8.
+0386AED4	PublishSceneColorSlot1Root	code	D6FABC8 receives the root in R15, not the companion in RAX.
+0386AF11	CreateSceneColorSlot3Root	code	Factory key 00BB0028 precedes slot 2.
+0386AF38	PublishSceneColorSlot3Root	code	D6FABD8 receives the fourth scene attachment.
+0386AF75	CreateSceneColorSlot2Root	code	Factory key 00970028.
+0386AF9C	PublishSceneColorSlot2Root	code	D6FABD0 receives the third scene attachment.
+0386AFD5	CreateSceneColorSlot5Root	code	Factory key 00560028.
+0386B005	PublishSceneColorSlot5Root	code	D6FABE8 receives the sixth attachment before slot 4.
+0386B066	publish_motion_field_attachment	code	D6FABE0 receives the fifth scene root, key 00A40003. Its companion is constructed separately at 0386B0A6.
+011E3B67	LoadSceneFirstColorPointer	code	Read the keyed wrapper from 0386AE3E. All six roots were supplied at the world66a proxy draw. Resolve attachment by exact live wrapper and backing.

@@ -1075,3 +1075,9 @@ The staged PE passed the attach and primary hook replay, native cleanup and reje
 Normal startup reached 001AE14C in phase 35, epoch 2135, slot 2 generation 710. CS671 finalized 1,265 of 6,276 rows for table 10A0046DD10. Job 83 used that table at base 1100. The primary prop_batch_slod_regiontint_cpv pass selected 0-2262. Native attachment lookup rejected colour slot 0 before draw or submission. The 063EF15D console access did not recur.
 
 011E3B20 supplied six colour records and depth 10055B2210. The viewport was 1280 by 720. The pending frame scissor was [0,0,16383,16383] with crop disabled, while the proxy had an empty rectangle and a job scope without a frame. Use the active worker key in that case, preserving explicit frame checks. This last change awaits live verification. All 515 focused host tests passed before that adjustment. Local evidence is in target/ps5-kyty-world66a.log.err and target/svtrace/world66a/probes.jsonl.
+
+### world66b keyed scene attachments
+
+Normal startup reached epoch 1959, slot 0 generation 653. Job 65 recorded 960 depth draws and CS671 finalized 1,265 rows. The primary proxy used job 83 table 10A0046EA20 row 2721. The scissor now matched the pending frame [0,0,16383,16383] with crop off. All six colour slots and depth resolved. Colour 0 wrapper 10175181C0 referenced backing 1013EE7000, engine format 1D and 1280 by 720 pixels.
+
+The 001AE14C primary draw stopped during mesh pipeline creation with "stencil state without a stencil aspect" for depth record 10055BA2D0. No primary draw or submission was verified. See target/ps5-kyty-world66b.log.err and target/svtrace/world66b/probes.jsonl. All 26 keyed and 516 host tests passed. Reopened IDA verified 13 annotations and regenerated 0386AD90 and 011E3B20.

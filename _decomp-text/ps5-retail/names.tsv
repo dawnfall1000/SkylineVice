@@ -92792,7 +92792,17 @@ va	name	kind
 0386AD87	call___stack_chk_fail_386ad87	code
 0386AD90	BuildRetailKeyedTextureTargetFamilyAtStartup	function
 0386AD9F	reference___stack_chk_guard_386ad9f	code
+0386AE1C	CreateSceneColorSlot0Root	code
+0386AE3E	PublishSceneColorSlot0Root	code
 0386AE66	CreateDeferredFrameLinearStorageCompanion	code
+0386AEAD	CreateSceneColorSlot1Root	code
+0386AED4	PublishSceneColorSlot1Root	code
+0386AF11	CreateSceneColorSlot3Root	code
+0386AF38	PublishSceneColorSlot3Root	code
+0386AF75	CreateSceneColorSlot2Root	code
+0386AF9C	PublishSceneColorSlot2Root	code
+0386AFD5	CreateSceneColorSlot5Root	code
+0386B005	PublishSceneColorSlot5Root	code
 0386B02D	set_motion_attachment_format	code
 0386B05D	construct_motion_field_attachment	code
 0386B066	publish_motion_field_attachment	code

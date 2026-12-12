@@ -311,3 +311,18 @@ Stage 0-2262 in prop_batch_slod_regiontint_cpv, pass 0, hash 4F2C130CC76060E3, r
 | 8 | 14 A F0B67341 | TLS bitset or default at 06540230, semantic 0BF6EC42 |
 
 The world65y draw used 40 dwords at slot 736, 40 records of 64 bytes at slot 733 and the 256-dword fallback at slot 1266. Native views carry these strides. Slot numbers and array lengths depend on the title state.
+
+### Scene attachments used by the primary proxy
+
+The six colour records bound by 011E3B20 are the factory results from 0386A690. The builder 0386AD90 stores them in a different order from their logical slots. See the [retail sites](boundary-coverage/world66b-names.tsv).
+
+| Slot | Key | Store | Root cell |
+|---|---|---|---|
+| 0 | 00AA0028 | 0386AE3E | 0D6FABC0 |
+| 1 | 00A60028 | 0386AED4 | 0D6FABC8 |
+| 2 | 00970028 | 0386AF9C | 0D6FABD0 |
+| 3 | 00BB0028 | 0386AF38 | 0D6FABD8 |
+| 4 | 00A40003 | 0386B066 | 0D6FABE0 |
+| 5 | 00560028 | 0386B005 | 0D6FABE8 |
+
+For an attachment read, match the engine wrapper and its +8 backing to the live factory generation in the title. Companion views can share the backing. Their identities must remain distinct. The keyed owner supplies the image format and mip-zero attachment over all layers. Upgrading the weak reference under the registry lock lets the recording retain the image until completion. Replacing or retiring the generation removes the old association. Sampled lookups and creation clears stay with their existing owners.
