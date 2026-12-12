@@ -3458,7 +3458,15 @@ va	name	kind
 001A85DB	def_1A85A3	code
 001A8704	reference___stack_chk_guard_1a8704	code
 001A8C69	call___stack_chk_fail_1a8c69	code
+001A8C70	BindAndDrawProxyInstanceArrays	function
 001A8C88	reference___stack_chk_guard_1a8c88	code
+001A9737	LoadProxyPrimaryArray64	code
+001A9774	PublishProxyPrimaryArray64	code
+001A9789	EncodeProxyPrimaryArrayCount64	code
+001A97A8	MarkProxyPrimaryArray64Dirty	code
+001A9832	PublishProxySecondaryArray64	code
+001A9ED9	PublishProxyPrimaryArray16	code
+001A9F91	PublishProxySecondaryArray16	code
 001AA111	reference___stack_chk_guard_1aa111	code
 001AADDE	call___stack_chk_fail_1aadde	code
 001ACA8D	call_sceKernelWaitSema_1aca8d	code
@@ -30531,9 +30539,13 @@ va	name	kind
 011E2EA8	def_11E2E8B	code
 011E2EEF	reference___stack_chk_guard_11e2eef	code
 011E3022	call___stack_chk_fail_11e3022	code
+011E3B20	BindSceneColorTargetsAndDepth	function
 011E3B38	reference___stack_chk_guard_11e3b38	code
+011E3B60	LoadSceneTargetDepthPointer	code
+011E3B67	LoadSceneFirstColorPointer	code
 011E3BC8	ReadSceneTargetThreadPointer	code
 011E3BD6	LoadSceneTargetRenderContext	code
+011E3BF2	TrimTrailingSceneColorTargets	code
 011E3C01	CompareSceneColorTargetCount	code
 011E42A6	call___stack_chk_fail_11e42a6	code
 011E431A	reference___stack_chk_guard_11e431a	code
@@ -268196,6 +268208,8 @@ va	name	kind
 0C064608	TransientTransitionA9AaFirstRoot	data
 0C0646A8	RetailStartupImRecipeReadyByte	data
 0C06A5E8	g_RopeManager	data
+0C08BBA0	g_ProxyPrimaryArraySemantic	data
+0C08BBA2	g_ProxySecondaryArraySemantic	data
 0C099E40	g_RetailGpuReadbackRingBankLock	data
 0C099E60	g_RetailGpuReadbackRingEntries	data
 0C099EA8	g_RetailGpuReadbackRingEntryCount	data
@@ -268367,6 +268381,7 @@ va	name	kind
 0D6663E0	g_retailSceneReconstructionDepth11Alias	data
 0D6FABB4	RetailRegularTailExpectedSecondDepthExtent	data
 0D6FABB8	g_retailSceneReconstructionDepth10Alias	data
+0D6FABC0	g_SceneColorTargetsFirstFour	data
 0D6FABE0	TemporalReconstructionInputReference28	data
 0D6FABF8	g_retailSceneReconstructionDepthSampledAlias	data
 0D6FF2C8	BillboardParameterBufferDefault	data

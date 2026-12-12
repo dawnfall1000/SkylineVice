@@ -1,0 +1,16 @@
+va	name	kind	comment
+011E3B20	BindSceneColorTargetsAndDepth	function	Default scene target state helper called from 011E19EB, 012063CA and 01207010. Binds up to six color targets and one depth target.
+011E3B60	LoadSceneTargetDepthPointer	code	Slot 0BF1A428 supplies the depth pointer compared against state +12510h.
+011E3B67	LoadSceneFirstColorPointer	code	Reads slot zero of the six scene color pointers.
+011E3BF2	TrimTrailingSceneColorTargets	code	Tests the local pointer array from the end until a populated slot is found or the count reaches zero.
+0D6FABC0	g_SceneColorTargetsFirstFour	data	Packed load group for scene color slots zero to three. Slots four and five follow at 0D6FABE0.
+001A8C70	BindAndDrawProxyInstanceArrays	function	Called from TranslateBillboardDrawRecord twice and ProxyDrawScopedTransientModel. Structured array branches use source +78h and optional +80h, count +8. Identity of elements unresolved.
+001A9737	LoadProxyPrimaryArray64	code	Source +78h into R13. Count dword +8 into R10D. 64 byte stride.
+001A9774	PublishProxyPrimaryArray64	code	world62z native context 10D7A16B100 slot 2DDh, ptr 10AAD7314C0 and count 31.
+001A9789	EncodeProxyPrimaryArrayCount64	code	world62z attempted write at 8. The native context has no console descriptor at inline record +18h.
+001A97A8	MarkProxyPrimaryArray64Dirty	code	Low semantic bits select dirty bit. Legacy release and pending size clear follow.
+001A9832	PublishProxySecondaryArray64	code	Optional +80h source, R10D count, semantic 0C08BBA2. Dirty tail at 001A9866.
+001A9ED9	PublishProxyPrimaryArray16	code	Source +78h in R13, EDX count, stride 16. Dirty tail at 001A9F08.
+001A9F91	PublishProxySecondaryArray16	code	Optional +80h source, EDX count, stride 16. Dirty tail at 001A9FC0.
+0C08BBA0	g_ProxyPrimaryArraySemantic	data	Zero skips publication. High bits select C0 slot. Shared by 16 and 64 byte array branches.
+0C08BBA2	g_ProxySecondaryArraySemantic	data	Optional second array binding at 001A9803 and 001A9F62.
