@@ -70,16 +70,21 @@ fn transfer(i: &Inst, mut st: State) -> State {
 }
 
 /// Vector-class instructions that cannot define VCC implicitly. `regs::access` under-approximates `swrite`, so
-/// everything not named here (VOPC, VOP3 with an SDST, carry-out/carry-in VOP2 forms, `v_readlane`, anything
+/// everything not named here (implicit VOPC, VOP3 with an SDST, carry-out/carry-in VOP2 forms, `v_readlane`, anything
 /// unknown) is assumed to clobber VCC.
 fn may_write_vcc(i: &Inst) -> bool {
     let n = i.name;
     match i.enc {
         Enc::MIMG | Enc::MUBUF | Enc::MTBUF | Enc::DS | Enc::EXP | Enc::FLAT | Enc::VINTRP | Enc::VOP1 => false,
         Enc::VOP2 => n.contains("_co_") || n.contains("addc") || n.contains("subb") || n.contains("cndmask_b64"),
+        // PS2421 at 0xbec names s[34:35] via SDWA.SD. transfer already
+        // invalidates the named mask via swrite, including an explicit VCC.
+        Enc::VOPC => !(i.w[0] & 0x1ff == 249 && i.w[1] & (1 << 15) != 0),
         // PS5996 keeps the table offset in VCC_LO from 0x644 through 0x744.
-        // These VOP3 forms write only a VGPR. Explicit swrites still apply in transfer.
-        Enc::VOP3 => !matches!((i.op, n), (0x141, "v_mad_f32") | (0x11f, "v_mac_f32")),
+        // PS2421 at 0xc14 and PS2438 at 0x528 also write only a VGPR.
+        Enc::VOP3 => !matches!((i.op, n),
+            (0x141, "v_mad_f32") | (0x11f, "v_mac_f32") |
+            (0x101, "v_cndmask_b32") | (0x342, "v_interp_p1ll_f16")),
         // PS2383 PC 0x2ec..0x2fc uses V_FMA_MIX_F32 between the index
         // shift and the T# fetch. Its sole destination is a VGPR.
         Enc::VOP3P => !matches!((i.op, n), (0x20, "v_fma_f32")),
@@ -183,5 +188,23 @@ mod tests {
         assert!(uniform_texture_offset(&[], &after_shift));
         after_shift.push(0x7d84_0081); // v_cmp_eq_u32 1, v0
         assert!(!uniform_texture_offset(&[], &after_shift));
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_respects_sdwa_mask_destination() {
+        let compare_select = [
+            0x7c08_38f9, 0x1606_a219, // SDWA compare into s[34:35]
+            0xd501_0016, 0x008a_2680, // v_cndmask_b32 v22
+        ];
+        assert!(uniform_texture_offset(&[], &compare_select));
+        assert!(!uniform_texture_offset(&[], &[0x7c08_38f9, 0x1606_ea19])); // explicit s[106:107]
+        assert!(!uniform_texture_offset(&[], &[0x7c08_38f9, 0x1606_2219])); // SD clear, implicit VCC
+        assert!(!uniform_texture_offset(&[0x7c08_38f9, 0x1606_8019], &[])); // s[0:1] kills shift input
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_survives_interp_until_vcc_write() {
+        assert!(uniform_texture_offset(&[], &[0xd742_000d, 0x0002_0085])); // v_interp_p1ll_f16 v13
+        assert!(!uniform_texture_offset(&[], &[0xd742_000d, 0x0002_0085, 0x7d84_0081]));
     }
 }

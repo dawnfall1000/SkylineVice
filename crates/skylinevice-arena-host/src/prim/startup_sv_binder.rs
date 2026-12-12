@@ -284,6 +284,8 @@ pub(crate) enum Source {
     ModelImageBank,
     /// Both PS2007/2008 sample paths for word 3 read a 2D array at local index zero.
     ProxyImageBank,
+    /// PS2421 and PS2438 read five and six flat 2D views respectively.
+    ProxyFlatImageBank(u32),
     /// No engine slot can serve it; the named owner must claim the binding.
     Owner(String),
 }
@@ -406,7 +408,8 @@ impl PlannedBinding {
     }
 
     fn explicit_image_bank(&self) -> bool {
-        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank | Source::ProxyImageBank)
+        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank
+            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_))
     }
 
     fn descriptor_count(&self) -> u32 {
@@ -414,6 +417,7 @@ impl PlannedBinding {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
             Source::MaterialImageBank => 5,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
+            Source::ProxyFlatImageBank(count) => count,
             _ => 1,
         }
     }
@@ -617,7 +621,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::MaterialImageBank | Source::ModelImageBank | Source::ProxyImageBank =>
+                Source::MaterialImageBank | Source::ModelImageBank | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) =>
                     bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
                     out.owner_claims.push((stage.flags, format!("binding {}: {what}", d.binding)));
@@ -1223,6 +1227,10 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
             (Source::MaterialImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
             (Source::ModelImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D1,
             (Source::ModelImageBank | Source::ProxyImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::D2,
+            (Source::ProxyFlatImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
+                ensure!(matches!(*count, 5 | 6), "unsupported proxy flat image count {count} at binding {}", b.binding);
+                ImageDim::D2
+            }
             _ => bail!("invalid material image bank stage {:?} at binding {}", b.stages, b.binding),
         };
         ensure!(
@@ -2017,8 +2025,7 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn proxy_image_bank_layout_separates_word_three_from_four_regular_fragment_views() -> Result<()> {
+    fn proxy_image_plan(flat: Source) -> Result<BindPlan> {
         use sv_shader::{Comp, ImageDim};
         let array = |binding, dim, arrayed| {
             let mut d = desc(binding, DescKind::SampledImage { dim, arrayed, ms: false, comp: Comp::Float },
@@ -2040,8 +2047,62 @@ mod tests {
         assert_eq!(plan.owner_claims.len(), 3);
         plan.owner_claims.clear();
         plan.bindings[0].source = Source::ModelImageBank;
-        plan.bindings[1].source = Source::ModelImageBank;
+        plan.bindings[1].source = flat;
         plan.bindings[2].source = Source::ProxyImageBank;
+        Ok(plan)
+    }
+
+    #[test]
+    fn proxy_image_bank_layout_counts_five_or_six_flat_views_and_one_layered_view() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        for count in [5, 6] {
+            let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
+            assert!(plan.require_automatic_images().is_err());
+            assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, count, 1]);
+            let limits = vk::PhysicalDeviceLimits {
+                max_descriptor_set_sampled_images: count + 2,
+                max_per_stage_descriptor_sampled_images: count + 1,
+                ..Default::default()
+            };
+            check_material_image_limits(&plan, &limits)?;
+            assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+                max_descriptor_set_sampled_images: count + 1, ..limits
+            }).is_err());
+            assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+                max_per_stage_descriptor_sampled_images: count, ..limits
+            }).is_err());
+            let rejects = |change: fn(&mut PlannedBinding)| {
+                let mut bad = plan.clone();
+                change(&mut bad.bindings[1]);
+                assert!(check_material_image_limits(&bad, &limits).is_err());
+            };
+            rejects(|b| b.stages = vk::ShaderStageFlags::MESH_EXT);
+            rejects(|b| b.stages |= vk::ShaderStageFlags::MESH_EXT);
+            rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: true, ms: false, comp: Comp::Float });
+            rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D1, arrayed: false, ms: false, comp: Comp::Float });
+            rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Uint });
+            rejects(|b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: true, comp: Comp::Float });
+            rejects(|b| b.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 16, dim: ImageDim::D2 });
+            rejects(|b| b.detail = BindingDetail::Single);
+            rejects(|b| b.ty = vk::DescriptorType::STORAGE_IMAGE);
+            rejects(|b| b.immutable = Some([0; 4]));
+            rejects(|b| b.slot = Some(SlotKey { stage: 0, table: Table::B, slot: 1, dword: 0 }));
+        }
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 64, max_per_stage_descriptor_sampled_images: 64,
+            ..Default::default()
+        };
+        for count in [0, 1, 2, 3, 4, 7, u32::MAX] {
+            let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
+            assert!(check_material_image_limits(&plan, &limits).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_image_bank_layout_separates_word_three_from_four_regular_fragment_views() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let plan = proxy_image_plan(Source::ModelImageBank)?;
         assert!(plan.require_automatic_images().is_err());
         assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, 4, 1]);
         let limits = vk::PhysicalDeviceLimits {

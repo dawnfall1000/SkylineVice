@@ -1688,3 +1688,35 @@ The integrated run passed 289 host checks and four staged checks. The staged PE 
 A broader offline inventory (`target/world67m/family.tsv`) covered 261 prop effect/pass pairs with 12 mesh and 12 pixel user dwords in passes 18–30. Thirty-six pixel programs lowered with the single-sample option. In addition to prop_batch, cutout_hbb, standard_fabric and um_wind have the six-word read pattern on passes 20, 21, 26 and 27. The mesh material load and some pixel scalar loads move. This is a lead for shared material dispatch. Neither full pipeline compatibility nor live use follows from that count.
 
 Normal startup reached decoded intro frame 450. In job 69 serial 38801, prop_batch 20 recorded an indirect draw at offset 70800 after resolving its six material words and independent B168 array. That brings the observed job to six distinct effect/pass combinations. The next 002EBB00 bind lacked a typed material for prop_batch_retroreflection 20. The linked pass then failed at 002F4EF0. No world submission, sampling results or pixels were verified. See `target/ps5-kyty-world67m.log.err` and `target/world67m-run.txt`.
+
+## world67n Layered props at the shared material bind
+
+World67m first encountered prop_batch_retroreflection 20 under 002EBB00. The engine already selects the effect, pass, material set and trailing record. Resolve them together before 002EBC50 turns the pointer into a storage-relative scalar. Capture only the verified span while retaining the original material stamp, user window and failure paths. Reuse the same image owners and leases as world67m. Only the native record receives separate dense indices for the mesh, flat pixel and layered pixel descriptors.
+
+The first stage reads its register base at 002EBCF0. The second stage at 002EBD0C checks the user limit at 002EBD18. Zword graph `a4416af122650b3ab4e3a3815237879bf126039c74c8e364cdeb746e5111cc74` and artifact `1bcfb4f67d65c5720f2df20d6b95175106c5b43817ef743791b11069915acc92` were partial with 13 unknowns. Register and offset evidence comes from the original ELF and the mounted programs. [Three new names and five comments](world67n-names.tsv) [verified on reopen](world67n-verify.tsv) at SHA-256 `3496a208fd0f98391290f6aa6eb8c48d55d1c2534bbba0081f2118002d8f6089`. The eight query copies and two named pseudo-C functions refreshed. Zword verified 16,023 names at revision 16.
+
+All profiles below use word 2 for the mesh 1D view. The column for the array gives the zero-based destination of the pixel 2D array. All remaining destinations supply ordinary pixel 2D views. The [paired profiles](../../../crates/skylinevice-arena-host/src/prim/native_geometry/proxy_contract.rs) retain the hashes, selector checks, scalar reads and three array sample sites for passes 20, 21, 26 and 27.
+
+| prop_batch suffix | Pass 20 mesh and pixel | Words | Array |
+| --- | --- | --- | --- |
+| base | 1873 / 2007 | 6 | 3 |
+| cutout_hbb | 1945 / 2114 | 6 | 3 |
+| standard_fabric | 2391 / 2585 | 6 | 3 |
+| um_wind | 2429 / 2645 | 6 | 3 |
+| anisotropy | 1917 / 2076 | 7 | 3 |
+| retroreflection | 2252 / 2421 | 7 | 3 |
+| dirt | 2042 / 2208 | 7 | 4 |
+| dirt_um_wind | 2066 / 2227 | 7 | 4 |
+| dirt_cutout | 2146 / 2300 | 7 | 4 |
+| standard_fabric_dirt | 2409 / 2604 | 7 | 4 |
+| retroreflection_dirt | 2146 / 2438 | 8 | 4 |
+
+The shared mesh 2146 needs different pixel spans. PS2438 reads word 7 at D4Ch. PS2300 stops at word 6. PS2421 loads the index at B78h into s106. The SDWA comparison at BECh writes s34–35, and C14h writes a vector register. The shift at C30h and fetch at C3Ch therefore retain a lane-uniform index for the E90h implicit sample. PS2438 likewise keeps the shifted scalar across vector interpolation at 528h. A genuine VCC write still invalidates the proof.
+
+The first integrated check caught two more differences before boot. Wind mesh programs also sample through 400h and 420h, so both sampler 66 bindings matter. PS2076 at 2D8h and PS2585 at 524h use half interpolation. Its attribute selector and unused phase-one operand caused reflection to treat the pointer at USER6+0 as numeric data. The block contains a single table F address (9666C6BD). Only the actual IJ operand and phase-two accumulator can read scalar data here. This preserves the address path without turning it into an extra buffer descriptor.
+
+The second mounted run served 36 pairs and found a second mesh image bank in the eight wind pairs. Those eight stay out of live material admission. The census explicitly expects an unserved D2 array and its count there, and the bind test checks for untouched engine state. Mesh 2429 reads a 90h-stride record from USER2+530h, independent of the material. The next section tracks this dependency. Other passes remain separate, including the control flow at 22/28 and the runtime LOD queries at 23/24/29/30. A matching mesh alone is insufficient.
+
+The final run passed 16 shader checks and 292 host checks including the mounted census. See `target/world67n/reflect.log`, `integrated3.log` and `proxy3.tsv` in the same folder. The four staged PE checks passed. The staged DLL SHA-256 was `bd263a5e4f191b936f749b164236c7484333135f6b0f7ae00d17fb1d4feb8e5c`. The preboot census counted 327 uncovered entries.
+
+Normal startup reached decoded intro frame 450. Job 69 serial 30245 recorded seven effect/pass combinations, now including prop_batch_retroreflection 20. Prop_batch_dirt 20 reached assembly and refused an empty A142 at side 0 dword 28. The diagnostic also lists A63/70, A79/102, A146/110 and A145/178. Check the mapped owners before interpreting every unvisited slot as missing. The terminal trap at 910052800h follows the named refusal. No world GPU submission, completion or visible 3D was established. See `target/ps5-kyty-world67n.log.err` and `target/world67n-run.txt`.

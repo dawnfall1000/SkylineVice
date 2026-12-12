@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67m](docs/engine/boundary-coverage/world62.md#world67m-streamed-view-identity-at-the-reader) recorded prop_batch pass 20 in job 69, then stopped at prop_batch_retroreflection 20. World submission remains unverified.
-- **Next** — Recover the paired material reads and implicit array sample for retroreflection and its variants before binding the prebuilt scalar.
+- **Last boot** — [world67n](docs/engine/boundary-coverage/world62.md#world67n-layered-props-at-the-shared-material-bind) recorded seven job 69 combinations through retroreflection 20. Prop_batch_dirt 20 stopped at A142. No world submission yet.
+- **Next** — Map A142, A63 and A79 as a group and verify the existing A146 and A145 sources before the next boot. Keep both wind profiles pending their independent mesh bank.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67n)
+
+- Added layered material profiles and corrected scalar use in shader translation. 36 mounted pairs passed, eight wind pairs remain explicitly unserved. Passed 16 shader, 292 host and four staged checks. Census found 327 uncovered entries.
+- [Normal boot and verified IDA labels](docs/engine/boundary-coverage/world62.md#world67n-layered-props-at-the-shared-material-bind).
 
 ### 2026-12-12 (world67m)
 

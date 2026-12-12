@@ -44,6 +44,7 @@ fn mounted_proxy_family() -> Result<()> {
     let mut material_passes = Vec::new();
     let mut lod_passes = Vec::new();
     let mut batch_passes = Vec::new();
+    let mut missing_wind_banks = Vec::new();
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -128,16 +129,22 @@ fn mounted_proxy_family() -> Result<()> {
                     if paired {
                         let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages,
                             fragment.ok_or_else(|| anyhow::anyhow!("no material pixel stage"))?)?;
-                        ensure!(proxy_contract::lod_pair(&input, &ps) || proxy_contract::batch_pair(&input, &ps),
+                        ensure!(proxy_contract::lod_pair(&input, &ps) || proxy_contract::batch_pair(&name, &input, &ps),
                             "unsupported proxy shader pair");
                         expected.extend([(Flags::FRAGMENT, 10), (Flags::FRAGMENT, 11)]);
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
-                        ensure!(fixed == [(66, false), (67, false), (75, false), (82, false)],
+                        // Wind meshes also sample through 400h and 420h. Keep both
+                        // stages' slot 66 bindings in the comparison.
+                        let slots: &[u32] = match name.as_ref() {
+                            "prop_batch_um_wind" | "prop_batch_dirt_um_wind" => &[64, 66, 66, 67, 75, 82],
+                            _ => &[66, 67, 75, 82],
+                        };
+                        ensure!(fixed.iter().copied().eq(slots.iter().map(|&s| (s, false))),
                             "unexpected paired proxy sampler slots {fixed:?}");
                     }
                     let bank = super::model_material::claim_proxy(&mut plan, &mesh, paired)?;
-                    if name == "prop_batch" {
+                    if proxy_contract::batch_layout(&name).is_some() {
                         ensure!(matches!(bank, super::model_material::ProxyBank::Batch(_)),
                             "missing layered material bank");
                     }
@@ -223,8 +230,8 @@ fn mounted_proxy_family() -> Result<()> {
                     if name == "prop_batch_lod" && proxy_contract::material_word(&input).is_some() {
                         lod_passes.push(pass.ordinal);
                     }
-                    if name == "prop_batch" && proxy_contract::material_word(&input).is_some() {
-                        batch_passes.push(pass.ordinal);
+                    if proxy_contract::batch_layout(&name).is_some() && proxy_contract::material_word(&input).is_some() {
+                        batch_passes.push((name.to_string(), pass.ordinal));
                     }
                     if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
                         packed[pass.ordinal - 18] = true;
@@ -247,6 +254,15 @@ fn mounted_proxy_family() -> Result<()> {
                 }
                 Err(err) => format!("{err:#}").replace(['\t', '\n', '\r'], " "),
             };
+            if matches!(name.as_ref(), "prop_batch_um_wind" | "prop_batch_dirt_um_wind")
+                && matches!(pass.ordinal, 20 | 21 | 26 | 27)
+            {
+                ensure!(proxy_contract::batch_layout(&name).is_none()
+                    && result.contains("unserved") && result.contains("RuntimeSampledImageArray { entry_bytes: 32, dim: D2 }")
+                    && result.contains("RuntimeSampledImageCount"),
+                    "unexpected wind ownership {name} pass {} {result}", pass.ordinal);
+                missing_wind_banks.push((name.to_string(), pass.ordinal));
+            }
             writeln!(
                 report,
                 "{name}\t{}\t{}\t{:?}\t{:016x}\t{fields}\t{result}",
@@ -262,8 +278,17 @@ fn mounted_proxy_family() -> Result<()> {
         "incomplete proxy parameter coverage {material_passes:?}");
     ensure!([18, 19, 20, 24, 25, 26].iter().all(|p| lod_passes.contains(p)),
         "incomplete LOD parameter coverage {lod_passes:?}");
-    ensure!([20, 21, 26, 27].iter().all(|p| batch_passes.contains(p)),
-        "incomplete prop_batch coverage {batch_passes:?}");
+    for effect in proxy_contract::batch_effects() {
+        for pass in [20, 21, 26, 27] {
+            if matches!(effect, "prop_batch_um_wind" | "prop_batch_dirt_um_wind") {
+                ensure!(missing_wind_banks.iter().any(|(n, p)| n == effect && *p == pass),
+                    "unaccounted wind bank {effect} pass {pass}");
+            } else {
+                ensure!(batch_passes.iter().any(|(n, p)| n == effect && *p == pass),
+                    "missing paired material {effect} pass {pass}");
+            }
+        }
+    }
     ensure!(cleared == [true; 3], "cleared proxy coverage {cleared:?}");
     ensure!(packed == [true; 2], "packed PARAM4 proxy coverage {packed:?}");
     eprintln!("proxy census [fast launch, candidates, planned] {totals:?}");

@@ -1,5 +1,5 @@
 //! Job 70 splits five material T32 references by consuming view type.
-//! Job 69 uses one mesh image for SLOD, five words for LOD, and six for prop_batch.
+//! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight for layered prop materials.
 use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord}};
 use super::*;
 use binder::{Class, Source};
@@ -169,8 +169,9 @@ impl ProxyBank {
         ensure!(enabled.sampled_image_array_non_uniform_indexing(), "missing sampled array indexing");
         let limits = proxy_bank::queue_limits(rec, enabled)?;
         let (array_id, count_id) = match (self, payload.record) {
-            (Self::Batch(layout), ProxyRecord::Batch(words)) => {
-                let (record, banks) = remap_batch(words, |dest, id, ty| {
+            (Self::Batch(layout), ProxyRecord::Batch { words, count, layered }) => {
+                let ids = words.get(..count).context("oversized proxy material")?;
+                let (record, banks) = remap_batch(ids, layered, |dest, id, ty| {
                     depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
                 })?;
                 return layout.writes(image, plan, &limits, &record, banks);
@@ -290,19 +291,21 @@ pub(super) fn push(
     })
 }
 
-// PS2007/2008 and PS2013/2014 read dword 3 as a layered texture on
-// both sides of PC3B8. The mesh reads dword 2. Keep the two index spaces
-// independent even when an ID is repeated in the material.
+// Keep all three index spaces independent, including repeated T32 IDs.
+// The mesh consumes word 2. Dirt variants move the layered view to word 4.
 fn remap_batch<T>(
-    words: [u32; 6],
+    words: &[u32],
+    layered: usize,
     mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
-) -> Result<([u8; 24], [Vec<T>; 3])> {
-    let mut record = [0; 24];
-    let mut banks = [Vec::with_capacity(1), Vec::with_capacity(4), Vec::with_capacity(1)];
-    for (i, id) in words.into_iter().enumerate() {
+) -> Result<(Vec<u8>, [Vec<T>; 3])> {
+    ensure!(matches!((words.len(), layered), (6, 3) | (7, 3 | 4) | (8, 4)),
+        "unsupported proxy material size {} or layered word {layered}", words.len());
+    let mut record = vec![0; 4 * words.len()];
+    let mut banks = [Vec::with_capacity(1), Vec::with_capacity(words.len() - 2), Vec::with_capacity(1)];
+    for (i, &id) in words.iter().enumerate() {
         let (bank, ty) = match i {
             2 => (0, vk::ImageViewType::TYPE_1D),
-            3 => (2, vk::ImageViewType::TYPE_2D_ARRAY),
+            _ if i == layered => (2, vk::ImageViewType::TYPE_2D_ARRAY),
             _ => (1, vk::ImageViewType::TYPE_2D),
         };
         let view = resolve(i, id, ty).with_context(|| format!("batch dword {i} T32 {id:#x} {ty:?}"))?;
@@ -424,7 +427,12 @@ impl<const N: usize> Material<N> {
                 .iter_mut()
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
-            b.source = if i == 2 { Source::ProxyImageBank } else { Source::ModelImageBank };
+            b.source = match (i, elements.len()) {
+                (0, 1) | (1, 4) => Source::ModelImageBank,
+                (1, n @ (5 | 6)) => Source::ProxyFlatImageBank(n as u32),
+                (2, 1) => Source::ProxyImageBank,
+                (_, n) => bail!("invalid material bank {i} length {n}"),
+            };
             writes.push(buffer(
                 self.counts[i],
                 &(elements.len() as u32).to_le_bytes(),
@@ -482,15 +490,40 @@ mod tests {
     #[test]
     fn proxy_batch_separates_layered_and_flat_image_indices() -> Result<()> {
         let ids = [12, 14, 17, 81, 11, 12];
-        let (record, [mesh, pixel, layers]) = remap_batch(ids, |i,id,ty| Ok((i,id,ty)))?;
+        let (record, [mesh, pixel, layers]) = remap_batch(&ids, 3, |i,id,ty| Ok((i,id,ty)))?;
         assert_eq!(record.as_slice(), [0u32,1,0,0,2,3].map(u32::to_le_bytes).as_flattened());
         assert_eq!(mesh, [(2,17,vk::ImageViewType::TYPE_1D)]);
         assert_eq!(layers, [(3,81,vk::ImageViewType::TYPE_2D_ARRAY)]);
         assert_eq!(pixel, [(0,12),(1,14),(4,11),(5,12)].map(|(i,id)| (i,id,vk::ImageViewType::TYPE_2D)));
-        assert!(remap_batch(ids, |_,_,ty| {
+        assert!(remap_batch(&ids, 3, |_,_,ty| {
             ensure!(ty != vk::ImageViewType::TYPE_2D_ARRAY, "unpublished array view");
             Ok(())
         }).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_batch_layout_keeps_original_destinations_and_dense_indices() -> Result<()> {
+        let ids = [13, 11, 12, 14, 14, 15, 16, 11];
+        for (size, layer) in [(7, 3), (7, 4), (8, 4)] {
+            let (record, [mesh, pixel, layers]) =
+                remap_batch(&ids[..size], layer, |i, id, ty| Ok((i, id, ty)))?;
+            assert_eq!(record.len(), size * 4);
+            assert_eq!(mesh, [(2, 12, vk::ImageViewType::TYPE_1D)]);
+            assert_eq!(layers, [(layer, 14, vk::ImageViewType::TYPE_2D_ARRAY)]);
+            assert_eq!(pixel.len(), size - 2);
+            for (i, bytes) in record.chunks_exact(4).enumerate() {
+                let index = u32::from_le_bytes(bytes.try_into()?) as usize;
+                if i == 2 || i == layer {
+                    assert_eq!(index, 0);
+                } else {
+                    assert_eq!(pixel[index], (i, ids[i], vk::ImageViewType::TYPE_2D));
+                }
+            }
+        }
+        for (size, layer) in [(5, 3), (6, 4), (7, 2), (8, 3)] {
+            assert!(remap_batch(&ids[..size], layer, |_,_,_| Ok(())).is_err());
+        }
         Ok(())
     }
 

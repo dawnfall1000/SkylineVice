@@ -715,6 +715,15 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
             }
         }
         Enc::VOP3 | Enc::VOP3P => {
+            // Half interpolation uses SRC0 as an attribute selector. P1
+            // leaves SRC2 unused, even when its zero bits resemble s0.
+            if let Some(p) = crate::interp16::decode(i) {
+                push(p.ij, 1);
+                if !p.phase1 {
+                    push(p.acc, 1);
+                }
+                return;
+            }
             for k in 0..vop3_source_count(i) {
                 let s = i.vop3_src_raw(k);
                 if s < 128 {
@@ -2247,6 +2256,29 @@ pub fn check_binding_compat(b: &ReflectedBinding, facts: &BindingFacts) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_interp_does_not_read_table_f_pointer_as_numeric_data() {
+        let check = |dst: u32, op: u32, src: u32, numeric: bool| {
+            let words = [
+                0xf404_0003 | (dst << 6), 0xfa00_0000, // s_load_dwordx2 from USER[6]+0
+                op, src, 0xbf81_0000,
+            ];
+            let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut input = StageInput::new(crate::StageKey::default(), crate::Stage::Pixel, &code);
+            input.user_sgprs = 8;
+            let r = reflect(&prog, &input, &ReflectOptions::default()).unwrap();
+            assert_eq!(r.site(0).res.is_some(), numeric, "{op:08x} {src:08x}");
+        };
+        check(0, 0xd742_0006, 0x0002_0104, false); // PS2585: unused SRC2
+        check(70, 0xd742_000e, 0x0002_0047, false); // PS2076: attribute selector 0x47
+        check(4, 0xd75a_0008, 0x041a_0304, false); // P2: v1 and v6
+        check(4, 0xd75a_0008, 0x041a_0204, false); // P2: low-half attribute 4
+        check(70, 0xd742_0006, (70 << 9) | 0x104, true); // P1: scalar I in s70
+        check(0, 0xd75a_0008, 0x0418_0104, true); // P2: scalar J in s0
+        check(70, 0xd75a_0008, (71 << 18) | 0x0002_0304, true); // P2: accumulator in s71
+    }
 
     #[test]
     fn split_static_descriptor_requires_adjacent_dwords_from_one_base() {
