@@ -1,0 +1,11 @@
+va	name	kind	comment
+013394FE	LoadColorPickerRootForGraphics	code	Stock 0BED1A20 load. world62e status 2. world62f logged primary zero, semantic 0254 and native token on persistent thread block. Returned through 0133456C.
+06F6853D	LoadDeferredLightingOwnerAfterFramePreparation	code	world62f reached this load of D7000F0 after the frame preparation call returned.
+06F6855A	ReadDeferredLightingChildForFrameAccess	code	Load owner +90h. RAX at next guard was 1017597430 in world62f.
+06F68569	SelectDeferredFormat1cForFrameAccess	code	Child +7FE8. Native owner leaves wrapper null. world62f UD2 guest 0FFAB9F5 in Anchor9 before this load. Preserve flags for 06F68574.
+06F68570	ReadDeferredFormat1cFrameBacking	code	Stock RBX from wrapper +8. Used by the third declaration at 06F68675.
+06F685D9	DeclareFirstFrameGraphicsResource	code	First independent 0023F890 graphics 83h declaration from R15 +28h when backing ID is in range.
+06F6864B	DeclareSecondFrameGraphicsResource	code	Second independent 0023F890 graphics 83h declaration from R14 +28h when backing ID is in range.
+06F68675	SelectDeferredFormat1cFrameRecord	code	RBX +28h record. Stock loads backing at record +8 and uses packed range for type 0980h or whole resource otherwise.
+06F686BD	DeclareDeferredFormat1cFrameAccess	code	Static graphics lane 0 mode 83h to 0023F890. S1 order only preserves layouts. Does not prove sampling.
+06F686C2	ResumeAfterDeferredFormat1cFrameAccess	code	Common continuation after third declaration and out of range branch. Next optional indexed backing declaration precedes 0406A280.
