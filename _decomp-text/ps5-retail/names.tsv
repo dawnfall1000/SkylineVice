@@ -5240,6 +5240,9 @@ va	name	kind
 002E0BEA	resolve_pointers_for_context_bindings	code
 002E0F30	DrawDrawableModelPassGeometries_2E0F30	function
 002E0F4D	reference___stack_chk_guard_2e0f4d	code
+002E0F86	FilterPassGeometryLaneMask	code
+002E0FCC	LoadOriginalPassLaneModelList	code
+002E1031	FilterReversePassModel	code
 002E18B8	reference___stack_chk_guard_2e18b8	code
 002E1C8D	call___stack_chk_fail_2e1c8d	code
 002E1D68	call_sceKernelWaitSema_2e1d68	code
@@ -5675,8 +5678,12 @@ va	name	kind
 00320F88	reference___stack_chk_guard_320f88	code
 00320FAB	call___stack_chk_fail_320fab	code
 00322D80	DrawDrawableModelLod	function
+00322DDB	LoadExactDrawableLodMask	code
 00322E00	def_32334B	code
+00322E36	ReadDrawableModelOverride	code
 00323293	def_322FD3	code
+0032346C	SubmitDrawableModelPrefix	code
+003235C2	SubmitDrawableModelRange	code
 003235F0	DrawDrawableLodWithRangeSetup	function
 00323604	reference___stack_chk_guard_323604	code
 00323654	reference___stack_chk_guard_323654	code
@@ -66885,6 +66892,7 @@ va	name	kind
 028A9594	reference___stack_chk_guard_28a9594	code
 028A96E0	reference___stack_chk_guard_28a96e0	code
 028A9925	call___stack_chk_fail_28a9925	code
+028A9980	DecodeProxyFirstTransform	function
 028A99FA	reference___stack_chk_guard_28a99fa	code
 028A9E02	reference___stack_chk_guard_28a9e02	code
 028AA522	call___stack_chk_fail_28aa522	code
@@ -167754,6 +167762,11 @@ va	name	kind
 063453B5	reference___stack_chk_guard_63453b5	code
 0634598D	call___stack_chk_fail_634598d	code
 06345A34	reference___stack_chk_guard_6345a34	code
+06345BEC	SetProxyDrawStencil	code
+06345C09	SelectProxyDrawableLane	code
+06345D2D	EvaluateProxyDrawSuppression	code
+06345F39	TestProxyPassGeometryRoute	code
+063460C5	SubmitProxyPassGeometry	code
 063461AB	reference___stack_chk_guard_63461ab	code
 06346E13	call___stack_chk_fail_6346e13	code
 06348141	reference___stack_chk_guard_6348141	code
@@ -167796,7 +167809,13 @@ va	name	kind
 0634FAB0	ProxyRestorePostDrawState	function
 0634FD60	ProxyDrawTransformPair	function
 0634FD74	reference___stack_chk_guard_634fd74	code
+0634FD8B	PublishTransformPairDrawState	code
+0634FDED	ExpandFirstTransformScale	code
+0634FE65	ExpandSecondTransformScale	code
+0634FEF0	SubmitTransformPairToDrawable	code
+0634FEFE	RestoreTransformPairDrawState	code
 0634FF1F	call___stack_chk_fail_634ff1f	code
+0634FF60	DecodeProxySecondTransform	function
 063500D4	reference___stack_chk_guard_63500d4	code
 06350602	reference___stack_chk_guard_6350602	code
 06350624	call___stack_chk_fail_6350624	code
@@ -265491,6 +265510,9 @@ va	name	kind
 0A0C8F40	RetailUiMovieLayerHashActivatedSecondary20Vtable	data
 0A0C8F70	RetailUiMovieLayerHashActivatedSecondary28Vtable	data
 0A0E9C80	RegularOwnerRetireOwnerVtable	data
+0A1B81E8	TransformPairAlternateStateVtable	data
+0A1B86D8	DepthTransformPairProxyVtable	data
+0A1B8D58	TransformPairProxySiblingVtable	data
 0A1BA650	RenderPhaseBaseVtable	data
 0A1BA720	ScannedRenderPhaseBaseVtable	data
 0A1BA800	RenderPhaseType42Vtable	data

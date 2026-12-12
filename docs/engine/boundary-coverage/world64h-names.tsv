@@ -1,0 +1,26 @@
+va	name	kind	comment
+0A1B86D8	DepthTransformPairProxyVtable	data	First selected job65 proxy in world64g lists 360 and 320. ELF RELA slots 30h=0634FD60, 80h=028AC9A0, 88h=0634FAB0, B8h=028A9980, C0h=0634FF60.
+0A1B8D58	TransformPairProxySiblingVtable	data	ELF RELA matches 0A1B86D8 in slots 30h,80h,88h,B8h,C0h. Other slots may differ.
+0A1B81E8	TransformPairAlternateStateVtable	data	ELF RELA slots 30h,B8h,C0h match 0A1B86D8. Different state callbacks 0633FC60 and 063411F0.
+028A9980	DecodeProxyFirstTransform	function	B8h getter. First matrix at +40h. Also inlined in 0634FD60.
+0634FF60	DecodeProxySecondTransform	function	C0h getter. Second matrix at +80h. Also inlined in 0634FD60.
+0634FD8B	PublishTransformPairDrawState	code	Pre callback +80h. For vptr 0A1B86D8 target is 028AC9A0.
+0634FDED	ExpandFirstTransformScale	code	Two shuffles form row1.w,row1.w,row2.w,row1.w then add one per lane. Scale first three rows and clear row1.w and row2.w. Translation copied unchanged.
+0634FE65	ExpandSecondTransformScale	code	Same operation on the +80h matrix.
+0634FEF0	SubmitTransformPairToDrawable	code	Drawable +8, params, byte +139h bit 0, two expanded matrices, and job==60 with flag bit 15 from +123h.
+0634FEFE	RestoreTransformPairDrawState	code	Post callback +88h. For vptr 0A1B86D8 target is 0634FAB0.
+06345A20	SelectProxyDrawableDrawPath	function	Shared by transform-pair, scoped and embedded proxies. Applies stencil and virtual candidate selection before pass geometry, LOD or alternate paths.
+06345BEC	SetProxyDrawStencil	code	002C7050 receives proxy byte +120h and zero.
+06345C09	SelectProxyDrawableLane	code	TZCNT of params byte +9 masked by 1Fh. Zero yields lane 32.
+06345CD5	LoadProxyCandidateWeightFlags	code	Word +118h. If (word AND 500h)==100h use bit11 ? zero : low byte times float 3B808081h. Otherwise use 0B3F55C4.
+06345D2D	EvaluateProxyDrawSuppression	code	0031DC30 receives proxy, low nibble +12Bh, lane, bit 8 of +123h flags and scalar. True leaves draw path.
+0031DC48	CheckVirtualRenderCandidateEnable	code	TLS -10BEh must equal one, otherwise returns false.
+06345F39	TestProxyPassGeometryRoute	code	Nonzero TLS -E8h selects pass geometry branch subject to LOD and coverage gates.
+063460C5	SubmitProxyPassGeometry	code	002E0F30 receives drawable, both transforms, packed view-kind and lane.
+002E0F86	FilterPassGeometryLaneMask	code	Clear bit 16 of first nonzero lane mask. Require high and low byte-group intersections.
+002E0FCC	LoadOriginalPassLaneModelList	code	Use original lane at drawable+50h even when a later mask supplied admission.
+002E1031	FilterReversePassModel	code	Read model +34h mask against view-kind shifted by 8 before material selection.
+00322DDB	LoadExactDrawableLodMask	code	Read drawable+80h+4*lane. Unlike 002E0F30 uses the selected lane directly.
+00322E36	ReadDrawableModelOverride	code	TLS -12D4h equal to FFFFFFFFh traverses all models, otherwise selects one index.
+0032346C	SubmitDrawableModelPrefix	code	Selector 3 all-model path emits mode zero from 0 to total minus tail when nonempty.
+003235C2	SubmitDrawableModelRange	code	Common material selection call including selector 3 mode 4 tail from total minus tail to total.
