@@ -1,0 +1,18 @@
+va	name	kind	comment
+024A1A2E	FindFirstFreeCullGroupSlot	code	TZCNT of available bucket lanes, starting in bucket zero. Fresh seven-key batches fit below the 13-key resize threshold.
+024A1AB2	StoreCullVariationTechniquePair	code	32-byte slot. Variation at zero and technique at four. Counters start at zero.
+024A187F	AppendCullGroupOwner	code	Append the item pointer to the group vector in source-pair order.
+024A2159	BeginCullGroupSlotWalk	code	Scan forward from lane zero over 16-slot buckets. 80h sentinel skipped by overflow from zero minus tag.
+024A279A	AdvanceCullGroupSlotWalk	code	Resume at next slot after a group. 024A27C7 skips unused tags. No sort by technique.
+024A2358	ResetCullGroupLaneOffset	code	New group starts lane zero. Charge and range persist on shared table across groups.
+024A246F	TestCullWorkRecordCapacity	code	Unsigned candidate charge above table +40h breaks before consumption. Retry after batch flush.
+024A26E6	RetryUnconsumedCullItems	code	Same group lane offset survives a flush while shared charge and range reset.
+024A23CB	FlushDirectCullCapacityBatch	code	Direct queue flush before retry. 0634F158 resets charge and range.
+024A2409	FlushAsyncCullCapacityBatch	code	Async queue flush before retry. 0634E739 resets charge and range.
+024A287C	FlushFinalAsyncCullBatch	code	After last occupied slot, flush remaining accumulated range.
+0634E739	ResetAsyncCullChargeRange	code	Store 0, UINT_MAX, 0 to shared table +8,+C,+10h on empty and completed paths.
+0634F158	ResetDirectCullChargeRange	code	Same shared table reset as 0634E739 for direct queue.
+024A16CB	StoreCullSourceDescriptorIndex	code	Source +68h present. Reference derived from resource +28h then +18h, in 16-byte units. CS619 PC54 reads +28h.
+024A16E9	StoreCullSourceDataOffset	code	Alternative to descriptor index. Uses source +78h relative to shared arena or minus one for descriptor path.
+024A17DB	StoreCullGroupLaneBase	code	Prior padded lane count. CS619 PC38 reads this and source count then subtracts lane base at PC44.
+024A1862	StoreCullArgumentRowOffset	code	Arguments table +38h plus owner +74h times 16, relative to arena. Native equivalent needs a row index.

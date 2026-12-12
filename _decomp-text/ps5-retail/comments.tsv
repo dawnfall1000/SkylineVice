@@ -101606,26 +101606,39 @@ va	kind	text
 024A1419	line_rpt	world63i [70d5dde00d3b:18] | Flag +A4h bit zero overrides the phase and source variation. Optional resource override follows.
 024A143C	line_rpt	r21-r24: IndexInstanceCullingTechniqueSelectorForBatch: BuildScheduledComputeItemBatches indexes authored technique selectors 0BF6EC50..54 immediately after this RIP load; used as part of the batch key. Confirmed in original ELF and stock in r21 PE. [ida-queue-r21-p5-r22-addendum.json]
 024A1443	line_rpt	world63i [70d5dde00d3b:19] | Select technique byte for group key with variation. 024A149F and 024A14A6 compare both components.
+024A16CB	line_rpt	world63m [2fe8791dee47:15] | Source +68h present. Reference derived from resource +28h then +18h, in 16-byte units. CS619 PC54 reads +28h.
+024A16E9	line_rpt	world63m [2fe8791dee47:16] | Alternative to descriptor index. Uses source +78h relative to shared arena or minus one for descriptor path.
 024A17CF	line_rpt	world63i [70d5dde00d3b:20] | First qword of item is source. Its dword +8 goes to record +40h and contributes ceil of f32 count divided by 64 workgroups.
+024A17DB	line_rpt	world63m [2fe8791dee47:17] | Prior padded lane count. CS619 PC38 reads this and source count then subtracts lane base at PC44.
 024A17DE	line_rpt	scheduled_compute_test_twelve_byte_item_span. Tests item +0x88 for the 12-byte span path. The source view can be explicit or fall back to aggregate binding. Access direction remains unverified.
 024A1815	line_rpt	scheduled_compute_item_read_fallback_aggregate_index. When no separate resource is present on the selected source branch, stores aggregate index at record +0x44 and source +0x78 pointer relative to legacy base at +0x48. Source range bounds and GPU access directions are unverified.
 024A1837	line_rpt	scheduled_compute_item_write_span_offset_and_count. Stores record +0x4C offset and +0x50 count in 12-byte units on this branch. Complement uses offset +0x54 and four-byte units. The count supplies contiguous coverage only for complete elements. Shader use remains unverified.
 024A184B	line_rpt	world63h [b892a4df75a0:5] | Shared table +38h. The following item +74h ordinal scales by 16 before the record offset store.
-024A1862	line_rpt	world63h [b892a4df75a0:6] | Destination +58h receives relative byte offset of shared indirect row or minus one. Native owner needs the backing and offset before subtraction.
-024A187F	line_rpt	scheduled_compute_append_item_to_selected_batch. Appends the item after assembling its CPU record. The later CPU work-list builder retains record offsets and contribution count.
+024A1862	line_rpt	world63h [b892a4df75a0:6] | Destination +58h receives relative byte offset of shared indirect row or minus one. Native owner needs the backing and offset before subtraction.\nworld63m [2fe8791dee47:18] Role/alias: StoreCullArgumentRowOffset. | Arguments table +38h plus owner +74h times 16, relative to arena. Native equivalent needs a row index.
+024A187F	line_rpt	scheduled_compute_append_item_to_selected_batch. Appends the item after assembling its CPU record. The later CPU work-list builder retains record offsets and contribution count.\nworld63m [2fe8791dee47:4] Role/alias: AppendCullGroupOwner. | Append the item pointer to the group vector in source-pair order.
 024A18B2	line_rpt	world63i [70d5dde00d3b:21] | Two dword counters per group track total input count and total padded lanes. Prior padded count goes to record +3Ch.
+024A1A2E	line_rpt	world63m [2fe8791dee47:2] | TZCNT of available bucket lanes, starting in bucket zero. Fresh seven-key batches fit below the 13-key resize threshold.
+024A1AB2	line_rpt	world63m [2fe8791dee47:3] | 32-byte slot. Variation at zero and technique at four. Counters start at zero.
 024A1B7B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 024A1FAE	line_rpt	scheduled_compute_test_post_device_mode. Compares renderer mode byte 0x0E7BBB11 with 1. Other values branch to 0x024A1E35. Value 1 falls through into a separate conditional route, so publishing it can change workload reachability.
+024A2159	line_rpt	world63m [2fe8791dee47:5] | Scan forward from lane zero over 16-slot buckets. 80h sentinel skipped by overflow from zero minus tag.
 024A2283	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 024A22C2	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 024A2306	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+024A2358	line_rpt	world63m [2fe8791dee47:7] | New group starts lane zero. Charge and range persist on shared table across groups.
+024A23CB	line_rpt	world63m [2fe8791dee47:10] | Direct queue flush before retry. 0634F158 resets charge and range.
+024A2409	line_rpt	world63m [2fe8791dee47:11] | Async queue flush before retry. 0634E739 resets charge and range.
 024A2463	line_rpt	r21-r24: CheckScheduledCullItemCapacityCharge: Static and byte-checked. S=owner[158]; add item+94 to state+8 and compare unsigned to state+40. Over-capacity item remains unconsumed; accepted items update charge and covered range at state+8/C/10. [ida-queue-r21-p4.json]\nr26: Role alias InstanceCulling_CheckItemSegmentCapacity: Static retail ELF: R8 is item (from the batch pointer list at 024A245F), R12 is segment state; add item+0x94 to state+8 and compare unsigned with state+0x40. Rejected item is not consumed. Runtime operand values unobserved in r25. [ida-queue-r26-s10.json] [kept existing name CheckScheduledCullItemCapacityCharge]
+024A246F	line_rpt	world63m [2fe8791dee47:8] Role/alias: TestCullWorkRecordCapacity. | Unsigned candidate charge above table +40h breaks before consumption. Retry after batch flush.
 024A253E	line_rpt	scheduled_compute_populate_dword_work_list. Packs CPU item record offsets into the work list, repeating according to contribution count derived from record +0x40.\nr21-r24: Role alias WriteScheduledCullWorkgroupRecordRefs: WriteScheduledCullWorkgroupRecordRefs: Static and byte-checked. Masked vector store repeats record-relative offset once per ceil(f32(source count)/64), one list dword per dispatch workgroup. Pointer difference /4 gives X at 024A2571; no second rounding. [ida-queue-r21-p4.json] [kept existing name scheduled_compute_populate_dword_work_list]
 024A25AA	line_rpt	r21-r24: BindScheduledCullWorkgroupRecordList: Static and byte-checked. Nonempty generated list is bound through context+F8 with parameter at 0BF6EC44, 4*groups_x byte extent and stride four. Distinct from instance capacity and the later indirect argument triplet. [ida-queue-r21-p4.json]
 024A2624	line_rpt	r21-r24: ResolveScheduledInstanceCullingBatchStage: Loads InstanceCulling effect 0BF6EC48. +C68 technique base bits 15..23 plus batch variation index the +C70 24-byte row; byte 5 indexes +C60 family 5. x1 expensive stages are Prop:0 key B1CB6DC5CF83A872 and Slod:0 key 1D63F69627D8044A (exact cache-to-mounted byte join), not proved per CFI sample. [ida-queue-r21-p5-r22-addendum.json]
 024A2654	line_rpt	world63i [70d5dde00d3b:22] | Bits 15 through 23 from selected technique word. 024A265A adds variation to select FXDB pass.
 024A266A	line_rpt	world63i [70d5dde00d3b:23] | Stage index at selected pass +5. Call through +68h sets program, +78h sets lane scalar and +168h issues dispatch.
 024A26A3	line_rpt	r21-r24: DispatchScheduledInstanceCullingBatch: Context vtable +168 issues (groups_x,1,1) after pass selection +68 and item offset +78; CFI resolves +168 to 00226E30 in x1-long. Original continuation 024A26A9 updates accumulated offset then loops or exits based on batch count. [ida-queue-r21-p5-r22-addendum.json] || Alias InstanceCulling_DispatchSite: r24-g11: CS_Slod/CS_Prop BatchCull dispatch (stage keys 1d63f69627d8044a/b1cb6dc5cf83a872); uncovered [ida-queue-r24-g11.json] | aliases (conflicting names, less specific evidence): InstanceCulling_DispatchSite\nr26: Role alias InstanceCulling_DispatchSelectedSegment (full evidence text in target/ida-batch-r26.tsv; existing comment left no room)
+024A26E6	line_rpt	world63m [2fe8791dee47:9] | Same group lane offset survives a flush while shared charge and range reset.
+024A279A	line_rpt	world63m [2fe8791dee47:6] | Resume at next slot after a group. 024A27C7 skips unused tags. No sort by technique.
+024A287C	line_rpt	world63m [2fe8791dee47:12] | After last occupied slot, flush remaining accumulated range.
 024A2881	line_rpt	world63h [b892a4df75a0:7] | After ACB scheduled batch call. Table +50h and +68h both required before pass 19 of meshlet_culling.
 024A2AB0	line_rpt	world63h [b892a4df75a0:8] | Pass 19 at technique relative offset 1C8h. Mounted 5-671 code hash FNV1a64 3a0c4b9a027a1fca. Static async route.
 024A2C95	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
@@ -232826,12 +232839,14 @@ va	kind	text
 0634BAFD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0634E710	line_rpt	r21-r24: AcbDispatchScheduledComputeBatch: ACB dispatch encoder (void). rdi=engine ctx, rsi=desc (+4 pipeline idx, +8 active, +0xC/+0x10 item range, +0x30/+0x38 base V# size/addr, +0x40/+0x48 16B records, +0x50/+0x60 dword array, +0x58 indirect triplet). Gate [ctx+0x1E240]&1. Retires desc at 0634E739. r23-p3 entry hook K_ACB_DISPATCH_ENTRY. Callers 024A2409/024A287C. Inference: name. [ida-queue-r23-p3.json]
 0634E721	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0634E739	line_rpt	world63m [2fe8791dee47:13] | Store 0, UINT_MAX, 0 to shared table +8,+C,+10h on empty and completed paths.
 0634EB5A	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
 0634EF56	line_rpt	r53: r51-s3: edx=[ctx+1E240]; bit0 selects 08F68FC0(ctx+121B0, [rbp-80]=S+58 pointer from 0634E7D1) at 0634EF6D. Same test at 0634EB31 (8F68F30 direct count). Flag stored at 00B7694E only when ctx+20 bit 11h set. | [ida-queue-r51-s3.json]
 0634EF62	line_rpt	r21-r24: LoadScheduledCullChainIndirectArgs: Static and byte-checked. 0634E7D5 copies state+58 into rbp-80; this instruction reloads the same pointer unadjusted for sceAgcAcbDispatchIndirect. x1 CFI observes the later call chain. First indirect GPU reader is proven; final writer and retirement are not. [ida-queue-r21-p4.json]
 0634EF6D	line_rpt	call libSceAgc/libSceAgc sceAgcAcbDispatchIndirect, NID j3EtxFkSIhQ, target ELF VA 0x8f68fc0
 0634F127	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0634F144	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0634F158	line_rpt	world63m [2fe8791dee47:14] | Same shared table reset as 0634E739 for direct queue.
 0634F9DE	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0634FD74	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0634FF1F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
