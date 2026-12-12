@@ -1,0 +1,15 @@
+va	name	kind	comment
+028C6F37	StoreProxyDrawItemSharedTable	code	Saves third argument into item +80h. The non-private path reserves shared ordinal space in this table.
+028C72EF	ReserveProxySharedIndirectRows	code	Flags +A4h bit 2 clear. Atomic add to shared table +1Ch returns first ordinal. Count includes the extra terminal row.
+028C72F4	PublishDrawItemSharedIndirectOrdinal	code	Item +74h supplies base for list and argument records before segment addition. world63f base 1959 segment zero.
+06497460	PrepareProxyDrawTablesAndIndirectArgs	function	Late block loads table at work +158h and allocates selection dwords and 16-byte indirect records. Establishes CPU defaults only. GPU writer unresolved.
+06498750	LoadProxyWorkSharedDrawTable	code	Table +20h nonzero gates the following allocation path. +1Ch shared count and +28h second count.
+0649876C	SetProxySelectionListByteCount	code	Table +60h is four times table +1Ch. world63f 6230 rows and 24920 bytes.
+0649885A	PublishProxySharedSelectionList	code	Class arena base 0E639E50 plus allocated offset to table +50h. 001AE14C consumes the list. Stage 0-2262 PC 130h tests bit 28 and 144h tests bit 27 on user dword 10.
+0649892F	PublishProxySelectionAuxiliaryBlock	code	Table +58h receives a separate 32-byte reservation aligned by the same arena. Its proximity to +50h does not establish aliasing.
+06498A2A	PublishProxySecondaryDwordBuffer	code	Table +68h receives four times +28h entries in bytes, byte count at +70h. Distinct from +78h alternate list.
+06498B29	PublishProxySharedIndirectArgs	code	Class arena base 0E639E38 plus allocated offset to table +38h. Allocation is 16 times +1Ch. 001AE194 reads the base before segment addition.
+06498B57	BroadcastProxyIndirectInitialRecord	code	Initializes groups of 16 rows from 09AB2FF0. world63f captured the same default at ordinal 1959 before selection. No GPU completion evidence.
+06498BE4	StoreProxyIndirectInitialTailRow	code	Single 16-byte row from zero-extended low qword at 09AB2FF0. Increment by 16 until tail complete.
+09AB2FF0	ProxyIndirectDefaultRecord	data	Shared literal dwords 0 1 0 0 at 06498B57 and low qword at 028C7343. Other consumers may use this literal for unrelated operations.
+001AE14C	LoadProxyPrimarySelectionList	code	world63f selected dword zero and indirect record 0 1 0 0 at ordinal 1959. Matches initial template. No proof of completed visibility work.

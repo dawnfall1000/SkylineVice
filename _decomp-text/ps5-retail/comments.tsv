@@ -4210,6 +4210,7 @@ va	kind	text
 06493D50	func_rpt	rmap r63: rmap[agc-device|inferred] unknown-renderer: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 0006E830 RendererDrawAuto, 00090520 PublishTransientShaderConstantRecord, 011F7180 RolloverRendererCommandContext; 6 callers)\nrmap[post|inferred] render.post: final postfx composite/tonemap draw (PrepareSelectedRenderTargets, HDR constants) (evidence: callers RenderFrame (several), 62BBE30, 62BC6C0; refs g_retailHdrOutputEnable)\nrmap[sweep-60|inferred] render.post: Admit and draw footage in first job receiver (evidence: Known AdmittedPostFxFootageConsumerBoundary and GuardRetailFirstJobFootageDrawReceiver sites; direct 06493EE9>01989580 PrepareSelectedRenderTargets, 064941E3>0023F890 RecordResourceAccessBookkeeping, 06494B78>00090520 Pu)\nclose_20261211 [76fd4d980117:8] | Preserve name; exact effect is init-memberpostfx_footage, from embedded ownerparent+4720 constructed03E8D5D0->029A17C0. Selectors owner+8..38 and independently selected relative0..4. Bounded staticshader lowering has explicit failures; do not rename asCPU-only bookkeeping.
 06495670	func_rpt	r66 [r62-w2-11] Access 0x83 at 06495776, 3-vertex stream 000FC310 at 06495879, DrawRetailRectangleAndReleaseTransientVertices.
 06495C20	func_rpt	rmap r63: rmap[agc-device|inferred] unknown-renderer: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00090C10 UploadAndBindTransientBufferViewDcb; 2 callers)\nrmap[post|inferred] render.post: compute variant of composite (evidence: caller RenderFrame)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06495CBE>0023F890 RecordResourceAccessBookkeeping, 06496BB9>08F68A00 plt___stack_chk_fail_8f68a00, 06496215>0092E0D0; data 06495C34>0A3E9FA8, 06495C64>0A3E9CC0; interior 06495C34 reference___stack_chk_guard_6495c3)\nr340 [renderer-decomp/names-queue.tsv] | Composite compute variant (UploadAndBindTransientBufferView, compute final tonemap) (top-post, inferred) [rdecomp top-post]
+06497460	func_rpt	world63f [757b0353a50e:5] | Late block loads table at work +158h and allocates selection dwords and 16-byte indirect records. Establishes CPU defaults only. GPU writer unresolved.
 0649AA30	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Create decoration color mip and depth HiZ families (evidence: CreateRetailDecorationColorMipFamilies/CreateRetailDecorationDepthHiZFamilies sites; direct 0649ABFA>03868860 CreateKeyedSampledColorTexture, 0649ADA6>0386A690 CreateKeyedRenderTargetAndView, 0649AF0A>08F67680 plt_scePth)
 0649BEC0	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Unresolved function; no supported semantic rename (evidence: Inferred local ownership: same writable storage 0649C21B>0A91ADF8, 0649C26D>0D796280 as anchors 0649C430, 0649D7A0; not a canonical class identity; direct 0649BFAA>08F665B0 plt_strchr_8f665b0, 0649BFC2>08F66560 plt_strcm)
 0649C430	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Open optional decoration configuration on content device (evidence: 09C5A2D9 .meta; named OpenOptionalDecorationFileViaDevice site; direct 0649C51A>08F665B0 plt_strchr_8f665b0, 0649C532>08F66560 plt_strcmp_8f66560, 0649C587>08F66580 plt_strlen_8f66580; literal 0649C52B>09C5A2D9 '.meta'; )
@@ -17731,7 +17732,7 @@ va	kind	text
 001ADCA9	line_rpt	world63e [10aae1385b09:4] | world63e mode two with linked pass FF1DCC3370 and pending 10C409B08B0. Returning mode does not issue a draw.
 001ADD19	line_rpt	world63e [10aae1385b09:5] | Owner +80h table. world63er 10A0046BC50. Selection list at +50h or +78h. Indirect records at +38h.
 001ADD34	line_rpt	world63e [10aae1385b09:6] | world63er header 00042C00028B0009. Low 15 bits nine take the non-one branch.
-001AE14C	line_rpt	world63e [10aae1385b09:7] | Low dword of table +50h. world63er full address 10AA9131380. Do not truncate in a native reader.
+001AE14C	line_rpt	world63e [10aae1385b09:7] | Low dword of table +50h. world63er full address 10AA9131380. Do not truncate in a native reader.\nworld63f [757b0353a50e:15] | world63f selected dword zero and indirect record 0 1 0 0 at ordinal 1959. Matches initial template. No proof of completed visibility work.
 001AE155	line_rpt	world63e [10aae1385b09:8] | Low dword of table +78h for owner flag four with nonzero shift. Static alternative.
 001AE15B	line_rpt	world63e [10aae1385b09:9] | Retail subtracts 0E3BED90 before packing. world63er ECX A9131380 after subtraction.
 001AE161	line_rpt	world63e [10aae1385b09:10] | world63er owner 10A00441860 base 1817, segment zero, flags zero and shift zero.
@@ -110769,9 +110770,11 @@ va	kind	text
 028C6B94	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 028C6E80	line_rpt	r33/r34: r33-z4: engine builder, not a DCB packet recorder. Item stride A8 from [a2+168], head=owner+220, shared batch=a3. Writes item+58/+74/+80; publishes exact consumer item to owner+160. Callers 0634B955/0634BA36/0635158F. [ida-queue-r33-z4.json]
 028C6E94	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+028C6F37	line_rpt	world63f [757b0353a50e:2] | Saves third argument into item +80h. The non-private path reserves shared ordinal space in this table.
 028C7274	line_rpt	r33/r34: r33-z4: [item+58] points into reserved class arena; memcpy at 028C72A4 repeats count*[24] from [head+48], count=[head+40]; terminal slot cleared at 028C72D0/72D6. Final post-cull contents not inferred. [ida-queue-r33-z4.json]
 028C72A4	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
-028C72F4	line_rpt	r33/r34: r33-z4: [item+74] is old atomic batch counter from [batch+1C]; [item+80]=batch, [batch+38] is mode-2 argument base. Item bit2 local branch does not use this allocation. [ida-queue-r33-z4.json]
+028C72EF	line_rpt	world63f [757b0353a50e:3] | Flags +A4h bit 2 clear. Atomic add to shared table +1Ch returns first ordinal. Count includes the extra terminal row.
+028C72F4	line_rpt	r33/r34: r33-z4: [item+74] is old atomic batch counter from [batch+1C]; [item+80]=batch, [batch+38] is mode-2 argument base. Item bit2 local branch does not use this allocation. [ida-queue-r33-z4.json]\nworld63f [757b0353a50e:4] | Item +74h supplies base for list and argument records before segment addition. world63f base 1959 segment zero.
 028C73DA	line	switch 65 cases
 028C73FC	line	switch jump
 028C73FE	line_rpt	jumptable 00000000028C73FC cases 21-28,35,48,83-85
@@ -234788,18 +234791,26 @@ va	kind	text
 06498130	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0649814B	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0649818F	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+06498750	line_rpt	world63f [757b0353a50e:6] | Table +20h nonzero gates the following allocation path. +1Ch shared count and +28h second count.
+0649876C	line_rpt	world63f [757b0353a50e:7] | Table +60h is four times table +1Ch. world63f 6230 rows and 24920 bytes.
 064987BC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064987D7	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0649881B	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+0649885A	line_rpt	world63f [757b0353a50e:8] | Class arena base 0E639E50 plus allocated offset to table +50h. 001AE14C consumes the list. Stage 0-2262 PC 130h tests bit 28 and 144h tests bit 27 on user dword 10.
 0649889F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064988B6	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 064988FA	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+0649892F	line_rpt	world63f [757b0353a50e:9] | Table +58h receives a separate 32-byte reservation aligned by the same arena. Its proximity to +50h does not establish aliasing.
 06498996	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064989B1	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 064989F5	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+06498A2A	line_rpt	world63f [757b0353a50e:10] | Table +68h receives four times +28h entries in bytes, byte count at +70h. Distinct from +78h alternate list.
 06498A91	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 06498AAC	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 06498AF0	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+06498B29	line_rpt	world63f [757b0353a50e:11] | Class arena base 0E639E38 plus allocated offset to table +38h. Allocation is 16 times +1Ch. 001AE194 reads the base before segment addition.
+06498B57	line_rpt	world63f [757b0353a50e:12] | Initializes groups of 16 rows from 09AB2FF0. world63f captured the same default at ordinal 1959 before selection. No GPU completion evidence.
+06498BE4	line_rpt	world63f [757b0353a50e:13] | Single 16-byte row from zero-extended low qword at 09AB2FF0. Increment by 16 until tail complete.
 06498D73	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06498E19	line_rpt	call libkernel/libkernel sceKernelSignalSema, NID 4czppHBiriw, target ELF VA 0x8f67600
 06498E7D	line_rpt	call libkernel/libkernel sceKernelSetEventFlag, NID IOnSvHzqu6A, target ELF VA 0x8f677d0
@@ -349749,6 +349760,7 @@ va	kind	text
 09AB0C60	line_rpt	PrimaryCompanionViewRequestSeed. Four dwords seed selector 2, starting mip 0, mip count 15 and starting layer 0. The output helper adds the remaining range and format fields before normalization.\nrmap r63: rmap[texture|verified] grcore.texture: 16-byte view request seed (selector 2, mip 0, count 15, layer 0) (evidence: read by 01BC4000, 01BC5640, 01BC6090, 01BC9700)\nrmap[sweep-90|inferred] grcore.texture: Primary Companion View Request Seed (existing analyst label) (evidence: IDA prior comment: PrimaryCompanionViewRequestSeed. Four dwords seed selector 2, starting mip 0, mip count 15 and starting layer 0. The output helper adds the remaining range and format fields before normalization.; IDA )
 09AB0FD0	line_rpt	RendererOwnerDefaultExtentSeed. Contains default width 1920 and height 1080 in the middle two dwords. Diagnostic output size is a separate observation.\nrmap r63: rmap[sweep-90|inferred] grcore.device: Renderer Owner Default Extent Seed (existing analyst label) (evidence: IDA prior comment: RendererOwnerDefaultExtentSeed. Contains default width 1920 and height 1080 in the middle two dwords. Diagnostic output size is a separate observation.; IDA refs 064FE233, 084E4745, 085051C0)
 09AB2100	line_rpt	StencilReferenceMaskShuffle. Clears reference position before merging the low byte of context +0x12218 while preserving the original ref-mask template fields.\nrmap r63: rmap[sweep-90|verified] grcore.state: Clears reference position before merging the low byte of context +0x12218 while preserving the original ref-mask template fields. (evidence: ELF RIP xref 00129FDD; IDA refs 00129FDD (FlushRetailPendingDrawState))
+09AB2FF0	line_rpt	world63f [757b0353a50e:14] | Shared literal dwords 0 1 0 0 at 06498B57 and low qword at 028C7343. Other consumers may use this literal for unrelated operations.
 09AB6820	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/post/startup_deferred_tiled_laser_fallback.rs:54 (ELF VA 0x09AB_6820)\nr108 [symtab] Role/alias: MenuEmittersDirtyMaskVa. symtab: skylinevice-arena-host/src/prim/startup_menu_emitters.rs:25 (ELF VA)
 09ABCFB0	line_rpt	r66 [r62-s589tex] {2,mip,1,0}, used by 06419544..06419733.\nr66 [r62-w2-04] Role/alias: C07SingleMip1ViewSeed. Four dwords: selector 2, starting mip N, count 1, layer 0.
 09ABEEE0	line_rpt	RendererViewportDefaultDepthLanes. Supplies final float lanes 0.0 and 1.0 of the CPU viewport default vector written at 0x08544327.\nrmap r63: rmap[sweep-90|verified] grcore.context: Supplies final float lanes 0.0 and 1.0 of the CPU viewport default vector written at 0x08544327. (evidence: ELF RIP xref 0854431F; IDA refs 0007E544, 0007E8AF, 00081197, 000898AD)
