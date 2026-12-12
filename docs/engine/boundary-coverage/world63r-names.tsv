@@ -1,0 +1,9 @@
+va	name	kind	comment
+066FFB80	ChoosePhaseCullImageBankOrDefault	function	Called at 064488E3 with phase type. Type 35 and 65 through 83 use bank zero with companion. Types 22 through 28, 48 and 85 have conditional bank one. Other types use default route two.
+066FFBA9	ReturnPhaseCullBankZero	code	Return zero. At 06448A26 only this route reads the whole pyramid companion.
+066FFC24	LoadPhaseCullRouteSettings	code	On normal TLS path check word at settings object +8h then +38h shifted by bits 1 through 4 of byte +12h. Below two leaves route two.
+066FFC5D	CheckPhaseCullRouteFloat	code	Ordered zero at selected settings +54h keeps default. Nonzero or unordered proceeds to flag check.
+066FFC73	TestPhaseCullBankOneEnable	code	Bit 40h at +8Ch selects route one if set, two if clear.
+064488FA	LoadDefaultCullSampledView	code	RAX engine image selected from 0E769EE8. Read sampled record +28h before T32 conversion. R12 phase constant block.
+06448A08	LoadBankCullSampledView	code	RAX engine image after bank lane selection. Read sampled record +28h before T32 conversion. R14D route, R12 phase constant block.
+0645C53E	BeginPhaseCullImageList	code	After fallback publication and before worker registration at 0645C760. Native image leases for previous list remain owned by retained recordings.

@@ -4296,6 +4296,7 @@ va	kind	text
 066322F0	func_rpt	rmap r63: rmap[globals|inferred] grcore.buffer: Writes or atomically updates g_RetailGpuReadbackRingBankLock, g_RetailGpuReadbackRingEntries, g_RetailGpuReadbackRingEntryCount (evidence: 06633794 W/rip 0C099E40; 066337B0 W/rip 0C099E60; 06633860 W/rip 0C099EA8)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 066328F9>08F67830 plt_memset_8f67830, 06635B00>08F66530 plt___cxa_guard_acquire_8f66530, 06635B20>08F66540 plt___cxa_guard_release_8f66540; data slots 0A3EBC10; data 066322FE>09F18480, 06632305>0C06A714; interior )
 066F3F90	func_rpt	rmap r63: rmap[globals|inferred] unknown-renderer: Writes or atomically updates ThreadResourcePathScratch, ThreadResourcePathScratchInitialized (evidence: 066F4ABD W/tls -0xCE0; 066F4AC5 W/tls -0xCD8)\nrmap[scarlett-match|inferred] grmodel: references 'DownloadedTexture'; role unassigned (evidence: Scarlett RVA 274C250 match seed(w=5.3); callgraph agree/disagree 4/0; shared strings: DownloadedTexture)\nrmap[sweep-60|inferred] grcore.texture: Process downloaded texture backing through memory stream (evidence: 09C5B252 DownloadedTexture and 09C53D9E memory stream format; direct 066F459E>003A4CA0 RetailTlsAllocatorFree, 066F4763>03819340 CalculateRetailSurfaceSpanAndAlignment, 066F4AC0>08F66870 plt___cxa_thread_atexit_8f66870; )
 066F4D40	func_rpt	rmap r63: rmap[globals|inferred] unknown-renderer: Writes or atomically updates ThreadResourcePathScratch, ThreadResourcePathScratchInitialized (evidence: 066F5B9C W/tls -0xCE0; 066F5BA4 W/tls -0xCD8)\nrmap[scarlett-match|inferred] grmodel: references 'DownloadedTexture'; role unassigned (evidence: Scarlett RVA 274C8F0 match seed(w=8.12); callgraph agree/disagree 3/0; shared strings: DownloadedTexture)\nrmap[sweep-60|inferred] grcore.texture: Process alternate downloaded texture input through memory stream (evidence: 09C5B252 DownloadedTexture and 09C53D9E memory stream format; direct 066F51C0>01BCBCD0 CreateRetailTextureBacking, 066F580E>003A4CA0 RetailTlsAllocatorFree, 066F5B9F>08F66870 plt___cxa_thread_atexit_8f66870; literal 066F)
+066FFB80	func_rpt	world63r [84d57bd3ad12:2] | Called at 064488E3 with phase type. Type 35 and 65 through 83 use bank zero with companion. Types 22 through 28, 48 and 85 have conditional bank one. Other types use default route two.
 067222E0	func_rpt	reconcile_20261211 [983be07ad887] | Pure u32 getter from 0C2FD3CC; constructor-proved receiver 0A1C4B20; not arbitrary list vcall.
 06726DC0	func_rpt	rmap r63 alias: DestroyAlternateDrawableViaBase\nrmap r63: rmap[grmodel|verified] grmodel: Alternate drawable destructor thunk (evidence: 0A3DBE08 slot 0 points here; body is one jump to 003A3F00.)\nrmap[sweep-60|inferred] unknown-renderer: Forward to direct branch target 003A3F00 (evidence: JMP at 06726DC0 → 003A3F00; jmp 0x00000000003a3f00; direct 06726DC0>003A3F00; data slots 0A3DBE08; ELF FDE 096AD9F0, IDA end 06726DC5; [06726DC0,06726DC5); 1 decoded instructions)
 06733030	func_rpt	reconcile_20261211 [bf8a99a281f3] | Factory0A1C57B0+10; poolC1501C0,16-byte payload{vptr,key}; key initially0; prepend pooled node to container+10 then presence mask. Source assignment/lifetime remains open.\nclose_20261211 [915097f87234:68; 91f25a383485:38] Role/alias: CreateProxyResourceIdentityExtension. | Constructs16-byte payload/vptr0A1C60E0 and prepends payload+oldhead node at record+10; sets type presence bit. Preserve existing meaningful name as alias.
@@ -234351,9 +234352,11 @@ va	kind	text
 06447C61	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830\nworld63q [1265f022f02d:5] Role/alias: ClearPhaseCullInputPrefix. | Zero 10Ch bytes starting at +8h before copying scene fields.
 06447DD5	line_rpt	world63q [1265f022f02d:6] | Last dword +3C8h initialized to float 1.0, read in CS619. Ends at +3CCh.
 064488E3	line_rpt	world63q [1265f022f02d:7] | Return 2 uses 0E769EE8. Other results index the bank rooted at 0B9C7D58.
+064488FA	line_rpt	world63r [84d57bd3ad12:7] | RAX engine image selected from 0E769EE8. Read sampled record +28h before T32 conversion. R12 phase constant block.
 0644890D	line_rpt	world63q [1265f022f02d:8] | +39Ch from default image +28h view. Legacy T32 heap index, never reuse in a native shader.
 064489B0	line_rpt	world63q [1265f022f02d:9] | Per-route bank from 0B9C7D58. Bank flags determine rotating lane selection.
 06448A04	line_rpt	world63q [1265f022f02d:10] | Selected engine image before +28h view load and descriptor conversion.
+06448A08	line_rpt	world63r [84d57bd3ad12:8] | RAX engine image after bank lane selection. Read sampled record +28h before T32 conversion. R14D route, R12 phase constant block.
 06448A1E	line_rpt	world63q [1265f022f02d:11] | +39Ch primary T32 index. Recover engine image at 06448A04 instead.
 06448A2B	line_rpt	world63q [1265f022f02d:12] | For route zero use whole view 0B3EFCA0, otherwise secondary index zero. Image readiness needs independent native proof.
 06448A41	line_rpt	world63q [1265f022f02d:13] | +3A0h secondary T32 index. CS619 shared phase read of +39Ch spans both slots.
@@ -234482,6 +234485,7 @@ va	kind	text
 0645C4E8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0645C517	line_rpt	world63q [1265f022f02d:15] | Allocate 3CCh bytes via 014A8520 before processing phases.
 0645C537	line_rpt	world63q [1265f022f02d:16] | Fallback pointer 0BF04578 read at 024A1926. Same block layout as the worker phase.
+0645C53E	line_rpt	world63r [84d57bd3ad12:9] | After fallback publication and before worker registration at 0645C760. Native image leases for previous list remain owned by retained recordings.
 0645C549	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0645C665	line_rpt	world63q [1265f022f02d:17] | Initial zero +39Ch and +3A0h. Fallback flags +114h set to 80000000h.
 0645C760	line_rpt	world63q [1265f022f02d:18] | Callback 06447AD0 at job +38h, phase pointer at job +58h.
@@ -241260,6 +241264,10 @@ va	kind	text
 066FF0A4	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 066FF185	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 066FF806	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+066FFBA9	line_rpt	world63r [84d57bd3ad12:3] | Return zero. At 06448A26 only this route reads the whole pyramid companion.
+066FFC24	line_rpt	world63r [84d57bd3ad12:4] | On normal TLS path check word at settings object +8h then +38h shifted by bits 1 through 4 of byte +12h. Below two leaves route two.
+066FFC5D	line_rpt	world63r [84d57bd3ad12:5] | Ordered zero at selected settings +54h keeps default. Nonzero or unordered proceeds to flag check.
+066FFC73	line_rpt	world63r [84d57bd3ad12:6] | Bit 40h at +8Ch selects route one if set, two if clear.
 06700ABF	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06700CF8	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06700EF2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
