@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67n](docs/engine/boundary-coverage/world62.md#world67n-layered-props-at-the-shared-material-bind) recorded seven job 69 combinations through retroreflection 20. Prop_batch_dirt 20 stopped at A142. No world submission yet.
-- **Next** — Map A142, A63 and A79 as a group and verify the existing A146 and A145 sources before the next boot. Keep both wind profiles pending their independent mesh bank.
+- **Last boot** — [world67o](docs/engine/boundary-coverage/world62.md#world67o-shared-geometry-and-key-records) recorded eight combinations through prop_batch_dirt 20. Standard_retroreflection_batch 20 stopped at material capture. No world submission yet.
+- **Next** — Select the verified material contract from the exact paired stages and pass semantics. The next effect shares both stages with a recorded pair. Keep the extra wind image bank distinct.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67o–p)
+
+- Geometry rows 9 and 11 plus the completed renderer key transfer supplied the dirt pass. All five live bindings were verified. Passed 301 host checks and four staged checks. Census found 327 uncovered entries.
+- [Normal startup and two verified IDA batches](docs/engine/boundary-coverage/world62.md#world67o-shared-geometry-and-key-records) include the independent wind record producer.
 
 ### 2026-12-12 (world67n)
 

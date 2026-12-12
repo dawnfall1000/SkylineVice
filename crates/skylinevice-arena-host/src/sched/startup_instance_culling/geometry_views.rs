@@ -88,10 +88,31 @@ struct SnapshotReceipt {
     lease: Weak<dyn Send + Sync>,
 }
 
-// CS624 b3 and VS6257 PC50C read the same 48-byte snapshot. Row zero
-// instead has its first reader in the mesh path and a separate lease.
+// CS624 b3 and VS6257 PC50C read the same 48-byte snapshot.
 static EXTRA_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
-static ROW_ZERO_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
+
+// Draw-owned snapshots are independent. In particular PS2208 reads two
+// different rows in one pass, so a frame key alone cannot distinguish them.
+struct DrawRow {
+    layout: Row,
+    receipts: Mutex<Vec<SnapshotReceipt>>,
+}
+
+impl DrawRow {
+    const fn new(layout: Row) -> Self {
+        Self { layout, receipts: Mutex::new(Vec::new()) }
+    }
+}
+
+static MODEL_ZERO: DrawRow = DrawRow::new(MODEL_ROW_ZERO);
+// PS2208 PC9F8/A0C loads USER[2]+E0h and indexes 32-byte records.
+static PROXY_NINE: DrawRow = DrawRow::new(Row {
+    ordinal: 9, semantic: 0x598E_AD6B, key: 0x037D_22C8, stride: 32,
+});
+// PS2208 PC88C/8A8 loads USER[2]+230h and indexes 8-byte records.
+static PROXY_ELEVEN: DrawRow = DrawRow::new(Row {
+    ordinal: 11, semantic: 0x9FC3_1AF3, key: 0x55A9_DE44, stride: 8,
+});
 
 fn publish(receipts: &mut Vec<SnapshotReceipt>, receipt: SnapshotReceipt) {
     receipts.retain(|r| r.key != receipt.key && r.lease.strong_count() != 0);
@@ -130,7 +151,7 @@ fn matches_slot(mem: &dyn TitleMemory, semantic: u32, slot: u16) -> Result<bool>
     Ok(word != 0 && word >> 2 == slot)
 }
 
-fn row_zero_snapshot(
+fn row_snapshot(
     receipts: &mut Vec<SnapshotReceipt>,
     key: SnapshotKey,
     span: Span,
@@ -181,23 +202,67 @@ pub(crate) fn model_row_zero(
     if !matches_slot(&mem, ROW_READ_IDS, slot)? {
         return Ok(None);
     }
+    draw_row(image, rec, slot, &mem, &MODEL_ZERO, memory, limits).map(Some)
+}
+
+fn proxy_row(mem: &dyn TitleMemory, slot: u16) -> Result<Option<&'static DrawRow>> {
+    let mut selected = None;
+    for source in [&PROXY_NINE, &PROXY_ELEVEN] {
+        if matches_slot(mem, ROW_READ_IDS + 2 * source.layout.ordinal, slot)? {
+            ensure!(selected.is_none(), "ambiguous proxy geometry slot A{slot}");
+            selected = Some(source);
+        }
+    }
+    Ok(selected)
+}
+
+pub(crate) fn proxy_geometry_row(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+) -> Result<Option<BufferSlice>> {
+    let mem = title(image)?;
+    let Some(source) = proxy_row(&mem, slot)? else { return Ok(None) };
+    let (memory, limits) = crate::vk_device::with_startup_device(|instance, physical, device| {
+        ensure!(device.handle() == rec.device.handle(), "proxy geometry recording device mismatch");
+        // SAFETY: this physical device belongs to the active recording device.
+        Ok(unsafe {
+            (
+                instance.get_physical_device_memory_properties(physical),
+                instance.get_physical_device_properties(physical).limits,
+            )
+        })
+    })?;
+    draw_row(image, rec, slot, &mem, source, &memory, &limits).map(Some)
+}
+
+fn draw_row(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+    mem: &dyn TitleMemory,
+    source: &DrawRow,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<BufferSlice> {
+    let Row { semantic, ordinal, .. } = source.layout;
     let key = SnapshotKey {
         image,
         device: rec.device.handle(),
-        frame: rec.key.context("missing model 9B65BDAD frame")?,
+        frame: rec.key.with_context(|| format!("missing geometry {semantic:08X} frame"))?,
     };
-    let arena = mode2_geometry(image).context("missing model mode-two arena")?;
-    let span = row(&mem, MODEL_ROW_ZERO).context("model 9B65BDAD row zero")?;
-    let mut receipts = ROW_ZERO_RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
-    row_zero_snapshot(&mut receipts, key, span, arena.generation(), || {
+    let arena = mode2_geometry(image).context("missing draw mode-two arena")?;
+    let span = row(mem, source.layout).with_context(|| format!("geometry {semantic:08X} row {ordinal}"))?;
+    let mut receipts = source.receipts.lock().unwrap_or_else(|e| e.into_inner());
+    row_snapshot(&mut receipts, key, span, arena.generation(), || {
         let buffer = upload(&arena, rec.device, memory, limits, &span)
-            .with_context(|| format!("model 9B65BDAD row zero {span:?}"))?;
+            .with_context(|| format!("geometry {semantic:08X} row {ordinal} {span:?}"))?;
         let handle = buffer.handle();
-        sv_core::startup_guard_log::observe_once("model geometry snapshot", MODEL_ROW_ZERO.semantic as u64, || {
-            format!("9B65BDAD slot={slot} row=0 {span:?} mode2 generation={} buffer={handle:?} offset=0 frame={:?}", arena.generation(), key.frame)
+        sv_core::startup_guard_log::observe_once("model geometry snapshot", semantic as u64, || {
+            format!("{semantic:08X} slot={slot} row={ordinal} {span:?} mode2 generation={} buffer={handle:?} offset=0 frame={:?}", arena.generation(), key.frame)
         });
         Ok((handle, Arc::new(buffer)))
-    }).map(Some)
+    })
 }
 
 /// Only claim the registered table-A semantic. Once selected, an expired
@@ -486,6 +551,59 @@ mod tests {
     }
 
     #[test]
+    fn model_row_zero_proxy_slots_use_live_shifted_ids_and_separate_receipts() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        assert!(proxy_row(&mem, 0)?.is_none());
+        mem.put_u32(mem.g(0x0BF8_F610), 100 << 2)?;
+        assert!(proxy_row(&mem, 100)?.is_none());
+        for bits in 0..4 {
+            mem.put_u32(mem.g(0x0BF8_F622), (142 << 2) | bits)?;
+            mem.put_u32(mem.g(0x0BF8_F626), (63 << 2) | bits)?;
+            let nine = proxy_row(&mem, 142)?.unwrap();
+            let eleven = proxy_row(&mem, 63)?.unwrap();
+            assert_eq!((nine.layout.ordinal, nine.layout.semantic), (9, 0x598E_AD6B));
+            assert_eq!((eleven.layout.ordinal, eleven.layout.semantic), (11, 0x9FC3_1AF3));
+            assert!(!std::ptr::eq(&nine.receipts, &eleven.receipts));
+            assert!(proxy_row(&mem, 141)?.is_none());
+        }
+        mem.put_u32(mem.g(0x0BF8_F622), 63 << 2)?;
+        assert!(proxy_row(&mem, 63).is_err());
+        mem.put_u32(mem.g(0x0BF8_F622), 0)?;
+        assert_eq!(proxy_row(&mem, 63)?.unwrap().layout.ordinal, 11);
+        Ok(())
+    }
+
+    #[test]
+    fn model_row_zero_proxy_rows_require_exact_owner_key_stride_and_count() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        for (layout, cell, owner, key, stride) in [
+            (PROXY_NINE.layout, 0x0BF8_F4C8, 0x30000usize, 0x037D_22C8, 32u32),
+            (PROXY_ELEVEN.layout, 0x0BF8_F4D8, 0x40000, 0x55A9_DE44, 8),
+        ] {
+            assert!(row(&mem, layout).is_err());
+            mem.put_u64(mem.g(cell), owner as u64)?;
+            mem.put_u64(owner + 8, 0x50000)?;
+            mem.put_u32(owner + 0x20, stride)?;
+            mem.put_u32(owner + 0x24, 3)?;
+            mem.put_u32(owner + 0x28, key)?;
+            assert_eq!(row(&mem, layout)?, Span {
+                owner, address: 0x50000, bytes: 3 * u64::from(stride), stride,
+            });
+            for (offset, correct, wrong) in [
+                (0x20, stride, stride * 2),
+                (0x24, 3, 0),
+                (0x24, 3, 0x20000),
+                (0x28, key, key ^ 1),
+            ] {
+                mem.put_u32(owner + offset, wrong)?;
+                assert!(row(&mem, layout).is_err());
+                mem.put_u32(owner + offset, correct)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn model_row_zero_reuses_a_live_snapshot_only_for_the_same_frame_and_source() -> Result<()> {
         let key = SnapshotKey {
             image: 0x900000000,
@@ -504,8 +622,8 @@ mod tests {
             uploads += 1;
             Ok((vk::Buffer::from_raw(uploads), Arc::new(())))
         };
-        let first = row_zero_snapshot(&mut receipts, key, span, 7, &mut create)?;
-        let again = row_zero_snapshot(&mut receipts, key, span, 7, || unreachable!())?;
+        let first = row_snapshot(&mut receipts, key, span, 7, &mut create)?;
+        let again = row_snapshot(&mut receipts, key, span, 7, || unreachable!())?;
         assert_eq!(
             (again.buffer, again.offset, again.range),
             (first.buffer, 0, 24)
@@ -513,18 +631,18 @@ mod tests {
         assert!(Arc::ptr_eq(&again.lease, &first.lease));
         drop(first);
         drop(again);
-        let renewed = row_zero_snapshot(&mut receipts, key, span, 7, &mut create)?;
-        let new_arena = row_zero_snapshot(&mut receipts, key, span, 8, &mut create)?;
+        let renewed = row_snapshot(&mut receipts, key, span, 7, &mut create)?;
+        let new_arena = row_snapshot(&mut receipts, key, span, 8, &mut create)?;
         let moved = Span {
             address: 0x60000,
             ..span
         };
-        let new_source = row_zero_snapshot(&mut receipts, key, moved, 8, &mut create)?;
+        let new_source = row_snapshot(&mut receipts, key, moved, 8, &mut create)?;
         let next = SnapshotKey {
             frame: FrameGeneration::synthetic(2, 4),
             ..key
         };
-        let new_frame = row_zero_snapshot(&mut receipts, next, moved, 8, &mut create)?;
+        let new_frame = row_snapshot(&mut receipts, next, moved, 8, &mut create)?;
         assert_eq!(
             [renewed, new_arena, new_source, new_frame].map(|s| s.buffer.as_raw()),
             [2, 3, 4, 5]

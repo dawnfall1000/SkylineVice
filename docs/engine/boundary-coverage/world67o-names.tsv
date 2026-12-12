@@ -1,0 +1,23 @@
+va	name	kind	comment
+029A3300	SetupRotatingRippleAndWindInputs	function	Inferred shared role from mounted deferred_lighting WindRippleTechnique and prop_batch_um_wind. Phase 2 registers class A semantics. Phase 8 conditionally creates the D108AEFF ring and history storage. Check the ELF for the actual branch conditions.
+029A339A	LookupRippleConstantsSemantic	code	Class 0 hash 06AD2A7A, saved at 0D068658. The companion ring uses two elements with stride 2A8h at 029A3359.
+029A33A6	LookupRippleRecordSemantic	code	Class 0 hash D108AEFF, saved at 0D06865A. Wind mesh 2429 reads this field at USER2+530h. Lighting uses the same hash at a different offset.
+029A351F	SetRippleRecordStride	code	Pass ECX=90h and EDX=2*0D03D98C to CreateRetailStructuredBankRingWrapper. The extra half holds previous records. Creation is skipped for an existing ring or zero count.
+00938B10	BindRotatingRippleAndRelatedInputs	function	Candidate role based on class A IDs and mounted consumers. Independently selects non-null 06AD2A7A and D108AEFF wrappers, then binds other fields. Preserve optional wrapper and replica selection branches.
+00938BF9	LoadOptionalRippleRecordRing	code	Skip the D108AEFF publication when 0D068628 is null. The normal branch selects the replica from wrapper flags and lane state before looking up its record.
+00938C30	ReadRippleRecordSemanticForBind	code	Use the 16-bit classed ID 0D06865A. Zero skips the field. The upper fourteen bits index the context table.
+00938CA8	PublishRippleRecordViewToGraphicsContext	code	Publish selected backing +28h to the context qword at +40h plus eight times the slot when changed. This does not establish a native view or live draw.
+081F94C0	UpdateFrameStateAndRippleInputs	function	Broad routine including the rotating buffer updates at 081FC0CF through 081FCA4F. Inferred ripple role scoped to this region only. Entry alone does not establish execution of the optional path.
+081FC0CF	LoadRippleRingForFrameUpdate	code	Reads 0D068628 before mapping the selected backing. R14 receives the mapped destination at 081FC12A.
+081FC131	LoadPreviousRippleRecordsForUpload	code	If history exists, memcpy count times 90h bytes to mapped base plus the same length at 081FC14F. The first half is written from current sources.
+081FC5CD	ReadCurrentRippleSourceTable	code	Index 0D03D990 by record. Read bounds at source +80h and +90h, further vectors at +10h through +50h, and texture owner at +D0h. Preserve the keyed override loop at 081FC6D6.
+081FC6B0	SelectRippleSourceTextureOwner	code	Engine input before T32 packing. The source texture at +D0h falls back to the object loaded from 0E769EF0 when null. The fallback rejoins at 081FC6C0.
+081FC6CF	StoreRippleRecordTextureIndex	code	Store ((texture->28h->18h - ConsoleDescriptorHeapBase_T32) >> 5) at +8Ch. Wind mesh 2429 reads that field at PC123Ch and samples a 2D view at 12A0h. This is separate from the USER11 material images.
+081FCA3D	LoadRippleHistoryDestination	code	Copy the newly packed first half into 0D068880 for next use. Native remapping needs separate current and previous image lifetimes.
+0D03D98C	RippleRecordCount	data	Count used at 029A34FD for ring sizing, 081FC13D and 081FCA37 for both history copies, and 081FC78A for the current loop. Role inferred from the consuming shaders.
+0D03D990	RippleSourceObjectTable	data	Pointer to the engine object pointer array traversed at 081FC5CD. Each source supplies bounds, transform inputs, optional overrides by key, and a texture owner.
+0D068620	RippleConstantsRotatingRing	data	Two-element ring created at 029A3359, bound under 06AD2A7A at 00938B52. Keep this 2A8h-stride resource separate from D108AEFF.
+0D068628	RippleRecordsRotatingRing	data	Wrapper set at 029A3531. Each backing holds two sets of 90h records. The engine selects a replica at 00938C92 for the graphics context.
+0D068658	RippleConstantsSemanticId	data	Class 0 lookup 06AD2A7A at 029A339A. Used independently of the D108AEFF record table.
+0D06865A	RippleRecordsSemanticId	data	Class 0 lookup D108AEFF at 029A33A6. Mounted prop_batch_um_wind and prop_batch_dirt_um_wind have this field at USER2+530h.
+0D068880	RipplePreviousRecordStorage	data	CPU allocation of count times 90h at 029A3556, saved at 029A359E. Holds the previous records, including the original T32 indices. Preserve the title copy.

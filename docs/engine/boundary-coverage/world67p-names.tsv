@@ -1,0 +1,16 @@
+va	name	kind	comment
+00938B10	BindRotatingRippleAndRelatedInputs	function	Confirmed classed ID and wrapper pairing at 00938B1B/52 and 00938BF9/8C30. The name describes the two publications and allows the other shared bindings in the function. Ripple terminology is inferred from mounted shader consumers.
+009248CF	ReadGeometryFreeListBindingId	code	PS2208 reads two mode-two geometry rows, 9 and 11. The ID array starts at 0BF8F610 with u16 entries. Select slot by ID shifted right two only for a nonzero entry.
+0092493F	SelectGeometryFreeListBindingOwner	code	Rows 9 and 11 use owner pointers at 0BF8F4C8 and 0BF8F4D8. Snapshot owner +8 from byte zero with the engine count and exact stride, independent of row zero and the CS624 input.
+033126F1	LookupCRendererKeyBufferSemantic	code	Class 0 hash 1BA19C0E. PS2208 PC904 reads USER2+330h and PC954 reads offset 20h within each 24h record. World67n job 69 prop_batch_dirt 20 requested A79 here.
+033126F8	PublishCRendererKeyBufferObject	code	256 records times 24h. Retain the same structured alias and generation as the completed 06F6C49B transfer. The controller may replace this publication across shutdown.
+03312712	PublishCRendererKeyBufferId	code	Publish the ID at 0BF0FEE2 separately from the object at 0BF0FEE8. The two low bits are not part of the slot index.
+0653BFB9	AppendGeometryFreeListReadId	code	Append the class 0 ID at 0BF8F610 plus twice the ordinal. World67n dirt 20 needed 598EAD6B at A142 and 9FC31AF3 at A63. Slots are run-specific.
+06F6C49B	RecordCRendererKeyBufferTransfer	code	World67n submitted 2400h bytes with generation 4453. PS2208 PC954 consumes the final dword of a 36-byte record. Wait for the upload point and retain a draw lease independent of the transfer lease.
+09E1F174	DirtGeometryCapacityKey9	data	Ordinal 9 key 037D22C8 for semantic 598EAD6B. Matched by ordinal at 009248F3..0092494B.
+09E1F17C	DirtGeometryCapacityKey11	data	Ordinal 11 key 55A9DE44 for semantic 9FC31AF3. Matched by ordinal at 009248F3..0092494B.
+09E1F1F8	DirtGeometryEntryStride9	data	Ordinal 9 stride 32. PS2208 PC9F8 loads the descriptor and PCA0C reads the dword at index times 32.
+09E1F208	DirtGeometryEntryStride11	data	Ordinal 11 stride 8. PS2208 PC88C loads the descriptor and PC8A8 reads the dword at index times 8.
+09E1F294	DirtGeometryReadHash9	data	598EAD6B maps to table A side 0 dword 28 in the mounted dirt profiles. Derived from the PS2208 consumer. Other uses may exist.
+09E1F29C	DirtGeometryReadHash11	data	9FC31AF3 maps to table A side 0 dword 70 in the mounted dirt profiles. PC8B4 tests the signed result before the key-buffer lookup.
+0BF0FEE2	CRendererKeyStructuredBufferId	data	16-bit class 0 semantic ID for hash 1BA19C0E, written at 03312712. The live slot accompanies object 0BF0FEE8.

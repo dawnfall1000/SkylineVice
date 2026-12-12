@@ -143,6 +143,24 @@ fn mounted_proxy_family() -> Result<()> {
                         ensure!(fixed.iter().copied().eq(slots.iter().map(|&s| (s, false))),
                             "unexpected paired proxy sampler slots {fixed:?}");
                     }
+                    if matches!(name.as_ref(), "prop_batch_dirt" | "prop_batch_dirt_cutout"
+                        | "prop_batch_retroreflection_dirt" | "prop_batch_standard_fabric_dirt"
+                        | "prop_batch_dirt_um_wind") {
+                        // PS2208 and siblings. These offsets are within side zero.
+                        // Slot numbers in a live frame are allocated independently.
+                        for (dword, semantic) in [
+                            (28, 0x598E_AD6B), (70, 0x9FC3_1AF3), (102, 0x1BA1_9C0E),
+                            (110, 0x6E87_25E4), (178, 0xE9DA_8713),
+                        ] {
+                            let slot = slots.get(&(0, semantic)).ok_or_else(||
+                                anyhow::anyhow!("missing dirt semantic {semantic:08X}"))? >> 2;
+                            let key = crate::startup_reader_draws::SlotKey {
+                                stage: 0, table: crate::startup_reader_draws::Table::A, slot, dword,
+                            };
+                            ensure!(binder::read_only_frame_buffer(&plan, &programs, key).is_some(),
+                                "unverified dirt input {key:?} {semantic:08X}");
+                        }
+                    }
                     let bank = super::model_material::claim_proxy(&mut plan, &mesh, paired)?;
                     if proxy_contract::batch_layout(&name).is_some() {
                         ensure!(matches!(bank, super::model_material::ProxyBank::Batch(_)),

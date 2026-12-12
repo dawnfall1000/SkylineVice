@@ -140,7 +140,7 @@ pub(crate) fn admit(
 
 /// Last native transfer per (image, object): consumers wait on `point`
 /// before reading the root and keep their own prim_misc lease.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct KeyTransfer {
     pub obj: usize,
     pub point: owner::Point,
@@ -153,6 +153,48 @@ static TRANSFERS: Mutex<Option<HashMap<usize, KeyTransfer>>> = Mutex::new(None);
 /// The native key buffer and its last transfer for a reader.
 pub(crate) fn key_transfer(image: usize) -> Option<KeyTransfer> {
     TRANSFERS.lock().ok()?.as_ref()?.get(&image).copied()
+}
+
+#[cfg(not(crenderer_init_fixture))]
+fn key_buffer_range(
+    descriptor: &crate::startup_prim_misc::Descriptor,
+    generation: u64,
+) -> Result<(ash::vk::Buffer, u64, u64)> {
+    use crate::startup_prim_misc::Layout;
+    ensure!(descriptor.generation == generation, "stale key buffer alias generation {} for transfer {generation}",
+        descriptor.generation);
+    ensure!(descriptor.layout == Layout::Structured && descriptor.element_stride == Some(KEY_STRIDE),
+        "key buffer needs structured records with stride {KEY_STRIDE}");
+    let buffer = descriptor.buffer.filter(|&b| b != ash::vk::Buffer::null()).context("key buffer lacks a native root")?;
+    let end = descriptor.offset.checked_add(descriptor.range).context("key buffer alias range overflow")?;
+    ensure!(descriptor.offset.checked_add(KEY_BYTES).is_some_and(|last| last <= end),
+        "key buffer alias shorter than {KEY_BYTES:#x}");
+    Ok((buffer, descriptor.offset, KEY_BYTES))
+}
+
+/// PS2208 reads 1BA19C0E through byte 35 of each record. The 06F6C49B
+/// transfer publishes storage reads and owns its own lease until collection.
+/// The returned lease pins the same generation through draw retirement.
+#[cfg(not(crenderer_init_fixture))]
+pub(crate) fn key_buffer_slice(
+    image: usize,
+    device: ash::vk::Device,
+    obj: usize,
+    aux: usize,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    use crate::startup_reader_draws::BufferSlice;
+    ensure!(image != 0 && obj != 0 && aux != 0, "missing key buffer publication");
+    let receipt = key_transfer(image).context("missing key buffer transfer")?;
+    ensure!(receipt.obj == obj && receipt.transfers != 0, "no completed submission for key object {obj:#x}");
+    // The transfer registry, renderer and alias locks are all released while waiting.
+    owner::quiesce(receipt.point)?;
+    let (descriptor, lease) = crate::vk_device::with_startup_device(|_, _, current| {
+        ensure!(current.handle() == device, "key buffer belongs to a different renderer");
+        owner::retain_alias(image, aux)
+    })?;
+    let (buffer, offset, range) = key_buffer_range(&descriptor, receipt.generation)?;
+    ensure!(key_transfer(image) == Some(receipt), "key buffer transfer changed or retired during acquisition");
+    Ok(BufferSlice { buffer, offset, range, lease })
 }
 
 fn bridge(operation: &str, run: impl FnOnce() -> Result<u32>) -> u32 {
@@ -262,8 +304,7 @@ mod owner {
         Ok(unsafe { uploads.submit(&mut batch) }?)
     }
 
-    /// prim_misc lease held by the upload queue until the copy is collected;
-    /// prim_misc refuses to retire the alias while it is held.
+    /// An independent prim_misc lease for each transfer or draw.
     struct MiscLease {
         image: usize,
         aux: usize,
@@ -278,12 +319,16 @@ mod owner {
         misc::live_descriptor(image, aux).ok().flatten().is_some()
     }
 
+    pub(super) fn retain_alias(image: usize, aux: usize) -> Result<(misc::Descriptor, DestinationOwner)> {
+        let descriptor = misc::with_owner(image, |owner| owner.retain(aux))?
+            .context("prim_misc owner vanished")?;
+        Ok((descriptor, Arc::new(MiscLease { image, aux })))
+    }
+
     pub(super) fn transfer(image: usize, obj: usize, aux: usize, bytes: &[u8]) -> Result<KeyTransfer> {
         // Lock order: renderer pool (upload queue), then the prim_misc owner.
         with_eager_texture_upload(|_, _, _, _, uploads| {
-            let descriptor = misc::with_owner(image, |owner| owner.retain(aux))?
-                .context("prim_misc owner vanished")?;
-            let lease: DestinationOwner = Arc::new(MiscLease { image, aux });
+            let (descriptor, lease) = retain_alias(image, aux)?;
             ensure!(descriptor.layout == misc::Layout::Structured, "key buffer alias is not structured");
             let buffer = descriptor.buffer.context("key buffer alias without a root")?;
             let capacity = descriptor
@@ -510,6 +555,57 @@ mod tests {
         assert_eq!(u64::from(KEY_COUNT * KEY_STRIDE), KEY_BYTES);
         assert_eq!((KEY_SELECTOR << 7) & 0x1F00, 0x1600, "selector 0x2D is the structured lane");
         assert_eq!(KEY_FLAGS & 8, 8, "embedded auxiliary view");
+    }
+
+    #[cfg(not(crenderer_init_fixture))]
+    fn key_alias() -> crate::startup_prim_misc::Descriptor {
+        use crate::startup_prim_misc::{Descriptor, Layout};
+        use ash::vk::{Buffer, Handle};
+        Descriptor {
+            buffer: Some(Buffer::from_raw(1)),
+            offset: 0x100,
+            range: KEY_BYTES,
+            layout: Layout::Structured,
+            element_stride: Some(KEY_STRIDE),
+            format: None,
+            generation: 4453,
+        }
+    }
+
+    #[cfg(not(crenderer_init_fixture))]
+    #[test]
+    fn key_buffer_slice_preserves_alias_offset_and_only_exposes_uploaded_bytes() -> Result<()> {
+        let mut alias = key_alias();
+        let expected = (alias.buffer.unwrap(), 0x100, KEY_BYTES);
+        assert_eq!(key_buffer_range(&alias, 4453)?, expected);
+        alias.range += 0x1000;
+        assert_eq!(key_buffer_range(&alias, 4453)?, expected);
+        alias.range = KEY_BYTES - 1;
+        assert!(key_buffer_range(&alias, 4453).is_err());
+        alias.range = KEY_BYTES;
+        alias.offset = u64::MAX - KEY_BYTES + 1;
+        assert!(key_buffer_range(&alias, 4453).is_err());
+        alias.offset = 1;
+        alias.range = u64::MAX;
+        assert!(key_buffer_range(&alias, 4453).is_err());
+        Ok(())
+    }
+
+    #[cfg(not(crenderer_init_fixture))]
+    #[test]
+    fn key_buffer_slice_rejects_stale_unbound_or_incompatible_aliases() {
+        use crate::startup_prim_misc::{Descriptor, Layout};
+        let alias = key_alias();
+        assert!(key_buffer_range(&alias, 4452).is_err());
+        for bad in [
+            Descriptor { buffer: None, ..alias },
+            Descriptor { buffer: Some(ash::vk::Buffer::null()), ..alias },
+            Descriptor { layout: Layout::Raw, ..alias },
+            Descriptor { element_stride: None, ..alias },
+            Descriptor { element_stride: Some(32), ..alias },
+        ] {
+            assert!(key_buffer_range(&bad, alias.generation).is_err());
+        }
     }
 
     #[test]

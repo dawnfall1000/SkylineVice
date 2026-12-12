@@ -186,6 +186,21 @@ fn first_frame_slot(mem: &dyn TitleMemory, model: bool, proxy: bool) -> Result<O
     Ok((first != 0).then_some(first >> 2))
 }
 
+// 033126F8 and 03312712 publish the engine key buffer and its class A
+// semantic. PS2208 reads offset 32 within each 36-byte element. Match the
+// live ID, since the table slot and pass field are assigned independently.
+fn renderer_key_source(mem: &dyn TitleMemory, slot: u16) -> Result<Option<(usize, usize)>> {
+    let id = mem.u16_at(mem.global(0x0BF0_FEE2))?;
+    if id == 0 || id >> 2 != slot {
+        return Ok(None);
+    }
+    let obj = mem.global_ptr(0x0BF0_FEE8)?;
+    ensure!(obj != 0 && obj.checked_add(0x2f).is_some(), "invalid renderer key object {obj:#x}");
+    let aux = mem.u64_at(obj + 0x28)? as usize;
+    ensure!(aux != 0, "missing renderer key alias at {obj:#x}");
+    Ok(Some((obj, aux)))
+}
+
 // 00924A0F..2C publishes E9DA8713 for both model and proxy readers.
 // Reuse the CS624 snapshot in this recording. A stale receipt is an error
 // and must never fall through to a fresh upload.
@@ -686,6 +701,15 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 (None, Some(cull)) => {
                     crate::sched::startup_instance_culling::model_row_zero(image, rec, slot, &cull.memory, &cull.limits)?
                 },
+                (None, None) if rows.is_some() => {
+                    if let Some((obj, aux)) = renderer_key_source(&mem, slot)? {
+                        Some(crate::startup_crenderer_init::key_buffer_slice(
+                            image, rec.device.handle(), obj, aux,
+                        ).context("proxy renderer key records")?)
+                    } else {
+                        crate::sched::startup_instance_culling::proxy_geometry_row(image, rec, slot)?
+                    }
+                }
                 (other, _) => other,
             };
             if let Some(buffer) = &slice {
@@ -797,6 +821,28 @@ mod tests {
         assert!(!instance_field(field, || 0x240));
         assert!(!instance_field(draws::SlotKey { slot: 0, ..field }, || 0));
         assert!(!instance_field(draws::SlotKey { table: Table::B, ..field }, || panic!("wrong table")));
+    }
+
+    #[test]
+    fn renderer_key_source_uses_published_class_id_and_own_alias() -> Result<()> {
+        let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
+        assert_eq!(renderer_key_source(&mem, 0)?, None);
+        let id = mem.g(0x0BF0_FEE2);
+        let cell = mem.g(0x0BF0_FEE8);
+        mem.write(id, &(79u16 << 2).to_le_bytes())?;
+        assert_eq!(renderer_key_source(&mem, 63)?, None);
+        assert!(renderer_key_source(&mem, 79).is_err());
+        mem.put_u64(cell, u64::MAX - 0x20)?;
+        assert!(renderer_key_source(&mem, 79).is_err());
+        mem.put_u64(cell, 0x44400)?;
+        assert!(renderer_key_source(&mem, 79).is_err());
+        mem.put_u64(0x44428, 0x55500)?;
+        for dirty in 0..4 {
+            mem.write(id, &((92u16 << 2) | dirty).to_le_bytes())?;
+            assert_eq!(renderer_key_source(&mem, 79)?, None);
+            assert_eq!(renderer_key_source(&mem, 92)?, Some((0x44400, 0x55500)));
+        }
+        Ok(())
     }
 
     #[test]

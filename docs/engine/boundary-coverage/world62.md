@@ -1720,3 +1720,35 @@ The second mounted run served 36 pairs and found a second mesh image bank in the
 The final run passed 16 shader checks and 292 host checks including the mounted census. See `target/world67n/reflect.log`, `integrated3.log` and `proxy3.tsv` in the same folder. The four staged PE checks passed. The staged DLL SHA-256 was `bd263a5e4f191b936f749b164236c7484333135f6b0f7ae00d17fb1d4feb8e5c`. The preboot census counted 327 uncovered entries.
 
 Normal startup reached decoded intro frame 450. Job 69 serial 30245 recorded seven effect/pass combinations, now including prop_batch_retroreflection 20. Prop_batch_dirt 20 reached assembly and refused an empty A142 at side 0 dword 28. The diagnostic also lists A63/70, A79/102, A146/110 and A145/178. Check the mapped owners before interpreting every unvisited slot as missing. The terminal trap at 910052800h follows the named refusal. No world GPU submission, completion or visible 3D was established. See `target/ps5-kyty-world67n.log.err` and `target/world67n-run.txt`.
+
+## world67o Shared geometry and key records
+
+World67n reached job 69 through seven recorded combinations. The first dirt draw exposed three unserved inputs. The other two entries in its diagnostic were already served earlier in the frame. The mounted link check joins all five semantic hashes to the actual side, slot and shader read in passes 20, 21, 26 and 27 for dirt, dirt_cutout, retroreflection_dirt, standard_fabric_dirt and dirt_um_wind. Wind retains its independent pending dependency.
+
+| Side 0 field | Hash | world67n | Engine owner | PS2208 access |
+| --- | --- | --- | --- | --- |
+| 28 | 598EAD6B | A142 | Geometry row 9, key 037D22C8 | PC9F8h, A0Ch reads the first dword at index times 32 |
+| 70 | 9FC31AF3 | A63 | Geometry row 11, key 55A9DE44 | PC88Ch, 8A8h reads at index times 8 |
+| 102 | 1BA19C0E | A79 | Renderer key array, 256 records of 36 bytes | PC904h, 920h and 954h read bytes 0–35 for a nonnegative key |
+| 110 | 6E8725E4 | A146 | Existing rotating child | PCCF4h |
+| 178 | E9DA8713 | A145 | Existing CS624 snapshot | PC870h, 894h and 9E4h |
+
+Select by current class ID. The observed slots above may change. The three geometry tables at 09E1F150, 09E1F1B0 and 09E1F270 share ordinals with the live owner and read ID arrays. 0653BFB9 publishes the ID, 009248CF reads it, and 0092493F/4B fetch the owner and data. Rows 9 and 11 now use the same validated snapshot implementation as row zero. They have independent leases and retain frame, device, arena generation and source identity. The key buffer already received a native 2400h-byte transfer at 06F6C49B, generation 4453 in world67n. The reader waits for that transfer, checks the current structured alias against its receipt and holds its own lease. Only empty read-only frame bindings request these sources.
+
+### Wind record producer
+
+The wind pair census exposed a second mesh bank beyond the material. The mounted wind meshes read D108AEFF at USER2+530h. In mesh 2429, PC10F0h loads the field. PC123Ch reads offset 8Ch at stride 90h, and PC12A0h samples the selected 2D image. The sibling load/sample sites are 1238h/129Ch for 2430, 13E0h/1444h for 2433–34, 1298h/12FCh for 2066–67, and 1430h/1494h for 2070–71. The name ripple is inferred from shared lighting techniques that use the same hashes.
+
+029A3300 registers 06AD2A7A and D108AEFF in phase 2. Phase 8 conditionally creates the record ring at 0D068628 for twice the count at 0D03D98C. 081FC131 copies the previous records to the second half of the mapped buffer. 081FC5CD reads the engine object table at 0D03D990. Choose the texture at source +D0h or its fallback at 0E769EF0 before 081FC6C0..CF computes the T32 index. Preserve the keyed overrides at 081FC6D6 and the copy of the current half to 0D068880 at 081FCA3D. 00938BF9..00938CA8 publishes the selected replica. A native owner still needs the two generations of image leases and a remapped copy for the wind shader. The ordinary material reader cannot supply them.
+
+Zword artifacts for 029A3300, 00938B10 and 081F94C0 are respectively `086f18a4f146decdeea651f55339ad5d80943e02059cfe5301eaf146c3d64bb9`, `834630c412266b59548a8ae6ba92a6bf777f671ac48276874b2df49b729a2a76` and `5444db56f3ce2697ddb5f779587b05f14c9a46eb4f804ce39deed306dde4a4a7`. The middle result was complete. The others were partial with 18 and 1,024 reported unknowns. The field evidence above comes from the ELF and mounted shader reads. [Wind annotations](world67o-names.tsv) [verified on reopen](world67o-verify.tsv) with 18 labels and 20 comment heads at SHA-256 `332b4e4076bb1d2dd941098a19cf7e1f48907e7abaddbadce1019df2a47c2d13`. Three globals inside existing IDA items retain offset aliases. The query pool and 53 pseudo-C functions refreshed, and Zword verified 16,029 names at revision 17.
+
+### Geometry and key verification
+
+Zword returned complete results for BindRetailContextGeometryAndSharedRows (graph `edea94e74544e25c6d84a36470c56454f70929e11b9217b96301644bd877b2f8`, artifact `825f59cb49d8366149afa90e652467d8c11043c6eb3f819978f9427d933160e5`) and CreateCRendererKeyStructuredBuffer (graph `bba4be52f04f812d3a1bde6ea3cd5de4db2edb21b60601bfe108c37355a03b7f`, artifact `e82ea6651b66c8b0fe838b9fab30a5e082ac38c0f533686b36d84ddff38cfa1c`). InitializeRetailModeTwoGeometryFreeList was partial with seven unknowns (graph `d49c208f95000bd07c0f6a9d48df714b9d1ec6d0e6cffb9f74766c112a4d51a0`, artifact `c838b6c97cbe40bbcb0ab1a30f403ca42ad96c2430c6fe56057b080e56cd57c9`). Original instructions at 0653BF90..0653BFC2 confirm the 24-entry ID append loop.
+
+The integrated run passed 301 host checks, including actual Vulkan transfer of the renderer key data and the mounted census. The four staged PE checks passed. The DLL hash is `0b41ece20d49687f80a970ec95676df7e77858e87e2e39bd48bf22046c5a3a43`. The PE hash is unchanged and the boundary inventory still reports 327 uncovered entries. See `target/world67o/integrated.log`, `target/world67o/proxy.tsv`, `target/world67o-coverage.log` and `target/ps5-kyty-world67o.log.err`.
+
+[Geometry and key symbols](world67p-names.tsv) [verified on reopen](world67p-verify.tsv) with eleven names and fifteen comments at SHA-256 `853b58e0eebfda6a000670953a8d9f66e71bf6698f675e23b4a8e415f6a75500`. This also promoted BindRotatingRippleAndRelatedInputs after verifying its two ID and wrapper pairs. The eight copies and 19 named pseudo-C functions refreshed. Zword verified 16,037 names at revision 18.
+
+Normal startup reached decoded intro frame 450. Job 69 serial 23437 acquired A142 (448,000 bytes), A63 (104,000), A79 (9,216), A146 (2,048) and A145 (960,000). Prop_batch_dirt 20 recorded the indirect draw at offset 11832 with the seven-word record and layered destination 4. Eight distinct effect/pass combinations recorded. The next 002EBB00 refusal was standard_retroreflection_batch 20. The mounted census shows that the mesh and pixel IDs are shared with the already recorded prop_batch_retroreflection 20. World submission and presentation remain unverified.
