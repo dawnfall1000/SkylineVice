@@ -5249,6 +5249,10 @@ va	name	kind
 002E1D68	call_sceKernelWaitSema_2e1d68	code
 002E1DD0	call_sceKernelWaitSema_2e1dd0	code
 002E1EA9	call_sceKernelWaitSema_2e1ea9	code
+002E1F30	ClassifyModelBoundsAgainstFourPlanes	function
+002E1F83	LoadModelClipPlaneCoefficients	code
+002E1FD6	EvaluateBoundsPlaneDistances	code
+002E2010	CountPassingBoundsCorners	code
 002E2040	RunRetailPassDrawIndirectAndDispatch_2E2040	function
 002E2058	reference___stack_chk_guard_2e2058	code
 002E2CF9	call_sceAgcCbSetShRegisterRangeDirect_2e2cf9	code
@@ -5619,6 +5623,7 @@ va	name	kind
 003127D0	SelectAndDrawIndexedModelGeometry	function
 003127E4	reference___stack_chk_guard_3127e4	code
 00312805	CheckIndexedGeometryFlags	code
+00312834	ClassifyIndexedGeometryBounds	code
 003128E3	ReadIndexedMaterialMask	code
 00312990	CheckIndexedGeometryPair	code
 003129AF	PrepareIndexedGeometryMeshlets	code
@@ -5666,6 +5671,7 @@ va	name	kind
 0031CB09	call_sceKernelWaitSema_31cb09	code
 0031CB40	DrawModelGeometryByMaterialSelection	function
 0031CB54	reference___stack_chk_guard_31cb54	code
+0031CBB3	ClassifyWholeModelBounds	code
 0031CBB5	reference___stack_chk_guard_31cbb5	code
 0031CD7E	PrepareRetailModelMeshletDrawSelection	code
 0031CDD3	call___stack_chk_fail_31cdd3	code

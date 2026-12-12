@@ -1,0 +1,7 @@
+va	name	kind	comment
+002E1F30	ClassifyModelBoundsAgainstFourPlanes	function	Job 65 entry TLS -12C8h in world64j. Classify two opposite corners against four planes, choosing coordinates by coefficient sign. Returns 0 reject, 1 intersect or 2 inside. Not proof of live invocation.
+002E1F83	LoadModelClipPlaneCoefficients	code	TLS -20h pointer supplies four packed plane X,Y,Z,W vectors at +510h..+540h. Transform callbacks can change these inputs.
+002E1FD6	EvaluateBoundsPlaneDistances	code	Fused Z times plane Z plus W, then fused Y and X. Ordered negative distance tests for both support corners.
+002E2010	CountPassingBoundsCorners	code	Sum two zero-negative-lane tests. 0031CBB3 result 2 suppresses indexed retests.
+0031CBB3	ClassifyWholeModelBounds	code	When model+18h and TLS -12C8h are set, classify the first 32 bytes. Zero rejects and two disables per-geometry callback.
+00312834	ClassifyIndexedGeometryBounds	code	After geometry flag exclusion retest model bounds +20h times (index+1) if callback retained. Zero skips the geometry.

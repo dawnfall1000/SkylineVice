@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002E1F30	ClassifyModelBoundsAgainstFourPlanes	002E1F30	ELF_BYTES_MATCH	PASS
+002E1F83	LoadModelClipPlaneCoefficients	002E1F83	ELF_BYTES_MATCH	PASS
+002E1FD6	EvaluateBoundsPlaneDistances	002E1FD6	ELF_BYTES_MATCH	PASS
+002E2010	CountPassingBoundsCorners	002E2010	ELF_BYTES_MATCH	PASS
+00312834	ClassifyIndexedGeometryBounds	00312834	ELF_BYTES_MATCH	PASS
+0031CBB3	ClassifyWholeModelBounds	0031CBB3	ELF_BYTES_MATCH	PASS
