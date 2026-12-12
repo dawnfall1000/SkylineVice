@@ -772,7 +772,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 || crate::sched::startup_instance_culling::model_extra(image, rec, slot))?;
             let slice = match (shared, &model) {
                 (None, Some(cull)) => {
-                    crate::sched::startup_instance_culling::model_row_zero(image, rec, slot, &cull.memory, &cull.limits)?
+                    crate::sched::startup_instance_culling::model_geometry_row(image, rec, slot, &cull.memory, &cull.limits)?
                 },
                 (None, None) if rows.is_some() => {
                     if let Some((obj, aux)) = renderer_key_source(&mem, slot)? {

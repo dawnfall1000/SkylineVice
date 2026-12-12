@@ -1,0 +1,9 @@
+va	name	kind	comment
+009248FE	ReadGeometryCapacityKeyByOrdinal	code	Select capacity key from 09E1F150 using R13. For ordinal 12 the key is 698A813B. Preserve the hash probe and missing-key default.
+00924930	LoadGeometryFreeListBindingStride	code	Qword table 09E1F1B0 indexed by the same R13. Ordinal 12 has stride 18h matching PS4329 and PS4330 PC2A8.
+0092494B	ReadGeometryFreeListBindingData	code	Read owner +8 as the start of the row. At ordinal 12 the owner pointer is in 0BF8F4E0. The shader reads a separate view with byte zero at this start.
+00924A05	TestGeometryReadBindingOrdinalLimit	code	Loop over all 24 ordinals, advancing even for a missing ID at 009248D8. The next publication at 00924A0F belongs to a different owner.
+0653BF97	ReadGeometryFreeListSemanticHash	code	Load a class zero read hash from 09E1F270 and look up its ID at 0653BF9B. Use the same ordinal as the row capacity key and stride.
+09E1F180	EmissiveGeometryCapacityKey12	data	Ordinal 12 key 698A813B. Matched to the live owner at +28h. Emissive use is verified for the PS4329 reader, other consumers may share the same row.
+09E1F210	EmissiveGeometryEntryStride12	data	Qword 18h. PS4329 and PS4330 PC2A8 multiply the high word from the 48-byte extra record by 24 before reads at PC2AC and PC2B4.
+09E1F2A0	EmissiveGeometryReadHash12	data	7543300E. Mounted standard_emissive_layer 20 and 21 use USER2+2C0h. World67w requested slot A72 at phase 2 of 0009B250. Always resolve the live ID.

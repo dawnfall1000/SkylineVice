@@ -28,6 +28,7 @@ pwsh -NoProfile -File tools/boot/run-kyty.ps1 -Prefix "$P" -TimeoutSeconds "${BO
 L=target/ps5-kyty-$P.log
 echo "bink frames: $(grep -a -c bink_frame_upload "$L.err")   log lines: $(wc -l < "$L.err")   effects served: $(grep -a -c 'effect registry: served' "$L.err")"
 echo "--- refusals"
+py -3.12 -B tools/boot/world_draw_report.py "$L.err"
 grep -a -n 'refus\|rejected' "$L.err" | grep -v 'provider refused\|observed' | tail -4 | cut -c1-700
 echo "--- last SkylineVice lines"
 grep -a 'SkylineVice' "$L.err" | grep -a -v 'postgroup\|sf-hal' | tail -3 | cut -c1-500

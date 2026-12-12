@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+009248FE	ReadGeometryCapacityKeyByOrdinal	009248FE	ELF_BYTES_MATCH	PASS
+00924930	LoadGeometryFreeListBindingStride	00924930	ELF_BYTES_MATCH	PASS
+0092494B	ReadGeometryFreeListBindingData	0092494B	ELF_BYTES_MATCH	PASS
+00924A05	TestGeometryReadBindingOrdinalLimit	00924A05	ELF_BYTES_MATCH	PASS
+0653BF97	ReadGeometryFreeListSemanticHash	0653BF97	ELF_BYTES_MATCH	PASS
+09E1F180	EmissiveGeometryCapacityKey12	09E1F180	ELF_BYTES_MATCH	PASS
+09E1F210	EmissiveGeometryEntryStride12	09E1F210	ELF_BYTES_MATCH	PASS
+09E1F2A0	EmissiveGeometryReadHash12	09E1F2A0	ELF_BYTES_MATCH	PASS

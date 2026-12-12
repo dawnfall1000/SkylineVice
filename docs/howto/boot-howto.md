@@ -37,6 +37,7 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 ## Reading a stop
 
 1. `boot-only.sh` summary: refusals (`refus`/`rejected` lines), the last `SkylineVice` lines, and `Unhandled host exception ... pc=0x...` with the guest fault context.
+   The world draw report reads the full stderr lines, including slot outcomes beyond the short refusal excerpt. Run `py -3.12 -B tools/boot/world_draw_report.py target/ps5-kyty-<prefix>.log.err` with one or more logs to compare missing and resolved fields, geometry snapshots, logged material skips and distinct recorded effect/pass pairs. Check the original line for the initial error and the engine continuation. Recorded pairs alone establish neither GPU completion nor presentation.
 2. Host pc inside our thunk section: `py -3.12 tools/boot/thunk-at.py <pc>` names the surrounding jumps (it reads `target/stage/retail.exe`; run from the repo root).
 3. Map the guest PC to its original ELF VA. Use [Zword](zword.md) to look up the site, decompile the containing entry and check the original bytes against the installed cut. Resolve gaps via [pooled IDA queries](../../tools/ida/query/README.md). Queue new names and probe the site with svtrace on stock and on our build.
 4. A dead `kyty_emulator` left holding a lock: `pwsh tools/boot/reap-kyty-zombies.ps1`.

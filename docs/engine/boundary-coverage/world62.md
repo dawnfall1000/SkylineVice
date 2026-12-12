@@ -1893,3 +1893,22 @@ A separate paired interface check of standard_interior 20/21 found two independe
 322 arena checks passed. Staged DLL `50e7907c78dd15022851c4b46302255617389f21c52ddc71536e35a252779125` resolved 989 imports from 1,062 exports. Four PE checks passed and 327 census entries remained uncovered before the boot.
 
 The normal boot reached intro frame 450, twelve distinct proxy combinations and CS656 model recordings for grass 2 (seven meshlets) and standard 20 (57) at epoch 1264. Standard_emissive_layer 20 passed phase 0 and acquired all seven material views, including the BC7 array. Phase 2 reported A72 absent and resolved A146, A100 and A145 after the failure. No completed world frame. See `target/ps5-kyty-world67w.log.err`.
+
+## world67x Shared geometry read rows
+
+PS4329/4330 at 27C read USER[2]+2C0h. The mounted initial and full FXDB side records map this to class 0 hash 7543300E, slot A72 in world67w. At 298 the shader loads +10h in a 48-byte E9DA8713 record. PCs 2A4 and 2A8 select its high word and scale by 24. PCs 2AC and 2B4 read offsets 0, 4 and Ch from the selected geometry row. A link field alone does not establish a shader read.
+
+| ELF | Zword graph | Decompilation | Evidence |
+| --- | --- | --- | --- |
+| 00924760 | `edea94e74544e25c6d84a36470c56454f70929e11b9217b96301644bd877b2f8` | `825f59cb49d8366149afa90e652467d8c11043c6eb3f819978f9427d933160e5` | Complete. 009248CF reads the live ID, 0092493F selects the owner and 00924A05 bounds the loop at 24. |
+| 0653BD90 | `d49c208f95000bd07c0f6a9d48df714b9d1ec6d0e6cffb9f74766c112a4d51a0` | `c838b6c97cbe40bbcb0ab1a30f403ca42ad96c2430c6fe56057b080e56cd57c9` | Partial, seven unknowns. Original ELF 0653BF90..0653BFC2 confirms the 24 lookups and ID publications. |
+
+Read IDs begin at 0BF8F610 and owners at 0BF8F480. The same ordinal selects a dword capacity key at 09E1F150, a qword stride at 09E1F1B0 and a dword read hash at 09E1F270. Ordinal 12 gives key 698A813B, stride 24, hash 7543300E, live ID cell 0BF8F628 and owner cell 0BF8F4E0. The complete contiguous 384 bytes match in the retail ELF, baseline PE and world67w PE at SHA-256 `1fa151b60b350b91520cfda34888fd164c037823f6c23cf602674514b2a0f2f2`.
+
+Both draw paths select the unique nonzero read ID shifted right two, then validate the selected owner, key, stride, count and arena span. Each ordinal has independent weak receipts. A live lease can be shared only for the same image, device, frame, span and arena generation. The dedicated CS624 input and already published bindings retain precedence. The tests cover the first and last entries, an out-of-table sentinel, duplicate IDs, changed low bits, wrong keys and spans, and expired leases.
+
+[Eight annotations](world67x-names.tsv) [verified on reopen](world67x-verify.tsv) at `635c23bf6be8be425e79103adbe36d40cf769d1f569850196fe17a37caebbc37`, including six new names. Both named pseudo-C functions regenerated without fallback, eight query copies refreshed, Zword revision 20 verified 16,042 names. The boot report now extracts the full slot lists even when the ordinary 700-character excerpt cuts them off. Three report tests passed and the world67u and world67w logs reproduced their original missing and resolved sets.
+
+World67x passed 323 checks and the four PE checks. Staged DLL `ecd0c1fb1a9e4a7178db2064513c0671cd4d9e7d9730044013254a1ff6e3dc54` resolved 989 imports from 1,062 exports. The table digest matched again. The pre-boot census listed 327 uncovered entries.
+
+Normal startup reached intro frame 450, twelve distinct proxy combinations, then standard 20, grass 2 and emissive 20 recordings of 57, nine and 15 meshlets. A72 supplied 27,840 bytes in 24-byte records. The next phase 2 standard_anisotropy_dirt 20 draw resolved A142, A63, A146, A100 and A145, leaving only A79. The proxy had acquired A79 in the same epoch 1353. No world submission established. See `target/ps5-kyty-world67x.log.err`.

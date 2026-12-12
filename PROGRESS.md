@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67w](docs/engine/boundary-coverage/world62.md#world67w-emissive-and-dirt-model-materials) bound all seven emissive material views. Only A72 remained missing in this draw.
-- **Next** — Use the existing geometry free-list producer for read ordinal 12 and sibling model and proxy rows.
+- **Last boot** — [world67x](docs/engine/boundary-coverage/world62.md#world67x-shared-geometry-read-rows) recorded three model passes. A72 resolved. The next draw lacks A79.
+- **Next** — Share the verified renderer key buffer between model and proxy readers.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67x)
+
+- Models and proxies share the 24 geometry read IDs. 323 checks and three log tests passed. The boot summary now includes complete slot results.
+- Normal startup recorded emissive 20 with 15 meshlets. [Results and canonical evidence](docs/engine/boundary-coverage/world62.md#world67x-shared-geometry-read-rows).
 
 ### 2026-12-12 (world67w)
 

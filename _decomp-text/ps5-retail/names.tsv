@@ -15303,9 +15303,11 @@ va	name	kind
 00923DC5	tail_jump_sceAgcDcbDispatchIndirect_923dc5	code
 00924760	BindRetailContextGeometryAndSharedRows	function
 009248CF	ReadGeometryFreeListBindingId	code
+009248FE	ReadGeometryCapacityKeyByOrdinal	code
 00924930	LoadGeometryFreeListBindingStride	code
 0092493F	SelectGeometryFreeListBindingOwner	code
 0092494B	ReadGeometryFreeListBindingData	code
+00924A05	TestGeometryReadBindingOrdinalLimit	code
 00924A0F	ReadGeometryExtraSemanticId	code
 00924A16	LoadGeometryExtraReadBase	code
 00924A1D	LoadGeometryExtraReadBytes	code
@@ -171377,6 +171379,7 @@ va	name	kind
 0653BEFB	StoreRetailModeTwoGeometryFreeListLink	code
 0653BF4B	AppendGeometryFreeListOwner	code
 0653BF90	SelectGeometryFreeListSemanticHash	code
+0653BF97	ReadGeometryFreeListSemanticHash	code
 0653BFB9	AppendGeometryFreeListReadId	code
 0653C218	call_memset_653c218	code
 0653C45A	call_memcpy_653c45a	code
@@ -266135,13 +266138,16 @@ va	name	kind
 09E1F150	GeometryFreeListCapacityKeys	data
 09E1F174	DirtGeometryCapacityKey9	data
 09E1F17C	DirtGeometryCapacityKey11	data
+09E1F180	EmissiveGeometryCapacityKey12	data
 09E1F1B0	GeometryFreeListEntryStrides	data
 09E1F1F8	DirtGeometryEntryStride9	data
 09E1F208	DirtGeometryEntryStride11	data
+09E1F210	EmissiveGeometryEntryStride12	data
 09E1F270	GeometryFreeListReadHashes	data
 09E1F28C	LodGeometryReadHash7	data
 09E1F294	DirtGeometryReadHash9	data
 09E1F29C	DirtGeometryReadHash11	data
+09E1F2A0	EmissiveGeometryReadHash12	data
 09E1F2B0	LodGeometryReadHash16	data
 09E2FE30	g_retailWaterQualityPresetTable	data
 09E632C4	g_retailHidUsageToVkTable	data

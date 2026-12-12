@@ -20,6 +20,10 @@ const EXTRA_BYTES: u32 = 0x0E63_9E20;
 const EXTRA_SEMANTIC: u32 = 0x0E63_9EB8;
 const ROW_OWNERS: u32 = 0x0BF8_F478 + 8;
 const ROW_READ_IDS: u32 = 0x0BF8_F608 + 8;
+const ROW_COUNT: usize = 24;
+const ROW_SEMANTICS: u32 = 0x09E1_F270;
+const ROW_KEYS: u32 = 0x09E1_F150;
+const ROW_STRIDES: u32 = 0x09E1_F1B0;
 
 // 009248CF..0092494B indexes the semantic (09E1F270), capacity key
 // (09E1F150) and qword stride (09E1F1B0) tables with the same ordinal.
@@ -36,15 +40,6 @@ const CS624_ROW: Row = Row {
     semantic: 0x9EA6_D244,
     key: 0xBDD1_2C78,
     stride: 76,
-};
-
-// 0653BF90..0653BFB9 publishes the first free-list read ID. VS6257
-// PC444/554 selects its table-A slot and addresses each record by index * 8.
-const MODEL_ROW_ZERO: Row = Row {
-    ordinal: 0,
-    semantic: 0x9B65_BDAD,
-    key: 0x8075_E6EB,
-    stride: 8,
 };
 
 fn lod_layout(ordinal: usize) -> Result<Row> {
@@ -91,28 +86,42 @@ struct SnapshotReceipt {
 // CS624 b3 and VS6257 PC50C read the same 48-byte snapshot.
 static EXTRA_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
 
-// Draw-owned snapshots are independent. In particular PS2208 reads two
-// different rows in one pass, so a frame key alone cannot distinguish them.
+// Both draw paths read the same free lists. PS2208 reads two rows in one
+// pass, so keep receipts per ordinal. Unused rows allocate no storage.
+static DRAW_RECEIPTS: [Mutex<Vec<SnapshotReceipt>>; ROW_COUNT] =
+    [const { Mutex::new(Vec::new()) }; ROW_COUNT];
+
 struct DrawRow {
     layout: Row,
-    receipts: Mutex<Vec<SnapshotReceipt>>,
+    receipts: &'static Mutex<Vec<SnapshotReceipt>>,
 }
 
-impl DrawRow {
-    const fn new(layout: Row) -> Self {
-        Self { layout, receipts: Mutex::new(Vec::new()) }
+// 0653BF90..0653BFC2 publishes the 24 read IDs. Resolve the current table-A
+// slot before fetching the matching 009248CF..00924976 metadata and owner.
+fn geometry_row(mem: &dyn TitleMemory, slot: u16) -> Result<Option<DrawRow>> {
+    let mut ids = [0u8; 2 * ROW_COUNT];
+    mem.read(mem.global(ROW_READ_IDS), &mut ids)?;
+    let mut selected = None;
+    for (index, bytes) in ids.chunks_exact(2).enumerate() {
+        let word = u16::from_le_bytes([bytes[0], bytes[1]]);
+        if word != 0 && word >> 2 == slot {
+            ensure!(selected.is_none(), "ambiguous geometry slot A{slot}");
+            selected = Some(index);
+        }
     }
+    let Some(index) = selected else { return Ok(None) };
+    let ordinal = index as u32;
+    let stride = u32::try_from(mem.u64_at(mem.global(ROW_STRIDES) + 8 * index)?)
+        .with_context(|| format!("geometry row {ordinal} stride exceeds a dword"))?;
+    ensure!(stride != 0, "geometry row {ordinal} has zero stride");
+    let layout = Row {
+        ordinal,
+        semantic: mem.u32_at(mem.global(ROW_SEMANTICS) + 4 * index)?,
+        key: mem.u32_at(mem.global(ROW_KEYS) + 4 * index)?,
+        stride,
+    };
+    Ok(Some(DrawRow { layout, receipts: &DRAW_RECEIPTS[index] }))
 }
-
-static MODEL_ZERO: DrawRow = DrawRow::new(MODEL_ROW_ZERO);
-// PS2208 PC9F8/A0C loads USER[2]+E0h and indexes 32-byte records.
-static PROXY_NINE: DrawRow = DrawRow::new(Row {
-    ordinal: 9, semantic: 0x598E_AD6B, key: 0x037D_22C8, stride: 32,
-});
-// PS2208 PC88C/8A8 loads USER[2]+230h and indexes 8-byte records.
-static PROXY_ELEVEN: DrawRow = DrawRow::new(Row {
-    ordinal: 11, semantic: 0x9FC3_1AF3, key: 0x55A9_DE44, stride: 8,
-});
 
 fn publish(receipts: &mut Vec<SnapshotReceipt>, receipt: SnapshotReceipt) {
     receipts.retain(|r| r.key != receipt.key && r.lease.strong_count() != 0);
@@ -191,7 +200,7 @@ fn row_snapshot(
 
 /// The returned lease goes to the draw recorder. Concurrent readers in
 /// the same frame share the upload while that frame is in flight.
-pub(crate) fn model_row_zero(
+pub(crate) fn model_geometry_row(
     image: usize,
     rec: &Recording<'_>,
     slot: u16,
@@ -199,21 +208,8 @@ pub(crate) fn model_row_zero(
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<Option<BufferSlice>> {
     let mem = title(image)?;
-    if !matches_slot(&mem, ROW_READ_IDS, slot)? {
-        return Ok(None);
-    }
-    draw_row(image, rec, slot, &mem, &MODEL_ZERO, memory, limits).map(Some)
-}
-
-fn proxy_row(mem: &dyn TitleMemory, slot: u16) -> Result<Option<&'static DrawRow>> {
-    let mut selected = None;
-    for source in [&PROXY_NINE, &PROXY_ELEVEN] {
-        if matches_slot(mem, ROW_READ_IDS + 2 * source.layout.ordinal, slot)? {
-            ensure!(selected.is_none(), "ambiguous proxy geometry slot A{slot}");
-            selected = Some(source);
-        }
-    }
-    Ok(selected)
+    let Some(source) = geometry_row(&mem, slot)? else { return Ok(None) };
+    draw_row(image, rec, slot, &mem, &source, memory, limits).map(Some)
 }
 
 pub(crate) fn proxy_geometry_row(
@@ -222,7 +218,7 @@ pub(crate) fn proxy_geometry_row(
     slot: u16,
 ) -> Result<Option<BufferSlice>> {
     let mem = title(image)?;
-    let Some(source) = proxy_row(&mem, slot)? else { return Ok(None) };
+    let Some(source) = geometry_row(&mem, slot)? else { return Ok(None) };
     let (memory, limits) = crate::vk_device::with_startup_device(|instance, physical, device| {
         ensure!(device.handle() == rec.device.handle(), "proxy geometry recording device mismatch");
         // SAFETY: this physical device belongs to the active recording device.
@@ -233,7 +229,7 @@ pub(crate) fn proxy_geometry_row(
             )
         })
     })?;
-    draw_row(image, rec, slot, &mem, source, &memory, &limits).map(Some)
+    draw_row(image, rec, slot, &mem, &source, &memory, &limits).map(Some)
 }
 
 fn draw_row(
@@ -527,59 +523,103 @@ mod tests {
     use crate::native_geometry::title_mem::FakeMemory;
     use ash::vk::Handle;
 
+    fn draw_rows() -> Result<FakeMemory> {
+        let mut mem = FakeMemory::default();
+        mem.write(mem.g(0x0BF8_F610), &[0; 48])?;
+        // VS6257 PC444/554, PS2208 PC9F8/A0C and PC88C/8A8, PS4329 PC27C.
+        for (index, slot, semantic, key, stride) in [
+            (0usize, 100u16, 0x9B65_BDAD, 0x8075_E6EB, 8),
+            (9, 142, 0x598E_AD6B, 0x037D_22C8, 32),
+            (11, 63, 0x9FC3_1AF3, 0x55A9_DE44, 8),
+            (12, 72, 0x7543_300E, 0x698A_813B, 24),
+        ] {
+            mem.write(mem.g(0x0BF8_F610) + 2 * index, &(slot << 2).to_le_bytes())?;
+            mem.put_u32(mem.g(0x09E1_F270) + 4 * index, semantic)?;
+            mem.put_u32(mem.g(0x09E1_F150) + 4 * index, key)?;
+            mem.put_u64(mem.g(0x09E1_F1B0) + 8 * index, stride)?;
+        }
+        Ok(mem)
+    }
+
     #[test]
     fn model_row_zero_uses_the_first_id_and_eight_byte_owner() -> Result<()> {
-        let mut mem = FakeMemory::default();
+        let mut mem = draw_rows()?;
         mem.put_u32(mem.g(0x0BF8_F608), 1)?;
-        assert!(!matches_slot(&mem, ROW_READ_IDS, 0)?);
-        mem.put_u32(mem.g(0x0BF8_F610), 400 | (404 << 16))?;
-        assert!(!matches_slot(&mem, ROW_READ_IDS, 101)?);
-        assert!(matches_slot(&mem, ROW_READ_IDS, 100)?);
+        assert!(geometry_row(&mem, 0)?.is_none());
+        assert!(geometry_row(&mem, 101)?.is_none());
+        let layout = geometry_row(&mem, 100)?.unwrap().layout;
+        assert_eq!((layout.ordinal, layout.semantic), (0, 0x9B65_BDAD));
         mem.put_u64(mem.g(0x0BF8_F480), 0x30000)?;
         mem.put_u64(0x30008, 0x50000)?;
         mem.put_u32(0x30020, 8)?;
         mem.put_u32(0x30024, 3)?;
         mem.put_u32(0x30028, 0x8075_E6EB)?;
-        let span = row(&mem, MODEL_ROW_ZERO)?;
+        let span = row(&mem, layout)?;
         assert_eq!(
             (span.owner, span.address, span.bytes, span.stride),
             (0x30000, 0x50000, 24, 8)
         );
         mem.put_u32(0x30028, CS624_ROW.key)?;
-        assert!(row(&mem, MODEL_ROW_ZERO).is_err());
+        assert!(row(&mem, layout).is_err());
         Ok(())
     }
 
     #[test]
     fn model_row_zero_proxy_slots_use_live_shifted_ids_and_separate_receipts() -> Result<()> {
-        let mut mem = FakeMemory::default();
-        assert!(proxy_row(&mem, 0)?.is_none());
-        mem.put_u32(mem.g(0x0BF8_F610), 100 << 2)?;
-        assert!(proxy_row(&mem, 100)?.is_none());
-        for bits in 0..4 {
-            mem.put_u32(mem.g(0x0BF8_F622), (142 << 2) | bits)?;
-            mem.put_u32(mem.g(0x0BF8_F626), (63 << 2) | bits)?;
-            let nine = proxy_row(&mem, 142)?.unwrap();
-            let eleven = proxy_row(&mem, 63)?.unwrap();
+        let mut mem = draw_rows()?;
+        let zero = geometry_row(&mem, 100)?.unwrap();
+        let twelve = geometry_row(&mem, 72)?.unwrap();
+        for bits in 0u16..4 {
+            mem.write(mem.g(0x0BF8_F622), &((142u16 << 2) | bits).to_le_bytes())?;
+            mem.write(mem.g(0x0BF8_F626), &((63u16 << 2) | bits).to_le_bytes())?;
+            let nine = geometry_row(&mem, 142)?.unwrap();
+            let eleven = geometry_row(&mem, 63)?.unwrap();
             assert_eq!((nine.layout.ordinal, nine.layout.semantic), (9, 0x598E_AD6B));
             assert_eq!((eleven.layout.ordinal, eleven.layout.semantic), (11, 0x9FC3_1AF3));
-            assert!(!std::ptr::eq(&nine.receipts, &eleven.receipts));
-            assert!(proxy_row(&mem, 141)?.is_none());
+            assert!(!std::ptr::eq(nine.receipts, eleven.receipts));
+            assert!(!std::ptr::eq(eleven.receipts, twelve.receipts));
+            assert!(!std::ptr::eq(zero.receipts, twelve.receipts));
+            assert!(std::ptr::eq(geometry_row(&mem, 72)?.unwrap().receipts, twelve.receipts));
+            assert!(geometry_row(&mem, 141)?.is_none());
         }
-        mem.put_u32(mem.g(0x0BF8_F622), 63 << 2)?;
-        assert!(proxy_row(&mem, 63).is_err());
+        mem.put_u32(mem.g(0x0BF8_F622), (63 << 2) | 1)?;
+        assert!(geometry_row(&mem, 63).is_err());
         mem.put_u32(mem.g(0x0BF8_F622), 0)?;
-        assert_eq!(proxy_row(&mem, 63)?.unwrap().layout.ordinal, 11);
+        assert_eq!(geometry_row(&mem, 63)?.unwrap().layout.ordinal, 11);
+        Ok(())
+    }
+
+    #[test]
+    fn model_row_zero_uses_all_twenty_four_ids_and_only_selected_metadata() -> Result<()> {
+        let mut mem = draw_rows()?;
+        // Duplicate from the final ordinal, even with no metadata for that row.
+        mem.write(mem.g(0x0BF8_F63E), &(72u16 << 2).to_le_bytes())?;
+        assert!(geometry_row(&mem, 72).is_err());
+        mem.write(mem.g(0x0BF8_F63E), &(73u16 << 2).to_le_bytes())?;
+        assert!(geometry_row(&mem, 73).is_err()); // zero stride
+        mem.put_u64(mem.g(0x09E1_F268), (1u64 << 32) + 24)?;
+        assert!(geometry_row(&mem, 73).is_err()); // no truncation
+        mem.put_u64(mem.g(0x09E1_F268), 24)?;
+        assert_eq!(geometry_row(&mem, 73)?.unwrap().layout.ordinal, 23);
+        mem.write(mem.g(0x0BF8_F640), &(72u16 << 2).to_le_bytes())?;
+        let layout = geometry_row(&mem, 72)?.unwrap().layout;
+        assert_eq!((layout.ordinal, layout.semantic, layout.key, layout.stride),
+            (12, 0x7543_300E, 0x698A_813B, 24));
+        mem.write(mem.g(0x0BF8_F628), &[0, 0])?;
+        assert!(geometry_row(&mem, 72)?.is_none());
+        assert!(geometry_row(&mem, 0)?.is_none());
         Ok(())
     }
 
     #[test]
     fn model_row_zero_proxy_rows_require_exact_owner_key_stride_and_count() -> Result<()> {
-        let mut mem = FakeMemory::default();
-        for (layout, cell, owner, key, stride) in [
-            (PROXY_NINE.layout, 0x0BF8_F4C8, 0x30000usize, 0x037D_22C8, 32u32),
-            (PROXY_ELEVEN.layout, 0x0BF8_F4D8, 0x40000, 0x55A9_DE44, 8),
+        let mut mem = draw_rows()?;
+        for (slot, cell, owner, key, stride) in [
+            (142, 0x0BF8_F4C8, 0x30000usize, 0x037D_22C8, 32u32),
+            (63, 0x0BF8_F4D8, 0x40000, 0x55A9_DE44, 8),
+            (72, 0x0BF8_F4E0, 0x60000, 0x698A_813B, 24),
         ] {
+            let layout = geometry_row(&mem, slot)?.unwrap().layout;
             assert!(row(&mem, layout).is_err());
             mem.put_u64(mem.g(cell), owner as u64)?;
             mem.put_u64(owner + 8, 0x50000)?;
