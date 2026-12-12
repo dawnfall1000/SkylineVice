@@ -57819,6 +57819,8 @@ va	kind	text
 011E14ED	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 011E157C	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 011E15D7	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
+011E171C	line_rpt	world65d [b602bbf2843f:2] | Read 32 bytes including pending x,y,width,height at +12200. XOR with all bits set. Pending rectangle survives.
+011E1726	line_rpt	world65d [b602bbf2843f:3] | Write the inverse to +12270. Subsequent comparison forces a fresh emission.
 011E1874	line_rpt	world64n [f2e5a55cc3ad:3] | 011E47F0 receives the phase camera selected by thread byte TLS -144h. Native job entry alone does not establish a prepared plane set.
 011E1B13	line_rpt	ReadRetailStartupSlotTableForTrackedView. Static second reader checks view tracking data before proceeding.\nr340 [wk-r199-slottable/ida-queue.tsv] | r199: stock. aux = [lane+28h]; CPU check of [aux+8]+12h registry index only.
 011E1BA2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -57832,6 +57834,8 @@ va	kind	text
 011E2454	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 011E2585	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011E25CC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+011E27F0	line_rpt	world65d [b602bbf2843f:4] | Derive from signed screen extents on the special initial crop path. See 011E281C.
+011E281C	line_rpt	world65d [b602bbf2843f:5] | Call 064245E0 with derived rectangle on job other than 82, config byte zero and config pair 511.
 011E2E57	line_rpt	jumptable 00000000011E2E8B case 84
 011E2E6A	line_rpt	jumptable 00000000011E2E8B case 85
 011E2E75	line	switch 5 cases
@@ -122888,12 +122892,16 @@ va	kind	text
 02E356B5	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld64g [41e44ef019ea:14] Role/alias: DispatchJob65MeshletCounterClear. | One group of one thread. Mounted CS670 stores one zero at index zero via side 6 semantic 87DA428F. Separate from table +58h dispatch setup.
 02E357AA	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 02E357BB	line_rpt	call libSceAgc/libSceAgc V++UgBtQhn0, NID V++UgBtQhn0, target ELF VA 0x8f68e50\ncall libSceAgc/libSceAgc sceAgcGetDataPacketPayloadAddress_0090, NID V++UgBtQhn0, target ELF VA 0x8f68e50
+02E35B80	line_rpt	world65d [b602bbf2843f:6] | Zero at 0BF6DF00 enables comparison of 0BF6DF11 and 0BF6DF10 against 1 and FF. Independent of phase flags.
 02E35B87	line_rpt	world64d [c4bb5bfe7076:15] | Outer path uses low three bits or configuration override.
 02E35BAA	line_rpt	world64o [6fc69e8d56d8:4] | Set R14B bit zero when any of low three bits in the phase word are set. 02E364AC tests this independently of the 18h pyramid bits.
 02E35C6A	line_rpt	world64f [c270e304a396:6] | Loads temporal input reference 08 from 0BF1A428.
+02E35C96	line_rpt	world65d [b602bbf2843f:7] | ESI zero, ECX one. The following depth target is selected without color outputs.
 02E35CB1	line_rpt	world64f [c270e304a396:7] | 011EB9D0 with depth target, 1, 0 after selecting zero color targets.
 02E35E0E	line_rpt	world64n [f2e5a55cc3ad:5] | Saved phase argument from RBP-0D8h plus 7C0h. Thread stride 730h and index byte TLS -144h.
 02E35E36	line_rpt	world64n [f2e5a55cc3ad:6] | 011E6BB0 activates phase+7C0h+730h*thread. The 002E1F30 bounds callback reads the active camera at TLS -20h, null in world64l before job setup.
+02E35E3E	line_rpt	world65d [b602bbf2843f:8] | When the special config gate is false jump to 02E364AC. World65c config 0 and pair 255 bypass the reset despite phase flags 01FF.
+02E35E5C	line_rpt	world65d [b602bbf2843f:9] | Load 09ABF440 only on the reset path, before the immediate geometry and crop setup.
 02E35EE7	line_rpt	world64n [f2e5a55cc3ad:7] | Second conditional activation of the phase thread camera by 011E6BB0.
 02E36382	line_rpt	world64n [f2e5a55cc3ad:8] | 011E6BB0 receives the thread camera before convergence at 02E364AC and selector setup at 02E364D8. Static branch.
 02E364AC	line_rpt	world64f [c270e304a396:8] | Skip all lists if phase flags low three bits are zero, even when configuration selected earlier rectangle.

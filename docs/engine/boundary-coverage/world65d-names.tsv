@@ -1,0 +1,9 @@
+va	name	kind	comment
+011E171C	InvertPendingScissorAndStateForComparison	code	Read 32 bytes including pending x,y,width,height at +12200. XOR with all bits set. Pending rectangle survives.
+011E1726	InvalidateCachedScissorAndState	code	Write the inverse to +12270. Subsequent comparison forces a fresh emission.
+011E27F0	DeriveRenderJobInitialCropRectangle	code	Derive from signed screen extents on the special initial crop path. See 011E281C.
+011E281C	ApplyRenderJobInitialCropRectangle	code	Call 064245E0 with derived rectangle on job other than 82, config byte zero and config pair 511.
+02E35B80	TestJob65ScissorResetConfig	code	Zero at 0BF6DF00 enables comparison of 0BF6DF11 and 0BF6DF10 against 1 and FF. Independent of phase flags.
+02E35C96	SelectJob65ZeroColorAttachments	code	ESI zero, ECX one. The following depth target is selected without color outputs.
+02E35E3E	BranchJob65WithInheritedScissor	code	When the special config gate is false jump to 02E364AC. World65c config 0 and pair 255 bypass the reset despite phase flags 01FF.
+02E35E5C	LoadJob65SpecialPathDefaultScissor	code	Load 09ABF440 only on the reset path, before the immediate geometry and crop setup.
