@@ -3335,7 +3335,7 @@ va	kind	text
 041AD260	func_rpt	rmap r63: rmap[effects|verified] render.scene: Effect owner/init: RequireRetailRegisteredShaderEffect(standard_vehicle_glass_crack@041B02A0, standard_vehicle_glass_crack@041B0353) (evidence: call 03948FC0 at 041B02A0 with literal "standard_vehicle_glass_crack"; call 03948FC0 at 041B0353 with literal "standard_vehicle_glass_crack")\nrmap[sweep-3e|verified] render.drawlist: name from effects package (evidence: anchor effects:InitStandardVehicleGlassCrackEffect; str "_draw"; str "_draw"; str "_draw"; str "_draw"; calls 041EB4B0(render.phase); called by 041AD0B0(render.phase); size 16075; 1 callers)
 041B1130	func_rpt	rmap r63: rmap[sweep-3e|inferred] render.particles: virtual method; slot +0x60 of vtable 0A2CDBC0 (evidence: slot +60 of vtable 0A2CDBC0 environment:ptxu_Noise; size 3850; 0 callers)
 041BD3D0	func_rpt	rmap r63: rmap[streaming-gpu|verified] not-renderer: store PlaceResource (vslot4): place/relocate streamed resource (evidence: PoseMatcherStore vtable 0A2B9678 slot4 (ELF RELA))\nrmap[sweep-3e|inferred] unknown-renderer: virtual method; slot +0x20 of vtable 0A2B9678 (evidence: no classifying evidence (leaf or sparse call neighbourhood); size 58; 0 callers)
-041C2B20	func_rpt	rmap r63: rmap[scarlett-match|verified] grcore.shader: existing PS5 name; Scarlett counterpart 2496AC0 (evidence: Scarlett RVA 2496AC0 match seed(w=5.08); callgraph agree/disagree 2/1)\nrmap[effects|inferred] render.particles: Technique selection by name hash: DefragHeap(2ABA53BA); effect(s) owning these: vfx_triangleClip; selects techniques DefragHeap (evidence: imm hash at 041C2C1D, 041C2C3E, 041C2F7E, 041C2FA0)\nrmap[sweep-3e|inferred] render.particles: existing analyst name (evidence: anchor effects:SetEffectAndTechniqueSelectorOnObject; size 1842; 2 callers)
+041C2B20	func_rpt	rmap r63: rmap[scarlett-match|verified] grcore.shader: existing PS5 name; Scarlett counterpart 2496AC0 (evidence: Scarlett RVA 2496AC0 match seed(w=5.08); callgraph agree/disagree 2/1)\nrmap[effects|inferred] render.particles: Technique selection by name hash: DefragHeap(2ABA53BA); effect(s) owning these: vfx_triangleClip; selects techniques DefragHeap (evidence: imm hash at 041C2C1D, 041C2C3E, 041C2F7E, 041C2FA0)\nrmap[sweep-3e|inferred] render.particles: existing analyst name (evidence: anchor effects:SetEffectAndTechniqueSelectorOnObject; size 1842; 2 callers)\nworld62r [ba843f78b80f:5] | Stores the effect then returns on null. Nonnull path selects byte +30h then probes six semantic hashes shared with 0299EFC7.
 041C5820	func_rpt	rmap r63: rmap[globals|verified] not-renderer: Cross-subsystem heap initialization also publishes the arena base used by renderer FXDB (evidence: 041C662D writes 0E67DAC0; FXDB loader subtracts base at 08549386; 041C662D W/rip 0E67DAC0)\nrmap[sweep-3e|verified] not-renderer: existing analyst name (evidence: anchor globals:InitializeConfiguredHeapAllocatorTable; site 041C59FB PublishRetailEngineHeapSlabPair; site 041C677F PublishRetailEngineHeapSlabOwnerVptr; installs vtable 0A2937F0 sweep-70:; installs vtable 0A3D97A8 sweep)\nr340 [wk-allocmap/names.tsv] | [allocmap] builds 9 heaps (table E7911B0..E7911F0), registers cases 0,2,4,5 via RegisterAllocatorInOrderedList, sets default T [E7911A8]=[E7911B0]
 041CC8A0	func_rpt	rmap r63: rmap[environment|verified] render.water: existing (evidence: callers=0650C910)\nrmap[scarlett-match|verified] render.water: existing PS5 name; Scarlett counterpart 5C4A7F0 (evidence: Scarlett RVA 5C4A7F0 match caller-of(via 1E490F0); callgraph agree/disagree 2/1)\nrmap[sweep-3e|verified] render.water: existing analyst name (evidence: anchor environment:WaterViewBank_InitSimulation; calls 0299F800 InitWaterCompressedSimulationRendertargetEffect; calls 041CC950(render.water); size 171; 1 callers)
 041CC950	func_rpt	rmap r63: rmap[environment|verified] render.water: existing; ShallowWaterSim/WaterSimMgr effects, DeepOcean variations, OceanWaveSim (01A19070) (evidence: strings 'DeepOcean','%s_Variation%d_KeyFrame%d_Sim%d','Texture_DisplacementXY_Sim%d'; callees 01A19070,06154260,06154860)\nrmap[scarlett-match|verified] render.water: existing PS5 name; Scarlett counterpart 1E49230 (evidence: Scarlett RVA 1E49230 match seed(w=32.44); callgraph agree/disagree 6/1; shared strings: %s_Variation%d_KeyFrame%d_Sim%d | DeepOcean | Texture_DisplacementXY_Sim%d)\nrmap[effects|inferred] render.water: Compares drawable/material shader-effect name hashes: ShallowWaterSim(F26C5B5A), WaterSimMgr(9BE32E94); selects techniques shallowWaterSim,WaterSimMgrFx (evidence: imm hash at 041CC9B9, 041CCA39, 041CD062, 041CD085, 041CC9DE, 041CCCBA)\nrmap[sweep-3e|verified] render.water: existing analyst name (evidence: anchor environment:WaterSim_InitShallowWaterAndManager; site 041CCA1B WaterSim_StoreShallowWaterSimEffect; site 041CD0C9 WaterSim_StoreWaterSimMgrEffect; data 0A8FBB36 g_ShallowWaterSimTechniqueIndex; data 0B1775F8 g_Sha)\nr340 [renderer-decomp/names-queue.tsv] | existing [rdecomp top-water-sky-particles]
@@ -149586,6 +149586,8 @@ va	kind	text
 03C59983	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 03C59D31	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 03C59DF1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+03C5A203	line_rpt	world62r [ba843f78b80f:2] | Writes R14 to 0D173B78. Consumer 06F6D8B9. Distinct from the Scaleform transition fill.
+03C5A21B	line_rpt	world62r [ba843f78b80f:4] | Calls 041C2B20 before the grid alias creation at 03C5A22B.
 03C5A3A7	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 03C5A629	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 03C5A70F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -167123,6 +167125,8 @@ va	kind	text
 041C23D8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 041C23FD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 041C2B20	line_rpt	r29: Stores rsi at [rdi+0x28]; null -> immediate ret (041C2EC5); else finds technique index of hash edx (+0xC80/+0xCF8) into [rdi+0x30]. [ida-queue-r29-v3.json]
+041C2B56	line_rpt	world62r [ba843f78b80f:6] | Original search miss preserves FFh. world62u observed row zero.
+041C2B59	line_rpt	world62r [ba843f78b80f:7] | Inlined primary and fallback numeric probes. Class 3 hash 94D7266B to +32h. Class 1 hashes 2ABA53BA 6FFA1143 5FD818B0 F0ACCFBA 7E082F31 to +34h +36h +38h +3Eh +40h. Mounted 2ABA53BA maps to 092Dh, row 587.
 041C32D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 041C3365	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 041C3A4A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -317851,7 +317855,7 @@ va	kind	text
 08541FA3	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 0854204B	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 085429E2	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
-08542CA1	line_rpt	world62q [6a5fe5eb324d:5] | world62t SelectAndDispatchComputeItem reported null table C slot 587. No successful first dispatch verified.
+08542CA1	line_rpt	world62q [6a5fe5eb324d:5] | world62t SelectAndDispatchComputeItem reported null table C slot 587. No successful first dispatch verified.\nworld62r [ba843f78b80f:8] | world62u observed zero words +32h through +3Eh despite populated +88h and +90h views. Missing class 1 slot 587 matches hash 2ABA53BA.
 08542CE2	line_rpt	world62q [6a5fe5eb324d:6] | world62t null RDI write to 12124h before 0023F890 state 85h. RAX 101E417420.
 08542D36	line_rpt	world62q [6a5fe5eb324d:7] | Conditional console pending write before 08542D46 access call. Static.
 08542D94	line_rpt	world62q [6a5fe5eb324d:8] | Conditional console pending write before 08542DA4 access call. Static.
@@ -317860,10 +317864,11 @@ va	kind	text
 08542E56	line_rpt	world62q [6a5fe5eb324d:11] | Semantic +3Eh record +B0h. Joins 08542E78.
 08542EA0	line_rpt	world62q [6a5fe5eb324d:12] | Item +B8h equals one. Semantic +3Ah record +A0h.
 08542EE3	line_rpt	world62q [6a5fe5eb324d:13] | Item +B8h equals one. Semantic +3Ch record +A8h.
-08542F12	line_rpt	world62q [6a5fe5eb324d:14] | Direct stage with mask three. +B8h selects arguments 2 and 5 versus 1 and 1.
+08542F12	line_rpt	world62q [6a5fe5eb324d:14] | Direct stage with mask three. +B8h selects arguments 2 and 5 versus 1 and 1.\nworld62r [ba843f78b80f:9] | world62u groups one and pass one. +98h and +B0h populated, +A0h and +A8h null.
 08542F57	line_rpt	world62q [6a5fe5eb324d:15] | Conditional console pending write before 08542F6A. Static.
 08542F99	line_rpt	world62q [6a5fe5eb324d:16] | Semantic +36h record +90h. Joins 08542FBC.
-0854300E	line_rpt	world62q [6a5fe5eb324d:17] | Uses saved input row and effect tables C68h and C70h. Console context shader state begins here.
+08542FD1	line_rpt	world62r [ba843f78b80f:10] | world62u R12 argument root 101DFAA640 and saved row zero.
+0854300E	line_rpt	world62q [6a5fe5eb324d:17] | Uses saved input row and effect tables C68h and C70h. Console context shader state begins here.\nworld62r [ba843f78b80f:11] | world62u null R15 write at 12198h. The indirect dispatch has not been reached.
 08543148	line_rpt	world62q [6a5fe5eb324d:18] | 00923CB0 receives underlying resource at item +B0h then +8 and byte offset zero. Static only.
 085431B1	line_rpt	world62q [6a5fe5eb324d:19] | Item +B8h selects extra direct pass before common target bind and tail dispatch.
 08543276	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -358781,6 +358786,7 @@ va	kind	text
 0D173B58	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_triangleClip" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C5A092; 6 code readers)\nclose_20261211 [f9d112ab4898:6] | effect object of 082043C0 (name existing in pseudo-C; address from rmap evidence)
 0D173B60	line_rpt	close_20261211 [f9d112ab4898:7] | byte_D173B60: technique index 082043C0 selects
 0D173B62	line_rpt	close_20261211 [f9d112ab4898:8] 0D173B68 (+0x6) Role/alias: VfxTriangleClipBufferSemantic. | WORD3(xmmword_D173B62): CPU structured buffer semantic id bound by 082043C0 (52-byte records)\nworld62 [d448fc967faa:17] | Static ELF. Word read at 06F6E810. Slot is semantic shifted right two.\nworld62 [d448fc967faa:15] 0D173B64 (+0x2) Role/alias: WorldFrameSharedViewSemantic. | Static ELF. Word used at 06F6D86F, 06F6E521 and 06F6E869. Zero skips bind.
+0D173B78	line_rpt	world62r [ba843f78b80f:3] | Published by 03C5A203. world62u observed item 101E3203E0 at 06F6D8C4.
 0D173B88	line_rpt	world62 [d448fc967faa:16] 0D173B90 (+0x8) Role/alias: WorldFrameSharedViewRecord. | Static ELF. Pointer paired with 0D173B64 in three inline C12 publications.
 0D178200	line_rpt	r66 [r62-s5ba] ELF 0D178208 (+0x8): Role/alias: g_stageIndexBufferView.\nworld62 [d448fc967faa:18] 0D178208 (+0x8) Role/alias: HairPassBSecondaryViewRecord. | Static ELF. Pointer read at 06F6E81C for 06F6E828.
 0D178270	line_rpt	r66 [r62-s686] Authored vertex/index pair; publishes at 03C6ABBC/03C6AC7E, read by 0814D188/1E9 into ctx+122B0/+124C8; release xrefs 0814872D/8739.

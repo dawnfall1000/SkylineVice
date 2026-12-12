@@ -1,0 +1,11 @@
+va	name	kind	comment
+03C5A203	PublishTriangleClipComputeItem	code	Writes R14 to 0D173B78. Consumer 06F6D8B9. Distinct from the Scaleform transition fill.
+0D173B78	g_TriangleClipComputeItem	data	Published by 03C5A203. world62u observed item 101E3203E0 at 06F6D8C4.
+03C5A21B	InitializeTriangleClipItemSemantics	code	Calls 041C2B20 before the grid alias creation at 03C5A22B.
+041C2B20	SetEffectAndTechniqueSelectorOnObject	function	Stores the effect then returns on null. Nonnull path selects byte +30h then probes six semantic hashes shared with 0299EFC7.
+041C2B56	StoreComputeItemTechniqueByte	code	Original search miss preserves FFh. world62u observed row zero.
+041C2B59	ResolveComputeItemNumericSemantics	code	Inlined primary and fallback numeric probes. Class 3 hash 94D7266B to +32h. Class 1 hashes 2ABA53BA 6FFA1143 5FD818B0 F0ACCFBA 7E082F31 to +34h +36h +38h +3Eh +40h. Mounted 2ABA53BA maps to 092Dh, row 587.
+08542CA1	DispatchItemBeforeIndirectSetup	code	world62u observed zero words +32h through +3Eh despite populated +88h and +90h views. Missing class 1 slot 587 matches hash 2ABA53BA.
+08542F12	DispatchItemBeforeArgumentBind	code	world62u groups one and pass one. +98h and +B0h populated, +A0h and +A8h null.
+08542FD1	LoadIndirectItemEffectAfterDeclarations	code	world62u R12 argument root 101DFAA640 and saved row zero.
+0854300E	PublishIndirectItemShaderRow	code	world62u null R15 write at 12198h. The indirect dispatch has not been reached.

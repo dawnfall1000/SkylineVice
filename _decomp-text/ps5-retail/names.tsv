@@ -97372,6 +97372,8 @@ va	name	kind
 03C59D31	call_memset_3c59d31	code
 03C59DE0	InitVfxTriangleClipEffect	function
 03C59DF1	reference___stack_chk_guard_3c59df1	code
+03C5A203	PublishTriangleClipComputeItem	code
+03C5A21B	InitializeTriangleClipItemSemantics	code
 03C5A3A7	call_memset_3c5a3a7	code
 03C5A764	call___cxa_thread_atexit_3c5a764	code
 03C5A7BB	call___cxa_thread_atexit_3c5a7bb	code
@@ -113539,6 +113541,8 @@ va	name	kind
 041C23D8	reference___stack_chk_guard_41c23d8	code
 041C23FD	call___stack_chk_fail_41c23fd	code
 041C2B20	SetEffectAndTechniqueSelectorOnObject	function
+041C2B56	StoreComputeItemTechniqueByte	code
+041C2B59	ResolveComputeItemNumericSemantics	code
 041C32D4	reference___stack_chk_guard_41c32d4	code
 041C3A4A	call_memcpy_41c3a4a	code
 041C4083	call_sceKernelUsleep_41c4083	code
@@ -231814,6 +231818,7 @@ va	name	kind
 08542F12	DispatchItemBeforeArgumentBind	code
 08542F57	MarkItemArgumentAccessPending	code
 08542F99	BindIndirectItemView90	code
+08542FD1	LoadIndirectItemEffectAfterDeclarations	code
 0854300E	PublishIndirectItemShaderRow	code
 08543148	DispatchItemIndirectAtOffsetZero	code
 085431B1	CheckItemPostIndirectPass	code
@@ -268292,6 +268297,7 @@ va	name	kind
 0D173B58	g_VfxTriangleClipEffect	data
 0D173B60	VfxTriangleClipTechniqueIndex	data
 0D173B62	HairPassBSecondaryViewSemantic	data
+0D173B78	g_TriangleClipComputeItem	data
 0D178200	g_stageIndexBufferRoot	data
 0D3F8E10	g_VfxDecalStandardNewEffect	data
 0D41F8D8	g_VfxTrailEffect	data
