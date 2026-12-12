@@ -58081,6 +58081,12 @@ va	kind	text
 012009B2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 01200A6B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01200C40	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+01200E2C	line_rpt	world65c [8996cbae67fb:2] | List begin reads u16 at 0BF6DBD2 for context+1221E. Store on change at 01200FB3.
+01200E47	line_rpt	world65c [8996cbae67fb:3] | List begin reads byte 0BF6DBD4 for context+1221C.
+01200E81	line_rpt	world65c [8996cbae67fb:4] | List begin reads low u16 at 0BF6DBD0 for context+12228.
+01200EB4	line_rpt	world65c [8996cbae67fb:5] | List begin sets reference 255 at context+12218 on change.
+01200F14	line_rpt	world65c [8996cbae67fb:6] | List begin broadcasts one for context+121C0.
+01200F82	line_rpt	world65c [8996cbae67fb:7] | List begin restores all bits at context+12210.
 01201001	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 012010F0	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 012014C0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -235069,7 +235075,12 @@ va	kind	text
 0648E38E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0648E6C0	line_rpt	r27: r27-t3 inference: CPU copy of ctx+0x124d0 into per-thread state stack (balanced with 011DA9C0). [ida-queue-r27-t3.json]
 0648E759	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0648E760	line_rpt	world65c [8996cbae67fb:8] | Previous R8 and incoming R9 keys use bit 3 for scissor selection.
+0648E76F	line_rpt	world65c [8996cbae67fb:9] | Equal bits preserve inherited scissor, including at the first key.
 0648E785	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0648E7AA	line_rpt	world65c [8996cbae67fb:10] | Falling edge selects 09ABF440, (0,0,16383,16383).
+0648E7B7	line_rpt	world65c [8996cbae67fb:11] | Rising edge loads float4 at 0E6F9C20 before clamp and screen conversion.
+0648E80D	line_rpt	world65c [8996cbae67fb:12] | Signed width from 0D6FABB0 and height from 0D6FABB4 feed the conversion.
 0648F0D1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0648F869	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0648FA02	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -359340,6 +359351,7 @@ va	kind	text
 0D665040	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_vehicle_effects.rs (DeformSelector; r74-rust-3)
 0D665048	line_rpt	world62 [d448fc967faa:19] | Static ELF. Word shared by 06F6F8C7 and 06F6FE62.
 0D6663E0	line_rpt	g_retailSceneReconstructionDepth11Alias. Stock stores the second reconstruction depth view. Verified RIP-relative publication at ELF 0x04239036.\nrmap r63: rmap[sweep-90|verified] render.post: Stock stores the second reconstruction depth view. Verified RIP-relative publication at ELF 0x04239036. (evidence: ELF RIP xref 04239036; IDA refs 0092DD75, 011D9959, 011DA6EC, 011DB1EB)
+0D6FABB0	line_rpt	world65c [8996cbae67fb:14] | Signed first extent paired with 0D6FABB4 at 0648E80D.
 0D6FABB4	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:5483 (0x0d70_abb4 PE RVA)
 0D6FABB8	line_rpt	g_retailSceneReconstructionDepth10Alias. Stock stores the third reconstruction depth view. Verified RIP-relative publication at ELF 0x0423905B.\nrmap r63: rmap[sweep-90|verified] render.post: Stock stores the third reconstruction depth view. Verified RIP-relative publication at ELF 0x0423905B. (evidence: ELF RIP xref 0423905B; IDA refs 001FD28E, 0021A981, 011EB7BE, 02609DD4 (draw_row181_sphere_record0))\nr340 [renderer-decomp/names-queue.tsv] | Existing name retained; load 08D2EAE1, +8 backing consumed at 08D2EB03 alongside sampled alias. [rdecomp chunk29]
 0D6FABC0	line_rpt	world62v [2520a849261e:12] Role/alias: g_SceneColorTargetCandidate0. | First of six pointers loaded at 011E3B67.\nworld62v [2520a849261e:13] 0D6FABC8 (+0x8) Role/alias: g_SceneColorTargetCandidate1. | Scene color candidate read at 011E3B6E.\nworld62v [2520a849261e:14] 0D6FABD0 (+0x10) Role/alias: g_SceneColorTargetCandidate2. | Scene color candidate read at 011E3B75.\nworld62v [2520a849261e:15] 0D6FABD8 (+0x18) Role/alias: g_SceneColorTargetCandidate3. | Scene color candidate read at 011E3B7C.\nworld62mt [e82ec9fb8005:6] | Packed load group for scene color slots zero to three. Slots four and five follow at 0D6FABE0.
@@ -359783,6 +359795,7 @@ va	kind	text
 0E6C4E68	line_rpt	rmap r63: rmap[raytracing|verified] render.streaming-gpu: Baked fragment BVH store root (evidence: 02621626 loads root for init; 02621655 installs 0A2BB868 vptr; identifies BvhFragmentStore and pbft)\nrmap[streaming-gpu|verified] render.streaming-gpu: BvhFragmentStore object (ext pbft) (evidence: ctor 02621620 + final 0A2B9DB8)
 0E6C4F20	line_rpt	rmap r63: rmap[streaming-gpu|inferred] render.streaming-gpu: asset store with ext pvert (#vert); name string not referenced (evidence: ctor 02621310 + final 0A2B9EF8)
 0E6EF788	line_rpt	close_20261211 [45fc01068470:7] | Alias only:secondarydescriptorbaseC171510;08BF27DC publishes16-byte spanpointer/count not20-byte entityrows.
+0E6F9C20	line_rpt	world65c [8996cbae67fb:13] | Float4 consumed on the rising edge of batch key bit 3 at 0648E7B7.
 0E758020	line_rpt	RetailPostDefaultCallbackSlot0. Original 0x06548E30, live zero at both roots input and app guard.\nrmap r63: rmap[sweep-90|verified] render.phase: Original 0x06548E30, live zero at both roots input and app guard. (evidence: ELF RIP xref 03950542; IDA refs 03950542 (InitializeRetailPostTailCallbacksAndCpuState), 08BBD2A0 (RunRetailModeZeroWorkerChild), 08BD1295 (FrameMarkerWorkerThreadEntry), 08BD2120 (FrameMarkerWorkerThreadEntry))
 0E758028	line_rpt	RetailPostDefaultCallbackSlot1. Original 0x06548E50, live zero at both cuts.\nrmap r63: rmap[sweep-90|verified] render.phase: Original 0x06548E50, live zero at both cuts. (evidence: ELF RIP xref 03950550; IDA refs 03950550 (InitializeRetailPostTailCallbacksAndCpuState), 08BBD2C8 (RunRetailModeZeroWorkerChild), 08BD12BD (FrameMarkerWorkerThreadEntry), 08BD2148 (FrameMarkerWorkerThreadEntry))
 0E758030	line_rpt	RetailPostDefaultCallbackSlot2. Original 0x06548E70, live zero at both cuts.\nrmap r63: rmap[sweep-90|verified] render.phase: Original 0x06548E70, live zero at both cuts. (evidence: ELF RIP xref 0395055E; IDA refs 0395055E (InitializeRetailPostTailCallbacksAndCpuState), 08BC1E29 (RunRetailModeZeroWorkerChild), 08BD23D7 (FrameMarkerWorkerThreadEntry), 08BD37EB (FrameMarkerWorkerThreadEntry))

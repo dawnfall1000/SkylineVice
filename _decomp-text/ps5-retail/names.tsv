@@ -30932,6 +30932,12 @@ va	name	kind
 01200A6B	reference___stack_chk_guard_1200a6b	code
 01200C40	call___stack_chk_fail_1200c40	code
 01200E10	BindWorldListDrawState	function
+01200E2C	ReadWorldListDepthStateId	code
+01200E47	ReadWorldListRasterStateId	code
+01200E81	ReadWorldListBlendStateId	code
+01200EB4	CheckWorldListStencilReference	code
+01200F14	LoadWorldListBlendConstants	code
+01200F82	CheckWorldListWriteMask	code
 01200FF0	RunVisibilityComputePhaseJob_70	function
 01201001	reference___stack_chk_guard_1201001	code
 012010F0	call_sceAgcCbReleaseMem_12010f0	code
@@ -169687,7 +169693,12 @@ va	name	kind
 0648E6C0	PushRendererStateStack	function
 0648E750	SelectBatchKeyScissor	function
 0648E759	reference___stack_chk_guard_648e759	code
+0648E760	MaskPreviousBatchScissorBit	code
+0648E76F	CompareBatchScissorBits	code
 0648E785	call___stack_chk_fail_648e785	code
+0648E7AA	LoadBatchDefaultScissor	code
+0648E7B7	LoadBatchScissorBounds	code
+0648E80D	LoadBatchScissorScreenWidth	code
 0648F0D1	reference___stack_chk_guard_648f0d1	code
 0648F869	call___stack_chk_fail_648f869	code
 0648FEF1	reference___stack_chk_guard_648fef1	code
@@ -268866,6 +268877,7 @@ va	name	kind
 0D665040	Row180VehicleEffectsDeformSelector	data
 0D665048	WorldFrameLateViewSemantic	data
 0D6663E0	g_retailSceneReconstructionDepth11Alias	data
+0D6FABB0	WorldBatchScissorScreenWidth	data
 0D6FABB4	RetailRegularTailExpectedSecondDepthExtent	data
 0D6FABB8	g_retailSceneReconstructionDepth10Alias	data
 0D6FABC0	g_SceneColorTargetsFirstFour	data
@@ -269337,6 +269349,7 @@ va	name	kind
 0E6C4E68	RetailBvhFragmentStore	data
 0E6C4F20	RetailVertStore	data
 0E6EF788	VisibilityPublishedSpanReceiptBase	data
+0E6F9C20	WorldBatchScissorBounds	data
 0E758020	RetailPostDefaultCallbackSlot0	data
 0E758028	RetailPostDefaultCallbackSlot1	data
 0E758030	RetailPostDefaultCallbackSlot2	data

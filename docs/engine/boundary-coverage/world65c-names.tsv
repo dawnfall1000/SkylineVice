@@ -1,0 +1,14 @@
+va	name	kind	comment
+01200E2C	ReadWorldListDepthStateId	code	List begin reads u16 at 0BF6DBD2 for context+1221E. Store on change at 01200FB3.
+01200E47	ReadWorldListRasterStateId	code	List begin reads byte 0BF6DBD4 for context+1221C.
+01200E81	ReadWorldListBlendStateId	code	List begin reads low u16 at 0BF6DBD0 for context+12228.
+01200EB4	CheckWorldListStencilReference	code	List begin sets reference 255 at context+12218 on change.
+01200F14	LoadWorldListBlendConstants	code	List begin broadcasts one for context+121C0.
+01200F82	CheckWorldListWriteMask	code	List begin restores all bits at context+12210.
+0648E760	MaskPreviousBatchScissorBit	code	Previous R8 and incoming R9 keys use bit 3 for scissor selection.
+0648E76F	CompareBatchScissorBits	code	Equal bits preserve inherited scissor, including at the first key.
+0648E7AA	LoadBatchDefaultScissor	code	Falling edge selects 09ABF440, (0,0,16383,16383).
+0648E7B7	LoadBatchScissorBounds	code	Rising edge loads float4 at 0E6F9C20 before clamp and screen conversion.
+0648E80D	LoadBatchScissorScreenWidth	code	Signed width from 0D6FABB0 and height from 0D6FABB4 feed the conversion.
+0E6F9C20	WorldBatchScissorBounds	data	Float4 consumed on the rising edge of batch key bit 3 at 0648E7B7.
+0D6FABB0	WorldBatchScissorScreenWidth	data	Signed first extent paired with 0D6FABB4 at 0648E80D.
