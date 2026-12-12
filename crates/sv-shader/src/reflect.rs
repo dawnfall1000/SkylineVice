@@ -954,6 +954,10 @@ pub struct ReflectOptions {
     /// 2D-array view (relative to T# BASE_ARRAY), with no cross-face filter taps,
     /// clamp-to-edge XY sampling and finite face coordinates in signed i32 range.
     pub cube_face_arrays: BTreeSet<String>,
+    /// Per-program proof for explicit gathers of normalized float 2D red,
+    /// integral LOD, transparent-black border and unrestricted mip range.
+    /// Include this option in any program cache key.
+    pub integral_red_border_gather: bool,
 }
 
 // ------------------------------------------------------------------------------------------- the analysis

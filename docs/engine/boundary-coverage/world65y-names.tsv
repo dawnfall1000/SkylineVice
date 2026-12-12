@@ -1,0 +1,11 @@
+va	name	kind	comment
+024A288E	LoadAsyncProxyRowMap	code	Table+68 packed row map. Null skips finalization, as does a null selection at +50.
+024A289B	LoadAsyncProxyArgumentRows	code	Table+38 arguments. CS671 accesses row times 16 bytes.
+024A28AC	LoadAsyncProxyMapBytes	code	Table+70 byte size before division by four. world65x phase 35 native snapshot 5052 bytes.
+024A290B	CountAsyncProxyMapDwords	code	Divide map length by four for CS671. Independent of selection capacity.
+024A2BE6	PushAsyncProxyFinalizeRowCount	code	First title dword is the map dword count. world65x 1263 rows versus 6238 argument slots.
+024A2BE9	PushAsyncProxyFinalizeStride	code	Second dword is the 16 byte argument stride. Pass 19 stage 5-671 at 024A2AB0.
+024A2C73	CheckAsyncProxyFinalizeContextBit	code	Context+1E240 bit zero gates the console ACB emission after resource setup.
+024A2C79	RoundAsyncProxyFinalizeLanes	code	Add 63 before shifting by six at 024A2C8E. 64 threads per group.
+024A2C95	DispatchAsyncProxyFinalize	code	ACB pass 19 dispatch ceil(map_dwords/64),1,1. Consumer reads the selection and indirect arguments at 001AE14C and 001AE1E2.
+0634ED80	SelectMeshletIndirectPass	code	CS665 PCs A18-A88 form an integral nonnegative mip. B34 B9C C08 C6C gather red from depth with transparent black border and signed offsets. world65x stopped before dispatch on absent explicit gather extension.

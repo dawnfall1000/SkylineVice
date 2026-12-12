@@ -101938,8 +101938,16 @@ va	kind	text
 024A279A	line_rpt	world63m [2fe8791dee47:6] | Resume at next slot after a group. 024A27C7 skips unused tags. No sort by technique.
 024A287C	line_rpt	world63m [2fe8791dee47:12] | After last occupied slot, flush remaining accumulated range.
 024A2881	line_rpt	world63h [b892a4df75a0:7] | After ACB scheduled batch call. Table +50h and +68h both required before pass 19 of meshlet_culling.
+024A288E	line_rpt	world65y [e6be88670f47:2] | Table+68 packed row map. Null skips finalization, as does a null selection at +50.
+024A289B	line_rpt	world65y [e6be88670f47:3] | Table+38 arguments. CS671 accesses row times 16 bytes.
+024A28AC	line_rpt	world65y [e6be88670f47:4] | Table+70 byte size before division by four. world65x phase 35 native snapshot 5052 bytes.
+024A290B	line_rpt	world65y [e6be88670f47:5] | Divide map length by four for CS671. Independent of selection capacity.
 024A2AB0	line_rpt	world63h [b892a4df75a0:8] | Pass 19 at technique relative offset 1C8h. Mounted 5-671 code hash FNV1a64 3a0c4b9a027a1fca. Static async route.
-024A2C95	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
+024A2BE6	line_rpt	world65y [e6be88670f47:6] | First title dword is the map dword count. world65x 1263 rows versus 6238 argument slots.
+024A2BE9	line_rpt	world65y [e6be88670f47:7] | Second dword is the 16 byte argument stride. Pass 19 stage 5-671 at 024A2AB0.
+024A2C73	line_rpt	world65y [e6be88670f47:8] | Context+1E240 bit zero gates the console ACB emission after resource setup.
+024A2C79	line_rpt	world65y [e6be88670f47:9] | Add 63 before shifting by six at 024A2C8E. 64 threads per group.
+024A2C95	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld65y [e6be88670f47:10] Role/alias: DispatchAsyncProxyFinalize. | ACB pass 19 dispatch ceil(map_dwords/64),1,1. Consumer reads the selection and indirect arguments at 001AE14C and 001AE1E2.
 024A2CE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 024A2D89	line_rpt	world63h [b892a4df75a0:9] | Table +50h R32_UINT selection dwords read and written at CS671 PCs 4Ch and A0h. Same table feeds 001AE14C.
 024A2D96	line_rpt	world63h [b892a4df75a0:10] | Table +68h dwords. PC 20h fetches a word per lane. Low 29 bits give row and high three bits give shift.
@@ -233289,7 +233297,7 @@ va	kind	text
 0634ECD3	line_rpt	world65x [9b78404a6287:20] | Semantic 2DF8A231 via 0BDB0498.
 0634ED11	line_rpt	world65x [9b78404a6287:21] | Semantic DA852A4D via 0BDB049A from table+48.
 0634ED76	line_rpt	world65x [9b78404a6287:22] | Camera byte +714 independent of projection +716.
-0634ED80	line_rpt	world65x [9b78404a6287:23] | Pass 13 CS665 hash A8FD95929BAB9D49.
+0634ED80	line_rpt	world65x [9b78404a6287:23] | Pass 13 CS665 hash A8FD95929BAB9D49.\nworld65y [e6be88670f47:11] | CS665 PCs A18-A88 form an integral nonnegative mip. B34 B9C C08 C6C gather red from depth with transparent black border and signed offsets. world65x stopped before dispatch on absent explicit gather extension.
 0634EF56	line_rpt	r53: r51-s3: edx=[ctx+1E240]; bit0 selects 08F68FC0(ctx+121B0, [rbp-80]=S+58 pointer from 0634E7D1) at 0634EF6D. Same test at 0634EB31 (8F68F30 direct count). Flag stored at 00B7694E only when ctx+20 bit 11h set. | [ida-queue-r51-s3.json]
 0634EF62	line_rpt	r21-r24: LoadScheduledCullChainIndirectArgs: Static and byte-checked. 0634E7D5 copies state+58 into rbp-80; this instruction reloads the same pointer unadjusted for sceAgcAcbDispatchIndirect. x1 CFI observes the later call chain. First indirect GPU reader is proven; final writer and retirement are not. [ida-queue-r21-p4.json]\nworld65x [9b78404a6287:24] Role/alias: PrepareMeshletIndirectDispatch. | Table+58 vector drives CS665.
 0634EF6D	line_rpt	call libSceAgc/libSceAgc sceAgcAcbDispatchIndirect, NID j3EtxFkSIhQ, target ELF VA 0x8f68fc0

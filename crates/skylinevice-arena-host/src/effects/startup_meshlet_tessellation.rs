@@ -87,6 +87,7 @@ pub(crate) fn lower_flush(
     let (variation, hash) = match ordinal {
         664 => (12, 0x8cb4_7ba6_f3b3_0e62),
         665 => (13, 0xa8fd_9592_9bab_9d49),
+        671 => (19, 0x3a0c_4b9a_027a_1fca),
         _ => anyhow::bail!("unsupported meshlet flush CS{ordinal}"),
     };
     let (ready, id) = verified_culling_program(image, variation, ordinal, hash)?;

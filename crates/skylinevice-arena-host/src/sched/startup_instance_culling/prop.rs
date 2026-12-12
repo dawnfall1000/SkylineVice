@@ -6,6 +6,8 @@
 mod billboard_views;
 #[path = "geometry_views.rs"]
 mod geometry_views;
+#[path = "meshlet_finalize.rs"]
+mod meshlet_finalize;
 #[path = "meshlet_inputs.rs"]
 mod meshlet_inputs;
 #[path = "meshlet_indirect.rs"]
@@ -852,12 +854,18 @@ pub(super) fn prepare(
             format!("phase={} table={:#x} key={:?} {error:#}", batch.phase, batch.table, rec.key)
         }),
         Ok((0, 0)) => {}
-        Ok((dispatches, flushes)) => sv_core::startup_guard_log::observe_once(
-            "instance culling schedule fully recorded", batch.phase as u64, || {
-                format!("phase={} table={:#x} key={:?} segments={} dispatches={dispatches} flushes={flushes}",
+        Ok((dispatches, flushes)) => {
+            // 024A287C..024A2C95: once after the complete schedule, never
+            // between the two halves of a capacity split.
+            let (site, detail) = match meshlet_finalize::record(image, rec, storage, limits, enabled, caps) {
+                Ok(detail) => ("instance culling schedule fully recorded", detail),
+                Err(error) => ("instance culling CS671 finalization failed", format!("{error:#}")),
+            };
+            sv_core::startup_guard_log::observe_once(site, batch.phase as u64, || {
+                format!("phase={} table={:#x} key={:?} segments={} dispatches={dispatches} flushes={flushes} {detail}",
                     batch.phase, batch.table, rec.key, schedule.segments.len())
-            },
-        ),
+            });
+        }
     }
 }
 

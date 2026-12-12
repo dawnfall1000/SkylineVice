@@ -1384,6 +1384,46 @@ impl Emitter<'_, '_> {
         }
     }
 
+    // The owner proves a nonnegative integral mip and normalized coordinates.
+    // The sampler remains declared for the pass layout even though the four
+    // fetches reproduce its transparent-black border without a sampler operand.
+    fn gather_integral_red(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
+        ensure!(self.cx.input.stage == Stage::Compute && img.comp == Comp::Float
+            && !img.ms && !img.arrayed && !img.cube_faces && req.inst.dim.coords() == 2
+            && req.inst.dmask == 1 && !req.inst.a16 && !req.inst.d16
+            && !m.lz && !m.adjust && !m.g16,
+            "integral gather requires a normalized 2D float red channel");
+        let s = req.sampler.context("integral gather missing sampler")?;
+        ensure!(matches!(self.state.reflection.bindings.get(s).map(|binding| &binding.kind),
+            Some(DescKind::Sampler { static_words: Some([438, 16773120, 173015040, 0]) })),
+            "integral gather requires the verified transparent-black border sampler");
+        let (image, live) = self.image_operand(req, img)?;
+        let active = self.and_bool(req.pred, live);
+        let uv = [Self::addr_of(req, AddrComp::Coord(0))?, Self::addr_of(req, AddrComp::Coord(1))?];
+        let packed = if m.offset { Self::addr_of(req, AddrComp::Offsets)? } else { self.cx.b.ku(0) };
+        let requested = Self::addr_of(req, AddrComp::Lod)?;
+        let b = &mut self.cx.b;
+        let (tu, tf) = (b.t_u32, b.t_f32);
+        let (v2, v4) = (b.vec(tu, 2), b.vec(tf, 4));
+        let levels = b.emit(op::IMAGE_QUERY_LEVELS, tu, &[image]);
+        let lod = gather_mip(b, requested, levels);
+        let extent = b.emit(op::IMAGE_QUERY_SIZE_LOD, v2, &[image, lod]);
+        let size = [0, 1].map(|axis| b.emit(op::COMPOSITE_EXTRACT, tu, &[extent, axis]));
+        let taps = gather_footprint(b, uv, size, packed);
+        let active = b.bool_u(active);
+        let zero = b.ku(0);
+        let mut result = Vec::with_capacity(4);
+        for (xy, valid) in taps {
+            let coords = b.emit(op::COMPOSITE_CONSTRUCT, v2, &xy);
+            let texel = b.emit(op::IMAGE_FETCH, v4, &[image, coords, 2, lod]);
+            let red = b.emit(op::COMPOSITE_EXTRACT, tf, &[texel, 0]);
+            let bits = b.tu(red);
+            let keep = b.and(valid, active);
+            result.push(b.sel(keep, bits, zero));
+        }
+        Ok(result)
+    }
+
     fn img_gather(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
         use super::model::Deriv;
         ensure!(!img.storage, "image_gather4 through a storage-image descriptor");
@@ -1403,6 +1443,9 @@ impl Emitter<'_, '_> {
             ensure!(self.cx.input.stage == Stage::Pixel, "implicit-LOD image_gather4 outside a pixel stage");
         }
         ensure!(!req.inst.unorm, "image_gather4 with unnormalised coordinates");
+        if m.lod && self.cx.reflection_options.integral_red_border_gather {
+            return self.gather_integral_red(req, img, m);
+        }
         let dmask = req.inst.dmask;
         let (si, live) = self.sampled(req, img)?;
         let coord = self.float_coords(req)?;
@@ -1453,5 +1496,75 @@ impl Emitter<'_, '_> {
         let comp = if dref.is_some() { Comp::Float } else { img.comp };
         Ok(self.pick(comp, texel, 0xf).into_iter()
             .map(|(_, bits)| self.mask_image_sample(req, bits, live)).collect())
+    }
+}
+
+fn gather_mip<B: Be>(b: &mut B, requested: B::V, levels: B::V) -> B::V {
+    let want = b.f2u(requested);
+    let one = b.k(1);
+    let last = b.sub(levels, one);
+    let available = b.ult(want, levels);
+    b.sel(available, want, last)
+}
+
+// Compute each axis twice. The signed six-bit fields occupy bits 5:0 and
+// 13:8. Clamp the fetch itself, then mask border taps using the original
+// coordinate. Unsigned comparison rejects negative two's-complement values.
+fn gather_footprint<B: Be>(
+    b: &mut B, uv: [B::V; 2], size: [B::V; 2], packed: B::V,
+) -> [([B::V; 2], B::V); 4] {
+    let zero = b.k(0);
+    let one = b.k(1);
+    let half = b.k(0.5f32.to_bits());
+    let sign_shift = b.k(26);
+    let axes = [0, 1].map(|i| {
+        let shift = b.k(if i == 0 { 26 } else { 18 });
+        let high = b.shl(packed, shift);
+        let offset = b.sar(high, sign_shift);
+        let scale = b.u2f(size[i]);
+        let scaled = b.fmul(uv[i], scale);
+        let centered = b.fsub(scaled, half);
+        let floor = b.ffloor(centered);
+        let texel = b.f2i(floor);
+        let first = b.add(texel, offset);
+        let last = b.sub(size[i], one);
+        [first, b.add(first, one)].map(|pos| {
+            let valid = b.ult(pos, size[i]);
+            let negative = b.slt(pos, zero);
+            let edge = b.sel(negative, zero, last);
+            (b.sel(valid, pos, edge), valid)
+        })
+    });
+    [(0, 1), (1, 1), (1, 0), (0, 0)].map(|(x, y)| {
+        let (u, inside_x) = axes[0][x];
+        let (v, inside_y) = axes[1][y];
+        ([u, v], b.and(inside_x, inside_y))
+    })
+}
+
+#[cfg(test)]
+mod integral_gather_tests {
+    use super::*;
+    use crate::cpu::Cpu;
+
+    #[test]
+    fn gather_clamps_mip_and_preserves_signed_offset_order() {
+        assert!(!crate::reflect::ReflectOptions::default().integral_red_border_gather);
+        assert_eq!(gather_mip(&mut Cpu, 8.0f32.to_bits(), 3), 2);
+        assert_eq!(gather_mip(&mut Cpu, 1.0f32.to_bits(), 3), 1);
+        assert_eq!(gather_mip(&mut Cpu, 0.0f32.to_bits(), 1), 0);
+        // floor((4,4)-0.5) + (-2,1) = (1,4). Ignore unused high bits.
+        let taps = gather_footprint(&mut Cpu, [0.5f32.to_bits(); 2], [8, 8], 0xffff_c1fe);
+        assert_eq!(taps, [([1, 5], 1), ([2, 5], 1), ([2, 4], 1), ([1, 4], 1)]);
+    }
+
+    #[test]
+    fn gather_border_fetches_stay_in_bounds_and_mask_each_tap() {
+        let lower = gather_footprint(&mut Cpu, [0; 2], [4, 2], 0);
+        assert_eq!(lower, [([0, 0], 0), ([0, 0], 1), ([0, 0], 0), ([0, 0], 0)]);
+        let upper = gather_footprint(&mut Cpu, [1.0f32.to_bits(); 2], [4, 2], 0);
+        assert_eq!(upper, [([3, 1], 0), ([3, 1], 0), ([3, 1], 0), ([3, 1], 1)]);
+        let outside = gather_footprint(&mut Cpu, [0.5f32.to_bits(); 2], [1, 1], 0x201f);
+        assert_eq!(outside, [([0, 0], 0); 4]);
     }
 }

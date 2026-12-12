@@ -60751,7 +60751,15 @@ va	name	kind
 024A279A	AdvanceCullGroupSlotWalk	code
 024A287C	FlushFinalAsyncCullBatch	code
 024A2881	LoadAsyncProxySelectionList	code
+024A288E	LoadAsyncProxyRowMap	code
+024A289B	LoadAsyncProxyArgumentRows	code
+024A28AC	LoadAsyncProxyMapBytes	code
+024A290B	CountAsyncProxyMapDwords	code
 024A2AB0	SelectAsyncProxyCullFinalizePass	code
+024A2BE6	PushAsyncProxyFinalizeRowCount	code
+024A2BE9	PushAsyncProxyFinalizeStride	code
+024A2C73	CheckAsyncProxyFinalizeContextBit	code
+024A2C79	RoundAsyncProxyFinalizeLanes	code
 024A2C95	call_sceAgcCbDispatch_24a2c95	code
 024A2CE4	reference___stack_chk_guard_24a2ce4	code
 024A2D89	LoadProxyCullFinalizeSelectionList	code

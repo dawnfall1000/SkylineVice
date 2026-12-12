@@ -192,6 +192,9 @@ fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option
         return None;
     }
     let mut hints = sv_shader::reflect::ReflectOptions::default();
+    // CS665 A18..A88 computes a nonnegative integral mip in v16 for the
+    // red gathers at B34/B9C/C08/C6C. Only its exact mounted code qualifies.
+    hints.integral_red_border_gather = id.ordinal == 665;
     for &offset in offsets {
         hints.comp_hints.insert(sv_shader::ResourcePath::user(user, offset).key(), sv_shader::Comp::Uint);
     }
@@ -381,6 +384,7 @@ mod tests {
         let reserve = StageId { ordinal: 664, ..id };
         let reserve_hints = meshlet_culling_hints(reserve, || 0x8cb4_7ba6_f3b3_0e62).unwrap();
         assert_eq!(reserve_hints.comp_hints.len(), 1);
+        assert!(!reserve_hints.integral_red_border_gather);
         assert_eq!(reserve_hints.comp_hints.get("USER[0]+0x10"), Some(&sv_shader::Comp::Uint));
         assert!(meshlet_culling_hints(reserve, || hash).is_none());
     }
@@ -391,6 +395,7 @@ mod tests {
         let hash = 0xa8fd_9592_9bab_9d49;
         let hints = meshlet_culling_hints(id, || hash).unwrap();
         assert_eq!(hints.comp_hints.len(), 2);
+        assert!(hints.integral_red_border_gather);
         for key in ["USER[2]+0x0", "USER[2]+0x50"] {
             assert_eq!(hints.comp_hints.get(key), Some(&sv_shader::Comp::Uint));
         }
