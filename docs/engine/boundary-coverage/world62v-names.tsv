@@ -1,0 +1,17 @@
+va	name	kind	comment
+00937F2E	ResumeBillboardDepthAfterPrimaryBind	code	world62yr observed semantic 07DCh and wrapper 10A160F2710. Return alone does not establish deferred FIFO drain.
+00937FB5	ReturnBillboardDepthAfterTextureBinds	code	world62yr reached exit.
+011E3B20	BindSceneColorTargetsAndDepth	function	Builds six color candidates from 0D6FABC0..0D6FABE8 and depth from 0BF1A428. Trims trailing null colors before comparing against thread state.
+011E3B60	LoadSceneTargetDepthCandidate	code	Reads 0BF1A428 for the depth binding at context +12510h.
+011E3B67	LoadSceneFirstColorCandidate	code	Six consecutive color pointers copied to the local array at RSP+60h.
+011E3BC8	ReadSceneTargetThreadPointer	code	FS zero translated by Kyty to GS TCB. world62yr RAX 20004D300, distinct from native PE TLS FF1F699060.
+011E3BD6	LoadSceneTargetRenderContext	code	Guest TCB minus 28h. Null on world62yr despite native state publication to the PE TLS block.
+011E3BF2	TrimTrailingSceneColorTargets	code	Skip null entries at the end of the six candidate slots.
+011E3C01	CompareSceneColorTargetCount	code	world62yr EDX six, RBX zero. Read of render state +1251Ch failed before comparison.
+0BF1A428	TemporalReconstructionInputReference08	data	Depth candidate for BindSceneColorTargetsAndDepth.
+0D6FABC0	g_SceneColorTargetCandidate0	data	First of six pointers loaded at 011E3B67.
+0D6FABC8	g_SceneColorTargetCandidate1	data	Scene color candidate read at 011E3B6E.
+0D6FABD0	g_SceneColorTargetCandidate2	data	Scene color candidate read at 011E3B75.
+0D6FABD8	g_SceneColorTargetCandidate3	data	Scene color candidate read at 011E3B7C.
+0D6FABE0	TemporalReconstructionInputReference28	data	Color candidate four at 011E3B83.
+0D6FABE8	g_SceneColorTargetCandidate5	data	Last candidate, tested at 011E3BDD before trimming.

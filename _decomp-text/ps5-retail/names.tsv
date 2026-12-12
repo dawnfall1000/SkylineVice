@@ -30532,6 +30532,9 @@ va	name	kind
 011E2EEF	reference___stack_chk_guard_11e2eef	code
 011E3022	call___stack_chk_fail_11e3022	code
 011E3B38	reference___stack_chk_guard_11e3b38	code
+011E3BC8	ReadSceneTargetThreadPointer	code
+011E3BD6	LoadSceneTargetRenderContext	code
+011E3C01	CompareSceneColorTargetCount	code
 011E42A6	call___stack_chk_fail_11e42a6	code
 011E431A	reference___stack_chk_guard_11e431a	code
 011E4808	reference___stack_chk_guard_11e4808	code
