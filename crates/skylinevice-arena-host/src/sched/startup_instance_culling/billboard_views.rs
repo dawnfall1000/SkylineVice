@@ -3,6 +3,8 @@
 use crate::native_geometry::title_mem::{ImageMemory, TitleMemory, guest_tls, tls};
 use crate::startup_reader_chokes::Recording;
 use anyhow::{Context, Result, ensure};
+use ash::vk;
+use sv_core::startup_guard_log::observe_once;
 use sv_prim::{startup_prim_misc as misc, startup_prim_rawview as raw};
 
 const OUTPUT: u32 = 0x0BF2_AF40;
@@ -43,36 +45,19 @@ fn validate(shape: raw::ViewShape, stride: u32, records: u32) -> Result<()> {
     Ok(())
 }
 
-fn retain_raw(
-    rec: &mut Recording<'_>,
-    view: std::sync::Arc<raw::NativeRawView>,
-    stride: u32,
-    records: u32,
-) -> Result<String> {
-    validate(view.shape, stride, records)?;
-    let info = view.descriptor();
+fn whole(info: vk::DescriptorBufferInfo, shader_offset: u32, bytes: u64) -> Result<()> {
     ensure!(
-        info.range == view.shape.range + u64::from(view.shader_offset)
-            && info.offset.checked_add(info.range).is_some(),
-        "invalid raw descriptor {info:?} for {:?}",
-        view.shape
+        info.buffer != vk::Buffer::null()
+            && info.offset == 0
+            && shader_offset == 0
+            && bytes != 0
+            && info.range == bytes,
+        "CS624 requires a zero-based {bytes}-byte buffer for WHOLE_SIZE, got {info:?} shader_offset={shader_offset}"
     );
-    let summary = format!(
-        "root={:#x} alias={:#x} generation={} backing_generation={} buffer={:?} offset={} shader_offset={} range={} stride={stride} records={records}",
-        view.root,
-        view.view_record,
-        view.generation,
-        view.backing_generation,
-        info.buffer,
-        info.offset,
-        view.shader_offset,
-        info.range
-    );
-    (rec.retain)(view)?;
-    Ok(summary)
+    Ok(())
 }
 
-fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<String> {
+fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<vk::Buffer> {
     let shell = mem.global_ptr(OUTPUT)?;
     let lane = output_lane(mem, shell)?;
     let alias = mem.u64_at(shell + 0x58 + 8 * lane)? as usize;
@@ -85,10 +70,24 @@ fn output(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Resul
     let view = raw::acquire(image, alias)
         .with_context(context)?
         .with_context(context)?;
-    let details = retain_raw(rec, view, 8, records).with_context(context)?;
-    Ok(format!(
-        "shell={shell:#x} lane={lane} count={count} {details}"
-    ))
+    validate(view.shape, 8, records).with_context(context)?;
+    let info = view.descriptor();
+    whole(info, view.shader_offset, u64::from(records) * 8).with_context(context)?;
+    (rec.retain)(view.clone())?;
+    observe_once("CS624 b13 72BE9840", alias as u64, || {
+        format!(
+            "{} root={:#x} generation={} backing_generation={} buffer={:?} offset={} shader_offset={} range={} stride=8",
+            context(),
+            view.root,
+            view.generation,
+            view.backing_generation,
+            info.buffer,
+            info.offset,
+            view.shader_offset,
+            info.range
+        )
+    });
+    Ok(info.buffer)
 }
 
 // 0092C890 uses the same unsigned rotation as the depth parameter shell,
@@ -133,21 +132,10 @@ fn read_lane(mem: &dyn TitleMemory, tls_base: usize) -> Result<(usize, usize, us
     Ok((lane, root, alias))
 }
 
-fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<String> {
+fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<vk::Buffer> {
     let (lane, root, alias) = read_lane(mem, guest_tls().context("missing billboard worker TLS")?)?;
     let context = || format!("lane={lane} root={root:#x} alias={alias:#x}");
-    if let Some(view) = raw::acquire(image, alias).with_context(context)? {
-        ensure!(
-            view.root == root,
-            "{} resolved different raw root {:#x}",
-            context(),
-            view.root
-        );
-        return Ok(format!(
-            "lane={lane} {}",
-            retain_raw(rec, view, 44, 1).with_context(context)?
-        ));
-    }
+    // Require the structured lane initialized by the 013212B1 close.
     let (buffer, generation) = misc::with_owner(image, |owner| {
         let desc = owner.descriptor(alias)?;
         let lease = owner
@@ -163,25 +151,48 @@ fn read(mem: &dyn TitleMemory, image: usize, rec: &mut Recording<'_>) -> Result<
     .with_context(context)?
     .with_context(context)?;
     let handle = buffer.handle();
-    (rec.retain)(buffer)?;
-    Ok(format!(
-        "{} generation={generation} buffer={handle:?} offset=0 shader_offset=0 range=44 stride=44 records=1",
+    ensure!(
+        handle != vk::Buffer::null(),
+        "CS624 missing read buffer {}",
         context()
-    ))
+    );
+    (rec.retain)(buffer)?;
+    observe_once("CS624 b8 9FC191E6", alias as u64, || {
+        format!(
+            "{} generation={generation} buffer={handle:?} offset=0 shader_offset=0 range=44 stride=44 records=1",
+            context()
+        )
+    });
+    Ok(handle)
 }
 
-pub(super) fn capture(image: usize, rec: &mut Recording<'_>) -> String {
-    let describe =
-        |result: Result<String>| result.unwrap_or_else(|error| format!("unavailable {error:#}"));
-    let b13 = describe(ImageMemory::live().and_then(|mem| output(&mem, image, rec)));
-    let b8 = describe(ImageMemory::live().and_then(|mem| read(&mem, image, rec)));
-    format!("CS624 b13 72BE9840 [{b13}] b8 9FC191E6 [{b8}]")
+pub(super) fn buffers(image: usize, rec: &mut Recording<'_>) -> Result<[vk::Buffer; 2]> {
+    let mem = ImageMemory::live()?;
+    let b8 = read(&mem, image, rec).context("CS624 b8 9FC191E6")?;
+    let b13 = output(&mem, image, rec).context("CS624 b13 72BE9840")?;
+    Ok([b8, b13])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn billboard_whole_buffer_rejects_biased_or_short_view() -> Result<()> {
+        use ash::vk::Handle;
+        let bytes = u64::from(capacity(801)?) * 8;
+        let info = vk::DescriptorBufferInfo::default()
+            .buffer(vk::Buffer::from_raw(1))
+            .range(bytes);
+        whole(info, 0, bytes)?;
+        assert!(whole(info.offset(16), 0, bytes).is_err());
+        assert!(whole(info, 4, bytes).is_err());
+        assert!(whole(info.range(801 * 8), 0, bytes).is_err());
+        assert!(whole(info.range(vk::WHOLE_SIZE), 0, bytes).is_err());
+        assert!(whole(info.buffer(vk::Buffer::null()), 0, bytes).is_err());
+        Ok(())
+    }
 
     #[test]
     fn billboard_stale_state_needs_stock_update() -> Result<()> {

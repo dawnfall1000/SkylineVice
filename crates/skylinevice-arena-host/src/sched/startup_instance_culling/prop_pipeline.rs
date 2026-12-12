@@ -336,6 +336,17 @@ pub(super) fn bind619(
     bind_set(device, pipeline, buffers, sources, images)
 }
 
+/// CS624 supplies bindings 2 and 6 through the two runtime arrays.
+pub(super) fn bind624(
+    device: &Device,
+    pipeline: Arc<Pipeline>,
+    buffers: [vk::Buffer; 16],
+    sources: &[vk::Buffer],
+    images: &[vk::ImageView],
+) -> Result<Bound> {
+    bind_set(device, pipeline, buffers, sources, images)
+}
+
 fn bind_set<const N: usize>(
     device: &Device,
     pipeline: Arc<Pipeline>,
@@ -427,6 +438,18 @@ mod tests {
     #[test]
     fn cs624_has_distinct_image_work_and_stride_bindings() {
         let pass = Pass::Cs624 { images: 2 };
+        use vk::Handle;
+        let buffer = vk::Buffer::from_raw(1);
+        let views = [vk::ImageView::from_raw(2); 2];
+        let mut buffers = [buffer; 16];
+        buffers[2] = vk::Buffer::null();
+        buffers[6] = vk::Buffer::null();
+        assert!(pass.check_buffers(WorkRecords::Bound, &buffers, &[buffer], &views).is_ok());
+        for i in [3, 4, 8, 12, 13] {
+            let mut missing = buffers;
+            missing[i] = vk::Buffer::null();
+            assert!(pass.check_buffers(WorkRecords::Bound, &missing, &[buffer], &views).is_err());
+        }
         assert_ne!(pass, Pass::Cs619 { images: 2 });
         assert_eq!(pass.len(), 16);
         assert_eq!(pass.work_binding(), 12);

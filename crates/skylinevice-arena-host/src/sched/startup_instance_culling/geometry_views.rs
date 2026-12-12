@@ -1,10 +1,14 @@
-//! CS624 geometry inputs. Resolve and retain the actual mapped ranges only.
-//! A slice lease protects the arena allocation, not GPU access or slot reuse.
+//! CS624 reads both mode-two rows from byte zero. The packed 76-byte row
+//! may start at an unaligned address, so upload the exact CPU ranges into
+//! separate frame-owned storage buffers rather than exposing arena offsets.
 use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
 use crate::startup_mode2_geometry::mode2_geometry;
 use crate::startup_reader_chokes::Recording;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
+use ash::vk;
 use std::sync::Arc;
+use sv_core::startup_title_memory::read_title_memory;
 
 const EXTRA: u32 = 0x0E63_9E18;
 const EXTRA_BYTES: u32 = 0x0E63_9E20;
@@ -59,42 +63,119 @@ fn row(mem: &dyn TitleMemory) -> Result<Span> {
     })
 }
 
-pub(super) fn capture(image: usize, rec: &mut Recording<'_>) -> String {
-    let mem = ImageMemory::live();
-    let arena = mode2_geometry(image);
-    let mut retain = |read: fn(&dyn TitleMemory) -> Result<Span>| -> Result<String> {
-        let mem = mem.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
-        ensure!(
-            mem.global(0).checked_sub(PE_BIAS) == Some(image),
-            "mode-two title image mismatch"
-        );
-        let span = read(mem)?;
-        let details = format!(
-            "owner={:#x} address={:#x} bytes={} stride={}",
-            span.owner, span.address, span.bytes, span.stride
-        );
-        let arena = arena
-            .as_ref()
-            .with_context(|| format!("{details} missing mode-two arena"))?;
-        let details = format!("{details} mode2 generation={}", arena.generation());
-        let slice = arena
-            .resolve(span.address, span.bytes)
-            .with_context(|| details.clone())?;
-        (rec.retain)(Arc::new(slice)).with_context(|| format!("{details} frame retention"))?;
-        Ok(format!("{details} retained"))
+fn snapshot(
+    address: usize,
+    bytes: u64,
+    limit: u32,
+    read: impl FnOnce(*const u8, &mut [u8]) -> Result<()>,
+) -> Result<Vec<u8>> {
+    ensure!(
+        bytes != 0 && bytes <= u64::from(limit),
+        "geometry bytes={bytes} outside storage limit={limit}"
+    );
+    let size = usize::try_from(bytes)?;
+    address
+        .checked_add(size)
+        .context("geometry snapshot overflow")?;
+    let mut data = Vec::new();
+    data.try_reserve_exact(size)?;
+    data.resize(size, 0);
+    read(address as *const u8, &mut data)?;
+    Ok(data)
+}
+
+pub(super) fn buffers(
+    image: usize,
+    rec: &mut Recording<'_>,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<[vk::Buffer; 2]> {
+    let mem = ImageMemory::live()?;
+    ensure!(
+        mem.global(0).checked_sub(PE_BIAS) == Some(image),
+        "mode-two title image mismatch"
+    );
+    let arena = mode2_geometry(image).context("CS624 missing mode-two arena")?;
+    let spans = [
+        extra(&mem).context("CS624 b3 E9DA8713")?,
+        row(&mem).context("CS624 b4 9EA6D244")?,
+    ];
+    let upload = |span: &Span| -> Result<OwnedBuffer> {
+        let slice = arena.resolve(span.address, span.bytes)?;
+        let data = snapshot(
+            slice.address(),
+            slice.length(),
+            limits.max_storage_buffer_range,
+            read_title_memory,
+        )?;
+        // SAFETY: memory belongs to the recording device. The fresh buffer
+        // has no users and the snapshot spans its entire logical size.
+        unsafe {
+            let mut buffer = OwnedBuffer::allocate(
+                rec.device,
+                memory,
+                slice.length(),
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+                vk::MemoryPropertyFlags::HOST_VISIBLE,
+            )?;
+            buffer.write_full(&data)?;
+            Ok(buffer)
+        }
     };
-    let describe = |result: Result<String>| result.unwrap_or_else(|e| format!("unavailable {e:#}"));
-    format!(
-        "b3 E9DA8713 [{}] b4 9EA6D244 [{}]",
-        describe(retain(extra)),
-        describe(retain(row))
-    )
+    let buffers = [
+        upload(&spans[0]).with_context(|| format!("CS624 b3 E9DA8713 {:?}", spans[0]))?,
+        upload(&spans[1]).with_context(|| format!("CS624 b4 9EA6D244 {:?}", spans[1]))?,
+    ];
+    let handles = [buffers[0].handle(), buffers[1].handle()];
+    (rec.retain)(Arc::new(buffers)).context("CS624 geometry frame retention")?;
+    for (i, hash) in ["E9DA8713", "9EA6D244"].into_iter().enumerate() {
+        let span = &spans[i];
+        sv_core::startup_guard_log::observe_once("CS624 geometry snapshot", i as u64 + 3, || {
+            format!(
+                "b{} {hash} owner={:#x} address={:#x} bytes={} stride={} mode2 generation={} buffer={:?} offset=0 retained frame={:?}",
+                i + 3,
+                span.owner,
+                span.address,
+                span.bytes,
+                span.stride,
+                arena.generation(),
+                handles[i],
+                rec.key
+            )
+        });
+    }
+    Ok(handles)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn snapshot_keeps_unaligned_row_origin_and_exact_bytes() -> Result<()> {
+        let address = 0x10aaffaa9d8;
+        let mut source = [0x55; 76];
+        source[75] = 0xfe;
+        let data = snapshot(address, 76, 76, |ptr, dst| {
+            assert_eq!(ptr as usize, address);
+            dst.copy_from_slice(&source);
+            Ok(())
+        })?;
+        source.fill(0);
+        assert_eq!(data.len(), 76);
+        assert_eq!(data[0], 0x55);
+        assert_eq!(data[75], 0xfe);
+        Ok(())
+    }
+
+    #[test]
+    fn snapshot_rejects_bad_ranges_before_read_and_propagates_read_failure() {
+        for (address, bytes) in [(0x20000, 0), (0x20000, 77), (usize::MAX, 76)] {
+            assert!(snapshot(address, bytes, 76, |_, _| unreachable!()).is_err());
+        }
+        assert!(snapshot(0x20000, 76, 76, |_, _| anyhow::bail!("unreadable")).is_err());
+    }
 
     #[test]
     fn extra_capacity_is_bytes_and_independent_of_row_owner() -> Result<()> {
