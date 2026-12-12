@@ -1,5 +1,5 @@
 //! Job 70 splits five material T32 references by consuming view type.
-//! Job 69 uses just the one-dimensional mesh bank for its proxy material.
+//! Job 69 uses a single mesh image for SLOD and a five-word record for LOD.
 use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage}};
 use super::*;
 use binder::{Class, Source};
@@ -99,19 +99,19 @@ fn claim_bank(
 }
 
 #[derive(Debug)]
-pub(super) struct ProxyBank {
-    array: u32,
-    count: u32,
+pub(super) enum ProxyBank {
+    Single { array: u32, count: u32 },
+    Paired(Material),
 }
 
 // 2274/2275 and 2277/2278 assign different binding numbers to the same
 // material read. The count points at the original array before stage remapping.
-fn proxy_bindings(descriptors: &[sv_shader::Descriptor]) -> Result<(u32, u32)> {
+fn proxy_bindings(descriptors: &[sv_shader::Descriptor], view: ImageDim) -> Result<(u32, u32)> {
     let mut arrays = descriptors.iter().filter(|d| matches!(d.detail,
-        BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D1 }
+        BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim } if dim == view
     ));
-    let array = arrays.next().context("missing proxy material 1D bank")?;
-    ensure!(arrays.next().is_none(), "ambiguous proxy material 1D bank");
+    let array = arrays.next().context("missing proxy material {view:?} bank")?;
+    ensure!(arrays.next().is_none(), "ambiguous proxy material {view:?} bank");
     let mut counts = descriptors.iter().filter(|d| d.detail ==
         (BindingDetail::RuntimeSampledImageCount { array_binding: array.binding }));
     let count = counts.next().context("missing proxy material bank count")?;
@@ -125,12 +125,20 @@ fn proxy_bindings(descriptors: &[sv_shader::Descriptor]) -> Result<(u32, u32)> {
     Ok((array.binding, count.binding))
 }
 
-pub(super) fn claim_proxy(plan: &mut BindPlan, lowered: &sv_shader::Lowered) -> Result<ProxyBank> {
+pub(super) fn claim_proxy(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, paired: bool) -> Result<ProxyBank> {
+    let lowered = &pass.mesh().lowered;
     ensure!(lowered.stage == sv_shader::Stage::Mesh && lowered.key.family == 0,
         "unexpected proxy material stage {}", lowered.key);
-    let (array, count) = proxy_bindings(&lowered.descriptors)?;
+    let (array, count) = proxy_bindings(&lowered.descriptors, ImageDim::D1)?;
     let (array, count) = claim_bank(plan, MESH, array, count, ImageDim::D1)?;
-    Ok(ProxyBank { array, count })
+    if !paired {
+        return Ok(ProxyBank::Single { array, count });
+    }
+    let pixel = &pass.stages.iter().find(|s| s.flags == PIXEL).context("missing proxy fragment")?.lowered;
+    let record = proxy_bank::split_lod_record(plan, lowered, pixel)?;
+    let (a, c) = proxy_bindings(&pixel.descriptors, ImageDim::D2)?;
+    let (images, size) = claim_bank(plan, PIXEL, a, c, ImageDim::D2)?;
+    Ok(ProxyBank::Paired(Material { record, arrays: [array, images], counts: [count, size] }))
 }
 
 impl ProxyBank {
@@ -145,24 +153,35 @@ impl ProxyBank {
     ) -> Result<Vec<DescriptorWrite>> {
         ensure!(enabled.sampled_image_array_non_uniform_indexing(), "missing sampled array indexing");
         let limits = proxy_bank::queue_limits(rec, enabled)?;
+        let (array_id, count_id) = match (self, payload.lod) {
+            (Self::Paired(layout), Some(words)) => {
+                let bytes = words.map(u32::to_le_bytes);
+                let (record, banks) = remap(bytes.as_flattened(), 2, |dest, id, ty| {
+                    depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
+                })?;
+                return layout.writes(image, plan, &limits, &record, banks);
+            }
+            (Self::Single { array, count }, None) => (*array, *count),
+            _ => bail!("mismatched proxy material and shader pair"),
+        };
         let view = depth_lists::material_image(
             mem, image, payload.set, payload.effect, 1, payload.id, vk::ImageViewType::TYPE_1D,
         ).with_context(|| format!("proxy material dword 1 T32 {:#x}", payload.id))?;
         let count = proxy_bank::metadata(image, &1u32.to_le_bytes(), &limits)?;
-        let array = plan.bindings.iter_mut().find(|b| b.binding == self.array)
+        let array = plan.bindings.iter_mut().find(|b| b.binding == array_id)
             .context("missing proxy material array")?;
         array.source = Source::ModelImageBank;
         Ok(vec![
             DescriptorWrite {
                 set: 0,
-                binding: self.count,
+                binding: count_id,
                 ty: STORAGE,
                 resource: DescriptorResource::Buffer(count),
                 sampler: vk::Sampler::null(),
             },
             DescriptorWrite {
                 set: 0,
-                binding: self.array,
+                binding: array_id,
                 ty: SAMPLED,
                 resource: DescriptorResource::ImageArray(vec![view].into()),
                 sampler: vk::Sampler::null(),
@@ -252,6 +271,7 @@ pub(super) fn push(
 
 fn remap<T>(
     raw: &[u8],
+    mesh_word: usize,
     mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
 ) -> Result<(Vec<u8>, [Vec<T>; 2])> {
     ensure!(
@@ -265,7 +285,7 @@ fn remap<T>(
     // slots. Never edit the original prebuilt bytes or the global heap.
     for (i, word) in record[..20].chunks_exact_mut(4).enumerate() {
         let id = u32::from_le_bytes((&*word).try_into()?);
-        let (bank, ty) = if i == 3 {
+        let (bank, ty) = if i == mesh_word {
             (0, vk::ImageViewType::TYPE_1D)
         } else {
             (1, vk::ImageViewType::TYPE_2D)
@@ -285,7 +305,7 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
         return "missing title image".into();
     };
     let mut report = format!("material={:#x} bytes={}", payload.set, payload.bytes.len());
-    let _ = remap(&payload.bytes, |dest, id, ty| {
+    let _ = remap(&payload.bytes, 3, |dest, id, ty| {
         use std::fmt::Write;
         let result =
             depth_lists::material_image(&mem, image, payload.set, payload.effect, dest, id, ty);
@@ -325,12 +345,23 @@ impl Material {
             "missing sampled array indexing"
         );
         let limits = proxy_bank::queue_limits(rec, enabled)?;
-        let (record, banks) = remap(&payload.bytes, |dest, id, ty| {
+        let (record, banks) = remap(&payload.bytes, 3, |dest, id, ty| {
             depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
         })?;
+        self.writes(image, plan, &limits, &record, banks)
+    }
+
+    fn writes(
+        &self,
+        image: usize,
+        plan: &mut BindPlan,
+        limits: &vk::PhysicalDeviceLimits,
+        record: &[u8],
+        banks: [Vec<NativeBinding>; 2],
+    ) -> Result<Vec<DescriptorWrite>> {
         let mut writes = Vec::with_capacity(5);
         let buffer = |binding, bytes: &[u8]| -> Result<DescriptorWrite> {
-            let resource = DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, &limits)?);
+            let resource = DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, limits)?);
             Ok(DescriptorWrite {
                 set: 0,
                 binding,
@@ -339,7 +370,7 @@ impl Material {
                 sampler: vk::Sampler::null(),
             })
         };
-        writes.push(buffer(self.record, &record)?);
+        writes.push(buffer(self.record, record)?);
         for (i, elements) in banks.into_iter().enumerate() {
             let binding = self.arrays[i];
             let b = plan
@@ -388,17 +419,27 @@ mod tests {
             ..array.clone()
         };
         let pair = [count.clone(), array.clone()];
-        assert_eq!(proxy_bindings(&pair)?, (9, 14));
+        assert_eq!(proxy_bindings(&pair, ImageDim::D1)?, (9, 14));
         for duplicate in &pair {
             let mut ambiguous = pair.to_vec();
             ambiguous.push(duplicate.clone());
-            assert!(proxy_bindings(&ambiguous).is_err());
+            assert!(proxy_bindings(&ambiguous, ImageDim::D1).is_err());
         }
         count.source.byte = 4;
-        assert!(proxy_bindings(&[array.clone(), count.clone()]).is_err());
+        assert!(proxy_bindings(&[array.clone(), count.clone()], ImageDim::D1).is_err());
         count.source.byte = 0;
         count.detail = BindingDetail::RuntimeSampledImageCount { array_binding: 8 };
-        assert!(proxy_bindings(&[array, count]).is_err());
+        assert!(proxy_bindings(&[array, count], ImageDim::D1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_lod_remaps_all_words_without_reordering_the_source() -> Result<()> {
+        let raw = [8u32, 3, 5, 8, 2].map(u32::to_le_bytes);
+        let (record, [mesh, pixel]) = remap(raw.as_flattened(), 2, |i, id, ty| Ok((i, id, ty)))?;
+        assert_eq!(record, [0u32, 1, 0, 2, 3].map(u32::to_le_bytes).as_flattened());
+        assert_eq!(mesh, [(2, 5, vk::ImageViewType::TYPE_1D)]);
+        assert_eq!(pixel, [(0, 8), (1, 3), (3, 8), (4, 2)].map(|(i,id)| (i,id,vk::ImageViewType::TYPE_2D)));
         Ok(())
     }
 
@@ -408,7 +449,7 @@ mod tests {
             .into_iter()
             .flat_map(u32::to_le_bytes)
             .collect();
-        let (record, [mesh, pixel]) = remap(&raw, |i, id, ty| {
+        let (record, [mesh, pixel]) = remap(&raw, 3, |i, id, ty| {
             assert_eq!(
                 ty,
                 if i == 3 {
@@ -430,9 +471,9 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(raw[0], 31);
-        assert!(remap(&raw[..16], |_, _, _| Ok(())).is_err());
+        assert!(remap(&raw[..16], 3, |_, _, _| Ok(())).is_err());
         assert!(
-            remap(&raw, |i, _, _| {
+            remap(&raw, 3, |i, _, _| {
                 ensure!(i != 3, "missing view");
                 Ok(())
             })

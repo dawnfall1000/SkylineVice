@@ -38,7 +38,8 @@
 //!   of the flag and continue with textures and constants. The model path also snapshots the
 //!   active structure_lod_wetness record before the same stamp. The generic prop_batch_slod
 //!   mesh path snapshots the T32 1D image ID at +4 and publishes it with its binding set
-//!   and effect when the bind commits.
+//!   and effect when the bind commits. Paired prop_batch_lod stages share five image
+//!   IDs in engine order, with the mesh ID at +8 and four pixel IDs around it.
 //!   `id == 0xFF && flag != 0`: trailing record `prebuilt[k3].ptr` (`4n` bytes) into
 //!   `word_E3F5362` when `n` and the slot are nonzero, then the epoch stamp
 //!   `prebuilt[k3].epoch = RendererFrameEpoch`; `flag == 0`: neither. Textures. Constants from
@@ -413,7 +414,9 @@ pub(crate) fn plan<M: TitleMemory>(
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
-        let proxy = trailing_scalar && name == "prop_batch_slod" && registry.proxy_material_scalar(image, pass);
+        let proxy = trailing_scalar && matches!(name, "prop_batch_slod" | "prop_batch_lod")
+            && registry.proxy_material_scalar(image, pass);
+        let lod = proxy && name == "prop_batch_lod";
         let wetness = trailing_scalar && ordinal == 0 && name == "structure_lod_wetness"
             && registry.model_wetness_scalar(image, pass);
         if active && !proxy && !wetness {
@@ -434,9 +437,9 @@ pub(crate) fn plan<M: TitleMemory>(
                 return skip(Refusal::UnreadableInput, "prebuilt trailing record overflow");
             };
             if active {
-                // Wetness VS6257 and PS5996 read through dword 4 via USER[11].
+                // Wetness and the paired LOD stages read through dword 4 via USER[11].
                 // Mesh 2274/75/77/78 shift the ID at +4 by five to index T32.
-                let required = if proxy { 8 } else { 20 };
+                let required = if proxy && !lod { 8 } else { 20 };
                 if param_bytes < required {
                     return skip(Refusal::UnreadableInput, format!("{name} prebuilt[1] has only {param_bytes} bytes"));
                 }
@@ -452,11 +455,21 @@ pub(crate) fn plan<M: TitleMemory>(
                 }
                 let read = |address, dest: &mut [u8]| registry.read_model_bytes(mem, address, dest)
                     .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} payload: {error:#}") });
-                if proxy {
+                if lod {
+                    // The mesh reads +8 while the pixel reads +0, +4, +C, +10.
+                    // Snapshot both stages together before the trailing epoch stamp.
+                    let mut raw = [0; 20];
+                    read(src, &mut raw)?;
+                    let words = std::array::from_fn(|i| {
+                        let at = i * 4;
+                        u32::from_le_bytes([raw[at], raw[at + 1], raw[at + 2], raw[at + 3]])
+                    });
+                    proxy_image = Some(ProxyImage { set, effect, id: words[2], lod: Some(words) });
+                } else if proxy {
                     // The checked parameter range above includes bytes 4..8.
                     let mut word = [0; 4];
                     read(src + 4, &mut word)?;
-                    proxy_image = Some(ProxyImage { set, effect, id: u32::from_le_bytes(word) });
+                    proxy_image = Some(ProxyImage { set, effect, id: u32::from_le_bytes(word), lod: None });
                 } else {
                     let mut bytes = vec![0; param_bytes as usize];
                     read(src, &mut bytes)?;
@@ -856,6 +869,7 @@ impl PassRegistry for LiveRegistry {
     }
 
     fn proxy_material_scalar(&self, image: usize, pass: usize) -> bool {
+        use super::mesh_route::proxy_contract;
         use crate::startup_effect_readiness::PassStages;
         use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
         use crate::startup_output::startup_row180_passtables::native_pass_identity;
@@ -863,7 +877,7 @@ impl PassRegistry for LiveRegistry {
         if !matches!(self, Self::Generic) || proxy_invocation(image).is_none() {
             return false;
         }
-        let Some(("prop_batch_slod", ready, effect, ordinal)) = native_pass_identity(image, pass) else {
+        let Some((name, ready, effect, ordinal)) = native_pass_identity(image, pass) else {
             return false;
         };
         let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window);
@@ -874,9 +888,21 @@ impl PassRegistry for LiveRegistry {
         let Some(row) = entry.passes.get(ordinal) else { return false };
         let PassStages::Graphics { vertex, fragment, .. } = &row.stages else { return false };
         let Ok(input) = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, *vertex) else { return false };
-        super::mesh_route::proxy_contract::material_word(&input).is_some()
-            && fragment.is_none_or(|pixel| ready.stage(pixel).and_then(|s| s.program.as_ref())
-                .is_some_and(|p| p.reflection.user_data_dwords.end <= 11))
+        let user_end = |stage| ready.stage(stage).and_then(|s| s.program.as_ref())
+            .map(|p| p.reflection.user_data_dwords.end);
+        match name {
+            "prop_batch_slod" => proxy_contract::slod_material(&input)
+                && fragment.is_none_or(|pixel| user_end(pixel).is_some_and(|end| end <= 11)),
+            "prop_batch_lod" => {
+                let Some(pixel) = *fragment else { return false };
+                if user_end(*vertex) != Some(12) || user_end(pixel) != Some(12) {
+                    return false;
+                }
+                let Ok(pixel) = sv_shader::fxdb::pass_stage_input(&ready, &row.stages, pixel) else { return false };
+                proxy_contract::lod_pair(&input, &pixel)
+            }
+            _ => false,
+        }
     }
 
     fn read_model_bytes(&self, _: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
@@ -925,6 +951,8 @@ pub(super) struct ProxyImage {
     pub(super) set: usize,
     pub(super) effect: usize,
     pub(super) id: u32,
+    /// Full paired LOD image IDs in engine order, including the mesh ID at index 2.
+    pub(super) lod: Option<[u32; 5]>,
 }
 
 #[derive(Clone, Copy)]
@@ -1516,20 +1544,20 @@ mod tests {
         }
     }
 
-    struct ProxyRegistry(bool);
+    struct ProxyRegistry(&'static str, bool);
 
     impl PassRegistry for ProxyRegistry {
         fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
-            (image == IMAGE && effect == E).then_some("prop_batch_slod")
+            (image == IMAGE && effect == E).then_some(self.0)
         }
         fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
-            (image == IMAGE && pass == PASS0).then_some(("prop_batch_slod", 0))
+            (image == IMAGE && pass == PASS0).then_some((self.0, 0))
         }
         fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
             Ok(())
         }
         fn proxy_material_scalar(&self, _: usize, _: usize) -> bool {
-            self.0
+            self.1
         }
     }
 
@@ -1547,10 +1575,46 @@ mod tests {
             m.put_u8(LISTS, id).unwrap();
             m.put_u8(LAYOUT + L_K3, k3).unwrap();
             let before = m.bytes.clone();
-            let err = serve(&mut m, &ProxyRegistry(owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap_err();
+            let err = serve(&mut m, &ProxyRegistry("prop_batch_slod", owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap_err();
             assert_eq!(err.reason, reason, "{}", err.detail);
             assert_eq!(m.bytes, before);
         }
+    }
+
+    #[test]
+    fn proxy_material_paired_lod_snapshots_five_images_before_epoch_stamp() {
+        use sv_frame::recording_scope::{BindOwner, Domain, Producer, ScopeRequest, with_native_recording};
+        let scope = ScopeRequest {
+            image: IMAGE, frame: None, domain: Domain::Graphics,
+            bind_owner: BindOwner::ActiveFrame, producer: Producer::Region(ENTRY_VA),
+        };
+        let words = [0x11335577, 0x246, 0x82004321, 0, 0xfedcba98];
+        let mut m = wetness(5, DATA);
+        for (i, word) in words.iter().enumerate() {
+            m.put_u32(DATA + i * 4, *word).unwrap();
+        }
+        let bind = |m: &mut FakeMemory, owned| generic_bind(IMAGE, TLS, CTX, || {
+            serve(m, &ProxyRegistry("prop_batch_lod", owned), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+        });
+        with_native_recording(scope, || {
+            let read = || proxy_material_image(IMAGE, TLS, CTX, PASS0);
+            bind(&mut m, true).unwrap();
+            assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
+            m.write(DATA, &[0; 20]).unwrap();
+            assert_eq!(read().unwrap(), ProxyImage { set: SET, effect: E, id: words[2], lod: Some(words) });
+            for (owned, size, src, reason) in [
+                (true, 4, DATA, Refusal::UnreadableInput),
+                (true, 5, 0, Refusal::NullPrebuiltRecord),
+                (true, 5, usize::MAX - 16, Refusal::UnreadableInput),
+                (false, 5, DATA, Refusal::PrebuiltScalarStorageRelative),
+            ] {
+                let mut invalid = wetness(size, src);
+                let before = invalid.bytes.clone();
+                assert_eq!(bind(&mut invalid, owned).unwrap_err().reason, reason);
+                assert_eq!(invalid.bytes, before);
+                assert!(read().is_err());
+            }
+        });
     }
 
     #[test]
@@ -1561,11 +1625,11 @@ mod tests {
             bind_owner: BindOwner::ActiveFrame, producer: Producer::Region(ENTRY_VA),
         };
         let read = || proxy_material_image(IMAGE, TLS, CTX, PASS0);
-        let expected = ProxyImage { set: SET, effect: E, id: 0xa1234567 };
+        let expected = ProxyImage { set: SET, effect: E, id: 0xa1234567, lod: None };
         let mut m = wetness(2, DATA);
         m.put_u64(DATA, 0xa1234567_99887766).unwrap();
         let bind = |m: &mut FakeMemory| generic_bind(IMAGE, TLS, CTX, || {
-            serve(m, &ProxyRegistry(true), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
+            serve(m, &ProxyRegistry("prop_batch_slod", true), &mut publisher(), IMAGE, TLS, SET, CTX, 0)
         });
         with_native_recording(scope(), || {
             bind(&mut m).unwrap();

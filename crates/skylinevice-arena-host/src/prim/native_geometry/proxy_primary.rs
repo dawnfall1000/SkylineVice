@@ -225,7 +225,15 @@ fn pack(
     let stage = plan.stage(MESH)?;
     // The prebuilt material variants consume USER[11] as a second scalar.
     // Even a zero material word shifts the meshlet base and all stride fields.
-    let values = [(MESH, 10u16), (MESH, 11)];
+    const PIXEL: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+    let values = [(MESH, 10u16), (MESH, 11), (PIXEL, 10), (PIXEL, 11)];
+    let paired = plan.value_dwords == values;
+    if paired {
+        let pixel = plan.stage(PIXEL)?;
+        ensure!(material == Some(0) && pixel.push_dwords == 12 && pixel.strides.is_empty()
+            && pixel.user_at == 0 && pixel.user.len() == 12 && pixel.user[10..].iter().all(Option::is_none),
+            "proxy pixel material needs a private record at offset zero {pixel:?}");
+    }
     let base = if material.is_some() { 12u32 } else { 11 };
     let first_stride = base + 1;
     ensure!(
@@ -233,7 +241,7 @@ fn pack(
             && stage.push_dwords.checked_sub(first_stride).map(|n| n as usize) == Some(stage.strides.len())
             && stage.user_at == 0
             && stage.user.len() == base as usize
-            && plan.value_dwords.as_slice() == &values[..base as usize - 10]
+            && (paired || plan.value_dwords.as_slice() == &values[..base as usize - 10])
             && stage.user[10..].iter().all(Option::is_none),
         "unexpected proxy push {stage:?} values {:?}",
         plan.value_dwords
@@ -257,7 +265,9 @@ fn pack(
         strides[index] = Some((original, stride));
     }
     plan.push(|flags, d| {
-        if flags != MESH {
+        if paired && flags == PIXEL {
+            match d { 10 => Some(word), 11 => Some(0), _ => None }
+        } else if flags != MESH {
             None
         } else {
             match d {
@@ -433,6 +443,18 @@ mod tests {
             assert_eq!(&words[10..], &[selector, material, 0, 24, 36, 40, 44]);
         }
         assert!(pack(&plan, 0, None, |_, _| Ok(4)).is_err());
+        let mut both = plan.clone();
+        let mut pixel = both.stages[0].clone();
+        pixel.flags = vk::ShaderStageFlags::FRAGMENT;
+        pixel.push_offset = 68;
+        pixel.push_dwords = 12;
+        pixel.strides.clear();
+        pixel.meshlet_base = None;
+        both.value_dwords.extend([(pixel.flags, 10), (pixel.flags, 11)]);
+        both.stages.push(pixel);
+        let push = pack(&both, 0x1800_002a, Some(0), |_, _| Ok(4))?;
+        assert_eq!(&push[1].2[40..], &push[0].2[40..48]);
+        assert!(pack(&both, 0, Some(1), |_, _| Ok(4)).is_err());
         let refuses = |bad: &BindPlan| pack(bad, 0, Some(0), |_, _| Ok(4)).is_err();
         for at in [12, 13, 17] {
             let mut bad = plan.clone();

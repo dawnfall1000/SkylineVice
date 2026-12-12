@@ -80,6 +80,9 @@ fn may_write_vcc(i: &Inst) -> bool {
         // PS5996 keeps the table offset in VCC_LO from 0x644 through 0x744.
         // These VOP3 forms write only a VGPR. Explicit swrites still apply in transfer.
         Enc::VOP3 => !matches!((i.op, n), (0x141, "v_mad_f32") | (0x11f, "v_mac_f32")),
+        // PS2383 PC 0x2ec..0x2fc uses V_FMA_MIX_F32 between the index
+        // shift and the T# fetch. Its sole destination is a VGPR.
+        Enc::VOP3P => !matches!((i.op, n), (0x20, "v_fma_f32")),
         _ => true,
     }
 }
@@ -168,5 +171,17 @@ mod tests {
         assert!(!uniform_texture_offset(&[], &[0x7d84_0081])); // v_cmp_eq_u32 1, v0
         assert!(!uniform_texture_offset(&[], &[0x5000_0100])); // v_addc_u32 with carry
         assert!(!uniform_texture_offset(&[0x7e02_0523], &[])); // v_readfirstlane_b32 s1, v35
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_survives_vop3p_mix_until_vcc_write() {
+        let mut after_shift = vec![
+            0xcc20_000c, 0x8a02_1909,
+            0xcc20_1814, 0x5c3a_1f11,
+            0xcc20_000a, 0x5c2a_2111,
+        ];
+        assert!(uniform_texture_offset(&[], &after_shift));
+        after_shift.push(0x7d84_0081); // v_cmp_eq_u32 1, v0
+        assert!(!uniform_texture_offset(&[], &after_shift));
     }
 }

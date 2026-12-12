@@ -1349,11 +1349,13 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             let mut rd = vec![];
             // A proven spill forwards provenance without observing the value.
             // An identity SALU op also forwards provenance, but unlike s_mov it
-            // also sets SCC. Only its proven-dead SCC allows index-only lowering
-            // of a dynamic x4 table entry whose fourth word was forwarded.
+            // also sets SCC. PS2383 forwards word 3 of fixed, aligned S#
+            // entries after the single-sample transform. As for dynamic
+            // entries, any later numeric use still observes the original load.
             let descriptor_copy = i.sdst7() < 106
                 && matches!(or_zero_source(&st, i), Some(Sym::Ld(load, 3)) if loads.get(&(load as usize))
-                    .is_some_and(|f| f.buffer_base && f.soff_dynamic && f.smem.dwords == 4))
+                    .is_some_and(|f| f.buffer_base && f.smem.dwords == 4
+                        && (f.soff_dynamic || f.imm % bindless::SAMPLER_ENTRY_BYTES == 0)))
                 && scc_dead_after(prog, &blocks, b, idx);
             if !spill.contains_key(&idx) && !descriptor_copy {
                 value_reads(i, &mut rd);
@@ -2295,6 +2297,36 @@ mod tests {
         ] {
             assert!(!origin.fixed_global_sampler(), "{origin:?}");
         }
+    }
+
+    #[test]
+    fn fixed_global_sampler_or_zero_keeps_only_real_numeric_reads() {
+        let check = |offset: u32, tail: &[u32], numeric: bool| {
+            let mut words = vec![
+                0xf408_0100, 0xfa00_0000, // s_load_dwordx4 s[4:7], s[0:1], 0
+                0xf40c_0201, 0xfa00_0000, // s_load_dwordx8 s[8:15], s[2:3], 0
+                0xf428_0402, 0xfa00_0000 | offset, // s_buffer_load_dwordx4 s[16:19], s[4:7]
+                0xbe94_0380, // s_mov_b32 s20, 0
+                0x8813_1413, // s_or_b32 s19, s19, s20
+            ];
+            words.extend_from_slice(tail);
+            let sample_pc = words.len() as u32 * 4;
+            words.extend([0xf09c_0108, 0x0082_0400, 0xbf81_0000]); // image_sample_lz, s_endpgm
+            let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut input = StageInput::new(crate::StageKey { family: 1, ordinal: 2383 }, crate::Stage::Pixel, &code);
+            input.user_sgprs = 4;
+            let r = reflect(&prog, &input, &ReflectOptions::default()).unwrap();
+            let sampler = r.site(sample_pc).samp.unwrap();
+            assert_eq!(r.descriptors()[sampler].source.key(), format!("USER[0]{{0x0}}+{offset:#x}"));
+            assert_eq!(r.site(0x10).res.is_some(), numeric);
+        };
+        for offset in [0x4b0, 0x430, 0x520] {
+            check(offset, &[], false);
+        }
+        check(0x430, &[0x7e00_0213], true); // v_mov_b32 v0, s19
+        check(0x430, &[0xbf84_0000], true); // s_cbranch_scc0 reads the OR's SCC
+        check(0x434, &[], true); // unaligned sampler entry
     }
 
     #[test]

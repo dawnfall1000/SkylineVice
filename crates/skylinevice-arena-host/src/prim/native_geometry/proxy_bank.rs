@@ -151,7 +151,10 @@ fn detach(plan: &mut BindPlan, d: &Descriptor, role: Role) -> Result<u32> {
 // shader's private queue index at +7F8 is zero, but PS2489 reads live
 // scalar fields from this same row. Keep the original target for the pixel
 // stage and redirect only the mesh descriptor to the private table.
-fn split_queue(plan: &mut BindPlan, index: usize, original: u32, key: draws::SlotKey) -> Result<u32> {
+// USER[2]+560h has the opposite split for LOD. The mesh selection
+// remains at the old binding and the pixel program gets a private record.
+fn split_block(plan: &mut BindPlan, index: usize, original: u32, key: draws::SlotKey,
+    private_stage: vk::ShaderStageFlags) -> Result<u32> {
     let shared = &plan.bindings[index];
     let binding = shared.binding;
     let fresh = plan.bindings.iter().map(|b| b.binding).max()
@@ -184,15 +187,34 @@ fn split_queue(plan: &mut BindPlan, index: usize, original: u32, key: draws::Slo
     );
     let mut private = shared.clone();
     private.binding = fresh;
-    private.stages = MESH;
+    private.stages = private_stage;
     private.slot = None;
-    let (_, dst) = plan.stages.iter_mut().find(|s| s.flags == MESH)
+    let (_, dst) = plan.stages.iter_mut().find(|s| s.flags == private_stage)
         .and_then(|s| s.remap.iter_mut().find(|(src, _)| *src == original))
-        .context("missing mesh queue source")?;
+        .context("missing private block source")?;
     *dst = fresh;
-    plan.bindings[index].stages = FRAGMENT;
+    plan.bindings[index].stages &= !private_stage;
     plan.bindings.push(private);
     Ok(fresh)
+}
+
+pub(super) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
+    let a = block_descriptor(&mesh.descriptors, 0x560)?;
+    let b = block_descriptor(&pixel.descriptors, 0x560)?;
+    let source = binder::classify(b).map_err(anyhow::Error::msg)?;
+    let mut matched = plan.bindings.iter().enumerate().filter(|(_, row)| row.source == source);
+    let (index, row) = matched.next().context("missing shared proxy material slot")?;
+    let key = row.slot.context("missing proxy material slot")?;
+    ensure!(
+        matched.next().is_none() && row.stages == (MESH | FRAGMENT)
+            && row.kind == b.kind && row.detail == b.detail && row.ty == STORAGE
+            && row.immutable.is_none() && key.stage == 0 && key.dword == 0x560 / 8
+            && key.table == draws::Table::A
+            && plan.stage(MESH)?.remap.contains(&(a.binding, row.binding))
+            && plan.stage(FRAGMENT)?.remap.contains(&(b.binding, row.binding)),
+        "unexpected proxy material slot {row:?}"
+    );
+    split_block(plan, index, b.binding, key, FRAGMENT)
 }
 
 fn detach_for_proxy(
@@ -250,7 +272,7 @@ fn detach_for_proxy(
                 "primary mesh list b{original} unexpected target {target:?}"
             );
             if split {
-                return split_queue(plan, index, original, key);
+                return split_block(plan, index, original, key, MESH);
             }
             *target = SlotTarget::Unused;
             plan.bindings[index].slot = None;

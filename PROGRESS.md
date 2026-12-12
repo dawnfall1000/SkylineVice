@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world67i](docs/engine/boundary-coverage/world62.md#world67i-prebuilt-proxy-material-at-the-engine-bind) job 69 recorded four distinct effect/pass pairs. The next prebuilt material is prop_batch_lod pass 18. World presentation remains unverified.
-- **Next** — Map the prop_batch_lod mesh and pixel consumers of USER11 before changing the generic material owner. Include the descriptor index and implicit-LOD sampling in PS2383 and PS2384. Preserve the earlier SLOD path.
+- **Last boot** — [world67j](docs/engine/boundary-coverage/world62.md#world67j-paired-lod-proxy-materials) resolved all five prop_batch_lod images and four fixed samplers in job 69. A145 was empty at draw assembly. World submission remains unverified.
+- **Next** — Share the CS624 E9DA8713 frame receipt with proxy draws and verify its lifetime and consumer fields for both selector paths.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world67j)
+
+- Captured both stages at the engine material bind and fixed half interpolation, uniform indices and sampler reflection. Six mounted pairs gained coverage. All 23 shader and 283 host checks passed.
+- Refreshed canonical IDA, both named pseudo-C functions and Zword. Four staged checks passed and the boundary census reported 327 uncovered entries. Normal startup reached intro frame 450, then job 69 stopped at A145. [Evidence](docs/engine/boundary-coverage/world62.md#world67j-paired-lod-proxy-materials).
 
 ### 2026-12-12 (world67i)
 

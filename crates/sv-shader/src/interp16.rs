@@ -108,17 +108,17 @@ impl InstLower for HalfParam {
         let val = cx.b.emit(EXTRACT, cx.b.t_f32, &[vec, p.channel]);
         let bits = cx.b.tu(val);
         let half = crate::sem::f32_to_f16_rne(&mut cx.b, bits);
-        let out = if dst_high {
-            // op_sel[3]: the half goes to D[31:16]; D[15:0] is preserved.
-            let old = cx.v(p.dst);
-            let keep = cx.b.ku(0xffff);
-            let old = cx.b.bin(crate::builder::op::BITWISE_AND, old, keep);
+        // PS2383 PC 27c and 284 fill v15 high first, then low.
+        let old = cx.v(p.dst);
+        let keep = cx.b.ku(if dst_high { 0xffff } else { 0xffff_0000 });
+        let old = cx.b.bin(crate::builder::op::BITWISE_AND, old, keep);
+        let placed = if dst_high {
             let sixteen = cx.b.ku(16);
-            let up = crate::sem::Be::shl(&mut cx.b, half, sixteen);
-            cx.b.bin(crate::builder::op::BITWISE_OR, old, up)
+            crate::sem::Be::shl(&mut cx.b, half, sixteen)
         } else {
             half
         };
+        let out = cx.b.bin(crate::builder::op::BITWISE_OR, old, placed);
         cx.set_v(p.dst, out);
         Ok(())
     }
@@ -195,7 +195,35 @@ fn transparent(i: &Inst, p1_dst: u32, j_reg: u32) -> bool {
         || a.writes_s(126) || a.writes_s(127) || cond)
 }
 
-/// No path from the instruction after `at` reads `reg` before a full write of it (or program end).
+const LOW: u8 = 1;
+const HIGH: u8 = 2;
+
+/// Match alu::packed's per-source precision and half selectors. A repeated
+/// register may be read at different precisions in the same instruction.
+fn mix_reads(i: &Inst, reg: u32) -> Option<u8> {
+    if i.enc != Enc::VOP3P || i.op != 0x20
+        || !matches!(i.name, "v_fma_f32" | "v_fma_mix_f32" | "v_mad_mix_f32")
+    {
+        return None;
+    }
+    let half = ((i.w[1] >> 27) & 3) | (((i.w[0] >> 14) & 1) << 2);
+    let high = i.w[0] >> 11;
+    let mut reads = 0;
+    for k in 0..3 {
+        if i.vop3_src_raw(k) == 256 + reg {
+            reads |= if half & (1 << k) == 0 {
+                LOW | HIGH
+            } else if high & (1 << k) != 0 {
+                HIGH
+            } else {
+                LOW
+            };
+        }
+    }
+    (reads != 0).then_some(reads)
+}
+
+/// No path after the pair may observe either half of the folded P1 result.
 fn p1_dead_after(prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, at: usize, reg: u32) -> bool {
     let Some(start) = cfg.blocks.iter().position(|b| b.first <= at && at <= b.last) else { return false };
     // p2 itself may overwrite the partial.
@@ -203,23 +231,30 @@ fn p1_dead_after(prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, at: usize
         return true;
     }
     let mut seen = std::collections::BTreeSet::new();
-    let mut work = vec![(start, at + 1)];
-    while let Some((b, from)) = work.pop() {
-        let mut killed = false;
+    let mut work = vec![(start, at + 1, LOW | HIGH)];
+    while let Some((b, from, mut live)) = work.pop() {
         for k in from..=cfg.blocks[b].last {
-            let Some(a) = crate::io::interpolation_access(&prog.ins[k]) else { return false };
-            if a.reads_v(reg) {
+            let i = &prog.ins[k];
+            let Some(a) = crate::io::interpolation_access(i) else { return false };
+            if let Some(p) = decode(i).filter(|p| !p.phase1 && p.dst == reg) {
+                // regs::access includes a destination read for preservation.
+                // Actual IJ and accumulator operands consume the full register.
+                if p.ij == 256 + reg || p.acc == 256 + reg {
+                    return false;
+                }
+                live &= if i.w[0] & (1 << 14) != 0 { LOW } else { HIGH };
+            } else if a.reads_v(reg) && mix_reads(i, reg).unwrap_or(LOW | HIGH) & live != 0 {
                 return false;
             }
-            if a.writes_v(reg) {
-                killed = true;
+            if live == 0 || a.writes_v(reg) {
+                live = 0;
                 break;
             }
         }
-        if !killed {
+        if live != 0 {
             for &n in &cfg.blocks[b].succ {
-                if seen.insert(n) {
-                    work.push((n, cfg.blocks[n].first));
+                if seen.insert((n, live)) {
+                    work.push((n, cfg.blocks[n].first, live));
                 }
             }
         }
@@ -234,6 +269,54 @@ mod tests {
     fn program(words: &[u32]) -> crate::decode::Program {
         let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
         crate::decode::decode_program_general(&code).unwrap()
+    }
+
+    fn v9_dead(tail: &[u32]) -> bool {
+        let mut words = vec![
+            0xd742_0009, 0x0002_0004, // PS2383 PC 208 P1 v9
+            0xd75a_400f, 0x0426_0204, // PC 27c P2 v15.hi using v9
+        ];
+        words.extend_from_slice(tail);
+        words.push(0xbf81_0000);
+        let p = program(&words);
+        let cfg = crate::cfg::build(&p).unwrap();
+        p1_dead_after(&p, &cfg, 1, 9)
+    }
+
+    #[test]
+    fn interp16_tracks_reused_low_half_through_mix_reads() {
+        let mut tail = [
+            0xd75a_000f, 0x042a_0244, // PC 284 P2 v15.lo
+            0xd75a_0009, 0x0436_0344, // PC 2c4 P2 v9.lo using v13
+            0xcc20_000c, 0x8a02_1909, // PC 2ec reads v9.lo
+            0xcc20_000d, 0x8a02_2909, // PC 31c
+            0xcc20_000e, 0x8a02_1509, // PC 324
+            0xf080_0c09, 0x018f_0905, // PC 330 image_sample_a overwrites v9
+            0x7e00_0309,              // v_mov_b32 v0, v9
+        ];
+        assert!(v9_dead(&tail));
+        tail[4] |= 1 << 11; // high source
+        assert!(!v9_dead(&tail));
+        tail[2] |= 1 << 14; // high P2, remaining mixes still use low
+        assert!(!v9_dead(&tail));
+        tail[6] |= 1 << 11;
+        tail[8] |= 1 << 11;
+        assert!(v9_dead(&tail));
+        tail[5] &= !(1 << 27); // source 0 uses both halves
+        assert!(!v9_dead(&tail));
+    }
+
+    #[test]
+    fn interp16_preserved_half_is_live_on_each_control_path() {
+        assert!(!v9_dead(&[0xd75a_0009, 0x0436_0344, 0x7e00_0309])); // full read
+        assert!(!v9_dead(&[0xd75a_0009, 0x0426_0344])); // v9 accumulator
+        assert!(!v9_dead(&[0xd75a_0009, 0x0436_1344])); // v9 IJ
+        assert!(v9_dead(&[0xd75a_0009, 0x0436_0344, 0xd75a_4009, 0x0436_0344, 0x7e00_0309]));
+        // Both paths reach the mix. Only one overwrites the low half.
+        assert!(!v9_dead(&[
+            0xbf84_0003, 0xd75a_0009, 0x0436_0344, 0xbf82_0002,
+            0xd75a_4009, 0x0436_0344, 0xcc20_000c, 0x8a02_1909,
+        ]));
     }
 
     #[test]

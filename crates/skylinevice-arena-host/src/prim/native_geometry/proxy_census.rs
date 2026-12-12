@@ -42,6 +42,7 @@ fn mounted_proxy_family() -> Result<()> {
     let mut packed = [false; 2];
     let mut cleared = [false; 3];
     let mut material_passes = Vec::new();
+    let mut lod_passes = Vec::new();
     let mut totals = [0; 3];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -120,12 +121,24 @@ fn mounted_proxy_family() -> Result<()> {
                 let samplers = mesh_samplers::claim(&user, &mut plan, &programs)?;
                 let material = proxy_contract::material_word(&input);
                 if let Some(is_cleared) = material {
-                    super::model_material::claim_proxy(&mut plan, &mesh.mesh().lowered)?;
                     use ash::vk::ShaderStageFlags as Flags;
+                    let paired = !proxy_contract::slod_material(&input);
+                    let mut expected = vec![(Flags::MESH_EXT, 10), (Flags::MESH_EXT, 11)];
+                    if paired {
+                        let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages,
+                            fragment.ok_or_else(|| anyhow::anyhow!("no material pixel stage"))?)?;
+                        ensure!(proxy_contract::lod_pair(&input, &ps), "unsupported LOD shader pair");
+                        expected.extend([(Flags::FRAGMENT, 10), (Flags::FRAGMENT, 11)]);
+                        let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
+                        fixed.sort_unstable();
+                        ensure!(fixed == [(66, false), (67, false), (75, false), (82, false)],
+                            "unexpected LOD sampler slots {fixed:?}");
+                    }
+                    super::model_material::claim_proxy(&mut plan, &mesh, paired)?;
                     let layout = plan.stage(Flags::MESH_EXT)?;
                     ensure!(direct.is_some() == is_cleared && offsets.0 == 0x560
                         && layout.meshlet_base == Some(12) && layout.user.len() == 12
-                        && plan.value_dwords == [(Flags::MESH_EXT, 10), (Flags::MESH_EXT, 11)],
+                        && plan.value_dwords == expected,
                         "proxy parameter layout {:?}, values {:?}", layout, plan.value_dwords);
                     ensure!(crate::startup_native_pass_slots::linked_scalar_window(&link.user)
                         .is_some_and(|(base, count)| base == 10 && count >= 2),
@@ -201,6 +214,9 @@ fn mounted_proxy_family() -> Result<()> {
                     if name == "prop_batch_slod" && proxy_contract::material_word(&input).is_some() {
                         material_passes.push(pass.ordinal);
                     }
+                    if name == "prop_batch_lod" && proxy_contract::material_word(&input).is_some() {
+                        lod_passes.push(pass.ordinal);
+                    }
                     if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
                         packed[pass.ordinal - 18] = true;
                     }
@@ -235,6 +251,8 @@ fn mounted_proxy_family() -> Result<()> {
     report.flush()?;
     ensure!([18, 19, 20, 24, 25, 26].iter().all(|p| material_passes.contains(p)),
         "incomplete proxy parameter coverage {material_passes:?}");
+    ensure!([18, 19, 20, 24, 25, 26].iter().all(|p| lod_passes.contains(p)),
+        "incomplete LOD parameter coverage {lod_passes:?}");
     ensure!(cleared == [true; 3], "cleared proxy coverage {cleared:?}");
     ensure!(packed == [true; 2], "packed PARAM4 proxy coverage {packed:?}");
     eprintln!("proxy census [fast launch, candidates, planned] {totals:?}");

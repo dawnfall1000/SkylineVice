@@ -1,0 +1,6 @@
+va	name	kind	comment
+002EBC4D	ReadMaterialTrailingPointerLow	code	World67i observed prop_batch_lod pass 18 with ID 1 and k3=1. Mounted mesh 2218 and pixel 2383 together require the first 20 bytes of this prebuilt record. Retain the binding set and effect for dictionary lookups.
+002EBC50	ComputeMaterialStorageRelativeScalar	code	In the LOD pairs 2218/2383, 2219/2384, 2221/2388 and 2222/2389 USER11 addresses a common record in USER2+560h. The independent selection lookup in the mesh shader must keep its GPU list.
+002EBCEB	CheckFirstGraphicsStageMaterialScalarRange	code	Mounted prop_batch_lod passes 18-20 and 24-26 have mesh end 12. USER11 +8 selects the D1 T32 at PC9B8 for 2218/2219 or PC8D0 for 2221/2222. USER10 still selects the list.
+002EBD1C	CheckSecondGraphicsStageMaterialScalarRange	code	The same LOD passes have pixel end 12. PS2383/2384/2388/2389 load s40 from USER2+560h at PC1E4 then read USER11 +10h,+4,+Ch,+0 at PC224,2AC,678,884. Native fragment storage uses a private relative offset of zero.
+0854A1F1	WriteMaterialTextureRecordIndex	code	Mounted prop_batch_lod 18-20 and 24-26 consume destinations 0,1,3,4 as 2D views and destination 2 as a 1D view. Preserve each original destination when resolving material sources. Remap only the native draw copy.

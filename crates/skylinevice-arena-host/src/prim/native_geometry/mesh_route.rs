@@ -504,6 +504,14 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let material = work.and_then(|w| w.material.as_ref()).map(|payload| {
             model_material::claim(&mut plan).map(|layout| (layout, payload))
         }).transpose().context("model material layout")?;
+        let proxy_material = if primary.is_some() && proxy_contract::material_word(&input).is_some() {
+            let source = super::material_bind::proxy_material_image(image, env.tls, ctx, label.handle)
+                .context("proxy texture from prebuilt material")?;
+            // Split the shared material/selection field before the list owner
+            // detaches the mesh slot. Install actual images after automatic views.
+            let layout = model_material::claim_proxy(&mut plan, &program.pass, source.lod.is_some())?;
+            Some((layout, source))
+        } else { None };
         let rows = if let Some(draw) = primary {
             let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.arguments)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
@@ -616,14 +624,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             if material.is_some() {
                 model_material::push(&plan, word)
             } else {
-                let parameter = if primary.is_some() && proxy_contract::material_word(&input).is_some() {
-                    let source = super::material_bind::proxy_material_image(image, env.tls, ctx, label.handle)
-                        .context("proxy texture from material byte 4")?;
-                    let layout = model_material::claim_proxy(&mut plan, &program.pass.mesh().lowered)?;
+                let parameter = if let Some((layout, source)) = proxy_material {
                     extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, source)
                         .with_context(|| format!("proxy material image {source:?}"))?);
                     sv_core::startup_guard_log::observe_once("proxy material image", label.handle as u64, ||
-                        format!("{name} pass={ordinal} stage={} T32={:#x} bank[0] frame={:?}", vertex.ordinal, source.id, rec.key));
+                        format!("{name} pass={ordinal} stage={} T32={:#x} bank[0] lod={:x?} frame={:?}", vertex.ordinal, source.id, source.lod, rec.key));
                     // The selected 1D view occupies index zero in this draw's
                     // private image bank. The engine's T32 ID stays untouched.
                     Some(0)

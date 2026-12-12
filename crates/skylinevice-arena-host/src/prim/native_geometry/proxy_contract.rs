@@ -63,12 +63,18 @@ pub(super) fn offsets(
     )
 }
 
-// 002EBB00 prebuilt records with ID 1 carry the second material dword in
-// the native USER[11] after remapping its T32 ID into a local image bank.
-// The original program used USER[11] as a byte offset
-// to load this value. USER[10] still selects the list in both variants.
+// 002EBB00 prebuilt records with ID 1 use USER[11] as a byte offset.
+// The native mesh push carries the remapped SLOD second dword or the LOD
+// third dword (local image index zero). USER[10] still selects the list.
+#[derive(Clone, Copy)]
+enum MaterialKind {
+    Slod,
+    Lod { pixel: u32, hash: u64 },
+}
+
 #[derive(Clone, Copy)]
 struct MaterialLoad {
+    kind: MaterialKind,
     cleared: bool,
     pc: usize,
     dst: u32,
@@ -78,27 +84,32 @@ struct MaterialLoad {
 
 impl MaterialLoad {
     fn matches(self, code: &[u8]) -> bool {
+        // The LOD programs have one extra dword before the selector copy.
+        let (shift, offset) = match self.kind {
+            MaterialKind::Slod => (0, 4),
+            MaterialKind::Lod { .. } => (4, 8),
+        };
         let at = |pc: usize, word: u32| code.get(pc..pc + 4) == Some(word.to_le_bytes().as_slice());
         let low = self.src - 1;
-        let table = if self.cleared { 0x134 } else { 0x12c };
+        let table = shift + if self.cleared { 0x134 } else { 0x12c };
         // s_mov_b64 s[low:high], s[18:19], USER[2]+560h descriptor,
-        // s_buffer_load_dword dst, descriptor, high + 4.
-        at(0x10, 0xbe80_0412 | low << 16)
+        // s_buffer_load_dword dst, descriptor, high + offset.
+        at(shift + 0x10, 0xbe80_0412 | low << 16)
             && at(table, 0xf408_0005 | self.descriptor << 6)
             && at(table + 4, 0xfa00_0560)
             && at(self.pc, 0xf420_0000 | self.dst << 6 | self.descriptor >> 1)
-            && at(self.pc + 4, self.src << 25 | 4)
+            && at(self.pc + 4, self.src << 25 | offset)
             && (!self.cleared || (
-                at(0x50, 0x900c_9d00 | low)
-                && at(0x54, 0xbf08_ff00 | low)
-                && at(0x58, 0x1fff_ffff)
-                && at(0x80, 0xbf84_0029)
-                && at(0x164, 0xbf08_ff00 | low)
-                && at(0x168, 0x1fff_ffff)
-                && at(0x1e0, 0xbf84_001e) // skip to 25Ch
-                && at(0x1f0, 0x8f6a_8200 | low)
-                && at(0x1fc, 0xf420_1a90)
-                && at(0x200, 0xd400_0000)
+                at(shift + 0x50, 0x900c_9d00 | low)
+                && at(shift + 0x54, 0xbf08_ff00 | low)
+                && at(shift + 0x58, 0x1fff_ffff)
+                && at(shift + 0x80, 0xbf84_0029)
+                && at(shift + 0x164, 0xbf08_ff00 | low)
+                && at(shift + 0x168, 0x1fff_ffff)
+                && at(shift + 0x1e0, 0xbf84_001e) // skip to 25Ch + shift
+                && at(shift + 0x1f0, 0x8f6a_8200 | low)
+                && at(shift + 0x1fc, 0xf420_1a90)
+                && at(shift + 0x200, 0xd400_0000)
             ))
     }
 
@@ -118,15 +129,46 @@ fn material_load(input: &sv_shader::StageInput<'_>) -> Option<MaterialLoad> {
     {
         return None;
     }
-    let (hash, cleared, pc, dst, src, descriptor) = match input.key.ordinal {
-        2274 => (0x4182_4934_e382_abb0, false, 0x77c, 106, 71, 40),
-        2275 => (0xe0ae_049a_e0c4_535c, false, 0x770, 106, 37, 32),
-        2277 => (0xb00e_2694_5d89_cae9, true, 0x73c, 34, 39, 32),
-        2278 => (0xe4a8_cfcb_97e1_e29c, true, 0x73c, 16, 41, 32),
+    use MaterialKind::{Lod, Slod};
+    let (hash, cleared, pc, dst, src, descriptor, kind) = match input.key.ordinal {
+        2218 => (0x060c_1c1b_c1c8_02e0, false, 0x9b8, 106, 71, 40, Lod { pixel: 2383, hash: 0x1ba4_c89c_ec26_7564 }),
+        2219 => (0x615a_9091_375a_c846, false, 0x9b8, 106, 59, 32, Lod { pixel: 2384, hash: 0x8917_5126_50fe_6c50 }),
+        2221 => (0x0ec6_fec9_6754_b40c, true, 0x8d0, 16, 43, 32, Lod { pixel: 2388, hash: 0x1a5a_478d_7641_b18a }),
+        2222 => (0x298e_0e4f_a545_dfe0, true, 0x8d0, 16, 43, 32, Lod { pixel: 2389, hash: 0x5f0e_3dee_c363_780a }),
+        2274 => (0x4182_4934_e382_abb0, false, 0x77c, 106, 71, 40, Slod),
+        2275 => (0xe0ae_049a_e0c4_535c, false, 0x770, 106, 37, 32, Slod),
+        2277 => (0xb00e_2694_5d89_cae9, true, 0x73c, 34, 39, 32, Slod),
+        2278 => (0xe4a8_cfcb_97e1_e29c, true, 0x73c, 16, 41, 32, Slod),
         _ => return None,
     };
-    let load = MaterialLoad { cleared, pc, dst, src, descriptor };
+    let load = MaterialLoad { kind, cleared, pc, dst, src, descriptor };
     (sv_shader::fnv1a64(input.code) == hash && load.matches(input.code)).then_some(load)
+}
+
+pub(crate) fn slod_material(mesh: &sv_shader::StageInput<'_>) -> bool {
+    material_load(mesh).is_some_and(|load| matches!(load.kind, MaterialKind::Slod))
+}
+
+// LOD pixels use the same material record for four scalar reads. Require the
+// exact paired stage before serving these fields from a native record.
+fn lod_pixel(kind: MaterialKind, input: &sv_shader::StageInput<'_>) -> bool {
+    let MaterialKind::Lod { pixel, hash } = kind else { return false };
+    input.key.family == 1 && input.key.ordinal == pixel && input.stage == sv_shader::Stage::Pixel
+        && input.user_sgprs == 12 && sv_shader::fnv1a64(input.code) == hash
+        && [
+            (0x1e4, 0xf408_0a01u32, 0xfa00_0560u32),
+            (0x224, 0xf420_1ad4, 0x1600_0010),
+            (0x2ac, 0xf420_0014, 0x1600_0004),
+            (0x678, 0xf420_1a94, 0x1600_000c),
+            (0x884, 0xf420_1a94, 0x1600_0000),
+        ].into_iter().all(|(pc, op, arg)| {
+            input.code.get(pc..pc + 4) == Some(op.to_le_bytes().as_slice())
+                && input.code.get(pc + 4..pc + 8) == Some(arg.to_le_bytes().as_slice())
+        })
+}
+
+pub(crate) fn lod_pair(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {
+    material_load(mesh).is_some_and(|load| lod_pixel(load.kind, pixel))
 }
 
 /// True for the cleared selector, false for primary, absent for ordinary passes.
@@ -196,7 +238,7 @@ mod tests {
             (true, 0x73c, 34, 39, 32, 0xbea6_0412, 0xf420_0890, 0x4e00_0004, 0xbea2_0327),
             (true, 0x73c, 16, 41, 32, 0xbea8_0412, 0xf420_0410, 0x5200_0004, 0xbe90_0329),
         ] {
-            let load = MaterialLoad { cleared, pc, dst, src, descriptor };
+            let load = MaterialLoad { kind: MaterialKind::Slod, cleared, pc, dst, src, descriptor };
             let mut original = vec![0xcc; pc + 16];
             let mut put = |at: usize, value: u32| original[at..at + 4].copy_from_slice(&value.to_le_bytes());
             put(0x10, pair);
@@ -234,6 +276,60 @@ mod tests {
                 original[0x1e0] ^= 1;
                 assert!(!load.matches(&original));
             }
+        }
+    }
+
+    #[test]
+    fn lod_material_uses_the_shifted_selector_and_third_dword() {
+        let kind = MaterialKind::Lod { pixel: 2388, hash: 0 };
+        let load = MaterialLoad { kind, cleared: true, pc: 0x8d0, dst: 16, src: 43, descriptor: 32 };
+        let mut code = vec![0; 0x8d8];
+        for (pc, word) in [
+            (0x14, 0xbeaa_0412u32), (0x138, 0xf408_0805), (0x13c, 0xfa00_0560),
+            (0x54, 0x900c_9d2a), (0x58, 0xbf08_ff2a), (0x5c, 0x1fff_ffff),
+            (0x84, 0xbf84_0029), (0x168, 0xbf08_ff2a), (0x16c, 0x1fff_ffff),
+            (0x1e4, 0xbf84_001e), (0x1f4, 0x8f6a_822a), (0x200, 0xf420_1a90),
+            (0x204, 0xd400_0000), (0x8d0, 0xf420_0410), (0x8d4, 0x5600_0008),
+        ] {
+            code[pc..pc + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        assert!(load.matches(&code));
+        let slod = MaterialLoad { kind: MaterialKind::Slod, ..load };
+        assert!(!slod.matches(&code));
+        let local = load.specialize(&code);
+        assert_eq!(local[..0x8d0], code[..0x8d0]);
+        assert_eq!(local[0x8d0..0x8d4], 0xbe90_032bu32.to_le_bytes());
+        assert_eq!(local[0x8d4..], 0xbf80_0000u32.to_le_bytes());
+        code[0x8d4] = 4;
+        assert!(!load.matches(&code));
+    }
+
+    #[test]
+    fn lod_material_checks_pixel_pair_and_each_scalar_read() {
+        let key = sv_shader::StageKey { family: 1, ordinal: 2383 };
+        let mut code = vec![0; 0x88c];
+        for (pc, op, arg) in [
+            (0x1e4, 0xf408_0a01u32, 0xfa00_0560u32), (0x224, 0xf420_1ad4, 0x1600_0010),
+            (0x2ac, 0xf420_0014, 0x1600_0004), (0x678, 0xf420_1a94, 0x1600_000c),
+            (0x884, 0xf420_1a94, 0x1600_0000),
+        ] {
+            code[pc..pc + 4].copy_from_slice(&op.to_le_bytes());
+            code[pc + 4..pc + 8].copy_from_slice(&arg.to_le_bytes());
+        }
+        let accepts = |bytes: &[u8], pixel, count| {
+            let mut input = sv_shader::StageInput::new(key, sv_shader::Stage::Pixel, bytes);
+            input.user_sgprs = count;
+            let hash = sv_shader::fnv1a64(bytes);
+            lod_pixel(MaterialKind::Lod { pixel, hash }, &input)
+        };
+        assert!(accepts(&code, 2383, 12));
+        assert!(!accepts(&code, 2384, 12));
+        assert!(!accepts(&code, 2383, 11));
+        assert!(!accepts(&code[..0x88b], 2383, 12));
+        for pc in [0x1e4, 0x224, 0x2ac, 0x678, 0x884] {
+            code[pc + 4] ^= 1;
+            assert!(!accepts(&code, 2383, 12));
+            code[pc + 4] ^= 1;
         }
     }
 
