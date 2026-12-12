@@ -78026,6 +78026,16 @@ va	name	kind
 02F2DB14	reference___stack_chk_guard_2f2db14	code
 02F2DB63	def_2F2DB45	code
 02F2DB76	call_log2_2f2db76	code
+02F2DC13	CreateRetailCascadeDepthBank0	code
+02F2DC2D	PublishRetailCascadeDepthBank0	code
+02F2DC4E	BuildRetailCascadeAttachment0	code
+02F2DC5A	PublishRetailCascadeAttachment0	code
+02F2DCD0	CreateRetailCascadeDepthBank1	code
+02F2DCDE	PublishRetailCascadeDepthBank1	code
+02F2DD04	BuildRetailCascadeAttachment1	code
+02F2DD09	PublishRetailCascadeAttachment1	code
+02F2DD7B	CreateRetailAuxiliaryCascadeDepth	code
+02F2DD84	PublishRetailAuxiliaryCascadeDepth	code
 02F2EB84	CreateCascadeSeededVertexRoot	code
 02F2EB89	SeededUniformCascadeReturn	code
 02F2F29A	reference___stack_chk_guard_2f2f29a	code
@@ -166075,6 +166085,7 @@ va	name	kind
 0621CFB3	call_powf_621cfb3	code
 0621CFCF	call_powf_621cfcf	code
 0621CFEB	call_powf_621cfeb	code
+0621E311	PublishRetailCascadeSceneFlags	code
 0621E327	reference___stack_chk_guard_621e327	code
 0621E367	reference___stack_chk_guard_621e367	code
 0621E954	call_memcpy_621e954	code
@@ -169608,6 +169619,12 @@ va	name	kind
 06451FCD	call___stack_chk_fail_6451fcd	code
 06452780	RenderPhaseType22_RenderSceneContent	function
 06452794	reference___stack_chk_guard_6452794	code
+064527C6	CheckRetailCascadeSceneRoot	code
+064527E1	ReadRetailCascadeDepthBankIndex	code
+064527EF	SelectRetailCascadeDepthBank	code
+064527F9	PublishRetailCascadeSceneRoot	code
+06452800	SelectRetailCascadeDepthCompanion	code
+0645281A	PublishRetailCascadeSceneCompanion	code
 06452826	call_memcpy_6452826	code
 06452E27	call_memcpy_6452e27	code
 06452F05	call_memcpy_6452f05	code
@@ -170777,6 +170794,8 @@ va	name	kind
 064E03AD	ReadRetailSceneDimensionConstantsForRetirement	code
 064E0495	LoadFirstC11AliasForScopedTeardown	code
 064E15D3	Row180Next4Retire	code
+064E3724	ClearRetailCascadeSceneRoot0	code
+064E372B	ClearRetailCascadeSceneRoot1	code
 064E389A	CallRetireC16FirstMipBank	code
 064E4F1D	ReadRetailModeTwoGeometryTeardownWrapperCount	code
 064E4F5B	ReleaseRetailModeTwoGeometryVariableRowWrapper	code
@@ -268790,6 +268809,8 @@ va	name	kind
 0BE85980	CascadeShadowSceneState	data
 0BE85B78	g_CascadeshadowsProcessingEffect	data
 0BE85B80	CascadeShadowComputeMinMaxSelector	data
+0BE85BA8	RetailCascadeDepthWrapperBank	data
+0BE85BC8	RetailCascadeDepthCompanion1	data
 0BE85BD0	PrimTexfamilyStandaloneCellA	data
 0BE85BD8	PrimTexfamilyStandaloneCellB	data
 0BE85BE0	CascadeShadowPrepassDepthView	data
@@ -268797,6 +268818,7 @@ va	name	kind
 0BE85BF0	CascadeShadowCompositeColorCompanionView	data
 0BE85DB0	g_CascadeshadowsRenderingEffect	data
 0BE85DDC	RetailPackedSceneColorPassEnabled	data
+0BE869C1	RetailCascadeDepthBankIndex	data
 0BE87798	CascadeFrameAddressSemanticId	data
 0BED0A50	g_CascadeCameraBankParity	data
 0BED1A00	g_ColorPickerEffect	data

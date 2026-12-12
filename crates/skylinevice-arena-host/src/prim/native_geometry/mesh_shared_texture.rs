@@ -95,8 +95,11 @@ pub(super) fn resolve(
         if !cascade_slot(mem, key, kind)? {
             return Ok(None);
         }
-        let (_, _, _, texture) = cascade_source(mem)?;
+        let (_, _, wrapper, texture) = cascade_source(mem)?;
         let record = cascade_record(mem, texture)?;
+        if let Some(binding) = keyed_cascade(image, wrapper, texture, record)? {
+            return Ok(Some(draws::SlotView::Native(binding)));
+        }
         return Ok(cascade_binding(image, texture, record).map(draws::SlotView::Native));
     };
     let binding =
@@ -214,6 +217,37 @@ fn sampled_depth(binding: &NativeBinding, expected: &chokes::Lease) -> bool {
             .is_some_and(|end| end <= dimensions.0)
 }
 
+// 02F2DC13/DCD0 create the two banks for passes 54 through 130.
+// 064527F9 keeps the selected factory wrapper in the scene row. Its
+// backing's inline sample has no guest token. The attachment companion
+// at +61C0 and the auxiliary 00470036 target have independent lifetimes.
+fn keyed_cascade(
+    image: usize,
+    wrapper: usize,
+    texture: usize,
+    record: usize,
+) -> Result<Option<NativeBinding>> {
+    let Some((binding, info)) = crate::startup_prim_keyedtarget::sampled_depth_root(
+        image, texture, wrapper, record,
+    )? else {
+        return Ok(None);
+    };
+    anyhow::ensure!(
+        info.key == 0x0082_0036,
+        "cascade depth {texture:#x} unexpected planner interval {:#x} producer {:#x}",
+        info.key, info.caller
+    );
+    sv_core::startup_guard_log::observe_once(
+        "model cascade keyed depth",
+        u64::from(info.caller),
+        || format!(
+            "producer={:#x} key={:#x} wrapper={wrapper:#x} backing={texture:#x} record={record:#x} extent={:?} {binding:?}",
+            info.caller, info.key, info.extent
+        ),
+    );
+    Ok(Some(binding))
+}
+
 fn cascade_binding(image: usize, texture: usize, record: usize) -> Option<NativeBinding> {
     if texture == 0 || record == 0 {
         return None;
@@ -262,6 +296,15 @@ pub(super) fn cascade_diagnostic(mem: &dyn TitleMemory, image: usize) -> Result<
     let (parity, flags, wrapper, texture) = cascade_source(mem)?;
     let record = cascade_record(mem, texture)?;
     let shared = mem.global_ptr(CASCADE_SHARED)?;
+    let transient = crate::startup_output::startup_transient_transition::TEXTURES
+        .lock().ok()
+        .and_then(|owners| owners.get(&(image, texture)).cloned())
+        .map(|t| t.describe_owner());
+    let banks = [
+        mem.global_ptr(0x0BE8_5BA8)?,
+        mem.global_ptr(0x0BE8_5BB0)?,
+        mem.global_ptr(0x0BE8_5BB8)?,
+    ];
     let backing = tex::resolve_backing(image, texture);
     let view = tex::resolve_view_with_format(image, record);
     let ty = tex::view_type_of(image, record);
@@ -291,7 +334,7 @@ pub(super) fn cascade_diagnostic(mem: &dyn TitleMemory, image: usize) -> Result<
         chokes::resolve_binding(image, record)
     };
     Ok(format!(
-        "78262FB4 id={id:#x} parity={parity} flags={flags:#x} wrapper={wrapper:#x} texture={texture:#x} record={record:#x} shared={shared:#x} selected_shared={} backing={backing:?} view={view:?} type={ty:?} same_image={same_image:?} binding={binding:?}",
+        "78262FB4 id={id:#x} parity={parity} flags={flags:#x} wrapper={wrapper:#x} texture={texture:#x} record={record:#x} shared={shared:#x} selected_shared={} banks={banks:x?} transient={transient:?} backing={backing:?} view={view:?} type={ty:?} same_image={same_image:?} binding={binding:?}",
         shared == texture
     ))
 }

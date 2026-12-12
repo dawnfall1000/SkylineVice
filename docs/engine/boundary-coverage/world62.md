@@ -1292,3 +1292,27 @@ The mounted test `mounted_model_shared_fields` reconstructs the init and full FX
 All 94 focused tests passed. The normal boot used arena DLL `503bf5d4e90011cc3c41ecc9540a23b8b61a161eccaa015cb209fa836ab468a8`. Both world66r and world66s used staged PE `f9047700e4951ca305b16aa082d2c98d005eb49e69e604f5d9e1ccf3636741de`. Loader checks counted 987 imports, 1,060 exports and no unresolved armed calls. The pre-boot census still counted 1,832 of 5,116 edges uncovered at 327 entries.
 
 After 450 intro frames, job 70 reached `structure_lod_wetness` pass zero at epoch 1355, slot 2, generation 450. The native A153 grid resolved generation 2, range 180h. A100 and A145 acquired 192,000 and 960,000 bytes respectively. B261 (stage 0, field 248) was the sole remaining empty input. Semantic ID 0414h selected parity 1, flags 01A7h, wrapper 1018601E50, texture 10185C5400 and record 10185C5460. This excluded the shared 1001A2B000 scalar. The texture-family registry had neither the backing nor a sampled view, and the inline token was null. Trace the selected shadow writer and its lifetime before binding. No world submission or presentation was verified. Local evidence is in `target/world66s/integrated.log`, `target/ps5-kyty-world66s.log.err`, `target/world66s-coverage.log` and `target/world66s-run.txt`.
+
+### world66t keyed cascade depth
+
+The model reader at 00930E30 and the scene publication at 06452780 select an opposite-parity row of stride 3360h. The ELF starts the phase-local pointer 2F50h into the row, so its +3268h store reaches +61B8h. If either the wrapper or the related bank is absent, the phase loads the index byte at 0BE869C1, copies the wrapper and companion, then copies D8h bytes of related state. A populated row survives changes to the selector. The draw follows the stored wrapper.
+
+| Factory call | Wrapper | Attachment companion | Key | Description |
+|---|---|---|---|---|
+| 02F2DC13 | 0BE85BA8 | 0BE85BC0 | 00820036 | Height four times width |
+| 02F2DCD0 | 0BE85BB0 | 0BE85BC8 | 00820036 | Dimensions from 06449900 |
+| 02F2DD7B | 0BE85BB8 | Separate auxiliary path | 00470036 | Conditional 2048 by 8192 |
+
+The first two calls use 0386A690 with usage 48h and format 37h. The keyed factory creates a D16_UNORM image and distinct sampled and attachment views. The registry now retains the sampled handle alongside the weak generation lease. The model reader checks the backing, factory wrapper, inline record at +60h, dimensions, aspect, usage and planner key before retaining the live image. The separate 01BCA250 attachment is never supplied as the sample. The existing graphics image tracker handles the barrier and recording lease. This proves neither that the shadow raster ran nor that its contents are correct.
+
+Zword returned partial coverage for 02F2DB00, 0386A690 and 06452780. The ELF, named Hex-Rays and installed keyed owner supplied the cross-check. [22 annotations](world66t-names.tsv) passed [reopen verification](world66t-verify.tsv) at database and query pool pin `c0c36c691f608f13acf4515e8cedf3dd84875ffeeb4bccf0019a8fd2051c3c44`. Regenerated 13 pseudo-C bodies with no header-only fallbacks. Zword revision 9 verified 15,983 names.
+
+The three keyed registry tests and 94 focused host tests passed. The stage loaded 987 imports against 1,060 exports with no unresolved armed calls. The staged PE hash and census matched world66s. The arena DLL SHA-256 was `6a6a23bcf4db93005dee7f73d1eb20372bbfad3b27ddc9d01f289845f359f8f9`. Local evidence is in `target/world66t/keyed.log`, `target/world66t/integrated.log`, `target/world66t-coverage.log`, `target/ps5-kyty-world66t.log.err` and `target/world66t-run.txt`.
+
+After 450 intro frames, job 70 selected bank one via the opposite-parity row, flag word 01A7h. The registered transient ID was 0164h, interval 36h through 82h. Factory return 02F2DCD5 supplied the sampled 1024 by 4096 D16_UNORM image. The previously missing eleven inputs resolved. The frame recorded ten distinct model effects including `structure_lod_wetness`, `standard_2lyr_pxm_interior`, `standard_dirt` and `standard_2lyr_interior` at epoch 1330, slot 1, generation 442. There was no world-frame submission or visible result.
+
+#### Next model boundary
+
+The next fault was a read at address 8. The 96-byte fault window matches the ELF at 003016EF. The stock routine loaded 1 from the shader metadata field +168h and read a byte at +7 before register writes 0030170F and 00301742. The saved return address 0031E0B0 identifies the 0031E0AB call to `PrepareModelGeometrySelection` (00312650) and its 003127CB tail jump into 00301320. The staged boundary census counts 19 uncovered edges into 00301320, comprising nine calls each from 00309B60 and 00316860 plus this tail. Only the tail is demonstrated here. Zword coverage was complete for 00312650 and partial for 00301320.
+
+Keep the engine predicates, optional callbacks, item index, material owner, selected kind, group-end flag, TLS publication and return behavior. Kind 4 can enter 00312A10 earlier and return 16 to stop. Map that sibling before committing to a single draw hook. The shared entry at 00301320 still carries engine identities and performs a further technique decision via item +40h, child +8h bit 39. Reuse `native_geometry/world_select.rs`. Stop before command construction. Trace each resource back to stream decode, creation and later writes. An engine object alone does not establish a portable payload. Bind a generation with upload readiness and last GPU use. Leave GPU-produced indirect data on the device.

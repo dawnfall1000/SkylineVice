@@ -125220,6 +125220,16 @@ va	kind	text
 02F2DB5C	line_rpt	jumptable 0000000002F2DB45 case 1
 02F2DB63	line_rpt	jumptable 0000000002F2DB45 default case
 02F2DB76	line_rpt	call libc/libc log2, NID Y5DhuDKGlnQ, target ELF VA 0x8f68900
+02F2DC13	line_rpt	world66t [17d466869b90:2] | Call 0386A690 with key 00820036, usage 48h, format 37h. Height four times width. This is the factory wrapper selected at 064527EF for index zero.
+02F2DC2D	line_rpt	world66t [17d466869b90:3] | Store the returned wrapper at 0BE85BA8. The inline sampled record belongs to its backing at wrapper +8h.
+02F2DC4E	line_rpt	world66t [17d466869b90:4] | Call 01BCA250 on the first keyed backing. The returned depth attachment is separate from the sampled view.
+02F2DC5A	line_rpt	world66t [17d466869b90:5] | Store companion 0BE85BC0 selected by 06452800 for index zero.
+02F2DCD0	line_rpt	world66t [17d466869b90:6] | Call 0386A690 with key 00820036, usage 48h and format 37h. Dimensions from 06449900.
+02F2DCDE	line_rpt	world66t [17d466869b90:7] | Store second factory wrapper at 0BE85BB0. Selected at 064527EF for index one.
+02F2DD04	line_rpt	world66t [17d466869b90:8] | Call 01BCA250 on the second keyed backing for its separate depth attachment.
+02F2DD09	line_rpt	world66t [17d466869b90:9] | Store the companion view at 0BE85BC8.
+02F2DD7B	line_rpt	world66t [17d466869b90:10] | Conditional keyed sibling with shorter interval 00470036 and dimensions 2048 by 8192.
+02F2DD84	line_rpt	world66t [17d466869b90:11] | Store optional keyed wrapper at 0BE85BB8. Distinguish from the two 00820036 banks.
 02F2E1EA	line_rpt	r26: r26 s3: C16 Image sites call 01BC6540 with xor edi,edi (key 0, standalone image) at least at 02F2E1EA/E364/EABD and 0386A690 at 02F2DE35/DE7E. [ida-queue-r26-s3.json]
 02F2EB84	line_rpt	r24-r25: CreateCascadeSeededVertexRoot: 02C1F370 receives shell owner+370, count 15 stride 16, flag 0x104, source owner+60 span F0. Still need lifetime and actual reader proof before replacing the console half. Evidence: 02F2EB2F..02F2EB89; call e8e707cfff [ida-queue-r25-c11.json]\nr66 [r62-w2-12] Role/alias: InitializeCascadeSeededConstantBacking. Candidate; exact seed, F publications and retirement in handoff.
 02F2EB89	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/prim/startup_seeded_uniform.rs:24 (CASCADE_RETURN)
@@ -231086,6 +231096,7 @@ va	kind	text
 0621CFB3	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 0621CFCF	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 0621CFEB	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
+0621E311	line_rpt	world66t [17d466869b90:12] | Store the scene flag word at row +61B0h. The 00930E30 model reader tests bits zero and one.
 0621E327	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0621E367	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0621E954	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -234930,6 +234941,12 @@ va	kind	text
 06451FCD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06452650	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 06452794	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+064527C6	line_rpt	world66t [17d466869b90:13] | Refresh the opposite-parity row when its wrapper at +61B8h or related bank at +61C8h is absent.
+064527E1	line_rpt	world66t [17d466869b90:14] | Read unsigned byte 0BE869C1 to select the factory wrapper and its companion.
+064527EF	line_rpt	world66t [17d466869b90:15] | Load a wrapper from 0BE85BA8 plus eight times the bank index. See 02F2DC2D and 02F2DCDE.
+064527F9	line_rpt	world66t [17d466869b90:16] | Row +61B8h receives the factory wrapper. 00930E30 reads its backing for semantic 78262FB4. This CPU store does not establish a GPU write.
+06452800	line_rpt	world66t [17d466869b90:17] | Load companion from 0BE85BC0 plus eight times the bank index.
+0645281A	line_rpt	world66t [17d466869b90:18] | Row +61C0h receives the companion before the D8h byte copy at +61C8h.
 06452826	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06452E27	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06452F05	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -236307,6 +236324,8 @@ va	kind	text
 064E0F9F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064E0FA6	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064E15D3	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_next4.py:21 (0x064E15D3 ELF VA)
+064E3724	line_rpt	world66t [17d466869b90:19] | Clear 0BE8BB38 on teardown before releasing the factory wrappers.
+064E372B	line_rpt	world66t [17d466869b90:20] | Clear 0BE8EE98 on teardown before releasing the factory wrappers.
 064E389A	line_rpt	r21-r24: CallRetireC16FirstMipBank: r23 p6: bank 0BE85BF8 teardown call -> 06449980; 064E38A6 repeats for 0BE85CD0. Alias unlink and free, then roots; patched bridge always runs stock on success. Limits: Static shutdown path. Native placement/recording leases outlive unpublication. [ida-queue-r21-p6.json]
 064E4F1D	line_rpt	ReadRetailModeTwoGeometryTeardownWrapperCount. Static original teardown begins by reading the actual number of wrappers from 0x0E639E00.
 064E4F5B	line_rpt	ReleaseRetailModeTwoGeometryVariableRowWrapper. Static stock virtual release of each nonnull wrapper. Geometry-arena did not reach teardown.
@@ -359260,6 +359279,8 @@ va	kind	text
 0BE85980	line_rpt	rmap r63: rmap[lighting|verified] render.shadow: Shared cascade state record read by render and classify phases (evidence: 0644B008/0644CA34/0644F77B take base; multiple indexed accesses in 0644AFF0 and 0644C9C0)
 0BE85B78	line_rpt	rmap r63: rmap[effects|verified] render.shadow: Effect object pointer for "cascadeshadows_processing" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02F2FBEE; 3 code readers)\nrmap[lighting|verified] render.shadow: Processing effect used by classify/min-max helpers (evidence: 02F2F9A0 loads cascadeshadows_processing; 0644B448 and 0644C660 read effect with classed selectors)\nrmap alt names: CascadeShadowProcessingEffect\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Preserve existing name; min/max and main processing record lookup, shader entry names not established (P 0644C660:55–114; 0644AFF0:744–746).
 0BE85B80	line_rpt	rmap r63: rmap[lighting|verified] render.shadow: Byte indexing the cascade compute min/max technique (evidence: 02F2F9A0 scans hash 6D3F2FA4 (shadowProcessing_computeMinMaxCompute), stores at 02F2FC26; 0644C7D0 reads and 0644C939 dispatches 5-131)
+0BE85BA8	line_rpt	world66t [17d466869b90:21] | The 32-byte block holds keyed wrappers at +0 and +8, an optional keyed sibling at +10h and the first depth companion at +18h. See 02F2DB00 and 06452780.
+0BE85BC8	line_rpt	world66t [17d466869b90:22] | Slot for the second 01BCA250 view at 02F2DD09, adjacent to the first companion.
 0BE85BD0	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_texfamily.rs:texfamily table/test use\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Preserve existing name; alias cascade prepass color 0, raw format 0x56 (P 02F2DB00:359–381; 0644F760:161–172).
 0BE85BD8	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_texfamily.rs:texfamily table/test use\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Preserve existing name; alias cascade prepass color 1, raw format 0x38 (P 02F2DB00:381–385; 0644F760:161–172).
 0BE85BE0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed depth attachment cell, creator format byte 0x37 (P 02F2DB00:386–404; 0644F760:166–173).\nreconcile_20261211 [377cb3366ef8]
@@ -359267,6 +359288,7 @@ va	kind	text
 0BE85BF0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed shared-backing companion; classifier lane-1 access (P 02F2DB00:1200–1213; 0644AFF0:314–324).\nreconcile_20261211 [377cb3366ef8]
 0BE85DB0	line_rpt	rmap r63: rmap[effects|verified] render.shadow: Effect object pointer for "cascadeshadows_rendering" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02F2FE64; 13 code readers)\nrmap[lighting|verified] render.shadow: Cascaded-shadow rendering effect forwarded into classifier owner (evidence: 02F2FE69 publishes after cascadeshadows_rendering lookup; 02F30335 reloads for 02F3033C; 02F314C8 and 0644D171 read)\nrmap alt names: CascadeShadowRenderingEffect\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Preserve existing name; tinted render variants, names inferred (P 0644C9C0:1949–1992).
 0BE85DDC	line_rpt	RetailPackedSceneColorPassEnabled. Stock stage-2 configuration publishes the enable byte before the MRT format-key readers. Live enablement remains unobserved.\nrmap r63: rmap[sweep-90|verified] render.scene: Stock stage-2 configuration publishes the enable byte before the MRT format-key readers. Live enablement remains unobserved. (evidence: ELF RIP xref 02F30F62; IDA refs 00931D9D, 02F30F62, 02F3178D, 036B3F12)
+0BE869C1	line_rpt	world66t [17d466869b90:23] | Byte used by 064527E1 to select a wrapper and its companion when refreshing scene state.
 0BE87798	line_rpt	world66n [cfaa441e6e6e:20] | Cascade cache of A6D779F9. The frame binders consume the independent 0C036B24 cell.
 0BED0A50	line_rpt	world64b [1db368a20ec7:20] | 024A0696 and 024A08C6 XOR this dword with the secondary-thread choice before signed widening. Also used for cascade enable.
 0BED19E8	line_rpt	rmap r63 name TopDownCascadeRenderPhaseInstance (taken by 0ADB8F18)\nrmap r63: rmap[phases|verified] render.phase: singleton pointer to TopDownCascadeRenderPhase instance (evidence: stored after ctor in BuildRetailFrameStageList; xrefs in XR)

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66s](docs/engine/boundary-coverage/world62.md#world66s-particle-grid-and-cascade-selection) reached job 70 with ten of the eleven missing model inputs resolved. B261 selected a cascade wrapper without a registered sampled image. The world frame remains unsubmitted.
-- **Next** — Trace the selected cascade writer, backing and lifetime. Verify the resulting draw, submission, completion, visible 3D and the reported transition flash.
+- **Last boot** — [world66t](docs/engine/boundary-coverage/world62.md#world66t-keyed-cascade-depth) resolved all eleven missing wetness inputs and recorded ten distinct model effects. The next stock pass faulted at 003016EF before register setup. The world frame remains unsubmitted.
+- **Next** — [Model boundary](docs/engine/boundary-coverage/world62.md#next-model-boundary) for 00301320 and earlier 00312A10 preparation. Map ownership of geometry data before console packing. Verify submission, completion, visible 3D and the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66t)
+
+[Keyed cascade depth](docs/engine/boundary-coverage/world62.md#world66t-keyed-cascade-depth) selected the second 1024 by 4096 D16 bank. The normal boot recorded the wetness draw and three more model effects. The count-range path then reached 00301320 through 003127CB and read address 8. Verified 97 tests, 22 IDA sites, 13 named pseudo-C bodies and the Zword mirror.
 
 ### 2026-12-12 (world66r–s)
 

@@ -1,0 +1,23 @@
+va	name	kind	comment
+02F2DC13	CreateRetailCascadeDepthBank0	code	Call 0386A690 with key 00820036, usage 48h, format 37h. Height four times width. This is the factory wrapper selected at 064527EF for index zero.
+02F2DC2D	PublishRetailCascadeDepthBank0	code	Store the returned wrapper at 0BE85BA8. The inline sampled record belongs to its backing at wrapper +8h.
+02F2DC4E	BuildRetailCascadeAttachment0	code	Call 01BCA250 on the first keyed backing. The returned depth attachment is separate from the sampled view.
+02F2DC5A	PublishRetailCascadeAttachment0	code	Store companion 0BE85BC0 selected by 06452800 for index zero.
+02F2DCD0	CreateRetailCascadeDepthBank1	code	Call 0386A690 with key 00820036, usage 48h and format 37h. Dimensions from 06449900.
+02F2DCDE	PublishRetailCascadeDepthBank1	code	Store second factory wrapper at 0BE85BB0. Selected at 064527EF for index one.
+02F2DD04	BuildRetailCascadeAttachment1	code	Call 01BCA250 on the second keyed backing for its separate depth attachment.
+02F2DD09	PublishRetailCascadeAttachment1	code	Store the companion view at 0BE85BC8.
+02F2DD7B	CreateRetailAuxiliaryCascadeDepth	code	Conditional keyed sibling with shorter interval 00470036 and dimensions 2048 by 8192.
+02F2DD84	PublishRetailAuxiliaryCascadeDepth	code	Store optional keyed wrapper at 0BE85BB8. Distinguish from the two 00820036 banks.
+0621E311	PublishRetailCascadeSceneFlags	code	Store the scene flag word at row +61B0h. The 00930E30 model reader tests bits zero and one.
+064527C6	CheckRetailCascadeSceneRoot	code	Refresh the opposite-parity row when its wrapper at +61B8h or related bank at +61C8h is absent.
+064527E1	ReadRetailCascadeDepthBankIndex	code	Read unsigned byte 0BE869C1 to select the factory wrapper and its companion.
+064527EF	SelectRetailCascadeDepthBank	code	Load a wrapper from 0BE85BA8 plus eight times the bank index. See 02F2DC2D and 02F2DCDE.
+064527F9	PublishRetailCascadeSceneRoot	code	Row +61B8h receives the factory wrapper. 00930E30 reads its backing for semantic 78262FB4. This CPU store does not establish a GPU write.
+06452800	SelectRetailCascadeDepthCompanion	code	Load companion from 0BE85BC0 plus eight times the bank index.
+0645281A	PublishRetailCascadeSceneCompanion	code	Row +61C0h receives the companion before the D8h byte copy at +61C8h.
+064E3724	ClearRetailCascadeSceneRoot0	code	Clear 0BE8BB38 on teardown before releasing the factory wrappers.
+064E372B	ClearRetailCascadeSceneRoot1	code	Clear 0BE8EE98 on teardown before releasing the factory wrappers.
+0BE85BA8	RetailCascadeDepthWrapperBank	data	The 32-byte block holds keyed wrappers at +0 and +8, an optional keyed sibling at +10h and the first depth companion at +18h. See 02F2DB00 and 06452780.
+0BE85BC8	RetailCascadeDepthCompanion1	data	Slot for the second 01BCA250 view at 02F2DD09, adjacent to the first companion.
+0BE869C1	RetailCascadeDepthBankIndex	data	Byte used by 064527E1 to select a wrapper and its companion when refreshing scene state.

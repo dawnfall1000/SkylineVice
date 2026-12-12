@@ -1184,6 +1184,7 @@ fn sampled_reinterpretations(root: vk::Format) -> &'static [vk::Format] {
 
 struct Generation {
     wrapper: Option<usize>,
+    sampled: Option<vk::ImageView>,
     attachment: Option<vk::ImageView>,
     lease: Weak<dyn Send + Sync>,
     caller: u32,
@@ -1195,6 +1196,46 @@ struct Generation {
 /// Texture backings this owner published (the handles live in the shared
 /// transient registry; this only tracks ownership and generation).
 static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeMap::new());
+
+/// 0386A690 factory roots carry their own sampled record at backing+60h.
+/// The wrapper, handle, sampled view and retained lease must all come from
+/// the same publication, including after reuse of a title address.
+pub fn sampled_depth_root(title: usize, backing: usize, wrapper: usize, record: usize)
+    -> Result<Option<(crate::startup_reader_chokes::NativeBinding, KeyedImageInfo)>>
+{
+    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+    if title == 0 || backing == 0 || wrapper == 0 || backing.checked_add(0x60) != Some(record) {
+        return Ok(None);
+    }
+    let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
+    let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
+    let info = g.info;
+    // vk_recipe rejects 3D depth roots, and one layer selects TYPE_2D.
+    // TextureRecipe::from_backing admits only single-sample images.
+    let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+    if g.wrapper != Some(wrapper) || info.format != vk::Format::D16_UNORM
+        || !info.usage.contains(usage) || info.sampled_aspect != vk::ImageAspectFlags::DEPTH
+        || info.mips != 1 || info.layers != 1 || info.extent.depth != 1
+        || info.extent.width == 0 || info.extent.height == 0
+    {
+        return Ok(None);
+    }
+    let identity = || format!("keyed depth wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
+    ensure!(g.image != vk::Image::null(), "{} missing image", identity());
+    let view = g.sampled.filter(|v| *v != vk::ImageView::null())
+        .with_context(|| format!("{} missing sampled view", identity()))?;
+    let lease = g.lease.upgrade().with_context(|| format!("{} expired", identity()))?;
+    Ok(Some((NativeBinding::Image {
+        owner: "keyedtarget", role: ImageRole::Sampled, image: g.image, view,
+        format: info.format, extent: info.extent, usage: info.usage,
+        dimensions: (info.mips, info.layers),
+        range: vk::ImageSubresourceRange {
+            aspect_mask: info.sampled_aspect, base_mip_level: 0, level_count: info.mips,
+            base_array_layer: 0, layer_count: info.layers,
+        },
+        clear: None, lease,
+    }, info)))
+}
 
 /// 0386AE1C/0386AE3E retain the 0386A690 factory wrapper itself. 011E3B20
 /// passes it as an attachment, unlike a sampled alias on the same backing.
@@ -1433,7 +1474,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         .ok()
         .context("keyed texture registry poisoned")?;
     // The title can recycle a wrapper before its old backing is retired.
-    // Revoke only its attachment association, leaving the backing owner intact.
+    // Revoke only its wrapper association, leaving the backing owner intact.
     if let Some(record) = wrapper {
         for ((title, _), old) in owned.range_mut((image, 0)..=(image, usize::MAX)) {
             if *title == image && old.wrapper == Some(record) {
@@ -1486,7 +1527,8 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     debug_assert!(u32::from(id) != 0);
     owned.insert(
         (image, backing),
-        Generation { caller, generation, image: handle, info, wrapper, attachment: views.attachment, lease: weak },
+        Generation { caller, generation, image: handle, info, wrapper, sampled: views.sampled,
+            attachment: views.attachment, lease: weak },
     );
     Ok(())
 }
@@ -1915,6 +1957,101 @@ mod w2_00_buffer_census {
 mod tests {
     use super::*;
 
+    fn depth_generation(wrapper: usize, lease: &Arc<dyn Send + Sync>) -> Generation {
+        use ash::vk::Handle;
+        Generation {
+            caller: 0x02F2_DC18, generation: 1, image: vk::Image::from_raw(201),
+            wrapper: Some(wrapper), sampled: Some(vk::ImageView::from_raw(202)),
+            attachment: Some(vk::ImageView::from_raw(203)), lease: Arc::downgrade(lease),
+            info: KeyedImageInfo {
+                format: vk::Format::D16_UNORM,
+                usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                extent: vk::Extent3D { width: 1024, height: 512, depth: 1 },
+                layers: 1, mips: 1, reinterpret_formats: [vk::Format::UNDEFINED; 3],
+                caller: 0x02F2_DC18, key: 0x0082_0036, sampled_swizzle: Default::default(),
+                sampled_aspect: vk::ImageAspectFlags::DEPTH,
+            },
+        }
+    }
+
+    #[test]
+    fn keyed_sampled_depth_retains_sampled_generation_through_retirement() -> Result<()> {
+        use ash::vk::Handle;
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let (title, backing, wrapper) = (0xff01_0000_0002, 0xff02_0000_0002, 0xff03_0000_0002);
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let weak = Arc::downgrade(&lease);
+        TEXTURES.lock().unwrap().insert((title, backing), depth_generation(wrapper, &lease));
+        let lookup = || sampled_depth_root(title, backing, wrapper, backing + 0x60);
+        let Some((NativeBinding::Image {
+            owner: "keyedtarget", role: ImageRole::Sampled, image, view, format, extent, usage,
+            dimensions, range, clear: None, lease: retained,
+        }, info)) = lookup()? else { panic!("missing keyed sampled depth") };
+        assert_eq!(image, vk::Image::from_raw(201));
+        assert_eq!(view, vk::ImageView::from_raw(202));
+        assert_eq!(info.key, 0x0082_0036);
+        assert_eq!((format, extent, usage), (info.format, info.extent, info.usage));
+        assert_eq!(dimensions, (1, 1));
+        assert_eq!(range.aspect_mask, vk::ImageAspectFlags::DEPTH);
+        assert_eq!((range.base_mip_level, range.level_count), (0, 1));
+        assert_eq!((range.base_array_layer, range.layer_count), (0, 1));
+        assert!(Arc::ptr_eq(&lease, &retained));
+        drop(lease);
+        retire(title, backing, |_, _| Ok(()))?;
+        assert!(lookup()?.is_none());
+        assert!(weak.upgrade().is_some());
+        drop(retained);
+        assert!(weak.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn keyed_sampled_depth_requires_matching_root_and_compatible_image() -> Result<()> {
+        let (title, backing, wrapper) = (0xff01_0000_0003, 0xff02_0000_0003, 0xff03_0000_0003);
+        let record = backing + 0x60;
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let key = (title, backing);
+        let publish = |change: fn(&mut Generation)| {
+            let mut generation = depth_generation(wrapper, &lease);
+            change(&mut generation);
+            TEXTURES.lock().unwrap().insert(key, generation);
+        };
+        let lookup = || sampled_depth_root(title, backing, wrapper, record);
+        publish(|_| {});
+        assert!(sampled_depth_root(title + 1, backing, wrapper, record)?.is_none());
+        assert!(sampled_depth_root(title, backing + 1, wrapper, record + 1)?.is_none());
+        assert!(sampled_depth_root(title, backing, wrapper + 1, record)?.is_none());
+        assert!(sampled_depth_root(title, backing, wrapper, record + 1)?.is_none());
+        assert!(sampled_depth_root(title, usize::MAX, wrapper, 0x5f)?.is_none());
+        let mismatches: &[fn(&mut Generation)] = &[
+            |g| g.wrapper = None,
+            |g| g.info.format = vk::Format::D32_SFLOAT,
+            |g| g.info.sampled_aspect |= vk::ImageAspectFlags::STENCIL,
+            |g| g.info.usage = vk::ImageUsageFlags::SAMPLED,
+            |g| g.info.usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            |g| g.info.layers = 2,
+            |g| g.info.mips = 2,
+            |g| g.info.extent.depth = 2,
+            |g| g.info.extent.width = 0,
+            |g| g.info.extent.height = 0,
+        ];
+        for &change in mismatches {
+            publish(change);
+            assert!(lookup()?.is_none());
+        }
+        publish(|g| g.sampled = None);
+        assert!(lookup().is_err());
+        publish(|g| g.sampled = Some(vk::ImageView::null()));
+        assert!(lookup().is_err());
+        publish(|g| g.image = vk::Image::null());
+        assert!(lookup().is_err());
+        publish(|_| {});
+        drop(lease);
+        assert!(lookup().is_err());
+        TEXTURES.lock().unwrap().remove(&key);
+        Ok(())
+    }
+
     #[test]
     fn keyed_color_attachment_requires_live_factory_pair() -> Result<()> {
         use ash::vk::Handle;
@@ -1927,7 +2064,7 @@ mod tests {
         let view = vk::ImageView::from_raw(101);
         let mut generation = Generation {
             caller: 0, generation: 1, image: vk::Image::from_raw(100),
-            wrapper: None, attachment: Some(view), lease: weak.clone(),
+            wrapper: None, sampled: None, attachment: Some(view), lease: weak.clone(),
             info: KeyedImageInfo {
                 format: vk::Format::R8G8B8A8_UNORM, usage: vk::ImageUsageFlags::COLOR_ATTACHMENT,
                 extent: vk::Extent3D { width: 48, height: 24, depth: 1 },
