@@ -10,6 +10,8 @@ Earlier integrated builds showed the landing screen, the full intro movie with a
 
 ## Layout
 
+The [subsystem map](AGENTS.md#where-existing-work-lives) includes standalone tools outside the Cargo workspace, including the [baked BVH converter](crates/skylinevice-bvh-convert/) and its [Vulkan RT consumer](crates/sv-rt/src/startup_rt_baked.rs).
+
 | Path | Contents |
 |---|---|
 | `crates/` | Rust workspace: `skylinevice-arena-host` (the DLL attached to Kyty), `sv-prim`, `sv-frame`, `sv-vkcore`, `sv-shader` (renderer), `sv-input`, `sv-audio`, `sv-stream-bridge` (native libSceAmpr provider), `sv-pkgfs` (package reader), `sv-av`, `sv-core`, `sv-effects`, `sv-quality`, and dev tools |

@@ -8,6 +8,23 @@
 - **Executing base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches under `tools/kyty/patches`). AnyPS5 remains a reference and conversion dependency. Historical boundary inventory: `target/wk-r71-kytybound/{boundary.tsv,kyty-execution.md}`. See [executing base](docs/design/executing-base.md).
 - **Boot and discovery:** see [boot how-to](docs/howto/boot-howto.md), [discovery boots](docs/howto/discovery-boots.md), and [PROGRESS.md](PROGRESS.md) for the stop log.
 
+## Where existing work lives
+
+Before proposing a new owner or decoder, check the paths below, their tests and the matching [engine notes](docs/README.md). Search `crates/` directly as well as the [workspace manifest](Cargo.toml). Standalone tools such as the BVH converter have their own manifests and are absent from workspace tests. Check whether a caller actually reaches a module before drawing conclusions about live coverage.
+
+| Area | Start here | What to check |
+|---|---|---|
+| Baked BVH and raster geometry | [skylinevice-bvh-convert](crates/skylinevice-bvh-convert/src/), [raster join test](crates/skylinevice-bvh-convert/tests/bvh4_raster_join.rs) | Offline BVH4 primitive references, BVH8 carriers, RPF9, drawable and fragment geometry, meshlet banks and raycast oracle. The standalone `bvh-convert` writer emits a neutral container. Check the primitive mapping, transforms and winding against the matching raster generation. |
+| Vulkan RT and reuse | [sv-rt](crates/sv-rt/src/), [host scene handoff](crates/skylinevice-arena-host/src/sched/native_rt_scene.rs), [conversion status](docs/engine/vulkan-rt/baked-scene-conversion.md) | `startup_rt_baked.rs` checks joined build inputs. Trace build, lease, refit and retirement through the scene registry. `startup_bvh_stream.rs` models cache identity and still returns stock. Verify a live cache hit separately. |
+| Engine draws, culling and frame jobs | [native_geometry](crates/skylinevice-arena-host/src/prim/native_geometry/), [scheduler](crates/skylinevice-arena-host/src/sched/), [instance culling](crates/skylinevice-arena-host/src/sched/startup_instance_culling/), [contract](docs/engine/ps5-instance-culling-contract.md) | Follow the material, item and mesh routes to the exact selected GPU list. Check the staged installer in `tools/title-startup/installers/` and tests in `tools/title-startup/tests/`. |
+| Effects and shaders | `sv-effects`, `sv-shader`, `ps5-shader-input`, `ps5-wave-lowering`, `tools/shader/` | Start at the mounted FXDB in the local `shaders.rpf`. Reconcile technique, pass, stage family, ordinal and code hash. Check NGG mesh lowering, reflection and descriptor claims before changing a binder. |
+| Resources and presentation | `sv-prim`, `sv-vkcore`, `sv-frame`, `sv-quality`, `skylinevice-color-picker`, `skylinevice-render-capture` | Follow creation, upload, view ownership and barriers into recording, submit, completion and present. Host glue is in `crates/skylinevice-arena-host/src/{prim,vkcore,post,ui}`. |
+| Streams and packages | `skylinevice-native-streaming`, `sv-stream-bridge`, `sv-pkgfs`, `sv-core` | Distinguish archive I/O, engine stream nodes, package access and CPU arena lifetimes. See [streaming design](docs/design/vulkan-world-streaming.md). |
+| Input, movies and sound | `sv-input`, `sv-input-remap`, `sv-av`, `sv-audio`, `sv-awc`, `overlay-fixture` | Check the active SDL3 owner and [audio verification](docs/engine/audio-native/verification.md). The offline AWC decoder and overlay fixture have separate tests. |
+| Build identity and comparison | `sv-elfmap`, `sdk-index`, `sdk-fingerprints`, [Zword](docs/howto/zword.md), [Xbox comparison](docs/engine/ps5-instance-culling-contract.md#xbox-comparison) | Use the correct image and VA mapping. The separate Xbox project at `E:/vodka` supplies shader and hook leads. Check its offsets and pipeline identifiers independently against PS5. |
+
+Crate names in this table are directories under `crates/`. Keep this map current when a tool moves or an offline path gains a live owner.
+
 ## Rapid iteration
 
 On continuation, read [PROGRESS.md](PROGRESS.md) and follow the [Zword continuation workflow](docs/howto/zword.md#continuing-a-renderer-batch). Use this workflow for older handoffs that name a retired tool.
