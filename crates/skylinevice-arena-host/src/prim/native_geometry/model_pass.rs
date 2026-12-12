@@ -24,12 +24,24 @@ struct Pending {
     frame: usize,
     ctx: usize,
     draw: ModelDraw,
+    material: Option<material_bind::ModelPayload>,
 }
+
+struct Bound {
+    frame: usize,
+    ctx: usize,
+    pass: usize,
+    material: material_bind::ModelPayload,
+}
+
 thread_local! {
+    // 0009BB00 can enter a nested callback before item selection. Keep the
+    // material with the guest frame until 0009BB22 captures its item.
+    static BOUND: RefCell<Vec<Bound>> = const { RefCell::new(Vec::new()) };
     static PENDING:RefCell<Vec<Pending>> = const { RefCell::new(Vec::new()) };
 }
 
-fn take(stack: &mut Vec<Pending>, frame: usize, ctx: usize) -> Result<ModelDraw> {
+fn take(stack: &mut Vec<Pending>, frame: usize, ctx: usize) -> Result<Pending> {
     let p = stack
         .last()
         .context("missing model draw after TLS maintenance")?;
@@ -37,7 +49,7 @@ fn take(stack: &mut Vec<Pending>, frame: usize, ctx: usize) -> Result<ModelDraw>
         (p.frame, p.ctx) == (frame, ctx),
         "model draw belongs to another frame or block"
     );
-    Ok(stack.pop().unwrap().draw)
+    Ok(stack.pop().unwrap())
 }
 
 // 00300380(wrapper,0) on the linked VS/PS path. The default arm sets
@@ -152,6 +164,13 @@ fn step(
     match phase {
         0 => {
             let plan = material_bind::bind_model(image, tls, set, ctx, variation)?;
+            BOUND.with(|s| {
+                let mut entries = s.borrow_mut();
+                entries.retain(|b| (b.frame, b.ctx) != (frame, ctx));
+                if let Some(material) = plan.payload {
+                    entries.push(Bound { frame, ctx, pass: plan.pass, material });
+                }
+            });
             sv_core::startup_guard_log::observe_once(
                 "model material bound",
                 plan.pass as u64,
@@ -166,14 +185,20 @@ fn step(
         1 => {
             let group = mem.u64_at(frame - 0x278)? as usize;
             let index = mem.u32_at(frame - 0x288)?;
+            let bound = BOUND.with(|s| {
+                let mut entries = s.borrow_mut();
+                let i = entries.iter().position(|b| (b.frame, b.ctx) == (frame, ctx))?;
+                Some(entries.swap_remove(i))
+            });
             let Some(draw) = item_entry::prepare_model(image, ctx, tls, group, index)? else {
                 return Ok(NO_DRAW);
             };
-            PENDING.with(|s| s.borrow_mut().push(Pending { frame, ctx, draw }));
+            let material = bound.filter(|b| b.pass == draw.pass).map(|b| b.material);
+            PENDING.with(|s| s.borrow_mut().push(Pending { frame, ctx, draw, material }));
         }
         2 => {
-            let draw = PENDING.with(|s| take(&mut s.borrow_mut(), frame, ctx))?;
-            let work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
+            let Pending { draw, material, .. } = PENDING.with(|s| take(&mut s.borrow_mut(), frame, ctx))?;
+            let mut work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
                 match fallback(&mut mem, image, ctx, tls, draw.pass)? {
                     MeshPath::Skip => return Ok(HANDLED),
                     MeshPath::Direct => None,
@@ -182,6 +207,9 @@ fn step(
             } else {
                 None
             };
+            if let Some(payload) = material {
+                work.as_mut().context("prebuilt material requires the model list mesh path")?.material = Some(payload);
+            }
             let pass = draw.pass;
             let op = draw.op;
             item_entry::emit_model(image, ctx, draw, work.as_ref())
@@ -241,6 +269,7 @@ mod tests {
         let pending = |frame| Pending {
             frame,
             ctx: 42,
+            material: None,
             draw: ModelDraw {
                 pass: frame + 1,
                 raw: None,
@@ -250,8 +279,8 @@ mod tests {
         let mut stack = vec![pending(10), pending(30)];
         assert!(take(&mut stack, 10, 42).is_err());
         assert!(take(&mut stack, 30, 7).is_err());
-        assert_eq!(take(&mut stack, 30, 42).unwrap().pass, 31);
-        assert_eq!(take(&mut stack, 10, 42).unwrap().pass, 11);
+        assert_eq!(take(&mut stack, 30, 42).unwrap().draw.pass, 31);
+        assert_eq!(take(&mut stack, 10, 42).unwrap().draw.pass, 11);
         assert!(take(&mut stack, 10, 42).is_err());
     }
 

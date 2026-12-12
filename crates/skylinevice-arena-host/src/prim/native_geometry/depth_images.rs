@@ -103,6 +103,10 @@ fn texture(mem: &dyn TitleMemory, slot: u16) -> Result<usize> {
 }
 
 fn check(binding: &NativeBinding, ty: Option<vk::ImageViewType>) -> Result<()> {
+    check_as(binding, ty, vk::ImageViewType::TYPE_2D)
+}
+
+fn check_as(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: vk::ImageViewType) -> Result<()> {
     let NativeBinding::Image {
         owner,
         image,
@@ -126,7 +130,11 @@ fn check(binding: &NativeBinding, ty: Option<vk::ImageViewType>) -> Result<()> {
             && extent.width != 0
             && extent.height != 0
             && extent.depth == 1
-            && ty.is_none_or(|t| t == vk::ImageViewType::TYPE_2D)
+            && match expected {
+                vk::ImageViewType::TYPE_2D => ty.is_none_or(|t| t == expected),
+                vk::ImageViewType::TYPE_1D => ty == Some(expected) && extent.height == 1,
+                _ => false,
+            }
             && range.aspect_mask == vk::ImageAspectFlags::COLOR
             && range.layer_count == 1
             && range.base_array_layer < dimensions.1
@@ -135,7 +143,7 @@ fn check(binding: &NativeBinding, ty: Option<vk::ImageViewType>) -> Result<()> {
                 .base_mip_level
                 .checked_add(range.level_count)
                 .is_some_and(|end| end <= dimensions.0),
-        "invalid sampled D2 color view {binding:?} type={ty:?} extent={extent:?} usage={usage:?}"
+        "invalid sampled {expected:?} color view {binding:?} type={ty:?} extent={extent:?} usage={usage:?}"
     );
     Ok(())
 }
@@ -152,9 +160,18 @@ fn primary(image: usize, record: usize) -> Result<Option<NativeBinding>> {
     Ok(Some(binding))
 }
 
-pub(super) fn sampled(image: usize, record: usize) -> Result<NativeBinding> {
-    primary(image, record)?
-        .with_context(|| format!("sampled record {record:#x} has no native owner"))
+pub(super) fn sampled_as(image: usize, record: usize, expected: vk::ImageViewType) -> Result<NativeBinding> {
+    if expected == vk::ImageViewType::TYPE_2D {
+        return primary(image, record)?
+            .with_context(|| format!("sampled record {record:#x} has no native owner"));
+    }
+    ensure!(record != 0, "sampled record absent");
+    let binding = resolve_binding(image, record)?
+        .with_context(|| format!("sampled record {record:#x} has no native owner"))?;
+    let ty = view_type_of(image, record);
+    check_as(&binding, ty, expected)
+        .with_context(|| format!("sampled record {record:#x} expected {expected:?}, found {ty:?}"))?;
+    Ok(binding)
 }
 
 // Only fixed inputs carry both sides of the dictionary identity. Acquire

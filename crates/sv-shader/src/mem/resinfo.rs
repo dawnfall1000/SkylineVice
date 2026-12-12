@@ -10,9 +10,10 @@ pub(super) fn lower(
     img: &ImgVar,
 ) -> Result<Vec<u32>> {
     let mask = req.inst.dmask;
+    let width_only = img.dim == ApiDim::D1 && !img.arrayed && !img.storage && mask == 1;
     ensure!(
-        matches!(img.dim, ApiDim::D2 | ApiDim::D3) && mask != 0 && mask & !0xb == 0,
-        "image_get_resinfo requires a 2D/3D view and width/height/level-count channels only"
+        width_only || (matches!(img.dim, ApiDim::D2 | ApiDim::D3) && mask != 0 && mask & !0xb == 0),
+        "image_get_resinfo requires sampled 1D width or 2D/3D width/height/level-count channels"
     );
     if img.storage {
         ensure!(
@@ -42,7 +43,8 @@ pub(super) fn lower(
         let valid_size = em.and_bool(live, valid_mip);
         let size = if mask & 3 != 0 {
             let safe_mip = em.sel(valid_mip, mip, zero);
-            let ty = em.cx.b.vec(t, size_components);
+            // OpImageQuerySizeLod on a non-array 1D view returns a scalar.
+            let ty = if width_only { t } else { em.cx.b.vec(t, size_components) };
             Some(
                 em.cx
                     .b
@@ -57,7 +59,7 @@ pub(super) fn lower(
     if let Some(size) = size {
         for i in 0..2 {
             if mask & (1 << i) != 0 {
-                let extent = em.cx.b.emit(op::COMPOSITE_EXTRACT, t, &[size, i]);
+                let extent = if width_only { size } else { em.cx.b.emit(op::COMPOSITE_EXTRACT, t, &[size, i]) };
                 result.push(em.sel(valid_size, extent, zero));
             }
         }

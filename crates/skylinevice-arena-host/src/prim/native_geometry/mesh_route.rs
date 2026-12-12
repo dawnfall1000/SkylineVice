@@ -25,6 +25,8 @@ use super::mesh_draw::{self, MeshPass, MeshletHeader};
 use super::title_mem::{ImageMemory, TitleMemory};
 use super::vk_record::{self, OpResources};
 
+#[path = "model_material.rs"]
+mod model_material;
 #[path = "proxy_bank.rs"]
 mod proxy_bank;
 #[path = "proxy_primary.rs"]
@@ -456,6 +458,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 .context("model visibility bank")?;
             Some(model)
         } else { None };
+        let material = work.and_then(|w| w.material.as_ref()).map(|payload| {
+            model_material::claim(&mut plan).map(|layout| (layout, payload))
+        }).transpose().context("model material layout")?;
         let rows = if let Some(draw) = primary {
             let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.row)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
@@ -499,9 +504,18 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             call: DrawCall::Auto { vertex_count: count, first_vertex: 0, instances: 1 }, index_type: None,
             color_formats: &attach.colors, depth_format: attach.depth, extent, slots: &views };
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
-        let proxy_push = list_word.map(|word| proxy_primary::push(ctx, &mut plan, &views, word)).transpose().context("primary push constants")?;
+        let proxy_push = list_word.map(|word| {
+            if material.is_some() {
+                model_material::push(&plan, word)
+            } else {
+                proxy_primary::push(ctx, &mut plan, &views, word)
+            }
+        }).transpose().context("primary push constants")?;
         let mut plan = binder::bind_request_views(&request, &programs, plan)
             .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
+        if let Some((layout, payload)) = material {
+            extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload).context("model material views")?);
+        }
         let inline = inline_vertex::prepare(rec.device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan).context("mesh inline descriptor")?;
         let push = match proxy_push { Some(push) => push, None => plan.push(values)? };
         let bank = if plan.bindings.iter().any(|b| b.source == binder::Source::GlobalSamplers) {

@@ -1,0 +1,302 @@
+//! Job 70. The active scalar indexes a material record, shared by both stages.
+//! Native arrays split the five T32 references by the consuming view type.
+use super::super::{depth_lists, material_bind::ModelPayload};
+use super::*;
+use binder::{Class, Source};
+use draws::{DescriptorResource, DescriptorWrite};
+use sv_shader::{BindingDetail, DescKind, ImageDim};
+
+const MESH: vk::ShaderStageFlags = vk::ShaderStageFlags::MESH_EXT;
+const PIXEL: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+const STORAGE: vk::DescriptorType = vk::DescriptorType::STORAGE_BUFFER;
+const SAMPLED: vk::DescriptorType = vk::DescriptorType::SAMPLED_IMAGE;
+
+#[derive(Debug)]
+pub(super) struct Material {
+    record: u32,
+    arrays: [u32; 2],
+    counts: [u32; 2],
+}
+
+// The original IDs belong to the shader. Descriptor writes use the joined
+// bindings, which can move as the stages share other pass-table entries.
+fn mapped(plan: &BindPlan, flags: vk::ShaderStageFlags, original: u32) -> Result<u32> {
+    let mut ids = plan
+        .stage(flags)?
+        .remap
+        .iter()
+        .filter(|(id, _)| *id == original);
+    let id = ids.next().context("missing model material remap")?.1;
+    ensure!(ids.next().is_none(), "ambiguous model material remap");
+    Ok(id)
+}
+
+fn claim_bank(
+    plan: &mut BindPlan,
+    flags: vk::ShaderStageFlags,
+    array: u32,
+    count: u32,
+    dim: ImageDim,
+) -> Result<(u32, u32)> {
+    let a = mapped(plan, flags, array)?;
+    let c = mapped(plan, flags, count)?;
+    for (original, id, detail, ty) in [
+        (
+            array,
+            a,
+            BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32,
+                dim,
+            },
+            SAMPLED,
+        ),
+        (
+            count,
+            c,
+            BindingDetail::RuntimeSampledImageCount {
+                array_binding: array,
+            },
+            STORAGE,
+        ),
+    ] {
+        let b = plan
+            .bindings
+            .iter()
+            .find(|b| b.binding == id)
+            .context("missing texture table binding")?;
+        let Source::Owner(what) = &b.source else {
+            bail!("model texture table source {b:?}")
+        };
+        ensure!(
+            what.starts_with("USER[0]{0x10}+0x0[]: ")
+                && b.ty == ty
+                && b.stages == flags
+                && b.slot.is_none()
+                && b.immutable.is_none()
+                && b.detail == detail
+                && if ty == STORAGE {
+                    b.kind == DescKind::StorageBuffer
+                } else {
+                    b.kind
+                        == (DescKind::SampledImage {
+                            dim,
+                            arrayed: false,
+                            ms: false,
+                            comp: sv_shader::Comp::Float,
+                        })
+                },
+            "unexpected model material descriptor {b:?}"
+        );
+        let claim = (flags, format!("binding {original}: {what}"));
+        let i = plan
+            .owner_claims
+            .iter()
+            .position(|v| *v == claim)
+            .context("missing texture table claim")?;
+        plan.owner_claims.remove(i);
+    }
+    Ok((a, c))
+}
+
+pub(super) fn claim(plan: &mut BindPlan) -> Result<Material> {
+    let record = mapped(plan, MESH, 3)?;
+    ensure!(
+        mapped(plan, PIXEL, 3)? == record,
+        "material readers disagree"
+    );
+    let b = plan
+        .bindings
+        .iter_mut()
+        .find(|b| b.binding == record)
+        .context("model material record")?;
+    ensure!(
+        b.source
+            == (Source::Block {
+                dword: 2,
+                field: 168,
+                class: Class::Buffer16
+            })
+            && b.stages == (MESH | PIXEL)
+            && b.ty == STORAGE
+            && b.kind == DescKind::StorageBuffer
+            && b.detail == BindingDetail::Single,
+        "expected shared USER[2]+540h, got {b:?}"
+    );
+    let key = b.slot.take().context("material storage slot")?;
+    ensure!(
+        key.table == Table::A && key.stage == 0 && key.dword == 168,
+        "material slot {key:?}"
+    );
+    let (_, target) = plan
+        .slots
+        .iter_mut()
+        .find(|(k, _)| *k == key)
+        .context("material slot target")?;
+    ensure!(
+        matches!(*target,SlotTarget::Descriptor {set:0,binding,ty:STORAGE,..} if binding == record),
+        "unexpected material target {target:?}"
+    );
+    *target = SlotTarget::Unused;
+    let (a, ac) = claim_bank(plan, MESH, 6, 13, ImageDim::D1)?;
+    let (b, bc) = claim_bank(plan, PIXEL, 4, 19, ImageDim::D2)?;
+    ensure!(
+        plan.owner_claims.is_empty(),
+        "unserved model wetness claims {:?}",
+        plan.owner_claims
+    );
+    Ok(Material {
+        record,
+        arrays: [a, b],
+        counts: [ac, bc],
+    })
+}
+
+pub(super) fn push(
+    plan: &BindPlan,
+    word: u32,
+) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    let mesh = plan.stage(MESH)?;
+    let pixel = plan.stage(PIXEL)?;
+    ensure!(
+        mesh.meshlet_base == Some(12)
+            && mesh.push_dwords == 13
+            && pixel.push_dwords == 12
+            && [mesh, pixel]
+                .iter()
+                .all(|s| s.strides.is_empty() && s.user_at == 0 && s.user.len() == 12)
+            && plan.value_dwords == [(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)],
+        "unsupported material push {:?}",
+        plan.value_dwords
+    );
+    // The private record begins at byte zero. Both stages receive the
+    // same selector and relative offset as one linked graphics window.
+    plan.push(|_, d| match d {
+        10 => Some(word),
+        11 => Some(0),
+        _ => None,
+    })
+}
+
+fn remap<T>(
+    raw: &[u8],
+    mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
+) -> Result<(Vec<u8>, [Vec<T>; 2])> {
+    ensure!(
+        raw.len() >= 20 && raw.len() % 4 == 0,
+        "short material payload {}",
+        raw.len()
+    );
+    let mut record = raw.to_vec();
+    let mut banks = [Vec::with_capacity(1), Vec::with_capacity(4)];
+    // VS6257 PC418, PS5996 PC1CC/620/7DC. Duplicates may use distinct
+    // slots. Never edit the original prebuilt bytes or the global heap.
+    for (i, word) in record[..20].chunks_exact_mut(4).enumerate() {
+        let id = u32::from_le_bytes((&*word).try_into()?);
+        let (bank, ty) = if i == 3 {
+            (0, vk::ImageViewType::TYPE_1D)
+        } else {
+            (1, vk::ImageViewType::TYPE_2D)
+        };
+        let view =
+            resolve(i, id, ty).with_context(|| format!("material dword {i} T32 {id:#x} {ty:?}"))?;
+        word.copy_from_slice(&(banks[bank].len() as u32).to_le_bytes());
+        banks[bank].push(view);
+    }
+    Ok((record, banks))
+}
+
+impl Material {
+    pub(super) fn bind(
+        &self,
+        image: usize,
+        rec: &chokes::Recording<'_>,
+        enabled: EnabledShaderFeatures,
+        mem: &ImageMemory,
+        plan: &mut BindPlan,
+        payload: &ModelPayload,
+    ) -> Result<Vec<DescriptorWrite>> {
+        ensure!(
+            enabled.sampled_image_array_non_uniform_indexing(),
+            "missing sampled array indexing"
+        );
+        let limits = proxy_bank::queue_limits(rec, enabled)?;
+        let (record, banks) = remap(&payload.bytes, |dest, id, ty| {
+            depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
+        })?;
+        let mut writes = Vec::with_capacity(5);
+        let buffer = |binding, bytes: &[u8]| -> Result<DescriptorWrite> {
+            let resource = DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, &limits)?);
+            Ok(DescriptorWrite {
+                set: 0,
+                binding,
+                ty: STORAGE,
+                resource,
+                sampler: vk::Sampler::null(),
+            })
+        };
+        writes.push(buffer(self.record, &record)?);
+        for (i, elements) in banks.into_iter().enumerate() {
+            let binding = self.arrays[i];
+            let b = plan
+                .bindings
+                .iter_mut()
+                .find(|b| b.binding == binding)
+                .context("model material array")?;
+            b.source = Source::ModelImageBank;
+            writes.push(buffer(
+                self.counts[i],
+                &(elements.len() as u32).to_le_bytes(),
+            )?);
+            writes.push(DescriptorWrite {
+                set: 0,
+                binding,
+                ty: SAMPLED,
+                resource: DescriptorResource::ImageArray(elements.into()),
+                sampler: vk::Sampler::null(),
+            });
+        }
+        Ok(writes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wetness_remaps_separate_views_and_preserves_tail() {
+        let raw: Vec<_> = [31u32, 8, 31, 77, 11, 0xdeadbeef]
+            .into_iter()
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        let (record, [mesh, pixel]) = remap(&raw, |i, id, ty| {
+            assert_eq!(
+                ty,
+                if i == 3 {
+                    vk::ImageViewType::TYPE_1D
+                } else {
+                    vk::ImageViewType::TYPE_2D
+                }
+            );
+            Ok(id)
+        })
+        .unwrap();
+        assert_eq!(mesh, [77]);
+        assert_eq!(pixel, [31, 8, 31, 11]);
+        assert_eq!(
+            record,
+            [0u32, 1, 2, 0, 3, 0xdeadbeef]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(raw[0], 31);
+        assert!(remap(&raw[..16], |_, _, _| Ok(())).is_err());
+        assert!(
+            remap(&raw, |i, _, _| {
+                ensure!(i != 3, "missing view");
+                Ok(())
+            })
+            .is_err()
+        );
+    }
+}

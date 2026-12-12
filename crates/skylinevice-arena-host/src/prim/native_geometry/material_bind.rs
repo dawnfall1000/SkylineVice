@@ -35,7 +35,8 @@
 //!   `a1[1][D[i]]`.
 //! * Path B (`a1+48 != 0`, `002EBB00.c:375-626`): `id != 0xFF` selects the SH scalar.
 //!   When every linked graphics stage excludes its dword, stamp the trailing epoch regardless
-//!   of the flag and continue with textures and constants. Otherwise refuse as described below.
+//!   of the flag and continue with textures and constants. The model path also snapshots the
+//!   active structure_lod_wetness record before the same stamp.
 //!   `id == 0xFF && flag != 0`: trailing record `prebuilt[k3].ptr` (`4n` bytes) into
 //!   `word_E3F5362` when `n` and the slot are nonzero, then the epoch stamp
 //!   `prebuilt[k3].epoch = RendererFrameEpoch`; `flag == 0`: neither. Textures. Constants from
@@ -53,7 +54,7 @@
 //! * Path B `id != 0xFF`: stock writes `(u32)prebuilt[k3].ptr - RendererLegacyStorageBaseInput` (an
 //!   offset into the console legacy storage) as an SH user-data dword through
 //!   `WriteComputeScalarArguments` / `CbSetShRegisterRangeDirect`. That value has no native meaning
-//!   so active or unproven scalar writes return [`Refusal::PrebuiltScalarStorageRelative`].
+//!   so scalar writes without a proven consumer return [`Refusal::PrebuiltScalarStorageRelative`].
 //! * Every input outside the shapes above (non-native effect or pass, selector or ordinal out of
 //!   range, null parameter layout, bind list outside the layout's list array, index outside the
 //!   k0/k3 counts, slot group outside the context tables, null constant source or prebuilt record,
@@ -266,6 +267,12 @@ pub(crate) trait PassRegistry {
     fn inactive_graphics_scalar(&self, _image: usize, _pass: usize, _id: u8) -> bool {
         false
     }
+    fn model_wetness_scalar(&self, _image: usize, _pass: usize) -> bool {
+        false
+    }
+    fn read_model_bytes(&self, mem: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
+        mem.read(src, bytes)
+    }
 }
 
 /// The native constant publisher (`PublishTransientShaderConstantRecord` on the block).
@@ -286,12 +293,20 @@ pub(crate) enum Op {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct ModelPayload {
+    pub(super) set: usize,
+    pub(super) effect: usize,
+    pub(super) bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Plan {
     pub pass: usize,
     pub ordinal: usize,
     /// `E+C70 + 24*ordinal`.
     pub record: usize,
     pub ops: Vec<Op>,
+    pub(super) payload: Option<ModelPayload>,
 }
 
 struct Layout {
@@ -377,6 +392,7 @@ pub(crate) fn plan<M: TitleMemory>(
     let flag = cursor.byte()?;
     let prebuilt = mem.u64_at(set + SET_PREBUILT).or_skip("binding set +48")? as usize;
     let mut ops = Vec::new();
+    let mut payload = None;
     let param_bytes = 4 * u64::from(mem.u8_at(effect + E_PARAM_DWORDS).or_skip("E+CFD")? as u8);
     let trailing = mem.u16_at(mem.global(TRAILING_SLOT_VA)).or_skip("word_E3F5362")? as u16;
 
@@ -387,7 +403,10 @@ pub(crate) fn plan<M: TitleMemory>(
             ops.push(Op::Constant { slot: trailing, src: ZEROS.as_ptr() as usize, bytes: param_bytes });
         }
     } else {
-        if id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id) {
+        let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
+        if active && !(id == 1 && layout.k3 == 1 && ordinal == 0 && name == "structure_lod_wetness"
+            && registry.model_wetness_scalar(image, pass))
+        {
             return skip(
                 Refusal::PrebuiltScalarStorageRelative,
                 format!(
@@ -400,8 +419,31 @@ pub(crate) fn plan<M: TitleMemory>(
         // 002EBC2F..002EBD3A: even when no stage accepts the scalar, LABEL_27
         // joins the epoch store at LABEL_28. Only the FF arm publishes a constant.
         if id != 0xFF || flag != 0 {
-            let entry = prebuilt + PREBUILT_BYTES * layout.k3;
-            if id == 0xFF && param_bytes != 0 && trailing != 0 {
+            let Some(entry) = prebuilt.checked_add(PREBUILT_BYTES * layout.k3)
+                .filter(|at| at.checked_add(PREBUILT_BYTES).is_some()) else {
+                return skip(Refusal::UnreadableInput, "prebuilt trailing record overflow");
+            };
+            if active {
+                // 002EBC2F..002EBD3A. VS6257 PC418 consumes dword 3 and PS5996
+                // PC1CC/620/7DC consume dwords 2, 0..1 and 4 via USER[11].
+                if param_bytes < 20 {
+                    return skip(Refusal::UnreadableInput, format!("{name} prebuilt[1] has only {param_bytes} bytes"));
+                }
+                let mut ptr = [0; 8];
+                registry.read_model_bytes(mem, entry, &mut ptr)
+                    .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} prebuilt[1]: {error:#}") })?;
+                let src = u64::from_le_bytes(ptr) as usize;
+                if src == 0 {
+                    return skip(Refusal::NullPrebuiltRecord, format!("{name} prebuilt[1] is null"));
+                }
+                if src.checked_add(param_bytes as usize).is_none() {
+                    return skip(Refusal::UnreadableInput, "model payload range overflow");
+                }
+                let mut bytes = vec![0; param_bytes as usize];
+                registry.read_model_bytes(mem, src, &mut bytes)
+                    .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} payload: {error:#}") })?;
+                payload = Some(ModelPayload { set, effect, bytes });
+            } else if id == 0xFF && param_bytes != 0 && trailing != 0 {
                 check_constant_slot(name, trailing)?;
                 let src = mem.u64_at(entry).or_skip("prebuilt trailing record")? as usize;
                 if src == 0 {
@@ -466,7 +508,7 @@ pub(crate) fn plan<M: TitleMemory>(
             ops.push(Op::Stamp { address: entry + PREBUILT_EPOCH });
         }
     }
-    Ok(Plan { pass, ordinal, record, ops })
+    Ok(Plan { pass, ordinal, record, ops, payload })
 }
 
 fn check_constant_slot(name: &str, slot: u16) -> std::result::Result<(), Skip> {
@@ -730,12 +772,15 @@ fn scalar_outside_stages(id: u8, window: Option<(u8, u8)>, ends: impl IntoIterat
     ends.peek().is_some() && ends.all(|end| end.is_some_and(|end| at >= end))
 }
 
-struct LiveRegistry;
+enum LiveRegistry {
+    Generic,
+    Model,
+}
 
 /// Shared reflection proof for a linked graphics pass. Missing metadata is
 /// insufficient to discard a storage-relative scalar.
 pub(crate) fn inactive_graphics_scalar(image: usize, pass: usize, id: u8) -> bool {
-    LiveRegistry.inactive_graphics_scalar(image, pass, id)
+    LiveRegistry::Generic.inactive_graphics_scalar(image, pass, id)
 }
 
 impl PassRegistry for LiveRegistry {
@@ -763,6 +808,40 @@ impl PassRegistry for LiveRegistry {
         scalar_outside_stages(id, window, ends)
     }
 
+    fn model_wetness_scalar(&self, image: usize, pass: usize) -> bool {
+        use crate::startup_effect_readiness::PassStages;
+        use crate::startup_native_pass_slots::{linked_scalar_window, native_pass_user_bytes};
+        use crate::startup_output::startup_row180_passtables::native_pass_identity;
+
+        if !matches!(self, Self::Model) {
+            return false;
+        }
+        let window = native_pass_user_bytes(image, pass).as_ref().and_then(linked_scalar_window);
+        if !matches!(window, Some((10, count)) if count > 1) {
+            return false;
+        }
+        let Some((_, ready, effect_ordinal, 0)) = native_pass_identity(image, pass) else { return false };
+        let Some(entry) = ready.effects().iter().find(|e| e.ordinal == effect_ordinal) else { return false };
+        let Some(PassStages::Graphics { vertex, fragment: Some(pixel), .. }) = entry.passes.first().map(|p| &p.stages) else {
+            return false;
+        };
+        (vertex.family, vertex.ordinal, pixel.family, pixel.ordinal) == (0, 6257, 1, 5996)
+            && [(*vertex, 0xc86b_6812_06be_16fd), (*pixel, 0xd544_8b76_0be4_ced1)].into_iter().all(|(stage, hash)| {
+                let Ok(input) = sv_shader::fxdb::pass_stage_input(&ready, &entry.passes[0].stages, stage) else {
+                    return false;
+                };
+                if sv_shader::fnv1a64(input.code) != hash { return false; }
+                ready.stage(stage).and_then(|s| s.program.as_ref())
+                    .is_some_and(|p| p.reflection.user_data_dwords.end > 11)
+            })
+    }
+
+    fn read_model_bytes(&self, _: &dyn TitleMemory, src: usize, bytes: &mut [u8]) -> Result<()> {
+        // RawMemory assumes stock CPU access. This record was only addressed
+        // by the console shader, so validate the entire span at the copy.
+        sv_core::startup_title_memory::read_title_memory(src as *const u8, bytes)
+    }
+
     fn pass_link(&self, image: usize, pass: usize) -> std::result::Result<(), String> {
         match crate::startup_native_pass_slots::native_pass_link(image, pass) {
             Ok(Some(_)) => Ok(()),
@@ -778,7 +857,7 @@ struct LivePublisher;
 /// 0009B44A inlines the same binding list and fixed-state operations as 002EBB00.
 /// A failed bind must stop before 0009BB00 can consume stale material state.
 pub(super) fn bind_model(image: usize, tls: usize, set: usize, ctx: usize, variation: u32) -> Result<Plan> {
-    serve(&mut RawMemory(image), &LiveRegistry, &mut LivePublisher, image, tls, set, ctx, variation)
+    serve(&mut RawMemory(image), &LiveRegistry::Model, &mut LivePublisher, image, tls, set, ctx, variation)
         .map_err(|why| anyhow::anyhow!("{}: {}", why.reason.name(), why.detail))
 }
 
@@ -816,7 +895,7 @@ pub unsafe extern "sysv64" fn skylinevice_apply_effect_technique_bindings(
         return DECLINED;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
-        serve(&mut RawMemory(image), &LiveRegistry, &mut LivePublisher, image, tls, set, ctx, pass_index)
+        serve(&mut RawMemory(image), &LiveRegistry::Generic, &mut LivePublisher, image, tls, set, ctx, pass_index)
     }));
     match result {
         Ok(Ok(_)) => {
@@ -1335,6 +1414,71 @@ mod tests {
             assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0);
             assert_eq!(m.u64_at(CTX + 0x40 + 8 * 5).unwrap(), 0xAAAA_0000);
             assert_eq!(p.1, vec![(0x2B, DATA, 48)]);
+        }
+    }
+
+    struct WetnessRegistry {
+        model: bool,
+    }
+
+    impl PassRegistry for WetnessRegistry {
+        fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
+            (image == IMAGE && effect == E).then_some("structure_lod_wetness")
+        }
+        fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
+            (image == IMAGE && pass == PASS0).then_some(("structure_lod_wetness", 0))
+        }
+        fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
+            Ok(())
+        }
+        fn model_wetness_scalar(&self, _: usize, _: usize) -> bool {
+            self.model
+        }
+    }
+
+    fn wetness(dwords: u8, src: usize) -> FakeMemory {
+        let mut m = world(&[1, 0, 0, 0], dwords);
+        m.put_u8(LAYOUT + L_K3, 1).unwrap();
+        m.put_u64(SET + SET_PREBUILT, PREBUILT as u64).unwrap();
+        m.put_u64(PREBUILT + 16, src as u64).unwrap();
+        m.put_u64(PREBUILT + 24, 0x44).unwrap();
+        m
+    }
+
+    #[test]
+    fn model_wetness_owns_full_snapshot_and_stamps_trailing_epoch() {
+        let mut m = wetness(8, DATA);
+        let mut p = publisher();
+        let expected: Vec<u8> = (0..32).collect();
+        m.write(DATA, &expected).unwrap();
+        let plan = serve(&mut m, &WetnessRegistry { model: true }, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap();
+        m.write(DATA, &[0; 32]).unwrap();
+        assert_eq!(plan.payload, Some(ModelPayload { set: SET, effect: E, bytes: expected }));
+        assert_eq!(plan.ops, vec![Op::Stamp { address: PREBUILT + 24 }]);
+        assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
+        assert_eq!(m.u64_at(PREBUILT + 16).unwrap(), DATA as u64);
+        assert!(p.1.is_empty());
+    }
+
+    #[test]
+    fn model_wetness_refuses_bad_sources_and_unowned_scalars_before_stores() {
+        for (model, size, src, id, k3, reason) in [
+            (true, 5, 0, 1, 1, Refusal::NullPrebuiltRecord),
+            (true, 4, DATA, 1, 1, Refusal::UnreadableInput),
+            (true, 5, usize::MAX - 4, 1, 1, Refusal::UnreadableInput),
+            (true, 5, DATA, 0, 1, Refusal::PrebuiltScalarStorageRelative),
+            (true, 5, DATA, 1, 2, Refusal::PrebuiltScalarStorageRelative),
+            (false, 5, DATA, 1, 1, Refusal::PrebuiltScalarStorageRelative),
+        ] {
+            let mut m = wetness(size, src);
+            m.put_u8(LISTS, id).unwrap();
+            m.put_u8(LAYOUT + L_K3, k3).unwrap();
+            let mut p = publisher();
+            let before = m.bytes.clone();
+            let err = serve(&mut m, &WetnessRegistry { model }, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap_err();
+            assert_eq!(err.reason, reason, "{}", err.detail);
+            assert!(p.1.is_empty());
+            assert_eq!(m.bytes, before);
         }
     }
 

@@ -1,0 +1,10 @@
+va	name	kind	comment
+0009B4F9	LoadInlineModelPrebuiltRecords	code	Binding set r13+30h holds 16-byte pointer and epoch entries. Null takes 000A83F9. Compare 002EBB00.
+0009B52D	ReadInlineModelMaterialScalarId	code	First byte in bind list selected at 0009B51B. FF branches to 000A6B4F. World66k structure_lod_wetness pass zero requests ID 1.
+0009B54F	LoadInlineModelTrailingPointerLow	code	Low dword of the trailing pointer at prebuilt[layout byte zero]. Slot 1 for the world66k wetness pass.
+0009B559	ComputeInlineModelMaterialRelativeOffset	code	Subtract low 32 bits of RendererLegacyStorageBaseInput from pointer low. Compare 002EBC50. Native material records use byte zero of a private buffer.
+0009B576	SelectInlineModelGraphicsUserDword	code	Add low seven ID bits to linked graphics base at +56h. Mounted structure_lod_wetness pass zero selects USER[11] with base 10.
+0009B5AA	StoreInlineModelMaterialScalarShadow	code	Context +1E6A8h holds linked graphics scalar shadow. VS6257 PC418 reads material dword 3 and PS5996 PC1CC,620,7DC read dwords 2,0-1,4 via USER[2]+540h and this offset.
+0009B5FA	CheckInlineModelFirstStageScalarRange	code	Compare user index to end byte at linked +168h stage +7. Out of range skips first scalar emission and still visits +178h stage.
+0009B630	CheckInlineModelSecondStageScalarRange	code	Compare user index to end byte at linked +178h stage +7. In range emits one scalar at 0009B64E.
+0009B69B	StampInlineModelTrailingRecordEpoch	code	Store zero-extended frame epoch at prebuilt[layout byte zero]+8 before texture list count at 0009B6A0. Compare 002EBD3A.

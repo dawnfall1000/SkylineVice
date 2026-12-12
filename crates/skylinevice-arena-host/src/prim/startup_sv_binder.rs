@@ -280,6 +280,8 @@ pub(crate) enum Source {
     /// Explicit depth material owner. Five T32 reads in mesh 0-5136 bound
     /// the dense image array. The live count travels in a separate buffer.
     MaterialImageBank,
+    /// VS6257 reads one 1D view. PS5996 reads four 2D views from the same material.
+    ModelImageBank,
     /// No engine slot can serve it; the named owner must claim the binding.
     Owner(String),
 }
@@ -394,10 +396,15 @@ pub(crate) struct PlannedBinding {
 }
 
 impl PlannedBinding {
+    fn explicit_image_bank(&self) -> bool {
+        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank)
+    }
+
     fn descriptor_count(&self) -> u32 {
         match self.source {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
             Source::MaterialImageBank => 5,
+            Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
             _ => 1,
         }
     }
@@ -601,7 +608,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::MaterialImageBank => bail!("material image bank requires an explicit mesh owner"),
+                Source::MaterialImageBank | Source::ModelImageBank => bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
                     out.owner_claims.push((stage.flags, format!("binding {}: {what}", d.binding)));
                     let binding = out.bindings.len() as u32;
@@ -806,7 +813,7 @@ impl BindPlan {
     }
 
     fn require_automatic_images(&self) -> Result<()> {
-        ensure!(!self.bindings.iter().any(|b| b.source == Source::MaterialImageBank),
+        ensure!(!self.bindings.iter().any(PlannedBinding::explicit_image_bank),
             "material image bank requires explicit descriptor writes");
         Ok(())
     }
@@ -1142,11 +1149,21 @@ pub(crate) unsafe fn create_layouts(device: &Device, plan: &BindPlan) -> Result<
 }
 
 fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimits) -> Result<()> {
-    for b in plan.bindings.iter().filter(|b| b.source == Source::MaterialImageBank) {
+    use sv_shader::ImageDim;
+    for b in plan.bindings.iter().filter(|b| b.explicit_image_bank()) {
+        let dim = match (&b.source, b.stages) {
+            (Source::MaterialImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
+            (Source::ModelImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D1,
+            (Source::ModelImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::D2,
+            _ => bail!("invalid material image bank stage {:?} at binding {}", b.stages, b.binding),
+        };
         ensure!(
-            b.ty == vk::DescriptorType::SAMPLED_IMAGE && b.stages == vk::ShaderStageFlags::MESH_EXT
+            b.ty == vk::DescriptorType::SAMPLED_IMAGE
                 && b.slot.is_none() && b.immutable.is_none()
-                && matches!(b.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: sv_shader::ImageDim::D2 }),
+                && b.detail == (BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim })
+                && (b.source != Source::ModelImageBank || b.kind == (DescKind::SampledImage {
+                    dim, arrayed: false, ms: false, comp: sv_shader::Comp::Float,
+                })),
             "invalid material image bank layout at binding {}", b.binding
         );
     }
@@ -1170,7 +1187,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
 unsafe fn create_layouts_with_limit(device: &Device, plan: &BindPlan, enabled_limit: Option<f32>) -> Result<Layouts> {
     ensure!(plan.owner_claims.is_empty(), "sv-shader layout has unserved {:?}", plan.owner_claims);
     plan.require_inline_bound()?;
-    let material = plan.bindings.iter().any(|b| b.source == Source::MaterialImageBank);
+    let material = plan.bindings.iter().any(PlannedBinding::explicit_image_bank);
     if material {
         crate::vk_device::with_startup_device(|instance, physical, owner| {
             ensure!(owner.handle() == device.handle(), "material bank has a different Vulkan owner");
@@ -1808,6 +1825,63 @@ mod tests {
         limits.max_descriptor_set_sampled_images = 5;
         limits.max_per_stage_descriptor_sampled_images = 4;
         assert!(check_material_image_limits(&plan, &limits).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn model_image_bank_layout_separates_mesh_and_fragment_views() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let stage = |kind, binding, dim| {
+            let mut stage = sampler_bank_stage();
+            stage.stage = kind;
+            let mut array = desc(binding, DescKind::SampledImage {
+                dim, arrayed: false, ms: false, comp: Comp::Float,
+            }, 0, vec![(0x10, true)], 0);
+            array.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+            array.source.dynamic = true;
+            stage.descriptors = vec![array];
+            stage
+        };
+        let mesh = stage(sv_shader::Stage::Mesh, 6, ImageDim::D1);
+        let pixel = stage(sv_shader::Stage::Pixel, 4, ImageDim::D2);
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        let mut plan = plan(&user, &[], &[
+            StageProgram { flags: vk::ShaderStageFlags::MESH_EXT, lowered: &mesh, vertex_tables: vec![], user_end: 2 },
+            StageProgram { flags: vk::ShaderStageFlags::FRAGMENT, lowered: &pixel, vertex_tables: vec![], user_end: 2 },
+        ])?;
+        assert_eq!(plan.owner_claims.len(), 2);
+        plan.owner_claims.clear();
+        for b in &mut plan.bindings {
+            assert!(matches!(b.source, Source::Owner(_)));
+            b.source = Source::ModelImageBank;
+        }
+        assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, 4]);
+        assert!(plan.require_automatic_images().is_err());
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 5, max_per_stage_descriptor_sampled_images: 4, ..Default::default()
+        };
+        check_material_image_limits(&plan, &limits)?;
+        assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 4, ..limits
+        }).is_err());
+        assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+            max_per_stage_descriptor_sampled_images: 3, ..limits
+        }).is_err());
+        let rejects = |index: usize, change: fn(&mut PlannedBinding)| {
+            let mut bad = plan.clone();
+            change(&mut bad.bindings[index]);
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+        };
+        rejects(0, |b| b.stages |= vk::ShaderStageFlags::FRAGMENT);
+        rejects(1, |b| b.stages = vk::ShaderStageFlags::MESH_EXT);
+        rejects(0, |b| b.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 });
+        rejects(1, |b| b.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 16, dim: ImageDim::D2 });
+        rejects(0, |b| b.kind = DescKind::SampledImage { dim: ImageDim::D1, arrayed: true, ms: false, comp: Comp::Float });
+        rejects(1, |b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: true, comp: Comp::Float });
+        rejects(1, |b| b.kind = DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Uint });
+        rejects(0, |b| b.ty = vk::DescriptorType::STORAGE_IMAGE);
+        rejects(1, |b| b.immutable = Some([0; 4]));
+        rejects(0, |b| b.slot = Some(SlotKey { stage: 0, table: Table::A, slot: 1, dword: 0 }));
         Ok(())
     }
 

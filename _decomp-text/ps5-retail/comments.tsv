@@ -13686,10 +13686,19 @@ va	kind	text
 0009B474	line_rpt	world66g [45b2d4a01b54:3] | RDX becomes the new pass. RSI is ctx+121D8. Native graphics entries in world66g use 16-byte handles. Ordinal and linked marker are not console side pointers.
 0009B47B	line_rpt	world66g [45b2d4a01b54:4] | Equal addresses retain current pass. Different addresses enter the 9D051 side comparison. RCX stays the ordinal through 9B481.
 0009B481	line_rpt	world66g [45b2d4a01b54:5] | Shared continuation loads effect+C70 and selects its 24-byte record at RCX. 9B490 publishes to ctx+125D8 before the fixed-state bits.
+0009B4F9	line_rpt	world66l [ce92c0febdea:2] | Binding set r13+30h holds 16-byte pointer and epoch entries. Null takes 000A83F9. Compare 002EBB00.
 0009B51B	line_rpt	world66g [45b2d4a01b54:6] | Per-pass u16 from parameter layout+58, added to the byte list at +60. Binding set+30 chooses prebuilt or direct constant sources.
+0009B52D	line_rpt	world66l [ce92c0febdea:3] | First byte in bind list selected at 0009B51B. FF branches to 000A6B4F. World66k structure_lod_wetness pass zero requests ID 1.
+0009B54F	line_rpt	world66l [ce92c0febdea:4] | Low dword of the trailing pointer at prebuilt[layout byte zero]. Slot 1 for the world66k wetness pass.
+0009B559	line_rpt	world66l [ce92c0febdea:5] | Subtract low 32 bits of RendererLegacyStorageBaseInput from pointer low. Compare 002EBC50. Native material records use byte zero of a private buffer.
 0009B571	line_rpt	r57: pass[+0x56]+i receives a 32-bit value ([table+16*i]-[global]) written at 0009B5AA, not a pointer: the only non-pointer user-dword producer found for linked passes. r54-p5 (static). [movzx r15d, byte ptr [r14 + 0x56]] | [ida-queue-r54-p5.json]
+0009B576	line_rpt	world66l [ce92c0febdea:6] | Add low seven ID bits to linked graphics base at +56h. Mounted structure_lod_wetness pass zero selects USER[11] with base 10.
+0009B5AA	line_rpt	world66l [ce92c0febdea:7] | Context +1E6A8h holds linked graphics scalar shadow. VS6257 PC418 reads material dword 3 and PS5996 PC1CC,620,7DC read dwords 2,0-1,4 via USER[2]+540h and this offset.
+0009B5FA	line_rpt	world66l [ce92c0febdea:8] | Compare user index to end byte at linked +168h stage +7. Out of range skips first scalar emission and still visits +178h stage.
 0009B616	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+0009B630	line_rpt	world66l [ce92c0febdea:9] | Compare user index to end byte at linked +178h stage +7. In range emits one scalar at 0009B64E.
 0009B64E	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+0009B69B	line_rpt	world66l [ce92c0febdea:10] | Store zero-extended frame epoch at prebuilt[layout byte zero]+8 before texture list count at 0009B6A0. Compare 002EBD3A.
 0009B878	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
 0009BA1F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0009BAD7	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0

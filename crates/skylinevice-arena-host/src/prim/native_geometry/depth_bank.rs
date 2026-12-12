@@ -99,20 +99,35 @@ pub(crate) fn resolve(
     raw: &[u8; 80],
 ) -> Result<Bank> {
     dense(raw, |id, dest| {
-        let Some(target) = resolve_heap_index(image, id) else {
-            return streamed(mem, material, effect, dest, id, |record| {
-                depth_images::sampled(image, record)
-            }).with_context(|| format!("material={material:#x} destination={dest}"));
-        };
-        let binding = depth_images::sampled(image, target.record)?;
-        ensure!(
-            matches!(&binding, NativeBinding::Image { image, view, .. }
-                if *view == target.view && *image == target.image.image),
-            "T32 record {:#x} no longer matches image {:?} view {:?}",
-            target.record, target.image.image, target.view
-        );
-        Ok(binding)
+        material_image(mem, image, material, effect, dest, id, ash::vk::ImageViewType::TYPE_2D)
     })
+}
+
+/// Shared T32 lookup. Match the live heap token and lease the native view
+/// before the caller remaps any indices in its private record.
+pub(in crate::native_geometry) fn material_image(
+    mem: &dyn TitleMemory,
+    image: usize,
+    material: usize,
+    effect: usize,
+    dest: usize,
+    id: u32,
+    dimension: ash::vk::ImageViewType,
+) -> Result<NativeBinding> {
+    let sample = |record| depth_images::sampled_as(image, record, dimension);
+    let Some(target) = resolve_heap_index(image, id) else {
+        return streamed(mem, material, effect, dest, id, |record| {
+            sample(record)
+        }).with_context(|| format!("material={material:#x} destination={dest}"));
+    };
+    let binding = sample(target.record)?;
+    ensure!(
+        matches!(&binding, NativeBinding::Image { image, view, .. }
+            if *view == target.view && *image == target.image.image),
+        "T32 record {:#x} no longer matches image {:?} view {:?}",
+        target.record, target.image.image, target.view
+    );
+    Ok(binding)
 }
 
 fn dense(raw: &[u8; 80], mut lookup: impl FnMut(u32, usize) -> Result<NativeBinding>) -> Result<Bank> {

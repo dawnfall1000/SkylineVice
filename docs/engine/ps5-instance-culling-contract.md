@@ -375,3 +375,16 @@ The Xbox drawpacket_build hook at RVA 035A3B80 publishes 92 bytes through item+6
 | 00300D96, 00300E68 | USER[10] bit 28 selects the single list. The private bank has one entry and base zero. Argument and queue leases last through frame retirement. | VS6303 PCs 0080–00C4 fetch an ID, mask to 16 bits and feed the mesh body. |
 
 The private row replaces lane allocation for the forward implicit-instance case. Reverse records, alternate transforms and phase 65 remain outside this route. Forward variation is 2 + 2 × (flags & 300h != 0) + (phase == 65). Variations 2 and 3 share CS656, while 4 and 5 use CS657. Phase 65 uses different camera product inputs. CS656 PCs D84–D94 compute a nonnegative integral mip in v17, with a coarser integral alternative at DF0. The four red gathers use the verified border sampler. Only matching code hashes enable the integral fetch path. The ignored `mounted_model_family` test reads `SKYLINEVICE_SHADERS_RPF` and optionally writes `SV_MODEL_CENSUS`. Each row records stage identity, reflected bindings, push fields and failures. Graphics coverage counts planning with synthetic slot IDs. Only live recording can verify actual views and lifetime.
+
+### Job 70 prebuilt material and typed texture arrays
+
+At 0009B4F9 the model path reads the prebuilt array from the binding set at +30h. A null array takes 000A83F9. The first list byte at 0009B52D selects either a constant path (FF), a compute path (high bit set) or a graphics scalar. Graphics subtracts the low storage base from the low trailing pointer at 0009B559 and adds the linked user base at 0009B576. The index selects a shadow at context +1E6A8h and is checked separately against the two linked stage limits. The epoch store at 0009B69B precedes the texture list. See the [named sites](boundary-coverage/world66l-names.tsv) and local partial pseudo-C in `target/pseudoc/00/0009B250.manual.c`.
+
+For structure_lod_wetness pass 0, the linked base is 10 and the window contains two dwords. USER[10] selects the private CS656 visibility bank. USER[11] is a byte offset into storage at USER[2]+540h, shared across both stages. The native producer copies the engine record while the binding set is current, retains it across the guest callback and writes the frame epoch. The private upload starts at offset zero. The [model material binder](../../crates/skylinevice-arena-host/src/prim/native_geometry/model_material.rs) remaps only the consumed texture IDs. The title's memory and global heap keep the original IDs.
+
+| Mounted reader | Shader PCs | Record dwords | Native view and count |
+|---|---|---|---|
+| VS6257, c86b681206be16fd | 418, 4C8, 6A0 | 3 | One sampled 1D view at local binding 6, count at 13 |
+| PS5996, d5448b760be4ced1 | 1CC, 620, 7DC | 0, 1, 2, 4 | Four sampled 2D views at local binding 4, count at 19 |
+
+Each runtime T32 load uses USER[0]+10h. The layout remaps local binding numbers after joining the stages. Mesh and pixel share binding 3 for the private storage record. Each sampled view must resolve to a live heap entry or match the streamed record token through the material destination map. The draw owns the upload and image leases through retirement. Validation of the live records, sampled contents and GPU execution requires the normal title path.

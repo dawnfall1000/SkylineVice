@@ -273,7 +273,7 @@ pub(super) fn claim_model(plan: &BindPlan, lowered: &Lowered) -> Result<(BindPla
     claim_queue(plan, &lowered.descriptors)
 }
 
-fn queue_limits(
+pub(super) fn queue_limits(
     rec: &chokes::Recording<'_>,
     enabled: EnabledShaderFeatures,
 ) -> Result<vk::PhysicalDeviceLimits> {
@@ -293,7 +293,7 @@ fn queue_limits(
     })
 }
 
-fn metadata(
+pub(super) fn metadata(
     image: usize,
     bytes: &[u8],
     limits: &vk::PhysicalDeviceLimits,

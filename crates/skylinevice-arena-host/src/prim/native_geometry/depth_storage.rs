@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 #[path = "depth_bank.rs"]
 mod depth_bank;
+pub(in crate::native_geometry) use depth_bank::material_image;
 #[path = "depth_images.rs"]
 mod depth_images;
 #[path = "depth_material_inputs.rs"]

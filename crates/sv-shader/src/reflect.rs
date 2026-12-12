@@ -973,12 +973,12 @@ struct LoadFacts {
     buffer_base: bool,
 }
 
-/// One V# slot can have separate Vulkan declarations for its texel and raw views.
+/// One table can have separate Vulkan declarations by buffer view or sampled image dimension.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum View {
     Default,
     RuntimeTexel,
-    /// r388: a runtime-indexed T# table sampled as a cube (its own binding next to a 2D use of the same table)
+    RuntimeD1,
     RuntimeCube,
 }
 
@@ -1531,7 +1531,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
-                    let r16 = opts.storage_formats.get(&o.key()) == Some(&StorageImageFormat::R16Uint);
+                    let storage = opts.storage_formats.get(&o.key());
+                    let r16 = storage == Some(&StorageImageFormat::R16Uint);
                     let index = index_at(site, site.syms[0], &o, 1, img.srsrc).map_err(|why|
                         unsup(&format!("runtime-indexed descriptor {} needs an aligned dominating T# table load: {why}", o.key())))?;
                     // r388: a runtime-indexed cube sample (tl.bin 0x2f38 `image_sample_lz`, dim 3): explicit LOD, or
@@ -1542,7 +1543,13 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             && m.deriv == crate::mem::model::Deriv::None && !m.g16 && !img.unorm,
                         _ => false,
                     };
-                    let supported_image_use = cube_sample ||
+                    // VS6257 queries the width of a 1D table entry at 0x4c8, then fetches a texel at 0x6a0.
+                    let d1_read = img.dim == ImageDim::D1 && storage.is_none() && !img.d16 && match img.kind {
+                        ImageKind::ResInfo => img.dmask == 1,
+                        ImageKind::Load { pck: None, mip: false } => true,
+                        _ => false,
+                    };
+                    let supported_image_use = d1_read || cube_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -1601,7 +1608,11 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     e.compare |= mods.is_some_and(|m| m.compare);
                     e.unorm |= img.unorm;
                 }
-                let view = if o.dynamic && img.dim == ImageDim::Cube { View::RuntimeCube } else { View::Default };
+                let view = match (o.dynamic, img.dim) {
+                    (true, ImageDim::D1) => View::RuntimeD1,
+                    (true, ImageDim::Cube) => View::RuntimeCube,
+                    _ => View::Default,
+                };
                 let res = (o, view);
                 site_keys.push((pc, Some(res.clone()), samp_key));
                 let acc = accs.entry(res).or_default();

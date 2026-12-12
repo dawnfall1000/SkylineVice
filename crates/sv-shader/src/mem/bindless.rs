@@ -208,8 +208,9 @@ pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
     let path = cx.descriptors[array_binding as usize].source.clone();
     // The aligned dynamic path has byte 0. Keep this internal key distinct
     // from the raw SSBO array's stride metadata when the two views coexist.
-    // r388: a second (non-2D) array over the same table gets its own count binding key
+    // Each dimension over the same T# table needs an independent count.
     let byte = match cx.descriptors[array_binding as usize].detail {
+        BindingDetail::RuntimeSampledImageArray { dim: crate::api::ImageDim::D1, .. } => u32::MAX - 4,
         BindingDetail::RuntimeSampledImageArray { dim, .. } if dim != crate::api::ImageDim::D2 => u32::MAX - 3,
         _ => u32::MAX - 1,
     };
@@ -352,24 +353,76 @@ mod tests {
 
     #[test]
     fn emits_native_indexed_sampled_image_and_count() {
-        let code = [
-            0xf408_0200u32, 0xfa00_0010, // s_load_dwordx4 s[8:11], s[0:1], 0x10
-            0x8f6a_8502, // s_lshl_b32 s106, s2, 5
-            0xf42c_0204, 0xd400_0000, // s_buffer_load_dwordx8 s[8:15], s[8:11], s106
-            0xbeea_0381, // s_mov_b32 s106, 1
+        let code = image_table_code(&[
             0xf038_0b08, 0x0002_0100, // image_get_resinfo v[1:3], v0, s[8:15], dmask=0xb, dim=2D
             0xf004_0108, 0x0002_0400, // image_load_mip v4, v[0:2], s[8:15], dmask=1, dim=2D
-            0xbf81_0000,
-        ].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
-        let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, &code);
-        input.user_sgprs = 3;
-        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
-        let lowered = crate::lower(&input, &Options::default()).unwrap();
+        ]);
+        let lowered = crate::lower(&image_table_input(&code), &Options::default()).unwrap();
         let [images, count] = lowered.descriptors.as_slice() else { panic!("expected image array and count") };
         assert_eq!(images.source.key(), "USER[0]{0x10}+0x0[]");
         assert_eq!(images.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: crate::api::ImageDim::D2 });
         assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: images.binding });
         assert_eq!(images.source, count.source);
+    }
+
+    fn image_table_code(accesses: &[u32]) -> Vec<u8> {
+        [
+            0xf408_0200u32, 0xfa00_0010, // load T# table V# from USER[0]+0x10
+            0x8f6a_8502, 0xf42c_0204, 0xd400_0000, // load s[8:15] at s2 << 5
+            0xbeea_0381, // reuse s106
+        ].into_iter().chain(accesses.iter().copied()).chain([0xbf81_0000]).flat_map(u32::to_le_bytes).collect()
+    }
+
+    fn image_table_input(code: &[u8]) -> StageInput<'_> {
+        let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, code);
+        input.user_sgprs = 3;
+        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+        input
+    }
+
+    #[test]
+    fn runtime_table_1d_width_and_fetch_keep_separate_counts_from_2d() {
+        use crate::api::ImageDim;
+        let code = image_table_code(&[
+            0xf038_0100, 0x0002_0300, // width, dim=1D
+            0xf000_0f00, 0x0002_0400, // image_load v[4:7], dim=1D
+            0xf004_0108, 0x0002_0800, // image_load_mip v8, dim=2D
+        ]);
+        let lowered = crate::lower(&image_table_input(&code), &Options::default()).unwrap();
+        assert_eq!(lowered.descriptors.len(), 4);
+        for dim in [ImageDim::D1, ImageDim::D2] {
+            let detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+            let images = lowered.descriptors.iter().find(|d| d.detail == detail).unwrap();
+            assert_eq!(images.source.key(), "USER[0]{0x10}+0x0[]");
+            let count = BindingDetail::RuntimeSampledImageCount { array_binding: images.binding };
+            assert!(lowered.descriptors.iter().any(|d| d.detail == count && d.source == images.source));
+        }
+        let check = crate::harness::spvcheck::check_module(&lowered.spirv);
+        assert!(check.ok(), "{:?}", check.errors);
+    }
+
+    #[test]
+    fn runtime_table_1d_refuses_other_queries_mip_packed_and_storage() {
+        use crate::reflect::{ReflectOptions, StorageImageFormat, reflect};
+        // Packed access is rejected by the instruction decoder before reflection.
+        let packed = image_table_code(&[0xf008_0100, 0x0002_0300]);
+        let error = crate::lower(&image_table_input(&packed), &Options::default()).err().expect("packed 1D load");
+        assert!(format!("{error:#}").contains("MIMG opcode 0x2"), "{error:#}");
+        for (access, storage) in [
+            (0xf038_0300, false), // width and height
+            (0xf004_0100, false), // load_mip
+            (0xf020_0100, false), // store
+            (0xf000_0100, true), // storage view
+        ] {
+            let code = image_table_code(&[access, 0x0002_0300]);
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut opts = ReflectOptions::default();
+            if storage {
+                opts.storage_formats.insert("USER[0]{0x10}+0x0[]".into(), StorageImageFormat::R16Uint);
+            }
+            let e = reflect(&prog, &image_table_input(&code), &opts).err().unwrap_or_else(|| panic!("accepted {access:#x} storage={storage}"));
+            assert!(format!("{e:?}").contains("unsupported T# access"), "{access:#x}: {e:?}");
+        }
     }
 
     /// r388 follow-up 10: the T# table sampled as a cube with explicit LOD (tl.bin 0x2f38 `image_sample_lz` dim 3) and

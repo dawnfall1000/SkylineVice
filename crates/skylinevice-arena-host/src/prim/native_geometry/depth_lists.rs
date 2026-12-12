@@ -51,6 +51,7 @@ mod depth_record;
 mod depth_sets;
 #[path = "depth_storage.rs"]
 mod depth_storage;
+pub(super) use depth_storage::material_image;
 #[path = "depth_target.rs"]
 mod depth_target;
 #[path = "depth_techniques.rs"]

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66k](docs/engine/boundary-coverage/world62.md#world66k-model-list-addressing) recorded six job 70 model effects including standard_2lyr_pxm. The first refusal was structure_lod_wetness pass zero at the prebuilt material binding. The world frame remains unsubmitted.
-- **Next** — Resolve the material record, its 1D and 2D textures and the shared mesh and pixel bindings. Verify world submission, completion and visible 3D. Recheck the reported transition flash.
+- **Last boot** — [world66l](docs/engine/boundary-coverage/world62.md#world66l-wetness-material-analysis) bound structure_lod_wetness and reached job 70 phase 2. Recording refused before its indirect draw. The stderr tail cut off the underlying error. The world frame remains unsubmitted.
+- **Next** — Capture the recording error and live material inputs together. Verify the texture views, remaining slot owners, world submission, completion and visible 3D. Recheck the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66l)
+
+[Wetness material binding](docs/engine/boundary-coverage/world62.md#world66l-wetness-material-analysis) passed the previous scalar stop. Both generated shaders passed Vulkan validation. Verified nine new canonical instruction sites and extended the named manual 0009B250 pseudo-C. The draw remains unverified.
 
 ### 2026-12-12 (world66k)
 

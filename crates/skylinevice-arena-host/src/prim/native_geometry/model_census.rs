@@ -65,6 +65,7 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = false;
     let mut layered = false;
+    let mut wetness = false;
     let mut siblings = std::collections::BTreeSet::new();
     let mut totals = [0; 4];
     for effect in ready.effects() {
@@ -153,6 +154,17 @@ fn mounted_model_family() -> Result<()> {
                     ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);
                     traced = true;
                 }
+                if name == "structure_lod_wetness" && pass.ordinal == 0 {
+                    ensure!((id.family, id.ordinal, hash) == (0, 6257, 0xc86b_6812_06be_16fd), "wetness mesh changed");
+                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("wetness PS")?)?;
+                    ensure!(sv_shader::fnv1a64(ps.code) == 0xd544_8b76_0be4_ced1, "wetness pixel changed");
+                    let mut joined = bound.clone();
+                    super::model_material::claim(&mut joined)?;
+                    let pushes = super::model_material::push(&joined, 0x1000_0000)?;
+                    ensure!(pushes.len() == 2 && pushes.iter().all(|(_, _, bytes)|
+                        bytes[40..44] == 0x1000_0000u32.to_le_bytes() && bytes[44..48] == [0; 4]), "wetness push");
+                    wetness = true;
+                }
                 if pxm {
                     ensure!((id.family, id.ordinal, hash) == (0, 2715, 0xe68f_78d0_2195_ba4f),
                         "changed standard_2lyr_pxm pass zero");
@@ -185,6 +197,7 @@ fn mounted_model_family() -> Result<()> {
     ensure!(traced && totals[3] == 10, "missing job 70 model bank or compute plan");
     ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
         "missing scheduled model list sibling in {siblings:?}");
+    ensure!(wetness, "missing structure_lod_wetness material plan");
     ensure!(layered, "missing standard_2lyr_pxm pass zero plan");
     ensure!(compute == [true; 10], "selector zero coverage {compute:?}");
     Ok(())
