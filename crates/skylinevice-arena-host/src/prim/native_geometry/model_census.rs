@@ -32,9 +32,7 @@ impl Layout {
     }
 }
 
-#[test]
-#[ignore = "requires local retail shader archive"]
-fn mounted_model_family() -> Result<()> {
+fn mounted_models() -> Result<std::sync::Arc<sv_effects::startup_effect_db::EffectCatalog>> {
     let mut file = sv_core::dump::open_shaders_rpf()?;
     file.seek(SeekFrom::Start(0x40000))?;
     let mut bytes = vec![0; 0x0E90_0DBF];
@@ -52,7 +50,76 @@ fn mounted_model_family() -> Result<()> {
         )
         .map_err(|e| anyhow::anyhow!("decode: {e:?}"))?,
     );
-    let ready = EffectReadiness::build(db, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    Ok(db)
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
+fn mounted_model_shared_fields() -> Result<()> {
+    use crate::startup_reader_draws::{SlotKey, Table::{A, B}};
+    use std::sync::Arc;
+    use sv_effects::{
+        startup_effect_db::decode_mode_zero,
+        startup_effect_semantics::prepare_effect_semantics,
+        startup_full_effects::FullEffectCatalog,
+    };
+
+    // ID assignment starts in the init member. The family census below uses
+    // synthetic IDs for layout coverage and cannot verify live slot identity.
+    let mut file = sv_core::dump::open_shaders_rpf()?;
+    file.seek(SeekFrom::Start(0x0e98_0000))?;
+    let mut bytes = vec![0; 0x1a433c];
+    file.read_exact(&mut bytes)?;
+    let path = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+    let init = Arc::new(decode_mode_zero(
+        MountedMember {
+            expected_path: path,
+            opened_path: path,
+            logical_len: bytes.len(),
+            extended_stages: false,
+        },
+        bytes.into(),
+    ).map_err(|e| anyhow::anyhow!("{e:?}"))?);
+    let initial_ids = prepare_effect_semantics(&init, "im")?;
+    let initial = EffectReadiness::build(init, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let db = mounted_models()?;
+    let ready = EffectReadiness::build(db.clone(), false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let full = FullEffectCatalog::<()>::prepare(
+        Arc::new(initial), db, initial_ids, false,
+    )?;
+    let name = "structure_lod_wetness";
+    let effect = ready.effect(name).context("missing wetness effect")?;
+    let link = link_graphics_pass(&ready, effect, name, 0, &mut |class, hash| {
+        full.semantics().lookup(class, hash).map_or(0, |id| id.value())
+    })?;
+    let keys = link.keys();
+    for (stage, table, dword, hash, slot) in [
+        (0, A, 76, 0xDAAF2AC8, 4),
+        (0, A, 96, 0x0048742C, 144),
+        (0, A, 106, 0x6E8725E4, 146),
+        (0, A, 122, 0xBD93BF83, 153),
+        (0, A, 144, 0x9B65BDAD, 100),
+        (0, A, 178, 0xE9DA8713, 145),
+        (0, B, 248, 0x78262FB4, 261),
+        (0, B, 500, 0xC6F8AAEE, 165),
+        (0, B, 580, 0x12A7C75B, 168),
+        (0, B, 660, 0x136D4AF8, 154),
+        (1, A, 0, 0xE688861E, 283),
+        (1, A, 2, 0xA96F368C, 285),
+        (1, A, 4, 0x3D717C13, 284),
+    ] {
+        let id = full.semantics().lookup(0, hash).context("missing shared semantic")?.value();
+        assert_eq!(id >> 2, slot, "{hash:08X}");
+        let key = SlotKey { stage, table, slot, dword };
+        ensure!(keys.contains(&key), "{hash:08X} missing {key:?}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
+fn mounted_model_family() -> Result<()> {
+    let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let mut report: Box<dyn Write> = match std::env::var_os("SV_MODEL_CENSUS") {
         Some(file) => Box::new(std::io::BufWriter::new(std::fs::File::create(file)?)),
         None => Box::new(std::io::sink()),

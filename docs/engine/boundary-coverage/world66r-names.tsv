@@ -1,0 +1,11 @@
+va	name	kind	comment
+029938F3	CreateRetailExposureGridRoot0	code	Create one 16-byte typed grid element. The current ring reader 0091E35C selects either this root or the sibling at receiver +40h.
+029938FC	PublishRetailExposureGridRoot0	code	Receiver +38h gets the typed root itself. Its +28h references the inline view. Separate raw alias at receiver +48h.
+02993927	PublishRetailExposureRawAlias0	code	Receiver +48h gets the raw alias from 0135DB40. Distinct from the current lookup at 0091E35C.
+0299395D	CreateRetailExposureGridRoot1	code	Create second 16-byte exposure grid. The native grid owner retains the allocation, base offset and generation.
+02993966	PublishRetailExposureGridRoot1	code	Receiver +40h gets the root selected by 0091E35C when the ring index is one. Observed inline auxiliary at backing +40h during world66q.
+02993989	PublishRetailExposureRawAlias1	code	Receiver +50h gets the separate raw alias for ring index one.
+081D80BC	CreateRetailParticleSharedGrid	code	025D58D0 arguments include 32 records, stride 12, flags 88h. PS5996 reads BD93BF83 through offset EFh.
+081D80E0	PublishRetailParticleSharedGrid	code	Store root at 0D51BC10. 0164DD13 consumes its primary record at +28h.
+081D80EE	CreateRetailParticleGridRawAlias	code	0135DB40 raw alias uses the same backing, separate from the primary record at +28h.
+081D810C	PublishRetailParticleGridRawAlias	code	Store the raw alias returned at 081D80EE. The model grid load uses the root at 0D51BC10.

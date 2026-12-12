@@ -112934,6 +112934,12 @@ va	kind	text
 0299369D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 029936C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0299389F	line_rpt	r66 [r62-w2-15] w2-15: luminance region-0 window (to 02993AD9) owns 029938F3..02993AD0; region 1 (02993B8E..02993BD2) owns 02993BB9.
+029938F3	line_rpt	world66r [1b1885a5c6cd:2] | Create one 16-byte typed grid element. The current ring reader 0091E35C selects either this root or the sibling at receiver +40h.
+029938FC	line_rpt	world66r [1b1885a5c6cd:3] | Receiver +38h gets the typed root itself. Its +28h references the inline view. Separate raw alias at receiver +48h.
+02993927	line_rpt	world66r [1b1885a5c6cd:4] | Receiver +48h gets the raw alias from 0135DB40. Distinct from the current lookup at 0091E35C.
+0299395D	line_rpt	world66r [1b1885a5c6cd:5] | Create second 16-byte exposure grid. The native grid owner retains the allocation, base offset and generation.
+02993966	line_rpt	world66r [1b1885a5c6cd:6] | Receiver +40h gets the root selected by 0091E35C when the ring index is one. Observed inline auxiliary at backing +40h during world66q.
+02993989	line_rpt	world66r [1b1885a5c6cd:7] | Receiver +50h gets the separate raw alias for ring index one.
 029939EE	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 02993EA4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02993EC6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -306964,6 +306970,10 @@ va	kind	text
 081D802D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 081D8050	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 081D8072	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+081D80BC	line_rpt	world66r [1b1885a5c6cd:8] | 025D58D0 arguments include 32 records, stride 12, flags 88h. PS5996 reads BD93BF83 through offset EFh.
+081D80E0	line_rpt	world66r [1b1885a5c6cd:9] | Store root at 0D51BC10. 0164DD13 consumes its primary record at +28h.
+081D80EE	line_rpt	world66r [1b1885a5c6cd:10] | 0135DB40 raw alias uses the same backing, separate from the primary record at +28h.
+081D810C	line_rpt	world66r [1b1885a5c6cd:11] | Store the raw alias returned at 081D80EE. The model grid load uses the root at 0D51BC10.
 081D81F9	line_rpt	r66 [r62-s569] [D51BD90] non-null only on re-init (writer 081D82B1, clearer 081E2D7F); lane release unreachable at first init.
 081D8313	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 081D8365	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680

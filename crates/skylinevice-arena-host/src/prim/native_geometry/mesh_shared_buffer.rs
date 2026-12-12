@@ -1,5 +1,5 @@
 //! Fill empty read-only model table A fields from the two live engine
-//! publications used by PS5996. The title still owns the ring and grid.
+//! publications used by PS5996. Row 189 can own the grid without a guest root.
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::startup_prim_rawview::{RootBacking, resolve_root};
 use crate::{startup_reader_chokes as chokes, startup_reader_draws as draws};
@@ -11,6 +11,13 @@ const RING_INDEX: u32 = 0x0BF0_3ABC;
 const TEMPORAL_TABLE: u32 = 0x0BF0_3728;
 const GRID_ID: u32 = 0x0C03_6AB0;
 const GRID_ROOT: u32 = 0x0D51_BC10;
+const GRID_BYTES: u64 = 0x180;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Selection {
+    Guest(Source),
+    NativeGrid { id: u16, cell: usize },
+}
 
 #[derive(Debug, PartialEq, Eq)]
 struct Source {
@@ -22,7 +29,7 @@ struct Source {
     required: u64,
 }
 
-fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Source>> {
+fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Selection>> {
     if key.table != draws::Table::A {
         return Ok(None);
     }
@@ -47,12 +54,18 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Source>> 
         if grid == 0 || grid >> 2 != key.slot {
             return Ok(None);
         }
+        // 081D80BC and 081D80EE publish the row 189 buffer and its alias
+        // in the native registry while the guest root remains empty.
+        let root = mem.global_ptr(GRID_ROOT)?;
+        if root == 0 {
+            return Ok(Some(Selection::NativeGrid {
+                id: grid,
+                cell: mem.global(GRID_ROOT),
+            }));
+        }
         // PS5996 PC8F4 needs bytes through EFh.
-        (GRID_ID, grid, None, mem.global_ptr(GRID_ROOT)?, 0xF0)
+        (GRID_ID, grid, None, root, 0xF0)
     };
-    if backing == 0 {
-        return Ok(None);
-    }
     let field = backing
         .checked_add(0x28)
         .context("shared buffer record address overflow")?;
@@ -60,14 +73,14 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey) -> Result<Option<Source>> 
         .checked_add(7)
         .context("shared buffer record read overflow")?;
     let record = mem.u64_at(field)? as usize;
-    Ok((record != 0).then_some(Source {
+    Ok((record != 0).then_some(Selection::Guest(Source {
         semantic,
         id,
         ring,
         backing,
         record,
         required,
-    }))
+    })))
 }
 
 fn validate(binding: &chokes::NativeBinding, required: u64) -> Result<()> {
@@ -125,8 +138,44 @@ pub(super) fn resolve(
     image: usize,
     key: draws::SlotKey,
 ) -> Result<Option<(usize, draws::SlotView)>> {
-    let Some(input) = source(mem, key)? else {
-        return Ok(None);
+    let input = match source(mem, key)? {
+        None => return Ok(None),
+        Some(Selection::Guest(input)) => input,
+        Some(Selection::NativeGrid { id, cell }) => {
+            let Some(grid) = crate::startup_row189_rest::acquire(image, GRID_ROOT as usize) else {
+                return Ok(None);
+            };
+            let info = grid.binding();
+            let generation = grid.generation;
+            ensure!(
+                grid.alias_bytes == Some(GRID_BYTES) && info.range == GRID_BYTES,
+                "BD93BF83 row 189 generation {generation} alias {:?} range {:#x}",
+                grid.alias_bytes,
+                info.range
+            );
+            let binding = chokes::NativeBinding::Buffer {
+                owner: "row 189 shared grid",
+                buffer: info.buffer,
+                offset: info.offset,
+                range: info.range,
+                shader_offset: 0,
+                element_stride: None,
+                format: None,
+                lease: grid.backing,
+            };
+            validate(&binding, GRID_BYTES)?;
+            sv_core::startup_guard_log::observe_once(
+                "mesh shared BD93BF83 grid",
+                generation,
+                || {
+                    format!(
+                        "slot=A{} id={id:#x} cell={cell:#x} generation={generation} binding={binding:?}",
+                        key.slot
+                    )
+                },
+            );
+            return Ok(Some((cell, draws::SlotView::Native(binding))));
+        }
     };
     let Some(binding) = lookup(
         &input,
@@ -187,25 +236,25 @@ mod tests {
             let before = mem.bytes.clone();
             assert_eq!(
                 source(&mem, CURRENT)?,
-                Some(Source {
+                Some(Selection::Guest(Source {
                     semantic: TEMPORAL_ID,
                     id: 19,
                     ring: Some(index),
                     backing,
                     record,
                     required: 8,
-                })
+                }))
             );
             assert_eq!(
                 source(&mem, GRID)?,
-                Some(Source {
+                Some(Selection::Guest(Source {
                     semantic: GRID_ID,
                     id: 613,
                     ring: None,
                     backing: 0x40000,
                     record: 0xC0000,
                     required: 0xF0,
-                })
+                }))
             );
             assert_eq!(mem.bytes, before);
         }
@@ -228,9 +277,38 @@ mod tests {
         let mut mem = fixture()?;
         mem.put_u64(0x40028, 0)?;
         assert!(resolve(&mem, 0, GRID)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn row189_requires_matching_grid_id_and_empty_guest_root() -> Result<()> {
+        let mut mem = fixture()?;
+        assert!(matches!(source(&mem, GRID)?, Some(Selection::Guest(_))));
+        mem.put_u64(0x40028, 0)?;
+        assert!(source(&mem, GRID)?.is_none());
         mem.put_u64(mem.g(GRID_ROOT), 0)?;
         mem.put_u64(0x28, 0xD0000)?;
-        assert!(resolve(&mem, 0, GRID)?.is_none());
+        assert_eq!(
+            source(&mem, GRID)?,
+            Some(Selection::NativeGrid {
+                id: 613,
+                cell: mem.g(0x0D51_BC10)
+            })
+        );
+        assert!(matches!(source(&mem, CURRENT)?, Some(Selection::Guest(_))));
+        assert!(source(&mem, draws::SlotKey { slot: 154, ..GRID })?.is_none());
+        assert!(
+            source(
+                &mem,
+                draws::SlotKey {
+                    table: draws::Table::B,
+                    ..GRID
+                }
+            )?
+            .is_none()
+        );
+        mem.write(mem.g(GRID_ID), &0u16.to_le_bytes())?;
+        assert!(source(&mem, draws::SlotKey { slot: 0, ..GRID })?.is_none());
         Ok(())
     }
 
@@ -278,7 +356,9 @@ mod tests {
         let mut mem = fixture()?;
         mem.put_u32(mem.g(RING_INDEX), 1)?;
         mem.put_u64(0x30028, 0x30040)?;
-        let input = source(&mem, CURRENT)?.unwrap();
+        let Some(Selection::Guest(input)) = source(&mem, CURRENT)? else {
+            panic!("expected ring row")
+        };
         let held: chokes::Lease = std::sync::Arc::new(());
         let binding = lookup(
             &input,
@@ -315,7 +395,9 @@ mod tests {
     fn only_a_missing_inline_root_tries_the_view_and_errors_propagate() -> Result<()> {
         let mut mem = fixture()?;
         mem.put_u64(0x40028, 0x40040)?;
-        let input = source(&mem, GRID)?.unwrap();
+        let Some(Selection::Guest(input)) = source(&mem, GRID)? else {
+            panic!("expected guest grid")
+        };
         let error = lookup(
             &input,
             |_| bail!("root error"),
@@ -346,7 +428,9 @@ mod tests {
     fn override_uses_only_its_own_record() -> Result<()> {
         let mem = fixture()?;
         for key in [CURRENT, GRID] {
-            let input = source(&mem, key)?.unwrap();
+            let Some(Selection::Guest(input)) = source(&mem, key)? else {
+                panic!("expected override")
+            };
             let result = lookup(
                 &input,
                 |_| panic!("override cannot use the original root"),

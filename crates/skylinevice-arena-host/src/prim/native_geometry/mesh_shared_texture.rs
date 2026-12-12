@@ -1,9 +1,12 @@
 //! Shared frame and RDP textures for empty model table B fields. The semantic
 //! words select live slots, independently of a pass's USER[2] field offsets.
 use crate::native_geometry::title_mem::TitleMemory;
+use crate::startup_reader_chokes::{self as chokes, ImageRole, NativeBinding};
 use crate::startup_reader_draws as draws;
 use anyhow::{Context, Result};
 use ash::vk;
+use std::sync::Arc;
+use sv_prim::startup_prim_texfamily as tex;
 use sv_shader::{Comp, DescKind, ImageDim};
 
 const FRAME_ID: u32 = 0x0C03_6ACC;
@@ -12,6 +15,8 @@ const PARTICLE_ID: u32 = 0x0C03_6AB2;
 const PARTICLE_ROOT: u32 = 0x0D51_BC18;
 const RDP_ID: u32 = 0x0C03_6AC4;
 const RDP_ROOT: u32 = 0x0BE4_5AE0;
+const CASCADE_ID: u32 = 0x0C03_69E8;
+const CASCADE_SHARED: u32 = 0x0E3D_1C30;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Source {
@@ -87,7 +92,12 @@ pub(super) fn resolve(
         expected,
     }) = source(mem, key, kind)?
     else {
-        return Ok(None);
+        if !cascade_slot(mem, key, kind)? {
+            return Ok(None);
+        }
+        let (_, _, _, texture) = cascade_source(mem)?;
+        let record = cascade_record(mem, texture)?;
+        return Ok(cascade_binding(image, texture, record).map(draws::SlotView::Native));
     };
     let binding =
         super::super::depth_lists::fixed_sampled_as(mem, image, texture, record, expected)
@@ -110,33 +120,180 @@ pub(super) fn resolve(
     Ok(Some(draws::SlotView::Native(binding)))
 }
 
-// Inspect the scene selection for the first model use. 00930E30 selects a shared
-// scalar when either low bit is clear or no wrapper is present. A present
-// wrapper with a null child explicitly clears the slot (0093141D).
+fn cascade_slot(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result<bool> {
+    if key.table != draws::Table::B
+        || !matches!(
+            kind,
+            DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                comp: Comp::Float
+            }
+        )
+    {
+        return Ok(false);
+    }
+    let id = mem.u16_at(mem.global(CASCADE_ID))?;
+    Ok(id != 0 && id >> 2 == key.slot)
+}
+
+// 00930E30 selects a shared scalar when either low bit is clear or no
+// wrapper is present. A wrapper with a null child clears the slot (0093141D).
 fn cascade_source(mem: &dyn TitleMemory) -> Result<(u32, u16, usize, usize)> {
     let parity = mem.u32_at(mem.global(0x0BED_0A50))?;
     anyhow::ensure!(parity <= 1, "invalid scene parity {parity}");
     let row = mem.global(0x0BE8_5980) + (parity as usize ^ 1) * 0x3360;
     let flags = mem.u16_at(row + 0x61B0)?;
-    let wrapper = if flags & 3 == 3 { mem.u64_at(row + 0x61B8)? as usize } else { 0 };
+    let wrapper = if flags & 3 == 3 {
+        mem.u64_at(row + 0x61B8)? as usize
+    } else {
+        0
+    };
     let texture = if wrapper == 0 {
-        mem.global_ptr(0x0E3D_1C30)?
+        mem.global_ptr(CASCADE_SHARED)?
     } else {
         mem.u64_at(wrapper.checked_add(8).context("cascade wrapper overflow")?)? as usize
     };
     Ok((parity, flags, wrapper, texture))
 }
 
-pub(super) fn cascade_diagnostic(mem: &dyn TitleMemory, image: usize) -> Result<String> {
-    let id = mem.u16_at(mem.global(0x0C03_69E8))?;
-    let (parity, flags, wrapper, texture) = cascade_source(mem)?;
-    let record = if texture == 0 { 0 } else {
-        mem.u64_at(texture.checked_add(0x28).context("cascade texture overflow")?)? as usize
+fn cascade_record(mem: &dyn TitleMemory, texture: usize) -> Result<usize> {
+    if texture == 0 {
+        return Ok(0);
+    }
+    Ok(mem.u64_at(
+        texture
+            .checked_add(0x28)
+            .context("cascade texture overflow")?,
+    )? as usize)
+}
+
+// PS5996 PC 5EC performs a depth comparison. A colour texture with the
+// right slot and a sampled view still cannot satisfy that instruction.
+fn sampled_depth(binding: &NativeBinding, expected: &chokes::Lease) -> bool {
+    let NativeBinding::Image {
+        owner: "texfamily",
+        role: ImageRole::Sampled,
+        image,
+        view,
+        format,
+        extent,
+        usage,
+        range,
+        dimensions,
+        lease,
+        ..
+    } = binding
+    else {
+        return false;
     };
-    let binding = if record != 0 {
-        crate::startup_reader_chokes::resolve_binding(image, record)?
-    } else { None };
-    Ok(format!("78262FB4 id={id:#x} parity={parity} flags={flags:#x} wrapper={wrapper:#x} texture={texture:#x} record={record:#x} {binding:?}"))
+    Arc::ptr_eq(lease, expected)
+        && *image != vk::Image::null()
+        && *view != vk::ImageView::null()
+        && matches!(
+            *format,
+            vk::Format::D16_UNORM
+                | vk::Format::X8_D24_UNORM_PACK32
+                | vk::Format::D32_SFLOAT
+                | vk::Format::D16_UNORM_S8_UINT
+                | vk::Format::D24_UNORM_S8_UINT
+                | vk::Format::D32_SFLOAT_S8_UINT
+        )
+        && usage.contains(vk::ImageUsageFlags::SAMPLED)
+        && extent.width != 0
+        && extent.height != 0
+        && extent.depth == 1
+        && range.aspect_mask == vk::ImageAspectFlags::DEPTH
+        && range.layer_count == 1
+        && range.base_array_layer < dimensions.1
+        && range.level_count != 0
+        && range
+            .base_mip_level
+            .checked_add(range.level_count)
+            .is_some_and(|end| end <= dimensions.0)
+}
+
+fn cascade_binding(image: usize, texture: usize, record: usize) -> Option<NativeBinding> {
+    if texture == 0 || record == 0 {
+        return None;
+    }
+    let backing = tex::resolve_backing(image, texture)?;
+    let (role, view, format, resource, range) = tex::resolve_view_with_format(image, record)?;
+    if role != tex::Role::Sampled
+        || !Arc::ptr_eq(&backing.image, &resource)
+        || !resource.depth
+        || backing.desc.samples != 0
+        || tex::view_type_of(image, record)? != vk::ImageViewType::TYPE_2D
+    {
+        return None;
+    }
+    // Chokes validates the live descriptor token. Recheck the lease and
+    // selected subresources in case the title republished either record.
+    let binding = chokes::resolve_binding(image, record).ok()??;
+    let NativeBinding::Image {
+        image: handle,
+        view: bound_view,
+        format: bound_format,
+        range: bound,
+        ..
+    } = &binding
+    else {
+        return None;
+    };
+    if *handle != resource.image
+        || !Arc::ptr_eq(&backing, &tex::resolve_backing(image, texture)?)
+        || *bound_view != view
+        || *bound_format != format
+        || bound.aspect_mask != range.aspect_mask
+        || bound.base_mip_level != range.base_mip_level
+        || bound.level_count != range.level_count
+        || bound.base_array_layer != range.base_array_layer
+        || bound.layer_count != range.layer_count
+    {
+        return None;
+    }
+    let expected: chokes::Lease = resource;
+    sampled_depth(&binding, &expected).then_some(binding)
+}
+
+pub(super) fn cascade_diagnostic(mem: &dyn TitleMemory, image: usize) -> Result<String> {
+    let id = mem.u16_at(mem.global(CASCADE_ID))?;
+    let (parity, flags, wrapper, texture) = cascade_source(mem)?;
+    let record = cascade_record(mem, texture)?;
+    let shared = mem.global_ptr(CASCADE_SHARED)?;
+    let backing = tex::resolve_backing(image, texture);
+    let view = tex::resolve_view_with_format(image, record);
+    let ty = tex::view_type_of(image, record);
+    let same_image = backing
+        .as_ref()
+        .zip(view.as_ref())
+        .map(|(b, v)| Arc::ptr_eq(&b.image, &v.3));
+    let backing = backing.as_ref().map(|b| {
+        format!(
+            "generation={} image={:?} format={:?} extent={:?} usage={:?} depth={} samples={}",
+            b.generation,
+            b.image.image,
+            b.image.format,
+            b.image.extent,
+            b.image.usage,
+            b.image.depth,
+            b.desc.samples
+        )
+    });
+    let view = view.as_ref().map(|(role, handle, format, img, range)| {
+        format!("role={role:?} view={handle:?} format={format:?} image={:?} extent={:?} range={range:?}",
+            img.image, img.extent)
+    });
+    let binding = if record == 0 {
+        Ok(None)
+    } else {
+        chokes::resolve_binding(image, record)
+    };
+    Ok(format!(
+        "78262FB4 id={id:#x} parity={parity} flags={flags:#x} wrapper={wrapper:#x} texture={texture:#x} record={record:#x} shared={shared:#x} selected_shared={} backing={backing:?} view={view:?} type={ty:?} same_image={same_image:?} binding={binding:?}",
+        shared == texture
+    ))
 }
 
 #[cfg(test)]
@@ -190,6 +347,108 @@ mod tests {
         ms: false,
         comp: Comp::Float,
     };
+
+    #[test]
+    fn cascade_only_claims_a_live_float_plane_semantic() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        assert!(!cascade_slot(
+            &mem,
+            draws::SlotKey { slot: 0, ..KEY },
+            &PLANE
+        )?);
+        mem.write(mem.g(0x0C03_69E8), &((KEY.slot << 2) | 3).to_le_bytes())?;
+        assert!(cascade_slot(&mem, KEY, &PLANE)?);
+        assert!(!cascade_slot(
+            &mem,
+            draws::SlotKey {
+                slot: KEY.slot + 1,
+                ..KEY
+            },
+            &PLANE
+        )?);
+        assert!(!cascade_slot(
+            &mem,
+            draws::SlotKey {
+                table: draws::Table::D,
+                ..KEY
+            },
+            &PLANE
+        )?);
+        for kind in [
+            ARRAY,
+            LINE,
+            DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: true,
+                comp: Comp::Float,
+            },
+            DescKind::SampledImage {
+                dim: ImageDim::D2,
+                arrayed: false,
+                ms: false,
+                comp: Comp::Uint,
+            },
+        ] {
+            assert!(!cascade_slot(&mem, KEY, &kind)?);
+        }
+        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        mem.put_u64(mem.g(CASCADE_SHARED), 0x90000)?;
+        assert!(resolve(&mem, 0, KEY, &PLANE)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn cascade_rejects_stale_colour_and_attachment_views() {
+        use ash::vk::Handle;
+        let lease: chokes::Lease = Arc::new(());
+        let binding = NativeBinding::Image {
+            owner: "texfamily",
+            role: ImageRole::Sampled,
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format: vk::Format::D32_SFLOAT,
+            extent: vk::Extent3D {
+                width: 256,
+                height: 256,
+                depth: 1,
+            },
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::DEPTH)
+                .level_count(1)
+                .layer_count(1),
+            dimensions: (1, 1),
+            clear: None,
+            lease: lease.clone(),
+        };
+        assert!(sampled_depth(&binding, &lease));
+        let other: chokes::Lease = Arc::new(());
+        assert!(!sampled_depth(&binding, &other));
+        for case in 0..6 {
+            let mut candidate = binding.clone();
+            let NativeBinding::Image {
+                role,
+                format,
+                usage,
+                range,
+                view,
+                ..
+            } = &mut candidate
+            else {
+                unreachable!()
+            };
+            match case {
+                0 => *role = ImageRole::Depth,
+                1 => *format = vk::Format::R32_SFLOAT,
+                2 => *usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                3 => range.aspect_mask = vk::ImageAspectFlags::COLOR,
+                4 => range.base_mip_level = 1,
+                _ => *view = vk::ImageView::null(),
+            }
+            assert!(!sampled_depth(&candidate, &lease), "invalid case {case}");
+        }
+    }
 
     #[test]
     fn follows_exact_live_texture_chains() -> Result<()> {

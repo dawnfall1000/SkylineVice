@@ -68721,6 +68721,12 @@ va	name	kind
 0299369D	call___stack_chk_fail_299369d	code
 029936B0	InitAvgLuminanceComputeEffect	function
 029936C4	reference___stack_chk_guard_29936c4	code
+029938F3	CreateRetailExposureGridRoot0	code
+029938FC	PublishRetailExposureGridRoot0	code
+02993927	PublishRetailExposureRawAlias0	code
+0299395D	CreateRetailExposureGridRoot1	code
+02993966	PublishRetailExposureGridRoot1	code
+02993989	PublishRetailExposureRawAlias1	code
 029939EE	call_memset_29939ee	code
 02993EA4	reference___stack_chk_guard_2993ea4	code
 02993EC6	call___stack_chk_fail_2993ec6	code
@@ -224387,6 +224393,10 @@ va	name	kind
 081D8040	InitializeRetailParticleSharedRenderResources	function
 081D8050	reference___stack_chk_guard_81d8050	code
 081D8072	call_memset_81d8072	code
+081D80BC	CreateRetailParticleSharedGrid	code
+081D80E0	PublishRetailParticleSharedGrid	code
+081D80EE	CreateRetailParticleGridRawAlias	code
+081D810C	PublishRetailParticleGridRawAlias	code
 081D8365	call_scePthreadSelf_81d8365	code
 081D83C1	call_scePthreadSelf_81d83c1	code
 081D83E2	call___stack_chk_fail_81d83e2	code

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66q](docs/engine/boundary-coverage/world62.md#world66q-shared-model-inputs) reached job 70. Current exposure A4 selected the correct grid but missed the parent allocation. The world frame remains unsubmitted.
-- **Next** — Verify the inline grid lookup, the outstanding shared inputs and cascade selection. Then check submission, completion, visible 3D and the reported transition flash.
+- **Last boot** — [world66s](docs/engine/boundary-coverage/world62.md#world66s-particle-grid-and-cascade-selection) reached job 70 with ten of the eleven missing model inputs resolved. B261 selected a cascade wrapper without a registered sampled image. The world frame remains unsubmitted.
+- **Next** — Trace the selected cascade writer, backing and lifetime. Verify the resulting draw, submission, completion, visible 3D and the reported transition flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66r–s)
+
+[Exposure and particle grid](docs/engine/boundary-coverage/world62.md#world66r-inline-grid-ownership) ownership was verified in two normal boots. Ten named sites passed IDA reopen. The second build passed 94 tests including the mounted init/full FXDB join. [Job 70](docs/engine/boundary-coverage/world62.md#world66s-particle-grid-and-cascade-selection) acquired A153, A100 and A145, then stopped at B261. The scene selected a wrapper with flags 01A7h. Its inline token was empty.
 
 ### 2026-12-12 (world66p–q)
 
