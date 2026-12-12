@@ -15105,7 +15105,17 @@ va	name	kind
 009309F9	call_sceKernelWaitSema_9309f9	code
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 0093317E	call_sceKernelWaitSema_93317e	code
+00933190	BindDepthPyramidInputsFromTls	function
+009331C0	BindDepthPyramidMipAndParameters	function
 009331D1	ReadRetailModeTwoImFirstMipForShaderBind	code
+0093322E	SelectDepthPyramidMipForParameters	code
+009332CB	LoadDepthPyramidParameterPair	code
+00933317	LoadDepthPyramidParameterScale	code
+00933383	PublishDepthPyramidParameterSpan	code
+0093338A	StoreDepthPyramidParameterPair	code
+00933390	StoreDepthPyramidParameterProduct	code
+009333A1	StoreDepthPyramidMipExtent	code
+009333AB	LoadDepthPyramidParameterSemantic	code
 0093343E	call___cxa_guard_acquire_93343e	code
 00933482	call___cxa_guard_release_933482	code
 00933580	BindRetailCpuStructuredBuffer	function
@@ -68431,6 +68441,7 @@ va	name	kind
 02997837	reference___stack_chk_guard_2997837	code
 02997873	call___stack_chk_fail_2997873	code
 02997890	InitDepthPyramidEffect	function
+0299799A	StoreDepthPyramidParameterSemantic	code
 02997A00	InitWaterShadingEffect	function
 02997A18	reference___stack_chk_guard_2997a18	code
 02997A77	InitializeWaterBackingWithoutViews	code
@@ -268015,6 +268026,8 @@ va	name	kind
 0B3EFC88	g_Row181IndexRoot42	data
 0B3EFC98	ScreenSizedMipViewTargetRoot	data
 0B3EFDB0	g_DepthPyramidEffect	data
+0B3EFDCA	g_DepthPyramidParameterSemantic	data
+0B3EFDD0	g_DepthPyramidParameterSpan	data
 0B3F00D0	C07FourMipLaneRoots	data
 0B3F0110	C07SingleMipLaneViews	data
 0B3F0430	g_IndirectDiffuseLightingEffect	data
@@ -268640,6 +268653,8 @@ va	name	kind
 0D6FABC0	g_SceneColorTargetsFirstFour	data
 0D6FABE0	TemporalReconstructionInputReference28	data
 0D6FABF8	g_retailSceneReconstructionDepthSampledAlias	data
+0D6FAC00	g_DepthPyramidParameterScales	data
+0D6FF298	g_DepthPyramidParameterPairs	data
 0D6FF2C8	BillboardParameterBufferDefault	data
 0D6FF2D0	BillboardParameterBufferSemantic	data
 0D6FF2D8	BillboardParameterBufferMap	data

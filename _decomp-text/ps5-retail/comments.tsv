@@ -374,7 +374,8 @@ va	kind	text
 00930790	func_rpt	r340 [renderer-decomp/names-queue.tsv] | proposed (sub_930790): store new ptr in ctx+59264+8*g, drop refcount of previous page (80B page entries), maybe submit ACB span. ACB twin of sub_92E0D0 (inferred) [rdecomp chunk12]
 009308D0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE: ctx+8*a2+56000 = a3, same release logic as 0092E0D0 [rdecomp chunk04]\nclose_20261211 [81bd18dbd6a5:2] | t_38861195: reads old C3 ref [rdi+8*rsi+DAC0] at 009308DE before any test; PC entry cut: live ctx replays stock, null ctx = named stop unless the caller continuation is lowered (slot-ref-continuations.tsv)
 00931B10	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; refs RetailPackedSceneColorPassEnabled@0BE85DDC; refs TemporalReconstructionInputReference28@0D6FABE0 | graph-neighbour renderer seeds 0)
-009331C0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs g_retailModeTwoImFirstLegacyMipShell@0B9C7D58 (evidence: refs g_retailModeTwoImFirstLegacyMipShell@0B9C7D58)
+00933190	func_rpt	world63z [98d89302c144:2] | Loads context from TLS -28h and calls 009331C0. Static route only.
+009331C0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs g_retailModeTwoImFirstLegacyMipShell@0B9C7D58 (evidence: refs g_retailModeTwoImFirstLegacyMipShell@0B9C7D58)\nworld63z [98d89302c144:3] | Select rotating first mip from 0B9C7D58. Publish a 20-byte CPU structured record for class 0 CA14DCC1 via 00933580. Mounted InstanceCulling CS619 reads the final three floats at USER[2]+100h.
 00933580	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function (placeholder name: role not decompiled) (evidence: called by TranslateBillboardDrawRecord@063487D0; called by RunHairKeyBankTransferCallback@06F684C0 | graph-neighbour renderer seeds 0014D220,0369E590,063487D0)\nr108 [ida-queue-r57-terrain.json] r57 (static): (ctx, u16 semantic, ptr, size, stride); semantic 0 returns. Calls 00936560(ctx, semantic, ptr, size, stride, r9d=0), then 0092E0D0(ctx, slot, 0) and clears pending size ctx+0x6200+2*slot (009335AD). Not a pending-constant bind: the slot is a s...\nr108 [symtab] Role/alias: TerrainCpuBindsBinder. symtab: prim/attach_ps5_terrain_cpu_binds.py:14 (0x00933580 ELF VA)\nr340 [orchestrator-2026-12-09] Role/alias: BindCpuStructuredBufferCompute.\nclose_20261211 [51dc47c72b1e:5] | Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
 00933940	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.shader: renderer grcore.shader function; refs g_retailImBlitOptionalTextureSemantic@0BF1B132 (evidence: refs g_retailImBlitOptionalTextureSemantic@0BF1B132 | vtable/table member @0A3B7F98)
 00934070	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.memory: renderer grcore.memory function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; accesses renderer-context fields +0x1E840 | vtable/table member @09ED2AE0)
@@ -35514,6 +35515,14 @@ va	kind	text
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0093317E	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 009331D1	line_rpt	ReadRetailModeTwoImFirstMipForShaderBind. Static stock shader binding reads the first shell. No native shader use was observed.
+0093322E	line_rpt	world63z [98d89302c144:4] | Remainder of frame selector divided by two or three picks R15. Width and height come from R15+38h.
+009332CB	line_rpt	world63z [98d89302c144:5] | Load two floats from 0D6FF298 with 16-byte stride. TLS flags select scheduler record index +58h or +5Ch.
+00933317	line_rpt	world63z [98d89302c144:6] | Scalar at 0D6FAC00 with 8-byte stride and scheduler index. 00933377 multiplies the pair then 0093337B multiplies by this scalar.
+00933383	line_rpt	world63z [98d89302c144:7] | Publish pointer at 0B3EFDD0. Transient allocation. Native readers need owned bytes through completion.
+0093338A	line_rpt	world63z [98d89302c144:8] | Store float pair at +8h. Mounted CS619 PC E90h loads it via USER[2]+100h.
+00933390	line_rpt	world63z [98d89302c144:9] | Store f32 pair product times scale at +10h. CS619 PC EA4h loads it alongside the image extent query.
+009333A1	line_rpt	world63z [98d89302c144:10] | Write two zero-extended 16-bit dimensions from selected mip +38h as dwords at +0 and +4.
+009333AB	line_rpt	world63z [98d89302c144:11] | Reads 0B3EFDCA. Tail call 00933580 uses 20 bytes and stride 20.
 0093341A	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0093343E	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 00933482	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
@@ -112630,6 +112639,7 @@ va	kind	text
 02997401	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02997837	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02997873	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0299799A	line_rpt	world63z [98d89302c144:12] | Depth pyramid initialization publishes CA14DCC1 class 0. Same key at side 0 table A offset 100h in mounted InstanceCulling.
 02997A18	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02997A77	line_rpt	r66 [r62-w2-09] InitializeRetailCountStrideBufferBacking(0B3D3858,25,16,1,{&[rsp+60h] (unwritten),0x190},0x104,0); native count-store path.\nr66 [r62-w2-20] R9D=0x104 bypasses flag-8 read/range views; no claim about backing allocation.
 02997A7C	line_rpt	r108 [symtab] symtab: sv-prim/src/startup_prim_misc.rs: CountStoreWaterStaticRecordReturn
@@ -358515,6 +358525,8 @@ va	kind	text
 0B3EFC88	line_rpt	r35-r41: r39-f1: index object slot (42 UINT16, count at +8 0B3EFC90). Writers 02C17180, 062EEF01, 0699EEBA. [ida-queue-r39-f1.json]\nrmap r63: rmap[lighting|verified] render.lighting: Spot proxy index-buffer root (evidence: 02C17180 publishes; 062EEF01 initializes; 062FA412 selects; 0699EEA8/0699EEBA retire and clear)\nrmap[sweep-90|inferred] grcore.buffer: Row181 Index Root42 (existing analyst label) (evidence: IDA prior comment: r35-r41: r39-f1: index object slot (42 UINT16, count at +8 0B3EFC90). Writers 02C17180, 062EEF01, 0699EEBA. [ida-queue-r39-f1.json]; IDA refs 02C17180 (row181_build_static_meshes), 062EEF01 (InitC06Gri)
 0B3EFC98	line_rpt	rmap r63: rmap[texture|inferred] unknown-renderer: root record; +B3EFCB0[] sampled views, +B3EFD30[] texture views per mip (evidence: written by 01BC7A80)
 0B3EFDB0	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "depth_pyramid" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299789D; 3 code readers)
+0B3EFDCA	line_rpt	world63z [98d89302c144:13] | 16-bit class 0 CA14DCC1 handle published by 0299799A. Joined to CS619 binding 5 by mounted side table.
+0B3EFDD0	line_rpt	world63z [98d89302c144:14] | Transient pointer published at 00933383. Two dword dimensions, two floats, one scaled product. Do not retain guest storage.
 0B3F00D0	line_rpt	r66 [r62-w2-04] Static role.
 0B3F0430	line_rpt	rmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "indirect_diffuse_lighting" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 062FE681; 25 code readers)\nrmap[lighting|verified] render.lighting: Retained base or BVH8 indirect-diffuse effect (evidence: 062FE686 publishes; 036A40FB and 0630D3CD read for bent cones/checkerboard and dilation; separate from deferred_tiled and ambient_map)\nrmap alt names: IndirectDiffuseLightingEffect
 0B3F0438	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Compute selector driving the IndirectDiffuseLighting variation table (evidence: 062FE6A2 compares the 5541FF88 technique hash before 062FE6B5 publishes; consumers 036A4102/0630D3D4 add variation x24)
@@ -359841,6 +359853,8 @@ va	kind	text
 0BF0E5F2	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx; (value^1) stored into TAA2 input record +0x3D. Evidence post_dis.txt:7996 (0x3842181-0x3842187)\nreconcile_20261211 [f378ae3340f9]
 0BF63F28	line_rpt	world62b [4afa4dc7e1ba:10] | world62a RBX = image plus this address. Capacity 2000h, count at +4, root at +8. One observed instance.
 0C373810	line_rpt	reconcile_20261211 [813aa0b28dde] | 4 x 0x338; lock 0C3737F0.
+0D6FAC00	line_rpt	world63z [98d89302c144:16] | 00933317 reads the first float of an 8-byte row. Name describes use here. Other users may exist.
+0D6FF298	line_rpt	world63z [98d89302c144:15] | 009332CB reads the first two floats of a 16-byte row. Name describes use here. Other users may exist.
 0D7B2DE0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; gameplay context. Binding manager at +0x2C0.
 0D7B66F0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; role not established.
 0DCC8350	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: stride 0x730 array indexed by [E6B6F90+0x58/0x5C]; +0x6D0 qword raw jitter and +0x6D8 float copied to TAA2 input +0x40/+0x48. Evidence post_dis.txt:7990-8011 (0x38421a3-0x38421ec)\nreconcile_20261211 [f378ae3340f9]

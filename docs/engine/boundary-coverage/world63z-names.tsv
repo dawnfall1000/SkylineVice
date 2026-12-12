@@ -1,0 +1,16 @@
+va	name	kind	comment
+00933190	BindDepthPyramidInputsFromTls	function	Loads context from TLS -28h and calls 009331C0. Static route only.
+009331C0	BindDepthPyramidMipAndParameters	function	Select rotating first mip from 0B9C7D58. Publish a 20-byte CPU structured record for class 0 CA14DCC1 via 00933580. Mounted InstanceCulling CS619 reads the final three floats at USER[2]+100h.
+0093322E	SelectDepthPyramidMipForParameters	code	Remainder of frame selector divided by two or three picks R15. Width and height come from R15+38h.
+009332CB	LoadDepthPyramidParameterPair	code	Load two floats from 0D6FF298 with 16-byte stride. TLS flags select scheduler record index +58h or +5Ch.
+00933317	LoadDepthPyramidParameterScale	code	Scalar at 0D6FAC00 with 8-byte stride and scheduler index. 00933377 multiplies the pair then 0093337B multiplies by this scalar.
+00933383	PublishDepthPyramidParameterSpan	code	Publish pointer at 0B3EFDD0. Transient allocation. Native readers need owned bytes through completion.
+0093338A	StoreDepthPyramidParameterPair	code	Store float pair at +8h. Mounted CS619 PC E90h loads it via USER[2]+100h.
+00933390	StoreDepthPyramidParameterProduct	code	Store f32 pair product times scale at +10h. CS619 PC EA4h loads it alongside the image extent query.
+009333A1	StoreDepthPyramidMipExtent	code	Write two zero-extended 16-bit dimensions from selected mip +38h as dwords at +0 and +4.
+009333AB	LoadDepthPyramidParameterSemantic	code	Reads 0B3EFDCA. Tail call 00933580 uses 20 bytes and stride 20.
+0299799A	StoreDepthPyramidParameterSemantic	code	Depth pyramid initialization publishes CA14DCC1 class 0. Same key at side 0 table A offset 100h in mounted InstanceCulling.
+0B3EFDCA	g_DepthPyramidParameterSemantic	data	16-bit class 0 CA14DCC1 handle published by 0299799A. Joined to CS619 binding 5 by mounted side table.
+0B3EFDD0	g_DepthPyramidParameterSpan	data	Transient pointer published at 00933383. Two dword dimensions, two floats, one scaled product. Do not retain guest storage.
+0D6FF298	g_DepthPyramidParameterPairs	data	009332CB reads the first two floats of a 16-byte row. Name describes use here. Other users may exist.
+0D6FAC00	g_DepthPyramidParameterScales	data	00933317 reads the first float of an 8-byte row. Name describes use here. Other users may exist.
