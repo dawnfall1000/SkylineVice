@@ -1,0 +1,11 @@
+va	name	kind	comment
+028C7807	ClearSimpleProxyMeshResourceId	code	Zero first dword before the mesh null check. In mounted CS621 all 28 comparisons of triple.x with zero bypass the corresponding USER[4]+20h store for simple triples. Shader PCs 624h and 6C0h are the first branch and store.
+028C7D4B	KeepProxyMeshTriplesWithinBudget	code	Unsigned charge <= capacity keeps the encoded IDs. Overflow falls through to a complete count-only rewrite over the four payload lists. Zero capacity alone does not establish zero IDs.
+028C7DC6	StoreOverBudgetProxyCountList50	code	Payload +50h. Store the low 15 mesh count bits or zero at triple +4 and advance 12 bytes. Third dword can be stale.
+028C7DDD	RewriteOverBudgetProxyMeshTriple	code	Payload +50h clears triple.x before testing mesh. As at 028C7807 a zero resource ID takes the count-only shader path.
+028C8296	StoreOverBudgetProxyCountList58	code	Payload +58h count-only rewrite. Writes +4 before advancing the triple pointer by 12 bytes.
+028C82AD	ClearOverBudgetProxyResourceIdList58	code	Payload +58h. Clear the first dword, bypassing CS621 work allocation for this triple.
+028C8326	StoreOverBudgetProxyCountList60	code	Payload +60h count-only rewrite. Writes +4 before advancing the triple pointer by 12 bytes.
+028C833D	ClearOverBudgetProxyResourceIdList60	code	Payload +60h. Clear the first dword, bypassing CS621 work allocation for this triple.
+028C83C6	StoreOverBudgetProxyCountList68	code	Payload +68h count-only rewrite. Writes +4 before advancing the triple pointer by 12 bytes.
+028C83DD	ClearOverBudgetProxyResourceIdList68	code	Payload +68h. Last list in overflow rewrite. Clear the first dword, bypassing CS621 work allocation for this triple.

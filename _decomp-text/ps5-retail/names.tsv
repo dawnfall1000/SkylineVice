@@ -67080,6 +67080,7 @@ va	name	kind
 028C76E0	LoadProxyMeshListPayload	code
 028C7735	CombineAdjacentProxyListCharges	code
 028C773A	MaximizeProxyListPairCharge	code
+028C7807	ClearSimpleProxyMeshResourceId	code
 028C781D	StoreSimpleProxyMeshTripleCount	code
 028C78A3	CheckProxyMeshGroupSimpleForm	code
 028C78DE	AccumulateProxyListCharge	code
@@ -67105,9 +67106,17 @@ va	name	kind
 028C7C49	def_28C7C20	code
 028C7C9E	SetSingleCullSourceRepeat	code
 028C7D48	CompareProxyChargeWithCapacity	code
+028C7D4B	KeepProxyMeshTriplesWithinBudget	code
+028C7DC6	StoreOverBudgetProxyCountList50	code
 028C7DDD	RewriteOverBudgetProxyMeshTriple	code
 028C7EA2	PublishProxyMeshCountArray	code
 028C7F5F	StoreProxyMeshHeaderCount	code
+028C8296	StoreOverBudgetProxyCountList58	code
+028C82AD	ClearOverBudgetProxyResourceIdList58	code
+028C8326	StoreOverBudgetProxyCountList60	code
+028C833D	ClearOverBudgetProxyResourceIdList60	code
+028C83C6	StoreOverBudgetProxyCountList68	code
+028C83DD	ClearOverBudgetProxyResourceIdList68	code
 028C83F0	def_28C73FC	code
 028C840A	ResetOverBudgetProxyCharge	code
 028C8417	PublishProxyCullCapacityCharge	code

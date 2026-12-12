@@ -110903,6 +110903,7 @@ va	kind	text
 028C76E0	line_rpt	world63p [904b553b7927:5] | Context +8. Payload +10h leads to material owner. Same identity as pair second qword at 028C7B9F.
 028C7735	line_rpt	world63p [904b553b7927:9] | Previous nonnull list plus current. Null list bypasses update at 028C7766. Empty nonnull list contributes zero.
 028C773A	line_rpt	world63p [904b553b7927:10] | Maximum of adjacent charges carried to capacity check at 028C7D48.
+028C7807	line_rpt	world63y [7cc9031589a0:2] | Zero first dword before the mesh null check. In mounted CS621 all 28 comparisons of triple.x with zero bypass the corresponding USER[4]+20h store for simple triples. Shader PCs 624h and 6C0h are the first branch and store.
 028C781D	line_rpt	world63o [43b0b2a334a7:9] | Simple case writes zero at +0 and mesh low 15 bits at +4. No store to +8 on this path.
 028C78A3	line_rpt	world63o [43b0b2a334a7:5] | Nonzero group +14h word or +35h low bit selects zero and count instead of a descriptor.
 028C78DE	line_rpt	world63p [904b553b7927:8] | Per detailed mesh, rounded groups times source multiplier. Simple triples add no charge.
@@ -110935,9 +110936,17 @@ va	kind	text
 028C7C49	line_rpt	jumptable 00000000028C7C20 default case
 028C7C9E	line_rpt	world63t [9d84b9efc53a:3] | Single repeat for phase types outside the four-repeat set.
 028C7D48	line_rpt	world63o [43b0b2a334a7:7] | Over-budget branch uses the alternate list walk. Bound indexed by shared table +4.
-028C7DDD	line_rpt	world63p [904b553b7927:11] | Over-budget fallback replaces first word with zero and second with low 15 mesh header bits across all four lists.
+028C7D4B	line_rpt	world63y [7cc9031589a0:3] | Unsigned charge <= capacity keeps the encoded IDs. Overflow falls through to a complete count-only rewrite over the four payload lists. Zero capacity alone does not establish zero IDs.
+028C7DC6	line_rpt	world63y [7cc9031589a0:4] | Payload +50h. Store the low 15 mesh count bits or zero at triple +4 and advance 12 bytes. Third dword can be stale.
+028C7DDD	line_rpt	world63p [904b553b7927:11] | Over-budget fallback replaces first word with zero and second with low 15 mesh header bits across all four lists.\nworld63y [7cc9031589a0:5] | Payload +50h clears triple.x before testing mesh. As at 028C7807 a zero resource ID takes the count-only shader path.
 028C7EA2	line_rpt	world63o [43b0b2a334a7:20] | Owner +68h points to per-element counts. Byte size at +70h. Distinct from shared packed row map at table +68h.
 028C7F5F	line_rpt	world63o [43b0b2a334a7:21] | Mesh header low 15 bits to per-item array. 028C7F31 checks maximum of two 23-bit fields against 65 for type 1.
+028C8296	line_rpt	world63y [7cc9031589a0:6] | Payload +58h count-only rewrite. Writes +4 before advancing the triple pointer by 12 bytes.
+028C82AD	line_rpt	world63y [7cc9031589a0:7] | Payload +58h. Clear the first dword, bypassing CS621 work allocation for this triple.
+028C8326	line_rpt	world63y [7cc9031589a0:8] | Payload +60h count-only rewrite. Writes +4 before advancing the triple pointer by 12 bytes.
+028C833D	line_rpt	world63y [7cc9031589a0:9] | Payload +60h. Clear the first dword, bypassing CS621 work allocation for this triple.
+028C83C6	line_rpt	world63y [7cc9031589a0:10] | Payload +68h count-only rewrite. Writes +4 before advancing the triple pointer by 12 bytes.
+028C83DD	line_rpt	world63y [7cc9031589a0:11] | Payload +68h. Last list in overflow rewrite. Clear the first dword, bypassing CS621 work allocation for this triple.
 028C83F0	line_rpt	jumptable 00000000028C73FC default case, cases 29-34,36-47,49-82
 028C840A	line_rpt	world63p [904b553b7927:12] | Rewritten simple triples have zero capacity charge.
 028C8417	line_rpt	world63o [43b0b2a334a7:22] | Owner +94h added at 024A2468 before capacity check. Following instructions increment shared +20h and add R14D to +24h.
