@@ -111268,16 +111268,20 @@ va	kind	text
 028C7014	line_rpt	world63t [9d84b9efc53a:2] | Four for phase types 22 through 28, 48 and 85. Other types override at 028C7C9E.
 028C7038	line_rpt	world63t [9d84b9efc53a:4] | Source +8h times repeats. Stored in item +20h via 028C7B30.
 028C7050	line_rpt	world63t [9d84b9efc53a:5] | Four bytes per scaled source lane per enabled array. Owner +28h through +48h. No CPU initialization established here.
+028C712A	line_rpt	world66v [7be33a46836a:2] | Owner +A4h bit 2 selects the private argument span. The cleared draw tests this mode at 001AE183.
 028C7168	line_rpt	world63t [9d84b9efc53a:6] | For bit 16 assign relative to first enabled bit in owner +28h array. Advance by scaled lane bytes.
 028C7190	line_rpt	world63t [9d84b9efc53a:7] | For bit 17 assign owner +28h indexed by two minus first enabled bit index.
 028C71C0	line_rpt	world63t [9d84b9efc53a:8] | For bit 18 assign owner +28h indexed by three minus first enabled bit index.
 028C71CC	line_rpt	world63t [9d84b9efc53a:9] | Optional fifth lane array at owner +48h, item +1Ch.
-028C71E1	line_rpt	world63t [9d84b9efc53a:10] | Source +40h times repeat count plus one at owner +50h. Last row is sentinel.
+028C71E1	line_rpt	world63t [9d84b9efc53a:10] | Source +40h times repeat count plus one at owner +50h. Last row is sentinel.\nworld66v [7be33a46836a:3] | Private mode uses this +50h count for a span of 16-byte rows including the sentinel. The shared map is separate.
 028C7274	line_rpt	r33/r34: r33-z4: [item+58] points into reserved class arena; memcpy at 028C72A4 repeats count*[24] from [head+48], count=[head+40]; terminal slot cleared at 028C72D0/72D6. Final post-cull contents not inferred. [ida-queue-r33-z4.json]\nworld63t [9d84b9efc53a:11] Role/alias: PublishCullSourceRows. | Owner +58h points to repeated 24-byte rows. Item +24h receives arena-relative offset at 028C7B43.
 028C72A4	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840\nworld63t [9d84b9efc53a:12] Role/alias: CopyCullSourceRows. | Copy 24 times source +40h bytes from source +48h for each repeat.
 028C72D0	line_rpt	world63t [9d84b9efc53a:13] | Final 24-byte row first 16 bytes cleared. Following store clears four more bytes. Final dword not initialized here.
+028C72DE	line_rpt	world66v [7be33a46836a:4] | Mask 4 routes to 028C7329 before the shared mesh list construction.
 028C72EF	line_rpt	world63f [757b0353a50e:3] | Flags +A4h bit 2 clear. Atomic add to shared table +1Ch returns first ordinal. Count includes the extra terminal row.
 028C72F4	line_rpt	r33/r34: r33-z4: [item+74] is old atomic batch counter from [batch+1C]; [item+80]=batch, [batch+38] is mode-2 argument base. Item bit2 local branch does not use this allocation. [ida-queue-r33-z4.json]\nworld63f [757b0353a50e:4] | Item +74h supplies base for list and argument records before segment addition. world63f base 1959 segment zero.\nworld63t [9d84b9efc53a:14] Role/alias: PublishCullFirstArgumentRow. | Previous atomic counter becomes owner +74h. Read by 028C75C5 and 024A1858.
+028C733B	line_rpt	world66v [7be33a46836a:5] | Store the private row base through the owner +88h pointer prepared at 028C7081. Each segment occupies 16 bytes.
+028C736C	line_rpt	world66v [7be33a46836a:6] | Initialize one private row to [0,1,0,0]. CPU job 06497460 accumulates X and may adjust it before the draw.
 028C73B5	line_rpt	world63t [9d84b9efc53a:15] | Owner +10h is 8Ch bytes. Item +8h at 028C7AEB references this block. All seven mounted programs read that field.
 028C73C2	line_rpt	world63t [9d84b9efc53a:16] | Five overlapping YMM stores cover [0,8Ch) before field initialization.
 028C73DA	line	switch 65 cases
@@ -111288,7 +111292,7 @@ va	kind	text
 028C75C9	line_rpt	world63t [9d84b9efc53a:19] | Constants +88h final dword receives owner +74h, paired with item +58h indirect row offset.
 028C761C	line_rpt	world63o [43b0b2a334a7:3] | First dword of owner +80h shared table. Bit zero enables descriptor form when group flags admit it. Bit one contributes bit 26.
 028C7666	line_rpt	world63o [43b0b2a334a7:4] | Twelve bytes per source +40h entry after subtracting two if source +88h bit zero is set.
-028C76D0	line_rpt	world63o [43b0b2a334a7:8] | Owner +88h, byte length +90h. 024A1837 and 024A1844 use 12-byte entries. Separate from owner +68h dwords.
+028C76D0	line_rpt	world63o [43b0b2a334a7:8] | Owner +88h, byte length +90h. 024A1837 and 024A1844 use 12-byte entries. Separate from owner +68h dwords.\nworld66v [7be33a46836a:7] | Shared path only. Owner +88h holds 12-byte source triples here. Do not interpret these as private 16-byte draw arguments.
 028C76E0	line_rpt	world63p [904b553b7927:5] | Context +8. Payload +10h leads to material owner. Same identity as pair second qword at 028C7B9F.
 028C7735	line_rpt	world63p [904b553b7927:9] | Previous nonnull list plus current. Null list bypasses update at 028C7766. Empty nonnull list contributes zero.
 028C773A	line_rpt	world63p [904b553b7927:10] | Maximum of adjacent charges carried to capacity check at 028C7D48.
@@ -235456,6 +235460,8 @@ va	kind	text
 064970B6	line_rpt	call libkernel/libkernel sceKernelPollEventFlag, NID 9lvj5DjHZiA, target ELF VA 0x8f677c0
 06497229	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0649727F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+06497492	line_rpt	world66v [7be33a46836a:8] | Work +18Ch selects a 16-byte header at 0BF03E58. Different from phase number at +188h.
+06497514	line_rpt	world66v [7be33a46836a:9] | Object +334h mask 4 excludes this source. First eligible phase owner comes from +160h and count +2B0h.
 0649778A	line	switch 4 cases
 064977A8	line	switch jump
 064977AA	line_rpt	jumptable 00000000064977A8 case 0
@@ -235475,6 +235481,8 @@ va	kind	text
 064978D3	line_rpt	jumptable 00000000064977A8 case 3
 064978DF	line_rpt	jumptable 00000000064977A8 case 1
 064978EE	line_rpt	jumptable 00000000064977A8 default case
+06497937	line_rpt	world66v [7be33a46836a:10] | Owner +88h provides writable private argument rows. This count producer runs before the shared GPU culling work.
+06497942	line_rpt	world66v [7be33a46836a:11] | Add the selected meshlet count to X of the current private segment. 001AE1D0 addresses this row by segment times 16.
 064979EC	line_rpt	jumptable 000000000649782C case 2
 064979F9	line_rpt	jumptable 000000000649785B case 2
 06497A08	line_rpt	jumptable 0000000006497888 case 2
@@ -235508,6 +235516,13 @@ va	kind	text
 06498130	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0649814B	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0649818F	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+064981C9	line_rpt	world66v [7be33a46836a:12] | Work +18Ch selects a second 16-byte header at 0BF041D8 for the optional CPU adjustments.
+06498205	line_rpt	world66v [7be33a46836a:13] | The second input list also excludes object +334h mask 4 before phase owner selection.
+06498276	line_rpt	world66v [7be33a46836a:14] | Owner +A4h mask 8 enables postprocessing. Snapshot completed counts after this stage.
+06498383	line_rpt	world66v [7be33a46836a:15] | First adjustment uses the private argument span at +88h. Retain the adjusted X for direct mesh dispatch.
+06498487	line_rpt	world66v [7be33a46836a:16] | Second adjustment uses +88h and 16-byte rows when extra segments are present.
+06498589	line_rpt	world66v [7be33a46836a:17] | Third adjustment uses +88h and 16-byte rows when extra segments are present.
+0649868B	line_rpt	world66v [7be33a46836a:18] | Fourth adjustment uses +88h and 16-byte rows when extra segments are present.
 06498750	line_rpt	world63f [757b0353a50e:6] | Table +20h nonzero gates the following allocation path. +1Ch shared count and +28h second count.
 0649876C	line_rpt	world63f [757b0353a50e:7] | Table +60h is four times table +1Ch. world63f 6230 rows and 24920 bytes.
 064987BC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -359369,6 +359384,8 @@ va	kind	text
 0BF03A88	line_rpt	PsmlOptionalInputDescriptorReference. Optional input descriptor source for the provider packet. Exact role remains open.\nrmap r63: rmap[sweep-90|verified] render.post: Optional input descriptor source for the provider packet. Exact role remains open. (evidence: ELF RIP xref 062E6EAF; IDA refs 03865E46, 03865E6A, 062E6EAF (RecordPsmlReconstruction))
 0BF03AB8	line_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE dword gate read at 000F22C2; 0 => RenderTemporalReconstructionPasses returns [rdecomp chunk04]
 0BF03ABC	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/post/startup_ambient_compute.rs:2366 (ELF VA)
+0BF03E58	line_rpt	world66v [7be33a46836a:19] | 06497499 selects this bank. Header stride 16, count +4h and list +8h. Each 24-byte entry holds its object at +8h.
+0BF041D8	line_rpt	world66v [7be33a46836a:20] | 064981D0 selects this bank. Header stride 16, count +4h and list +8h. Each 16-byte entry begins with an object pointer.
 0BF04578	line_rpt	ScheduledComputeFallbackSharedInputPointer. Fallback source for record +0x04, rebased to the legacy allocation. Extent and access direction are unverified.
 0BF04740	line_rpt	rmap r63: rmap[phases|inferred] render.drawlist: zeroed by BuildRenderPhaseDrawLists between pre-build and build passes (evidence: 0627DFA0)
 0BF04DF0	line_rpt	RetailFullReadyRotatingBufferShell. Canonical stock shell cell. Full-depth and full-preset read a live nonzero shell after two Vulkan constant-buffer children were published.\nrmap r63: rmap[sweep-90|verified] grcore.buffer: Canonical stock shell cell. Full-depth and full-preset read a live nonzero shell after two Vulkan constant-buffer children were published. (evidence: ELF RIP xref 0394F7B6; IDA refs 01140C49, 0394F78E (PrepareRetailFullReadyRotatingConstantBuffer), 0394F7B6 (PrepareRetailFullReadyRotatingConstantBuffer), 06F670A9)

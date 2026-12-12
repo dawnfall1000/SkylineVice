@@ -1,0 +1,20 @@
+va	name	kind	comment
+028C712A	PublishProxyArgumentMode	code	Owner +A4h bit 2 selects the private argument span. The cleared draw tests this mode at 001AE183.
+028C71E1	PublishCullRowCountWithSentinel	code	Private mode uses this +50h count for a span of 16-byte rows including the sentinel. The shared map is separate.
+028C72DE	SelectProxyPrivateArgumentStorage	code	Mask 4 routes to 028C7329 before the shared mesh list construction.
+028C733B	PublishProxyPrivateArgumentSpan	code	Store the private row base through the owner +88h pointer prepared at 028C7081. Each segment occupies 16 bytes.
+028C736C	InitializeProxyPrivateArgumentRow	code	Initialize one private row to [0,1,0,0]. CPU job 06497460 accumulates X and may adjust it before the draw.
+028C76D0	PublishProxyMeshTripleArray	code	Shared path only. Owner +88h holds 12-byte source triples here. Do not interpret these as private 16-byte draw arguments.
+06497492	SelectProxyCountInputBank	code	Work +18Ch selects a 16-byte header at 0BF03E58. Different from phase number at +188h.
+06497514	FilterProxyCountSourceObject	code	Object +334h mask 4 excludes this source. First eligible phase owner comes from +160h and count +2B0h.
+06497937	LoadProxyCpuArgumentSpan	code	Owner +88h provides writable private argument rows. This count producer runs before the shared GPU culling work.
+06497942	AccumulateProxyPrivateMeshCount	code	Add the selected meshlet count to X of the current private segment. 001AE1D0 addresses this row by segment times 16.
+064981C9	SelectProxyCountAdjustmentBank	code	Work +18Ch selects a second 16-byte header at 0BF041D8 for the optional CPU adjustments.
+06498205	FilterProxyAdjustmentSourceObject	code	The second input list also excludes object +334h mask 4 before phase owner selection.
+06498276	TestProxyCountAdjustmentMode	code	Owner +A4h mask 8 enables postprocessing. Snapshot completed counts after this stage.
+06498383	LoadProxyAdjustmentRowsFirst	code	First adjustment uses the private argument span at +88h. Retain the adjusted X for direct mesh dispatch.
+06498487	LoadProxyAdjustmentRowsSecond	code	Second adjustment uses +88h and 16-byte rows when extra segments are present.
+06498589	LoadProxyAdjustmentRowsThird	code	Third adjustment uses +88h and 16-byte rows when extra segments are present.
+0649868B	LoadProxyAdjustmentRowsFourth	code	Fourth adjustment uses +88h and 16-byte rows when extra segments are present.
+0BF03E58	ProxyCountInputsByPhase	data	06497499 selects this bank. Header stride 16, count +4h and list +8h. Each 24-byte entry holds its object at +8h.
+0BF041D8	ProxyCountAdjustmentsByPhase	data	064981D0 selects this bank. Header stride 16, count +4h and list +8h. Each 16-byte entry begins with an object pointer.

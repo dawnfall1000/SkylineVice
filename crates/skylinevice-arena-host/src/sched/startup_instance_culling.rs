@@ -13,7 +13,7 @@ mod prop;
 pub(crate) use prop::{model_extra, model_row_zero};
 mod prop_pipeline;
 mod proxy_rows;
-pub(crate) use proxy_rows::{ProxyRows, proxy_rows};
+pub(crate) use proxy_rows::{ProxyArguments, ProxyCommand, ProxyRows, proxy_rows};
 mod read_items;
 mod read_only;
 #[cfg(test)]

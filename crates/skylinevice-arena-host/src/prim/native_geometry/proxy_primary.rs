@@ -1,6 +1,6 @@
-//! 001AE14C primary list arm. CS671 produced the argument rows on the GPU.
+//! 001AE14C/001AE178 share the mesh pass. Private counts come from the CPU job.
 use super::*;
-use crate::sched::startup_instance_culling::ProxyRows;
+use crate::sched::startup_instance_culling::{ProxyArguments, ProxyRows};
 
 const MESH: vk::ShaderStageFlags = vk::ShaderStageFlags::MESH_EXT;
 
@@ -8,7 +8,7 @@ const MESH: vk::ShaderStageFlags = vk::ShaderStageFlags::MESH_EXT;
 pub(super) struct Primary {
     pub(super) table: usize,
     pub(super) vertex: usize,
-    pub(super) row: u32,
+    pub(super) arguments: ProxyArguments,
     pub(super) word: u32,
 }
 
@@ -67,6 +67,22 @@ fn row_and_word(base: u32, segment: u32, shift: Option<u32>) -> Result<(u32, u32
     }
 }
 
+fn arguments(
+    mem: &dyn TitleMemory,
+    owner: usize,
+    segment: u32,
+    shift: Option<u32>,
+) -> Result<Option<(ProxyArguments, u32)>> {
+    if shift.is_none() && mem.u8_at(owner + 0xa4).context("cleared owner flags")? & 4 != 0 {
+        let record = mem.u64_at(owner + 0x88).context("private argument record")? as usize;
+        // 001AE1A2 skips the draw when this optional allocation is absent.
+        return Ok((record != 0).then_some((ProxyArguments::Private { owner, record, segment }, 0)));
+    }
+    let base = mem.u32_at(owner + 0x74).context("row base")?;
+    let (row, word) = row_and_word(base, segment, shift)?;
+    Ok(Some((ProxyArguments::Shared(row), word)))
+}
+
 fn submit(
     image: usize,
     table: usize,
@@ -99,30 +115,16 @@ fn submit(
         );
         owner = mem.u64_at(packet).context("packet owner")? as usize;
         ensure!(owner != 0, "missing packet owner");
-        let base = mem.u32_at(owner + 0x74).context("row base")?;
-        if shift.is_none() {
-            let flags = mem.u8_at(owner + 0xa4).context("cleared owner flags")?;
-            if flags & 4 != 0 {
-                let record = mem
-                    .u64_at(owner + 0x88)
-                    .context("private argument record")?;
-                if record == 0 {
-                    return Ok(()); // 001AE1A2 has no private draw
-                }
-                bail!(
-                    "cleared private draw has no GPU argument producer owner={owner:#x} record={record:#x} base={base} segment={segment} flags={flags:#x} pass={:#x}",
-                    label.handle
-                );
-            }
-        }
+        let Some((arguments, word)) = arguments(&mem, owner, segment, shift)? else {
+            return Ok(());
+        };
         let actual = mem.u64_at(owner + 0x80).context("owner table")? as usize;
         ensure!(actual == table, "owner references table {actual:#x}");
-        let (row, word) = row_and_word(base, segment, shift)?;
         let vertex = mem.u64_at(geometry + 8).context("geometry vertex root")? as usize;
         let draw = Primary {
             table,
             vertex,
-            row,
+            arguments,
             word,
         };
         selected = Some(draw);
@@ -161,14 +163,16 @@ pub(super) fn observed(
     rows: &ProxyRows,
     rec: &chokes::Recording<'_>,
 ) {
-    let (tag, branch) = if draw.word == 0 {
+    let (tag, branch) = if matches!(draw.arguments, ProxyArguments::Private { .. }) {
+        ("native-proxy-private-draw", "001AE178 private")
+    } else if draw.word == 0 {
         ("native-proxy-cleared-draw", "001AE178 cleared")
     } else {
         ("native-proxy-primary-draw", "001AE14C primary")
     };
     sv_core::startup_guard_log::observe_once(tag, label.handle as u64, || {
         format!(
-            "{branch} mesh list recorded graph={:?} slot={:?} frame={:?} effect={:?} technique={:?} pass={:?} stage={:x?} draw={draw:x?} pipeline={} mapped={} indirect={:?}+{:#x}",
+            "{branch} mesh list recorded graph={:?} slot={:?} frame={:?} effect={:?} technique={:?} pass={:?} stage={:x?} draw={draw:x?} pipeline={} mapped={} command={:?}",
             sv_frame::recording_scope::current_native_recording().map(|s| s.producer),
             rec.key.map(|k| k.slot()),
             rec.key,
@@ -178,8 +182,7 @@ pub(super) fn observed(
             label.stage,
             rows.pipeline,
             rows.mapped,
-            rows.indirect,
-            rows.offset
+            rows.command
         )
     });
 }
@@ -329,6 +332,23 @@ pub(super) fn push(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn private_counts_bypass_shared_row_arithmetic_only_for_cleared_draws() -> Result<()> {
+        let mut mem = crate::native_geometry::title_mem::FakeMemory::default();
+        let owner = 0x20_000;
+        mem.put_u32(owner + 0xa4, 4)?;
+        mem.put_u64(owner + 0x88, 0)?;
+        assert_eq!(arguments(&mem, owner, 3, None)?, None);
+        mem.put_u64(owner + 0x88, 0x40_000)?;
+        assert_eq!(arguments(&mem, owner, 3, None)?,
+            Some((ProxyArguments::Private { owner, record: 0x40_000, segment: 3 }, 0)));
+        mem.put_u32(owner + 0x74, 9)?;
+        assert_eq!(arguments(&mem, owner, 3, Some(1))?, Some((ProxyArguments::Shared(12), 0x3800_000c)));
+        mem.put_u32(owner + 0xa4, 0)?;
+        assert_eq!(arguments(&mem, owner, 3, None)?, Some((ProxyArguments::Shared(12), 0)));
+        Ok(())
+    }
+
     #[test]
     fn proxy_primary_cleared_row_has_no_selector() {
         assert_eq!(row_and_word(41, 1, None).unwrap(), (42, 0));

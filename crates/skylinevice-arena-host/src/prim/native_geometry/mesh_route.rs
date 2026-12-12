@@ -10,6 +10,7 @@ use ash::{Device, vk};
 use sv_prim::startup_resource_access::{Sink, declare};
 
 use crate::native_mainview::services;
+use crate::sched::startup_instance_culling::ProxyCommand;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_native_pass_slots::native_pass_link;
 use crate::startup_reader_chokes::{self as chokes, NativeBinding, Targets};
@@ -412,8 +413,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         sv_core::startup_guard_log::observe_once("native-proxy-primary-pass", label.handle as u64, || {
             let scope = sv_frame::recording_scope::current_native_recording();
             let slot = scope.and_then(|s| s.frame).map(|key| key.slot());
-            format!("001AE14C primary pass effect={name} stage={:x?} technique={selector} pass={ordinal} slot={slot:?} table={:#x} row={} vertex={:#x} scope={scope:?}",
-                label.stage, draw.table, draw.row, draw.vertex)
+            format!("001AE14C primary pass effect={name} stage={:x?} technique={selector} pass={ordinal} slot={slot:?} table={:#x} arguments={:x?} vertex={:#x} scope={scope:?}",
+                label.stage, draw.table, draw.arguments, draw.vertex)
         });
     }
     pass_kind(Some(sv_shader::ngg::is_fast_launch(&input))).admit()?;
@@ -472,7 +473,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             model_material::claim(&mut plan).map(|layout| (layout, payload))
         }).transpose().context("model material layout")?;
         let rows = if let Some(draw) = primary {
-            let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.row)
+            let rows = crate::sched::startup_instance_culling::proxy_rows(image, rec, draw.table, draw.arguments)
                 .with_context(|| proxy_primary::diagnostic(ctx, &plan)).context("proxy frame and row lookup")?;
             extra = proxy_bank::bind(image, rec, &rows, &mut plan, &program.pass.mesh().lowered, enabled,
                 program.bank_offsets.context("missing proxy bank offsets")?)
@@ -609,9 +610,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             })?;
         let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }.context("mesh descriptor sets")?;
         ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
-        let indirect = rows.as_ref().map(|r| (r.indirect, r.offset))
-            .or_else(|| model.as_ref().map(|m| (m.indirect, 0)));
-        let calls = if indirect.is_some() {
+        let command = rows.as_ref().map(|r| r.command)
+            .or_else(|| model.as_ref().map(|m| ProxyCommand::Indirect { buffer: m.indirect, offset: 0 }));
+        let calls = if command.is_some() {
             ensure!(sets.len() == 1, "primary mesh draw requires set zero");
             Vec::new()
         } else {
@@ -632,15 +633,19 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let _extent = chokes::begin_mesh_rendering(rec, image, ctx).context("mesh begin rendering")?;
             rec.device.cmd_set_viewport(rec.command, 0, &[viewport]);
             rec.device.cmd_set_scissor(rec.command, 0, &[scissor]);
-            let result = if let Some((buffer, offset)) = indirect {
+            let result = if let Some(command) = command {
                 let layout = pipeline.layouts.pipeline_layout;
                 rec.device.cmd_bind_pipeline(rec.command, vk::PipelineBindPoint::GRAPHICS, pipeline.pipeline);
                 rec.device.cmd_bind_descriptor_sets(rec.command, vk::PipelineBindPoint::GRAPHICS, layout, 0, &sets, &[]);
                 for (flags, offset, bytes) in &push {
                     rec.device.cmd_push_constants(rec.command, layout, *flags, *offset, bytes);
                 }
-                loader.cmd_draw_mesh_tasks_indirect(rec.command, buffer, offset, 1, 12);
-                if let Some(work) = work {
+                match command {
+                    ProxyCommand::Indirect { buffer, offset } =>
+                        loader.cmd_draw_mesh_tasks_indirect(rec.command, buffer, offset, 1, 12),
+                    ProxyCommand::Direct(groups) => loader.cmd_draw_mesh_tasks(rec.command, groups, 1, 1),
+                }
+                if let (Some(work), ProxyCommand::Indirect { buffer, .. }) = (work, command) {
                     sv_core::startup_guard_log::observe_once("model mesh indirect recorded", label.handle as u64, ||
                         format!("effect={name} pass={ordinal} stage={vertex:?} frame={:?} CS656 groups={} meshlets={} indirect={buffer:?}", rec.key, work.groups, work.count));
                 }

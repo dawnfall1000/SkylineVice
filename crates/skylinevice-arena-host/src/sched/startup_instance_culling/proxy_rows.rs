@@ -10,13 +10,27 @@ use ash::vk;
 use std::sync::Arc;
 use sv_frame::FrameGeneration;
 
+#[path = "private_rows.rs"]
+mod private_rows;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProxyArguments {
+    Shared(u32),
+    Private { owner: usize, record: usize, segment: u32 },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ProxyCommand {
+    Indirect { buffer: vk::Buffer, offset: u64 },
+    Direct(u32),
+}
+
 pub(crate) struct ProxyRows {
     pub selection: vk::DescriptorBufferInfo,
     pub lease: crate::startup_reader_chokes::Lease,
     pub output: vk::DescriptorBufferInfo,
     pub output_lease: crate::startup_reader_chokes::Lease,
-    pub indirect: vk::Buffer,
-    pub offset: u64,
+    pub command: ProxyCommand,
     pub mapped: bool,
     pub pipeline: usize,
 }
@@ -46,6 +60,8 @@ pub(super) struct Receipt {
     scope: Scope,
     queue: QueueKey,
     indirect: OwnedBuffer,
+    private: Result<private_rows::PrivateRows>,
+    max_groups: u32,
 }
 
 pub(super) fn pipeline(table: usize) -> Result<usize> {
@@ -145,7 +161,16 @@ pub(super) fn publish(
         .dst_stage_mask(S::ALL_TRANSFER).dst_access_mask(A::TRANSFER_WRITE)];
     let after = [draw_barrier()];
     // Retain independently until the receipt is published after all commands.
-    let receipt = Arc::new(Receipt { scope, queue, indirect });
+    // The CPU job has completed both private banks by this point. Only a
+    // consumer of that branch depends on their snapshot.
+    let private = ImageMemory::live().and_then(|mem| private_rows::capture(&mem, batch.work, batch.table));
+    sv_core::startup_guard_log::observe_once("private proxy batch", batch.table as u64, || {
+        let spans = private.as_ref().map(|rows| rows.len());
+        format!("frame={frame:?} phase={} work={:#x} table={:#x} spans={spans:?}",
+            batch.phase, batch.work, batch.table)
+    });
+    let max_groups = caps.max_work_group_count[0].min(caps.max_work_group_total_count);
+    let receipt = Arc::new(Receipt { scope, queue, indirect, private, max_groups });
     (rec.retain)(receipt.clone())?;
     // SAFETY: disjoint, aligned, in-range X words. The new allocation has no
     // readers until the fill and every X copy are visible to the draw.
@@ -166,7 +191,7 @@ pub(crate) fn proxy_rows(
     image: usize,
     rec: &mut Recording<'_>,
     table: usize,
-    row: u32,
+    arguments: ProxyArguments,
 ) -> Result<ProxyRows> {
     let frame = rec.key.context("missing proxy draw frame")?;
     let storage = storage::lookup(frame, table)
@@ -175,19 +200,32 @@ pub(crate) fn proxy_rows(
     let scope = Scope { image, frame, table, device: rec.device.handle() };
     ensure!(receipt.scope == scope, "proxy receipt scope mismatch");
     let batch = &storage.prepared;
-    let (offset, mapped) = address(row, batch.argument_rows, &batch.rows)?;
+    let (command, mapped) = match arguments {
+        ProxyArguments::Shared(row) => {
+            let (offset, mapped) = address(row, batch.argument_rows, &batch.rows)?;
+            (ProxyCommand::Indirect { buffer: receipt.indirect.handle(), offset }, mapped)
+        }
+        ProxyArguments::Private { owner, record, segment } => {
+            let groups = receipt.private.as_ref()
+                .map_err(|why| anyhow::anyhow!("private proxy snapshot failed: {why:#}"))?
+                .groups(owner, record, segment)
+                .with_context(|| format!("private arguments phase={} work={:#x} table={table:#x} frame={frame:?}",
+                    batch.phase, batch.work))?;
+            ensure!(groups <= receipt.max_groups, "private mesh group count {groups} exceeds {}", receipt.max_groups);
+            (ProxyCommand::Direct(groups), false)
+        }
+    };
     let pipeline = receipt.queue.pipeline;
     let queue = meshlet_queue::acquire(image, rec, batch.work, pipeline)?;
     ensure!(QueueKey::new(pipeline, &queue) == receipt.queue, "proxy queue replaced before draw");
     let selection = vk::DescriptorBufferInfo::default()
         .buffer(storage.selection.as_ref().context("missing proxy selection")?.handle())
         .offset(0).range(u64::from(batch.argument_rows) * 4);
-    let indirect = receipt.indirect.handle();
     let lease = storage.clone();
     (rec.retain)(storage)?;
     Ok(ProxyRows {
         selection, lease, output: queue.output, output_lease: queue.output_lease,
-        indirect, offset, mapped, pipeline,
+        command, mapped, pipeline,
     })
 }
 

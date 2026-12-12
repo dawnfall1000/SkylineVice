@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world66u](docs/engine/boundary-coverage/world62.md#world66u-model-pass-handoff) recorded 11 model effects and returned from 00305A50 to primitive restore. Job 70 reached the private indirect draw at 001AE178. The world frame remains unsubmitted.
-- **Next** — Carry private versus shared row selection from 028C6E80 through the culling batch to the draw. Check the exact producer, row span, GPU write and lease before binding. Verify completion, presentation and the reported flash.
+- **Last boot** — [world66v](docs/engine/boundary-coverage/world62.md#world66v-private-proxy-arguments) recorded 54 prop_batch mesh groups using the engine's completed CPU counts. A later structure_lod_wetness draw stopped on a direct 1D material texture outside the heap.
+- **Next** — Verify the material source and live dictionary generation before remapping its native view. Confirm frame completion, presentation and the reported flash.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-12 (world66v)
+
+Job 70 consumed the new private batch while shared rows stayed GPU-resident. 141 focused tests passed. Reopened 19 IDA annotations, regenerated 50 bodies and synced Zword revision 10. [Evidence](docs/engine/boundary-coverage/world62.md#world66v-private-proxy-arguments).
 
 ### 2026-12-12 (world66u)
 
