@@ -21156,6 +21156,7 @@ va	kind	text
 002EBC4D	line_rpt	world63c [46341ee60e30:9] | Low 32 bits of trailing pointer at set +30h array indexed by k3 times 16.
 002EBC50	line_rpt	world63c [46341ee60e30:10] | Original subtracts low dword of 0E3BED90. This is not a native Vulkan address.
 002EBC65	line_rpt	world63c [46341ee60e30:11] | Nonnegative binding id uses pass +56h plus the low seven bits. Context shadow and two optional SH writes follow.\nworld63e [10aae1385b09:3] | Mounted 0-2262 layout graphics base 10 count 2. ID 1 absolute dword 11 is outside the 11 active user dwords. world63e linked after native constant publication success was distinguished from a zero release pointer.
+002EBC6A	line_rpt	world64s [dd8d07f0e067:4] | Pass+56h base plus ID. Mounted standard pass zero and standard_uber_4lyr_spx_dm_hbb use fast-launch stages 0-552 and 0-5108. ID one maps to dword 11 outside their 11 user dwords. For standard_uber_4lyr_dpm_dfm_dm_hbb pass zero, 0-5136 has 12 user dwords. Shader-relative PC 14h copies s19 to s45 as part of the pair. PCs 738h, 7C0h, 7C8h read the buffer from USER[2]+560h with s45 offsets +8,+16,+0. Do not elide the scalar on that stage.
 002EBC9E	line_rpt	world63c [46341ee60e30:12] | Original writes the scalar to context +1E6A8h indexed by dword.
 002EBD07	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 002EBD3A	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -21555,6 +21556,7 @@ va	kind	text
 003129A4	line_rpt	world64q [6de0a1ac20f0:5] | With input mode four and no TLS -AB8h callback, pass four to 00312A10. Callback can change the index and mode on the other arm.
 003129AF	line_rpt	world64j [b12957538bdd:16] | Mode 4 enters 00312A10 after optional callback. Result 16 suppresses submission.
 003129B7	line_rpt	world64q [6de0a1ac20f0:6] | Result 16 skips the pass call. Other results become ESI for the shared 0009B250 producer.
+003129C0	line_rpt	world64s [dd8d07f0e067:2] | 00312E22 setup miss with capture clear returns zero. Forward that EAX in ESI without the non-meshlet increment at 0031299B. Three such CPU selections observed in job 65 list 360.
 003129DB	line_rpt	world64j [b12957538bdd:17] | 0009B250 consumes selected model, geometry index and mode after material checks.
 003129E0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003129FF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -21636,6 +21638,7 @@ va	kind	text
 0031CBB3	line_rpt	world64k [94d80295f2e6:6] | When model+18h and TLS -12C8h are set, classify the first 32 bytes. Zero rejects and two disables per-geometry callback.
 0031CBB5	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031CD7E	line_rpt	r53: Static r51-t4. Mode 4 renderer path; optional TLS chooser can supply mode or veto; result 0x10 suppresses following draw. RDI effect/material owner and RSI geometry still carry engine meaning. Preserve selector and criteria, callback failure and 0x10 branch. ELF e88d5cffff; baseline PE e88d5cffff; staged r21 PE e88d5cffff. No title draw observed. | [ida-queue-r51-t4.json]
+0031CD86	line_rpt	world64s [dd8d07f0e067:3] | Same mode return as 003129C0 for a single geometry. 0031CD8E suppresses 16. Static edge.
 0031CDD3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0031DC48	line_rpt	world64h [7258f65e1835:17] Role/alias: CheckVirtualRenderCandidateEnable. | TLS -10BEh must equal one, otherwise returns false.\nworld64i [9d1324850c59:7] | Job TLS -10BEh must equal one to enter the test.
 0031DFBF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

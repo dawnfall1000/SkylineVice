@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+002EBC6A	IndexPrebuiltMaterialScalarInGraphicsUserData	002EBC6A	ELF_BYTES_MATCH	PASS
+003129C0	ForwardIndexedMeshletResultToPassKind	003129C0	ELF_BYTES_MATCH	PASS
+0031CD86	ForwardSingleGeometryMeshletResultToPassKind	0031CD86	ELF_BYTES_MATCH	PASS

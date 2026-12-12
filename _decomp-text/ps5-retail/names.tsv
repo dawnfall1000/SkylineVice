@@ -5355,6 +5355,7 @@ va	name	kind
 002EBC4D	ReadMaterialTrailingPointerLow	code
 002EBC50	ComputeMaterialStorageRelativeScalar	code
 002EBC65	LoadMaterialGraphicsScalarBase	code
+002EBC6A	IndexPrebuiltMaterialScalarInGraphicsUserData	code
 002EBC9E	StoreMaterialGraphicsScalarShadow	code
 002EBD07	call_sceAgcCbSetShRegisterRangeDirect_2ebd07	code
 002EBD3A	call_sceAgcCbSetShRegisterRangeDirect_2ebd3a	code
@@ -5634,6 +5635,7 @@ va	name	kind
 003129A4	DefaultDepthMeshletModeWithoutCallback	code
 003129AF	PrepareIndexedGeometryMeshlets	code
 003129B7	TestMeshletPreparationSuppression	code
+003129C0	ForwardIndexedMeshletResultToPassKind	code
 003129DB	SubmitSelectedIndexedGeometry	code
 003129E0	reference___stack_chk_guard_3129e0	code
 003129FF	call___stack_chk_fail_3129ff	code
@@ -5686,6 +5688,7 @@ va	name	kind
 0031CBB3	ClassifyWholeModelBounds	code
 0031CBB5	reference___stack_chk_guard_31cbb5	code
 0031CD7E	PrepareRetailModelMeshletDrawSelection	code
+0031CD86	ForwardSingleGeometryMeshletResultToPassKind	code
 0031CDD3	call___stack_chk_fail_31cdd3	code
 0031CDE0	UpdateDrawableRenderThreadState	function
 0031DC30	EvaluateSceneVirtualRenderCandidate	function

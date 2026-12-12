@@ -1,0 +1,4 @@
+va	name	kind	comment
+003129C0	ForwardIndexedMeshletResultToPassKind	code	00312E22 setup miss with capture clear returns zero. Forward that EAX in ESI without the non-meshlet increment at 0031299B. Three such CPU selections observed in job 65 list 360.
+0031CD86	ForwardSingleGeometryMeshletResultToPassKind	code	Same mode return as 003129C0 for a single geometry. 0031CD8E suppresses 16. Static edge.
+002EBC6A	IndexPrebuiltMaterialScalarInGraphicsUserData	code	Pass+56h base plus ID. Mounted standard pass zero and standard_uber_4lyr_spx_dm_hbb use fast-launch stages 0-552 and 0-5108. ID one maps to dword 11 outside their 11 user dwords. For standard_uber_4lyr_dpm_dfm_dm_hbb pass zero, 0-5136 has 12 user dwords. Shader-relative PC 14h copies s19 to s45 as part of the pair. PCs 738h, 7C0h, 7C8h read the buffer from USER[2]+560h with s45 offsets +8,+16,+0. Do not elide the scalar on that stage.
