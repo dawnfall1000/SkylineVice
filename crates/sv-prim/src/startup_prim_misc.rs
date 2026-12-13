@@ -710,6 +710,17 @@ impl ViewOwner {
         })
     }
 
+    /// Pin only the host-initialized span, excluding mutable mapped lanes.
+    pub fn initialized_root(&self, object: usize, bytes: u64) -> Result<Option<InitializedView>> {
+        let Some(root) = self.roots.get(&object) else { return Ok(None) };
+        ensure!(root.rotating_prefix.is_none() && root.count_store.is_none(),
+            "external mapping on initialized root");
+        let plan = Plan { byte_offset: 0, byte_len: bytes, stride: 1, layout: Layout::Raw, unbacked: false };
+        check_initialized_view(plan, root.size, root.initialized_bytes)?;
+        Ok(Some(InitializedView { buffer: root.buffer.clone(), plan, root_generation: root.generation,
+            alias_generation: root.generation, content_revision: root.content_revision }))
+    }
+
     /// Whole native root of an engine object (not a possibly clipped alias):
     /// the buffer Arc (allocation identity and lease) and the logical size.
     pub fn root_buffer(&self, object: usize) -> Option<(Arc<OwnedBuffer>, u64)> {
@@ -1466,6 +1477,13 @@ pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
         Some(owner) if owner.image == image && owner.views.contains_key(&aux) => Ok(Some(owner.descriptor(aux)?)),
         _ => Ok(None),
     }
+}
+
+/// Pin the initialized bytes of a host-authored engine root.
+pub fn initialized_upload(image: usize, object: usize, bytes: u64) -> Result<Option<InitializedView>> {
+    let state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
+    let Some(owner) = state.as_ref().filter(|o| o.image == image) else { return Ok(None) };
+    owner.initialized_root(object, bytes)
 }
 
 /// Actual whole backing of a copy endpoint, not a possibly clipped alias.

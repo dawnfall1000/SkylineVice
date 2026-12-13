@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063FD04D	ExpandRtProxyRelativeTranslation	063FD04D	ELF_BYTES_MATCH	PASS
+064D475D	TestRtEffectStageEligibility	064D475D	ELF_BYTES_MATCH	PASS
+064D47D4	PublishRtEffectRowIndex	064D47D4	ELF_BYTES_MATCH	PASS
+064D4EED	ClassifyRtEffectParameters	064D4EED	ELF_BYTES_MATCH	PASS
+064D5064	TestRtGeometryModifier400	064D5064	ELF_BYTES_MATCH	PASS
+064D50A8	TestRtGeometryModifier800	064D50A8	ELF_BYTES_MATCH	PASS
+064D581E	PublishRtEffectRowStorage	064D581E	ELF_BYTES_MATCH	PASS

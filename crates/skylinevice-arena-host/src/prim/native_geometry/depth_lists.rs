@@ -59,7 +59,7 @@ mod depth_target;
 #[path = "depth_techniques.rs"]
 mod depth_techniques;
 #[path = "depth_transform.rs"]
-mod depth_transform;
+pub(crate) mod depth_transform;
 #[path = "depth_transforms.rs"]
 mod depth_transforms;
 

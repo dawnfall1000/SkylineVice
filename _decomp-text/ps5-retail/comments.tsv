@@ -235049,6 +235049,9 @@ va	kind	text
 063F6BD5	line_rpt	world72zd [120184ccb880:7] | For kinds 1,13,16 require bit 3 of object+B06h after the epoch and sentinel checks.
 063F8A64	line_rpt	call libc/libc atan2f, NID EH-x713A99c, target ELF VA 0x8f68820
 063FC4E4	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
+063FD04D	line_rpt	world72zn [b6e32a0f3494:2] | Reconstruct signed sector offsets from the origin-relative packed translation. The direct kind 26 path uses this before model pose selection. Kinds 6 and 27 select identity base rows instead.
+063FDC6C	line_rpt	world72zk [b51e7f10e5d6:2] | Model byte +34h intersects scene field +F0h shifted by eight. Skipped models can still increment the secondary counter at 063FDCA9.
+063FDCEA	line_rpt	world72zk [b51e7f10e5d6:3] | Optional model byte +33h indexes the array of 48-byte transforms when within the table count. Otherwise retain incoming transform.
 064007E4	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
 064013D0	line_rpt	r30: Stock shell and scene-budget gate precede the child loads; not a direct caller of 0650A540. [ida-queue-r30-w2.json]
 06401496	line_rpt	r30: Post-budget live RDX shell; vertex/index source for two geometry records and 064019E5 -> 01366FC0. Not raster draw; native lowering open. [ida-queue-r30-w2.json]
@@ -235070,6 +235073,10 @@ va	kind	text
 064060F0	line_rpt	RegisterRetailRtGeometrySet: Inferred engine geometry seam, input stride 0x30; accepted baked branch still builds a 0x28 descriptor-record pointer, while +0x18/+0x20 retain baked PSR. [sr-proof-backward; sr-proof-gating; bvh4/8-format; bvh-stream]
 0640610B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06406CEB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+06406F03	line_rpt	world72zk [b51e7f10e5d6:4] | Model +20h supplies u16 material slots. R13+10h points to the material pointer table. Model geometry count at +36h.
+06407704	line_rpt	world72zk [b51e7f10e5d6:5] | Vertex root +40h supplies declaration. Dword zero and +138h shifted right ten reach row +24h and +1Ch respectively.
+06407784	line_rpt	world72zk [b51e7f10e5d6:6] | Declaration bytes +104h and +D0h overwrite initial format 6 and stride 12. Do not infer the final format from defaults.
+0640779A	line_rpt	world72zk [b51e7f10e5d6:7] | Geometry +40h wrapper selects meshlet root, format 35h and packed byte extent. Use raster shader remaps before reconstructing index triples.
 06407B0B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06408211	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 064087E9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -236811,8 +236818,14 @@ va	kind	text
 064D43C4	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 064D45EC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 064D4662	line_rpt	call_initialize_unit_quad_geometry. Original caller initializes the unit box first, then the unit quad, then publishes each geometry object through separate global stores.
+064D475D	line_rpt	world72zn [b6e32a0f3494:3] | PublishedEffectKeySet iteration tests effect+CFCh or either of two exceptional keys before allocating a 48-byte RT effect row.
+064D47D4	line_rpt	world72zn [b6e32a0f3494:4] | Store u16 row ordinal at effect+D14h. RegisterRetailRtGeometrySet consumes it with stride 48. Native pass tables retain C98h without guest ordinals.
+064D4EED	line_rpt	world72zn [b6e32a0f3494:5] | Search effect+C98h parameter rows with low two key bits masked. Tests 15CA2D70 before BBCFD2A8 and 949A5744. Special classes skip the general modifier tests.
+064D5064	line_rpt	world72zn [b6e32a0f3494:6] | B72D9558 selects row bit 10. Consumed by 064060F0 via the second byte of the flags.
+064D50A8	line_rpt	world72zn [b6e32a0f3494:7] | 636DD170 selects row bit 11 used in meshlet geometry selection at 064060F0.
 064D5387	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 064D57F8	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+064D581E	line_rpt	world72zn [b6e32a0f3494:8] | Publish new backing at BDCAA98 after copying 48 times the count at BDCAA94. Capacity at BDCAA90.
 064D5B79	line_rpt	CallC06BankFamilyBuilder. Candidate role (inference). Row-180 C06 family call (14 stock 01BC6540 callers: 424912C..424AB2D). Contract: key/index edi, descriptor [rdx], flags block r8; audit as one 01BC6540 caller family. Source: target/handoff-row180-next.md.
 064D5B7E	line_rpt	CallC07BankFamilyBuilder. Candidate role (inference). Row-180 C07 family call (23 stock callers 62FF198..6301B4A). Source: target/handoff-row180-next.md.
 064D5B83	line_rpt	CallC08BankFamilyBuilder. Candidate role (inference). Row-180 C08 family call (15 stock callers 6327028..63291C8); guarded by the C08 G3 trap at 06326E95. Source: target/handoff-row180-next.md.

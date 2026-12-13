@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zj](docs/engine/boundary-coverage/world62.md#world72zj-weathering-generator-publication) recorded the job 82 reset and CS3145-3147 through C09 indirect argument publication. MV-07 stopped before submission on the missing RT scene.
-- **Next** - Supply job 78 with selected geometry, materials and transforms for the native RT scene. Verify its frame lease at MV-07. Weathering still needs its tiled graphics consumer.
+- **Last boot** - [world72zo](docs/engine/boundary-coverage/world62.md#world72zo-rt-materials-and-transforms) resolved 1,519 material and base transform pairs. MV-07 stopped before submission on the missing RT scene.
+- **Next** - Finish job 78 geometry selection and instance placement, build and lease the native scene to MV-07. Weathering still needs its tiled graphics consumer.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+- 2026-12-13 [world72zk-zo](docs/engine/boundary-coverage/world62.md#world72zo-rt-materials-and-transforms) - Joined live vertex and meshlet banks to model materials, verified triangle order and decoded proxy transforms. Removed the dependency on unpublished guest effect rows. Thirteen canonical sites verified across two batches. No world submission.
 
 - 2026-12-13 [world72zi-zj](docs/engine/boundary-coverage/world62.md#world72zj-weathering-generator-publication) - Fixed all seven CS3146 bindings and recorded the tile generator against the same reset and frame. 140 focused tests passed. Six canonical sites verified, 16 pseudo-C bodies and five RT callees refreshed, Zword revision 64. No world frame submitted.
 

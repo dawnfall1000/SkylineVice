@@ -169740,6 +169740,9 @@ va	name	kind
 063F6BD5	TestRtObjectKindEligibility	code
 063F8A64	call_atan2f_63f8a64	code
 063FC4E4	call_tanf_63fc4e4	code
+063FD04D	ExpandRtProxyRelativeTranslation	code
+063FDC6C	TestRtModelSceneMask	code
+063FDCEA	SelectRtModelTransformIndex	code
 064007E4	call_log2f_64007e4	code
 064013D0	LoadBillboard32ShellForRayScene	code
 06401496	ReadBillboard32BlasGeometryChildren	code
@@ -169764,6 +169767,10 @@ va	name	kind
 064060F0	RegisterRetailRtGeometrySet	function
 0640610B	reference___stack_chk_guard_640610b	code
 06406CEB	reference___stack_chk_guard_6406ceb	code
+06406F03	MapRtGeometryToMaterial	code
+06407704	ReadRtPositionDeclaration	code
+06407784	SelectRtPositionFormatAndStride	code
+0640779A	SelectRtMeshletIndexBank	code
 06407B0B	reference___stack_chk_guard_6407b0b	code
 06408211	reference___stack_chk_guard_6408211	code
 064087E9	reference___stack_chk_guard_64087e9	code
@@ -171323,8 +171330,14 @@ va	name	kind
 064D43C4	call_memset_64d43c4	code
 064D45EC	call_memcpy_64d45ec	code
 064D4662	call_initialize_unit_quad_geometry	code
+064D475D	TestRtEffectStageEligibility	code
+064D47D4	PublishRtEffectRowIndex	code
+064D4EED	ClassifyRtEffectParameters	code
+064D5064	TestRtGeometryModifier400	code
+064D50A8	TestRtGeometryModifier800	code
 064D5387	call_memcpy_64d5387	code
 064D57F8	call_memcpy_64d57f8	code
+064D581E	PublishRtEffectRowStorage	code
 064D5B79	CallC06BankFamilyBuilder	code
 064D5B7E	CallC07BankFamilyBuilder	code
 064D5B83	CallC08BankFamilyBuilder	code

@@ -36,7 +36,7 @@ fn raw_matrix(mem: &dyn TitleMemory, at: usize) -> Result<Matrix> {
     }))
 }
 
-fn read_matrix(mem: &dyn TitleMemory, at: usize) -> Result<Matrix> {
+pub(crate) fn read_matrix(mem: &dyn TitleMemory, at: usize) -> Result<Matrix> {
     Ok(decode(raw_matrix(mem, at)?))
 }
 

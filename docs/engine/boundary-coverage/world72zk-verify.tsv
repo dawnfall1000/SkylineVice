@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063FDC6C	TestRtModelSceneMask	063FDC6C	ELF_BYTES_MATCH	PASS
+063FDCEA	SelectRtModelTransformIndex	063FDCEA	ELF_BYTES_MATCH	PASS
+06406F03	MapRtGeometryToMaterial	06406F03	ELF_BYTES_MATCH	PASS
+06407704	ReadRtPositionDeclaration	06407704	ELF_BYTES_MATCH	PASS
+06407784	SelectRtPositionFormatAndStride	06407784	ELF_BYTES_MATCH	PASS
+0640779A	SelectRtMeshletIndexBank	0640779A	ELF_BYTES_MATCH	PASS

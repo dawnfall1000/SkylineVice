@@ -11,6 +11,7 @@ use crate::startup_rt_build_seam::{self as seam, BakedDecoder, Input, Joined, Pr
 use crate::startup_rt_scene::Geometry;
 use anyhow::{Context, Result, ensure};
 use bvh_convert::bvh4_prims;
+pub use bvh_convert::raster_geometry::{decode_meshlet_page, decode_quant24_page};
 
 /// One row per baked geometry, in its verified source ordinal order.
 /// Entry p gives the leased index-triple ordinal for baked local primitive p.

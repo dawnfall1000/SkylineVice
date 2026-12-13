@@ -1,0 +1,8 @@
+va	name	kind	comment
+063FD04D	ExpandRtProxyRelativeTranslation	code	Reconstruct signed sector offsets from the origin-relative packed translation. The direct kind 26 path uses this before model pose selection. Kinds 6 and 27 select identity base rows instead.
+064D475D	TestRtEffectStageEligibility	code	PublishedEffectKeySet iteration tests effect+CFCh or either of two exceptional keys before allocating a 48-byte RT effect row.
+064D47D4	PublishRtEffectRowIndex	code	Store u16 row ordinal at effect+D14h. RegisterRetailRtGeometrySet consumes it with stride 48. Native pass tables retain C98h without guest ordinals.
+064D4EED	ClassifyRtEffectParameters	code	Search effect+C98h parameter rows with low two key bits masked. Tests 15CA2D70 before BBCFD2A8 and 949A5744. Special classes skip the general modifier tests.
+064D5064	TestRtGeometryModifier400	code	B72D9558 selects row bit 10. Consumed by 064060F0 via the second byte of the flags.
+064D50A8	TestRtGeometryModifier800	code	636DD170 selects row bit 11 used in meshlet geometry selection at 064060F0.
+064D581E	PublishRtEffectRowStorage	code	Publish new backing at BDCAA98 after copying 48 times the count at BDCAA94. Capacity at BDCAA90.

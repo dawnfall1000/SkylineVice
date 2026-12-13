@@ -1,6 +1,13 @@
 # Vulkan ray tracing
 
-**Current coherent runtime handoff:** [coherent-uplift.md](coherent-uplift.md),
+## Live MainView integration
+
+[Job 78 geometry capture](../boundary-coverage/world62.md#world72zl-rt-raster-inputs)
+now reaches the mounted meshlet and position banks. MV-07 requires an
+acceleration structure published under the same frame key. No complete scene
+has reached this consumer yet.
+
+**Earlier coherent runtime handoff:** [coherent-uplift.md](coherent-uplift.md),
 with [coherent-verification.json](coherent-verification.json).
 Selective RT uplift and checked conversion compile on the no-mirror runtime;
 no title hooks or old RT update globals are installed by this task.

@@ -2991,3 +2991,62 @@ set and the transform index at +33h separate. 06411A80 passes the model,
 LOD and material owner to 064060F0. Resolve the real geometry and material
 generation there before recording any build. The queue totals are upstream
 of those filters. The local log is `target/ps5-kyty-world72zj.log.err`.
+
+### world72zl RT raster inputs
+
+Job 78 now walks the primary model sets selected from the range 41 queues.
+[Six named sites](world72zk-names.tsv) were [verified on reopen](world72zk-verify.tsv).
+Zword decompilations of 06411A80 and 064060F0 were partial. The ELF and
+fresh named pseudo-C establish the following inputs.
+
+* At 063FDC6C the model mask intersects the shifted scene mask. Preserve
+  model order and duplicates. The optional transform index at 063FDCEA
+  is only used with the corresponding pose table.
+* 06406F03 maps each geometry ordinal through the model's u16 slot list.
+  The material owner holds the pointer array at +10h. Material class,
+  visibility, extra geometry and budget branches still govern final admission.
+* 06407704 loads the vertex declaration from the VB root at +40h. The root
+  count measures four-byte words. The position count is the declaration
+  dword at +138h shifted right ten. Format and stride come from +104h and
+  +D0h. The observed 16/8 combination uses the converter's quantized page
+  decoder. The 6/12 combination uses bounded float triples.
+* 0640779A selects the meshlet bank. The host takes the initialized range
+  and allocation lease together, then expands packed 7-bit corners through
+  the u16 remap. A placement address is never used as a host data pointer.
+  The capture reads the immutable host upload. Device deformation and
+  mutable mapped roots require their own producer.
+
+world72zk expanded 1,431,014 triangles in 1,623 meshlet banks. world72zl
+checked the actual position counts in a new boot at epoch 1315. From 2,577
+candidate draws it decoded 2,217 distinct geometry objects with 3,195,562
+positions and 2,210,292 triangles. 1,984 banks used quantized positions and
+233 used floats. All passed the range checks. These are local-space inputs
+before world transforms. Capture is diagnostic and only runs on the first
+observation of each arm. No BLAS, TLAS, submission or presentation follows
+from this count. The reset and CS3145 through CS3147 recorded again, then
+MV-07 stopped at 064137D0 with the missing scene registry.
+
+### world72zo RT materials and transforms
+
+At epoch 1201 world72zm matched all 1,063,143 triangles in 1,256 banks
+against the serialized decoder, including corner order. All 1,599
+candidates failed to read their effect row. The native registry keeps
+PublishedEffectKeySet empty. As a result 064D2A90 never allocates the
+48-byte table at BDCAA98 or writes effect+D14.
+
+The native path uses the pass table owner's mounted FXDB lease and
+reproduces the geometry bits from the C98 parameter table. Special
+classes take precedence over key tests and modifiers. See the
+[verified sites](world72zn-verify.tsv). 063FD04D reconstructs sector
+translation after the proxy method. Kinds 6 and 27 select identity
+at this step. Final instance placement depends on later branches.
+
+Normal startup world72zo played 450 intro frames and served 395 effects.
+Epoch 1235 yielded 1,519 candidate material and base transform pairs,
+1,167 banks, 1,614,736 positions and 988,290 triangles. No range or
+order errors remained. Of the 1,519 materials, 1,447 had geometry bits
+zero, 71 had 0x10 and one had 0x800. This covers the direct drawable
+kinds only. Queue kinds 1, 15 and 20 also appeared. The batch is still
+sampled once per arm. CS3147 published arguments, then MV-07 stopped
+with five view pairs and no native scene registry. Local evidence is
+in `target/ps5-kyty-world72zo.log.err`.

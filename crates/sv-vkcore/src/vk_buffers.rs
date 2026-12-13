@@ -137,6 +137,18 @@ impl OwnedBuffer {
         self.usage
     }
 
+    /// Snapshot a host-authored upload range without reading guest staging memory.
+    /// # Safety
+    /// The range must be initialized by the host. No host or GPU writer may
+    /// access it during this call. This is not a GPU readback path.
+    pub unsafe fn copy_upload(&self, offset: u64, length: u64) -> Result<Vec<u8>> {
+        let end = offset.checked_add(length).context("upload snapshot overflow")?;
+        anyhow::ensure!(length > 0 && end <= self.size && end <= isize::MAX as u64,
+            "upload snapshot outside buffer");
+        let mapped = self.mapped()?;
+        Ok(unsafe { std::slice::from_raw_parts(mapped.add(offset as usize), length as usize) }.to_vec())
+    }
+
     /// # Safety
     /// This host-visible buffer's GPU writes must be visible.
     #[cfg(any(test, feature = "test-support"))]

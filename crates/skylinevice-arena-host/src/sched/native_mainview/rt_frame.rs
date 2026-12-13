@@ -75,6 +75,7 @@ pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
             .map(|(i, _)| {
                 let record = mem.global(0x0BDB_4720) + 0x460 * i;
                 super::rt_queue::selected(&mem, record).map(|items| {
+                    let mut raster = super::rt_raster::Batch::default();
                     let mut kinds = std::collections::BTreeMap::new();
                     let mut models = 0usize;
                     let mut sets = 0usize;
@@ -86,6 +87,9 @@ pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
                                 Ok(Some(set)) => {
                                     models += 1;
                                     sets += usize::from(set.count);
+                                    if let Err(e) = raster.collect(&mem, image, record, item, &set) {
+                                        errors.push(format!("{}: {e:#}", item.ordinal));
+                                    }
                                 }
                                 Ok(None) => (),
                                 Err(error) => errors.push(format!("{}: {error:#}", item.ordinal)),
@@ -105,6 +109,7 @@ pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
                                         super::rt_parts::draw_set(&mem, &part, model.lod)?
                                     {
                                         sets += usize::from(set.count);
+                                        raster.collect(&mem, image, record, item, &set)?;
                                     }
                                 }
                                 Ok(())
@@ -119,6 +124,7 @@ pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
                         items.len(),
                         kinds,
                         (models, sets, errors.len(), errors.first().cloned()),
+                        raster.describe(),
                         items.first().copied(),
                     )
                 })

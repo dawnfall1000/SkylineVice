@@ -1,0 +1,7 @@
+va	name	kind	comment
+063FDC6C	TestRtModelSceneMask	code	Model byte +34h intersects scene field +F0h shifted by eight. Skipped models can still increment the secondary counter at 063FDCA9.
+063FDCEA	SelectRtModelTransformIndex	code	Optional model byte +33h indexes the array of 48-byte transforms when within the table count. Otherwise retain incoming transform.
+06406F03	MapRtGeometryToMaterial	code	Model +20h supplies u16 material slots. R13+10h points to the material pointer table. Model geometry count at +36h.
+06407704	ReadRtPositionDeclaration	code	Vertex root +40h supplies declaration. Dword zero and +138h shifted right ten reach row +24h and +1Ch respectively.
+06407784	SelectRtPositionFormatAndStride	code	Declaration bytes +104h and +D0h overwrite initial format 6 and stride 12. Do not infer the final format from defaults.
+0640779A	SelectRtMeshletIndexBank	code	Geometry +40h wrapper selects meshlet root, format 35h and packed byte extent. Use raster shader remaps before reconstructing index triples.
