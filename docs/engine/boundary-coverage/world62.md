@@ -2481,3 +2481,9 @@ The [coverage contract](../../howto/shader-coverage.md) now separates current lo
 The normal boot joined all 41 shallow compute results. Variation 35 at line 756 matches CS1427 ApplyDisturb, 2352 ISA bytes, hash 5f9fa2a3dc4558f5. The specialized lowering awaits engine table counts. The other 40 created Vulkan pipelines. No per-pass prewarm evidence exists for the other 29,871 passes in this scan. No complete submission to consumer join yet.
 
 516 integrated tests, one device test, 53 scan tests and staged checks passed. PE census still reports 2414 uncovered sites. Boot recorded 79 ocean dispatches in epoch 1334. Wet job 43772 supplied the ticket that T0 needed at 065125D1. No new ELF names or types in this instrumentation batch.
+
+### world70zo Vehicle water depth clear
+
+At range 64 the depth branch resolves BF69CC0 with key 00430040, retains its D16 attachment, drains pending initialization and records a full depth-only clear with STORE. The temporary draw camera has no draw consumer on a null selection. The stock slot 5 selector advances on null. The native empty path declares wrapper+18 with access 83h then republishes the saved camera before whole reads. Callbacks and nonempty vehicle draws still require native tile cameras and draw ownership. The latest boot did not reach this branch.
+
+520 integrated tests, two keyed depth tests, the mounted device test, 53 scan checks and staged probes passed. PE census 2414 uncovered. Normal startup recorded 79 ocean dispatches in epoch 1253 then refused standard_uber_4lyr_dpm_dfm_dm_hbb pass 9 at 0009B250. MS5142 and PS5116 need the prebuilt[2] scalar and mesh list handoff. No world completion. Strict archive reconciliation passed. Five canonical sites verified against original bytes on reopen, one pseudo-C function refreshed without fallback, eight pool copies refreshed, Zword revision 44.

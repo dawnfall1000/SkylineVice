@@ -1,0 +1,6 @@
+va	name	kind	comment
+065131C9	ActivateTemporaryWaterDepthCamera	code	00136AE0 receives stack camera rbp-7A0 and esi=1. Save returned camera at rbp-8C0 for restoration after all depth views.
+06513253	ClearVehicleWaterDepthRoot	code	01989580 with zero color mask, edx=1 and ecx=0 following 0651322D. Keyed D16 factory 0394F3F9 supplies zero clear data. Precedes view loop.
+06513C42	AdvanceWaterDepthTileIndex	code	Includes null selector result at 0651370A. Reload view count BF69B40 and compare incremented index before returning to 065132E5 or exiting at 065141A7.
+06514277	DeclareWaterDepthAfterTiles	code	0023F890 graphics lane 0 uses texture [BF69CC0]+8 when registered, full 64-bit range from wrapper+18 and access 83h. Distinct from subsequent whole reads.
+06514288	RestoreCameraAfterWaterDepthTiles	code	00136AE0 restores camera saved at 065131C9 with esi=1. Rejoins zero-view path 06511EAD before whole water resource declarations.

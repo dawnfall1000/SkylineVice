@@ -40,6 +40,9 @@
 //! (`observe_once`). Only call sites an existing arm of another module already
 //! publishes for (`*_ARM_RETURNS`, phase-2 debt) and host replays stay stock.
 
+mod water_depth;
+pub use water_depth::water_depth_attachment;
+
 use crate::device_service::with_startup_device;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};

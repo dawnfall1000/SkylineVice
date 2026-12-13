@@ -99,7 +99,22 @@ pub(super) fn scene_member(mem: &dyn TitleMemory, tls: usize, offset: usize) -> 
     Ok(mem.u64_at(mem.global(SCENE_ROOTS) + 24 * parity(mem, tls)? + offset)? as usize)
 }
 
-// 06511EBC..0651206B, only when the caller selected the zero 0BF69B40 path.
+// 0651422C..06514277 after the last depth tile. Unlike the later whole
+// read, this access uses the complete range word stored on the wrapper.
+pub(super) fn finish_depth(
+    mem: &dyn TitleMemory,
+    mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<()> {
+    let wrapper = mem.global_ptr(TARGET)?;
+    ensure!(wrapper != 0, "missing water depth wrapper after tile loop");
+    let texture = mem.u64_at(wrapper + 8)? as usize;
+    if registered(mem, texture)? {
+        emit(texture as u64, mem.u64_at(wrapper + 0x18)?, 0x83)?;
+    }
+    Ok(())
+}
+
+// 06511EBC..0651206B follows both the zero-view and restored-camera paths.
 pub(super) fn declare_targets(
     mem: &dyn TitleMemory,
     mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
@@ -218,6 +233,19 @@ mod tests {
     const SELECTION: usize = 0xD_0000;
     const TEXTURE: usize = 0xE_0000;
     const VIEW: usize = 0xF_0000;
+
+    #[test]
+    fn depth_exit_declares_exact_wrapper_range_only_when_registered() -> Result<()> {
+        let mut m = inputs()?;
+        m.put_u64(m.g(TARGET), VIEW as u64)?;
+        m.put_u64(VIEW + 8, B)?;
+        m.put_u64(VIEW + 0x18, 0xABCD_1234_9876_0001)?;
+        let mut events = Vec::new();
+        finish_depth(&m, |k, r, a| { events.push((k, r, a)); Ok(()) })?;
+        assert_eq!(events, [(B, 0xABCD_1234_9876_0001, 0x83)]);
+        m.write(B as usize + 0x12, &0u16.to_le_bytes())?;
+        finish_depth(&m, |_, _, _| unreachable!())
+    }
 
     fn inputs() -> Result<FakeMemory> {
         let mut mem = FakeMemory::default();

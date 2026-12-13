@@ -72,6 +72,8 @@ pub(crate) mod water_programs;
 mod water_wetupdate;
 mod water_wet_bind;
 mod water_depth;
+mod water_depth_batch;
+mod water_depth_clear;
 mod water_row_resources;
 mod water_row_textures;
 pub mod camera;

@@ -630,9 +630,33 @@ impl MainViewJob {
                 if prefix.active() {
                     let branch = super::water::active_inputs(&mut mem, env.tls, &mut binds.tables)?;
                     if branch != 0 {
-                        let target = super::water_depth::target(&mem);
-                        let first = super::water_depth::view(&mem, 0);
-                        bail!("row 10 water depth at 06512B24 needs native attachments, views={branch} target={target:?} first={first:?}");
+                        use super::water_depth_batch::{self, Selection};
+                        let target = super::water_depth::target(&mem)?;
+                        let saved: usize = tls_read(env, TLS_ACTIVE_CAMERA);
+                        // Row 10 already owns range 64. The clear precedes all
+                        // tile selection, including an entirely empty batch.
+                        super::water_depth_clear::record(ctx, env.image, &target)?;
+                        let mut index = 0;
+                        loop {
+                            let view = super::water_depth::view(&mem, index)?;
+                            // The CPU selector reads the scene, not the temporary
+                            // draw camera. Keep the latter local to a real draw.
+                            let selected = water_depth_batch::select(&mem, index, &view)?;
+                            if selected != Selection::Empty {
+                                bail!("water depth tile {index} needs native camera and draw at 06513668: {selected:?} {view:?} {target:?}");
+                            }
+                            // 06513C42 reloads the count after each selection.
+                            index += 1;
+                            use crate::native_geometry::title_mem::TitleMemory;
+                            if index >= mem.u32_at(mem.global(0x0BF6_9B40))? {
+                                break;
+                            }
+                        }
+                        super::water_inputs::finish_depth(&mem, |key, range, kind|
+                            ctx.declare()?.declare_title(0, key, range, kind))?;
+                        // 06514288 restores the caller's T/P/K publications.
+                        run.activate_camera(ctx, saved)?;
+                        log_once("water-depth-empty", || format!("water depth cleared, {index} empty tiles, camera={saved:#x}"));
                     }
                     let reads = super::water_inputs::declare_targets(&mem, |key, range, kind|
                         ctx.declare()?.declare_title(0, key, range, kind))?;

@@ -237022,11 +237022,16 @@ va	kind	text
 06512AD5	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06512B03	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06512B24	line_rpt	world70o [d436be251eec:12] | Nonzero BF69B40. Builds local camera then 00136AE0, no color targets, depth BF69CC0, 01989580 with 0/1/0.
+065131C9	line_rpt	world70zo [b1a378d26da9:2] | 00136AE0 receives stack camera rbp-7A0 and esi=1. Save returned camera at rbp-8C0 for restoration after all depth views.
 0651322D	line_rpt	world70zm [5fe5926fabf3:5] | 011EBD40 selects zero colors, then 011EB9D0 uses BF69CC0 with edx=1. 01989580 follows with depth selected. Distinct from the sampled consumer at 06511D45.
+06513253	line_rpt	world70zo [b1a378d26da9:3] | 01989580 with zero color mask, edx=1 and ecx=0 following 0651322D. Keyed D16 factory 0394F3F9 supplies zero clear data. Precedes view loop.
 0651366F	line_rpt	world70zm [5fe5926fabf3:6] | Nonzero view+48 invokes the callback at 06513D40 with +58 and +60. With null callback and flag byte +30 equal to one, select the vehicle_water_stencil batch at 065136FE.
 065136FE	line_rpt	world70o [d436be251eec:13] | Calls 062E4E80 with object at +38 and selector 5. Null batch follows 06513C42.
 06513B9F	line_rpt	world70zm [5fe5926fabf3:7] | If batch+40 exists use three times its unaligned +A low 23 bits, else use the dword at [batch+10]+8. Feeds 0006E830 at 06513BC3.
+06513C42	line_rpt	world70zo [b1a378d26da9:4] | Includes null selector result at 0651370A. Reload view count BF69B40 and compare incremented index before returning to 065132E5 or exiting at 065141A7.
 06513C49	line_rpt	world66x [199465fd600f:17] | Compare next view against 0BF69B40 and branch back to 065132E5 when more remain.\nworld69o [ae2e5ba0b350:19] Role/alias: LoadWaterViewLoopCount. | Load 0BF69B40 and compare against incremented index at 06513C60. Each BF69740 record has stride 70h.
+06514277	line_rpt	world70zo [b1a378d26da9:5] | 0023F890 graphics lane 0 uses texture [BF69CC0]+8 when registered, full 64-bit range from wrapper+18 and access 83h. Distinct from subsequent whole reads.
+06514288	line_rpt	world70zo [b1a378d26da9:6] | 00136AE0 restores camera saved at 065131C9 with esi=1. Rejoins zero-view path 06511EAD before whole water resource declarations.
 065143DD	line_rpt	world66x [199465fd600f:18] | Active water system in RDI. Static object vptr +88h at 0A34E188 selects 062D9FD0 on this branch.
 06514466	line_rpt	world66x [199465fd600f:19] | Active water object vptr +68h. Relative relocation 0A34E168 selects NullVirtual_ret like the entry callback.
 06514478	line_rpt	world66x [199465fd600f:20] | Common exit of disabled and completed water work. Restore marker depth when enabled, check stack cookie and return.

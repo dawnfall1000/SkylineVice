@@ -171409,11 +171409,16 @@ va	name	kind
 06512AD5	reference___stack_chk_guard_6512ad5	code
 06512B03	reference___stack_chk_guard_6512b03	code
 06512B24	PrepareWaterDepthViewCamera	code
+065131C9	ActivateTemporaryWaterDepthCamera	code
 0651322D	BindVehicleWaterDepthRoot	code
+06513253	ClearVehicleWaterDepthRoot	code
 0651366F	RouteWaterDepthViewCallback	code
 065136FE	SelectWaterDepthBatchFive	code
 06513B9F	SelectWaterStencilDrawCount	code
+06513C42	AdvanceWaterDepthTileIndex	code
 06513C49	AdvanceWaterTargetViewLoop	code
+06514277	DeclareWaterDepthAfterTiles	code
+06514288	RestoreCameraAfterWaterDepthTiles	code
 065143DD	InvokeWaterViewSlot88	code
 06514466	LeaveMainViewWaterCallback	code
 06514478	FinishMainViewWaterScope	code
