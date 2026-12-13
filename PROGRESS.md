@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72c](docs/engine/boundary-coverage/world62.md#world72c-water-scene-attachments-and-raster-selection) CS2909 and both 2560 by 1440 target clears recorded. The next operation is the water raster callback.
-- **Next** - Implement the 062D9FD0 draw family, including the selected WMG_RasterizeHW variant, typed MRT exports, live attachments and indirect argument lease.
+- **Last boot** - [world72f](docs/engine/boundary-coverage/world62.md#world72f-selected-water-raster-pass) Pass 12 selected VS6764 and PS6826. The 96-byte argument lease, three attachments and shader relocation succeeded. Draw recording is pending.
+- **Next** - Resolve the water draw's rotating and projection buffers, D2 bank, strides, configured state and storage image before recording 062DA439.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72f)
+- [world72f](docs/engine/boundary-coverage/world62.md#world72f-selected-water-raster-pass) Normal boot reached water raster variation 1. All 14 water SPIR-V modules validated. 339 shader tests and 590 integrated tests passed. The post-boot coverage receipt verified.
 
 ### 2026-12-13 (world73scan)
 - Re-audited the world72c stage, archive probes and logs. [Coverage workflow](docs/howto/shader-coverage.md#finding-the-next-missing-operation) now follows direct callees recursively, ranks 25,148 technique families across 29,912 passes and surfaces reflection and native ownership gaps. 115 synthetic checks passed. No new boot.
