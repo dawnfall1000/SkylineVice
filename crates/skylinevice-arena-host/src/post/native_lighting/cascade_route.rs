@@ -2,7 +2,7 @@
 //! while the cascade camera always tests the opposite slot.
 use super::title::{Addr, LightingSnapshot, LiveTitle, TitleRead, scene_flags_va};
 use crate::{native_mainview::services, startup_output::startup_ptx_prerender as particles};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use sv_frame::frame_graph::JobCtx;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -34,6 +34,62 @@ fn emitter_count(title: &dyn TitleRead) -> Result<u32> {
         owner.checked_add(1).context("particle selector")?,
     ))?;
     title.u32(Addr::Global(0x0CDC_6934 + 16 * u32::from(lane)))
+}
+
+// 03161FB0..2035 and 03163F12. The queued tail runs on the Job 82
+// worker before the separate MainView cascade wait.
+fn queued_tail(title: &dyn TitleRead, tls: usize) -> Result<bool> {
+    use super::title::LASER_MANAGER_CELL;
+    let mgr = title.u64(Addr::Global(LASER_MANAGER_CELL))?;
+    if mgr == 0 {
+        return Ok(false);
+    }
+    let scene = title.u64(Addr::Ptr(mgr + 8))?;
+    if scene == 0 || title.u64(Addr::Ptr(scene))? == 0 {
+        return Ok(false);
+    }
+    if title.u32(Addr::Ptr(mgr + 0xac))? | title.u32(Addr::Ptr(mgr + 0x9c))? == 0 {
+        let nested = title.u64(Addr::Ptr(mgr + 0xd8))?;
+        if nested == 0 || title.u32(Addr::Ptr(nested + 0x114))? == 0 {
+            return Ok(false);
+        }
+    }
+    if title.u8(Addr::Global(0x0CDC_79E0))? != 1 {
+        return Ok(false);
+    }
+    let worker = title.u8(Addr::Ptr(
+        tls.checked_sub(0xf0).context("particle TLS")? as u64
+    ))? & 6
+        != 0;
+    let queue = if worker {
+        title.u8(Addr::Global(0x0BF6_DD24))? & 4 != 0
+    } else {
+        title.u8(Addr::Global(0x0BF6_DD20))? & 4 != 0 && title.u8(Addr::Global(0x0E7B_BB11))? == 1
+    };
+    Ok(queue && title.u8(Addr::Global(0x0BDB_7AB2))? == 1)
+}
+
+pub(crate) fn record_queued(ctx: &mut JobCtx<'_>) -> Result<()> {
+    let env = services::job_env()?;
+    let title = LiveTitle { image: env.image };
+    if !queued_tail(&title, env.tls)? {
+        return Ok(());
+    }
+    ctx.select_range(52)?;
+    record_particles(ctx)
+}
+
+fn record_particles(ctx: &mut JobCtx<'_>) -> Result<()> {
+    let env = services::job_env()?;
+    let command = *ctx.segment().context("particle prerender segment")?;
+    services::with_job_recording(&mut |rec| {
+        ensure!(
+            rec.command == command && rec.key.is_some(),
+            "particle recording changed"
+        );
+        Ok(())
+    })?;
+    particles::startup_ptx_begin::record(env.image, env.tls)
 }
 
 pub(crate) fn begin(ctx: &mut JobCtx<'_>) -> Result<bool> {
@@ -77,19 +133,7 @@ pub(crate) fn begin(ctx: &mut JobCtx<'_>) -> Result<bool> {
         crate::native_mainview::rt_frame::consume(ctx)?;
     }
     if p.build_particles {
-        let command = *ctx.segment().context("particle prerender segment")?;
-        services::with_job_recording(&mut |rec| {
-            ensure!(
-                rec.command == command && rec.key.is_some(),
-                "particle recording changed"
-            );
-            Ok(())
-        })?;
-        particles::startup_ptx_reset::record_job_reset(env.image)
-            .context("08210AAD particle mode reset")?;
-        bail!(
-            "08210420 CS1136 recorded on {command:?}, next CS1124 begin requires emitter mask and resource handoff"
-        );
+        record_particles(ctx)?;
     }
     if p.visit_early {
         super::cascade_access::record(&title).context("0369F90C early row-pass dependencies")?;
@@ -117,6 +161,38 @@ mod tests {
             assert_eq!(p.visit_early, r12 | bl != 0 && bl | aux != 0);
             assert_eq!(p.camera, r12 | bl == 0 && opposite & 1 != 0);
         }
+    }
+
+    #[test]
+    fn queued_job_and_inline_route_are_exclusive() -> Result<()> {
+        use super::super::title::{LASER_MANAGER_CELL, fake::FakeTitle};
+        let mut t = FakeTitle::default();
+        t.put_u64(Addr::Global(LASER_MANAGER_CELL), 0x3000);
+        t.put_u64(Addr::Ptr(0x3008), 0x4000);
+        t.put_u64(Addr::Ptr(0x4000), 1);
+        t.put_u32(Addr::Ptr(0x30ac), 0);
+        t.put_u32(Addr::Ptr(0x309c), 0);
+        t.put_u64(Addr::Ptr(0x30d8), 0x5000);
+        t.put_u32(Addr::Ptr(0x5114), 1);
+        t.put_u8(Addr::Global(0x0CDC_79E0), 1);
+        t.put_u8(Addr::Global(0x0BF6_DD24), 4);
+        t.put_u8(Addr::Global(0x0BF6_DD20), 4);
+        for worker in [false, true] {
+            t.put_u8(Addr::Ptr(0x1000), if worker { 2 } else { 0 });
+            for main in [false, true] {
+                t.put_u8(Addr::Global(0x0E7B_BB11), u8::from(main));
+                for separate in [false, true] {
+                    t.put_u8(Addr::Global(0x0BDB_7AB2), u8::from(separate));
+                    let inline = plan(true, true, worker || main, separate, 3, 1).build_particles;
+                    assert_ne!(queued_tail(&t, 0x10f0)?, inline);
+                }
+            }
+        }
+        t.put_u32(Addr::Ptr(0x5114), 0);
+        assert!(!queued_tail(&t, 0x10f0)?);
+        t.put_u32(Addr::Ptr(0x309c), 1);
+        assert!(queued_tail(&t, 0x10f0)?);
+        Ok(())
     }
 
     #[test]

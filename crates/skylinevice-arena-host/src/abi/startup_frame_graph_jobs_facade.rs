@@ -300,7 +300,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
                     match job.fn_va {
                         0x0315CB70 => {
                             if let Err(error) = crate::native_mainview::water_jobs::wet_update(image as usize, &mut ctx) {
-                                let message = format!("type 82 wet update failed: {error:#}");
+                                let message = format!("type 82 compute failed: {error:#}");
                                 eprintln!("SkylineVice frame graph: {message}");
                                 outcome = sv_frame::frame_graph::Outcome::OwnerFailed(message);
                             }

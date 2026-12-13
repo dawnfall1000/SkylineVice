@@ -344,6 +344,8 @@ pub(crate) fn wet_update(image: usize, ctx: &mut sv_frame::frame_graph::JobCtx<'
         with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
             || super::water_wet_record::record(&m, image, ctx, dependency))??;
     }
+    with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
+        || crate::native_lighting::cascade_route::record_queued(ctx))??;
     Ok(())
 }
 

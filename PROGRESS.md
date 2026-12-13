@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zam](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait) recorded the primary Vulkan TLAS with 475 instances and 417 BLAS. Range 41 passed. MV-07 reached row 34 before world submission.
-- **Next** - Join the queued particle prerender producer to the 08212500 cascade wait. Recover its same-frame ticket and 33 registered dependencies. Complete the shared cascade bindings and RT trace layers and hits.
+- **Last boot** - [world72zap](docs/engine/boundary-coverage/world62.md#world72zao-particle-compute) reached the queued job 82 producer and recorded CS1136 reset fills and the CS1124 Vulkan dispatch. The first unfinished operation is 08210F05. Loading art remained visible.
+- **Next** - Bind the rotating tint input and frame rows for CS1123, then run the remaining selected emitter work. Connect the native completion to the cascade wait. The earlier [range 41 result](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait) remains unverified with this producer enabled.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zan–zap
+- Connected the job 82 tail, fixed particle selector publication and bound the mounted CS1124 shader, including its 512-bit emitter mask and seven buffers. [Producer evidence](docs/engine/boundary-coverage/world62.md#world72zan-queued-particle-prerender)
+- Two normal boots recorded both operations at epochs 1243 and 1265. The queued job now stops before the water tint dispatch, ahead of the previous cascade wait. No ticket, world submission or presentation is claimed.
+- Reopened five canonical sites, refreshed named pseudo-C, the text export, query copies and Zword.
 
 ### 2026-12-14 world72zam
 - Joined primary scene instances to Vulkan BLAS and retained the TLAS through the frame owner. Corrected the scratch declaration at 064139F7. [Boot evidence](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait)

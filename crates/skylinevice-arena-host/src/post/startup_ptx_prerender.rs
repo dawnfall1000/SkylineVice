@@ -9,6 +9,13 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "startup_ptx_mask.rs"]
+mod startup_ptx_mask;
+#[path = "startup_ptx_dispatch.rs"]
+mod startup_ptx_dispatch;
+#[path = "startup_ptx_begin.rs"]
+pub(crate) mod startup_ptx_begin;
+
 #[path = "startup_ptx_reset.rs"]
 pub(crate) mod startup_ptx_reset;
 
@@ -222,12 +229,15 @@ unsafe fn write_words(image: *mut u8, offset: usize, ids: &[u16]) {
 /// 029A2C12 with R15D=0. 2 is a preparation failure.
 ///
 /// # Safety
-/// image is the pinned mapped ELF base from the byte-checked mode-2
+/// image is the pinned mapped PE base from the byte-checked mode-2
 /// startup site. The selector and semantic blocks must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *mut u8) -> u32 {
     effect_bridge_result("startup ptx_prerender", || {
         ensure!(!image.is_null(), "missing ptx_prerender title image");
+        // _Thunk.image supplies PE RVA 0. The selector cells and owner
+        // identity use ELF VAs, like the reset consumer.
+        let image = image.wrapping_add(crate::native_geometry::title_mem::PE_BIAS);
         let mut active = OWNER
             .lock()
             .ok()
@@ -290,6 +300,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *
 pub unsafe extern "sysv64" fn skylinevice_publish_startup_ptx_prerender_aux(image: *mut u8) -> u32 {
     effect_bridge_result("startup ptx_prerender shared declarations", || {
         ensure!(!image.is_null(), "missing ptx_prerender title image");
+        let image = image.wrapping_add(crate::native_geometry::title_mem::PE_BIAS);
         let Some(prepared) = ptx_prerender(image.addr())? else {
             return Ok(0);
         };

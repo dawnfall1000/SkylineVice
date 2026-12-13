@@ -130117,6 +130117,7 @@ va	kind	text
 03160A1F	line_rpt	UpdateWeatheringVertexBufferFull: Static call to 026A900 copies a full 0xB0 type-1 source from frame stack; first defined seed identified. [r13-1a; r14-1a corrects aux variations]
 031611EF	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
 03161F49	line_rpt	world70q [46c09f67024c:9] | 011F5120 with ESI 34h before the water gate. Within the 31h..66h interval.
+03161FEF	line_rpt	world72zan [14062634e03f:2] | Job 82 after RT scene selection requires CDC79E0 equal one, worker or main lane enable and BDB7AB2 equal one before the queued particle producer.
 0316208C	line_rpt	world70p [9e7de357226b:3] | From 03161F99 when BF5F4E3 zero, require BF5F4DC == 1 and BF5F4DE bit 0. BF5F4E2 selects compute versus graphics context.
 03162104	line_rpt	world71e [20d297c3e5e2:2] | Mode BF5F4E2 nonzero. Call 00259DA0 on BF68960 with TLS graphics context and 01F3ABC0 visitor. After pending operations 00259F55 releases E7BB964 to ticket+50 before the 031621CA compute wait. This is inside job 82.
 031621CA	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000\nworld71e [20d297c3e5e2:3] | Wait for BF68960 ticket+50 at E7BB964 after the same job releases its input. Separate from BF68968 signalled at 031637DF for the main view.
@@ -130141,6 +130142,7 @@ va	kind	text
 031637DF	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40\nworld70p [9e7de357226b:13] | Signal E7BB964 epoch on [BF68968]+50 for 065125D1. BF68960 is the earlier opposite dependency.
 03163DE6	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03163EED	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+03163F12	line_rpt	world72zan [14062634e03f:3] | Jump to 08210420 after restoring the frame. EDI carries the repeated scene and queue decision. This is separate from the inline MainView call at 0369F8CD.
 03163F17	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 031642B4	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
 031644C4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -308239,6 +308241,9 @@ va	kind	text
 08210438	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0821049E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 08210AAD	line_rpt	world72zb [b50425963003:6] | 08210420 binds the two mode buffers. Selector 0CDC6A8C chooses ptx_prerender dispatch_lightatlas_modedata_reset CS1136. One 8-lane group. Rejoin 08210BA8.
+08210BA8	line_rpt	world72zan [14062634e03f:4] | After CS1136 use E791228 byte one to select the CDC6930 list. Clear the 64-byte mask and visit handles at entry plus four.
+08210D01	line_rpt	world72zan [14062634e03f:5] | Require state one at +370h then skip the FFFF sentinel in the lane-specific dword at +2DCh. The bit index feeds the 512-bit CS1124 mask.
+08210D3B	line_rpt	world72zan [14062634e03f:6] | OR a single bit into the mask at stack+3C0h indexed by slot divided by 32. Repeated emitter slots coalesce.
 08210E40	line_rpt	world72zb [b50425963003:7] | 0CDC6A80 selects mounted ptx_prerender begin CS1124, 24 groups. Requires the preceding 64-byte emitter mask and resource bindings.
 08211DD3	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08212225	line_rpt	world72zb [b50425963003:8] | Loads 0CDC79D0. +8 at 08212251 feeds the resource projection over the same three enumerators as 08212660. Does not itself allocate the ticket.

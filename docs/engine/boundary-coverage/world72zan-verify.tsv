@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+03161FEF	CheckQueuedParticlePrerenderTail	03161FEF	ELF_BYTES_MATCH	PASS
+03163F12	TailCallQueuedParticlePrerender	03163F12	ELF_BYTES_MATCH	PASS
+08210BA8	SelectParticleBeginEmitterLane	08210BA8	ELF_BYTES_MATCH	PASS
+08210D01	CheckParticleBeginEmitterSlot	08210D01	ELF_BYTES_MATCH	PASS
+08210D3B	SetParticleBeginEmitterBit	08210D3B	ELF_BYTES_MATCH	PASS

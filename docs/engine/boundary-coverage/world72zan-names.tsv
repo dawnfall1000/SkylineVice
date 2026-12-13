@@ -1,0 +1,6 @@
+va	name	kind	comment
+03161FEF	CheckQueuedParticlePrerenderTail	code	Job 82 after RT scene selection requires CDC79E0 equal one, worker or main lane enable and BDB7AB2 equal one before the queued particle producer.
+03163F12	TailCallQueuedParticlePrerender	code	Jump to 08210420 after restoring the frame. EDI carries the repeated scene and queue decision. This is separate from the inline MainView call at 0369F8CD.
+08210BA8	SelectParticleBeginEmitterLane	code	After CS1136 use E791228 byte one to select the CDC6930 list. Clear the 64-byte mask and visit handles at entry plus four.
+08210D01	CheckParticleBeginEmitterSlot	code	Require state one at +370h then skip the FFFF sentinel in the lane-specific dword at +2DCh. The bit index feeds the 512-bit CS1124 mask.
+08210D3B	SetParticleBeginEmitterBit	code	OR a single bit into the mask at stack+3C0h indexed by slot divided by 32. Repeated emitter slots coalesce.

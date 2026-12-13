@@ -82082,6 +82082,7 @@ va	name	kind
 03160A1F	UpdateWeatheringVertexBufferFull	code
 031611EF	call_log2f_31611ef	code
 03161F49	SelectPhase82WaterRange	code
+03161FEF	CheckQueuedParticlePrerenderTail	code
 0316208C	CheckPhase82WaterUpdate	code
 03162104	ReleaseWaterUpdateInputEpoch	code
 031621CA	call_sceAgcAcbWaitRegMem_31621ca	code
@@ -82104,6 +82105,7 @@ va	name	kind
 031637DF	call_sceAgcCbReleaseMem_31637df	code
 03163DE6	reference___stack_chk_guard_3163de6	code
 03163EED	reference___stack_chk_guard_3163eed	code
+03163F12	TailCallQueuedParticlePrerender	code
 03163F17	call___stack_chk_fail_3163f17	code
 031642B4	call_sceKernelWaitEventFlag_31642b4	code
 03164A31	reference___stack_chk_guard_3164a31	code
@@ -225578,6 +225580,9 @@ va	name	kind
 08210438	reference___stack_chk_guard_8210438	code
 0821049E	call_memcpy_821049e	code
 08210AAD	BeginParticleLightModeReset	code
+08210BA8	SelectParticleBeginEmitterLane	code
+08210D01	CheckParticleBeginEmitterSlot	code
+08210D3B	SetParticleBeginEmitterBit	code
 08210E40	SelectParticlePrerenderBegin	code
 08211DD3	call_sceKernelWaitSema_8211dd3	code
 08212225	LoadParticlePrerenderTicketOwner	code
