@@ -144558,8 +144558,16 @@ va	kind	text
 0386E559	line_rpt	r66 [r62-w2-15] w2-15: view over a native texfamily colour backing (0386A783 01BC7E10 / 0386A7B4 01BC71C0, key 0).
 0386E591	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386E5A0	line_rpt	r35-r41: Inference (r43-j3): two 025D58D0 roots (0386E730, 0386E780), flags 0x90, each viewed by 0135DB40; caller 0386DC4C. [ida-queue-r43-j3.json]
+0386E5C0	line_rpt	world71i [513b484363c7:2] | BF63F38 is receiver+58h at 062D9BEA. Key 42003F, capacities 251C0h and 28Ah, flag 1. Reset at 062CE2A4 precedes count test.
+0386E5DE	line_rpt	world71i [513b484363c7:3] | BF63F88 is receiver+A8h. Same key and first capacity as main, zero second count omits keyed root and alias at +18h and +20h.
+0386E5FC	line_rpt	world71i [513b484363c7:4] | BF66C70 is receiver+2D90h. Key 430042, counts 10000h and 20h, flag zero.
+0386E618	line_rpt	world71i [513b484363c7:5] | Tail call with BF66CC0 receiver+2DE0h, key 430042, counts 800h and zero, flag zero.
 0386E631	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386E739	line_rpt	world71i [513b484363c7:6] | Block+28h gets 24 dwords from 025D58D0 at 0386E730. CS2902 resets three separate 16 byte regions. Indirect reads use root offset 20h.
+0386E757	line_rpt	world71i [513b484363c7:7] | Block+30h receives full raw alias of 96 byte root at +28h. Bound at 062CDF44 via B3D39B2.
+0386E789	line_rpt	world71i [513b484363c7:8] | Block+38h gets 16 dwords from 025D58D0 at 0386E780. CS2902 resets two separate 16 byte regions.
 0386E7A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386E7AB	line_rpt	world71i [513b484363c7:9] | Block+40h receives full raw alias of 64 byte root at +38h. Bound at 062CDF7B via B3D39B4.
 0386E7C7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386E7D0	line_rpt	r21-r24: CreateRetailSubsurfaceRenderTargets: Reads collection+0x74 (subsurfaceScatterQuality) then creates RTs via 0386A690 (0x550046/0x550051); sole caller 02997845. Limits: Static original-ELF disassembly only; no IDA database opened, no title run. [ida-queue-knobs-52.json]
 0386E7DF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

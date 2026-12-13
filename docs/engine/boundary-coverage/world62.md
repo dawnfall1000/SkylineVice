@@ -2617,3 +2617,28 @@ The mounted Vulkan fixture created seven effect 850 pipelines from six unique pr
 CS2903 and CS2904 at +B44 and CS2905 and CS2906 at +B4C compute an integral mip from ceil(log2(span)), subtract one or two and clamp to zero. The four exact stage hashes now select the existing portable red gather lowering. Tiled sampler creation admits the decoded floating-point border color and checks for mixed sampled-image types. The isolated test enables the device's available descriptor indexing features and uses two entries at binding 3 for each of the four generator pipelines. This tests creation only. Obtain the actual array and leases before dispatch. Local fixture evidence is target/world71h/patch-vk.log.
 
 The normal boot processed 450 movie frames, two packed disturbances, three surface dispatches, seven wet updates and 15 mip dispatches. T0 matched all seven outputs to ticket 101CBF8280 on epoch 1233 generation 410. The next operation still needs the temporary camera at 062D923F and the patch resources. The prior 08BD3A40 fault remains unresolved.
+
+### world71i Water patch buffer ownership
+
+The four calls from 0386E5A0 use the same factory at 0386E620. Zword recovered the typed roots and aliases. The original ELF confirms that the last call is a tail jump. See [the verified IDA sites](world71i-names.tsv).
+
+| Receiver offset | Key | First capacity | Second capacity | Flag |
+| --- | --- | --- | --- | --- |
+| 58h | 42003F | 251C0h | 28Ah | 1 |
+| A8h | 42003F | 251C0h | 0 | 1 |
+| 2D90h | 430042 | 10000h | 20h | 0 |
+| 2DE0h | 430042 | 800h | 0 | 0 |
+
+Block offsets +8/+10h and +18h/+20h are keyed roots and raw views. The second pair is cleared for zero capacity. Offsets +28h/+30h and +38h/+40h are typed roots and raw views. Their lengths are 24 and 16 dwords. The first pair of reset stores leaves gaps at +10h and +30h. Keep both storage leases through completion. The native reset uses CS2902, declares both registered ranges on lane 1, tracks the storage semantics and checks that the two ranges do not overlap.
+
+The normal boot reached the main block with 516 patches despite an empty tile queue. Both flags were 1, effect 850 selected pass 0, and both offsets were zero. First view generation 207 had ID 333 and 96 bytes. Second generation 208 had ID 2465 and 64 bytes. Recording stopped before dispatch because the initial code mistook the dynamic rendering capability for a currently active rendering scope. The reader recorder always supplies true. Water depth ends its scope before the target publications. Check segment and frame identity instead.
+
+The selected direct branch at 062CE600 adds 1 + 2 times the flag, selecting variation 3 and CS2906. 062CE751 uses the patch count for X with Y and Z equal to one. The earlier helper 062CED50 declares the four rotating inputs and publishes their +28h views. Its shell pointers come from receiver+10h, the first pointer in the second argument, receiver+20h and receiver+30h. CS2906 +244h reads the buffer descriptor at USER0+10h. At +268h the shader scales s35 by 32 for the descriptor fetch at +2A0h. The mounted fixture's array width cannot establish the live descriptor count.
+
+### world71j Water patch reset recording
+
+The staged PE census retained the pending 011DE090 context dependency. Normal startup played 450 movie frames. Row 10 recorded one CS2902 workgroup on primary 0xff24f938d0, owner 1 epoch 1175 slot 2 generation 390. The live effect selected 850/0 and the reset retained the two distinct views at backing generations 207 and 208. The branch again had 516 patches and both flags set. See target/ps5-kyty-world71j.log.err and target/world71j/integrated.log.
+
+This is an independent recording within the unfinished camera operation. The engine normally activates the temporary camera before entering 062CE1B0. Keep the reset at 062CE2A4 when integrating the full pass, after the four rotating views and the receiver+50h resource and before the count test. Avoid a second dispatch. The reset uses neither the camera nor any of those sampled inputs. The job still refuses at 062D923F. No queue completion, generation of the 516 patches or display result is established.
+
+Follow the stack camera copy at 062D923F through 01963F50 and the viewport calculation. The null renderer context takes 062D960B to 062D97B6. Preserve CPU matrix construction and route publication through the native camera constant owner. The nonempty 062CE2BA path makes another camera copy and passes the six vectors to 062CF030. Recover the texture table behind CS2906 and preserve the indirect dependency on the +20h argument before consumption.

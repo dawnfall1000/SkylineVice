@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71h](docs/engine/boundary-coverage/world62.md#world71h-water-patch-vulkan-pipelines) T0 accepted seven wet outputs with two packed disturbances. The temporary camera and patch operation at 062D923F remains unimplemented.
-- **Next** - Trace the two patch storage views at receiver+88 and +98 through creation, then wire the camera, reset and count-selected generation work to the live owner.
+- **Last boot** - [world71j](docs/engine/boundary-coverage/world62.md#world71j-water-patch-reset-recording) T0 recorded the mounted CS2902 reset on both live storage buffers. The temporary camera and 516-patch generation remain open. No GPU completion verified.
+- **Next** - Integrate the temporary camera and six-vector handoff, resolve the CS2906 sampled table and then record direct and indirect generation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71j)
+- [world71j](docs/engine/boundary-coverage/world62.md#world71j-water-patch-reset-recording) 561 integrated tests and the mounted Vulkan fixture passed. The staged boundary scan retained 011DE090 as pending. Normal startup reached the reset on epoch 1175.
+
+### 2026-12-13 (world71i)
+- [world71i](docs/engine/boundary-coverage/world62.md#world71i-water-patch-buffer-ownership) 561 integrated tests and the mounted Vulkan fixture passed. Verified eight IDA names and comments, two regenerated pseudo-C bodies and the refreshed pool. Zword revision 50.
 
 ### 2026-12-13 (world71h)
 - [Archive rescan](docs/howto/shader-coverage.md#file-and-instruction-coverage) verified the whole file layout, 18,272 stage records and 29,912 passes. All eight extracted CS2900–2907 hashes matched. 103 census tests passed. The rescan used the same boot logs.

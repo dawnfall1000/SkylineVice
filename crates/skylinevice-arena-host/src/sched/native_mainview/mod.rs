@@ -44,6 +44,8 @@ mod water_row_ripple;
 mod water_row_history;
 mod water_row_grid;
 mod water_view_constants;
+mod water_patch_program;
+mod water_patch_reset;
 mod water_wait_inputs;
 mod water_compute;
 mod water_batch;

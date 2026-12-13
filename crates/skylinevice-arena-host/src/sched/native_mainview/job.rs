@@ -662,6 +662,7 @@ impl MainViewJob {
                         ctx.declare()?.declare_title(0, key, range, kind))?;
                     log_once("active-water-reads", || format!("row 10 active water declarations={reads}"));
                     ctx.sync_deferred();
+                    let segment = *ctx.segment().context("missing water patch segment")?;
                     let sv_frame::frame_graph::JobServices { binds, constants, declare } = &mut ctx.services;
                     let binds = binds.as_deref_mut().and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
                         .context("water targets need main-view bind tables")?;
@@ -674,9 +675,12 @@ impl MainViewJob {
                         bail!("row 10 active water scene callback at 0651215A needs native inputs, member={member:#x}");
                     }
                     super::water_view_constants::publish(&mut mem, env.tls, &mut binds.tables)?;
-                    super::water_view_constants::begin_scene(&mut mem, env.tls, |key, range, kind|
+                    let receiver = super::water_view_constants::begin_scene(&mut mem, env.tls, |key, range, kind|
                         accesses.declare_title(0, key, range, kind))?;
-                    bail!("row 10 water scene at 062D923F needs native camera and draw batch");
+                    let patches = super::water_patch_reset::reset(&mem, env.image, receiver, segment,
+                        run.recording.context("missing water patch frame")?, &mut binds.tables,
+                        |key, range, kind| accesses.declare_title(1, key, range, kind))?;
+                    bail!("row 10 water scene at 062D923F needs native camera and draw batch after independent CS2902 reset, {patches}");
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

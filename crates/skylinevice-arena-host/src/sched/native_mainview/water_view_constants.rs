@@ -101,7 +101,7 @@ pub(super) fn begin_scene(
     m: &mut dyn TitleMemory,
     tls: usize,
     emit: impl FnMut(u64, u64, u32) -> Result<()>,
-) -> Result<()> {
+) -> Result<usize> {
     let wait = m.u8_at(m.global(0x0BF5_F4E2))? == 1;
     let ticket = m.global_ptr(0x0BF6_8968)?;
     let color = m.global_ptr(0x0BF6_9278)?;
@@ -160,7 +160,7 @@ pub(super) fn begin_scene(
     );
     m.put_u32(count, 0)?;
     super::water_row_grid::declare(m, tls, emit)?;
-    Ok(())
+    Ok(receiver)
 }
 
 #[cfg(test)]

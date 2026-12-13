@@ -93366,9 +93366,17 @@ va	name	kind
 0386E39F	reference___stack_chk_guard_386e39f	code
 0386E591	call___stack_chk_fail_386e591	code
 0386E5A0	WaterGridRoots_0386E5A0	function
+0386E5C0	BuildMainWaterPatchBlock	code
+0386E5DE	BuildSecondWaterPatchBlock	code
+0386E5FC	BuildWaterPatchBlock2D90	code
+0386E618	BuildWaterPatchBlock2DE0	code
 0386E620	CreateWaterWaveGridBuffers	function
 0386E631	reference___stack_chk_guard_386e631	code
+0386E739	StoreWaterPatchIndirectRoot	code
+0386E757	StoreWaterPatchFirstStorageView	code
+0386E789	StoreWaterPatchSecondRoot	code
 0386E7A4	reference___stack_chk_guard_386e7a4	code
+0386E7AB	StoreWaterPatchSecondStorageView	code
 0386E7C7	call___stack_chk_fail_386e7c7	code
 0386E7D0	CreateRetailSubsurfaceRenderTargets	function
 0386E7DF	reference___stack_chk_guard_386e7df	code

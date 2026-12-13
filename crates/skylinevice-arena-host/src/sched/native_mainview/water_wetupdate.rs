@@ -275,32 +275,13 @@ mod tests {
                             };
                             ensure!(effect.ordinal == 850 && id.family == 5 && id.ordinal == ordinal,
                                     "water patch identity changed {id:?}");
-                            let shader = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
-                                &db, &pass.stages, id, capabilities)?;
+                            let shader = if selector == 0 {
+                                super::super::water_patch_program::lower(&db, capabilities)?
+                            } else {
+                                crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
+                                    &db, &pass.stages, id, capabilities)?
+                            };
                             ensure!(!shader.requires_explicit_gather_lod(), "patch LOD gather not portable");
-                            if selector == 0 {
-                                // 0299E6BF..0299E6F5 publish the two writable
-                                // semantics at B3D39B2 and B3D39B4 respectively.
-                                let link = crate::startup_native_pass_slots::link_compute_stage(
-                                    &db, effect, name, id, &mut |class, hash| match (class, hash) {
-                                        (1, 0x044b_1e76) => 4,
-                                        (1, 0xa3f1_c5d6) => 8,
-                                        _ => 0,
-                                    })?;
-                                // Shared effect metadata also lists unrelated fields.
-                                // Validate every descriptor actually read by the stage.
-                                let keys = link.keys();
-                                ensure!(shader.descriptors.len() == 2, "patch reset descriptor count");
-                                for (i, d) in shader.descriptors.iter().enumerate() {
-                                    ensure!(d.kind == sv_shader::DescKind::StorageBuffer && d.writable
-                                        && d.source == sv_shader::ResourcePath::user(2, 16 * i as u32),
-                                        "unexpected reset descriptor {d:?}");
-                                    ensure!(keys.iter().any(|k| k.table == crate::startup_reader_draws::Table::C
-                                        && usize::from(k.slot) == i + 1 && usize::from(k.dword) == i * 2
-                                        && link.user[usize::from(k.stage)] == 2),
-                                        "missing patch reset semantic {i}");
-                                }
-                            }
                             // Test two entries per sampled array to exercise indexing.
                             // The live producer must supply its actual table widths.
                             let arrays = shader.descriptors.iter().filter(|d| matches!(
