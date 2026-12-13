@@ -1603,10 +1603,28 @@ impl Walker<'_> {
         if self.loop_back.iter().any(|(&h, backs)| h <= e && backs.iter().any(|&b| b >= e)) {
             return Err("arm entry inside a loop".into());
         }
+        // PS5116 5744..575C: both samples overwrite their UVs. The first
+        // write cannot reach the second arm. Require the exact diamond and
+        // the first sample's existing proof at the same converged branch.
+        // PS5101 also waits for scalar memory before each sample.
+        let peer_sample = self.prog.index_of(self.ins[e].branch_target()).and_then(|target| {
+            if !vcc(e) || target < e + 3 || target > idx {
+                return None;
+            }
+            let peer = target - 2;
+            let exit = &self.ins[target - 1];
+            let waits = |start, end| (start..end).all(|j: usize| self.ins[j].name == "s_waitcnt");
+            (waits(e + 1, peer) && waits(target, idx)
+                && exit.name == "s_branch"
+                && self.prog.index_of(exit.branch_target()) == Some(idx + 1)
+                && self.plan.arm_of[peer].is_some_and(|id| Some(id) != arm.id && Some(id) == self.plan.arm_of[target - 1])
+                && self.plan.arm_grads.get(&peer) == Some(&e)
+                && self.linear_prefix32(idx)).then_some(peer)
+        });
         for j in e..idx {
             let x = &self.ins[j];
             // The other side of a forward VCC diamond jumps over this
-            // sample. Check coordinate writes in both arms below.
+            // sample. Only the proven sibling sample is exempt below.
             let peer_exit = vcc(e) && x.name == "s_branch" && self.linear_prefix32(idx)
                 && self.prog.index_of(self.ins[e].branch_target()) == Some(j + 1)
                 && self.prog.index_of(x.branch_target()).is_some_and(|target| target > idx);
@@ -1614,6 +1632,9 @@ impl Walker<'_> {
                 return Err(format!("{} at {:#x} between the arm entry and the sample", x.name, x.pc));
             }
             let Some(a) = self.acc[j] else { return Err(format!("{} at {:#x}: register access not modelled", x.name, x.pc)) };
+            if peer_sample == Some(j) {
+                continue;
+            }
             if let Some(r) = coords.iter().find(|&&r| a.writes_v(r)) {
                 return Err(format!("address VGPR v{r} written inside the arm at {:#x}", x.pc));
             }
@@ -2992,6 +3013,44 @@ mod tests {
         assert_eq!(plan.arm_grads[&p.index_of(0x48).unwrap()], p.index_of(0x38).unwrap());
         words[17] = 0x7e30_0280;
         assert!(plan32(&words).is_err());
+    }
+
+    #[test]
+    fn wave32_vcc_sibling_samples_capture_before_either_overwrites_uvs() {
+        let _model = PerInvocationScalars::enable(true);
+        let words = [
+            0xbe86_037e, 0xbefe_097e, 0x7d8a_1e80, // save EXEC, WQM, varying VCC
+            0xbf86_0003, // 5744 s_cbranch_vccz 5754
+            0xf080_0309, 0x0209_0505, // 5748 image_sample_a v[5:6], v[5:6]
+            0xbf82_0002, // 5750 s_branch 575C
+            0xf080_0309, 0x02a9_0505, // 5754 image_sample_a v[5:6], v[5:6]
+            0xbf80_0000, END,
+        ];
+        let p = plan32(&words).unwrap();
+        assert_eq!(p.arm_grads.get(&4), Some(&3));
+        assert_eq!(p.arm_grads.get(&6), Some(&3));
+        assert_ne!(p.arm_of[4], p.arm_of[6]);
+
+        let mut waits = words.to_vec();
+        waits[3] = 0xbf86_0004;
+        waits[6] = 0xbf82_0003;
+        waits.insert(7, 0xbf8c_c07f);
+        waits.insert(4, 0xbf8c_c07f);
+        let p = plan32(&waits).unwrap();
+        assert_eq!(p.arm_grads.get(&5), Some(&3));
+        assert_eq!(p.arm_grads.get(&8), Some(&3));
+        waits[8] = 0x7e0a_0280;
+        assert!(plan32(&waits).is_err());
+
+        let mut later_join = words;
+        later_join[6] = 0xbf82_0003; // skip over an additional instruction
+        assert!(plan32(&later_join).unwrap_err().1.contains("address VGPR"));
+
+        let mut reachable_write = words.to_vec();
+        reachable_write[5] = 0x0209_0a05; // first sample writes unrelated v10:v11
+        reachable_write[6] = 0xbf82_0003;
+        reachable_write.insert(7, 0x7e0a_0280); // target now writes v5 before sampling
+        assert!(plan32(&reachable_write).unwrap_err().1.contains("address VGPR v5"));
     }
 
     #[test]

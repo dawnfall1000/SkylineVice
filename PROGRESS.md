@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zb](docs/engine/boundary-coverage/world62.md#world70zb-complete-shader-archive-accounting) Both shader catalogs verified. Normal boot stopped at the water wait after 15 model and 12 proxy pairs recorded.
-- **Next** - Trace the wet input writers and the tessellated mesh consumer shared by the 15 deferred variants. Resolve PS5116 gradients at 5754.
+- **Last boot** - [world70ze](docs/engine/boundary-coverage/world62.md#world70ze-ocean-image-ownership-at-job-entry) The three ocean grids have placed intermediate images. Normal startup stopped on the T0 writer dependency.
+- **Next** - Resolve dictionary input 83D3A909 and the sampled views on the placed transform images. Prove CS674 metadata and indirect draw binding for tessellated terrain.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,15 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70ze)
+- [world70ze](docs/engine/boundary-coverage/world62.md#world70ze-ocean-image-ownership-at-job-entry) 493 focused tests and the isolated water fixture passed. 15 model and 12 proxy pairs recorded. The three ocean grids have storage views at job entry.
+
+### 2026-12-13 (world70zd)
+- [world70zd](docs/engine/boundary-coverage/world62.md#world70zd-mesh-shared-memory-and-ocean-texture-identity) All six mesh and six typed pixel modules validated. 492 focused tests plus the isolated water fixture passed. 13 model and 12 proxy pairs recorded.
+
+### 2026-12-13 (world70zc)
+- [world70zc](docs/engine/boundary-coverage/world62.md#world70zc-masked-ocean-outputs-and-terrain-gradients) 492 focused tests and the Vulkan water fixture passed. Nine typed terrain pixel probes passed. T0 stopped at the water wait.
 
 ### 2026-12-13 (world70zb)
 - [world70zb](docs/engine/boundary-coverage/world62.md#world70zb-complete-shader-archive-accounting) 489 focused tests, isolated Vulkan water fixture, 316 shader tests and 11 audit tests passed. Both routes cover 20,749 fast-launch passes. No missing unambiguous Scarlett mesh mappings.

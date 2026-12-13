@@ -4341,6 +4341,7 @@ va	name	kind
 00226AA6	DispatchOceanWaveColumns	code
 00226B37	SelectOceanWavePrimaryOutput	code
 00226BB1	TailDispatchOceanWaveOutput	code
+00226BB3	BindOceanWaveAlternateOutputs	code
 00226C20	RetailGfxContextBindStorageView	function
 00226C60	BindRetailViewAddressAndRetirePriorTransientSpan	function
 00226E0E	call_sceKernelWaitSema_226e0e	code
@@ -46823,6 +46824,7 @@ va	name	kind
 01BC607B	call___stack_chk_fail_1bc607b	code
 01BC6090	BuildWaterSystemTargets	function
 01BC609F	reference___stack_chk_guard_1bc609f	code
+01BC6473	PublishOceanAlternateSampleWrapper	code
 01BC64A6	call___stack_chk_fail_1bc64a6	code
 01BC64F0	QueryRendererPostDeviceFeatureFlag	function
 01BC6540	CreateRetailColorTargetBacking	function
@@ -60929,6 +60931,7 @@ va	name	kind
 0249A6B7	TestType17WaterPhase	code
 0249A9C1	call_sceAgcAcbWaitRegMem_249a9c1	code
 0249AA69	reference___stack_chk_guard_249aa69	code
+0249AAD9	InvokeWaterSimulationStageDriver	code
 0249ADA3	reference___stack_chk_guard_249ada3	code
 0249AE21	RunCompressedWaterSimulationTargets	code
 0249AE52	UpdateWaterSimulationCascadeZero	code
@@ -60949,6 +60952,8 @@ va	name	kind
 0249DBE0	ShallowWaterSimStagesDriver	function
 0249DBF4	reference___stack_chk_guard_249dbf4	code
 0249DF90	reference___stack_chk_guard_249df90	code
+0249E627	TestOceanWaveStageMask	code
+0249E72A	BeginMaskedOceanGridUpdates	code
 0249EBD9	reference___stack_chk_guard_249ebd9	code
 0249EC79	call___stack_chk_fail_249ec79	code
 0249ED70	RenderPhase_BindFrameConstantsEnd	function
@@ -81944,6 +81949,7 @@ va	name	kind
 03162324	AssembleWetUpdateRecords	code
 031629CE	DeclareWetUpdateOutputs	code
 03162A1A	BindWetUpdateInputs	code
+03162AB7	ResolveWetUpdateAlternateTexture	code
 03162ADF	SelectWetUpdateComputeVariant	code
 03162B41	DispatchWetUpdateGrid	code
 03162B9B	DeclareWetUpdateResultViews	code
@@ -93103,6 +93109,7 @@ va	name	kind
 03867F91	call___cxa_guard_release_3867f91	code
 03867FAF	reference___stack_chk_guard_3867faf	code
 03867FD1	call___stack_chk_fail_3867fd1	code
+038680F0	FindWaterSceneDictionaryTextureByHash	function
 03868295	reference___stack_chk_guard_3868295	code
 038682E2	call_memset_38682e2	code
 0386836B	call_memset_386836b	code
@@ -114585,6 +114592,7 @@ va	name	kind
 041CC950	WaterSim_InitShallowWaterAndManager	function
 041CC964	reference___stack_chk_guard_41cc964	code
 041CCA1B	WaterSim_StoreShallowWaterSimEffect	code
+041CCCF3	CacheOceanWaveInputTexture	code
 041CD0C9	WaterSim_StoreWaterSimMgrEffect	code
 041CD106	PublishWaterSimMgrTechnique	code
 041CDBE8	reference___stack_chk_guard_41cdbe8	code
@@ -165099,6 +165107,7 @@ va	name	kind
 061545E0	UpdateShallowWaterOrigin	function
 061545F1	reference___stack_chk_guard_61545f1	code
 061546C9	BindOceanWaveGridConstants	code
+061546E6	LoadOceanWaveInputTexture	code
 0615477D	DispatchOceanWaveOrigin	code
 0615479C	RunOceanWaveTransformStages	code
 061547BA	call___stack_chk_fail_61547ba	code
@@ -268992,6 +269001,7 @@ va	name	kind
 0B10E7E0	PedMaterialDefaultTextureObjects_guard	data
 0B1706E8	g_PedStandardHeadCsEffect	data
 0B177568	g_OceanWaveSimEffect	data
+0B1775F0	g_OceanWaveInputTexture	data
 0B1775F8	g_ShallowWaterSimEffect	data
 0B177690	g_ShallowWaterSimV27RenderConfig	data
 0B177698	g_ShallowWaterSimV39RenderConfig	data

@@ -94,6 +94,54 @@ fn paired(
     Ok(read)
 }
 
+// The CS725 slot at 061546F3 receives a texture object (vtable +140).
+// The transform slots use an existing sampled wrapper (+148), while the
+// output slots use storage wrappers (+98). Never follow texture+8 as a view.
+fn ocean_record(
+    m: &dyn TitleMemory,
+    input: super::water_ocean_bind::Input,
+    object: usize,
+) -> Result<(usize, usize)> {
+    use super::water_ocean_bind::Input;
+    ensure!(object != 0, "missing ocean object");
+    match input {
+        Input::Sampled(0x0B17_757C) => {
+            let at = object.checked_add(0x28).context("ocean texture overflow")?;
+            let record = m.u64_at(at)? as usize;
+            ensure!(record != 0, "missing ocean dictionary view");
+            Ok((object, record))
+        }
+        Input::Sampled(_) | Input::Storage(_) => Ok((backing(m, object)?, object)),
+        _ => anyhow::bail!("non-image ocean input"),
+    }
+}
+
+fn describe_resource(
+    m: &dyn TitleMemory,
+    image: usize,
+    input: super::water_ocean_bind::Input,
+    object: usize,
+) -> Result<String> {
+    use crate::sched::row252_placement::{TransientKey, find_placed_transient, find_placed_view};
+    let (key, record) = ocean_record(m, input, object)?;
+    let owner = tex::resolve_backing(image, key);
+    let native = owner.map(|o| (o.generation, o.image.format, o.image.usage));
+    let mut result = format!("backing={key:x} record={record:x} native={native:x?}");
+    if matches!(input, super::water_ocean_bind::Input::Sampled(0x0B17_757C)) {
+        let stream = tex::streamed_view_diagnostic(image, record);
+        result.push_str(&format!(" stream={stream:?}"));
+    }
+    if native.is_none() {
+        let title = image as *const u8;
+        let placement = find_placed_transient(title, TransientKey::Guest { backing: key })?
+            .map(|r| (r.generation, r.first_pass, r.last_pass, r.handle));
+        let view = find_placed_view(title, record)
+            .map(|v| (v.backing.key, v.backing.generation, v.role));
+        result.push_str(&format!(" placement={placement:x?} view={view:x?}"));
+    }
+    Ok(result)
+}
+
 fn describe_ocean(
     m: &dyn TitleMemory,
     image: usize,
@@ -115,13 +163,7 @@ fn describe_ocean(
                 fields.push(format!("missing {input:x?}"));
                 continue;
             };
-            let native = backing(m, record).map(|key| {
-                let owner = tex::resolve_backing(image, key);
-                (
-                    key,
-                    owner.map(|o| (o.generation, o.image.format, o.image.usage)),
-                )
-            });
+            let native = describe_resource(m, image, *input, record);
             fields.push(format!("{input:x?}={record:x}/{native:x?}"));
         }
         result.push_str(&format!(
@@ -147,7 +189,11 @@ fn describe(m: &dyn TitleMemory, image: usize, i: usize) -> Result<String> {
         })
     };
     let primary = describe(grid.primary, 0x0BF6_8D90 + 8 * i as u32);
-    let extra = describe(grid.extra, 0x0DC8_B150 + 0x90 * i as u32);
+    // The interpolation extra is declared at 00207F18. The wet extra
+    // instead comes from grid+80, paired with the CS729 output at +88.
+    let extra = describe(grid.extra, 0x0BF6_8DC8 + 8 * i as u32);
+    let wet = m.u64_at(grid.grid + 0x88)
+        .and_then(|writer| describe(writer as usize, 0x0DC8_B150 + 0x90 * i as u32));
     let program = crate::startup_row181_rest::water_programs(image)
         .and_then(|bank| bank.simulation(grid.variation == 9))
         .map(|p| (p.pipeline.is_compute(), p.inputs));
@@ -174,7 +220,7 @@ fn describe(m: &dyn TitleMemory, image: usize, i: usize) -> Result<String> {
         ),
     };
     Ok(format!(
-        "variation={} groups={:?} pipeline={program:?} primary={primary:x?} extra={extra:x?} {inputs}",
+        "variation={} groups={:?} pipeline={program:?} primary={primary:x?} extra={extra:x?} wet_candidate={wet:x?} {inputs}",
         grid.variation, grid.groups
     ))
 }
@@ -197,6 +243,15 @@ pub(crate) fn observe(image: usize, job: &JobRef) {
             job.fn_va, job.serial
         );
         if matches!(route, Ok(Some(Route::Early { .. }))) {
+            // The driver republishes flags at 0249E0EC. A scheduler-entry
+            // snapshot alone cannot establish that the masked loop ran.
+            let masked = super::water_masked::snapshot(&mem).map(|s| {
+                let updates: Vec<_> = s.updates.into_iter().map(|u| {
+                    (u.index, u.grid, u.ocean.and_then(|o| describe_ocean(&mem, image, o)))
+                }).collect();
+                (s.scene, s.flags, s.last, s.mask, updates)
+            });
+            detail.push_str(&format!(" pre_driver_scene_flags_last_mask={masked:x?}"));
             for i in 0..3 {
                 detail.push_str(&format!(" cascade{i}={:?}", describe(&mem, image, i)));
             }
@@ -218,6 +273,25 @@ mod tests {
             serial: 3,
         }
     }
+    #[test]
+    fn ocean_texture_is_not_a_view_wrapper() -> Result<()> {
+        use super::super::water_ocean_bind::Input;
+        let mut m = FakeMemory::default();
+        m.put_u64(0x10008, 0x8000400010000)?;
+        m.put_u64(0x10028, 0x20000)?;
+        m.put_u64(0x20008, 0x10000)?;
+        for (input, object) in [
+            (Input::Sampled(0xB17757C), 0x10000),
+            (Input::Sampled(0xB17757A), 0x20000),
+            (Input::Storage(0xB177586), 0x20000),
+        ] {
+            assert_eq!(ocean_record(&m, input, object)?, (0x10000, 0x20000));
+        }
+        assert!(ocean_record(&m, Input::Sampled(0xB17757C), usize::MAX).is_err());
+        assert!(ocean_record(&m, Input::Sampled(0xB17757C), 0x30000).is_err());
+        Ok(())
+    }
+
     #[test]
     fn queue_runs_inline_or_after_the_same_ticket() -> Result<()> {
         let mut m = FakeMemory::default();

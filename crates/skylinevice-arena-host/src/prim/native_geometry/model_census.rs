@@ -9,6 +9,8 @@ use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 
 #[path = "model_census/archive.rs"]
 mod archive;
+#[path = "model_census/terrain_tess.rs"]
+mod terrain_tess;
 
 const TERRAIN_TWO: &str = "terrain_lod_2lyr_grass_wetness";
 const TERRAIN: &str = "terrain_lod_grass_wetness";

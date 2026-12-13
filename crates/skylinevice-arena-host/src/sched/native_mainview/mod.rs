@@ -52,6 +52,7 @@ mod water_ocean_bind;
 mod water_ocean;
 mod water_sim_grid;
 pub(crate) mod water_jobs;
+mod water_masked;
 mod water_mips;
 mod water_mip_bind;
 mod water_placement;

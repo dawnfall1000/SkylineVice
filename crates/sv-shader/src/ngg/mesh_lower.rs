@@ -106,6 +106,14 @@ fn lower_direct(
     lower_linked_mesh_code(input, &code, opts, &Default::default(), required_zero_user_bits, mirrors)
 }
 
+// SPI_SHADER_PGM_RSRC2_GS.LDS_SIZE is in 128-dword blocks, unlike
+// the size of the wave transport's private exchange allocation. MS5142
+// uses the array through byte 0x3603, including the group ID above
+// the 96 records of 0x90 bytes. All three selection routes share it.
+fn mesh_lds_dwords(rsrc2: u32) -> u32 {
+    ((rsrc2 >> 19) & 0xff) * 128
+}
+
 fn lower_linked_mesh_code(
     input: &StageInput<'_>,
     code: &[u8],
@@ -119,14 +127,17 @@ fn lower_linked_mesh_code(
     m.stage = Stage::Compute;
     m.compute = Some(ComputeIn {
         workgroup: [LANES, 1, 1],
-        lds_dwords: 16,
+        lds_dwords: mesh_lds_dwords(input.register(super::RSRC2_GS).context("missing mesh RSRC2_GS")?),
         workgroup_id: [false; 3],
         workitem_id_components: 1,
         scratch_dwords_per_thread: 0,
     });
     let o = Options { wave: WaveModel::Workgroup, ..opts.clone() };
-    let lowered = crate::driver::lower_linked(&m, &o, reflection, mirrors)
+    let mut lowered = crate::driver::lower_linked(&m, &o, reflection, mirrors)
         .with_context(|| format!("mesh lowering of {}", input.key))?;
+    // The GS_ALLOC_REQ dimensions live in a separate Workgroup uint.
+    // Charge it to the device check alongside LDS and wave exchanges.
+    lowered.uses_lds_dwords += 1;
     Ok(MeshLowered { required_zero_user_bits, lowered, max_vertices: MAX_VERTICES, max_primitives: MAX_PRIMITIVES, workgroup: [LANES, 1, 1] })
 }
 
@@ -1250,6 +1261,14 @@ mod tests {
             assert_eq!(model_list_selector(&input)?, None);
         }
         Ok(())
+    }
+
+    #[test]
+    fn mesh_shared_storage_uses_gs_blocks_without_neighbor_bits() {
+        assert_eq!(mesh_lds_dwords(0x0009_0016), 128);
+        assert_eq!(mesh_lds_dwords(0x00e1_0018), 3584);
+        assert_eq!(mesh_lds_dwords(0x0804_0000), 0);
+        assert_eq!(mesh_lds_dwords(0x07f8_0000), 255 * 128);
     }
 
     #[test]

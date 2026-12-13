@@ -1,0 +1,8 @@
+va	name	kind	comment
+00226BB3	BindOceanWaveAlternateOutputs	code	Null primary at 00226B04 selects variation 4 CS729. Declare grid+88 then +78, bind B177586 to +78 and B17758A to +88. Same square dispatch as variation 3.
+01BC6473	PublishOceanAlternateSampleWrapper	code	BuildWaterSystemTargets publishes grid+80 sampled wrapper alongside grid+88 writable view at 01BC646C. First three sampled wrappers feed wetupdate at 03162524, 031625CB and 03162672.
+0249AAD9	InvokeWaterSimulationStageDriver	code	Type 17 passes B3D31E0 entry at 24 times one minus BF5F4F4, phase and worker selectors. Driver runs before cascade interpolation at 0249AE52.
+0249E627	TestOceanWaveStageMask	code	After driver publication at 0249E0EC, test bit 3 at scene+441688. Clear skips origin updates. Set considers nonnull outputs for grids 3..5 then the masked alternate loop at 0249E72A.
+0249E72A	BeginMaskedOceanGridUpdates	code	Walk grid base scene+440F10, stride 90, index zero through inclusive scene+44130C. Bit from scene+441310 selects null-primary update.
+0249E768	UpdateMaskedOceanGridOutputs	code	061545E0 receives R8 zero and origin D836A88 with byte A8FD07E. Selects 00226BB3 CS729 dual outputs. Clear selected grid+0C after return. Static writer candidate for type 82 wet extra, not evidence of live completion.
+03162AB7	ResolveWetUpdateAlternateTexture	code	Nonzero record+18 is a wrapper from DC8B150 plus 90 per cascade. Read +8 backing and +28 sampled view for B3D3B44 before choosing variation 6. Distinct from interpolation extra BF68DE0.

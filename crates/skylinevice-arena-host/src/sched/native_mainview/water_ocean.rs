@@ -1,4 +1,4 @@
-//! Ocean update selected by 061545E0 and the primary-output arm of 00226870.
+//! Ocean update selected by 061545E0 and both output arms of 00226870.
 //! Resource pairs retain the semantic global VA and the exact engine record.
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Result, ensure};
@@ -25,11 +25,7 @@ pub(super) fn select(
     primary: usize,
 ) -> Result<Ocean> {
     ensure!(
-        primary != 0,
-        "ocean grid requires the alternate output arm for null primary"
-    );
-    ensure!(
-        grid != 0 && grid.checked_add(0x70).is_some(),
+        grid != 0 && grid.checked_add(0x90).is_some(),
         "invalid ocean grid {grid:#x}"
     );
     let config = m.u64_at(grid)? as usize;
@@ -90,11 +86,21 @@ pub(super) fn select(
         sampled: vec![(0x0B17_7572, record(0x38)?), (0x0B17_7574, record(0x58)?)],
         storage: vec![(0x0B17_7584, record(0x40)?), (0x0B17_7586, record(0x60)?)],
     });
+    // 0249E759..768 passes a null primary. 00226B04 then selects CS729,
+    // replacing the previous dispatch's 0B177586 binding for this pass.
+    let (variation, storage) = if primary == 0 {
+        (
+            4,
+            vec![(0x0B17_7586, record(0x78)?), (0x0B17_758A, record(0x88)?)],
+        )
+    } else {
+        (3, vec![(0x0B17_758A, primary)])
+    };
     dispatches.push(Dispatch {
-        variation: 3,
+        variation,
         groups: square,
         sampled: vec![(0x0B17_7576, record(0x30)?), (0x0B17_7578, record(0x50)?)],
-        storage: vec![(0x0B17_758A, primary)],
+        storage,
     });
     Ok(Ocean {
         constants,
@@ -189,7 +195,30 @@ mod tests {
         assert_eq!(&ocean.constants[4..8], &(-2i32).to_le_bytes());
         assert_eq!(ocean.dispatches.len(), 3);
         assert_eq!(ocean.dispatches[0].variation, 1);
-        assert!(select(&m, GRID, 4, 0, 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn null_primary_selects_grid_outputs_only_for_the_final_dispatch() -> Result<()> {
+        let mut m = setup(2, 1)?;
+        m.put_u64(GRID + 0x78, 0x10078)?;
+        m.put_u64(GRID + 0x88, 0x10088)?;
+        let primary = select(&m, GRID, 4, 0, 0xAAAA)?;
+        let alternate = select(&m, GRID, 4, 0, 0)?;
+        assert_eq!(alternate.constants, primary.constants);
+        assert_eq!(alternate.dispatches.len(), 4);
+        for i in 0..3 {
+            let a = &alternate.dispatches[i];
+            let p = &primary.dispatches[i];
+            assert_eq!((a.variation, a.groups), (p.variation, p.groups));
+            assert_eq!(a.sampled, p.sampled);
+            assert_eq!(a.storage, p.storage);
+        }
+        let last = &alternate.dispatches[3];
+        assert_eq!((last.variation, last.groups), (4, [4, 4, 1]));
+        assert_eq!(last.sampled, primary.dispatches[3].sampled);
+        assert_eq!(last.storage, [(0xB177586, 0x10078), (0xB17758A, 0x10088)]);
+        assert!(select(&m, usize::MAX - 0x88, 4, 0, 0).is_err());
         Ok(())
     }
 }

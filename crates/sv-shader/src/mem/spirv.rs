@@ -289,6 +289,12 @@ impl InstLower for Memory {
             if m.lz || m.lod || m.deriv != super::model::Deriv::None {
                 continue;
             }
+            // A proved arm sample is emitted as ExplicitLod Grad below.
+            // Its derivatives are captured before divergence, independently of
+            // the selected descriptor. arm_grad::take fails on a missing capture.
+            if cx.input.stage == Stage::Pixel && cx.exec_plan().is_some_and(|p| p.arm_grads.contains_key(&idx)) {
+                continue;
+            }
             // r53-g5: a T# index that is a scalar-only value (user SGPRs, constants, SALU/SMEM results) is the same in every lane,
             // so every lane of every quad samples one descriptor and the native derivative is exact without a waterfall.
             if let (Some(cfg), Some(load_idx)) = (lane_cfg.as_ref(), prog.index_of(index_load.pc)) {

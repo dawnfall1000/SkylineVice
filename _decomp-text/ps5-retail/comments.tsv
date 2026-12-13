@@ -2951,6 +2951,7 @@ va	kind	text
 03865E40	func_rpt	reconcile_20261211 [1720517f205c] | Full luminance/exposure bank teardown; reached via03865B70(nonzero), including unconditional shutdown064B3553->062B4570 immediatecallback064B0930->03865290(0). Native leases outlive CPU release.
 03866610	func_rpt	rmap r63 alias: ConstructRetailScaleformTextureManager\nrmap r63: rmap[ui|verified] render.ui: Initializes texture manager and side tables (evidence: 03866668 stores 0A3E59A8 primary vptr, +18/0A3E5818 secondary; r61 links +1E8 sampler table)\nrmap[sweep-34|inferred] unknown-renderer: ConstructRetailScaleformTextureManagerAndSamplerBank (evidence: ELF FDE 09A59AC4; call 02CA9680 at 03866646; call 01A19CC0 at 0386674E)
 03867A00	func_rpt	rmap r63: rmap[environment|verified] render.water: watersystemheightmap (evidence: string 'watersystemheightmap'; caller 037D30F0)\nrmap[scarlett-match|inferred] render.water: references 'watersystemheightmap'; role unassigned (evidence: Scarlett RVA 5D15DA0 match seed(w=2.0); callgraph agree/disagree 0/1; shared strings: watersystemheightmap)\nrmap[sweep-34|verified] render.water: Allocates and publishes the 24-byte owner and stores the registered-name result (evidence: ELF FDE 09644B2C; 03867A0C allocates 0x18; 03867A5D loads 09C53B10='watersystemheightmap'; 03867A66 publishes 0B3BDD28; 03867A6D calls 039796E0)\nrmap alt names: RegisterRetailWaterSystemHeightmapOwner
+038680F0	func_rpt	world70zd [4cf2425f347d:2] | Reads BF5F4F8 after 01839C80. Uses streaming range table E7C4268 to obtain slot in E7923E8, walks dictionary and parents by hash, then E799740 fallback. Returns texture object or zero. Called with 83D3A909 at 041CCCEE.
 03868280	func_rpt	rmap r63: rmap[sweep-34|inferred] render.lighting: Initializes the owner and calls the deferred-lighting child attachment creator (evidence: ELF FDE 098DF7B4; 03868400 interns recipe via 0252B590; 03868434 calls 038684F0; 0386843E calls 038680F0)
 038684F0	func_rpt	rmap r63: rmap[lighting|verified] render.lighting: Creates the 31, 1C and 3D deferred lighting child targets (evidence: Calls at 03868567/03868598/038685E1; 019850A0 reads two associated mip fields at 01985A3A/0198642E)\nrmap[sweep-34|verified] render.lighting: Creates deferred-lighting child color targets (evidence: ELF FDE 098DF7E4; 03868567 and 03868598 call keyed color target factory 03868800; 038685E1 calls 0386A690)
 03868620	func_rpt	rmap r63: rmap[sweep-34|inferred] grcore.texture: PlanRetailAttachmentTargetsCandidate (evidence: ELF FDE 0994CD34; analyst label PlanRetailAttachmentTargets_Candidate at function entry 03868620)
@@ -19212,6 +19213,7 @@ va	kind	text
 00226AA6	line_rpt	world70za [249e1a2d6d4f:4] | CS727 uses groups width,1,1. Storage targets at grid+40 and +60.
 00226B37	line_rpt	world70za [249e1a2d6d4f:5] | Select variation 3 with storage semantic B17758A from caller RDX. Type 17 supplies primary at BF68DA8 plus cascade index times eight.
 00226BB1	line_rpt	world70za [249e1a2d6d4f:6] | Dispatch groups width shifted right four on both axes with z one. Stage CS728 or CS729.
+00226BB3	line_rpt	world70zc [550096ef4bcd:2] | Null primary at 00226B04 selects variation 4 CS729. Declare grid+88 then +78, bind B177586 to +78 and B17758A to +88. Same square dispatch as variation 3.
 00226C20	line_rpt	r35-r41: Inference (static r41-h1): gfx context wrapper vtable 0A3DC2C8 slot +0x98 (also 0A3DC5E8): stores the view pointer in inner ctx+0x39C0[sem>>2] and sets dirty bit 0x10<<(sem&3). Pointer copy only, never reads view+0x18. The row-189 bind builders (08210420, 0820E130) call it. [r41-h1; static] [ida-queue-r41-h1.json]
 00226E0E	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00226E30	line_rpt	r35-r41: Inference (static r41-h1): vtable 0A3DC2C8 slot +0x168 (dispatch x,y,z): sets ctx+0x12124, runs the ctx+0x121A0 callback for dirty bits 0x30000000000, then 00B76890 (scheduled-compute flush, slot-table copies 00B77083..00B774B9 guarded by READ-SLOT). [r41-h1; static] [ida-queue-r41-h1.json]\nr57: Role alias: GraphicsLaneDispatchDirectCompute | r55-n2 (static): Graphics +168: callback gate against +20, flush 00B76890, enable ctx+1E240, dispatch, then command-capacity tail. | kept existing name RetailGfxContextDispatch | [ida-queue-r55-n2.json]
@@ -82793,6 +82795,7 @@ va	kind	text
 01BC6059	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01BC607B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01BC609F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01BC6473	line_rpt	world70zc [550096ef4bcd:3] | BuildWaterSystemTargets publishes grid+80 sampled wrapper alongside grid+88 writable view at 01BC646C. First three sampled wrappers feed wetupdate at 03162524, 031625CB and 03162672.
 01BC64A6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01BC6540	line_rpt	CreateRetailColorTargetBacking. Static inference from stock code. Typed-grid and color-target backing creator (entry window of install_prim_texfamily); args key/index edi, descriptor [rdx], 16-byte flags in r8; key 0 = fresh root, non-zero = existing; 79 stock callers across C06-C09. Existing meaningful name, if any, is kept. Source: target/handoff-survey-stop-r3b-4a.md, target/handoff-row180-next.md.\nr26: r26 s3: key!=0 arm = planner/queue only (CPU); key==0 arm = 01BC7E10 standalone (texfamily WHICH_COLOR_BACKING). [ida-queue-r26-s3.json]
 01BC6551	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -102128,6 +102131,7 @@ va	kind	text
 0249A6B7	line_rpt	world70z [14991391ef54:8] | Range 4 water path needs phase+774 bit zero set and BF5F4E3 zero. The other branch continues at range 11.
 0249A9C1	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000
 0249AA69	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0249AAD9	line_rpt	world70zc [550096ef4bcd:4] | Type 17 passes B3D31E0 entry at 24 times one minus BF5F4F4, phase and worker selectors. Driver runs before cascade interpolation at 0249AE52.
 0249ADA3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249AE21	line_rpt	world70z [14991391ef54:9] | 0249D260 receives the selected B3D31E0 entry at stride 18h and 1 minus BF5F4F4.
 0249AE52	line_rpt	world70z [14991391ef54:10] | First of three 0249CCB0 calls. Other cascade calls at 0249AE6D and 0249AE88. Primary BF68DA8 and extra BF68DE0 arrays.
@@ -102149,6 +102153,9 @@ va	kind	text
 0249DBCC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0249DBF4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249DF90	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0249E627	line_rpt	world70zc [550096ef4bcd:5] | After driver publication at 0249E0EC, test bit 3 at scene+441688. Clear skips origin updates. Set considers nonnull outputs for grids 3..5 then the masked alternate loop at 0249E72A.
+0249E72A	line_rpt	world70zc [550096ef4bcd:6] | Walk grid base scene+440F10, stride 90, index zero through inclusive scene+44130C. Bit from scene+441310 selects null-primary update.
+0249E768	line_rpt	world70zc [550096ef4bcd:7] Role/alias: UpdateMaskedOceanGridOutputs. | 061545E0 receives R8 zero and origin D836A88 with byte A8FD07E. Selects 00226BB3 CS729 dual outputs. Clear selected grid+0C after return. Static writer candidate for type 82 wet extra, not evidence of live completion.
 0249EBD9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249EC79	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0249FE2D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -129964,6 +129971,7 @@ va	kind	text
 03162324	line_rpt	world70p [9e7de357226b:5] | Stack+1F0 four records at stride 30h followed by up to three from DC8B848 mask. Pair at +20/+28 carries output and view.
 031629CE	line_rpt	world70p [9e7de357226b:6] | For each work item call slot 1B0 with output and kind 5. All outputs precede the first dispatch.
 03162A1A	line_rpt	world70p [9e7de357226b:7] | Source sampled via texture+28 at B3D3B40, output B3D3B42, optional second texture B3D3B44. 16 bytes at B3D3B46 contain size and two reciprocal coefficients then zero.
+03162AB7	line_rpt	world70zc [550096ef4bcd:8] | Nonzero record+18 is a wrapper from DC8B150 plus 90 per cascade. Read +8 backing and +28 sampled view for B3D3B44 before choosing variation 6. Distinct from interpolation extra BF68DE0.
 03162ADF	line_rpt	world70p [9e7de357226b:8] | Original BF6D510 waterTex. Selector wetupdate hash 1F098F45 plus variation 5 or 6. Mounted passes 21/22 CS 2900/2901. Staged PE has effect guard here.
 03162B41	line_rpt	world70p [9e7de357226b:9] | Context slot 168. Both axes signed (size+7)/8, z=1. Clear B3D3B46 via slot B0 after last dispatch.
 03162B9B	line_rpt	world70p [9e7de357226b:10] | Slot 1A8 with item+28 kind 5. Followed by per-view mip handling at 03162BCC.
@@ -168207,6 +168215,7 @@ va	kind	text
 041CC950	line_rpt	r51-t6: Role alias: InitializeShallowWaterSimulationManager | r45-l1: inline E3F2000 probes ShallowWaterSim (key F26C5B5A, 041CC999, merge 041CCA1B) and WaterSimMgr (key 9BE32E94, 041CD043, merge 041CD0C9); each dereferences effect+0xCF8/+0xC80 without a null test. r43-witness AVs at 041CCA24/041CCA30/041CCA39. | Publishes ShallowWaterSim (041CCA1B) and WaterSimMgr (041CD0C9); builds 2 grids at 041CCF39/041CCFDE. | [ida-queue-r45-l1.json, ida-queue-r48-o2.json]
 041CC964	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 041CCA1B	line_rpt	r51-t6: r45-l1: merge store of the inline ShallowWaterSim probe into g_ShallowWaterSimEffect (0B1775F8); detoured by attach_ps5_effect_params probe 2. | [ida-queue-r45-l1.json]
+041CCCF3	line_rpt	world70zd [4cf2425f347d:3] | Store texture returned by 038680F0 for hash 83D3A909 when B1775F0 was null. Direct texture object, not grid view wrapper. Used by CS725.
 041CD0C9	line_rpt	r51-t6: r45-l1: merge store mov [r13+446980],rcx of the inline WaterSimMgr probe; detoured by attach_ps5_effect_params probe 3. | [ida-queue-r45-l1.json]
 041CD106	line_rpt	world70z [14991391ef54:16] | Selector at D84A1C0+446988 for WaterSimMgrFx hash 2691613E. Mounted full FXDB selector 0.
 041CDBE6	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -229921,6 +229930,7 @@ va	kind	text
 061545D0	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 061545F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 061546C9	line_rpt	world70za [249e1a2d6d4f:9] | Grid mask, time, index, flags and 50h config bytes. Count at config+C selects optional vector at block+60h.
+061546E6	line_rpt	world70zd [4cf2425f347d:4] | RDX receives cached texture object B1775F0 for B17757C via virtual slot 140h. Distinct from grid sampled wrapper bindings through slot 148h. Upload and resident generation must be checked separately.
 0615477D	line_rpt	world70za [249e1a2d6d4f:10] | CS725 when CL or grid+C nonzero. Bind B1775F0 via B17757C, grid+28 via B177588. Workgroups width shifted right four on both axes.
 0615479C	line_rpt	world70za [249e1a2d6d4f:11] | Always runs 00226870, preserving primary from incoming R8 as RDX.
 061547BA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -359442,6 +359452,7 @@ va	kind	text
 0B10E7E0	line_rpt	r57: r53-z1: __cxa_guard for 0B10E7C0 (08F66530 acquire / 08F66540 release). | [ida-queue-r53-z1.json]\nrmap r63: rmap[sweep-90|inferred] grcore.texture: Ped Material Default Texture Objects guard (existing analyst label) (evidence: IDA prior comment: r57: r53-z1: __cxa_guard for 0B10E7C0 (08F66530 acquire / 08F66540 release). | [ida-queue-r53-z1.json]; IDA refs 0133E57D, 0133E59D, 0133E5C8, 014C32B6 (BuildPedMaterialTextureIndicesWithDefaultFallbac)
 0B1706E8	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "ped_standard_head_cs" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02997034; 5 code readers)
 0B177568	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "OceanWaveSim" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 01A1910D; 8 code readers)
+0B1775F0	line_rpt	world70zd [4cf2425f347d:5] | WaterSim_InitShallowWaterAndManager fills from dictionary hash 83D3A909 at 041CCCF3. Sampled directly by 061546E6 and 0249EAEB.
 0B1775F8	line_rpt	r51-t6: r45-l1: written at 041CCA1B; read by 041CC98B (cache test) and 061548EE (06154860 -> +C68/+C78 -> 02530310). BSS. | [ida-queue-r45-l1.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Shallow Water Sim Effect (existing analyst label) (evidence: IDA prior comment: r51-t6: r45-l1: written at 041CCA1B; read by 041CC98B (cache test) and 061548EE (06154860 -> +C68/+C78 -> 02530310). BSS. | [ida-queue-r45-l1.json]; IDA refs 0195D190 (RetailInterfaceStageBindAndDispat)
 0B177690	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): render configuration record loaded at 061577E8, bound at 0615780E with r9d=27 (QuadMaskDrawDisturbers VS 2606/PS 2918) | [ida-queue-r54-p7.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Shallow Water Sim V27 Render Config (existing analyst label) (evidence: IDA prior comment: r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): render configuration record loaded at 061577E8, bound at 0615780E with r9d=27 (QuadMaskDrawDisturbers VS 2606/PS 2918) | [id)
 0B177698	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): render configuration record loaded at 02498FBE, bound at 02498FDB with r9d=39 (SampleFromHigherResGrid VS 2607/PS 2919) | [ida-queue-r54-p7.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Shallow Water Sim V39 Render Config (existing analyst label) (evidence: IDA prior comment: r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): render configuration record loaded at 02498FBE, bound at 02498FDB with r9d=39 (SampleFromHigherResGrid VS 2607/PS 2919) | [i)

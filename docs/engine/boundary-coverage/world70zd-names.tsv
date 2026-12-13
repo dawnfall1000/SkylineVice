@@ -1,0 +1,5 @@
+va	name	kind	comment
+038680F0	FindWaterSceneDictionaryTextureByHash	function	Reads BF5F4F8 after 01839C80. Uses streaming range table E7C4268 to obtain slot in E7923E8, walks dictionary and parents by hash, then E799740 fallback. Returns texture object or zero. Called with 83D3A909 at 041CCCEE.
+041CCCF3	CacheOceanWaveInputTexture	code	Store texture returned by 038680F0 for hash 83D3A909 when B1775F0 was null. Direct texture object, not grid view wrapper. Used by CS725.
+061546E6	LoadOceanWaveInputTexture	code	RDX receives cached texture object B1775F0 for B17757C via virtual slot 140h. Distinct from grid sampled wrapper bindings through slot 148h. Upload and resident generation must be checked separately.
+0B1775F0	g_OceanWaveInputTexture	data	WaterSim_InitShallowWaterAndManager fills from dictionary hash 83D3A909 at 041CCCF3. Sampled directly by 061546E6 and 0249EAEB.
