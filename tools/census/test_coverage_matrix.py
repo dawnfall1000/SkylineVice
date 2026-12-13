@@ -29,6 +29,41 @@ class Matrix(unittest.TestCase):
         p.write_text(data, encoding="utf-8")
         return p
 
+    def test_tessellation_keeps_unpaired_variants_and_only_ranks_same_log_bins(self):
+        def entry(name, stage, kind, variation="0"):
+            return None, dict(technique=name, variation=variation, stages=stage, kind=kind)
+
+        draw = ("main", "fx", "9")
+        setup = ("main", "fx", "18")
+        flush = ("main", "meshlet_tessellation", "1")
+        passes = {
+            draw: entry("drawTessellatedMeshlets", "0-1", "fast_launch"),
+            setup: entry("drawtessellatedsetup", "5-2", "compute"),
+            flush: entry("BuildTessellationGroups", "5-674", "compute", "1"),
+            ("main", "fx", "20"): entry("drawtessellatedsetup", "5-2", "compute", "2"),
+            ("main", "other", "9"): entry("drawtessellatedmeshlets", "0-1", "fast_launch"),
+        }
+        start = "observed meshlet material recorded: fx CS2 pass=18 bin=3 first=0 groups=7\n"
+        end = ("observed meshlet flush recorded: CS674 first bin=2 bins=2 groups=1\n"
+               "native model phase 2 refused: model mesh tier 12 needs the indirect producer\n")
+
+        def scan(*texts):
+            return matrix.tessellation(self.root, [self.write(str(i), t) for i, t in enumerate(texts)], passes)
+
+        counts, leads = scan(start + end)
+        self.assertEqual(leads, {draw, setup, flush})
+        self.assertEqual((counts["paired"], counts["missing_draw"], counts["missing_setup"]), (1, 1, 1))
+        self.assertTrue(all(r["generation_match"] == "unknown" for r in rows(self.root / "tessellation.tsv")))
+        for case in [(start, end), (end + start,), (start.replace("bin=3", "bin=4") + end,)]:
+            self.assertFalse(scan(*case)[1])
+        passes["main", "fx", "21"] = passes[draw]
+        self.assertEqual(scan(start + end)[0]["ambiguous"], 1)
+        with self.assertRaisesRegex(ValueError, "wrong setup stage"):
+            scan(start.replace("CS2", "CS3"))
+        del passes[flush]
+        with self.assertRaisesRegex(ValueError, "flush identity"):
+            scan(start)
+
     def test_equal_totals_do_not_hide_missing_or_repeated_edges(self):
         expected = [("init", "5-3"), ("main", "5-3")]
         row = dict(member="init", stage="5-3")

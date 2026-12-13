@@ -1,5 +1,26 @@
 # Shader archive coverage
 
+## What the scan can certify
+
+The scan checks inventory completeness separately from execution. The denominator comes from each original input, including records that no native implementation recognizes. A successful audit means that every expected identity in the checked inventories has a result. It can succeed with thousands of unresolved operations. Read the failure counts and unknown fields even when the command succeeds.
+
+| Boundary | Identity and check | What remains open |
+| --- | --- | --- |
+| Archive | SHA-256, member, effect, pass, variation and ordered stage references. Compare record ranges and reference multiplicity in both directions. | Dynamic engine selection, material and geometry variants |
+| Compiler | Per-stage ISA ranges, decoder gaps, lowering outcomes and per-pass route probes. Preserve failures and untested routes. | Concrete pipeline state, attachments, device limits and shader-visible values |
+| Engine | Compare original and installed control flow from the same roots, check uncovered sites and patch interiors against the staged PE. | Unresolved indirect control flow, dynamically registered callbacks and unreachable candidates |
+| Producers | Pair related operations within member, effect and variation. Keep unmatched producers and consumers. Rank observed dependencies ahead of comparison-only leads. | Resource identity, generation, byte ranges, formats, write visibility and last use |
+| Runtime | Preserve every line and its byte location. Match explicit pass identities, report unjoined markers separately and keep the latest boot distinct. | Logging omissions and ambiguous, interleaved or sampled events |
+| Execution | Keep submission, completion, consumer and retirement unknown until tied to the same operation. | A display path also requires visible output. An intermediate path needs a downstream result. |
+
+For a new producer family, derive both sides independently from the catalog or original binary. Include sibling variations, optional stages, empty operations and failure continuations. Add a report to the receipt hash list. Exercise missing, duplicate, stale and ambiguous identities in tests. Require a producer and consumer to share a resource generation and a compatible range before claiming a live dependency. Link recorded commands to the submitting queue and completion value before advancing execution status. Never use a matching stage ordinal, a nearby log line or a Scarlett request as that proof.
+
+## Tessellated mesh dependencies
+
+`tessellation.tsv` joins techniques ending in `tessellatedmeshlets` and `tessellatedsetup` using their common stem, member, effect and variation. This includes skinned and depth-only variants. It retains missing, ambiguous and unexpected routes. The main flush identity is BuildTessellationGroups variation 1, CS674. The final log supplies setup bins and subsequent flush intervals. A later tier 12 refusal promotes candidates in `priorities.tsv` without assigning an unnamed refusal to a specific pass. A missing log sample leaves the static pair visible.
+
+In world70zs all 73 draws paired with 73 setups. The sole candidate was standard_uber_4lyr_dpm_dfm_dm_hbb pass 9. Line 9485 recorded setup pass 10 (CS2312, bin 0), line 9486 flushed [0,2), and line 9515 refused phase 2. CS674 at +0xD8 through +0xE0 sets v22..24 to 1,0,0. At +0x1A4 it computes v21 and at +0x1B0 stores v21..24. Interpreting the first three words as Vulkan XYZ would give Z=0. Verify the engine command layout and GPU conversion before claiming indirect consumption. The scan leaves generation, command ABI and consumption unknown.
+
 Run the full scan for renderer batches in Git Bash at the repository root. Set the Scarlett directory to include the saved comparison trace. It is optional for a PS5-only run.
 
 ```bash

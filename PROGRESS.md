@@ -25,7 +25,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Log
 
 ### 2026-12-13 (world70zs)
-- [world70zs](docs/engine/boundary-coverage/world62.md#world70zs-tessellated-material-selection) 532 release tests, mounted Vulkan test, eight staged checks, census 1,969 roots and 2,414 uncovered edges. Strict archive reconciliation passed. Terrain phase 0 advanced to phase 2.
+- [world70zs](docs/engine/boundary-coverage/world62.md#world70zs-tessellated-material-selection) 532 release tests, mounted Vulkan test, eight staged checks, census 1,969 roots and 2,414 uncovered edges. Strict archive reconciliation passed. Terrain phase 0 advanced to phase 2. The [dependency scan](docs/howto/shader-coverage.md#tessellated-mesh-dependencies) paired 73/73 setups and draws and ranked one candidate. All 73 census tests passed.
 
 ### 2026-12-13 (world70zr)
 - [world70zr](docs/engine/boundary-coverage/world62.md#world70zr-coverage-and-alternate-entries) 529 integrated tests, mounted device test, 71 scan tests, two alternate-entry tests and eight preflights passed. Strict postboot audit reconciled all 29,912 passes.

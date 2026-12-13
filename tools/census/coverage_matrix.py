@@ -151,6 +151,71 @@ def mentions(root, logs, consumers):
     return counts, leads
 
 
+def tessellation(root, logs, passes):
+    """Match both directions by engine identity. Ordinal adjacency is not evidence."""
+    sides = {"meshlets": defaultdict(list), "setup": defaultdict(list)}
+    for key, (_, p) in passes.items():
+        member, effect, _ = key
+        for suffix, groups in sides.items():
+            name = p["technique"].casefold()
+            if name.endswith("tessellated" + suffix):
+                groups[member, effect, name[:-len(suffix)], p["variation"]].append(key)
+    draws, setups = sides.values()
+    flush = ("main", "meshlet_tessellation", "1")
+    if draws or setups:
+        p = passes.get(flush, (None, {}))[1]
+        if (p.get("technique"), p.get("variation"), p.get("stages")) != ("BuildTessellationGroups", "1", "5-674"):
+            raise ValueError("unverified CS674 flush identity")
+    observed = defaultdict(list)
+    stops, bins = [], []
+    material = re.compile(r"observed meshlet material recorded: (\S+) CS(\d+) pass=(\d+) bin=(\d+)\b")
+    flushed = re.compile(r"observed meshlet flush recorded: CS674 first bin=(\d+) bins=(\d+) groups=(\d+)\b")
+    if logs:
+        with logs[-1].open(encoding="utf-8", errors="replace") as src:
+            for n, line in enumerate(src, 1):
+                for match in material.finditer(line):
+                    key = "main", match[1], match[3]
+                    if passes.get(key, (None, {}))[1].get("stages") != "5-" + match[2]:
+                        raise ValueError(f"wrong setup stage at line {n}")
+                    observed[key].append((n, int(match[4])))
+                for match in flushed.finditer(line):
+                    start, count, groups = map(int, match.groups())
+                    if count == 0 or groups == 0 or start + count > 4096:
+                        raise ValueError(f"invalid flush at line {n}")
+                    bins.append((n, start, start + count))
+                if "native model phase" in line and "model mesh tier 12 needs the indirect producer" in line:
+                    stops.append(n)
+    counts, leads = Counter(), set()
+    with (root / "tessellation.tsv").open("w", encoding="utf-8", newline="") as out:
+        w = csv.writer(out, delimiter="\t", lineterminator="\n")
+        w.writerow(("member effect family variation mesh_passes setup_passes status "
+                    "setup_line_bin flush_line_first_end tier12_stop_lines same_log_candidate "
+                    "generation_match command_abi indirect_consumption").split())
+        for family in sorted(draws.keys() | setups.keys()):
+            d, s = draws[family], setups[family]
+            state = "paired"
+            if not d or not s:
+                state = "missing_draw" if not d else "missing_setup"
+            elif len(d) != 1 or len(s) != 1:
+                state = "ambiguous"
+            elif passes[d[0]][1]["kind"] != "fast_launch" or passes[s[0]][1]["kind"] != "compute":
+                state = "unexpected_route"
+            samples = [sample for k in s for sample in observed[k]]
+            matches = [(n, a, b) for n, a, b in bins if any(i < n and a <= v < b for i, v in samples)]
+            candidate = bool(matches and stops and matches[0][0] < stops[-1])
+            if candidate:
+                leads.update(d + s + [flush])
+            counts[state] += 1
+            counts["draws"] += len(d)
+            counts["setups"] += len(s)
+            counts["candidates"] += int(candidate)
+            w.writerow([*family, ",".join(k[2] for k in d), ",".join(k[2] for k in s), state,
+                        ",".join(f"{n}:{v}" for n, v in samples), ",".join(f"{n}:{a}:{b}" for n, a, b in matches),
+                        ",".join(map(str, stops)), int(candidate), "unknown", "unknown", "unknown"])
+    counts["tier12_stops"] = len(stops)
+    return counts, leads
+
+
 def reconcile(root, catalogs, rows, logs, handouts):
     passes, groups, consumers = {}, defaultdict(list), defaultdict(set)
     refs = Counter()
@@ -178,6 +243,7 @@ def reconcile(root, catalogs, rows, logs, handouts):
     first = arrivals(root, rows, handouts, groups)
     counts, leads = mentions(root, logs, consumers)
     ui_total, ui = ui_draws(root, logs, passes)
+    dependencies, candidates = tessellation(root, logs, passes)
     ranked, totals = [], Counter()
     for r in evidence:
         key = r["member"], r["effect"], r["pass"]
@@ -185,7 +251,7 @@ def reconcile(root, catalogs, rows, logs, handouts):
         arrival, xbox, label = first.get(group, (None, "-", "-"))
         if "refused" in r["current_draw"] or "failed" in r["current_prewarm"]:
             priority = 0
-        elif ui[key] or leads[key] or r["current_draw"] != "unknown" or r["current_prewarm"] != "unknown":
+        elif key in candidates or ui[key] or leads[key] or r["current_draw"] != "unknown" or r["current_prewarm"] != "unknown":
             priority = 1
         elif arrival:
             priority = 2
@@ -194,13 +260,13 @@ def reconcile(root, catalogs, rows, logs, handouts):
         totals[str(priority)] += 1
         ranked.append((priority, arrival or float("inf"), key,
                        [priority, *key, p["technique"], p["variation"], group, len(groups[group]),
-                        arrival or "-", xbox, label, leads[key], ui[key], r["gaps"], r["current_prewarm"],
+                        arrival or "-", xbox, label, int(key in candidates), leads[key], ui[key], r["gaps"], r["current_prewarm"],
                         r["current_draw"], r["submit"], r["completion"], r["consumer"], r["retirement"]]))
     with (root / "priorities.tsv").open("w", encoding="utf-8", newline="") as out:
         w = csv.writer(out, delimiter="\t", lineterminator="\n")
         w.writerow(("priority member effect pass technique variation stage_set siblings_including_self "
-                    "first_candidate key classification last_log_mentions last_ui_reports gaps last_prewarm last_draw "
+                    "first_candidate key classification tier12_candidate last_log_mentions last_ui_reports gaps last_prewarm last_draw "
                     "submit completion consumer retirement").split())
         w.writerows(item[-1] for item in sorted(ranked))
     return dict(passes=len(passes), references=refs.total(), stage_sets=len(groups),
-                priority=totals, mentions=counts, ui_reports=ui_total, last_ui_passes=len(ui), execution_verified=False)
+                priority=totals, tessellation=dependencies, mentions=counts, ui_reports=ui_total, last_ui_passes=len(ui), execution_verified=False)
