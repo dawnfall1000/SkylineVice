@@ -13,7 +13,7 @@ _FRAME = re.compile(
 )
 _PASS = re.compile(r"\((\d{1,2}), (\d{1,3}), (\d{1,20}), (\d{1,20})\)")
 _FIELDS = ("log line offset step operation action items target slot selector effect_id pass "
-           "technique stages resolution execution evidence").split()
+           "technique stages resolution recording execution evidence").split()
 
 
 def _steps(first, third, tail):
@@ -79,6 +79,28 @@ def _expand(text, catalog):
         yield dict(operation="unexpected", slot=slot, resolution="unexpected")
 
 
+_RECORD = re.compile(
+    r" recorded frame=FrameGeneration \{ owner: \d+, epoch: \d+, slot: \d+, generation: \d+ \}"
+    r" command=0x[0-9a-fA-F]+ draws=(\d{1,10}) blits=(\d{1,10})\b"
+)
+
+
+def _recording_status(text, steps):
+    """Compare recorder totals to the independent stock sequence, including mip count."""
+    if " recorded frame=" not in text:
+        return "unknown"
+    matches = list(_RECORD.finditer(text))
+    if len(matches) != 1 or text.count(" recorded frame=") != 1:
+        return "ambiguous"
+    if any(row["resolution"] not in ("catalog", "no_selector") or row["action"] == "unknown"
+           for row in steps):
+        return "unresolved"
+    draws = sum((int(row["items"]) + 1023) // 1024 if row["operation"] == "items" else 1
+                for row in steps if row["action"] == "draw")
+    blits = 5 * sum(row["operation"] == "mips" for row in steps)
+    return "counts_match" if tuple(map(int, matches[0].groups())) == (draws, blits) else "mismatch"
+
+
 def audit_ripples(root: Path, logs: list[Path]) -> dict:
     catalog = defaultdict(list)
     with (root / "main/passes.tsv").open(encoding="utf-8", newline="") as stream:
@@ -95,9 +117,11 @@ def audit_ripples(root: Path, logs: list[Path]) -> dict:
                     for start, end in zip(markers, markers[1:] + [len(line)]):
                         events += 1
                         evidence = line[start:end].rstrip()
-                        for step, row in enumerate(_expand(evidence, catalog), 1):
+                        steps = list(_expand(evidence, catalog))
+                        recording = _recording_status(evidence, steps)
+                        for step, row in enumerate(steps, 1):
                             writer.writerow(dict(row, log=log.name, line=number, offset=start,
-                                                 step=step, evidence=evidence, execution="unknown"))
+                                                 step=step, evidence=evidence, recording=recording, execution="unknown"))
                             rows += 1
                             unparsed += row["resolution"] == "unparsed"
     return dict(events=events, rows=rows, unparsed=unparsed)

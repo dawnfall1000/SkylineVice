@@ -22,6 +22,12 @@ Build the expected work from the stock engine before reading any native log. Use
 5. For each read, intersect the requested interval with all prior visible writes of that generation. Subtract overwritten and discarded ranges and check queue ownership, access masks, layout, mip, layer and aspect. Report every uncovered interval. Verify timeline or fence completion, the downstream result and last use before reuse. Presentation needs a visible frame from that submission. Validate intermediate output at its first real consumer.
 6. Reject invalid inventories and stale or contradictory evidence. Publish remaining unknowns with counts by build, root, site, family and first handout. Rank live blockers first, then shared dependencies by affected operations. Keep an unresolved inventory available for triage and normal verification boots. A release claim requires no unknowns in its stated scope and a successful consumer check.
 
+### Main-view call inventory
+
+Strict scans join the original S5 main-view table and generated Rust plan by row, first and last call site, callee label, repeat count and command range. Decode the actual direct calls in the original retail ELF for each span. Count only calls to the same target as its first instruction and require the last occurrence at the recorded end. Reject duplicate sites. The pinned inventory has 323 rows and 442 occurrences. The report preserves group and placement and defaults execution to unknown. This detects drift between the two inventories and original bytes. Both lists could still omit the same new operation. The independent stock walk and indirect frontier remain necessary.
+
+MV-06 illustrates the gap between a group and its constituent calls. The viewport at 0369F4D3 precedes two alternate triples of lighting and weathering calls. A single lighting recording cannot close the two weathering operations. A matching ripple draw and blit count checks cardinality only. It cannot prove order or GPU completion.
+
 ### Implemented scope and next instrumentation
 
 The first machine-readable site map in `producer_contract.py` covers the positive-intensity ripple path at 019850A0. The scan writes `producer_contract.tsv` even with no runtime markers. The five pass links describe world72s. All other mounted passes remain explicitly unmapped in this map, including passes with evidence in other reports. The tail test is an open frontier. Site counts are independent of pass counts.

@@ -22,7 +22,7 @@ if __package__:
     from .runtime_gaps import audit_runtime, companions
     from .patch_receipts import audit_patches
     from .water_receipts import audit_water
-    from . import producer_contract, ripple_contract
+    from . import producer_contract, ripple_contract, mainview_sites
     from .recording_order import audit_recordings
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
@@ -37,7 +37,7 @@ else:
     from runtime_gaps import audit_runtime, companions
     from patch_receipts import audit_patches
     from water_receipts import audit_water
-    import producer_contract, ripple_contract
+    import producer_contract, ripple_contract, mainview_sites
     from recording_order import audit_recordings
     from archive_raw import MEMBERS, partition_archive, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -316,6 +316,8 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     def fingerprints():
         return {p: hashlib.sha256(p.read_bytes()).digest() for p in inputs}
     inputs.extend(Path(module.__file__) for module in (producer_contract, ripple_contract))
+    if require_boundary:
+        inputs.extend([*mainview_sites.sources(repo), Path(mainview_sites.__file__)])
     before = fingerprints()
     data = archive.read_bytes()
     summary = {"sha256": hashlib.sha256(data).hexdigest(), "regions": partition_archive(data)}
@@ -411,6 +413,9 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["obligations"] = obligations.audit(root, catalogs, rows, [*logs, *companion_logs])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
+    if require_boundary:
+        summary["mainview"] = mainview_sites.audit(root, repo)
+        reports.append(root / "mainview_sites.tsv")
     if "root_sources" in summary:
         reports.append(root / "root_sources.tsv")
     if "closure_delta" in summary:

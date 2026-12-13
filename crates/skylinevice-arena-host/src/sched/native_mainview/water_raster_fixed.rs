@@ -21,7 +21,7 @@ fn state_ids(m: &dyn TitleMemory, variation: usize) -> Result<(u16, u16, u8)> {
     record_ids(m, record)
 }
 
-fn record_ids(m: &dyn TitleMemory, record: usize) -> Result<(u16, u16, u8)> {
+pub(crate) fn record_ids(m: &dyn TitleMemory, record: usize) -> Result<(u16, u16, u8)> {
     record
         .checked_add(0x1c)
         .context("water state record overflow")?;
@@ -64,7 +64,7 @@ fn attachments(
     Ok([ids, surface])
 }
 
-fn color_and_raster(
+pub(crate) fn color_and_raster(
     image: usize,
     color_id: u16,
     raster_id: u8,

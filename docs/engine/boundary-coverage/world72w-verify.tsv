@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0386843E	LookupWindRippleDictionaryTexture	0386843E	ELF_BYTES_MATCH	PASS
+03868443	PublishWindRippleDictionaryTexture	03868443	ELF_BYTES_MATCH	PASS
+0644F7C5	ReadCascadePrepassFirstColor	0644F7C5	ELF_BYTES_MATCH	PASS
+0644F7CC	ReadCascadePrepassSecondColor	0644F7CC	ELF_BYTES_MATCH	PASS
+0644F7E3	BranchIfCascadeColorsUnavailable	0644F7E3	ELF_BYTES_MATCH	PASS
+0644F7F1	ReadCascadePrepassDepthTarget	0644F7F1	ELF_BYTES_MATCH	PASS

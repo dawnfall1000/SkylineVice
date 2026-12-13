@@ -1,0 +1,8 @@
+va	name	kind	comment
+019855C7	PackWindRippleConstantVector	code	Low qwords from child+80A0 and child+8058. Child+10 through +1F retained for the 32 byte publication at 01985600.
+0198561E	ReadWindRippleTextureSemantic	code	Nonzero child+7FF0 binds the view at [child+8038]+28. Separate from the settings dictionary lookup.
+01985B85	ProjectFootRippleCoordinates	code	Refined reciprocal of child+8070 divided by child+8074. Child+3F50 origin, negative half-scale offset in the high vector of the C3 record.
+0198623D	ProjectVehicleRippleCoordinates	code	Uses child+8088 divisor and +3F60 origin. The upper half is preserved by 01987559.
+019864AF	RestoreFootRippleForwardTransform	code	After second mip generation, scale from +8070 divided by +8074 and origin times scale plus one half. Republish before sampled consumers.
+01986657	ReadFootRippleOutputSemantic	code	When nonzero child+7FF2 receives the sampled view of the +8028 image. Declaration for +8030 precedes this even if the optional list was disabled.
+01987559	StoreRippleItemConstantVector	code	First four words of child are global 0D79BF64, quarter of child+8058, settings+B0 times child+8060 and zero. Publication precedes empty list handling.

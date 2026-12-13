@@ -1,0 +1,7 @@
+va	name	kind	comment
+02529A60	BuildDeferredRippleRenderConfigurations	function	Reads child attachment formats and interns five ripple configurations. Native stage 2 captures recipes keyed by the child destination slot. Guest pointers can remain zero.
+02529B57	SelectRippleItemConfiguration	code	Child+7FF5 selects the first item pipeline. The installer hands this frame to the native deferred recipe owner. Original store goes to +8000.
+02529BB9	PublishFootRippleConfiguration	code	Destination child+8008. Shares the first blend ID, vertex layout and rasterizer. Color format changes to the second target.
+02529C06	PublishVehicleRippleConfiguration	code	Destination child+8010. Third target format and blend from child+7FFC.
+02529C5D	PublishRippleBorderConfiguration	code	Destination child+8018. Color mask from E7693F0 and rectangle layout E7BB878, topology 11h. Native path expands four rectangles.
+02529CBA	PublishWindRippleConfiguration	code	Destination child+8020. Layout zero, topology 4 and first color format. Selector from child+7FF4.

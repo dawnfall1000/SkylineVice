@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+019855C7	PackWindRippleConstantVector	019855C7	ELF_BYTES_MATCH	PASS
+0198561E	ReadWindRippleTextureSemantic	0198561E	ELF_BYTES_MATCH	PASS
+01985B85	ProjectFootRippleCoordinates	01985B85	ELF_BYTES_MATCH	PASS
+0198623D	ProjectVehicleRippleCoordinates	0198623D	ELF_BYTES_MATCH	PASS
+019864AF	RestoreFootRippleForwardTransform	019864AF	ELF_BYTES_MATCH	PASS
+01986657	ReadFootRippleOutputSemantic	01986657	ELF_BYTES_MATCH	PASS
+01987559	StoreRippleItemConstantVector	01987559	ELF_BYTES_MATCH	PASS

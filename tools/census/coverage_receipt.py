@@ -117,6 +117,11 @@ def require_contracts(summary):
     for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions",
                  "coverage", "pass_evidence", "jobs"):
         _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
+    if "window_logs" in summary:
+        mv = summary.get("mainview", {})
+        _require("archive/mainview_sites.tsv" in reports and mv.get("execution_verified") is False
+                 and mv["rows"] == 323 and mv["calls"] == 442 == sum(mv["groups"].values()),
+                 "main-view inventory mismatch")
     producers = summary.get("producers", {})
     _require("archive/producer_contract.tsv" in reports and producers.get("execution_verified") is False
              and producers["linked"] + producers["unmapped"] == producers["passes"] == summary["families"]["passes"]

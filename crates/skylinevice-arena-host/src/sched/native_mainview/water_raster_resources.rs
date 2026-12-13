@@ -11,14 +11,28 @@ use ash::vk;
 use std::collections::BTreeMap;
 use sv_prim::bind_tables::{BindTables, Bound, SlotClass};
 
-pub(super) struct Inputs {
+pub(crate) struct Inputs {
     pub native: BTreeMap<u32, NativeBinding>,
-    pub pairs: Option<(u32, water_patch_texels::Endpoint)>,
+    pub(super) pairs: Option<(u32, water_patch_texels::Endpoint)>,
     pub strides: BTreeMap<(u32, u32), u32>,
     pub errors: Vec<String>,
-    pub placed: BTreeMap<u32, super::water_placement::WaterView>,
-    pub bank: Option<water_patch_bank::Inputs>,
+    pub(super) placed: BTreeMap<u32, super::water_placement::WaterView>,
+    pub(super) bank: Option<water_patch_bank::Inputs>,
     groups: Option<(usize, Vec<u8>)>,
+}
+
+impl Inputs {
+    pub(crate) fn direct(native: BTreeMap<u32, NativeBinding>) -> Self {
+        Self {
+            native,
+            pairs: None,
+            strides: BTreeMap::new(),
+            errors: vec![],
+            placed: BTreeMap::new(),
+            bank: None,
+            groups: None,
+        }
+    }
 }
 
 fn slice(b: draws::BufferSlice, stride: Option<u32>) -> NativeBinding {
@@ -336,15 +350,7 @@ impl Owner<'_> {
         programs: &[StageProgram<'_>],
         ortho_count: Option<u32>,
     ) -> Inputs {
-        let mut out = Inputs {
-            native: BTreeMap::new(),
-            pairs: None,
-            strides: BTreeMap::new(),
-            errors: vec![],
-            placed: BTreeMap::new(),
-            bank: None,
-            groups: None,
-        };
+        let mut out = Inputs::direct(BTreeMap::new());
         if ortho_count.is_some() && self.variation != 9 {
             out.errors.push(format!(
                 "water ortho requires variation 9, got {}",

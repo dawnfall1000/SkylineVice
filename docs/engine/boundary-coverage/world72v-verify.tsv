@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02529A60	BuildDeferredRippleRenderConfigurations	02529A60	ELF_BYTES_MATCH	PASS
+02529B57	SelectRippleItemConfiguration	02529B57	ELF_BYTES_MATCH	PASS
+02529BB9	PublishFootRippleConfiguration	02529BB9	ELF_BYTES_MATCH	PASS
+02529C06	PublishVehicleRippleConfiguration	02529C06	ELF_BYTES_MATCH	PASS
+02529C5D	PublishRippleBorderConfiguration	02529C5D	ELF_BYTES_MATCH	PASS
+02529CBA	PublishWindRippleConfiguration	02529CBA	ELF_BYTES_MATCH	PASS

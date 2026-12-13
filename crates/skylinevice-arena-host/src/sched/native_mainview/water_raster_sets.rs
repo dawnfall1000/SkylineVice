@@ -13,16 +13,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
 use sv_shader::{BindingDetail, ImageDim};
 
-pub(super) struct Sets {
+pub(crate) struct Sets {
     device: ash::Device,
     pool: vk::DescriptorPool,
     pub(super) set: vk::DescriptorSet,
-    _count: draws::BufferSlice,
+    _count: Option<draws::BufferSlice>,
 }
 
 impl Drop for Sets {
     fn drop(&mut self) {
-        unsafe { self.device.destroy_descriptor_pool(self.pool, None) }
+        if self.pool != vk::DescriptorPool::null() {
+            unsafe { self.device.destroy_descriptor_pool(self.pool, None) }
+        }
     }
 }
 
@@ -153,7 +155,7 @@ fn bank_images(inputs: &Inputs) -> Result<Vec<vk::DescriptorImageInfo>> {
     Ok(images)
 }
 
-pub(super) fn write(
+pub(crate) fn write(
     device: &ash::Device,
     image: usize,
     layout: vk::DescriptorSetLayout,
@@ -161,8 +163,8 @@ pub(super) fn write(
     inputs: &Inputs,
 ) -> Result<Sets> {
     ensure!(
-        layout != vk::DescriptorSetLayout::null(),
-        "missing water set layout"
+        (layout == vk::DescriptorSetLayout::null()) == plan.bindings.is_empty(),
+        "raster set layout and plan disagree"
     );
     ensure!(
         inputs.errors.is_empty(),
@@ -170,12 +172,18 @@ pub(super) fn write(
         inputs.errors
     );
     ensure!(
-        plan.owner_claims.is_empty() && (plan.value_dwords.is_empty() || plan.value_dwords == [(vk::ShaderStageFlags::VERTEX, 6)]),
+        plan.owner_claims.is_empty()
+            && (plan.value_dwords.is_empty()
+                || plan.value_dwords == [(vk::ShaderStageFlags::VERTEX, 6)]),
         "unresolved water plan {:?} {:?}",
         plan.owner_claims,
         plan.value_dwords
     );
-    let images = bank_images(inputs)?;
+    let images = if inputs.bank.is_some() {
+        bank_images(inputs)?
+    } else {
+        Vec::new()
+    };
     let capacity = u32::try_from(images.len())?;
     let mut totals = BTreeMap::<i32, u32>::new();
     let mut seen = BTreeSet::new();
@@ -230,7 +238,9 @@ pub(super) fn write(
         payloads.push((b, payload));
     }
     ensure!(
-        arrays != 0 && arrays == plan.water_array_count() && counts == arrays,
+        (arrays != 0) == inputs.bank.is_some()
+            && arrays == plan.water_array_count()
+            && counts == arrays,
         "water bank has {arrays} arrays and {counts} counts"
     );
     ensure!(
@@ -238,17 +248,34 @@ pub(super) fn write(
         "unused or conflicting water resources"
     );
 
-    let count = draws::upload(
-        image,
-        &capacity.to_le_bytes(),
-        vk::BufferUsageFlags::STORAGE_BUFFER,
-    )?;
-    ensure!(
-        count.range == 4,
-        "water count upload length {}",
-        count.range
-    );
-    let count_info = buffer_info(count.buffer, count.offset, count.range)?;
+    // A descriptor-free pass (ripple border) has no set layout in the binder.
+    if plan.bindings.is_empty() {
+        return Ok(Sets {
+            device: device.clone(),
+            pool: vk::DescriptorPool::null(),
+            set: vk::DescriptorSet::null(),
+            _count: None,
+        });
+    }
+    let count = if counts > 0 {
+        let slice = draws::upload(
+            image,
+            &capacity.to_le_bytes(),
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?;
+        ensure!(
+            slice.range == 4,
+            "water count upload length {}",
+            slice.range
+        );
+        Some(slice)
+    } else {
+        None
+    };
+    let count_info = count
+        .as_ref()
+        .map(|s| buffer_info(s.buffer, s.offset, s.range))
+        .transpose()?;
     let sizes: Vec<_> = totals
         .into_iter()
         .map(|(ty, n)| {
@@ -285,7 +312,7 @@ pub(super) fn write(
                 Payload::Buffer(info) => w.buffer_info(std::slice::from_ref(info)),
                 Payload::Texel(view) => w.texel_buffer_view(std::slice::from_ref(view)),
                 Payload::Bank => w.image_info(&images),
-                Payload::Count => w.buffer_info(std::slice::from_ref(&count_info)),
+                Payload::Count => w.buffer_info(count_info.as_slice()),
             }
         })
         .collect();

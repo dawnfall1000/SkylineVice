@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72t](docs/engine/boundary-coverage/world62.md#world72t-native-ripple-bank-and-border-geometry) MV-06 acquired all three native image pairs, uploaded two foot ripples and the four border strips, then stopped before recording.
-- **Next** - Link wind, foot and border with their actual C0/C3 snapshots, fixed state and vertex layouts. Record both mip chains and verify downstream consumption.
+- **Last boot** - [world72x](docs/engine/boundary-coverage/world62.md#world72x-ripple-draws-recorded-before-cascades) Row 20 recorded wind, border and ten mip blits after the 516-instance water grid. Row 34 MV-07 refused before reading its target cells. No submission yet.
+- **Next** - Resolve both standalone cascade colors, depth and pending initialization at 0644F760. Check the separate 0633AA60 and 0633B210 weathering calls inside MV-06. Verify nonempty ripple draws and the actual consumer.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72u through world72x)
+- [world72x](docs/engine/boundary-coverage/world62.md#world72x-ripple-draws-recorded-before-cascades) Integrated five mounted ripple pairs, native deferred recipes and the dictionary lease. World72w timed out. Its identical repeat reached cascade shadows. 79 focused release tests and 173 census tests passed. Strict 70-boot audit reconciled 442 main-view calls in 323 rows. Canonical reopen verified 19 sites.
 
 ### 2026-12-13 (world72t)
 - [world72t](docs/engine/boundary-coverage/world62.md#world72t-native-ripple-bank-and-border-geometry) Native bank and border geometry. 73 release tests passed including Vulkan retirement. Strict 66-boot audit verified. Six sites verified after canonical reopen, one pseudo-C refresh, eight pool copies refreshed, Zword revision 61.

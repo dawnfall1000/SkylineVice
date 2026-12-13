@@ -68,3 +68,13 @@ class RippleContract(unittest.TestCase):
         self.assertEqual([rows[i]["resolution"] for i in (0, 1, 3, 4)],
                          ["unlinked", "unmatched", "ambiguous", "mismatch"])
         self.assertEqual(rows[3]["action"], "unknown")
+
+    def test_recorded_totals_do_not_prove_completion(self):
+        record = (" recorded frame=FrameGeneration { owner: 1, epoch: 5, slot: 1, generation: 3 }"
+                  " command=0xff draws=3 blits=10")
+        event = FRAME.split(" missing ")[0].replace("items=[0, 0, 0]", "items=[0, 2, 0]")
+        for suffix, result in [(record, "counts_match"), (record.replace("draws=3", "draws=2"), "mismatch"),
+                               (record.replace("blits=10", "blits=5"), "mismatch"),
+                               (record + record, "ambiguous"), ("", "unknown")]:
+            _, rows = self.scan(event + suffix)
+            self.assertEqual({row["recording"] for row in rows}, {result})

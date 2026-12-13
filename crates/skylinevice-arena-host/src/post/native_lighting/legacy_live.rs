@@ -7,7 +7,7 @@ use crate::{
     startup_reader_chokes::NativeBinding,
 };
 use anyhow::{Context, Result, bail, ensure};
-use ash::vk;
+
 use sv_frame::frame_graph::JobCtx;
 use sv_prim::bind_tables::{Bound, Route, SlotClass, publish_transient};
 
@@ -85,7 +85,7 @@ fn border_triangles() -> [[u32; 6]; 24] {
 }
 
 pub(super) fn record(ctx: &mut JobCtx<'_>, image: usize) -> Result<()> {
-    let m = ImageMemory::live()?;
+    let mut m = ImageMemory::live()?;
     let settings = m.global_ptr(0x0D70_00F0)?;
     ensure!(settings != 0, "missing legacy settings");
     if !(m.f32_at(settings + 0x60)? > 0.) {
@@ -133,7 +133,7 @@ pub(super) fn record(ctx: &mut JobCtx<'_>, image: usize) -> Result<()> {
                 for ((enabled, off, id), (attachment, sampled)) in [
                     (first, 0x7fe8, First7fe8),
                     (true, 0x8028, Second8028),
-                    (third, 0x8030, Optional8030),
+                    (true, 0x8030, Optional8030),
                 ]
                 .into_iter()
                 .zip(pairs)
@@ -217,34 +217,18 @@ pub(super) fn record(ctx: &mut JobCtx<'_>, image: usize) -> Result<()> {
         "ripple first={first} next_latch={latch} third={third} tail={tail} items={counts:?} vertices={vertices:?} passes={selected:?} targets={targets:?}"
     );
     ensure!(gaps.is_empty(), "{summary} missing {gaps:?}");
-    // Only upload selected vertices after all independent source checks.
-    // The title latch is committed after a successful first pass and mip chain.
-    let mut uploads = Vec::new();
-    for stream in streams.iter().filter(|s| !s.is_empty()) {
-        let bytes: Vec<u8> = stream
-            .iter()
-            .flatten()
-            .flat_map(|x| x.to_le_bytes())
-            .collect();
-        uploads.push(crate::startup_reader_draws::upload(
-            image,
-            &bytes,
-            vk::BufferUsageFlags::VERTEX_BUFFER,
-        )?);
-    }
+    ensure!(!tail, "{summary} unserved tail");
     let border = border_triangles();
     let bytes: Vec<u8> = border
         .iter()
         .flatten()
         .flat_map(|x| x.to_le_bytes())
         .collect();
-    let _border =
-        crate::startup_reader_draws::upload(image, &bytes, vk::BufferUsageFlags::VERTEX_BUFFER)?;
-    let held = retained.len();
-    bail!(
-        "{summary} held={held} border_vertices=24 uploaded={} streams; pending native raster and mip recording",
-        uploads.len()
+    super::legacy_raster::record(
+        ctx, &mut m, image, settings, child, first, third, latch, &retained, &streams, &bytes,
+        &summary,
     )
+    .with_context(|| summary)
 }
 
 #[cfg(test)]

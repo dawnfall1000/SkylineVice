@@ -13,18 +13,24 @@ use ash::vk;
 use std::sync::Arc;
 use sv_frame::{
     frame_graph::JobCtx,
-    resource_access::{AccessState, Want},
+    resource_access::{AccessState, AspectClass, SubRange, Want},
 };
 
 // Destruction releases the set pool before the layout and referenced views.
-pub(super) struct Packet {
+pub(crate) struct Packet {
     pub sets: Sets,
     pub pipeline: SvPipeline,
     pub inputs: Inputs,
     pub draw: Draw,
 }
 
-pub(super) enum Draw {
+pub(crate) enum Draw {
+    Direct {
+        target: NativeBinding,
+        format: vk::Format,
+        vertices: u32,
+        vertex: Option<BufferSlice>,
+    },
     Scene {
         args: BufferSlice,
         targets: [NativeBinding; 3],
@@ -37,7 +43,7 @@ pub(super) enum Draw {
 }
 
 impl Packet {
-    pub(super) fn record(
+    pub(crate) fn record(
         self,
         ctx: &mut JobCtx<'_>,
         title: usize,
@@ -57,8 +63,26 @@ impl Packet {
             [0, 0, extent.width as i32, extent.height as i32],
             extent,
         )?;
+        let direct = matches!(&packet.draw, Draw::Direct { .. });
         let mut attachments = [vk::RenderingAttachmentInfo::default(); 3];
         let (targets, args, grid_format): (&[NativeBinding], _, _) = match &packet.draw {
+            Draw::Direct {
+                target,
+                format,
+                vertices,
+                vertex,
+            } => {
+                ensure!(*vertices > 0, "empty direct draw");
+                if let Some(slice) = vertex {
+                    ensure!(
+                        slice.buffer != vk::Buffer::null()
+                            && slice.range > 0
+                            && slice.offset.checked_add(slice.range).is_some(),
+                        "invalid direct vertex upload"
+                    );
+                }
+                (std::slice::from_ref(target), None, Some(*format))
+            }
             Draw::Scene { args, targets } => (targets, Some(args), None),
             Draw::Grid { target, format, .. } => {
                 (std::slice::from_ref(target), None, Some(*format))
@@ -102,7 +126,15 @@ impl Packet {
                     && !handles.contains(image)
                     && *image != vk::Image::null()
                     && *view != vk::ImageView::null()
-                    && *dimensions == (1, 1)
+                    && (if direct {
+                        dimensions.0 > 0
+                            && dimensions.1 == 1
+                            && range.base_mip_level == 0
+                            && range.base_array_layer == 0
+                            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+                    } else {
+                        *dimensions == (1, 1)
+                    })
                     && range.level_count == 1
                     && range.layer_count == 1
                     && actual.depth == 1
@@ -136,7 +168,40 @@ impl Packet {
                     unreachable!()
                 };
                 chokes::drain_first_init_of(rec, title, *image)?;
-                if i == 2 {
+                if direct {
+                    ensure!(
+                        chokes::tracked_runs(title, *image)?
+                            .iter()
+                            .any(|(m, mc, l, lc, state)| *m == 0
+                                && *mc > 0
+                                && *l == 0
+                                && *lc > 0
+                                && state
+                                    .is_some_and(|layout| layout != vk::ImageLayout::UNDEFINED)),
+                        "direct draw LOAD has no initialized base mip for {image:?}"
+                    );
+                    chokes::apply_image_access(
+                        rec,
+                        title,
+                        *image,
+                        *format,
+                        Some(*dimensions),
+                        Some(SubRange {
+                            mip0: 0,
+                            mips: 1,
+                            layer0: 0,
+                            layers: 1,
+                            aspect: AspectClass::Color,
+                        }),
+                        Want::State(AccessState {
+                            layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                            stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                            access: vk::AccessFlags2::COLOR_ATTACHMENT_READ
+                                | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+                        }),
+                        lease,
+                    )?;
+                } else if i == 2 {
                     chokes::apply_image_access(
                         rec,
                         title,
@@ -155,6 +220,34 @@ impl Packet {
                     )?;
                 } else {
                     chokes::begin_color_image_attachment(rec, title, t)?;
+                }
+            }
+            if let Draw::Direct {
+                vertex: Some(slice),
+                ..
+            } = &packet.draw
+            {
+                let barrier = vk::BufferMemoryBarrier2::default()
+                    .buffer(slice.buffer)
+                    .offset(slice.offset)
+                    .size(slice.range)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .src_stage_mask(
+                        vk::PipelineStageFlags2::HOST | vk::PipelineStageFlags2::ALL_TRANSFER,
+                    )
+                    .src_access_mask(
+                        vk::AccessFlags2::HOST_WRITE | vk::AccessFlags2::TRANSFER_WRITE,
+                    )
+                    .dst_stage_mask(vk::PipelineStageFlags2::VERTEX_ATTRIBUTE_INPUT)
+                    .dst_access_mask(vk::AccessFlags2::VERTEX_ATTRIBUTE_READ);
+                // The packet holds the upload slice through segment retirement.
+                unsafe {
+                    rec.device.cmd_pipeline_barrier2(
+                        command,
+                        &vk::DependencyInfo::default()
+                            .buffer_memory_barriers(std::slice::from_ref(&barrier)),
+                    );
                 }
             }
             let info = vk::RenderingInfo::default()
@@ -176,14 +269,16 @@ impl Packet {
                     vk::PipelineBindPoint::GRAPHICS,
                     packet.pipeline.pipeline,
                 );
-                d.cmd_bind_descriptor_sets(
-                    command,
-                    vk::PipelineBindPoint::GRAPHICS,
-                    layout,
-                    0,
-                    &[packet.sets.set],
-                    &[],
-                );
+                if packet.sets.set != vk::DescriptorSet::null() {
+                    d.cmd_bind_descriptor_sets(
+                        command,
+                        vk::PipelineBindPoint::GRAPHICS,
+                        layout,
+                        0,
+                        &[packet.sets.set],
+                        &[],
+                    );
+                }
                 d.cmd_set_viewport(command, 0, &[viewport]);
                 d.cmd_set_scissor(command, 0, &[scissor]);
                 for (stage, offset, bytes) in pushes {
@@ -193,11 +288,20 @@ impl Packet {
                     Draw::Scene { args, .. } => {
                         d.cmd_draw_indirect(command, args.buffer, args.offset, 1, 16)
                     }
+                    Draw::Direct {
+                        vertex, vertices, ..
+                    } => {
+                        if let Some(slice) = vertex {
+                            d.cmd_bind_vertex_buffers(command, 0, &[slice.buffer], &[slice.offset]);
+                        }
+                        d.cmd_draw(command, *vertices, 1, 0, 0)
+                    }
                     Draw::Grid { count, .. } => d.cmd_draw(command, 4, *count, 0, 0),
                 }
                 d.cmd_end_rendering(command);
             }
             match &packet.draw {
+                Draw::Direct { .. } => {}
                 Draw::Grid { count, format, .. } => log_once("water-grid-recorded", || {
                     format!(
                         "WMG_RasterizeOrthographic pass 27 VS6779 PS6836 recorded frame={frame:?} command={command:?} extent={extent:?} target={handles:?} format={format:?} instances={count}"

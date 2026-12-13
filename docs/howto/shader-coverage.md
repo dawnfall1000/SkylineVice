@@ -10,7 +10,7 @@ Use the member and stage from the pass row. The extractor checks the sealed summ
 py -3.12 -B tools/census/extract_shader.py target/world72s main 1-299 --archive F:/GTAVIPS5/shaders.rpf --output target/world72s/clear-ripple.bin
 ```
 
-Check `archive/producer_contract.tsv` for the reviewed stock sequence and the reverse list of unmapped passes. Check `archive/ripple_contract.tsv` for the expected operations from each MV-06 preflight, including empty streams and unlinked selectors. Read the original evidence column for target failures. Older receipts predate these two required reports.
+For strict scans read `archive/mainview_sites.tsv` by group and compare each occurrence with the actual installed owner. For MV-06 check both alternate triples. Check `archive/producer_contract.tsv` for the reviewed stock sequence and the reverse list of unmapped passes. Check `archive/ripple_contract.tsv` for the expected operations from each MV-06 preflight, including empty streams and unlinked selectors. Read the original evidence column for target failures. A recorded ripple marker gets a separate counts_match only when its draw count agrees with the active wind, item chunks and mandatory border and it reports five blits per selected six-level chain. This comparison cannot establish ordering, submission or completion. Older receipts predate these two required reports.
 
 ## What the scan can certify
 

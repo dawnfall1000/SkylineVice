@@ -1939,7 +1939,7 @@ va	kind	text
 02529790	func_rpt	rmap r63: rmap[effects|inferred] render.lighting: Helper reached only from effect owner 025294F0 SelectDeferredLightingTechnique_025294F0 (evidence: callers: 025294F0 sub_25294F0)\nrmap[sweep-20|inferred] unknown-renderer: 2 direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: No module-specific static anchor found. 0252979D -> 00001050; 025297C9 -> 00001000; incoming 0252959B from 025294F0; incoming 025295AD from 025294F0)
 025297E0	func_rpt	rmap r63: rmap[effects|inferred] render.lighting: Helper reached only from effect owner 025294F0 SelectDeferredLightingTechnique_025294F0 (evidence: callers: 025294F0 sub_25294F0)\nrmap[sweep-20|inferred] unknown-renderer: Calls InternRenderConfigurationAlternateEntry at 025298C9; broader caller role unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: to 0252DC90 InternRenderConfigurationAlternateEntry @ 025298C9. 025298C9 -> 0252DC90 InternRenderConfigurationAlternateEntry; 02529857 -> 0135D470; 025298EA -> 08F68A00 plt__)
 02529900	func_rpt	rmap r63: rmap[effects|inferred] render.lighting: Technique selection by name hash: ClearRippleTechnique(1CB69B68), WindRippleTechnique(F0E4ACEE), RippleTechnique(41F65CCD), FootRippleTechnique(D7D93608), VehicleRippleTechnique(802E7F3F); effect(s) owning these: deferred_lighting; selects techniques ClearRippleTechnique,WindRippleTechnique,RippleTechnique,FootRippleTechnique,VehicleRippleTechnique (evidence: imm hash at 02529A0C, 02529962, 0252998E, 025299BA, 025299E2)\nrmap[sweep-20|inferred] unknown-renderer: Calls LookupClassedFxdbSemanticId at 02529914; broader caller role unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: to 0299ADE0 LookupClassedFxdbSemanticId @ 02529914. 02529914 -> 0299ADE0 LookupClassedFxdbSemanticId; 02529A33 -> 02529A60; incoming 02529683 from 025294F0)
-02529A60	func_rpt	rmap r63: rmap[effects|inferred] render.lighting: Helper reached only from effect owner 02529900 SelectDeferredLightingTechnique_02529900 (evidence: callers: 02529900 sub_2529900)\nrmap[sweep-20|inferred] unknown-renderer: Calls InternRenderConfigurationAlternateEntry at 02529B79; broader caller role unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: to 0252DC90 InternRenderConfigurationAlternateEntry @ 02529B79. 02529B79 -> 0252DC90 InternRenderConfigurationAlternateEntry; 02529ADD -> 0135D470; 02529CD9 -> 08F68A00 plt__)
+02529A60	func_rpt	rmap r63: rmap[effects|inferred] render.lighting: Helper reached only from effect owner 02529900 SelectDeferredLightingTechnique_02529900 (evidence: callers: 02529900 sub_2529900)\nrmap[sweep-20|inferred] unknown-renderer: Calls InternRenderConfigurationAlternateEntry at 02529B79; broader caller role unresolved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: to 0252DC90 InternRenderConfigurationAlternateEntry @ 02529B79. 02529B79 -> 0252DC90 InternRenderConfigurationAlternateEntry; 02529ADD -> 0135D470; 02529CD9 -> 08F68A00 plt__)\nworld72v [a49f1a0d4d4f:2] | Reads child attachment formats and interns five ripple configurations. Native stage 2 captures recipes keyed by the child destination slot. Guest pointers can remain zero.
 02529CE0	func_rpt	rmap r63: rmap[effects|verified] render.scene: Effect owner/init: RequireRetailRegisteredShaderEffect(decoration@0252A4D0) (evidence: call 03948FC0 at 0252A4D0 with literal "decoration")\nrmap[scarlett-match|inferred] unknown-renderer: calls RequireRetailRegisteredShaderEffect(03948FC0) for effect 'decoration' and sets up its pass state (evidence: Scarlett RVA 5BB7B40 match seed(w=4.0); callgraph agree/disagree 5/0; shared strings: decoration)\nrmap[sweep-20|inferred] render.scene: Requires 'decoration' (09C53BD9) and calls 0252DC90 for recipe variants. (evidence: 0252A4C7 -> literal 09C53BD9 'decoration'; 02529EA8 -> 0252DC90 InternRenderConfigurationAlternateEntry; 0252A4D0 -> 03948FC0 RequireRetailRegisteredShaderEffect; 02529E65 -> 0135D470; incoming 0394DBAE from 0394D740)\nrmap alt names: InitializeDecorationEffectState
 0252A570	func_rpt	rmap r63: rmap[effects|verified] grcore.shader: Under RetailFxdbEffectPublicationLock iterate every nonzero entry of 0E3F2000 and invoke callback(a1+80) with EffectRegistryRelativeBase+offset (evidence: decompile; crate doc sv-effects/startup_effect_registry.rs names it ForEachPublishedEffect)\nrmap[sweep-20|inferred] unknown-renderer: Contains indirect call 0252A608 qword ptr [rbx+50h]; dynamic receiver and target not proved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: from 025238A0 @ 025239CB, from 02529CE0 @ 02529F05. 0252A588 -> 00001050; 0252A5CD -> 00001000; incoming 025239CB from 025238A0; incoming 02529F05 from 02529CE0)
 0252A660	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Helper reached only from effect owner 02529CE0 InitDecorationEffect (evidence: callers: 02529CE0 sub_2529CE0)\nrmap[sweep-20|inferred] grcore.state: Calls AppendRetailGraphicsRecipeStageRows at 0252A71A; broader caller role unresolved. Inventory label, not a canonical rename. (evidence: Convergent module edges: to 08541150 AppendRetailGraphicsRecipeStageRows @ 0252A71A, to 08540FA0 InternRetailRecipeRowConfigurations @ 0252A738. 0252A71A -> 08541150 AppendRetailGraphicsRecipeStageRows; 0252A738 -> 08540)
@@ -74983,8 +74983,11 @@ va	kind	text
 019853AF	line_rpt	world72s [2074c45e6ac3:3] | Settings+78h must equal one after texture and settings bindings. Failure jumps to 01986D53 without child work.
 0198541D	line_rpt	world72s [2074c45e6ac3:4] | Child+3Ch items, 1Ch stride. Emits base and independent X/Y edge copies. The logical scratch count saturates at 255.
 019855B9	line_rpt	world72s [2074c45e6ac3:5] | An empty list and zero maximum at 019867FA skip the first draw only if child+7FE1h is already nonzero. 01985A4C updates that latch.
+019855C7	line_rpt	world72u [1d1414086c80:2] | Low qwords from child+80A0 and child+8058. Child+10 through +1F retained for the 32 byte publication at 01985600.
+0198561E	line_rpt	world72u [1d1414086c80:3] | Nonzero child+7FF0 binds the view at [child+8038]+28. Separate from the settings dictionary lookup.
 01985A02	line_rpt	world72s [2074c45e6ac3:6] | Selector child+7FF5h with configuration +8000h, after the three-vertex draw at 019858F2. Mips for +7FE8h follow.
 01985A3A	line_rpt	r28: mov rdi,[r15+7FE8] (child format-0x1C RGBA8 512^2 6-mip slot); next call 01985A41 -> GenerateMips 01987B40, first mip 0. r28-u7: native child leaves the field null, null rdi is intercepted (skylinevice_deferred_lighting_mipgen). r27-t3 table had 0x31 here (wrong). Static. [ida-queue-r28-u7.json]
+01985B85	line_rpt	world72u [1d1414086c80:4] | Refined reciprocal of child+8070 divided by child+8074. Child+3F50 origin, negative half-scale offset in the high vector of the C3 record.
 01985D3D	line_rpt	world72s [2074c45e6ac3:7] | Selector child+7FF6h and configuration +8008h. Source rows start at +1540h with count +2A40h. A separate rectangle follows.
 01985E1F	line_rpt	world72s [2074c45e6ac3:8] | Selector child+7FF8h, configuration +8018h. Independent of whether the second stream had items.
 01985EB8	line_rpt	world72t [7814b8fdc847:2] | ESI=12 for four rect-list primitives. EDX=24 at 01985ED2. Each primitive stores three XY vertices. This is not a single fullscreen triangle.
@@ -74994,15 +74997,19 @@ va	kind	text
 0198600D	line_rpt	world72t [7814b8fdc847:6] | Third rectangle y=1..255/256 with x=0..1. Preserve original vertex order.
 01986078	line_rpt	world72t [7814b8fdc847:7] | Last rectangle x=255/256..1 and y=1..0. 019860A4 consumes all four before the optional third list.
 019860A4	line_rpt	world72s [2074c45e6ac3:9] | Immediate rectangle after 01985E1F. Child+7FE0h optional third-arm test follows at 01986157.
+0198623D	line_rpt	world72u [1d1414086c80:5] | Uses child+8088 divisor and +3F60 origin. The upper half is preserved by 01987559.
 019863F6	line_rpt	world72s [2074c45e6ac3:10] | Selector child+7FF7h and configuration +8010h. Source rows +2A44h count +3F44h, target +8030h. Mip generation at 01986435 still targets +8028h.
 0198642E	line_rpt	r28: mov rdi,[r15+8028] (child format-0x31 R8G8 1024^2 6-mip slot); call 01986435 -> GenerateMips 01987B40. Static. [ida-queue-r28-u7.json]
 01986488	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+019864AF	line_rpt	world72u [1d1414086c80:6] | After second mip generation, scale from +8070 divided by +8074 and origin times scale plus one half. Republish before sampled consumers.
+01986657	line_rpt	world72u [1d1414086c80:7] | When nonzero child+7FF2 receives the sampled view of the +8028 image. Declaration for +8030 precedes this even if the optional list was disabled.
 019866BD	line_rpt	world72s [2074c45e6ac3:11] | Checks child+3F70h against one before loading settings+98h. Later checks also govern actual tail submission.
 01986D4A	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 01986EAE	line_rpt	call libSceAgc/libSceAgc sceAgcDcbEventWrite, NID aJf+j5yntiU, target ELF VA 0x8f69170
 01986ECA	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetCxRegisterDirect, NID LHFXRrlTPD8, target ELF VA 0x8f69110
 01987238	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 019874B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01987559	line_rpt	world72u [1d1414086c80:8] | First four words of child are global 0D79BF64, quarter of child+8058, settings+B0 times child+8060 and zero. Publication precedes empty list handling.
 019876D4	line_rpt	world72s [2074c45e6ac3:12] | Read current source row and transformed coordinates. Third arm replaces the last two lanes with absolute height and width.
 019877D5	line_rpt	world72s [2074c45e6ac3:13] | Six vertices of stride 30h, 120h bytes per item. Each has two vectors and one scalar, followed by padding.
 01987A77	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -103611,7 +103618,12 @@ va	kind	text
 025298EA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02529A71	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02529A9A	line_rpt	read_ripple_puddle_child_target_formats. The block reads the three wrapper format bytes before fixed-state interning. The native attachment sources them from retained image records; this consumer is not yet witnessed.
+02529B57	line_rpt	world72v [a49f1a0d4d4f:3] | Child+7FF5 selects the first item pipeline. The installer hands this frame to the native deferred recipe owner. Original store goes to +8000.
+02529BB9	line_rpt	world72v [a49f1a0d4d4f:4] | Destination child+8008. Shares the first blend ID, vertex layout and rasterizer. Color format changes to the second target.
+02529C06	line_rpt	world72v [a49f1a0d4d4f:5] | Destination child+8010. Third target format and blend from child+7FFC.
+02529C5D	line_rpt	world72v [a49f1a0d4d4f:6] | Destination child+8018. Color mask from E7693F0 and rectangle layout E7BB878, topology 11h. Native path expands four rectangles.
 02529CB3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02529CBA	line_rpt	world72v [a49f1a0d4d4f:7] | Destination child+8020. Layout zero, topology 4 and first color format. Selector from child+7FF4.
 02529CD9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02529CF4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0252A547	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -144421,6 +144433,8 @@ va	kind	text
 0386836B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 03868434	line_rpt	publish_ripple_puddle_child_target_bank. Original cold initializer call after all three wrapper slots were cleared. The ripple-targets witness allocated native images with six, six and one mips and resumed at 0x03868439.
 03868439	line_rpt	resume_ripple_puddle_child_initialization. Original continuation witnessed after native target publication; stock child initialization proceeds before a separate descriptor capacity assertion at 0x014CA5DB.
+0386843E	line_rpt	world72w [7e8f0462c64f:2] | EDI=A8744D78 at 03868439. Lookup through 038680F0 after the three native targets are published. Distinct from settings dictionary key 3472EF9E.
+03868443	line_rpt	world72w [7e8f0462c64f:3] | Store dictionary texture to child+8038. View record at texture+28 feeds semantic child+7FF0 at 0198561E. PS295 reads a float 2D sample at USER2+0.
 038684DB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 038684F0	line_rpt	initialize_deferred_lighting_child_targets. Authors the three independent child image requests. The second factory call was live when the stock backing-pool assertion stopped row 180.
 03868501	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235486,6 +235500,10 @@ va	kind	text
 0644F6B6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0644F759	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0644F774	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0644F7C5	line_rpt	world72w [7e8f0462c64f:4] | Enabled cascade path reads PrimTexfamilyStandaloneCellA (0BE85BD0). Original producer return 02F2DE3A. Test for both color publications before depth selection.
+0644F7CC	line_rpt	world72w [7e8f0462c64f:5] | Second standalone color cell 0BE85BD8, producer return 02F2DE83. A null guest cell requires checking native publication ownership.
+0644F7E3	line_rpt	world72w [7e8f0462c64f:6] | After combining both null tests the original path jumps to 06451F54 when either standalone color is missing.
+0644F7F1	line_rpt	world72w [7e8f0462c64f:7] | Depth cell 0BE85BE0 is reached only after the view enable predicate and both color tests.
 06451702	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06451F36	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06451FCD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

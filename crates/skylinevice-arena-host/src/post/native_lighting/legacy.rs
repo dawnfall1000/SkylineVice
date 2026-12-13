@@ -276,7 +276,7 @@ fn same_slice(a: &BufferSlice, b: &BufferSlice) -> bool {
         && a.range == b.range
         && Arc::ptr_eq(&a.lease, &b.lease)
 }
-fn same_view(a: &NativeBinding, b: &NativeBinding) -> bool {
+pub(super) fn same_view(a: &NativeBinding, b: &NativeBinding) -> bool {
     matches!((a,b), (NativeBinding::Image { image:a,view:av,range:ar,lease:al,.. },
         NativeBinding::Image { image:b,view:bv,range:br,lease:bl,.. }) if a==b && av==bv
         && ar.aspect_mask==br.aspect_mask && ar.base_mip_level==br.base_mip_level && ar.level_count==br.level_count
@@ -690,7 +690,7 @@ unsafe fn record_legacy_draw(
     result
 }
 
-fn mips(rec: &mut Recording<'_>, image_key: usize, target: &LegacyTarget) -> Result<u32> {
+pub(super) fn mips(rec: &mut Recording<'_>, image_key: usize, target: &LegacyTarget) -> Result<u32> {
     let NativeBinding::Image {
         image,
         format,

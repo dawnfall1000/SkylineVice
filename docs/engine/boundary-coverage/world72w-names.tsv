@@ -1,0 +1,7 @@
+va	name	kind	comment
+0386843E	LookupWindRippleDictionaryTexture	code	EDI=A8744D78 at 03868439. Lookup through 038680F0 after the three native targets are published. Distinct from settings dictionary key 3472EF9E.
+03868443	PublishWindRippleDictionaryTexture	code	Store dictionary texture to child+8038. View record at texture+28 feeds semantic child+7FF0 at 0198561E. PS295 reads a float 2D sample at USER2+0.
+0644F7C5	ReadCascadePrepassFirstColor	code	Enabled cascade path reads PrimTexfamilyStandaloneCellA (0BE85BD0). Original producer return 02F2DE3A. Test for both color publications before depth selection.
+0644F7CC	ReadCascadePrepassSecondColor	code	Second standalone color cell 0BE85BD8, producer return 02F2DE83. A null guest cell requires checking native publication ownership.
+0644F7E3	BranchIfCascadeColorsUnavailable	code	After combining both null tests the original path jumps to 06451F54 when either standalone color is missing.
+0644F7F1	ReadCascadePrepassDepthTarget	code	Depth cell 0BE85BE0 is reached only after the view enable predicate and both color tests.
