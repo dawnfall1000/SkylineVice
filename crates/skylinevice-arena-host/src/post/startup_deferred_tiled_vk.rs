@@ -441,7 +441,8 @@ fn sampler_params_admitted(p: &sv_shader::reflect::SamplerParams, max_bias: f32)
         && !p.unnormalized
         && p.anisotropy.is_none()
         && p.reduction == 0
-        && p.address.into_iter().all(|a| (0..=2).contains(&a))
+        && p.address.into_iter().all(|a| (0..=3).contains(&a))
+        && (!p.address.contains(&3) || matches!(p.border_color, 0 | 2 | 4))
         && p.mip_lod_bias.abs() <= max_bias
         && (0..=1).contains(&p.mag_filter)
         && (0..=1).contains(&p.min_filter)
@@ -449,7 +450,7 @@ fn sampler_params_admitted(p: &sv_shader::reflect::SamplerParams, max_bias: f32)
         && p.min_lod <= p.max_lod
 }
 
-fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32) -> Result<vk::Sampler> {
+fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32, stage: &Lowered) -> Result<vk::Sampler> {
     // These are the exact fixed S# words used by the admitted depth/cone/water
     // stages. Refuse when an FXDB update needs reduced/compare/aniso sampling.
     let p = sv_shader::reflect::SamplerDesc::from_words(words).params(false, false);
@@ -457,6 +458,14 @@ fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32) -> Result<vk:
         sampler_params_admitted(&p, max_bias),
         "unadmitted tiled static sampler {words:08x?}"
     );
+    if p.address.contains(&3) {
+        // The fixed border color is floating point. Mixed image types
+        // require per-sampler use analysis before selecting an integer border.
+        ensure!(stage.descriptors.iter().all(|d| match d.kind {
+            DescKind::SampledImage { comp, .. } => comp == sv_shader::Comp::Float,
+            _ => true,
+        }), "tiled border sampler needs floating point sampled images");
+    }
     Ok(unsafe {
         device.create_sampler(
             &vk::SamplerCreateInfo::default()
@@ -466,6 +475,7 @@ fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32) -> Result<vk:
                 .address_mode_u(vk::SamplerAddressMode::from_raw(p.address[0]))
                 .address_mode_v(vk::SamplerAddressMode::from_raw(p.address[1]))
                 .address_mode_w(vk::SamplerAddressMode::from_raw(p.address[2]))
+                .border_color(vk::BorderColor::from_raw(p.border_color))
                 .mip_lod_bias(p.mip_lod_bias)
                 .min_lod(p.min_lod)
                 .max_lod(p.max_lod),
@@ -668,7 +678,7 @@ impl TiledPipeline {
                 {
                     this.stages[index].samplers.insert(
                         d.binding,
-                        static_sampler(device, words, limits.max_sampler_lod_bias)?,
+                        static_sampler(device, words, limits.max_sampler_lod_bias, stage)?,
                     );
                 }
             }
@@ -1734,6 +1744,13 @@ mod tests {
             approximate: false,
         };
         let max_bias = 15.0;
+        let border = sv_shader::reflect::SamplerDesc::from_words(
+            [0x1b6, 0x00fff000, 0x0a500000, 0]).params(false, false);
+        assert_eq!(border.address, [3; 3]);
+        assert_eq!(border.border_color, 0);
+        assert!(sampler_params_admitted(&border, max_bias));
+        assert!(!sampler_params_admitted(&SamplerParams { approximate: true, ..border }, max_bias));
+        assert!(!sampler_params_admitted(&SamplerParams { border_color: 1, ..border }, max_bias));
         assert!(sampler_params_admitted(&base, max_bias));
         // Equal LOD bounds are a valid range.
         assert!(sampler_params_admitted(
@@ -1782,7 +1799,7 @@ mod tests {
         ));
         assert!(!sampler_params_admitted(
             &SamplerParams {
-                address: [3, 0, 0],
+                address: [4, 0, 0],
                 ..base
             },
             max_bias

@@ -55,9 +55,9 @@ class RuntimeGaps(unittest.TestCase):
         renderer = self.root / "boot.log.err"
         renderer.write_text("model inputs")
         host = renderer.with_suffix("")
-        host.write_text("Unhandled host exception: pc=0x908bd3a40")
+        host.write_text("SkylineVice: native AMPR provider: slots rebound to the trap\nUnhandled host exception: pc=0x908bd3a40")
         result = audit_runtime(self.root, [renderer], {}, companion_logs=[host])
-        self.assertEqual(result["last_blocker_candidates"], {"0": 1})
+        self.assertEqual(result["last_blocker_candidates"], {"0": 1, "1": 1})
         self.assertEqual(result["companions"], [host.name])
         self.assertIn("0x908bd3a40", (self.root / "blockers.tsv").read_text())
 

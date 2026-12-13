@@ -69197,6 +69197,8 @@ va	name	kind
 0299E229	reference___stack_chk_guard_299e229	code
 0299E278	PublishWaterClearPatchesSelector	code
 0299E293	PublishWaterGeneratePatchesSelector	code
+0299E6DF	PublishWaterPatchResetFirstUavId	code
+0299E6F5	PublishWaterPatchResetSecondUavId	code
 0299E89D	call___stack_chk_fail_299e89d	code
 0299E8C1	reference___stack_chk_guard_299e8c1	code
 0299EB5E	reference___stack_chk_guard_299eb5e	code
@@ -167858,6 +167860,8 @@ va	name	kind
 062CDAF9	reference___stack_chk_guard_62cdaf9	code
 062CDC62	call___stack_chk_fail_62cdc62	code
 062CDE90	RecordWaterPatchBufferReset	function
+062CDF44	BindFirstWaterPatchResetBuffer	code
+062CDF7B	BindSecondWaterPatchResetBuffer	code
 062CE124	DispatchWaterPatchBufferReset	code
 062CE1B0	RenderWaterSceneMainPasses	function
 062CE1C4	reference___stack_chk_guard_62ce1c4	code
@@ -269151,6 +269155,8 @@ va	name	kind
 0B3D3958	g_WaterMicroGeomRendererEffect	data
 0B3D3960	WaterClearPatchesSelector	data
 0B3D3961	WaterGeneratePatchesSelector	data
+0B3D39B2	WaterPatchFirstStorageSemantic	data
+0B3D39B4	WaterPatchSecondStorageSemantic	data
 0B3D39D8	g_WaterHierarchicalTransmittanceOccludersEffect	data
 0B3D39E8	g_WaterUnderwaterMaskMeshHelperEffect	data
 0B3D39F0	g_WaterUnderwaterMaskEffect	data

@@ -113402,6 +113402,8 @@ va	kind	text
 0299E229	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0299E278	line_rpt	world71g [cfa4173bdc59:2] | Technique DFD265FA from 0299E265. Main effect 850 WMG_ClearPatches variation zero uses CS2902.
 0299E293	line_rpt	world71f [6c888dc2e0f6:2] | Store matching index for BF0780B4 from 0299E280 or FF. Main FXDB effect 850 WMG_GeneratePatches. Sibling selector at +1 is BE979C7C.
+0299E6DF	line_rpt	world71h [316a7974f3b7:2] | 0299E6D0 resolves hash 044B1E76 class 1. Store AX to B3D39B2 before the next lookup.
+0299E6F5	line_rpt	world71h [316a7974f3b7:3] | 0299E6E6 resolves hash A3F1C5D6 class 1. Store AX to B3D39B4.
 0299E89D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0299E8C1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0299EB5E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -233021,6 +233023,8 @@ va	kind	text
 062CDAF9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CDC62	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CDC6E	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+062CDF44	line_rpt	world71h [316a7974f3b7:6] | Load B3D39B2. If nonzero publish block+30h to graphics context +39C0 indexed by id shifted right two.
+062CDF7B	line_rpt	world71h [316a7974f3b7:7] | Load B3D39B4. If nonzero publish block+40h to the same context before WMG_ClearPatches.
 062CE124	line_rpt	world71g [cfa4173bdc59:6] | WMG_ClearPatches one group on all axes. Mounted CS2902 stores 16 bytes at 0,20h,40h in first descriptor and at 0,20h in second. Do not clear the intervening fields.
 062CE1C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CE2B0	line_rpt	world71f [6c888dc2e0f6:5] | Test dword at argument RDX+4 after 062CDE90. Zero exits to 062CEB62 before both patch dispatches. Distinct from receiver+30E8 tile queue.
@@ -359604,6 +359608,8 @@ va	kind	text
 0B3D3958	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_micro_geom_renderer" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299E240; 17 code readers)
 0B3D3960	line_rpt	world71g [cfa4173bdc59:3] | Set by 0299E278 and read at 062CDFB9 before the shared water patch reset.
 0B3D3961	line_rpt	world71f [6c888dc2e0f6:3] | Technique index read at 062CE5D1 and 062CE8F1. Main FXDB passes 1 through 6. Variations 4 and 5 share CS2907.
+0B3D39B2	line_rpt	world71h [316a7974f3b7:4] | Selector for block+30h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 0. CS2902 writes 16 bytes at 0,20h,40h.
+0B3D39B4	line_rpt	world71h [316a7974f3b7:5] | Selector for block+40h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 10h. CS2902 writes 16 bytes at 0 and 20h.
 0B3D39D8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_hierarchical_transmittance_occluders" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949CDD; 1 code readers)
 0B3D39E8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_underwater_mask_mesh_helper" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949E3D; 10 code readers)
 0B3D39F0	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_underwater_mask" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 062C78E9; 12 code readers)

@@ -170,11 +170,42 @@ pub(crate) fn lower_pass_stage_with_features(
     enabled: EnabledShaderFeatures,
 ) -> Result<Lowered> {
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, id)?;
+    if id.family == 5 && (2903..=2906).contains(&id.ordinal)
+        && water_patch_gather(id, sv_shader::fnv1a64(input.code))
+    {
+        let hints = sv_shader::reflect::ReflectOptions {
+            integral_red_border_gather: true,
+            ..Default::default()
+        };
+        return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
+    }
     if let Some(hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
     ensure!((id.family, id.ordinal) != (5, 674), "CS674 indirect producer hash changed");
     lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
+}
+
+// WMG_GeneratePatches. CS2903/4+B44..B58 and CS2905/6+B4C..B60
+// choose max(0,ceil(log2(span))-2) or the coarser integral level when
+// the footprint exceeds four. The emitter also verifies the exact border
+// sampler, normalized 2D coordinates, red channel and signed offsets.
+fn water_patch_gather(id: StageId, hash: u64) -> bool {
+    matches!((id.family, id.ordinal, hash),
+        (5, 2903, 0x9f0f_e56b_aa8d_5a5d) |
+        (5, 2904, 0x9572_62cb_08e1_8261) |
+        (5, 2905, 0xfe75_5220_2489_bc81) |
+        (5, 2906, 0xa4b8_cdbf_6c70_f127))
+}
+
+#[test]
+fn patch_gather_requires_the_exact_mounted_stage() {
+    let hash = 0x9572_62cb_08e1_8261;
+    let id = StageId { family: 5, ordinal: 2904 };
+    assert!(water_patch_gather(id, hash));
+    assert!(!water_patch_gather(id, hash ^ 1));
+    assert!(!water_patch_gather(StageId { family: 0, ..id }, hash));
+    assert!(!water_patch_gather(StageId { ordinal: 2903, ..id }, hash));
 }
 
 // 02994179 publishes E75C234D for the 2A0000h-word UINT pool. The

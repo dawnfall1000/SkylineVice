@@ -176,7 +176,11 @@ def audit_runtime(output: Path, logs: list[Path], events, *, companion_logs=()):
                         if name not in ("failure", "skip", "dependency"):
                             continue
                         fault = name == "failure" and line[:pos].endswith("Unhandled host ")
-                        tier = 0 if fault or _STOP.match(line, pos) else 1 if name == "failure" else 2
+                        # Kyty describes the installed trap before it runs any guest code.
+                        # Keep that line searchable without ranking setup as an actual fault.
+                        setup = line.startswith("SkylineVice: native AMPR provider:") and line[:pos].endswith("rebound to the ")
+                        stopped = fault or (_STOP.match(line, pos) and not setup)
+                        tier = 0 if stopped else 1 if name == "failure" else 2
                         excerpt = line[max(0, pos - 120):pos + EXCERPT - 120]
                         blockers.append((tier, log.name, n, pos, name, " ".join(excerpt.split())))
                 leads.update({name for name, _ in gaps})

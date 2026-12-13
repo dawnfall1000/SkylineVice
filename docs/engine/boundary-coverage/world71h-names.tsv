@@ -1,0 +1,7 @@
+va	name	kind	comment
+0299E6DF	PublishWaterPatchResetFirstUavId	code	0299E6D0 resolves hash 044B1E76 class 1. Store AX to B3D39B2 before the next lookup.
+0299E6F5	PublishWaterPatchResetSecondUavId	code	0299E6E6 resolves hash A3F1C5D6 class 1. Store AX to B3D39B4.
+0B3D39B2	WaterPatchFirstStorageSemantic	data	Selector for block+30h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 0. CS2902 writes 16 bytes at 0,20h,40h.
+0B3D39B4	WaterPatchSecondStorageSemantic	data	Selector for block+40h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 10h. CS2902 writes 16 bytes at 0 and 20h.
+062CDF44	BindFirstWaterPatchResetBuffer	code	Load B3D39B2. If nonzero publish block+30h to graphics context +39C0 indexed by id shifted right two.
+062CDF7B	BindSecondWaterPatchResetBuffer	code	Load B3D39B4. If nonzero publish block+40h to the same context before WMG_ClearPatches.

@@ -168,7 +168,18 @@ mod tests {
             let queues = [vk::DeviceQueueCreateInfo::default()
                 .queue_family_index(family)
                 .queue_priorities(&priorities)];
+            let mut available = vk::PhysicalDeviceVulkan12Features::default();
+            unsafe {
+                instance.get_physical_device_features2(physical,
+                    &mut vk::PhysicalDeviceFeatures2::default().push_next(&mut available));
+            }
+            let mut indexing = vk::PhysicalDeviceVulkan12Features::default()
+                .runtime_descriptor_array(available.runtime_descriptor_array != 0)
+                .shader_sampled_image_array_non_uniform_indexing(
+                    available.shader_sampled_image_array_non_uniform_indexing != 0);
+            let capabilities = EnabledShaderFeatures::default().with_enabled_vulkan12(&indexing);
             let info = vk::DeviceCreateInfo::default()
+                .push_next(&mut indexing)
                 .queue_create_infos(&queues)
                 .enabled_features(&features);
             let device = unsafe { instance.create_device(physical, &info, None)? };
@@ -245,6 +256,69 @@ mod tests {
                 }
                 Ok(None) => errors.push("missing ShallowWaterSim catalog".into()),
                 Err(e) => errors.push(format!("ShallowWaterSim catalog: {e:#}")),
+            }
+            // 062CE2A4 resets even an empty work list. The direct and
+            // indirect pair at 062CE751 and 062CEA4D share the flag at +48.
+            // Keep both aliases of CS2907 in this check.
+            let name = "water_micro_geom_renderer";
+            match mounted(name) {
+                Ok(Some(db)) => {
+                    for (selector, variation, ordinal) in [
+                        (0, 0, 2902), (1, 0, 2903), (1, 1, 2904), (1, 2, 2905),
+                        (1, 3, 2906), (1, 4, 2907), (1, 5, 2907),
+                    ] {
+                        let outcome = (|| -> Result<()> {
+                            let effect = db.effect(name).context("missing water patch effect")?;
+                            let pass = effect.pass(selector, variation).context("missing patch pass")?;
+                            let PassStages::Compute(id) = pass.stages else {
+                                anyhow::bail!("patch pass is not compute");
+                            };
+                            ensure!(effect.ordinal == 850 && id.family == 5 && id.ordinal == ordinal,
+                                    "water patch identity changed {id:?}");
+                            let shader = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
+                                &db, &pass.stages, id, capabilities)?;
+                            ensure!(!shader.requires_explicit_gather_lod(), "patch LOD gather not portable");
+                            if selector == 0 {
+                                // 0299E6BF..0299E6F5 publish the two writable
+                                // semantics at B3D39B2 and B3D39B4 respectively.
+                                let link = crate::startup_native_pass_slots::link_compute_stage(
+                                    &db, effect, name, id, &mut |class, hash| match (class, hash) {
+                                        (1, 0x044b_1e76) => 4,
+                                        (1, 0xa3f1_c5d6) => 8,
+                                        _ => 0,
+                                    })?;
+                                // Shared effect metadata also lists unrelated fields.
+                                // Validate every descriptor actually read by the stage.
+                                let keys = link.keys();
+                                ensure!(shader.descriptors.len() == 2, "patch reset descriptor count");
+                                for (i, d) in shader.descriptors.iter().enumerate() {
+                                    ensure!(d.kind == sv_shader::DescKind::StorageBuffer && d.writable
+                                        && d.source == sv_shader::ResourcePath::user(2, 16 * i as u32),
+                                        "unexpected reset descriptor {d:?}");
+                                    ensure!(keys.iter().any(|k| k.table == crate::startup_reader_draws::Table::C
+                                        && usize::from(k.slot) == i + 1 && usize::from(k.dword) == i * 2
+                                        && link.user[usize::from(k.stage)] == 2),
+                                        "missing patch reset semantic {i}");
+                                }
+                            }
+                            // Test two entries per sampled array to exercise indexing.
+                            // The live producer must supply its actual table widths.
+                            let arrays = shader.descriptors.iter().filter(|d| matches!(
+                                d.detail, sv_shader::BindingDetail::RuntimeSampledImageArray { .. }))
+                                .map(|d| ((0, d.binding), 2)).collect();
+                            let _pipeline = TiledPipeline::build_with_arrays(
+                                &instance, physical, &device, &features, capabilities,
+                                std::slice::from_ref(&shader), None, &arrays)?;
+                            eprintln!("water patch {selector}/{variation} CS{ordinal} built arrays={arrays:?}");
+                            Ok(())
+                        })();
+                        if let Err(e) = outcome {
+                            errors.push(format!("water patches {selector}/{variation} CS{ordinal}: {e:#}"));
+                        }
+                    }
+                }
+                Ok(None) => errors.push("missing water patch catalog".into()),
+                Err(e) => errors.push(format!("water patch catalog: {e:#}")),
             }
             match mounted("WaterSimMgr") {
                 Ok(Some(db)) => {

@@ -400,7 +400,8 @@ impl EnabledShaderFeatures {
         }
     }
 
-    fn with_enabled_vulkan12(mut self, enabled: &vk::PhysicalDeviceVulkan12Features<'_>) -> Self {
+    /// Use the exact Vulkan 1.2 feature mask supplied at device creation.
+    pub fn with_enabled_vulkan12(mut self, enabled: &vk::PhysicalDeviceVulkan12Features<'_>) -> Self {
         self.runtime_descriptor_array = enabled.runtime_descriptor_array == vk::TRUE;
         self.sampled_image_array_non_uniform_indexing =
             enabled.shader_sampled_image_array_non_uniform_indexing == vk::TRUE;

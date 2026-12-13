@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71g](docs/engine/boundary-coverage/world62.md#world71g-wet-batch-consumed-by-main-view) Normal boot world71gb passed the T0 wet dependency for seven outputs. Camera and patch recording at 062D923F remains open.
-- **Next** - Recover the temporary camera lifetime, both CS2902 storage bindings and the direct and indirect patch branches. Keep the separate world71g guest fault at 08BD3A40 open.
+- **Last boot** - [world71h](docs/engine/boundary-coverage/world62.md#world71h-water-patch-vulkan-pipelines) T0 accepted seven wet outputs with two packed disturbances. The temporary camera and patch operation at 062D923F remains unimplemented.
+- **Next** - Trace the two patch storage views at receiver+88 and +98 through creation, then wire the camera, reset and count-selected generation work to the live owner.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71h)
+- [world71h](docs/engine/boundary-coverage/world62.md#world71h-water-patch-vulkan-pipelines) 560 integrated tests, two focused shader tests, seven mounted patch pipeline creations and 100 census tests passed. Six IDA entries verified and five pseudo-C bodies refreshed. Zword revision 50.
 
 ### 2026-12-13 (world71g)
 - [world71g](docs/engine/boundary-coverage/world62.md#world71g-wet-batch-consumed-by-main-view) 560 integrated tests, mounted Vulkan fixture, eight staged checks, 100 census tests and strict receipt passed. Census covered 1,969 roots with 2,414 uncovered edges. Five IDA entries verified and five pseudo-C bodies refreshed.
