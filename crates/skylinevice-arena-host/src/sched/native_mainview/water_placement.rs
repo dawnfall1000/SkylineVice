@@ -22,6 +22,7 @@ pub(super) struct WaterView {
     /// Full backing extent. The selected level is range.base_mip_level.
     pub(super) extent: vk::Extent2D,
     pub(super) generation: u64,
+    pub(super) alias: bool,
     pub(super) lease: Lease,
 }
 
@@ -189,6 +190,7 @@ pub(super) fn transform(
         range: dst.range,
         extent,
         generation: dst.generation,
+        alias: dst.alias,
         lease: Arc::new((sampled, dst.lease.clone())),
     };
     Ok((dst, src))
@@ -288,6 +290,7 @@ fn resolve(
         range,
         extent,
         generation: root.generation,
+        alias: root.must_discard(),
         lease: Arc::new((view_lease, root)),
     })
 }

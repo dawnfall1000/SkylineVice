@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zh](docs/engine/boundary-coverage/world62.md#world70zh-three-complete-ocean-descriptor-chains) All 12 candidate ocean sets prepared. T0 stopped waiting for water production.
-- **Next** - Record type 17 with actual dependencies, prove CS1446 extra output and connect wetupdate. Terrain pass 9 still needs typed indirect metadata.
+- **Last boot** - [world70zi](docs/engine/boundary-coverage/world62.md#world70zi-masked-ocean-recording) 450 movie frames, 18 model and 12 proxy pass pairs and 12 ocean dispatches recorded. T0 waiting for water.
+- **Next** - Carry spectrum writes into keyframe production and verify prior contents for interpolation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zi)
+- [world70zi](docs/engine/boundary-coverage/world62.md#world70zi-masked-ocean-recording) 501 focused tests, Vulkan probe, alias regression, 38 scan tests and 8 preflight checks passed. 2414 unresolved sites. IDA 6 entries verified on reopen, two pseudo-C refreshes, eight pool copies and Zword revision 42 synced.
 
 ### 2026-12-13 (world70zh)
 - [world70zh](docs/engine/boundary-coverage/world62.md#world70zh-three-complete-ocean-descriptor-chains) 499 focused tests, isolated Vulkan water and 38 scan tests passed. No completed world frame.

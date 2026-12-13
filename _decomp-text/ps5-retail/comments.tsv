@@ -102158,6 +102158,11 @@ va	kind	text
 0249E627	line_rpt	world70zc [550096ef4bcd:5] | After driver publication at 0249E0EC, test bit 3 at scene+441688. Clear skips origin updates. Set considers nonnull outputs for grids 3..5 then the masked alternate loop at 0249E72A.
 0249E72A	line_rpt	world70zc [550096ef4bcd:6] | Walk grid base scene+440F10, stride 90, index zero through inclusive scene+44130C. Bit from scene+441310 selects null-primary update.
 0249E768	line_rpt	world70zc [550096ef4bcd:7] Role/alias: UpdateMaskedOceanGridOutputs. | 061545E0 receives R8 zero and origin D836A88 with byte A8FD07E. Selects 00226BB3 CS729 dual outputs. Clear selected grid+0C after return. Static writer candidate for type 82 wet extra, not evidence of live completion.
+0249E7B5	line_rpt	world70zi [69649aaf2861:2] | After masked grid updates, read scene+4468E0 count and +4468DC cursor. Visit (cursor-count+5) modulo five then increment modulo five. Append lane and tick only for +4468E4[12*lane]+4 equal zero.
+0249E843	line_rpt	world70zi [69649aaf2861:3] | Scene+4413B0 holds keyframe texture wrappers, +4413B8 storage. Lane stride 30h and grid stride F0h. 0249CCB0 later reads the wrapper half for CS1446.
+0249E982	line_rpt	world70zi [69649aaf2861:4] | Scene+441688 bit 3 selects the OceanWaveSim branch. Time is slot tick masked to 28 bits and scaled by 9C7D544 for config count below two. No separate grid mask in this loop.
+0249E9F0	line_rpt	world70zi [69649aaf2861:5] | R13 receives [scene+4413B8+30h*lane+F0h*grid]. Matching texture at minus eight. Distinct from masked grid+88 writer.
+0249EBAD	line_rpt	world70zi [69649aaf2861:6] | 00226870 receives grid, context and keyframe storage view. With nonzero destination variation 3 CS728 writes B17758A. Iterate through last grid inclusive. CS725 runs only if grid+C or A8FD07E is nonzero.
 0249EBD9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249EC79	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0249FE2D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -144521,6 +144526,7 @@ va	kind	text
 0386EEF5	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386EF27	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0386EF51	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386EFB9	line_rpt	world70zi [69649aaf2861:7] | 062E0E00 receives BF68DC0, key 00430004 and format 36h. Three sampled roots at +8 and storage records at +20h feed the CS1446 extra output and 00207F18. Distinct from persistent BF68D88.
 0386F217	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386F240	line_rpt	r53: r50-r1 static: call 0386F520 (create tiles, clear CPU views) then 0386F260(0), tail 0386F260(1). | [ida-queue-r50-r1.json]
 0386F249	line_rpt	r57: After call 0386F520 (which derives and memsets the ten CPU views at cell+0x10): w1 reads the view pointers and arms hardware write watches on views 0/5/9. r53-w1; static decode of eboot.elf, probe in tools/boot/r53_w1_new_probes.py (not yet observed). | [ida-queue-r53-w1.json]

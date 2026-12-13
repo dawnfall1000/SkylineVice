@@ -247,6 +247,29 @@ fn describe(m: &dyn TitleMemory, image: usize, i: usize) -> Result<String> {
     ))
 }
 
+// Only entered for the unowned remainder of type 17. A future complete
+// dispatcher owner must invoke the operation itself, never both paths.
+pub(crate) fn masked_ocean(
+    image: usize,
+    tls: usize,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+) -> Result<()> {
+    use sv_frame::recording_scope::{Domain, Producer, with_child};
+    let mut m = ImageMemory::live()?;
+    if !matches!(select(&m, &ctx.job)?, Some(Route::Early { .. })) {
+        return Ok(());
+    }
+    let snapshot = super::water_masked::snapshot(&m, tls)?;
+    with_child(
+        Domain::Compute,
+        Producer::Job {
+            fn_va: ctx.job.fn_va,
+            serial: ctx.job.serial,
+        },
+        || super::water_ocean_record::record(&mut m, image, ctx, snapshot),
+    )?
+}
+
 pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
     if !matches!(job.fn_va, EARLY | BILLBOARD | TAIL) {
         return;
@@ -268,17 +291,6 @@ pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
             // The driver republishes flags at 0249E0EC. A scheduler-entry
             // snapshot alone cannot establish that the masked loop ran.
             let masked = super::water_masked::snapshot(&mem, tls).map(|s| {
-                let updates: Vec<_> = s
-                    .updates
-                    .into_iter()
-                    .map(|u| {
-                        (
-                            u.index,
-                            u.grid,
-                            u.ocean.and_then(|o| describe_ocean(&mem, image, o)),
-                        )
-                    })
-                    .collect();
                 (
                     s.scene,
                     s.flags,
@@ -286,7 +298,7 @@ pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
                     s.mask,
                     s.owner_slot,
                     s.driver,
-                    updates,
+                    s.updates.len(),
                 )
             });
             detail.push_str(&format!(" pre_driver_scene_flags_last_mask={masked:x?}"));

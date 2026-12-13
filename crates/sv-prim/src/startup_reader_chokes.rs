@@ -818,7 +818,20 @@ fn transition_range(
     discard: bool,
     want: Want,
 ) -> Result<usize> {
-    let planned = with_state(|s| -> Result<Vec<PlannedBarrier>> {
+    let planned = plan_transition(state_key, aspect, dims, range, discard, want)?;
+    record_image_barriers(rec, image, aspect, &planned);
+    Ok(planned.len())
+}
+
+fn plan_transition(
+    state_key: (usize, u64),
+    aspect: vk::ImageAspectFlags,
+    dims: Option<(u32, u32)>,
+    range: Option<SubRange>,
+    discard: bool,
+    want: Want,
+) -> Result<Vec<PlannedBarrier>> {
+    with_state(|s| -> Result<Vec<PlannedBarrier>> {
         ensure!(!s.partial_uploads.contains(&state_key), "native image has a partial subresource upload");
         if want == Want::OrderOnly && !s.images.contains_key(&state_key) {
             return Ok(Vec::new()); // an engine declaration never invents a first use
@@ -828,9 +841,7 @@ fn transition_range(
             tracker.set_dims(mips, layers)?;
         }
         Ok(tracker.plan(range, want, discard, aspect)?)
-    })??;
-    record_image_barriers(rec, image, aspect, &planned);
-    Ok(planned.len())
+    })?
 }
 
 fn record_image_barriers(rec: &mut Recording<'_>, image: vk::Image, aspect: vk::ImageAspectFlags, planned: &[PlannedBarrier]) {
@@ -1768,6 +1779,44 @@ pub fn image_tracked(image_base: usize, vk_image: vk::Image) -> Result<bool> {
     with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).is_some_and(|t| t.is_tracked()))
 }
 
+/// First use of a newly active single-level, single-layer color storage alias.
+/// The placement owner must prove full overwrite and same-queue ordering.
+/// Prior accesses through other VkImages require a global dependency before
+/// the image's discard transition. Returns the total number of barriers.
+pub fn begin_aliased_compute_write(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    image: vk::Image,
+    format: vk::Format,
+    lease: &Lease,
+) -> Result<usize> {
+    ensure!(rec.command != vk::CommandBuffer::null(), "missing alias recording");
+    ensure!(image != vk::Image::null(), "missing aliased image");
+    let aspect = aspect_of(format);
+    ensure!(format != vk::Format::UNDEFINED && aspect == vk::ImageAspectFlags::COLOR,
+        "expected aliased color storage format, got {format:?}");
+    (rec.retain)(lease.clone())?;
+    // Validate the tracker before emitting either part of this dependency.
+    let planned = plan_transition(
+        (image_base, vk::Handle::as_raw(image)), aspect, Some((1, 1)), None, true,
+        Want::State(AccessState {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        }),
+    )?;
+    let memory = [vk::MemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&memory));
+    }
+    record_image_barriers(rec, image, aspect, &planned);
+    Ok(1 + planned.len())
+}
+
 /// S1 RA: apply one declaration to a native image on the active recording, at
 /// replay time. `dims` = the image's (mips, layers); `range` None = whole.
 /// Retains `lease` on the recording. Returns the number of barriers recorded.
@@ -1870,11 +1919,20 @@ mod attachment_sync_tests {
 
     thread_local! {
         static BARRIERS: RefCell<Vec<(Tracked, Tracked)>> = const { RefCell::new(Vec::new()) };
+        static MEMORY: RefCell<Vec<(usize, u32, vk::PipelineStageFlags2, vk::AccessFlags2,
+            vk::PipelineStageFlags2, vk::AccessFlags2)>> = const { RefCell::new(Vec::new()) };
     }
 
     unsafe extern "system" fn capture_barriers(_: vk::CommandBuffer, dependency: *const vk::DependencyInfo<'_>) {
         // The recorder keeps the dependency and its barrier slice alive for this call.
         let dependency = unsafe { &*dependency };
+        for i in 0..dependency.memory_barrier_count as usize {
+            let barrier = unsafe { &*dependency.p_memory_barriers.add(i) };
+            MEMORY.with(|out| out.borrow_mut().push((
+                BARRIERS.with(|images| images.borrow().len()), dependency.image_memory_barrier_count,
+                barrier.src_stage_mask, barrier.src_access_mask, barrier.dst_stage_mask, barrier.dst_access_mask,
+            )));
+        }
         for i in 0..dependency.image_memory_barrier_count as usize {
             let barrier = unsafe { &*dependency.p_image_memory_barriers.add(i) };
             BARRIERS.with(|out| {
@@ -1897,6 +1955,47 @@ mod attachment_sync_tests {
                 vk::Device::null(),
             )
         }
+    }
+
+    #[test]
+    fn alias_write_orders_other_images_before_discard_and_tracks_the_writer() -> Result<()> {
+        const BASE: usize = 0x7_7700_a170;
+        let image: vk::Image = vk::Handle::from_raw(0x9_a170);
+        let device = barrier_device();
+        let lease: Lease = Arc::new(());
+        let mut retained = Vec::new();
+        let mut retain = |value: Lease| { retained.push(value); Ok(()) };
+        let mut rec = Recording {
+            device: &device,
+            command: vk::Handle::from_raw(1),
+            frame: 0,
+            key: None,
+            dynamic_rendering: false,
+            retain: &mut retain,
+        };
+        BARRIERS.with(|out| out.borrow_mut().clear());
+        MEMORY.with(|out| out.borrow_mut().clear());
+        adopt_layout(BASE, image, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ)?;
+        for invalid in [vk::Format::UNDEFINED, vk::Format::D32_SFLOAT] {
+            assert!(begin_aliased_compute_write(&mut rec, BASE, image, invalid, &lease).is_err());
+        }
+        assert_eq!(begin_aliased_compute_write(&mut rec, BASE, image, vk::Format::R16G16_SFLOAT, &lease)?, 2);
+        let all = vk::PipelineStageFlags2::ALL_COMMANDS;
+        let write = vk::AccessFlags2::MEMORY_WRITE;
+        assert_eq!(MEMORY.with(|out| out.take()), [(0, 0, all, write, all, write | vk::AccessFlags2::MEMORY_READ)]);
+        let discard = Tracked { layout: vk::ImageLayout::UNDEFINED, stage: all, access: vk::AccessFlags2::NONE };
+        let writer = Tracked {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        };
+        assert_eq!(BARRIERS.with(|out| out.take()), [(discard, writer)]);
+        assert_eq!(tracked_whole_access(BASE, image)?, Some(writer));
+        assert_eq!(retained.len(), 1);
+        assert!(Arc::ptr_eq(&lease, &retained[0]));
+        retire_image(BASE)?;
+        Ok(())
     }
 
     #[test]

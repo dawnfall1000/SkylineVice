@@ -50,6 +50,7 @@ mod water_sources;
 mod water_sim_bind;
 mod water_ocean_bind;
 mod water_ocean_packet;
+mod water_ocean_record;
 mod water_ocean_resources;
 mod water_txd;
 mod water_ocean;

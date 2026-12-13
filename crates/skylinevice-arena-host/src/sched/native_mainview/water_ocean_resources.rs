@@ -38,18 +38,36 @@ fn constants(bytes: &[u8; 112]) -> Result<(Resource, Lease)> {
     })
 }
 
-fn image_resource(view: vk::ImageView, format: vk::Format, levels: u32, storage: bool) -> Resource {
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Access {
+    pub(super) image: vk::Image,
+    pub(super) format: vk::Format,
+    pub(super) range: vk::ImageSubresourceRange,
+    pub(super) storage: bool,
+    pub(super) immutable: bool,
+    pub(super) generation: u64,
+    pub(super) alias: bool,
+}
+
+fn image_resource(view: vk::ImageView, access: Access) -> Resource {
+    // The eager TXD upload publishes a read-only image to every shader
+    // stage. Ocean-owned images alternate between writes and sampled reads.
+    let layout = if access.immutable {
+        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+    } else {
+        vk::ImageLayout::GENERAL
+    };
     Resource::Image {
         info: vk::DescriptorImageInfo::default()
             .image_view(view)
-            .image_layout(vk::ImageLayout::GENERAL),
-        format,
+            .image_layout(layout),
+        format: access.format,
         comp: Comp::Float,
         dim: ImageDim::D2,
         arrayed: false,
         multisampled: false,
-        storage,
-        mip_count: levels,
+        storage: access.storage,
+        mip_count: access.range.level_count,
     }
 }
 
@@ -122,14 +140,16 @@ fn persistent(
         range,
         extent,
         generation: owner.generation,
+        alias: false,
         lease: Arc::new((view, owner)),
     })
 }
 
 pub(super) struct Step {
+    pub(super) variation: usize,
     pub(super) bindings: Arc<PreparedTiledBindings>,
     pub(super) groups: [u32; 3],
-    pub(super) accesses: Vec<(vk::Image, vk::ImageSubresourceRange, bool)>,
+    pub(super) accesses: Vec<Access>,
 }
 
 // Prepare only. A complete packet still needs producer readiness, alias
@@ -181,11 +201,17 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ocean: &Ocean) -> Resul
                 else {
                     bail!("CS725 dictionary is a buffer")
                 };
-                accesses.push((image, range, false));
-                return Ok((
-                    image_resource(view, format, range.level_count, false),
-                    lease,
-                ));
+                let access = Access {
+                    image,
+                    format,
+                    range,
+                    storage: false,
+                    immutable: true,
+                    generation: 0,
+                    alias: false,
+                };
+                accesses.push(access);
+                return Ok((image_resource(view, access), lease));
             }
             let v = match (d.variation, input) {
                 (0, Input::Storage(0x0B17_7588)) => {
@@ -245,14 +271,21 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ocean: &Ocean) -> Resul
                 }
                 _ => bail!("unverified CS{} ocean target {input:x?}", 725 + d.variation),
             };
-            accesses.push((v.image, v.range, storage));
-            Ok((
-                image_resource(v.view, v.format, v.range.level_count, storage),
-                v.lease,
-            ))
+            let access = Access {
+                image: v.image,
+                format: v.format,
+                range: v.range,
+                storage,
+                immutable: false,
+                generation: v.generation,
+                alias: v.alias,
+            };
+            accesses.push(access);
+            Ok((image_resource(v.view, access), v.lease))
         });
         match bound {
             Ok(bindings) => steps.push(Step {
+                variation: d.variation,
                 bindings,
                 groups: d.groups,
                 accesses,
@@ -279,4 +312,38 @@ fn transform_output(variation: usize, semantic: u32) -> Result<(u32, vk::Format)
         }
     }
     bail!("unknown ocean transform {variation} output {semantic:#x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dictionary_keeps_upload_layout_and_transforms_stay_general() {
+        for (immutable, storage, expected) in [
+            (true, false, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+            (false, false, vk::ImageLayout::GENERAL),
+            (false, true, vk::ImageLayout::GENERAL),
+        ] {
+            let access = Access {
+                image: vk::Image::null(),
+                format: vk::Format::R16_SFLOAT,
+                range: vk::ImageSubresourceRange::default().level_count(1),
+                storage,
+                immutable,
+                generation: if immutable { 0 } else { 1 },
+                alias: false,
+            };
+            let Resource::Image {
+                info,
+                storage: writable,
+                ..
+            } = image_resource(vk::ImageView::null(), access)
+            else {
+                panic!("expected ocean image");
+            };
+            assert_eq!(info.image_layout, expected);
+            assert_eq!(writable, storage);
+        }
+    }
 }

@@ -292,9 +292,16 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         let outcome = with_native_recording(request, || {
             crate::startup_compute_item::with_job_c3_domain(c3_compute, || {
                 crate::native_mainview::water_jobs::observe(image as usize, tls, &job);
-                let outcome = consumer.dispatcher.dispatch(&mut ctx);
+                let mut outcome = consumer.dispatcher.dispatch(&mut ctx);
                 if matches!(outcome, sv_frame::frame_graph::Outcome::SkippedUnowned) {
                     match job.fn_va {
+                        0x0249A640 => {
+                            if let Err(error) = crate::native_mainview::water_jobs::masked_ocean(image as usize, tls, &mut ctx) {
+                                let message = format!("type 17 masked ocean failed: {error:#}");
+                                eprintln!("SkylineVice frame graph: {message}");
+                                outcome = sv_frame::frame_graph::Outcome::OwnerFailed(message);
+                            }
+                        }
                         0x024A0070 => crate::sched::startup_instance_culling::prepare_pending(
                             image as usize, job.argument as usize,
                         ),

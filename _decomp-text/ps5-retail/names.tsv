@@ -60956,6 +60956,11 @@ va	name	kind
 0249DF90	reference___stack_chk_guard_249df90	code
 0249E627	TestOceanWaveStageMask	code
 0249E72A	BeginMaskedOceanGridUpdates	code
+0249E7B5	CollectPendingWaterKeyframeSlots	code
+0249E843	SelectWaterKeyframeGridBank	code
+0249E982	BeginOceanKeyframeSpectrumLoop	code
+0249E9F0	LoadWaterKeyframeDestination	code
+0249EBAD	TransformOceanIntoKeyframe	code
 0249EBD9	reference___stack_chk_guard_249ebd9	code
 0249EC79	call___stack_chk_fail_249ec79	code
 0249ED70	RenderPhase_BindFrameConstantsEnd	function
@@ -93332,6 +93337,7 @@ va	name	kind
 0386EEF5	call___stack_chk_fail_386eef5	code
 0386EF40	CreateWaterReflectionViews	function
 0386EF51	reference___stack_chk_guard_386ef51	code
+0386EFB9	BuildWaterInterpolationExtraBank	code
 0386F217	call___stack_chk_fail_386f217	code
 0386F240	WaterGrid_InitAndBuildSimRecords	function
 0386F249	WaterGrid_AfterCreateTilesAndClearCpuViews_Site	code

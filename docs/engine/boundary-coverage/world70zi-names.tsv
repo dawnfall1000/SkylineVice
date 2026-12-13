@@ -1,0 +1,7 @@
+va	name	kind	comment
+0249E7B5	CollectPendingWaterKeyframeSlots	code	After masked grid updates, read scene+4468E0 count and +4468DC cursor. Visit (cursor-count+5) modulo five then increment modulo five. Append lane and tick only for +4468E4[12*lane]+4 equal zero.
+0249E843	SelectWaterKeyframeGridBank	code	Scene+4413B0 holds keyframe texture wrappers, +4413B8 storage. Lane stride 30h and grid stride F0h. 0249CCB0 later reads the wrapper half for CS1446.
+0249E982	BeginOceanKeyframeSpectrumLoop	code	Scene+441688 bit 3 selects the OceanWaveSim branch. Time is slot tick masked to 28 bits and scaled by 9C7D544 for config count below two. No separate grid mask in this loop.
+0249E9F0	LoadWaterKeyframeDestination	code	R13 receives [scene+4413B8+30h*lane+F0h*grid]. Matching texture at minus eight. Distinct from masked grid+88 writer.
+0249EBAD	TransformOceanIntoKeyframe	code	00226870 receives grid, context and keyframe storage view. With nonzero destination variation 3 CS728 writes B17758A. Iterate through last grid inclusive. CS725 runs only if grid+C or A8FD07E is nonzero.
+0386EFB9	BuildWaterInterpolationExtraBank	code	062E0E00 receives BF68DC0, key 00430004 and format 36h. Three sampled roots at +8 and storage records at +20h feed the CS1446 extra output and 00207F18. Distinct from persistent BF68D88.
