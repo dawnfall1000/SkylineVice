@@ -4,9 +4,45 @@ use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
 use anyhow::{Context, Result, ensure};
 use sv_core::startup_guard_log::{effect_bridge_result, observe_once};
 use sv_prim::bind_tables::table::C0_SLOTS;
-use sv_prim::startup_ctx_inline_buffer::{InlineBuffer, publish_structured, structured_source};
+use sv_prim::startup_ctx_inline_buffer::{
+    InlineBuffer, publish_structured, publish_structured_with_owner, structured_owner, structured_source,
+};
 
 const SEMANTICS: [u32; 3] = [0x0C36_C29A, 0x0C36_C29C, 0x0C36_C29E];
+const PAGE_CONSTANTS: usize = 0xD08;
+
+fn section_word(mem: &dyn TitleMemory, ctx: usize, section: usize, slot: u16) -> Result<usize> {
+    ensure!(ctx != 0, "missing terrain page context");
+    let id = mem.u16_at(mem.global(SEMANTICS[section]))?;
+    ensure!(id != 0 && id >> 2 == slot && usize::from(slot) < C0_SLOTS,
+        "terrain section {section} id={id:#x} requested A{slot}");
+    let at = ctx.checked_add(0x40 + 8 * usize::from(slot))
+        .filter(|addr| addr.checked_add(8).is_some()).context("terrain slot overflow")?;
+    Ok(mem.u64_at(at)? as usize)
+}
+
+/// Recover the item that supplied this worker's section 1. Its constants
+/// pointer can change while the native slot word remains stable.
+pub(super) fn page_owner(mem: &dyn TitleMemory, ctx: usize, slot: u16) -> Result<usize> {
+    let word = section_word(mem, ctx, 1, slot)?;
+    let item = structured_owner(ctx, slot, word)
+        .with_context(|| format!("terrain A{slot} has no current item for {word:#x}"))?;
+    let source = structured_source(ctx, slot, word).context("missing terrain constants source")?;
+    validate_owner(mem, item, source)
+}
+
+fn validate_owner(mem: &dyn TitleMemory, item: usize, source: InlineBuffer) -> Result<usize> {
+    ensure!(item != 0 && item.checked_add(PAGE_CONSTANTS + 8).is_some(),
+        "invalid terrain item {item:#x}");
+    ensure!(source.ptr != 0 && source.bytes == 0x174 && source.stride == 0x174,
+        "invalid terrain constants {source:?}");
+    let mut bytes = [0; 8];
+    mem.read_gpu_input(item + PAGE_CONSTANTS, &mut bytes)?;
+    let current = u64::from_le_bytes(bytes) as usize;
+    ensure!(current == source.ptr,
+        "terrain item {item:#x} constants changed from {:#x} to {current:#x}", source.ptr);
+    Ok(item)
+}
 
 /// PS5197/5198 consume section 1 constants at USER4+10h, section 0 rows
 /// at +70h and section 2 indices at +40h. Resolve all on the current worker.
@@ -20,14 +56,8 @@ fn capture_pages(
     slots: [u16; 3],
     source: impl Fn(usize, u16, usize) -> Option<InlineBuffer>,
 ) -> Result<[Vec<u8>; 3]> {
-    ensure!(ctx != 0, "missing terrain page context");
     let copy = |section: usize, slot: u16, stride: u32, count: Option<u32>| -> Result<Vec<u8>> {
-        let id = mem.u16_at(mem.global(SEMANTICS[section]))?;
-        ensure!(id != 0 && id >> 2 == slot && usize::from(slot) < C0_SLOTS,
-            "terrain section {section} id={id:#x} requested A{slot}");
-        let at = ctx.checked_add(0x40 + 8 * usize::from(slot))
-            .filter(|addr| addr.checked_add(8).is_some()).context("terrain slot overflow")?;
-        let word = mem.u64_at(at)? as usize;
+        let word = section_word(mem, ctx, section, slot)?;
         let buffer = source(ctx, slot, word)
             .with_context(|| format!("terrain section {section} A{slot} stale structured word {word:#x}"))?;
         ensure!(buffer.stride == stride && buffer.bytes != 0 && buffer.bytes % stride == 0
@@ -88,7 +118,7 @@ fn bind(
     ensure!(item != 0, "missing terrain item for section {section}");
     let (field, count, stride) = match section {
         0 => (0xd10, mem.u32_at(item + 0xcdc)? & 0x01ff_ffff, 128),
-        1 => (0xd08, 1, 0x174),
+        1 => (PAGE_CONSTANTS, 1, 0x174),
         2 => (0xd18, 64, 4),
         _ => unreachable!(),
     };
@@ -121,7 +151,11 @@ pub unsafe extern "sysv64" fn skylinevice_terrain_item_bind(
         bind(&mut mem, ctx, item, section, |slot, ptr, count, stride| {
             // SAFETY: the installed block belongs to this worker and the
             // original producer owns the CPU range through consumption.
-            unsafe { publish_structured(ctx, slot, ptr, count, stride) }
+            if section == 1 {
+                unsafe { publish_structured_with_owner(ctx, slot, ptr, count, stride, item) }
+            } else {
+                unsafe { publish_structured(ctx, slot, ptr, count, stride) }
+            }
         }).with_context(|| format!("image={image:#x} item={item:#x} section={section}"))?;
         Ok(1)
     }).unwrap_or(2)
@@ -136,6 +170,26 @@ mod tests {
     const ITEM: usize = 0x4_0000;
     const SLOT: usize = 0x530;
     const PENDING: usize = CTX + 0x6200 + 2 * SLOT;
+
+    #[test]
+    fn terrain_page_owner_requires_current_item_constants_and_slot() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let source = InlineBuffer::from_engine(0x1_0000_0120, 0x174, 0x174, 0)?;
+        mem.put_u64(ITEM + 0xD08, source.ptr as u64)?;
+        assert_eq!(validate_owner(&mem, ITEM, source)?, ITEM);
+        assert!(validate_owner(&mem, 0, source).is_err());
+        assert!(validate_owner(&mem, usize::MAX, source).is_err());
+        assert!(validate_owner(&mem, ITEM, InlineBuffer { stride: 4, ..source }).is_err());
+        mem.put_u64(ITEM + 0xD08, 0x2_0000_0120)?;
+        assert!(validate_owner(&mem, ITEM, source).is_err());
+        let slot = SLOT as u16;
+        mem.write(mem.g(SEMANTICS[1]), &((slot << 2) | 2).to_le_bytes())?;
+        mem.put_u64(CTX + 0x40 + 8 * SLOT, 0x1234)?;
+        assert_eq!(section_word(&mem, CTX, 1, slot)?, 0x1234);
+        assert!(section_word(&mem, CTX, 1, slot + 1).is_err());
+        assert!(page_owner(&mem, CTX, slot).is_err());
+        Ok(())
+    }
 
     #[test]
     fn terrain_pages_require_live_slots_and_whole_ranges() -> Result<()> {

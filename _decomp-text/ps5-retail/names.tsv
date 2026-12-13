@@ -35261,6 +35261,8 @@ va	name	kind
 0149D60B	call_memcpy_149d60b	code
 0149DB6D	call_memcpy_149db6d	code
 0149DD2C	PublishViewByte753ToSrGateB3F3E90	code
+0149E860	SelectTerrainItemPageConstantSource	code
+0149E870	PublishTerrainItemPageConstantBuffer	code
 0149E878	call_memcpy_149e878	code
 0149E8C2	call_memcpy_149e8c2	code
 0149E9CD	call_memcpy_149e9cd	code
@@ -83831,7 +83833,11 @@ va	name	kind
 032E6050	RebindProxySourceHandle	function
 032E6181	reference___stack_chk_guard_32e6181	code
 032E6343	call___stack_chk_fail_32e6343	code
+032E6690	UpdateTerrainItemTextureIndices	function
 032E66A4	reference___stack_chk_guard_32e66a4	code
+032E6F0A	ResolveTerrainConstantTextureByKey	code
+032E6F21	StoreTerrainConstantFlatTextureIndex	code
+032E70ED	ResolveTerrainRowTextureIndices	code
 032E7B48	reference___stack_chk_guard_32e7b48	code
 032E7B6E	reference___stack_chk_guard_32e7b6e	code
 032E7B90	call___stack_chk_fail_32e7b90	code
@@ -169835,6 +169841,9 @@ va	name	kind
 064442DD	call___stack_chk_fail_64442dd	code
 064442FD	reference___stack_chk_guard_64442fd	code
 06444431	call___stack_chk_fail_6444431	code
+06444DE0	UpdateTerrainItemTextureReference	function
+0644518C	CacheTerrainTextureBacking	code
+064451D7	SelectTerrainTextureViewRecord	code
 064452BD	call___cxa_guard_acquire_64452bd	code
 064452D7	call___cxa_guard_release_64452d7	code
 064452E5	call___cxa_guard_acquire_64452e5	code

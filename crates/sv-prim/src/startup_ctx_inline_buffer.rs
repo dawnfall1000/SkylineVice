@@ -320,10 +320,16 @@ impl InlineBuffer {
     }
 }
 
+#[derive(Clone, Copy)]
+struct StructuredEntry {
+    buffer: InlineBuffer,
+    owner: usize,
+}
+
 thread_local! {
     // The title slot stores the stable address of its native metadata. HashMap
     // growth and subsequent binds must not change that address.
-    static STRUCTURED: RefCell<HashMap<(usize, u16), Box<InlineBuffer>>> = RefCell::new(HashMap::new());
+    static STRUCTURED: RefCell<HashMap<(usize, u16), Box<StructuredEntry>>> = RefCell::new(HashMap::new());
 }
 
 /// Publish the engine inputs of the four inlined structured array binds in
@@ -334,14 +340,27 @@ thread_local! {
 /// The caller owns the current thread's block and must keep any nonempty CPU
 /// range readable through its last consumer or until the slot is overwritten.
 pub unsafe fn publish_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32) -> Result<bool> {
+    // SAFETY: identical slot and span requirements. An ordinary bind clears the owner.
+    unsafe { publish_structured_with_owner(ctx, slot, ptr, count, stride, 0) }
+}
+
+/// Publish a structured array and its originating engine object together.
+/// A zero owner removes any previous association for this slot.
+///
+/// # Safety
+/// As for [`publish_structured`]. The owner is a borrowed identity and must
+/// remain valid through the last consumer that follows its fields.
+pub unsafe fn publish_structured_with_owner(
+    ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32, owner: usize,
+) -> Result<bool> {
     if !sv_frame::thread_render_state::is_state_block(ctx) {
         return Ok(false);
     }
-    unsafe { store_structured(ctx, slot, ptr, count, stride)? };
+    unsafe { store_structured(ctx, slot, ptr, count, stride, owner)? };
     Ok(true)
 }
 
-unsafe fn store_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32) -> Result<()> {
+unsafe fn store_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride: u32, owner: usize) -> Result<()> {
     ensure!((slot as usize) < crate::bind_tables::table::C0_SLOTS, "structured CPU slot {slot:#x} outside C0");
     ensure!((1..=0x3fff).contains(&stride), "invalid structured CPU stride {stride}");
     let bytes = count.checked_mul(stride).context("structured CPU byte count overflow")?;
@@ -349,9 +368,10 @@ unsafe fn store_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride
         "invalid structured CPU span {ptr:#x}+{bytes:#x}");
     let buffer = InlineBuffer::from_engine(ptr, bytes, stride, 0)?;
     let word = STRUCTURED.with_borrow_mut(|entries| {
-        let entry = entries.entry((ctx, slot as u16)).or_insert_with(|| Box::new(buffer));
-        **entry = buffer;
-        std::ptr::from_ref(entry.as_ref()) as usize
+        let value = StructuredEntry { buffer, owner };
+        let entry = entries.entry((ctx, slot as u16)).or_insert_with(|| Box::new(value));
+        **entry = value;
+        std::ptr::from_ref(&entry.buffer) as usize
     });
     unsafe { ((ctx + 0x40 + 8 * slot as usize) as *mut usize).write_unaligned(word) };
     Ok(())
@@ -362,9 +382,20 @@ unsafe fn store_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride
 /// at consumption. Rebinding keeps this identity but changes the source range.
 /// The returned metadata does not extend the lifetime of the engine's bytes.
 pub fn structured_source(ctx: usize, slot: u16, word: usize) -> Option<InlineBuffer> {
+    structured_entry(ctx, slot, word).map(|entry| entry.buffer)
+}
+
+/// Look up the current producer identity using the same worker, slot and
+/// live word as [`structured_source`]. The object remains engine-owned.
+pub fn structured_owner(ctx: usize, slot: u16, word: usize) -> Option<usize> {
+    let owner = structured_entry(ctx, slot, word)?.owner;
+    (owner != 0).then_some(owner)
+}
+
+fn structured_entry(ctx: usize, slot: u16, word: usize) -> Option<StructuredEntry> {
     STRUCTURED.with_borrow(|entries| {
         let entry = entries.get(&(ctx, slot))?;
-        (std::ptr::from_ref(entry.as_ref()) as usize == word).then_some(**entry)
+        (std::ptr::from_ref(&entry.buffer) as usize == word).then_some(**entry)
     })
 }
 
@@ -575,14 +606,14 @@ mod tests {
         let at = 0x40 / 8 + usize::from(slot);
         let mut data = [1u8; 31 * 64];
         let ptr = data.as_mut_ptr() as usize;
-        unsafe { store_structured(ctx, slot.into(), ptr, 31, 64) }.unwrap();
+        unsafe { store_structured(ctx, slot.into(), ptr, 31, 64, 0) }.unwrap();
         let word = block[at];
         let source = structured_source(ctx, slot, word).unwrap();
         assert_eq!((source.bytes, source.stride), (31 * 64, 64));
         data[0] = 77;
         let (_, snap) = unsafe { snapshot_cpu(&source, &|p, n| p == ptr && n == data.len()) }.unwrap();
         assert_eq!(snap, data);
-        unsafe { store_structured(ctx, slot.into(), ptr + 64, 2, 32) }.unwrap();
+        unsafe { store_structured(ctx, slot.into(), ptr + 64, 2, 32, 0) }.unwrap();
         assert_eq!(block[at], word);
         let rebound = structured_source(ctx, slot, word).unwrap();
         assert_eq!((rebound.ptr, rebound.bytes, rebound.stride), (ptr + 64, 64, 32));
@@ -590,6 +621,28 @@ mod tests {
         assert!(structured_source(ctx, slot + 1, word).is_none());
         assert!(structured_source(ctx + 8, slot, word).is_none());
         assert!(std::thread::spawn(move || structured_source(ctx, slot, word)).join().unwrap().is_none());
+    }
+
+    #[test]
+    fn structured_owner_rebinds_with_the_range_and_clears_on_ordinary_publication() {
+        let mut block = [0usize; 16];
+        let ctx = block.as_mut_ptr() as usize;
+        let bytes = [0u8; 128];
+        let ptr = bytes.as_ptr() as usize;
+        unsafe { store_structured(ctx, 1, ptr, 1, 64, 0x30000) }.unwrap();
+        let word = block[9];
+        assert_eq!(structured_owner(ctx, 1, word), Some(0x30000));
+        assert_eq!(structured_owner(ctx, 1, 0), None);
+        assert_eq!(structured_owner(ctx, 2, word), None);
+        assert_eq!(structured_owner(ctx + 8, 1, word), None);
+        assert_eq!(std::thread::spawn(move || structured_owner(ctx, 1, word)).join().unwrap(), None);
+        unsafe { store_structured(ctx, 1, ptr + 64, 1, 64, 0x40000) }.unwrap();
+        assert_eq!(block[9], word);
+        assert_eq!(structured_source(ctx, 1, word).unwrap().ptr, ptr + 64);
+        assert_eq!(structured_owner(ctx, 1, word), Some(0x40000));
+        unsafe { store_structured(ctx, 1, ptr + 64, 1, 64, 0) }.unwrap();
+        assert_eq!(structured_owner(ctx, 1, word), None);
+        assert_eq!(structured_source(ctx, 1, word).unwrap().ptr, ptr + 64);
     }
 
     #[test]
@@ -601,10 +654,10 @@ mod tests {
             (1, 0, 1, 64), (1, 8, u32::MAX, 64), (1, 8, 1, 0),
             (1, usize::MAX, 1, 64), (crate::bind_tables::table::C0_SLOTS as u32, 0, 0, 64),
         ] {
-            assert!(unsafe { store_structured(ctx, slot, ptr, count, stride) }.is_err());
+            assert!(unsafe { store_structured(ctx, slot, ptr, count, stride, 0) }.is_err());
         }
         assert!(block.iter().all(|word| *word == 0));
-        unsafe { store_structured(ctx, 1, 0, 0, 64) }.unwrap();
+        unsafe { store_structured(ctx, 1, 0, 0, 64, 0) }.unwrap();
         let empty = structured_source(ctx, 1, block[9]).unwrap();
         let (_, bytes) = unsafe { snapshot_cpu(&empty, &|_, _| false) }.unwrap();
         assert_eq!(bytes, vec![0; 64]);

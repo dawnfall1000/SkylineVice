@@ -2845,7 +2845,7 @@ va	kind	text
 032A3EA0	func_rpt	rmap r63: rmap[environment|inferred] render.sky: alloc helper (evidence: caller 032A3E00)\nrmap[sweep-2d|inferred] render.scene: private helper of sub_32A3E00 (evidence: only called by renderer fn(s) 032A3E00)
 032A3F10	func_rpt	rmap r63: rmap[effects|verified] render.scene: Effect owner/init: RequireRetailRegisteredShaderEffect(WindNew@032A3F69); selects techniques StamWindFieldSim,LocalWindFieldSim (evidence: call 03948FC0 at 032A3F69 with literal "WindNew")\nrmap[environment|verified] render.sky: WindNew GPU wind field: effect, wind textures (CreateRetailTextureBacking + views), typed buffer triple, rotating slot tables; arg 43 = slot count (evidence: RequireRetailRegisteredShaderEffect(03948FC0)('WindNew') at 032A3F69; callees CreateRetailTextureBacking, ConstructTextureViewOfExistingBacking, CreateRetailTypedBufferTripleShell; caller 032A3AC0)\nrmap[scarlett-match|inferred] grcore.shader: calls RequireRetailRegisteredShaderEffect(03948FC0); effect name not a direct string ref (evidence: Scarlett RVA 236DD60 match seed(w=4.08); callgraph agree/disagree 3/1; shared strings: WindNew)\nrmap[sweep-2d|inferred] render.scene: string WindNew; CreateRetailTextureBacking, views, typed buffers, rotating slot tables (evidence: calls ConstructTextureViewOfExistingBacking(01BC9780); calls CreateRetailTextureBacking(01BCBCD0); calls RequireRetailRegisteredShaderEffect(03948FC0); calls InitTransientTextureBackingNode(040D4180); refs RetailDefaultT)\nrmap alt names: InitWindFieldResources
 032E6050	func_rpt	reconcile_20261211 [5a0f8a392504] | Proposed role alias, not recovered symbol. Preserve meaningful canonical name; add repeatable comment. Static source split t_e2274ffd, baseline 0eacbddec779c5933e3b7c9185d2f4f566b892d7\nclose_20261211 [0ffc24d71dd9:50] Role/alias: RebindProxyDependencyHandle. | Static role/alias: RebindProxyDependencyHandle. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
-032E6690	func_rpt	rmap r63: rmap[sweep-2d|inferred] grcore.texture: ConsoleDescriptorHeapBase_T32 + default 2D slots; callers 008D5C30, 0643F200 (evidence: refs RetailDefaultMidRedGreenBlueOne2dSlot(0E5401E0); refs RetailDefaultTransparentBlack2dSlot(0E77D1F8); refs ConsoleDescriptorHeapBase_T32(0E7911F8))
+032E6690	func_rpt	rmap r63: rmap[sweep-2d|inferred] grcore.texture: ConsoleDescriptorHeapBase_T32 + default 2D slots; callers 008D5C30, 0643F200 (evidence: refs RetailDefaultMidRedGreenBlueOne2dSlot(0E5401E0); refs RetailDefaultTransparentBlack2dSlot(0E77D1F8); refs ConsoleDescriptorHeapBase_T32(0E7911F8))\nworld70u [101bdaf06d07:4] | Includes table and row updates through 06444DE0. Static ELF and Hex-Rays confirm stores. Zword graph partial at switch.
 032E7D90	func_rpt	rmap r63: rmap[phases|inferred] render.phase: ShadowMapRenderPhase vslot 18 of 0A1BB180 (evidence: slot18 (+0x90): an indirect +0x90 call exists in phase job 0198D4A0 at 0198D6AF (receiver not proven to be the phase); impls call ComputeDerivedCameraMatrices/UpdateRendererForActiveCamera)\nrmap[sweep-2d|inferred] not-renderer: game code (evidence: no renderer-named callees, renderer globals, render strings or renderer callers; object cluster 032E7D90-032E81C2)
 032E87D0	func_rpt	rmap r63: rmap[sweep-2d|inferred] render.phase: renderer helper (direct renderer evidence) (evidence: refs ProcessDeferredRendererOperations+13250(00035A30))
 032F1480	func_rpt	rmap r63: rmap[sweep-2d|inferred] render.water: caller RenderRow181WaterCallback; calls 032F14C0 (InteractionFoam settings) and 032F1560
@@ -4152,6 +4152,7 @@ va	kind	text
 06443FE0	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Unresolved function; no supported semantic rename (evidence: Inferred local ownership: same writable storage 0644406C>0C35C8E0, 064440AA>0C35A0B0, 064442BF>0C35C8E4 as anchors 0643D8A0, 0643E460, 0643EE70; not a canonical class identity; direct 064442DD>08F68A00 plt___stack_chk_fa)
 064442F0	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Unresolved function; no supported semantic rename (evidence: Inferred local ownership: same writable storage 0644430B>0C35C8E0, 0644431D>0C35A0B0 as anchors 0643D8A0, 0643E460, 0643EE70; not a canonical class identity; direct 06444431>08F68A00 plt___stack_chk_fail_8f68a00, 064443F)
 06444470	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Unresolved function; no supported semantic rename (evidence: Inferred local ownership: same writable storage 06444470>0C35C8E0, 06444484>0C35A0B0 as anchors 0643D8A0, 0643E460, 0643EE70; not a canonical class identity; callers 0643F200@0643F9B1; data 06444470>0C35C8E0, 0644447B>09)
+06444DE0	func_rpt	world70u [101bdaf06d07:8] | Item+8C0 bucket count, +8C8 storage. 210h bytes per bucket with sixteen control bytes and 20h entries. Caches selected backing and outputs T32 through RDX.
 06445310	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Test terrain gate, then retire and recreate resources (evidence: Reads 0C373101; calls 0643EE70 and tails 0643E0C0; direct 0644531E>0643EE70, 06445344>0643E0C0; data 06445310>0C373101, 06445323>0BE8472C; ELF FDE 096704DC, IDA end 06445349; [06445310,06445349); 15 decoded instructions)
 06447A10	func_rpt	rmap r63: rmap[phases|verified] render.phase: base dtor: sets vptr A1BA650, frees owned 432-byte object at +0x760 via 06496BC0, clears +0x758, vptr A2B8710 (evidence: slot0 of A1BA650/A1BA720 and 22 more)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06447A40>003A4CA0 RetailTlsAllocatorFree, 06447A33>06496BC0; data slots 0A1BA650,0A1BA720,0A1BA800,0A1BA8E0; data 06447A17>0A1BA650, 06447A45>0A2B8710; ELF FDE 09670870, IDA end 06447A5F; [06447A10,06447A5F); 22 d)
 06447A60	func_rpt	rmap r63: rmap[phases|verified] render.phase: base deleting dtor (frees 1904 bytes) (evidence: slot1 of A1BA650 & A1BB6C0)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06447AA1>003A4CA0 RetailTlsAllocatorFree, 06447A83>06496BC0; data slots 0A1BA658,0A1BB6C8,0A1BBA08,0A1BBD78; data 06447A67>0A1BA650; ELF FDE 09670894, IDA end 06447AA6; [06447A60,06447AA6); 21 decoded instructions)
@@ -64473,6 +64474,8 @@ va	kind	text
 0149D60B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149DB6D	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149DD2C	line_rpt	r57: r54-p11: stores [[0BF04DF8]+0x753] into [0B3F3E90] when [0BF0BFB8]!=1 (0149DD19 jz 0149BC9F clears it). Read by 06335070 and the other 0632/0633 SR stage gates. Static. | [ida-queue-r54-p11.json]
+0149E860	line_rpt	world70u [101bdaf06d07:2] | Source item+8D0. Copy 174h bytes via 0149E878 after publishing the destination to item+D08.
+0149E870	line_rpt	world70u [101bdaf06d07:3] | 0091E8E0 section 1 uses this pointer. Item+A10 becomes offset 140h in PS5197 constants.
 0149E878	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149E8C2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149E9CD	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -132400,9 +132403,10 @@ va	kind	text
 032E6181	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032E6343	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 032E66A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+032E6F0A	line_rpt	world70u [101bdaf06d07:5] | Lookup item keyed texture using 09E1C1A0 table, retain default index on missing selection.
 032E6F18	line	switch 13 cases
 032E6F1F	line	switch jump
-032E6F21	line_rpt	jumptable 00000000032E6F1F case 3
+032E6F21	line_rpt	jumptable 00000000032E6F1F case 3\nworld70u [101bdaf06d07:6] | Case 3 writes item+A10, copied to page constants +140h. World70t and u observed different unresolved heap indices here.
 032E6F79	line_rpt	jumptable 00000000032E6F1F case 10
 032E6F85	line_rpt	jumptable 00000000032E6F1F case 7
 032E6F91	line_rpt	jumptable 00000000032E6F1F case 6
@@ -132414,6 +132418,7 @@ va	kind	text
 032E6FD9	line_rpt	jumptable 00000000032E6F1F case 1
 032E6FE5	line_rpt	jumptable 00000000032E6F1F case 2
 032E6FF1	line_rpt	jumptable 00000000032E6F1F case 11
+032E70ED	line_rpt	world70u [101bdaf06d07:7] | First of three row lookups, siblings 032E7103 and 032E7116. Same item keyed owner as constants.
 032E7B48	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032E7B6E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032E7B90	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -235166,6 +235171,8 @@ va	kind	text
 064442DD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 064442FD	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06444431	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0644518C	line_rpt	world70u [101bdaf06d07:9] | Entry+10h receives selected texture backing. RBX points at entry+8. Null reference arm reuses cached backing at 06445227.
+064451D7	line_rpt	world70u [101bdaf06d07:10] | Reads backing+28h then view+18h. Subtract T32 base and shift right five before writing output dword at 064451EA.
 064452BD	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 064452D7	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 064452E5	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530

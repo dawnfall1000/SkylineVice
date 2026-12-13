@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 #[path = "depth_bank.rs"]
 mod depth_bank;
-pub(in crate::native_geometry) use depth_bank::{material_image, material_gradient_image, terrain_image};
+pub(in crate::native_geometry) use depth_bank::{material_image, material_gradient_image, TerrainTextures};
 #[path = "depth_images.rs"]
 mod depth_images;
 pub(in crate::native_geometry) use depth_images::{fixed_sampled_as, shared_fixed_texture};

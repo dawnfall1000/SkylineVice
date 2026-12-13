@@ -304,6 +304,7 @@ impl Layout {
         let [constants, rows, indices] = pages?;
         let [a, b, c, paged, feedback] = views?;
         let feedback = terrain_feedback_view::storage(device, feedback)?;
+        let mut textures = depth_lists::TerrainTextures::default();
         let (record, item, pages, banks) = four_layer::prepare(
             &payload.bytes,
             item?,
@@ -312,7 +313,9 @@ impl Layout {
             |dest, id, ty| {
                 depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
             },
-            |id, ty| depth_lists::terrain_image(image, id, ty),
+            |id, ty| textures.resolve(mem, image, id, ty, || {
+                terrain_item::page_owner(mem, ctx, self.pages[0].1)
+            }),
         )?;
         for (i, &id) in self.material.arrays.iter().enumerate() {
             let b = plan

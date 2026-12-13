@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70t](docs/engine/boundary-coverage/world62.md#world70t-explicit-terrain-writes-and-mip-plans) Four-layer reached the terrain T32 lookup, 47D4h unresolved. Water prewarmed 18/18.
-- **Next** - Trace terrain heap publication and type 82 water sources.
+- **Last boot** - [world70v](docs/engine/boundary-coverage/world62.md#world70v-terrain-item-texture-ownership) Normal boot passed the six flat terrain slots. The +164h array came from a separate named registry.
+- **Next** - Join the named array to its exact view and check all table and row IDs. Verify water input leases independently.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70v)
+- [world70v](docs/engine/boundary-coverage/world62.md#world70v-terrain-item-texture-ownership) 475 integrated checks, isolated water fixture and structured owner rebinding passed. Staged checks and census ran with 011DE090 pending. Normal startup played 450 movie frames before the array refusal.
 
 ### 2026-12-13 (world70t)
 - [world70t](docs/engine/boundary-coverage/world62.md#world70t-explicit-terrain-writes-and-mip-plans) 471 integrated checks, isolated water fixture, two terrain tests, staged checks and census ran. 011DE090 pending. Normal boot played 450 movie frames before the terrain lookup failed.

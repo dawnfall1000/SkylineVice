@@ -166,9 +166,12 @@ pub(in crate::native_geometry) fn material_gradient_image(
     lookup_material(mem, image, material, effect, dest, id, MaterialView::Gradient)
 }
 
-/// Terrain row IDs come from the engine heap, not the material dictionary.
-pub(in crate::native_geometry) fn terrain_image(image: usize, id: u32, ty: ash::vk::ImageViewType) -> Result<NativeBinding> {
-    let target = resolve_heap_index(image, id).with_context(|| format!("unresolved terrain T32 {id:#x}"))?;
+#[path = "terrain_textures.rs"]
+mod terrain_textures;
+pub(in crate::native_geometry) use terrain_textures::TerrainTextures;
+
+fn terrain_image(image: usize, id: u32, ty: ash::vk::ImageViewType,
+    target: sv_prim::startup_default_cells::HeapIndexTarget) -> Result<NativeBinding> {
     let (binding, _) = depth_images::sample_material(image, target.record, MaterialView::Exact(ty))?;
     ensure!(matches!(&binding, NativeBinding::Image { image, view, .. }
         if *view == target.view && *image == target.image.image), "stale terrain T32 {id:#x}");

@@ -13,7 +13,7 @@ pub(super) fn lower(
     db: &EffectReadiness,
     variation: u32,
     enabled: EnabledShaderFeatures,
-) -> Result<Lowered> {
+) -> Result<(Lowered, Vec<super::water_mip_bind::Input>)> {
     ensure!(
         variation < 16,
         "FastMipMaps variation {variation} outside 0..16"
@@ -67,8 +67,8 @@ pub(super) fn lower(
         "FastMipMaps CS{} lowered stage or workgroup changed",
         id.ordinal
     );
-    super::water_mip_bind::plan(db, &lowered)?;
-    Ok(lowered)
+    let inputs = super::water_mip_bind::plan(db, &lowered)?;
+    Ok((lowered, inputs))
 }
 
 #[cfg(test)]
@@ -107,9 +107,9 @@ fn mounted_water_fast_mips_variations() -> Result<()> {
     let Some(db) = mounted()? else { return Ok(()) };
     let mut errors = Vec::new();
     for variation in 0..16 {
-        let result = lower(&db, variation, EnabledShaderFeatures::default()).and_then(|shader| {
+        let result = lower(&db, variation, EnabledShaderFeatures::default()).and_then(|(shader, inputs)| {
             eprintln!(
-                "FastMipMaps variation={variation} components={} levels={} {:?} workgroup={:?} push={:?} descriptors={:?}",
+                "FastMipMaps variation={variation} components={} levels={} {:?} workgroup={:?} push={:?} descriptors={:?} inputs={inputs:?}",
                 variation / 4 + 1, variation % 4 + 1, shader.key, shader.workgroup, shader.push, shader.descriptors
             );
             let report = sv_shader::harness::spvcheck::check_module(&shader.spirv);

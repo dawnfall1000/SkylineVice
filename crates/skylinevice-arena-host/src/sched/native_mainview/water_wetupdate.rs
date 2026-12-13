@@ -14,7 +14,7 @@ pub(super) fn lower(
     db: &EffectReadiness,
     extra: bool,
     enabled: EnabledShaderFeatures,
-) -> Result<Lowered> {
+) -> Result<(Lowered, Vec<super::water_wet_bind::Input>)> {
     let effect = db.effect(EFFECT).context("missing mounted waterTex")?;
     ensure!(
         effect.ordinal == 845,
@@ -70,8 +70,8 @@ pub(super) fn lower(
         lowered.stage == Stage::Compute && lowered.workgroup == Some(GROUP),
         "wetupdate CS{expected} lowered stage or workgroup changed"
     );
-    super::water_wet_bind::plan(db, &lowered)?;
-    Ok(lowered)
+    let inputs = super::water_wet_bind::plan(db, &lowered)?;
+    Ok((lowered, inputs))
 }
 
 #[cfg(test)]
@@ -112,9 +112,9 @@ mod tests {
     fn both(db: &EffectReadiness, mut inspect: impl FnMut(&Lowered) -> Result<()>) -> Result<()> {
         let mut errors = Vec::new();
         for extra in [false, true] {
-            let result = lower(db, extra, EnabledShaderFeatures::default()).and_then(|shader| {
+            let result = lower(db, extra, EnabledShaderFeatures::default()).and_then(|(shader, inputs)| {
                 eprintln!(
-                    "wetupdate extra={extra} {:?} workgroup={:?} push={:?} descriptors={:?}",
+                    "wetupdate extra={extra} {:?} workgroup={:?} push={:?} descriptors={:?} inputs={inputs:?}",
                     shader.key, shader.workgroup, shader.push, shader.descriptors
                 );
                 let report = sv_shader::harness::spvcheck::check_module(&shader.spirv);
@@ -205,7 +205,7 @@ mod tests {
                             variation,
                             EnabledShaderFeatures::default(),
                         )
-                        .and_then(|shader| build(&shader));
+                        .and_then(|(shader, _)| build(&shader));
                         if let Err(e) = outcome {
                             errors.push(format!("FastMipMaps {variation}: {e:#}"));
                         }

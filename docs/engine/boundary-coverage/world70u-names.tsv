@@ -1,0 +1,10 @@
+va	name	kind	comment
+0149E860	SelectTerrainItemPageConstantSource	code	Source item+8D0. Copy 174h bytes via 0149E878 after publishing the destination to item+D08.
+0149E870	PublishTerrainItemPageConstantBuffer	code	0091E8E0 section 1 uses this pointer. Item+A10 becomes offset 140h in PS5197 constants.
+032E6690	UpdateTerrainItemTextureIndices	function	Includes table and row updates through 06444DE0. Static ELF and Hex-Rays confirm stores. Zword graph partial at switch.
+032E6F0A	ResolveTerrainConstantTextureByKey	code	Lookup item keyed texture using 09E1C1A0 table, retain default index on missing selection.
+032E6F21	StoreTerrainConstantFlatTextureIndex	code	Case 3 writes item+A10, copied to page constants +140h. World70t and u observed different unresolved heap indices here.
+032E70ED	ResolveTerrainRowTextureIndices	code	First of three row lookups, siblings 032E7103 and 032E7116. Same item keyed owner as constants.
+06444DE0	UpdateTerrainItemTextureReference	function	Item+8C0 bucket count, +8C8 storage. 210h bytes per bucket with sixteen control bytes and 20h entries. Caches selected backing and outputs T32 through RDX.
+0644518C	CacheTerrainTextureBacking	code	Entry+10h receives selected texture backing. RBX points at entry+8. Null reference arm reuses cached backing at 06445227.
+064451D7	SelectTerrainTextureViewRecord	code	Reads backing+28h then view+18h. Subtract T32 base and shift right five before writing output dword at 064451EA.
