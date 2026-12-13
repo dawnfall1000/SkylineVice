@@ -145,7 +145,7 @@ pub(super) fn begin_scene(
         });
         // A consumer snapshot can diagnose a missing type 82 publication.
         // Only the producer can supply the actual dispatch and signal.
-        let wet = super::water_compute::inspect(m, env.image);
+        let wet = super::water_batch::inspect(m, env.image);
         anyhow::bail!(
             "water scene needs 065125D1 epoch wait, {} declarations={declarations:?} current inputs={wet:?}",
             inputs()

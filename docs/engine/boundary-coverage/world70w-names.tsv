@@ -1,0 +1,7 @@
+va	name	kind	comment
+032E6DA3	LoadTerrainNamedArrayKey	code	R12 holds 682239AA6044D0FA for case 13, distinct from the item texture buckets.
+032E6E54	ProbeTerrainNamedArrayRegistry	code	Count at 0E3BD3E8, base at +8. Start at 51453498 masked by count-1 and advance over occupied 10h slots until full key match or empty.
+032E6EC8	StoreTerrainNamedArrayTextureIndex	code	Publish item+A34, copied to PS5197 constants +164h. Default transparent black if no named backing. World70v observed T32 133Dh outside 71 item IDs.
+032E6F51	ReadTerrainNamedArrayBacking	code	Matched slot+8 holds backing. 032E6F5F reads view at +28h then token at +18h and computes T32 relative to 0E7911F8.
+032E7103	UpdateTerrainRowSecondTexture	code	Second 06444DE0 lookup. Preserve changed flag for the row branch at 032E7124.
+032E7116	UpdateTerrainRowThirdTexture	code	Third 06444DE0 lookup. 032E711B..712B branches when any of the three changed.

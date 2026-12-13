@@ -132403,10 +132403,14 @@ va	kind	text
 032E6181	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032E6343	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 032E66A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+032E6DA3	line_rpt	world70w [347197292d3a:2] | R12 holds 682239AA6044D0FA for case 13, distinct from the item texture buckets.
+032E6E54	line_rpt	world70w [347197292d3a:3] | Count at 0E3BD3E8, base at +8. Start at 51453498 masked by count-1 and advance over occupied 10h slots until full key match or empty.
+032E6EC8	line_rpt	world70w [347197292d3a:4] | Publish item+A34, copied to PS5197 constants +164h. Default transparent black if no named backing. World70v observed T32 133Dh outside 71 item IDs.
 032E6F0A	line_rpt	world70u [101bdaf06d07:5] | Lookup item keyed texture using 09E1C1A0 table, retain default index on missing selection.
 032E6F18	line	switch 13 cases
 032E6F1F	line	switch jump
 032E6F21	line_rpt	jumptable 00000000032E6F1F case 3\nworld70u [101bdaf06d07:6] | Case 3 writes item+A10, copied to page constants +140h. World70t and u observed different unresolved heap indices here.
+032E6F51	line_rpt	world70w [347197292d3a:5] | Matched slot+8 holds backing. 032E6F5F reads view at +28h then token at +18h and computes T32 relative to 0E7911F8.
 032E6F79	line_rpt	jumptable 00000000032E6F1F case 10
 032E6F85	line_rpt	jumptable 00000000032E6F1F case 7
 032E6F91	line_rpt	jumptable 00000000032E6F1F case 6
@@ -132419,6 +132423,8 @@ va	kind	text
 032E6FE5	line_rpt	jumptable 00000000032E6F1F case 2
 032E6FF1	line_rpt	jumptable 00000000032E6F1F case 11
 032E70ED	line_rpt	world70u [101bdaf06d07:7] | First of three row lookups, siblings 032E7103 and 032E7116. Same item keyed owner as constants.
+032E7103	line_rpt	world70w [347197292d3a:6] | Second 06444DE0 lookup. Preserve changed flag for the row branch at 032E7124.
+032E7116	line_rpt	world70w [347197292d3a:7] | Third 06444DE0 lookup. 032E711B..712B branches when any of the three changed.
 032E7B48	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032E7B6E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032E7B90	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

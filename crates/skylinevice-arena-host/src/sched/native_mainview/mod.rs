@@ -45,6 +45,8 @@ mod water_row_grid;
 mod water_view_constants;
 mod water_wait_inputs;
 mod water_compute;
+mod water_batch;
+mod water_sources;
 mod water_mips;
 mod water_mip_bind;
 mod water_placement;

@@ -1,6 +1,8 @@
 //! 032E6690 populates page constants and row IDs through 06444DE0.
 //! Streamed records have no ordinary slot owner. Join them to the
 //! selected item's live keyed texture entries, once per draw.
+#[path = "terrain_named.rs"]
+mod terrain_named;
 use super::*;
 use ash::vk::ImageViewType;
 use std::collections::{HashMap, HashSet};
@@ -112,7 +114,14 @@ impl TerrainTextures {
         if let Some(target) = resolve_heap_index(image, id) {
             return terrain_image(image, id, ty, target);
         }
-        let t = self.lookup(mem, id, owner)?;
+        // Only +164h addresses the array bank. Case 13 of 032E6690
+        // selects this backing from the named registry independently.
+        let t = if ty == ImageViewType::TYPE_2D_ARRAY {
+            let backing = terrain_named::backing(mem)?.context("missing terrain named array")?;
+            read_texture(mem, backing)?
+        } else {
+            self.lookup(mem, id, owner)?
+        };
         let base = mem.global_ptr(HEAP_BASE as u32)?;
         let count = mem.u32_at(mem.global(HEAP_COUNT as u32))?;
         ensure!(
