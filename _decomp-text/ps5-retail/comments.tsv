@@ -13787,9 +13787,11 @@ va	kind	text
 0009BDC4	line_rpt	world70h [c97fc599395b:2] | Atomic add 04000000 on packed accounting through context+12118. On success 000A933E sets TLS phase flag 8 for release by EndRenderPhaseJob.
 0009BEE4	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009BF1F	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+0009BF73	line_rpt	world70zs [13f38b58ef22:2] | 0009BF54 selects BDB04F8, index R15D shifted left five for 000115B0. Context+12124 set to one. Static sibling of 0009C665, exact live branch still unverified.
 0009C2F3	line_rpt	world64w [fe9223d43882:15] | Sibling block emission using R15+8 after the tier and linked program gates at 0009C1E5 and 0009C2AA. No claim of live reachability.
 0009C5D3	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009C60E	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+0009C665	line_rpt	world70zs [13f38b58ef22:3] | 0009C646 selects BDB04F8. R15D times 32 bytes indexes the same indirect output bank as 0009BF73. Preserve the engine bin selection.
 0009C8C2	line_rpt	world66h [652c8e84ec43:4] | Pass+79 supplies the primitive. Byte at ctx+1222D and shadow +1229D drive bit 18. Native linked handles do not contain this byte.
 0009C90B	line_rpt	world66h [652c8e84ec43:5] | Stock [pass+8]+38 flags, both bits 56 and 57 required for the meshlet arm. Native stage metadata offset 8. Also used by the proxy draw-mode selector.
 0009C90F	line_rpt	world64w [fe9223d43882:7] | Require both bits 56 and 57 of the linked vertex program flags. 0009C924 then tests the item+40h meshlet wrapper.
@@ -13804,6 +13806,7 @@ va	kind	text
 0009D218	line_rpt	world64w [fe9223d43882:11] | Index the four dwords at 0E3D1D30 with the TLS -144h byte. Zero mode goes to 000A4C84 via 0009D2F0.
 0009D44A	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009D479	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+0009D4BB	line_rpt	world70zs [13f38b58ef22:4] | Stores BDB04F8 to RBP-260 before inline state preparation. Distinct from the 4DC1BCCC shader metadata input and the E75C234D packed pool.
 0009D602	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetBaseIndirectArgs, NID RmaJwLtc8rY, target ELF VA 0x8f69180
 0009D62D	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDrawIndirect, NID 1q1titRBL6o, target ELF VA 0x8f69150\nr53: Role alias: RecordRetailSelectedModelIndirectDraw | Static r51-t4. context+0x49068 & 0xE0000000; branch from 0009D622 skips command otherwise. 0009D602 sets indirect base from owner+0x18. ESI=ordered arg ordinal*32; stock sink is after culling publication and descriptor binding. ELF e81ebbec08; baseline PE e81ebbec08; staged r21 PE e81ebbec08. No title draw observed. | kept existing name call_sceAgcDcbDrawIndirect_9d62d | [ida-queue-r51-t4.json]
 0009DB6A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -21333,6 +21336,7 @@ va	kind	text
 002EBB11	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 002EBC2F	line_rpt	world63c [46341ee60e30:8] | Static original. FFh selects the alternate constant path. Native binder reported 01h for prop_batch_slod_regiontint_cpv pass zero.
 002EBC47	line_rpt	world67r [457569a3c7f8:2] | Mask off the high dispatch bit before adding the pass base. World67q observed prop_2lyr_batch 4 prebuilt id 1. Linked window 10+2 supplies USER11 as the byte offset for the paired 48-byte payload. Other layouts need their own shader proof.
+002EBC4A	line_rpt	world70zs [13f38b58ef22:5] | K3 times 16 selects the trailing pointer. World70zr pass 9 id 1 and k3 2 select USER11. MS5142 s19 loads at 087C,1664,1858,1860 and PS5116 s11 at B8 reach the shared record through byte 43h. Native snapshot retains any longer tail.
 002EBC4D	line	world67n [676b9b1b1ea7:2] | World67m reached prop_batch_retroreflection 20 with active scalar 1 at prebuilt[1]. Capture the engine record here before converting its address. Mounted PS2421 consumes through +18h and PS2438 through +1Ch. These paired records need 28 and 32 bytes respectively.
 002EBC4D	line_rpt	world63c [46341ee60e30:9] | Low 32 bits of trailing pointer at set +30h array indexed by k3 times 16.\nworld67i [8bd36ce27a03:2] | World67h prop_batch_slod pass 18. ID 1 and k3=1 select the second 16-byte prebuilt entry. Its pointer +4 supplies the only material dword read by mesh 2274 at PC77C.\nworld67j [9ab29ddbea13:2] | World67i observed prop_batch_lod pass 18 with ID 1 and k3=1. Mounted mesh 2218 and pixel 2383 together require the first 20 bytes of this prebuilt record. Retain the binding set and effect for dictionary lookups.\nworld67l [9dbfd08c5092:2] | World67k observed prop_batch pass 20 ID 1 with prebuilt[1]. The 1873/2007, 1874/2008, 1877/2013 and 1878/2014 pairs require 24 bytes at this entry's pointer before stamping the trailing epoch.
 002EBC50	line_rpt	world63c [46341ee60e30:10] | Original subtracts low dword of 0E3BED90. This is not a native Vulkan address.\nworld67i [8bd36ce27a03:3] | For 2274/75/77/78 the high lane of the PC10 copy of USER10:11 feeds a scalar dword read at offset +4 from the USER2+560h buffer. The same buffer supplies the independent list read. Native selection keeps its own storage.\nworld67j [9ab29ddbea13:3] | In the LOD pairs 2218/2383, 2219/2384, 2221/2388 and 2222/2389 USER11 addresses a common record in USER2+560h. The independent selection lookup in the mesh shader must keep its GPU list.
@@ -35971,6 +35975,8 @@ va	kind	text
 0093CE1D	line_rpt	world67d [9e2046b150e1:9] | Use 0B3F5488 wrapper+8 only if nonnull wrapper and 0B3F54C0 equals one. Otherwise 0093CFDD uses the one-scalar texture for the second input.
 0093CE35	line_rpt	world67d [9e2046b150e1:10] | Bind 362BE893. Passes 18 and 19 use dword 462. PS2489 PCB4 USER2+E70h feeds the ordinary sample at PC100.
 0093F1E3	line_rpt	ReadRetailMeshletFirstTessellationView. Static consumer of the first full-range tessellation view. Native allocation and the job return do not establish use by this site.
+0093F255	line_rpt	world70zs [13f38b58ef22:6] | Graphics table A semantic 4DC1BCCC at BDB04DA selects BDB04C8 wrapper+28. MS5142 and MS5160 use USER2+1A0. CS674 supplies the UINT metadata under a separate writer semantic.
+0093F2C3	line_rpt	world70zs [13f38b58ef22:7] | Graphics table C receives BDB04E8 under E75C234D at BDB04F0. Mounted pass 9 and 11 MS5142 and MS5160 consume USER2+1160. CS2312 writes this pool before the bin flush.
 0093F9C0	line_rpt	world65i [9ccd9d4e3935:7] Role/alias: BindFrameResourcesIncludingStandardRdpTextures. | Includes class zero 92B1B5AE and 0D0390FD. Static links to mounted stage 0-5136 B248 and B249, respectively.\nworld65j [89204f31feb7:3] | Non-null path after 0093F9BA. Prologue within 0093F9B0. Includes 0094052E and 009406B1.
 0093FA74	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0093FBD8	line_rpt	world70l [8879b900bfd1:2] | Child [D7000F0]+90 owns 7FE8/8028/8030. Native 03868434 deliberately keeps guest fields null. Sample full 1C/31/3D chains for C036AE6/E8/EA.

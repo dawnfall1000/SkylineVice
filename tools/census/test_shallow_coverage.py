@@ -37,6 +37,14 @@ class ShallowCoverage(unittest.TestCase):
             ("shallowWaterSim", 8): [("indexed", "boot.err", 1), ("indexed", "boot.err", 5)],
         })
 
+    def test_interleaved_diagnostic_preserves_source_and_strict_totals(self):
+        joined = self.a.rstrip() + "SkylineVice bink_ui_frame_bind movie=1\n"
+        self.assertEqual(self.read(joined + self.b + self.summary)[("shallowWaterSim", 7)],
+                         [("built", "boot.err", 1)])
+        for bad in (self.a.rstrip() + self.b, self.a.rstrip() + "x\n" + self.b):
+            with self.assertRaises(ValueError):
+                self.read(bad + self.summary)
+
     def test_missing_identity_only_for_failure(self):
         row = self.b.replace("5-1427", "-").replace("fedcba9876543210", "-")
         with self.assertRaises(ValueError):

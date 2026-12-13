@@ -27,7 +27,7 @@ _EVENT = {
     "meshlet_recorded": re.compile(r"observed meshlet material (recorded):"),
     "model_refused": re.compile(r"native model phase \d+ (refused):"),
 }
-_WARM = re.compile(r"SkylineVice shallow-coverage v1 variation=\d+ stage=\S+ hash=\S+ state=(built|indexed|failed)\b")
+_WARM = re.compile(r"SkylineVice shallow-coverage v1 variation=\d+ stage=\S+ hash=\S+ state=(built|indexed|failed)(?=\b|SkylineVice )")
 
 
 def _attributed(kind, line):

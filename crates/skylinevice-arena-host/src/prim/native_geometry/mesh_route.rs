@@ -757,8 +757,13 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let mesh_push = if let (None, Some(_)) = (list_word, material.as_ref()) {
             // Direct material meshes use the linked scalar and a private record at
             // byte zero. Resolve reflected stride fields from their live views.
-            Some(proxy_primary::push(ctx, &mut plan, &views, mirror[10], Some(0))
-                .context("direct model push constants")?)
+            let push = if matches!(material.as_ref(), Some((model_material::ModelMaterial::FourLayer(_), _))) {
+                let strides = model_material::terrain_strides(&plan)?;
+                proxy_primary::push_terrain(ctx, &mut plan, &views, mirror[10], strides)
+            } else {
+                proxy_primary::push(ctx, &mut plan, &views, mirror[10], Some(0))
+            };
+            Some(push.context("direct model push constants")?)
         } else { list_word.map(|word| {
             if let Some((_, payload)) = material.as_ref() {
                 model_material::push(&plan, word, payload.kind)

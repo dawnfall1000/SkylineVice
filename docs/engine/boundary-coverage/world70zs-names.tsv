@@ -1,0 +1,7 @@
+va	name	kind	comment
+0009BF73	EmitModelTessellationIndirectByBin	code	0009BF54 selects BDB04F8, index R15D shifted left five for 000115B0. Context+12124 set to one. Static sibling of 0009C665, exact live branch still unverified.
+0009C665	EmitAlternateModelTessellationIndirectByBin	code	0009C646 selects BDB04F8. R15D times 32 bytes indexes the same indirect output bank as 0009BF73. Preserve the engine bin selection.
+0009D4BB	LoadInlineModelTessellationIndirectRoot	code	Stores BDB04F8 to RBP-260 before inline state preparation. Distinct from the 4DC1BCCC shader metadata input and the E75C234D packed pool.
+002EBC4A	ScaleMaterialTrailingRecordIndex	code	K3 times 16 selects the trailing pointer. World70zr pass 9 id 1 and k3 2 select USER11. MS5142 s19 loads at 087C,1664,1858,1860 and PS5116 s11 at B8 reach the shared record through byte 43h. Native snapshot retains any longer tail.
+0093F255	PublishTessellationMetadataReaderSlot	code	Graphics table A semantic 4DC1BCCC at BDB04DA selects BDB04C8 wrapper+28. MS5142 and MS5160 use USER2+1A0. CS674 supplies the UINT metadata under a separate writer semantic.
+0093F2C3	PublishTessellationPackedPoolSlot	code	Graphics table C receives BDB04E8 under E75C234D at BDB04F0. Mounted pass 9 and 11 MS5142 and MS5160 consume USER2+1160. CS2312 writes this pool before the bin flush.

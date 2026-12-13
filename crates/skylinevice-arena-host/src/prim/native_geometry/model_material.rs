@@ -330,7 +330,14 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
     let offset = record_offset(kind, mesh.key.ordinal, pixel.key.ordinal)?;
     let field = u16::try_from(offset / 8)?;
     let record = mapped(plan, PIXEL, record_binding(&pixel.descriptors, offset)?)?;
+    let shared = kind == ModelLayout::FourLayer
+        && crate::native_geometry::terrain_pair::shared_record(mesh.key.ordinal, pixel.key.ordinal);
     let stages = match kind {
+        ModelLayout::FourLayer if shared => {
+            ensure!(mapped(plan, MESH, record_binding(&mesh.descriptors, offset)?)? == record,
+                "tessellated material readers disagree");
+            MESH | PIXEL
+        }
         ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior | ModelLayout::SingleInterior => {
             ensure!(mapped(plan, MESH, record_binding(&mesh.descriptors, offset)?)? == record,
                 "material readers disagree");
@@ -372,7 +379,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
             }
         }
         ModelLayout::FourLayer => ModelMaterial::FourLayer(
-            terrain::claim(plan, &pixel.descriptors, record, b, bc)?),
+            terrain::claim(plan, &pixel.descriptors, record, b, bc, shared.then_some(mesh.descriptors.as_slice()))?),
         ModelLayout::Grass { words } => {
             let fields = claim_ripples(plan, &pixel.descriptors, offset)?;
             ModelMaterial::Grass {
@@ -384,6 +391,10 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
     // Direct models still have typed stride claims here. Their push owner
     // resolves them from the linked views and checks for remaining claims.
     Ok(layout)
+}
+
+pub(super) fn terrain_strides(plan: &BindPlan) -> Result<[u32; 2]> {
+    terrain::page_strides(plan)
 }
 
 pub(super) fn push(

@@ -362,6 +362,13 @@ pub(crate) fn lower_mesh_variant(
     {
         pixel_reflection.runtime_uint_mip_loads.extend(loads);
         pixel_reflection.runtime_r32_stores.insert(store);
+    } else if selection == Selection::Direct
+        && let Some(ps) = pixel.as_ref()
+        && let Some(pair) = super::terrain_pair::by_stages(&input, ps)
+    {
+        let [first, second, store] = pair.sites;
+        pixel_reflection.runtime_uint_mip_loads.extend([first, second]);
+        pixel_reflection.runtime_r32_stores.insert(store);
     }
     let (mesh, paired_pixel) = if let Some(ps) = pixel.as_ref() && needs_mesh_link(&input, ps)? {
         // Offline inventories have no negotiated device. The live path

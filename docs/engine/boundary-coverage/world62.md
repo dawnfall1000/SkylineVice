@@ -2513,3 +2513,11 @@ The mounted PS5 archive yielded 18,272 stages and 17,549 distinct payloads acros
 Normal startup played 450 Bink frames and recorded 23 model, 12 proxy and one meshlet material pass. Forty shallow pipelines built including CS1432 with the unsigned disturbance image. CS1433 and CS1434 prepared descriptor sets with three and two image accesses. This confirms preparation only. Ocean recorded 79 dispatches. Native model phase 0 then refused standard_uber_4lyr_dpm_dfm_dm_hbb pass 9 at prebuilt[2]. The same stages serve pass 11. Scarlett request 63,144 is shared. Check the storage-relative scalar, MS5142 list selection and PS5116 indexed feedback write together. The previous wet epoch wait remains open. No completed world submission or presentation was verified.
 
 [Five ELF sites](world70zr-names.tsv) verified in reopened canonical IDA. Two pseudo-C functions refreshed without fallback, eight query copies updated and Zword synchronized. Local evidence is under target/world70zr and target/ps5-kyty-world70zr.log.err.
+
+### world70zs Tessellated material selection
+
+The mounted terrain pairs use direct mesh linkage. The indirect dispatch source is a separate engine dependency. Six pairs covering nine passes validated offline. In standard_uber_4lyr_dpm_dfm_dm_hbb, MS5142/PS5116 and MS5160/PS5138 share the USER11 material record for passes 9 and 11. MS5142 reads offsets 0, 8, 12 and 16 via USER2+560, and the pixel program reads through byte 43. The binder snapshots the id1 K3=2 payload at 002EBB00. Five other pass layouts still lack material evidence. Pixel mip reads and feedback require unsigned views.
+
+Normal boot recorded CS2312 setup and CS674 for two bins starting at zero, then bound ordinal 9 at 0009B44A. Phase 2 at 000A4CDF needs the tier 12 command source. This does not establish descriptor consumption, submission or world display. The wet epoch wait at 065125D1 remains open.
+
+The strict archive check reconciled 29,912 passes and 52,747 references. Model layout checks now pass 4,047 of 20,749 cases. Interleaved log records preserve the second diagnostic. Six canonical names and comments verified on reopen, three pseudo-C entries refreshed including one header-only fallback, Zword revision 44.

@@ -582,7 +582,13 @@ fn mounted_model_family() -> Result<()> {
                 }
                 totals[0] += 1;
                 let _ = negative_ps?;
-                let mesh = mesh_draw::lower_mesh_variant(&ready, &pass.stages, enabled, mesh_draw::Selection::Model)?;
+                let direct = super::super::terrain_pair::by_pass(&name, pass.ordinal);
+                let selection = if direct.is_some() {
+                    mesh_draw::Selection::Direct
+                } else {
+                    mesh_draw::Selection::Model
+                };
+                let mesh = mesh_draw::lower_mesh_variant(&ready, &pass.stages, enabled, selection)?;
                 for stage in &mesh.stages {
                     layout.add(&stage.lowered);
                 }
@@ -605,6 +611,23 @@ fn mounted_model_family() -> Result<()> {
                 let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
                 let samplers = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
                 claims = format!("{:?}", plan.owner_claims);
+                if let Some(pair) = direct {
+                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("terrain PS")?)?;
+                    ensure!(super::super::terrain_pair::by_stages(&input, &ps) == Some(pair), "wrong direct terrain pair");
+                    let kind = super::super::material_bind::model_pair(&name, pass.ordinal, &input, &ps)
+                        .context("direct terrain material record not established")?;
+                    let _layout = super::model_material::claim(&mut plan, &mesh, kind)?;
+                    let pages = super::model_material::terrain_strides(&plan)?;
+                    let push = super::proxy_primary::pack_with_strides(&plan, 0, Some(0), Some(pages), |_, original| {
+                        ensure!(matches!(original, 0 | 2), "unknown terrain mesh stride {original}");
+                        Ok(4)
+                    })?;
+                    super::proxy_primary::finish_push(&mut plan, push)?;
+                    ensure!(plan.owner_claims.is_empty(), "direct terrain owners {:?}", plan.owner_claims);
+                    claims = "direct terrain layout".into();
+                    totals[1] += 1;
+                    return Ok(());
+                }
                 let (bound, _) = super::proxy_bank::claim_model(&plan, &mesh.mesh().lowered)?;
                 if target && pass.ordinal == 0 {
                     ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);

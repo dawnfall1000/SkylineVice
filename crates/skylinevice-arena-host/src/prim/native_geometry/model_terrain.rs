@@ -6,6 +6,7 @@ use sv_shader::{Comp, Descriptor};
 #[derive(Debug)]
 pub(in crate::native_geometry::mesh_route) struct Layout {
     material: Material<2>,
+    mesh_flat: Option<(u32, u32)>,
     ripples: [(u32, draws::SlotKey); 2],
     item: (u32, u16),
     pages: [(u32, u16); 3],
@@ -13,7 +14,7 @@ pub(in crate::native_geometry::mesh_route) struct Layout {
     feedback: (u32, u32),
 }
 
-fn detach(plan: &mut BindPlan, field: u16, table: Table) -> Result<(u32, u16)> {
+fn detach(plan: &mut BindPlan, field: u16, table: Table, stages: vk::ShaderStageFlags) -> Result<(u32, u16)> {
     let class = if table == Table::A {
         Class::Buffer16
     } else {
@@ -30,7 +31,7 @@ fn detach(plan: &mut BindPlan, field: u16, table: Table) -> Result<(u32, u16)> {
     let b = found.next().context("missing terrain block")?;
     ensure!(
         found.next().is_none()
-            && b.stages == PIXEL
+            && b.stages == stages
             && b.ty == STORAGE
             && b.kind == DescKind::StorageBuffer
             && b.detail == BindingDetail::Single,
@@ -167,7 +168,7 @@ fn activate_uint(plan: &mut BindPlan, id: u32, feedback: bool) -> Result<&binder
     Ok(b)
 }
 
-fn page_strides(plan: &BindPlan) -> Result<[u32; 2]> {
+pub(super) fn page_strides(plan: &BindPlan) -> Result<[u32; 2]> {
     let pixel = plan.stage(PIXEL)?;
     ensure!(pixel.strides.len() == 2, "terrain page stride count");
     let mut strides = [0; 2];
@@ -192,8 +193,8 @@ fn page_strides(plan: &BindPlan) -> Result<[u32; 2]> {
         };
         let index = at.checked_sub(12).context("overlap terrain USER")? as usize;
         *strides.get_mut(index).context("terrain stride index")? = match (descriptor, field) {
-            (6, 14) => 128,
-            (7, 8) => 4,
+            (6, 14) | (7, 16) => 128,
+            (7, 8) | (8, 10) => 4,
             _ => bail!("unknown terrain stride field {field}"),
         };
     }
@@ -210,7 +211,14 @@ pub(super) fn claim(
     record: u32,
     flat: u32,
     flat_count: u32,
+    mesh: Option<&[Descriptor]>,
 ) -> Result<Layout> {
+    // MS5142 and MS5160 use the same material words and page constants
+    // as the fragment program. Arrays have stage-local binding numbers.
+    let mesh_flat = mesh.map(|descriptors| {
+        let (a, c) = typed_bindings(descriptors, ImageDim::D2, false)?;
+        claim_bank(plan, MESH, a, c, ImageDim::D2, false)
+    }).transpose()?;
     let (a, c) = typed_bindings(descriptors, ImageDim::D2, true)?;
     let (array, count) = claim_bank(plan, PIXEL, a, c, ImageDim::D2, true)?;
     // Only the two linked structured sections supply these trailing words.
@@ -230,7 +238,21 @@ pub(super) fn claim(
             .context("missing terrain stride claim")?;
         plan.owner_claims.remove(i);
     }
+    let (item, pages) = if mesh_flat.is_some() {
+        (detach(plan, 20, Table::F, PIXEL)?, [
+            detach(plan, 4, Table::A, MESH | PIXEL)?,
+            detach(plan, 16, Table::A, PIXEL)?,
+            detach(plan, 10, Table::A, PIXEL)?,
+        ])
+    } else {
+        (detach(plan, 18, Table::F, PIXEL)?, [
+            detach(plan, 2, Table::A, PIXEL)?,
+            detach(plan, 14, Table::A, PIXEL)?,
+            detach(plan, 8, Table::A, PIXEL)?,
+        ])
+    };
     Ok(Layout {
+        mesh_flat,
         material: Material {
             record,
             arrays: [flat, array],
@@ -239,12 +261,8 @@ pub(super) fn claim(
         // USER2+1C0 and +530 in PS5197/5198/5199. These two
         // engine rings address the same flat bank as the page rows.
         ripples: claim_ripples(plan, descriptors, 0x560)?,
-        item: detach(plan, 18, Table::F)?,
-        pages: [
-            detach(plan, 2, Table::A)?,
-            detach(plan, 14, Table::A)?,
-            detach(plan, 8, Table::A)?,
-        ],
+        item,
+        pages,
         indirection: uint_bank(plan, descriptors, false)?,
         feedback: uint_bank(plan, descriptors, true)?,
     })
@@ -333,6 +351,7 @@ impl Layout {
                 count: u32::try_from(banks[i].len())?,
             };
         }
+        let mesh_bank = self.mesh_flat.map(|ids| (ids, banks[0].clone()));
         let mut writes = self.material.writes(image, plan, limits, &record, banks)?;
         let buffer = |binding, bytes: &[u8]| -> Result<DescriptorWrite> {
             Ok(DescriptorWrite {
@@ -343,6 +362,20 @@ impl Layout {
                 sampler: vk::Sampler::null(),
             })
         };
+        if let Some(((array, count), elements)) = mesh_bank {
+            let n = u32::try_from(elements.len())?;
+            plan.bindings.iter_mut().find(|b| b.binding == array)
+                .context("missing tessellated mesh flat bank")?.source =
+                Source::FourLayerImageBank { count: n, arrayed: false };
+            writes.push(buffer(count, &n.to_le_bytes())?);
+            writes.push(DescriptorWrite {
+                set: 0,
+                binding: array,
+                ty: SAMPLED,
+                resource: DescriptorResource::ImageArray(elements.into()),
+                sampler: vk::Sampler::null(),
+            });
+        }
         writes.extend(ripples);
         writes.push(buffer(self.item.0, &item)?);
         for ((binding, _), bytes) in self

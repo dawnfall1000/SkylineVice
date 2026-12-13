@@ -222,15 +222,39 @@ pub(super) fn pack(
     material: Option<u32>,
     resolve: impl Fn(&str, u32) -> Result<u32>,
 ) -> Result<Push> {
+    pack_with_strides(plan, word, material, None, resolve)
+}
+
+pub(super) fn pack_with_strides(
+    plan: &BindPlan,
+    word: u32,
+    material: Option<u32>,
+    pixel_strides: Option<[u32; 2]>,
+    resolve: impl Fn(&str, u32) -> Result<u32>,
+) -> Result<Push> {
     let stage = plan.stage(MESH)?;
     // The prebuilt material variants consume USER[11] as a second scalar.
     // Even a zero material word shifts the meshlet base and all stride fields.
     const PIXEL: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
     let values = [(MESH, 10u16), (MESH, 11), (PIXEL, 10), (PIXEL, 11)];
     let paired = plan.value_dwords == values;
+    if let Some(strides) = pixel_strides {
+        ensure!(paired && stage.strides.len() == 2 && strides == [128, 4],
+            "unexpected tessellated terrain push {:?}, mesh strides {:?}, page strides {strides:?}",
+            plan.value_dwords, stage.strides);
+    }
     if paired {
         let pixel = plan.stage(PIXEL)?;
-        ensure!(material == Some(0) && pixel.push_dwords == 12 && pixel.strides.is_empty()
+        let layout = if pixel_strides.is_some() {
+            // The terrain owner resolved the two page descriptors. Reflection
+            // order may differ from the dword positions in the pixel push.
+            pixel.meshlet_base.is_none() && pixel.push_dwords == 14 && pixel.strides.len() == 2
+                && pixel.strides[0].0 != pixel.strides[1].0
+                && matches!((pixel.strides[0].1, pixel.strides[1].1), (12, 13) | (13, 12))
+        } else {
+            pixel.push_dwords == 12 && pixel.strides.is_empty()
+        };
+        ensure!(material == Some(0) && layout
             && pixel.user_at == 0 && pixel.user.len() == 12 && pixel.user[10..].iter().all(Option::is_none),
             "proxy pixel material needs a private record at offset zero {pixel:?}");
     }
@@ -266,7 +290,12 @@ pub(super) fn pack(
     }
     plan.push(|flags, d| {
         if paired && flags == PIXEL {
-            match d { 10 => Some(word), 11 => Some(0), _ => None }
+            match d {
+                10 => Some(word),
+                11 => Some(0),
+                12 | 13 => Some(pixel_strides?[(d - 12) as usize]),
+                _ => None,
+            }
         } else if flags != MESH {
             None
         } else {
@@ -286,8 +315,29 @@ pub(super) fn push(
     word: u32,
     material: Option<u32>,
 ) -> Result<Push> {
+    push_with_strides(ctx, plan, views, word, material, None)
+}
+
+pub(super) fn push_terrain(
+    ctx: usize,
+    plan: &mut BindPlan,
+    views: &[(draws::SlotKey, SlotView)],
+    word: u32,
+    pixel_strides: [u32; 2],
+) -> Result<Push> {
+    push_with_strides(ctx, plan, views, word, Some(0), Some(pixel_strides))
+}
+
+fn push_with_strides(
+    ctx: usize,
+    plan: &mut BindPlan,
+    views: &[(draws::SlotKey, SlotView)],
+    word: u32,
+    material: Option<u32>,
+    pixel_strides: Option<[u32; 2]>,
+) -> Result<Push> {
     let stage = plan.stage(MESH)?;
-    let push = pack(plan, word, material, |name, original| {
+    let push = pack_with_strides(plan, word, material, pixel_strides, |name, original| {
         let (_, mapped) = stage
             .remap
             .iter()
@@ -477,6 +527,68 @@ mod tests {
         let mut bad = plan;
         bad.value_dwords.pop();
         assert!(refuses(&bad));
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_primary_terrain_keeps_mesh_and_pixel_strides_separate() -> Result<()> {
+        let pixel = vk::ShaderStageFlags::FRAGMENT;
+        let mut user = vec![Some("pointer"); 10];
+        user.extend([None, None]);
+        let mesh = binder::StagePlan {
+            flags: MESH,
+            remap: vec![],
+            push_offset: 0,
+            push_dwords: 15,
+            user,
+            user_at: 0,
+            strides: vec![("buffer_stride_2".into(), 14), ("buffer_stride_0".into(), 13)],
+            meshlet_base: Some(12),
+        };
+        let fragment = binder::StagePlan {
+            flags: pixel,
+            push_offset: 60,
+            push_dwords: 14,
+            strides: vec![("buffer_stride_8".into(), 13), ("buffer_stride_7".into(), 12)],
+            meshlet_base: None,
+            ..mesh.clone()
+        };
+        let values = vec![(MESH, 10), (MESH, 11), (pixel, 10), (pixel, 11)];
+        let plan = BindPlan::fixture(vec![], vec![], vec![mesh, fragment], vec![], values);
+        let word = 0x1234_5678;
+        let pack_pair = |p: &BindPlan, material, pages| {
+            pack_with_strides(p, word, material, Some(pages), |_, id| Ok(4 + 2 * id))
+        };
+        let push = pack_pair(&plan, Some(0), [128, 4])?;
+        let words = |i: usize| push[i].2[40..].chunks_exact(4)
+            .map(|w| u32::from_le_bytes(w.try_into().unwrap())).collect::<Vec<_>>();
+        assert_eq!(words(0), [word, 0, 0, 4, 8]);
+        assert_eq!(words(1), [word, 0, 128, 4]);
+        assert!(pack(&plan, word, Some(0), |_, _| Ok(4)).is_err());
+        assert!(pack_pair(&plan, Some(1), [128, 4]).is_err());
+        assert!(pack_pair(&plan, Some(0), [4, 128]).is_err());
+        assert!(pack_with_strides(&plan, word, Some(0), Some([128, 4]), |_, _| Ok(0)).is_err());
+        for at in [11, 12, 14] {
+            let mut bad = plan.clone();
+            bad.stages[1].strides[0].1 = at;
+            assert!(pack_pair(&bad, Some(0), [128, 4]).is_err());
+        }
+        let mut bad = plan.clone();
+        bad.stages[0].strides.pop();
+        bad.stages[0].push_dwords -= 1;
+        assert!(pack_pair(&bad, Some(0), [128, 4]).is_err());
+        let mut bad = plan.clone();
+        bad.value_dwords.truncate(2);
+        assert!(pack_pair(&bad, Some(0), [128, 4]).is_err());
+        let mut claims = plan;
+        for (name, at) in &claims.stages[0].strides {
+            claims.owner_claims.push((MESH, format!(
+                "push stride {name} (1 dword at {at}): only its typed buffer owner supplies it"
+            )));
+        }
+        claims.owner_claims.push((pixel, "unrelated".to_owned()));
+        assert!(finish_push(&mut claims, push).is_err());
+        assert_eq!(claims.owner_claims, [(pixel, "unrelated".to_owned())]);
         Ok(())
     }
 

@@ -1294,6 +1294,12 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
                 ensure!(*count >= 4, "grass image count {count} lacks the four material views at binding {}", b.binding);
                 ImageDim::D2
             }
+            (Source::FourLayerImageBank { count, arrayed: false }, vk::ShaderStageFlags::MESH_EXT) => {
+                // MS5142 and MS5160 use the flat T32 indices shared with the
+                // pixel program. Slot zero is reserved before the 16 material views.
+                ensure!(*count >= 17, "four-layer mesh image count {count} lacks seed or material views at binding {}", b.binding);
+                ImageDim::D2
+            }
             (Source::FourLayerImageBank { count, arrayed }, vk::ShaderStageFlags::FRAGMENT) => {
                 let minimum = if *arrayed { 1 } else { 16 };
                 ensure!(*count >= minimum,
@@ -2199,6 +2205,38 @@ mod tests {
         extra.binding += 1;
         images.bindings.push(extra);
         assert!(check_material_image_limits(&images, &limits).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn four_layer_image_banks_tessellated_mesh_requires_seed_and_flat_d2() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let bank = |count, arrayed| Source::FourLayerImageBank { count, arrayed };
+        let mut plan = proxy_image_plan(bank(17, false))?;
+        plan.bindings[2].source = bank(1, true);
+        plan.bindings[0].source = bank(17, false);
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 35,
+            max_per_stage_descriptor_sampled_images: 18,
+            ..Default::default()
+        };
+        assert!(check_material_image_limits(&plan, &limits).is_err()); // D1
+        let dim = ImageDim::D2;
+        plan.bindings[0].detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+        plan.bindings[0].kind = DescKind::SampledImage { dim, arrayed: false, ms: false, comp: Comp::Float };
+        check_material_image_limits(&plan, &limits)?;
+        assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 34, ..limits
+        }).is_err());
+        plan.bindings[0].source = bank(19, false);
+        assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 37, ..limits
+        }).is_err());
+        plan.bindings[0].source = bank(16, false);
+        assert!(check_material_image_limits(&plan, &limits).is_err());
+        plan.bindings[0].source = bank(17, true);
+        plan.bindings[0].kind = DescKind::SampledImage { dim, arrayed: true, ms: false, comp: Comp::Float };
+        assert!(check_material_image_limits(&plan, &limits).is_err());
         Ok(())
     }
 

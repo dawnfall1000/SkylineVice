@@ -672,6 +672,9 @@ pub(super) fn interior_gradient_sites(mesh: (u32, u64), pixel: (u32, u64)) -> Op
 }
 
 pub(super) fn material_pair_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Option<u32> {
+    if kind == ModelLayout::FourLayer && super::terrain_pair::shared_record(mesh, pixel) {
+        return Some(0x560);
+    }
     MATERIAL_PAIRS.iter().chain(FOUR_LAYER_PAIRS).find_map(|&(_, (ms, _), (ps, _), offset, layout)| {
         ((layout, ms, ps) == (kind, mesh, pixel)).then_some(offset)
     })
@@ -740,6 +743,13 @@ fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Op
     Some(ModelLayout::Layered { words, layered })
 }
 
+// 002EBB00 prebuilt[2], id 1. MS5142/5160 address words 0, 2, 3 and 4
+// through USER[2]+560h. PS5116/5138 reach the same USER[11] record at +40h.
+fn shared_terrain_pass(name: &str, ordinal: usize) -> Option<&'static super::terrain_pair::Pair> {
+    super::terrain_pair::by_pass(name, ordinal)
+        .filter(|pair| super::terrain_pair::shared_record(pair.mesh.0, pair.pixel.0))
+}
+
 /// Pass inputs retain the vertex-facing NGG stage and the reflected USER end.
 /// Structure reads mesh word 3 and pixel words 0,1,2,4. Grass only uses
 /// USER[11] in the pixel stage (PS6063 5C8/E70, PS6064 57C/BDC).
@@ -760,6 +770,11 @@ pub(super) fn model_pair(
             (mesh.key.ordinal, sv_shader::fnv1a64(mesh.code)),
             (pixel.key.ordinal, sv_shader::fnv1a64(pixel.code)),
         );
+    }
+    if let Some(pair) = shared_terrain_pass(name, ordinal) {
+        return ((mesh.user_sgprs, pixel.user_sgprs) == (12, 12)
+            && super::terrain_pair::by_stages(mesh, pixel) == Some(pair))
+            .then_some(ModelLayout::FourLayer);
     }
     if matches!(ordinal, 4 | 5 | 20 | 21 | 26 | 27) {
         if (mesh.stage, mesh.key.family, mesh.user_sgprs) != (Stage::Vertex, 0, 12)
@@ -909,8 +924,9 @@ pub(crate) fn plan<M: TitleMemory>(
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
-        let four_layer = active && id == 1 && layout.k3 == 2 && name == FOUR_LAYER_NAME
-            && FOUR_LAYER_PAIRS.iter().any(|pair| pair.0 == ordinal);
+        let four_layer = active && id == 1 && layout.k3 == 2
+            && ((name == FOUR_LAYER_NAME && FOUR_LAYER_PAIRS.iter().any(|pair| pair.0 == ordinal))
+                || shared_terrain_pass(name, ordinal).is_some());
         let model = if four_layer {
             registry.model_material_scalar(image, pass).filter(|&kind| kind == ModelLayout::FourLayer)
         } else if trailing_scalar {
@@ -2329,14 +2345,57 @@ mod tests {
     fn four_layer_fixture(ordinal: usize, dwords: u8) -> FakeMemory {
         let mut m = wetness(dwords, DATA + 0x100);
         m.put_u32(WORDS, (1 << 24) | ((ordinal as u32) << 15)).unwrap();
-        put16(&mut m, E + E_PASS_COUNT, 8);
-        put16(&mut m, LAYOUT + L_PASS_COUNT, 8);
+        put16(&mut m, E + E_PASS_COUNT, 16);
+        put16(&mut m, LAYOUT + L_PASS_COUNT, 16);
         m.put_u64(PAIRS + 8 * ordinal, PASS0 as u64).unwrap();
         put16(&mut m, STARTS + 2 * ordinal, 0);
         m.put_u8(LAYOUT + L_K3, 2).unwrap();
         m.put_u64(PREBUILT + 32, DATA as u64).unwrap();
         m.put_u64(PREBUILT + 40, 0x33).unwrap();
         m
+    }
+
+    #[test]
+    fn four_layer_shared_terrain_captures_word_sixteen_only_on_verified_passes() {
+        let kind = ModelLayout::FourLayer;
+        for (name, mesh, pixel) in [
+            ("standard_uber_4lyr_dpm_dfm_dm_hbb", 5142, 5116),
+            ("standard_uber_4lyr_dpm_dm_hbb", 5160, 5138),
+        ] {
+            assert_eq!(material_pair_offset(kind, mesh, pixel), Some(0x560));
+            assert_eq!(material_pair_offset(ModelLayout::Interior, mesh, pixel), None);
+            for ordinal in [9, 11] {
+                let pair = shared_terrain_pass(name, ordinal).unwrap();
+                assert_eq!((pair.mesh.0, pair.pixel.0), (mesh, pixel));
+                let registry = ModelRegistry(name, ordinal, Some(kind));
+                let mut m = four_layer_fixture(ordinal, 17);
+                let expected: Vec<u8> = (0..68).collect();
+                m.write(DATA, &expected).unwrap();
+                let plan = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap();
+                assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x44);
+                assert_eq!(m.u64_at(PREBUILT + 40).unwrap(), 0x55);
+                m.write(DATA, &[0; 68]).unwrap();
+                assert_eq!(plan.payload, Some(ModelPayload { kind, set: SET, effect: E, bytes: expected }));
+            }
+            for (ordinal, words, reason) in [
+                (9, 16, Refusal::UnreadableInput),
+                (11, 16, Refusal::UnreadableInput),
+                (10, 17, Refusal::PrebuiltScalarStorageRelative),
+                (13, 17, Refusal::PrebuiltScalarStorageRelative),
+            ] {
+                let registry = ModelRegistry(name, ordinal, Some(kind));
+                let mut m = four_layer_fixture(ordinal, words);
+                let before = m.bytes.clone();
+                let mut p = publisher();
+                let error = serve(&mut m, &registry, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap_err();
+                assert_eq!(error.reason, reason, "{}", error.detail);
+                assert!(p.1.is_empty());
+                assert_eq!(m.bytes, before);
+            }
+        }
+        for (mesh, pixel) in [(5142, 5138), (5160, 5116), (5143, 5117), (5161, 5139), (5122, 5101)] {
+            assert_eq!(material_pair_offset(kind, mesh, pixel), None);
+        }
     }
 
     #[test]

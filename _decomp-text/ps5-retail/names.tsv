@@ -1157,9 +1157,11 @@ va	name	kind
 0009BDC4	AcquireModelListSubmissionCredit	code
 0009BEE4	call_sceAgcCbSetShRegisterRangeDirect_9bee4	code
 0009BF1F	call_sceAgcCbSetShRegisterRangeDirect_9bf1f	code
+0009BF73	EmitModelTessellationIndirectByBin	code
 0009C2F3	EmitAlternateWorldMeshletBlocks	code
 0009C5D3	call_sceAgcCbSetShRegisterRangeDirect_9c5d3	code
 0009C60E	call_sceAgcCbSetShRegisterRangeDirect_9c60e	code
+0009C665	EmitAlternateModelTessellationIndirectByBin	code
 0009C8C2	ReadModelPassPrimitiveType	code
 0009C90B	ReadModelVertexStageFlags	code
 0009C90F	TestWorldPassMeshProgramFlags	code
@@ -1174,6 +1176,7 @@ va	name	kind
 0009D218	ReadWorldPassVisibilityLane	code
 0009D44A	call_sceAgcCbSetShRegisterRangeDirect_9d44a	code
 0009D479	call_sceAgcCbSetShRegisterRangeDirect_9d479	code
+0009D4BB	LoadInlineModelTessellationIndirectRoot	code
 0009D602	call_sceAgcDcbSetBaseIndirectArgs_9d602	code
 0009D62D	call_sceAgcDcbDrawIndirect_9d62d	code
 0009DB6A	call_memcpy_9db6a	code
@@ -5460,6 +5463,7 @@ va	name	kind
 002EBB11	reference___stack_chk_guard_2ebb11	code
 002EBC2F	TestPrebuiltScalarBindingId	code
 002EBC47	ExtractPrebuiltMaterialScalarIndex	code
+002EBC4A	ScaleMaterialTrailingRecordIndex	code
 002EBC4D	ReadMaterialTrailingPointerLow	code
 002EBC50	ComputeMaterialStorageRelativeScalar	code
 002EBC5E	LoadActiveGraphicsPassForMaterialScalar	code
@@ -15470,6 +15474,8 @@ va	name	kind
 0093CE35	BindWeatheringSampleTexture	code
 0093F120	BindTessellationCaptureResources	function
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
+0093F255	PublishTessellationMetadataReaderSlot	code
+0093F2C3	PublishTessellationPackedPoolSlot	code
 0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function
 0093F9C0	BeginStandardRdpFrameResourceBody	code
 0093FA74	call_memcpy_93fa74	code

@@ -45,7 +45,12 @@ def read_shallow(logs, stages, passes, require_current=False):
                         seen.clear()
                         built = 0
                     continue
-                match = _ROW.fullmatch(line.partition(_MARKER)[2].rstrip())
+                # Concurrent writers can place another diagnostic before
+                # the newline. Preserve the full source line in runtime_gaps.
+                if line.count(_MARKER) != 1 or _SUMMARY in line:
+                    raise ValueError(f"multiple shallow events at {log}:{n}")
+                event = line.partition(_MARKER)[2].partition("SkylineVice ")[0]
+                match = _ROW.fullmatch(event.rstrip())
                 if not match:
                     raise ValueError(f"malformed shallow receipt at {log}:{n}")
                 variation = int(match[1])
