@@ -1,0 +1,203 @@
+//! Type 82 at 03162AD3..03162B41 selects the row 181 waterTex effect
+//! (0BF6D510) and the wetupdate variation with or without the extra input.
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_sv_pixel_binding::lower_stage_with_reflection;
+use crate::vk_device::EnabledShaderFeatures;
+use anyhow::{Context, Result, ensure};
+use sv_shader::{Lowered, Options, Stage, reflect::ReflectOptions};
+
+const EFFECT: &str = "waterTex";
+const SELECTOR: usize = 1;
+const GROUP: [u32; 3] = [8, 8, 1];
+
+pub(super) fn lower(
+    db: &EffectReadiness,
+    extra: bool,
+    enabled: EnabledShaderFeatures,
+) -> Result<Lowered> {
+    let effect = db.effect(EFFECT).context("missing mounted waterTex")?;
+    ensure!(
+        effect.ordinal == 845,
+        "waterTex effect ordinal {}",
+        effect.ordinal
+    );
+    let technique = effect
+        .techniques
+        .get(SELECTOR)
+        .context("missing waterTex selector 1")?;
+    let name = &db.catalog().bytes()[technique.name.clone()];
+    ensure!(
+        technique.ordinal == SELECTOR
+            && name.eq_ignore_ascii_case(b"wetupdate")
+            && sv_effects::startup_effect_db::name_hash(name) == 0x1f09_8f45,
+        "waterTex selector 1 changed to {:?}",
+        String::from_utf8_lossy(name)
+    );
+    let (variation, ordinal, expected) = if extra { (6, 22, 2901) } else { (5, 21, 2900) };
+    let pass = effect
+        .pass(SELECTOR, variation)
+        .with_context(|| format!("missing wetupdate variation {variation}"))?;
+    ensure!(
+        pass.ordinal == ordinal,
+        "wetupdate variation {variation} selected pass {}",
+        pass.ordinal
+    );
+    let PassStages::Compute(id) = pass.stages else {
+        anyhow::bail!("wetupdate pass {ordinal} is not compute");
+    };
+    ensure!(
+        (id.family, id.ordinal) == (5, expected),
+        "wetupdate pass {ordinal} selected {id:?}"
+    );
+    let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
+    ensure!(
+        input
+            .compute
+            .as_ref()
+            .context("missing wetupdate workgroup")?
+            .workgroup
+            == GROUP,
+        "wetupdate CS{expected} workgroup changed"
+    );
+    let lowered = lower_stage_with_reflection(
+        &input,
+        &Options::default(),
+        &ReflectOptions::default(),
+        enabled,
+    )
+    .with_context(|| format!("lower wetupdate CS{expected}"))?;
+    ensure!(
+        lowered.stage == Stage::Compute && lowered.workgroup == Some(GROUP),
+        "wetupdate CS{expected} lowered stage or workgroup changed"
+    );
+    super::water_wet_bind::plan(db, &lowered)?;
+    Ok(lowered)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::startup_deferred_tiled_vk::TiledPipeline;
+    use ash::vk;
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::Arc;
+    use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+
+    fn mounted() -> Result<Option<EffectReadiness>> {
+        if std::env::var_os("SKYLINEVICE_SHADERS_RPF").is_none_or(|s| s.is_empty()) {
+            eprintln!("wetupdate fixture skipped without SKYLINEVICE_SHADERS_RPF");
+            return Ok(None);
+        }
+        let mut file = sv_core::dump::open_shaders_rpf()?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0e90_0dbf];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let catalog = decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?;
+        Ok(Some(EffectReadiness::build_for_effect(
+            Arc::new(catalog),
+            false,
+            EFFECT,
+        )?))
+    }
+
+    fn both(db: &EffectReadiness, mut inspect: impl FnMut(&Lowered) -> Result<()>) -> Result<()> {
+        let mut errors = Vec::new();
+        for extra in [false, true] {
+            let result = lower(db, extra, EnabledShaderFeatures::default()).and_then(|shader| {
+                eprintln!(
+                    "wetupdate extra={extra} {:?} workgroup={:?} push={:?} descriptors={:?}",
+                    shader.key, shader.workgroup, shader.push, shader.descriptors
+                );
+                let report = sv_shader::harness::spvcheck::check_module(&shader.spirv);
+                ensure!(report.ok(), "SPIR-V structure: {:?}", report.errors);
+                inspect(&shader)
+            });
+            if let Err(error) = result {
+                errors.push(format!("wetupdate extra={extra}: {error:#}"));
+            }
+        }
+        ensure!(errors.is_empty(), "{}", errors.join("\n"));
+        Ok(())
+    }
+
+    #[test]
+    fn mounted_water_wetupdate_variations() -> Result<()> {
+        let Some(db) = mounted()? else { return Ok(()) };
+        both(&db, |_| Ok(()))
+    }
+
+    #[test]
+    #[ignore = "requires a Vulkan 1.3 compute device and local retail shader archive"]
+    fn mounted_water_wetupdate_pipelines() -> Result<()> {
+        let Some(db) = mounted()? else { return Ok(()) };
+        // The native lighting fixture uses a private device. This test only
+        // creates pipelines and needs neither command buffers nor a surface.
+        let entry = unsafe { ash::Entry::load()? };
+        let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+        let info = vk::InstanceCreateInfo::default().application_info(&app);
+        let instance = unsafe { entry.create_instance(&info, None)? };
+        let result = (|| -> Result<()> {
+            let (physical, family) = unsafe { instance.enumerate_physical_devices()? }
+                .into_iter()
+                .find_map(|physical| {
+                    let props = unsafe { instance.get_physical_device_properties(physical) };
+                    if props.api_version < vk::API_VERSION_1_3 {
+                        return None;
+                    }
+                    unsafe { instance.get_physical_device_queue_family_properties(physical) }
+                        .iter()
+                        .position(|q| q.queue_flags.contains(vk::QueueFlags::COMPUTE))
+                        .map(|family| (physical, family as u32))
+                })
+                .context("no Vulkan 1.3 compute device")?;
+            let features = unsafe { instance.get_physical_device_features(physical) };
+            let priorities = [1.0];
+            let queues = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(&priorities)];
+            let info = vk::DeviceCreateInfo::default()
+                .queue_create_infos(&queues)
+                .enabled_features(&features);
+            let device = unsafe { instance.create_device(physical, &info, None)? };
+            // The live renderer installs this physical device property before lowering.
+            let mut fp = vk::PhysicalDeviceFloatControlsProperties::default();
+            unsafe {
+                instance.get_physical_device_properties2(
+                    physical,
+                    &mut vk::PhysicalDeviceProperties2::default().push_next(&mut fp),
+                )
+            };
+            let old = sv_shader::builder::device_fp32_denorm_flush();
+            sv_shader::builder::set_device_fp32_denorm_flush(
+                fp.shader_denorm_flush_to_zero_float32 == vk::TRUE,
+            );
+            let result = both(&db, |shader| {
+                let _pipeline = TiledPipeline::build(
+                    &instance,
+                    physical,
+                    &device,
+                    &features,
+                    std::slice::from_ref(shader),
+                    None,
+                )?;
+                eprintln!("wetupdate {:?} created Vulkan pipeline", shader.key);
+                Ok(())
+            });
+            sv_shader::builder::set_device_fp32_denorm_flush(old);
+            // Both pipeline leases have been dropped and no work was submitted.
+            unsafe { device.destroy_device(None) };
+            result
+        })();
+        unsafe { instance.destroy_instance(None) };
+        result
+    }
+}

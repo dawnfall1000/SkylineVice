@@ -1,0 +1,13 @@
+va	name	kind	comment
+0315CB70	RenderJobPhase82_JobThunk	function	Type 82 receives this exact entry in normal startup world70o. Tail jump to 0315CB80. Stock consumer bookkeeping alone does not publish the water outputs.
+0316208C	CheckPhase82WaterUpdate	code	From 03161F99 when BF5F4E3 zero, require BF5F4DC == 1 and BF5F4DE bit 0. BF5F4E2 selects compute versus graphics context.
+0BF68960	WaterUpdateInputEpochTicket	data	031620ED signal and 03162119 load precede 031621CA compute wait. Separate from BF68968 consumed by main view.
+03162324	AssembleWetUpdateRecords	code	Stack+1F0 four records at stride 30h followed by up to three from DC8B848 mask. Pair at +20/+28 carries output and view.
+031629CE	DeclareWetUpdateOutputs	code	For each work item call slot 1B0 with output and kind 5. All outputs precede the first dispatch.
+03162A1A	BindWetUpdateInputs	code	Source sampled via texture+28 at B3D3B40, output B3D3B42, optional second texture B3D3B44. 16 bytes at B3D3B46 contain size and two reciprocal coefficients then zero.
+03162ADF	SelectWetUpdateComputeVariant	code	Original BF6D510 waterTex. Selector wetupdate hash 1F098F45 plus variation 5 or 6. Mounted passes 21/22 CS 2900/2901. Staged PE has effect guard here.
+03162B41	DispatchWetUpdateGrid	code	Context slot 168. Both axes signed (size+7)/8, z=1. Clear B3D3B46 via slot B0 after last dispatch.
+03162B9B	DeclareWetUpdateResultViews	code	Slot 1A8 with item+28 kind 5. Followed by per-view mip handling at 03162BCC.
+03162BCC	PrepareWetUpdateMipChain	code	Select context according to BF5F4E2. View+8 texture controls mip count, dimensions and layers before secondary dispatches.
+03163755	VisitWaterUpdateReleaseInputs	code	01F3A9A0 visitor with compute context and BF68968 ticket. Publish epoch to ticket+50 at 031637DF.
+031637DF	call_sceAgcCbReleaseMem_31637df	code	Signal E7BB964 epoch on [BF68968]+50 for 065125D1. BF68960 is the earlier opposite dependency.

@@ -630,7 +630,9 @@ impl MainViewJob {
                 if prefix.active() {
                     let branch = super::water::active_inputs(&mut mem, env.tls, &mut binds.tables)?;
                     if branch != 0 {
-                        bail!("row 10 water target setup at 06512B24 needs native attachments, 0BF69B40={branch:#x}");
+                        let target = super::water_depth::target(&mem);
+                        let first = super::water_depth::view(&mem, 0);
+                        bail!("row 10 water depth at 06512B24 needs native attachments, views={branch} target={target:?} first={first:?}");
                     }
                     let reads = super::water_inputs::declare_targets(&mem, |key, range, kind|
                         ctx.declare()?.declare_title(0, key, range, kind))?;
@@ -647,7 +649,10 @@ impl MainViewJob {
                     if member != 0 {
                         bail!("row 10 active water scene callback at 0651215A needs native inputs, member={member:#x}");
                     }
-                    bail!("row 10 active water view setup at 0651215D needs native attachments");
+                    super::water_view_constants::publish(&mut mem, env.tls, &mut binds.tables)?;
+                    super::water_view_constants::begin_scene(&mut mem, env.tls, |key, range, kind|
+                        accesses.declare_title(0, key, range, kind))?;
+                    bail!("row 10 water scene at 062D923F needs native camera and draw batch");
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

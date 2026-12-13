@@ -35,6 +35,68 @@ fn scene_wrapper(m: &dyn TitleMemory, tls: usize) -> Result<usize> {
     field(m, scene, 0x2207f8)
 }
 
+/// 062D923A calls 025E9DE0(true). Keep the declarations in producer
+/// order, including repeated uses of the same view or default texture.
+pub(super) fn declare(
+    m: &dyn TitleMemory,
+    tls: usize,
+    mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<usize> {
+    let mut count = 0;
+    let mut record = |resource: usize, view: Option<usize>, access| -> Result<()> {
+        if resource == 0 {
+            return Ok(());
+        }
+        let id = m.u16_at(resource.checked_add(0x12).context("water grid resource id")?)?;
+        if id.wrapping_sub(1) >= m.u16_at(m.global(0x0E7B_BC50))? {
+            return Ok(());
+        }
+        let range = if let Some(view) = view {
+            let lo = m.u32_at(view.checked_add(0x12).context("water grid view range")?)?;
+            let hi = m.u16_at(view.checked_add(0x16).context("water grid view range")?)?;
+            u64::from(lo) | (u64::from(hi) << 32)
+        } else {
+            0xffff_ffff_ffff
+        };
+        emit(resource as u64, range, access)?;
+        count += 1;
+        Ok(())
+    };
+    // 025E9E28..025EA148. The two middle declarations refer directly to
+    // the textures while the other eight use the resource and range of a view.
+    for cell in [
+        0x0BF6_8D90, 0x0BF6_8D98, 0x0BF6_8DA0, 0x0DC8_B140, 0x0DC8_B1D0,
+        0x0BF6_E240, 0x0BF6_E140, 0x0DC8_B150, 0x0DC8_B1E0, 0x0DC8_B270,
+    ] {
+        let texture = field(m, m.global_ptr(cell)?, 8)?;
+        if matches!(cell, 0x0BF6_E240 | 0x0BF6_E140) {
+            record(texture, None, 0x81)?;
+        } else {
+            let view = field(m, texture, 0x28)?;
+            if view != 0 {
+                record(field(m, view, 8)?, Some(view), 0x81)?;
+            }
+        }
+    }
+
+    // 025EAACC..025EACAF. Only 0BF68EF8 uses an explicit selector.
+    for cell in [0x0DA9_7B18, 0x0BF6_8EF8, 0x0DC9_09F0, 0x0DC9_0A00] {
+        let texture = if cell == 0x0BF6_8EF8 {
+            if m.u8_at(m.global(0x0BF6_8F82))? != 0 {
+                field(m, m.global_ptr(cell)?, 8)?
+            } else {
+                m.global_ptr(DEFAULT)?
+            }
+        } else {
+            let wrapper = m.global_ptr(cell)?;
+            if wrapper == 0 { m.global_ptr(DEFAULT)? } else { field(m, wrapper, 8)? }
+        };
+        record(texture, None, 0x81)?;
+    }
+    record(water_inputs::rotating_shell(m, tls, 0x0B3D_39D0)?, None, 0x87)?;
+    Ok(count)
+}
+
 pub(super) fn publish(m: &dyn TitleMemory, tls: usize, t: &mut BindTables) -> Result<()> {
     enum Source {
         Wrapped(u32),
@@ -179,6 +241,79 @@ mod tests {
         m.put_u64(at, ptr as u64)?;
         m.put_u64(ptr + 8, (ptr + 0x40) as u64)?;
         m.put_u64(ptr + 0x68, record as u64)
+    }
+
+    #[test]
+    fn grid_declarations_preserve_view_ranges_whole_textures_and_repetitions() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let whole = 0xffff_ffff_ffff;
+        m.write(m.g(0x0E7B_BC50), &2u16.to_le_bytes())?;
+        let mut expected = Vec::new();
+        for (i, cell) in [
+            0x0BF6_8D90, 0x0BF6_8D98, 0x0BF6_8DA0, 0x0DC8_B140, 0x0DC8_B1D0,
+            0x0BF6_E240, 0x0BF6_E140, 0x0DC8_B150, 0x0DC8_B1E0, 0x0DC8_B270,
+        ].into_iter().enumerate() {
+            let wrapper = 0x20000 + i * 0x100;
+            let texture = wrapper + 0x20;
+            let view = wrapper + 0x60;
+            m.put_u64(m.g(cell), wrapper as u64)?;
+            m.put_u64(wrapper + 8, texture as u64)?;
+            if i == 5 || i == 6 {
+                m.write(texture + 0x12, &2u16.to_le_bytes())?;
+                expected.push((texture as u64, whole, 0x81));
+            } else {
+                let range = 0xabcd_1234_0000 + i as u64;
+                m.put_u64(texture + 0x28, view as u64)?;
+                m.put_u64(view + 8, 0x40000)?;
+                m.put_u64(view + 0x12, range | (0xffff << 48))?;
+                expected.push((0x40000, range, 0x81));
+            }
+        }
+        m.write(0x40012, &1u16.to_le_bytes())?;
+        m.put_u64(m.g(DEFAULT), 0x40000)?;
+        m.put_u64(m.g(0x0B3D_39D0), 0x50000)?;
+        m.put_u64(0x50008, 0x40000)?;
+        m.put_u32(m.g(0x0E7C_53BC), 1)?;
+        expected.extend([(0x40000, whole, 0x81); 4]);
+        expected.push((0x40000, whole, 0x87));
+        let mut actual = Vec::new();
+        let count = declare(&m, TLS, |resource, range, access| {
+            actual.push((resource, range, access));
+            Ok(())
+        })?;
+        assert_eq!(count, 15);
+        assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn grid_declaration_checks_registration_and_explicit_selector_before_emitting() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.write(m.g(0x0E7B_BC50), &2u16.to_le_bytes())?;
+        m.put_u64(m.g(DEFAULT), 0x60000)?;
+        m.write(0x60012, &1u16.to_le_bytes())?;
+        for (i, cell) in [0x0DA9_7B18, 0x0BF6_8EF8, 0x0DC9_09F0, 0x0DC9_0A00].into_iter().enumerate() {
+            let wrapper = 0x30000 + 0x100 * i;
+            let texture = wrapper + 0x40;
+            m.put_u64(m.g(cell), wrapper as u64)?;
+            m.put_u64(wrapper + 8, texture as u64)?;
+            m.write(texture + 0x12, &[0u16, 2, 3, 1][i].to_le_bytes())?;
+        }
+        let mut seen = Vec::new();
+        assert_eq!(declare(&m, TLS, |resource, _, _| {
+            seen.push(resource);
+            Ok(())
+        })?, 2);
+        assert_eq!(seen, [0x60000, 0x30340]);
+        m.put_u8(m.g(0x0BF6_8F82), 2)?;
+        let mut stopped = Vec::new();
+        let err = declare(&m, TLS, |resource, _, _| {
+            stopped.push(resource);
+            anyhow::bail!("declaration denied")
+        }).unwrap_err();
+        assert_eq!(stopped, [0x30140]);
+        assert_eq!(err.to_string(), "declaration denied");
+        Ok(())
     }
 
     #[test]

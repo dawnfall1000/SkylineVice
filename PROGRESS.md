@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70n](docs/engine/boundary-coverage/world62.md#world70n-water-row-completion-and-frame-record-tickets) Normal startup passed the full row 22 callback and reached view constants at 0651215D.
-- **Next** - Complete the water-view constants, conditional epoch wait and 062D79C0 target work. Map the independent nonzero view-count depth pass.
+- **Last boot** - [world70p](docs/engine/boundary-coverage/world62.md#world70p-water-compute-and-epoch-dependency) Normal startup reached the water wait with seven work items and 15 registered visits. Both wetupdate variants built on Vulkan in a separate test.
+- **Next** - Join type 82 to the placed output views, the source producers and mip generation. Preserve the opposite dependencies and the other type 82 work.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70p)
+- [world70p](docs/engine/boundary-coverage/world62.md#world70p-water-compute-and-epoch-dependency) 467 integrated tests passed. Staged checks and boundary census ran. 450 movie frames, 15 model and 12 proxy pairs recorded. IDA verified 10 names, 12 comments and five pseudo-C bodies. Pool refreshed and Zword synced to revision 35.
+
+### 2026-12-13 (world70o)
+- [world70o](docs/engine/boundary-coverage/world62.md#world70o-water-view-dispatch-and-producer-dependency) 456 integrated tests passed. Staged checks and boundary census ran. 450 movie frames, 14 model and 12 proxy pairs recorded. IDA verified 10 names, 12 comments and 15 pseudo-C bodies, pool refreshed and Zword synced to revision 34.
 
 ### 2026-12-13 (world70n)
 - [world70n](docs/engine/boundary-coverage/world62.md#world70n-water-row-completion-and-frame-record-tickets) 452 host checks and three owner tests passed. The row completed and selected the zero view-count arm.

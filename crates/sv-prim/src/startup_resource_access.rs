@@ -207,7 +207,9 @@ pub unsafe fn declare_visitor_engine(image: usize, rec: &mut Recording<'_>, reco
         return Ok(Declared::Ignored(Ignore::NullRecord));
     }
     let access = ra::decode_declaration_visitor(code, flag);
-    ensure!((code, flag) == (5, 0), "undeclared 00220730 visitor tuple {code:#x}/{flag:#x} ({access:?})");
+    // 01F3ABD0 visits sources as (1,1) and destinations as (5,0).
+    // 01F3A9A0 revisits the latter as (1,0) before the water wait.
+    ensure!(matches!((code, flag), (5, 0) | (1, 0 | 1)), "undeclared 00220730 visitor tuple {code:#x}/{flag:#x} ({access:?})");
     let fields = unsafe { ResourceRecord::read(record) };
     let key = record as u64;
     let Some(found) = resolve(image, key) else { return Ok(ignored(fields, key, access)) };

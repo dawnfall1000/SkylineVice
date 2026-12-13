@@ -2331,3 +2331,17 @@ Normal startup completed the row 22 callback and reached 0651215D. Frame epoch 1
 At 00927180 use the same serial and ticket rotation as 0021EC00. Table references capture a non-owning generation identity. Consumption leases the selected 104-by-136-byte buffer, leaving the CPU writer exclusive access until the first actual use. The geometry entries at 0234A04A identify a shared address space. Existing material and geometry owners select individual spans before generic descriptor resolution. An unclaimed whole-bank read or write remains unsupported and cannot become a null resource. 0093F120 receives 5B, then both domains receive the four shared scene views and TXD lookup 4B60199A before the second billboard publication.
 
 452 host checks, three focused frame and binding tests and staged gates passed. The preboot census still lists 011DE090. The [verified row sites](world70l-names.tsv) are in Zword revision 33. Row completion confirms the publications only. No submitted water draw or visible world result was established.
+
+### world70o Water view dispatch and producer dependency
+
+The T0 path now publishes both sets of water constants. Normal startup reached the asynchronous wait at 065125D1 in epoch 1285. The scene receiver was 90BF63EE0 with zero queued tiles, slot 50 resolved to 9062D79C0 and the next color wrapper was 101CC13960. The wait is live. No claim is made for the downstream camera or scene draws.
+
+The missing signal is upstream. The same run logged unowned job type 82 at 0315CB70, a tail jump to 0315CB80. Its water block consumes BF68960, builds four to seven records and releases the epoch through BF68968 at 031637DF. The consumer sees ticket 101C260B80. A CPU ticket write would leave the GPU inputs unproduced. See [the verified names](world70o-names.tsv).
+
+### world70p Water compute and epoch dependency
+
+The activated wait visitor at 065125D1 now runs both declaration lists through the native 00220730 owner. The low kind is preserved. Source tuple (1,1) becomes A1, destination (5,0) becomes 85 and reread (1,0) becomes 81. At epoch 1234 it emitted 15 registered visits. Several backing lookups were unresolved. There was no GPU signal and the wait still refused the operation.
+
+Type 82 selects range 52 at 03161F49. Its water block at 0316208C depends on BF5F4E3, BF5F4DC and BF5F4DE. When asynchronous, the graphics to compute dependency uses BF68960. The reverse dependency uses BF68968. The decoded records observed at the consumer were three 256-square dual-source items, one 256-square single-source, two 512-square and one 1024-square. Ten sampled inputs include six R16_SFLOAT textures and an unresolved final source. All seven outputs require another registry beyond texfamily. Inspect the 00660031 lifetime from 0386EFE2 and 0386F00E through 062E0E00 and the three later 03DEB3A0 calls with their 01BC9780 storage views. The type 82 entry is still unowned. The consumer inventory does not substitute for the producer.
+
+The local waterTex effect has wetupdate passes 21/22. Both lower with 8 by 8 groups and build Vulkan pipelines on the test device. A separate rerun verified the mounted slot link for both shaders using semantic hashes from 02996AE0. The Vulkan test uses the same FP32 denormal capability query as the live renderer. This verifies pipeline creation only. The downstream mip chain uses the init member's im technique FastMipMaps. Run r63_effect_techniques --init im for that catalog and omit --init for waterTex. [Type 82 names](world70p-names.tsv) were applied, reopened and exported.

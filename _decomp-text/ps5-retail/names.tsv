@@ -52380,6 +52380,9 @@ va	name	kind
 01F3971B	call_memcpy_1f3971b	code
 01F3A07D	reference___stack_chk_guard_1f3a07d	code
 01F3A195	call___stack_chk_fail_1f3a195	code
+01F3A9A0	VisitWaterEpochInputs	function
+01F3ABC0	j_VisitWaterEpochSourcePairs	function
+01F3ABD0	VisitWaterEpochSourcePairs	function
 01F3B3BE	call_memcpy_1f3b3be	code
 01F3B477	call_memcpy_1f3b477	code
 01F3B627	call_memcpy_1f3b627	code
@@ -81911,7 +81914,16 @@ va	name	kind
 031606FD	call_modff_31606fd	code
 03160A1F	UpdateWeatheringVertexBufferFull	code
 031611EF	call_log2f_31611ef	code
+0316208C	CheckPhase82WaterUpdate	code
 031621CA	call_sceAgcAcbWaitRegMem_31621ca	code
+03162324	AssembleWetUpdateRecords	code
+031629CE	DeclareWetUpdateOutputs	code
+03162A1A	BindWetUpdateInputs	code
+03162ADF	SelectWetUpdateComputeVariant	code
+03162B41	DispatchWetUpdateGrid	code
+03162B9B	DeclareWetUpdateResultViews	code
+03162BCC	PrepareWetUpdateMipChain	code
+03163755	VisitWaterUpdateReleaseInputs	code
 031637DF	call_sceAgcCbReleaseMem_31637df	code
 03163DE6	reference___stack_chk_guard_3163de6	code
 03163EED	reference___stack_chk_guard_3163eed	code
@@ -167716,6 +167728,7 @@ va	name	kind
 062CCE41	reference___stack_chk_guard_62cce41	code
 062CDAF9	reference___stack_chk_guard_62cdaf9	code
 062CDC62	call___stack_chk_fail_62cdc62	code
+062CE1B0	RenderWaterSceneMainPasses	function
 062CE1C4	reference___stack_chk_guard_62ce1c4	code
 062CE2E1	call_memcpy_62ce2e1	code
 062CEB62	reference___stack_chk_guard_62ceb62	code
@@ -167723,6 +167736,7 @@ va	name	kind
 062CF044	reference___stack_chk_guard_62cf044	code
 062CF379	reference___stack_chk_guard_62cf379	code
 062CF39B	call___stack_chk_fail_62cf39b	code
+062CF3B0	RenderWaterSceneAdditionalPass	function
 062CF3C4	reference___stack_chk_guard_62cf3c4	code
 062CF41B	call_memcpy_62cf41b	code
 062CFA85	reference___stack_chk_guard_62cfa85	code
@@ -167788,7 +167802,9 @@ va	name	kind
 062D6CED	reference___stack_chk_guard_62d6ced	code
 062D6DEB	reference___stack_chk_guard_62d6deb	code
 062D6E0D	call___stack_chk_fail_62d6e0d	code
+062D79C0	RenderWaterViewTilesAndScene	function
 062D79D4	reference___stack_chk_guard_62d79d4	code
+062D922C	FinishWaterTilesDeclareSceneGrid	code
 062D9251	call_memcpy_62d9251	code
 062D9DE0	reference___stack_chk_guard_62d9de0	code
 062D9E55	call___stack_chk_fail_62d9e55	code
@@ -171312,11 +171328,15 @@ va	name	kind
 0651206B	DeclareOptionalWaterTargetRead	code
 06512094	BindActiveWaterRotatingRow22	code
 0651215A	InvokeWaterSceneMemberSlot10	code
+0651215D	PublishWaterViewPackedConstants	code
+065125D1	WaitForWaterViewInputs	code
 0651270F	InvokeWaterViewSlot50	code
 06512A92	reference___stack_chk_guard_6512a92	code
 06512ABC	reference___stack_chk_guard_6512abc	code
 06512AD5	reference___stack_chk_guard_6512ad5	code
 06512B03	reference___stack_chk_guard_6512b03	code
+06512B24	PrepareWaterDepthViewCamera	code
+065136FE	SelectWaterDepthBatchFive	code
 06513C49	AdvanceWaterTargetViewLoop	code
 065143DD	InvokeWaterViewSlot88	code
 06514466	LeaveMainViewWaterCallback	code
@@ -269427,6 +269447,7 @@ va	name	kind
 0BF5F4DE	MainViewWaterEnableFlags	data
 0BF63EE0	RetailWaterViewSystem	data
 0BF63F28	FrameIndexUploadDestination	data
+0BF68960	WaterUpdateInputEpochTicket	data
 0BF68970	ActiveRetailWaterViewSystem	data
 0BF68980	g_WaterGridState	data
 0BF68BD8	g_WaterGridEdge	data
