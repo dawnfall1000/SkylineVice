@@ -2547,3 +2547,23 @@ The five absent USER2 fields from world70zu have producer routes. A184 at +D0 (D
 World70zv and world70zvb reached the water epoch wait at 065125D1. Neither selected CS674. The new bindings passed offline tests but live draw assembly is unverified. Both jobs observed clear mask zero at 013541B0. The optional resets cannot substitute for the live simulation writers. In world70zv the first four wet records have compute receipts, 4 and 5 still lack readable writes and 6 has a placed image without a producer receipt.
 
 [Canonical labels](world70zv-names.tsv) verified after reopen. Five pseudo-C entries regenerated with no fallback, eight query copies refreshed and Zword synchronized to revision 46.
+
+### world70zw Surface wave descriptor preparation
+
+Normal startup reached 450 movie frames and the 065125D1 wait. The secondary grid selected CS1432 at 64 by 64 groups. Its live push layout has five dwords. The first two are the lowered USER pointer and the other three are buffer_stride_5, buffer_stride_6 and buffer_stride_7. The two filters prepared separately. No update was recorded.
+
+The original 025D36A5 and 025D36D5 calls allocate 0x400 by 16 and 0x8000 by 4 bytes. At 0615C7A9 and 0615C7BE each shell is rotated independently. The selected roots reach B177648 and B177644. 0135E54C binds the distinct packed disturbance stream at stride 0x70. Mounted CS1432 b3154549fa8f reads the unsigned disturbance mask at +2E4, tests bit 4 at +2F0 and branches on empty EXEC to +13CC before the final store at +13DC. The fallthrough loads the structured descriptor at +38C. The CPU disturbance count cannot establish the GPU mask. Four names and comments were reopened and verified and the owning pseudo-C regenerated.
+
+### world70zx Surface wave structured inputs
+
+The updated binder maps each reflected stride to the semantic cell, rejects duplicate owners and uses the inline buffer owner's zero-record bounds semantics for an empty preflight. Live scene scratch is not a packed publication. The secondary scene actually had two disturbances this time. The update resolved bindings 0..4, 6, 7 and 9 with grid generations 198 and 200. Binding 5 needs the locked 0135E4B0 packed stream. Binding 8 references the frame array via C036BD0+28. Its record was absent from texfamily. The static sampler requires no dynamic write.
+
+The step builder retains the selected image views and grid leases. A prepared step still requires producer readiness, image and buffer barriers and ordered recording before the filters. Normal startup again played 450 movie frames and waited at T0. The archive receipt was rechecked after adding the boot.
+
+### world70zy Surface wave frame array and scene selection
+
+Normal startup played 450 movie frames. Both scenes reported zero disturbances. The secondary CS1432 update prepared all eleven reflected entries including the static sampler, five image accesses and grid generations 198 and 200. CS1433 and CS1434 prepared three and two image accesses. The array resolver checks the texture, sampled record and publication token against the mounted dictionary before attempting texfamily. It requires a float-compatible 2D array and retains the original view and lease. The log proves descriptor preparation but does not identify which registry supplied the view.
+
+The queue clear mask remained zero. The active writers for wet inputs 4 and 5 remain open. Record 6 still needs the actual update and filters before the wet pass. Preserve the nonempty 0135E4B0 packing path seen in world70zx. Do not reuse the job-entry empty descriptor as a dispatch receipt.
+
+Zword and the original ELF show two scene publications at 06222CC0. The default row receives BF6DFD0 and null callback and owner fields. The selected row receives the owner's +20 and +18 virtual results and then the owner itself. Thus the optional 0651215A callback cannot explain every write. No dynamic selection is inferred here. Five names and comments verified on reopen. Six pseudo-C files refreshed including the scene function body. Unrelated caller 042A38A0 exceeded the Hex-Rays size limit and has a header only. Zword revision 47.

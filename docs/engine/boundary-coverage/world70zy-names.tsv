@@ -1,0 +1,6 @@
+va	name	kind	comment
+06222CC0	UpdateWaterSceneParityAndFrameState	function	Inferred from writes to B3D31E0 indexed by 24 times parity and downstream 0651215A. Also updates other frame state. Callback dispatch cannot be assumed on default scene.
+06222DDE	PublishDefaultWaterSceneRoot	code	Stores BF6DFD0 into the selected 24-byte row. Its +28 points to BF6E058 per 062974A7. The following two row members are zeroed.
+06222E09	ClearDefaultWaterSceneCallback	code	Zeroes row+8. Default scene has no member callback for the optional 0651215A operation.
+06223943	PublishSelectedWaterSceneRoot	code	Selected object's vtable+20 result becomes row+0. Row+10 later retains the object itself.
+06223995	PublishSelectedWaterSceneCallback	code	Selected object's vtable+18 result becomes row+8. Its own slot +10 receives BF6E058 at 0651215A. This static edge does not establish a texture write.

@@ -80,13 +80,19 @@ pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usiz
     };
     let programs = crate::startup_row181_rest::water_programs(image)?;
     let layouts = [41, 42, 43].map(|v| programs.surface(v).map(|p| p.inputs.len()));
+    // Preflight only. 0135E505 forces an empty list on bit zero. Never
+    // consume nonempty scene scratch before the locked packing operation.
+    let empty = m.u8_at(m.global(0x0B17_76A9)).is_ok_and(|flags| flags & 1 != 0)
+        || matches!(count, Ok(0));
+    let update = super::water_surface_update::prepare(m, image, scene, &w, empty.then_some(&[][..]))
+        .map(|p| (p.step.accesses.len(), p.generations));
     let filters = super::water_surface_filters::prepare(m, image, scene, &w)
         .map(|steps| steps.map(|step| step.accesses.len()));
     let pairs = [0, 1, 2].map(|i| pair(m, w.writers[i], w.sampled[[0, 3, 4][i]]));
     let wet = m.global_ptr(0x0DA9_7B18).and_then(|reader| pair(m, w.writers[2], reader));
     let history = [1, 2].map(|i| super::water_jobs::backing(m, w.sampled[i]));
     Ok(format!(
-        "{state} tick={} groups={:?} CS1432..1434 inputs={layouts:?} outputs={pairs:x?} wet={wet:x?} history={history:x?} disturbance={:#x} buffers={:x?} optional={:x?} filter_preflight={filters:?}",
+        "{state} tick={} groups={:?} CS1432..1434 inputs={layouts:?} outputs={pairs:x?} wet={wet:x?} history={history:x?} disturbance={:#x} buffers={:x?} optional={:x?} filter_preflight={filters:?} update_preflight={update:?}",
         w.tick, w.groups, w.disturbance, w.buffers, w.optional
     ))
 }

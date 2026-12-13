@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zv](docs/engine/boundary-coverage/world62.md#world70zv-tessellated-scene-and-frame-bindings) Both boots reached T0 water wait with no optional resets. Neither exercised the new five terrain inputs. No world frame completed.
-- **Next** - Resolve active writers of BF6E140 and BF6E240 independently of the disabled reset paths. Record the secondary CS1432–1434 chain before consuming DA97B18. Check the five terrain bindings on the next CS674 branch.
+- **Last boot** - [world70zy](docs/engine/boundary-coverage/world62.md#world70zy-surface-wave-frame-array-and-scene-selection) All three surface compute packets prepared on the zero-disturbance branch. No completed world frame. T0 still waits at 065125D1.
+- **Next** - Recover locked nonempty disturbance packing and grid writers. Verify history and disturbance readiness before recording CS1432–1434. Resolve the other two active wet inputs independently.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,15 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zy)
+- [world70zy](docs/engine/boundary-coverage/world62.md#world70zy-surface-wave-frame-array-and-scene-selection) 549 integrated tests and mounted Vulkan test passed. Staged census counted 2,414 uncovered sites. T0 stopped after 15 declarations.
+
+### 2026-12-13 (world70zx)
+- [world70zx](docs/engine/boundary-coverage/world62.md#world70zx-surface-wave-structured-inputs) 548 integrated tests and mounted Vulkan test passed. Both staged censuses retained 2,414 uncovered sites.
+
+### 2026-12-13 (world70zw)
+- [world70zw](docs/engine/boundary-coverage/world62.md#world70zw-surface-wave-descriptor-preparation) 547 integrated tests and mounted Vulkan test passed. Normal boot stopped at 065125D1.
 
 ### 2026-12-13 (world70zv coverage recheck)
 - [Archive scan](docs/howto/shader-coverage.md#water-input-coverage) reran on 18 boot logs. Verified 32 reports, 18,272 stages and 29,912 passes. All 91 census tests passed.

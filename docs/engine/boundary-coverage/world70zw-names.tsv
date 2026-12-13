@@ -1,0 +1,5 @@
+va	name	kind	comment
+0615C8FA	BindSurfaceWaveGridRing16	code	CS1432 B177648 uses selected scene+2B1A0 root, 400h records at stride 10h per 025D36A5. Native read needs the matching generation and producer dependency.
+0615C910	BindSurfaceWaveGridRing4	code	CS1432 B177644 uses selected scene+2B1A8 root, 8000h records at stride 4 per 025D36D5. Independent rotation from B177648.
+0615C926	SelectSurfaceWaveFrameArray	code	Non-null C036BD0 supplies direct sampled record at +28 to B17761A. Mounted CS1432 requests a float 2D array, separate from the disturbance plane.
+0615C950	BindSurfaceWaveCurrentOutput	code	B177622 targets scene+2D210 plus current slot times eight. CS1433 samples corresponding scene+2D1E8 entry. Compare backing before preparing the write.

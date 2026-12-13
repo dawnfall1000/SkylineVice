@@ -165188,6 +165188,10 @@ va	name	kind
 0615B409	PrepareShallowWaterDisturbanceRows	code
 0615C6D6	TestSurfaceWaveHistoryBank	code
 0615C8E0	BindSurfaceWaveDisturbanceUint	code
+0615C8FA	BindSurfaceWaveGridRing16	code
+0615C910	BindSurfaceWaveGridRing4	code
+0615C926	SelectSurfaceWaveFrameArray	code
+0615C950	BindSurfaceWaveCurrentOutput	code
 0615C9D9	DispatchSurfaceWaveSimUpdate	code
 0615CA10	PrepareSurfaceWaveFilterConstants	code
 0615CBF8	DispatchSurfaceWaveSimFilterX	code
@@ -166512,7 +166516,10 @@ va	name	kind
 06222B15	call_memcpy_6222b15	code
 06222B96	call___stack_chk_fail_6222b96	code
 06222C42	call_memcpy_6222c42	code
+06222CC0	UpdateWaterSceneParityAndFrameState	function
 06222CD4	reference___stack_chk_guard_6222cd4	code
+06222DDE	PublishDefaultWaterSceneRoot	code
+06222E09	ClearDefaultWaterSceneCallback	code
 06223031	call_memcpy_6223031	code
 062235BF	call___stack_chk_fail_62235bf	code
 062235CD	call___cxa_guard_acquire_62235cd	code
@@ -166522,6 +166529,8 @@ va	name	kind
 062236EB	call_scePthreadSelf_62236eb	code
 06223766	call_memcpy_6223766	code
 06223770	call_scePthreadSelf_6223770	code
+06223943	PublishSelectedWaterSceneRoot	code
+06223995	PublishSelectedWaterSceneCallback	code
 06223DA4	reference___stack_chk_guard_6223da4	code
 06223E78	reference___stack_chk_guard_6223e78	code
 06223EA5	call___stack_chk_fail_6223ea5	code
