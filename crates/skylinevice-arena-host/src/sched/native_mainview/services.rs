@@ -196,7 +196,7 @@ fn job_graphics_entry(key: crate::startup_reader_draws::SlotKey) -> Option<sv_pr
 /// The job context's transient constant ring, retired by frame generation.
 pub struct ArenaConstantRing {
     pub ring: FrameRing,
-    device: ash::Device,
+    pub(super) device: ash::Device,
     /// Recording whose pages are active, and the ring serial it will close with.
     open: Option<FrameGeneration>,
     serial: u64,

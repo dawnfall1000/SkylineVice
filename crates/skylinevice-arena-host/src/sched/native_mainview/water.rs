@@ -208,14 +208,22 @@ pub(super) fn active_inputs(
     mem.u32_at(mem.global(0x0BF6_9B40))
 }
 
-pub(super) fn target_row(env: JobEnv, tables: &mut BindTables) -> Result<()> {
+pub(super) fn target_row(
+    mem: &mut crate::native_geometry::title_mem::ImageMemory,
+    env: JobEnv,
+    tables: &mut BindTables,
+    device: ash::vk::Device,
+) -> Result<()> {
     let cells = rows::RowCells::from_image(env.image);
     // SAFETY: same main-view TLS and rotating row bank as the prefix. A
     // pending callback must be served before the wrapper marks row 22 bound.
     let index = unsafe { rows::frame_index(Some(env.tls)) }.context("missing target row TLS")?;
     let replay = unsafe {
         rows::replay_with_binding(rows::Wrapper::Rows120ACB0, &cells, 22, Some(index), |callback| -> Result<bool> {
-            bail!("06512094 active water row 22 needs resource publications 02349940 and 02349720, callback={callback:#x}")
+            super::water_row::publish(mem, env, tables, device, callback)?;
+            // 02349709 issues another publication after 02349940 returns.
+            super::water_row_textures::bind(mem, env.tls, tables)?;
+            Ok(true)
         })?
     };
     if let Some(reason) = replay.refusal {

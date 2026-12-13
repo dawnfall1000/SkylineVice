@@ -179,6 +179,60 @@ fn owner_of(r: &Resolution) -> Option<&'static str> {
 }
 
 #[test]
+fn native_buffer_resolves_each_generation_and_retains_its_lease() -> Result<()> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let bound = Bound::NativeBuffer(Arc::new({
+        let calls = calls.clone();
+        move || Ok(buffer_binding("instance array", calls.fetch_add(1, Ordering::SeqCst) as u64 * 16))
+    }));
+    assert_eq!(bound.word(), 0);
+    assert_eq!(format!("{bound:?}"), "NativeBuffer");
+    assert!(!bound.same(&Bound::NativeBuffer(Arc::new(|| unreachable!()))));
+    let mut d = Domain::new();
+    assert!(d.bind(SlotClass::C0, id(22, 0), bound.clone())?);
+    assert!(!d.bind(SlotClass::C0, id(22, 0), bound)?);
+    let r = FakeResolver::default();
+    let k = key(Table::A, 22);
+    let entry = d.entry(k);
+    for table in [Table::B, Table::C, Table::D, Table::F] {
+        assert!(matches!(resolve(&r, key(table, 22), entry.as_ref()), Resolution::Unresolved(_)));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let first = resolve(&r, k, entry.as_ref());
+    let Resolution::Native(NativeBinding::Buffer { offset: 0, lease, .. }) = &first else {
+        panic!("first buffer generation missing");
+    };
+    let old = Arc::downgrade(lease);
+    let second = resolve(&r, k, entry.as_ref());
+    assert!(matches!(second, Resolution::Native(NativeBinding::Buffer { offset: 16, .. })));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert!(old.upgrade().is_some());
+    drop(first);
+    assert!(old.upgrade().is_none());
+    assert!(r.calls.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
+fn native_buffer_owner_failures_and_images_never_fall_back() -> Result<()> {
+    let r = FakeResolver::default();
+    let mut d = Domain::new();
+    let k = key(Table::A, 22);
+    d.bind(SlotClass::C0, id(22, 0), Bound::NativeBuffer(Arc::new(|| bail!("generation retired"))))?;
+    assert!(matches!(resolve(&r, k, d.entry(k).as_ref()), Resolution::Unresolved(w) if w.contains("generation retired")));
+    d.bind(SlotClass::C0, id(22, 0), Bound::NativeBuffer(Arc::new(|| Ok(NativeBinding::Image {
+        owner: "wrong resource", role: crate::startup_reader_chokes::ImageRole::Sampled,
+        image: vk::Image::null(), view: vk::ImageView::null(), format: vk::Format::UNDEFINED,
+        extent: Default::default(), usage: vk::ImageUsageFlags::empty(), range: Default::default(),
+        dimensions: (1, 1), clear: None, lease: Arc::new(()),
+    }))))?;
+    assert!(matches!(resolve(&r, k, d.entry(k).as_ref()), Resolution::Unresolved(w) if w.contains("image")));
+    assert!(r.calls.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
 fn view_maps_tables_to_classes() {
     let mut d = Domain::new();
     d.bind(SlotClass::C0, id(10, 0), Bound::Record(nz(0xA0))).unwrap();

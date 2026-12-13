@@ -1,0 +1,107 @@
+//! 02349700, rotating frame row 22. Publish in title order before marking
+//! the row bound. The shared instance allocation stays live through the draw.
+use super::services::JobEnv;
+use crate::native_geometry::title_mem::{ImageMemory, LaneSlot, TitleMemory};
+use anyhow::{Result, bail, ensure};
+use std::sync::Arc;
+use sv_prim::bind_tables::{BindTables, Bound, Route, SlotClass};
+
+fn instances(
+    mem: &mut dyn TitleMemory,
+    env: JobEnv,
+    tables: &mut BindTables,
+    device: ash::vk::Device,
+) -> Result<Option<u16>> {
+    // 00934951..49AE consumes the phase byte even for semantic zero.
+    let index = LaneSlot::read(mem, env.tls)?.slot();
+    ensure!(index < crate::native_geometry::md5::CELLS, "row 22 frame lane {index}");
+    let flag = mem.global(0x0E63_A7E0) + index;
+    if mem.u8_at(flag)? != 1 {
+        return Ok(None);
+    }
+    mem.put_u8(flag, 0)?;
+    let id = mem.u16_at(mem.global(0x0E63_A808))?;
+    if id != 0 {
+        // The job table persists across frames. Acquire the current 48-byte
+        // array span and its rotation uses at resolve, never in the table.
+        let image = env.image;
+        tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::NativeBuffer(Arc::new(move ||
+            crate::startup_mode2_geometry::instance_records(image, device)
+        )))?;
+    }
+    Ok(Some(id))
+}
+
+fn update_constants(mem: &ImageMemory, tables: &mut BindTables) {
+    // 02349972..9988. These are CPU producers in the executing image.
+    // The staged code differs from retail only at the guest TLS loads.
+    // All renderer-context stores are conditional dirty-bit updates.
+    // 00923DD0 consumes multiple lanes of XMM0, not just its low float.
+    // SAFETY: called on the active title worker with the mapped retail
+    // image, title TLS and stack cookie. Each call uses the SysV ABI.
+    unsafe {
+        let scale: unsafe extern "sysv64" fn(f32) = std::mem::transmute(mem.global(0x0164_BE20));
+        let frame: unsafe extern "sysv64" fn() = std::mem::transmute(mem.global(0x0164_9DC0));
+        scale(1.0);
+        frame();
+        core::arch::asm!(
+            "vxorps xmm0, xmm0, xmm0",
+            "call {update}",
+            update = in(reg) mem.global(0x0092_3DD0),
+            clobber_abi("sysv64"),
+        );
+    }
+    tables.mark_frame_dirty();
+}
+
+pub(super) fn publish(
+    mem: &mut ImageMemory,
+    env: JobEnv,
+    tables: &mut BindTables,
+    device: ash::vk::Device,
+    callback: usize,
+) -> Result<()> {
+    ensure!(callback == mem.global(0x0234_9700), "unowned rotating row 22 callback {callback:#x}");
+    let id = instances(mem, env, tables, device)?;
+    update_constants(mem, tables);
+    // 023499A5..99F8 tests three owner keys after obtaining the per-context
+    // wrapper. Capture the selector without allocating a legacy context.
+    let key = |va| -> Result<Option<u32>> {
+        let owner = mem.global_ptr(va)?;
+        if owner == 0 { return Ok(None); }
+        Ok(Some(mem.u32_at(owner + 0xc)?))
+    };
+    let active = key(0x0BEF_FF98)?;
+    let owners = [key(0x0BF6_DD38)?, key(0x0BED_1C68)?, key(0x0D65_C1D0)?];
+    bail!("023499A5 row 22 context wrapper and shared resources unowned after CPU constants: instance={id:x?} active={active:x?} owners={owners:x?}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::{FakeMemory, tls};
+
+    #[test]
+    fn only_a_requested_lane_publishes_the_deferred_instance_owner() -> Result<()> {
+        let env = JobEnv { image: 1, tls: 0x10000 };
+        let mut mem = FakeMemory::default();
+        mem.put_u8(env.tls - tls::LANE, 2)?;
+        mem.put_u8(env.tls - tls::STACK, 1)?;
+        let flag = mem.g(0x0E63_A7E0) + 3;
+        let mut tables = BindTables::new(true);
+        let mut run = |mem: &mut FakeMemory| instances(mem, env, &mut tables, ash::vk::Device::null());
+        mem.put_u8(flag, 2)?;
+        assert_eq!(run(&mut mem)?, None);
+        assert_eq!(mem.u8_at(flag)?, 2);
+        mem.put_u8(flag, 1)?;
+        assert_eq!(run(&mut mem)?, Some(0));
+        assert_eq!(mem.u8_at(flag)?, 0);
+        mem.put_u8(flag, 1)?;
+        mem.write(mem.g(0x0E63_A808), &9u16.to_le_bytes())?;
+        assert_eq!(run(&mut mem)?, Some(9));
+        assert_eq!(run(&mut mem)?, None);
+        assert!(matches!(tables.domain(false).unwrap().get(SlotClass::C0, 2), Some(Bound::NativeBuffer(_))));
+        assert!(matches!(tables.domain(true).unwrap().get(SlotClass::C0, 2), Some(Bound::Null)));
+        Ok(())
+    }
+}

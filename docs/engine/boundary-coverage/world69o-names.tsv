@@ -1,0 +1,20 @@
+va	name	kind	comment
+00929C60	BindRetailSampledRecordBySemantic	function	Store RSI directly at +40h with index semantic >> 2 in graphics and present companion contexts. Unlike 0092A310 there is no texture +28h dereference.
+00923DD0	PublishFrameVectorAtDC	function	02349988 supplies zero XMM0. 00923F30 writes the low float at selected 7FCh frame pool row +DCh and uses additional lanes. Also updates dirty masks.
+01649DC0	UpdateFramePoolFromViewAndTemporalState	function	Called from 0234997F between scale and vector publishers. Reads TAA and weathering state and addresses 0C032C40 at 0164A082. CPU arithmetic retained.
+0164BE20	UpdateScaledViewFrameConstants	function	XMM0 scale from 02349972 feeds 0164BE40 multiply. Updates frame dirty masks and guarded context dirty bits. Shared with MainView at 0369F5E7.
+02349704	CallRow22FramePublisher	code	First call from active rotating row 22 callback 02349700. World69n stopped before entry with callback 902349700.
+02349709	RepeatRow22TexturePublication	code	02349940 invokes 02349720 internally. The outer callback invokes it again before setting AL to one.
+023497C3	PublishRow22ResolutionInput	code	0BF1A660 is a raw sampled record. SR enabled selects 0B3F45C0 indexed by 0B3F3E68, otherwise default texture field +28h.
+02349805	PublishRow22PreviousView	code	0BF1A662 receives previous worker bank wrapper+8 texture field +28h. TLS-11F4 indexes 0B3F3E60 and the opposite index addresses 0B3F4480.
+0234986B	SelectRow22WaterDepthInput	code	Any common bit of 0BF5F4DC and 0BF5F4DE selects wrapper 0BF63DB8. Otherwise use the default. Distinct from the exact mode test at 0234987D.
+0234987D	TestRow22IndexedWaterInput	code	Mode 1 and flags bit zero plus either indexed dword at 0BF63C78 or 0BF63C80 select 0BF63DC0 for semantic 0BF1A66C.
+0234996D	RefreshRow22InstanceArray	code	00934900 consumes a phase byte equal to one, then uses 0E63A808 for graphics table A, stride 48. Acquire the mode-two lease when the slot resolves.
+0234997A	ScaleRow22ViewConstants	code	0164BE20 receives float 1.0 from 09C7A2DC.
+0234997F	RefreshRow22TemporalConstants	code	Calls 01649DC0 on the active title worker before writing the zero vector.
+02349988	ZeroRow22FrameVector	code	VXORPS at 02349984 zeroes the entire XMM0 argument before 00923DD0.
+023499A5	SelectRow22ContextWrapper	code	0E3CF390 indexed by context+12110h. Missing entry goes to 0234A232. Native job needs the selected context identity before the shared resource path.
+023499F8	BindRow22SharedRdpResources	code	Conditional 0164DB80 call when +0Ch of the active owner matches any of three keys. Other edge goes to 023499FD.
+0234A300	PublishRow22ContextWrapper	code	Cache the wrapper allocated by the missing-entry path, then resume owner selection. Allocation failure handling remains part of the stock contract.
+06513C49	LoadWaterViewLoopCount	code	Load 0BF69B40 and compare against incremented index at 06513C60. Each BF69740 record has stride 70h.
+0BF69B40	WaterTargetBranchWord	data	Confirmed view count by 06513C49..63. World69n observed zero, followed by one active water declaration and callback 02349700.

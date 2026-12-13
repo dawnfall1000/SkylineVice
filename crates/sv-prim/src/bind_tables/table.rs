@@ -169,6 +169,9 @@ pub enum Bound {
     Transient(Arc<TransientConst>),
     /// `bind_graphics_storage` / owner-registered tokens; resolved through `SLOT_RESOLVERS`.
     NativeToken(NonZeroUsize),
+    /// Persistent table A slot whose owner supplies the current generation
+    /// and its lease when a draw consumes it (00934900, row 22).
+    NativeBuffer(Arc<dyn Fn() -> anyhow::Result<crate::startup_reader_chokes::NativeBinding> + Send + Sync>),
 }
 
 impl std::fmt::Debug for Bound {
@@ -181,6 +184,7 @@ impl std::fmt::Debug for Bound {
             Bound::OwnedCpu { bytes, len } => write!(f, "OwnedCpu({} bytes, {len})", bytes.len()),
             Bound::Transient(t) => write!(f, "Transient(generation {} vec4 {} {:?})", t.generation, t.vec4, t.view),
             Bound::NativeToken(t) => write!(f, "NativeToken({:#x})", t.get()),
+            Bound::NativeBuffer(_) => f.write_str("NativeBuffer"),
         }
     }
 }
@@ -204,17 +208,18 @@ impl Bound {
             (Bound::OwnedCpu { bytes: a, len: x }, Bound::OwnedCpu { bytes: b, len: y }) => Arc::ptr_eq(a, b) && x == y,
             (Bound::Transient(a), Bound::Transient(b)) => a.generation == b.generation,
             (Bound::NativeToken(a), Bound::NativeToken(b)) => a == b,
+            (Bound::NativeBuffer(a), Bound::NativeBuffer(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
 
     /// The pointer word the title slot would hold for owner matching and the pending rule.
-    /// Inline buffers, owned CPU copies and transient slices have no title word (0).
+    /// Inline buffers, owned CPU copies, native buffers and transient slices have no title word (0).
     pub fn word(&self) -> usize {
         match self {
             Bound::Record(p) | Bound::NativeToken(p) => p.get(),
             Bound::PendingCpu { ptr, .. } => *ptr,
-            Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_) => 0,
+            Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_) | Bound::NativeBuffer(_) => 0,
         }
     }
 }

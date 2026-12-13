@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69n](docs/engine/boundary-coverage/world62.md#world69n-fragment-facing-and-double-sided-draws) recorded standard_doublesided/20 and reached row 22 callback 02349700 in the active water path.
-- **Next** - Recover row 22 publications 02349940 and 02349720 and verify the selected zero-count water branch.
+- **Last boot** - [world69o and world69p](docs/engine/boundary-coverage/world62.md#world69o and world69p-row-22-cpu-constants-and-instance-leases) reached the tessellation material dispatch and the row 22 shared resource decision in separate boots.
+- **Next** - Map CS2312 and CS674 outputs alongside the selected 0164DB80 resource path.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69o and world69p)
+- [world69o and world69p](docs/engine/boundary-coverage/world62.md#world69o and world69p-row-22-cpu-constants-and-instance-leases) passed 45 binding and 346 integrated tests. World69o recorded 19 model and 12 proxy pairs. World69p verified the CPU constant publishers. Neither established a completed world image.
 
 ### 2026-12-13 (world69n)
 - [world69n](docs/engine/boundary-coverage/world62.md#world69n-fragment-facing-and-double-sided-draws) passed 304 shader and 342 integrated checks. Normal startup recorded 18 model and 12 proxy pairs and one active water declaration.

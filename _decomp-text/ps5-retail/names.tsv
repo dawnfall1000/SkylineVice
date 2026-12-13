@@ -15305,6 +15305,7 @@ va	name	kind
 00923CB0	DcbDispatchIndirectWithStateFlush	function
 00923D92	call_sceAgcDcbSetBaseIndirectArgs_923d92	code
 00923DC5	tail_jump_sceAgcDcbDispatchIndirect_923dc5	code
+00923DD0	PublishFrameVectorAtDC	function
 00924760	BindRetailContextGeometryAndSharedRows	function
 009248CF	ReadGeometryFreeListBindingId	code
 009248FE	ReadGeometryCapacityKeyByOrdinal	code
@@ -15332,6 +15333,7 @@ va	name	kind
 00929083	LoadRetailFrameArrayTexture	code
 009290BE	ReadRetailFrameArraySemantic	code
 009290FC	PublishRetailFrameArrayView	code
+00929C60	BindRetailSampledRecordBySemantic	function
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
@@ -37754,6 +37756,7 @@ va	name	kind
 016481EE	call_cosf_16481ee	code
 0164826B	call_tanf_164826b	code
 0164827C	call_cosf_164827c	code
+01649DC0	UpdateFramePoolFromViewAndTemporalState	function
 01649DD8	reference___stack_chk_guard_1649dd8	code
 0164A42E	call___stack_chk_fail_164a42e	code
 0164A46D	reference___stack_chk_guard_164a46d	code
@@ -37774,6 +37777,7 @@ va	name	kind
 0164AE1B	reference___stack_chk_guard_164ae1b	code
 0164AEEE	reference___stack_chk_guard_164aeee	code
 0164B860	PrimaryCameraSetupRenderPhase_Slot9	function
+0164BE20	UpdateScaledViewFrameConstants	function
 0164CFE0	call___cxa_guard_acquire_164cfe0	code
 0164D017	call___cxa_guard_release_164d017	code
 0164DB80	BindRetailStandardRdpSharedResources	function
@@ -58632,8 +58636,21 @@ va	name	kind
 023490C1	call___stack_chk_fail_23490c1	code
 023490D2	call_atan2f_23490d2	code
 02349700	BindRotatingFrameRow22Inputs	function
+02349704	CallRow22FramePublisher	code
+02349709	RepeatRow22TexturePublication	code
 02349720	BindRow22BillboardAndWaterTextures	function
+023497C3	PublishRow22ResolutionInput	code
+02349805	PublishRow22PreviousView	code
+0234986B	SelectRow22WaterDepthInput	code
+0234987D	TestRow22IndexedWaterInput	code
 02349940	PrepareRow22FrameAndWaterResources	function
+0234996D	RefreshRow22InstanceArray	code
+0234997A	ScaleRow22ViewConstants	code
+0234997F	RefreshRow22TemporalConstants	code
+02349988	ZeroRow22FrameVector	code
+023499A5	SelectRow22ContextWrapper	code
+023499F8	BindRow22SharedRdpResources	code
+0234A300	PublishRow22ContextWrapper	code
 0234A608	call_memcpy_234a608	code
 0234A65E	call_memcpy_234a65e	code
 0234A6B4	call_memcpy_234a6b4	code

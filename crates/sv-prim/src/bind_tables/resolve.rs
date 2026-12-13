@@ -103,6 +103,11 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
     if let Bound::OwnedCpu { bytes, len } = &entry.bound {
         return Resolution::Cpu { ptr: bytes.as_ptr() as usize, len: usize::from(*len) };
     }
+    // A and B share the class-zero table. Never offer a native buffer
+    // to the sampled-image hook, even when it would accept a zero word.
+    if matches!(&entry.bound, Bound::NativeBuffer(_)) && key.table != Table::A {
+        return Resolution::Unresolved(format!("{key:?}: native buffer requires table A"));
+    }
     let word = entry.bound.word();
     if key.table == Table::B {
         match r.sampled_hook(key, word) {
@@ -140,5 +145,10 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
         }
         Bound::OwnedCpu { bytes, len } => Resolution::Cpu { ptr: bytes.as_ptr() as usize, len: usize::from(*len) },
         Bound::Transient(t) => Resolution::Native(transient_binding(t)),
+        Bound::NativeBuffer(current) => match current() {
+            Ok(binding @ NativeBinding::Buffer { .. }) => Resolution::Native(binding),
+            Ok(NativeBinding::Image { .. }) => Resolution::Unresolved(format!("{key:?}: native buffer owner returned an image")),
+            Err(e) => Resolution::Unresolved(format!("{key:?}: {e:#}")),
+        },
     }
 }
