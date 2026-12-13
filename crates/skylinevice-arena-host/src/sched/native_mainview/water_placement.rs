@@ -1,0 +1,291 @@
+//! Wetupdate uses the 0386EFE2/0386F00E transient roots and the queued
+//! 01BC9780 views. Pass 34h lies inside the 00660031 placement interval.
+use crate::sched::row252_placement::{
+    PlacedHandle, PlacedTransient, PlacedView, TransientKey, ViewRole, find_placed_transient,
+    find_placed_view,
+};
+use crate::startup_reader_chokes::Lease;
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+use std::sync::Arc;
+
+const PASS: u32 = 0x34;
+
+pub(super) struct WaterView {
+    pub(super) image: vk::Image,
+    pub(super) view: vk::ImageView,
+    pub(super) format: vk::Format,
+    pub(super) range: vk::ImageSubresourceRange,
+    /// Full backing extent. The selected level is range.base_mip_level.
+    pub(super) extent: vk::Extent2D,
+    pub(super) generation: u64,
+    pub(super) lease: Lease,
+}
+
+fn validate(
+    handle: PlacedHandle,
+    role: ViewRole,
+    mip: Option<u32>,
+    view: vk::ImageView,
+    format: vk::Format,
+    range: vk::ImageSubresourceRange,
+) -> Result<(vk::Image, vk::Extent2D)> {
+    let required = match role {
+        ViewRole::Sampled => vk::ImageUsageFlags::SAMPLED,
+        ViewRole::Storage => vk::ImageUsageFlags::STORAGE,
+        ViewRole::Attachment => bail!("water mip input cannot use an attachment view"),
+    };
+    let PlacedHandle::Image {
+        image,
+        format: native,
+        extent,
+        depth,
+        layers,
+        mip_levels,
+        usage,
+    } = handle
+    else {
+        bail!("water mip backing is a buffer");
+    };
+    ensure!(
+        image != vk::Image::null()
+            && view != vk::ImageView::null()
+            && native != vk::Format::UNDEFINED
+            && native == format
+            && extent.width != 0
+            && extent.height != 0
+            && depth == 1
+            && layers == 1
+            && usage.contains(required),
+        "invalid water {role:?} backing {handle:?} for {view:?} {format:?}"
+    );
+    ensure!(
+        range.level_count != 0
+            && range
+                .base_mip_level
+                .checked_add(range.level_count)
+                .is_some_and(|end| end <= mip_levels)
+            && mip.is_none_or(|n| range.base_mip_level == n && range.level_count == 1)
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.base_array_layer == 0
+            && range.layer_count == 1,
+        "water {role:?} needs a color view of {mip_levels} levels, got {range:?}"
+    );
+    Ok((image, extent))
+}
+
+fn same_root(root: &PlacedTransient, owner: &PlacedTransient) -> Result<()> {
+    ensure!(
+        owner.key == root.key
+            && owner.slot == root.slot
+            && owner.generation == root.generation
+            && owner.descriptor == root.descriptor
+            && owner.handle == root.handle
+            && (owner.first_pass..=owner.last_pass).contains(&PASS),
+        "water mip view has stale placement {owner:?}, expected {root:?}"
+    );
+    Ok(())
+}
+
+// The whole-chain storage alias selected by wetupdate authorizes a
+// write to its base level. Resolve the matching single-level view from
+// the same owner's per-mip table. Never bind a multi-level UAV to Vulkan.
+pub(super) fn wet_output(
+    m: &dyn crate::native_geometry::title_mem::TitleMemory,
+    image: usize,
+    backing: usize,
+    record: usize,
+    wrapper: usize,
+) -> Result<WaterView> {
+    let alias = resolve(image, backing, record, ViewRole::Storage, None)?;
+    if alias.range.level_count == 1 {
+        ensure!(
+            alias.range.base_mip_level == 0,
+            "wetupdate alias misses mip zero"
+        );
+        return Ok(alias);
+    }
+    ensure!(
+        alias.range.base_mip_level == 0,
+        "wetupdate alias misses mip zero"
+    );
+    let table = m.u64_at(wrapper.checked_add(0x48).context("water UAV table")?)? as usize;
+    let base = acquire(
+        image,
+        backing,
+        m.u64_at(table)? as usize,
+        ViewRole::Storage,
+        0,
+    )?;
+    ensure!(
+        alias.image == base.image
+            && alias.generation == base.generation
+            && alias.format == base.format,
+        "wetupdate mip zero differs from storage alias"
+    );
+    Ok(base)
+}
+
+pub(super) fn acquire(
+    image: usize,
+    backing: usize,
+    record: usize,
+    role: ViewRole,
+    mip: u32,
+) -> Result<WaterView> {
+    resolve(image, backing, record, role, Some(mip))
+}
+
+fn resolve(
+    image: usize,
+    backing: usize,
+    record: usize,
+    role: ViewRole,
+    mip: Option<u32>,
+) -> Result<WaterView> {
+    ensure!(
+        image != 0 && backing != 0 && record != 0,
+        "missing water placement identity"
+    );
+    let title = image as *const u8;
+    let key = TransientKey::Guest { backing };
+    let root = find_placed_transient(title, key)?
+        .with_context(|| format!("unplaced water backing {backing:#x}"))?;
+    ensure!(
+        root.key == key
+            && root.descriptor.generation == root.generation
+            && (root.first_pass..=root.last_pass).contains(&PASS),
+        "water backing {root:?} unavailable for pass {PASS:#x}"
+    );
+    let mut guest = [0; 8];
+    let link = record
+        .checked_add(8)
+        .context("water view backing address overflow")?;
+    ensure!(
+        sv_core::startup_title_memory::copy_title_span(link, &mut guest)
+            && u64::from_le_bytes(guest) as usize == backing,
+        "water record {record:#x} does not name backing {backing:#x}"
+    );
+    // A one-deep volume and a 2D image can both have depth=layers=1.
+    let mut kind = [0; 1];
+    let kind_at = backing
+        .checked_add(0x3E)
+        .context("water backing kind address overflow")?;
+    ensure!(
+        sv_core::startup_title_memory::copy_title_span(kind_at, &mut kind) && kind[0] == 1,
+        "water backing {backing:#x} is not a 2D texture"
+    );
+
+    // A late F10 publication supersedes the queued view for the same record.
+    let late = if role == ViewRole::Storage {
+        crate::startup_prim_textureview_late::acquire(image, record)?
+    } else {
+        None
+    };
+    let (view, format, range, view_lease): (_, _, _, Lease) = if let Some((native, owner)) = late {
+        same_root(&root, &owner)?;
+        ensure!(
+            matches!(root.handle, PlacedHandle::Image { image, .. } if image == native.image),
+            "late water view {record:#x} belongs to another image"
+        );
+        (native.view, native.format, native.range, native)
+    } else {
+        let placed = find_placed_view(title, record)
+            .with_context(|| format!("unplaced water {role:?} record {record:#x}"))?;
+        same_root(&root, &placed.backing)?;
+        ensure!(
+            placed.view_record == record
+                && placed.role == role
+                && placed.descriptor.generation == root.generation,
+            "wrong water {role:?} publication for {record:#x}: {placed:?}"
+        );
+        let PlacedView::Image {
+            view,
+            format,
+            range,
+            ..
+        } = placed.view
+        else {
+            bail!("water {role:?} record {record:#x} is not a single image view");
+        };
+        (view, format, range, Arc::new(placed))
+    };
+    let (image, extent) = validate(root.handle, role, mip, view, format, range)?;
+    Ok(WaterView {
+        image,
+        view,
+        format,
+        range,
+        extent,
+        generation: root.generation,
+        lease: Arc::new((view_lease, root)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn water_view_matches_exact_usage_and_single_color_mip() -> Result<()> {
+        let image = vk::Image::from_raw(1);
+        let view = vk::ImageView::from_raw(2);
+        let format = vk::Format::R16_SFLOAT;
+        let extent = vk::Extent2D {
+            width: 512,
+            height: 256,
+        };
+        let range = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .base_mip_level(2)
+            .level_count(1)
+            .layer_count(1);
+        let handle = |usage, depth, layers| PlacedHandle::Image {
+            image,
+            format,
+            extent,
+            depth,
+            layers,
+            mip_levels: 3,
+            usage,
+        };
+        let sampled = vk::ImageUsageFlags::SAMPLED;
+        let storage = vk::ImageUsageFlags::STORAGE;
+        for (role, usage, wrong) in [
+            (ViewRole::Sampled, sampled, storage),
+            (ViewRole::Storage, storage, sampled),
+        ] {
+            let root = handle(usage, 1, 1);
+            let chain = range.base_mip_level(0).level_count(3);
+            validate(root, role, None, view, format, chain)?;
+            assert!(validate(root, role, Some(0), view, format, chain).is_err());
+            assert!(validate(root, role, None, view, format, chain.level_count(4)).is_err());
+            assert_eq!(
+                validate(root, role, Some(2), view, format, range)?,
+                (image, extent)
+            );
+            for bad in [
+                handle(wrong, 1, 1),
+                handle(usage, 2, 1),
+                handle(usage, 1, 2),
+            ] {
+                assert!(validate(bad, role, Some(2), view, format, range).is_err());
+            }
+            for bad in [
+                range.base_mip_level(1),
+                range.level_count(2),
+                range.base_array_layer(1),
+                range.layer_count(2),
+                range.aspect_mask(vk::ImageAspectFlags::DEPTH),
+            ] {
+                assert!(validate(root, role, Some(2), view, format, bad).is_err());
+            }
+            assert!(validate(root, role, Some(3), view, format, range.base_mip_level(3)).is_err());
+            assert!(validate(root, role, Some(2), vk::ImageView::null(), format, range).is_err());
+            assert!(validate(root, role, Some(2), view, vk::Format::R32_SFLOAT, range).is_err());
+            assert!(validate(root, ViewRole::Attachment, Some(2), view, format, range).is_err());
+        }
+        Ok(())
+    }
+}

@@ -212,7 +212,7 @@ fn late(image: usize, view: usize, backing: usize, request_at: usize) -> Result<
 
 /// Lease of the native view for a guest view record; `None` when not native or when
 /// the placement generation changed (the newer placement then owns the view).
-fn acquire(image: usize, view: usize) -> Result<Option<(Arc<NativeView>, PlacedTransient)>> {
+pub(crate) fn acquire(image: usize, view: usize) -> Result<Option<(Arc<NativeView>, PlacedTransient)>> {
     let Some((backing, generation, native)) = VIEWS
         .lock()
         .map_err(|_| anyhow::anyhow!("late texture-view registry poisoned"))?

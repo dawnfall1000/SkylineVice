@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70p](docs/engine/boundary-coverage/world62.md#world70p-water-compute-and-epoch-dependency) Normal startup reached the water wait with seven work items and 15 registered visits. Both wetupdate variants built on Vulkan in a separate test.
-- **Next** - Join type 82 to the placed output views, the source producers and mip generation. Preserve the opposite dependencies and the other type 82 work.
+- **Last boot** - [world70t](docs/engine/boundary-coverage/world62.md#world70t-explicit-terrain-writes-and-mip-plans) Four-layer reached the terrain T32 lookup, 47D4h unresolved. Water prewarmed 18/18.
+- **Next** - Trace terrain heap publication and type 82 water sources.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,15 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70t)
+- [world70t](docs/engine/boundary-coverage/world62.md#world70t-explicit-terrain-writes-and-mip-plans) 471 integrated checks, isolated water fixture, two terrain tests, staged checks and census ran. 011DE090 pending. Normal boot played 450 movie frames before the terrain lookup failed.
+
+### 2026-12-13 (world70s)
+- [world70s](docs/engine/boundary-coverage/world62.md#world70s-live-water-prewarm-and-model-binding-order) 471 integrated tests plus separate Vulkan pipeline test. Staged checks and boundary census ran. 450 movie frames, 19 model and 12 proxy pairs recorded. No world submission.
+
+### 2026-12-13 (world70r)
+- [world70r](docs/engine/boundary-coverage/world62.md#world70r-water-image-generations-and-fast-mips) 471 integrated tests and a separate Vulkan test passed for 18 pipelines. Census and staged checks ran. 450 movie frames, 14 model and 12 proxy pairs recorded. No world submission.
 
 ### 2026-12-13 (world70p)
 - [world70p](docs/engine/boundary-coverage/world62.md#world70p-water-compute-and-epoch-dependency) 467 integrated tests passed. Staged checks and boundary census ran. 450 movie frames, 15 model and 12 proxy pairs recorded. IDA verified 10 names, 12 comments and five pseudo-C bodies. Pool refreshed and Zword synced to revision 35.

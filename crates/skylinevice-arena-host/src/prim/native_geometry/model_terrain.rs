@@ -53,13 +53,9 @@ fn detach(plan: &mut BindPlan, field: u16, table: Table) -> Result<(u32, u16)> {
     Ok((b.binding, key.slot))
 }
 
-fn uint_bank(
-    plan: &mut BindPlan,
-    descriptors: &[Descriptor],
-    feedback: bool,
-) -> Result<(u32, u32)> {
+fn uint_contract(feedback: bool) -> (DescKind, BindingDetail, Source, vk::DescriptorType) {
     let dim = ImageDim::D2;
-    let (kind, detail, source) = if feedback {
+    if feedback {
         (
             DescKind::StorageImage {
                 dim,
@@ -68,6 +64,7 @@ fn uint_bank(
             },
             BindingDetail::RuntimeR32UintImageArray { entry_bytes: 32 },
             Source::TerrainFeedback,
+            vk::DescriptorType::STORAGE_IMAGE,
         )
     } else {
         (
@@ -82,8 +79,17 @@ fn uint_bank(
                 dim,
             },
             Source::TerrainIndirection,
+            SAMPLED,
         )
-    };
+    }
+}
+
+fn uint_bank(
+    plan: &mut BindPlan,
+    descriptors: &[Descriptor],
+    feedback: bool,
+) -> Result<(u32, u32)> {
+    let (kind, detail, _, ty) = uint_contract(feedback);
     let mut matches = descriptors
         .iter()
         .filter(|d| d.detail == detail && d.kind == kind);
@@ -103,15 +109,14 @@ fn uint_bank(
             array_binding: array.binding,
         }
     };
-    let count = descriptors
-        .iter()
-        .find(|d| d.detail == count_detail)
-        .context("missing uint terrain count")?;
+    let mut counts = descriptors.iter().filter(|d| d.detail == count_detail);
+    let count = counts.next().context("missing uint terrain count")?;
     ensure!(
-        count.kind == DescKind::StorageBuffer && !count.writable && count.source == array.source,
+        counts.next().is_none()
+            && count.kind == DescKind::StorageBuffer && !count.writable && count.source == array.source,
         "invalid terrain count {count:?}"
     );
-    let mut claim = |d: &Descriptor| -> Result<u32> {
+    let mut claim = |d: &Descriptor, expected: vk::DescriptorType| -> Result<u32> {
         let id = mapped(plan, PIXEL, d.binding)?;
         let b = plan
             .bindings
@@ -124,6 +129,8 @@ fn uint_bank(
         ensure!(
             d.set == 0
                 && b.stages == PIXEL
+                && b.ty == expected
+                && b.immutable.is_none()
                 && b.kind == d.kind
                 && b.detail == d.detail
                 && b.slot.is_none(),
@@ -138,13 +145,25 @@ fn uint_bank(
         plan.owner_claims.remove(at);
         Ok(id)
     };
-    let pair = (claim(array)?, claim(count)?);
-    plan.bindings
+    // Claim responsibility now, but keep the owner source through
+    // bind_request_views, which still has automatic engine slots to resolve.
+    Ok((claim(array, ty)?, claim(count, STORAGE)?))
+}
+
+fn activate_uint(plan: &mut BindPlan, id: u32, feedback: bool) -> Result<&binder::PlannedBinding> {
+    let (kind, detail, source, ty) = uint_contract(feedback);
+    let b = plan.bindings
         .iter_mut()
-        .find(|b| b.binding == pair.0)
-        .context("terrain bank")?
-        .source = source;
-    Ok(pair)
+        .find(|b| b.binding == id)
+        .context("terrain typed image")?;
+    ensure!(
+        matches!(&b.source, Source::Owner(_))
+            && b.stages == PIXEL && b.ty == ty && b.kind == kind && b.detail == detail
+            && b.slot.is_none() && b.immutable.is_none(),
+        "terrain typed image owner mismatch {b:?}"
+    );
+    b.source = source;
+    Ok(b)
 }
 
 fn page_strides(plan: &BindPlan) -> Result<[u32; 2]> {
@@ -324,15 +343,11 @@ impl Layout {
         {
             writes.push(buffer(binding, &bytes)?);
         }
-        for ((id, count), binding, layout_use) in [
-            (self.indirection, paged, chokes::ImageUse::Sampled),
-            (self.feedback, feedback, chokes::ImageUse::Storage),
+        for ((id, count), binding, layout_use, is_feedback) in [
+            (self.indirection, paged, chokes::ImageUse::Sampled, false),
+            (self.feedback, feedback, chokes::ImageUse::Storage, true),
         ] {
-            let b = plan
-                .bindings
-                .iter()
-                .find(|b| b.binding == id)
-                .context("terrain typed image")?;
+            let b = activate_uint(plan, id, is_feedback)?;
             binder::check_native(b, &binding)?;
             writes.push(buffer(count, &1u32.to_le_bytes())?);
             writes.push(DescriptorWrite {
@@ -347,5 +362,104 @@ impl Layout {
             });
         }
         Ok(writes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stage() -> sv_shader::Lowered {
+        let mut descriptors = Vec::new();
+        for (binding, feedback) in [(8, false), (12, true)] {
+            let (kind, detail, _, _) = uint_contract(feedback);
+            let image = Descriptor {
+                set: 0, binding, kind, detail, writable: feedback,
+                source: sv_shader::ResourcePath {
+                    user_sgpr: 0, chain: vec![(0x10, true)], byte: 0, dynamic: true,
+                },
+            };
+            let count = Descriptor {
+                binding: binding + 1,
+                kind: DescKind::StorageBuffer,
+                writable: false,
+                detail: if feedback {
+                    BindingDetail::RuntimeStorageImageCount { array_binding: binding }
+                } else {
+                    BindingDetail::RuntimeSampledImageCount { array_binding: binding }
+                },
+                ..image.clone()
+            };
+            descriptors.extend([image, count]);
+        }
+        sv_shader::Lowered {
+            stage: sv_shader::Stage::Pixel,
+            key: sv_shader::StageKey { family: 1, ordinal: 5197 },
+            spirv: vec![], workgroup: None, wave: sv_shader::WaveModel::Subgroup,
+            required_subgroup_size: None, descriptors, push: Default::default(),
+            vertex_inputs: vec![], vertex_fetches: vec![], inputs: vec![], outputs: vec![],
+            uses_lds_dwords: 0, fingerprint: 0, notes: vec![], single_sample_contract: false,
+            requires_fragment_quad_control: false,
+        }
+    }
+
+    fn fixture(stage: &sv_shader::Lowered) -> Result<BindPlan> {
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        binder::plan(&user, &[], &[binder::StageProgram {
+            flags: PIXEL, lowered: stage, vertex_tables: vec![], user_end: 2,
+        }])
+    }
+
+    #[test]
+    fn both_uint_claims_allow_automatic_views_until_the_explicit_writes() -> Result<()> {
+        let ps = stage();
+        let mut plan = fixture(&ps)?;
+        let images = uint_bank(&mut plan, &ps.descriptors, false)?;
+        let stores = uint_bank(&mut plan, &ps.descriptors, true)?;
+        assert_eq!((images, stores), ((0, 1), (2, 3)));
+        assert!(plan.owner_claims.is_empty());
+        assert!(plan.bindings.iter().all(|b| matches!(b.source, Source::Owner(_))));
+        let request = PipelineRequest {
+            image: 1, ctx: 0, pass: 0, recipe: 0, primitive: 4,
+            call: DrawCall::Auto { vertex_count: 3, first_vertex: 0, instances: 1 },
+            index_type: None, color_formats: &[], depth_format: vk::Format::UNDEFINED,
+            extent: vk::Extent2D::default(), slots: &[],
+        };
+        let mut plan = binder::bind_request_views(&request, &[], plan)?;
+        assert!(activate_uint(&mut plan, stores.0, false).is_err());
+        assert_eq!(activate_uint(&mut plan, images.0, false)?.source, Source::TerrainIndirection);
+        assert_eq!(activate_uint(&mut plan, stores.0, true)?.source, Source::TerrainFeedback);
+        assert!(activate_uint(&mut plan, images.0, false).is_err());
+        for count in [images.1, stores.1] {
+            assert!(matches!(plan.bindings[count as usize].source, Source::Owner(_)));
+        }
+        assert!(binder::bind_request_views(&request, &[], plan).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn typed_claims_still_require_the_exact_owner_access_and_unique_count() -> Result<()> {
+        let ps = stage();
+        let plan = fixture(&ps)?;
+        for (index, feedback) in [(0, false), (2, true)] {
+            let claim = |d: &[Descriptor]| uint_bank(&mut plan.clone(), d, feedback);
+            let mut wrong = ps.descriptors.clone();
+            wrong[index].kind = DescKind::StorageBuffer;
+            assert!(claim(&wrong).is_err());
+            let mut wrong = ps.descriptors.clone();
+            wrong[index].writable = !feedback;
+            assert!(claim(&wrong).is_err());
+            let mut duplicate = ps.descriptors.clone();
+            duplicate.push(duplicate[index + 1].clone());
+            assert!(claim(&duplicate).is_err());
+            let mut collision = plan.clone();
+            collision.bindings[index].source = Source::ModelImageBank;
+            assert!(uint_bank(&mut collision, &ps.descriptors, feedback).is_err());
+            let mut changed = plan.clone();
+            let (id, _) = uint_bank(&mut changed, &ps.descriptors, feedback)?;
+            changed.bindings[index].source = Source::ModelImageBank;
+            assert!(activate_uint(&mut changed, id, feedback).is_err());
+        }
+        Ok(())
     }
 }

@@ -630,6 +630,22 @@ fn mounted_model_family() -> Result<()> {
                         .is_some_and(|(base, count)| base == 10 && count >= 2), "missing model scalar window");
                     let mut joined = bound.clone();
                     let _layout = super::model_material::claim(&mut joined, &mesh, kind)?;
+                    // Match mesh_route's ordering. A claim reserves explicit banks but
+                    // must still pass through the automatic slot resolver before the
+                    // material supplies those writes. Null views exercise the boundary
+                    // without purporting to verify live image ownership.
+                    let views: Vec<_> = link.keys().into_iter()
+                        .map(|key| (key, crate::startup_reader_draws::SlotView::Null)).collect();
+                    let request = crate::startup_reader_draws::PipelineRequest {
+                        image: 0, ctx: 0, pass: 0, recipe: 0, primitive: 4,
+                        call: crate::startup_reader_draws::DrawCall::Auto {
+                            vertex_count: 1, first_vertex: 0, instances: 1,
+                        },
+                        index_type: None, color_formats: &[], depth_format: ash::vk::Format::UNDEFINED,
+                        extent: ash::vk::Extent2D::default(), slots: &views,
+                    };
+                    let joined = binder::bind_request_views(&request, &programs, joined)
+                        .context("automatic views before explicit model material writes")?;
                     let pushes = super::model_material::push(&joined, 0x1000_0000, kind)?;
                     ensure!(pushes.len() == 2 && pushes.iter().all(|(_, _, bytes)|
                         bytes[40..44] == 0x1000_0000u32.to_le_bytes() && bytes[44..48] == [0; 4]), "model material push");

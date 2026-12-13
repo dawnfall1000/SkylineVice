@@ -1,0 +1,11 @@
+va	name	kind	comment
+064D770C	PublishImMipConstantSemantic	code	Class 3 hash 7E6FE9B6 resolved through 0299ADE0. 03162EF4 uses the 60h byte block in the single-layer water branch.
+064D774D	PublishFastMipSourceSemantic	code	0299ADE0 class 0 hash 84E08DBC. Read at 03162F70 before context slot D8.
+064D7861	PublishFirstFastMipDestinationSemantic	code	Class 1 generated name FastMip1OutputTexture with suffix indexed by component count minus one. 09C5A2DF format, 09ED2A50 suffix table.
+0BF1A580	FastMipDestinationSemantics	data	03162FB7 accesses word slots by 8*(components-1) + 2*outputIndex. The sequence of reflected descriptors varies by shader.
+0BF1A54A	ImMipConstantSemantic	data	064D770C class 3 hash 7E6FE9B6. 03162F5B publishes dimensions and source level.
+0BF1A572	FastMipSampledSemantic	data	064D774D class 0 hash 84E08DBC. Source sampled record is read from the wrapper+38 table.
+09ED2A50	FastMipComponentSuffixes	data	ELF relocation targets 09C59E23, 09C50DF7, 09C66603, 09C54A01 correspond to R, RG, RGB, RGBA. 064D776A reads each suffix.
+03162F8F	BindWetUpdateMipSource	code	Slot D8 with BF1A572. Single-layer 2D reads [wrapper+38][base] before writing later levels.
+03162FF2	BindWetUpdateMipDestination	code	Slot 98 with BF1A580 bank, storage record [wrapper+48][base+1+j] for the 2D branch.
+031630B4	PublishWetUpdateMipRange	code	Slot 288 publishes the written levels before advancing the loop at 031630C4.

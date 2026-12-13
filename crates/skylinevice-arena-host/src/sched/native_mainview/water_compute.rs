@@ -111,24 +111,56 @@ impl Record {
 // Read-only, failure-path inventory. Never use a consumer observation
 // as an earlier job's selection or as evidence of completion.
 pub(super) fn inspect(m: &dyn TitleMemory, image: usize) -> Result<Vec<String>> {
-    use crate::startup_prim_texfamily::{resolve_backing, resolve_view_with_format};
+    use super::{water_mips, water_placement};
+    use crate::sched::row252_placement::{TransientKey, ViewRole, find_placed_transient};
+    use crate::startup_prim_texfamily::resolve_backing;
+    let programs = crate::startup_row181_rest::water_programs(image);
     let describe = |backing: usize| {
         if let Some(b) = resolve_backing(image, backing) {
-            format!(
-                "{backing:#x}/{}:{:?}x{}m{}({:?})",
-                b.generation, b.image.format, b.image.layers, b.image.mips, b.image.usage
-            )
+            format!("{backing:#x}/{}:{:?}", b.generation, b.image.format)
         } else {
-            format!("{backing:#x}/unresolved")
+            match find_placed_transient(image as *const u8, TransientKey::Guest { backing }) {
+                Ok(Some(p)) => format!(
+                    "{backing:#x}/placed {} {:?} {}..{}",
+                    p.generation, p.handle, p.first_pass, p.last_pass
+                ),
+                other => format!("{backing:#x}/{other:?}"),
+            }
         }
     };
     Ok(records(m)?.into_iter().map(|r| {
-        let output = resolve_view_with_format(image, r.output)
-            .map(|(role, _, fmt, _, range)| (role, fmt, range.base_mip_level, range.level_count));
-        let root = r.view.checked_add(8).and_then(|at| m.u64_at(at).ok()).map(|b| describe(b as usize));
-        format!("{}x{} pass={} groups={:?} source={} extra={:?} output={:#x}/{output:?} root={:#x}/{root:?}",
+        let root = r.view.checked_add(8).context("water view address")
+            .and_then(|at| m.u64_at(at)).map(|b| b as usize);
+        let output = root.as_ref().map(|&backing| {
+            let storage = water_placement::wet_output(m, image, backing, r.output, r.view)
+                .map(|v| (v.generation, v.format));
+            (describe(backing),storage)
+        });
+        let wet_pipeline = programs.as_ref().map_err(|e| e.to_string()).and_then(|bank|
+            bank.wet(r.extra.is_some()).map(|p| p.is_compute()).map_err(|e| e.to_string()));
+        let chain = water_mips::plan(m, r.view).map(|p| p.into_iter().map(|d| {
+            let pipeline = programs.as_ref().map_err(|e| e.to_string()).and_then(|bank|
+                bank.mip(d.variation).map(|p| p.is_compute()).map_err(|e| e.to_string()));
+            let views = root.as_ref().map(|&backing| {
+                let read = water_placement::acquire(image, backing, d.sampled, ViewRole::Sampled, d.base);
+                let mut failed = Vec::new();
+                if let Err(e) = &read { failed.push(format!("source: {e:#}")); }
+                for (j, &out) in d.outputs.iter().enumerate() {
+                    let level = d.base + 1 + j as u32;
+                    match water_placement::acquire(image, backing, out, ViewRole::Storage, level) {
+                        Err(e) => failed.push(format!("mip {level}: {e:#}")),
+                        Ok(v) if read.as_ref().is_ok_and(|s| s.generation != v.generation || s.image != v.image) =>
+                            failed.push(format!("mip {level} changed generation")),
+                        Ok(_) => {}
+                    }
+                }
+                failed
+            });
+            (d.variation, pipeline, views)
+        }).collect::<Vec<_>>());
+        format!("{}x{} pass={} pipeline={wet_pipeline:?} groups={:?} source={} extra={:?} output={:#x}/{output:?} mip variants={chain:?}",
             r.size, r.second, 5 + u8::from(r.extra.is_some()), r.groups(),
-            describe(r.source), r.extra.map(describe), r.output, r.view)
+            describe(r.source), r.extra.map(describe), r.output)
     }).collect())
 }
 

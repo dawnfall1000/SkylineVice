@@ -180,7 +180,7 @@ mod tests {
             sv_shader::builder::set_device_fp32_denorm_flush(
                 fp.shader_denorm_flush_to_zero_float32 == vk::TRUE,
             );
-            let result = both(&db, |shader| {
+            let build = |shader: &Lowered| -> Result<()> {
                 let _pipeline = TiledPipeline::build(
                     &instance,
                     physical,
@@ -189,13 +189,36 @@ mod tests {
                     std::slice::from_ref(shader),
                     None,
                 )?;
-                eprintln!("wetupdate {:?} created Vulkan pipeline", shader.key);
+                eprintln!("water {:?} created Vulkan pipeline", shader.key);
                 Ok(())
-            });
+            };
+            let mut errors = Vec::new();
+            if let Err(e) = both(&db, build) {
+                errors.push(format!("{e:#}"));
+            }
+            use super::super::water_fast_mips;
+            match water_fast_mips::mounted() {
+                Ok(Some(init)) => {
+                    for variation in 0..16 {
+                        let outcome = water_fast_mips::lower(
+                            &init,
+                            variation,
+                            EnabledShaderFeatures::default(),
+                        )
+                        .and_then(|shader| build(&shader));
+                        if let Err(e) = outcome {
+                            errors.push(format!("FastMipMaps {variation}: {e:#}"));
+                        }
+                    }
+                }
+                Ok(None) => errors.push("missing init catalog".into()),
+                Err(e) => errors.push(format!("init catalog: {e:#}")),
+            }
             sv_shader::builder::set_device_fp32_denorm_flush(old);
-            // Both pipeline leases have been dropped and no work was submitted.
+            // All pipeline leases have been dropped and no work was submitted.
             unsafe { device.destroy_device(None) };
-            result
+            ensure!(errors.is_empty(), "{}", errors.join("\n"));
+            Ok(())
         })();
         unsafe { instance.destroy_instance(None) };
         result

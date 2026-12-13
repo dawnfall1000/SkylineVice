@@ -69011,6 +69011,7 @@ va	name	kind
 02996928	StoreRetailTintedShadowWritableSemantic	code
 02996A83	reference___stack_chk_guard_2996a83	code
 02996AD7	call___stack_chk_fail_2996ad7	code
+02996AE0	ResolveWetUpdateSemantics	function
 02996B92	reference___stack_chk_guard_2996b92	code
 02996C5A	call___stack_chk_fail_2996c5a	code
 02996CC8	call_memcpy_2996cc8	code
@@ -81914,6 +81915,7 @@ va	name	kind
 031606FD	call_modff_31606fd	code
 03160A1F	UpdateWeatheringVertexBufferFull	code
 031611EF	call_log2f_31611ef	code
+03161F49	SelectPhase82WaterRange	code
 0316208C	CheckPhase82WaterUpdate	code
 031621CA	call_sceAgcAcbWaitRegMem_31621ca	code
 03162324	AssembleWetUpdateRecords	code
@@ -81923,6 +81925,11 @@ va	name	kind
 03162B41	DispatchWetUpdateGrid	code
 03162B9B	DeclareWetUpdateResultViews	code
 03162BCC	PrepareWetUpdateMipChain	code
+03162E1A	PlanWetUpdateSingleLayerMips	code
+03162F8F	BindWetUpdateMipSource	code
+03162FF2	BindWetUpdateMipDestination	code
+03163063	DispatchWetUpdateFastMipMaps	code
+031630B4	PublishWetUpdateMipRange	code
 03163755	VisitWaterUpdateReleaseInputs	code
 031637DF	call_sceAgcCbReleaseMem_31637df	code
 03163DE6	reference___stack_chk_guard_3163de6	code
@@ -171048,6 +171055,10 @@ va	name	kind
 064D736A	call_sceKernelReadTsc_64d736a	code
 064D740A	CallRow180TrailmapRecipeBuilder	code
 064D74B0	RequireRetailRow180LateImmediateEffect	code
+064D770C	PublishImMipConstantSemantic	code
+064D7729	PublishFastMipMapsSelector	code
+064D774D	PublishFastMipSourceSemantic	code
+064D7861	PublishFirstFastMipDestinationSemantic	code
 064D7DCE	CallRow180ResolveStreamCategory26	code
 064D7DD3	CallRow180CascadeProcessingRecipes	code
 064D7DDD	CallRow180ColorPickerResourceInit	code
@@ -266363,6 +266374,7 @@ va	name	kind
 09ECE250	jpt_537A5CD	data
 09ED09E8	funcs_267F3B8	data
 09ED2950	AlternateWorldQueueSourceSelectors	data
+09ED2A50	FastMipComponentSuffixes	data
 09ED2B90	RotatingFrameRow22CallbackCell	data
 09ED2BA0	WaterRotatingRow24Callback	data
 09ED3210	funcs_26D3AF3	data
@@ -269001,6 +269013,10 @@ va	name	kind
 0B3D3B10	g_WaterPoolEffect	data
 0B3D3B18	g_WaterBucketEffect	data
 0B3D3B38	g_WaterEffect_0B3D3B38	data
+0B3D3B40	WetUpdateSourceSemantic	data
+0B3D3B42	WetUpdateStorageSemantic	data
+0B3D3B44	WetUpdateExtraSemantic	data
+0B3D3B46	WetUpdateConstantSemantic	data
 0B3D3B98	g_WaterVehicleRelatedEffect	data
 0B3D3BC0	g_WaterRiverFlowTileCacheEffect	data
 0B3EDC00	g_WaterMicroGeomDistanceTextureEffect	data
@@ -269390,6 +269406,10 @@ va	name	kind
 0BF1A530	g_retailScene64By2Attachment	data
 0BF1A538	g_retailScene127By128Attachment	data
 0BF1A540	g_retailScene64SquareAttachment	data
+0BF1A54A	ImMipConstantSemantic	data
+0BF1A570	FastMipMapsSelector	data
+0BF1A572	FastMipSampledSemantic	data
+0BF1A580	FastMipDestinationSemantics	data
 0BF1A5A8	g_imEffect	data
 0BF1A5B0	g_retailSceneModeSelectedColorTarget	data
 0BF1A5B8	g_orderedUiSourceCell5B8	data

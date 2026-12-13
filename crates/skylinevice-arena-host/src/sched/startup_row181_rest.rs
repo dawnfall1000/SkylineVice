@@ -362,7 +362,9 @@ const DECLARATIONS: [Declaration; 4] = [
     },
 ];
 
+type WaterPrograms = crate::native_mainview::water_programs::Programs;
 struct EffectOwner {
+    water: Option<Arc<std::sync::OnceLock<Arc<WaterPrograms>>>>,
     readiness: Arc<EffectReadiness>,
     selector: u8,
 }
@@ -654,15 +656,33 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_effect(
             }
             None => u8::MAX,
         };
-        state.insert(
-            key,
-            EffectOwner {
-                readiness,
-                selector,
-            },
-        );
+        let water = (d.name == "waterTex" && selector != u8::MAX)
+            .then(|| Arc::new(std::sync::OnceLock::new()));
+        state.insert(key, EffectOwner { readiness: readiness.clone(), selector, water: water.clone() });
+        drop(state);
+        // No renderer locks under EFFECTS. If the declaration retires while
+        // compiling, discard the batch instead of publishing to a new owner.
+        if let Some(slot) = water {
+            match WaterPrograms::build(&readiness) {
+                Ok(programs) => {
+                    let _ = slot.set(Arc::new(programs));
+                }
+                Err(e) => eprintln!("SkylineVice water prewarm unavailable: {e:#}"),
+            }
+        }
         Ok(1)
     })
+}
+
+pub(crate) fn water_programs(image: usize) -> Result<Arc<WaterPrograms>> {
+    let id = DECLARATIONS.iter().position(|d| d.name == "waterTex").context("missing waterTex declaration")?;
+    let state = EFFECTS.lock().map_err(|_| anyhow::anyhow!("effect lock poisoned"))?;
+    state.get(&(image,id)).and_then(|owner| owner.water.as_ref()?.get().cloned()).context("water pipelines not prepared")
+}
+
+pub(crate) fn retire_water_programs() -> bool {
+    let mut state = EFFECTS.lock().unwrap_or_else(|e| e.into_inner());
+    state.values_mut().filter_map(|owner| owner.water.take()).count() != 0
 }
 
 /// Clone the mounted declaration lease for an eventual native pass consumer.

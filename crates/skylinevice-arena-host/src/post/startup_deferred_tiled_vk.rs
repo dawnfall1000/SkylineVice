@@ -381,6 +381,8 @@ fn check_device(
             ),
             61 => subgroup_ops |= vk::SubgroupFeatureFlags::BASIC,
             64 => subgroup_ops |= vk::SubgroupFeatureFlags::BALLOT,
+            // FastMipMaps two-level variants exchange results between lanes.
+            sv_shader::builder::cap::GROUP_NON_UNIFORM_SHUFFLE => subgroup_ops |= vk::SubgroupFeatureFlags::SHUFFLE,
             4465 => ensure!(
                 float.shader_denorm_flush_to_zero_float32 != 0,
                 "tiled stage needs float32 denorm flush"

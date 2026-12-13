@@ -1,0 +1,13 @@
+va	name	kind	comment
+02996AE0	ResolveWetUpdateSemantics	function	0299ADE0 resolves source C537243E class 0, output B33867DB class 1, extra 61FB715E class 0 and constants 2DFB421D class 3. Mounted CS2900/2901 link matches.
+0B3D3B40	WetUpdateSourceSemantic	data	Class 0 C537243E. Texture+28 published through slot D8 at 03162A31.
+0B3D3B42	WetUpdateStorageSemantic	data	Class 1 B33867DB. Item+20 storage view through slot 98 at 03162A4A.
+0B3D3B44	WetUpdateExtraSemantic	data	Class 0 61FB715E. Only present for CS2901 at 03162ACD.
+0B3D3B46	WetUpdateConstantSemantic	data	Class 3 2DFB421D. Sixteen bytes at 03162AA7. Cleared after batch.
+0386EF40	CreateWaterReflectionViews	function	Includes wetupdate targets. 0386EFE2 and 0386F00E use 00660031 lifetime for three format 0D targets and one format 33. Optional roots at BF68E70/78/98.
+062E0E00	BuildWaterTransientMipOrSingleLevelTargetBank	function	Mip branch at 062E0E38 uses 03DEB3A0 when keyed then 01BC9780. Publishes root +8 and storage +20 at stride 8 per index.
+03161F49	SelectPhase82WaterRange	code	011F5120 with ESI 34h before the water gate. Within the 31h..66h interval.
+064D7729	PublishFastMipMapsSelector	code	064D7547 compares 8CBEA8C4. Byte BF1A570 is 107 for im in the init archive. FF on miss.
+0BF1A570	FastMipMapsSelector	data	03163007 uses this im technique index before selecting the FastMipMaps compute pass.
+03162E1A	PlanWetUpdateSingleLayerMips	code	Kind 1 single layer. Reserve final four levels. Texture+3F maps to components via 09E8D0F4. Read view+38 and write view+48 tables.
+03163063	DispatchWetUpdateFastMipMaps	code	Context slot 168. Source dimensions shifted right four. Variation (components-1)*4 + levels-1 corresponds to init im passes 123..138, CS16..31. Range publication at 031630B4.
