@@ -1,0 +1,8 @@
+va	name	kind	comment
+062D9DDB	CullMainWaterPatchBlock	code	Main caller passes receiver+58h and receiver+A8h, R9D=1, six planes and stack flag 1. Returns to cookie check and epilogue.
+062CF4D8	PublishCullWaterPatchPlanes	code	062CF030 with scene presence, ESI=EDX=0 and XMM0=0. F186 reused with both capacities zero.
+062CF4E3	ResetCulledWaterPatchCounters	code	062CDE90 on R14 saved from fifth argument, distinct destination block. Reset before rotating reads even if no generated patches.
+062CF502	DeclareWaterPatchPairRead	code	Main block+8h root to +28h view, kind 83h with view span at +12h. CS2909 USER2+0 reads packed XY at PC 54h.
+062CF832	SelectWaterPatchCullTechnique	code	Effect B3D3958 selector B3D3962 with saved R9D variation. Mounted WMG_CullPatches variation 0 CS2908 and 1 CS2909.
+062CF9AA	DispatchWaterPatchCullIndirect	code	00923CB0 using main block+38h, offset zero. CS2906 PC 1668h adds ceil(clipped_count/64) to X. CS2909 writes secondary counters and typed patch pairs.
+062CFA20	ClearWaterPatchCullConstants	code	After restoring active camera clear B3D39C2 if populated and reset its pending count.

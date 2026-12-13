@@ -180,6 +180,8 @@ Use `target/<label>/archive/verified.json` only after a successful run. The audi
 
 `archive/patch_receipts.tsv` joins CS2902 to CS2904 or CS2906 by frame owner, epoch, slot, generation, primary command and patch count. CS2907 must follow in that log with the same frame and command, arguments at +20h and both capacities matching. Check `next_observed` for incomplete chains. Log-once suppression can hide later commands. Malformed, ambiguous and unmatched observations remain visible. A chain establishes recording only.
 
+The cull reset uses a separate block. For a nonempty list, `cull_reset_paired` requires matching generation through CS2907. Empty lists require the two resets without an intervening generator. A subsequent `cull_chain` requires CS2909 on that primary with adequate output capacity. A lone cull reset remains visible as `cull_reset_without_successor`. The world71v receipt demonstrates this case.
+
 The world71s receipt includes three useful regression cases. World71q stopped after reset, world71r after direct generation, and world71s recorded all three before the T0 refusal at line 14251. The scan lists that refusal in `blockers.tsv` even though the next culling shader CS2909 has handlers for all 970 reachable instructions. CS2907 has 368 reachable bytes in a 408-byte span. The remaining 40 bytes stay explicitly unvisited.
 
 ## world70ze recheck

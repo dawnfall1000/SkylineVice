@@ -19,7 +19,7 @@ fn validate(desc: TxdViewDescription) -> Result<()> {
             && desc.extent.depth == 1
             && range.layer_count == 1
             && range.aspect_mask == vk::ImageAspectFlags::COLOR,
-        "CS725 requires a published 2D color view, got {desc:?}"
+        "water dictionary requires a published 2D color view, got {desc:?}"
     );
     // The shared compute numeric table covers uncompressed formats. Vulkan
     // BC1 through BC7 all return floating-point components on sampled reads.
@@ -27,7 +27,7 @@ fn validate(desc: TxdViewDescription) -> Result<()> {
         .contains(&desc.format.as_raw());
     ensure!(
         bc || view_comp(desc.format, range.aspect_mask) == Some(Comp::Float),
-        "CS725 requires float sampling, got {:?}",
+        "water dictionary requires float sampling, got {:?}",
         desc.format
     );
     Ok(())
@@ -42,7 +42,7 @@ pub(super) fn acquire(m: &dyn TitleMemory, texture: usize) -> Result<NativeBindi
         .acquire_published(texture, record, token)
         .with_context(|| {
             format!(
-                "CS725 missing mounted TXD texture={texture:#x} record={record:#x} token={token:#x}"
+                "water missing mounted TXD texture={texture:#x} record={record:#x} token={token:#x}"
             )
         })?;
     let desc = lease.description();

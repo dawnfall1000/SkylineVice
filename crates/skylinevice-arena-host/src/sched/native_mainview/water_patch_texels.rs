@@ -24,8 +24,54 @@ pub(super) fn acquire(
     storage: bool,
     pass: u16,
 ) -> Result<Endpoint> {
+    let role = if storage { Role::Write } else { Role::Work };
+    endpoint(m, image, record, count, role, pass)
+}
+
+/// 062CF502: CS2909 USER2+0 reads the sampled alias at block->root(+8)+28h.
+/// The direct writer at block+10h proves the typed allocation and lifetime.
+pub(super) fn read_patches(
+    m: &dyn TitleMemory,
+    image: usize,
+    record: usize,
+    writer: usize,
+    count: u32,
+    pass: u16,
+) -> Result<Endpoint> {
+    endpoint(
+        m,
+        image,
+        writer,
+        count,
+        Role::Read { sampled: record },
+        pass,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Role {
+    Work,
+    Write,
+    Read { sampled: usize },
+}
+
+fn endpoint(
+    m: &dyn TitleMemory,
+    image: usize,
+    record: usize,
+    count: u32,
+    role: Role,
+    pass: u16,
+) -> Result<Endpoint> {
     ensure!(record != 0 && count != 0, "missing water texel window");
-    let (root, format, stride, ty) = if storage {
+    let storage = matches!(role, Role::Write);
+    let patches = !matches!(role, Role::Work);
+    let ty = if storage {
+        vk::DescriptorType::STORAGE_TEXEL_BUFFER
+    } else {
+        vk::DescriptorType::UNIFORM_TEXEL_BUFFER
+    };
+    let (root, format, stride) = if patches {
         let v = raw::acquire(image, record)?.context("missing water patch raw view")?;
         ensure!(
             matches!(
@@ -39,12 +85,7 @@ pub(super) fn acquire(
             "water patch output shape {:?}",
             v.shape
         );
-        (
-            v.root,
-            vk::Format::R32G32_UINT,
-            8,
-            vk::DescriptorType::STORAGE_TEXEL_BUFFER,
-        )
+        (v.root, vk::Format::R32G32_UINT, 8)
     } else {
         // 01345209 copies one dword per group. Read the packed word
         // without converting its two halfwords to floating point.
@@ -55,12 +96,7 @@ pub(super) fn acquire(
                 && m.u16_at(root + 12)? & 0xfff == 4,
             "water work root mismatch"
         );
-        (
-            root,
-            vk::Format::R32_UINT,
-            4,
-            vk::DescriptorType::UNIFORM_TEXEL_BUFFER,
-        )
+        (root, vk::Format::R32_UINT, 4)
     };
     let mut binding = startup_reader_chokes::resolve_binding(image, record)?
         .context("unresolved water texel alias")?;
@@ -81,7 +117,7 @@ pub(super) fn acquire(
         *offset == 0
             && *shader_offset == 0
             && *range >= bytes
-            && (!storage || *range == bytes)
+            && (!patches || *range == bytes)
             && element_stride.is_none_or(|s| s == stride)
             && declared.is_none_or(|f| f == format),
         "water texel window {offset}+{range} bias={shader_offset} declared={declared:?} stride={element_stride:?} expected {count}x{stride}"
@@ -91,6 +127,47 @@ pub(super) fn acquire(
     let info = vk::DescriptorBufferInfo::default()
         .buffer(*buffer)
         .range(bytes);
+    let sampled_lease = if let Role::Read { sampled } = role {
+        ensure!(
+            sampled != 0
+                && root != 0
+                && m.u64_at(root.checked_add(0x28).context("patch root overflow")?)? as usize
+                    == sampled
+                && m.u64_at(
+                    sampled
+                        .checked_add(8)
+                        .context("sampled patch record overflow")?
+                )? as usize
+                    == root,
+            "CS2909 sampled record {sampled:#x} does not match patch root {root:#x}"
+        );
+        let NativeBinding::Buffer {
+            buffer,
+            offset,
+            range,
+            shader_offset,
+            element_stride,
+            format: declared,
+            lease,
+            ..
+        } = startup_reader_chokes::resolve_binding(image, sampled)?
+            .context("unresolved CS2909 sampled patch view")?
+        else {
+            bail!("image in CS2909 patch buffer slot")
+        };
+        ensure!(
+            buffer == info.buffer
+                && offset == info.offset
+                && range == info.range
+                && shader_offset == 0
+                && element_stride.is_none_or(|s| s == stride)
+                && declared.is_none_or(|f| f == format),
+            "CS2909 sampled patch window {buffer:?} {offset}+{range} bias={shader_offset} stride={element_stride:?} format={declared:?} differs from writer {info:?}"
+        );
+        Some(lease)
+    } else {
+        None
+    };
     let view = if let Some((id, first, last)) =
         sv_prim::startup_prim_keyedtarget::transient_buffer_interval(image, root)
     {
@@ -99,14 +176,22 @@ pub(super) fn acquire(
         let owner = placed.lease();
         let alias = raw::acquire(image, record)?.context("missing keyed patch view")?;
         ensure!(
-            storage && alias.root == root && placed.buffer == info.buffer
-                && placed.size == bytes && placed.stride == stride
+            patches
+                && alias.root == root
+                && placed.buffer == info.buffer
+                && placed.size == bytes
+                && placed.stride == stride
                 && placed.engine_format == 0x11
-                && placed.usage().contains(vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
-                    | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER)
-                && alias.backing_generation == std::sync::Arc::as_ptr(&owner).cast::<()>().addr() as u64,
+                && placed.usage().contains(
+                    vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
+                        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
+                )
+                && alias.backing_generation
+                    == std::sync::Arc::as_ptr(&owner).cast::<()>().addr() as u64,
             "keyed patch view changed at range {pass} id={id} size={} stride={} format={:#x}",
-            placed.size, placed.stride, placed.engine_format
+            placed.size,
+            placed.stride,
+            placed.engine_format
         );
         startup_texel_views::mark_texel_capable(placed.buffer, std::sync::Arc::downgrade(&owner));
         startup_texel_views::provide(&binding, ty)?
@@ -124,10 +209,13 @@ pub(super) fn acquire(
             view: view.view,
             format,
             comp: sv_shader::Comp::Uint,
-            components: if storage { 2 } else { 1 },
+            components: if patches { 2 } else { 1 },
             storage,
         },
-        lease: view.lease,
+        lease: match sampled_lease {
+            Some(sampled) => std::sync::Arc::new((view.lease, sampled)),
+            None => view.lease,
+        },
         range: info,
     })
 }

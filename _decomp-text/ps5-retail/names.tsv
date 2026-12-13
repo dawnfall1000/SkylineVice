@@ -167910,6 +167910,12 @@ va	name	kind
 062CF3B0	RenderWaterSceneAdditionalPass	function
 062CF3C4	reference___stack_chk_guard_62cf3c4	code
 062CF41B	call_memcpy_62cf41b	code
+062CF4D8	PublishCullWaterPatchPlanes	code
+062CF4E3	ResetCulledWaterPatchCounters	code
+062CF502	DeclareWaterPatchPairRead	code
+062CF832	SelectWaterPatchCullTechnique	code
+062CF9AA	DispatchWaterPatchCullIndirect	code
+062CFA20	ClearWaterPatchCullConstants	code
 062CFA85	reference___stack_chk_guard_62cfa85	code
 062CFC5D	call___stack_chk_fail_62cfc5d	code
 062CFC85	reference___stack_chk_guard_62cfc85	code
@@ -167983,6 +167989,7 @@ va	name	kind
 062D9885	DeriveWaterPatchRelativeFrustum	code
 062D9A71	TransposeWaterPatchPlaneVectors	code
 062D9BEA	InvokeWaterMainPatchPasses	code
+062D9DDB	CullMainWaterPatchBlock	code
 062D9DE0	reference___stack_chk_guard_62d9de0	code
 062D9E55	call___stack_chk_fail_62d9e55	code
 062D9EB0	BindActiveWaterViewHistoryPair	function

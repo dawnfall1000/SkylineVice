@@ -73,7 +73,7 @@ pub(super) fn remap(records: &[u8], work: &[u8], count: u32) -> Result<Bank> {
 // The rotating 0394FEC0 bank is directly CPU-written. The work list
 // instead comes from 01345209. Allocation identity alone is not proof
 // that the initial upload still contains this rotation's title bytes.
-fn snapshot(
+pub(super) fn snapshot(
     m: &dyn crate::native_geometry::title_mem::TitleMemory,
     image: usize,
     view: usize,

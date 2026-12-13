@@ -13,7 +13,7 @@ use anyhow::{Context, Result, bail, ensure};
 use sv_frame::frame_graph::{JobCtx, JobServices};
 use sv_prim::bind_tables::{Bound, Route, SlotClass, publish_transient};
 
-fn default(m: &dyn TitleMemory) -> Result<usize> {
+pub(super) fn default(m: &dyn TitleMemory) -> Result<usize> {
     let texture = m.global_ptr(0x0E76_9EF0)?;
     ensure!(texture != 0, "missing default patch texture");
     Ok(m.u64_at(texture + 0x28)? as usize)

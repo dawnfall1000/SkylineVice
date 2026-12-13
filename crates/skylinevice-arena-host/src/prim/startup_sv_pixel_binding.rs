@@ -187,6 +187,23 @@ pub(crate) fn lower_pass_stage_with_features(
         }
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
+    if id.family == 5 && matches!(id.ordinal, 2908 | 2909) {
+        ensure!(matches!((id.ordinal, sv_shader::fnv1a64(input.code)),
+            (2908, 0x3bbd_ef59_d673_a91e) | (2909, 0xb603_ff6a_27e2_7aca)),
+            "water cull stage changed");
+        // WMG_CullPatches consumes and produces packed 8-byte patch pairs.
+        // CS2909 1050..10C0 and CS2908 077C..07EC choose either
+        // max(ceil(log2(size))-1,0) or one mip finer, clamped to 0.
+        // The sampler and red mask are verified again in gather_integral_red.
+        let mut hints = sv_shader::reflect::ReflectOptions {
+            integral_red_border_gather: true,
+            ..Default::default()
+        };
+        for offset in [0, 0x40, 0x60, 0xd0] {
+            hints.comp_hints.insert(sv_shader::ResourcePath::user(2, offset).key(), sv_shader::Comp::Uint);
+        }
+        return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
+    }
     if (id.family,id.ordinal)==(5,2907) {
         ensure!(sv_shader::fnv1a64(input.code)==0x9ddc_8866_5cce_e5d1, "CS2907 code changed");
         // 062CE870 reuses the direct generator's R32G32_UINT output.

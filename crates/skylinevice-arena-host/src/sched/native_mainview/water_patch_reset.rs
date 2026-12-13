@@ -1,5 +1,5 @@
-//! 0386E5A0 constructs four blocks through 0386E620. Only the main
-//! block at +58 participates in 062CE2A4. The reset has no camera,
+//! 0386E5A0 constructs four blocks through 0386E620. 062CE2A4 resets
+//! +58 and 062CF3B0 resets +A8 for culling. The reset has no camera,
 //! sampled inputs or work-list dependency. Do not elide it for count=0.
 use super::{services, water_patch_program};
 use crate::{
@@ -93,14 +93,41 @@ pub(super) fn reset(
     segment: vk::CommandBuffer,
     frame: sv_frame::FrameGeneration,
     t: &mut BindTables,
+    emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<String> {
+    reset_block(m, image, receiver, 0x58, segment, frame, t, emit)
+}
+
+pub(super) fn reset_cull(
+    m: &dyn TitleMemory,
+    image: usize,
+    receiver: usize,
+    segment: vk::CommandBuffer,
+    frame: sv_frame::FrameGeneration,
+    t: &mut BindTables,
+    emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<String> {
+    reset_block(m, image, receiver, 0xA8, segment, frame, t, emit)
+}
+
+fn reset_block(
+    m: &dyn TitleMemory,
+    image: usize,
+    receiver: usize,
+    offset: usize,
+    segment: vk::CommandBuffer,
+    frame: sv_frame::FrameGeneration,
+    t: &mut BindTables,
     mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
 ) -> Result<String> {
     receiver
         .checked_add(0xf0)
         .context("water patch receiver overflow")?;
-    let block = receiver + 0x58;
+    let block = receiver + offset;
+    let cull = offset == 0xA8;
+    let site = if cull { "062CF3B0" } else { "062CE2A4" };
     let count = m.u32_at(receiver + 0x4c)?;
-    let flags = [m.u8_at(block + 0x48)?, m.u8_at(receiver + 0xf0)?];
+    let flags = [m.u8_at(receiver + 0xA0)?, m.u8_at(receiver + 0xf0)?];
     let direct = [
         m.u64_at(receiver + 0x50)?,
         m.u64_at(block + 8)?,
@@ -127,7 +154,7 @@ pub(super) fn reset(
     );
     ensure!(
         a.is_ok() && b.is_ok() && selected == Some((850, 0)),
-        "062CE2A4 needs patch inputs {details}"
+        "{site} needs patch inputs {details}"
     );
     let outputs = [a?, b?];
     separate(outputs[0].info, outputs[1].info)?;
@@ -178,8 +205,13 @@ pub(super) fn reset(
         }
     })
     .with_context(|| details.clone())?;
-    super::job::log_once("water-patch-reset", || {
-        format!("water patch CS2902 recorded {frame:?} command={segment:?} groups=1x1x1 {details}")
+    let (key, message) = if cull {
+        ("water-cull-reset", "water cull CS2902 recorded")
+    } else {
+        ("water-patch-reset", "water patch CS2902 recorded")
+    };
+    super::job::log_once(key, || {
+        format!("{message} {frame:?} command={segment:?} groups=1x1x1 {details}")
     });
     Ok(details)
 }

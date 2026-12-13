@@ -265,7 +265,7 @@ mod tests {
                 Ok(Some(db)) => {
                     for (selector, variation, ordinal) in [
                         (0, 0, 2902), (1, 0, 2903), (1, 1, 2904), (1, 2, 2905),
-                        (1, 3, 2906), (1, 4, 2907), (1, 5, 2907),
+                        (1, 3, 2906), (1, 4, 2907), (1, 5, 2907), (2, 0, 2908), (2, 1, 2909),
                     ] {
                         let outcome = (|| -> Result<()> {
                             let effect = db.effect(name).context("missing water patch effect")?;
@@ -282,6 +282,21 @@ mod tests {
                                     &db, &pass.stages, id, capabilities)?
                             };
                             ensure!(!shader.requires_explicit_gather_lod(), "patch LOD gather not portable");
+                            if matches!(ordinal, 2908 | 2909) {
+                                for offset in [0x40, 0x60] {
+                                    ensure!(shader.descriptors.iter().any(|d| !d.writable
+                                        && d.source == sv_shader::ResourcePath::user(2,offset)
+                                        && d.kind==sv_shader::DescKind::SampledImage{dim:sv_shader::ImageDim::D2,
+                                            arrayed:false,ms:false,comp:sv_shader::Comp::Uint}),
+                                        "CS{ordinal} cull uint texture at {offset:x}");
+                                }
+                                for (offset, storage) in [(0,false),(0xd0,true)] {
+                                    ensure!(shader.descriptors.iter().any(|d| d.writable==storage
+                                        && d.source == sv_shader::ResourcePath::user(2,offset)
+                                        && d.kind==sv_shader::DescKind::TexelBuffer{storage,comp:sv_shader::Comp::Uint}),
+                                        "CS{ordinal} cull patch pair at {offset:x}");
+                                }
+                            }
                             if ordinal==2907 {
                                 ensure!(shader.descriptors.iter().any(|d| d.writable
                                     && d.source == sv_shader::ResourcePath::user(2,16)

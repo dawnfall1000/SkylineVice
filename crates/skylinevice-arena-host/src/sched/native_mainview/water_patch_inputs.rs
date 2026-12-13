@@ -42,15 +42,37 @@ pub(super) fn publish(
     tls: usize,
     receiver: usize,
     t: &mut BindTables,
-    mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
+    emit: impl FnMut(u64, u64, u32) -> Result<()>,
 ) -> Result<[usize; 5]> {
+    publish_inputs(m, tls, receiver, t, emit)
+}
+
+/// 062CF3B0 calls 062CED50 after the cull reset. Only the main patch
+/// caller follows those four rotating inputs with the direct texture.
+pub(super) fn publish_rotating(
+    m: &dyn TitleMemory,
+    tls: usize,
+    receiver: usize,
+    t: &mut BindTables,
+    emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<[usize; 4]> {
+    publish_inputs(m, tls, receiver, t, emit)
+}
+
+fn publish_inputs<const N: usize>(
+    m: &dyn TitleMemory,
+    tls: usize,
+    receiver: usize,
+    t: &mut BindTables,
+    mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<[usize; N]> {
     let mut failures = Vec::new();
-    let mut roots = [0; 5];
-    let mut views = [0; 5];
-    let mut ids = [0; 5];
-    let mut registrations = [0; 5];
+    let mut roots = [0; N];
+    let mut views = [0; N];
+    let mut ids = [0; N];
+    let mut registrations = [0; N];
     let capacity = m.u16_at(m.global(0x0E7B_BC50));
-    for (i, semantic) in SEMANTICS.into_iter().enumerate() {
+    for (i, semantic) in SEMANTICS.into_iter().take(N).enumerate() {
         match m.u16_at(m.global(semantic)) {
             Ok(id) if usize::from(id >> 2) < SlotClass::C0.slots() => ids[i] = id,
             Ok(id) => failures.push(format!("{semantic:08X} invalid C0 id {id:#x}")),
@@ -167,6 +189,32 @@ mod tests {
                 0
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn cull_reads_only_the_four_rotating_inputs() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u64(RECEIVER + 0x50, u64::MAX)?;
+        m.write(m.g(0x0B3D_3998), &u16::MAX.to_le_bytes())?;
+        let mut t = BindTables::new(false);
+        t.bind(
+            Route::GraphicsOnly,
+            SlotClass::C0,
+            5 << 2,
+            Bound::record(0x80000),
+        )?;
+        let mut seen = Vec::new();
+        let views = publish_rotating(&m, TLS, RECEIVER, &mut t, |root, _, _| {
+            seen.push(root);
+            Ok(())
+        })?;
+        assert_eq!(seen, [0x60000, 0x60100]);
+        assert_eq!(views, [0x70000, 0x70001, 0x70002, 0x70003]);
+        for (i, view) in views.into_iter().enumerate() {
+            assert_eq!(t.gfx.get(SlotClass::C0, i + 1).unwrap().word(), view);
+        }
+        assert_eq!(t.gfx.get(SlotClass::C0, 5).unwrap().word(), 0x80000);
         Ok(())
     }
 

@@ -16,7 +16,7 @@ use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Lowered, ResourcePath};
 
 pub(super) type Slots = BTreeMap<String, Bound>;
 
-fn bound(image: usize, slot: &Bound) -> Result<NativeBinding> {
+pub(super) fn bound(image: usize, slot: &Bound) -> Result<NativeBinding> {
     match slot {
         Bound::Transient(t) => Ok(sv_prim::bind_tables::resolve::transient_binding(t)),
         Bound::Record(p) => chokes::resolve_binding(image, p.get())?
@@ -25,7 +25,7 @@ fn bound(image: usize, slot: &Bound) -> Result<NativeBinding> {
     }
 }
 
-fn sampled(
+pub(super) fn sampled(
     binding: &NativeBinding,
     expected: Option<vk::Format>,
 ) -> Result<(Resource, Lease, vk::ImageView)> {
@@ -119,7 +119,11 @@ fn push(shader: &Lowered) -> Result<Vec<u32>> {
     Ok(words)
 }
 
-fn buffer(binding: NativeBinding, expected: u64, exact: bool) -> Result<(Resource, Lease)> {
+pub(super) fn buffer(
+    binding: NativeBinding,
+    expected: u64,
+    exact: bool,
+) -> Result<(Resource, Lease)> {
     let NativeBinding::Buffer {
         buffer,
         offset,
@@ -154,10 +158,10 @@ pub(super) struct Written {
 // 0008EB20..49 loads record+18h as an address (not a view identity)
 // for a non-pending F slot. Both mounted direct stages load exactly
 // three dwords at +10h/+14h/+18h, PCs 578h and 58Ch.
-fn address_prefix(
+pub(super) fn address_prefix<const N: usize>(
     m: &dyn crate::native_geometry::title_mem::TitleMemory,
     record: usize,
-) -> Result<[u8; 28]> {
+) -> Result<[u8; N]> {
     let at = record
         .checked_add(0x18)
         .context("water F address overflow")?;
@@ -165,10 +169,10 @@ fn address_prefix(
     m.read_gpu_input(at, &mut addr)?;
     let address = usize::from_le_bytes(addr);
     ensure!(
-        address != 0 && address.checked_add(28).is_some(),
+        address != 0 && address.checked_add(N).is_some(),
         "invalid patch F backing {address:x}"
     );
-    let mut bytes = [0; 28];
+    let mut bytes = [0; N];
     m.read_gpu_input(address, &mut bytes)
         .with_context(|| format!("water F record={record:x} backing={address:x}"))?;
     Ok(bytes)
@@ -180,9 +184,9 @@ fn patch_f_slot_reads_backing_instead_of_inline_record() -> Result<()> {
     let mut m = FakeMemory::default();
     m.put_u64(0x20018, 0x31000)?;
     m.write(0x31000, &[0x5a; 28])?;
-    assert_eq!(address_prefix(&m, 0x20000)?, [0x5a; 28]);
+    assert_eq!(address_prefix::<28>(&m, 0x20000)?, [0x5a; 28]);
     m.put_u64(0x20018, 0)?;
-    assert!(address_prefix(&m, 0x20000).is_err());
+    assert!(address_prefix::<28>(&m, 0x20000).is_err());
     Ok(())
 }
 
@@ -286,7 +290,7 @@ pub(super) fn record(
                 "USER[4]+0x0" => super::water_ocean_resources::constants(&bank.bank.records)?,
                 "USER[2][0x10b8]+0x0" => match entry()? {
                     Bound::Record(p) => {
-                        super::water_ocean_resources::constants(&address_prefix(m, p.get())?)?
+                        super::water_ocean_resources::constants(&address_prefix::<28>(m, p.get())?)?
                     }
                     other => buffer(bound(image, other)?, 28, false)?,
                 },

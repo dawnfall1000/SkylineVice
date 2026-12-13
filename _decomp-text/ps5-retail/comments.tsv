@@ -233071,6 +233071,12 @@ va	kind	text
 062CF39B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CF3C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CF41B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062CF4D8	line_rpt	world71t [e969f516e923:3] | 062CF030 with scene presence, ESI=EDX=0 and XMM0=0. F186 reused with both capacities zero.
+062CF4E3	line_rpt	world71t [e969f516e923:4] | 062CDE90 on R14 saved from fifth argument, distinct destination block. Reset before rotating reads even if no generated patches.
+062CF502	line_rpt	world71t [e969f516e923:5] | Main block+8h root to +28h view, kind 83h with view span at +12h. CS2909 USER2+0 reads packed XY at PC 54h.
+062CF832	line_rpt	world71t [e969f516e923:6] | Effect B3D3958 selector B3D3962 with saved R9D variation. Mounted WMG_CullPatches variation 0 CS2908 and 1 CS2909.
+062CF9AA	line_rpt	world71t [e969f516e923:7] | 00923CB0 using main block+38h, offset zero. CS2906 PC 1668h adds ceil(clipped_count/64) to X. CS2909 writes secondary counters and typed patch pairs.
+062CFA20	line_rpt	world71t [e969f516e923:8] | After restoring active camera clear B3D39C2 if populated and reset its pending count.
 062CFA85	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CFC5D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CFC85	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -233151,6 +233157,7 @@ va	kind	text
 062D9885	line_rpt	world71k [099528b64b2f:6] | 01969FC0 on the private camera with translated view matrix and EDX zero. Translation subtracts original camera+F0h xyz.
 062D9A71	line_rpt	world71k [099528b64b2f:7] | Stack argument to 062CE1B0 comprises four columns of +5C0h and first two columns of +600h. The six float4 vectors reach constants +20h..+7Fh.
 062D9BEA	line_rpt	world71f [6c888dc2e0f6:4] | Receiver R13. Argument RDX points at +48, R8 at +58. Empty tile path 062D7A04 still reaches this camera and patch path.
+062D9DDB	line_rpt	world71t [e969f516e923:2] | Main caller passes receiver+58h and receiver+A8h, R9D=1, six planes and stack flag 1. Returns to cookie check and epilogue.
 062D9DE0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D9E55	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062D9FE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

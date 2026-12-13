@@ -686,7 +686,8 @@ impl MainViewJob {
                         run.recording.context("missing water patch frame")?, &mut binds.tables,
                         |key, range, kind| accesses.declare_title(1, key, range, kind))?;
                     let count = mem.u32_at(receiver+0x4c)?;
-                    if count != 0 {
+                    for cull in [false,true] {
+                        if !cull && count==0 {continue;}
                         let source = super::water_patch_camera::source(&mem)?;
                         let mut local = super::water_patch_camera::worker(&mem, source)?;
                         let saved: usize = tls_read(env, TLS_ACTIVE_CAMERA);
@@ -695,6 +696,9 @@ impl MainViewJob {
                             let active = run.activate_camera(ctx,local.ptr())?;
                             log_once("patch-camera", ||format!("water patch camera source={source:#x} mode={} T/P={:?} K={} planes={planes:x?} reads={reads:x?}",active.mode,active.tp,active.k));
                             let frame = run.recording.context("missing water patch generation frame")?;
+                            if cull {
+                                return super::water_patch_cull::record(&mem,env.image,env.tls,ctx,receiver,view,planes,source,frame);
+                            }
                             let (binds, ring) = services(ctx).context("water patch viewport services")?;
                             let id = mem.u16_at(mem.global(0x0C03_6A9E))?;
                             let checkpoint = binds.tables.gfx.checkpoint(&[(SlotClass::C0,id)])?;
@@ -717,7 +721,7 @@ impl MainViewJob {
                             binds.tables.bind(sv_prim::bind_tables::Route::GraphicsOnly,SlotClass::C3,id,sv_prim::bind_tables::Bound::Null)?;
                         }
                     }
-                    bail!("water scene needs 062CF3B0 additional passes, {patches}");
+                    bail!("water scene after 062CF3B0 needs remaining passes, {patches}");
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

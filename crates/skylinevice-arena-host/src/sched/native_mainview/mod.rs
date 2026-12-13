@@ -53,6 +53,7 @@ mod water_patch_indirect;
 mod water_patch_viewport;
 mod water_patch_inputs;
 mod water_patch_constants;
+mod water_patch_cull;
 mod water_patch_generation;
 mod water_patch_reset;
 mod water_wait_inputs;
