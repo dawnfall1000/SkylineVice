@@ -38,6 +38,11 @@ sed -n '/Guest fault context/,/code (pc/p' "$L" | cut -c1-140 | head -7
 pc=$(grep -a -o 'Unhandled host exception.*pc=0x[0-9a-f]*' "$L" | head -1 | grep -o '0x[0-9a-f]*$')
 if [ -n "$pc" ]; then
   unset PYTHONPATH PYTHONHOME
-  echo "--- thunk at $pc (if it is ours)"; py -3.12 tools/boot/thunk-at.py "$pc" 2>/dev/null | tail -6
+  echo "--- thunk at $pc (if it is ours)"
+  stage=()
+  if [ -n "${SKYLINEVICE_RUNTIME_SYMBOLS:-}" ]; then
+    stage=(--stage "$(dirname "$SKYLINEVICE_RUNTIME_SYMBOLS")/retail.exe")
+  fi
+  py -3.12 tools/boot/thunk-at.py "$pc" --plan "target/kyty-plan/$PLAN.svkp" "${stage[@]}" | tail -6
 fi
 ls -la "target/$P-frame.png" 2>/dev/null | cut -c1-100

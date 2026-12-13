@@ -3180,14 +3180,25 @@ selection and refusal. This does not establish a visible indexed fill.
 regenerated without a fallback. Zword revision 67 includes 00D53660.
 
 World72zz recorded 715 model BLAS and 2,030,785 triangles. World72zaa
-reached MV-07, then stopped at the hair bank guard before the recording
+reached MV-07, then stopped in the render job dispatcher before the recording
 summary. A normal repeat on the same staged image, world72zab, reached
 epoch 1218 and decoded 1,959 banks with zero bank errors. It recorded
 672 BLAS for 973 model bindings and 1,395,995 triangles with zero deferred.
 There were 92 rejected model occurrences. The first requires secondary
 geometry. Five level batches selected 27 children (19 type zero, four
 type one and four type nine). No TLAS was published. The main-view job
-refused the incomplete scene. The guest also reached the hair extent bank
-guard for 06453E52. Neither post-patch boot established a live indexed
+refused the incomplete scene. Neither post-patch boot established a live indexed
 fill at 08D063CC. Logs are local under target/ps5-kyty-world72*.log
 and the matching .log.err files.
+
+### Corrected world72zaa and world72zab stop attribution
+
+The previous boot summary used target/stage/retail.exe regardless of
+the selected plan. In the actual world72zaa-stage image, PC 090FF53CE2
+is PE RVA 0FF63CE2. The detour at ELF 08BD23B0 calls
+skylinevice_dispatch_render_job at RVA 0FF63681. A return above one
+branches at RVA 0FF6368A to the register restore at 0FF63C2C and the
+UD2 at the fault PC. The hair guard for 06453E52 has a separate UD2
+at RVA 0FF65E0C. The apparent second blocker was a reporting error.
+The helper now checks the staged PE digest against the exported plan
+and verifies the dispatch call, rejection branch and restore bytes.

@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
 - **Last boot** - [world72zab](docs/engine/boundary-coverage/world62.md#layer-budgets-and-per-level-geometry) recorded 672 Vulkan BLAS with zero deferred. MV-07 stopped before TLAS publication and world submission.
-- **Next** - Resolve secondary meshlet selection, per-level geometry and instance visibility before layer admission. Track the independent hair bank reader at 06453E52 and verify the indexed Scaleform fill when selected.
+- **Next** - Resolve secondary meshlet selection, per-level geometry and instance visibility before layer admission. Verify the indexed Scaleform fill when selected.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -25,7 +25,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Log
 
 - 2026-12-13 [world72zw through world72zab](docs/engine/boundary-coverage/world62.md#scaleform-indexed-fills-during-loading) added Vulkan indexed UI fills, RT layer inputs and the level child predicate.
-  Normal repeat on world72zaa-stage decoded 1,959 banks. MV-07 recorded 1,395,995 triangles in BLAS builds. 92 model occurrences were rejected. The guest also hit the hair bank guard.
+  Normal repeat on world72zaa-stage decoded 1,959 banks. MV-07 recorded 1,395,995 triangles in BLAS builds. 92 model occurrences were rejected. The dispatcher deliberately stopped on the incomplete scene.
   233 targeted tests passed, one ignored. The installer fixture passed. The new UI route still needs live proof. Canonical sites verified and pseudo-C refreshed, Zword revision 67.
 
 - 2026-12-13 [world72zs through world72zv](docs/engine/boundary-coverage/world62.md#world72zs-to-world72zw-vulkan-model-builds) moved job 78 from observation to frame-owned model snapshots and Vulkan BLAS recording.
