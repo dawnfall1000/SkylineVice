@@ -82,7 +82,29 @@ def _absolute(value):
     return Path(value)
 
 
-def verify(batch):
+def require_contracts(summary):
+    """Reject legacy receipts and enforce aggregate closure across report families."""
+    reports = summary["report_sha256"]
+    for name in ("binding_coverage", "operation_gaps", "writer_gaps"):
+        _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
+    for member in ("init", "main"):
+        _require(f"archive/{member}/bindings.tsv" in reports, f"missing {member} reflection")
+        counts = summary.get("bindings", {}).get(member, {})
+        for key in ("references", "passes"):
+            _require(counts.get(key) == summary[member][key], f"{member} {key} mismatch")
+        _require(sum(counts.get(k, 0) for k in ("empty", "binding", "refused")) == counts["references"],
+                 f"{member} reflection totals disagree")
+    expected = {Path(p).name for p in summary["manifest"]["logs"]} | set(summary["runtime"]["companions"])
+    per_log = summary["operations"]["per_log"]
+    _require(set(per_log) == expected, "operation log set mismatch")
+    _require({k: v["lines"] for k, v in per_log.items()} ==
+             {k: v["lines"] for k, v in summary["runtime"]["inputs"].items()},
+             "per-log line totals disagree")
+    _require(sum(v["lines"] for v in per_log.values()) == summary["runtime"]["lines"],
+             "operation and runtime line totals disagree")
+
+
+def verify(batch, *, contracts=False):
     receipt = batch / "archive" / "verified.json"
     _report_key(batch, receipt)
     summary = json.loads(receipt.read_text(encoding="utf-8"), object_pairs_hook=_unique)
@@ -122,6 +144,8 @@ def verify(batch):
         with path.open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         _require(actual == digest, f"stale SHA-256 for {path}")
+    if contracts:
+        require_contracts(summary)
     checksum = summary.pop("summary_sha256", None)
     _require(_digest(checksum), "missing or invalid summary_sha256")
     _require(checksum == _seal(summary), "coverage summary changed (summary_sha256 mismatch)")
@@ -130,9 +154,10 @@ def verify(batch):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path)
+    parser.add_argument("--require-contracts", action="store_true")
     args = parser.parse_args()
     try:
-        verify(args.batch)
+        verify(args.batch, contracts=args.require_contracts)
     except (OSError, ValueError, RuntimeError) as error:
         parser.error(str(error))
     print(f"Coverage receipt verified for {args.batch}")

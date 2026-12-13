@@ -11,6 +11,41 @@ use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId}
 #[path = "archive_stages.rs"]
 mod archive_stages;
 
+fn clean(s: &str) -> String {
+    s.replace(['\t', '\r', '\n'], " ")
+}
+
+fn refused(detail: &str) -> Vec<String> {
+    vec![format!("refused\t-\t-\t-\t-\t-\t-\t{}", clean(detail))]
+}
+
+// Probe the memory contract even when generic stage lowering cannot proceed.
+// As in reflect_probe, no renderer-specific view assumptions are supplied.
+fn binding_rows(ready: &EffectReadiness, pass: &PassStages, id: StageId) -> Result<Vec<String>> {
+    let input = sv_shader::fxdb::pass_stage_input(ready, pass, id)?;
+    let program = sv_shader::decode::decode_program_general(input.code)?;
+    let reflection = sv_shader::reflect::reflect(&program, &input, &Default::default())?;
+    let count = reflection.bindings.len();
+    if count == 0 {
+        return Ok(vec!["empty\t-\t-\t-\t-\t-\t-\t-".into()]);
+    }
+    Ok(reflection
+        .bindings
+        .iter()
+        .enumerate()
+        .map(|(index, b)| {
+            format!(
+                "binding\t{index}\t{}\t{}\t{}\t{}\t{}\t{count}",
+                clean(&format!("{:?}", b.kind)),
+                b.writable,
+                clean(&b.origin.key()),
+                b.origin.to_path().dynamic,
+                b.first_pc,
+            )
+        })
+        .collect())
+}
+
 fn probe(ready: &EffectReadiness, pass: &PassStages, id: StageId) -> (&'static str, String) {
     let input = match sv_shader::fxdb::pass_stage_input(ready, pass, id) {
         Ok(input) => input,
@@ -54,6 +89,12 @@ fn scan(ready: &EffectReadiness, dir: &Path) -> Result<()> {
         "effect_id\teffect\ttechnique_id\ttechnique\tvariation\tpass\tstages\trecord\tkind\tprimary\tfragment"
     )?;
     let mut cache = HashMap::new();
+    let mut bindings = BufWriter::new(std::fs::File::create(dir.join("bindings.tsv"))?);
+    writeln!(
+        bindings,
+        "effect_id\tpass\tstage\tstatus\tindex\tkind\twritable\torigin\tdynamic\tfirst_pc\tdetail"
+    )?;
+    let mut contracts = HashMap::new();
     ensure!(
         catalog.effects.len() == ready.effects().len(),
         "incomplete effects"
@@ -85,7 +126,37 @@ fn scan(ready: &EffectReadiness, dir: &Path) -> Result<()> {
                     let selector = bytes[p.record.start + family] as usize;
                     if selector != 0 {
                         let id = ids[selector - 1];
-                        selected.push(format!("{}-{}", id.family, id.ordinal));
+                        let stage = format!("{}-{}", id.family, id.ordinal);
+                        // Only the adapter's actual primary and linked PS can
+                        // use a cached reflection. Raw selectors may also name
+                        // other stages, notably on unlowered passes.
+                        let producer = match &p.stages {
+                            PassStages::Graphics { vertex, .. } if id == *vertex => Ok(None),
+                            PassStages::Graphics {
+                                vertex, fragment, ..
+                            } if *fragment == Some(id) => Ok(Some(*vertex)),
+                            PassStages::Compute(cs) if id == *cs => Ok(None),
+                            PassStages::Unlowered(reason) => Err(*reason),
+                            _ => Err("selected stage has no adapter for this pass"),
+                        };
+                        let rejected;
+                        let rows: &[String] = match producer {
+                            Ok(pair) => contracts
+                                .entry((id, pair))
+                                .or_insert_with(|| {
+                                    binding_rows(ready, &p.stages, id)
+                                        .unwrap_or_else(|e| refused(&format!("{e:#}")))
+                                })
+                                .as_slice(),
+                            Err(reason) => {
+                                rejected = refused(reason);
+                                &rejected
+                            }
+                        };
+                        for row in rows {
+                            writeln!(bindings, "{index}\t{ordinal}\t{stage}\t{row}")?;
+                        }
+                        selected.push(stage);
                     }
                 }
                 let stages = if selected.is_empty() {
@@ -120,20 +191,20 @@ fn scan(ready: &EffectReadiness, dir: &Path) -> Result<()> {
                         (kind, primary, fragment)
                     }
                 };
-                let clean = |s: String| s.replace(['\t', '\r', '\n'], " ");
                 writeln!(
                     report,
                     "{index}\t{name}\t{}\t{technique}\t{variation}\t{ordinal}\t{stages}\t{}\t{kind}\t{}\t{}",
                     t.ordinal,
                     p.record.start,
-                    clean(primary),
-                    clean(fragment)
+                    clean(&primary),
+                    clean(&fragment)
                 )?;
             }
         }
         ensure!(next == e.passes.len(), "unvisited passes for {name}");
     }
     report.flush()?;
+    bindings.flush()?;
     std::fs::write(dir.join("effects.count"), catalog.effects.len().to_string())?;
     Ok(())
 }

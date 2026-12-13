@@ -24,6 +24,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-13 (world72scan)
+- [Coverage contract](docs/howto/shader-coverage.md#coverage-contract-for-each-batch) verified against the mounted RPF and retained world71w PE, route reports and boot logs. No new boot. Both members contain 29,912 passes with 52,747 stage references. Generic reflection refused 28,202 references, including 14,840 on one runtime-indexed V# requirement.
+- The new reports expose the 02499A20 skip at line 12632 and match CS2909 failures at 13063 to sampled bindings 6 and 8, generations 6135 and 6140. Writer identity remains open. See local `target/world72scan/archive/{operation_gaps,writer_gaps,binding_coverage}.tsv`.
+- Mounted census, strict receipt, 125 census tests and focused immutable compute image test passed. TXD retention still needs a live producer and normal boot verification.
+
 ### 2026-12-13 (world71w)
 - [world71w](docs/engine/boundary-coverage/world62.md#world71w-water-cull-dispatch-and-sampled-image-producers) Implemented the cull handoff and independent image checks. Verified both cull pipelines, 577 integrated tests, 116 census tests, seven canonical sites and the postboot receipt.
 

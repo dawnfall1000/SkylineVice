@@ -7,9 +7,33 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .coverage_receipt import build_manifest, seal_summary, verify
+    from .coverage_receipt import build_manifest, seal_summary, verify, require_contracts
 else:
-    from coverage_receipt import build_manifest, seal_summary, verify
+    from coverage_receipt import build_manifest, seal_summary, verify, require_contracts
+
+
+class ContractReceipt(unittest.TestCase):
+    def test_equal_totals_do_not_mask_cross_log_or_stage_loss(self):
+        per_log = {"one": {"lines": 2}, "two": {"lines": 3}}
+        members = ["init", "main"]
+        summary = {
+            "manifest": {"logs": ["one"]},
+            "runtime": {"inputs": per_log, "lines": 5, "companions": ["two"]},
+            "operations": {"per_log": per_log},
+            "report_sha256": {f"archive/{n}.tsv": "" for n in
+                              ("binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
+            "bindings": {m: {"binding": 1, "references": 1, "passes": 1} for m in members},
+            **{m: {"references": 1, "passes": 1} for m in members},
+        }
+        require_contracts(summary)
+        with self.assertRaisesRegex(ValueError, "per-log"):
+            require_contracts(dict(summary, operations={"per_log": {"one": {"lines": 3}, "two": {"lines": 2}}}))
+        summary["bindings"]["init"]["refused"] = 1
+        with self.assertRaisesRegex(ValueError, "reflection totals"):
+            require_contracts(summary)
+        del summary["report_sha256"]["archive/writer_gaps.tsv"]
+        with self.assertRaisesRegex(ValueError, "writer_gaps"):
+            require_contracts(summary)
 
 
 def digest(path):

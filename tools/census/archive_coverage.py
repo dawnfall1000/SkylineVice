@@ -11,6 +11,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from .binding_coverage import audit_bindings
+    from .operation_gaps import audit_operations, audit_writers
     from . import coverage_matrix, coverage_receipt
     from .pass_evidence import write_evidence
     from .shallow_coverage import read_shallow
@@ -21,6 +23,8 @@ if __package__:
     from .water_receipts import audit_water
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
+    from binding_coverage import audit_bindings
+    from operation_gaps import audit_operations, audit_writers
     import coverage_matrix, coverage_receipt
     from pass_evidence import write_evidence
     from shallow_coverage import read_shallow
@@ -259,13 +263,14 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     companion_logs = companions(logs)
     inputs = companion_logs + [graph / "job_table.rs", graph / "jobs.rs"] + list(logs) + [batch / "model.tsv", batch / "proxy.tsv"]
     if boundary["status"] == "inventoried":
+        inputs.append(batch.with_name(batch.name + "-stage") / "retail.exe")
         inputs.extend(batch / f for f in ("uncovered.tsv", "edges.tsv", "frontier.tsv", "addresses.tsv", "boundary.json"))
     if boundary.get("walk"):
         inputs.append(batch / "walk.tsv")
         if "possible_patch_interiors" in boundary["walk"]:
             inputs.append(batch / "patch_interiors.tsv")
     for member in ("init", "main"):
-        inputs.extend(root / member / f for f in ("effects.count", "passes.tsv", "stages.tsv"))
+        inputs.extend(root / member / f for f in ("effects.count", "passes.tsv", "stages.tsv", "bindings.tsv"))
     if scarlett is not None:
         inputs.extend([scarlett / "live.tsv", scarlett / "ps5-pipelines.tsv"])
     def fingerprints():
@@ -282,6 +287,13 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         catalogs[member] = stages, passes
         summary[member] = counts
         print(member, counts)
+    summary["bindings"] = audit_bindings(root, catalogs, rows)
+    print("Binding contracts", summary["bindings"])
+    summary["operations"] = audit_operations(root, [*logs, *companion_logs])
+    summary["writer_gaps"] = audit_writers(root, [*logs, *companion_logs], catalogs, rows)
+    print("Unresolved writers", summary["writer_gaps"])
+    if logs:
+        print("Latest operation markers", summary["operations"]["per_log"][logs[-1].name])
     summary["isa"] = inspect_isa(root, data, catalogs)
     summary["handouts"] = prioritize(root, catalogs, scarlett)
     print("ISA", summary["isa"])
@@ -336,12 +348,12 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:
         reports.append(root / member / "effects.count")
-        reports.extend(root / member / f"{name}.tsv" for name in ("isa", "passes", "stages", "references"))
+        reports.extend(root / member / f"{name}.tsv" for name in ("bindings", "isa", "passes", "stages", "references"))
     if scarlett is not None:
         reports.extend([root / "handout_gaps.tsv", root / "all_handouts.tsv", root / "request_order.tsv"])
     summary["report_sha256"] = {p.relative_to(batch).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -350,6 +362,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     check(summary["sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest(),
           "archive changed during audit")
     check(before == fingerprints(), "boot or Scarlett input changed during audit")
+    coverage_receipt.require_contracts(summary)
     tmp = receipt.with_suffix(".tmp")
     tmp.write_text(json.dumps(coverage_receipt.seal_summary(summary), indent=2)+"\n", encoding="utf-8")
     tmp.replace(receipt)

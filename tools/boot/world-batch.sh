@@ -72,6 +72,9 @@ tail -10 "$out/integrated.log"
 if [[ "$ret" == 0 ]]; then
     py -3.12 -B tools/census/test_boundary_coverage.py || ret=1
     py -3.12 -B tools/census/test_job_coverage.py || ret=1
+    py -3.12 -B tools/census/test_coverage_receipt.py || ret=1
+    py -3.12 -B tools/census/test_binding_coverage.py || ret=1
+    py -3.12 -B tools/census/test_operation_gaps.py || ret=1
     py -3.12 -B tools/census/test_runtime_gaps.py || ret=1
     py -3.12 -B tools/census/test_water_receipts.py || ret=1
     py -3.12 -B tools/census/test_archive_coverage.py || ret=1
