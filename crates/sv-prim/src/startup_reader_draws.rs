@@ -1852,6 +1852,52 @@ pub fn prepare_compute_images(rec: &mut Recording<'_>, image: usize, writes: &mu
     // subdivisions can lose that proof. Upload already made it visible to
     // ALL_COMMANDS for sampled reads. No GENERAL or storage alias is legal.
     let partial = chokes::partial_compute_views(image, views.iter().map(|v| v.image))?;
+    // When a compute producer supplies a mounted TXD, eager upload published
+    // SHADER_READ_ONLY_OPTIMAL on this queue. Never let first-read target
+    // initialization clear it. Check aliases across the entire image, even
+    // disjoint mips that the region planner can otherwise treat separately.
+    #[cfg(not(reader_chokes_fixture))]
+    let mounted = {
+        let descriptors: &[DescriptorWrite] = writes;
+        let aliases = || descriptors.iter().flat_map(|w| {
+            let (bindings, usage): (&[NativeBinding], _) = match &w.resource {
+                DescriptorResource::Image { binding, layout_use } => (std::slice::from_ref(binding), *layout_use),
+                DescriptorResource::ImageArray(elements) => (elements.as_ref(), ImageUse::ComputeSampled),
+                _ => (&[], ImageUse::ComputeSampled),
+            };
+            bindings.iter().map(move |b| (w.ty, usage, b))
+        });
+        let handles: std::collections::HashSet<_> = aliases().filter_map(|(_, _, b)| match b {
+            NativeBinding::Image { owner, image, .. } if *owner == MOUNTED_TXD_SAMPLE_OWNER => Some(*image),
+            _ => None,
+        }).collect();
+        if !handles.is_empty() {
+            let mut leases = Vec::new();
+            for (ty, usage, b) in aliases() {
+                let NativeBinding::Image { owner, role, image, view, usage: flags, lease, .. } = b else { continue };
+                if !handles.contains(image) { continue; }
+                ensure!(*owner == MOUNTED_TXD_SAMPLE_OWNER && *role == ImageRole::Sampled
+                    && *flags == vk::ImageUsageFlags::SAMPLED
+                    && *image != vk::Image::null() && *view != vk::ImageView::null()
+                    && matches!(ty, vk::DescriptorType::SAMPLED_IMAGE | vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+                    && matches!(usage, ImageUse::Sampled | ImageUse::ComputeSampled),
+                    "mounted TXD compute alias {image:?} is not an immutable sample: {owner} {role:?} {flags:?} {ty:?} {usage:?}");
+                leases.push(lease.clone());
+            }
+            for (i, v) in views.iter().enumerate().filter(|(_, v)| handles.contains(&v.image)) {
+                ensure!(!partial[i] && !plan.general[i] && !v.storage,
+                    "mounted TXD compute image {:?} requires a full read-only upload", v.image);
+            }
+            // Owner-written arrays are outside compute_plan's scalar regions.
+            if descriptors.iter().any(|w| matches!(w.resource, DescriptorResource::ImageArray(_))) {
+                let arrays_only = handles.iter().copied().filter(|h| !views.iter().any(|v| v.image == *h));
+                ensure!(!chokes::partial_compute_views(image, arrays_only)?.contains(&true),
+                    "mounted TXD compute array contains a partial upload");
+            }
+            for lease in leases { (rec.retain)(lease)?; }
+        }
+        handles
+    };
     for (i, &index) in indices.iter().enumerate() {
         if !partial[i] { continue; }
         let write = &writes[index];
@@ -1863,6 +1909,8 @@ pub fn prepare_compute_images(rec: &mut Recording<'_>, image: usize, writes: &mu
     }
     for region in &plan.regions {
         if partial[region.source] { continue; }
+        #[cfg(not(reader_chokes_fixture))]
+        if mounted.contains(&views[region.source].image) { continue; }
         let DescriptorResource::Image { binding, .. } = &writes[indices[region.source]].resource else { unreachable!() };
         let mut binding = binding.clone();
         let NativeBinding::Image { range, .. } = &mut binding else { unreachable!() };
@@ -2494,6 +2542,62 @@ mod tests {
         assert!(prepare_mesh_images(&mut rec, 0, &[invalid]).is_err());
         assert_eq!(retained.len(), 6);
         assert!(retained.iter().all(|owner| Arc::ptr_eq(owner, &lease)));
+        Ok(())
+    }
+
+    #[cfg(not(reader_chokes_fixture))]
+    #[test]
+    fn compute_mounted_txd_preserves_upload_and_refuses_mutable_aliases() -> Result<()> {
+        use ash::vk::Handle;
+        const BASE: usize = 0x7_7700_a249;
+        let image = vk::Image::from_raw(0x9_a249);
+        let device = unsafe { Device::load_with(|_| std::ptr::null(), vk::Device::null()) };
+        let lease: Lease = Arc::new(());
+        let sample = |owner, role, usage, mip, ty, layout_use| DescriptorWrite {
+            set: 0, binding: mip, ty, sampler: vk::Sampler::null(),
+            resource: DescriptorResource::Image {
+                binding: NativeBinding::Image {
+                    owner, role, image, view: vk::ImageView::from_raw(2 + u64::from(mip)),
+                    format: vk::Format::R8G8B8A8_UNORM,
+                    extent: vk::Extent3D { width: 4, height: 4, depth: 1 }, usage,
+                    range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .base_mip_level(mip).level_count(1).layer_count(1),
+                    dimensions: (2, 1), clear: None, lease: lease.clone(),
+                },
+                layout_use,
+            },
+        };
+        let owner = MOUNTED_TXD_SAMPLE_OWNER;
+        let role = ImageRole::Sampled;
+        let flags = vk::ImageUsageFlags::SAMPLED;
+        let ty = vk::DescriptorType::SAMPLED_IMAGE;
+        let read = ImageUse::ComputeSampled;
+        let valid = sample(owner, role, flags, 0, ty, read);
+        let mut retained = Vec::new();
+        let mut rec = Recording {
+            device: &device, command: vk::CommandBuffer::null(), frame: 1, key: None,
+            dynamic_rendering: true, retain: &mut |v| { retained.push(v); Ok(()) },
+        };
+        for invalid in [
+            sample("other", role, flags, 1, ty, read),
+            sample(owner, ImageRole::Color, flags, 1, ty, read),
+            sample(owner, role, flags | vk::ImageUsageFlags::STORAGE, 1, ty, read),
+            sample(owner, role, flags, 1, ty, ImageUse::ComputeSampledGeneral),
+            sample(owner, role, flags, 1, vk::DescriptorType::STORAGE_IMAGE, ImageUse::ComputeStorageWrite),
+        ] {
+            assert!(prepare_compute_images(&mut rec, BASE, &mut [invalid, valid.clone()]).is_err());
+        }
+        let mut writes = [valid.clone(), sample(owner, role, flags, 1, ty, ImageUse::Sampled)];
+        prepare_compute_images(&mut rec, BASE, &mut writes)?;
+        assert!(writes.iter().all(|w| matches!(w.resource, DescriptorResource::Image {
+            layout_use: ImageUse::ComputeSampled, ..
+        })));
+        assert!(!chokes::image_tracked(BASE, image)?);
+        chokes::adopt_partial_upload(BASE, image)?;
+        assert!(prepare_compute_images(&mut rec, BASE, &mut [valid]).is_err());
+        chokes::retire_image(BASE)?;
+        assert_eq!(retained.len(), 2);
+        assert!(retained.iter().all(|v| Arc::ptr_eq(v, &lease)));
         Ok(())
     }
 
