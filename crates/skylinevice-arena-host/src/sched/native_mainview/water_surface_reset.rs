@@ -20,6 +20,16 @@ pub(super) struct Plan {
     pub(super) history: Vec<usize>,
 }
 
+pub(super) fn disturbance_count(m: &dyn TitleMemory, scene: usize) -> Result<u32> {
+    // 06159B12 and 0135E4E2 both sign-extend the remainder.
+    let tick = m.u32_at(scene + 0x9D300)? as i32;
+    let lane = tick.wrapping_add(1) % 2;
+    let address = (scene + 0x2D2E4)
+        .checked_add_signed(lane as isize * 0x38010)
+        .context("surface disturbance lane overflow")?;
+    m.u32_at(address)
+}
+
 fn plan(m: &dyn TitleMemory, scene: usize) -> Result<Plan> {
     // 06158465 snapshots this flag before disturbance selection.
     let reset = m.u8_at(scene + 0x2D1C0)? != 0;
@@ -30,14 +40,7 @@ fn plan(m: &dyn TitleMemory, scene: usize) -> Result<Plan> {
         let count = if m.u8_at(m.global(FORCE_CLEAR))? & 1 != 0 {
             0
         } else {
-            // 06159B12..06159B3D uses signed remainder and sign-extends
-            // the offset. A negative odd numerator selects the prior lane.
-            let tick = m.u32_at(scene + 0x9D300)? as i32;
-            let lane = tick.wrapping_add(1) % 2;
-            let address = (scene + 0x2D2E4)
-                .checked_add_signed(lane as isize * 0x38010)
-                .context("surface disturbance lane overflow")?;
-            m.u32_at(address)?
+            disturbance_count(m, scene)?
         };
         if count == 0 {
             Disturbance::Clear(wrapper)

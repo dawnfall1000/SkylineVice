@@ -66,8 +66,17 @@ pub(super) fn capture(m: &dyn TitleMemory, tls: usize, scene: usize) -> Result<O
 use super::water_surface_filters::paired as pair;
 
 pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usize) -> Result<String> {
+    // Compare the active scene's storage outputs against the two wet inputs.
+    // These are binding identities at job entry, never publication receipts.
+    let link = |wrapper| super::water_jobs::backing(m, wrapper);
+    let inputs = [0x0BF6_E140, 0x0BF6_E240].map(|cell| m.global_ptr(cell).and_then(link));
+    let outputs = [0x108, 0x110, 0x150, 0x158, 0x160, 0x168].map(|field| {
+        m.u64_at(scene + field).and_then(|wrapper| link(wrapper as usize))
+    });
+    let count = super::water_surface_reset::disturbance_count(m, scene);
+    let state = format!("scene={scene:#x} wet_inputs={inputs:x?} storage={outputs:x?} disturbance_count={count:?}");
     let Some(w) = capture(m, tls, scene)? else {
-        return Ok("no surface grid".into());
+        return Ok(format!("{state} no surface grid"));
     };
     let programs = crate::startup_row181_rest::water_programs(image)?;
     let layouts = [41, 42, 43].map(|v| programs.surface(v).map(|p| p.inputs.len()));
@@ -77,7 +86,7 @@ pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usiz
     let wet = m.global_ptr(0x0DA9_7B18).and_then(|reader| pair(m, w.writers[2], reader));
     let history = [1, 2].map(|i| super::water_jobs::backing(m, w.sampled[i]));
     Ok(format!(
-        "scene={scene:#x} tick={} groups={:?} CS1432..1434 inputs={layouts:?} outputs={pairs:x?} wet={wet:x?} history={history:x?} disturbance={:#x} buffers={:x?} optional={:x?} filter_preflight={filters:?}",
+        "{state} tick={} groups={:?} CS1432..1434 inputs={layouts:?} outputs={pairs:x?} wet={wet:x?} history={history:x?} disturbance={:#x} buffers={:x?} optional={:x?} filter_preflight={filters:?}",
         w.tick, w.groups, w.disturbance, w.buffers, w.optional
     ))
 }

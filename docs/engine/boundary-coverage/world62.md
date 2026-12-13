@@ -2529,3 +2529,13 @@ The 0009B250 and 00301320 mesh branches use TLS -10D0 as first bin and -10CC as 
 CS674 hash a9abd58844e07f16 emits its original four words at +0 and the native mesh command [computed X,1,1] at +16 using the same active predicate. This preserves zero work. CS673 resets the receipt and CS674 publishes only recorded intervals for the exact image, frame, command and bank allocations. MS5142 and MS5160 use R32_UINT views for metadata and pool. The draw path precomputes the per-bin pushes, retains all three buffers and records one indirect mesh call per bin. Ordering across different command buffers remains unsupported.
 
 Both world70zt and world70ztb used the same staged PE. Both reached 0369E580 and failed at the water epoch wait with 15 declarations. Neither recorded CS674, so the new draw is unverified in-game. Wet records 4 and 5 still lack readable writes and record 6 lacks a placed writer dependency. Do not signal the ticket until the actual producer work is ordered. Logs are target/ps5-kyty-world70zt{,b}.log.err.
+
+### world70zu Water queue selection and terrain inputs
+
+The queue at 013541B0 checks bit 2 and then bit 1 of the opposite parity lane. Each disabled bank selects its three clears. The timer can reselect them using a signed elapsed comparison. Only a recorded full first-plane clear has an R32 wet input receipt. The split path requires matching primary, generation and ticket from the early job. This does not signal a job or replace later water work. The native terrain command now propagates retention errors.
+
+Normal startup matched 0249A640 serial 41394 with 0134EF90 serial 41404 via 101CBFC1C0. Both reset branches were inactive. Neither scene's tested storage slots +108, +110, +150, +158, +160 and +168 matched the two wet inputs 101C25F000 and 101C25FE80. Both disturbance counts were zero. The secondary filter Y backing 101C25C200 still matched wet record 6. Trace active writes separately.
+
+CS2312 and CS674 recorded two bins. The phase 2 consumer passed the generation, bin range and material bank checks and failed assembling standard_uber_4lyr_dpm_dfm_dm_hbb pass 9. Missing slots A184, A147, B199, B21 and B26 correspond to mounted fields 26, 76, 234, 282 and 302. A146 resolved. No mesh call for this pass or completed world frame. The scan now recognizes bound effect and pass fields on assembly failures.
+
+[Canonical labels](world70zu-names.tsv) verified on reopen. Five pseudo-C entries regenerated with no fallback, eight query copies refreshed and Zword synchronized to revision 45.

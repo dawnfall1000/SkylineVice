@@ -1,6 +1,7 @@
 //! Same-command-buffer water producers for wetupdate. The frame retains the
-//! receipt after dispatch. It proves neither GPU completion nor a transition.
+//! receipt after recording. It proves neither GPU completion nor a transition.
 use super::water_ocean_resources::Access;
+use super::water_placement::WaterView;
 use crate::startup_reader_chokes::Recording;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
@@ -17,9 +18,24 @@ struct Identity {
     generation: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Writer {
+    Compute(u32),
+    ColorClear,
+}
+
+impl std::fmt::Display for Writer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Compute(shader) => write!(f, "CS{shader}"),
+            Self::ColorClear => f.write_str("color clear"),
+        }
+    }
+}
+
 struct Write {
     id: Identity,
-    shader: u32,
+    writer: Writer,
 }
 
 // Only the frame owner holds a strong reference. A newer write to the same
@@ -39,18 +55,18 @@ impl Index {
         }
     }
 
-    fn lookup(&mut self, id: Identity) -> Option<u32> {
-        let mut shader = None;
+    fn lookup(&mut self, id: Identity) -> Option<Writer> {
+        let mut writer = None;
         self.0.retain(|entry| {
             let Some(write) = entry.upgrade() else {
                 return false;
             };
             if write.id == id {
-                shader = Some(write.shader);
+                writer = Some(write.writer);
             }
             true
         });
-        shader
+        writer
     }
 }
 
@@ -86,6 +102,60 @@ pub(super) fn publish(
     shader: u32,
 ) -> Result<()> {
     validate(access, shader)?;
+    publish_writer(
+        rec,
+        image,
+        access.image,
+        access.format,
+        access.generation,
+        Writer::Compute(shader),
+    )
+}
+
+fn validate_clear(v: &WaterView) -> Result<()> {
+    let r = v.range;
+    ensure!(
+        !v.alias
+            && v.image != vk::Image::null()
+            && v.view != vk::ImageView::null()
+            && v.format == vk::Format::R32_SFLOAT
+            && v.extent.width != 0
+            && v.extent.height != 0
+            && r.aspect_mask == vk::ImageAspectFlags::COLOR
+            && r.base_mip_level == 0
+            && r.level_count == 1
+            && r.base_array_layer == 0
+            && r.layer_count == 1,
+        "invalid wetupdate scalar clear {:?} {:?} {r:?} alias={}",
+        v.format,
+        v.extent,
+        v.alias
+    );
+    Ok(())
+}
+
+/// 011EB208. Publish only after recording the full first attachment clear
+/// and retaining its lease. The other triplet members are not wet inputs.
+pub(super) fn publish_clear(rec: &mut Recording<'_>, image: usize, v: &WaterView) -> Result<()> {
+    validate_clear(v)?;
+    publish_writer(
+        rec,
+        image,
+        v.image,
+        v.format,
+        v.generation,
+        Writer::ColorClear,
+    )
+}
+
+fn publish_writer(
+    rec: &mut Recording<'_>,
+    image: usize,
+    handle: vk::Image,
+    format: vk::Format,
+    generation: u64,
+    writer: Writer,
+) -> Result<()> {
     let frame = rec.key.context("missing water recording generation")?;
     ensure!(
         image != 0 && rec.command != vk::CommandBuffer::null() && frame.generation() == rec.frame,
@@ -96,11 +166,11 @@ pub(super) fn publish(
             frame,
             command: rec.command,
             image,
-            handle: access.image,
-            format: access.format,
-            generation: access.generation,
+            handle,
+            format,
+            generation,
         },
-        shader,
+        writer,
     });
     // Supersede the old receipt even if retention fails. In that case leave
     // no proof of a usable producer behind. Never call retain under the lock.
@@ -116,7 +186,7 @@ pub(super) fn lookup(
     vk_image: vk::Image,
     format: vk::Format,
     generation: u64,
-) -> Result<Option<u32>> {
+) -> Result<Option<Writer>> {
     let Some(frame) = rec.key else {
         return Ok(None);
     };
@@ -154,9 +224,12 @@ mod tests {
             generation: 5,
         };
         let mut index = Index::default();
-        let first = Arc::new(Write { id, shader: 729 });
+        let first = Arc::new(Write {
+            id,
+            writer: Writer::Compute(729),
+        });
         index.replace(&first, true);
-        assert_eq!(index.lookup(id), Some(729));
+        assert_eq!(index.lookup(id), Some(Writer::Compute(729)));
         for other in [
             Identity {
                 frame: FrameGeneration::synthetic(2, 7),
@@ -186,15 +259,71 @@ mod tests {
         ] {
             assert_eq!(index.lookup(other), None);
         }
-        let latest = Arc::new(Write { id, shader: 1446 });
+        let latest = Arc::new(Write {
+            id,
+            writer: Writer::Compute(1446),
+        });
         index.replace(&latest, false);
         assert_eq!(index.lookup(id), None);
         index.replace(&first, true);
         index.replace(&latest, true);
-        assert_eq!(index.lookup(id), Some(1446));
+        assert_eq!(index.lookup(id), Some(Writer::Compute(1446)));
         drop(latest);
         assert_eq!(index.lookup(first.id), None);
         assert!(index.0.is_empty());
+    }
+
+    #[test]
+    fn scalar_clear_is_a_distinct_writer_and_requires_a_full_unaliased_plane() {
+        let mut v = WaterView {
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format: vk::Format::R32_SFLOAT,
+            extent: vk::Extent2D {
+                width: 256,
+                height: 256,
+            },
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(1)
+                .layer_count(1),
+            generation: 1,
+            alias: false,
+            lease: Arc::new(()),
+        };
+        assert!(validate_clear(&v).is_ok());
+        let id = Identity {
+            frame: FrameGeneration::synthetic(1, 2),
+            command: vk::CommandBuffer::from_raw(3),
+            image: 4,
+            handle: v.image,
+            format: v.format,
+            generation: v.generation,
+        };
+        let mut index = Index::default();
+        let clear = Arc::new(Write {
+            id,
+            writer: Writer::ColorClear,
+        });
+        index.replace(&clear, true);
+        assert_eq!(index.lookup(id), Some(Writer::ColorClear));
+        assert_eq!(
+            index.lookup(Identity {
+                generation: 2,
+                ..id
+            }),
+            None
+        );
+        drop(clear);
+        assert_eq!(index.lookup(id), None);
+        v.alias = true;
+        assert!(validate_clear(&v).is_err());
+        v.alias = false;
+        v.format = vk::Format::R16_SFLOAT;
+        assert!(validate_clear(&v).is_err());
+        v.format = vk::Format::R32_SFLOAT;
+        v.range.layer_count = 2;
+        assert!(validate_clear(&v).is_err());
     }
 
     #[test]

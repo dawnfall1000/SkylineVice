@@ -1,6 +1,7 @@
 //! Type 82 (03162324..031629CE) supplies backing keys for both wetupdate
 //! inputs. Keep each sampled view with the owner of its contents.
 use super::water_placement::{self, WaterView};
+use super::water_writes::Writer;
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::sched::row252_placement::ViewRole;
 use crate::startup_prim_texfamily::{
@@ -12,10 +13,10 @@ use std::sync::Arc;
 
 pub(super) enum Source {
     Uploaded(OwnedSampledRead),
-    /// Written on this primary. The consumer must still insert a compute dependency.
+    /// Written on this primary. The consumer must still insert a sampling dependency.
     Recorded {
         view: OwnedSampledView,
-        shader: u32,
+        writer: Writer,
     },
     /// Placement leases storage only. Dispatch still needs the writer dependency.
     Placed(WaterView),
@@ -32,8 +33,8 @@ impl Source {
                 read.range().level_count,
                 read.content().upload_dependency(),
             ),
-            Self::Recorded { view, shader } => format!(
-                "recorded CS{shader} gen={} view_gen={} {:?} needs write-to-sample barrier",
+            Self::Recorded { view, writer } => format!(
+                "recorded {writer} gen={} view_gen={} {:?} needs write-to-sample barrier",
                 view.backing_generation(),
                 view.view_generation(),
                 view.format(),
@@ -47,19 +48,25 @@ impl Source {
 }
 
 fn check_recorded_plane(
+    writer: Writer,
     format: vk::Format,
     ty: vk::ImageViewType,
     range: vk::ImageSubresourceRange,
 ) -> Result<()> {
+    let expected = match writer {
+        Writer::Compute(728 | 729 | 1446) => vk::Format::R16_SFLOAT,
+        Writer::ColorClear => vk::Format::R32_SFLOAT,
+        _ => anyhow::bail!("unexpected wetupdate writer {writer}"),
+    };
     ensure!(
-        format == vk::Format::R16_SFLOAT
+        format == expected
             && ty == vk::ImageViewType::TYPE_2D
             && range.aspect_mask == vk::ImageAspectFlags::COLOR
             && range.base_mip_level == 0
             && range.level_count == 1
             && range.base_array_layer == 0
             && range.layer_count == 1,
-        "wetupdate recorded source requires a single R16_SFLOAT 2D color plane, got {format:?} {ty:?} {range:?}"
+        "wetupdate {writer} requires a single {expected:?} 2D color plane, got {format:?} {ty:?} {range:?}"
     );
     Ok(())
 }
@@ -88,7 +95,8 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
     // A missing receipt on a texture-family owner must never fall through
     // to the transient path. The sampled read pins the exact publication.
     let (source, format) = if let Some(owner) = resolve_backing(image, backing) {
-        // BF68D90 and DC8B150 name GPU outputs. A matching current writer
+        // BF68D90 and DC8B150 name compute outputs. Wet records 4/5 sample
+        // the BF6E140/BF6E240 scalar clears. A matching current writer
         // takes precedence over any older initial upload on this generation.
         let mut writer = None;
         super::services::with_job_recording(&mut |rec| {
@@ -101,13 +109,9 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
             )?;
             Ok(())
         })?;
-        if let Some(shader) = writer {
-            ensure!(
-                matches!(shader, 728 | 729 | 1446),
-                "unexpected wetupdate writer CS{shader} for {backing:#x}"
-            );
+        if let Some(writer) = writer {
             let view = acquire_sampled_view(image, record, Some(backing)).with_context(|| {
-                format!("wetupdate CS{shader} source {backing:#x} record {record:#x}")
+                format!("wetupdate {writer} source {backing:#x} record {record:#x}")
             })?;
             let native = view.image();
             ensure!(
@@ -115,7 +119,7 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
                     && Arc::ptr_eq(native, &owner.image)
                     && native.image != vk::Image::null()
                     && view.view() != vk::ImageView::null()
-                    && native.format == vk::Format::R16_SFLOAT
+                    && native.format == view.format()
                     && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
                     && native.extent.width != 0
                     && native.extent.height != 0
@@ -123,10 +127,10 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
                     && native.layers == 1
                     && native.mips == 1
                     && !native.depth,
-                "wetupdate CS{shader} source {backing:#x} changed generation or image shape"
+                "wetupdate {writer} source {backing:#x} changed generation or image shape"
             );
-            check_recorded_plane(view.format(), view.view_type(), view.range())?;
-            return Ok(Source::Recorded { view, shader });
+            check_recorded_plane(writer, view.format(), view.view_type(), view.range())?;
+            return Ok(Source::Recorded { view, writer });
         }
         let read = acquire_sampled_read(image, record, backing)
             .with_context(|| format!("wetupdate source {backing:#x} record {record:#x}"))?;
@@ -177,9 +181,17 @@ mod tests {
             .aspect_mask(vk::ImageAspectFlags::COLOR)
             .level_count(1)
             .layer_count(1);
-        assert!(check_recorded_plane(format, ty, plane).is_ok());
-        assert!(check_recorded_plane(vk::Format::R32_SFLOAT, ty, plane).is_err());
-        assert!(check_recorded_plane(format, vk::ImageViewType::TYPE_2D_ARRAY, plane).is_err());
+        let compute = Writer::Compute(729);
+        let clear = Writer::ColorClear;
+        let scalar = vk::Format::R32_SFLOAT;
+        assert!(check_recorded_plane(compute, format, ty, plane).is_ok());
+        assert!(check_recorded_plane(compute, scalar, ty, plane).is_err());
+        assert!(check_recorded_plane(Writer::Compute(727), format, ty, plane).is_err());
+        assert!(check_recorded_plane(clear, scalar, ty, plane).is_ok());
+        assert!(check_recorded_plane(clear, format, ty, plane).is_err());
+        assert!(
+            check_recorded_plane(compute, format, vk::ImageViewType::TYPE_2D_ARRAY, plane).is_err()
+        );
         for invalid in [
             plane.aspect_mask(vk::ImageAspectFlags::DEPTH),
             plane.base_mip_level(1),
@@ -187,7 +199,8 @@ mod tests {
             plane.base_array_layer(1),
             plane.layer_count(2),
         ] {
-            assert!(check_recorded_plane(format, ty, invalid).is_err());
+            assert!(check_recorded_plane(compute, format, ty, invalid).is_err());
+            assert!(check_recorded_plane(clear, scalar, ty, invalid).is_err());
         }
     }
 }

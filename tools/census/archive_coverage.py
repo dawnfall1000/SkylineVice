@@ -123,7 +123,9 @@ def observations(logs, passes, stages):
                     evidence[key].append(("meshlet_recorded", log.name, n))
                     continue
                 elif "native model phase" in line and "refused:" in line:
-                    match = re.search(r"(\S+) pass (\d+):", line)
+                    match = re.search(r'model mesh effect=Some\("([^"]+)"\) pass=Some\((\d+)\)', line)
+                    if match is None:
+                        match = re.search(r"(\S+) pass (\d+):", line)
                     kind = "model_refused"
                     if not match:
                         continue  # no pass identity to compare

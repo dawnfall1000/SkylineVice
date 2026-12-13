@@ -1,0 +1,10 @@
+va	name	kind	comment
+01354A85	TestSecondaryWaterTripletReset	code	ProcessWaterSimulationGridQueue checks opposite parity owner+8 lane bit 2. Clear BF6E240/250/260 if unset or signed elapsed >= 1389h and both timer and B1776A8 low bits set.
+01354BCF	TestPrimaryWaterTripletReset	code	Reacquire scene owner, test bit 1 with same timer fallback, then 1354C2F selects BF6E140/150/160. Independent of DC8B848 consumption mask.
+011EB208	ClearWaterTripletFirstColor	code	First non-null color attachment, mask FF, after single color bind and depth detach. This is the wet source on optional triplets. Other queue work can overwrite.
+011EB2B4	ClearWaterTripletSecondColor	code	Conditional clear of wrapper at request+8. The BF6E150 and BF6E250 cells are two-component float targets.
+011EB35D	ClearWaterTripletThirdColor	code	Conditional clear of wrapper at request+10h. BF6E160 and BF6E260 use engine format 29h.
+0135E4B0	PackShallowWaterDisturbanceRows	function	615B409 passes scene and renderer. Lock scene+40, select signed (tick+1) remainder and count at 2D2E4 in 38010h lane, then publish packed structured arrays. B1776A9 forces empty selection.
+0135E54C	BindShallowDisturbanceRecordArray	code	B177640 at vtable+118 takes scene+B1A0, count times 70h and stride 70h. Distinct from rotating inputs B177648 and B177644. Companion B177642 stride 10h at 135E570.
+0615B409	PrepareShallowWaterDisturbanceRows	code	Before the surface chain in DispatchShallowWaterSimStages. 135E4B0 packs the third CS1432 structured input, including a zero-count call.
+0615B123	TestShallowSimulationWithoutCounter	code	If scene+9D308 absent, DC8B848 bit 2 alone selects work. With a counter its +4 count is ORed before 615B11A. The timer may have returned earlier.

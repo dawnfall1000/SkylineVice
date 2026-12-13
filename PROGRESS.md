@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zt](docs/engine/boundary-coverage/world62.md#world70zt-tier-12-gpu-command-export) Both boots stopped at the water wait at 065125D1. Neither selected the new tier 12 GPU path. No completed world frame.
-- **Next** - Complete the secondary shallow simulation and cascade writers for wet records 4–6 and connect job 82 to its epoch consumer. Verify CS674 on the terrain branch.
+- **Last boot** - [world70zu](docs/engine/boundary-coverage/world62.md#world70zu-water-queue-selection-and-terrain-inputs) 450 movie frames, two-bin terrain producer reached phase 2 descriptor assembly, five inputs missing. Water reset mask zero.
+- **Next** - Connect both scene slots, the second rotating root and the two frame images. Track active water writes independently.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zu)
+- [world70zu](docs/engine/boundary-coverage/world62.md#world70zu-water-queue-selection-and-terrain-inputs) 543 integrated tests, mounted water Vulkan test, staged checks and archive audit passed. Both water branches selected active simulation. Tier 12 assembly reached five unresolved inputs.
 
 ### 2026-12-13 (world70zt)
 - [world70zt](docs/engine/boundary-coverage/world62.md#world70zt-tier-12-gpu-command-export) 537 integrated tests, mounted water Vulkan test, two shader export tests, two bank tests and the pinned hash test passed. PE census 1,969 roots, 2,414 uncovered sites. Both boots reached T0 water.

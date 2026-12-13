@@ -31024,6 +31024,9 @@ va	name	kind
 011EAC7A	call___stack_chk_fail_11eac7a	code
 011EB170	PrepareWaterSimulationTargetTriplet	function
 011EB17F	reference___stack_chk_guard_11eb17f	code
+011EB208	ClearWaterTripletFirstColor	code
+011EB2B4	ClearWaterTripletSecondColor	code
+011EB35D	ClearWaterTripletThirdColor	code
 011EB3A2	call___stack_chk_fail_11eb3a2	code
 011EB3FF	reference___stack_chk_guard_11eb3ff	code
 011EB4DD	call___stack_chk_fail_11eb4dd	code
@@ -33505,7 +33508,9 @@ va	name	kind
 01353E50	ApplyComputeWorkspacePairTransitions	function
 013541B0	ProcessWaterSimulationGridQueue	function
 013541C4	reference___stack_chk_guard_13541c4	code
+01354A85	TestSecondaryWaterTripletReset	code
 01354AEC	PrepareSecondOptionalWaterTargets	code
+01354BCF	TestPrimaryWaterTripletReset	code
 01354C2F	PrepareFirstOptionalWaterTargets	code
 0135512E	RiverTileCpuUploadCopy	code
 01355E52	reference___stack_chk_guard_1355e52	code
@@ -33610,7 +33615,9 @@ va	name	kind
 0135E3C5	reference___stack_chk_guard_135e3c5	code
 0135E495	call___stack_chk_fail_135e495	code
 0135E49C	AssertRetailDisplayGridViewDescriptorFailure	code
+0135E4B0	PackShallowWaterDisturbanceRows	function
 0135E4C1	reference___stack_chk_guard_135e4c1	code
+0135E54C	BindShallowDisturbanceRecordArray	code
 0135E890	call___stack_chk_fail_135e890	code
 0135E8A2	def_135E7A6	code
 0135EBB0	DcbIf_PublishTransientBufferView	function
@@ -165171,6 +165178,8 @@ va	name	kind
 0615ADE0	call___stack_chk_fail_615ade0	code
 0615B090	DispatchShallowWaterSimStages	function
 0615B0A7	reference___stack_chk_guard_615b0a7	code
+0615B123	TestShallowSimulationWithoutCounter	code
+0615B409	PrepareShallowWaterDisturbanceRows	code
 0615C6D6	TestSurfaceWaveHistoryBank	code
 0615C8E0	BindSurfaceWaveDisturbanceUint	code
 0615C9D9	DispatchSurfaceWaveSimUpdate	code

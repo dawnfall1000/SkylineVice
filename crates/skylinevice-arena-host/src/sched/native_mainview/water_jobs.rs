@@ -256,9 +256,9 @@ pub(crate) fn masked_ocean(
 ) -> Result<()> {
     use sv_frame::recording_scope::{Domain, Producer, with_child};
     let mut m = ImageMemory::live()?;
-    if !matches!(select(&m, &ctx.job)?, Some(Route::Early { .. })) {
+    let Some(Route::Early {run_queue, release}) = select(&m, &ctx.job)? else {
         return Ok(());
-    }
+    };
     // 0249A790 invokes the graphics producer before 0249DBE0.
     let reset = super::water_surface_reset::select(&m)?;
     if let Some(plans) = reset {
@@ -278,7 +278,28 @@ pub(crate) fn masked_ocean(
             serial: ctx.job.serial,
         },
         || super::water_ocean_record::record(&mut m, image, ctx, snapshot),
-    )?
+    )??;
+    if run_queue {
+        queue_targets(&mut m, image, tls, ctx.job, None)
+    } else if let Some(ticket) = release {
+        super::water_queue::previous(image, ticket)
+    } else {
+        Ok(())
+    }
+}
+
+fn queue_targets(m: &mut ImageMemory, image: usize, tls: usize, job: JobRef, wait: Option<usize>) -> Result<()> {
+    use sv_frame::recording_scope::{Domain, Producer, with_child};
+    with_child(Domain::Graphics, Producer::Job { fn_va: job.fn_va, serial: job.serial },
+        || super::water_queue::record(m, image, tls, wait))?
+}
+
+pub(crate) fn billboard_queue(image: usize, tls: usize, job: JobRef) -> Result<()> {
+    let mut m = ImageMemory::live()?;
+    if let Some(Route::Queue {wait}) = select(&m, &job)? {
+        queue_targets(&mut m, image, tls, job, Some(wait))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {

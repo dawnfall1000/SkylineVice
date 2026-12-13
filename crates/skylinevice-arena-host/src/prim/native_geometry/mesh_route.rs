@@ -650,7 +650,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 image, frame, rec.command, span.first, span.count)?;
             extra.extend(super::terrain_banks::claim(image, &mut plan, &program.pass)?);
             let buffer = lease.binding().buffer;
-            (rec.retain)(lease);
+            (rec.retain)(lease)?;
             Some((span, buffer))
         } else { None };
         let proxy_material = if primary.is_some() && proxy_contract::material_word(&input).is_some() {

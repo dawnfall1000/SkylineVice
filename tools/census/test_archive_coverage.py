@@ -134,6 +134,15 @@ class Coverage(unittest.TestCase):
         events = audit.observations([log], passes, stages)
         self.assertEqual([x[0] for x in events["surface",0]], ["proxy_recorded"]*3+["model_refused"])
 
+    def test_mesh_failure_keeps_bound_identity_after_material_selection(self):
+        log = self.root / "phase2.log"
+        log.write_text('native model phase 2 refused: missing [model mesh effect=Some("surface") pass=Some(0) count=1]\n')
+        hits = audit.observations([log], {("surface", 0): {}}, {})
+        self.assertEqual(hits["surface", 0], [("model_refused", "phase2.log", 1)])
+        log.write_text(log.read_text().replace("Some(0)", "Some(8)"))
+        with self.assertRaisesRegex(ValueError, "unknown live pass"):
+            audit.observations([log], {("surface", 0): {}}, {})
+
     def test_adapter_cannot_reclassify_fast_launch(self):
         stages, passes, _ = self.verify()
         base = raw.MEMBERS["main"][0]

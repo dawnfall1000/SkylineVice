@@ -305,9 +305,18 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
                         0x024A0070 => crate::sched::startup_instance_culling::prepare_pending(
                             image as usize, job.argument as usize,
                         ),
-                        0x02E33460 | 0x0134EF90 => crate::startup_output::startup_row180_effects::prepare_pending_depth(
-                            image as usize, job.fn_va, job.argument as usize, &mut ctx,
-                        ),
+                        0x02E33460 | 0x0134EF90 => {
+                            if job.fn_va == 0x0134EF90
+                                && let Err(error) = crate::native_mainview::water_jobs::billboard_queue(image as usize, tls, job)
+                            {
+                                let message = format!("type 66 water queue failed: {error:#}");
+                                eprintln!("SkylineVice frame graph: {message}");
+                                outcome = sv_frame::frame_graph::Outcome::OwnerFailed(message);
+                            }
+                            crate::startup_output::startup_row180_effects::prepare_pending_depth(
+                                image as usize, job.fn_va, job.argument as usize, &mut ctx,
+                            );
+                        }
                         _ => {}
                     }
                 }
