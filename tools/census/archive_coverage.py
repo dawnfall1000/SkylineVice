@@ -1,0 +1,271 @@
+"""Audit mounted FXDB reports against the original RPF and rank observed passes."""
+import argparse
+import csv
+import hashlib
+import json
+import re
+import os
+import struct
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+if __package__:
+    from .archive_raw import MEMBERS, read_archive
+else:
+    from archive_raw import MEMBERS, read_archive
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dump_path import shader_argument
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def rows(path):
+    with path.open(encoding="utf-8", newline="") as src:
+        for i, row in enumerate(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE), 2):
+            check(None not in row and None not in row.values(), f"{path}:{i} incomplete row")
+            yield row
+
+
+def verify_member(directory, raw):
+    check(int((directory / "effects.count").read_text()) == raw["effects"], "effect count mismatch")
+    stages = {}
+    for r in rows(directory / "stages.tsv"):
+        key = r["stage"]
+        identity = r["name"], int(r["key"], 16), int(r["wrapper_start"]), int(r["wrapper_len"])
+        check(key not in stages and raw["stages"].get(key) == identity, f"{directory}: wrong or duplicate stage {key} {identity}")
+        check(r["state"] in {"ready", "retail_skip", "unlowered"}, f"bad stage state {key}")
+        if r["state"] != "retail_skip":
+            check(re.fullmatch("[0-9a-f]{16}", r["code_hash"]), f"missing hash {key}")
+        stages[key] = r
+    check(stages.keys() == raw["stages"].keys(), f"{directory}: missing stages {list(raw['stages'].keys()-stages.keys())[:5]}")
+    passes, seen, used = {}, set(), Counter()
+    for r in rows(directory / "passes.tsv"):
+        ordinal = int(r["effect_id"]), int(r["pass"])
+        key = r["effect"], ordinal[1]
+        identity = (key[0], int(r["technique_id"]), r["technique"], int(r["variation"]),
+                    r["stages"], int(r["record"]))
+        check(ordinal not in seen and key not in passes and raw["passes"].get(ordinal) == identity,
+              f"{directory}: wrong or duplicate pass {ordinal} {identity}")
+        check(r["kind"] in {"fast_launch", "other_ngg", "vertex", "compute", "unlowered", "adapter_error"}
+              and r["primary"] and r["fragment"], f"unclassified pass {key}")
+        ids = r["stages"].split(",") if r["stages"] != "-" else []
+        check(all(s in stages for s in ids), f"missing stage reference {key}")
+        if r["kind"] != "unlowered":
+            check(all(stages[s]["state"] == "ready" for s in ids), f"invalid ready linkage {key}")
+            check(any(s.startswith("1-") for s in ids) == (r["fragment"] != "-")
+                  or r["kind"] == "compute", f"missing fragment result {key}")
+        used.update(ids)
+        seen.add(ordinal)
+        passes[key] = r
+    check(seen == raw["passes"].keys(), f"{directory}: missing passes {list(raw['passes'].keys()-seen)[:5]}")
+    with (directory / "references.tsv").open("w", encoding="utf-8") as out:
+        print("stage\tpass_count", file=out)
+        for key in stages:
+            print(key, used[key], sep="\t", file=out)
+    return stages, passes, dict(effects=raw["effects"], stages=len(stages), passes=len(passes),
+        unreferenced=len(stages)-len(used), references=sum(used.values()),
+        states=Counter(s["state"] for s in stages.values()), kinds=Counter(r["kind"] for r in passes.values()),
+        generic_primary_lowered=sum(r["primary"] == "lowered" for r in passes.values()),
+        generic_fragment_lowered=sum(r["fragment"] == "pixel lowered" for r in passes.values()))
+
+
+def routes(batch, stages, passes):
+    results = defaultdict(dict)
+    for route in ("model", "proxy"):
+        for r in rows(batch / f"{route}.tsv"):
+            key = r["effect"], int(r["pass"])
+            check(key in passes and route not in results[key] and r["result"], f"invalid {route} pass {key}")
+            ids = passes[key]["stages"].split(",")
+            stage = r["stage"] if route == "model" else "0-" + r["vertex"]
+            ps = next((f"Some({s[2:]})" for s in ids if s.startswith("1-")), "None")
+            check(stage in ids and stages[stage]["code_hash"] == r["code_hash"] and r["fragment"] == ps,
+                  f"wrong {route} pair or hash {key}")
+            results[key][route] = r["result"]
+    missing = [(k, route) for k, p in passes.items() if p["kind"] == "fast_launch"
+               for route in ("model", "proxy") if route not in results[k]]
+    check(not missing, f"{len(missing)} untested fast-launch routes {missing[:5]}")
+    return results
+
+
+def observations(logs, passes, stages):
+    evidence = defaultdict(list)
+    for log in logs:
+        with log.open(encoding="utf-8", errors="replace") as src:
+            for n, line in enumerate(src, 1):
+                if "observed model mesh " in line and " recorded:" in line:
+                    match = re.search(r"effect=(\S+) pass=(\d+) stage=StageId \{ family: 0, ordinal: (\d+)", line)
+                    kind = "model_recorded"
+                elif "mesh list recorded graph=" in line:
+                    match = re.search(r'effect=Some\("([^"]+)"\).*?pass=Some\((\d+)\) stage=Some\(\(0, (\w+), (\w+)\)\)', line)
+                    kind = "proxy_recorded"
+                elif "observed meshlet material recorded:" in line:
+                    match = re.search(r"material recorded: (\S+) CS(\d+) pass=(\d+)", line)
+                    check(match, f"unparsed meshlet material {log}:{n}")
+                    key = match[1], int(match[3])
+                    check(key in passes and "5-" + match[2] in passes[key]["stages"].split(","),
+                          f"unknown meshlet material {key} at {log}:{n}")
+                    evidence[key].append(("meshlet_recorded", log.name, n))
+                    continue
+                elif "native model phase" in line and "refused:" in line:
+                    match = re.search(r"(\S+) pass (\d+):", line)
+                    kind = "model_refused"
+                    if not match:
+                        continue  # no pass identity to compare
+                else:
+                    continue
+                check(match, f"unparsed draw {log}:{n}")
+                key = match[1], int(match[2])
+                check(key in passes, f"unknown live pass {key} at {log}:{n}")
+                if kind != "model_refused":
+                    proxy = kind == "proxy_recorded"
+                    stage = "0-" + str(int(match[3], 16 if proxy else 10))
+                    check(stage in passes[key]["stages"].split(","), f"stale stage {key} at {log}:{n}")
+                    if proxy:
+                        check(int(match[4],16) == int(stages[stage]["code_hash"],16), f"stale proxy hash {key}")
+                evidence[key].append((kind, log.name, n))
+    return evidence
+
+
+def check_launch_modes(member, data, stages, passes):
+    """Independently verify the VGT mode so a broken adapter cannot erase mesh coverage."""
+    base, _ = MEMBERS[member]
+    modes = {}
+    for key, row in stages.items():
+        if not key.startswith("0-") or row["state"] != "ready":
+            continue
+        header = base + int(row["wrapper_start"]) + 16
+        end = base + int(row["code_start"])
+        check(header + 0x30 <= end, f"short header {member} {key}")
+        specials = header + 0x28 + struct.unpack_from("<Q", data, header + 0x28)[0]
+        check(specials + 16 <= end, f"special registers outside header {member} {key}")
+        reg, value = struct.unpack_from("<II", data, specials + 8)
+        check(reg == 0x2d5 and value in (0x82030, 0x02002000),
+              f"review new VGT configuration {member} {key} {reg:#x}={value:#x}")
+        modes[key] = "fast_launch" if value == 0x82030 else "other_ngg"
+    for key, row in passes.items():
+        ids = row["stages"].split(",")
+        if row["kind"] == "unlowered":
+            check(any(stages[s]["state"] != "ready" for s in ids if s != "-")
+                  or any(s[0] in "234" for s in ids) or not any(s.startswith("0-") for s in ids),
+                  f"unexpected unlowered pass {member} {key}")
+            continue
+        expected = "compute" if any(s.startswith("5-") for s in ids) else modes.get(ids[0])
+        check(expected and row["kind"] == expected,
+              f"adapter disagrees with raw launch mode {member} {key}: {row['kind']} vs {expected}")
+    return Counter(modes.values())
+
+
+def code_index(directory, member, data, stages):
+    """Fingerprint the actual ISA even for wrappers skipped by the retail loader."""
+    base, _ = MEMBERS[member]
+    with (directory / "isa.tsv").open("w", encoding="utf-8") as out:
+        print("stage\tarchive_code_start\tlength\tsha256", file=out)
+        for key, row in stages.items():
+            wrapper = base + int(row["wrapper_start"])
+            header, size = struct.unpack_from("<II", data, wrapper + 8)
+            start = wrapper + 16 + header
+            if row["state"] != "retail_skip":
+                check((start-base, size) == (int(row["code_start"]), int(row["code_len"])),
+                      f"wrong ISA range for {member} {key}")
+            print(key, start, size, hashlib.sha256(data[start:start+size]).hexdigest(), sep="\t", file=out)
+
+
+def techniques(root, catalogs, tests, events):
+    """Expose sibling effects and alternate shader pairs without relying on code patterns."""
+    groups = defaultdict(list)
+    for member, (_, passes) in catalogs.items():
+        for key, p in passes.items():
+            groups[member, p["technique"]].append((key, p))
+    with (root / "techniques.tsv").open("w", encoding="utf-8") as out:
+        print("member\ttechnique\teffects\tpasses\tstage_sets\tfast_launch\tprimary_lowered\tfragment_lowered"
+              "\tmodel_planned\tproxy_ok\tobserved_passes\trefused_passes", file=out)
+        for (member, name), items in sorted(groups.items()):
+            base = member == "main"
+            observed = [events[k] for k, _ in items if base and k in events]
+            print(member, name, len({k[0] for k,_ in items}), len(items), len({p["stages"] for _,p in items}),
+                  sum(p["kind"] == "fast_launch" for _,p in items),
+                  sum(p["primary"] == "lowered" for _,p in items),
+                  sum(p["fragment"] == "pixel lowered" for _,p in items),
+                  sum(base and tests.get(k,{}).get("model") == "planned" for k,_ in items),
+                  sum(base and tests.get(k,{}).get("proxy") == "ok" for k,_ in items),
+                  len(observed), sum(any(h[0].endswith("refused") for h in hits) for hits in observed),
+                  sep="\t", file=out)
+
+
+def scarlett_audit(batch, directory):
+    # Reuse the same mapping and qualification rules as the handout queue.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from scarlett_arrival import arrivals
+    gaps, counts = arrivals(batch, directory / "live.tsv", directory / "ps5-pipelines.tsv")
+    with (batch / "archive/handout_gaps.tsv").open("w", encoding="utf-8") as out:
+        print("first\tkeys\tstages\tpass_example\treasons", file=out)
+        for gap in gaps:
+            print(gap.first, gap.keys, gap.stage, gap.effect_pass,
+                  " | ".join(reason for reason, _ in gap.reasons), sep="\t", file=out)
+    for field in ("missing_census", "missing_inventory", "unmapped", "ambiguous", "offline_pass", "blocked"):
+        counts.setdefault(field, 0)
+    print("Scarlett handouts", counts)
+    check(not counts["missing_inventory"] and not counts["missing_census"],
+          f"missing mapped Scarlett coverage {counts}")
+    return counts
+
+
+def audit(batch, archive, logs, scarlett=None):
+    root = batch / "archive"
+    receipt = root / "verified.json"
+    receipt.unlink(missing_ok=True)
+    (root / "handout_gaps.tsv").unlink(missing_ok=True)
+    data = archive.read_bytes()
+    raw = read_archive(data)
+    summary = {"sha256": hashlib.sha256(data).hexdigest()}
+    catalogs = {}
+    for member in ("init", "main"):
+        stages, passes, counts = verify_member(root / member, raw[member])
+        code_index(root / member, member, data, stages)
+        counts["vertex_modes"] = check_launch_modes(member, data, stages, passes)
+        catalogs[member] = stages, passes
+        summary[member] = counts
+        print(member, counts)
+    stages, passes = catalogs["main"]
+    tests = routes(batch, stages, passes)
+    events = observations(logs, passes, stages)
+    techniques(root, catalogs, tests, events)
+    summary["observations"] = Counter(k for hits in events.values() for k, _, _ in hits)
+    mesh = [tests[key] for key, p in passes.items() if p["kind"] == "fast_launch"]
+    summary["routes"] = {route: dict(tested=len(mesh),
+        passed=sum(t.get(route) == success for t in mesh))
+        for route,success in [("model","planned"), ("proxy","ok")]}
+    def priority(key):
+        hits = events.get(key, [])
+        return (0 if any(h[0].endswith("refused") for h in hits) else 1 if hits else 2, key)
+    with (root / "coverage.tsv").open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE, quotechar=None)
+        writer.writerow(["member", "effect", "pass", "technique", "variation", "stages", "kind", "primary",
+                         "fragment", "model", "proxy", "observations"])
+        for member in ("main", "init"):
+            passes = catalogs[member][1]
+            for key in sorted(passes, key=priority):
+                p = passes[key]
+                t = tests.get(key, {})
+                writer.writerow([member, *key, *(p[col] for col in ("technique","variation","stages","kind","primary","fragment")),
+                    t.get("model","untested"), t.get("proxy","untested"),
+                    ";".join(f"{kind}@{log}:{n}" for kind,log,n in events.get(key, [])) or "-"])
+            events, tests = {}, {}
+    if scarlett is not None:
+        summary["scarlett_mesh_keys"] = scarlett_audit(batch, scarlett)
+    receipt.write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
+    print("Archive accounting verified.", summary["routes"], summary["observations"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("batch", type=Path)
+    parser.add_argument("logs", nargs="*", type=Path)
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--scarlett", type=Path, default=os.environ.get("SV_SCARLETT_CENSUS"))
+    args = parser.parse_args()
+    audit(args.batch, shader_argument(parser, args.archive), args.logs, args.scarlett)

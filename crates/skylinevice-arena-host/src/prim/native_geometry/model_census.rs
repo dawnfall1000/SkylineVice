@@ -7,6 +7,9 @@ use anyhow::{Context, Result, ensure};
 use std::io::{Read, Seek, SeekFrom, Write};
 use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 
+#[path = "model_census/archive.rs"]
+mod archive;
+
 const TERRAIN_TWO: &str = "terrain_lod_2lyr_grass_wetness";
 const TERRAIN: &str = "terrain_lod_grass_wetness";
 
@@ -485,6 +488,7 @@ fn mounted_model_family() -> Result<()> {
     let mut covered = std::collections::BTreeSet::new();
     let mut wetness = std::collections::BTreeSet::new();
     let mut siblings = std::collections::BTreeSet::new();
+    let mut lds_candidates = std::collections::BTreeSet::new();
     let mut totals = [0; 4];
     for effect in ready.effects() {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
@@ -502,7 +506,26 @@ fn mounted_model_family() -> Result<()> {
                 PassStages::Graphics { vertex, fragment, .. } => (*vertex, *fragment, None),
                 _ => continue,
             };
-            let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
+            let input = match sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id) {
+                Ok(input) => input,
+                Err(err) if variation.is_none() => {
+                    // Even when the adapter cannot classify a graphics stage,
+                    // retain its exact catalog identity and report the failure.
+                    let catalog = ready.catalog();
+                    let hash = catalog.stages.get(usize::from(id.family))
+                        .and_then(|family| family.get(id.ordinal as usize))
+                        .and_then(|stage| stage.program.as_ref())
+                        .and_then(|program| catalog.bytes().get(program.code.clone()))
+                        .map(|code| format!("{:016x}", sv_shader::fnv1a64(code)))
+                        .unwrap_or_else(|| "-".to_owned());
+                    let reason = format!("{err:#}").replace(['\t', '\n', '\r'], " ");
+                    writeln!(report,
+                        "{name}\t{}\t{variation:?}\t{}-{}\t{:?}\t{hash}\t\t\t\t-\t-\tstage input: {reason}",
+                        pass.ordinal, id.family, id.ordinal, fragment.map(|f| f.ordinal))?;
+                    continue;
+                }
+                Err(err) => return Err(err),
+            };
             // Include all four live-family passes even if the proof regresses.
             let terrain_index = usize::from(name == TERRAIN_TWO);
             let target = (name == TERRAIN || name == TERRAIN_TWO) && pass.ordinal < 4;
@@ -512,36 +535,31 @@ fn mounted_model_family() -> Result<()> {
             let two_layer = (interior || TWO_LAYER.contains(&name.as_ref()))
                 && matches!(pass.ordinal, 4 | 5 | 21)
                 && !(name == "standard_2lyr_fabric_pxm" && pass.ordinal == 4);
-            if variation.is_none() && !target && !pxm && !two_layer && !four_layer {
-                if !sv_shader::ngg::is_fast_launch(&input) {
-                    continue;
-                }
-                // Keep unrecognized single-list candidates in the report.
-                // This coarse scan never authorizes lowering. Previously an
-                // operand swap could hide an entire family from the census.
-                if !input.code.windows(4).any(|w| w == 0x0011_000au32.to_le_bytes())
-                    && sv_shader::ngg::model_list_selector(&input)?.is_none()
-                {
-                    continue;
-                }
+            // Attempt every fast-launch pair. The model lowerer owns list
+            // recognition and reports unsupported forms in the result column.
+            if variation.is_none() && !target && !pxm && !two_layer && !four_layer
+                && !sv_shader::ngg::is_fast_launch(&input)
+            {
+                continue;
             }
             let hash = sv_shader::fnv1a64(input.code);
             let standard = two_layer || (LAYERED.contains(&name.as_ref()) && matches!(pass.ordinal, 20 | 21));
             // The identical mesh can carry a different fragment program.
             // Check negative pairs even if pixel lowering fails first.
-            if matches!(id.ordinal, 2670 | 2671) && !standard && variation.is_none() {
-                if let Some(ps) = fragment {
-                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, ps)?;
-                    ensure!(super::super::material_bind::model_pair(&name, pass.ordinal, &input, &ps).is_none(),
-                        "unexpected model material claim {name} pass {}", pass.ordinal);
-                }
+            let negative_pair = matches!(id.ordinal, 2670 | 2671) && !standard && variation.is_none();
+            let negative_ps = fragment.filter(|_| negative_pair)
+                .map(|ps| sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, ps))
+                .transpose();
+            if let Ok(Some(ps)) = &negative_ps {
+                ensure!(super::super::material_bind::model_pair(&name, pass.ordinal, &input, ps).is_none(),
+                    "unexpected model material claim {name} pass {}", pass.ordinal);
             }
             if target {
                 terrain[terrain_index][pass.ordinal] = Some((id.family, id.ordinal, hash));
             }
             if variation.is_none() && pass.ordinal == 0 && id.family == 0
                 && matches!(id.ordinal, 733 | 847 | 1142 | 2887 | 5276)
-                && sv_shader::ngg::model_list_selector(&input)?.is_some()
+                && matches!(sv_shader::ngg::model_list_selector(&input), Ok(Some(_)))
             {
                 siblings.insert(id.ordinal);
             }
@@ -561,6 +579,7 @@ fn mounted_model_family() -> Result<()> {
                     return Ok(());
                 }
                 totals[0] += 1;
+                let _ = negative_ps?;
                 let mesh = mesh_draw::lower_mesh_variant(&ready, &pass.stages, enabled, mesh_draw::Selection::Model)?;
                 for stage in &mesh.stages {
                     layout.add(&stage.lowered);
@@ -696,9 +715,18 @@ fn mounted_model_family() -> Result<()> {
                 pass.ordinal, id.family, id.ordinal, fragment.map(|f| f.ordinal),
                 layout.groups.join("; "), layout.pushes.join("; "), layout.bindings.join("; ")
             )?;
+            if name == "standard_uber_4lyr_dpm_dfm_dm_hbb" && id.family == 0
+                && let Some(ps) = fragment && ps.family == 1
+            {
+                lds_candidates.insert((pass.ordinal, id.ordinal, ps.ordinal));
+            }
         }
     }
     report.flush()?;
+    for pair in [(9, 5142, 5116), (11, 5142, 5116), (13, 5143, 5117)] {
+        ensure!(lds_candidates.contains(&pair),
+            "missing standard_uber_4lyr_dpm_dfm_dm_hbb candidate {pair:?} in {lds_candidates:?}");
+    }
     ensure!(terrain_errors.is_empty(), "{}", terrain_errors.join(" | "));
     eprintln!("model census [candidates, planned, compute, lowered] {totals:?}");
     ensure!(terrain.iter().flatten().all(Option::is_some), "terrain coverage {terrain:?}");

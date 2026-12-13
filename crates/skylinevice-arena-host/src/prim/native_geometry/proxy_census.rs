@@ -57,27 +57,57 @@ fn mounted_proxy_family() -> Result<()> {
             else {
                 continue;
             };
-            let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
-            if !sv_shader::ngg::is_fast_launch(&input) {
+            // A failed ABI decode must still identify the mounted vertex code.
+            // Keep the vertex hash column stable even on a linked pixel error.
+            let stage_failure = |report: &mut dyn Write, stage: &str, err: anyhow::Error| {
+                let catalog = ready.catalog();
+                let hash = catalog.stages.get(vertex.family as usize)
+                    .and_then(|family| family.get(vertex.ordinal as usize))
+                    .and_then(|stage| stage.program.as_ref())
+                    .and_then(|program| catalog.bytes().get(program.code.clone()))
+                    .map(|code| format!("{:016x}", sv_shader::fnv1a64(code)))
+                    .unwrap_or_else(|| "-".into());
+                let reason = format!("{err:#}").replace(['\t', '\n', '\r'], " ");
+                writeln!(report, "{name}\t{}\t{}\t{:?}\t{hash}\t-\t-\t{stage} pass_stage_input: {reason}",
+                    pass.ordinal, vertex.ordinal, fragment.map(|f| f.ordinal))
+            };
+            let input = match sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex) {
+                Ok(input) => input,
+                Err(err) => {
+                    stage_failure(&mut report, "vertex", err)?;
+                    continue;
+                }
+            };
+            let fast_launch = sv_shader::ngg::is_fast_launch(&input);
+            if fast_launch {
+                totals[0] += 1;
+            }
+            let pixel = match fragment.map(|id| sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)).transpose() {
+                Ok(pixel) => pixel,
+                Err(err) => {
+                    stage_failure(&mut report, "fragment", err)?;
+                    continue;
+                }
+            };
+            if !fast_launch {
                 continue;
             }
-            totals[0] += 1;
-            let bit_test = |b| {
-                input
-                    .code
-                    .chunks_exact(4)
-                    .any(|w| w[1..] == [b, 0x0d, 0xbf])
-            };
+            // Retain the historical candidate count for comparisons only.
+            // Neither byte pattern is evidence that the selector is valid.
+            let direct = proxy_contract::cleared(&input);
+            let bit_test = |b| input.code.chunks_exact(4).any(|w| w[1..] == [b, 0x0d, 0xbf]);
+            if direct.is_some() || (bit_test(0x9c) && bit_test(0x9b)) {
+                totals[1] += 1;
+            }
             // The same mesh also appears with a different pixel stage in
             // passes 23/24/29/30. A matching name or mesh must not claim it.
             if matches!(name.as_ref(), "standard_retroreflection_batch" | "prop_batch_retroreflection")
                 && matches!(pass.ordinal, 20 | 21 | 23 | 24 | 26 | 27 | 29 | 30)
             {
                 use crate::startup_effect_readiness::SideSource;
-                let id = fragment.ok_or_else(|| anyhow::anyhow!("missing retroreflection fragment"))?;
-                let pixel = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
+                let pixel = pixel.as_ref().ok_or_else(|| anyhow::anyhow!("missing retroreflection fragment"))?;
                 let expected = matches!(pass.ordinal, 20 | 21 | 26 | 27).then_some((7, 3));
-                ensure!(proxy_contract::batch_layout(&input, &pixel) == expected,
+                ensure!(proxy_contract::batch_layout(&input, pixel) == expected,
                     "incorrect retroreflection span {name} pass {}", pass.ordinal);
                 let blocks: Vec<_> = pass.side_indices.iter().map(|side| side.map(|index| {
                     let range = match &effect.side_records[index as usize] {
@@ -92,30 +122,23 @@ fn mounted_proxy_family() -> Result<()> {
             let two = matches!(name.as_ref(), "prop_2lyr_batch" | "prop_2lyr_procedural_batch")
                 && matches!(pass.ordinal, 4 | 5 | 7 | 8 | 21);
             if matches!(vertex.ordinal, 1833 | 1834 | 1846) && !two {
-                if let Some(ps) = fragment {
-                    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *ps)?;
-                    ensure!(proxy_contract::batch_layout(&input, &ps).is_none(),
+                if let Some(ps) = &pixel {
+                    ensure!(proxy_contract::batch_layout(&input, ps).is_none(),
                         "unexpected two-layer pair {name} pass {}", pass.ordinal);
                 }
             }
-            let direct = proxy_contract::cleared(&input);
-            if direct.is_none() && !(bit_test(0x9c) && bit_test(0x9b)) {
-                continue;
-            }
-            totals[1] += 1;
-            let offsets = proxy_contract::offsets(&ready, effect, pass);
-            let fields = offsets
-                .as_ref()
-                .map(|(a, b)| format!("{a:x}\t{b:x}"))
-                .unwrap_or_else(|_| "-\t-".into());
+            let mut fields = "-\t-".to_owned();
             let check = (|| -> Result<()> {
-                let offsets = offsets?;
+                // Every fast-launch pair reaches the runtime selector proof.
+                // Matching descriptor offsets alone cannot establish eligibility.
                 let mesh = mesh_draw::lower_mesh_variant(
                     &ready,
                     &pass.stages,
                     EnabledShaderFeatures::default(),
                     if direct.is_some() { mesh_draw::Selection::Cleared } else { mesh_draw::Selection::Proxy },
                 )?;
+                let offsets = proxy_contract::offsets(&ready, effect, pass)?;
+                fields = format!("{:x}\t{:x}", offsets.0, offsets.1);
                 // 001AE14C, world67a. Passes 18 and 19 use the same pair of
                 // packed-half locations with distinct vertex and pixel programs.
                 if name == "prop_batch_slod_regiontint_cpv" && matches!(pass.ordinal, 18 | 19) {
@@ -159,19 +182,18 @@ fn mounted_proxy_family() -> Result<()> {
                     let paired = !proxy_contract::slod_material(&input);
                     let mut expected = vec![(Flags::MESH_EXT, 10), (Flags::MESH_EXT, 11)];
                     if paired {
-                        let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages,
-                            fragment.ok_or_else(|| anyhow::anyhow!("no material pixel stage"))?)?;
+                        let ps = pixel.as_ref().ok_or_else(|| anyhow::anyhow!("no material pixel stage"))?;
                         if two {
                             let fields = if pass.ordinal == 21 { (0x540, 0x300) } else { (0x560, 0x320) };
-                            ensure!(offsets == fields && proxy_contract::batch_layout(&input, &ps) == Some((12, 3)),
+                            ensure!(offsets == fields && proxy_contract::batch_layout(&input, ps) == Some((12, 3)),
                                 "unexpected two-layer material {name} pass {}", pass.ordinal);
                         } else if let Some((count, layered, wind)) = proxy_contract::expected_batch(&name) {
                             ensure!(offsets == (0x560, 0x320)
-                                && proxy_contract::wind_pair(&input, &ps) == wind
-                                && proxy_contract::batch_layout(&input, &ps) == (!wind).then_some((count, layered)),
+                                && proxy_contract::wind_pair(&input, ps) == wind
+                                && proxy_contract::batch_layout(&input, ps) == (!wind).then_some((count, layered)),
                                 "unexpected paired material {name} pass {}", pass.ordinal);
                         } else {
-                            ensure!(proxy_contract::lod_pair(&input, &ps), "unsupported proxy shader pair");
+                            ensure!(proxy_contract::lod_pair(&input, ps), "unsupported proxy shader pair");
                         }
                         expected.extend([(Flags::FRAGMENT, 10), (Flags::FRAGMENT, 11)]);
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();

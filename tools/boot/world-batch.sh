@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the test executable once. Run the two mounted censuses and owner
+# Build the test executable once. Run the mounted archive and route censuses and owner
 # tests while stage-gate builds the DLL. Never start the title from here.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -18,6 +18,7 @@ if [[ -e "$stage" || -e "$out/integrated.log" || -e "$out/proxy.tsv" || -e "$out
 fi
 mkdir -p "$out"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/wk-r57}"
+export SV_ARCHIVE_CENSUS="$out/archive"
 export SKYLINEVICE_RUNTIME_SYMBOLS="$symbols" SV_MODEL_CENSUS="$out/model.tsv" SV_PROXY_CENSUS="$out/proxy.tsv"
 if ! cargo test --locked --release -p skylinevice-arena-host --lib --no-run \
     --message-format=json-render-diagnostics >"$out/artifacts.jsonl" 2>"$out/compile.log"; then
@@ -33,7 +34,7 @@ print(test.replace(chr(92), "/"), end="")
 ' "$out/artifacts.jsonl")
 [[ -f "$exe" ]] || { echo "Missing test executable $exe" >&2; exit 1; }
 tests=(
-    instance_records_ rotating_root_lifetime_ startup_mode2_geometry::tests mounted_model_family
+    mounted_archive_coverage instance_records_ rotating_root_lifetime_ startup_mode2_geometry::tests mounted_model_family
     mounted_model_shared_fields startup_crenderer_init::tests model_row_zero model_extra
     native_geometry::mesh_route::tests first_world_preserves_both_selection_paths proxy_contract::tests first_frame_root_follows mesh_shared_texture::top_down::tests
     mesh_shared_buffer::tests mesh_shared_texture::tests depth_first_root::tests startup_terrain_pass::tests
@@ -69,6 +70,8 @@ for family in model proxy; do
 done
 tail -10 "$out/integrated.log"
 if [[ "$ret" == 0 ]]; then
-    py -3.12 -B tools/census/world_families.py "$out" "${@:3}"
+    py -3.12 -B tools/census/test_archive_coverage.py || ret=1
+    py -3.12 -B tools/census/archive_coverage.py "$out" "${@:3}" || ret=1
+    py -3.12 -B tools/census/world_families.py "$out" "${@:3}" || ret=1
 fi
 exit "$ret"

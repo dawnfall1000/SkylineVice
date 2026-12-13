@@ -49,8 +49,8 @@ pub(super) fn decode(i: &Inst) -> Option<(Kind, u32, Option<Opnd>, Option<Opnd>)
 
 /// The only unconditional helper expansion is that of entry coverage in a
 /// rasterizer-created quad. Later expansions may also broadcast a narrowed mask.
-/// No pre-expansion VGPR instructions: helpers must read rasterizer inputs or
-/// definitions made after expansion, not predicated stale values.
+/// Before expansion allow scalar lane spills but no ordinary VGPR operations.
+/// Helpers must read rasterizer inputs or definitions made after expansion.
 pub(crate) fn span(ins: &[Inst]) -> Option<crate::exec::WqmSpan> {
     let expand = ins.iter().position(|i| i.name == "s_wqm_b32")?;
     let i = &ins[expand];
@@ -58,7 +58,12 @@ pub(crate) fn span(ins: &[Inst]) -> Option<crate::exec::WqmSpan> {
         return None;
     }
     let save = ins[..expand].iter().rposition(|i| {
-        i.name == "s_mov_b32" && i.enc == Enc::SOP1 && i.sdst7() <= 107 && i.w[0] & 255 == EXEC
+        // PS5116 saves EXEC directly to a scalar spill slot. The walker
+        // tracks its mask value through subsequent writes and reloads.
+        (i.name == "s_mov_b32" && i.enc == Enc::SOP1 && i.sdst7() <= 107 && i.w[0] & 255 == EXEC)
+            || (i.name == "v_writelane_b32"
+                && crate::wave::spill_slot(i, true).is_some()
+                && i.vop3_src_raw(0) == EXEC)
     })?;
     if ins[..expand].iter().any(|i| {
         let null_export = i.enc == Enc::EXP && i.w[0] & 0x3ff == 0x90;
@@ -571,6 +576,35 @@ mod tests {
         let p = crate::decode::decode_program_general(&code).unwrap();
         let span = span(&p.ins).ok_or((0, "not the proven WQM32 entry".into()))?;
         super::super::plan_wave32(&p, p.ins.len() - 1, span, &Default::default())
+    }
+
+    #[test]
+    fn entry_exec_spill_reloads_the_exact_mask() {
+        let mut words = [
+            0xd761_0025, 0x0001_0a7e, // PS5116 EC: v_writelane_b32 v37, exec_lo, 5
+            EXPAND, // F4
+            0xd760_0007, 0x0001_0b25, // v_readlane_b32 s7, v37, 5
+            RESTORE, END,
+        ];
+        let p = plan(&words).unwrap();
+        assert!(p.mask_spills.contains(&0));
+        assert!(p.word_masks.contains(&3));
+        words[4] = 0x0001_0d25; // different lane, no mask proof
+        assert!(plan(&words).is_err());
+    }
+
+    #[test]
+    fn entry_spill_requires_direct_exec_and_a_valid_prefix() {
+        for src in [
+            0x0001_0a07, // s7 instead of EXEC
+            0x0001_0b7e, // v126 shares the low byte of EXEC
+            0x0000_0e7e, // dynamic lane s7
+        ] {
+            let err = plan(&[0xd761_0025, src, EXPAND, END]).unwrap_err();
+            assert!(err.1.contains("not the proven WQM32 entry"));
+        }
+        let err = plan(&[0xd761_0025, 0x0001_0a7e, RESTORE, EXPAND, END]).unwrap_err();
+        assert!(err.1.contains("not the proven WQM32 entry"));
     }
 
     #[test]
