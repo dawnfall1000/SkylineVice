@@ -1,0 +1,126 @@
+"""Recheck the files and ordered evidence of a coverage batch without rerunning the audit."""
+
+import argparse
+import hashlib
+import json
+import re
+from pathlib import Path
+
+
+def _require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def _digest(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def _seal(fields):
+    # Detect accidental edits including a reordered or shortened log list.
+    # The receipt is a local consistency check, not an authenticated signature.
+    data = json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _report_key(batch, path):
+    # Require the lexical key used by report_sha256 to resolve to that exact
+    # file. In particular a junction cannot redirect a report outside batch.
+    rel = path.absolute().relative_to(batch.absolute())
+    key = rel.as_posix()
+    root = batch.resolve()
+    _require(rel.parts and ".." not in rel.parts and "\\" not in key and ":" not in key
+             and path.resolve() == root / rel, f"invalid report path {path}")
+    return key
+
+
+def build_manifest(batch, archive, logs, fingerprints, reports):
+    """Keep ordered log identities and the expected report set alongside the input digests."""
+    inputs = {}
+    for path, digest in fingerprints.items():
+        resolved = path.resolve()
+        _require(resolved not in inputs, f"duplicate input {resolved}")
+        _require(isinstance(digest, bytes) and len(digest) == 32, f"invalid digest for {path}")
+        inputs[resolved] = digest.hex()
+    _require(inputs, "empty input manifest")
+    ordered = [path.resolve() for path in logs]
+    _require(len(set(ordered)) == len(ordered), "duplicate log path")
+    for path in ordered:
+        _require(path in inputs, f"missing log fingerprint {path}")
+    keys = [_report_key(batch, path) for path in reports]
+    _require(keys, "empty report manifest")
+    _require(len(set(map(Path, keys))) == len(keys), "duplicate report path")
+    fields = {
+        "archive": str(archive.resolve()),
+        "inputs": {str(path): digest for path, digest in inputs.items()},
+        "logs": list(map(str, ordered)),
+        "reports": keys,
+    }
+    return {**fields, "sha256": _seal(fields)}
+
+
+def _unique(items):
+    fields = {}
+    for key, value in items:
+        _require(key not in fields, f"duplicate JSON key {key!r}")
+        fields[key] = value
+    return fields
+
+
+def _absolute(value):
+    _require(isinstance(value, str) and Path(value).is_absolute()
+             and str(Path(value).resolve()) == value, f"invalid resolved path {value!r}")
+    return Path(value)
+
+
+def verify(batch):
+    receipt = batch / "archive" / "verified.json"
+    _report_key(batch, receipt)
+    summary = json.loads(receipt.read_text(encoding="utf-8"), object_pairs_hook=_unique)
+    _require(isinstance(summary, dict), "invalid receipt")
+    manifest = summary.get("manifest")
+    _require(isinstance(manifest, dict)
+             and set(manifest) == {"archive", "inputs", "logs", "reports", "sha256"},
+             "missing or invalid manifest")
+    inputs, logs, reports = manifest["inputs"], manifest["logs"], manifest["reports"]
+    _require(isinstance(inputs, dict) and inputs and all(map(_digest, inputs.values())),
+             "empty or invalid manifest inputs")
+    _require(isinstance(logs, list), "invalid manifest logs")
+    _require(isinstance(reports, list) and reports and all(isinstance(k, str) for k in reports),
+             "empty or invalid manifest reports")
+    archive = _absolute(manifest["archive"])
+    expected = build_manifest(batch, archive, [_absolute(p) for p in logs],
+                              {_absolute(p): bytes.fromhex(h) for p, h in inputs.items()},
+                              [batch / key for key in reports])
+    _require(expected == manifest, "manifest changed or contains noncanonical report keys")
+    hashes = summary.get("report_sha256")
+    _require(isinstance(hashes, dict) and hashes.keys() == set(reports),
+             "report_sha256 keys differ from manifest")
+
+    # Census inputs can also be reports. Check both commitments but read once.
+    files = {}
+    def add(path, digest):
+        _require(_digest(digest), f"invalid SHA-256 for {path}")
+        _require(files.setdefault(path, digest) == digest, f"conflicting SHA-256 for {path}")
+
+    add(archive, summary.get("sha256"))
+    for path, digest in inputs.items():
+        add(Path(path), digest)
+    for key, digest in hashes.items():
+        add((batch / key).resolve(), digest)
+    for path, digest in files.items():
+        _require(path.is_file(), f"missing file {path}")
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        _require(actual == digest, f"stale SHA-256 for {path}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("batch", type=Path)
+    args = parser.parse_args()
+    try:
+        verify(args.batch)
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.error(str(error))
+    print(f"Coverage receipt verified for {args.batch}")

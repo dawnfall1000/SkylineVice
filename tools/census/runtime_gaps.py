@@ -1,6 +1,7 @@
 """Reconcile pass evidence with complete boot logs and retain unjoined leads."""
 import csv
 import hashlib
+import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 MARKERS = re.compile(
     r"(?P<failure>fail|refus|trap|fatal|panic|exception|abort|crash|error|\berr\(|assertion)"
     r"|(?P<skip>skip|unowned|no native owner|not native|unknown backing|unsupported|unimplemented|missing)"
+    r"|(?P<dependency>unavailable|needs writer dependency|needs write-to-sample barrier)"
     r"|(?P<recording>recorded|recording|records?\b)"
     r"|(?P<submission>submit|submission)"
     r"|(?P<completion>complet|retired)"
@@ -63,6 +65,36 @@ def raw_lines(data):
         yield start, data[start:]
 
 
+def wet_packets(line):
+    """Preserve each type 82 preflight. Optional rows are compacted by mask."""
+    for match in re.finditer(r"wet packets=", line):
+        tail = line[match.end():]
+        try:
+            if not tail.startswith("Ok("):
+                raise ValueError
+            records, end = json.JSONDecoder().raw_decode(tail, 3)
+            if (tail[end:end+1] != ")" or not isinstance(records, list)
+                    or not 4 <= len(records) <= 7
+                    or any(not isinstance(s, str) or not re.match(fr"record {i}[: ]", s)
+                           for i, s in enumerate(records))):
+                raise ValueError
+        except ValueError:
+            yield match.start(), "-", "unresolved_batch", tail[:EXCERPT]
+            continue
+        for i, detail in enumerate(records):
+            if detail.startswith(f"record {i}:"):
+                status = "preflight_error"
+            elif "needs writer dependency" in detail:
+                status = "missing_writer"
+            elif "needs write-to-sample barrier" in detail:
+                status = "needs_barrier"
+            elif re.match(fr"record {i} \d+ sets, uploaded gen=", detail):
+                status = "uploaded_input"
+            else:
+                status = "unknown"
+            yield match.start(), i, status, detail
+
+
 def audit_runtime(output: Path, logs: list[Path], events):
     """Index all lines, including joined lines with independent failure markers.
 
@@ -84,10 +116,15 @@ def audit_runtime(output: Path, logs: list[Path], events):
     counts = Counter(lines=0, joined=0, unmatched=0, unclassified=0)
     leads = Counter()
     joined = Counter()
+    wet = Counter()
+    latest = Counter()
     with (
+        (output / "wet_packets.tsv").open("w", encoding="utf-8", newline="") as packets,
         (output / "runtime_gaps.tsv").open("w", encoding="utf-8", newline="") as out,
         (output / "runtime_lines.tsv").open("w", encoding="utf-8", newline="") as index,
     ):
+        packet = csv.writer(packets, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE, quotechar=None)
+        packet.writerow("log line marker_char_offset record status detail".split())
         writer = csv.writer(out, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE, quotechar=None)
         writer.writerow(["log", "line", "unjoined_markers", "excerpt", "marker_char_offsets"])
         lines = csv.writer(index, delimiter="\t", lineterminator="\n")
@@ -99,6 +136,11 @@ def audit_runtime(output: Path, logs: list[Path], events):
             for n, (offset, raw) in enumerate(raw_lines(data), 1):
                 counts["lines"] += 1
                 line = raw.decode("utf-8", errors="replace")
+                for pos, index_in_batch, state, detail in wet_packets(line):
+                    packet.writerow([log.name, n, pos, index_in_batch, state, " ".join(detail.split())])
+                    wet[state] += 1
+                    if log == logs[-1]:
+                        latest[state] += 1
                 matches = [(m.lastgroup, m.start()) for m in MARKERS.finditer(line)]
                 # Failed prewarms already have a failure marker at the state.
                 warm = [("prewarm", m.start(1)) for m in _WARM.finditer(line) if m[1] != "failed"]
@@ -140,4 +182,4 @@ def audit_runtime(output: Path, logs: list[Path], events):
             inputs[log.name] = {"sha256": hashlib.sha256(data).hexdigest(), "lines": n}
     if pending:
         raise ValueError(f"missing pass evidence lines: {list(pending)[:5]}")
-    return {**counts, "inputs": inputs, "unjoined_markers": dict(leads), "joined_markers": dict(joined)}
+    return {**counts, "wet_packets": dict(wet), "last_wet_packets": dict(latest), "inputs": inputs, "unjoined_markers": dict(leads), "joined_markers": dict(joined)}

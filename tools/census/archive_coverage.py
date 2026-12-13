@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
-    from . import coverage_matrix
+    from . import coverage_matrix, coverage_receipt
     from .pass_evidence import write_evidence
     from .shallow_coverage import read_shallow
     from .isa_coverage import prioritize, inspect_isa
@@ -19,7 +19,7 @@ if __package__:
     from .runtime_gaps import audit_runtime
     from .archive_raw import MEMBERS, read_archive
 else:
-    import coverage_matrix
+    import coverage_matrix, coverage_receipt
     from pass_evidence import write_evidence
     from shallow_coverage import read_shallow
     from isa_coverage import prioritize, inspect_isa
@@ -326,7 +326,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "runtime_gaps", "runtime_lines", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "runtime_gaps", "runtime_lines", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:
@@ -336,6 +336,9 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         reports.extend([root / "handout_gaps.tsv", root / "all_handouts.tsv", root / "request_order.tsv"])
     summary["report_sha256"] = {p.relative_to(batch).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in reports}
+    summary["manifest"] = coverage_receipt.build_manifest(batch, archive, logs, before, reports)
+    check(summary["sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest(),
+          "archive changed during audit")
     check(before == fingerprints(), "boot or Scarlett input changed during audit")
     tmp = receipt.with_suffix(".tmp")
     tmp.write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")

@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-13 (world70zv coverage recheck)
+- [Archive scan](docs/howto/shader-coverage.md#water-input-coverage) reran on 18 boot logs. Verified 32 reports, 18,272 stages and 29,912 passes. All 91 census tests passed.
+- The latest type 82 preflight has two source errors, one missing writer and four outstanding barriers. Same 065125D1 stop. Offline audit only.
+
 ### 2026-12-13 (world70zv)
 - [world70zv](docs/engine/boundary-coverage/world62.md#world70zv-tessellated-scene-and-frame-bindings) 545 integrated tests plus mounted Vulkan test, staged checks and 74 census tests passed. 2,414 uncovered sites. Both boots stopped at 065125D1.
 

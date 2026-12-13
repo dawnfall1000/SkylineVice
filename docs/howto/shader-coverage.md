@@ -15,6 +15,16 @@ The scan checks inventory completeness separately from execution. The denominato
 
 For a new producer family, derive both sides independently from the catalog or original binary. Include sibling variations, optional stages, empty operations and failure continuations. Add a report to the receipt hash list. Exercise missing, duplicate, stale and ambiguous identities in tests. Require a producer and consumer to share a resource generation and a compatible range before claiming a live dependency. Link recorded commands to the submitting queue and completion value before advancing execution status. Never use a matching stage ordinal, a nearby log line or a Scarlett request as that proof.
 
+## Recheck an existing scan
+
+Run `py -3.12 -B tools/census/coverage_receipt.py target/world70zv` before using saved results. The verifier rehashes the original archive, the ordered boot inputs, comparison files, census inputs and the exact report list committed by the audit. It rejects missing reports, changed content and reordered log identities. Paths are local. Regenerate the audit after moving inputs or when using a receipt from before this check. The checksum detects accidental edits. It cannot authenticate the author or establish that a newer boot has been included.
+
+## Water input coverage
+
+`wet_packets.tsv` expands each type 82 preflight by log, line, character offset and compact record index. The engine selects four fixed records and up to three optional records with mask bits 1, 2 and 4. Never infer the optional source from a compact index alone. A malformed, truncated or out-of-order batch gets an unresolved row. A new record spelling remains unknown. Check the last log separately from the historical totals in `runtime.last_wet_packets` and `runtime.wet_packets`.
+
+In world70zvb line 11629 the full seven records expose four write-to-sample barriers, two unavailable source uploads and one placed image without a writer dependency. The recorded compute writers cover inputs only. The wet dispatch, mip chain, signal and T0 consumer still require separate evidence. A boot without a packet diagnostic supplies no coverage for this path.
+
 ## Tessellated mesh dependencies
 
 `tessellation.tsv` joins techniques ending in `tessellatedmeshlets` and `tessellatedsetup` using their common stem, member, effect and variation. This includes skinned and depth-only variants. It retains missing, ambiguous and unexpected routes. The main flush identity is BuildTessellationGroups variation 1, CS674. The final log supplies setup bins and subsequent flush intervals. A later tier 12 refusal promotes candidates in `priorities.tsv` without assigning an unnamed refusal to a specific pass. A missing log sample leaves the static pair visible.

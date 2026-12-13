@@ -19,6 +19,25 @@ class RuntimeGaps(unittest.TestCase):
         self.log = self.root / "boot.err"
         self.events = {("surface", 0): [("model_recorded", self.log.name, 2)]}
 
+    def test_wet_records_are_independent(self):
+        import json
+        records = ["record 0 3 sets, recorded CS1446 needs write-to-sample barrier",
+                   "record 1: upload unavailable", "record 2: upload unavailable",
+                   "record 3 4 sets, placed gen=1 needs writer dependency"]
+        def dump(items):
+            return "wet packets=Ok(" + json.dumps(items) + ")"
+        prior = self.root / "prior.err"
+        prior.write_text(dump(records[:-1]) + dump(records[::-1]) + "wet packets=Ok([")
+        self.log.write_text("prefix " + dump(records) + " suffix")
+        result = audit_runtime(self.root, [prior, self.log], {})
+        self.assertEqual(result["wet_packets"]["unresolved_batch"], 3)
+        self.assertEqual(result["last_wet_packets"], {"needs_barrier": 1, "preflight_error": 2,
+                                                     "missing_writer": 1})
+        with (self.root / "wet_packets.tsv").open() as src:
+            rows = list(csv.DictReader(src, delimiter="\t"))
+        self.assertEqual([r["detail"] for r in rows[-4:]], records)
+        self.assertEqual(rows[-1]["marker_char_offset"], "7")
+
     def test_partition(self):
         data = (b"other text\xff\r\nobserved model mesh indirect recorded:\r"
                 b"native model phase 0 refused: no identity\n"
