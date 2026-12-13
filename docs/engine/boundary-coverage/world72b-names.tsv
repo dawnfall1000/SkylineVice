@@ -1,0 +1,12 @@
+va	name	kind	comment
+013603F0	PublishWorkerRenderDimensions	function	Two floats in RDI. When changed update dimensions and reciprocals at C036140 + worker lane *120h +44h, mark live contexts and shared dirty banks.
+0386D77C	CreateWaterSceneDepthTarget	code	0386A690 factory key 840040h, format 28h D32, zero depth. Wrapper published BF63DB8.
+0386E4FD	CreateWaterSceneUintTarget	code	0386A690 format 2Ah R32_UINT, zero clear. Wrapper BF69278 and alias BF69280.
+0651278A	PrepareWaterSceneUintTarget	code	After slot 50h, 01989580 color mask FFh and depth disabled. BF69278 single attachment when present.
+0651281C	DeclareWaterSceneUintAlias	code	BF69280 registered backing. 0023F890 lane one mode 85h with 48-bit wrapper range at +12h.
+06512869	PublishWaterSceneDimensions	code	013603F0 consumes BF63DA0 backing dimensions shifted by selected mip, clamped to at least one.
+065128C5	DeclareWaterSceneWholeRead	code	C042D08 wrapper registered backing, 48-bit whole range mode 81h lane zero.
+06512924	DeclareWaterSceneViewRead	code	BF1A428 optional view, registered backing and +18h range mode 81h lane zero.
+06512A0B	PrepareWaterSceneDepthTarget	code	01989580 with no colors and depth enabled. BF63DB8 reused when selecting BF63D98 and D6FABE0.
+062DA24B	BranchWaterSceneQueuedDraws	code	After 062DAE60 sum receiver+2120h and +2938h. Nonzero takes 062DA5C8. Otherwise test patch count +4Ch.
+062DA439	DrawCulledWaterPatchesIndirect	code	006B7D0 receives receiver+D0h, offset zero, after 011DE090 and topology selector 5. Verify selected pass and indirect contents.

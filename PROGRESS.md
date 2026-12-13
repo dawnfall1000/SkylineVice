@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72a](docs/engine/boundary-coverage/world62.md#world72a-water-atlas-samples-and-cull-recording) Both missing samples now reach CS2909. The five-dispatch sequence records on one command buffer.
-- **Next** - Implement the post-cull color and depth operations starting at 0651271A, preserving resource declarations and size publication.
+- **Last boot** - [world72c](docs/engine/boundary-coverage/world62.md#world72c-water-scene-attachments-and-raster-selection) CS2909 and both 2560 by 1440 target clears recorded. The next operation is the water raster callback.
+- **Next** - Implement the 062D9FD0 draw family, including the selected WMG_RasterizeHW variant, typed MRT exports, live attachments and indirect argument lease.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72c)
+- [world72c](docs/engine/boundary-coverage/world62.md#world72c-water-scene-attachments-and-raster-selection) Normal boot reached 065143DD after the two attachment clears. Both queues were empty and 516 patches selected technique 4. No draw or completion claimed.
 
 ### 2026-12-13 (world72a)
 - [world72a](docs/engine/boundary-coverage/world62.md#world72a-water-atlas-samples-and-cull-recording) Normal boot reached the post-cull attachment boundary. Mounted TXD samples resolved and CS2909 recorded. Canonical names, pseudo-C, pool and Zword refreshed.

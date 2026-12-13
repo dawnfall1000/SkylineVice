@@ -41,7 +41,7 @@
 //! publishes for (`*_ARM_RETURNS`, phase-2 debt) and host replays stay stock.
 
 mod water_depth;
-pub use water_depth::water_depth_attachment;
+pub use water_depth::{water_depth_attachment, water_scene_depth_attachment};
 
 use crate::device_service::with_startup_device;
 use anyhow::{Context, Result, bail, ensure};
@@ -1269,7 +1269,7 @@ fn sampled_root(
 
 /// 0386AE1C/0386AE3E retain the 0386A690 factory wrapper itself. 011E3B20
 /// passes it as an attachment, unlike a sampled alias on the same backing.
-pub(crate) fn color_attachment(title: usize, backing: usize, wrapper: usize)
+pub fn color_attachment(title: usize, backing: usize, wrapper: usize)
     -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
 {
     use crate::startup_reader_chokes::{ImageRole, NativeBinding};

@@ -33679,6 +33679,7 @@ va	name	kind
 01360252	call_sceKernelWaitSema_1360252	code
 0136027D	reference___stack_chk_guard_136027d	code
 013603CF	call___stack_chk_fail_13603cf	code
+013603F0	PublishWorkerRenderDimensions	function
 01360868	reference___stack_chk_guard_1360868	code
 01360DAC	call_memcpy_1360dac	code
 0136100A	reference___stack_chk_guard_136100a	code
@@ -93361,6 +93362,7 @@ va	name	kind
 0386D542	call_scePthreadSelf_386d542	code
 0386D560	CreateWaterReflectionRenderTargets	function
 0386D571	reference___stack_chk_guard_386d571	code
+0386D77C	CreateWaterSceneDepthTarget	code
 0386DAD3	reference___stack_chk_guard_386dad3	code
 0386DAF9	call___stack_chk_fail_386daf9	code
 0386DB00	InitWaterTargetsFromConfig	function
@@ -93384,6 +93386,7 @@ va	name	kind
 0386E379	call___stack_chk_fail_386e379	code
 0386E390	CreateWaterGridTargetsB	function
 0386E39F	reference___stack_chk_guard_386e39f	code
+0386E4FD	CreateWaterSceneUintTarget	code
 0386E591	call___stack_chk_fail_386e591	code
 0386E5A0	WaterGridRoots_0386E5A0	function
 0386E5C0	BuildMainWaterPatchBlock	code
@@ -168005,6 +168008,8 @@ va	name	kind
 062D9E55	call___stack_chk_fail_62d9e55	code
 062D9EB0	BindActiveWaterViewHistoryPair	function
 062D9FE4	reference___stack_chk_guard_62d9fe4	code
+062DA24B	BranchWaterSceneQueuedDraws	code
+062DA439	DrawCulledWaterPatchesIndirect	code
 062DA49A	reference___stack_chk_guard_62da49a	code
 062DA5A7	call___stack_chk_fail_62da5a7	code
 062DADFC	reference___stack_chk_guard_62dadfc	code
@@ -171538,6 +171543,12 @@ va	name	kind
 0651215D	PublishWaterViewPackedConstants	code
 065125D1	WaitForWaterViewInputs	code
 0651270F	InvokeWaterViewSlot50	code
+0651278A	PrepareWaterSceneUintTarget	code
+0651281C	DeclareWaterSceneUintAlias	code
+06512869	PublishWaterSceneDimensions	code
+065128C5	DeclareWaterSceneWholeRead	code
+06512924	DeclareWaterSceneViewRead	code
+06512A0B	PrepareWaterSceneDepthTarget	code
 06512A92	reference___stack_chk_guard_6512a92	code
 06512ABC	reference___stack_chk_guard_6512abc	code
 06512AD5	reference___stack_chk_guard_6512ad5	code

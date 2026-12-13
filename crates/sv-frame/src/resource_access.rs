@@ -11,7 +11,7 @@
 //! * [`ENGINE_ACCESS_TABLE`]: the engine kind -> Vulkan class table, as data.
 //!   S1 Q5 is open (the kind semantics live in the record decode of
 //!   `ProcessDeferredRendererOperations 000227E0`, which has no pseudo-C), so
-//!   the table holds exactly the 12 observed `a5` immediates and maps each to
+//!   the table holds the verified `a5` immediates and maps each to
 //!   [`EngineClass::OrderOnly`]: a full execution + memory dependency that keeps
 //!   the subresource layout. No read/write meaning is inferred from a kind
 //!   (S1 2.2.1 "do not guess 0x83 = read"). Any other kind is
@@ -228,7 +228,7 @@ pub fn project_declaration(frame: FrameGeneration, key: ResourceKey, lease: &Arc
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessError {
-    /// `a5` is outside the 12 observed immediates (S1 2.1); the kind table (Q5) does not know it.
+    /// `a5` is outside the verified immediates; the kind table (Q5) does not know it.
     UnknownKind { a5: u32 },
     /// `a2` is not 0 (graphics) or 1 (compute).
     BadPipe { a2: u8 },
@@ -243,7 +243,7 @@ impl fmt::Display for AccessError {
         match self {
             Self::UnknownKind { a5 } => write!(
                 f,
-                "resource access kind {a5:#x} is not one of the 12 observed declarations (S1 Q5 kind table)"
+                "resource access kind {a5:#x} is not one of the verified declarations (S1 Q5 kind table)"
             ),
             Self::BadPipe { a2 } => write!(f, "resource access pipe {a2} is neither graphics (0) nor compute (1)"),
             Self::EmptyRange { packed } => write!(f, "packed subresource range {packed:#x} has a zero count"),
@@ -310,8 +310,11 @@ pub const ACTION_FLAGS: [u32; 32] = {
     t
 };
 
-/// The 12 `a5` immediates observed over the 739 game-side sites (S1 2.1), by frequency.
-pub const OBSERVED_ACCESS: [u16; 12] = [0x83, 0x85, 0x81, 0x99, 0x98, 0x87, 0x8E, 0x86, 0x8F, 0x89, 0x88, 0x9C];
+/// The original 12 game-side immediates (S1 2.1), then the two graphics
+/// declarations from PrepareSelectedRenderTargets (01989694 and 01989A08).
+/// These order the prior accesses. The attachment owner supplies the exact
+/// layout, stage and write access when it records the color or depth clear.
+pub const OBSERVED_ACCESS: [u16; 14] = [0x83, 0x85, 0x81, 0x99, 0x98, 0x87, 0x8E, 0x86, 0x8F, 0x89, 0x88, 0x9C, 0x9D, 0x9E];
 
 /// Vulkan class of an engine kind. Only what S1 proves is here: a legal kind
 /// orders against every earlier use without changing the layout.
@@ -321,7 +324,7 @@ pub enum EngineClass {
 }
 
 /// Kind -> class, as data (S1 2.2.1). Q5 replaces rows with exact classes.
-pub static ENGINE_ACCESS_TABLE: [(u16, EngineClass); 12] = [
+pub static ENGINE_ACCESS_TABLE: [(u16, EngineClass); OBSERVED_ACCESS.len()] = [
     (0x83, EngineClass::OrderOnly),
     (0x85, EngineClass::OrderOnly),
     (0x81, EngineClass::OrderOnly),
@@ -334,6 +337,8 @@ pub static ENGINE_ACCESS_TABLE: [(u16, EngineClass); 12] = [
     (0x89, EngineClass::OrderOnly),
     (0x88, EngineClass::OrderOnly),
     (0x9C, EngineClass::OrderOnly),
+    (0x9D, EngineClass::OrderOnly),
+    (0x9E, EngineClass::OrderOnly),
 ];
 
 /// `{3,4} -> 1, 12 -> 8, 13 -> 9` (bitmask 0x3018), else unchanged.
@@ -1021,9 +1026,15 @@ mod tests {
             let (access, class) = decode_access(u32::from(a5), 0).unwrap();
             assert_eq!(class, EngineClass::OrderOnly);
             assert_eq!(access.raw, a5);
-            // Bit 0x80 alone (0x20 clear in all 12): modifier 0x10000000.
+            // Bit 0x80 alone (0x20 clear in every row): modifier 0x10000000.
             assert_eq!(access.flags & 0xF000_0000, 0x1000_0000, "{a5:#x}");
             assert_eq!(access.flags & 0x1F, u32::from(access.kind));
+        }
+        for raw in [0x9d, 0x9e] {
+            let (access, _) = decode_access(raw, 0).unwrap();
+            assert_eq!(access.pipe, Pipe::Graphics);
+            assert_eq!(access.entry, raw as u16);
+            assert_eq!(access.flags, 0x1000_0000 | (raw & 31));
         }
         // 0x83: kind 3 -> 1; 0x85 stays 5; 0x8E 14; 0x99 25.
         assert_eq!(decode_access(0x83, 0).unwrap().0.kind, 1);

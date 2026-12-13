@@ -6,14 +6,35 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 
 const KEY: u32 = 0x0043_0040;
+const SCENE_KEY: u32 = 0x0084_0040;
 
-/// The caller reads the backing from wrapper+8. Resolve the attachment
-/// and check the sampled publication under one lock so wrapper recycling
-/// cannot combine an old attachment with a newer sampled generation.
+/// D16 water depth attachment at 0BF69CC0.
 pub fn water_depth_attachment(
     title: usize,
     backing: usize,
     wrapper: usize,
+) -> Result<Option<(NativeBinding, KeyedImageInfo)>> {
+    depth_attachment(title, backing, wrapper, (KEY, vk::Format::D16_UNORM))
+}
+
+/// 0386D77C creates the D32 scene target (format 0x28) at 0BF63DB8.
+/// 06512A0B prepares this attachment separately from the D16 water depth.
+pub fn water_scene_depth_attachment(
+    title: usize,
+    backing: usize,
+    wrapper: usize,
+) -> Result<Option<(NativeBinding, KeyedImageInfo)>> {
+    depth_attachment(title, backing, wrapper, (SCENE_KEY, vk::Format::D32_SFLOAT))
+}
+
+// The caller reads the backing from wrapper+8. Resolve the attachment
+// and check the sampled publication under one lock so wrapper recycling
+// cannot combine an old attachment with a newer sampled generation.
+fn depth_attachment(
+    title: usize,
+    backing: usize,
+    wrapper: usize,
+    recipe: (u32, vk::Format),
 ) -> Result<Option<(NativeBinding, KeyedImageInfo)>> {
     if title == 0 || backing == 0 || wrapper == 0 {
         return Ok(None);
@@ -27,8 +48,7 @@ pub fn water_depth_attachment(
     };
     let info = g.info;
     if g.wrapper != Some(wrapper)
-        || info.key != KEY
-        || info.format != vk::Format::D16_UNORM
+        || (info.key, info.format) != recipe
         || info.sampled_aspect != vk::ImageAspectFlags::DEPTH
         || !info
             .usage
@@ -158,6 +178,43 @@ mod tests {
         assert!(weak.upgrade().is_some());
         drop(retained);
         assert!(weak.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn water_scene_depth_requires_its_own_key_and_format() -> Result<()> {
+        let (title, backing, wrapper) = (0xfec3_1000, 0xfec3_2000, 0xfec3_3000);
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        for (key, format, d16, scene) in [
+            (0x0043_0040, vk::Format::D16_UNORM, true, false),
+            (0x0043_0040, vk::Format::D32_SFLOAT, false, false),
+            (0x0084_0040, vk::Format::D16_UNORM, false, false),
+            (0x0084_0040, vk::Format::D32_SFLOAT, false, true),
+        ] {
+            let mut g = generation(wrapper, &lease);
+            g.info.key = key;
+            g.info.format = format;
+            TEXTURES.lock().unwrap().insert((title, backing), g);
+            assert_eq!(
+                water_depth_attachment(title, backing, wrapper)?.is_some(),
+                d16
+            );
+            let selected = water_scene_depth_attachment(title, backing, wrapper)?;
+            assert_eq!(selected.is_some(), scene);
+            if let Some((binding, info)) = selected {
+                assert_eq!((info.key, info.format), (key, format));
+                assert!(matches!(
+                    binding,
+                    NativeBinding::Image {
+                        role: ImageRole::Depth,
+                        format: vk::Format::D32_SFLOAT,
+                        dimensions: (1, 1),
+                        ..
+                    }
+                ));
+            }
+        }
+        TEXTURES.lock().unwrap().remove(&(title, backing));
         Ok(())
     }
 

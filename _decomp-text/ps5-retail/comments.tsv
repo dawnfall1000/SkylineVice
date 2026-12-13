@@ -745,7 +745,7 @@ va	kind	text
 0135FE50	func_rpt	rmap r63: rmap[buffer|verified] grcore.buffer: Encode hardware buffer view words from resolved recipe (evidence: 0135E30F and 025D225D pass resolved address, count, format/routing and descriptor output)\nrmap[sweep-10|inferred] grcore.context: Called by deferred decoder at 0003D346 and 00040857. (evidence: call 0135FF53->01364420 ResolveBufferViewDescriptorInputs; call 0135FFF1->08F68A00 plt___stack_chk_fail_8f68a00; in 0003D346 from 000227E0 ProcessDeferredRendererOperations; in 00040857 from 000227E0 ProcessDeferredRende)
 01360000	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 31 (+0xF8), semantics unrecovered (evidence: RELA slot(s): RetailGfxContextWrapperVtable+0xF8; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 013600D6 RW/pointee_indexed 0E3BED98)\nrmap[sweep-10|inferred] grcore.context: Calls command rollover 011F7180 within neighboring span helpers. (evidence: call 01360198->01316EF0 CloseAndPublishAggregateComputeSpan; call 013601BC->011F7180 RolloverRendererCommandContext; call 013601F1->0135FE50 ApplyDeferredSpanStateRecord; R_X86_64_RELATIVE 0A3DC3C0 -> entry; FDE 0994EB20)
 01360270	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.state: Shared helper of pass bind block builder, sites 08210AA8/08210FC1/0821119B. (evidence: call 013602E6->01360850 EmitRowPassStateWithSpanRollover; call 01360313->013603F0 PrepareWaterDetailPassState; call 013603C5->019678A0; in 08210AA8 from 08210420 RowPassBindBlockBuilder_08210420; in 08210FC1 from 0821042)
-013603F0	func_rpt	rmap r63: rmap[sweep-10|inferred] render.water: Called at 0134AF67 inside WaterSurfaceDetailDrawPass. (evidence: call 0136060D->00000000; call 0136061D->00000000; call 01360639->00000000; in 01210174 from 0120FF40 RecordIndirectSceneDrawWithResolvedPass; in 0134AF67 from 0134A7D0 WaterSurfaceDetailDrawPass; FDE 09684D94 end 0136084)
+013603F0	func_rpt	rmap r63: rmap[sweep-10|inferred] render.water: Called at 0134AF67 inside WaterSurfaceDetailDrawPass. (evidence: call 0136060D->00000000; call 0136061D->00000000; call 01360639->00000000; in 01210174 from 0120FF40 RecordIndirectSceneDrawWithResolvedPass; in 0134AF67 from 0134A7D0 WaterSurfaceDetailDrawPass; FDE 09684D94 end 0136084)\nworld72b [6dcfee78c783:2] | Two floats in RDI. When changed update dimensions and reciprocals at C036140 + worker lane *120h +44h, mark live contexts and shared dirty banks.
 01361200	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 39 (+0x138), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x138; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body contains call at 0136122F to 0092E0D0; semantic operation unresolved. (evidence: call 0136122F->0092E0D0; R_X86_64_RELATIVE 0A3DC720 -> entry; FDE 0994F8A0 end 01361263)
 01361270	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 38 (+0x130), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x130; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body contains call at 0136129F to 009308D0; semantic operation unresolved. (evidence: call 0136129F->009308D0; R_X86_64_RELATIVE 0A3DC718 -> entry; FDE 0994F870 end 013612D6)
 01361580	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.state: Calls shared BindRenderConfigurationToContext 0197A7F0. (evidence: call 01361616->0197A7F0 BindRenderConfigurationToContext; call 013615DA->01361490; call 01361641->06380B70; in 01361ED5 from 01361760 RunTargetAndComputeFramePhase; in 013625F6 from 01361760 RunTargetAndComputeFramePhase)
@@ -144560,6 +144560,7 @@ va	kind	text
 0386D53B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386D542	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 0386D571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386D77C	line_rpt	world72b [6dcfee78c783:3] | 0386A690 factory key 840040h, format 28h D32, zero depth. Wrapper published BF63DB8.
 0386DAD3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386DAF9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386DB0B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -144578,6 +144579,7 @@ va	kind	text
 0386E18F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386E379	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386E39F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386E4FD	line_rpt	world72b [6dcfee78c783:4] | 0386A690 format 2Ah R32_UINT, zero clear. Wrapper BF69278 and alias BF69280.
 0386E559	line_rpt	r66 [r62-w2-15] w2-15: view over a native texfamily colour backing (0386A783 01BC7E10 / 0386A7B4 01BC71C0, key 0).
 0386E591	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386E5A0	line_rpt	r35-r41: Inference (r43-j3): two 025D58D0 roots (0386E730, 0386E780), flags 0x90, each viewed by 0135DB40; caller 0386DC4C. [ida-queue-r43-j3.json]
@@ -233172,6 +233174,8 @@ va	kind	text
 062D9DE0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D9E55	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062D9FE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062DA24B	line_rpt	world72b [6dcfee78c783:11] | After 062DAE60 sum receiver+2120h and +2938h. Nonzero takes 062DA5C8. Otherwise test patch count +4Ch.
+062DA439	line_rpt	world72b [6dcfee78c783:12] | 006B7D0 receives receiver+D0h, offset zero, after 011DE090 and topology selector 5. Verify selected pass and indirect contents.
 062DA49A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062DA5A7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062DADFC	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -237151,6 +237155,12 @@ va	kind	text
 0651215D	line_rpt	world70o [d436be251eec:2] | After optional scene member callback. Select scales from DC8B0D0 and DC8B3A0, pack C0366E0 rows and dirty the two independently selected stacks.
 065125D1	line_rpt	world70o [d436be251eec:3] | Only BF5F4E2 == 1. 011F3230 consumes BF68968 with visitor 01F3A9A0 and writes epoch wait before dispatch.
 0651270F	line_rpt	world66x [199465fd600f:16] | Vptr loaded at 065126B4 from 0BF63EE0. Relative relocation 0A34E150 selects 062D79C0. Conditional work only.\nworld70o [d436be251eec:7] | BF63EE0 slot 50 via A34E150 relocation resolves to 062D79C0. Receiver BF68970. Alternate scene bank stride 1FE4.
+0651278A	line_rpt	world72b [6dcfee78c783:5] | After slot 50h, 01989580 color mask FFh and depth disabled. BF69278 single attachment when present.
+0651281C	line_rpt	world72b [6dcfee78c783:6] | BF69280 registered backing. 0023F890 lane one mode 85h with 48-bit wrapper range at +12h.
+06512869	line_rpt	world72b [6dcfee78c783:7] | 013603F0 consumes BF63DA0 backing dimensions shifted by selected mip, clamped to at least one.
+065128C5	line_rpt	world72b [6dcfee78c783:8] | C042D08 wrapper registered backing, 48-bit whole range mode 81h lane zero.
+06512924	line_rpt	world72b [6dcfee78c783:9] | BF1A428 optional view, registered backing and +18h range mode 81h lane zero.
+06512A0B	line_rpt	world72b [6dcfee78c783:10] | 01989580 with no colors and depth enabled. BF63DB8 reused when selecting BF63D98 and D6FABE0.
 06512A92	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06512ABC	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06512AD5	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
