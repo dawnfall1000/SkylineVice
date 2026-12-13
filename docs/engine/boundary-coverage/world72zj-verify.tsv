@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0092A480	BindRetailSceneFrameTexturesAndAuxiliary	0092A480	ELF_BYTES_MATCH	PASS
+0092A509	SelectSceneAuxiliarySampleForC5967399	0092A509	ELF_BYTES_MATCH	PASS
+00932074	SelectWaterGridSampleFor759CFE6F	00932074	ELF_BYTES_MATCH	PASS
+0093209D	TestWaterGridThresholdOrUnordered	0093209D	ELF_BYTES_MATCH	PASS
+0650DE02	PublishWaterGridSampleSemanticId	0650DE02	ELF_BYTES_MATCH	PASS
+0654DC4A	PublishSceneAuxiliarySampleSemanticId	0654DC4A	ELF_BYTES_MATCH	PASS

@@ -79,6 +79,48 @@ const MAX_HEIGHT: u32 = 65535;
 
 static EXTENTS: Mutex<BTreeMap<usize, [u32; 2]>> = Mutex::new(BTreeMap::new());
 
+// Keep only the latest reset per title. Vulkan resource leases belong to the recording.
+static RESETS: Mutex<BTreeMap<usize, ResetWitness>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AliasIdentity {
+    generation: u64,
+    buffer: vk::Buffer,
+    offset: u64,
+    range: u64,
+    stride: u32,
+}
+
+impl From<&G3View> for AliasIdentity {
+    fn from(view: &G3View) -> Self {
+        let desc = view.descriptor();
+        Self { generation: view.generation, buffer: desc.buffer, offset: desc.offset,
+            range: desc.range, stride: view.stride }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ResetWitness {
+    key: sv_frame::FrameGeneration,
+    flags: vk::Image,
+    args: AliasIdentity,
+    list: AliasIdentity,
+    contract: TileContract,
+}
+
+impl ResetWitness {
+    fn capture(key: sv_frame::FrameGeneration, flags: &NativeBinding, args: &G3View,
+               list: &G3View, contract: TileContract) -> Result<Self> {
+        let NativeBinding::Image { image, .. } = flags else { bail!("C09 flags must be an image") };
+        Ok(Self { key, flags: *image, args: args.into(), list: list.into(), contract })
+    }
+
+    fn require(self, reset: Option<Self>) -> Result<()> {
+        ensure!(reset == Some(self), "C09 generator requires matching job 82 reset: reset={reset:?} generator={self:?}");
+        Ok(())
+    }
+}
+
 /// `R14D = w + 31`, `R12D = h` at the factory window. Returns 0 (the thunk ignores it).
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_weathering_extent(image: usize, width_plus_31: u32, height: u32) -> u32 {
@@ -122,14 +164,15 @@ pub(crate) fn extent(image: usize) -> Result<Option<[u32; 2]>> {
 }
 
 pub(crate) fn retire_extents() -> bool {
-    EXTENTS
-        .lock()
-        .map(|mut all| {
+    fn clear<T>(registry: &Mutex<BTreeMap<usize, T>>) -> bool {
+        registry.lock().map(|mut all| {
             let had = !all.is_empty();
             all.clear();
             had
-        })
-        .unwrap_or(false)
+        }).unwrap_or(false)
+    }
+    let had_resets = clear(&RESETS);
+    clear(&EXTENTS) || had_resets
 }
 
 /// The engine tile geometry the whole chain agrees on.
@@ -229,18 +272,35 @@ fn alias(image: usize, cell: usize, what: &str) -> Result<G3View> {
 /// (`R14` at `0633C8E8`), on the thread that owns the active recording.
 pub(crate) unsafe fn generator_cut(image: usize, ctx: usize) -> Result<u32> {
     ensure!(image != 0 && ctx != 0, "missing generator image or context");
+    dispatch_generator(image, false)?;
+    // 0633CA51..: byte [ctx+0x12124] = 1 right before the stock call.
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    Ok(DONE)
+}
+
+/// Native MainView consumes the reset recorded by job 82 in this same frame.
+pub(crate) fn record_generator(image: usize) -> Result<()> {
+    dispatch_generator(image, true)
+}
+
+fn dispatch_generator(image: usize, require_reset: bool) -> Result<()> {
+    ensure!(image != 0, "missing weathering generator image");
     let (contract, grid) = TileContract::read(image)?;
     let flags = flags_srv(image, contract.tiles)?;
     let args = alias(image, (*ARGS_ALIAS_CELL), "C09 args alias")?;
     let list = alias(image, (*LIST_ALIAS_CELL), "tile list alias")?;
     chokes::with_recording(image, &mut |rec| {
+        if require_reset {
+            let key = rec.key.context("C09 generator has no recording identity")?;
+            let current = ResetWitness::capture(key, &flags, &args, &list, contract)?;
+            let reset = RESETS.lock().ok().context("C09 reset registry poisoned")?.get(&image).copied();
+            current.require(reset)?;
+        }
         let recorded = unsafe { weathering_pass::record_generator_dispatch(rec, image, &grid, &flags, &args, &list)? };
         indirect_args::publish_generator(recorded)
     })
     .context("weathering generator dispatch")?;
-    // 0633CA51..: byte [ctx+0x12124] = 1 right before the stock call.
-    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
-    Ok(DONE)
+    Ok(())
 }
 
 /// `0315DEDE` natively: the reset of the C09 args buffer, the tile-flag image and the tile list.
@@ -281,6 +341,13 @@ pub(crate) fn record_reset(image: usize) -> Result<()> {
             vertex_count: crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::RESET_VERTEX_COUNT,
         };
         unsafe { weathering_pass::record_reset(rec, image, &prepared, inputs)? };
+        let mut resets = RESETS.lock().ok().context("C09 reset registry poisoned")?;
+        if let Some(key) = rec.key {
+            resets.insert(image, ResetWitness::capture(key, &flags, &args, &list, contract)?);
+        } else {
+            // Fixtures without a frame owner cannot establish a native receipt.
+            resets.remove(&image);
+        }
         Ok(())
     })
     .context("weathering reset")
@@ -336,6 +403,34 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_generator(image: usize, sit
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generator_requires_the_same_recording_and_reset_resources() {
+        use ash::vk::Handle;
+        let args = AliasIdentity { generation: 3, buffer: vk::Buffer::from_raw(1), offset: 64, range: 1024, stride: 16 };
+        let reset = ResetWitness {
+            key: sv_frame::FrameGeneration::synthetic(1, 7),
+            flags: vk::Image::from_raw(2),
+            args,
+            list: AliasIdentity { buffer: vk::Buffer::from_raw(3), ..args },
+            contract: TileContract { tiles: [60, 34], pixels: [1920, 1080] },
+        };
+        assert!(reset.require(Some(reset)).is_ok());
+        assert!(reset.require(None).is_err());
+        for current in [
+            ResetWitness { key: sv_frame::FrameGeneration::synthetic(2, 7), ..reset },
+            ResetWitness { key: sv_frame::FrameGeneration::synthetic(1, 8), ..reset },
+            ResetWitness { flags: vk::Image::from_raw(4), ..reset },
+            ResetWitness { args: AliasIdentity { generation: 4, ..args }, ..reset },
+            ResetWitness { args: AliasIdentity { offset: 128, ..args }, ..reset },
+            ResetWitness { list: AliasIdentity { range: 512, ..reset.list }, ..reset },
+            ResetWitness { list: AliasIdentity { stride: 4, ..reset.list }, ..reset },
+            ResetWitness { list: args, ..reset },
+            ResetWitness { contract: TileContract { pixels: [1920, 1079], ..reset.contract }, ..reset },
+        ] {
+            assert!(current.require(Some(reset)).is_err());
+        }
+    }
 
     #[test]
     fn factory_registers_give_the_pixel_extent() {

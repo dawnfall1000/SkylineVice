@@ -2942,3 +2942,52 @@ The previous null ticket at [0CDC79D0]+8 belongs to the particle dependency path
 The local particle branch now shares mounted CS1136 validation and the two 32-byte Vulkan fills with the stock wrapper path. Its next independent operation is CS1124, 24 groups and a 64-byte emitter mask. No live reset or begin dispatch is claimed. 08210420 partial Zword graph `5ef4018f9aa326f9a69d098fb66ba99f31b09f9ac7c1a6fb0b8041af25cdc6fd`, artifact `a9be94c209aaa62d62803c17e26f4c5a71ae21ef669ad63235f37810cc482167`.
 
 The stage gate, scene depth and mip checks, boundary census, 97 targeted tests and strict 74-boot audit passed. Epoch 1183 slot 1 generation 394 recorded 16 ripple items, 96 vertices, three draws and ten blits before the RT refusal. No submission of that work. Weathering CS3145 was selected and remains unrecorded. Seven [instruction names](world72zb-names.tsv) passed [canonical verification](world72zb-verify.tsv). Refreshed 08210420 pseudo-C. MainView 0369E590 remains a header-only Hex-Rays fallback. Eight query copies refreshed and Zword synchronized.
+
+### world72zh MainView weathering and RT scene handoff
+
+The normal world72zc boot selected scene zero at 03232D1F with 789 entries.
+Job 78 reaches 011E6B30 with the update flag set. Read the +AC queue before
++9C and stop on the shared terminator. For kinds 6, 26 and 27 the drawable
+comes from object+8. The old +28 interpretation does not apply here.
+In world72zf the filters retained 1,051 items. Direct selection returned 980
+sets with 1,160 model entries. These precede material, visibility, geometry
+and budget decisions. Job 78 still lacks an executing scene producer.
+
+MV-07 acquired the row 180 marker and both rotating banks (4 and 1 pairs).
+The consumer now requires a native scene lease for this frame before declaring
+access. The scene registry can record and retain a SceneInput on the upload
+queue. No live caller yet supplies that input. Do not equate the marker or
+the selected sets with a published acceleration structure.
+
+The world72zd canonical batch verified [16 sites](world72zd-names.tsv) on
+reopen. The export and query copies were refreshed and Zword synchronized
+at revision 63. MainView 0369E590 has only a header in the refreshed local
+pseudo-C. Use the call sites and the individual weathering and RT callees.
+
+After the ripple pass, 0369F586 selects the accumulation pass. world72zd
+identified six missing inputs. Frame rows A146/A144 and four mounted samples
+now resolve through the existing geometry owners. world72zf recorded CS3145
+at 32 by 32 by 1 in epoch 1250, then stopped at the scene lease. The 450 intro
+frames and 413 effect requests do not establish world submission.
+world72zg stopped earlier on water prewarm. The optional device lookup used
+try_lock and returned None on contention. Row 181 now takes the same blocking
+lock as pipeline creation and releases it before lowering.
+
+### world72zj Weathering generator publication
+
+The staged PE passed the boundary check, mip publication and depth record
+checks. Normal startup played 450 intro frames and served 438 effects.
+[Weathering](../ps5-weathering-tiled-generators.md#native-mainview-update-december-13)
+recorded the job 82 reset in epoch 1275, slot 0, generation 424. CS3145
+recorded 32 by 32 groups, CS3146 recorded 80 by 45, then CS3147 published
+the indirect arguments. Neither the 64 tiled draws nor a submission follows
+from this receipt. The last confirmed event is CPU command recording.
+
+MV-07 stopped at 064137D0 with the correct marker and five view pairs but
+no native RT registry. The selected queue had 1,097 items, 1,021 direct
+sets and 1,204 model entries. At 063F6350 the primary list uses the model
+mask at +34h against scene +F0h shifted by eight. Keep the optional second
+set and the transform index at +33h separate. 06411A80 passes the model,
+LOD and material owner to 064060F0. Resolve the real geometry and material
+generation there before recording any build. The queue totals are upstream
+of those filters. The local log is `target/ps5-kyty-world72zj.log.err`.

@@ -1239,6 +1239,19 @@ pub fn sampled_frame_color(title: usize, backing: usize, wrapper: usize, record:
         .map(|(binding, _)| binding))
 }
 
+/// A live engine wrapper selected its own primary inline sampled view.
+/// Keep the factory generation, aspect and sampled usage checks in sampled_root.
+pub fn sampled_wrapper(title: usize, backing: usize, wrapper: usize, record: usize)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    for depth in [false, true] {
+        if let Some((view, _)) = sampled_root(title, backing, wrapper, record, depth, |_| true)? {
+            return Ok(Some(view));
+        }
+    }
+    Ok(None)
+}
+
 fn sampled_root(
     title: usize, backing: usize, wrapper: usize, record: usize, depth: bool,
     matches_recipe: impl FnOnce(&KeyedImageInfo) -> bool,
@@ -2209,6 +2222,9 @@ mod tests {
             TEXTURES.lock().unwrap().insert((title, backing), generation);
             let get = |w, i| sampled_frame_color(title, backing, w, backing + 0x60, i);
             assert!(get(wrapper, index)?.is_some());
+            assert!(sampled_wrapper(title, backing, wrapper, backing + 0x60)?.is_some());
+            assert!(sampled_wrapper(title, backing, wrapper + 1, backing + 0x60)?.is_none());
+            assert!(sampled_wrapper(title, backing, wrapper, backing + 0x68)?.is_none());
             assert!(get(wrapper, 3 - index)?.is_none());
             assert!(get(wrapper + 1, index)?.is_none());
             TEXTURES.lock().unwrap().remove(&(title, backing));

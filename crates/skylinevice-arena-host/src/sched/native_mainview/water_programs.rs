@@ -77,8 +77,13 @@ impl Programs {
         shallow: Result<Arc<EffectReadiness>>,
     ) -> Result<Self> {
         let init = crate::startup_post_services::effect_readiness("im")?;
-        let (device, enabled) =
-            vk_device::try_shader_device().context("missing water shader device")?;
+        // Row 181 requires this batch. Another compiler holding the pool
+        // does not mean the device is absent. Release before shader lowering.
+        let (device, enabled) = {
+            let guard = vk_device::lock_renderer_pool()?;
+            let pool = guard.as_ref().context("missing water shader device")?;
+            (pool.device.handle(), pool.enabled_shader_features)
+        };
         let build = |code: sv_shader::Lowered| -> Result<Arc<TiledPipeline>> {
             let pool = vk_device::lock_renderer_pool()?;
             let pool = pool

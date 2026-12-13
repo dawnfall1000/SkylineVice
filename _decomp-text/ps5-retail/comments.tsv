@@ -387,7 +387,7 @@ va	kind	text
 0092A280	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: vtable/table member @09ED2AE0 | graph-neighbour renderer seeds 0092A310 | inside renderer run (HMM over address order; local signal R, score 1.58, global 0.168))
 0092A2D0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: graph-neighbour renderer seeds 0092A310 | inside renderer run (HMM over address order; local signal R, score 2.40, global 0.610))
 0092A310	func_rpt	rmap r63: rmap[sweep-00|verified] grcore.texture: existing analyst name kept (evidence: existing name BindRetailTextureSampledSemanticFromAuxiliary | graph-neighbour renderer seeds 06511AC0,06519FF0)
-0092A480	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: graph-neighbour renderer seeds 0092A310 | inside renderer run (HMM over address order; local signal R, score 2.21, global 0.246))
+0092A480	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function (placeholder name: role not decompiled) (evidence: graph-neighbour renderer seeds 0092A310 | inside renderer run (HMM over address order; local signal R, score 2.21, global 0.246))\nworld72zj [497e4f9a7344:2] | 00931C88 publishes indexed frame and shared views before C5967399. Inherited by Weathering CS3146 binding 1 in MainView.
 0092A540	func_rpt	world69u [982d6ecdd651:7] | Row 22 selects indices 0 1 3 in mode zero. Reads C0369C2+2*i, wrapper child or E77D1F8 if absent. Null inner texture clears.
 0092A980	func_rpt	world70l [8879b900bfd1:4] | 02349F63. BF1A538 wrapper+8 texture+28 to C0369E4. Null texture clears slot.
 0092AC80	func_rpt	rmap r63: rmap[sweep-00|inferred] render.post: renderer render.post function; refs TemporalReconstructionInputReference08@0BF1A428 (evidence: refs TemporalReconstructionInputReference08@0BF1A428; refs g_retailSceneReconstructionDepthSampledAlias@0D6FABF8 | vtable/table member @09ED2AE0)
@@ -35862,6 +35862,7 @@ va	kind	text
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
 00929BFC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0092A310	line_rpt	BindRetailTextureSampledSemanticFromAuxiliary. Static semantic bind boundary. The installed guard detects native tokens before legacy interpretation. No sampled binding of the live token is established.\nBindRetailTextureSampledSemanticFromAuxiliary. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
+0092A509	line_rpt	world72zj [497e4f9a7344:3] | Wrapper 0D6FFDE0 selects +8 texture, absent wrapper selects 0E77D1F8. Tail to 0092A310 with id 0C0369CC. Mounted class zero slot 488.
 0092A559	line_rpt	jumptable 000000000092A74E case 1
 0092A705	line_rpt	jumptable 000000000092A74E case 2
 0092A747	line	switch 4 cases
@@ -35897,6 +35898,8 @@ va	kind	text
 009311AD	line_rpt	world66q [1fa8eb87cdc1:9] | Selected texture +28h to the changed context slot. 0093141D clears the record when a present wrapper has no child.
 00931475	line_rpt	world66q [1fa8eb87cdc1:10] | Either low bit absent at scene +61B0h selects RetailDefaultZeroScalar2dSlot in all three texture positions.
 00931DBF	line_rpt	ReadRetailPackedColorForSampleBinding. Static sampled path selects the packed primary when ELF 0x0BE85DDC equals 1 and ELF 0x0BE869C0 bit 0x20 is set. Its first dereference requires a live target.\nReadRetailPackedColorForSampleBinding. Static active sampled backing through class-0 semantic 0x07B0, hash 0x1609AB73. Actual shader/sampler association and sampling precision remain open.
+00932074	line_rpt	world72zj [497e4f9a7344:4] | Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
+0093209D	line_rpt	world72zj [497e4f9a7344:5] | VUCOMISS then JBE takes fallback for equality, higher threshold or NaN. Preserve the comparison missing in pseudo-C.
 009326EC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 009326FA	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0093317E	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -237203,6 +237206,7 @@ va	kind	text
 0650D3B5	line_rpt	world71e [20d297c3e5e2:4] | Pass address BF68958 and hash A53B890A to 02F38DC0 with lanes 2 and 1. Early job 0249AEB2 to billboard wait 01350927.
 0650D3D0	line_rpt	world71e [20d297c3e5e2:5] | Pass address BF68960 and hash 978CC0FF to 02F38DC0 with lanes 1 and 2. Graphics release to compute wait in job 82.
 0650D3EB	line_rpt	world71e [20d297c3e5e2:6] | Pass address BF68968 and hash 4D3C273F to 02F38DC0 with lanes 2 and 1. Job 82 release to main view.
+0650DE02	line_rpt	world72zj [497e4f9a7344:6] | Stores 0299ADE0 result for class zero hash 759CFE6F at 0BF68FE8. Mounted B447.
 0650E095	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
 0650E0CF	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0650E1BF	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
@@ -237870,6 +237874,7 @@ va	kind	text
 0654DBC0	line_rpt	world67d [9e2046b150e1:14] | Class zero FA3E02F7 from 0654DBA6/B4. Mounted retail ID 404h gives B257.
 0654DBCC	line_rpt	world67d [9e2046b150e1:15] | Class zero 362BE893 from 0654DBB9/C7. Mounted retail ID 408h gives B258.
 0654DBD8	line_rpt	PublishRetailFullReadyStandardRdpSemantics. Stock semantic block and native publication boundary after standard_rdp_base lookup. The full-depth catalog receipt establishes the mounted declaration and prefix only.
+0654DC4A	line_rpt	world72zj [497e4f9a7344:7] | Stores 0299ADE0 result for class zero hash C5967399 at 0C0369CC. Mounted B488.
 0654DDD9	line_rpt	world66p [3666175b4de1:14] | Store AX of class 0 136D4AF8 lookup to 0C036AB2.
 0654DE84	line_rpt	world66p [3666175b4de1:15] | Store AX of class 0 C6F8AAEE lookup to 0C036AC4.
 0654DED0	line_rpt	world66p [3666175b4de1:16] | Store AX of class 0 12A7C75B lookup to 0C036ACC.

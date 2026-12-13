@@ -114,9 +114,18 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
         scratch_dwords_per_thread: u32::from(m.scratch_dwords_per_thread),
     });
     let opts = Options::default();
+    let mut hints = sv_shader::reflect::ReflectOptions::default();
+    if (id.family, id.ordinal) == (5, 3146) {
+        ensure!(sv_shader::fnv1a64(&bytes[program.code.clone()]) == 0x201f_27ea_84a5_af59, "CS3146 code changed");
+        // CS3146 loads the two R16_UINT masks at 0184/0190/019C.
+        // 01B8..01C8 consumes their bits with AND, OR and unsigned compares.
+        for byte in [0x7e0, 0x4c0] {
+            hints.comp_hints.insert(sv_shader::ResourcePath::user(0, byte).key(), sv_shader::Comp::Uint);
+        }
+    }
     // r51-s9: stock options first; a refused pixel stage retries as the r49-p3
     // single-sample variant, whose contract `prepare_graphics` enforces.
-    crate::startup_sv_pixel_binding::lower_stage_input(
+    crate::startup_sv_pixel_binding::lower_stage_with_reflection(
         &StageInput {
             key: StageKey {
                 family: id.family,
@@ -136,6 +145,8 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
             compute,
         },
         &opts,
+        &hints,
+        Default::default(),
     )
     .with_context(|| format!("lower Weathering stage {}-{}", id.family, id.ordinal))
 }

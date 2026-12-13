@@ -18,7 +18,8 @@
 //! Both windows are pure skips (`tools/census/r54_p9_cut_liveness.py`). Their ctx bindings (slot
 //! words `0B3F4F6C..`, `0092E0D0` view binds, `0023F890` state calls) run **before** the window and
 //! stay stock, so the engine's own ctx slot tables (`ctx+0x40`, `ctx+0x39C0`, `ctx+0x5540`) hold the
-//! views the dispatch would read: the owner reads exactly those tables, like the reader draws do.
+//! views the dispatch would read. The higher MV06 handoff instead supplies the producer's views
+//! directly, before those context tables have been populated.
 //!
 //! The mounted FXDB link supplies both engine tables to the binder: USER[0] is shared table 0,
 //! USER[2] is table 1, and neither stage uses the global bank. Reflection + live context slots
@@ -262,6 +263,31 @@ fn require_slot_semantic(image: usize, cell: usize, key: SlotKey) -> Result<()> 
     Ok(())
 }
 
+// Class-3 6719481A at 0633AAD8 / 0633B7CD names the same mutable 11×16 shell.
+// Capture the latest shadow into a storage-capable frame lease for either caller.
+fn vertex_binding(image: usize, key: SlotKey, stage: ComputeStage) -> Result<NativeBinding> {
+    let field = if stage == ComputeStage::Accumulate { 32 } else { 14 };
+    require_slot_semantic(image, 0x0B3F_4F60, key)?;
+    ensure!((key.stage, key.table, key.dword) == (1, Table::F, field),
+        "{key:?}: expected the Weathering {stage:?} vertex slot");
+    let vertices = super::acquire_vertices(image)?.context("Weathering vertex shadow absent")?;
+    let (_generation, bytes) = vertices.shadow();
+    upload_storage(image, &bytes)
+}
+
+pub(crate) fn accumulate_vertices(image: usize, key: SlotKey) -> Result<NativeBinding> {
+    vertex_binding(image, key, ComputeStage::Accumulate)
+}
+
+fn classifier_flags_record(image: usize, key: SlotKey) -> Result<usize> {
+    require_slot_semantic(image, 0x0B3F_53B0, key)?;
+    ensure!((key.stage, key.table, key.dword) == (1, Table::D, 10),
+        "{key:?}: expected the Weathering classifier atomic slot");
+    let flags = guest_u64(image + SHIFT + (*driver::FLAGS_UAV_CELL))?;
+    ensure!(flags != 0, "{key:?}: the C09 flags UAV is absent");
+    Ok(flags)
+}
+
 fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, binding: u32) -> Result<NativeBinding> {
     let (table, pending) = match key.table {
         Table::A => (CTX_SLOTS_AB, Some(CTX_PENDING_A)),
@@ -278,17 +304,9 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
     };
     match (stage, binding) {
         (ComputeStage::Accumulate, 0) | (ComputeStage::Classify, 6) => {
-            // Class-3 6719481A: both stock blocks bind the address of the published 11×16 shell
-            // at 0633AAD8 / 0633B7CD, with pending size zero. Its GPU vertex buffer is mutable;
-            // snapshot the owner's latest bytes into a storage-capable frame lease instead.
-            let field = if stage == ComputeStage::Accumulate { 32 } else { 14 };
-            require_slot_semantic(image, 0x0B3F_4F60, key)?;
-            ensure!((key.stage, key.table, key.dword) == (1, Table::F, field)
-                && record == image + SHIFT + super::VERTEX_CELL && pending == 0,
+            ensure!(record == image + SHIFT + super::VERTEX_CELL && pending == 0,
                 "{key:?}: the Weathering vertex shell is not the bound F slot");
-            let vertices = super::acquire_vertices(image)?.context("Weathering vertex shadow absent")?;
-            let (_generation, bytes) = vertices.shadow();
-            return upload_storage(image, &bytes);
+            return vertex_binding(image, key, stage);
         }
         (ComputeStage::Classify, 8) => {
             // Class-3 07487391: the producer at 0013799D/001379A5 binds the 0x1e0 camera bytes.
@@ -298,9 +316,7 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
             return upload_storage(image, &read::<0x1e0>(record)?);
         }
         (ComputeStage::Classify, 11) => {
-            require_slot_semantic(image, 0x0B3F_53B0, key)?;
-            let flags = guest_u64(image + SHIFT + (*driver::FLAGS_UAV_CELL))?;
-            ensure!((key.stage, key.table, key.dword) == (1, Table::D, 10) && record == flags,
+            ensure!(record == classifier_flags_record(image, key)?,
                 "{key:?}: classifier atomic slot is not the published C09 flags UAV");
         }
         _ => {}
@@ -324,6 +340,28 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
         .with_context(|| format!("{key:?}: view record {record:#x} has no native owner"))
 }
 
+// Dictionary images are published in SHADER_READ_ONLY_OPTIMAL. Like the
+// shared compute recorder, pin every view and exclude immutable samples
+// from the writable image tracker. Never transition them through UNDEFINED.
+fn immutable_sample(owner: &str, role: chokes::ImageRole, usage: vk::ImageUsageFlags, ty: vk::DescriptorType) -> bool {
+    owner == startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER
+        && role == chokes::ImageRole::Sampled && usage == vk::ImageUsageFlags::SAMPLED
+        && ty == vk::DescriptorType::SAMPLED_IMAGE
+}
+
+fn float_view_format(format: vk::Format, aspect: vk::ImageAspectFlags) -> bool {
+    // CS3146 samples depth at binding 7. The UINT suffix describes the unselected stencil plane.
+    if matches!(format, vk::Format::D32_SFLOAT_S8_UINT | vk::Format::D24_UNORM_S8_UINT
+        | vk::Format::D16_UNORM_S8_UINT | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32
+        | vk::Format::D16_UNORM)
+    {
+        return aspect == vk::ImageAspectFlags::DEPTH;
+    }
+    let name = format!("{format:?}");
+    aspect == vk::ImageAspectFlags::COLOR && format != vk::Format::UNDEFINED
+        && !name.contains("UINT") && !name.contains("SINT")
+}
+
 fn validate_view(binding: &PlannedBinding, native: &NativeBinding, limits: &vk::PhysicalDeviceLimits) -> Result<()> {
     binder::check_native(binding, native)?;
     match (&binding.kind, native) {
@@ -332,20 +370,23 @@ fn validate_view(binding: &PlannedBinding, native: &NativeBinding, limits: &vk::
                 && *offset % limits.min_storage_buffer_offset_alignment.max(1) == 0 && *shader_offset == 0,
                 "unsupported Weathering storage slice: {native:?}");
         }
-        (DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float }
+        (DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float | Comp::Uint }
         | DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp: Comp::Float | Comp::Uint },
-        NativeBinding::Image { owner, image, view, extent, format, range, .. }) => {
+        NativeBinding::Image { owner, image, view, extent, format, range, role, usage, .. }) => {
             // These owners create single-sample images. NativeBinding does not expose a sample
             // count, so do not admit an unknown owner on the strength of the reflected type.
-            ensure!(matches!(*owner, "texfamily" | "packed-scene" | "C26 probe bank")
+            ensure!((matches!(*owner, "texfamily" | "packed-scene" | "C26 probe bank" | "keyedtarget")
+                || immutable_sample(owner, *role, *usage, binding.ty))
                 && *image != vk::Image::null() && *view != vk::ImageView::null()
                 && extent.width != 0 && extent.height != 0 && extent.depth == 1
                 && range.layer_count == 1 && range.level_count != 0,
                 "no single-sample 2D Weathering view contract for {native:?}");
-            if binding.detail != BindingDetail::AtomicImageR32Uint {
-                let name = format!("{format:?}");
-                ensure!(*format != vk::Format::UNDEFINED && !name.contains("UINT") && !name.contains("SINT"),
-                    "Weathering float image has an incompatible format {format:?}");
+            if matches!(binding.kind, DescKind::SampledImage { comp: Comp::Uint, .. }) {
+                ensure!(*format == vk::Format::R16_UINT && range.aspect_mask == vk::ImageAspectFlags::COLOR,
+                    "Weathering mask requires R16_UINT color, got {format:?}");
+            } else if binding.detail != BindingDetail::AtomicImageR32Uint {
+                ensure!(float_view_format(*format, range.aspect_mask),
+                    "Weathering float image has an incompatible format {format:?} or aspect {:?}", range.aspect_mask);
             }
             if binding.ty == vk::DescriptorType::STORAGE_IMAGE {
                 ensure!(range.level_count == 1 && range.aspect_mask == vk::ImageAspectFlags::COLOR,
@@ -357,12 +398,67 @@ fn validate_view(binding: &PlannedBinding, native: &NativeBinding, limits: &vk::
     Ok(())
 }
 
-/// One compute dispatch of `stage` over the engine's live ctx views.
-///
-/// # Safety
-/// `ctx` is the renderer context of the stock block, on the thread owning the active recording;
-/// the stock ctx binds before the cut window have run.
-fn record_stage(image: usize, ctx: usize, effect: usize, stage: ComputeStage, groups: [u32; 3]) -> Result<()> {
+fn check_slots(
+    ordinal: u32,
+    slots: &BTreeMap<u32, (SlotKey, vk::DescriptorType)>,
+    mut check: impl FnMut(u32, SlotKey, vk::DescriptorType) -> Result<()>,
+) -> Result<()> {
+    let mut failures = Vec::new();
+    for (&binding, &(key, ty)) in slots {
+        if let Err(error) = check(binding, key, ty) {
+            failures.push(format!("binding {binding} {key:?} {error:#}"));
+        }
+    }
+    ensure!(failures.is_empty(), "Weathering CS 5-{ordinal} validated {}/{} bindings, {}",
+        slots.len() - failures.len(), slots.len(), failures.join(", "));
+    Ok(())
+}
+
+fn published_effect(image: usize) -> Result<usize> {
+    ensure!(image != 0, "missing Weathering image");
+    let effect = guest_u64(image + SHIFT + super::EFFECT_CELL)?;
+    ensure!(effect != 0 && super::skylinevice_row180_passtables_is_effect(image, effect) == 1,
+        "Weathering effect {effect:#x} is not published");
+    Ok(effect)
+}
+
+/// 0369F586 selects the accumulate producer before any stock context binding.
+pub(crate) fn record_accumulate(
+    image: usize,
+    groups: [u32; 3],
+    resolve: impl FnMut(SlotKey, u32) -> Result<NativeBinding>,
+) -> Result<()> {
+    record_stage(image, published_effect(image)?, ComputeStage::Accumulate, groups, resolve)
+}
+
+/// 0369F58B enters 0633B210 with the classifier enabled. The caller supplies
+/// the pass inputs after tracking tile access, before stock context packing.
+pub(crate) fn record_classifier(
+    image: usize,
+    groups: [u32; 3],
+    mut resolve: impl FnMut(SlotKey, u32) -> Result<NativeBinding>,
+) -> Result<()> {
+    record_stage(image, published_effect(image)?, ComputeStage::Classify, groups, |key, binding| {
+        match binding {
+            6 => vertex_binding(image, key, ComputeStage::Classify),
+            11 => {
+                let record = classifier_flags_record(image, key)?;
+                let _ = guest_u64(record.checked_add(0x18).context("flags UAV address overflow")?)?;
+                chokes::resolve_binding(image, record)?
+                    .with_context(|| format!("{key:?}: C09 flags UAV {record:#x} has no native owner"))
+            }
+            _ => resolve(key, binding),
+        }
+    })
+}
+
+fn record_stage(
+    image: usize,
+    effect: usize,
+    stage: ComputeStage,
+    groups: [u32; 3],
+    mut resolve: impl FnMut(SlotKey, u32) -> Result<NativeBinding>,
+) -> Result<()> {
     let recipe = stage.recipe();
     let (id, link) = selected_link(image, effect, stage)?;
     let user = compute_user_data(link.user)?;
@@ -390,53 +486,60 @@ fn record_stage(image: usize, ctx: usize, effect: usize, stage: ComputeStage, gr
     ensure!(slots.keys().copied().eq(0..12) && abi.lowered.descriptors.len() == 14
         && pipeline.immutable_sampler_count(0) == 2,
         "Weathering {recipe:?} reflected descriptor coverage changed");
-    chokes::with_recording(image, &mut |rec| {
-        ensure!(pipeline.on_device(rec.device), "Weathering recording device changed");
-        let mut resources: Vec<(NativeBinding, ImageUse)> = Vec::new();
-        let mut leases: Vec<Lease> = Vec::new();
-        let mut buffer_reads = Vec::new();
-        let mut writes: Vec<(u32, vk::DescriptorType, NativeBinding)> = Vec::new();
-        let mut image_access = BTreeMap::new();
-        for (&binding, &(key, ty)) in &slots {
-            let planned = joined.plan.bindings.iter().find(|b| b.slot == Some(key)).context("Weathering slot lost its reflected binding")?;
-            // n1 supports slot 0 as stock does. A candidate in a table/class with a semantic
-            // miss must not be interpreted as a native binding to slot 0.
-            ensure!(key.slot != 0 || !link.misses.iter().any(|&(s, t, _)| s == key.stage && t == key.table),
-                "Weathering CS 5-{} binding {binding} {key:?} has an unresolved semantic slot", id.ordinal);
-            let view = slot_binding(image, ctx, stage, key, binding)
-                .with_context(|| format!("Weathering CS 5-{} binding {binding}", id.ordinal))?;
-            validate_view(planned, &view, &limits)
-                .with_context(|| format!("Weathering CS 5-{} binding {binding} {key:?}", id.ordinal))?;
-            if stage == ComputeStage::Classify && binding == 11 {
-                ensure!(atomic && planned.detail == BindingDetail::AtomicImageR32Uint, "Weathering classifier binding 11 lacks R32_UINT atomic support");
-                driver::check_classifier_flags(image, [groups[0], groups[1]], &view)?;
-            }
-            leases.push(match &view {
-                NativeBinding::Image { lease, .. } | NativeBinding::Buffer { lease, .. } => lease.clone(),
-            });
-            if let NativeBinding::Image { image: handle, .. } = &view {
-                let access = match ty {
-                    vk::DescriptorType::SAMPLED_IMAGE => ImageUse::ComputeSampled,
-                    vk::DescriptorType::STORAGE_IMAGE if planned.detail == BindingDetail::AtomicImageR32Uint => ImageUse::ComputeStorageReadWrite,
-                    vk::DescriptorType::STORAGE_IMAGE => ImageUse::ComputeStorageWrite,
-                    _ => bail!("{key:?}: {view:?} cannot back compute descriptor {ty:?}"),
-                };
-                // The shared tracker operates on whole images; do not leave different bindings
-                // in incompatible layouts on the same underlying image.
-                if let Some(previous) = image_access.insert(*handle, access) {
-                    ensure!(previous == access, "Weathering binding {binding} aliases a whole image used with a different layout");
+    // Resolution may itself borrow the frame to upload data. Finish all independent
+    // checks before borrowing a recording or writing any descriptors.
+    let mut resources: Vec<(NativeBinding, ImageUse)> = Vec::new();
+    let mut buffer_reads = Vec::new();
+    let mut writes: Vec<(u32, vk::DescriptorType, NativeBinding)> = Vec::new();
+    let mut image_access = BTreeMap::new();
+    check_slots(id.ordinal, &slots, |binding, key, ty| {
+        let planned = joined.plan.bindings.iter().find(|b| b.slot == Some(key)).context("Weathering slot lost its reflected binding")?;
+        // n1 supports slot 0 as stock does. A candidate in a table/class with a semantic
+        // miss must not be interpreted as a native binding to slot 0.
+        ensure!(key.slot != 0 || !link.misses.iter().any(|&(s, t, _)| s == key.stage && t == key.table),
+            "Weathering CS 5-{} binding {binding} {key:?} has an unresolved semantic slot", id.ordinal);
+        let view = resolve(key, binding)?;
+        validate_view(planned, &view, &limits)?;
+        if stage == ComputeStage::Classify && binding == 11 {
+            ensure!(atomic && planned.detail == BindingDetail::AtomicImageR32Uint, "Weathering classifier binding 11 lacks R32_UINT atomic support");
+            driver::check_classifier_flags(image, [groups[0], groups[1]], &view)?;
+        }
+        if let NativeBinding::Image { image: handle, owner, role, usage, .. } = &view {
+            let access = match ty {
+                vk::DescriptorType::SAMPLED_IMAGE => ImageUse::ComputeSampled,
+                vk::DescriptorType::STORAGE_IMAGE if planned.detail == BindingDetail::AtomicImageR32Uint => ImageUse::ComputeStorageReadWrite,
+                vk::DescriptorType::STORAGE_IMAGE => ImageUse::ComputeStorageWrite,
+                _ => bail!("{key:?}: {view:?} cannot back compute descriptor {ty:?}"),
+            };
+            // The shared tracker operates on whole images; do not leave different bindings
+            // in incompatible layouts on the same underlying image.
+            let mounted = immutable_sample(owner, *role, *usage, ty);
+            if let Some(previous) = image_access.get(handle) {
+                ensure!(*previous == (access, mounted), "Weathering binding {binding} aliases an incompatible image use");
+            } else {
+                if mounted {
+                    ensure!(!chokes::partial_compute_views(image, [*handle])?.contains(&true),
+                        "Weathering binding {binding} requires a complete dictionary upload");
                 } else {
                     resources.push((view.clone(), access));
                 }
-            } else if let NativeBinding::Buffer { owner, buffer, offset, range, .. } = &view {
-                ensure!(abi.lowered.descriptors.iter().any(|d| d.binding == binding && !d.writable),
-                    "Weathering binding {binding} is not a read-only buffer");
-                if *owner != "Weathering frame upload" {
-                    buffer_reads.push(vk::DescriptorBufferInfo::default().buffer(*buffer).offset(*offset).range(*range));
-                }
+                image_access.insert(*handle, (access, mounted));
             }
-            writes.push((binding, ty, view));
+        } else if let NativeBinding::Buffer { owner, buffer, offset, range, .. } = &view {
+            ensure!(abi.lowered.descriptors.iter().any(|d| d.binding == binding && !d.writable),
+                "Weathering binding {binding} is not a read-only buffer");
+            if *owner != "Weathering frame upload" {
+                buffer_reads.push(vk::DescriptorBufferInfo::default().buffer(*buffer).offset(*offset).range(*range));
+            }
         }
+        writes.push((binding, ty, view));
+        Ok(())
+    })?;
+    chokes::with_recording(image, &mut |rec| {
+        ensure!(pipeline.on_device(rec.device), "Weathering recording device changed");
+        let leases = writes.iter().map(|(_, _, view)| match view {
+            NativeBinding::Image { lease, .. } | NativeBinding::Buffer { lease, .. } => lease.clone(),
+        }).collect();
         let sizes: Vec<vk::DescriptorPoolSize> = [
             vk::DescriptorType::SAMPLED_IMAGE,
             vk::DescriptorType::STORAGE_IMAGE,
@@ -559,7 +662,7 @@ fn groups_for(image: usize, ctx: usize, stage: ComputeStage) -> Result<[u32; 3]>
 unsafe fn compute_cut(image: usize, ctx: usize, effect: usize, stage: ComputeStage) -> Result<u32> {
     ensure!(image != 0 && ctx != 0, "missing compute image or context");
     let groups = groups_for(image, ctx, stage)?;
-    record_stage(image, ctx, effect, stage, groups)?;
+    record_stage(image, effect, stage, groups, |key, binding| slot_binding(image, ctx, stage, key, binding))?;
     // Stock sets byte [ctx+0x12124] = 1 right before the call (0633B0C9, 0633C152).
     unsafe { (ctx as *mut u8).add(0x12124).write(1) };
     Ok(DONE)
@@ -606,6 +709,60 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_classifier(image: usize, si
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifier_samples_only_depth_from_depth_stencil_formats() {
+        use vk::ImageAspectFlags as Aspect;
+        for format in [vk::Format::D32_SFLOAT_S8_UINT, vk::Format::D24_UNORM_S8_UINT, vk::Format::D16_UNORM_S8_UINT] {
+            assert!(float_view_format(format, Aspect::DEPTH));
+            assert!(!float_view_format(format, Aspect::STENCIL));
+            assert!(!float_view_format(format, Aspect::DEPTH | Aspect::STENCIL));
+            assert!(!float_view_format(format, Aspect::COLOR));
+        }
+    }
+
+    #[test]
+    fn float_views_reject_integer_color_and_stencil() {
+        use vk::ImageAspectFlags as Aspect;
+        assert!(float_view_format(vk::Format::D32_SFLOAT, Aspect::DEPTH));
+        assert!(float_view_format(vk::Format::R16_UNORM, Aspect::COLOR));
+        assert!(!float_view_format(vk::Format::S8_UINT, Aspect::STENCIL));
+        for format in [vk::Format::R16_UINT, vk::Format::R16_SINT, vk::Format::UNDEFINED] {
+            assert!(!float_view_format(format, Aspect::COLOR));
+            assert!(!float_view_format(format, Aspect::DEPTH));
+        }
+    }
+
+    #[test]
+    fn mounted_samples_never_admit_storage_or_mutable_aliases() {
+        let owner = startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER;
+        let sample = chokes::ImageRole::Sampled;
+        let usage = vk::ImageUsageFlags::SAMPLED;
+        let ty = vk::DescriptorType::SAMPLED_IMAGE;
+        assert!(immutable_sample(owner, sample, usage, ty));
+        assert!(!immutable_sample(owner, sample, usage, vk::DescriptorType::STORAGE_IMAGE));
+        assert!(!immutable_sample(owner, sample, usage | vk::ImageUsageFlags::STORAGE, ty));
+        assert!(!immutable_sample("texfamily", sample, usage, ty));
+    }
+
+    #[test]
+    fn validates_later_bindings_after_independent_failures() {
+        let key = SlotKey { stage: 1, table: Table::F, slot: 1, dword: 32 };
+        let slots = BTreeMap::from([0, 1, 2, 3].map(|i| (i, (key, vk::DescriptorType::STORAGE_BUFFER))));
+        let mut visited = Vec::new();
+        let error = check_slots(3145, &slots, |binding, _, _| {
+            visited.push(binding);
+            match binding {
+                0 => bail!("missing shadow"),
+                2 => bail!("invalid view"),
+                _ => Ok(()),
+            }
+        }).unwrap_err().to_string();
+        assert_eq!(visited, [0, 1, 2, 3]);
+        for expected in ["5-3145", "validated 2/4", "binding 0", "missing shadow", "binding 2", "invalid view"] {
+            assert!(error.contains(expected), "{error}");
+        }
+    }
 
     #[test]
     fn accumulate_groups_follow_the_stock_shift_and_round() {

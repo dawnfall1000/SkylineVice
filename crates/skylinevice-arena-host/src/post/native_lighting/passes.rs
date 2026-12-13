@@ -229,6 +229,19 @@ impl<P: LightingPass> NativePass for Native<P> {
             });
         }
         execute(&self.0, &plan, ctx, &title, image, &mut LiveBackend)?;
+        if self.0.id() == PassId("MV-06") {
+            super::weathering_inputs::accumulate(ctx, &title, image)
+                .context("0369F586 weathering accumulation")?;
+            super::weathering_inputs::classify(ctx, &title, image)
+                .context("0369F58B weathering classification")?;
+            // MainView passes a13=0 at 0633B5A8. This arm consumes
+            // the classified flags and publishes the C09 indirect arguments.
+            crate::startup_output::startup_row180_weathering3::weathering_driver::record_generator(image)
+                .context("0633CA6A weathering tile generation")?;
+            super::log_once("weathering-generator", || {
+                "Weathering CS3147 recorded and published indirect arguments".into()
+            });
+        }
         Ok(())
     }
 }

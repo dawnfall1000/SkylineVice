@@ -1594,7 +1594,7 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
 }
 
 /// Snapshot the upload state once before subdividing overlapping descriptor views.
-pub(crate) fn partial_compute_views(
+pub fn partial_compute_views(
     image_base: usize, images: impl IntoIterator<Item = vk::Image>,
 ) -> Result<Vec<bool>> {
     with_state(|s| images.into_iter().map(|image| {

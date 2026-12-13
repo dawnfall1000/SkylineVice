@@ -15382,6 +15382,8 @@ va	name	kind
 00929C60	BindRetailSampledRecordBySemantic	function
 00929D80	BindSharedSceneViewFive	function
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
+0092A480	BindRetailSceneFrameTexturesAndAuxiliary	function
+0092A509	SelectSceneAuxiliarySampleForC5967399	code
 0092A540	BindIndexedFrameTexture	function
 0092A980	BindSharedSceneViewFour	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
@@ -15424,6 +15426,8 @@ va	name	kind
 00931475	SelectRetailDefaultCascadeTextures	code
 00931B10	PublishRenderPhaseSceneResources	function
 00931DBF	ReadRetailPackedColorForSampleBinding	code
+00932074	SelectWaterGridSampleFor759CFE6F	code
+0093209D	TestWaterGridThresholdOrUnordered	code
 00932BB0	PublishSceneConstantsAndLaneTextures	function
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function
@@ -171605,6 +171609,7 @@ va	name	kind
 0650D3B5	RegisterWaterEarlyQueueTicket	code
 0650D3D0	RegisterWaterUpdateInputTicket	code
 0650D3EB	RegisterWaterViewEpochTicket	code
+0650DE02	PublishWaterGridSampleSemanticId	code
 0650E095	call_strlen_650e095	code
 0650E0CF	call_memcpy_650e0cf	code
 0650E1BF	call_strlen_650e1bf	code
@@ -172201,6 +172206,7 @@ va	name	kind
 0654DBC0	StoreTopDownComparisonSemantic	code
 0654DBCC	StoreWeatheringSampleSemantic	code
 0654DBD8	PublishRetailFullReadyStandardRdpSemantics	code
+0654DC4A	PublishSceneAuxiliarySampleSemanticId	code
 0654DDD9	PublishRetailSharedParticle1DSemantic	code
 0654DE84	PublishRetailC6F8AAEESemantic	code
 0654DED0	PublishRetailFrameArraySemantic	code

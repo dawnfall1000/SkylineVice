@@ -1,7 +1,7 @@
 # Weathering tiled generators: the engine contract and the native owners
 
 Round 54, package p9. ELF VAs (PE RVA = VA + `0x10000`). Static evidence (Capstone over
-`_decomp/ps5-retail/eboot.elf`); no title edge of any owner below is observed. Tools:
+`_decomp/ps5-retail/eboot.elf`); the original mapping was static. See the MainView update below. Tools:
 `tools/census/r54_p9_cut_liveness.py`, `tools/census/r53_g1_tiled_sites.py`.
 
 ## The chain (callback order of the Weathering world pass)
@@ -134,10 +134,56 @@ classifier binding 11 slot is the published C09 UAV, has single-mip `R32_UINT` a
 flag image the generator samples. The image tracker expresses clear → storage read/write → compute sample on an ordered
 queue; it does not prove a title cross-queue join or a same-frame reset witness.
 
+## Native MainView update, December 13
+
+Job 82 records the reset. MV-06 enters accumulation at `0369F586` and the
+frame pass at `0369F58B` after deferred ripple. The latter calls the driver
+with argument 13 clear at `0633B5A8`. This selects the classifier and the C09
+generator. The native job has no packed renderer context. The generator shares
+the stock cut's dispatch and publication with the context byte write confined
+to the cut. The classifier's depth alias is a direct view. The optional
+dictionary samples use the black texture at `0BF0F0F8` here and `0E769EF0`
+in accumulation.
+
+world72zf recorded CS3145 with the projected 32 by 32 workgroups. Its two
+frame buffers, vertex shadow, four sampled images and five storage images
+passed the live binder. Immutable mounted samples retain their leases and
+read-only layout. Mutable resources follow the frame tracker. The dispatch
+has no submission or completion witness yet.
+
+world72zh cleared water prewarm (26 pipelines), then classified five of twelve
+resource bindings as usable. The shader extracted from main 5-3146 has FNV-1a
+`201f27ea84a5af59`. At offsets 158 and 16C it loads descriptors from USER[0]
+at 7E0 and 4C0. Offsets 184, 190 and 19C load texels, then 1B8 through 1C8
+combine the bits and compare unsigned. Bindings 4 and 5 therefore require
+integer lowering for the observed R16_UINT views. Binding 7 selects the
+floating depth plane of D32_SFLOAT_S8_UINT. Reject a combined or stencil view.
+The remaining failures were B488 and B447 without inherited images and B1238
+and B1239 with null descriptor words.
+
+world72zi accepted ten bindings. Both side-record textures use live keyed
+wrappers. The sampled view comes from the registered image generation after
+checking the wrapper, backing, inline record, shape, aspect and sampled usage.
+The two remaining slots were inherited. The [canonical names](boundary-coverage/world72zj-names.tsv)
+and [reopen checks](boundary-coverage/world72zj-verify.tsv) cover both producers.
+
+| Mounted slot | Semantic | Selection before packing |
+| --- | --- | --- |
+| B488 | C5967399 | 0092A509 selects the texture at wrapper 0D6FFDE0 +8 or transparent black 0E77D1F8 when the wrapper is absent. A null child stays null. |
+| B447 | 759CFE6F | 00932074 selects water grid 0BF69330 +8 for mode 1, bit 0 set and threshold below 1.0. JBE after VUCOMISS also selects 0E3D1C40 for NaN. |
+
+Native tile generation checks the full frame key from the job 82 reset, flag
+image, both buffer generations and slices, and pixel and tile extents. A reset
+from another command slot can share the same local generation number.
+
+world72zj recorded CS3145, CS3146 and CS3147 in normal startup after the job
+82 reset. The generator published C09 arguments. The next pass stopped on a
+missing RT scene before submission. The 64 indirect draws remain unwired.
+
 ## Remaining cuts, in order
 
 1. Witness both selected dispatches against the real title context, including the native views, submission order and
-   classifier-to-generator visibility. This change was cargo-checked only; no live dispatch or GREEN test run is claimed.
+   classifier-to-generator visibility through submission and completion.
 2. Separately, tiled graphics still needs bank/array and value ownership and a shared-set layout (or multi-target
    `TiledBinding`) for slots read by both stages. A native pass handle must use n1 metadata, not a `+0x50` read.
 3. Mirror branch (`0633C3E5`, `0633C595`): `ClassifiedBranch::Mirror` exists; no orchestrator.

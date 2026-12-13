@@ -1,0 +1,7 @@
+va	name	kind	comment
+0092A480	BindRetailSceneFrameTexturesAndAuxiliary	function	00931C88 publishes indexed frame and shared views before C5967399. Inherited by Weathering CS3146 binding 1 in MainView.
+0092A509	SelectSceneAuxiliarySampleForC5967399	code	Wrapper 0D6FFDE0 selects +8 texture, absent wrapper selects 0E77D1F8. Tail to 0092A310 with id 0C0369CC. Mounted class zero slot 488.
+00932074	SelectWaterGridSampleFor759CFE6F	code	Mode exactly one, flags bit zero set and ordered 1.0 greater than BF5F4F0 select BF69330+8, otherwise default E3D1C40. CS3146 binding 9.
+0093209D	TestWaterGridThresholdOrUnordered	code	VUCOMISS then JBE takes fallback for equality, higher threshold or NaN. Preserve the comparison missing in pseudo-C.
+0650DE02	PublishWaterGridSampleSemanticId	code	Stores 0299ADE0 result for class zero hash 759CFE6F at 0BF68FE8. Mounted B447.
+0654DC4A	PublishSceneAuxiliarySampleSemanticId	code	Stores 0299ADE0 result for class zero hash C5967399 at 0C0369CC. Mounted B488.

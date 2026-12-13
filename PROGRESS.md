@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zb](docs/engine/boundary-coverage/world62.md#world72zb-mainview-particle-and-rt-selection) selected the separate RT path with two scenes before the cascade camera swap. Local particle prerender was off. No world submission.
-- **Next** - Join row 180 BVH marker 1 to 0323681E publication, epoch signal and 0641382D consumer. Check the separate particle producer and weathering CS3145 alongside scene dependencies.
+- **Last boot** - [world72zj](docs/engine/boundary-coverage/world62.md#world72zj-weathering-generator-publication) recorded the job 82 reset and CS3145-3147 through C09 indirect argument publication. MV-07 stopped before submission on the missing RT scene.
+- **Next** - Supply job 78 with selected geometry, materials and transforms for the native RT scene. Verify its frame lease at MV-07. Weathering still needs its tiled graphics consumer.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+- 2026-12-13 [world72zi-zj](docs/engine/boundary-coverage/world62.md#world72zj-weathering-generator-publication) - Fixed all seven CS3146 bindings and recorded the tile generator against the same reset and frame. 140 focused tests passed. Six canonical sites verified, 16 pseudo-C bodies and five RT callees refreshed, Zword revision 64. No world frame submitted.
+
+- 2026-12-13 [world72zc-zh](docs/engine/boundary-coverage/world62.md#world72zh-mainview-weathering-and-rt-scene-handoff) - Connected MV-06 accumulation, classification and generator recording, RT selection and scene lease consumption. Fixed the water prewarm lock. Verified 16 canonical sites and refreshed pseudo-C and Zword. 132 focused tests passed before the classifier format changes.
 
 - 2026-12-13 [coverage-zb](docs/design/renderer-coverage.md#reproducing-the-world72zb-audit) — Replayed world72zb with 74 logs, 8,292 MainView branch edges, a native Rust failure inventory and per-stage byte partitions. Extracted weathering, ripple and init shader samples locally. 191 census tests passed. No new boot or GPU credit.
 
