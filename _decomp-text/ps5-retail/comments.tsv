@@ -140669,6 +140669,10 @@ va	kind	text
 0369F4D3	line_rpt	world72p [cd95294084aa:5] | Range 68. Calls 0195B800 mode 3 with BF69330 view cell and 062C8590. Snap origin floor(4*xy-128)/4 from [BF69318]+90h. Scale 1/64, depth endpoints -10 and 100.
 0369F553	line_rpt	world72p [cd95294084aa:6] | Whole registered backing of BF69330 with access 83h when BF5F4DC equals one, BF5F4DE bit zero set and BF5F4F0 ordered below one.
 0369F58B	line_rpt	r57: call 0633B210; profiling arm. 0369F590 is the profiling-end stub, 0369F595 jmp 0369F5C0; alternate arm 0369F5BB calls the same function. No installer window. r53-g1; static. | [ida-queue-r53-g1.json]
+0369F886	line_rpt	world72zb [b50425963003:2] | Overwrites the worker dispatch flag in R12B with [rsp+10h], then inverts the auxiliary predicate at 0369F88F. Do not propagate the prior flag into 0369F8D2.
+0369F8CD	line_rpt	world72zb [b50425963003:3] | Calls 08210420 with EDI zero if auxiliary record is ready and R15B is zero. Alternate tail callers 011F3BBE and 03163F12 are separate.
+0369F8D2	line_rpt	world72zb [b50425963003:4] | Inverted aux flag OR BL. BL is one unless both scene flags are set in the worker-selected lane. Zero reaches 0369F916 and the opposite-parity cascade enable test.
+0369F90C	line_rpt	world72zb [b50425963003:5] | Calls 08212500 outside the cascade camera arm. At 0369F8D7 BL folds in the original auxiliary predicate. Distinct from 0644F7A8.
 036A1161	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1186	line_rpt	call libc/libc expf, NID 8zsu04XNsZ4, target ELF VA 0x8f68870
 036A1A80	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
@@ -308124,7 +308128,10 @@ va	kind	text
 08210420	line_rpt	r35-r41: Inference (static r37-d3): loads the 029A26B0/03C55780 root and view cells and passes them to context vtable calls [rax+0x98/0x168/0x188/0x1a0]; no installer names it. First reader to lower before admitting those roots. [r37-d3; static, not witnessed] [ida-queue-r37-d3.json]
 08210438	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0821049E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+08210AAD	line_rpt	world72zb [b50425963003:6] | 08210420 binds the two mode buffers. Selector 0CDC6A8C chooses ptx_prerender dispatch_lightatlas_modedata_reset CS1136. One 8-lane group. Rejoin 08210BA8.
+08210E40	line_rpt	world72zb [b50425963003:7] | 0CDC6A80 selects mounted ptx_prerender begin CS1124, 24 groups. Requires the preceding 64-byte emitter mask and resource bindings.
 08211DD3	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+08212225	line_rpt	world72zb [b50425963003:8] | Loads 0CDC79D0. +8 at 08212251 feeds the resource projection over the same three enumerators as 08212660. Does not itself allocate the ticket.
 08212311	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08212461	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 082124CE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)

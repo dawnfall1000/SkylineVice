@@ -16,6 +16,8 @@ pub enum T0Op {
     Begin,
     /// `BindRenderPhaseDefaultState(phase+0x770)` (row 3, `lea rdi,[rbx+0x770]` @0369E61A).
     DefaultStatePhaseCamera,
+    /// Original resource and particle selection before the cascade camera swap.
+    CascadeRoute,
     /// `BindRenderPhaseDefaultState([0BED0AC8]+0x7A0)` (row 32, cascade camera, @0369F954).
     DefaultStateCascadeCamera,
     /// `BindRenderPhaseDefaultState([rsp+0x380])` (rows 69, 305): the camera is written by the
@@ -48,6 +50,7 @@ pub fn t0_op(row: &MvRow) -> Option<T0Op> {
     Some(match (row.seq, row.callee) {
         (1, "BeginRenderPhaseJob") => T0Op::Begin,
         (3, "BindRenderPhaseDefaultState") => T0Op::DefaultStatePhaseCamera,
+        (30, "RowPassBindBlockBuilder_08210420") => T0Op::CascadeRoute,
         (32, "BindRenderPhaseDefaultState") => T0Op::DefaultStateCascadeCamera,
         (69 | 305, "BindRenderPhaseDefaultState") => T0Op::DefaultStateStackCamera,
         (33, "ResetCameraAndDefaultConstantBinding") => T0Op::ResetDefaults,

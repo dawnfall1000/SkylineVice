@@ -89901,6 +89901,10 @@ va	name	kind
 0369F4D3	RenderMainViewWaterGridViewport	code
 0369F553	DeclareMainViewWaterGridResult	code
 0369F58B	CallWeatheringWorldPassUnprofiled	code
+0369F886	LoadMainViewAuxiliaryRecordPredicate	code
+0369F8CD	BuildMainViewParticlePrerender	code
+0369F8D2	SelectMainViewCascadeCameraPath	code
+0369F90C	VisitMainViewEarlyRowPassDependencies	code
 036A1161	call_expf_36a1161	code
 036A1186	call_expf_36a1186	code
 036A1A80	call_sceAgcCbReleaseMem_36a1a80	code
@@ -225462,7 +225466,10 @@ va	name	kind
 08210420	RowPassBindBlockBuilder_08210420	function
 08210438	reference___stack_chk_guard_8210438	code
 0821049E	call_memcpy_821049e	code
+08210AAD	BeginParticleLightModeReset	code
+08210E40	SelectParticlePrerenderBegin	code
 08211DD3	call_sceKernelWaitSema_8211dd3	code
+08212225	LoadParticlePrerenderTicketOwner	code
 08212311	reference___stack_chk_guard_8212311	code
 08212461	call___stack_chk_fail_8212461	code
 08212500	DeclareRowPassInputsOrWaitForTicket	function

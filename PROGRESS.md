@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72za](docs/engine/boundary-coverage/world62.md#world72za-cascade-dependency-enumeration) resolved both colors and keyed D16 depth. MV-07 selected a null ticket after enumerating 94 resource inputs. No submission.
-- **Next** - Recover 08210420 and its alternate producers, ticket generation and 00220730 visitor ordering. MV-06 selected weathering CS3145 with 32 by 32 groups. Its native dispatch and the later classifier still need verification.
+- **Last boot** - [world72zb](docs/engine/boundary-coverage/world62.md#world72zb-mainview-particle-and-rt-selection) selected the separate RT path with two scenes before the cascade camera swap. Local particle prerender was off. No world submission.
+- **Next** - Join row 180 BVH marker 1 to 0323681E publication, epoch signal and 0641382D consumer. Check the separate particle producer and weathering CS3145 alongside scene dependencies.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+- 2026-12-13 [world72zb](docs/engine/boundary-coverage/world62.md#world72zb-mainview-particle-and-rt-selection) — Restored MainView rows 29–31 selection and shared the particle mode reset. Live branch selects RT scene access first. Seven canonical sites verified, 97 tests and 74-boot audit passed.
 
 - 2026-12-13 [world72z and world72za](docs/engine/boundary-coverage/world62.md#world72za-cascade-dependency-enumeration) — Added keyed depth lookup and CPU dependency enumeration. Removed stale 001FD28E trap after verifying both stock wrapper producers. Seven canonical entries verified, 92 tests passed.
 

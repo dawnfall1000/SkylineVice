@@ -61,35 +61,9 @@ fn is_full_reset_view(view: &NativeRawView, root: usize, backing: &RootBacking) 
         && backing.size == BYTE_COUNT
 }
 
-fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
-    let elf = image
-        .checked_add(0x10000)
-        .context("particle ELF address overflow")?;
-    let roots = [
-        u64_at(elf + ROOT_CELLS[0])? as usize,
-        u64_at(elf + ROOT_CELLS[1])? as usize,
-    ];
-    let owned = roots.map(|root| resolve_prerender_root(image, root));
-    let Some(owner) = ptx_prerender(elf)? else {
-        ensure!(
-            owned.iter().all(Option::is_none),
-            "stock reset cannot use native roots"
-        );
-        return Ok(0);
-    };
-    ensure!(wrapper != 0, "missing particle reset renderer wrapper");
-    let table = u64_at(wrapper)? as usize;
-    let known_table = [
-        elf + sv_core::sym!("RetailGfxContextWrapperVtable"),
-        elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9"),
-    ]
-    .contains(&table);
-    if !known_table {
-        // Unknown wrapper class: the pending-callback test below also folds in the +123B8 mask.
-        sv_core::startup_guard_log::observe_once("particle reset ctx vtable", table.wrapping_sub(elf) as u64, || {
-            format!("particle reset wrapper vtable RVA {:#x}; admitted with the combined dirty mask", table.wrapping_sub(elf))
-        });
-    }
+type ResetViews = [Arc<NativeRawView>; 2];
+
+fn validate_shader(elf: usize, owner: &super::PtxPrerender) -> Result<()> {
     // Pin both the mounted selector and the executable contents underlying the
     // exact equivalent fill. Never promote readiness alone to a GPU recipe.
     let mut selector = [0; 1];
@@ -126,30 +100,170 @@ fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
                 .is_some_and(|cs| cs.workgroup == [8, 1, 1]),
         "particle reset shader identity or dimensions changed"
     );
+    Ok(())
+}
+
+fn prepare_reset(image: usize, elf: usize, allow_stock: bool) -> Result<Option<ResetViews>> {
+    let owner = ptx_prerender(elf)?;
+    let roots = ROOT_CELLS.map(|cell| {
+        let root = u64_at(elf + cell)? as usize;
+        Ok::<_, anyhow::Error>((root, resolve_prerender_root(image, root)))
+    });
+    if allow_stock && owner.is_none() {
+        for root in roots {
+            ensure!(root?.1.is_none(), "stock reset cannot use native roots");
+        }
+        return Ok(None);
+    }
+
+    // Sample the two independent publications even when the selector or one
+    // of the backing/alias pairs is missing. No command until both validate.
+    let shader = owner
+        .as_deref()
+        .context("missing native ptx_prerender owner")
+        .and_then(|owner| validate_shader(elf, owner));
     let mut slots = [0u16; 2];
     let mut views = Vec::with_capacity(2);
-    for i in 0..2 {
-        let backing = owned[i]
+    let mut details = Vec::new();
+    for (i, root) in roots.into_iter().enumerate() {
+        let alias = u64_at(elf + ROOT_CELLS[i] + 8).map(|p| p as usize);
+        let view = alias
             .as_ref()
-            .context("particle reset backing not owned by row 189")?;
-        let alias = u64_at(elf + ROOT_CELLS[i] + 8)? as usize;
+            .map_err(|e| anyhow::anyhow!("{e:#}"))
+            .and_then(|&record| acquire(image, record))
+            .and_then(|view| view.context("alias not live"));
         let mut word = [0; 2];
-        read_title_memory((elf + SEMANTIC_CELLS[i]) as *const u8, &mut word)?;
-        slots[i] = u16::from_le_bytes(word);
-        let view = acquire(image, alias)?.context("particle reset alias not live")?;
-        ensure!(
-            is_full_reset_view(&view, roots[i], backing),
-            "particle reset alias changed geometry/generation"
-        );
-        views.push(view);
+        let slot = read_title_memory((elf + SEMANTIC_CELLS[i]) as *const u8, &mut word)
+            .map(|_| u16::from_le_bytes(word));
+        let valid = match (&root, &view, &slot) {
+            (Ok((key, Some(backing))), Ok(view), Ok(slot))
+                if is_full_reset_view(view, *key, backing) =>
+            {
+                slots[i] = *slot;
+                views.push(Arc::clone(view));
+                true
+            }
+            _ => false,
+        };
+        details.push(format!(
+            "slot {i} cell={:#x} root={:#x?} generation={:?} alias={alias:#x?} view={:#x?} semantic={slot:?} valid={valid}",
+            ROOT_CELLS[i],
+            root.as_ref().map(|(key, _)| key),
+            root.as_ref().ok().and_then(|(_, b)| b.as_ref().map(|b| b.generation)),
+            view.as_ref().map(|v| (v.root, v.backing_generation, v.offset, v.range)),
+        ));
     }
+    shader.with_context(|| format!("particle reset inputs {details:?}"))?;
+    let owner = owner.context("missing native ptx_prerender owner")?;
+    let views: ResetViews = views.try_into().map_err(|_| anyhow::anyhow!(
+        "particle reset missing row 189 backing or invalid alias geometry/generation {details:?}"
+    ))?;
     ensure!(
         slots == [owner.samplers[5], owner.samplers[6]]
             && !slots.contains(&0)
             && slots[0] >> 2 != slots[1] >> 2
             && views[0].buffer != views[1].buffer,
-        "particle reset output aliases overlap, changed, or are disabled"
+        "particle reset output aliases overlap, changed, or are disabled {details:?}"
     );
+    Ok(Some(views))
+}
+
+fn fill(rec: &mut crate::startup_reader_chokes::Recording<'_>, views: &ResetViews) -> Result<()> {
+    // Retain both allocations through the recording fence before issuing any command.
+    ensure!(
+        rec.key.is_some(),
+        "particle reset has no live recording identity"
+    );
+    for view in views {
+        (rec.retain)(Arc::clone(view) as Arc<dyn Send + Sync>)?;
+    }
+    let barrier = |view: &NativeRawView| {
+        vk::BufferMemoryBarrier2::default()
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .buffer(view.buffer)
+            .offset(view.offset)
+            .size(BYTE_COUNT)
+    };
+    let before: Vec<_> = views
+        .iter()
+        .map(|view| {
+            barrier(view)
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::MEMORY_READ)
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
+                .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+        })
+        .collect();
+    let after: Vec<_> = views
+        .iter()
+        .map(|view| {
+            barrier(view)
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
+                .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .dst_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::MEMORY_READ)
+        })
+        .collect();
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(
+            rec.command,
+            &vk::DependencyInfo::default().buffer_memory_barriers(&before),
+        );
+        for view in views {
+            rec.device
+                .cmd_fill_buffer(rec.command, view.buffer, view.offset, BYTE_COUNT, 0);
+        }
+        rec.device.cmd_pipeline_barrier2(
+            rec.command,
+            &vk::DependencyInfo::default().buffer_memory_barriers(&after),
+        );
+    }
+    Ok(())
+}
+
+/// The native job has no stock wrapper or context dirty callback. Its caller
+/// orders this operation at 08210AAD on the active MainView primary.
+pub(crate) fn record_job_reset(image: usize) -> Result<()> {
+    use crate::native_mainview::services;
+    ensure!(
+        services::job_env()?.image == image,
+        "particle reset job image changed"
+    );
+    let elf = image
+        .checked_add(0x10000)
+        .context("particle ELF address overflow")?;
+    let views = prepare_reset(image, elf, false)?.context("missing native particle reset")?;
+    services::with_job_recording(&mut |rec| fill(rec, &views))
+}
+
+fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
+    let elf = image
+        .checked_add(0x10000)
+        .context("particle ELF address overflow")?;
+    let Some(views) = prepare_reset(image, elf, true)? else {
+        return Ok(0);
+    };
+    ensure!(wrapper != 0, "missing particle reset renderer wrapper");
+    let table = u64_at(wrapper)? as usize;
+    let known_table = [
+        elf + sv_core::sym!("RetailGfxContextWrapperVtable"),
+        elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9"),
+    ]
+    .contains(&table);
+    if !known_table {
+        // Unknown wrapper class: the pending-callback test below also folds in the +123B8 mask.
+        sv_core::startup_guard_log::observe_once(
+            "particle reset ctx vtable",
+            table.wrapping_sub(elf) as u64,
+            || {
+                format!(
+                    "particle reset wrapper vtable RVA {:#x}; admitted with the combined dirty mask",
+                    table.wrapping_sub(elf)
+                )
+            },
+        );
+    }
     let context = u64_at(wrapper + 8)? as usize;
     ensure!(context != 0, "missing particle reset context");
     // +168 runs a distinct stock callback when this mask is set. Do not elide
@@ -162,60 +276,8 @@ fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
         dirty & 0x300_0000_0000 == 0 || u64_at(context + 0x121a0)? == 0,
         "particle reset would bypass a pending stock context callback"
     );
-    let recorded = crate::startup_output::deferred_recorder(image, context, &mut |rec| {
-        // Preflight both leases before any command. The deferred recorder checks
-        // thread, guest ctx and current frame; the fence keeps both allocations live.
-        ensure!(
-            rec.key.is_some(),
-            "particle reset has no live recording identity"
-        );
-        for view in &views {
-            (rec.retain)(Arc::clone(view) as Arc<dyn Send + Sync>)?;
-        }
-        let barrier = |view: &NativeRawView| {
-            vk::BufferMemoryBarrier2::default()
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .buffer(view.buffer)
-                .offset(view.offset)
-                .size(BYTE_COUNT)
-        };
-        let before: Vec<_> = views
-            .iter()
-            .map(|view| {
-                barrier(view)
-                    .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                    .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::MEMORY_READ)
-                    .dst_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
-                    .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-            })
-            .collect();
-        let after: Vec<_> = views
-            .iter()
-            .map(|view| {
-                barrier(view)
-                    .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
-                    .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-                    .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                    .dst_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::MEMORY_READ)
-            })
-            .collect();
-        unsafe {
-            rec.device.cmd_pipeline_barrier2(
-                rec.command,
-                &vk::DependencyInfo::default().buffer_memory_barriers(&before),
-            );
-            for view in &views {
-                rec.device
-                    .cmd_fill_buffer(rec.command, view.buffer, view.offset, BYTE_COUNT, 0);
-            }
-            rec.device.cmd_pipeline_barrier2(
-                rec.command,
-                &vk::DependencyInfo::default().buffer_memory_barriers(&after),
-            );
-        }
-        Ok(())
-    })?;
+    let recorded =
+        crate::startup_output::deferred_recorder(image, context, &mut |rec| fill(rec, &views))?;
     ensure!(
         recorded,
         "particle reset missed its active native recording"

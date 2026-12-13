@@ -34,11 +34,6 @@ const PE_BIAS: usize = sv_frame::frame_graph::gates::PE_BIAS;
 /// `[0BED0AC8]`: cascade scene object; camera at +0x7A0 (0369F954..0369F959).
 const CASCADE_OBJECT_VA: usize = 0x0BED_0AC8;
 const CASCADE_CAMERA_OFFSET: usize = 0x7A0;
-/// Cascade enable: `byte [0BE85980 + 0x3360*((i32)[0BED0A50] ^ 1) + 0x61B0] & 1` (0369F916..37).
-const CASCADE_STATE_VA: usize = 0x0BE8_5980;
-const CASCADE_PARITY_VA: usize = 0x0BED_0A50;
-const CASCADE_STRIDE: i64 = 0x3360;
-const CASCADE_ENABLE_OFFSET: i64 = 0x61B0;
 /// Row 289 plane source: `[[0BED1C68] + 0x91F0]` (036BC007, 036BC01B).
 const SCENE_PLANE_OBJECT_VA: usize = 0x0BED_1C68;
 const SCENE_PLANE_OFFSET: usize = 0x91F0;
@@ -394,13 +389,6 @@ impl Run {
     }
 }
 
-fn cascade_enabled(image: usize) -> bool {
-    let parity: i32 = title(image, CASCADE_PARITY_VA);
-    let offset = CASCADE_STRIDE * i64::from(parity ^ 1) + CASCADE_ENABLE_OFFSET;
-    let Ok(offset) = usize::try_from(offset) else { return false };
-    title::<u8>(image, CASCADE_STATE_VA + offset) & 1 != 0
-}
-
 impl NativeJob for MainViewJob {
     fn name(&self) -> &'static str {
         "native MainViewRenderPhase_ExecuteJob (T0)"
@@ -491,8 +479,18 @@ impl MainViewJob {
         let registered = |id: PassId| !self.passes.lookup(id).is_empty();
         let steps = plan(ctx.gates, &registered)?;
         let mut unowned: BTreeMap<PassId, Vec<u16>> = BTreeMap::new();
+        let mut cascade = false;
         for step in steps {
             match step {
+                Step::T0 { op: T0Op::CascadeRoute, .. } => {
+                    if select && registered(PassId("MV-07")) {
+                        cascade = crate::native_lighting::cascade_route::begin(ctx)
+                            .context("MV-07 rows 29..31")?;
+                    }
+                }
+                Step::T0 { op: T0Op::DefaultStateCascadeCamera | T0Op::ResetDefaults | T0Op::RestoreSavedCamera, .. }
+                    if !cascade => continue,
+                Step::Group { id: PassId("MV-07"), .. } if !cascade => continue,
                 Step::SelectRange(range) => {
                     if select {
                         // Re-borrow: the services are disjoint from the range recorder.
@@ -535,6 +533,7 @@ impl MainViewJob {
     fn t0(&self, seq: u16, op: T0Op, run: &mut Run, ctx: &mut JobCtx<'_>) -> Result<()> {
         let env = run.env;
         match op {
+            T0Op::CascadeRoute => unreachable!("selected by walk"),
             T0Op::Begin | T0Op::End => {}
             T0Op::DefaultStatePhaseCamera => {
                 // Row 3 sits right after the prologue; rbx = phase object (0369E61A).
@@ -542,18 +541,7 @@ impl MainViewJob {
             }
             T0Op::DefaultStateCascadeCamera | T0Op::ResetDefaults | T0Op::RestoreSavedCamera => {
                 let cascade: usize = title(env.image, CASCADE_OBJECT_VA);
-                let runs = cascade != 0 && cascade_enabled(env.image) && !self.passes.lookup(PassId("MV-07")).is_empty();
-                if !runs {
-                    log_once(format!("cascade-camera-{seq}"), || {
-                        format!(
-                            "row {seq} ({op:?}): cascade camera swap skipped (cascade object {cascade:#x}, enable bit {}, MV-07 pass registered {}); \
-                             the RT-path flags of 0369F8D2 (r12b|bl) are not decoded",
-                            cascade != 0 && cascade_enabled(env.image),
-                            !self.passes.lookup(PassId("MV-07")).is_empty()
-                        )
-                    });
-                    return Ok(());
-                }
+                ensure!(cascade != 0, "missing selected cascade camera");
                 match op {
                     T0Op::DefaultStateCascadeCamera => {
                         run.saved_camera = tls_read(env, TLS_ACTIVE_CAMERA);

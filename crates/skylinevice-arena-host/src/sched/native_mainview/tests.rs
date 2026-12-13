@@ -139,6 +139,7 @@ fn plan_orders_t0_rows_and_ranges() {
             (3, T0Op::DefaultStatePhaseCamera),
             (10, T0Op::TargetSubpasses),
             (19, T0Op::ActivateViewport),
+            (30, T0Op::CascadeRoute),
             (32, T0Op::DefaultStateCascadeCamera),
             (33, T0Op::ResetDefaults),
             (35, T0Op::RestoreSavedCamera),

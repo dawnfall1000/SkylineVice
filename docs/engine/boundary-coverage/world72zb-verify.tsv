@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0369F886	LoadMainViewAuxiliaryRecordPredicate	0369F886	ELF_BYTES_MATCH	PASS
+0369F8CD	BuildMainViewParticlePrerender	0369F8CD	ELF_BYTES_MATCH	PASS
+0369F8D2	SelectMainViewCascadeCameraPath	0369F8D2	ELF_BYTES_MATCH	PASS
+0369F90C	VisitMainViewEarlyRowPassDependencies	0369F90C	ELF_BYTES_MATCH	PASS
+08210AAD	BeginParticleLightModeReset	08210AAD	ELF_BYTES_MATCH	PASS
+08210E40	SelectParticlePrerenderBegin	08210E40	ELF_BYTES_MATCH	PASS
+08212225	LoadParticlePrerenderTicketOwner	08212225	ELF_BYTES_MATCH	PASS

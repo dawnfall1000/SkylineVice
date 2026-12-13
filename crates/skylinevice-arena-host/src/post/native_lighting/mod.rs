@@ -28,6 +28,7 @@ mod legacy_prelude;
 mod legacy_items;
 mod legacy_vertices;
 mod cascade_access;
+pub(crate) mod cascade_route;
 mod cascade_targets;
 mod weathering_inputs;
 mod legacy_live;

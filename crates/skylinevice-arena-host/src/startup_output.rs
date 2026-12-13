@@ -265,7 +265,7 @@ pub(crate) mod startup_effect_producers_slots;
 #[path = "abi/startup_row180_effect_hooks.rs"]
 pub(crate) mod startup_row180_effect_hooks;
 #[path = "post/startup_ptx_prerender.rs"]
-mod startup_ptx_prerender;
+pub(crate) mod startup_ptx_prerender;
 #[path = "post/startup_taa_utilities.rs"]
 mod startup_taa_utilities;
 #[path = "post/startup_output/startup_transient_b2_b5.rs"]

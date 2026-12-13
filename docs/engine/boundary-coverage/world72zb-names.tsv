@@ -1,0 +1,8 @@
+va	name	kind	comment
+0369F886	LoadMainViewAuxiliaryRecordPredicate	code	Overwrites the worker dispatch flag in R12B with [rsp+10h], then inverts the auxiliary predicate at 0369F88F. Do not propagate the prior flag into 0369F8D2.
+0369F8CD	BuildMainViewParticlePrerender	code	Calls 08210420 with EDI zero if auxiliary record is ready and R15B is zero. Alternate tail callers 011F3BBE and 03163F12 are separate.
+0369F8D2	SelectMainViewCascadeCameraPath	code	Inverted aux flag OR BL. BL is one unless both scene flags are set in the worker-selected lane. Zero reaches 0369F916 and the opposite-parity cascade enable test.
+0369F90C	VisitMainViewEarlyRowPassDependencies	code	Calls 08212500 outside the cascade camera arm. At 0369F8D7 BL folds in the original auxiliary predicate. Distinct from 0644F7A8.
+08210AAD	BeginParticleLightModeReset	code	08210420 binds the two mode buffers. Selector 0CDC6A8C chooses ptx_prerender dispatch_lightatlas_modedata_reset CS1136. One 8-lane group. Rejoin 08210BA8.
+08210E40	SelectParticlePrerenderBegin	code	0CDC6A80 selects mounted ptx_prerender begin CS1124, 24 groups. Requires the preceding 64-byte emitter mask and resource bindings.
+08212225	LoadParticlePrerenderTicketOwner	code	Loads 0CDC79D0. +8 at 08212251 feeds the resource projection over the same three enumerators as 08212660. Does not itself allocate the ticket.
