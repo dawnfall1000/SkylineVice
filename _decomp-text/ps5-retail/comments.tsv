@@ -144578,6 +144578,7 @@ va	kind	text
 0386E5FC	line_rpt	world71i [513b484363c7:4] | BF66C70 is receiver+2D90h. Key 430042, counts 10000h and 20h, flag zero.
 0386E618	line_rpt	world71i [513b484363c7:5] | Tail call with BF66CC0 receiver+2DE0h, key 430042, counts 800h and zero, flag zero.
 0386E631	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386E65C	line_rpt	world71r [9a44b7786136:2] | Root at block+8h, stride eight selector 11h. Native alias R32G32_UINT observed for 152000 elements on world71p. CS2906 writes USER4+B0h, CS2907 writes USER2+10h.
 0386E739	line_rpt	world71i [513b484363c7:6] | Block+28h gets 24 dwords from 025D58D0 at 0386E730. CS2902 resets three separate 16 byte regions. Indirect reads use root offset 20h.
 0386E757	line_rpt	world71i [513b484363c7:7] | Block+30h receives full raw alias of 96 byte root at +28h. Bound at 062CDF44 via B3D39B2.
 0386E789	line_rpt	world71i [513b484363c7:8] | Block+38h gets 16 dwords from 025D58D0 at 0386E780. CS2902 resets two separate 16 byte regions.
@@ -233053,9 +233054,14 @@ va	kind	text
 062CE2B0	line_rpt	world71f [6c888dc2e0f6:5] | Test dword at argument RDX+4 after 062CDE90. Zero exits to 062CEB62 before both patch dispatches. Distinct from receiver+30E8 tile queue.
 062CE2BA	line_rpt	world71k [099528b64b2f:9] | Nonempty patch list copies current 730h camera, switches +6CCh to one, updates perspective or orthographic projection and activates with 00136AE0. Restore at 062CEAEC.
 062CE2E1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062CE5DD	line_rpt	world71r [9a44b7786136:3] | Zero extend block+48h. Direct pass variation is 1+2*flag at 062CE600. The indirect pass reuses this value unmodified.
 062CE600	line_rpt	world71k [099528b64b2f:11] | Technique B3D3961 base plus 1 + 2 times block byte +48h. Effect 850 maps variations one and three to CS2904 and CS2906 respectively.
 062CE751	line_rpt	world71f [6c888dc2e0f6:6] | GeneratePatches variation 1 plus 2 times byte at R8+48 from entry. CS2904 or CS2906 for flags 0 and 1. Direct groups X from argument RDX+4, Y and Z one.
+062CE7E4	line_rpt	world71r [9a44b7786136:4] | Block+18h job root, lane one kind 83h whole range. CS2907 reads 20 bytes per group at USER2+0.
+062CE820	line_rpt	world71r [9a44b7786136:5] | Block+30h view of root +28h. Lane one kind 86h, argument byte offset 20h at 062CEA41. CS2902 seeds 0,1,1. CS2906 increments X at PC 12B8h.
+062CE911	line_rpt	world71r [9a44b7786136:6] | Technique B3D3961 base plus 4 plus flag. Both mounted variations 4 and 5 resolve CS2907.
 062CEA4D	line_rpt	world71f [6c888dc2e0f6:7] | GeneratePatches variation 4 plus same flag. Both 4 and 5 select CS2907 with indirect argument from original R8+28 and offset 20h.
+062CEB00	line_rpt	world71r [9a44b7786136:7] | After restoring the saved camera clear B3D39C2 table F record and pending count when present. F186 in live main view.
 062CEB62	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CED38	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CF044	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

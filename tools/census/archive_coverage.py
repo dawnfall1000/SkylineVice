@@ -17,6 +17,7 @@ if __package__:
     from .isa_coverage import prioritize, inspect_isa
     from .job_coverage import audit_jobs
     from .runtime_gaps import audit_runtime, companions
+    from .patch_receipts import audit_patches
     from .water_receipts import audit_water
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
@@ -26,6 +27,7 @@ else:
     from isa_coverage import prioritize, inspect_isa
     from job_coverage import audit_jobs
     from runtime_gaps import audit_runtime, companions
+    from patch_receipts import audit_patches
     from water_receipts import audit_water
     from archive_raw import MEMBERS, partition_archive, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -291,6 +293,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["evidence"] = write_evidence(root, catalogs, rows(root / "decode.tsv"),
                                          tests, events, warm, logs)
     summary["jobs"] = audit_jobs(repo, root, logs)
+    summary["patches"] = audit_patches(root, logs)
     summary["water"] = audit_water(root, logs)
     summary["runtime"] = audit_runtime(root, logs, {
         k: events.get(k, []) + [("prewarm_" + s, log, n) for s, log, n in warm.get(k, [])]
@@ -333,7 +336,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:

@@ -348,6 +348,30 @@ fn exhaustion(error: &anyhow::Error) -> bool {
     )
 }
 
+fn dedicated_usage() -> vk::BufferUsageFlags {
+    vk::BufferUsageFlags::STORAGE_BUFFER
+        | vk::BufferUsageFlags::UNIFORM_BUFFER
+        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
+        | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
+        | vk::BufferUsageFlags::VERTEX_BUFFER
+        | vk::BufferUsageFlags::INDEX_BUFFER
+        | vk::BufferUsageFlags::INDIRECT_BUFFER
+        | vk::BufferUsageFlags::TRANSFER_SRC
+        | vk::BufferUsageFlags::TRANSFER_DST
+}
+
+/// The dedicated allocation is also the engine's indirect argument buffer.
+/// G5 pooled records have their own usage and offset contract.
+pub(crate) fn dedicated_root(image: usize, root: usize) -> Option<(RootBacking, vk::BufferUsageFlags)> {
+    let entry = live_entry(image, root)?;
+    entry.g5.is_none().then_some((entry.store, dedicated_usage()))
+}
+
+#[test]
+fn dedicated_grid_supports_gpu_written_indirect_counts() {
+    assert!(dedicated_usage().contains(vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER));
+}
+
 /// Host-visible zeroed buffer with a persistent mapping; `Ok(None)` on Vulkan
 /// exhaustion (stock then runs its own failure handling with no writes).
 fn create_store(bytes: u64) -> Result<Option<(Arc<RootBuffer>, usize)>> {
@@ -359,15 +383,7 @@ fn create_store(bytes: u64) -> Result<Option<(Arc<RootBuffer>, usize)>> {
             // through `startup_reader_draws` descriptors), typed texel views
             // (`startup_grid_sampled`; format support is checked per view by `startup_texel_views`),
             // vertex/index slots and draw/dispatch indirect arguments of the draw recorders.
-            let usage = vk::BufferUsageFlags::STORAGE_BUFFER
-                | vk::BufferUsageFlags::UNIFORM_BUFFER
-                | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
-                | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
-                | vk::BufferUsageFlags::VERTEX_BUFFER
-                | vk::BufferUsageFlags::INDEX_BUFFER
-                | vk::BufferUsageFlags::INDIRECT_BUFFER
-                | vk::BufferUsageFlags::TRANSFER_SRC
-                | vk::BufferUsageFlags::TRANSFER_DST;
+            let usage = dedicated_usage();
             let mut buffer = OwnedBuffer::allocate(
                 device,
                 &memory,

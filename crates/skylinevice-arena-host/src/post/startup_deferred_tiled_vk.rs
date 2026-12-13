@@ -142,8 +142,8 @@ pub(crate) fn lower_pass_with_features(
 }
 
 /// Validate array shape before constructing any Vulkan object. A zero-entry table
-/// cannot be padded with an unrelated dummy image; omit the selected operation
-/// by its source gate or provide a real leased element-zero view.
+/// still needs capacity for element zero. Only an explicit absent-texture
+/// sentinel on a nullDescriptor device can replace a leased view there.
 fn dynamic_source_supported(d: &Descriptor) -> bool {
     !d.source.dynamic
         || matches!(
@@ -313,6 +313,7 @@ pub(crate) struct ProxyRaster<'a> {
 
 pub(crate) struct TiledPipeline {
     device: Device,
+    null_descriptor: bool,
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
     stages: Vec<LayoutStage>,
@@ -611,6 +612,7 @@ impl TiledPipeline {
         );
         let mut this = Self {
             device: device.clone(),
+            null_descriptor: enabled_shader_features.null_descriptor(),
             pipeline: vk::Pipeline::null(),
             layout: vk::PipelineLayout::null(),
             stages: Vec::new(),
@@ -858,6 +860,8 @@ impl Drop for Modules<'_> {
 /// view facts. `VkImageView` alone cannot communicate numeric class or usage.
 #[derive(Clone, Copy)]
 pub(crate) enum Resource {
+    /// An engine-defined absent texture at sampled array index zero.
+    NullSampledSlot,
     Buffer(vk::DescriptorBufferInfo),
     Texel {
         view: vk::BufferView,
@@ -919,6 +923,26 @@ impl Drop for PreparedTiledBindings {
                 .destroy_descriptor_pool(self.pool, None)
         };
     }
+}
+
+fn check_null_sampled_slot(
+    d: &Descriptor,
+    element: u32,
+    enabled: bool,
+    first_view: Option<vk::ImageView>,
+) -> Result<()> {
+    ensure!(enabled, "null sampled slot requires enabled nullDescriptor");
+    ensure!(
+        element == 0 && first_view == Some(vk::ImageView::null()),
+        "absent texture must be proven at sampled array element zero"
+    );
+    ensure!(
+        !d.writable && d.source.dynamic && matches!((&d.kind, d.detail),
+            (DescKind::SampledImage { dim, .. }, BindingDetail::RuntimeSampledImageArray { dim: array_dim, .. })
+                if *dim == array_dim),
+        "null slot requires a read-only runtime sampled image array"
+    );
+    Ok(())
 }
 
 fn check_resource(
@@ -1055,6 +1079,12 @@ fn write(
         .descriptor_type(ty(&d.kind));
     unsafe {
         match resource {
+            Resource::NullSampledSlot => {
+                let info = vk::DescriptorImageInfo::default()
+                    .image_view(vk::ImageView::null())
+                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+                device.update_descriptor_sets(&[write.image_info(&[info])], &[])
+            }
             Resource::Buffer(b) => device.update_descriptor_sets(&[write.buffer_info(&[b])], &[]),
             Resource::Texel { view, .. } => {
                 device.update_descriptor_sets(&[write.texel_buffer_view(&[view])], &[])
@@ -1086,13 +1116,15 @@ impl TiledPipeline {
                 )),
             "sampled arrays require checked immutable count/order proofs via prepare_array_bindings"
         );
-        self.prepare_bindings_inner(updates)
+        self.prepare_bindings_inner(updates, &[])
     }
 
     /// # Safety
     /// Count ring slices are immutable copy-at-publish data for this complete
     /// prepared pass. `ordered_views` is the dense/source slot order used by its
-    /// shader/remap producer; all entries are real leased resources, not padding.
+    /// shader/remap producer. A null first view certifies the engine reserves
+    /// slot zero for absence (CS2904/6 test the ID before any texture fetch).
+    /// Every other entry must name a leased view.
     pub(crate) unsafe fn prepare_array_bindings(
         self: &Arc<Self>,
         updates: &[StageBindings<'_>],
@@ -1133,6 +1165,7 @@ impl TiledPipeline {
                     .iter()
                     .filter(|b| b.binding == array.binding && b.source == array.source)
                     .map(|b| match b.resource {
+                        Resource::NullSampledSlot => Some(vk::ImageView::null()),
                         Resource::Image { info, .. } => Some(info.image_view),
                         _ => None,
                     })
@@ -1168,12 +1201,13 @@ impl TiledPipeline {
                 );
             }
         }
-        self.prepare_bindings_inner(updates)
+        self.prepare_bindings_inner(updates, proofs)
     }
 
     fn prepare_bindings_inner(
         self: &Arc<Self>,
         updates: &[StageBindings<'_>],
+        proofs: &[SampledArrayProof],
     ) -> Result<Arc<PreparedTiledBindings>> {
         ensure!(
             updates.len() == self.stages.len(),
@@ -1216,7 +1250,15 @@ impl TiledPipeline {
                         leases.push(b.lease.clone());
                         b.resource
                     };
-                    check_resource(d, resource, &self.limits).with_context(|| {
+                    let checked = if matches!(resource, Resource::NullSampledSlot) {
+                        let first_view = proofs.iter()
+                            .find(|p| p.stage == i && p.binding == d.binding)
+                            .and_then(|p| p.ordered_views.first().copied());
+                        check_null_sampled_slot(d, element, self.null_descriptor, first_view)
+                    } else {
+                        check_resource(d, resource, &self.limits)
+                    };
+                    checked.with_context(|| {
                         format!("tiled stage {i} binding {} {}", d.binding, d.source.key())
                     })?;
                     writes.push((i, d, element, resource));
@@ -1713,6 +1755,38 @@ mod tests {
             writable: false,
             detail: BindingDetail::RuntimeSampledImageCount { array_binding },
         }
+    }
+
+    #[test]
+    fn null_sampled_slot_requires_capability_shape_and_proven_zero() {
+        use ash::vk::Handle;
+        let d = array(1);
+        let zero = Some(vk::ImageView::null());
+        assert!(check_null_sampled_slot(&d, 0, true, zero).is_ok());
+        assert!(check_null_sampled_slot(&d, 0, false, zero).is_err());
+        assert!(check_null_sampled_slot(&d, 1, true, zero).is_err());
+        assert!(check_null_sampled_slot(&d, 0, true, None).is_err());
+        assert!(check_null_sampled_slot(&d, 0, true, Some(vk::ImageView::from_raw(1))).is_err());
+        for invalid in [
+            Descriptor { writable: true, ..d.clone() },
+            Descriptor { detail: BindingDetail::Single, ..d.clone() },
+            Descriptor { source: path(0x100, false), ..d.clone() },
+            Descriptor { kind: DescKind::StorageBuffer, ..d.clone() },
+            Descriptor { kind: DescKind::StorageImage {
+                dim: ImageDim::D2, arrayed: false, comp: Comp::Float,
+            }, ..d.clone() },
+            Descriptor { detail: BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32, dim: ImageDim::Cube,
+            }, ..d.clone() },
+        ] {
+            assert!(check_null_sampled_slot(&invalid, 0, true, zero).is_err());
+        }
+        let image = Resource::Image {
+            info: vk::DescriptorImageInfo::default().image_layout(vk::ImageLayout::GENERAL),
+            format: vk::Format::R32_SFLOAT, dim: ImageDim::D2, arrayed: false,
+            multisampled: false, comp: Comp::Float, storage: false, mip_count: 1,
+        };
+        assert!(check_resource(&d, image, &vk::PhysicalDeviceLimits::default()).is_err());
     }
 
     #[test]

@@ -711,6 +711,11 @@ impl MainViewJob {
                         let restored = if saved!=0 {run.activate_camera(ctx,saved).map(|_|())}else{Ok(())};
                         result?;
                         restored?;
+                        let id=mem.u16_at(mem.global(0x0B3D_39C2))?;
+                        if id!=0 {
+                            let (binds,_)=services(ctx).context("patch constant release")?;
+                            binds.tables.bind(sv_prim::bind_tables::Route::GraphicsOnly,SlotClass::C3,id,sv_prim::bind_tables::Bound::Null)?;
+                        }
                     }
                     bail!("water scene needs 062CF3B0 additional passes, {patches}");
                 }

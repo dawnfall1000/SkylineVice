@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71p](docs/engine/boundary-coverage/world62.md#world71p-water-output-views-and-vector-shifts) All 516 work rows contained vector data. The work and output texel views resolved. Generation stopped before CS2906.
-- **Next** - Record CS2906 with an explicit null array entry for the zero sentinel and validate the CS2907 indirect handoff.
+- **Last boot** - [world71s](docs/engine/boundary-coverage/world62.md#world71s-water-patch-generation-and-indirect-recording) Normal boot recorded CS2902, CS2906 and indirect CS2907 together. T0 stopped at 062CF3B0 before submission.
+- **Next** - Implement the second block reset, rotating inputs and indirect CS2909 culling with a verified main counter bound.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71s)
+- [world71s](docs/engine/boundary-coverage/world62.md#world71s-water-patch-generation-and-indirect-recording) Resolved the dedicated grid allocation for indirect dispatch, added the patch chain audit and refreshed six canonical sites. 576 integrated tests and the mounted Vulkan fixture passed.
 
 ### 2026-12-13 (world71p)
 - [world71p](docs/engine/boundary-coverage/world62.md#world71p-water-output-views-and-vector-shifts) Six writer sites refreshed in IDA. Shift lowering covered 2,840 sites. Three more particle pixel passes lowered. Normal boot reached both typed endpoints.

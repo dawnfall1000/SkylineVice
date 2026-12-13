@@ -282,6 +282,12 @@ mod tests {
                                     &db, &pass.stages, id, capabilities)?
                             };
                             ensure!(!shader.requires_explicit_gather_lod(), "patch LOD gather not portable");
+                            if ordinal==2907 {
+                                ensure!(shader.descriptors.iter().any(|d| d.writable
+                                    && d.source == sv_shader::ResourcePath::user(2,16)
+                                    && d.kind==sv_shader::DescKind::TexelBuffer{storage:true,comp:sv_shader::Comp::Uint}),
+                                    "CS2907 must write the same unsigned pair as CS2904/6");
+                            }
                             if (2903..=2906).contains(&ordinal) {
                                 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, ResourcePath};
                                 let plane = |comp| DescKind::SampledImage {

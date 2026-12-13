@@ -187,6 +187,13 @@ pub(crate) fn lower_pass_stage_with_features(
         }
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
+    if (id.family,id.ordinal)==(5,2907) {
+        ensure!(sv_shader::fnv1a64(input.code)==0x9ddc_8866_5cce_e5d1, "CS2907 code changed");
+        // 062CE870 reuses the direct generator's R32G32_UINT output.
+        let mut hints = sv_shader::reflect::ReflectOptions::default();
+        hints.comp_hints.insert(sv_shader::ResourcePath::user(2, 0x10).key(), sv_shader::Comp::Uint);
+        return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
+    }
     if let Some(hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }

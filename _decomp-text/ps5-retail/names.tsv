@@ -93384,6 +93384,7 @@ va	name	kind
 0386E618	BuildWaterPatchBlock2DE0	code
 0386E620	CreateWaterWaveGridBuffers	function
 0386E631	reference___stack_chk_guard_386e631	code
+0386E65C	SelectWaterPatchUintPairFormat	code
 0386E739	StoreWaterPatchIndirectRoot	code
 0386E757	StoreWaterPatchFirstStorageView	code
 0386E789	StoreWaterPatchSecondRoot	code
@@ -167889,9 +167890,14 @@ va	name	kind
 062CE2B0	TestWaterPatchWorkCount	code
 062CE2BA	BeginWaterPatchWorkerCamera	code
 062CE2E1	call_memcpy_62ce2e1	code
+062CE5DD	ReadWaterPatchVariantFlag	code
 062CE600	ChooseDirectWaterPatchVariation	code
 062CE751	DispatchWaterPatchWritingJobs	code
+062CE7E4	DeclareWaterPatchWritingJobSource	code
+062CE820	DeclareWaterPatchIndirectArgumentView	code
+062CE911	SelectWaterPatchWritingVariation	code
 062CEA4D	DispatchIndirectWaterPatchExecution	code
+062CEB00	ClearWaterPatchGenerationConstants	code
 062CEB62	reference___stack_chk_guard_62ceb62	code
 062CED38	call___stack_chk_fail_62ced38	code
 062CED50	BindWaterPatchRotatingInputs	function

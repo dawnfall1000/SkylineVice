@@ -92,6 +92,7 @@ pub struct EnabledShaderFeatures {
     explicit_gather_lod: bool,
     maximal_reconvergence: bool,
     runtime_descriptor_array: bool,
+    null_descriptor: bool,
     sampled_image_array_non_uniform_indexing: bool,
     storage_image_array_non_uniform_indexing: bool,
     fragment_stores_and_atomics: bool,
@@ -326,6 +327,11 @@ impl RayTracingSupport {
 }
 
 impl EnabledShaderFeatures {
+    /// Explicit null descriptors are legal only when enabled at device creation.
+    pub fn null_descriptor(self) -> bool {
+        self.null_descriptor
+    }
+
     /// Runtime "ray tracing supported" flag of this device.
     pub fn ray_tracing_support(self) -> RayTracingSupport {
         self.ray_tracing
@@ -776,6 +782,22 @@ mod tests {
         vk,
     };
 
+    #[test]
+    fn null_descriptors_are_optional_and_do_not_enable_other_robustness_features() {
+        assert!(!EnabledShaderFeatures::default().null_descriptor());
+        for advertised in [false, true] {
+            for supported in [vk::FALSE, vk::TRUE] {
+                let request = super::null_descriptor_request(advertised, supported);
+                assert_eq!(request.is_some(), advertised && supported == vk::TRUE);
+                if let Some(features) = request {
+                    assert_eq!(features.null_descriptor, vk::TRUE);
+                    assert_eq!(features.robust_buffer_access2, vk::FALSE);
+                    assert_eq!(features.robust_image_access2, vk::FALSE);
+                }
+            }
+        }
+    }
+
     /// Spec minimum `VkPhysicalDeviceAccelerationStructurePropertiesKHR` values (required limits table).
     fn ray_probe() -> RayTracingProbe {
         RayTracingProbe {
@@ -1015,6 +1037,16 @@ mod tests {
     }
 }
 
+// The water patch array reserves T32 as a zero entry. Request just the feature
+// for explicit null descriptors without carrying over the driver's query mask.
+fn null_descriptor_request(
+    advertised: bool,
+    supported: vk::Bool32,
+) -> Option<vk::PhysicalDeviceRobustness2FeaturesEXT<'static>> {
+    (advertised && supported == vk::TRUE)
+        .then(|| vk::PhysicalDeviceRobustness2FeaturesEXT::default().null_descriptor(true))
+}
+
 /// Opportunistically enable core shader features reported by the physical device.
 /// ClipDistance is not a device-wide requirement: only stages declaring that
 /// capability need it (Vulkan features-shaderClipDistance).
@@ -1183,9 +1215,14 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut timing = F::default();
         let maintenance_candidate = owner.surface_maintenance1 && supports(ext::swapchain_maintenance1::NAME);
         let mut maintenance1 = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
+        let robustness2_candidate = supports(ext::robustness2::NAME);
+        let mut robustness2 = vk::PhysicalDeviceRobustness2FeaturesEXT::default();
         let mut features = vk::PhysicalDeviceFeatures2::default()
             .push_next(&mut v12)
             .push_next(&mut v13);
+        if robustness2_candidate {
+            features = features.push_next(&mut robustness2);
+        }
         if accel_candidate {
             features = features.push_next(&mut acceleration);
         }
@@ -1292,6 +1329,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .synchronization2(true)
             .dynamic_rendering(true);
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        let mut enable_robustness2 =
+            null_descriptor_request(robustness2_candidate, robustness2.null_descriptor);
+        if enable_robustness2.is_some() {
+            device_extensions.push(ext::robustness2::NAME.as_ptr());
+        }
         if mesh_enabled {
             // Requires VK_KHR_spirv_1_4 (core since Vulkan 1.2; the pool requires 1.3).
             device_extensions.push(ext::mesh_shader::NAME.as_ptr());
@@ -1324,7 +1366,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut extras = probe(instance, physical, family)?;
         device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
-        let enabled_shader_features = enabled_shader_features
+        let mut enabled_shader_features = enabled_shader_features
             .with_enabled_core_features(&core_features)
             .with_enabled_vulkan12(&enabled12);
         if ray_enabled {
@@ -1345,6 +1387,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .enabled_features(&core_features)
             .push_next(&mut enabled12)
             .push_next(&mut enabled13);
+        if let Some(features) = enable_robustness2.as_mut() {
+            device_info = device_info.push_next(features);
+        }
         if enabled_shader_features.maximal_reconvergence() {
             device_info = device_info.push_next(&mut enable_reconvergence);
         }
@@ -1377,6 +1422,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
+        enabled_shader_features.null_descriptor = enable_robustness2.is_some();
         // Device API version is 1.3 (checked above): the sub-allocator may query
         // VkMemoryDedicatedRequirements and uses this device's nonCoherentAtomSize.
         crate::vk_memory::register_device(&device, &properties.limits, vk::API_VERSION_1_3);

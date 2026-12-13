@@ -176,6 +176,12 @@ Use `target/<label>/archive/verified.json` only after a successful run. The audi
 | techniques.tsv | Sibling effects and distinct stage sets sharing each technique |
 | handout_gaps.tsv | First request order for unambiguous Scarlett mesh mappings without a passing model or proxy check, when the trace is supplied |
 
+## Patch recording across boots
+
+`archive/patch_receipts.tsv` joins CS2902 to CS2904 or CS2906 by frame owner, epoch, slot, generation, primary command and patch count. CS2907 must follow in that log with the same frame and command, arguments at +20h and both capacities matching. Check `next_observed` for incomplete chains. Log-once suppression can hide later commands. Malformed, ambiguous and unmatched observations remain visible. A chain establishes recording only.
+
+The world71s receipt includes three useful regression cases. World71q stopped after reset, world71r after direct generation, and world71s recorded all three before the T0 refusal at line 14251. The scan lists that refusal in `blockers.tsv` even though the next culling shader CS2909 has handlers for all 970 reachable instructions. CS2907 has 368 reachable bytes in a 408-byte span. The remaining 40 bytes stay explicitly unvisited.
+
 ## world70ze recheck
 
 Using world70za and world70ze logs, 52 declared job pairs grew to 66 observed or declared pairs. Forty distinct pairs were skipped, including 13 outside the table. The other additional pair was the failed T0 owner. Jobs 17 and 66 were skipped inside the table and job 82 outside it. The final T0 failure appears at world70ze line 10340. The PE scan found 2,414 unresolved sites into 428 entries and 13,999 additional candidate byte matches across 1,389 target addresses.

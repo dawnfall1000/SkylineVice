@@ -1,0 +1,7 @@
+va	name	kind	comment
+0386E65C	SelectWaterPatchUintPairFormat	code	Root at block+8h, stride eight selector 11h. Native alias R32G32_UINT observed for 152000 elements on world71p. CS2906 writes USER4+B0h, CS2907 writes USER2+10h.
+062CE5DD	ReadWaterPatchVariantFlag	code	Zero extend block+48h. Direct pass variation is 1+2*flag at 062CE600. The indirect pass reuses this value unmodified.
+062CE7E4	DeclareWaterPatchWritingJobSource	code	Block+18h job root, lane one kind 83h whole range. CS2907 reads 20 bytes per group at USER2+0.
+062CE820	DeclareWaterPatchIndirectArgumentView	code	Block+30h view of root +28h. Lane one kind 86h, argument byte offset 20h at 062CEA41. CS2902 seeds 0,1,1. CS2906 increments X at PC 12B8h.
+062CE911	SelectWaterPatchWritingVariation	code	Technique B3D3961 base plus 4 plus flag. Both mounted variations 4 and 5 resolve CS2907.
+062CEB00	ClearWaterPatchGenerationConstants	code	After restoring the saved camera clear B3D39C2 table F record and pending count when present. F186 in live main view.

@@ -65,6 +65,7 @@ pub(super) fn prepare(
         }
     }
     ctx.sync_deferred();
+    let command = *ctx.segment().context("missing water patch command")?;
     let range = ctx.current_range().context("missing water patch range")?;
     let JobServices {
         binds,
@@ -162,6 +163,7 @@ pub(super) fn prepare(
         stage,
         &mut |class, hash| crate::startup_native_pass_slots::engine_semantic_id(image, class, hash),
     )?;
+    let mut slots = super::water_patch_record::Slots::new();
     let mut sources = [0; 2];
     let mut records = Vec::new();
     let mut output = 0;
@@ -177,6 +179,28 @@ pub(super) fn prepare(
             Table::F => SlotClass::C3,
         };
         let entry = tables.gfx.get(class, usize::from(k.slot));
+        if let Some(value) = entry {
+            if user == 2 && k.table == Table::F && matches!(value, Bound::Record(_)) {
+                ensure!(
+                    tables.gfx.pending_len(class, usize::from(k.slot)) == Some(0),
+                    "patch F address still pending CPU publication"
+                );
+            }
+            let path = if k.table == Table::F {
+                sv_shader::ResourcePath {
+                    user_sgpr: user.into(),
+                    chain: vec![(offset as u32, false)],
+                    byte: 0,
+                    dynamic: false,
+                }
+            } else {
+                sv_shader::ResourcePath::user(user.into(), offset as u32)
+            };
+            ensure!(
+                slots.insert(path.key(), value.clone()).is_none(),
+                "duplicate patch source {path:?}"
+            );
+        }
         let word = entry.map_or(0, Bound::word);
         if user == 4 && k.table == Table::A && (offset == 0 || offset == 16) {
             sources[offset / 16] = word;
@@ -207,26 +231,101 @@ pub(super) fn prepare(
     }
     let code = sv_shader::fxdb::pass_stage_input(&db, &pass.stages, stage)?;
     let hash = sv_shader::fnv1a64(code.code);
-    let bank = if matches!((stage.ordinal, hash),
-        (2904, 0x9572_62cb_08e1_8261) | (2906, 0xa4b8_cdbf_6c70_f127)) {
-        super::water_patch_bank::acquire(m, image, frame, sources, count).map(|a| {
-            format!(
-                "rows={} populated={} bytes={} work={} samples={} indices={:x?}",
-                a.bank.rows,
-                a.bank.populated,
-                a.bank.records.len(),
-                a.work.len(),
-                a.samples.len(),
-                a.bank.indices
-            )
-        })
-    } else {
-        Err(anyhow::anyhow!("unverified water row shader {stage:?} {hash:x}"))
-    };
-    bail!(
-        "062CE751 CS{} [{count},1,1] needs generation dispatch: variation={v} cap={cap:?} constants={id} bank={bank:?} inputs={records:?}",
+    ensure!(
+        matches!(
+            (stage.ordinal, hash),
+            (2904, 0x9572_62cb_08e1_8261) | (2906, 0xa4b8_cdbf_6c70_f127)
+        ),
+        "unverified water row shader {stage:?} {hash:x}"
+    );
+    let bank = super::water_patch_bank::acquire(m, image, frame, sources, count);
+    let summary = bank.as_ref().map(|a| {
+        format!(
+            "rows={} populated={} bytes={} work={} samples={}",
+            a.bank.rows,
+            a.bank.populated,
+            a.bank.records.len(),
+            a.work.len(),
+            a.samples.len()
+        )
+    });
+    let details = format!(
+        "062CE751 CS{} [{count},1,1] variation={v} cap={cap:?} bank={summary:?} inputs={records:?}",
         stage.ordinal
-    )
+    );
+    let (_, enabled) = crate::vk_device::try_shader_device().context("water patch device")?;
+    let shader = crate::startup_sv_pixel_binding::lower_pass_stage_with_features(
+        &db,
+        &pass.stages,
+        stage,
+        enabled,
+    )?;
+    let out = output_view.with_context(|| details.clone())?;
+    let produced = (|| -> Result<_> {
+        super::water_patch_record::record(
+            m, image, frame, command, ring, shader, &slots, bank?, work_view?, &out, count, cap,
+        )
+    })()
+    .with_context(|| details.clone())?;
+    super::job::log_once("water-patch-direct", || {
+        format!("water patch recorded {frame:?} {command:?} {details}")
+    });
+    // 062CE7A0..EA4D. Preserve the previously selected flag across the
+    // two passes. The second pass reads the 20-byte jobs and appends to
+    // the same typed output. Indirect XYZ never leaves the device.
+    let jobs = m.u64_at(block + 0x18)? as usize;
+    ensure!(jobs != 0, "missing patch job root");
+    let read = m.u64_at(jobs.checked_add(0x28).context("water job view overflow")?)? as usize;
+    ensure!(
+        read != 0 && m.u64_at(read + 8)? as usize == jobs,
+        "missing patch job sampled alias"
+    );
+    let mut access = |root: usize, view: Option<usize>, kind: u32| -> Result<()> {
+        if registered(root)? {
+            let span = if let Some(view) = view {
+                u64::from(m.u32_at(view + 0x12)?) | u64::from(m.u16_at(view + 0x16)?) << 32
+            } else {
+                0xffff_ffff_ffff
+            };
+            declare
+                .as_mut()
+                .context("missing water patch access owner")?
+                .declare_title(1, root as u64, span, kind)?;
+        }
+        Ok(())
+    };
+    let written = m.u64_at(block + 8)? as usize;
+    access(written, Some(outputs[0]), 0x85)?;
+    access(jobs, None, 0x83)?;
+    access(m.u64_at(block + 0x28)? as usize, Some(outputs[2]), 0x86)?;
+    tables.bind(
+        Route::GraphicsOnly,
+        SlotClass::C12,
+        ids(0x0B3D_39BA)?,
+        Bound::record(outputs[0]),
+    )?;
+    tables.bind(
+        Route::GraphicsOnly,
+        SlotClass::C0,
+        ids(0x0B3D_39A4)?,
+        Bound::record(read),
+    )?;
+    super::water_patch_indirect::record(
+        m,
+        image,
+        frame,
+        command,
+        block,
+        cap,
+        &out,
+        produced,
+        4 + (v - 1) / 2,
+    )?;
+    access(written, Some(outputs[0]), 0x83)?;
+    super::job::log_once("water-patch-indirect", || {
+        format!("water patch CS2907 recorded {frame:?} {command:?} args=+20h cap={cap:?}")
+    });
+    Ok(())
 }
 
 #[test]
