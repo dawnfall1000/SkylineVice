@@ -663,7 +663,9 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_effect(
         // No renderer locks under EFFECTS. If the declaration retires while
         // compiling, discard the batch instead of publishing to a new owner.
         if let Some(slot) = water {
-            match WaterPrograms::build(&readiness) {
+            match WaterPrograms::build(
+                &readiness, full.prepare_effect("WaterSimMgr"), full.prepare_effect("OceanWaveSim"),
+            ) {
                 Ok(programs) => {
                     let _ = slot.set(Arc::new(programs));
                 }

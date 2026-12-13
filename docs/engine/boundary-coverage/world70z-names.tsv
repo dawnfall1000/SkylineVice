@@ -1,0 +1,16 @@
+va	name	kind	comment
+013541B0	ProcessWaterSimulationGridQueue	function	Shared queue path called by type 17 for BF5F4E2 zero or type 66 for one. Includes five-entry grid queue and optional wave targets. Static, not executed by native job yet.
+01350906	CheckAsyncWaterGridQueue	code	0135087F bypasses this when BF5F4E3 equals one. If BF5F4E2 equals one, wait via BF68958 and 011F3230 before 01350943.
+01350943	RunAsyncWaterGridQueue	code	Calls 013541B0 after the type 17 dependency. DC90A10 cleared on return only if DC90A11 zero.
+01354AEC	PrepareSecondOptionalWaterTargets	code	Triplet starts at BF6E240. The first is a selected wetupdate source in record bit 2.
+01354C2F	PrepareFirstOptionalWaterTargets	code	Triplet starts at BF6E140. The first is a selected wetupdate source in record bit 1.
+011EB170	PrepareWaterSimulationTargetTriplet	function	For each nonnull wrapper select one color, no depth and call 01989580 with FF. Preparation alone does not establish produced content.
+0249A6B7	TestType17WaterPhase	code	Range 4 water path needs phase+774 bit zero set and BF5F4E3 zero. The other branch continues at range 11.
+0249AE21	RunCompressedWaterSimulationTargets	code	0249D260 receives the selected B3D31E0 entry at stride 18h and 1 minus BF5F4F4.
+0249AE52	UpdateWaterSimulationCascadeZero	code	First of three 0249CCB0 calls. Other cascade calls at 0249AE6D and 0249AE88. Primary BF68DA8 and extra BF68DE0 arrays.
+0249AFE1	RunInlineWaterGridQueue	code	BF5F4E2 zero selects 013541B0 in type 17 instead of the type 66 branch.
+0249CCB0	UpdateWaterSimulationCascade	function	DC90A84 and DC90A88 select keyframes when at least one exists and DC90A8C is nonzero. Else invoke 061545E0 and WaterSimMgrFx variation 10.
+0249CE63	SelectWaterSimulationExtraClear	code	WaterSimMgrFx +F5 selects variation 10 CS1447. Extra output B3BDC84 only. 8x8 groups.
+0249CF9E	BindWaterInterpolationResources	code	Primary and extra storage B3BDC80 and B3BDC84. First and second sampled keyframes B3BDC94 and B3BDC9A. B3BDCC4 supplies 80h bytes.
+0249D068	SelectWaterKeyframeInterpolation	code	WaterSimMgrFx +DD selects variation 9 CS1446. 0249D0A9 dispatches ceil(width times height divided by 64) groups.
+041CD106	PublishWaterSimMgrTechnique	code	Selector at D84A1C0+446988 for WaterSimMgrFx hash 2691613E. Mounted full FXDB selector 0.

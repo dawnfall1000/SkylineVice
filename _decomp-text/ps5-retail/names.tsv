@@ -4336,6 +4336,11 @@ va	name	kind
 002266BE	reference___stack_chk_guard_2266be	code
 002266E4	call___stack_chk_fail_2266e4	code
 002266F0	SetRendererComputeStageAndUpdateDirtyGroups	function
+00226870	DispatchOceanWaveTransformStages	function
+0022698C	DispatchOceanWaveRows	code
+00226AA6	DispatchOceanWaveColumns	code
+00226B37	SelectOceanWavePrimaryOutput	code
+00226BB1	TailDispatchOceanWaveOutput	code
 00226C20	RetailGfxContextBindStorageView	function
 00226C60	BindRetailViewAddressAndRetirePriorTransientSpan	function
 00226E0E	call_sceKernelWaitSema_226e0e	code
@@ -31000,6 +31005,7 @@ va	name	kind
 011EA8B3	reference___stack_chk_guard_11ea8b3	code
 011EAB8D	reference___stack_chk_guard_11eab8d	code
 011EAC7A	call___stack_chk_fail_11eac7a	code
+011EB170	PrepareWaterSimulationTargetTriplet	function
 011EB17F	reference___stack_chk_guard_11eb17f	code
 011EB3A2	call___stack_chk_fail_11eb3a2	code
 011EB3FF	reference___stack_chk_guard_11eb3ff	code
@@ -33440,6 +33446,8 @@ va	name	kind
 0135009F	DispatchFrameFeedbackRingWrite	code
 013500A4	ContinueFrameFeedbackLegacyCommandSpan	code
 013506D5	PublishFrameFeedbackSlotStamp	code
+01350906	CheckAsyncWaterGridQueue	code
+01350943	RunAsyncWaterGridQueue	code
 01351193	frameJobLocalNoopCleanupCall	code
 013513AC	reference___stack_chk_guard_13513ac	code
 0135162F	call___stack_chk_fail_135162f	code
@@ -33478,7 +33486,10 @@ va	name	kind
 01353290	TransitionComputeWorkspacePairForRecording	function
 01353700	TransitionComputeWorkspacePairModeFive	function
 01353E50	ApplyComputeWorkspacePairTransitions	function
+013541B0	ProcessWaterSimulationGridQueue	function
 013541C4	reference___stack_chk_guard_13541c4	code
+01354AEC	PrepareSecondOptionalWaterTargets	code
+01354C2F	PrepareFirstOptionalWaterTargets	code
 0135512E	RiverTileCpuUploadCopy	code
 01355E52	reference___stack_chk_guard_1355e52	code
 013560E0	call___stack_chk_fail_13560e0	code
@@ -60915,12 +60926,20 @@ va	name	kind
 0249A62E	call___stack_chk_fail_249a62e	code
 0249A640	RenderPhaseType17_ExecuteJob	function
 0249A654	reference___stack_chk_guard_249a654	code
+0249A6B7	TestType17WaterPhase	code
 0249A9C1	call_sceAgcAcbWaitRegMem_249a9c1	code
 0249AA69	reference___stack_chk_guard_249aa69	code
 0249ADA3	reference___stack_chk_guard_249ada3	code
+0249AE21	RunCompressedWaterSimulationTargets	code
+0249AE52	UpdateWaterSimulationCascadeZero	code
 0249AFB2	call_sceAgcCbReleaseMem_249afb2	code
+0249AFE1	RunInlineWaterGridQueue	code
 0249CB43	call___stack_chk_fail_249cb43	code
+0249CCB0	UpdateWaterSimulationCascade	function
 0249CCC4	reference___stack_chk_guard_249ccc4	code
+0249CE63	SelectWaterSimulationExtraClear	code
+0249CF9E	BindWaterInterpolationResources	code
+0249D068	SelectWaterKeyframeInterpolation	code
 0249D0F1	reference___stack_chk_guard_249d0f1	code
 0249D127	reference___stack_chk_guard_249d127	code
 0249D241	call___stack_chk_fail_249d241	code
@@ -69071,6 +69090,8 @@ va	name	kind
 0299A91F	InternShallowWaterSampleHigherGridConfig	code
 0299A948	call___stack_chk_fail_299a948	code
 0299A98D	PublishRetailCascadeComparisonSemantic	code
+0299AA7E	PublishOceanWaveSimSelector	code
+0299AB08	PublishOceanWaveConstantSemantic	code
 0299ADE0	LookupClassedFxdbSemanticId	function
 0299ADE6	Row180Next2Resume	code
 0299AF84	reference___stack_chk_guard_299af84	code
@@ -114565,6 +114586,7 @@ va	name	kind
 041CC964	reference___stack_chk_guard_41cc964	code
 041CCA1B	WaterSim_StoreShallowWaterSimEffect	code
 041CD0C9	WaterSim_StoreWaterSimMgrEffect	code
+041CD106	PublishWaterSimMgrTechnique	code
 041CDBE8	reference___stack_chk_guard_41cdbe8	code
 041CDCB9	call_scePthreadSelf_41cdcb9	code
 041CDD28	call___stack_chk_fail_41cdd28	code
@@ -165076,6 +165098,9 @@ va	name	kind
 06154541	call___stack_chk_fail_6154541	code
 061545E0	UpdateShallowWaterOrigin	function
 061545F1	reference___stack_chk_guard_61545f1	code
+061546C9	BindOceanWaveGridConstants	code
+0615477D	DispatchOceanWaveOrigin	code
+0615479C	RunOceanWaveTransformStages	code
 061547BA	call___stack_chk_fail_61547ba	code
 06154860	WaterGridRoots_06154860	function
 06154874	reference___stack_chk_guard_6154874	code

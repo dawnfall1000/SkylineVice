@@ -1,6 +1,9 @@
 //! The waterTex declaration owns this cache. Commands hold individual
 //! pipeline leases so effect retirement cannot invalidate recorded work.
-use super::{water_fast_mips, water_mip_bind, water_wet_bind, water_wetupdate};
+use super::{
+    water_fast_mips, water_mip_bind, water_ocean_bind, water_sim_bind, water_wet_bind,
+    water_wetupdate,
+};
 use crate::{
     startup_deferred_tiled_vk::TiledPipeline, startup_effect_readiness::EffectReadiness, vk_device,
 };
@@ -29,12 +32,18 @@ impl<T> Program<T> {
 
 type Entry<T> = Result<Program<T>, String>;
 pub(crate) struct Programs {
+    ocean: [Entry<water_ocean_bind::Input>; 6],
+    sim: [Entry<water_sim_bind::Input>; 2],
     wet: [Entry<water_wet_bind::Input>; 2],
     mip: [Entry<water_mip_bind::Input>; 16],
 }
 
 impl Programs {
-    pub(crate) fn build(db: &EffectReadiness) -> Result<Self> {
+    pub(crate) fn build(
+        db: &EffectReadiness,
+        simulation: Result<Arc<EffectReadiness>>,
+        waves: Result<Arc<EffectReadiness>>,
+    ) -> Result<Self> {
         let init = crate::startup_post_services::effect_readiness("im")?;
         let (device, enabled) =
             vk_device::try_shader_device().context("missing water shader device")?;
@@ -67,26 +76,59 @@ impl Programs {
                 .and_then(|lowered| Program::build(lowered, &build))
                 .map_err(|e| format!("FastMipMaps {i}: {e:#}"))
         });
-        let programs = Self { wet, mip };
+        let sim = std::array::from_fn(|i| {
+            simulation
+                .as_ref()
+                .map_err(|e| format!("WaterSimMgr catalog: {e:#}"))
+                .and_then(|db| {
+                    water_sim_bind::lower(db, i == 0, enabled)
+                        .and_then(|lowered| Program::build(lowered, &build))
+                        .map_err(|e| format!("WaterSimMgr {}: {e:#}", i + 9))
+                })
+        });
+        let ocean = std::array::from_fn(|i| {
+            waves
+                .as_ref()
+                .map_err(|e| format!("OceanWaveSim catalog: {e:#}"))
+                .and_then(|db| {
+                    water_ocean_bind::lower(db, i, enabled)
+                        .and_then(|lowered| Program::build(lowered, &build))
+                        .map_err(|e| format!("OceanWaveSim {i}: {e:#}"))
+                })
+        });
+        let programs = Self {
+            wet,
+            mip,
+            sim,
+            ocean,
+        };
         let errors = programs
             .wet
             .iter()
             .filter_map(|r| r.as_ref().err())
+            .chain(programs.ocean.iter().filter_map(|r| r.as_ref().err()))
+            .chain(programs.sim.iter().filter_map(|r| r.as_ref().err()))
             .chain(programs.mip.iter().filter_map(|r| r.as_ref().err()))
             .collect::<Vec<_>>();
         eprintln!(
-            "SkylineVice water prewarm: {}/18 Vulkan compute pipelines built, failures={errors:?}",
-            18 - errors.len()
+            "SkylineVice water prewarm: {}/26 Vulkan compute pipelines built, failures={errors:?}",
+            26 - errors.len()
         );
         Ok(programs)
     }
 
-    pub(super) fn wet(&self, extra: bool) -> Result<Arc<TiledPipeline>> {
-        Ok(self.wet_program(extra)?.pipeline)
+    pub(super) fn ocean(&self, variation: usize) -> Result<Program<water_ocean_bind::Input>> {
+        self.ocean
+            .get(variation)
+            .context("water ocean variation out of range")?
+            .clone()
+            .map_err(anyhow::Error::msg)
     }
 
-    pub(super) fn mip(&self, variation: u32) -> Result<Arc<TiledPipeline>> {
-        Ok(self.mip_program(variation)?.pipeline)
+    pub(super) fn simulation(&self, interpolate: bool) -> Result<Program<water_sim_bind::Input>> {
+        self.sim[usize::from(!interpolate)]
+            .clone()
+            .map_err(anyhow::Error::msg)
     }
 
     pub(super) fn wet_program(&self, extra: bool) -> Result<Program<water_wet_bind::Input>> {

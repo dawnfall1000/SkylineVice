@@ -1,0 +1,11 @@
+va	name	kind	comment
+00226870	DispatchOceanWaveTransformStages	function	Continuation from 0615479C. Grid+20 feeds CS726, grid+38 and +58 feed CS727, grid+30 and +50 feed the final stage. Primary nonzero selects CS728, null selects CS729 with alternate outputs.
+0022698C	DispatchOceanWaveRows	code	CS726 uses groups 1,height,1. Storage targets at grid+48 and +68 feed the next sampled pair.
+00226AA6	DispatchOceanWaveColumns	code	CS727 uses groups width,1,1. Storage targets at grid+40 and +60.
+00226B37	SelectOceanWavePrimaryOutput	code	Select variation 3 with storage semantic B17758A from caller RDX. Type 17 supplies primary at BF68DA8 plus cascade index times eight.
+00226BB1	TailDispatchOceanWaveOutput	code	Dispatch groups width shifted right four on both axes with z one. Stage CS728 or CS729.
+0299AA7E	PublishOceanWaveSimSelector	code	Technique hash 606542F0. Full mounted FXDB OceanWaveSim variation 0 through 5 maps to CS725 through CS730.
+0299AB08	PublishOceanWaveConstantSemantic	code	Class 3 hash 706B7D48 to B17757E, 70h byte block from 061546C9.
+061546C9	BindOceanWaveGridConstants	code	Grid mask, time, index, flags and 50h config bytes. Count at config+C selects optional vector at block+60h.
+0615477D	DispatchOceanWaveOrigin	code	CS725 when CL or grid+C nonzero. Bind B1775F0 via B17757C, grid+28 via B177588. Workgroups width shifted right four on both axes.
+0615479C	RunOceanWaveTransformStages	code	Always runs 00226870, preserving primary from incoming R8 as RDX.

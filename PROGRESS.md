@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70y](docs/engine/boundary-coverage/world62.md#world70y-shared-ripple-inputs-and-water-dependency-check) Both normal boots stopped at the water epoch wait. Nine inputs lack upload receipts and the placed source needs its writer.
-- **Next** - Trace the water simulation writers and type 82 work before 03162324. Verify terrain pass 2 at the next normal boot that reaches it.
+- **Last boot** - [world70za](docs/engine/boundary-coverage/world62.md#world70za-terrain-draw-and-ocean-simulation-selection) Four-layer pass 2 recorded 20 meshlets. Phase 0 stopped on a separate MS5142/PS5116 material.
+- **Next** - Map the phase 0 pass 9/11 scalar and image consumers. Trace the distinct second water backing before binding the wet inputs.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70za)
+- [world70za](docs/engine/boundary-coverage/world62.md#world70za-terrain-draw-and-ocean-simulation-selection) 488 integrated checks and isolated 26-pipeline fixture passed. Staged checks and boundary census ran, 011DE090 pending. Normal boot played 450 movie frames, 24 model and 12 proxy pairs recorded.
 
 ### 2026-12-13 (world70y)
 - [world70y](docs/engine/boundary-coverage/world62.md#world70y-shared-ripple-inputs-and-water-dependency-check) 481 integrated tests and isolated 18-pipeline fixture passed. Two censuses and normal boots, 450 intro frames each. Both stopped at 065125D1. No gameplay presentation.

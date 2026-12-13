@@ -83,7 +83,7 @@ mod tests {
     use std::sync::Arc;
     use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 
-    fn mounted() -> Result<Option<EffectReadiness>> {
+    fn mounted(name: &str) -> Result<Option<EffectReadiness>> {
         if std::env::var_os("SKYLINEVICE_SHADERS_RPF").is_none_or(|s| s.is_empty()) {
             eprintln!("wetupdate fixture skipped without SKYLINEVICE_SHADERS_RPF");
             return Ok(None);
@@ -105,7 +105,7 @@ mod tests {
         Ok(Some(EffectReadiness::build_for_effect(
             Arc::new(catalog),
             false,
-            EFFECT,
+            name,
         )?))
     }
 
@@ -131,14 +131,18 @@ mod tests {
 
     #[test]
     fn mounted_water_wetupdate_variations() -> Result<()> {
-        let Some(db) = mounted()? else { return Ok(()) };
+        let Some(db) = mounted(EFFECT)? else {
+            return Ok(());
+        };
         both(&db, |_| Ok(()))
     }
 
     #[test]
     #[ignore = "requires a Vulkan 1.3 compute device and local retail shader archive"]
     fn mounted_water_wetupdate_pipelines() -> Result<()> {
-        let Some(db) = mounted()? else { return Ok(()) };
+        let Some(db) = mounted(EFFECT)? else {
+            return Ok(());
+        };
         // The native lighting fixture uses a private device. This test only
         // creates pipelines and needs neither command buffers nor a surface.
         let entry = unsafe { ash::Entry::load()? };
@@ -195,6 +199,43 @@ mod tests {
             let mut errors = Vec::new();
             if let Err(e) = both(&db, build) {
                 errors.push(format!("{e:#}"));
+            }
+            match mounted("OceanWaveSim") {
+                Ok(Some(db)) => {
+                    for i in 0..6 {
+                        let result = super::super::water_ocean_bind::lower(
+                            &db,
+                            i,
+                            EnabledShaderFeatures::default(),
+                        )
+                        .and_then(|(shader, plan)| {
+                            eprintln!("OceanWaveSim {i} {plan:x?}");
+                            build(&shader)
+                        });
+                        if let Err(e) = result {
+                            errors.push(format!("OceanWaveSim {i}: {e:#}"));
+                        }
+                    }
+                }
+                Ok(None) => errors.push("missing OceanWaveSim catalog".into()),
+                Err(e) => errors.push(format!("OceanWaveSim catalog: {e:#}")),
+            }
+            match mounted("WaterSimMgr") {
+                Ok(Some(db)) => {
+                    for interpolate in [true, false] {
+                        let result = super::super::water_sim_bind::lower(
+                            &db,
+                            interpolate,
+                            EnabledShaderFeatures::default(),
+                        )
+                        .and_then(|(shader, _)| build(&shader));
+                        if let Err(e) = result {
+                            errors.push(format!("WaterSimMgr interpolate={interpolate}: {e:#}"));
+                        }
+                    }
+                }
+                Ok(None) => errors.push("missing WaterSimMgr catalog".into()),
+                Err(e) => errors.push(format!("WaterSimMgr catalog: {e:#}")),
             }
             use super::super::water_fast_mips;
             match water_fast_mips::mounted() {
