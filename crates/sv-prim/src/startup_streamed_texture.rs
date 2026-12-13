@@ -480,8 +480,8 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     if skipped != 0 {
         sv_core::startup_guard_log::observe_once("streamed texture reduced chain", u64::from(d.fmt) << 16 | u64::from(skipped) << 8 | u64::from(request.dropped_levels), || {
             format!(
-                "backing {backing:#x}: {}x{}x{} fmt {:#x} mips {} tile mode {}: {bytes:#x} bytes are the chain without the top {skipped} levels (dropped levels {})",
-                d.w, d.h, d.cnt, d.fmt, d.mips, d.tile, request.dropped_levels
+                "backing {backing:#x}: {}x{}x{} fmt {:#x} mips {} tile mode {}: record capacity {bytes:#x}, resident chain {:#x} bytes, skipped {skipped} levels (first mip {}, dropped {})",
+                d.w, d.h, d.cnt, d.fmt, d.mips, d.tile, layout.source_bytes, request.first_mip, request.dropped_levels
             )
         });
     }

@@ -238,12 +238,14 @@ fn interpolation_pair(prog: &Program, idx: usize, p1: bool) -> bool {
     let Some(j) = found else { return false };
     let (a, b) = if p1 { (idx, j) } else { (j, idx) };
     let j_src = param(&prog.ins[b]).src;
-    // A non-VINTRP read can describe the old destination of a partial
-    // write. Until that is modelled separately, refuse it here too.
+    // A read may describe the old destination of a partial write. For
+    // interleaved half interpolation the decoder identifies that destination
+    // separately from the shared barycentric source (PS4814/4815 PC 320).
     if p.dst == j_src
         || prog.ins[a + 1..b].iter().any(|i| {
             interpolation_access(i).is_none_or(|access| {
-                access.writes_v(j_src) || (i.enc != Enc::VINTRP && access.reads_v(j_src))
+                access.writes_v(j_src) || (i.enc != Enc::VINTRP && access.reads_v(j_src)
+                    && crate::interp16::decode(i).is_none_or(|half| half.dst == j_src))
             })
         })
     {
@@ -750,6 +752,20 @@ mod tests {
         assert_eq!(check([0xdc38_8000, 0x0402_0004]), (true, true));
         assert_eq!(check([0xdc38_8000, 0x0202_0004]), (false, false)); // writes v2
         assert_eq!(check([0xdc38_8000, 0x0402_0002]), (false, false)); // reads v2
+    }
+
+    #[test]
+    fn vintrp_pair_allows_half_interpolation_reading_j_but_not_overwriting_it() {
+        // PS4814/4815 PCs 308, 320, 334. Both P2 phases read v1.
+        let check = |half: u32| {
+            let code: Vec<_> = [0xc870_1500, half, 0x041a_0287, 0xc871_1501, 0xbf81_0000]
+                .into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            (interpolation_pair(&prog, 0, true), interpolation_pair(&prog, 2, false))
+        };
+        assert_eq!(check(0xd75a_001f), (true, true)); // writes a half of v31
+        assert_eq!(check(0xd75a_0001), (false, false)); // writes a half of J
+        assert_eq!(check(0xd75a_001c), (false, false)); // writes a half of P1's v28
     }
 
     #[test]

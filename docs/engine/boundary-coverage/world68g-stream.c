@@ -32,3 +32,36 @@ void observe_streamed_view(const void *backing, const void *request)
     unsigned dropped = read32(request, 0x14);
     observe_record(bytes, data, description_at(backing, 56), dropped);
 }
+
+/* 01342938..01342A35, stock cube descriptor branch. The data address
+ * stays fixed. The native view instead selects the original mip range. */
+void apply_cube_base(const void *backing, const void *request, Surface *surface)
+{
+    unsigned base = max(read32(request, 4), read32(request, 0x14));
+    if (read8(backing, 0x3e) == 2 && base != 15 &&
+        !(read16(backing, 0x43) & 0x1000)) {
+        surface->base_mip = 0;
+        surface->width = read16(backing, 0x38) >> base;
+        surface->height = read16(backing, 0x3a) >> base;
+        surface->last_mip = read8(backing, 0x42) - base - 1;
+    } else {
+        /* Original non-rebased descriptor and sentinel path at 01342943. */
+        set_view_base_and_limits(surface, base, request);
+    }
+}
+
+/* ScaleformHalComplexEmitFilterPop (01A1DD50), inline transitions after
+ * stock removes the mask and releases captured resources. The native
+ * setter and the inline paths compare identical mode colour classes.
+ * The retained target query at 01A1DEA9 also rejoins stock at 01A1DEB7.
+ */
+void restore_popped_mask_state(Hal *hal, unsigned remaining)
+{
+    unsigned mode = remaining ? 6 : 1;
+    if (hal->mode == mode && hal->reference == remaining)
+        return;
+    if (hal->console_context)
+        original_inline_mask_state(hal, mode, remaining);
+    else
+        ordered_mask_mode(hal, mode, remaining);
+}

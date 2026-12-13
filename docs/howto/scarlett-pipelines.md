@@ -34,3 +34,26 @@ The two loading batches yielded 84,239 handouts and 83,549 distinct keys. Each k
 All 24,805 mesh keys have candidates, including 459 with ambiguous stages. The 83,006 keys with a single stage set reduce to 11,886 distinct catalog-qualified sets. The fresh cache recorded 10,780 warm graphics entries and 17 draw keys before the run was closed during compilation. These are separate observations. Later gameplay and host compilation of the whole set remain unverified.
 
 For standard_2lyr_pxm_interior/deferred_drawmeshlets variation zero, Xbox mesh 4883 and pixel 5414 correspond to PS5 2982 and 3339. Keys 800aaf2a7701b125f5902858842862b3 and 836f7de3ad914efe8176d3e7e115122a describe six color targets with DXGI format numbers 29, 28, 28, 28, 34, 28 and one sample. The descriptions differ only in stencil write mask FFh versus 4Fh. Neither key was in the draw or warm list. No title address was inferred from a shader ordinal.
+
+## Working in handout order
+
+The raw Vodka trace has no header. Its row order measures requests at hand_out, including repeats. First mesh request 53,215 is minimap/0. The next four distinct sets cover water, HD buildings and interior minimap passes. They precede UV-space requests. Compilation order supplies leads for parallel work. PS5 callbacks still determine live selection.
+
+The capture contains 6,685 distinct mesh hashes, 9,887 ordered mesh stage combinations and 24,805 mesh keys. All mesh matches are in the base catalog. No mesh key was in the observed draw list. Excluding 459 ambiguous keys leaves 7,197 distinct PS5 stage sets across 24,346 keys.
+
+Run from the root after a world batch. Use a fresh path for the ordered list. The mounted direct test tries every unambiguous mesh pair once in first-handout order, including ones missed by selector scans. Its failures may require model or proxy selection. Its success establishes lowering and interface checks only.
+
+```powershell
+$d = 'E:/SkylineVice-Scarlett'
+$b = 'target/world68e'
+py -3.12 -B tools/census/world_families.py $b target/ps5-kyty-world68d.log.err --scarlett "$d/ps5-pipelines.tsv"
+$env:SKYLINEVICE_DIRECT_STAGES = "$b/ordered.txt"
+py -3.12 -B tools/census/scarlett_arrival.py $b "$d/live.tsv" "$d/ps5-pipelines.tsv" --emit-stages $env:SKYLINEVICE_DIRECT_STAGES
+$env:SV_DIRECT_CENSUS = "$b/direct.tsv"
+$env:SKYLINEVICE_SHADERS_RPF = 'F:/GTAVIPS5/shaders.rpf'
+$exe = (Get-Content "$b/artifacts.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.executable -and $_.profile.test }).executable
+& $exe --ignored mounted_direct_family --nocapture
+py -3.12 -B tools/census/scarlett_arrival.py $b "$d/live.tsv" "$d/ps5-pipelines.tsv" --direct $env:SV_DIRECT_CENSUS
+```
+
+The model and proxy overlap counts require a matching stage set and at least one successful offline route. Different passes can still have different links, resource claims and state. A paired shader can correspond to many pipeline keys. The direct report is separate.

@@ -1,5 +1,23 @@
 # Streamed world textures: native images, consumer lookup, placeholders
 
+## World68 cube residency
+
+The [interior material](boundary-coverage/world62.md#world68bg-vulkan-cache-and-interior-materials) needs two cube views. The world68e trace at 0133FEE0 shows initial sparse records and complete replacement allocations with the same number of dropped levels. Both use the resident dimensions selected by the engine. Original dimensions are 512 square, 6 faces, 10 levels and tile mode 5.
+
+| Top levels dropped | BC1, fmt 48h | BC6H, fmt 5Fh |
+| --- | ---: | ---: |
+| 0 | 110000h | 210000h |
+| 1 | 50000h | 90000h |
+| 2 | 12000h | 30000h |
+| 3 | 6000h | C000h |
+
+The surface descriptor in RebuildRetailStreamedTextureView determines stride. At 01342938 the effective base is max(first mip, dropped levels). For kind 2 with base below 15 and bit 0x1000 clear in the word at backing+0x43, 013429B2 lowers the width, height and mip count and resets the descriptor base to zero. A 512 square cube at base three thus has six 64 square chains, read in order from the original address. On the host the upload goes to mip three of the original image, and the sampled view starts there. The branch with the flag set retains the full surface stride. Base 15 has no supported resident upload.
+
+The initial records at 002EDEF3 still advertise 102000h or 204000h bytes. The engine can replace these at 002EE87E with a smaller complete allocation. The same descriptor rule applies to both. The tiler calculates the spans. Only the addressed mip spans are read, and partial uploads require all six faces of a level to be readable. See the [manual pseudo-C](boundary-coverage/world68g-stream.c) and [named sites](boundary-coverage/world68i-names.tsv). The table above is observed test data. Pixel orientation and colour still need a completed frame.
+
+The following sections describe earlier runs.
+
+
 > Historical upload coverage below describes the t7431 baseline. The resource-lifecycle
 > follow-up is [gameplay-resource-interface.md](gameplay-resource-interface.md): coherent leased
 > lookup, bounded suffix views, withdrawal of ordinary aliases, fresh image generations on

@@ -33267,6 +33267,9 @@ va	name	kind
 013409EE	def_13408AB	code
 0134179B	def_1340119	code
 0134225C	call___stack_chk_fail_134225c	code
+01342938	SelectRetailStreamingViewBaseLevel	code
+0134299A	TestRetailCubeDescriptorRebase	code
+013429B2	RebaseRetailCubeSurfaceToResidentMip	code
 01342A79	reference___stack_chk_guard_1342a79	code
 01342BAA	call___stack_chk_fail_1342baa	code
 01342BC9	reference___stack_chk_guard_1342bc9	code
@@ -43800,6 +43803,12 @@ va	name	kind
 01A1DC4A	call_sceKernelReadTsc_1a1dc4a	code
 01A1DD47	TailCallRetailPrimaryFlipAndSubmitOwner	code
 01A1DD50	ScaleformHalComplexEmitFilterPop	function
+01A1DE04	SfHalMaskPopModeOne	code
+01A1DE12	SfHalMaskPopCompareDepthState	code
+01A1DE94	SfHalMaskPopEpilogue	code
+01A1DEA9	SfHalMaskPopDepthLoad	code
+01A1DEB7	SfHalMaskPopDepthTest	code
+01A1DF66	SfHalMaskPopModeSix	code
 01A1E140	EndScaleformMaskSubmissionAndRestoreState	function
 01A1E198	ReadScaleformMaskStackReference	code
 01A1E1B6	LoadScaleformMaskRestoreContext	code

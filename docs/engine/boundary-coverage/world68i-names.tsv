@@ -1,0 +1,11 @@
+va	name	kind	comment
+01342938	SelectRetailStreamingViewBaseLevel	code	Unsigned max of request+4 first mip and request+14h dropped levels in EAX. Kind 2 branches to the cube descriptor rule at 0134299A.
+0134299A	TestRetailCubeDescriptorRebase	code	Skip rebasing for base 15 or backing+43h word bit 1000h. Other cubes use reduced dimensions even when the backing count still covers the full allocation.
+013429B2	RebaseRetailCubeSurfaceToResidentMip	code	Clear base mip and shift original width and height by EAX. Last mip is original mip count minus base minus one. 512 square BC1 and BC6H at base 3 therefore index six 64 square face chains from the original address.
+01A1DD50	ScaleformHalComplexEmitFilterPop	function	PopMask via indirect item emit at 005129AA also reaches the inline mask-mode restoration. World68g RDX zero at 01A1DE12, return to 005129B6. Preserve stack decrement, releases and selection before the hardware state handoff.
+01A1DE04	SfHalMaskPopModeOne	code	Empty mask stack requests mode 1 reference zero. HAL in RBX. World68g HAL+9BA0 absent. Native ordered mask owner restores depth, stencil and colour.
+01A1DE12	SfHalMaskPopCompareDepthState	code	Compare selected depth state at HAL+9F56 to context+1221E. Confirmed null-context read in world68g when old mode was six.
+01A1DF66	SfHalMaskPopModeSix	code	Nonempty stack requests mode 6 with reference in ESI. Preserve colour-class transition and return through 01A1DE94.
+01A1DE94	SfHalMaskPopEpilogue	code	Shared stack unwind after mask selection or unchanged state.
+01A1DEA9	SfHalMaskPopDepthLoad	code	Depth holder query on pop. R14 points past the top target entry. Use its retained depth on the native path.
+01A1DEB7	SfHalMaskPopDepthTest	code	Stock depth test consumes RDX after the mask pop depth lookup.
