@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zf](docs/engine/boundary-coverage/world62.md#world70zf-ocean-transform-view-leases) Nine active transform reads have sampled and storage view leases. T0 still waits for water.
-- **Next** - Join the mounted TXD and prepare complete ocean descriptors before recording. Terrain indirect metadata remains open.
+- **Last boot** - [world70zh](docs/engine/boundary-coverage/world62.md#world70zh-three-complete-ocean-descriptor-chains) All 12 candidate ocean sets prepared. T0 stopped waiting for water production.
+- **Next** - Record type 17 with actual dependencies, prove CS1446 extra output and connect wetupdate. Terrain pass 9 still needs typed indirect metadata.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zh)
+- [world70zh](docs/engine/boundary-coverage/world62.md#world70zh-three-complete-ocean-descriptor-chains) 499 focused tests, isolated Vulkan water and 38 scan tests passed. No completed world frame.
+
+### 2026-12-13 (world70zg)
+- [world70zg](docs/engine/boundary-coverage/world62.md#world70zg-ocean-descriptor-preparation) 498 focused tests and isolated Vulkan water passed. Two complete candidate cascades prepared, no GPU dispatch.
 
 ### 2026-12-13 (world70zf)
 - [world70zf](docs/engine/boundary-coverage/world62.md#world70zf-ocean-transform-view-leases) 494 focused tests, isolated Vulkan water and 38 census tests passed. Normal boot reached the T0 wait.

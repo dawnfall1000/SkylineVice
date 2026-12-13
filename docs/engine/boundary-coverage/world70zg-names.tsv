@@ -1,0 +1,6 @@
+va	name	kind	comment
+0249A640	RenderPhaseType17_ExecuteJob	function	Water driver call at 0249AAD9 uses separate selectors. B3D31E0 scene owner follows thread and reverse parity. The BF6D750 argument and fourth argument use opposite parity regardless of thread.
+0249AA8A	TestWaterDriverSecondaryThread	code	Thread flags at TLS minus F0 masked by 6 select opposite parity for the B3D31E0 owner when nonzero. Main thread branches to 0249B1DB.
+0249B1DB	SelectWaterDriverPrimaryScene	code	Primary thread selects BF5F4F4 when BF63C92 is zero and opposite parity otherwise. Rejoins at 0249AAA2 for 24 byte scene bank stride.
+0249AAD9	InvokeWaterSimulationStageDriver	code	Correction to unconditional opposite scene inference. Only TLS flags masked by 6 or BF63C92 force opposite scene. The fourth argument always uses opposite parity.
+0BF63C92	ReverseWaterSceneParityOnPrimaryThread	data	Nonzero selects opposite BF5F4F4 scene slot on primary thread at 0249B1E8. Same flag used by 0369E9A5. Scope outside water not inferred.

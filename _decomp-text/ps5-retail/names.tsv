@@ -60931,12 +60931,14 @@ va	name	kind
 0249A6B7	TestType17WaterPhase	code
 0249A9C1	call_sceAgcAcbWaitRegMem_249a9c1	code
 0249AA69	reference___stack_chk_guard_249aa69	code
+0249AA8A	TestWaterDriverSecondaryThread	code
 0249AAD9	InvokeWaterSimulationStageDriver	code
 0249ADA3	reference___stack_chk_guard_249ada3	code
 0249AE21	RunCompressedWaterSimulationTargets	code
 0249AE52	UpdateWaterSimulationCascadeZero	code
 0249AFB2	call_sceAgcCbReleaseMem_249afb2	code
 0249AFE1	RunInlineWaterGridQueue	code
+0249B1DB	SelectWaterDriverPrimaryScene	code
 0249CB43	call___stack_chk_fail_249cb43	code
 0249CCB0	UpdateWaterSimulationCascade	function
 0249CCC4	reference___stack_chk_guard_249ccc4	code
@@ -269515,6 +269517,7 @@ va	name	kind
 0BF2B008	g_RetailBillboard32VertexShell	data
 0BF5F4DC	MainViewWaterModeByte	data
 0BF5F4DE	MainViewWaterEnableFlags	data
+0BF63C92	ReverseWaterSceneParityOnPrimaryThread	data
 0BF63EE0	RetailWaterViewSystem	data
 0BF63F28	FrameIndexUploadDestination	data
 0BF68960	WaterUpdateInputEpochTicket	data

@@ -64,7 +64,7 @@ fn select(m: &dyn TitleMemory, job: &JobRef) -> Result<Option<Route>> {
     })
 }
 
-fn backing(m: &dyn TitleMemory, record: usize) -> Result<usize> {
+pub(super) fn backing(m: &dyn TitleMemory, record: usize) -> Result<usize> {
     ensure!(record != 0, "missing water wrapper");
     let key = m.u64_at(record.checked_add(8).context("water texture link")?)? as usize;
     ensure!(key != 0, "missing water backing");
@@ -145,33 +145,7 @@ fn describe_resource(
     Ok(result)
 }
 
-fn transform_pair(
-    m: &dyn TitleMemory,
-    image: usize,
-    previous: &super::water_ocean::Dispatch,
-    semantic: u32,
-    reader: usize,
-    extent: vk::Extent2D,
-) -> Result<(
-    super::water_placement::WaterView,
-    super::water_placement::WaterView,
-)> {
-    let (writer_slot, format) = transform_slot(previous.variation, semantic)?;
-    let writer = previous
-        .storage
-        .iter()
-        .find(|(slot, _)| *slot == writer_slot)
-        .context("missing ocean transform writer")?
-        .1;
-    let key = backing(m, reader)?;
-    ensure!(
-        backing(m, writer)? == key,
-        "ocean transform backing mismatch"
-    );
-    super::water_placement::transform(image, key, writer, format, extent)
-}
-
-fn transform_slot(previous: usize, semantic: u32) -> Result<(u32, vk::Format)> {
+pub(super) fn transform_slot(previous: usize, semantic: u32) -> Result<(u32, vk::Format)> {
     // Grid +38/+58 sample +48/+68. Grid +30/+50 sample +40/+60.
     // 7586 is reused for a different output on variation 4.
     Ok(match (previous, semantic) {
@@ -190,21 +164,14 @@ fn describe_ocean(
 ) -> Result<String> {
     use super::water_ocean_bind::Input;
     let bank = crate::startup_row181_rest::water_programs(image)?;
-    let mut result = String::new();
-    let width = ocean
-        .dispatches
-        .iter()
-        .find(|d| d.variation == 2)
-        .context("ocean width")?
-        .groups[0];
-    let height = ocean
-        .dispatches
-        .iter()
-        .find(|d| d.variation == 1)
-        .context("ocean height")?
-        .groups[1];
-    let extent = vk::Extent2D { width, height };
-    for (index, d) in ocean.dispatches.iter().enumerate() {
+    let prepared = super::water_ocean_resources::prepare(m, image, &ocean).map(|steps| {
+        steps
+            .iter()
+            .map(|s| (s.groups, s.accesses.len()))
+            .collect::<Vec<_>>()
+    });
+    let mut result = format!("descriptor_sets={prepared:?}");
+    for d in &ocean.dispatches {
         let plan = bank.ocean(d.variation)?;
         let mut fields = Vec::new();
         for input in plan.inputs.iter() {
@@ -217,15 +184,6 @@ fn describe_ocean(
                 fields.push(format!("missing {input:x?}"));
                 continue;
             };
-            if matches!(input, Input::Sampled(0x0B17_7572..=0x0B17_7578)) {
-                let previous = index.checked_sub(1).context("missing ocean producer")?;
-                let pair =
-                    transform_pair(m, image, &ocean.dispatches[previous], *va, record, extent).map(
-                        |(dst, src)| (dst.image, dst.view, src.view, src.format, src.generation),
-                    );
-                fields.push(format!("{input:x?}={record:x}/transform={pair:x?}"));
-                continue;
-            }
             let native = describe_resource(m, image, *input, record);
             fields.push(format!("{input:x?}={record:x}/{native:x?}"));
         }
@@ -289,7 +247,7 @@ fn describe(m: &dyn TitleMemory, image: usize, i: usize) -> Result<String> {
     ))
 }
 
-pub(crate) fn observe(image: usize, job: &JobRef) {
+pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
     if !matches!(job.fn_va, EARLY | BILLBOARD | TAIL) {
         return;
     }
@@ -309,7 +267,7 @@ pub(crate) fn observe(image: usize, job: &JobRef) {
         if matches!(route, Ok(Some(Route::Early { .. }))) {
             // The driver republishes flags at 0249E0EC. A scheduler-entry
             // snapshot alone cannot establish that the masked loop ran.
-            let masked = super::water_masked::snapshot(&mem).map(|s| {
+            let masked = super::water_masked::snapshot(&mem, tls).map(|s| {
                 let updates: Vec<_> = s
                     .updates
                     .into_iter()
@@ -321,7 +279,15 @@ pub(crate) fn observe(image: usize, job: &JobRef) {
                         )
                     })
                     .collect();
-                (s.scene, s.flags, s.last, s.mask, updates)
+                (
+                    s.scene,
+                    s.flags,
+                    s.last,
+                    s.mask,
+                    s.owner_slot,
+                    s.driver,
+                    updates,
+                )
             });
             detail.push_str(&format!(" pre_driver_scene_flags_last_mask={masked:x?}"));
             for i in 0..3 {

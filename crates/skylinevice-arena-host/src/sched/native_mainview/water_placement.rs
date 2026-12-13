@@ -10,8 +10,8 @@ use ash::vk;
 use std::sync::Arc;
 
 const WET: u32 = 0x34;
-// 0249A640 enters range 4 before the simulation driver and switches
-// to 11 only after it returns. These intermediates expire before WET.
+// The type 17 entry range is 4. Context modes 1 and 2 select 5 then
+// 7 in the driver (0249E617). Preflight requires coverage through 7.
 const EARLY: u32 = 4;
 
 pub(super) struct WaterView {
@@ -139,6 +139,23 @@ pub(super) fn acquire(
     resolve(image, backing, record, role, Some(mip), WET)
 }
 
+pub(super) fn early_output(
+    image: usize,
+    backing: usize,
+    writer: usize,
+    format: vk::Format,
+    extent: vk::Extent2D,
+) -> Result<WaterView> {
+    let dst = resolve(image, backing, writer, ViewRole::Storage, Some(0), EARLY)?;
+    ensure!(
+        dst.format == format && dst.extent == extent,
+        "ocean transform expected {format:?} {extent:?}, got {:?} {:?}",
+        dst.format,
+        dst.extent
+    );
+    Ok(dst)
+}
+
 // CS726 and CS727 write a single-level transform, sampled by the next
 // dispatch. The root wrapper isn't a deferred SRV. Its matching queued UAV
 // proves the image and range, but has STORAGE-only VkImageViewUsage.
@@ -149,13 +166,7 @@ pub(super) fn transform(
     format: vk::Format,
     extent: vk::Extent2D,
 ) -> Result<(WaterView, WaterView)> {
-    let dst = resolve(image, backing, writer, ViewRole::Storage, Some(0), EARLY)?;
-    ensure!(
-        dst.format == format && dst.extent == extent,
-        "ocean transform expected {format:?} {extent:?}, got {:?} {:?}",
-        dst.format,
-        dst.extent
-    );
+    let dst = early_output(image, backing, writer, format, extent)?;
     let sampled = crate::vk_device::with_startup_device(|_, _, device| {
         let mut usage = vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::SAMPLED);
         let info = vk::ImageViewCreateInfo::default()
@@ -206,6 +217,10 @@ fn resolve(
         "water backing {root:?} unavailable for pass {pass:#x}"
     );
     if pass == EARLY {
+        ensure!(
+            root.last_pass >= 7,
+            "ocean transform expires before range 7"
+        );
         ensure!(
             matches!(root.handle, PlacedHandle::Image { mip_levels: 1, usage, .. }
             if usage.contains(vk::ImageUsageFlags::SAMPLED)),
