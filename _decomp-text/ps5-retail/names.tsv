@@ -43057,6 +43057,12 @@ va	name	kind
 01985A3A	DeferredLighting_MipCall_1c_Field	code
 01985D3D	DrawSecondRippleItemStream	code
 01985E1F	SelectRippleRectanglePass	code
+01985EB8	SetRippleBorderVertexCount	code
+01985ED7	AllocateRippleBorderVertices	code
+01985F40	AdvanceRippleFirstBorderCursor	code
+01985F9F	AdvanceRippleLeftBorderCursor	code
+0198600D	AdvanceRippleOppositeBorderCursor	code
+01986078	AdvanceRippleRightBorderCursor	code
 019860A4	DrawRippleRectangleBeforeOptionalList	code
 019863F6	DrawOptionalRippleItemStream	code
 0198642E	DeferredLighting_MipCall_31_Field	code

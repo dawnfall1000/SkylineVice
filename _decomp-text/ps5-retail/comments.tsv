@@ -74987,6 +74987,12 @@ va	kind	text
 01985A3A	line_rpt	r28: mov rdi,[r15+7FE8] (child format-0x1C RGBA8 512^2 6-mip slot); next call 01985A41 -> GenerateMips 01987B40, first mip 0. r28-u7: native child leaves the field null, null rdi is intercepted (skylinevice_deferred_lighting_mipgen). r27-t3 table had 0x31 here (wrong). Static. [ida-queue-r28-u7.json]
 01985D3D	line_rpt	world72s [2074c45e6ac3:7] | Selector child+7FF6h and configuration +8008h. Source rows start at +1540h with count +2A40h. A separate rectangle follows.
 01985E1F	line_rpt	world72s [2074c45e6ac3:8] | Selector child+7FF8h, configuration +8018h. Independent of whether the second stream had items.
+01985EB8	line_rpt	world72t [7814b8fdc847:2] | ESI=12 for four rect-list primitives. EDX=24 at 01985ED2. Each primitive stores three XY vertices. This is not a single fullscreen triangle.
+01985ED7	line_rpt	world72t [7814b8fdc847:3] | Allocate twelve 24-byte immediate vertices. VS148 reads XY and remaps [0,1] to clip coordinates. PS299 exports a constant. Verified main effect 42 pass 4 on world72s.
+01985F40	line_rpt	world72t [7814b8fdc847:4] | Cursor advances by 72 bytes. First three XY pairs are (0,0), (0,1/256), (1,1/256) using 09AACE20 and 09AB4F50.
+01985F9F	line_rpt	world72t [7814b8fdc847:5] | Second rectangle x=0..1/256 and y=0..1. Four texels at the selected 1024 extent.
+0198600D	line_rpt	world72t [7814b8fdc847:6] | Third rectangle y=1..255/256 with x=0..1. Preserve original vertex order.
+01986078	line_rpt	world72t [7814b8fdc847:7] | Last rectangle x=255/256..1 and y=1..0. 019860A4 consumes all four before the optional third list.
 019860A4	line_rpt	world72s [2074c45e6ac3:9] | Immediate rectangle after 01985E1F. Child+7FE0h optional third-arm test follows at 01986157.
 019863F6	line_rpt	world72s [2074c45e6ac3:10] | Selector child+7FF7h and configuration +8010h. Source rows +2A44h count +3F44h, target +8030h. Mip generation at 01986435 still targets +8028h.
 0198642E	line_rpt	r28: mov rdi,[r15+8028] (child format-0x31 R8G8 1024^2 6-mip slot); call 01986435 -> GenerateMips 01987B40. Static. [ida-queue-r28-u7.json]

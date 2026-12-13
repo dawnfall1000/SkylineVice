@@ -148,7 +148,7 @@ P:`019850A0:231–285,710,1235`; `019874A0`:
 | Selected work | Color target | Producer / next dependency |
 |---|---|---|
 | draw1 latch/list branch | child+0x7FE8, RGBA8_UNORM512², six mips | separate **3-vertex prepass**, then item records; generate mips here |
-| draw2 | child+0x8028, RG8_UNORM1024², six mips | selected item pass, then its distinct sampled uses |
+| draw2 | child+0x8028, RG8_UNORM1024², six mips | selected item pass followed by four border rectangles from selector +7FF8, including for zero items |
 | draw3 iff child byte+32736==1 | child+0x8030, R8_UNORM1024², one mip | selected item pass; **no mipgen on this target** |
 | after draw3 branch | child+0x8028 | generate this target's mips, not +0x8030's |
 

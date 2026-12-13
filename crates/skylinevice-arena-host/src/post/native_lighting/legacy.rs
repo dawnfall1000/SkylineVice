@@ -36,9 +36,8 @@ impl LegacyTargetId {
 #[derive(Clone)]
 pub(crate) struct LegacyTarget {
     pub id: LegacyTargetId,
-    pub engine_view: u64,
-    pub engine_backing: u64,
-    pub publication: u64,
+    /// Registry key at acquisition. The shared Arc on both aliases pins this generation.
+    pub child: usize,
     pub backing_usage: vk::ImageUsageFlags,
     pub attachment: NativeBinding,
     pub sampled: NativeBinding,
@@ -46,12 +45,15 @@ pub(crate) struct LegacyTarget {
 impl LegacyTarget {
     pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
-            self.engine_view != 0 && self.engine_backing != 0 && self.publication != 0,
+            self.child != 0,
             "missing actual legacy target identity"
         );
         let (expected, size, mips) = self.id.facts();
         let NativeBinding::Image {
             image,
+            view,
+            role: chokes::ImageRole::Color,
+            dimensions,
             format,
             extent,
             range,
@@ -64,6 +66,10 @@ impl LegacyTarget {
         };
         let NativeBinding::Image {
             image: sampled,
+            view: sampled_view,
+            role: chokes::ImageRole::Sampled,
+            extent: sampled_extent,
+            dimensions: sampled_dimensions,
             format: f,
             range: r,
             usage: u,
@@ -74,7 +80,13 @@ impl LegacyTarget {
             bail!("legacy sampled alias is not an image")
         };
         ensure!(
-            *image == *sampled
+            *image != vk::Image::null()
+                && *view != vk::ImageView::null()
+                && *sampled_view != vk::ImageView::null()
+                && *dimensions == (mips, 1)
+                && dimensions == sampled_dimensions
+                && extent == sampled_extent
+                && *image == *sampled
                 && Arc::ptr_eq(lease, l)
                 && *format == expected
                 && *f == expected
@@ -163,7 +175,7 @@ pub(crate) struct LegacyDraw {
     pipeline: Arc<RasterPipeline>,
     draw: NativeDraw,
     scope: Scope,
-    /// A separate three-vertex prepass carries None, not one item.
+    /// Wind and the separate four-rectangle clear carry no item chunk.
     chunk: Option<LegacyItemChunk>,
 }
 impl LegacyDraw {
@@ -180,7 +192,7 @@ impl LegacyDraw {
         spec: DrawSpec,
         scope: Scope,
         target: &LegacyTarget,
-        dictionary_texture: &NativeBinding,
+        dictionary_texture: Option<&NativeBinding>,
         chunk: Option<LegacyItemChunk>,
     ) -> Result<Self> {
         stage_transform::checked_pass(db, &selected)?;
@@ -218,23 +230,24 @@ impl LegacyDraw {
                 "legacy settings/item constant slices are not actually bound");
             chunk.items * 6
         } else {
-            3
+            match target.id {
+                LegacyTargetId::First7fe8 => {
+                    // PS295 samples the texture selected by the dictionary lookup.
+                    let texture = dictionary_texture.context("wind ripple texture missing")?;
+                    ensure!(spec.descriptors.iter().any(|d| matches!(&d.resource,
+                        DescriptorResource::Image { binding, .. } if same_view(binding, texture))),
+                        "wind ripple dictionary texture is not bound");
+                    3
+                }
+                LegacyTargetId::Second8028 => rectangle_vertices(&spec.vertex)?,
+                LegacyTargetId::Optional8030 => bail!("third ripple draw requires item data"),
+            }
         };
         ensure!(
             matches!(spec.call, DrawCall::Auto { vertex_count, first_vertex:0, instances:1 } if vertex_count == vertices)
                 && spec.index.is_none(),
-            "legacy six-vertex item draw/prepass contract violated"
+            "legacy item, wind or rectangle draw contract violated"
         );
-        // The resource itself is supplied from the dictionary lookup by hash.
-        // Do not turn that texture hash into a synthetic technique selector.
-        if chunk.is_some() {
-            ensure!(spec.descriptors.iter().any(|d| matches!(&d.resource,
-                DescriptorResource::Image { binding, .. } if same_view(binding,dictionary_texture))),
-                "selected legacy item dictionary texture is not bound");
-        }
-        // The separate clear/prepass has only its actual reflected inputs.
-        // Do not fabricate an unused sampled descriptor merely because the
-        // surrounding legacy item producer selected a dictionary texture.
         let draw = pipeline.prepare(spec)?;
         Ok(Self {
             target: target.id,
@@ -245,6 +258,17 @@ impl LegacyDraw {
             chunk,
         })
     }
+}
+// 01985EB8 requests twelve 24-byte vertices. Expand the four source rectangles
+// to two triangles each before passing the stream to Vulkan. PS299 is constant.
+fn rectangle_vertices(bindings: &[(u32, BufferSlice)]) -> Result<u32> {
+    const VERTICES: u32 = 4 * 6;
+    ensure!(
+        matches!(bindings, [(_, v)] if v.buffer != vk::Buffer::null()
+            && v.range == u64::from(VERTICES) * 24),
+        "ripple clear requires four expanded rectangles with a 24-byte stride"
+    );
+    Ok(VERTICES)
 }
 fn same_slice(a: &BufferSlice, b: &BufferSlice) -> bool {
     a.buffer == b.buffer
@@ -285,7 +309,41 @@ pub(crate) struct LegacySelection {
     pub item_counts: [u32; 3],
     pub tail_fullscreen: bool,
     pub prepass_selection: Option<LegacyArmSelection>,
+    /// Child +7FF8, independent of the second item list's count.
+    pub rectangle_selection: LegacyArmSelection,
     pub item_selections: [Option<LegacyArmSelection>; 3],
+}
+#[derive(Debug, Eq, PartialEq)]
+enum ExpectedStep {
+    Draw(LegacyTargetId, Option<(u32, u32)>, LegacyArmSelection),
+    Mips(LegacyTargetId),
+}
+impl LegacySelection {
+    fn expected_steps(&self) -> Result<Vec<ExpectedStep>> {
+        use ExpectedStep::{Draw, Mips};
+        use LegacyTargetId::{First7fe8, Optional8030, Second8028};
+        let mut steps = Vec::new();
+        let items = |steps: &mut Vec<ExpectedStep>, target, arm: usize| -> Result<()> {
+            for chunk in item_chunks(self.item_counts[arm]) {
+                let selected = self.item_selections[arm].context("missing ripple item selection")?;
+                steps.push(Draw(target, Some(chunk), selected));
+            }
+            Ok(())
+        };
+        if self.first_draw {
+            steps.push(Draw(First7fe8, None, self.prepass_selection.context("missing wind selection")?));
+            items(&mut steps, First7fe8, 0)?;
+            steps.push(Mips(First7fe8));
+        }
+        items(&mut steps, Second8028, 1)?;
+        // 019860A4 follows 01985D3D even when no item vertices were emitted.
+        steps.push(Draw(Second8028, None, self.rectangle_selection));
+        if self.optional_third {
+            items(&mut steps, Optional8030, 2)?;
+        }
+        steps.push(Mips(Second8028));
+        Ok(steps)
+    }
 }
 pub(crate) struct LegacyProducer {
     pub image: vk::Image,
@@ -323,53 +381,32 @@ impl PreparedLegacy {
         for target in &targets {
             target.validate()?;
         }
-        let mut expected = Vec::new();
-        if selection.first_draw {
-            expected.push((LegacyTargetId::First7fe8, None, false)); // separate prepass
-            for c in item_chunks(selection.item_counts[0]) {
-                expected.push((LegacyTargetId::First7fe8, Some(c), false));
-            }
-            expected.push((LegacyTargetId::First7fe8, None, true));
-        }
-        for c in item_chunks(selection.item_counts[1]) {
-            expected.push((LegacyTargetId::Second8028, Some(c), false));
-        }
-        if selection.optional_third {
-            for c in item_chunks(selection.item_counts[2]) {
-                expected.push((LegacyTargetId::Optional8030, Some(c), false));
-            }
-        }
-        expected.push((LegacyTargetId::Second8028, None, true));
+        let expected = selection.expected_steps()?;
         ensure!(
             steps.len() == expected.len(),
             "legacy selected command/mip sequence is incomplete"
         );
-        for (step, (target, chunk, mips)) in steps.iter().zip(expected) {
+        for (step, expected) in steps.iter().zip(expected) {
+            let target = match step {
+                LegacyStep::Draw(draw) => draw.target,
+                LegacyStep::Mips(id) => *id,
+            };
             ensure!(
                 targets.iter().filter(|t| t.id == target).count() == 1,
                 "missing/duplicate selected legacy target"
             );
-            match step {
-                LegacyStep::Draw(draw) => ensure!(
-                    !mips
-                        && draw.target == target
+            match (step, expected) {
+                (LegacyStep::Draw(draw), ExpectedStep::Draw(id, chunk, arm)) => ensure!(
+                    draw.target == id
                         && draw.chunk.as_ref().map(|c| (c.first_item, c.items)) == chunk
-                        && (if chunk.is_none() {
-                            selection.prepass_selection
-                        } else {
-                            selection.item_selections[match target {
-                                LegacyTargetId::First7fe8 => 0,
-                                LegacyTargetId::Second8028 => 1,
-                                LegacyTargetId::Optional8030 => 2,
-                            }]
-                        })
-                        .is_some_and(|arm| arm.matches(&draw.selected)),
-                    "legacy prepass/item/chunk order differs from source"
+                        && arm.matches(&draw.selected),
+                    "legacy wind/item/rectangle order differs from source"
                 ),
-                LegacyStep::Mips(id) => ensure!(
-                    mips && *id == target && *id != LegacyTargetId::Optional8030,
-                    "legacy mipgen point differs from source (8030 has one mip)"
+                (LegacyStep::Mips(id), ExpectedStep::Mips(selected)) => ensure!(
+                    *id == selected,
+                    "legacy mipgen target differs from source"
                 ),
+                _ => bail!("legacy mipgen point differs from source"),
             }
         }
         // Validate blit support during preparation, before any prefix commands.

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72s](docs/engine/boundary-coverage/world62.md#world72s-lighting-ripple-producers) MV-06 selected five ripple passes and stopped on three null color views before submission.
-- **Next** - Trace the three view publications and native backing lifetimes. Implement wind, rectangle, item and mip recording. Extend the producer map beyond MV-06.
+- **Last boot** - [world72t](docs/engine/boundary-coverage/world62.md#world72t-native-ripple-bank-and-border-geometry) MV-06 acquired all three native image pairs, uploaded two foot ripples and the four border strips, then stopped before recording.
+- **Next** - Link wind, foot and border with their actual C0/C3 snapshots, fixed state and vertex layouts. Record both mip chains and verify downstream consumption.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72t)
+- [world72t](docs/engine/boundary-coverage/world62.md#world72t-native-ripple-bank-and-border-geometry) Native bank and border geometry. 73 release tests passed including Vulkan retirement. Strict 66-boot audit verified. Six sites verified after canonical reopen, one pseudo-C refresh, eight pool copies refreshed, Zword revision 61.
 
 ### 2026-12-13 (world72s)
 - [world72s](docs/engine/boundary-coverage/world62.md#world72s-lighting-ripple-producers) 65 focused release tests and 170 census tests passed. Strict receipt verified. Canonical reopen verified 13 names, 17 pseudo-C exports refreshed and Zword synced to revision 61.

@@ -271,6 +271,30 @@ impl DeferredLightingTarget {
         }
     }
 
+    fn sampled_binding(self: &Arc<Self>) -> NativeBinding {
+        let mut binding = self.mip_binding();
+        let NativeBinding::Image { role, view, .. } = &mut binding else {
+            unreachable!("deferred-lighting targets are images")
+        };
+        *role = ImageRole::Sampled;
+        *view = self.sampled_chain();
+        binding
+    }
+
+    fn base_binding(self: &Arc<Self>) -> Result<NativeBinding> {
+        let mut binding = self.mip_binding();
+        let NativeBinding::Image { view, range, clear, .. } = &mut binding else {
+            unreachable!("deferred-lighting targets are images")
+        };
+        let StartupClear::Color(value) = self.base.spec.clear else {
+            anyhow::bail!("expected a color clear for {:?}", self.slot)
+        };
+        *view = self.base.view;
+        *range = self.base.spec.range;
+        *clear = Some(value);
+        Ok(binding)
+    }
+
     /// r306: the child images receive no initial data; queue the first initialisation to the
     /// slot's clear tuple (ELF 0x09AB9640) for the next frame begin, before any scope reads them.
     fn register_fresh(self: &Arc<Self>, image: usize) -> Result<()> {
@@ -351,6 +375,16 @@ impl DeferredLightingTargets {
         .clone()
     }
 
+    fn render_inputs(&self) -> Result<[(NativeBinding, NativeBinding); 3]> {
+        use DeferredLightingSlot::*;
+        let pair = |slot| -> Result<_> {
+            let target = self.acquire(slot)
+                .with_context(|| format!("missing deferred-lighting target {slot:?}"))?;
+            Ok((target.base_binding()?, target.sampled_binding()))
+        };
+        Ok([pair(Format1c)?, pair(Format31)?, pair(Format3d)?])
+    }
+
     fn sampled_inputs(&self) -> Result<[Bound; 3]> {
         use DeferredLightingSlot::*;
         let input = |slot| -> Result<Bound> {
@@ -363,13 +397,7 @@ impl DeferredLightingTargets {
                     .with_context(|| format!("retired deferred-lighting generation for {slot:?}"))?;
                 let target = target.upgrade()
                     .with_context(|| format!("retired deferred-lighting target {slot:?}"))?;
-                let mut binding = target.mip_binding();
-                let NativeBinding::Image { role, view, .. } = &mut binding else {
-                    unreachable!("deferred-lighting targets are images")
-                };
-                *role = ImageRole::Sampled;
-                *view = target.sampled_chain();
-                Ok(binding)
+                Ok(target.sampled_binding())
             })))
         };
         Ok([input(Format1c)?, input(Format31)?, input(Format3d)?])
@@ -383,6 +411,17 @@ impl DeferredLightingTargets {
 }
 
 pub(crate) type ChildTargets = BTreeMap<(usize, usize), DeferredLightingTargets>;
+
+/// 0198571B, 01985B46 and 019861FE write the base levels in child field order.
+/// Hold one registry lock across all three acquisitions so replacement of the
+/// child cannot pair a color write with a different generation's sampled chain.
+pub(crate) fn render_inputs(image: usize, child: usize) -> Result<[(NativeBinding, NativeBinding); 3]> {
+    with_startup_deferred_lighting(|_, _, _, owners| {
+        owners.get(&(image, child))
+            .with_context(|| format!("missing deferred-lighting image {image:#x} child {child:#x}"))?
+            .render_inputs()
+    })?.context("deferred-lighting renderer unavailable")
+}
 
 /// 0093FBD8..0093FC31 reads the child in field order 7FE8, 8028, 8030.
 /// Capture one generation under the pool lock. Table reads can then acquire
@@ -571,6 +610,11 @@ mod tests {
     use super::*;
 
     #[test]
+    fn deferred_lighting_render_requires_whole_child() {
+        assert!(DeferredLightingTargets::default().render_inputs().is_err());
+    }
+
+    #[test]
     fn deferred_lighting_declaration_refuses_missing_child() {
         for enabled in [false, true] {
             let _gate = sv_frame::resource_access::DeclareScope::new(enabled);
@@ -684,6 +728,26 @@ mod tests {
                     &[barrier],
                 );
                 retired.push(Arc::downgrade(&target));
+            }
+            for ((color, sampled), slot) in bank.render_inputs()?.into_iter().zip([SLOTS[1], SLOTS[0], SLOTS[2]]) {
+                let target = bank.acquire(slot).unwrap();
+                let NativeBinding::Image {
+                    role: ImageRole::Color, view, image, range, clear, lease, dimensions, ..
+                } = color else { panic!("expected base color") };
+                assert_eq!(view, target.base.view);
+                assert_ne!(view, vk::ImageView::null());
+                assert_eq!(image, target.image());
+                assert_eq!((range.base_mip_level, range.level_count), (0, 1));
+                assert_eq!(dimensions, (slot.mip_levels(), 1));
+                assert_eq!(StartupClear::Color(clear.unwrap()), slot.spec().clear);
+                let NativeBinding::Image {
+                    role: ImageRole::Sampled, view, image: alias, range, lease: read, ..
+                } = sampled else { panic!("expected sampled chain") };
+                assert_eq!(alias, image);
+                assert_eq!(view, target.sampled_chain());
+                assert_eq!((range.base_mip_level, range.level_count), (0, slot.mip_levels()));
+                assert!(Arc::ptr_eq(&lease, &read));
+                assert!(Arc::ptr_eq(&lease, &(target as Lease)));
             }
             let inputs = bank.sampled_inputs()?;
             for (bound, slot) in inputs.iter().zip([SLOTS[1], SLOTS[0], SLOTS[2]]) {

@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01985EB8	SetRippleBorderVertexCount	01985EB8	ELF_BYTES_MATCH	PASS
+01985ED7	AllocateRippleBorderVertices	01985ED7	ELF_BYTES_MATCH	PASS
+01985F40	AdvanceRippleFirstBorderCursor	01985F40	ELF_BYTES_MATCH	PASS
+01985F9F	AdvanceRippleLeftBorderCursor	01985F9F	ELF_BYTES_MATCH	PASS
+0198600D	AdvanceRippleOppositeBorderCursor	0198600D	ELF_BYTES_MATCH	PASS
+01986078	AdvanceRippleRightBorderCursor	01986078	ELF_BYTES_MATCH	PASS

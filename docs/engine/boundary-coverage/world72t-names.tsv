@@ -1,0 +1,7 @@
+va	name	kind	comment
+01985EB8	SetRippleBorderVertexCount	code	ESI=12 for four rect-list primitives. EDX=24 at 01985ED2. Each primitive stores three XY vertices. This is not a single fullscreen triangle.
+01985ED7	AllocateRippleBorderVertices	code	Allocate twelve 24-byte immediate vertices. VS148 reads XY and remaps [0,1] to clip coordinates. PS299 exports a constant. Verified main effect 42 pass 4 on world72s.
+01985F40	AdvanceRippleFirstBorderCursor	code	Cursor advances by 72 bytes. First three XY pairs are (0,0), (0,1/256), (1,1/256) using 09AACE20 and 09AB4F50.
+01985F9F	AdvanceRippleLeftBorderCursor	code	Second rectangle x=0..1/256 and y=0..1. Four texels at the selected 1024 extent.
+0198600D	AdvanceRippleOppositeBorderCursor	code	Third rectangle y=1..255/256 with x=0..1. Preserve original vertex order.
+01986078	AdvanceRippleRightBorderCursor	code	Last rectangle x=255/256..1 and y=1..0. 019860A4 consumes all four before the optional third list.
