@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zi](docs/engine/boundary-coverage/world62.md#world70zi-masked-ocean-recording) 450 movie frames, 18 model and 12 proxy pass pairs and 12 ocean dispatches recorded. T0 waiting for water.
-- **Next** - Carry spectrum writes into keyframe production and verify prior contents for interpolation.
+- **Last boot** - [world70zj](docs/engine/boundary-coverage/world62.md#world70zj-ocean-keyframes-and-interpolation) 450 movie frames, 17 model and 12 proxy pass pairs. 75 ocean dispatches recorded on the frame primary. T0 waiting for wetupdate.
+- **Next** - Link exact CS729 and CS1446 writers to wetupdate and resolve the remaining queue producers.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zj)
+- [world70zj](docs/engine/boundary-coverage/world62.md#world70zj-ocean-keyframes-and-interpolation) 506 focused tests, Vulkan probe, 45 scan tests and 8 preflight checks passed. 2414 unresolved staged sites. Keyframe and interpolation sites use the verified world70zi IDA batch.
 
 ### 2026-12-13 (world70zi coverage)
 - [Archive and boundary audit](docs/howto/shader-coverage.md#world70zi-scan) checked 18,272 stages and 84,239 Scarlett requests. Three missing handlers affect 851 stages. Another 288 fail CFG construction. The last boot remains world70zi at the water wait.

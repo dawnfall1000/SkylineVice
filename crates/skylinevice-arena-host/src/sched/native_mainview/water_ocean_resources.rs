@@ -12,7 +12,8 @@ use ash::vk;
 use std::sync::Arc;
 use sv_shader::{Comp, ImageDim};
 
-fn constants(bytes: &[u8; 112]) -> Result<(Resource, Lease)> {
+pub(super) fn constants(bytes: &[u8]) -> Result<(Resource, Lease)> {
+    ensure!(!bytes.is_empty(), "empty water constants");
     crate::vk_device::with_startup_device(|instance, physical, device| {
         // SAFETY: the buffer is private until the complete coherent write.
         let mut buf = unsafe {
@@ -45,11 +46,12 @@ pub(super) struct Access {
     pub(super) range: vk::ImageSubresourceRange,
     pub(super) storage: bool,
     pub(super) immutable: bool,
+    pub(super) read_old: bool,
     pub(super) generation: u64,
     pub(super) alias: bool,
 }
 
-fn image_resource(view: vk::ImageView, access: Access) -> Resource {
+pub(super) fn image_resource(view: vk::ImageView, access: Access) -> Resource {
     // The eager TXD upload publishes a read-only image to every shader
     // stage. Ocean-owned images alternate between writes and sampled reads.
     let layout = if access.immutable {
@@ -74,7 +76,7 @@ fn image_resource(view: vk::ImageView, access: Access) -> Resource {
 // 01BC6090 creates the persistent spectrum and final targets as 2D
 // single-level images. The default alias has no independent subrange.
 // Only these exact targets can use this path.
-fn persistent(
+pub(super) fn persistent(
     m: &dyn TitleMemory,
     image: usize,
     record: usize,
@@ -155,6 +157,29 @@ pub(super) struct Step {
 // Prepare only. A complete packet still needs producer readiness, alias
 // transitions and a live recording before it can enter the queue.
 pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ocean: &Ocean) -> Result<Vec<Step>> {
+    // The ClearExtra branch sends the R16 primary directly to CS728.
+    prepare_impl(m, image, ocean, vk::Format::R16_SFLOAT)
+}
+
+pub(super) fn prepare_keyframe(
+    m: &dyn TitleMemory,
+    image: usize,
+    ocean: &Ocean,
+) -> Result<Vec<Step>> {
+    // 0249EBAD passes the keyframe ring's R32 destination to 061545E0.
+    ensure!(
+        ocean.dispatches.last().is_some_and(|d| d.variation == 3),
+        "keyframe requires CS728 output"
+    );
+    prepare_impl(m, image, ocean, vk::Format::R32_SFLOAT)
+}
+
+fn prepare_impl(
+    m: &dyn TitleMemory,
+    image: usize,
+    ocean: &Ocean,
+    primary_format: vk::Format,
+) -> Result<Vec<Step>> {
     let bank = crate::startup_row181_rest::water_programs(image)?;
     let stages = &ocean.dispatches;
     let extent = vk::Extent2D {
@@ -207,6 +232,7 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ocean: &Ocean) -> Resul
                     range,
                     storage: false,
                     immutable: true,
+                    read_old: false,
                     generation: 0,
                     alias: false,
                 };
@@ -250,6 +276,9 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ocean: &Ocean) -> Resul
                     );
                     src
                 }
+                (3, Input::Storage(0x0B17_758A)) => {
+                    persistent(m, image, record, primary_format, extent, true)?
+                }
                 (4, Input::Storage(0x0B17_7586)) => {
                     // 01BC6090 can use a keyed target for grid+70.
                     // world70zg cascade 2 publishes its +78 UAV in row 252.
@@ -277,6 +306,7 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ocean: &Ocean) -> Resul
                 range: v.range,
                 storage,
                 immutable: false,
+                read_old: false,
                 generation: v.generation,
                 alias: v.alias,
             };
@@ -331,6 +361,7 @@ mod tests {
                 range: vk::ImageSubresourceRange::default().level_count(1),
                 storage,
                 immutable,
+                read_old: false,
                 generation: if immutable { 0 } else { 1 },
                 alias: false,
             };

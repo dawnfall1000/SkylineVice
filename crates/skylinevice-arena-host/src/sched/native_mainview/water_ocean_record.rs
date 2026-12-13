@@ -1,9 +1,10 @@
-//! Type 17, 0249E72A..0249E783. Records only the selected masked grid loop.
+//! Type 17, 0249E72A..0249E783. Masked spectra, queued keyframes and interpolation.
 //! The queue release and wetupdate ticket belong to later producers.
 use super::{
-    services,
-    water_masked::Snapshot,
+    services, water_interpolate, water_keyframes,
+    water_masked::{Driver, Snapshot},
     water_ocean_resources::{self, Access, Step},
+    water_sim_grid,
 };
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::startup_reader_chokes::{self as chokes, Lease, Recording};
@@ -15,7 +16,7 @@ use sv_frame::{
 };
 
 struct Grid {
-    address: usize,
+    address: Option<usize>,
     steps: Vec<Step>,
 }
 
@@ -37,34 +38,56 @@ fn validate_access(prior: &mut Vec<Access>, access: Access) -> Result<()> {
         "ocean requires a single color plane"
     );
     let writer = prior.iter().find(|a| a.image == access.image);
-    if access.storage {
-        ensure!(
-            writer.is_none(),
-            "overlapping ocean writes {:?}",
-            access.image
-        );
-        prior.push(access);
-    } else {
-        let w = writer.context("ocean input needs a prior spectrum or transform writer")?;
+    if let Some(w) = writer {
         ensure!(
             w.format == access.format
                 && w.generation == access.generation
                 && w.alias == access.alias,
             "ocean writer generation changed"
         );
+    } else {
+        ensure!(
+            access.storage,
+            "ocean input needs a prior spectrum, transform or keyframe writer"
+        );
+        prior.push(access);
     }
     Ok(())
 }
 
-fn validate(grid: &Grid, rec: &Recording<'_>) -> Result<()> {
-    let mut writers = Vec::new();
+fn distinct(accesses: &[Access]) -> Result<()> {
+    for a in accesses.iter().filter(|a| a.storage) {
+        ensure!(
+            accesses.iter().filter(|b| b.image == a.image).count() == 1,
+            "overlapping ocean descriptors {:?}",
+            a.image
+        );
+        ensure!(
+            !a.read_old || !a.alias,
+            "interpolation cannot read a discarded alias"
+        );
+    }
+    Ok(())
+}
+
+fn validate(grid: &Grid, rec: &Recording<'_>, writers: &mut Vec<Access>) -> Result<()> {
     for step in &grid.steps {
+        distinct(&step.accesses)?;
         step.bindings.validate_dispatch(rec, step.groups)?;
         // Validate reads before appending any write of this dispatch.
         for storage in [false, true] {
             for &a in step.accesses.iter().filter(|a| a.storage == storage) {
-                validate_access(&mut writers, a)
-                    .with_context(|| format!("CS{} {:?}", 725 + step.variation, a.image))?;
+                validate_access(writers, a).with_context(|| {
+                    format!(
+                        "CS{} {:?}",
+                        if step.variation == 9 {
+                            1446
+                        } else {
+                            725 + step.variation
+                        },
+                        a.image
+                    )
+                })?;
             }
         }
     }
@@ -76,15 +99,27 @@ fn transition(
     rec: &mut Recording<'_>,
     access: Access,
     lease: &Lease,
+    first: bool,
 ) -> Result<usize> {
     if access.immutable {
         return Ok(0);
     }
-    if access.storage && access.alias {
+    if access.storage && access.alias && first {
         return chokes::begin_aliased_compute_write(rec, image, access.image, access.format, lease);
     }
     if access.storage {
-        chokes::drain_first_init_of(rec, image, access.image)?;
+        let initialized = chokes::drain_first_init_of(rec, image, access.image)?;
+        if access.read_old && first && !initialized {
+            let state = chokes::tracked_whole_access(image, access.image)?;
+            ensure!(
+                state.is_some_and(|s| s.access.intersects(
+                    vk::AccessFlags2::TRANSFER_WRITE | vk::AccessFlags2::SHADER_STORAGE_WRITE
+                )),
+                "CS1446 prior primary contents unverified {:?} generation {} state {state:?}",
+                access.image,
+                access.generation
+            );
+        }
     }
     chokes::apply_image_access(
         rec,
@@ -96,7 +131,9 @@ fn transition(
         Want::State(AccessState {
             layout: vk::ImageLayout::GENERAL,
             stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
-            access: if access.storage {
+            access: if access.read_old {
+                vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE
+            } else if access.storage {
                 vk::AccessFlags2::SHADER_STORAGE_WRITE
             } else {
                 vk::AccessFlags2::SHADER_SAMPLED_READ
@@ -112,7 +149,7 @@ pub(super) fn record(
     ctx: &mut JobCtx<'_>,
     snapshot: Snapshot,
 ) -> Result<()> {
-    if snapshot.updates.is_empty() {
+    if !matches!(snapshot.driver, Driver::Publish(flags) if flags & 8 != 0) {
         return Ok(());
     }
     let mut grids = Vec::new();
@@ -123,7 +160,7 @@ pub(super) fn record(
             .and_then(|ocean| water_ocean_resources::prepare(m, image, &ocean));
         match result {
             Ok(steps) => grids.push(Grid {
-                address: update.grid,
+                address: Some(update.grid),
                 steps,
             }),
             Err(err) => failures.push(err.context(format!("ocean grid {}", update.index))),
@@ -142,44 +179,100 @@ pub(super) fn record(
     ctx.select_range(7)?;
     let segment = *ctx.segment().context("missing ocean frame segment")?;
     let serial = ctx.job.serial;
-    services::with_job_recording(&mut |rec| {
-        let key = rec.key.context("missing ocean frame identity")?;
-        ensure!(segment == rec.command, "ocean segment changed");
-        for grid in &grids {
-            validate(grid, rec)?;
-        }
-        let mut barriers = 0;
-        let mut count = 0;
-        for grid in &grids {
-            for step in &grid.steps {
-                let lease: Lease = step.bindings.clone();
-                for &access in &step.accesses {
-                    barriers += transition(image, rec, access, &lease)?;
+    let mut writers = Vec::new();
+    let mut frame = None;
+    let mut recorded = Vec::new();
+    for phase in ["masked", "keyframes", "interpolation"] {
+        if phase == "keyframes" {
+            for f in water_keyframes::select(m, snapshot.scene, snapshot.last)? {
+                match water_ocean_resources::prepare_keyframe(m, image, &f.ocean) {
+                    Ok(steps) => grids.push(Grid {
+                        address: None,
+                        steps,
+                    }),
+                    Err(e) => failures.push(e.context(format!(
+                        "lane {} grid {} texture {:#x}",
+                        f.lane, f.index, f.texture
+                    ))),
                 }
-                // SAFETY: all grids validated before the first command,
-                // same primary, outside rendering. dispatch retains its
-                // descriptor set and all view, pipeline and buffer leases.
-                unsafe {
-                    step.bindings.dispatch(rec, step.groups)?;
-                }
-                count += 1;
             }
-            // 0249E76D clears the update flags on return from 061545E0.
-            m.put_u32(grid.address + 0xc, 0)?;
+        } else if phase == "interpolation" {
+            for i in 0..3 {
+                match water_sim_grid::select(m, i)
+                    .and_then(|grid| water_interpolate::prepare(m, image, &grid))
+                {
+                    Ok(step) => grids.push(Grid {
+                        address: None,
+                        steps: vec![step],
+                    }),
+                    Err(e) => failures.push(e.context(format!("interpolation grid {i}"))),
+                }
+            }
         }
-        sv_core::startup_guard_log::observe_once(
-            "ocean compute recorded",
-            snapshot.scene as u64,
-            || {
-                format!(
-                    "job=0249A640 serial={serial} frame={key:?} scene={:#x} grids={} dispatches={count} barriers={barriers}",
-                    snapshot.scene,
-                    grids.len()
-                )
-            },
-        );
-        Ok(())
-    })
+        if !failures.is_empty() {
+            let first = failures.remove(0);
+            return Err(first.context(format!(
+                "{phase}: {} grids prepared, other errors {failures:?}",
+                grids.len()
+            )));
+        }
+        if grids.is_empty() {
+            continue;
+        }
+        services::with_job_recording(&mut |rec| {
+            let key = rec.key.context("missing ocean frame identity")?;
+            ensure!(segment == rec.command, "ocean segment changed");
+            ensure!(*frame.get_or_insert(key) == key, "ocean frame changed");
+            for grid in &grids {
+                validate(grid, rec, &mut writers)?;
+            }
+            let mut barriers = 0;
+            let mut count = 0;
+            for grid in &grids {
+                for step in &grid.steps {
+                    let lease: Lease = step.bindings.clone();
+                    for &access in &step.accesses {
+                        let first = !recorded.contains(&access.image);
+                        barriers += transition(image, rec, access, &lease, first)?;
+                    }
+                    // SAFETY: all grids validated before the first command,
+                    // same primary, outside rendering. dispatch retains its
+                    // descriptor set and all view, pipeline and buffer leases.
+                    unsafe {
+                        step.bindings.dispatch(rec, step.groups)?;
+                    }
+                    for a in step.accesses.iter().filter(|a| a.storage) {
+                        if !recorded.contains(&a.image) {
+                            recorded.push(a.image);
+                        }
+                    }
+                    count += 1;
+                }
+                // 0249E76D clears the update flags on return from 061545E0.
+                if let Some(address) = grid.address {
+                    m.put_u32(address + 0xc, 0)?;
+                }
+            }
+            sv_core::startup_guard_log::observe_once(
+                match phase {
+                    "masked" => "ocean compute recorded",
+                    "keyframes" => "ocean keyframes recorded",
+                    _ => "ocean interpolation recorded",
+                },
+                snapshot.scene as u64,
+                || {
+                    format!(
+                        "job=0249A640 serial={serial} frame={key:?} scene={:#x} grids={} dispatches={count} barriers={barriers}",
+                        snapshot.scene,
+                        grids.len()
+                    )
+                },
+            );
+            Ok(())
+        })?;
+        grids.clear();
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -196,6 +289,7 @@ mod tests {
                 .layer_count(1),
             storage,
             immutable: false,
+            read_old: false,
             generation: 2,
             alias: true,
         }
@@ -215,10 +309,20 @@ mod tests {
                 alias: false,
                 ..access(false)
             },
-            access(true),
         ] {
             assert!(validate_access(&mut prior, bad).is_err());
         }
+        validate_access(&mut prior, access(true))?;
+        assert_eq!(prior.len(), 1);
+        assert!(distinct(&[access(true), access(true)]).is_err());
+        assert!(distinct(&[access(true), access(false)]).is_err());
+        assert!(
+            distinct(&[Access {
+                read_old: true,
+                ..access(true)
+            }])
+            .is_err()
+        );
         Ok(())
     }
 }

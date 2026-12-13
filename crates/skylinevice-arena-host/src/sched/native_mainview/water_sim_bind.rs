@@ -145,8 +145,8 @@ pub(super) fn lower(
             (true, Table::F, 1, 128) => Input::Constants,
             (true, Table::B, 2, 0 | 32) => Input::First,
             (true, Table::B, 3, 0 | 32) => Input::Second,
-            (true, Table::D, 4, 64 | 96) => Input::Primary,
-            (true, Table::D, 5, 64 | 96) | (false, Table::D, 5, 0) => Input::Extra,
+            (true, Table::D, 4, 64) => Input::Primary,
+            (true, Table::D, 5, 96) | (false, Table::D, 5, 0) => Input::Extra,
             _ => bail!(
                 "WaterSimMgrFx CS{expected} unexpected semantic {key:?} declarations={ids:x?}"
             ),

@@ -2453,3 +2453,7 @@ Normal startup played 450 movie frames and recorded 15 model and 12 proxy pass p
 ### world70zi Masked ocean recording
 
 At 0249A640 serial 44325 the frame primary recorded 12 mounted compute dispatches across three grids with 33 barriers. The job retains views and bindings through retirement. The first aliased write orders earlier image accesses before discarding the alias contents. Grid dirty flags clear after recording. T0 at 065125D1 still waits for wet production. The five-slot queue at 0249E7B5 and interpolation at 0249CCB0 follow this work. Mounted CS1446 reads its previous primary at +D4 and writes it at +100, so initialization and read/write access are required. No world completion or presentation verified.
+
+### world70zj Ocean keyframes and interpolation
+
+Normal startup recorded 75 dispatches on one frame primary at 0249A640 serial 50350, epoch 1253 slot 2 generation 416. The three masked grids used 12 dispatches and 33 barriers, the five pending queue lanes used 60 dispatches and 165 barriers across 15 grid outputs, then the three CS1446 interpolations used 12 barriers. The FIFO at 0249E7B5 selects state-zero lanes. The inlined grid setup at 0249E982 calls 00226870 at 0249EBAD with R32 keyframe storage. The CS1446 primary at USER2+64 has read/write access. Reuse requires the matching image generation and a prior writer. The +96 extra is a separate placed R16 target. Job 66 serial 50360 waits on the early release and job 82 serial 50379 still needs its dependency before wetupdate. No release, completion or visible world claimed.
