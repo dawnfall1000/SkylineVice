@@ -524,7 +524,7 @@ fn ps_vgpr_base(ena: u32, bit: usize) -> u32 {
 /// KytyPS5 ancillary lowering, semantics only). Only SampleId is provided natively: every reader of the VGPR must be
 /// a `v_bfe_u32` with inline-constant offset/width wholly inside [8, 12), so no other bit is ever observed.
 fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
-    crate::quadadj::ancillary_samples_only(prog, reg)
+    crate::quadadj::ancillary_samples_only(prog, reg, None)
 }
 
 fn pixel_entry(cx: &mut Ctx) -> Result<()> {
@@ -557,7 +557,12 @@ fn pixel_entry(cx: &mut Ctx) -> Result<()> {
     }
     if ancillary {
         let reg = ps_vgpr_base(ena, 13);
-        ancillary_samples_only(cx.prog, reg)?;
+        if cx.has_wave32_wqm() {
+            let plan = cx.exec_plan().ok_or_else(|| anyhow::anyhow!("missing Wave32 EXEC plan"))?;
+            crate::quadadj::ancillary_samples_only(cx.prog, reg, Some(&plan.covered_banks))?;
+        } else {
+            ancillary_samples_only(cx.prog, reg)?;
+        }
         // OpCapability SampleRateShading: SampleId makes the pipeline shade per sample, which is what the hardware
         // ancillary-enable bit requests.
         cx.b.capability(35);

@@ -321,7 +321,7 @@ fn classify(
 /// value when EXEC at the write still covers every entry lane: the only EXEC write allowed before it is
 /// `s_wqm exec, exec` (a superset of the entry mask); any other EXEC write keeps the entry value alive
 /// everywhere after it (conservative). Joins take the union of live values.
-pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
+pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32, wave32_banks: Option<&BTreeSet<u32>>) -> Result<()> {
     use std::collections::HashMap;
     let inline = |raw: u32| (128..=192).contains(&raw).then(|| raw - 128);
     let ins = &prog.ins;
@@ -394,8 +394,14 @@ pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
     };
     let first = *open.iter().next().unwrap();
     let Some(end) = ins.iter().position(|i| i.name == "s_endpgm") else { return Err(refuse(first)) };
-    let span = crate::wave::wqm_span(crate::api::Stage::Pixel, prog, end);
-    let Ok(mut facts) = crate::exec::lane_facts(prog, end, span, false) else { return Err(refuse(first)) };
+    // PS3117 reuses v5 at 0290 under narrowed, re-expanded Wave32 EXEC.
+    // Keep the static probe and Wave64 callers on their original proof.
+    let mut facts = if let Some(banks) = wave32_banks {
+        crate::exec::lane_facts_wave32(prog, end, banks)
+    } else {
+        let span = crate::wave::wqm_span(crate::api::Stage::Pixel, prog, end);
+        crate::exec::lane_facts(prog, end, span, false)
+    }.map_err(|_| refuse(first))?;
     let writers: Vec<usize> = ins[..end].iter().enumerate().filter(|(_, i)| full_vgpr_write(i, reg)).map(|(k, _)| k).collect();
     for &r in &open {
         if facts.covered_by_any(r, &writers) != Some(true) {
@@ -506,6 +512,27 @@ mod tests {
     fn words(ws: &[u32]) -> Program {
         let bytes: Vec<u8> = ws.iter().flat_map(|w| w.to_le_bytes()).collect();
         decode_program_general(&bytes).unwrap()
+    }
+
+    #[test]
+    fn wave32_ancillary_requires_full_overwrite_covering_read_exec() {
+        let mut code = [
+            0xbe87_037e, 0xbefe_097e, // save s7 and expand entry EXEC
+            0x7d84_0081, 0x8a08_6a07, // s8 = s7 & !vcc_lo
+            0xbefe_0908, // s_wqm_b32 exec_lo, s8
+            0x1004_00f9, 0x8686_06f0, // full SDWA write to v2
+            0xbf80_0000, // s_nop
+            0x7e06_0302, // v_mov_b32 v3, v2
+            0xbf81_0000,
+        ];
+        let banks = BTreeSet::new();
+        let check = |code: &[u32]| ancillary_samples_only(&words(code), 2, Some(&banks));
+        check(&code).unwrap();
+        code[7] = 0xbefe_0907; // widen to entry WQM before the read
+        assert!(check(&code).is_err());
+        code[7] = 0xbf80_0000;
+        code[6] = 0x8686_04f0; // WORD_0 leaves the upper half intact
+        assert!(check(&code).is_err());
     }
 
     #[test]

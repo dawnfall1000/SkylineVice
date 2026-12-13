@@ -48,7 +48,7 @@ pub(super) fn decode(i: &Inst) -> Option<(Kind, u32, Option<Opnd>, Option<Opnd>)
 }
 
 /// The only unconditional helper expansion is that of entry coverage in a
-/// rasterizer-created quad. Later expansions are limited to entry/all/empty masks.
+/// rasterizer-created quad. Later expansions may also broadcast a narrowed mask.
 /// No pre-expansion VGPR instructions: helpers must read rasterizer inputs or
 /// definitions made after expansion, not predicated stale values.
 pub(crate) fn span(ins: &[Inst]) -> Option<crate::exec::WqmSpan> {
@@ -201,6 +201,85 @@ impl Walker<'_> {
             && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
     }
 
+    // PS3117 0260..02F8. quad_any broadcasts the same EXEC bit to all
+    // four lanes of each quad. Different quads can still disagree, so keep
+    // the projected mask intact and use this fact only for derivatives.
+    fn reexpanded_quad32(&self, idx: usize, arm: Arm) -> bool {
+        let Some(&expand) = self.plan.quad_any.range(..idx).next_back() else {
+            return false;
+        };
+        let w = &self.ins[expand];
+        if w.enc != Enc::SOP1 || w.name != "s_wqm_b32" || w.sdst7() != EXEC
+            || !self.quad_site32(idx, arm)
+        {
+            return false;
+        }
+        // PS3117 03E0..05F4 branches rejoin before the sample at 069C.
+        // Check both arms for writes below. Only internal forward jumps
+        // can preserve the proof, and no outside edge may bypass the WQM.
+        for (j, op) in self.ins.iter().enumerate() {
+            if matches!(op.name, "s_setpc_b64" | "s_swappc_b64" | "s_rfe_b64" | "s_call_b64") {
+                return false;
+            }
+            if op.name == "s_branch" || op.name.starts_with("s_cbranch") {
+                let target = op.branch_target();
+                if expand < j && j < idx {
+                    if !self.prog.index_of(target).is_some_and(|t| j < t && t < idx) {
+                        return false;
+                    }
+                } else if w.pc < target && target <= self.ins[idx].pc {
+                    return false;
+                }
+            }
+        }
+        (expand + 1..idx).all(|j| {
+            let op = &self.ins[j];
+            // Access omits conditional destinations from definite writes.
+            let cmov_exec = op.name.starts_with("s_cmov")
+                && op.sdst7() + u32::from(op.name == "s_cmov_b64") >= EXEC;
+            !cmov_exec
+                && !matches!(op.name, "s_sendmsghalt" | "s_endpgm_saved" | "s_code_end" | "s_sethalt")
+                && self.written[j] & (3u128 << EXEC) == 0
+                && self.acc[j].is_some_and(|a| !a.writes_s(EXEC) && !a.writes_s(EXEC + 1))
+        })
+    }
+
+    // PS3117 5AE0..5AF0. pixel_export saves lane_active at the first VM
+    // export. The fragment epilogue applies that validity to every MRT.
+    fn terminal_mrt_mask32(&self, idx: usize, arm: Arm) -> bool {
+        const DONE: u32 = 1 << 11;
+        if arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty()
+            || idx + 1 != self.end || self.ins[self.end].name != "s_endpgm"
+        {
+            return false;
+        }
+        let mut first = idx;
+        while first > 0 && self.ins[first - 1].enc == Enc::EXP {
+            first -= 1;
+        }
+        if first == idx || !crate::io::export(&self.ins[first]).valid_mask {
+            return false;
+        }
+        for j in first..=idx {
+            let op = &self.ins[j];
+            let e = crate::io::export(op);
+            if e.target > 7 || e.mask == 0 || (op.w[0] & DONE != 0) != (j == idx)
+                || self.plan.arm_of[j].is_some() || self.exec_at[j] != self.exec_at[idx]
+            {
+                return false;
+            }
+        }
+        // No path can enter mid-sequence or skip the exports to the end.
+        self.ins[..first].iter().all(|op| {
+            if op.name == "s_branch" || op.name.starts_with("s_cbranch") {
+                let target = op.branch_target();
+                return target < self.ins[first].pc || target > self.ins[self.end].pc;
+            }
+            !matches!(op.name, "s_setpc_b64" | "s_swappc_b64" | "s_rfe_b64" | "s_call_b64")
+                && !(op.enc == Enc::EXP && op.w[0] & DONE != 0)
+        })
+    }
+
     pub(super) fn check_quad32(
         &mut self,
         idx: usize,
@@ -224,7 +303,9 @@ impl Walker<'_> {
             self.plan.whole_quad_at.insert(idx);
         }
         if derivative && !self.plan.arm_grads.contains_key(&idx) {
-            if st.exec != TRUE || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty() {
+            if (st.exec != TRUE && !self.reexpanded_quad32(idx, arm))
+                || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty()
+            {
                 return Err((
                     idx,
                     format!(
@@ -251,7 +332,7 @@ impl Walker<'_> {
         }
         if i.enc == Enc::EXP && i.w[0] & 15 != 0 && i.w[0] & (1 << 12) == 0 {
             let inactive = self.bdd.not(st.exec);
-            if self.bdd.and(self.e0, inactive) != FALSE {
+            if self.bdd.and(self.e0, inactive) != FALSE && !self.terminal_mrt_mask32(idx, arm) {
                 return Err((idx, "fragment output without a valid-mask export can leave a covered lane without a value".into()));
             }
         }
@@ -474,6 +555,78 @@ mod tests {
         let p = plan(&[SAVE_ODD, EXPAND, 0xbe86_0381, RESTORE, EXPAND_SAVED, END]).unwrap();
         assert_eq!(p.word_masks, [0, 3].into_iter().collect());
         assert_eq!(p.word_wqm.get(&4), Some(&true));
+    }
+
+    #[test]
+    fn derivative_accepts_narrowed_quad_broadcast_only_until_restore() {
+        let mut words = [
+            SAVE_ODD, EXPAND,
+            0x7d84_0081, // v_cmp_eq_u32 1, v0
+            0x8a08_6a07, // s_andn2_b32 s8, s7, vcc_lo
+            0xbefe_0908, // s_wqm_b32 exec_lo, s8
+            0xbf8c_c07f, // s_waitcnt
+            0xf080_0f08, 0x0183_0811, END,
+        ];
+        let p = plan(&words).unwrap();
+        assert!(p.quad_any.contains(&4));
+        assert!(p.whole_quad_at.contains(&6));
+        words[5] = RESTORE;
+        assert!(plan(&words).unwrap_err().1.contains("implicit derivatives"));
+    }
+
+    #[test]
+    fn derivative_reexpansion_requires_unchanged_exec_across_rejoined_arms() {
+        let mut words = [
+            SAVE_ODD, EXPAND, 0x7d84_0081, 0x8a08_6a07, 0xbefe_0908,
+            0xbf88_0001, // s_cbranch_execz to s_waitcnt
+            0x7e00_0280, // v_mov_b32 v0, 0
+            0xbf8c_c07f, // s_waitcnt
+            0xf080_0f08, 0x0183_0811, END,
+        ];
+        let p = plan(&words).unwrap();
+        assert!(p.quad_any.contains(&4));
+        assert!(p.whole_quad_at.contains(&8));
+        words[6] = RESTORE;
+        assert!(plan(&words).is_err());
+    }
+
+    #[test]
+    fn derivative_reexpansion_refuses_branch_and_alternate_entry() {
+        let mut words = [
+            SAVE_ODD, EXPAND, 0x7d84_0081, 0x8a08_6a07,
+            0xbf80_0000, 0xbefe_0908, 0xbf88_0000, // s_cbranch_execz to sample
+            0xf080_0f08, 0x0183_0811, END,
+        ];
+        assert!(plan(&words).is_err());
+        words[4] = 0xbf88_0002; // branch directly to sample over s_wqm_b32
+        words[6] = 0xbf80_0000;
+        assert!(plan(&words).is_err());
+    }
+
+    #[test]
+    fn terminal_mrt_pair_shares_first_valid_mask_only_on_same_path() {
+        let words = [
+            SAVE_ODD, EXPAND, 0x7d84_0081, 0x8a00_6a07, // s0 = s7 & !vcc_lo
+            0xbefe_0300, // PS3117 5ADC s_mov_b32 exec_lo, s0
+            0xf800_140f, 0x0000_0301, // MRT0 VM
+            0xf800_0c1f, 0x0000_0002, // MRT1 DONE
+            END,
+        ];
+        plan(&words).unwrap();
+        for (j, bit) in [(5, 12), (5, 11), (7, 11)] {
+            let mut bad = words;
+            bad[j] ^= 1 << bit; // missing VM, early DONE, missing DONE
+            assert!(plan(&bad).unwrap_err().1.contains("valid-mask export"));
+        }
+        let mut changed = words.to_vec();
+        changed.insert(7, 0xbefe_0380); // clear EXEC between exports
+        assert!(plan(&changed).unwrap_err().1.contains("valid-mask export"));
+        let mut bypass = words.to_vec();
+        bypass.insert(5, 0xbf88_0002); // s_cbranch_execz to MRT1
+        assert!(plan(&bypass).is_err());
+        let mut later = words.to_vec();
+        later.insert(9, 0xbf80_0000); // no immediate s_endpgm
+        assert!(plan(&later).unwrap_err().1.contains("valid-mask export"));
     }
 
     #[test]

@@ -435,7 +435,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
     walk_program(prog, end, wqm, entry_all, out, banks, wave32, entry, allow_quad_loops).map(|w| w.plan)
 }
 
-/// r49 integration: lane-set facts of a successful Wave64 planner walk (the pixel ancillary VGPR proofs of
+/// r49 integration: lane-set facts of a successful planner walk (the pixel ancillary VGPR proofs of
 /// `quadadj`). Every answer is over the walk's lane-exact EXEC BDDs; an instruction the walk did not visit once as
 /// straight-line code (inside a program loop, past the first `s_endpgm`, or a branch) has no answer (`None`).
 pub(crate) struct LaneFacts<'p> {
@@ -496,6 +496,18 @@ impl LaneFacts<'_> {
 /// The Wave64 planner walk of `prog` (first `s_endpgm` at `end`) kept for lane-set queries (`LaneFacts`).
 pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<LaneFacts<'_>, Why> {
     let w = walk_program(prog, end, wqm, entry_all, None, &BTreeSet::new(), false, 0, false)?;
+    Ok(walked_lane_facts(w))
+}
+
+/// Repeat the fragment Wave32 walk with the current projection's proven spill banks.
+pub(crate) fn lane_facts_wave32<'p>(prog: &'p Program, end: usize, banks: &BTreeSet<u32>) -> Result<LaneFacts<'p>, Why> {
+    let span = wqm32::span(&prog.ins[..=end]).ok_or_else(|| (0, "missing Wave32 WQM entry".into()))?;
+    let w = walk_program(prog, end, Some(span), false, None, banks, true, 0, false)?;
+    Ok(walked_lane_facts(w))
+}
+
+fn walked_lane_facts(w: Walker<'_>) -> LaneFacts<'_> {
+    let prog = w.prog;
     let mut looped = vec![false; prog.ins.len()];
     for (j, i) in prog.ins.iter().enumerate() {
         if i.name.starts_with("s_cbranch") || i.name == "s_branch" {
@@ -504,7 +516,7 @@ pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry
             }
         }
     }
-    Ok(LaneFacts { w, looped })
+    LaneFacts { w, looped }
 }
 
 #[allow(clippy::too_many_arguments)]

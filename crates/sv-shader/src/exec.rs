@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 mod plan;
 pub(crate) use plan::{plan_after_ngg, plan_wave32, wqm32};
 pub(crate) use plan::{CondSrc, ExecPlan};
-pub(crate) use plan::lane_facts;
+pub(crate) use plan::{lane_facts, lane_facts_wave32};
 pub(crate) use plan::PerInvocationScalars;
 
 /// The lowering plan of every branch of a projected program: `prove` (all skips erased) when it holds, else the
