@@ -304,6 +304,7 @@ struct Walker<'p> {
     bdd: Bdd,
     e0: u32,
     exec_at: Vec<u32>,
+    loop_reads: Option<Vec<Vec<u32>>>,
     effectful: Vec<bool>,
     side: Vec<bool>,
     written: Vec<u128>,
@@ -432,7 +433,7 @@ pub(crate) fn plan_after_ngg(prog: &Program, end: usize, entry: usize, banks: &B
 
 #[allow(clippy::too_many_arguments)]
 fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool) -> Result<ExecPlan, Why> {
-    walk_program(prog, end, wqm, entry_all, out, banks, wave32, entry, allow_quad_loops).map(|w| w.plan)
+    walk_program(prog, end, wqm, entry_all, out, banks, wave32, entry, allow_quad_loops, false).map(|w| w.plan)
 }
 
 /// r49 integration: lane-set facts of a successful planner walk (the pixel ancillary VGPR proofs of
@@ -445,6 +446,31 @@ pub(crate) struct LaneFacts<'p> {
 }
 
 impl LaneFacts<'_> {
+    /// PS4618 reuses v5 inside nested loops. Only a non-loop writer that
+    /// dominates the read can establish this fact. Check every mask visited
+    /// during the loop fixed point, including the entry and widened states.
+    /// No use of the last iteration as a proxy for earlier iterations.
+    pub(crate) fn loop_read_covered(&mut self, cfg: &crate::cfg::Cfg, r: usize, writers: &[usize]) -> bool {
+        if r >= self.w.end || !self.looped[r] || self.w.bdd.blown {
+            return false;
+        }
+        let block = |idx| cfg.blocks.iter().position(|b| b.first <= idx && idx <= b.last);
+        let Some(rb) = block(r) else { return false };
+        let Some(masks) = self.w.loop_reads.as_ref().and_then(|v| v.get(r)) else { return false };
+        if masks.is_empty() { return false; }
+        let mut covered = FALSE;
+        for &w in writers {
+            if w >= r || !self.known(w) || self.w.plan.arm_of[w].is_some() {
+                continue;
+            }
+            if block(w).is_some_and(|wb| crate::cfg::dominates(&cfg.idom, wb, rb)) {
+                covered = self.w.bdd.or(covered, self.w.exec_at[w]);
+            }
+        }
+        let missing = self.w.bdd.not(covered);
+        masks.iter().all(|&m| self.w.bdd.and(m, missing) == FALSE) && !self.w.bdd.blown
+    }
+
     fn known(&self, k: usize) -> bool {
         k < self.w.end && !self.looped[k] && !self.w.ins[k].name.starts_with("s_cbranch") && self.w.ins[k].name != "s_branch"
     }
@@ -495,14 +521,14 @@ impl LaneFacts<'_> {
 
 /// The Wave64 planner walk of `prog` (first `s_endpgm` at `end`) kept for lane-set queries (`LaneFacts`).
 pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<LaneFacts<'_>, Why> {
-    let w = walk_program(prog, end, wqm, entry_all, None, &BTreeSet::new(), false, 0, false)?;
+    let w = walk_program(prog, end, wqm, entry_all, None, &BTreeSet::new(), false, 0, false, false)?;
     Ok(walked_lane_facts(w))
 }
 
 /// Repeat the fragment Wave32 walk with the current projection's proven spill banks.
 pub(crate) fn lane_facts_wave32<'p>(prog: &'p Program, end: usize, banks: &BTreeSet<u32>) -> Result<LaneFacts<'p>, Why> {
     let span = wqm32::span(&prog.ins[..=end]).ok_or_else(|| (0, "missing Wave32 WQM entry".into()))?;
-    let w = walk_program(prog, end, Some(span), false, None, banks, true, 0, false)?;
+    let w = walk_program(prog, end, Some(span), false, None, banks, true, 0, false, true)?;
     Ok(walked_lane_facts(w))
 }
 
@@ -520,7 +546,7 @@ fn walked_lane_facts(w: Walker<'_>) -> LaneFacts<'_> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool) -> Result<Walker<'p>, Why> {
+fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool, track_loop_reads: bool) -> Result<Walker<'p>, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
     // r388 follow-up 6: per-half (Wave32 single-SGPR) mask operand reads only in the per-invocation model's retry
@@ -551,6 +577,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         bdd,
         e0,
         exec_at: vec![FALSE; n],
+        loop_reads: track_loop_reads.then(|| vec![vec![]; n]),
         effectful: vec![false; n],
         side: vec![false; n],
         written: vec![0; n],
@@ -888,6 +915,11 @@ impl Walker<'_> {
             }
             self.plan.arm_of[idx] = arm.id;
             self.exec_at[idx] = st.exec;
+            if !self.in_loop.is_empty() {
+                if let Some(reads) = &mut self.loop_reads {
+                    reads[idx].push(st.exec);
+                }
+            }
             let i = &self.ins[idx];
             if i.name.starts_with("s_cbranch") {
                 idx = self.branch(idx, hi, st, arm)?;

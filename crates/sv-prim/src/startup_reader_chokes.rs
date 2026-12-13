@@ -350,7 +350,7 @@ mod owners {
     }
 
     pub(super) fn probe(
-        image: usize, record: usize, field: Field, streamed_type: &mut Option<vk::ImageViewType>,
+        image: usize, record: usize, field: Field, streamed_type: &mut Option<vk::ImageViewType>, request_cube: bool,
     ) -> Result<Option<NativeBinding>> {
         #[cfg(feature = "fixture-support")]
         if fixture::enabled() { return fixture::probe(image, record, field); }
@@ -413,6 +413,12 @@ mod owners {
         // logged placeholder of the same view shape when the texels are not held natively.
         if field == Field::Descriptor {
             if let Some((streamed, view_type)) = texfamily::streamed_binding_typed(image, record)? {
+                let (streamed, view_type) = if request_cube && view_type == vk::ImageViewType::TYPE_2D {
+                    match streamed.solid_cube() {
+                        Some(cube) => (cube, vk::ImageViewType::CUBE),
+                        None => (streamed, view_type),
+                    }
+                } else { (streamed, view_type) };
                 *streamed_type = Some(view_type);
                 return Ok(Some(NativeBinding::Image {
                     owner: if streamed.placeholder { texfamily::PLACEHOLDER_OWNER } else { texfamily::STREAMED_OWNER },
@@ -498,11 +504,11 @@ pub mod fixture {
 }
 
 fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
-    probe_with_type(image, record, field, &mut None)
+    probe_with_type(image, record, field, &mut None, false)
 }
 
 fn probe_with_type(
-    image: usize, record: usize, field: Field, streamed_type: &mut Option<vk::ImageViewType>,
+    image: usize, record: usize, field: Field, streamed_type: &mut Option<vk::ImageViewType>, request_cube: bool,
 ) -> Result<Probe> {
     *streamed_type = None;
     ensure!(record != 0, "null view record");
@@ -511,7 +517,7 @@ fn probe_with_type(
             return Ok(Probe::Native(binding));
         }
     }
-    if let Some(binding) = owners::probe(image, record, field, streamed_type)? {
+    if let Some(binding) = owners::probe(image, record, field, streamed_type, request_cube)? {
         return Ok(Probe::Native(binding));
     }
     let resolvers = RESOLVERS.lock().ok().context("reader resolver lock poisoned")?.clone();
@@ -563,13 +569,13 @@ pub fn resolve_inline(image: usize, buffer: &crate::startup_ctx_inline_buffer::I
 
 /// Native binding behind a guest view record, for the lowered draw/copy owners.
 pub fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
-    resolve_descriptor(image, record, &mut None)
+    resolve_descriptor(image, record, &mut None, false)
 }
 
 fn resolve_descriptor(
-    image: usize, record: usize, streamed_type: &mut Option<vk::ImageViewType>,
+    image: usize, record: usize, streamed_type: &mut Option<vk::ImageViewType>, request_cube: bool,
 ) -> Result<Option<NativeBinding>> {
-    Ok(match probe_with_type(image, record, Field::Descriptor, streamed_type)? {
+    Ok(match probe_with_type(image, record, Field::Descriptor, streamed_type, request_cube)? {
         Probe::Native(binding) => Some(binding),
         Probe::Stock => None,
         Probe::Unresolved(why) => bail!("view {record:#x}: {why}"),
@@ -582,8 +588,16 @@ fn resolve_descriptor(
 pub fn resolve_binding_with_view_type(
     image: usize, record: usize,
 ) -> Result<Option<(NativeBinding, Option<vk::ImageViewType>)>> {
+    resolve_sampled_shape(image, record, false)
+}
+
+/// Only a producer-proven solid texture has a second representation.
+/// The original resolver order, typed view and generation lease stay together.
+pub fn resolve_sampled_shape(
+    image: usize, record: usize, request_cube: bool,
+) -> Result<Option<(NativeBinding, Option<vk::ImageViewType>)>> {
     let mut view_type = None;
-    let Some(binding) = resolve_descriptor(image, record, &mut view_type)? else { return Ok(None) };
+    let Some(binding) = resolve_descriptor(image, record, &mut view_type, request_cube)? else { return Ok(None) };
     if view_type.is_none() && matches!(&binding, NativeBinding::Image { .. }) {
         view_type = crate::startup_prim_texfamily::view_type_of(image, record);
     }

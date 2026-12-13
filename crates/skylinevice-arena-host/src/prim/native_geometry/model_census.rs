@@ -276,6 +276,70 @@ fn mounted_model_family_direct_materials() -> Result<()> {
 
 #[test]
 #[ignore = "requires local retail shader archive"]
+fn mounted_model_family_base_cube_gradients() -> Result<()> {
+    use std::process::{Command, Stdio};
+    use sv_shader::harness::spvcheck;
+
+    let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let name = "standard_2lyr_interior";
+    let effect = ready.effect(name).context("missing interior effect")?;
+    let pass = effect.passes.iter().find(|p| p.ordinal == 4).context("missing interior pass 4")?;
+    let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = &pass.stages else {
+        anyhow::bail!("missing interior stage pair");
+    };
+    assert_eq!((vertex.ordinal, pixel.ordinal), (2938, 3265));
+    let ms = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+    let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *pixel)?;
+    let kind = super::super::material_bind::model_pair(name, pass.ordinal, &ms, &ps)
+        .context("unclaimed interior stage pair")?;
+    let mut slots = std::collections::BTreeMap::new();
+    let link = link_graphics_pass(&ready, effect, name, pass.ordinal, &mut |class, hash| {
+        let next = (slots.len() + 1) as u16;
+        *slots.entry((class, hash)).or_insert(next << 2)
+    })?;
+    let user = PassUserData::from_link_bytes(link.user)?;
+    let validator = std::env::var_os("SV_DIRECT_SPIRV_VAL");
+    let lower = |selection| -> Result<mesh_draw::MeshPass> {
+        let mesh = mesh_draw::lower_mesh_variant(
+            &ready, &pass.stages, EnabledShaderFeatures::default(), selection,
+        )?;
+        let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
+        let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+        let _samplers = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
+        let (mut joined, _) = super::proxy_bank::claim_model(&plan, &mesh.mesh().lowered)?;
+        let _layout = super::model_material::claim(&mut joined, &mesh, kind)?;
+        for stage in &mesh.stages {
+            let code = &stage.lowered.spirv;
+            let report = spvcheck::check_module(code);
+            ensure!(report.ok(), "{selection:?} {:?}: {:?}", stage.flags, report.errors);
+            if let Some(tool) = &validator {
+                let mut child = Command::new(tool).args(["--target-env", "vulkan1.3", "-"])
+                    .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+                let sent = child.stdin.take().context("missing validator stdin")?
+                    .write_all(&spvcheck::bytes_from_words(code));
+                let result = child.wait_with_output()?;
+                ensure!(result.status.success(), "spirv-val {selection:?} {:?}: {}", stage.flags,
+                    String::from_utf8_lossy(&result.stderr).trim());
+                sent?;
+            }
+        }
+        Ok(mesh)
+    };
+    let model = lower(mesh_draw::Selection::Model)?;
+    let cube = lower(mesh_draw::Selection::ModelBaseCube)?;
+    // The material claim above requires exactly [mesh, pixel] for both variants.
+    for (a, b) in model.stages.iter().zip(&cube.stages) {
+        assert_eq!(a.lowered.key, b.lowered.key);
+        assert_eq!(a.lowered.descriptors, b.lowered.descriptors);
+        assert_eq!(a.lowered.push, b.lowered.push);
+    }
+    ensure!(model.stages[0].lowered.spirv == cube.stages[0].lowered.spirv, "MS2938 changed");
+    ensure!(model.stages[1].lowered.spirv != cube.stages[1].lowered.spirv, "PS3265 variant unchanged");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
 fn mounted_model_family() -> Result<()> {
     let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let mut report: Box<dyn Write> = match std::env::var_os("SV_MODEL_CENSUS") {

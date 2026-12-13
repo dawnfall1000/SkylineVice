@@ -287,6 +287,8 @@ pub(crate) enum Selection {
     Proxy,
     Cleared,
     Model,
+    /// Same engine list, different sampled-image contract and pipeline layout.
+    ModelBaseCube,
 }
 
 pub(crate) fn lower_mesh_variant(
@@ -303,7 +305,7 @@ pub(crate) fn lower_mesh_variant(
     let material = match selection {
         Selection::Proxy => proxy_contract::material_code(&input, false),
         Selection::Cleared => proxy_contract::material_code(&input, true),
-        Selection::Direct | Selection::Model => None,
+        Selection::Direct | Selection::Model | Selection::ModelBaseCube => None,
     };
     if let Some(code) = material.as_deref() {
         input.code = code;
@@ -332,28 +334,42 @@ pub(crate) fn lower_mesh_variant(
                 "{} missing primary list {opcode} operand {literal:#x}", input.key);
         }
     }
-    use sv_shader::ngg::mesh_lower::{MeshSelection, needs_mesh_link, lower_mesh_pair_with_budget};
+    use sv_shader::ngg::mesh_lower::{MeshSelection, needs_mesh_link, lower_mesh_pair_with_pixel_reflection};
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
-    if matches!(selection, Selection::Proxy | Selection::Model) {
+    if matches!(selection, Selection::Proxy | Selection::Model | Selection::ModelBaseCube) {
         reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
     }
     let route = match selection {
-        Selection::Model => MeshSelection::Model(&reflection),
+        Selection::Model | Selection::ModelBaseCube => MeshSelection::Model(&reflection),
         Selection::Proxy => MeshSelection::Proxy(&reflection),
         Selection::Direct | Selection::Cleared => MeshSelection::Direct,
     };
     // Both halves of a packed varying and P0 mirrors must agree before
     // either program enters the cache. Keep the chosen list route intact.
     let pixel = fragment.map(|id| sv_shader::fxdb::pass_stage_input(readiness, pass, id)).transpose()?;
+    let mut pixel_reflection = sv_shader::reflect::ReflectOptions::default();
+    if selection == Selection::ModelBaseCube {
+        let ps = pixel.as_ref().context("missing base cube fragment")?;
+        ensure!(vertex.family == 0 && ps.key.family == 1, "unexpected base cube stages");
+        let sites = super::material_bind::interior_gradient_sites(
+            (vertex.ordinal, sv_shader::fnv1a64(input.code)),
+            (ps.key.ordinal, sv_shader::fnv1a64(ps.code)),
+        ).context("unverified base cube shader pair")?;
+        pixel_reflection.base_cube_gradients.extend(sites);
+    }
     let (mesh, paired_pixel) = if let Some(ps) = pixel && needs_mesh_link(&input, &ps)? {
         // Offline inventories have no negotiated device. The live path
         // selects its interface before either stage enters the device cache.
         let budget = enabled.mesh_shader().map_or(u32::MAX, |caps| caps.param_budget());
         let (mesh, pixel) = crate::startup_sv_pixel_binding::lower_stage(&ps, &options, enabled,
-            |pixel, opts| lower_mesh_pair_with_budget(&input, pixel, &options, opts, route, budget))?;
+            |pixel, opts| lower_mesh_pair_with_pixel_reflection(&input, pixel, &options, opts, route, budget, &pixel_reflection))?;
         (mesh, Some(pixel))
     } else {
-        (route.lower_stage(&input, &options)?, None)
+        let fragment = if selection == Selection::ModelBaseCube {
+            let ps = sv_shader::fxdb::pass_stage_input(readiness, pass, fragment.context("missing base cube PS")?)?;
+            Some(crate::startup_sv_pixel_binding::lower_stage_with_reflection(&ps, &options, &pixel_reflection, enabled)?)
+        } else { None };
+        (route.lower_stage(&input, &options)?, fragment)
     };
     let user_end = |id: crate::startup_effect_readiness::StageId| -> Result<u16> {
         let program = readiness.stage(id).and_then(|s| s.program.as_ref())

@@ -482,6 +482,9 @@ pub struct NativeImage {
     /// immutable, so `first_mip` identifies it. At most `mips` entries. Handles are owned by
     /// `views` (created with `make_view`) and die with the image; this map only memoizes them.
     streamed_sampled_views: Mutex<HashMap<u32, vk::ImageView>>,
+    // A one-level solid image can supply both a planar and a cube input.
+    // The generation owns both representations. The cube has no back link.
+    solid_cube: OnceLock<(Arc<NativeImage>, vk::ImageView)>,
     // Only the engine's OneScalar2d default can own a Dref counterpart.
     one_depth: Mutex<Option<Box<one_depth::Cached>>>,
     // Created before replacing the old generation. `views` owns the handle.
@@ -762,6 +765,42 @@ pub(crate) fn streamed_backing_for(
     Ok(Ok((Arc::new(NativeBacking { image: Arc::new(img), desc: *desc, generation, clear: [0.0; 4] }), true)))
 }
 
+/// Called at the producer after proving that every texel in the only
+/// resident block has the same value. Copy the original encoded block, so
+/// sRGB conversion, component mapping and alpha use the same sampler path.
+pub(crate) fn publish_solid_cube(
+    image: usize, native: &NativeBacking, block: &[u8], upload: StreamedUpload,
+) -> Result<()> {
+    let source = &native.image;
+    let d = native.desc;
+    ensure!((d.w, d.h, d.kind, d.cnt, d.mips, d.samples) == (4, 4, 1, 1, 1, 0)
+        && source.layers == 1 && source.mips == 1, "invalid solid texture shape");
+    let desc = Desc { kind: 2, cnt: 6, ..d };
+    let cube = with_startup_device(|inst, phys, dev| {
+        make_sampled_image_on_device(inst, phys, dev, &desc, source.format, source.swizzle)
+    })?.map_err(|why| anyhow::anyhow!("solid cube image: {why}"))?;
+    let cube = Arc::new(cube);
+    let r = ViewRange { view_type: vk::ImageViewType::CUBE, first_mip: 0, mips: 1, first_layer: 0, layers: 6 };
+    let (view, _) = make_view(&cube, r, Role::Sampled, None)?.context("solid cube sampled view")?;
+    upload(image, &cube, 0, &[block.repeat(6)], true)?;
+    source.solid_cube.set((cube, view)).map_err(|_| anyhow::anyhow!("duplicate solid cube publication"))
+}
+
+impl StreamedBinding {
+    pub(crate) fn solid_cube(&self) -> Option<Self> {
+        if self.placeholder || self.range.base_mip_level != 0 || self.range.level_count != 1
+            || self.range.base_array_layer != 0 || self.range.layer_count != 1 {
+            return None;
+        }
+        let (image, view) = self.image.solid_cube.get()?;
+        sv_core::startup_guard_log::observe_once("streamed solid cube", self.format.as_raw() as u64, ||
+            format!("planar={:?} cube={:?} format={:?}", self.image.image, image.image, self.format));
+        Some(Self { view: *view, format: self.format, image: image.clone(),
+            range: vk::ImageSubresourceRange { layer_count: 6, ..self.range },
+            placeholder: false, placeholder_reason: None })
+    }
+}
+
 /// r170: a sampled-only 2D / 2D-array image (SAMPLED | TRANSFER_DST, OPTIMAL tiling) for a
 /// resident streamed chain. `Ok(Err(reason))` names exactly why the device cannot create it.
 fn make_sampled_image_on_device(
@@ -848,6 +887,7 @@ fn make_sampled_image_on_device(
             attachment_route: AttachmentRoute::Identity,
             views: Mutex::new(Vec::new()),
             streamed_sampled_views: Mutex::new(HashMap::new()),
+            solid_cube: OnceLock::new(),
             one_depth: Mutex::new(None),
             standalone_color_view: None,
             placement: None,
@@ -2381,6 +2421,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             attachment_route: route,
             views: Mutex::new(Vec::new()),
             streamed_sampled_views: Mutex::new(HashMap::new()),
+            solid_cube: OnceLock::new(),
             one_depth: Mutex::new(None),
             standalone_color_view: None,
             placement: None,
@@ -6238,6 +6279,44 @@ mod entity_assets_texture_tests;
 #[cfg(test)]
 #[path = "streamed_resource_tests.rs"]
 mod streamed_resource_tests;
+
+#[cfg(all(test, feature = "fixture-support"))]
+#[test]
+fn streamed_view_solid_cube_uses_the_same_block_and_retires_with_generation() {
+    use crate::{startup_reader_chokes::resolve_sampled_shape, test_device};
+    let _serial = test_device::serial();
+    test_device::register();
+    let gpu = test_device::dev();
+    let image = 0x5701_9200;
+    let shell = [0usize; 24];
+    let backing = shell.as_ptr() as usize;
+    let record = backing + 0x60;
+    let desc = Desc { w: 4, h: 4, cnt: 1, kind: 1, fmt: 77, tile: 5, samples: 0, mips: 1, f11: 0, f13: 0 };
+    let img = make_sampled_image_on_device(&gpu.instance, gpu.physical, &gpu.device, &desc,
+        vk::Format::BC3_UNORM_BLOCK, vk::ComponentMapping::default()).unwrap().unwrap();
+    let native = Arc::new(NativeBacking { image: Arc::new(img), desc, generation: 1, clear: [0.0; 4] });
+    let block = [255, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0];
+    publish_solid_cube(image, &native, &block, |_, dst, first, levels, whole| {
+        assert_eq!((dst.layers, first, levels.len(), whole), (6, 0, 1, true));
+        assert_eq!(levels[0], [255, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0].repeat(6));
+        Ok(())
+    }).unwrap();
+    streamed_register_view(image, backing, record, &desc, None);
+    streamed_publish(image, backing, native.clone(), StreamedState {
+        valid: true, dropped_levels: 0, uploaded_from: 0, uploads: 1, view: vk::ImageView::null(),
+    });
+    let cube = Arc::downgrade(&native.image.solid_cube.get().unwrap().0);
+    let resolve = |request| resolve_sampled_shape(image, record, request).unwrap().unwrap();
+    let (held, ty) = resolve(true);
+    assert_eq!(ty, Some(vk::ImageViewType::CUBE));
+    assert_eq!(resolve(false).1, Some(vk::ImageViewType::TYPE_2D));
+    assert!(invalidate_streamed_content(image, backing));
+    retire_backing(image, backing);
+    drop(native);
+    assert!(cube.upgrade().is_some());
+    drop(held);
+    assert!(cube.upgrade().is_none());
+}
 
 #[cfg(all(test, feature = "fixture-support"))]
 #[test]

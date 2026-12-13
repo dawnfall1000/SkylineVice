@@ -982,6 +982,10 @@ pub struct ReflectOptions {
     /// 2D-array view (relative to T# BASE_ARRAY), with no cross-face filter taps,
     /// clamp-to-edge XY sampling and finite face coordinates in signed i32 range.
     pub cube_face_arrays: BTreeSet<String>,
+    /// Instruction byte PCs where the material proves that a D2 gradient
+    /// sample addresses the base face of a runtime cube view. Include these
+    /// in the program cache key. Every requested site must be verified.
+    pub base_cube_gradients: BTreeSet<u32>,
     /// Per-program proof for explicit gathers of normalized float 2D red,
     /// integral LOD, transparent-black border and unrestricted mip range.
     /// Include this option in any program cache key.
@@ -1252,6 +1256,9 @@ impl Resolver<'_> {
 pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) -> Result<Reflection, ReflectError> {
     let blocks = build_blocks(prog);
     if blocks.is_empty() {
+        if let Some(&pc) = opts.base_cube_gradients.first() {
+            return Err(ReflectError::Unsupported { pc, what: "missing base-face cube gradient site".into() });
+        }
         return Ok(Reflection::default());
     }
     let user = usize::from(input.user_sgprs).min(16);
@@ -1383,6 +1390,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut accs: BTreeMap<Resource, Acc> = BTreeMap::new();
     let mut samps: BTreeMap<String, SampEntry> = BTreeMap::new();
     let mut site_keys: Vec<(u32, Option<Resource>, Option<String>)> = vec![];
+    let mut pending_cube_gradients = opts.base_cube_gradients.clone();
     // A snapshot must execute on every path to its use. A cross-block reaching Ld by
     // itself is not enough: the provenance join can merge Ld with Undef.
     let mut bypass_cache: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
@@ -1561,6 +1569,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(|w| perr_of(&site.syms, w))? else {
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
+                let mut view_dim = img.dim;
                 if o.dynamic {
                     let storage = opts.storage_formats.get(&o.key());
                     let r16 = storage == Some(&StorageImageFormat::R16Uint);
@@ -1602,6 +1611,16 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     } && storage.is_none()
                         && opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float)
                         && !img.unorm && !img.a16 && !img.d16 && !img.tfe && !img.lwe && img.dmask != 0;
+                    // The address layout stays D2 (four gradients and two
+                    // coordinates, optionally MinLod). Only the T# view changes.
+                    if pending_cube_gradients.remove(&pc) {
+                        if !grad_or_array_sample || img.dim != ImageDim::D2
+                            || o.key() != "USER[0]{0x10}+0x0[]" || opts.cube_face_arrays.contains(&o.key())
+                        {
+                            return Err(unsup("base-face cube gradient needs a normalized float pixel D2 sample_d or sample_d_cl on USER[0]{0x10}+0x0[]"));
+                        }
+                        view_dim = ImageDim::Cube;
+                    }
                     let supported_image_use = d1_read || cube_sample || grad_or_array_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
@@ -1667,7 +1686,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     e.compare |= compare;
                     e.unorm |= img.unorm;
                 }
-                let view = match (o.dynamic, img.dim) {
+                let view = match (o.dynamic, view_dim) {
                     (true, ImageDim::D1) => View::RuntimeD1,
                     (true, ImageDim::D2Array) => View::RuntimeD2Array,
                     (true, ImageDim::Cube) => View::RuntimeCube,
@@ -1681,13 +1700,13 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
                 acc.is_image = true;
                 match acc.dim {
-                    Some(d) if d != img.dim => {
+                    Some(d) if d != view_dim => {
                         return Err(ReflectError::Conflict {
                             key: format!("pc {pc:#x}"),
-                            what: format!("descriptor used with two dimensions ({d:?} and {:?})", img.dim),
+                            what: format!("descriptor used with two dimensions ({d:?} and {view_dim:?})"),
                         });
                     }
-                    _ => acc.dim = Some(img.dim),
+                    _ => acc.dim = Some(view_dim),
                 }
                 match img.kind {
                     ImageKind::Store { .. } => acc.stored = true,
@@ -1714,6 +1733,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             }
             MemInst::Ds(_) => {}
         }
+    }
+
+    if let Some(&pc) = pending_cube_gradients.first() {
+        return Err(ReflectError::Unsupported { pc, what: "no verified runtime base-face cube gradient at requested PC".into() });
     }
 
     // ---- bindings: buffers and images in first-use order, then samplers

@@ -403,9 +403,24 @@ pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32, wave32_banks: Opt
         crate::exec::lane_facts(prog, end, span, false)
     }.map_err(|_| refuse(first))?;
     let writers: Vec<usize> = ins[..end].iter().enumerate().filter(|(_, i)| full_vgpr_write(i, reg)).map(|(k, _)| k).collect();
+    let cfg = std::cell::OnceCell::new();
+    let preheaders = std::cell::OnceCell::new();
     for &r in &open {
-        if facts.covered_by_any(r, &writers) != Some(true) {
-            return Err(refuse(r));
+        match facts.covered_by_any(r, &writers) {
+            Some(true) => {}
+            None if wave32_banks.is_some() && r < end => {
+                let graph = cfg.get_or_init(|| crate::cfg::build(prog).ok())
+                    .as_ref().ok_or_else(|| refuse(r))?;
+                // In a gather waterfall every iteration takes a subset of
+                // the pending mask saved before the first partition.
+                let gather = ins[r].name == "v_movrels_b32" && preheaders
+                    .get_or_init(|| crate::wave::relative_preheaders(prog, graph))
+                    .get(&r).is_some_and(|&save| facts.covered_by_any(save, &writers) == Some(true));
+                if !gather && !facts.loop_read_covered(graph, r, &writers) {
+                    return Err(refuse(r));
+                }
+            }
+            _ => return Err(refuse(r)),
         }
     }
     Ok(())
@@ -516,6 +531,41 @@ mod tests {
     fn words(ws: &[u32]) -> Program {
         let bytes: Vec<u8> = ws.iter().flat_map(|w| w.to_le_bytes()).collect();
         decode_program_general(&bytes).unwrap()
+    }
+
+    #[test]
+    fn wave32_loop_reads_require_dominating_full_coverage() {
+        let banks = BTreeSet::new();
+        let check = |code: &[u32]| ancillary_samples_only(&words(code), 5, Some(&banks));
+        let mut code = [
+            0xbe87_037e, 0xbefe_097e, 0x7d84_0081, 0x8a08_6a07, 0xbefe_0908,
+            0x100a_5c31, // v5 overwritten after narrowing
+            0xbe80_0380, // s0 = 0
+            0x8100_8100, 0x7e06_0305, // loop: ++s0, read v5
+            0xbf04_8800, 0xbf85_fffc, 0xbf81_0000,
+        ];
+        check(&code).unwrap();
+        code[6] = 0xbefe_0907; // widen to entry WQM
+        assert!(check(&code).is_err());
+        code[6] = 0xbe80_0380;
+        code[5] = 0xbf80_0000;
+        assert!(check(&code).is_err());
+    }
+
+    #[test]
+    fn wave32_relative_source_reads_only_saved_lanes() {
+        let banks = BTreeSet::new();
+        let check = |code: &[u32]| ancillary_samples_only(&words(code), 5, Some(&banks));
+        let mut code = [
+            0xbe87_037e, 0xbefe_097e, 0x7d84_0081, 0x8a08_6a07, 0xbefe_0908,
+            0x100a_5c31, 0xbee4_037e, 0xbee5_037e, 0x7e2c_0280,
+            0x7e24_0516, 0x7da4_2c12, 0xbefc_0312,
+            0x7e26_8704, 0x7e34_8705, 0x7e24_8706,
+            0x8a65_7e65, 0xbefe_0365, 0xbf85_fff7, 0xbefe_0364, 0xbf81_0000,
+        ];
+        check(&code).unwrap();
+        code[5] = 0xbf80_0000;
+        assert!(check(&code).is_err());
     }
 
     #[test]

@@ -248,6 +248,19 @@ pub fn lower_mesh_pair_with_budget(
     selection: MeshSelection<'_>,
     max_params: u32,
 ) -> Result<(MeshLowered, Lowered)> {
+    lower_mesh_pair_with_pixel_reflection(mesh, pixel, opts, pixel_opts, selection, max_params, &Default::default())
+}
+
+/// Keep the same linked varyings and parameter budget for typed material variants.
+pub fn lower_mesh_pair_with_pixel_reflection(
+    mesh: &StageInput<'_>,
+    pixel: &StageInput<'_>,
+    opts: &Options,
+    pixel_opts: &Options,
+    selection: MeshSelection<'_>,
+    max_params: u32,
+    pixel_reflection: &crate::reflect::ReflectOptions,
+) -> Result<(MeshLowered, Lowered)> {
     let mut mirrors = crate::varying_link::plan(mesh, pixel)?;
     ensure!(!mirrors.is_empty(), "no paired mesh varyings");
     let mut ms = selection.lower(mesh, opts, &mirrors)?;
@@ -257,7 +270,7 @@ pub fn lower_mesh_pair_with_budget(
         ms = selection.lower(mesh, opts, &mirrors)?;
         ensure!(params(&ms) <= max_params, "packed mesh exceeds {max_params} output locations");
     }
-    let ps = crate::driver::lower_linked(pixel, pixel_opts, &Default::default(), &mirrors)?;
+    let ps = crate::driver::lower_linked(pixel, pixel_opts, pixel_reflection, &mirrors)?;
     for (&semantic, m) in &mirrors.flat {
         for slots in [&ms.lowered.outputs, &ps.inputs] {
             ensure!(slots.iter().any(|o| o.builtin.is_none() && o.flat && o.semantic == semantic && o.location == m.location),

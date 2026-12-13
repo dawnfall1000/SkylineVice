@@ -1,6 +1,7 @@
 //! Mesh 0-5136, bindings 8 and 17. The five material dwords feed T32
 //! lookups through USER[0]+10h, in the shader's first-use order.
 use super::{TitleMemory, depth_images};
+use depth_images::MaterialView;
 use crate::native_geometry::world_material::TAG_TABLE_VA;
 use anyhow::{Context, Result, ensure};
 use sv_prim::startup_default_cells::{
@@ -148,8 +149,34 @@ pub(in crate::native_geometry) fn material_image(
     id: u32,
     dimension: ash::vk::ImageViewType,
 ) -> Result<NativeBinding> {
+    let (binding, _) = lookup_material(mem, image, material, effect, dest, id, MaterialView::Exact(dimension))?;
+    Ok(binding)
+}
+
+/// For a verified gradient site, keep the selected shape together with
+/// the same leased image that will be installed in the material bank.
+pub(in crate::native_geometry) fn material_gradient_image(
+    mem: &dyn TitleMemory,
+    image: usize,
+    material: usize,
+    effect: usize,
+    dest: usize,
+    id: u32,
+) -> Result<(NativeBinding, bool)> {
+    lookup_material(mem, image, material, effect, dest, id, MaterialView::Gradient)
+}
+
+fn lookup_material(
+    mem: &dyn TitleMemory,
+    image: usize,
+    material: usize,
+    effect: usize,
+    dest: usize,
+    id: u32,
+    expected: MaterialView,
+) -> Result<(NativeBinding, bool)> {
     let sample = |record| {
-        depth_images::sampled_as(image, record, dimension).map_err(|error| {
+        depth_images::sample_material(image, record, expected).map_err(|error| {
             match sv_prim::startup_prim_texfamily::streamed_view_diagnostic(image, record) {
                 Some(detail) => error.context(detail),
                 None => error,
@@ -158,20 +185,25 @@ pub(in crate::native_geometry) fn material_image(
     };
     let Some(target) = resolve_heap_index(image, id) else {
         return from_source(mem, material, effect, dest, id, sample, |owner, record, token| {
+            // Mounted dictionaries never qualify for the streamed cube route.
+            let dimension = match expected {
+                MaterialView::Exact(dimension) => dimension,
+                MaterialView::Gradient => ash::vk::ImageViewType::TYPE_2D,
+            };
             let binding = depth_images::dictionary_image(owner, record, token, dimension)?;
             sv_core::startup_guard_log::observe_once("material dictionary view", dimension.as_raw() as u64, ||
                 format!("material={material:#x} destination={dest} record={record:#x} token={token:#x} id={id:#x} {dimension:?}"));
-            Ok(binding)
+            Ok((binding, false))
         }).with_context(|| format!("material={material:#x} destination={dest}"));
     };
-    let binding = sample(target.record)?;
+    let (binding, cube) = sample(target.record)?;
     ensure!(
         matches!(&binding, NativeBinding::Image { image, view, .. }
             if *view == target.view && *image == target.image.image),
         "T32 record {:#x} no longer matches image {:?} view {:?}",
         target.record, target.image.image, target.view
     );
-    Ok(binding)
+    Ok((binding, cube))
 }
 
 fn dense(raw: &[u8; 80], heap_count: u32, mut lookup: impl FnMut(u32, usize) -> Result<NativeBinding>) -> Result<Bank> {

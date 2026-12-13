@@ -267,7 +267,7 @@ impl InstLower for Memory {
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
-        if !prog.ins.iter().any(|i| self.claims(i)) {
+        if cx.reflection_options.base_cube_gradients.is_empty() && !prog.ins.iter().any(|i| self.claims(i)) {
             return Ok(());
         }
         let reflection = reflect(prog, cx.input, &cx.reflection_options)?;
@@ -598,6 +598,9 @@ impl InstLower for Memory {
             let image_index = state.reflection.image_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
             let sampler_index = state.reflection.sampler_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
             let cube_face_proven = match &inst {
+                // Reflection verified the exact D2 gradient opcode and T# bank.
+                MemInst::Image(im) if im.dim == super::model::ImageDim::D2 =>
+                    cx.reflection_options.base_cube_gradients.contains(&i.pc),
                 MemInst::Image(im) if im.dim == super::model::ImageDim::Cube && im.is_sampling() => {
                     im.addr_layout().is_ok_and(|l| l.iter().position(|c| *c == AddrComp::Coord(2)).is_some_and(|k| {
                         cube::single_cube_face(cx.prog, idx, im.addr_vgpr(k))
@@ -621,7 +624,7 @@ struct Emitter<'a, 'b> {
     image_index: Option<u32>,
     texel_index: Option<u32>,
     sampler_index: Option<u32>,
-    /// r47-n4: the face dword of the cube sample at this instruction is a plain `v_cubeid_f32` result.
+    /// Explicit face selector proof, or a verified D2 base-face instruction PC.
     cube_face_proven: bool,
 }
 
@@ -991,7 +994,10 @@ impl Emit for Emitter<'_, '_> {
             (SpvDim::D1, ApiDim::D1) | (SpvDim::D2, ApiDim::D2) | (SpvDim::D3, ApiDim::D3) | (SpvDim::Cube, ApiDim::Cube)
         );
         let cube_face_array = d == SpvDim::Cube && img.dim == ApiDim::D2 && img.arrayed && img.cube_faces;
-        ensure!(cube_face_array || (same && a == img.arrayed), "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
+        let base_cube = self.cube_face_proven && req.inst.dim == super::model::ImageDim::D2
+            && img.dim == ApiDim::Cube && !img.arrayed && !img.cube_faces && self.image_index.is_some();
+        ensure!(base_cube || cube_face_array || (same && a == img.arrayed),
+            "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
         match req.inst.kind {
             ImageKind::Load { mip, pck: None } => self.img_load(req, &img, mip),
             ImageKind::ResInfo => resinfo::lower(self, req, &img),
@@ -1380,7 +1386,7 @@ impl Emitter<'_, '_> {
             mask |= 4;
             ops.push(self.construct(tf, dx));
             ops.push(self.construct(tf, dy));
-        } else if m.deriv == Deriv::D && req.inst.dim == super::model::ImageDim::Cube {
+        } else if m.deriv == Deriv::D && (img.dim == ApiDim::Cube || req.inst.dim == super::model::ImageDim::Cube) {
             ensure!(!img.cube_faces && !m.compare && !m.bias && !m.offset && !req.inst.unorm,
                 "explicit cube gradients require a normalized color cube");
             mask |= 4;

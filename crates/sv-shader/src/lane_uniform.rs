@@ -54,9 +54,22 @@ fn transfer(i: &Inst, mut st: State) -> State {
     let uniform_in = a.sread & !st.sgpr == 0 && (!a.scc_read || st.scc);
     if matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK) {
         let d = (i.w[0] >> 16) & 0x7f;
-        // PS3309 270 saves M0 in s10. A single-word move leaves the
-        // adjacent USER11 texture offset intact. swrite kills s10 below.
-        if !uniform_in && d < 126 && i.name != "s_mov_b32" {
+        // PS3309 PC270 saves M0 in s10. PS5628 PC364 shifts VCC_LO
+        // into s10. Both leave the adjacent USER11 material offset intact.
+        // swrite is a lower bound, so rely on it only for known single-word
+        // destinations. Keep the pair kill for conditional and unknown forms.
+        let single = a.swrite == 1u128 << d && match i.enc {
+            Enc::SOP1 => i.name == "s_mov_b32",
+            Enc::SOP2 => matches!(i.name,
+                "s_lshl_b32" | "s_lshr_b32" | "s_ashr_i32" | "s_bfe_i32" | "s_bfe_u32" | "s_bfm_b32"
+                | "s_and_b32" | "s_or_b32" | "s_xor_b32" | "s_andn2_b32" | "s_orn2_b32" | "s_nand_b32" | "s_nor_b32"
+                | "s_add_i32" | "s_add_u32" | "s_sub_i32" | "s_sub_u32" | "s_mul_i32" | "s_mul_hi_u32"
+                | "s_min_i32" | "s_min_u32" | "s_max_i32" | "s_max_u32"
+                | "s_lshl1_add_u32" | "s_lshl2_add_u32" | "s_lshl3_add_u32" | "s_lshl4_add_u32"
+                | "s_pack_ll_b32_b16" | "s_pack_lh_b32_b16" | "s_pack_hh_b32_b16"),
+            _ => false,
+        };
+        if !uniform_in && d < 126 && !single {
             st.sgpr &= !(0b11u128 << d);
         }
     }
@@ -176,6 +189,23 @@ mod tests {
         let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &bytes);
         input.user_sgprs = 12;
         sgpr_lane_uniform_at(&prog, &cfg, &input, prog.index_of(pc).unwrap(), 106)
+    }
+
+    #[test]
+    fn ps5628_single_word_shift_preserves_adjacent_material_index() {
+        let uniform = |write| uniform_at_fetch(vec![
+            0xf408_0901, 0xfa00_0560, // PC084 material s[36:39] from USER[2]
+            0xbf8c_c07f,
+            write, // PC364, VCC_LO not known uniform
+            0xf424_0712, 0x1600_000c, // PCA64 load s[28:29] via s11 + 12
+            0xbf8c_c07f,
+            0x8f6a_851d, // PCAA8 scale s29 by 32 for the T# lookup
+        ]);
+        assert!(uniform(0x8f0a_9c6a)); // s_lshl_b32 s10, vcc_lo, 28
+        assert!(!uniform(0x8f0b_9c6a)); // writes s11 itself
+        assert!(!uniform(0x8f8a_9c6a)); // s_lshl_b64 s[10:11], vcc, 28
+        assert!(!uniform(0x850a_9c6a)); // s_cselect_b32 remains conservative
+        assert!(!uniform_at_fetch(vec![0x8f0a_9c6a, 0x8f6a_850a])); // s10 itself was killed
     }
 
     #[test]

@@ -16,6 +16,7 @@ const FIRST_WORLD: &[(&str, usize, Selection)] = &[
     ("standard_2lyr_pxm", 4, Model),
     ("standard_2lyr_pxm_interior", 4, Model),
     ("standard_2lyr_interior", 4, Model),
+    ("standard_2lyr_interior", 4, Selection::ModelBaseCube),
     ("standard_anisotropy", 20, Model),
     ("standard_anisotropy_dirt", 20, Model),
     ("standard_dirt", 20, Model),

@@ -1,5 +1,6 @@
 //! Bound the relative source window of the compiler's single-block gather waterfall.
-//! Keep the stage-independent `regs` model conservative: only the spill proof consumes these bounds.
+//! Keep the stage-independent `regs` model conservative. The spill proof uses the bounded sources,
+//! and the Wave32 ancillary proof can query the corresponding pending-mask captures.
 use super::{ExecEffect, exec_effect, vgpr_writes};
 use crate::cfg::{Cfg, CondKind, Term};
 use crate::decode::{Enc, Inst, M0, Program, Src, src9};
@@ -120,8 +121,23 @@ fn scalar_move(i: &Inst, name: &str, dst: u32, src: u32) -> bool {
     i.enc == Enc::SOP1 && i.name == name && i.sdst7() == dst && i.w[0] & 255 == src
 }
 
-pub(super) fn prove(p: &Program, cfg: &Cfg) -> Sources {
+pub(super) fn prove(p: &Program, cfg: &Cfg, wave32: bool) -> Sources {
+    prove_inner(p, cfg, wave32, |_, _| {})
+}
+
+pub(super) fn preheaders(p: &Program, cfg: &Cfg) -> BTreeMap<usize, usize> {
+    let mut captures = BTreeMap::new();
+    prove_inner(p, cfg, true, |read, save| { captures.insert(read, save); });
+    captures
+}
+
+fn prove_inner(p: &Program, cfg: &Cfg, wave32: bool, mut capture: impl FnMut(usize, usize)) -> Sources {
     let mut sources = Sources::new();
+    let (remove_op, mov_op) = if wave32 {
+        ("s_andn2_b32", "s_mov_b32")
+    } else {
+        ("s_andn2_b64", "s_mov_b64")
+    };
     for (b, block) in cfg.blocks.iter().enumerate() {
         // Only a one-block waterfall with a unique, adjacent preheader.
         let Term::Cond {
@@ -153,8 +169,10 @@ pub(super) fn prove(p: &Program, cfg: &Cfg) -> Sources {
             continue;
         }
         let reg = (read.w[0] & 511) - 256;
-        let scalar = (read.w[0] >> 17) & 127;
-        if !scalar_move(&p.ins[head + 2], "s_mov_b32", M0, scalar) {
+        let scalar = (read.w[0] >> 17) & 255;
+        if scalar >= 128 || (wave32 && scalar >= 104)
+            || !scalar_move(&p.ins[head + 2], "s_mov_b32", M0, scalar)
+        {
             continue;
         }
         let tail = block.last - 2;
@@ -163,33 +181,41 @@ pub(super) fn prove(p: &Program, cfg: &Cfg) -> Sources {
         }
         let remove = &p.ins[tail];
         let mask = remove.sdst7();
+        // PS4618 0e84 saves EXEC_LO in s101. Its neighbour is an independent
+        // scalar. Only the Wave64 form requires an even, two-word mask.
+        let aliases = |r| r == mask || (!wave32 && r == mask + 1);
         if remove.enc != Enc::SOP2
-            || remove.name != "s_andn2_b64"
+            || remove.name != remove_op
             || mask >= 104
-            || mask & 1 != 0
-            || (mask..=mask + 1).contains(&scalar)
+            || (!wave32 && mask & 1 != 0)
+            || aliases(scalar)
             || remove.w[0] & 0xffff != (mask | (126 << 8))
-            || !scalar_move(&p.ins[tail + 1], "s_mov_b64", 126, mask)
+            || !scalar_move(&p.ins[tail + 1], mov_op, 126, mask)
         {
             continue;
         }
         // The pending mask is initialized from EXEC and every backedge removes
         // exactly the current partition. The preheader cannot change EXEC or
         // the saved mask between this capture and entry into the header.
-        let mut captured = false;
-        for i in p.ins[pb.first..=pb.last].iter().rev() {
-            if scalar_move(i, "s_mov_b64", mask, 126) {
-                captured = true;
+        let mut captured = None;
+        for j in (pb.first..=pb.last).rev() {
+            let i = &p.ins[j];
+            if scalar_move(i, mov_op, mask, 126) {
+                captured = Some(j);
                 break;
             }
-            if exec_effect(i) != ExecEffect::None
-                || crate::regs::access(i).is_none_or(|a| a.writes_s(mask) || a.writes_s(mask + 1))
+            // swrite can omit conditional SALU destinations. Only admit
+            // known straight-line operations in the new Wave32 preheader.
+            if (wave32 && !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P | Enc::VOPC)
+                && !matches!(i.name, "s_mov_b32" | "s_waitcnt" | "s_nop"))
+                || exec_effect(i) != ExecEffect::None
+                || crate::regs::access(i).is_none_or(|a| a.writes_s(mask) || (!wave32 && a.writes_s(mask + 1)))
             {
                 break;
             }
         }
-        if !captured
-            || !(head + 3..tail).all(|k| {
+        let Some(saved) = captured else { continue };
+        if !(head + 3..tail).all(|k| {
                 let i = &p.ins[k];
                 i.name == "v_movrels_b32"
                     && i.enc == Enc::VOP1
@@ -220,6 +246,7 @@ pub(super) fn prove(p: &Program, cfg: &Cfg) -> Sources {
                     .filter(|&r| r < 256),
             );
             sources.insert(k, possible);
+            capture(k, saved);
         }
     }
     sources
@@ -228,6 +255,62 @@ pub(super) fn prove(p: &Program, cfg: &Cfg) -> Sources {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // PS4618 0e80..0f50 with unrelated preheader operations removed.
+    // Select 8..11, optionally OR 4, then 3 * first-set-bit -> 0/3/6/9.
+    const GATHER32: [u32; 26] = [
+        0xbee4_037e, 0xbee5_037e, 0xbf8c_3f70,
+        0x0229_12f9, 0x8686_0688, 0x022d_16f9, 0x8686_068a,
+        0xd501_0014, 0x001e_2d14, 0x382c_2884, 0xd501_0016, 0x0042_2d14,
+        0x7e2e_7516, 0xd746_0016, 0x045d_0317,
+        0x7e24_0516, 0x7da4_2c12, 0xbefc_0312,
+        0x7e26_8704, 0x7e34_8705, 0x7e24_8706,
+        0x8a65_7e65, 0xbefe_0365, 0xbf85_fff7, 0xbefe_0364, 0xbf81_0000,
+    ];
+
+    fn decode(ws: &[u32]) -> (Program, Cfg) {
+        let bytes: Vec<_> = ws.iter().copied().flat_map(u32::to_le_bytes).collect();
+        let p = crate::decode::decode_program_general(&bytes).unwrap();
+        let cfg = crate::cfg::build(&p).unwrap();
+        (p, cfg)
+    }
+
+    #[test]
+    fn wave32_relative_gather_bounds_each_source_and_preserves_odd_mask() {
+        let (p, cfg) = decode(&GATHER32);
+        assert_eq!(prove(&p, &cfg, true), Sources::from([
+            (13, Values::from([0, 4, 7, 10, 13])),
+            (14, Values::from([0, 5, 8, 11, 14])),
+            (15, Values::from([0, 6, 9, 12, 15])),
+        ]));
+        assert_eq!(preheaders(&p, &cfg), BTreeMap::from([(13, 1), (14, 1), (15, 1)]));
+        assert!(prove(&p, &cfg, false).is_empty());
+        let mut neighbor = GATHER32;
+        neighbor[2] = 0xbee6_0380; // s102 is not part of Wave32's s101
+        let (p, cfg) = decode(&neighbor);
+        assert_eq!(preheaders(&p, &cfg).len(), 3);
+    }
+
+    #[test]
+    fn wave32_relative_gather_rejects_mixed_widths_clobbers_and_unknown_keys() {
+        for (index, replacement) in [
+            (1, 0xbee5_047e), (21, 0x8ae5_7e65), (22, 0xbefe_0465),
+            (2, 0xbee5_0380), (2, 0x8565_8180), (2, 0xbefe_0307),
+            (4, 0x8686_0488), // partial SDWA destination
+            (19, 0x7e2c_8705), // overwrites key VGPR
+            (21, 0x8a65_7e64), // removes from a different mask
+        ] {
+            let mut changed = GATHER32;
+            changed[index] = replacement;
+            let (p, cfg) = decode(&changed);
+            assert!(prove(&p, &cfg, true).is_empty(), "word {index}");
+            assert!(preheaders(&p, &cfg).is_empty(), "word {index}");
+        }
+        let mut alias = GATHER32;
+        alias[15..18].copy_from_slice(&[0x7eca_0516, 0x7da4_2c65, 0xbefc_0365]);
+        let (p, cfg) = decode(&alias);
+        assert!(prove(&p, &cfg, true).is_empty());
+    }
 
     fn gather(key_source: u32) -> Sources {
         let words = [
@@ -244,7 +327,7 @@ mod tests {
         ];
         let bytes: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
         let p = crate::decode::decode_program_general(&bytes).unwrap();
-        prove(&p, &crate::cfg::build(&p).unwrap())
+        prove(&p, &crate::cfg::build(&p).unwrap(), false)
     }
 
     #[test]

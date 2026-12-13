@@ -455,11 +455,41 @@ fn remap_layered<T>(
 // Single-layer PS4814/4815 use +C, +18, +24 at 6FC, 1C3C, 1D7C
 // (PS4989/4990 D4C, 2198, 22D8). Word 5 is not a referenced image.
 // Both cube indices are relative to the same bank, separate from the array.
+const GRADIENT_WORD: usize = 7;
+
+pub(super) struct GradientView {
+    binding: NativeBinding,
+    pub(super) cube: bool,
+}
+
+/// Resolve once before program selection. Hold this same generation
+/// through remapping and descriptor writes, including the ordinary D2 case.
+pub(super) fn gradient_view(
+    image: usize, mem: &ImageMemory, payload: &ModelPayload,
+) -> Result<Option<GradientView>> {
+    if payload.kind != ModelLayout::Interior { return Ok(None); }
+    let start = 4 * GRADIENT_WORD;
+    let id = u32::from_le_bytes(payload.bytes.get(start..start+4).context("short interior T32")?.try_into()?);
+    let (binding, cube) = depth_lists::material_gradient_image(
+        mem, image, payload.set, payload.effect, GRADIENT_WORD, id,
+    ).context("interior gradient material view")?;
+    Ok(Some(GradientView { binding, cube }))
+}
+
 fn remap_interior<T>(
+    raw: &[u8], kind: ModelLayout,
+    resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
+) -> Result<(Vec<u8>, [Vec<T>; 4])> {
+    remap_interior_views(raw, kind, false, resolve)
+}
+
+fn remap_interior_views<T>(
     raw: &[u8],
     kind: ModelLayout,
+    base_cube: bool,
     mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
 ) -> Result<(Vec<u8>, [Vec<T>; 4])> {
+    ensure!(!base_cube || kind == ModelLayout::Interior, "no base cube gradient in this material");
     let (words, mesh, cubes, flat) = match kind {
         ModelLayout::SingleInterior => (11, 2, [6, 9], 6),
         ModelLayout::Interior => (16, 1, [4, 11], 12),
@@ -467,13 +497,14 @@ fn remap_interior<T>(
     };
     let prefix = raw.get(..words * 4).context("short interior model material")?;
     let mut record = raw.to_vec();
-    let mut banks = [1, flat, 1, 2].map(Vec::with_capacity);
+    let extra = usize::from(base_cube);
+    let mut banks = [1, flat - extra, 1, 2 + extra].map(Vec::with_capacity);
     for (i, bytes) in prefix.chunks_exact(4).enumerate() {
         let (bank, ty) = match i {
             5 if kind == ModelLayout::SingleInterior => continue,
             _ if i == mesh => (0, vk::ImageViewType::TYPE_1D),
             3 => (2, vk::ImageViewType::TYPE_2D_ARRAY),
-            _ if cubes.contains(&i) => (3, vk::ImageViewType::CUBE),
+            _ if cubes.contains(&i) || (base_cube && i == GRADIENT_WORD) => (3, vk::ImageViewType::CUBE),
             _ => (1, vk::ImageViewType::TYPE_2D),
         };
         let id = u32::from_le_bytes(bytes.try_into()?);
@@ -667,6 +698,7 @@ impl ModelMaterial {
         mem: &ImageMemory,
         plan: &mut BindPlan,
         payload: &ModelPayload,
+        gradient: Option<&GradientView>,
     ) -> Result<Vec<DescriptorWrite>> {
         ensure!(
             enabled.sampled_image_array_non_uniform_indexing(),
@@ -682,7 +714,14 @@ impl ModelMaterial {
                 layout.writes(image, plan, &limits, &record, banks)
             }
             (Self::Interior { layout, kind }, actual) if *kind == actual => {
-                let (record, banks) = remap_interior(&payload.bytes, actual, resolve)?;
+                ensure!(gradient.is_some() == (actual == ModelLayout::Interior), "missing or unexpected gradient view");
+                let cube = gradient.is_some_and(|view| view.cube);
+                let (record, banks) = remap_interior_views(&payload.bytes, actual, cube, |i, id, ty| {
+                    if i == GRADIENT_WORD && let Some(view) = gradient {
+                        return Ok(view.binding.clone());
+                    }
+                    resolve(i, id, ty)
+                })?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
             (Self::Grass { layout, fields }, ModelLayout::Grass) => {
@@ -751,9 +790,9 @@ impl<const N: usize> Material<N> {
                 (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
                 (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
                 (1, 7) if N == 3 => Source::ProxyFlatImageBank(7),
-                (1, 12) if N == 4 => Source::ProxyFlatImageBank(12),
+                (1, n @ (11 | 12)) if N == 4 => Source::ProxyFlatImageBank(n as u32),
                 (2, 1) => Source::ProxyImageBank,
-                (3, 2) if N == 4 => Source::ModelCubeImageBank,
+                (3, n @ (2 | 3)) if N == 4 => Source::ModelCubeImageBank(n as u32),
                 (_, n) => bail!("invalid material bank {i} length {n}"),
             };
             writes.push(buffer(
@@ -1091,6 +1130,16 @@ mod tests {
         assert_eq!(pixel, [11, 13, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26]);
         assert_eq!(layers, [14]);
         assert_eq!(cubes, [15, 22]);
+        let (mixed, [one, flat, array, faces]) = remap_interior_views(bytes, ModelLayout::Interior, true, |i, id, ty| {
+            assert_eq!(ty == vk::ImageViewType::CUBE, matches!(i, 4 | 7 | 11));
+            Ok(id)
+        })?;
+        assert_eq!((one, array), (mesh, layers));
+        assert_eq!(flat, [11, 13, 16, 17, 19, 20, 21, 23, 24, 25, 26]);
+        assert_eq!(faces, [15, 18, 22]);
+        let expected = [0u32, 0, 1, 0, 0, 2, 3, 1, 4, 5, 6, 2, 7, 8, 9, 10, 0xdead_beef]
+            .map(u32::to_le_bytes);
+        assert_eq!(mixed, expected.as_flattened());
         let expected = [0u32, 0, 1, 0, 0, 2, 3, 4, 5, 6, 7, 1, 8, 9, 10, 11, 0xdead_beef]
             .map(u32::to_le_bytes);
         assert_eq!(record, expected.as_flattened());

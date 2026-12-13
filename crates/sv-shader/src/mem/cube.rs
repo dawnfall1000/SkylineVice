@@ -101,7 +101,10 @@ impl Emitter<'_, '_> {
         };
         let s = Self::addr_of(req, component(0))?;
         let t = Self::addr_of(req, component(1))?;
-        let face = Self::addr_of(req, AddrComp::Coord(2))?;
+        // A proven D2 instruction uses face zero relative to T# BASE_ARRAY.
+        // There is no face VGPR: the next word may already be MinLod.
+        let base_face = req.inst.dim == super::super::model::ImageDim::D2;
+        let face = if base_face { self.cx.b.ku(0) } else { Self::addr_of(req, AddrComp::Coord(2))? };
         let b = &mut self.cx.b;
         let (u, f) = (b.t_u32, b.t_f32);
         let two = b.ku(2.0f32.to_bits());
@@ -112,6 +115,17 @@ impl Emitter<'_, '_> {
             let k3 = b.ku(3.0f32.to_bits());
             su = b.fsub(su, k3);
             tu = b.fsub(tu, k3);
+            if base_face {
+                // Keep +X strictly dominant even on the edge, while letting
+                // the native cube sampler filter seamlessly across it.
+                let edge = 1.0f32.to_bits() - 1;
+                let lo = b.ku(edge | 0x8000_0000);
+                let hi = b.ku(edge);
+                for axis in [&mut su, &mut tu] {
+                    let inside = b.fmax(*axis, lo);
+                    *axis = b.fmin(inside, hi);
+                }
+            }
             b.ku(1.0f32.to_bits())
         } else {
             b.ku(0)

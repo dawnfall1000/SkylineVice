@@ -2157,3 +2157,48 @@ The batch passed 295 shader tests, 22 streamed texture tests and 332 integrated 
 After the staged checks and boundary census, normal startup with `SKYLINEVICE_TRACE_CUBE_UPLOAD=1` played 450 intro frames, recorded 12 model and 12 proxy pairs and refused the D2 request for the streamed cube. The opt-in diagnostic compares the exact detiled bytes before upload, without rereading guest pages. At backing 10305C3D00 and image FF3000DED0, the face equality mask was 01h on **every resident mip from 3 to 9**. No other layer was byte-identical to face zero on any of those mips. The test does not compare decoded pixels. Choosing a face arbitrarily would discard observable data. Leave this option unset on ordinary runs.
 
 For the next comparison use an independent consumer of the same material or hardware evidence for this instruction/descriptor combination. Check semantic 6994EF3F and key 7A1885882AC9748A together. A pipeline library key alone cannot establish which layers were sampled.
+
+## World69d material offset and relative source reads
+
+At PS5628 PC 0364, `s_lshl_b32 s10, vcc_lo, 28` cleared the analysis bit for adjacent s11. Replay of the scalar transfer changed the low mask from FF3C to F33C. USER11 supplies the offset for the pair read at 0A64 from the material block loaded at 0084. The shifts at 0A7C and 0AA8 select the two descriptors. Exact one-word arithmetic now invalidates its own destination. Unknown, conditional and wide operations retain conservative invalidation.
+
+PS4618 extracts SampleId at 0270. Later full writes include 0D40 and 0DA4. The relative reads starting at 0F38 can touch v5, but only within subsets of the EXEC saved at 0E80. The new proof checks the two mask saves, key, comparison, M0, removal, back edge, restore and absence of side entries. It asks for prior full coverage at the save, without treating an arbitrary loop's final iteration as representative.
+
+PS3265 consumes the result of the D2 instruction in later arithmetic, including v7 at 3224 and v6 at 325C. A separate [Radeon 610M experiment](https://github.com/boykopovar/AnyPS5/issues/2023) found slice zero on 2D reads of a **3D** allocation. It did not measure a cube descriptor or this gradient and clamp combination. The Zword check of NormalizeTextureViewRequest (01BCABF0) agrees with existing native normalization. An automatic whole-cube view counts cubes while an explicit 2D request counts individual layers. The original request does not select an individual face.
+
+The ordered rerun changed the first reported obstacle on 129 direct rows with no gains or losses in complete pairs. PS4618 reached a later ancillary-register reuse at 2620 and PS5628 reached the packed interpolator at 1474. Local results are under `target/world69d`. All 299 shader and 332 integrated tests passed. Seven staged checks and the census preceded the normal boot. The open 011DE090 boundary remains. Normal startup in `target/ps5-kyty-world69d.log.err` played 450 intro frames, recorded 13 model and 12 proxy pairs and stopped on the same phase 2 D2 request, before world submission.
+
+## World69e complete loop coverage and interpolation
+
+The final Wave32 proof shares the spill analysis of the pending mask saved at 0E84. The possible offsets for the three source-relative reads are 0, 3, 6 and 9. They cannot reach spill bank v37. For nested loops the analysis keeps every EXEC mask visited by the planner. A prior full write outside any loop must dominate the read and the union of such writes must cover every recorded mask. The last iteration alone cannot establish this. PS4618 now reaches the array comparison at 22E0.
+
+PS5628 overwrites the P1 result in v31 after P2. The DPP16 quad move at 154C has every row and bank enabled, a distinct source and bound control. The interpolator now proves this overwrite separately from the conservative register scan. Alpha and packed channel selectors remain checked. The ordered sweep added 12 direct pairs with no losses. All 12 passed external Vulkan 1.3 spirv-val. The union now covers 2,984 of 7,197 unambiguous PS5 mesh sets and 14,247 of 24,346 unambiguous Scarlett keys. All 301 shader tests and 332 integrated tests passed. Seven staged checks and the census preceded a normal boot. The 450 intro frames and 13 model plus 12 proxy pairs recorded in `target/ps5-kyty-world69e.log.err` still ended at the phase 2 mixed view.
+
+## World69f interior gradient views
+
+[RDNA2 hardware measurements](https://github.com/boykopovar/AnyPS5/issues/4139) show that a D2 sample through a cube resource takes the face at BASE_ARRAY. The face coordinate is relative zero. It does not come from another address register. The independent [RDNA1 observations](https://github.com/boykopovar/AnyPS5/blob/184c5100c1/docs/dev/debt/shader.md#L120) also cover multiple mip levels. These experiments establish the base face and coordinate space for the measured sample forms. They do not measure the title's explicit gradients and minimum LOD on gfx1013. The native implementation applies the existing cube gradient transform to these operands. Exact edge filtering and LOD parity are unverified.
+
+The two-layer interior producer leases the image in material T32 slot 7 before program selection. It chooses the variant from the view type and carries that same lease through descriptor writes. A 2D resource retains the ordinary shader. A streamed six-layer cube starting at array layer zero keeps the full cube view and its resident mip suffix. The private remap has 11 flat and 3 cube entries in that case, with cube words 4, 7 and 11. Cache identity includes the selection. No global descriptor, asset reference or shader payload changes.
+
+| Pixel ordinal | Gradient with clamp | Gradient |
+| --- | --- | --- |
+| 3265, 3266 | 1CE0 | 1CF8 |
+| 3271 | 1CB4 | 1CCC |
+| 3339, 3340 | 270C | 2724 |
+| 3345 | 26BC | 26D4 |
+| 3019, 3020 | 1B18 | 1B30 |
+| 3025 | 1C00 | 1C18 |
+
+All nine mounted programs have one scalar load at USER11+1Ch feeding these two sites. The mesh and pixel fingerprints are checked together. Reflection accepts only normalized, floating point, runtime indexed D2 gradient reads at the specified byte offsets. The shader maps (s,t) into the positive X face with the signed coordinates (2s−3, 2t−3), bounded just inside the face to avoid a major-axis tie. The derivatives have zero major component. The extra clamp operand retains its original position after the gradients. This is shader-space evidence. The existing named PS5 material and texture functions retain their meanings.
+
+The mounted comparison checks both program selections for MS2938/PS3265. Mesh SPIR-V, descriptors and push interfaces agree, pixel code differs and the model material claim succeeds. The nine mixed-view variants were separately lowered with their original pair interfaces and a 32-location budget. All 18 modules passed Vulkan 1.3 spirv-val (`target/world68i/nine.log`). These are variants of existing stage sets. They do not add nine new keys to the handout totals. World69f passed 303 shader tests, 335 integrated checks and seven staged checks before the boundary census.
+
+World69f consumed the prewarmed ModelBaseCube selection for effect 472, technique 4. Set 108485D72D0 reached the new binding in epoch 1253, slot 2, generation 416. Recording continued through standard_pxm/20. The log counted 14 model and 12 proxy pairs after 450 intro frames. This moved the live frontier to the inverse case in standard_interior/20. No world completion was observed.
+
+## World69g dimension independent solid textures
+
+In f, standard_interior/20 on set 108001F25A0 supplied the same T32 index 14FD to cube slots 6 and 9 and flat slot 8. The resolved stream was a single 4×4 BC3 UNORM block with one mip. PS4814 loads the two cube IDs from USER11+18h and +24h and uses LOD zero and explicit gradients. An arbitrary nonuniform 2D texture would need a separate address contract.
+
+At upload, the streamed texture producer can prove all 16 color and alpha values identical for a complete one-block BC1 RGBA or BC3 image. It checks every selector, including BC1 transparent black and exact BC3 palette aliases. This proof allows a second native representation with the exact original block in all six layers. The transfer uses the existing upload queue and sampled-read barrier. The original 2D image retains its own view. Only a cube request can acquire the companion from the same resident snapshot. Invalidation removes both from future lookups while outstanding command buffers retain their actual image. Nonuniform data and incomplete uploads get no companion. The 27 focused checks include block negatives, typed lookup and a device fixture that retains the cube across retirement. Its upload callback checks bytes, not GPU pixels.
+
+World69g passed 335 integrated tests, seven staged checks and ran the boundary census. The normal boot played 450 intro frames, selected the base cube for MS2938, then sampled bindings for the solid BC3 image pair FF2FB3EAD0 and FF2FB3F0D0. The log recorded 15 model and 12 proxy pairs. The new stop is 0009B250 phase 0, standard_2lyr_ground/4 on set 1094C2F99C0, prebuilt scalar ID 1. No world submission or presentation verified.

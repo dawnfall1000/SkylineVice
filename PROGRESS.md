@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69c](docs/engine/boundary-coverage/world62.md#world69c-packed-input-selectors-and-cube-content) recorded 12 model and 12 proxy pairs. A later standard_2lyr_interior/4 material supplied a cube for a D2 read. No completed world image yet.
-- **Next** - Establish the engine or hardware behavior for a D2 sample of the [verified cube descriptor](docs/engine/boundary-coverage/world62.md#world68z-and-world69a-stock-streamed-view) and continue the [ordered mesh checks](docs/howto/scarlett-pipelines.md#working-in-handout-order).
+- **Last boot** - [world69g](docs/engine/boundary-coverage/world62.md#world69g-dimension-independent-solid-textures) passed both mixed-shape materials, recorded 15 model and 12 proxy pairs and stopped on standard_2lyr_ground/4. No completed world image yet.
+- **Next** - Match the prebuilt USER11 record for standard_2lyr_ground and sibling material families, then verify the draw through normal startup.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,21 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69g)
+- [Solid texture views](docs/engine/boundary-coverage/world62.md#world69g-dimension-independent-solid-textures) passed 27 focused texture tests and 335 integrated checks. Normal boot selected the native BC3 cube companion, recorded 15 model and 12 proxy pairs, then refused the next phase 0 prebuilt scalar.
+
+### 2026-12-13 (world69f)
+- [Interior gradient views](docs/engine/boundary-coverage/world62.md#world69f-interior-gradient-views) passed the previous phase 2 blocker with a prewarmed native cube variant. All nine mixed-view pairs passed external validation. 303 shader and 335 integrated checks passed.
+- Normal boot recorded 14 model and 12 proxy pairs before standard_interior/20 needed one BC3 texture as both cube and 2D. No world completion yet.
+
+### 2026-12-13 (world69e)
+- [Loop and interpolation proofs](docs/engine/boundary-coverage/world62.md#world69e-complete-loop-coverage-and-interpolation) added 12 externally validated direct pairs with no losses. The offline union covers 14,247 Scarlett keys. All 301 shader tests and 332 integrated tests passed.
+- Normal boot recorded 13 model and 12 proxy pairs and stopped on the same phase 2 material.
+
+### 2026-12-13 (world69d)
+- [Material offset and relative source reads](docs/engine/boundary-coverage/world62.md#world69d-material-offset-and-relative-source-reads) changed 129 direct diagnostics. No new complete pairs. All 299 shader tests and 332 integrated tests passed.
+- Normal boot after the staged checks and census played 450 intro frames. The material refusal remains in phase 2 before world submission.
 
 ### 2026-12-13 (world69c)
 - [Packed input selectors and cube content](docs/engine/boundary-coverage/world62.md#world69c-packed-input-selectors-and-cube-content) added 82 direct pairs. All 416 gains since t passed external validation. 295 shader, 22 streamed texture and 332 integrated tests passed.

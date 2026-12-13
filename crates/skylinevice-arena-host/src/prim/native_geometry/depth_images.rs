@@ -11,7 +11,7 @@ use crate::startup_txd_views::STARTUP_TXD_VIEWS;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::sync::Arc;
-use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
+use sv_prim::startup_prim_texfamily::{PLACEHOLDER_OWNER, STREAMED_OWNER};
 use sv_shader::{BindingDetail, DescKind, ImageDim};
 
 fn field(user: &PassUserData, b: &PlannedBinding) -> Result<u16> {
@@ -176,31 +176,42 @@ fn check_as(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: vk
     Ok(())
 }
 
-fn primary(image: usize, record: usize) -> Result<Option<NativeBinding>> {
-    ensure!(record != 0, "sampled record absent");
-    let Some((binding, ty)) = resolve_binding_with_view_type(image, record)
-        .with_context(|| format!("resolve sampled record {record:#x}"))?
-    else {
-        return Ok(None);
-    };
-    check(&binding, ty)
-        .with_context(|| format!("sampled record {record:#x}"))?;
-    Ok(Some(binding))
+#[derive(Clone, Copy, Debug)]
+pub(super) enum MaterialView {
+    Exact(vk::ImageViewType),
+    Gradient,
 }
 
-pub(super) fn sampled_as(image: usize, record: usize, expected: vk::ImageViewType) -> Result<NativeBinding> {
-    if expected == vk::ImageViewType::TYPE_2D {
-        return primary(image, record)?
-            .with_context(|| format!("sampled record {record:#x} has no native owner"));
+fn check_material(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: MaterialView) -> Result<bool> {
+    match expected {
+        MaterialView::Exact(dim) => check_as(binding, ty, dim)?,
+        MaterialView::Gradient if ty == Some(vk::ImageViewType::CUBE) => {
+            check_as(binding, ty, vk::ImageViewType::CUBE)?;
+            ensure!(matches!(binding,
+                NativeBinding::Image { owner: STREAMED_OWNER, role: ImageRole::Sampled, range, .. }
+                    if range.base_array_layer == 0),
+                "gradient cube requires a streamed sampled view starting at layer zero, got {binding:?}");
+            return Ok(true);
+        }
+        MaterialView::Gradient => check(binding, ty)?,
     }
+    Ok(false)
+}
+
+pub(super) fn sample_material(image: usize, record: usize, expected: MaterialView) -> Result<(NativeBinding, bool)> {
     ensure!(record != 0, "sampled record absent");
     // A streamed record lives outside the ordinary token table. Take its
     // resident view type and lease from the same publication.
-    let (binding, ty) = resolve_binding_with_view_type(image, record)?
+    let cube_input = matches!(expected, MaterialView::Exact(vk::ImageViewType::CUBE));
+    let (binding, ty) = sv_prim::startup_reader_chokes::resolve_sampled_shape(image, record, cube_input)
+        .with_context(|| format!("resolve sampled record {record:#x}"))?
         .with_context(|| format!("sampled record {record:#x} has no native owner"))?;
-    check_as(&binding, ty, expected)
-        .with_context(|| format!("sampled record {record:#x} expected {expected:?}, found {ty:?}"))?;
-    Ok(binding)
+    let cube = check_material(&binding, ty, expected).with_context(|| match expected {
+        MaterialView::Exact(vk::ImageViewType::TYPE_2D) => format!("sampled record {record:#x}"),
+        MaterialView::Exact(dim) => format!("sampled record {record:#x} expected {dim:?}, found {ty:?}"),
+        MaterialView::Gradient => format!("gradient record {record:#x} found {ty:?}"),
+    })?;
+    Ok((binding, cube))
 }
 
 // Fixed inputs carry both sides of the dictionary identity. Acquire
@@ -386,10 +397,9 @@ mod tests {
         assert!(mounted(&mem, 0x92000, usize::MAX).is_err());
     }
 
-    #[test]
-    fn depth_images_require_published_d2_and_refuse_placeholders() {
+    fn sampled_fixture() -> NativeBinding {
         use ash::vk::Handle;
-        let mut binding = NativeBinding::Image {
+        NativeBinding::Image {
             owner: MOUNTED_TXD_SAMPLE_OWNER,
             role: ImageRole::Sampled,
             image: vk::Image::from_raw(1),
@@ -408,7 +418,45 @@ mod tests {
             dimensions: (2, 1),
             clear: None,
             lease: Arc::new(()),
-        };
+        }
+    }
+
+    #[test]
+    fn depth_images_gradient_accepts_only_regular_d2_or_streamed_cube() -> Result<()> {
+        let gradient = |b: &NativeBinding, ty| check_material(b, Some(ty), MaterialView::Gradient);
+        let cube = vk::ImageViewType::CUBE;
+        let d2 = vk::ImageViewType::TYPE_2D;
+        let mut binding = sampled_fixture();
+        assert!(!gradient(&binding, d2)?);
+        assert!(gradient(&binding, cube).is_err());
+        if let NativeBinding::Image { range, dimensions, .. } = &mut binding {
+            range.layer_count = 6;
+            dimensions.1 = 6;
+        }
+        assert!(gradient(&binding, cube).is_err()); // dictionary
+        if let NativeBinding::Image { owner, .. } = &mut binding {
+            *owner = STREAMED_OWNER;
+        }
+        assert!(gradient(&binding, cube)?);
+        assert!(gradient(&binding, vk::ImageViewType::CUBE_ARRAY).is_err());
+        assert!(gradient(&binding, vk::ImageViewType::TYPE_2D_ARRAY).is_err());
+        assert!(check_material(&binding, Some(cube), MaterialView::Exact(d2)).is_err());
+        let mut shifted = binding.clone();
+        if let NativeBinding::Image { range, dimensions, .. } = &mut shifted {
+            range.base_array_layer = 1;
+            dimensions.1 = 7;
+        }
+        assert!(gradient(&shifted, cube).is_err());
+        if let NativeBinding::Image { owner, .. } = &mut binding {
+            *owner = PLACEHOLDER_OWNER;
+        }
+        assert!(gradient(&binding, cube).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn depth_images_require_published_d2_and_refuse_placeholders() {
+        let mut binding = sampled_fixture();
         check(&binding, Some(vk::ImageViewType::TYPE_2D)).unwrap();
         assert!(check(&binding, Some(vk::ImageViewType::TYPE_2D_ARRAY)).is_err());
         let array = vk::ImageViewType::TYPE_2D_ARRAY;

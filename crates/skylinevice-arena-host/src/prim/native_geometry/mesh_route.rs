@@ -411,7 +411,7 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
             } else {
                 (lower()?, None)
             };
-            let model_cull = if key.selection == mesh_draw::Selection::Model {
+            let model_cull = if matches!(key.selection, mesh_draw::Selection::Model | mesh_draw::Selection::ModelBaseCube) {
                 Some(Arc::new(crate::startup_meshlet_tessellation::lower_flush(key.image, 656, enabled)?))
             } else { None };
             Ok(Arc::new(Program { key: key.clone(), _ready: ready.clone(), pass, bank_offsets, model_cull }))
@@ -594,6 +594,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         };
         let caps = enabled.mesh_shader().context("mesh device features")?;
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
+        let gradient = payload.map(|p| model_material::gradient_view(image, &mem, p)).transpose()?.flatten();
+        let base_cube = gradient.as_ref().is_some_and(|v| v.cube);
+        ensure!(!base_cube || work.is_some(), "interior cube gradient requires model list");
         let program_key = ProgramKey { image, device: rec.device.handle(), readiness: Arc::as_ptr(&ready) as usize,
             effect, technique: selector, variation, selection: match (primary, work) {
                 (Some(draw), None) if draw.word == 0 && proxy_contract::cleared(&input).is_some() => {
@@ -602,6 +605,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     mesh_draw::Selection::Cleared
                 }
                 (Some(_), None) => mesh_draw::Selection::Proxy,
+                (None, Some(_)) if base_cube => mesh_draw::Selection::ModelBaseCube,
                 (None, Some(_)) => mesh_draw::Selection::Model,
                 (None, None) => mesh_draw::Selection::Direct,
                 _ => bail!("conflicting mesh selection producers"),
@@ -767,7 +771,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             }
         }).transpose().context("primary push constants")? };
         if let Some((layout, payload)) = material {
-            extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload).context("model material views")?);
+            extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload, gradient.as_ref()).context("model material views")?);
+            if base_cube {
+                sv_core::startup_guard_log::observe_once("model material base cube", label.handle as u64, ||
+                    format!("{name} pass={ordinal} stage={} set={:#x} frame={:?}", vertex.ordinal, payload.set, rec.key));
+            }
             sv_core::startup_guard_log::observe_once("model material views", label.handle as u64, ||
                 format!("{name} pass={ordinal} stage={} layout={:?} bytes={} frame={:?}",
                     vertex.ordinal, payload.kind, payload.bytes.len(), rec.key));
@@ -1084,7 +1092,7 @@ mod tests {
         };
         let mut cache = HashMap::from([(key.clone(), 1)]);
         assert_eq!(cache.get(&key), Some(&1));
-        for selection in [mesh_draw::Selection::Model, mesh_draw::Selection::Proxy, mesh_draw::Selection::Cleared] {
+        for selection in [mesh_draw::Selection::ModelBaseCube, mesh_draw::Selection::Model, mesh_draw::Selection::Proxy, mesh_draw::Selection::Cleared] {
             key.program.selection = selection;
             assert_eq!(cache.get(&key), None);
         }

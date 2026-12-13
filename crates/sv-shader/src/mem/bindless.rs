@@ -443,6 +443,82 @@ mod tests {
     }
 
     #[test]
+    fn base_face_gradients_share_runtime_cube_bank_and_keep_unmarked_d2() {
+        use crate::api::ImageDim;
+        use crate::reflect::ReflectOptions;
+        let code = image_table_code(&[
+            0xf408_0400, 0xfa00_0040, // sampler s[16:19]
+            0x7e00_0280, 0x7e02_0280, 0x7e04_0280, 0x7e06_0280, // gradients
+            0x7e08_02f2, 0x7e0a_02f4, 0x7e0c_0280, // s=1, t=2, MinLod=0
+            0xf088_0708, 0x0082_0b00, // PC 3c: D2 address, base cube face
+            0xf08c_0708, 0x0082_0b00, // PC 44: same plus MinLod
+            0xf088_0708, 0x0082_0b00, // PC 4c: ordinary D2
+        ]);
+        let mut input = StageInput::new(StageKey { family: 1, ordinal: 3265 }, Stage::Pixel, &code);
+        input.user_sgprs = 3;
+        input.shader_registers.extend([(0x1b3, 0), (0x1b4, 0)]);
+        let mut opts = ReflectOptions::default();
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let baseline = crate::reflect::reflect(&prog, &input, &opts).unwrap();
+        assert!(!baseline.bindings.iter().any(|b| matches!(b.kind,
+            DescKind::SampledImage { dim: ImageDim::Cube, .. })));
+        opts.base_cube_gradients.extend([0x3c, 0x44]);
+        let r = crate::reflect::reflect(&prog, &input, &opts).unwrap();
+        assert_eq!(r.site(0x3c).res, r.site(0x44).res);
+        assert_ne!(r.site(0x3c).res, r.site(0x4c).res);
+        let lowered = crate::lower_with_reflection(&input, &Options::default(), &opts).unwrap();
+        assert_eq!(lowered.descriptors, r.descriptors());
+        assert_eq!(lowered.descriptors.len(), 5);
+        for dim in [ImageDim::Cube, ImageDim::D2] {
+            assert!(lowered.descriptors.iter().any(|d|
+                d.detail == BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim }));
+        }
+        let check = crate::harness::spvcheck::check_module(&lowered.spirv);
+        assert!(check.ok(), "{:?}", check.errors);
+        let mut masks = vec![];
+        let mut stream = &lowered.spirv[5..];
+        while let Some(&head) = stream.first() {
+            if head as u16 == op::IMAGE_SAMPLE_EXPLICIT_LOD {
+                masks.push(stream[5]);
+            }
+            stream = &stream[(head >> 16) as usize..];
+        }
+        assert_eq!(masks, [4, 0x84, 4]);
+    }
+
+    #[test]
+    fn base_face_gradient_requires_every_pc_and_exact_pixel_contract() {
+        use crate::reflect::{ReflectOptions, reflect};
+        let mut opts = ReflectOptions::default();
+        opts.base_cube_gradients.insert(0x20);
+        let rejected = |access, operands, stage, offset: u8, opts: &ReflectOptions| {
+            let mut code = image_table_code(&[0xf408_0400, 0xfa00_0040, access, operands]);
+            code[4] = offset;
+            let mut input = StageInput::new(StageKey { family: 1, ordinal: 3265 }, stage, &code);
+            input.user_sgprs = 3;
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            assert!(reflect(&prog, &input, opts).is_err(), "accepted {access:#x} {operands:#x}");
+        };
+        for (access, operands) in [
+            (0xf088_0728, 0x0082_0b00), // array
+            (0xf088_0718, 0x0082_0b00), // already cube
+            (0xf080_0708, 0x0082_0b00), // implicit derivatives
+            (0xf088_1708, 0x0082_0b00), // unnormalized
+            (0xf088_0708, 0x8082_0b00), // D16
+            (0xf088_0708, 0x4082_0b00), // A16
+        ] {
+            rejected(access, operands, Stage::Pixel, 0x10, &opts);
+        }
+        rejected(0xf088_0708, 0x0082_0b00, Stage::Compute, 0x10, &opts);
+        rejected(0xf088_0708, 0x0082_0b00, Stage::Pixel, 0x20, &opts);
+        opts.comp_hints.insert("USER[0]{0x10}+0x0[]".into(), crate::api::Comp::Uint);
+        rejected(0xf088_0708, 0x0082_0b00, Stage::Pixel, 0x10, &opts);
+        opts.comp_hints.clear();
+        opts.base_cube_gradients.insert(0x24); // operand word, not an instruction
+        rejected(0xf088_0708, 0x0082_0b00, Stage::Pixel, 0x10, &opts);
+    }
+
+    #[test]
     fn runtime_table_2d_array_pixel_adjust_reuses_grad_view() {
         use crate::api::ImageDim;
         let reflect_pair = |sample| {

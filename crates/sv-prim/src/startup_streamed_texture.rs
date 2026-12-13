@@ -576,6 +576,9 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
             unserved(format!("upload failed ({error:#})"));
             return Err(error.context(format!("streamed texture upload for backing {backing:#x}")));
         }
+        if uploaded == (0..1) && solid_cube_source(&d, sampled.format, &chain) {
+            tex::publish_solid_cube(image, &native, &chain[0], upload)?;
+        }
         count(&UPLOADED_MIPS, chain.len() as u64);
         for bytes in &chain { count(&UPLOADED_BYTES, bytes.len() as u64); }
     }
@@ -635,6 +638,44 @@ fn read_level(layout: &TxdLayout, level: u32, data: usize, source: &mut [u8]) ->
         }
     }
     Ok(())
+}
+
+/// A single real block may supply all cube directions only when all 16 texels
+/// agree. Collapse exact palette aliases only, never rely on rounding.
+fn solid_cube_source(d: &Desc, format: ash::vk::Format, chain: &[Vec<u8>]) -> bool {
+    use ash::vk::Format as F;
+    if (d.kind, d.w, d.h, d.cnt, d.samples, d.mips) != (1, 4, 4, 1, 0, 1) {
+        return false;
+    }
+    let [block] = chain else { return false };
+    let (color, bc1) = match format {
+        F::BC1_RGBA_UNORM_BLOCK | F::BC1_RGBA_SRGB_BLOCK if block.len() == 8 => (&block[..], true),
+        F::BC3_UNORM_BLOCK | F::BC3_SRGB_BLOCK if block.len() == 16 => {
+            let (a, b) = (block[0], block[1]);
+            let bits = u64::from_le_bytes(block[..8].try_into().unwrap()) >> 16;
+            // In the six-alpha mode the last two entries are fixed at 0 and 255.
+            let alpha = |i: u32| match (bits >> (3 * i)) & 7 {
+                6 if a == 0 => 0,
+                7 if b == 255 => u64::from(a != b),
+                0..=5 if a == b => 0,
+                index => index,
+            };
+            if !(1..16).all(|i| alpha(i) == alpha(0)) {
+                return false;
+            }
+            (&block[8..], false)
+        }
+        _ => return false,
+    };
+    let equal = color[..2] == color[2..4];
+    let bits = u32::from_le_bytes(color[4..].try_into().unwrap());
+    let entry = |i: u32| {
+        let index = (bits >> (2 * i)) & 3;
+        // With equal endpoints BC1 selector 3 is transparent, even for
+        // black endpoints. BC3 always uses the four-color palette.
+        if equal && !(bc1 && index == 3) { 0 } else { index }
+    };
+    (1..16).all(|i| entry(i) == entry(0))
 }
 
 /// Each bit names a tight layer whose bytes match layer zero exactly.
@@ -780,6 +821,55 @@ pub unsafe extern "sysv64" fn skylinevice_streamed_texture_view(image: usize, ba
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solid_cube_checks_last_texel_and_exact_bc3_aliases() {
+        let d = decode_desc(&hex::<16>("040004000100014d0500010040000100"));
+        let solid = |block| solid_cube_source(&d, ash::vk::Format::BC3_UNORM_BLOCK, &[block]);
+        let mut b = vec![0; 16];
+        b[0] = 123;
+        b[8] = 23;
+        assert!(solid(b.clone()));
+        b[7] = 1 << 5;
+        assert!(!solid(b.clone()));
+        b[1] = 123;
+        b[15] = 3 << 6;
+        assert!(!solid(b.clone()));
+        b[10] = 23;
+        assert!(solid(b.clone()));
+        b[7] = 6 << 5;
+        assert!(!solid(b.clone()));
+        b[0] = 0;
+        assert!(solid(b.clone()));
+        b[0] = 255;
+        b[1] = 255;
+        b[7] = 7 << 5;
+        assert!(solid(b));
+    }
+
+    #[test]
+    fn solid_cube_bc1_keeps_transparent_black_distinct_and_requires_full_source() {
+        let mut d = decode_desc(&hex::<16>("04000400010001470500010040000100"));
+        let fmt = ash::vk::Format::BC1_RGBA_SRGB_BLOCK;
+        let mut b = vec![0; 8];
+        b[7] = 2 << 6;
+        assert!(solid_cube_source(&d, fmt, &[b.clone()]));
+        b[7] = 3 << 6;
+        assert!(!solid_cube_source(&d, fmt, &[b.clone()]));
+        b[4..].fill(255);
+        assert!(solid_cube_source(&d, fmt, &[b.clone()]));
+        assert!(!solid_cube_source(&d, fmt, &[]));
+        assert!(!solid_cube_source(&d, fmt, &[b.clone(), b.clone()]));
+        assert!(!solid_cube_source(&d, fmt, &[vec![0; 7]]));
+        assert!(!solid_cube_source(&d, fmt, &[vec![0; 9]]));
+        assert!(!solid_cube_source(&d, ash::vk::Format::BC3_UNORM_BLOCK, &[b.clone()]));
+        assert!(!solid_cube_source(&d, ash::vk::Format::BC7_UNORM_BLOCK, &[vec![0; 16]]));
+        d.mips = 2;
+        assert!(!solid_cube_source(&d, fmt, &[b.clone()]));
+        d.mips = 1;
+        d.w = 3;
+        assert!(!solid_cube_source(&d, fmt, &[b]));
+    }
 
     #[test]
     fn streamed_cube_compares_entire_tight_faces_against_the_first() {

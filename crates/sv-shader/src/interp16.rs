@@ -338,7 +338,17 @@ fn p1_dead_after(prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, at: usize
         for k in from..=cfg.blocks[b].last {
             let i = &prog.ins[k];
             let Some(a) = crate::io::interpolation_access(i) else { return false };
-            if let Some(p) = decode(i).filter(|p| !p.phase1 && p.dst == reg) {
+            // PS5628 PC154c. DPP normally preserves masked destinations. This
+            // quad move enables every row and bank, zeroes invalid sources
+            // (BOUND_CTRL), and reads a different VGPR without modifiers.
+            if i.enc == Enc::VOP1 && i.nw == 2 && i.name == "v_mov_b32"
+                && i.w[0] == (0x7e00_02fa | (reg << 17))
+                && crate::wave32_dpp::is_quad(i)
+                && i.w[1] & 0x00fe_0000 == 1 << 19
+                && i.w[1] & 255 != reg
+            {
+                live = 0;
+            } else if let Some(p) = decode(i).filter(|p| !p.phase1 && p.dst == reg) {
                 // regs::access includes a destination read for preservation.
                 // Actual IJ and accumulator operands consume the full register.
                 if p.ij == 256 + reg || p.acc == 256 + reg {
@@ -384,6 +394,33 @@ mod tests {
         let p = program(&words);
         let cfg = crate::cfg::build(&p).unwrap();
         p1_dead_after(&p, &cfg, 1, 9)
+    }
+
+    #[test]
+    fn interp16_p1_killed_by_full_dpp16_quad_move() {
+        let dead = |op, ext| {
+            let p = program(&[
+                0xd742_001f, 0x0002_0188, // PS5628 PC1474 P1 v31
+                0xd75a_000d, 0x047e_0388, // PC14a4 P2 v13 using v31
+                op, ext,                  // PC154c v_mov_b32 v31, v32
+                0x7e00_031f, 0xbf81_0000, // read v31, end
+            ]);
+            p1_dead_after(&p, &crate::cfg::build(&p).unwrap(), 1, 31)
+        };
+        let mov = 0x7e3e_02fa;
+        assert!(dead(mov, 0xff08_5520));
+        assert!(!dead(0x7e3c_02fa, 0xff08_5520)); // different destination
+        for ext in [
+            0xff08_551f, // source aliases v31
+            0xef08_5520, // partial rows
+            0xfe08_5520, // partial banks
+            0xff09_1120, // row shift
+            0xff00_5520, // no BOUND_CTRL
+            0xff0c_5520, // FI
+            0xff18_5520, // source modifier
+        ] {
+            assert!(!dead(mov, ext), "{ext:08x}");
+        }
     }
 
     #[test]

@@ -410,6 +410,25 @@ const MATERIAL_PAIRS: &[MaterialPair] = &[
     (21, (5027, 0xc576_51b7_241e_6fd6), (4990, 0x0b72_0b8d_0aed_0836), 0x560, ModelLayout::SingleInterior),
 ];
 
+/// Each body loads USER11+1Ch exactly once. Both branches use its T32
+/// descriptor, one with an explicit minimum LOD and one without.
+pub(super) fn interior_gradient_sites(mesh: (u32, u64), pixel: (u32, u64)) -> Option<[u32; 2]> {
+    if !MATERIAL_PAIRS.iter().any(|&(_, m, p, _, kind)|
+        kind == ModelLayout::Interior && m == mesh && p == pixel) {
+        return None;
+    }
+    let clamped = match pixel.0 {
+        3265 | 3266 => 0x1ce0,
+        3271 => 0x1cb4,
+        3339 | 3340 => 0x270c,
+        3345 => 0x26bc,
+        3019 | 3020 => 0x1b18,
+        3025 => 0x1c00,
+        _ => return None,
+    };
+    Some([clamped, clamped + 0x18])
+}
+
 pub(super) fn material_pair_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Option<u32> {
     MATERIAL_PAIRS.iter().find_map(|&(_, (ms, _), (ps, _), offset, layout)| {
         ((layout, ms, ps) == (kind, mesh, pixel)).then_some(offset)

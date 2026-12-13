@@ -282,7 +282,8 @@ pub(crate) enum Source {
     MaterialImageBank,
     /// One mesh 1D view or four fragment 2D views (PS5996, PS2007/2008).
     ModelImageBank,
-    ModelCubeImageBank,
+    /// Two or three fragment cube views, paired with twelve or eleven flat views.
+    ModelCubeImageBank(u32),
     /// Both PS2007/2008 sample paths for word 3 read a 2D array at local index zero.
     ProxyImageBank,
     /// PS2421, PS2438 and PS1967 read five, six and ten flat 2D views respectively.
@@ -413,7 +414,7 @@ impl PlannedBinding {
     }
 
     fn explicit_image_bank(&self) -> bool {
-        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank
+        matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
             | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_))
     }
 
@@ -421,7 +422,7 @@ impl PlannedBinding {
         match self.source {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
             Source::MaterialImageBank => 5,
-            Source::ModelCubeImageBank => 2,
+            Source::ModelCubeImageBank(count) => count,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
             Source::ProxyFlatImageBank(count) | Source::GrassImageBank(count) => count,
             _ => 1,
@@ -627,7 +628,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank | Source::ProxyImageBank
+                Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
                 | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) =>
                     bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
@@ -1232,11 +1233,14 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
     for b in plan.bindings.iter().filter(|b| b.explicit_image_bank()) {
         let dim = match (&b.source, b.stages) {
             (Source::MaterialImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
-            (Source::ModelCubeImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::Cube,
+            (Source::ModelCubeImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
+                ensure!(matches!(*count, 2 | 3), "unsupported model cube image count {count} at binding {}", b.binding);
+                ImageDim::Cube
+            }
             (Source::ModelImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D1,
             (Source::ModelImageBank | Source::ProxyImageBank, vk::ShaderStageFlags::FRAGMENT) => ImageDim::D2,
             (Source::ProxyFlatImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
-                ensure!(matches!(*count, 5 | 6 | 7 | 10 | 12), "unsupported proxy flat image count {count} at binding {}", b.binding);
+                ensure!(matches!(*count, 5 | 6 | 7 | 10 | 11 | 12), "unsupported proxy flat image count {count} at binding {}", b.binding);
                 ImageDim::D2
             }
             (Source::GrassImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
@@ -2128,9 +2132,43 @@ mod tests {
     }
 
     #[test]
+    fn model_image_bank_layout_distinguishes_cube_and_flat_counts() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 16, max_per_stage_descriptor_sampled_images: 15,
+            ..Default::default()
+        };
+        let mut plan = proxy_image_plan(Source::ProxyFlatImageBank(12))?;
+        let mut cube = plan.bindings[1].clone();
+        cube.binding = plan.bindings.iter().map(|b| b.binding).max().unwrap() + 1;
+        cube.kind = DescKind::SampledImage { dim: ImageDim::Cube, arrayed: false, ms: false, comp: Comp::Float };
+        cube.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::Cube };
+        cube.source = Source::ModelCubeImageBank(2);
+        plan.bindings.push(cube);
+        check_material_image_limits(&plan, &limits)?;
+        let original = signature(&plan);
+        assert_eq!(original.0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, 12, 1, 2]);
+        plan.bindings[3].source = Source::ModelCubeImageBank(3);
+        assert!(check_material_image_limits(&plan, &limits).is_err());
+        plan.bindings[1].source = Source::ProxyFlatImageBank(11);
+        check_material_image_limits(&plan, &limits)?;
+        let mixed = signature(&plan);
+        assert_eq!(mixed.0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, 11, 1, 3]);
+        assert_ne!(original, mixed);
+        for count in [0, 1, 4, u32::MAX] {
+            plan.bindings[3].source = Source::ModelCubeImageBank(count);
+            assert!(check_material_image_limits(&plan, &limits).is_err());
+        }
+        plan.bindings[3].source = Source::ModelCubeImageBank(3);
+        plan.bindings[3].stages = vk::ShaderStageFlags::MESH_EXT;
+        assert!(check_material_image_limits(&plan, &limits).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn proxy_image_bank_layout_counts_supported_flat_views_and_one_layered_view() -> Result<()> {
         use sv_shader::{Comp, ImageDim};
-        for count in [5, 6, 7, 10, 12] {
+        for count in [5, 6, 7, 10, 11, 12] {
             let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
             assert!(plan.require_automatic_images().is_err());
             assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, count, 1]);
@@ -2167,7 +2205,7 @@ mod tests {
             max_descriptor_set_sampled_images: 64, max_per_stage_descriptor_sampled_images: 64,
             ..Default::default()
         };
-        for count in [0, 1, 2, 3, 4, 8, 9, 11, u32::MAX] {
+        for count in [0, 1, 2, 3, 4, 8, 9, u32::MAX] {
             let plan = proxy_image_plan(Source::ProxyFlatImageBank(count))?;
             assert!(check_material_image_limits(&plan, &limits).is_err());
         }

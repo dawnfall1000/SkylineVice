@@ -24,6 +24,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const KEY: &str = "wave.spill";
 
+/// Wave32 relative read index -> proven capture of the pending EXEC mask.
+pub(crate) fn relative_preheaders(prog: &Program, cfg: &Cfg) -> BTreeMap<usize, usize> {
+    relative::preheaders(prog, cfg)
+}
+
 /// Proven spill instructions of one program.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SpillPlan {
@@ -455,7 +460,7 @@ pub(crate) fn prove_with(prog: &Program, cfg: &Cfg, wave32: bool, lane_covered: 
             None => {}
         }
     }
-    let relative_sources = if candidates.is_empty() { relative::Sources::new() } else { relative::prove(prog, cfg) };
+    let relative_sources = if candidates.is_empty() { relative::Sources::new() } else { relative::prove(prog, cfg, wave32) };
     for (bank, ops) in candidates {
         if let Some(r) = spoiled.get(&bank) {
             plan.refused.insert(bank, r.clone());
