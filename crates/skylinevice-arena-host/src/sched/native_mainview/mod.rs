@@ -30,6 +30,7 @@ mod water_rdp_constants;
 mod water_rdp_scene;
 mod water_rdp_wrapper;
 mod water_row;
+mod water_row_resources;
 mod water_row_textures;
 pub mod camera;
 pub mod gates;

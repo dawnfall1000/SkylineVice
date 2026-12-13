@@ -18,6 +18,11 @@ pub(crate) trait TitleMemory {
     fn read(&self, address: usize, out: &mut [u8]) -> Result<()>;
     fn write(&mut self, address: usize, bytes: &[u8]) -> Result<()>;
 
+    /// A shader-only source may be outside the mapped CPU title pages.
+    fn read_gpu_input(&self, address: usize, out: &mut [u8]) -> Result<()> {
+        self.read(address, out)
+    }
+
     fn u8_at(&self, address: usize) -> Result<u8> {
         let mut b = [0; 1];
         self.read(address, &mut b)?;
@@ -86,6 +91,9 @@ impl ImageMemory {
 }
 
 impl TitleMemory for ImageMemory {
+    fn read_gpu_input(&self, address: usize, out: &mut [u8]) -> Result<()> {
+        sv_core::startup_title_memory::read_title_memory(address as *const u8, out)
+    }
     fn global(&self, va: u32) -> usize {
         self.pe_base + PE_BIAS + va as usize
     }

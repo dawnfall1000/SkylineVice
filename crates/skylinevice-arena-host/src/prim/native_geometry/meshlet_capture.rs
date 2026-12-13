@@ -134,14 +134,20 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
     let flush = crate::startup_meshlet_tessellation::prewarm_tessellation_flush(image);
     let output = crate::startup_sv_pixel_binding::tessellation_material_output(*id, hash);
     let material_plan = output.context("unmapped tessellation setup program").and_then(|_| {
-        crate::startup_compute_items::check_route(image, name, &ready, *id)
+        let vertex = super::meshlet_inputs::vertex(&mem, geometry as usize)
+            .and_then(|(root, bytes)| super::inline_vertex::acquire(image, root, bytes));
+        let payload = super::meshlet_inputs::material(&mem, material, effect, pass);
+        crate::startup_compute_items::prepare_capture(
+            image, name, &ready, *id, &mem, material, effect, vertex, payload,
+            super::meshlet_slots::Inputs { image, mem: &mem, wrapper, material, pass, first, count },
+        ).map(drop)
     });
     let status = |r: Result<()>, ok| match r {
         Ok(()) => String::from(ok),
         Err(e) => format!("{e:#}"),
     };
     let flush = status(flush, "pipeline ready");
-    let route = status(material_plan, "plan ready");
+    let route = status(material_plan, "pipeline and material writes ready");
     bail!(
         "unowned 003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} material={material:#x} geometry={geometry:#x} wrapper={wrapper:#x} bin={bin} first={first} groups={count} output={output:x?} CS674={flush} material_plan={route}",
         id.ordinal

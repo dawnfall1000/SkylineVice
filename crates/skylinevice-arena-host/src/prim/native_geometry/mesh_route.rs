@@ -31,7 +31,7 @@ pub(crate) mod mesh_prewarm;
 #[path = "mesh_samplers.rs"]
 mod mesh_samplers;
 #[path = "mesh_frame_row.rs"]
-mod mesh_frame_row;
+pub(super) mod mesh_frame_row;
 #[path = "mesh_shared_buffer.rs"]
 mod mesh_shared_buffer;
 #[path = "mesh_shared_texture.rs"]
@@ -39,7 +39,7 @@ mod mesh_shared_texture;
 #[path = "mesh_ripple.rs"]
 mod mesh_ripple;
 #[path = "model_material.rs"]
-mod model_material;
+pub(crate) mod model_material;
 #[path = "proxy_bank.rs"]
 mod proxy_bank;
 #[path = "proxy_primary.rs"]

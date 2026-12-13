@@ -1583,6 +1583,7 @@ va	name	kind
 000B9D2E	call_memset_b9d2e	code
 000B9FF1	call_memset_b9ff1	code
 000BA052	call_memcpy_ba052	code
+000BA560	PublishPendingGeometryRowsAndCallbacks	function
 000BAF01	reference___stack_chk_guard_baf01	code
 000BB228	call___stack_chk_fail_bb228	code
 000BB2C4	reference___stack_chk_guard_bb2c4	code
@@ -5620,6 +5621,7 @@ va	name	kind
 002FFDF9	call___stack_chk_fail_2ffdf9	code
 002FFF58	call_sceKernelWaitSema_2fff58	code
 002FFFC4	call_sceKernelWaitSema_2fffc4	code
+002FFFF0	PublishVisibilityMeshletRecord	function
 00300000	SetRetailContextSlotAndRetirePriorTransientSpan	function
 0030016B	call_sceKernelWaitSema_30016b	code
 00300190	EmitRetailInstancedIndexedDraw	function
@@ -15339,6 +15341,7 @@ va	name	kind
 009290FC	PublishRetailFrameArrayView	code
 00929C60	BindRetailSampledRecordBySemantic	function
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
+0092A540	BindIndexedFrameTexture	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
 0092C296	LoadRetailRdpC6F8AAEEForScene	code
@@ -15361,6 +15364,7 @@ va	name	kind
 0092F636	call___stack_chk_fail_92f636	code
 0092F779	call_sceKernelWaitSema_92f779	code
 0092F7D5	call_sceKernelWaitSema_92f7d5	code
+0092F7E0	BindWaterSurfaceTextureAndState	function
 0092FE51	ReadRetailPackedColorStorageCompanion	code
 009304D9	ReadRetailPackedColorStorageCompanionAlternate	code
 00930790	ReleaseAndSetSlotRecordGroupAcbBound	function
@@ -15429,6 +15433,7 @@ va	name	kind
 0093CE02	LoadTopDownComparisonBacking	code
 0093CE1D	TestWeatheringSampleReady	code
 0093CE35	BindWeatheringSampleTexture	code
+0093F120	BindTessellationCaptureResources	function
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
 0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function
 0093F9C0	BeginStandardRdpFrameResourceBody	code
@@ -33413,6 +33418,7 @@ va	name	kind
 0135200D	call_sceAgcCbSetShRegisterRangeDirect_135200d	code
 01352031	reference___stack_chk_guard_1352031	code
 0135220E	reference___stack_chk_guard_135220e	code
+01352392	PublishPrebuiltComputeMaterialOffset	code
 013523A8	call___stack_chk_fail_13523a8	code
 013523FB	call_sceKernelWaitSema_13523fb	code
 01352559	reference___stack_chk_guard_1352559	code
@@ -269088,6 +269094,7 @@ va	name	kind
 0BDB7D18	g_rtCompactedBytesUsed	data
 0BDCA9E0	g_rendererGpuScratchReservation	data
 0BDCA9F0	g_TerrainGeometryEffect	data
+0BDCA9FC	TerrainPageConstantsSharedSemantic	data
 0BDCAA10	TerrainGeometryRootCell	data
 0BDCAA18	TerrainGeometryRawAliasCell	data
 0BDCAA20	TerrainGeometryTypedRootCell	data
@@ -269372,6 +269379,7 @@ va	name	kind
 0BF68BD8	g_WaterGridEdge	data
 0BF68C50	g_WaterGridTiles	data
 0BF68CF0	Row181RiverGridSecondFamily	data
+0BF68FE0	WaterSurfaceTextureSemantic	data
 0BF69270	g_waterPassTargetKey	data
 0BF69298	g_WaterClipFxEffect	data
 0BF69650	g_WaterCombinedReflectionsEffect	data

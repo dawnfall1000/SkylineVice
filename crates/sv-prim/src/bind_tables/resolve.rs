@@ -16,7 +16,7 @@ use anyhow::Result;
 
 use super::table::{Bound, SlotEntry, TransientConst, table_has_pending};
 use crate::startup_ctx_inline_buffer::InlineBuffer;
-use crate::startup_reader_chokes::NativeBinding;
+use crate::startup_reader_chokes::{ImageRole, NativeBinding};
 use crate::startup_reader_draws::{SlotKey, SlotView, Table};
 
 /// Owner tag of bindings served from a transient ring slice.
@@ -51,7 +51,7 @@ impl std::fmt::Debug for Resolution {
 /// The owners a resolution consults. Production: `startup_reader_draws`' reader resolver;
 /// tests: fakes.
 pub trait SlotResolver {
-    /// Table-B hook ahead of every other rule (mounted TXD sample of the ordered UI).
+    /// Table-B hook for title words (mounted TXD sample of the ordered UI).
     fn sampled_hook(&self, _key: SlotKey, _word: usize) -> Result<Option<NativeBinding>> {
         Ok(None)
     }
@@ -108,8 +108,14 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
     if matches!(&entry.bound, Bound::NativeBuffer(_)) && key.table != Table::A {
         return Resolution::Unresolved(format!("{key:?}: native buffer requires table A"));
     }
+    let native_image = matches!(&entry.bound, Bound::NativeSampledImage(_));
+    if native_image && key.table != Table::B {
+        return Resolution::Unresolved(format!("{key:?}: native sampled image requires table B"));
+    }
     let word = entry.bound.word();
-    if key.table == Table::B {
+    // Deferred scene targets have no title word. A zero-word TXD hook must
+    // neither replace the current generation nor hide a retired owner.
+    if key.table == Table::B && !native_image {
         match r.sampled_hook(key, word) {
             Ok(Some(b)) => return Resolution::Native(b),
             Ok(None) => (),
@@ -148,6 +154,12 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
         Bound::NativeBuffer(current) => match current() {
             Ok(binding @ NativeBinding::Buffer { .. }) => Resolution::Native(binding),
             Ok(NativeBinding::Image { .. }) => Resolution::Unresolved(format!("{key:?}: native buffer owner returned an image")),
+            Err(e) => Resolution::Unresolved(format!("{key:?}: {e:#}")),
+        },
+        Bound::NativeSampledImage(current) => match current() {
+            Ok(binding @ NativeBinding::Image { role: ImageRole::Sampled, .. }) => Resolution::Native(binding),
+            Ok(NativeBinding::Image { .. }) => Resolution::Unresolved(format!("{key:?}: native sampled image owner returned an attachment")),
+            Ok(NativeBinding::Buffer { .. }) => Resolution::Unresolved(format!("{key:?}: native sampled image owner returned a buffer")),
             Err(e) => Resolution::Unresolved(format!("{key:?}: {e:#}")),
         },
     }

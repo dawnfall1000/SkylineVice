@@ -292,6 +292,8 @@ pub(crate) enum Source {
     /// PS6063/6064 share one flat 2D array across four material views and
     /// the ripple images selected by the 0x90-byte A227 records at +0x8c.
     GrassImageBank(u32),
+    /// A single rebased 2D displacement map for the meshlet setup dispatch.
+    CaptureImageBank,
     /// No engine slot can serve it; the named owner must claim the binding.
     Owner(String),
 }
@@ -415,7 +417,7 @@ impl PlannedBinding {
 
     fn explicit_image_bank(&self) -> bool {
         matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
-            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_))
+            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) | Source::CaptureImageBank)
     }
 
     fn descriptor_count(&self) -> u32 {
@@ -629,7 +631,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     binding
                 }
                 Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
-                | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) =>
+                | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) | Source::CaptureImageBank =>
                     bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
                     out.owner_claims.push((stage.flags, format!("binding {}: {what}", d.binding)));
@@ -1232,6 +1234,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
     use sv_shader::ImageDim;
     for b in plan.bindings.iter().filter(|b| b.explicit_image_bank()) {
         let dim = match (&b.source, b.stages) {
+            (Source::CaptureImageBank, vk::ShaderStageFlags::COMPUTE) => ImageDim::D2,
             (Source::MaterialImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
             (Source::ModelCubeImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
                 ensure!(matches!(*count, 2 | 3), "unsupported model cube image count {count} at binding {}", b.binding);

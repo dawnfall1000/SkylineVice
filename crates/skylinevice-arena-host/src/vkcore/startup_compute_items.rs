@@ -110,6 +110,7 @@ struct Route {
     keys: Vec<SlotKey>,
     /// `buffer_stride_N` push fields the plan kept: (absolute push dword, planned binding).
     strides: Vec<(u32, u32)>,
+    capture: Option<crate::native_geometry::mesh_route::model_material::CaptureMaterial>,
     gpu: Mutex<Option<Arc<Gpu>>>,
 }
 
@@ -138,7 +139,7 @@ impl Drop for PoolLease {
     }
 }
 
-type RouteKey = (usize, &'static str, StageId);
+type RouteKey = (usize, &'static str, StageId, bool);
 static ROUTES: Mutex<Option<HashMap<RouteKey, Result<Arc<Route>, String>>>> = Mutex::new(None);
 
 /// Enabled shader features of the renderer device (CPU lowering policy).
@@ -179,7 +180,7 @@ fn claim_compute_strides(plan: &mut BindPlan) -> Result<Vec<(u32, u32)>> {
     Ok(strides)
 }
 
-fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId) -> Result<Arc<Route>> {
+fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool) -> Result<Arc<Route>> {
     ensure!(id.family == 5, "{name}: stage {}-{} is not compute", id.family, id.ordinal);
     let enabled = enabled_features()?;
     let pass = PassStages::Compute(id);
@@ -197,8 +198,15 @@ fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, i
     })?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let keys = link.keys();
-    let mut plan = binder::plan(&user, &keys, &[stage.program()])
+    let planner = if capture { binder::plan_with_inline } else { binder::plan };
+    let mut plan = planner(&user, &keys, &[stage.program()])
         .with_context(|| format!("{name} CS {}: binder join", id.ordinal))?;
+    let capture = if capture {
+        ensure!(enabled.runtime_descriptor_array() && enabled.sampled_image_array_non_uniform_indexing(),
+            "meshlet capture requires sampled image array indexing");
+        Some(crate::native_geometry::mesh_route::model_material::claim_capture(
+            &user, &mut plan, &stage.program(), id.ordinal)?)
+    } else { None };
     let strides = claim_compute_strides(&mut plan)
         .with_context(|| format!("{name} CS {}: compute binding ownership", id.ordinal))?;
     ensure!(
@@ -209,18 +217,22 @@ fn build_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, i
         "{name} CS {}: reads the global sampler bank (no compute-item bank owner)",
         id.ordinal
     );
-    Ok(Arc::new(Route { name, id, stage, plan, keys, strides, gpu: Mutex::new(None) }))
+    Ok(Arc::new(Route { name, id, stage, plan, keys, strides, capture, gpu: Mutex::new(None) }))
 }
 
 fn route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId) -> Result<Arc<Route>> {
-    let key = (image, name, id);
+    route_for(image, name, ready, id, false)
+}
+
+fn route_for(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId, capture: bool) -> Result<Arc<Route>> {
+    let key = (image, name, id, capture);
     {
         let routes = ROUTES.lock().ok().context("compute-item routes poisoned")?;
         if let Some(known) = routes.as_ref().and_then(|m| m.get(&key)) {
             return known.clone().map_err(anyhow::Error::msg);
         }
     }
-    let built = build_route(image, name, ready, id).map_err(|e| format!("{e:#}"));
+    let built = build_route(image, name, ready, id, capture).map_err(|e| format!("{e:#}"));
     let mut routes = ROUTES.lock().ok().context("compute-item routes poisoned")?;
     routes
         .get_or_insert_with(HashMap::new)
@@ -237,6 +249,61 @@ pub(crate) fn prewarm(
     // build_gpu queries the pool again. Release its lock before construction.
     let device = crate::vk_device::with_startup_device(|_, _, device| Ok(device.clone()))?;
     gpu(&route, &device).map(drop)
+}
+
+pub(crate) fn prepare_capture(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
+    mem: &crate::native_geometry::title_mem::ImageMemory, set: usize, effect: usize,
+    vertex: Result<crate::startup_reader_draws::BufferSlice>, material: Result<(u8,Vec<u8>)>,
+    slots: crate::native_geometry::meshlet_slots::Inputs<'_>,
+) -> Result<ComputeBinds> {
+    let route = route_for(image, name, ready, id, true)?;
+    let owner = route.capture.as_ref().context("missing capture plan")?;
+    let (device, limits) = crate::vk_device::with_startup_device(|instance, physical, device| {
+        Ok((device.clone(), unsafe { instance.get_physical_device_properties(physical) }.limits))
+    })?;
+    let mut plan = route.plan.clone();
+    let sampler = owner.sampler_writes(image, &device);
+    let texture = material.and_then(|(index, bytes)| {
+        let user = owner.material_user(index)?;
+        ensure!(user == 12, "capture material scalar USER{user}, expected 12");
+        owner.writes(image, mem, set, effect, bytes, &mut plan, &limits)
+    });
+    let inline = vertex.and_then(|slice| {
+        plan.bind_inline_buffers(|b, dword| {
+            ensure!(dword == 8, "capture vertex USER{dword}");
+            crate::native_geometry::inline_vertex::check_descriptor(&slice, b.ty, &limits)?;
+            Ok(slice.clone())
+        })
+    });
+    // Layouts require a verified inline span. Never cache a frame's resource
+    // leases on the route. Only the immutable pipeline survives the block.
+    let pipeline = match &inline {
+        Ok(_) => gpu_with_plan(&route, &device, &plan).map(drop),
+        Err(_) => Err(anyhow::anyhow!("needs vertex span")),
+    };
+    let mut writes = Vec::new();
+    let mut shared = slots.resolve(&plan);
+    let mut status = Vec::new();
+    let mut failed = false;
+    for (label, result) in [("sampler", sampler), ("material", texture), ("vertex", inline),
+        ("pipeline", pipeline.map(|_| Vec::new())),
+        ("slots", shared.as_mut().map(|b| std::mem::take(&mut b.writes)).map_err(|e| anyhow::anyhow!("{e:#}")))] {
+        match result {
+            Ok(items) => {
+                status.push(format!("{label}=ready"));
+                writes.extend(items);
+            }
+            Err(error) => {
+                failed = true;
+                status.push(format!("{label}={error:#}"));
+            }
+        }
+    }
+    ensure!(!failed, "{}", status.join(", "));
+    let mut binds = shared?;
+    binds.writes = writes;
+    Ok(binds)
 }
 
 /// Reader-time check (projected decals): the program of `id` lowers and its plan is servable.
@@ -287,7 +354,7 @@ pub(crate) fn float_modes_supported(spirv: &[u32], fp: &vk::PhysicalDeviceFloatC
 
 /// # Safety
 /// `device` is the recording's device.
-unsafe fn build_gpu(device: &Device, route: &Route) -> Result<Gpu> {
+unsafe fn build_gpu(device: &Device, route: &Route, plan: &BindPlan) -> Result<Gpu> {
     let (limits, fp) = {
         let guard = crate::vk_device::lock_renderer_pool()?;
         let pool = guard.as_ref().context("missing renderer for the compute-item pass")?;
@@ -312,9 +379,9 @@ unsafe fn build_gpu(device: &Device, route: &Route) -> Result<Gpu> {
     );
     float_modes_supported(&lowered.spirv, &fp)?;
     let programs = [route.stage.program()];
-    let code = binder::relocated_modules(&route.plan, &programs)?;
+    let code = binder::relocated_modules(plan, &programs)?;
     let (_, words) = code.first().context("missing relocated compute module")?;
-    let layouts = unsafe { binder::create_layouts(device, &route.plan)? };
+    let layouts = unsafe { binder::create_layouts(device, plan)? };
     let module = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(words), None)? };
     let mut subgroup = lowered
         .required_subgroup_size
@@ -344,12 +411,16 @@ unsafe fn build_gpu(device: &Device, route: &Route) -> Result<Gpu> {
 }
 
 fn gpu(route: &Route, device: &Device) -> Result<Arc<Gpu>> {
+    gpu_with_plan(route, device, &route.plan)
+}
+
+fn gpu_with_plan(route: &Route, device: &Device, plan: &BindPlan) -> Result<Arc<Gpu>> {
     let mut slot = route.gpu.lock().ok().context("compute-item gpu slot poisoned")?;
     if let Some(gpu) = slot.as_ref() {
         ensure!(gpu.device.handle() == device.handle(), "compute-item pipeline belongs to another device");
         return Ok(gpu.clone());
     }
-    let built = Arc::new(unsafe { build_gpu(device, route)? });
+    let built = Arc::new(unsafe { build_gpu(device, route, plan)? });
     *slot = Some(built.clone());
     Ok(built)
 }
@@ -841,7 +912,14 @@ unsafe fn record(
                         vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout },
                     ));
                 }
-                _ => bail!("compute item admits buffer, texel and image descriptors only (binding {})", write.binding),
+                DescriptorResource::Sampler(lease) => {
+                    ensure!(write.ty == vk::DescriptorType::SAMPLER && write.sampler != vk::Sampler::null(),
+                        "invalid compute sampler at binding {}", write.binding);
+                    (rec.retain)(lease.clone())?;
+                    images.push((write.binding, write.ty,
+                        vk::DescriptorImageInfo::default().sampler(write.sampler)));
+                }
+                _ => bail!("unsupported compute descriptor array at binding {}", write.binding),
             }
         }
         let mut updates = Vec::new();

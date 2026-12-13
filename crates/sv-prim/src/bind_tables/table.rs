@@ -172,6 +172,9 @@ pub enum Bound {
     /// Persistent table A slot whose owner supplies the current generation
     /// and its lease when a draw consumes it (00934900, row 22).
     NativeBuffer(Arc<dyn Fn() -> anyhow::Result<crate::startup_reader_chokes::NativeBinding> + Send + Sync>),
+    /// Persistent table B scene target. Its owner supplies the current
+    /// sampled view and lease when consumed (00927560, row 22).
+    NativeSampledImage(Arc<dyn Fn() -> anyhow::Result<crate::startup_reader_chokes::NativeBinding> + Send + Sync>),
 }
 
 impl std::fmt::Debug for Bound {
@@ -185,6 +188,7 @@ impl std::fmt::Debug for Bound {
             Bound::Transient(t) => write!(f, "Transient(generation {} vec4 {} {:?})", t.generation, t.vec4, t.view),
             Bound::NativeToken(t) => write!(f, "NativeToken({:#x})", t.get()),
             Bound::NativeBuffer(_) => f.write_str("NativeBuffer"),
+            Bound::NativeSampledImage(_) => f.write_str("NativeSampledImage"),
         }
     }
 }
@@ -209,6 +213,7 @@ impl Bound {
             (Bound::Transient(a), Bound::Transient(b)) => a.generation == b.generation,
             (Bound::NativeToken(a), Bound::NativeToken(b)) => a == b,
             (Bound::NativeBuffer(a), Bound::NativeBuffer(b)) => Arc::ptr_eq(a, b),
+            (Bound::NativeSampledImage(a), Bound::NativeSampledImage(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -219,7 +224,8 @@ impl Bound {
         match self {
             Bound::Record(p) | Bound::NativeToken(p) => p.get(),
             Bound::PendingCpu { ptr, .. } => *ptr,
-            Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_) | Bound::NativeBuffer(_) => 0,
+            Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_)
+            | Bound::NativeBuffer(_) | Bound::NativeSampledImage(_) => 0,
         }
     }
 }

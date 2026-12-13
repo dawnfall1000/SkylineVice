@@ -15,7 +15,7 @@ mod depth_commands;
 #[path = "depth_extras.rs"]
 mod depth_extras;
 #[path = "depth_first_root.rs"]
-mod depth_first_root;
+pub(super) mod depth_first_root;
 pub(super) use depth_first_root::acquire as acquire_first_root;
 #[path = "depth_frame_rows.rs"]
 mod depth_frame_rows;

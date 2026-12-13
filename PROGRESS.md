@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69s](docs/engine/boundary-coverage/world62.md#world69s-shared-rdp-water-bindings) CS2312 reached first. Row 22 shared RDP has fixture coverage only.
-- **Next** - Prepare the capture material, inline vertex and sampler bindings. Continue row 22 from 01648150.
+- **Last boot** - [world69z](docs/engine/boundary-coverage/world62.md#world69z-tessellation-material-preparation) recorded 18 model and 12 proxy pairs after 450 movie frames. No completed world frame.
+- **Next** - Resolve the two shared compute inputs and record material and flush work. Continue row 22 geometry and 06512B24.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69z)
+- [world69z](docs/engine/boundary-coverage/world62.md#world69z-tessellation-material-preparation) 363 integrated tests and 46 bind table tests passed. Refreshed canonical world69u exports and Zword revision 27.
+
+### 2026-12-13 (world69v)
+- [world69v](docs/engine/boundary-coverage/world62.md#world69v-four-layer-capture-material) 360 tests passed. The two boots reached different producers and identified a relative scalar index and native depth token.
 
 ### 2026-12-13 (world69s)
 - [world69s](docs/engine/boundary-coverage/world62.md#world69s-shared-rdp-water-bindings) 352 tests passed. Normal boot stopped at CS2312 before the new water bindings. No completed world frame.

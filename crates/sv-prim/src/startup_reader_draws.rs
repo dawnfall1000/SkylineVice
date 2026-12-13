@@ -1741,6 +1741,17 @@ impl bind_tables::SlotResolver for NativeResolver {
     }
 }
 
+/// Convert a single producer-resolved view through the compute recorder's
+/// normal descriptor and stride rules.
+///
+/// # Safety
+/// A CPU view must be readable for its entire range until this call returns.
+pub unsafe fn compute_descriptor_view(
+    image: usize, key: SlotKey, targets: &[(SlotKey, SlotTarget)], view: SlotView,
+) -> Result<ComputeBinds> {
+    compute_descriptors_with(image, &[key], targets, &mut |_| Classified::View(view.clone()))
+}
+
 fn compute_descriptors_with(
     image: usize,
     keys: &[SlotKey],

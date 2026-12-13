@@ -60,7 +60,7 @@ fn scoped_slice(draw: Draw, user: &PassUserData, dword: u16) -> Result<BufferSli
     })
 }
 
-fn check_descriptor(slice: &BufferSlice, ty: vk::DescriptorType, limits: &vk::PhysicalDeviceLimits) -> Result<()> {
+pub(crate) fn check_descriptor(slice: &BufferSlice, ty: vk::DescriptorType, limits: &vk::PhysicalDeviceLimits) -> Result<()> {
     // The E4 raw VB root contract serves storage reads. RootBacking carries no
     // creation usage, and native vertex roots do not promise UNIFORM_BUFFER.
     // Never substitute an SSBO for a reflected UBO or issue an invalid UBO write.

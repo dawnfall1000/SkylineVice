@@ -195,7 +195,8 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
     let uint = DescKind::TexelBuffer { storage: true, comp: Comp::Uint };
     // Link each occurrence against its own side records. Material techniques
     // can alias a CS ordinal while using different effect-local side tables.
-    let check = |entry: &EffectReadinessEntry, stages: &PassStages, id: StageId, stage: u8,
+    let mut captures = 0;
+    let mut check = |entry: &EffectReadinessEntry, stages: &PassStages, id: StageId, stage: u8,
                  outputs: &[(u32, u32, DescKind)]| -> Result<u16> {
         let mut slots = std::collections::BTreeMap::new();
         let link = link_compute_stage(&ready, entry, "tessellation census", id, &mut |class, hash| {
@@ -219,6 +220,34 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
             ensure!(matching.next().is_none() && output.writable && output.kind == *kind,
                 "CS{} expected unique writable {kind:?} for {hash:08X}, got {output:?}", id.ordinal);
         }
+        let material = match id.ordinal {
+            2312 | 2320 | 2322 | 2330 => 0x560,
+            2313 | 2321 | 2323 | 2331 => 0x540,
+            2319 | 2329 => 0x3a0,
+            _ => return Ok(user),
+        };
+        let slot = *slots.get(&(0, 0x7b09_bd38))
+            .with_context(|| format!("CS{} missing class 0 material 7B09BD38", id.ordinal))?;
+        let key = SlotKey { stage, table: Table::A, slot, dword: material / 8 };
+        ensure!(user == 2 && keys.contains(&key),
+            "CS{} missing 7B09BD38 at USER[2]+{material:#x} ({key:?}, USER[{user}])", id.ordinal);
+        let program = binder::StageProgram {
+            flags: ash::vk::ShaderStageFlags::COMPUTE,
+            lowered: &shader,
+            vertex_tables: vec![],
+            user_end: ready.stage(id).and_then(|s| s.program.as_ref())
+                .context("missing mounted capture program")?.reflection.user_data_dwords.end,
+        };
+        let linked_user = PassUserData::from_link_bytes(link.user)?;
+        let mut plan = binder::plan_with_inline(&linked_user, &keys, std::slice::from_ref(&program))?;
+        let owner = super::model_material::claim_capture(&linked_user, &mut plan, &program, id.ordinal)
+            .with_context(|| format!("CS{} material capture", id.ordinal))?;
+        ensure!(plan.owner_claims.iter().all(|(flags, claim)|
+            *flags == program.flags && claim.starts_with("push stride ")),
+            "CS{} unserved capture claims {:?}", id.ordinal, plan.owner_claims);
+        assert_eq!(owner.material_user(2)?, 12);
+        assert!(owner.material_user(3).is_err());
+        captures += 1;
         Ok(user)
     };
     let effect = ready.effect("meshlet_tessellation").context("missing tessellation effect")?;
@@ -274,6 +303,7 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
         }
     }
     assert_eq!((count, programs.len()), (73, 46));
+    assert_eq!(captures, 16);
     Ok(())
 }
 

@@ -79,7 +79,18 @@ pub(super) fn publish(
         super::water_rdp_constants::publish(mem, env.tls, tables)?;
         super::water_rdp_wrapper::publish(mem, env.tls, tables)?;
     }
-    bail!("023499FD row 22 requires 01648150 after CPU constants: instance={id:x?} active={active:x} shared_rdp={shared}")
+    // 023499FD runs on both paths. The original CPU writer only uses
+    // cosf/tanf and conditional context dirty stores. TLS is staged.
+    unsafe {
+        let constants: unsafe extern "sysv64" fn() = std::mem::transmute(mem.global(0x0164_8150));
+        constants();
+    }
+    tables.mark_frame_dirty();
+    super::water_row_resources::publish(mem, tables)?;
+    let lane = LaneSlot::read(mem, env.tls)?.slot();
+    let pending = mem.u8_at(mem.global(0x0E3D_1BE0) + 4 * lane + 3)? & 1 != 0;
+    let next = if pending { "000BA560 geometry rows" } else { "009289C0" };
+    bail!("row 22 requires {next} after frame views: instance={id:x?} active={active:x} shared_rdp={shared}")
 }
 
 #[cfg(test)]

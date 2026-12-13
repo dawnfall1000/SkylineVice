@@ -1,0 +1,11 @@
+va	name	kind	comment
+002FFFF0	PublishVisibilityMeshletRecord	function	Uses VisibilityBufferSemanticCell2 E3D036A, hash E0BF99E7. 00313158 binds the selected wrapper child view before compute pass selection.
+003130C2	PrepareMeshletCaptureBlock	code	003130E2 uses geometry+8 vertex root. Raw address at +18, byte count dword +8 times masked low 12 bits of +C. Use the native root identity for USER8.
+01351EC0	BindComputeProgramResourceList	function	003132EA passes a material set and the first pass bind list. High-bit non-FF scalar goes to 01352392, trailing record [set+30]+16*k3. 01352052 stamps its epoch.
+01352392	PublishPrebuiltComputeMaterialOffset	code	01351F1C..1F28 subtract legacy base, publish one dword at id AND 7Fh. CS2312 PC0690 loads material byte C relative to s12.
+000BA560	PublishPendingGeometryRowsAndCallbacks	function	Phase bit 24 at E3D1BE0[lane+stack] selects 24 structured mode-two views, a 48-byte extra array and ordered nonnull callbacks BF8FA30..BF8FAE8. Clear bit only after all callbacks.
+0092A540	BindIndexedFrameTexture	function	Row 22 selects indices 0 1 3 in mode zero. Reads C0369C2+2*i, wrapper child or E77D1F8 if absent. Null inner texture clears.
+0092F7E0	BindWaterSurfaceTextureAndState	function	BF68FE0 selects class zero BC851C9B. Worker chooses BF69200 child or E769EF0 on active low threshold path. E3D1C40 otherwise. CS2312 reads USER2+750.
+0093F120	BindTessellationCaptureResources	function	BDB0570 at +28 to semantic D00E950B, BDB04B8 atomic table, BDB04C8 reader. Mounted blob creation at 0400EB00 and release at 06F66BCE.
+0BF68FE0	WaterSurfaceTextureSemantic	data	Class zero BC851C9B from 0650DDAA, consumed by 0092F7E0 and CS2312.
+0BDCA9FC	TerrainPageConstantsSharedSemantic	data	5CA7CB60 class zero from 029961C4. Also registered at 0643D944. CS2312 uses USER4+10.

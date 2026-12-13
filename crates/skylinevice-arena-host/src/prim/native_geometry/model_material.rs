@@ -409,6 +409,82 @@ pub(super) fn push(
     })
 }
 
+
+/// The ten four-layer setup stages read one T32 ID at s12 + 12.
+/// CS2312 PC 064C..0720 selects USER2+560, sampler 64, then a 2D fetch.
+/// A private copy lets s12 and word three both be rebased to zero.
+pub(crate) struct CaptureMaterial {
+    scalar_base: u8,
+    layout: Material<1>,
+    samplers: Vec<(u32, u32, bool)>,
+}
+
+pub(crate) fn claim_capture(
+    user: &PassUserData, plan: &mut BindPlan, program: &binder::StageProgram<'_>, ordinal: u32,
+) -> Result<CaptureMaterial> {
+    let flags = vk::ShaderStageFlags::COMPUTE;
+    let offset = match ordinal {
+        2312 | 2320 | 2322 | 2330 => 0x560,
+        2313 | 2321 | 2323 | 2331 => 0x540,
+        2319 | 2329 => 0x3a0,
+        _ => bail!("unknown capture record CS{ordinal}"),
+    };
+    ensure!(program.flags == flags && program.lowered.key.ordinal == ordinal
+        && program.user_end == 13 && user.inline_element(8).is_some(),
+        "capture CS{ordinal} USER layout {user:?}");
+    let descriptors = &program.lowered.descriptors;
+    let record = mapped(plan, flags, record_binding(descriptors, offset)?)?;
+    claim_record(plan, record, (offset / 8) as u16, flags)?;
+    let (a, c) = typed_bindings(descriptors, ImageDim::D2, false)?;
+    let (array, count) = claim_bank(plan, flags, a, c, ImageDim::D2, false)?;
+    plan.bindings.iter_mut().find(|b| b.binding == array)
+        .context("missing capture image bank")?.source = Source::CaptureImageBank;
+    let samplers = mesh_samplers::claim(user, plan, std::slice::from_ref(program))?;
+    ensure!(matches!(samplers.as_slice(), [(_, 64, false)]), "capture sampler {samplers:?}");
+    ensure!(plan.bindings.iter().filter(|b| matches!(b.source, Source::InlineBuffer { .. }))
+        .map(|b| (&b.source,b.ty)).eq([(&Source::InlineBuffer { dword: 8 }, STORAGE)]),
+        "capture needs one read-only USER8 vertex span");
+    let (scalar_base, width) = user.value_range.context("capture scalar range")?;
+    ensure!((scalar_base, width) == (10, 3), "capture scalar range {scalar_base}+{width}");
+    Ok(CaptureMaterial { scalar_base, layout: Material { record, arrays: [array], counts: [count] }, samplers })
+}
+
+impl CaptureMaterial {
+    // 001537C5 adds the compute program's +F6 base to the bind-list index.
+    pub(crate) fn material_user(&self, index: u8) -> Result<u8> {
+        ensure!(index < 3, "capture scalar index {index} outside linked range");
+        Ok(self.scalar_base + index)
+    }
+
+    pub(crate) fn sampler_writes(&self, image: usize, device: &Device) -> Result<Vec<DescriptorWrite>> {
+        mesh_samplers::writes(image, device, &self.samplers)
+    }
+
+    pub(crate) fn writes(
+        &self, image: usize, mem: &ImageMemory, set: usize, effect: usize,
+        mut bytes: Vec<u8>, plan: &mut BindPlan, limits: &vk::PhysicalDeviceLimits,
+    ) -> Result<Vec<DescriptorWrite>> {
+        let word = bytes.get_mut(12..16).context("short tessellation record")?;
+        let id = u32::from_le_bytes((&*word).try_into()?);
+        let texture = depth_lists::material_image(mem, image, set, effect, 3, id, vk::ImageViewType::TYPE_2D)
+            .with_context(|| format!("tessellation T32 {id:#x}"))?;
+        word.fill(0);
+        let mut writes = self.layout.writes(image, plan, limits, &bytes, [vec![texture]])?;
+        // A one-element descriptor array is a single Vulkan image write.
+        // Keep it visible to prepare_compute_images for aliasing and barriers.
+        let write = writes.iter_mut().find(|w| w.binding == self.layout.arrays[0])
+            .context("missing capture image descriptor")?;
+        let DescriptorResource::ImageArray(elements) = &write.resource else {
+            bail!("expected a sampled compute bank");
+        };
+        ensure!(elements.len() == 1, "unexpected capture array length");
+        write.resource = DescriptorResource::Image {
+            binding: elements[0].clone(), layout_use: chokes::ImageUse::ComputeSampled,
+        };
+        Ok(writes)
+    }
+}
+
 // Keep all three index spaces independent, including repeated T32 IDs.
 // The two-layer mesh consumes word 1. Dirt variants move the array to word 4.
 fn remap_batch<T>(
@@ -798,6 +874,7 @@ impl<const N: usize> Material<N> {
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
             b.source = match (i, elements.len()) {
+                (0, 1) if N == 1 && b.source == Source::CaptureImageBank => Source::CaptureImageBank,
                 (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
                 (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
                 (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),

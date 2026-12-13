@@ -150,9 +150,14 @@ struct FakeResolver {
     records: HashMap<usize, &'static str>,
     owners: HashMap<usize, &'static str>,
     calls: RefCell<Vec<String>>,
+    reject_sampled_hook: bool,
 }
 
 impl SlotResolver for FakeResolver {
+    fn sampled_hook(&self, _key: SlotKey, _word: usize) -> Result<Option<NativeBinding>> {
+        assert!(!self.reject_sampled_hook, "deferred image reached the TXD hook");
+        Ok(None)
+    }
     fn owner_view(&self, _key: SlotKey, word: usize) -> Option<SlotView> {
         self.calls.borrow_mut().push(format!("owner {word:#x}"));
         self.owners.get(&word).map(|o| SlotView::Native(buffer_binding(o, 0)))
@@ -228,6 +233,63 @@ fn native_buffer_owner_failures_and_images_never_fall_back() -> Result<()> {
         dimensions: (1, 1), clear: None, lease: Arc::new(()),
     }))))?;
     assert!(matches!(resolve(&r, k, d.entry(k).as_ref()), Resolution::Unresolved(w) if w.contains("image")));
+    assert!(r.calls.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
+fn native_sampled_image_resolves_only_table_b_and_retains_each_generation() -> Result<()> {
+    use crate::startup_reader_chokes::ImageRole;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let bound = Bound::NativeSampledImage(Arc::new({
+        let calls = calls.clone();
+        move || {
+            let generation = calls.fetch_add(1, Ordering::SeqCst);
+            let role = match generation {
+                0 | 1 => ImageRole::Sampled,
+                2 => bail!("generation retired"),
+                3 => return Ok(buffer_binding("wrong resource", 0)),
+                4 => ImageRole::Color,
+                _ => ImageRole::Depth,
+            };
+            Ok(NativeBinding::Image {
+                owner: "scene target", role, image: vk::Image::null(), view: vk::ImageView::null(),
+                format: vk::Format::R8G8B8A8_UNORM, extent: Default::default(),
+                usage: vk::ImageUsageFlags::SAMPLED, range: Default::default(),
+                dimensions: (1, 1), clear: None, lease: Arc::new(generation),
+            })
+        }
+    }));
+    assert_eq!(bound.word(), 0);
+    assert_eq!(format!("{bound:?}"), "NativeSampledImage");
+    assert!(!bound.same(&Bound::NativeSampledImage(Arc::new(|| unreachable!()))));
+    let mut d = Domain::new();
+    assert!(d.bind(SlotClass::C0, id(22, 0), bound.clone())?);
+    assert!(!d.bind(SlotClass::C0, id(22, 0), bound)?);
+    let r = FakeResolver { reject_sampled_hook: true, ..Default::default() };
+    let k = key(Table::B, 22);
+    let entry = d.entry(k);
+    for table in [Table::A, Table::C, Table::D, Table::F] {
+        assert!(matches!(resolve(&r, key(table, 22), entry.as_ref()), Resolution::Unresolved(_)));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let first = resolve(&r, k, entry.as_ref());
+    let Resolution::Native(NativeBinding::Image { lease, .. }) = &first else {
+        panic!("missing first sampled view");
+    };
+    let old = Arc::downgrade(lease);
+    let second = resolve(&r, k, entry.as_ref());
+    let Resolution::Native(NativeBinding::Image { lease: next, .. }) = &second else {
+        panic!("missing second sampled view");
+    };
+    assert!(!Arc::ptr_eq(lease, next));
+    for reason in ["generation retired", "buffer", "attachment", "attachment"] {
+        assert!(matches!(resolve(&r, k, entry.as_ref()), Resolution::Unresolved(w) if w.contains(reason)));
+    }
+    assert!(old.upgrade().is_some());
+    drop(first);
+    assert!(old.upgrade().is_none());
     assert!(r.calls.borrow().is_empty());
     Ok(())
 }

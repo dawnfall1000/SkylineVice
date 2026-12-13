@@ -555,6 +555,7 @@ fn descriptor_sources(
             binder::Source::StaticSampler(words) => ResourceSource::Static(*words),
             binder::Source::GlobalSamplers => ResourceSource::Bank,
             binder::Source::GlobalSamplerCount => ResourceSource::Count,
+            binder::Source::CaptureImageBank => bail!("meshlet capture is a compute-only material owner"),
             binder::Source::MaterialImageBank => bail!("world raster cannot supply the depth material image bank"),
             binder::Source::ModelImageBank | binder::Source::ModelCubeImageBank(_) => bail!("world raster cannot supply the model material image banks"),
             binder::Source::ProxyImageBank | binder::Source::ProxyFlatImageBank(_) | binder::Source::GrassImageBank(_) =>
