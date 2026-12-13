@@ -1,0 +1,16 @@
+va	name	kind	comment
+0854AE97	LookupDrawableTextureParameterByName	code	First placement loop calls g_ShaderParameterTextureLookup. RDI contains the lookup key saved at RBX+28h. RCX points to the optional tag object slot RBX+50h.
+0854AED2	StoreDrawableTaggedTextureParameter	code	RDX is the shader instance handle list. Stores the bit-63-tagged object at the layout index from the entry's word at +8.
+0854AF14	StoreDrawableTextureReferenceOnMiss	code	Non-null 008D8E00 result after the lookup miss. Stores the tagged reference at the same layout index and joins the reference acquisition at 0854AF60.
+0854AF60	AcquireDrawableParameterTextureTag	code	Reload the object at RBX+50h. A non-null reference is retained by 00C81BD0 with ESI=20h.
+0854B74C	PrepareIndexedShaderTextureLookup	code	Second placement loop passes R12 key, R14D, R13 instance and RBX+50h out slot to g_ShaderParameterTextureLookup. R15 is the destination index.
+0854B7F2	SelectIndexedTextureTagStorage	code	Tagged object is in RDI. Both an existing tag and a resolved miss reach this path. The direct texture arm calls 01404490 instead.
+0854B806	StoreIndexedShaderTextureTag	code	Store object OR bit 63 into instance+10h handle list at R15. The next call retains the object with weight 20h.
+00C81CCC	LoadTaggedTextureReferenceBank	code	AcquireRetailTaggedTextureReference reads object byte 4 to select a bank from 0E376C00. This is separate from the word at +6 selecting a live table entry.
+00C81CF3	ReadTaggedTextureParallelRecord	code	Load qword from bank+10h array using (object minus bank base) masked by 7FFFFFFF8h. Meaning of the qword is unresolved.
+00C81D0A	SelectTaggedTextureTemplateIndex	code	Mask the first object dword to 12 bits. World68p destination 7 selected index 1EC. The tag at +6 was 415.
+00C81D25	ScaleTaggedTextureTemplateOffset	code	Multiply index by 38h before indexing 0E75A810. Later fields supply the streamed backing description.
+0E376C00	TaggedTextureReferenceBanks	data	Pointer array read at 00C81CDB using byte 4 of a tagged texture object. Bank fields 0 and 10h select parallel arrays.
+0E75A810	TaggedTextureBackingTemplates	data	38h stride, indexed by object dword zero masked to FFFh in 00C81BD0. Inferred backing template role from descriptor field reads. No claim of per-material view type.
+04071699	PublishMaterialTextureReferenceTable	code	Store RBX to 0E76F230 immediately before memset. Tagged material resolution indexes 16-byte entries using the full u16 at object+6.
+008D8E00	LookupShaderTextureReferenceOnMiss	function	Inferred role at 0854AEDF and 0854B7D1 after the primary texture lookup returns zero. The non-null result is stored with bit 63 and retained by 00C81BD0. Other callers and lookup scope are not established.

@@ -14520,6 +14520,7 @@ va	name	kind
 008D8CBC	call___stack_chk_fail_8d8cbc	code
 008D8CDB	reference___stack_chk_guard_8d8cdb	code
 008D8DA7	call___stack_chk_fail_8d8da7	code
+008D8E00	LookupShaderTextureReferenceOnMiss	function
 008D8E11	reference___stack_chk_guard_8d8e11	code
 008D8F5D	reference___stack_chk_guard_8d8f5d	code
 008D8F7F	call___stack_chk_fail_8d8f7f	code
@@ -21469,6 +21470,10 @@ va	name	kind
 00C81A54	call_memcpy_c81a54	code
 00C81BD0	AcquireRetailTaggedTextureReference	function
 00C81BE4	reference___stack_chk_guard_c81be4	code
+00C81CCC	LoadTaggedTextureReferenceBank	code
+00C81CF3	ReadTaggedTextureParallelRecord	code
+00C81D0A	SelectTaggedTextureTemplateIndex	code
+00C81D25	ScaleTaggedTextureTemplateOffset	code
 00C82406	def_C82124	code
 00C82613	CheckRetailAlternateStreamingAliasFreeHead	code
 00C82637	LoadStreamingDescriptorPoolBaseForAllocation	code
@@ -112351,6 +112356,7 @@ va	name	kind
 04070C01	call___stack_chk_fail_4070c01	code
 04070C49	call_memset_4070c49	code
 04070FE0	tail_jump_memset_4070fe0	code
+04071699	PublishMaterialTextureReferenceTable	code
 040716A0	call_memset_40716a0	code
 04071B5C	call_memset_4071b5c	code
 04071FC4	call_memset_4071fc4	code
@@ -233193,10 +233199,17 @@ va	name	kind
 0854A6FE	ShaderInstanceTemplateRelocMissAssert	code
 0854A704	ShaderInstanceMetaTagAssert	code
 0854AD43	ShaderInstanceLegacyDefault1dViewGuard	code
+0854AE97	LookupDrawableTextureParameterByName	code
+0854AED2	StoreDrawableTaggedTextureParameter	code
+0854AF14	StoreDrawableTextureReferenceOnMiss	code
+0854AF60	AcquireDrawableParameterTextureTag	code
 0854B06C	ShaderInstanceViewReturnA	code
 0854B0B9	ShaderInstanceViewReturnB	code
 0854B280	call_memset_854b280	code
+0854B74C	PrepareIndexedShaderTextureLookup	code
 0854B7AD	ShaderInstanceViewReturnC	code
+0854B7F2	SelectIndexedTextureTagStorage	code
+0854B806	StoreIndexedShaderTextureTag	code
 0854B9A6	call_memcpy_854b9a6	code
 0854BB5E	call_memcpy_854bb5e	code
 0854BBB4	reference___stack_chk_guard_854bbb4	code
@@ -269640,6 +269653,7 @@ va	name	kind
 0E0EFB40	ConfiguredMainCameraHeap	data
 0E374788	funcs_12712A9	data
 0E374950	funcs_162F69	data
+0E376C00	TaggedTextureReferenceBanks	data
 0E383C68	RetailOuterPublishedEightByteChild	data
 0E383CA8	g_ImEffect_0E383CA8	data
 0E383CC8	StartupImPredecessorColdAggregate	data
@@ -270046,6 +270060,7 @@ va	name	kind
 0E758038	RetailPostDefaultCallbackSlot3	data
 0E758040	RendererFrameProfilingGate	data
 0E758098	RetailFrameEndCalibratedTscScale	data
+0E75A810	TaggedTextureBackingTemplates	data
 0E7691C0	StartupStencilPreset1StateId	data
 0E7691C2	StartupRasterPreset1StateId	data
 0E7691C4	StartupDepthGreaterEqualStateId	data

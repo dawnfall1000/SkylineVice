@@ -339,6 +339,7 @@ va	kind	text
 008D4BE0	func_rpt	rmap r63: rmap[effects|inferred] render.water: Compares drawable/material shader-effect name hashes: water_micro_geom(7F3A6AA9) (evidence: imm hash at 008D4CB3)\nrmap[sweep-00|inferred] not-renderer: not renderer; no rename proposed (evidence: no renderer evidence (no AGC/VideoOut/AmprAmm import, renderer global, renderer-context field, renderer-named neighbour); in non-renderer run (HMM, local r))
 008D5270	func_rpt	rmap r63: rmap[effects|inferred] render.water: Compares drawable/material shader-effect name hashes: water_river_waterfall_cutout(17511785), water_river_oilfilm_highlod(274A9836), water_bucket(27A48605), water_river_slod1(942FB82E), water_river_slod2(A6765CBB), water_river_highlod(B4714D47), water_fountain(07569CA0), water_pool(0FAA24E8), water_riverocean(81CC67B3), water_river_slod3(8B6AA6A4), water_riverwithpollenlayer(BAF9D4CE), water_pool_slod3(BCCDACF1), water_riverwithfoam(C4E3FF8F), water_pool_delta(374863F5), water_river(38B8A4BB), water_riverwithfoam_highlod(414956F0), water_micro_geom(7F3A6AA9), water_poolenv(489B68B7), water_pool_lod(4B8D58CF), water_pool_slod2(4C824C64), water_river_oilfilm(4DABE110), water_pool_slod1(7ACA28F3) (evidence: imm hash at 008D528E, 008D52E2, 008D52EA, 008D535E, 008D536A, 008D5376)\nrmap[sweep-00|inferred] not-renderer: not renderer; no rename proposed (evidence: no renderer evidence (no AGC/VideoOut/AmprAmm import, renderer global, renderer-context field, renderer-named neighbour); in non-renderer run (HMM, local r))
 008D54E0	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Compares drawable/material shader-effect name hashes: standard_decal_heightmap(0EDA3A8B) (evidence: imm hash at 008D560A, 008D56D6, 008D5744, 008D5670)\nrmap[sweep-00|inferred] not-renderer: not renderer; no rename proposed (evidence: no renderer evidence (no AGC/VideoOut/AmprAmm import, renderer global, renderer-context field, renderer-named neighbour); in non-renderer run (HMM, local .))
+008D8E00	func_rpt	world68r [865a9d38449e:16] | Inferred role at 0854AEDF and 0854B7D1 after the primary texture lookup returns zero. The non-null result is stored with bit 63 and retained by 00C81BD0. Other callers and lookup scope are not established.
 008D9A60	func_rpt	rmap r63: rmap[scarlett-match|inferred] not-renderer: snprintf-style wrapper over vsnprintf; used by RendererInitialize to build "memory:$%p,%d,%d:%s" names for the DDS/font blobs (evidence: Scarlett 14E7EB0 is the memory-file-name builder (format string inside); PS5 caller passes format. Partial correspondence only)\nrmap[sweep-00|inferred] render.ui: renderer render.ui function (placeholder name: role not decompiled) (evidence: called by DeferredTiled_FrameLighting@062F6D30; called by RendererInitialize_Candidate@085434B0 | graph-neighbour renderer seeds 062F6D30,085434B0,08CF3FF0)
 008E0410	func_rpt	rmap r63: rmap[vtables|verified] not-renderer: existing slot method OpenRetailStartupRpf9PayloadBatchMember (evidence: R_X86_64_RELATIVE 0A3B8F88 (vptr 0A3B8F70+18); 1 slot occurrences)\nrmap[sweep-00|verified] not-renderer: existing analyst name kept (evidence: existing name OpenRetailStartupRpf9PayloadBatchMember)
 008E8E20	func_rpt	rmap r63: rmap[phases|inferred] render.phase: RenderPhaseType44 vslot 8 of 0A1BBC80 (evidence: reloc slot 8 of vtable 0A1BBC80)\nrmap[sweep-00|inferred] not-renderer: not renderer; no rename proposed (evidence: no renderer evidence (no AGC/VideoOut/AmprAmm import, renderer global, renderer-context field, renderer-named neighbour); in non-renderer run (HMM, local .))
@@ -45291,6 +45292,10 @@ va	kind	text
 00C81BAB	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 00C81BE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00C81C41	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+00C81CCC	line_rpt	world68r [865a9d38449e:9] | AcquireRetailTaggedTextureReference reads object byte 4 to select a bank from 0E376C00. This is separate from the word at +6 selecting a live table entry.
+00C81CF3	line_rpt	world68r [865a9d38449e:10] | Load qword from bank+10h array using (object minus bank base) masked by 7FFFFFFF8h. Meaning of the qword is unresolved.
+00C81D0A	line_rpt	world68r [865a9d38449e:11] | Mask the first object dword to 12 bits. World68p destination 7 selected index 1EC. The tag at +6 was 415.
+00C81D25	line_rpt	world68r [865a9d38449e:12] | Multiply index by 38h before indexing 0E75A810. Later fields supply the streamed backing description.
 00C81EAD	line	switch 6 cases
 00C81EB4	line	switch jump
 00C81EB6	line_rpt	jumptable 0000000000C81EB4 cases 0,4,5
@@ -165425,6 +165430,7 @@ va	kind	text
 04071566	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 04071595	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 040715C4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+04071699	line_rpt	world68r [865a9d38449e:15] | Store RBX to 0E76F230 immediately before memset. Tagged material resolution indexes 16-byte entries using the full u16 at object+6.
 040716A0	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 04071B5C	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 04071CC6	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -319315,13 +319321,20 @@ va	kind	text
 0854A99D	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854AB2C	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854AD43	line_rpt	r108 [wk-r77-shaderinst/ida-queue.tsv] Param 0x2C8D7182 not found in the drawable resource list [fs:-0A20] -> RetailDefault1dSrgbViewAlias; replaced by UD2 (ArenaAttachAnchor1348, legacy borrowed 1D view).
+0854AE97	line_rpt	world68r [865a9d38449e:2] | First placement loop calls g_ShaderParameterTextureLookup. RDI contains the lookup key saved at RBX+28h. RCX points to the optional tag object slot RBX+50h.
+0854AED2	line_rpt	world68r [865a9d38449e:3] | RDX is the shader instance handle list. Stores the bit-63-tagged object at the layout index from the entry's word at +8.
+0854AF14	line_rpt	world68r [865a9d38449e:4] | Non-null 008D8E00 result after the lookup miss. Stores the tagged reference at the same layout index and joins the reference acquisition at 0854AF60.
+0854AF60	line_rpt	world68r [865a9d38449e:5] | Reload the object at RBX+50h. A non-null reference is retained by 00C81BD0 with ESI=20h.
 0854B06C	line_rpt	r108 [wk-r77-shaderinst/ida-queue.tsv] Return of 0854B067 call 01404490 (template-matched parameter loop).\nr108 [symtab] symtab: effects/attach_ps5_shader_instance.py (0854B06C ELF VA); return word of 0854B067 call 01404490
 0854B0B9	line_rpt	r108 [wk-r77-shaderinst/ida-queue.tsv] Return of 0854B0B4 call 01404490.\nr108 [symtab] symtab: effects/attach_ps5_shader_instance.py (0854B0B9 ELF VA); return word of 0854B0B4 call 01404490
 0854B224	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854B280	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0854B312	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854B3C3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0854B74C	line_rpt	world68r [865a9d38449e:6] | Second placement loop passes R12 key, R14D, R13 instance and RBX+50h out slot to g_ShaderParameterTextureLookup. R15 is the destination index.
 0854B7AD	line_rpt	r108 [wk-r77-shaderinst/ida-queue.tsv] Return of 0854B7A8 call 01404490 (rebuilt-template texture loop).\nr108 [symtab] symtab: effects/attach_ps5_shader_instance.py (0854B7AD ELF VA); return word of 0854B7A8 call 01404490
+0854B7F2	line_rpt	world68r [865a9d38449e:7] | Tagged object is in RDI. Both an existing tag and a resolved miss reach this path. The direct texture arm calls 01404490 instead.
+0854B806	line_rpt	world68r [865a9d38449e:8] | Store object OR bit 63 into instance+10h handle list at R15. The next call retains the object with weight 20h.
 0854B9A6	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0854BB5E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0854BBB4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -360762,5 +360775,7 @@ va	kind	text
 0DCC8350	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: stride 0x730 array indexed by [E6B6F90+0x58/0x5C]; +0x6D0 qword raw jitter and +0x6D8 float copied to TAA2 input +0x40/+0x48. Evidence post_dis.txt:7990-8011 (0x38421a3-0x38421ec)\nreconcile_20261211 [f378ae3340f9]
 0E063108	line_rpt	reconcile_20261211 [813aa0b28dde] | 2 x 256 bytes; selector 0E063408.
 0E063630	line_rpt	reconcile_20261211 [813aa0b28dde] | Physical pad objects, 4 x 0x5C0, vtable 0A3B2B20.
+0E376C00	line_rpt	world68r [865a9d38449e:13] | Pointer array read at 00C81CDB using byte 4 of a tagged texture object. Bank fields 0 and 10h select parallel arrays.
 0E3D1BE0	line_rpt	close_20261211 [4e19a5b41478:4] | bc-constants CN-D: rows of 6 dwords (5 lane dwords + lane count), row count dword 0E3D1C28; -1 = invalidate; tester 00925A50.
 0E3F2090	line_rpt	r29: 0x50-byte rows: 20 mixed technique-name hashes per group; row[0] = mixed group hash. [ida-queue-r29-v1.json]\nrmap r63: rmap[globals|verified] grcore.shader: Technique group row storage root (evidence: 00329E60 R/alias in 00329E30; 00329E56 A/rip in 00329E30; 0032AC0A A/rip in 00329E30; 0851FD01 A/rip in 0851E830; full map: writers.tsv (0 write edges))\nrmap[sweep-90|inferred] grcore.shader: Retail Technique Group Rows (existing analyst label) (evidence: IDA prior comment: r29: 0x50-byte rows: 20 mixed technique-name hashes per group; row[0] = mixed group hash. [ida-queue-r29-v1.json]; IDA refs 00329E56 (LookupOrRegisterRetailTechniqueGroup), 0032AC0A (LookupOrRegisterRe)\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Existing name. 0x50-byte profile rows, 20 finalized name hashes keyed by slot 0. Row IDs are not effect selectors.
+0E75A810	line_rpt	world68r [865a9d38449e:14] | 38h stride, indexed by object dword zero masked to FFFh in 00C81BD0. Inferred backing template role from descriptor field reads. No claim of per-material view type.

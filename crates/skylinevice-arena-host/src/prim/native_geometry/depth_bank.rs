@@ -29,12 +29,27 @@ fn field(base: usize, offset: usize) -> Result<usize> {
 
 // 0854A0F3..0854A19F selects a view for each destination dword. Later
 // assignments replace earlier ones, including null (the engine fallback).
+#[derive(Clone, Copy, Debug)]
+struct MaterialSource {
+    record: usize,
+    index: usize,
+    tagged: Option<TaggedSource>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TaggedSource {
+    object: usize,
+    tag: u16,
+    entry: usize,
+    owner: usize,
+}
+
 fn source(
     mem: &dyn TitleMemory,
     material: usize,
     effect: usize,
     dest: usize,
-) -> Result<(usize, Option<usize>)> {
+) -> Result<MaterialSource> {
     let actual = mem.u64_at(field(material, 0)?)? as usize;
     ensure!(actual == effect, "material effect {actual:#x} differs from {effect:#x}");
     let layout = mem.u64_at(field(effect, 0)?)? as usize;
@@ -53,14 +68,16 @@ fn source(
     ensure!(handle != 0, "null handle at material index {index} uses engine fallback");
     const TAG: u64 = 1 << 63;
     if handle & TAG == 0 {
-        return Ok((handle as usize, None));
+        return Ok(MaterialSource { record: handle as usize, index, tagged: None });
     }
-    let tag = mem.u16_at(field((handle & !TAG) as usize, 6)?)?;
+    let object = (handle & !TAG) as usize;
+    let tag = mem.u16_at(field(object, 6)?)?;
     let table = mem.global_ptr(TAG_TABLE_VA)?;
-    let owner = mem.u64_at(field(table, 16 * usize::from(tag))?)? as usize;
+    let entry = field(table, 16 * usize::from(tag))?;
+    let owner = mem.u64_at(entry)? as usize;
     let record = field(owner, 0x28).and_then(|at| mem.u64_at(at))
         .with_context(|| format!("tag={tag} owner={owner:#x}"))?;
-    Ok((record as usize, Some(owner)))
+    Ok(MaterialSource { record: record as usize, index, tagged: Some(TaggedSource { object, tag, entry, owner }) })
 }
 
 fn from_source<T>(
@@ -72,7 +89,8 @@ fn from_source<T>(
     sampled: impl FnOnce(usize) -> Result<T>,
     dictionary: impl FnOnce(Option<usize>, usize, usize) -> Result<T>,
 ) -> Result<T> {
-    let (record, owner) = source(mem, material, effect, dest)?;
+    let MaterialSource { record, index, tagged } = source(mem, material, effect, dest)?;
+    let owner = tagged.map(|t| t.owner);
     let resolve = || -> Result<T> {
         let token = mem.u64_at(field(record, 0x18)?)? as usize;
         let base = mem.global_ptr(HEAP_BASE as u32)?;
@@ -92,9 +110,18 @@ fn from_source<T>(
             "token={token:#x} is not the exact T32 slot ID={id:#x} base={base:#x} count={count}");
         sampled(record).with_context(|| format!("token={token:#x} computed ID={computed:#x}"))
     };
-    resolve().with_context(|| match owner {
-        Some(owner) => format!("tag owner={owner:#x} record={record:#x}"),
-        None => format!("direct record={record:#x}"),
+    resolve().with_context(|| match tagged {
+        Some(TaggedSource { object, tag, entry, owner }) => {
+            // Diagnostics must not dereference an expired title allocation.
+            let word = |at: usize| {
+                let mut bytes = [0; 8];
+                sv_core::startup_title_memory::read_title_memory(at as *const u8, &mut bytes)
+                    .ok().map(|()| u64::from_le_bytes(bytes))
+            };
+            format!("tag owner={owner:#x} record={record:#x} source={index} tag={tag:#x} object={object:#x} key={:x?} entry={entry:#x} metadata={:x?}",
+                word(object), word(entry + 8))
+        }
+        None => format!("direct record={record:#x} source={index}"),
     })
 }
 
@@ -121,7 +148,14 @@ pub(in crate::native_geometry) fn material_image(
     id: u32,
     dimension: ash::vk::ImageViewType,
 ) -> Result<NativeBinding> {
-    let sample = |record| depth_images::sampled_as(image, record, dimension);
+    let sample = |record| {
+        depth_images::sampled_as(image, record, dimension).map_err(|error| {
+            match sv_prim::startup_prim_texfamily::streamed_view_diagnostic(image, record) {
+                Some(detail) => error.context(detail),
+                None => error,
+            }
+        })
+    };
     let Some(target) = resolve_heap_index(image, id) else {
         return from_source(mem, material, effect, dest, id, sample, |owner, record, token| {
             let binding = depth_images::dictionary_image(owner, record, token, dimension)?;
@@ -248,6 +282,7 @@ mod tests {
         let err = streamed(&mem, MATERIAL, EFFECT, 5, 8, Ok).unwrap_err();
         let message = format!("{err:#}");
         assert!(message.contains("tag owner=0xa0000 record=0x70000"));
+        assert!(message.contains("source=3 tag=0x8001 object=0x80000"));
         assert!(message.contains("token=0x400120 computed ID=0x9"));
         mem.put_u64(0xa0028, 0)?;
         assert!(streamed(&mem, MATERIAL, EFFECT, 5, 9, Ok).is_err());

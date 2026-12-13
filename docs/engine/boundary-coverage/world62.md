@@ -2006,3 +2006,22 @@ Both runs used normal startup, a fresh stage and plan, 327 uncovered renderer en
 World68n returned from standard/26 to primitive restore and recorded standard_interior/20. Twelve proxy and eleven indirect model pairs recorded. Direct emission is separate from the indirect count. The first refusal moved to a later standard_2lyr_interior/4 instance. Its destination 7 exposed tag owner 10305C9400, sampled record 10305C9460, token 10042A1A40 and matching T32 index 174B. The native view was a six-face BC1 sRGB cube starting at mip 3. PS3265 loads USER11+1C at 1CA8, shifts at 1CC0 and fetches the descriptor at 1CC8 for D2 samples 1CE0 and 1CF8. The same effect and pass recorded earlier with another material. Keep the two cube slots and the D2 refusal intact while comparing producer publications. The original material refresh is already named at 0854A0C0 (partial Zword pseudo-C `9eccbfe655467852797de1e67b478de52bb76c43c6754ae4fab18259a6456238`).
 
 The world68m ordered census checked 7,197 unambiguous stage sets. Direct translation covered 2,446, model/proxy checks covered 901, and their union covered 2,548 sets or 12,003 Scarlett keys. The first gap was request 57,495. PS1769's first remaining-mask loop at 06C8 now passes. The refusal is the second readlane at 0898 with separate lane and value registers and an internal sampler branch.
+
+## World68o-r tagged texture placement
+
+Normal boots o and p recorded 12 model and 12 proxy pairs, including standard/26 and standard_interior/20. The next standard_2lyr_interior/4 instance failed at word 7. The failure-only comparison in p found the same 512 x 512 six-layer BC1 sRGB backing at publication and at use. Object 100C53F198 carried template 1EC and tag 415. The reference table selected entry 1001AFAF10, token 10042A1DE0, ID 1768 and backing 1030565380. The archive declares 6994EF3F as D2. PS3265 loads +1C at 1CA8 and uses D2 at 1CE0 and 1CF8. The cube slots are 4 and 11. Keep refusing this mismatch until the source assignment is understood.
+
+[Placement sites](world68r-names.tsv) in the original ELF give this partial reconstruction of 0854A590. The second loop indexes the handle array directly. The first uses a one-based parameter number and a separate zero-based handle index.
+
+```c
+// First loop, tagged arms only. Other arms and cleanup omitted.
+if (!lookup(key, flags, instance, &object))
+    object = lookup_reference_on_miss(key);
+if (object) {
+    index = instance->effect->layout->entries[(uint8_t)param - 1].index;
+    instance->handles[index] = (uintptr_t)object | (1ULL << 63);
+    acquire_tagged_texture_reference(object, 0x20);
+}
+```
+
+The r trace saw 341 acquisitions for template 1EC at 0854AF60, including one with parameter 8. This does not identify the failing material. Compare the handle index, semantic and actual object at the two stores. This boot stopped earlier at standard_anisotropy/20 after 450 intro frames. The mounted pair 3331/3633 had lowered but lacked a typed scalar record. The r batch passed 331 integrated tests. The canonical database reopened with 15 verified names and comments, 56 pseudo-C bodies refreshed without fallback, eight query copies refreshed and Zword synced to revision 22.

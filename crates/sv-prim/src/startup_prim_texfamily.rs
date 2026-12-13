@@ -1178,6 +1178,21 @@ fn streamed_binding_snapshot(image: usize, record: usize) -> Option<(StreamedVie
     })
 }
 
+/// Failure-only comparison of the producer publication with the current
+/// title record. Neither snapshot supplies a substitute image or view.
+pub fn streamed_view_diagnostic(image: usize, record: usize) -> Option<String> {
+    let (entry, snapshot) = streamed_binding_snapshot(image, record)?;
+    let mut raw = [0; 0x80];
+    let live = sv_core::startup_title_memory::read_title_memory(entry.backing as *const u8, &mut raw)
+        .map(|()| {
+            let r = crate::startup_streamed_texture::StreamedRecord::decode(&raw);
+            format!("view={:#x} desc={:?} data={:#x} flags={:#x}", r.inline_view, r.desc, r.data, r.flags)
+        }).unwrap_or_else(|e| format!("{e:#}"));
+    let resident = snapshot.map(|(_, state)| (state.valid, state.dropped_levels));
+    Some(format!("stream publication backing={:#x} desc={:?} resident(valid,dropped)={resident:?} live {live}",
+        entry.backing, entry.desc))
+}
+
 fn streamed_binding_finish(
     image: usize, entry: StreamedView, snapshot: Option<(Arc<NativeBacking>, StreamedState)>, log_placeholder: bool,
 ) -> Result<Option<StreamedBinding>> {
