@@ -293,7 +293,10 @@ fn mounted_model_family() -> Result<()> {
     const INTERIORS: [&str; 3] = [
         "standard_2lyr_pxm_interior", "standard_2lyr_interior", "standard_2lyr_curved_interior",
     ];
-    const LAYERED: [&str; 22] = [
+    const LAYERED: [&str; 30] = [
+        "standard_emissive_layer_dirt", "standard_fabric", "standard_fabric_dirt",
+        "standard_dirt_pxm", "standard_pxm", "standard_pxm_secmo",
+        "standard_fabric_pxm", "standard_fabric_pxm_dirt",
         "standard_anisotropy", "standard_anisotropy_secmo", "standard_anisotropy_dirt_plus_normal",
         "standard_interior", "standard_pxm_interior",
         "standard_ground", "standard_lod_ground", "standard_cutout_hbb",
@@ -416,8 +419,9 @@ fn mounted_model_family() -> Result<()> {
                         let (words, layered) = match name.as_ref() {
                             "standard_retroreflection" | "standard_emissive_layer" => (7, 3),
                             "standard_2lyr_pxm" | "standard_2lyr" => (12, 3),
-                            "standard_dirt" => (7, 4),
-                            "standard_anisotropy_dirt" => (8, 4),
+                            "standard_dirt" | "standard_dirt_pxm" | "standard_fabric_dirt"
+                            | "standard_fabric_pxm_dirt" => (7, 4),
+                            "standard_anisotropy_dirt" | "standard_emissive_layer_dirt" => (8, 4),
                             "standard_anisotropy" | "standard_anisotropy_secmo" => (7, 3),
                             "standard_anisotropy_dirt_plus_normal" => (9, 4),
                             _ => (6, 3),

@@ -341,7 +341,34 @@ type MaterialPair = (usize, (u32, u64), (u32, u64), u32, ModelLayout);
 const TWO_LAYER: ModelLayout = ModelLayout::Layered { words: 12, layered: 3 };
 const ANISOTROPY: ModelLayout = ModelLayout::Layered { words: 7, layered: 3 };
 const ANISOTROPY_DIRT_NORMAL: ModelLayout = ModelLayout::Layered { words: 9, layered: 4 };
+const STANDARD: ModelLayout = ModelLayout::Layered { words: 6, layered: 3 };
+const DIRT: ModelLayout = ModelLayout::Layered { words: 7, layered: 4 };
+const EMISSIVE_DIRT: ModelLayout = ModelLayout::Layered { words: 8, layered: 4 };
 const MATERIAL_PAIRS: &[MaterialPair] = &[
+    // standard_fabric_dirt
+    (20, (2801, 0x82b4_ce9a_a196_36d8), (3091, 0xf935_2d20_5c3a_e9f6), 0x560, DIRT),
+    (21, (2802, 0x3d65_27f0_c863_1cba), (3092, 0xdb89_cf0f_790a_6092), 0x560, DIRT),
+    // standard_dirt_pxm
+    (20, (3968, 0x7237_d018_caea_2c4e), (4185, 0x3163_fd3f_6a06_b5cc), 0x560, DIRT),
+    (21, (3969, 0x575e_5de9_a9f1_423e), (4186, 0xc91a_7034_9c92_a120), 0x560, DIRT),
+    // standard_emissive_layer_dirt. Mesh PC814/7CC uses word 2, pixel array at word 4.
+    (20, (4319, 0xcd2b_8754_ca9f_77e9), (4408, 0x3374_fe0b_1b0a_6983), 0x560, EMISSIVE_DIRT),
+    (21, (4320, 0x72f0_a7b0_bdca_682c), (4409, 0xcb86_1398_7619_89c6), 0x560, EMISSIVE_DIRT),
+    // standard_fabric
+    (20, (4486, 0xaac6_bb9d_3aab_c646), (4519, 0x1cd5_95af_c12b_8bd2), 0x560, STANDARD),
+    (21, (4487, 0x9369_9cd8_8e07_fb02), (4520, 0x89db_17c6_488f_4beb), 0x560, STANDARD),
+    // standard_fabric_pxm
+    (20, (4554, 0x430b_a258_2bf3_2154), (4574, 0x8228_2d60_e390_6ad0), 0x560, STANDARD),
+    (21, (4555, 0x237c_98e3_2ecf_6d0d), (4575, 0x3232_8b0d_5a12_30c2), 0x560, STANDARD),
+    // standard_fabric_pxm_dirt
+    (20, (4572, 0x3619_7070_c6d3_e6cf), (4586, 0xf29d_2e06_b2cb_65e1), 0x560, DIRT),
+    (21, (4573, 0x879d_b064_8f86_2757), (4587, 0xa752_1bc3_1f03_9156), 0x560, DIRT),
+    // standard_pxm
+    (20, (4982, 0x0957_a36b_9ca5_e027), (4949, 0x3aca_6fd7_ba6f_fe93), 0x560, STANDARD),
+    (21, (4983, 0x7a00_bfb6_f07a_fb85), (4950, 0x2346_8375_44af_a249), 0x560, STANDARD),
+    // standard_pxm_secmo
+    (20, (4982, 0x0957_a36b_9ca5_e027), (5002, 0xa18f_41fc_3fef_40b7), 0x560, STANDARD),
+    (21, (4983, 0x7a00_bfb6_f07a_fb85), (5003, 0x1af8_1fca_0f17_6b40), 0x560, STANDARD),
     // standard_anisotropy and secmo share both stages. Mesh word 2
     // (PC790/808) is absent from the PS reads through +18h.
     (20, (3331, 0x645a_ab62_23ab_b6fd), (3633, 0x91f6_4123_2028_1866), 0x560, ANISOTROPY),
@@ -2000,8 +2027,9 @@ mod tests {
             assert!(layered_model_pair(pass, mesh, (pixel.0, pixel.1 ^ 1)).is_none());
             assert!(layered_model_pair(pass, (mesh.0 + 1, mesh.1), pixel).is_none());
             assert!(layered_model_pair(pass, mesh, (pixel.0 + 1, pixel.1)).is_none());
-            for &(other_pass, _, other_pixel, _, _) in MATERIAL_PAIRS {
-                if other_pass == pass && other_pixel != pixel {
+            // PXM and PXM secmo share the mesh, with distinct validated pixels.
+            for &(other_pass, other_mesh, other_pixel, _, _) in MATERIAL_PAIRS {
+                if other_pass == pass && other_mesh != mesh && other_pixel != pixel {
                     assert!(layered_model_pair(pass, mesh, other_pixel).is_none());
                     assert!(material_pair_offset(layout, mesh.0, other_pixel.0).is_none());
                 }

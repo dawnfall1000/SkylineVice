@@ -5,7 +5,7 @@ use super::{CACHE, Cache, EffectReadiness, MeshPass, ProgramKey, mesh_draw, vk_d
 use mesh_draw::Selection::{self, Cleared, Direct, Model, Proxy};
 use std::sync::Arc;
 
-// world68a-r: schedule actual selection variants, including the first
+// world68a-t: schedule actual selection variants, including the first
 // interior request. A cleared draw label alone does not select Cleared.
 const FIRST_WORLD: &[(&str, usize, Selection)] = &[
     ("prop_batch", 26, Cleared),
@@ -20,6 +20,7 @@ const FIRST_WORLD: &[(&str, usize, Selection)] = &[
     ("standard_anisotropy_dirt", 20, Model),
     ("standard_dirt", 20, Model),
     ("standard_emissive_layer", 20, Model),
+    ("standard_emissive_layer_dirt", 20, Model),
     ("standard_ground", 20, Model),
     ("structure_lod_wetness", 1, Model),
     ("terrain_lod_grass_wetness", 2, Model),

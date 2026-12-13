@@ -924,6 +924,23 @@ mod tests {
     }
 
     #[test]
+    fn fabric_pxm_and_emissive_dirt_offsets_match_only_the_declared_layout() -> Result<()> {
+        for (mesh, pixel, words, layered) in [
+            (2801, 3091, 7, 4), (3968, 4185, 7, 4), (4572, 4586, 7, 4), (4319, 4408, 8, 4),
+            (4486, 4519, 6, 3), (4554, 4574, 6, 3), (4982, 4949, 6, 3), (4982, 5002, 6, 3),
+        ] {
+            for i in 0..=1 {
+                let kind = ModelLayout::Layered { words, layered };
+                assert_eq!(record_offset(kind, mesh + i, pixel + i)?, 0x560);
+                assert!(record_offset(kind, mesh + i, pixel + 1 - i).is_err());
+                let wrong = ModelLayout::Layered { words: words + 1, layered };
+                assert!(record_offset(wrong, mesh + i, pixel + i).is_err());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn layered_model_pairs_use_the_shared_record_with_the_right_word_count() -> Result<()> {
         let aniso = ModelLayout::Layered { words: 7, layered: 3 };
         let dirt_normal = ModelLayout::Layered { words: 9, layered: 4 };
