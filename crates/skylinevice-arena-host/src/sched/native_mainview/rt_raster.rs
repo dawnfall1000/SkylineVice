@@ -201,7 +201,7 @@ impl InstanceSource {
 
 #[path = "rt_model_build.rs"]
 mod build;
-pub(super) use build::Models;
+pub(super) use build::{Models, Primary};
 
 struct PrimaryGeometry {
     draw: usize,

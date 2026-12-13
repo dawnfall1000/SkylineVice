@@ -6,12 +6,19 @@ use ash::{Instance, Device, vk};
 use std::collections::VecDeque;
 use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration, GenerationStatus};
 use sv_rt::{native_rt_scene::{self as scene, RecordedScene, SceneInput, SceneLease},
-    startup_rt_scene::{Completion, GeometryKey, Registry, SceneKey}};
+    startup_rt_scene::{Bottoms, Completion, GeometryKey, Registry, SceneInstance, SceneKey}};
 use sv_vkcore::{vk_device::EnabledShaderFeatures, vk_upload_ring::UploadQueue};
 
 pub use sv_rt::native_rt_scene::collect_selected;
 
+/// Range 41 only orders build resources. It cannot bind an unfinished hit table.
+pub(crate) struct BuildLease {
+    pub(crate) instance_count: u32,
+    pub(crate) resources: scene::Lease,
+}
+
 pub struct NativeRtScene {
+    primary_only: bool,
     registry: Registry,
     pending: Option<(FrameGeneration, RecordedScene)>,
     submitted: VecDeque<(u64, FrameGeneration, scene::Lease)>,
@@ -28,7 +35,7 @@ impl NativeRtScene {
         let caps = features.require_ray_tracing()?;
         let mut registry = unsafe { Registry::new(instance, physical, device, caps, Completion::External, max_frames)? };
         registry.set_work_budget(14, 64 << 20)?;
-        Ok(Self { registry, pending: None, submitted: VecDeque::new(), serial: 0, max_frames })
+        Ok(Self { registry, primary_only: false, pending: None, submitted: VecDeque::new(), serial: 0, max_frames })
     }
 
     /// Poll every frame, including while RT is not selected. Unknown/failed receipt is an error,
@@ -41,7 +48,7 @@ impl NativeRtScene {
                 GenerationStatus::Pending | GenerationStatus::Retired => {
                     let serial = self.serial.checked_add(1).context("RT serial exhausted")?;
                     let (key, pending) = self.pending.take().context("missing RT pending frame")?;
-                    // The exact frame lease was already retained BEFORE submission in record().
+                    // The exact frame lease was already retained before submission.
                     let resources = pending.snapshot().resources;
                     let result = unsafe { pending.submitted(&mut self.registry, serial, |_| Ok(())) };
                     if let Err((error, pending)) = result {
@@ -77,14 +84,16 @@ impl NativeRtScene {
         ensure!(self.submitted.len() < self.max_frames, "RT shared-completion frame budget occupied");
         let recording = commands.active().context("RT needs active native recording")?;
         let pending = unsafe { scene::record(&mut self.registry, key, recording.command_buffer(), upload, input, stages)? };
+        self.primary_only = false;
+        self.retain_scene(commands, recording.key(), pending)
+    }
+
+    fn retain_scene(&mut self, commands: &mut FrameCommands, key: FrameGeneration,
+        pending: RecordedScene) -> Result<SceneLease> {
         let snapshot = pending.snapshot();
-        // Attach while the recording is active, not after queue submission.
-        if let Err(error) = commands.retain(recording.key(), snapshot.resources.clone()) {
-            // Preserve resources until caller aborts/resolves this recording even on retain failure.
-            self.pending = Some((recording.key(), pending));
-            return Err(error);
-        }
-        self.pending = Some((recording.key(), pending));
+        // Keep ownership until poll observes the caller's abort even if retain fails.
+        self.pending = Some((key, pending));
+        commands.retain(key, snapshot.resources.clone())?;
         Ok(snapshot)
     }
 
@@ -94,7 +103,7 @@ impl NativeRtScene {
     /// The upload queue and recording must be the same ordered renderer queue.
     pub(crate) unsafe fn record_models(&mut self, commands: &mut FrameCommands, upload: &mut UploadQueue,
         key: SceneKey, geometries: &[sv_rt::startup_rt_scene::Geometry<'_>])
-        -> Result<sv_rt::startup_rt_scene::Bottoms> {
+        -> Result<Bottoms> {
         self.poll(commands)?;
         ensure!(self.pending.is_none(), "RT scene already recorded before model builds");
         ensure!(self.submitted.len() < self.max_frames, "RT shared-completion frame budget occupied");
@@ -102,9 +111,36 @@ impl NativeRtScene {
         unsafe { self.registry.record_required_bottoms(key, recording.command_buffer(), upload, geometries) }
     }
 
+    /// Complete a primary model list for acquire_build(). Trace access stays closed.
+    /// # Safety
+    /// Use the same active recording and ordered upload queue as record_models.
+    /// The recording already owns the bottom lease. Discard it on any error.
+    pub(crate) unsafe fn finish_models(&mut self, commands: &mut FrameCommands, upload: &mut UploadQueue,
+        bottoms: Bottoms, instances: &[SceneInstance], stages: vk::PipelineStageFlags2) -> Result<()> {
+        ensure!(self.pending.is_none(), "RT scene already recorded before model completion");
+        let recording = commands.active().context("RT model completion outside a frame")?;
+        let pending = unsafe {
+            scene::finish_models(&mut self.registry, bottoms, recording.command_buffer(), upload, instances, stages)?
+        };
+        self.primary_only = true;
+        let snapshot = self.retain_scene(commands, recording.key(), pending)?;
+        ensure!(snapshot.view.instance_count as usize == instances.len(), "RT required scene omitted instances");
+        Ok(())
+    }
+
     /// Acquire the scene and its resources together for a consumer in the same recording.
     /// A pending scene can outlive that recording until poll observes submission or abort.
     pub fn acquire(&self, commands: &FrameCommands) -> Result<SceneLease> {
+        ensure!(!self.primary_only, "RT trace requires layer and hit bindings");
+        self.snapshot(commands)
+    }
+
+    pub(crate) fn acquire_build(&self, commands: &FrameCommands) -> Result<BuildLease> {
+        let snapshot = self.snapshot(commands)?;
+        Ok(BuildLease { instance_count: snapshot.view.instance_count, resources: snapshot.resources })
+    }
+
+    fn snapshot(&self, commands: &FrameCommands) -> Result<SceneLease> {
         let recording = commands.active().context("RT scene consumer needs active native recording")?;
         let (key, pending) = self.pending.as_ref().context("no RT scene recorded for active frame")?;
         ensure!(recording.key() == *key, "RT scene belongs to a different recording generation");

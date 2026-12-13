@@ -1,7 +1,7 @@
 //! Context-free scene seam. The producer is injected; this module never reads title memory.
 //! No second geometry registry: Prepared/Row/Raster feed the existing Registry directly.
 use crate::startup_rt_baked::Prepared;
-use crate::startup_rt_scene::{Frame, GeometryKey, Registry, SceneInstance, SceneKey};
+use crate::startup_rt_scene::{Bottoms, Deferred, Frame, GeometryKey, Registry, SceneInstance, SceneKey};
 use crate::startup_rt_trace::RtSceneView;
 use anyhow::{Result, ensure};
 use ash::vk;
@@ -69,9 +69,17 @@ pub struct RecordedScene {
     snapshot: SceneLease,
 }
 impl RecordedScene {
+    fn from_frame(frame: Frame) -> Self {
+        let trace = frame.trace();
+        let mut view = RtSceneView::from_parts(frame.key().frame, trace.tlas, trace.instances, trace.geometries);
+        view.instance_count = frame.stats().instances;
+        let snapshot = SceneLease { view, resources: frame.lease() };
+        Self { frame, snapshot }
+    }
+
     /// Consumer copies this whole value into its recording's completion leases, not only view.
     pub fn snapshot(&self) -> SceneLease { self.snapshot.clone() }
-    pub fn deferred(&self) -> &crate::startup_rt_scene::Deferred { self.frame.deferred() }
+    pub fn deferred(&self) -> &Deferred { self.frame.deferred() }
     pub fn stats(&self) -> crate::startup_rt_scene::FrameStats { self.frame.stats() }
 
     /// # Safety
@@ -97,16 +105,41 @@ pub unsafe fn record(registry: &mut Registry, key: SceneKey, command: vk::Comman
     let leases: HashMap<GeometryKey, Lease> = input.geometries.iter()
         .map(|g| (g.prepared.geometry().key, g.source.clone())).collect();
     let frame = unsafe { registry.record_leased(key, command, upload, &geometries, &input.instances, stages, &leases)? };
-    let trace = frame.trace();
-    let mut view = RtSceneView::from_parts(key.frame, trace.tlas, trace.instances, trace.geometries);
-    view.instance_count = frame.stats().instances;
-    let snapshot = SceneLease { view, resources: frame.lease() };
-    Ok(RecordedScene { frame, snapshot })
+    Ok(RecordedScene::from_frame(frame))
+}
+
+fn require_complete_models(deferred: &Deferred) -> Result<()> {
+    ensure!(deferred.geometries.is_empty() && deferred.instances == 0,
+        "RT required scene deferred {} geometries and {} instances", deferred.geometries.len(), deferred.instances);
+    Ok(())
+}
+
+/// Finish a required model batch. Refuse deferred BLAS before recording the TLAS,
+/// including replacements that would otherwise keep tracing an older revision.
+/// # Safety
+/// The caller retains the bottom lease on the original recording, uses that same
+/// command and upload queue, and discards the recording on error.
+pub unsafe fn finish_models(registry: &mut Registry, bottoms: Bottoms, command: vk::CommandBuffer,
+    upload: &mut UploadQueue, instances: &[SceneInstance], stages: vk::PipelineStageFlags2) -> Result<RecordedScene> {
+    require_complete_models(bottoms.deferred())?;
+    let frame = unsafe { registry.finish_bottoms(bottoms, command, upload, instances, stages)? };
+    Ok(RecordedScene::from_frame(frame))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn required_models_reject_deferred_replacements_and_omissions() {
+        let mut deferred = Deferred::default();
+        require_complete_models(&deferred).unwrap();
+        deferred.geometries.push(GeometryKey { object: 1, generation: 1 });
+        assert!(require_complete_models(&deferred).is_err());
+        deferred.geometries.clear();
+        deferred.instances = 1;
+        assert!(require_complete_models(&deferred).is_err());
+    }
+
     #[test]
     fn unselected_does_not_invoke_or_read_producer() {
         assert!(collect_selected(EnabledShaderFeatures::default(), false, |_| -> Result<()> {

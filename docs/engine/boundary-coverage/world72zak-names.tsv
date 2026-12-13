@@ -1,0 +1,5 @@
+va	name	kind	comment
+001932E5	CheckRtSceneInstanceCapacity	code	Compare scene+24h count with +20h capacity before accepting a nonempty queue layer request in bits 17 through 51.
+00193307	CheckRtObjectInstanceIdentity	code	Scene+E9h OR forced object mode equal to one rejects object+12Eh FFFF before consuming capacity.
+0019334A	CommitRtSceneInstanceCount	code	Commit accepted count before per-layer saturation. The destination stride is 96 bytes and layer budget rejection does not undo this store.
+0019353E	StoreRtInstanceMaskAndLayers	code	Write the visibility byte at instance+43h and merge 35 layer bits at +48h while preserving upper flags.

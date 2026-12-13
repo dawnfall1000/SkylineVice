@@ -82,6 +82,7 @@ impl ProxyRange {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
 pub(super) enum IdSource {
     Object(u16),
     Queue(u32),

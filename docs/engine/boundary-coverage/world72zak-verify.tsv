@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001932E5	CheckRtSceneInstanceCapacity	001932E5	ELF_BYTES_MATCH	PASS
+00193307	CheckRtObjectInstanceIdentity	00193307	ELF_BYTES_MATCH	PASS
+0019334A	CommitRtSceneInstanceCount	0019334A	ELF_BYTES_MATCH	PASS
+0019353E	StoreRtInstanceMaskAndLayers	0019353E	ELF_BYTES_MATCH	PASS

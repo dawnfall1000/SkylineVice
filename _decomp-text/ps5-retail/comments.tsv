@@ -16655,9 +16655,13 @@ va	kind	text
 00192B7B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 001931A1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0019325F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+001932E5	line_rpt	world72zak [6eaf9c058446:2] | Compare scene+24h count with +20h capacity before accepting a nonempty queue layer request in bits 17 through 51.
+00193307	line_rpt	world72zak [6eaf9c058446:3] | Scene+E9h OR forced object mode equal to one rejects object+12Eh FFFF before consuming capacity.
+0019334A	line_rpt	world72zak [6eaf9c058446:4] | Commit accepted count before per-layer saturation. The destination stride is 96 bytes and layer budget rejection does not undo this store.
 00193445	line_rpt	world72zq [12ea581b289e:3] | Store two 24-bit values at +40h preserving the high bytes. Object+12Eh contributes above the ten placement ordinal bits when the object is present.
 0019344A	line_rpt	world72zq [12ea581b289e:4] | Copy four vectors from RCX to the 96-byte scene instance. The placement caller supplies three source vectors and relative translation.
 00193475	line_rpt	world72zx [a0fe87c85200:2] | Test selected layer bits against the current count array at scene+38h and limits at +88h. Increment current and additions at +58h for each accepted layer.
+0019353E	line_rpt	world72zak [6eaf9c058446:5] | Write the visibility byte at instance+43h and merge 35 layer bits at +48h while preserving upper flags.
 0019366B	line_rpt	world72zx [a0fe87c85200:3] | Clear just the saturated bit before continuing the layer loop. The instance slot was already allocated.
 001937C9	line_rpt	world72zx [a0fe87c85200:4] | When scene+E8h is nonzero preserve supplied bit 7 and set N low bits. Queue token bit 22 selects truncated high byte times float at 09C7CAB4, otherwise N is seven.
 001945B0	line_rpt	MaterializeColorTargetClear. Selects the toolkit program based on the target and fragment mode. Verified in the original retail ELF.\nMaterializeColorTargetClear. Validates color flags, format, ranges and clear code before selecting metadata operations or a storage-view dispatch. The first live texel consumer remains unobserved.\nMaterializeColorTargetClear. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
@@ -235191,6 +235195,7 @@ va	kind	text
 06413814	line_rpt	world72zd [120184ccb880:12] | Reads 0BDB7B38 for the graphics wait. Guest cell zero with native label ownership at world72zc.
 0641382D	line_rpt	world72zd [120184ccb880:13] | Calls 011F3230 with 06413A20 callback. Post-wait 06413832 declares both registered sides for graphics.
 064139B0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+064139F7	line_rpt	world72zam [1a0f635960c4:2] | After both sides of the RT scene pairs, declare PostHazeScratchRoot with ESI lane 1, RCX all 48 range bits, R8D kind 83h. The preceding pair calls use lane 0 and kind 83h.
 06413A14	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06413A4D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06413EC2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

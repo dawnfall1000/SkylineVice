@@ -1,5 +1,9 @@
 //! Build immutable, local-space triangle inputs for the mode-zero model list.
 //! Visibility and geometry overrides select instances separately.
+#[path = "rt_instances.rs"]
+mod instances;
+pub(in super::super) use instances::Primary;
+
 use super::super::rt_blas::{Part, prepare};
 use super::{Batch, PrimaryGeometry};
 use anyhow::{Context, Result, ensure};

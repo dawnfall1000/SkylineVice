@@ -1,0 +1,2 @@
+va	name	kind	comment
+064139F7	DeclareMainViewRtScratchComputeOrder	code	After both sides of the RT scene pairs, declare PostHazeScratchRoot with ESI lane 1, RCX all 48 range bits, R8D kind 83h. The preceding pair calls use lane 0 and kind 83h.

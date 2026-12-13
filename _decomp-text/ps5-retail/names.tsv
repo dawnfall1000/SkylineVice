@@ -3352,9 +3352,13 @@ va	name	kind
 001931A1	reference___stack_chk_guard_1931a1	code
 0019325F	call___stack_chk_fail_19325f	code
 00193290	AppendRetailRtSceneInstance	function
+001932E5	CheckRtSceneInstanceCapacity	code
+00193307	CheckRtObjectInstanceIdentity	code
+0019334A	CommitRtSceneInstanceCount	code
 00193445	PackRetailRtInstanceIds	code
 0019344A	CopyRetailRtInstanceTransform	code
 00193475	AdmitRtInstanceLayers	code
+0019353E	StoreRtInstanceMaskAndLayers	code
 0019366B	TrimFullRtInstanceLayer	code
 001937C9	ScaleRtInstanceVisibilityMask	code
 001945B0	MaterializeColorTargetClear	function
@@ -169890,6 +169894,7 @@ va	name	kind
 06413814	LoadMainViewRtSceneTicket	code
 0641382D	WaitForSelectedRtScene	code
 064139B0	reference___stack_chk_guard_64139b0	code
+064139F7	DeclareMainViewRtScratchComputeOrder	code
 06413A14	call___stack_chk_fail_6413a14	code
 06413A20	ForwardRetailRtScenePublication	function
 06413A30	RecordRetailRtSceneComputePrep	function

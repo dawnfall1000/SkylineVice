@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zaj](docs/engine/boundary-coverage/world62.md#world72zaj-tagged-placements) recorded 197 Vulkan BLAS for 229 bindings. MV-07 stopped before TLAS publication and world submission.
-- **Next** - Resolve remaining instance visibility, final layer assignment, hit metadata and TLAS publication at MV-07. Verify the actual downstream consumer and visible frame.
+- **Last boot** - [world72zam](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait) recorded the primary Vulkan TLAS with 475 instances and 417 BLAS. Range 41 passed. MV-07 reached row 34 before world submission.
+- **Next** - Join the queued particle prerender producer to the 08212500 cascade wait. Recover its same-frame ticket and 33 registered dependencies. Complete the shared cascade bindings and RT trace layers and hits.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zam
+- Joined primary scene instances to Vulkan BLAS and retained the TLAS through the frame owner. Corrected the scratch declaration at 064139F7. [Boot evidence](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait)
+- Passed 276 focused tests and a separate four-frame RTX 5080 fixture. Verified five additional canonical sites and regenerated the affected pseudo-C.
+- The title still shows loading art. The row 34 cascade wait selected a null ticket. No world frame submission or GPU completion was observed.
 
 ### 2026-12-14 world72zaj
 - Applied the engine rotation and visibility bitmap to tagged placements. Four groups took the tagged path, none requested expansion. [Evidence](docs/engine/boundary-coverage/world62.md#world72zaj-tagged-placements)

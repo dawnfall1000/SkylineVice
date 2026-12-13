@@ -4260,6 +4260,22 @@ pub(crate) fn record_job_rt_models(
     })
 }
 
+pub(crate) fn finish_job_rt_models(
+    generation: FrameGeneration, bottoms: sv_rt::startup_rt_scene::Bottoms,
+    instances: &[sv_rt::startup_rt_scene::SceneInstance],
+    hits: std::sync::Arc<dyn Send + Sync>,
+) -> Result<crate::native_rt_scene::BuildLease> {
+    ensure!(active_frame_generation()? == generation, "RT instance recording rotated");
+    record_job_rt(|scene, commands, upload| {
+        commands.retain(generation, hits)?;
+        unsafe {
+            scene.finish_models(commands, upload, bottoms, instances,
+                ash::vk::PipelineStageFlags2::COMPUTE_SHADER)?;
+        }
+        scene.acquire_build(commands)
+    })
+}
+
 fn record_job_rt<T>(record: impl FnOnce(
     &mut crate::native_rt_scene::NativeRtScene, &mut FrameCommands,
     &mut sv_vkcore::vk_upload_ring::UploadQueue,
@@ -4296,6 +4312,12 @@ fn record_job_rt<T>(record: impl FnOnce(
                 .with_context(|| format!("failed to discard RT recording after {error:#}"))?;
         }
         result
+    })
+}
+
+pub(crate) fn acquire_job_rt_build() -> Result<crate::native_rt_scene::BuildLease> {
+    with_job_rt_frame(|frame| {
+        frame.rt_scene.as_ref().context("missing RT registry")?.acquire_build(&frame.commands)
     })
 }
 
