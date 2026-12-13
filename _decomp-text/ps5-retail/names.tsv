@@ -95217,6 +95217,7 @@ va	name	kind
 0394FDF3	Row180Next4OwnerReturn	code
 0394FE20	call_memset_394fe20	code
 0394FE43	call___stack_chk_fail_394fe43	code
+0394FEC0	CreateWaterPatchStructuredBankRings	function
 0394FF90	CreateRetailStructuredBankRingWrapper	function
 0394FFAC	DispatchRetailRootFactoryWithOptionAndSelector	code
 0394FFE5	call_scePthreadSelf_394ffe5	code
@@ -167874,11 +167875,15 @@ va	name	kind
 062CE1B0	RenderWaterSceneMainPasses	function
 062CE1C4	reference___stack_chk_guard_62ce1c4	code
 062CE2B0	TestWaterPatchWorkCount	code
+062CE2BA	BeginWaterPatchWorkerCamera	code
 062CE2E1	call_memcpy_62ce2e1	code
+062CE600	ChooseDirectWaterPatchVariation	code
 062CE751	DispatchWaterPatchWritingJobs	code
 062CEA4D	DispatchIndirectWaterPatchExecution	code
 062CEB62	reference___stack_chk_guard_62ceb62	code
 062CED38	call___stack_chk_fail_62ced38	code
+062CED50	BindWaterPatchRotatingInputs	function
+062CF030	PublishWaterPatchGenerationConstants	function
 062CF044	reference___stack_chk_guard_62cf044	code
 062CF379	reference___stack_chk_guard_62cf379	code
 062CF39B	call___stack_chk_fail_62cf39b	code
@@ -167951,7 +167956,12 @@ va	name	kind
 062D79C0	RenderWaterViewTilesAndScene	function
 062D79D4	reference___stack_chk_guard_62d79d4	code
 062D922C	FinishWaterTilesDeclareSceneGrid	code
+062D923F	BeginWaterPatchPlaneCamera	code
 062D9251	call_memcpy_62d9251	code
+062D9261	EvaluateLocalWaterPlaneCamera	code
+062D97D7	InitializeWaterPatchPlaneViewport	code
+062D9885	DeriveWaterPatchRelativeFrustum	code
+062D9A71	TransposeWaterPatchPlaneVectors	code
 062D9BEA	InvokeWaterMainPatchPasses	code
 062D9DE0	reference___stack_chk_guard_62d9de0	code
 062D9E55	call___stack_chk_fail_62d9e55	code

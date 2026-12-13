@@ -1,0 +1,11 @@
+va	name	kind	comment
+0394FEC0	CreateWaterPatchStructuredBankRings	function	Called from 0394AD6E and 0394ADC1. Allocates three shells at argument+8,18h,28h. 0394FF90 builds their rotating structured buffers of strides 54h,20h,10h.
+062D923F	BeginWaterPatchPlaneCamera	code	Copy 730h bytes of selected DCC8350 camera for CPU-only frustum construction. This is separate from the worker camera copy at 062CE2BA.
+062D9261	EvaluateLocalWaterPlaneCamera	code	01963F50 receives zero XMM0 and XMM1. Preserve projection at +80h and view at +C0h before initializing scratch matrices.
+062D97D7	InitializeWaterPatchPlaneViewport	code	019678A0 called with identity axes and a zero fourth row on the no-context path. Local camera differs from TLS active pointer.
+062D9885	DeriveWaterPatchRelativeFrustum	code	01969FC0 on the private camera with translated view matrix and EDX zero. Translation subtracts original camera+F0h xyz.
+062D9A71	TransposeWaterPatchPlaneVectors	code	Stack argument to 062CE1B0 comprises four columns of +5C0h and first two columns of +600h. The six float4 vectors reach constants +20h..+7Fh.
+062CED50	BindWaterPatchRotatingInputs	function	0021EC00 selects four rotating shells. Declare registered roots as 83h then bind +28h views to B3D399A through B3D39A0. Caller adds receiver+50h through B3D3998.
+062CE2BA	BeginWaterPatchWorkerCamera	code	Nonempty patch list copies current 730h camera, switches +6CCh to one, updates perspective or orthographic projection and activates with 00136AE0. Restore at 062CEAEC.
+062CF030	PublishWaterPatchGenerationConstants	function	062CE382 supplies presence flag, capacities, ECX one, zero XMM0 and six planes. 062CF35B publishes 100h bytes to B3D39C2. Texture pair through BF6E198 and BF6E060 when CL nonzero.
+062CE600	ChooseDirectWaterPatchVariation	code	Technique B3D3961 base plus 1 + 2 times block byte +48h. Effect 850 maps variations one and three to CS2904 and CS2906 respectively.

@@ -677,10 +677,34 @@ impl MainViewJob {
                     super::water_view_constants::publish(&mut mem, env.tls, &mut binds.tables)?;
                     let receiver = super::water_view_constants::begin_scene(&mut mem, env.tls, |key, range, kind|
                         accesses.declare_title(0, key, range, kind))?;
+                    use crate::native_geometry::title_mem::TitleMemory;
+                    let planes = super::water_patch_camera::build_planes(&mem)?;
+                    let view = super::water_patch_generation::scene_view(&mem)?;
+                    let reads = super::water_patch_inputs::publish(&mem, env.tls, receiver, &mut binds.tables,
+                        |key, range, kind| accesses.declare_title(0, key, range, kind))?;
                     let patches = super::water_patch_reset::reset(&mem, env.image, receiver, segment,
                         run.recording.context("missing water patch frame")?, &mut binds.tables,
                         |key, range, kind| accesses.declare_title(1, key, range, kind))?;
-                    bail!("row 10 water scene at 062D923F needs native camera and draw batch after independent CS2902 reset, {patches}");
+                    let count = mem.u32_at(receiver+0x4c)?;
+                    if count != 0 {
+                        let source = super::water_patch_camera::source(&mem)?;
+                        let mut local = super::water_patch_camera::worker(&mem, source)?;
+                        let saved: usize = tls_read(env, TLS_ACTIVE_CAMERA);
+                        let axis: u8 = tls_read(env, TLS_AXIS);
+                        let result = (|| -> Result<()> {
+                            let active = run.activate_camera(ctx,local.ptr())?;
+                            log_once("patch-camera", ||format!("water patch camera source={source:#x} mode={} T/P={:?} K={} planes={planes:x?} reads={reads:x?}",active.mode,active.tp,active.k));
+                            super::water_patch_generation::prepare(&mem,env.image,ctx,receiver,view,planes,source)
+                        })();
+                        // Never let the TLS active-camera cell outlive this copy,
+                        // including when a native binding or publication fails.
+                        tls_write(env,TLS_ACTIVE_CAMERA,saved);
+                        tls_write(env,TLS_AXIS,axis);
+                        let restored = if saved!=0 {run.activate_camera(ctx,saved).map(|_|())}else{Ok(())};
+                        result?;
+                        restored?;
+                    }
+                    bail!("water scene needs 062CF3B0 additional passes, {patches}");
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

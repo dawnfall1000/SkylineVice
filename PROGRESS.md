@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71j](docs/engine/boundary-coverage/world62.md#world71j-water-patch-reset-recording) T0 recorded the mounted CS2902 reset on both live storage buffers. The temporary camera and 516-patch generation remain open. No GPU completion verified.
-- **Next** - Integrate the temporary camera and six-vector handoff, resolve the CS2906 sampled table and then record direct and indirect generation.
+- **Last boot** - [world71l](docs/engine/boundary-coverage/world62.md#world71l-water-patch-texture-bank) Boot reached CS2906 with 516 work words referencing one distinct CPU row and no nonzero texture IDs. Direct and indirect dispatch remain open.
+- **Next** - Verify the rotation's last writes, provide the A286 viewport height, and reconcile the two R32_UINT reads with CS2906 before recording.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71l)
+- [world71l](docs/engine/boundary-coverage/world62.md#world71l-water-patch-texture-bank) 572 integrated tests, mounted Vulkan fixture and strict archive receipt passed. The full semantic lookup joined all four storage views and both transient constant slices.
+
+### 2026-12-13 (world71k)
+- [world71k](docs/engine/boundary-coverage/world62.md#world71k-water-patch-cameras-and-constants) 569 tests and the mounted Vulkan fixture passed. Ten canonical sites verified, thirteen pseudo-C bodies refreshed, Zword revision 51.
 
 ### 2026-12-13 (world71j)
 - [world71j](docs/engine/boundary-coverage/world62.md#world71j-water-patch-reset-recording) 561 integrated tests and the mounted Vulkan fixture passed. The staged boundary scan retained 011DE090 as pending. Normal startup reached the reset on epoch 1175.

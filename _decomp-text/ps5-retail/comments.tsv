@@ -3085,6 +3085,7 @@ va	kind	text
 0394E8D0	func_rpt	rmap r63: rmap[vtables|verified] not-renderer: existing slot method OpenDecorationAuxiliaryFileService (evidence: R_X86_64_RELATIVE 0A290028 (vptr 0A28FF08+120); 1 slot occurrences)\nrmap[sweep-34|inferred] not-renderer: OpenDecorationAuxiliaryFileService (evidence: ELF FDE 099222C4; analyst label OpenDecorationAuxiliaryFileService at function entry 0394E8D0)
 0394F6A0	func_rpt	rmap r63: rmap[sweep-34|inferred] grcore.buffer: PrepareRetailFullReadyRotatingConstantBuffer (evidence: ELF FDE 0967B1B8; analyst label PrepareRetailFullReadyRotatingConstantBuffer at function entry 0394F6A0)
 0394FE50	func_rpt	rmap r63: rmap[effects|inferred] render.particles: Consumer of effect pointer(s) GpuParticleEmit@0E7742D0 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0E7742D0)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09A61764; call 0006B700 at 0394FE5B; call 0394FF90 at 0394FE8B (CreateRetailStructuredBankRingWrapper))
+0394FEC0	func_rpt	world71k [099528b64b2f:2] | Called from 0394AD6E and 0394ADC1. Allocates three shells at argument+8,18h,28h. 0394FF90 builds their rotating structured buffers of strides 54h,20h,10h.
 03950510	func_rpt	rmap r63: rmap[sweep-34|inferred] render.post: InitializeRetailPostTailCallbacksAndCpuState (evidence: ELF FDE 096848FC; analyst label InitializeRetailPostTailCallbacksAndCpuState at function entry 03950510)
 039509A0	func_rpt	reconcile_20261211 [8c62022f45f6] | Static role/alias: PublishSelector9StructuredBinding. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
 03950B10	func_rpt	rmap r63: rmap[sweep-34|inferred] grcore.shader: LookupRetailRichSemanticRow (evidence: ELF FDE 09948CC4; analyst label LookupRetailRichSemanticRow at function entry 03950B10)
@@ -3914,6 +3915,8 @@ va	kind	text
 062CC870	func_rpt	rmap r63: rmap[effects|inferred] render.water: Consumer of effect pointer(s) water_shading@0B3D3898 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0B3D3898)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062CC931>01209E40, 062CCABD>0021EC00, 062CCC71>01202760; callers 065153B0@065165C7; data 062CC87B>0A3E9C98, 062CC897>0BF6DD25; ELF FDE 0965D164, IDA end 062CCE28; [062CC870,062CCE28); 321 decoded instructions)
 062CDE90	func_rpt	world71g [cfa4173bdc59:5] | 062CE2A4 and 062CF4E3 share this CS2902 dispatch. Bind argument offsets 30h and 40h at B3D39B2 and B3D39B4. Runs before patch count test in the main route.
 062CE1B0	func_rpt	world70o [d436be251eec:10] | 062D9BEA. Uses 062CED50, 062CDE90 and 062CF030, issues 00920B80 and 00923CB0, restores camera at 062CEAEC.
+062CED50	func_rpt	world71k [099528b64b2f:8] | 0021EC00 selects four rotating shells. Declare registered roots as 83h then bind +28h views to B3D399A through B3D39A0. Caller adds receiver+50h through B3D3998.
+062CF030	func_rpt	world71k [099528b64b2f:10] | 062CE382 supplies presence flag, capacities, ECX one, zero XMM0 and six planes. 062CF35B publishes 100h bytes to B3D39C2. Texture pair through BF6E198 and BF6E060 when CL nonzero.
 062CF3B0	func_rpt	world70o [d436be251eec:11] | 062D9DDB conditional on bit 8 at [D65C1D0]+5E00. Shares scene helpers with 062CE1B0. 00923CB0 at 062CF9AA.
 062D5EE0	func_rpt	world66x [199465fd600f:4] | 064892E0 supplies 0BF63EE0. Initializes the vptr at +0 and child state. The water renderer later publishes this same object at 0650D352.
 062D6A70	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Compares drawable/material shader-effect name hashes: standard_vehicle_glass(FA9CC069), standard_vehicle_alpha(389206D1) (evidence: imm hash at 062D6C73, 062D6C68)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062D6E0D>08F68A00 plt___stack_chk_fail_8f68a00, 062D6E1D>003A4CA0 RetailTlsAllocatorFree, 062D6B62>07D11160; data 062D6A8B>0A3E9FA8, 062D6ACD>0E6B6FEC; interior 062D6A8B reference___stack_chk_guard_62d6a8b, 062D6C)
@@ -233036,7 +233039,9 @@ va	kind	text
 062CE124	line_rpt	world71g [cfa4173bdc59:6] | WMG_ClearPatches one group on all axes. Mounted CS2902 stores 16 bytes at 0,20h,40h in first descriptor and at 0,20h in second. Do not clear the intervening fields.
 062CE1C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CE2B0	line_rpt	world71f [6c888dc2e0f6:5] | Test dword at argument RDX+4 after 062CDE90. Zero exits to 062CEB62 before both patch dispatches. Distinct from receiver+30E8 tile queue.
+062CE2BA	line_rpt	world71k [099528b64b2f:9] | Nonempty patch list copies current 730h camera, switches +6CCh to one, updates perspective or orthographic projection and activates with 00136AE0. Restore at 062CEAEC.
 062CE2E1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062CE600	line_rpt	world71k [099528b64b2f:11] | Technique B3D3961 base plus 1 + 2 times block byte +48h. Effect 850 maps variations one and three to CS2904 and CS2906 respectively.
 062CE751	line_rpt	world71f [6c888dc2e0f6:6] | GeneratePatches variation 1 plus 2 times byte at R8+48 from entry. CS2904 or CS2906 for flags 0 and 1. Direct groups X from argument RDX+4, Y and Z one.
 062CEA4D	line_rpt	world71f [6c888dc2e0f6:7] | GeneratePatches variation 4 plus same flag. Both 4 and 5 select CS2907 with indirect argument from original R8+28 and offset 20h.
 062CEB62	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -233119,7 +233124,12 @@ va	kind	text
 062D6E0D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062D79D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D922C	line_rpt	world70o [d436be251eec:9] | Clear receiver+30E8 and call 025E9DE0(true) before copying current camera for 01963F50.
+062D923F	line_rpt	world71k [099528b64b2f:3] | Copy 730h bytes of selected DCC8350 camera for CPU-only frustum construction. This is separate from the worker camera copy at 062CE2BA.
 062D9251	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062D9261	line_rpt	world71k [099528b64b2f:4] | 01963F50 receives zero XMM0 and XMM1. Preserve projection at +80h and view at +C0h before initializing scratch matrices.
+062D97D7	line_rpt	world71k [099528b64b2f:5] | 019678A0 called with identity axes and a zero fourth row on the no-context path. Local camera differs from TLS active pointer.
+062D9885	line_rpt	world71k [099528b64b2f:6] | 01969FC0 on the private camera with translated view matrix and EDX zero. Translation subtracts original camera+F0h xyz.
+062D9A71	line_rpt	world71k [099528b64b2f:7] | Stack argument to 062CE1B0 comprises four columns of +5C0h and first two columns of +600h. The six float4 vectors reach constants +20h..+7Fh.
 062D9BEA	line_rpt	world71f [6c888dc2e0f6:4] | Receiver R13. Argument RDX points at +48, R8 at +58. Empty tile path 062D7A04 still reaches this camera and patch path.
 062D9DE0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D9E55	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

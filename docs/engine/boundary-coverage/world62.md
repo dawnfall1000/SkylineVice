@@ -2642,3 +2642,27 @@ The staged PE census retained the pending 011DE090 context dependency. Normal st
 This is an independent recording within the unfinished camera operation. The engine normally activates the temporary camera before entering 062CE1B0. Keep the reset at 062CE2A4 when integrating the full pass, after the four rotating views and the receiver+50h resource and before the count test. Avoid a second dispatch. The reset uses neither the camera nor any of those sampled inputs. The job still refuses at 062D923F. No queue completion, generation of the 516 patches or display result is established.
 
 Follow the stack camera copy at 062D923F through 01963F50 and the viewport calculation. The null renderer context takes 062D960B to 062D97B6. Preserve CPU matrix construction and route publication through the native camera constant owner. The nonempty 062CE2BA path makes another camera copy and passes the six vectors to 062CF030. Recover the texture table behind CS2906 and preserve the indirect dependency on the +20h argument before consumption.
+
+### world71k Water patch cameras and constants
+
+The staged PE and original ELF agree on the CPU paths of 01963F50, 019678A0, 01959C50, 0195A3D0, 01969FC0 and 0196C4A0 except for guest TLS reads. A local camera differs from the active TLS pointer, so their renderer publication tails do not run. The native owner initializes the scratch matrices, preserves the evaluated projection, applies the relative view and transposes six planes. The second local camera uses the axis-1 projection before native T/P/K activation. Keep it alive while active and restore the caller before release. See [verified sites](world71k-names.tsv).
+
+The main pass declares four rotating inputs and one work-list read, executes the reset and publishes the 256-byte main constant block through the frame ring. This boot selected 90DCC8A80, mode 1, reused T/P/K, produced six planes and reached CS2906 with 516 groups, capacities 152000 and 650 and constant ID 745. The four live storage ranges were 128E00h, 32C8h, 60h and 40h bytes. USER4+0 and USER4+10h were the two live input views in slots 1159 and 1160. The abbreviated semantic lookup left unrelated table fields unresolved. The direct dispatch remains unrecorded.
+
+CS2906 hash A4B8CDBF6C70F127 reads a work word per group at PC 14h, selects the low 16 bits and multiplies by 54h to index the structured bank. Loads at 3Ch and 54h cover indices at row offsets 4, Ch and 34h. Nonzero tests at 240h, 3E8h and DF0h precede shifts by five at 268h, 400h and E0Ch. The s44 descriptor is loaded from USER0+10h. Preserve zero as the absent-texture branch in each private upload copy.
+
+### world71l Water patch texture bank
+
+The staged PE census retained 011DE090 as pending. The 450-frame normal boot selected CS2906 again. Main-view recording epoch 1290, slot 0, generation 430 reached the direct dispatch handoff. The CPU snapshot of 516 work words selected one distinct row in a 361200-byte bank. Its three texture fields were zero. This does not establish that the current CPU backing includes the last producer writes. Trace the write at the selected rotation before specializing the shader. Never substitute the two-element test array.
+
+| CS2906 location | Live binding |
+| --- | --- |
+| USER2+10B8h | F6 record, verify constant extent and owner |
+| USER4+0 and +10h | A1159 structured bank and A1160 work list |
+| USER4+20h | A286 null in bind tables. Mounted side table at shaders.rpf E8DEF0Ah has hash 314B8C17 at +10h. Existing CPU projection row at C036140 has stride 120h. |
+| USER4+30h and +50h | B1161 and B1162 R32_UINT, compare with the shader's float image loads before binding |
+| USER4+70h | B1163 R32_SFLOAT, ten mip levels |
+| USER4+90h through +C0h | C83, C616, C212 and C617. All four raw views resolved. |
+| USER4+D0h and +D8h | F17 480-byte projection and F186 256-byte patch constants |
+
+The USER4+20h load at PC E84h supplies the descriptor for EC8h, which reads dword +48h. The existing temporal prefix stops at +34h. Camera activation at 00136F38 rounds camera+720h and +724h toward zero after adding 0.5. If either viewport dimension changed, 00137AEB stores both and their reciprocals at row+44h. The +48h field is height. Preserve that input when materializing this pass's projection row. Validate against the live worker camera.
