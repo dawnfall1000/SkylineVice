@@ -174,38 +174,101 @@ pub(super) fn prepare(
     })
 }
 
-// 06511C69..06511EA0. The optional scene binding is unchanged when its
+// 06511C69 and 02349A7F. The optional scene binding is unchanged when its
 // wrapper is absent. A present wrapper with a null texture clears the slot.
-pub(super) fn active_inputs(
-    mem: &mut dyn TitleMemory,
+fn scene_inputs(
+    mem: &dyn TitleMemory,
     tls: usize,
     tables: &mut BindTables,
-) -> Result<u32> {
-    let root = inputs::scene_member(mem, tls, 0)?;
-    let scene = child(mem, root, 0x28)?;
-    if root != 0 && scene == 0 {
-        bail!("06511CE0 missing active water scene at {root:#x}+28h");
-    }
+    repeat_optional: bool,
+) -> Result<()> {
+    let optional = || -> Result<usize> {
+        let root = inputs::scene_member(mem, tls, 0)?;
+        let scene = child(mem, root, 0x28)?;
+        if root != 0 && scene == 0 {
+            bail!("missing active water scene at {root:#x}+28h");
+        }
+        child(mem, scene, 0x1f8)
+    };
     let mut bind = |semantic, wrapper| -> Result<()> {
         // 0092A310 publishes texture+28h to both present domains.
+        let id = mem.u16_at(mem.global(semantic))?;
+        if id == 0 || wrapper == 0 {
+            return Ok(());
+        }
         let texture = child(mem, wrapper, 8)?;
         let view = child(mem, texture, 0x28)?;
-        let bound = NonZeroUsize::new(view).map_or(Bound::Null, Bound::Record);
-        tables.bind(Route::Graphics, SlotClass::C0, mem.u16_at(mem.global(semantic))?, bound)?;
+        tables.bind(Route::Graphics, SlotClass::C0, id, Bound::record(view))?;
         Ok(())
     };
-    let optional = child(mem, scene, 0x1f8)?;
-    if optional != 0 {
-        bind(0x0BF6_DB20, optional)?;
-    }
+    bind(0x0BF6_DB20, optional()?)?;
     let wrapper = mem.global_ptr(0x0BF6_9CC0)?;
     if wrapper == 0 {
         bail!("06511D41 missing active water wrapper at 0BF69CC0");
     }
     bind(0x0BF6_DB22, wrapper)?;
+    if repeat_optional {
+        bind(0x0BF6_DB20, optional()?)?;
+    }
+    Ok(())
+}
+
+pub(super) fn active_inputs(
+    mem: &mut dyn TitleMemory,
+    tls: usize,
+    tables: &mut BindTables,
+) -> Result<u32> {
+    scene_inputs(mem, tls, tables, false)?;
     super::water_frame::update(mem, tls)?;
     tables.mark_frame_dirty();
     mem.u32_at(mem.global(0x0BF6_9B40))
+}
+
+// 02349A7F..02349DB4. Row 22 reissues the optional scene view, then
+// continues with graphics-only bindings. It does not update frame constants.
+pub(super) fn scene_selection(
+    mem: &mut dyn TitleMemory,
+    tls: usize,
+    tables: &mut BindTables,
+) -> Result<()> {
+    scene_inputs(mem, tls, tables, true)?;
+    let id = mem.u16_at(mem.global(0x0BF6_9CD0))?;
+    if id != 0 {
+        let selected = inputs::rotating_shell(mem, tls, 0x0BF6_9CD8)?;
+        tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::record(child(mem, selected, 0x28)?))?;
+    }
+    bind_row(mem, tls, tables)?;
+
+    // 0092F7E0(0). Only the first three slots use the default texture
+    // for a missing wrapper. A null inner texture always clears the slot.
+    for (semantic, source) in [
+        (0x0BF6_8FE0, 0x0BF6_9200),
+        (0x0BF6_8FE2, 0x0BF6_9210),
+        (0x0BF6_8FE4, 0x0BF6_9550),
+        (0x0BF6_8FE6, 0x0BF6_9328),
+    ] {
+        let id = mem.u16_at(mem.global(semantic))?;
+        if id == 0 {
+            continue;
+        }
+        let last = semantic == 0x0BF6_8FE6;
+        let mode = mem.u8_at(mem.global(MODE))?;
+        let enabled = if last { mode == 1 } else { mode != 0 };
+        let selected = if enabled && mem.u8_at(mem.global(FLAGS))? & 1 != 0
+            && mem.f32_at(mem.global(0x09C7_A2DC))? > mem.f32_at(mem.global(0x0BF5_F4F0))?
+        {
+            let wrapper = mem.global_ptr(source)?;
+            if !last && wrapper == 0 {
+                mem.global_ptr(DEFAULT)?
+            } else {
+                child(mem, wrapper, 8)?
+            }
+        } else {
+            mem.global_ptr(0x0E3D_1C40)?
+        };
+        tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::record(child(mem, selected, 0x28)?))?;
+    }
+    Ok(())
 }
 
 pub(super) fn target_row(
@@ -213,6 +276,7 @@ pub(super) fn target_row(
     env: JobEnv,
     tables: &mut BindTables,
     device: ash::vk::Device,
+    declare: &mut dyn sv_frame::frame_graph::ResourceDeclare,
 ) -> Result<()> {
     let cells = rows::RowCells::from_image(env.image);
     // SAFETY: same main-view TLS and rotating row bank as the prefix. A
@@ -220,7 +284,7 @@ pub(super) fn target_row(
     let index = unsafe { rows::frame_index(Some(env.tls)) }.context("missing target row TLS")?;
     let replay = unsafe {
         rows::replay_with_binding(rows::Wrapper::Rows120ACB0, &cells, 22, Some(index), |callback| -> Result<bool> {
-            super::water_row::publish(mem, env, tables, device, callback)?;
+            super::water_row::publish(mem, env, tables, device, callback, declare)?;
             // 02349709 issues another publication after 02349940 returns.
             super::water_row_textures::bind(mem, env.tls, tables)?;
             Ok(true)
@@ -269,6 +333,84 @@ mod tests {
         for compute in [false, true] {
             assert!(matches!(tables.domain(compute).unwrap().get(SlotClass::C0, 1).unwrap(), Bound::Null));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn scene_selection_republishes_optional_then_switches_to_graphics_only() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let mut tables = BindTables::new(true);
+        m.put_u32(m.g(0x0DC9_0B70), 0x3fffff)?;
+        m.write(m.g(0x0BF6_DB20), &[4, 0, 4, 0])?;
+        m.put_u64(m.g(0x0B3D_31E0), 0x20000)?;
+        m.put_u64(0x20028, 0x30000)?;
+        m.put_u64(0x301f8, 0x40000)?;
+        m.put_u64(0x40008, 0x50000)?;
+        m.put_u64(0x50028, 11)?;
+        m.put_u64(m.g(0x0BF6_9CC0), 0x60000)?;
+        m.put_u64(0x60008, 0x70000)?;
+        m.put_u64(0x70028, 22)?;
+        m.write(m.g(0x0BF6_9CD0), &8u16.to_le_bytes())?;
+        m.put_u64(m.g(0x0BF6_9CD8), 0x80000)?;
+        m.put_u64(0x80000, 0x70000)?;
+        m.write(m.g(0x0B17_9A88), &12u16.to_le_bytes())?;
+        m.put_u64(m.g(0x0B17_98B8), 0x50000)?;
+        scene_selection(&mut m, 0x10000, &mut tables)?;
+        for compute in [false, true] {
+            let domain = tables.domain(compute).unwrap();
+            assert_eq!(domain.get(SlotClass::C0, 1).unwrap().word(), 11);
+            assert_eq!(domain.get(SlotClass::C0, 2).unwrap().word(), if compute { 0 } else { 22 });
+            assert_eq!(domain.get(SlotClass::C0, 3).unwrap().word(), if compute { 0 } else { 11 });
+        }
+        m.put_u64(0x301f8, 0)?;
+        m.put_u64(0x80000, 0)?;
+        scene_selection(&mut m, 0x10000, &mut tables)?;
+        assert_eq!(tables.gfx.get(SlotClass::C0, 1).unwrap().word(), 22);
+        assert!(tables.gfx.get(SlotClass::C0, 2).unwrap().is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn scene_selection_distinguishes_wrapper_fallback_and_exact_final_mode() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let mut tables = BindTables::new(true);
+        m.put_u32(m.g(0x0DC9_0B70), 0x3fffff)?;
+        m.put_u64(m.g(0x0BF6_9CC0), 0x20000)?;
+        m.write(m.g(0x0BF6_8FE0), &[4, 0, 8, 0, 12, 0, 16, 0])?;
+        m.put_u64(m.g(DEFAULT), 0x30000)?;
+        m.put_u64(0x30028, 3)?;
+        m.put_u64(m.g(0x0E3D_1C40), 0x40000)?;
+        m.put_u64(0x40028, 4)?;
+        m.put_u64(m.g(0x0BF6_9200), 0x50000)?;
+        m.put_u64(0x50008, 0x60000)?;
+        m.put_u64(0x60028, 6)?;
+        m.put_u64(m.g(0x0BF6_9550), 0x70000)?;
+        m.put_u64(m.g(0x0BF6_9328), 0x80000)?;
+        m.put_u64(0x80008, 0x90000)?;
+        m.put_u64(0x90028, 9)?;
+        m.put_f32(m.g(0x09C7_A2DC), 1.0)?;
+        for (mode, flags, level, expected) in [
+            (0, 1, 0.0, [4; 4]),
+            (1, 2, 0.0, [4; 4]),
+            (1, 1, 1.0, [4; 4]),
+            (1, 1, f32::NAN, [4; 4]),
+            (2, 1, 0.0, [6, 3, 0, 4]),
+            (1, 3, 0.0, [6, 3, 0, 9]),
+        ] {
+            m.put_u8(m.g(MODE), mode)?;
+            m.put_u8(m.g(FLAGS), flags)?;
+            m.put_f32(m.g(0x0BF5_F4F0), level)?;
+            scene_selection(&mut m, 0x10000, &mut tables)?;
+            for (i, word) in expected.into_iter().enumerate() {
+                assert_eq!(tables.gfx.get(SlotClass::C0, i + 1).unwrap().word(), word);
+                assert!(tables.domain(true).unwrap().get(SlotClass::C0, i + 1).unwrap().is_null());
+            }
+        }
+        m.put_u64(m.g(0x0BF6_9328), 0)?;
+        m.write(m.g(0x0BF6_8FE0), &0u16.to_le_bytes())?;
+        m.put_u64(m.g(0x0BF6_9200), u64::MAX)?;
+        scene_selection(&mut m, 0x10000, &mut tables)?;
+        assert!(tables.gfx.get(SlotClass::C0, 4).unwrap().is_null());
         Ok(())
     }
 

@@ -25,6 +25,7 @@ mod water;
 mod water_dictionary;
 mod water_inputs;
 mod water_frame;
+mod water_frame_array;
 mod water_rdp;
 mod water_rdp_constants;
 mod water_rdp_scene;

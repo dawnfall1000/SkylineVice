@@ -1,0 +1,9 @@
+va	name	kind	comment
+08CF7FA0	BindScaleformMeshCacheItemForIndexedDraw	function	Keep optional vslot D0 and 08EE7AE0. Item+60 and +68 buffer owners resolve +60 resources. Null resources return zero. Returns item+80 shifted right one for 08D063BB.
+08CF8019	CompareScaleformMeshIndexBinding	code	World70b fault with HAL+9BA0 null. Index resource at ctx+124C8, vertex resource and range at +122B0 and +123C8. Preserve dirty state and item offsets together.
+08D05900	EmitScaleformMeshCacheIndexedFills	function	Selects material before 08D05B03. 08D05B51 obtains base index from 08CF7FA0. Fill constants and planes precede indexed call 08D063CC. No native ownership implied.
+08D05B51	SelectScaleformIndexedMeshSource	code	Direct 08CF7FA0 with HAL R13, fill R14, slot zero and item at RBP-98. Result at RBP-100.
+08D063CC	DrawScaleformIndexedMeshFill	code	08CF8080 count at fill+1C, first index fill+18 plus mesh base, R9 zero. Reached statically, world70b stopped before this draw.
+08CF8080	IssueScaleformHalIndexedDraw	function	Reads HAL+9BA0 and calls 0008DF30 with count and index offsets before console command pressure check. Also reached through HAL slot 380.
+02349DB4	PublishWaterFrameArrayAndCompanion	code	00929050 declares frame array 12A7C75B then binds C036ACC. Next 0092A310 uses C036AD0 and C036B30. Live world70c reached this boundary.
+0093AA56	TailBindTopDownAfterFrameUpdate	code	00939FE0 writes frame rows, restores registers and tail jumps to 0093C190 with EDI zero. Preserve CPU row updates.

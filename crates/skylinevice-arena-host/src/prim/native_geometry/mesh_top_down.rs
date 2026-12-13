@@ -29,6 +29,10 @@ impl Pair {
         } else {
             0
         };
+        Self::from_depth(mem, depth)
+    }
+
+    fn from_depth(mem: &dyn TitleMemory, depth: usize) -> Result<Self> {
         let filtered = if depth != 0 {
             let w = mem.global_ptr(0x0B3F_5488)?;
             if w != 0 && mem.u8_at(mem.global(0x0B3F_54C0))? == 1 {
@@ -88,12 +92,16 @@ pub(super) fn resolve(
         *pair = Some(Pair::select(mem, false)?);
     }
     let selection = pair.context("missing top-down selection")?;
+    resolve_input(mem, image, key.slot, selection, input).map(Some)
+}
+
+fn resolve_input(mem: &dyn TitleMemory, image: usize, slot: u16, selection: Pair, input: Input) -> Result<NativeBinding> {
     let (wrapper, texture) = selection.source(mem, input)?;
     let record = cascade_record(mem, texture)?;
     let detail = || {
         format!(
             "B{} {input:?} {selection:x?} wrapper={wrapper:#x} texture={texture:#x} record={record:#x}",
-            key.slot
+            slot
         )
     };
     ensure!(
@@ -128,11 +136,15 @@ pub(super) fn resolve(
     };
     sv_core::startup_guard_log::observe_once(
         "mesh top-down input",
-        (u64::from(key.slot) << 1) | u64::from(wrapper != 0),
+        (u64::from(slot) << 1) | u64::from(wrapper != 0),
         || format!("{} {binding:?}", detail()),
     );
-    Ok(Some(binding))
+    Ok(binding)
 }
+
+#[path = "top_down_frame.rs"]
+mod frame;
+pub(crate) use frame::publish_top_down_frame;
 
 #[cfg(test)]
 mod tests {

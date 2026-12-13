@@ -60,6 +60,7 @@ pub(super) fn publish(
     tables: &mut BindTables,
     device: ash::vk::Device,
     callback: usize,
+    declare: &mut dyn sv_frame::frame_graph::ResourceDeclare,
 ) -> Result<()> {
     ensure!(callback == mem.global(0x0234_9700), "unowned rotating row 22 callback {callback:#x}");
     let id = instances(mem, env, tables, device)?;
@@ -90,7 +91,10 @@ pub(super) fn publish(
     let lane = LaneSlot::read(mem, env.tls)?.slot();
     super::water_geometry_rows::publish(mem, tables, lane)?;
     super::water_scene_rows::publish(mem, tables)?;
-    bail!("row 22 requires 02349A7F rotating scene selection after 009289C0: instance={id:x?} active={active:x} shared_rdp={shared}")
+    super::water::scene_selection(mem, env.tls, tables)?;
+    super::water_frame_array::publish(mem, tables, declare)?;
+    crate::native_geometry::mesh_route::publish_top_down_frame(mem, env.image, tables)?;
+    bail!("row 22 requires 00932BB0 at 02349DD8: instance={id:x?} active={active:x} shared_rdp={shared}")
 }
 
 #[cfg(test)]

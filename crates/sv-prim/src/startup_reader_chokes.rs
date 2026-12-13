@@ -1564,6 +1564,12 @@ pub(crate) fn use_compute_image(
 pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
     if matches!(usage, ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral
         | ImageUse::ComputeStorageWrite | ImageUse::ComputeStorageReadWrite) {
+        if let NativeBinding::Image { image, .. } = binding {
+            let key = (image_base, vk::Handle::as_raw(*image));
+            if with_state(|s| s.partial_uploads.contains(&key))? {
+                return use_streamed_suffix(rec, image_base, binding, usage);
+            }
+        }
         let sampled = matches!(usage, ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral);
         let mut to = if sampled { image_access::sampled_state() } else { image_access::storage_state() };
         if usage == ImageUse::ComputeSampledGeneral { to.layout = vk::ImageLayout::GENERAL; }
@@ -1573,17 +1579,26 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
     use_graphics_image(rec, image_base, binding, usage, vk::PipelineStageFlags2::VERTEX_SHADER)
 }
 
+/// Snapshot the upload state once before subdividing overlapping descriptor views.
+pub(crate) fn partial_compute_views(
+    image_base: usize, images: impl IntoIterator<Item = vk::Image>,
+) -> Result<Vec<bool>> {
+    with_state(|s| images.into_iter().map(|image| {
+        s.partial_uploads.contains(&(image_base, vk::Handle::as_raw(image)))
+    }).collect())
+}
+
 // streamed_view_for_snapshot only exposes the resident, uploaded mip suffix.
 // Its upload submission already transitioned each level on the graphics queue
 // to SHADER_READ_ONLY_OPTIMAL for ALL_COMMANDS / SHADER_SAMPLED_READ. Retain
 // that exact snapshot without initializing or transitioning the absent levels.
-fn use_streamed_suffix(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
+pub(crate) fn use_streamed_suffix(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
     let NativeBinding::Image { owner, role, image, view, usage: flags, range, dimensions, lease, .. } = binding else {
         bail!("native buffer used as a streamed image");
     };
     ensure!(
         *owner == crate::startup_prim_texfamily::STREAMED_OWNER
-            && *role == ImageRole::Sampled && usage == ImageUse::Sampled
+            && *role == ImageRole::Sampled && matches!(usage, ImageUse::Sampled | ImageUse::ComputeSampled)
             && flags.contains(vk::ImageUsageFlags::SAMPLED)
             && *image != vk::Image::null() && *view != vk::ImageView::null(),
         "partial upload {image:?} view {view:?} owner={owner} role={role:?} flags={flags:?} cannot serve {usage:?}"
@@ -2061,7 +2076,7 @@ mod lease_tracker_tests {
                 use_graphics_image(&mut rec, base, b, usage, vk::PipelineStageFlags2::MESH_SHADER_EXT)
             };
             read(&binding, ImageUse::Sampled)?;
-            for usage in [ImageUse::TransferSrc, ImageUse::Storage, ImageUse::ComputeSampled] {
+            for usage in [ImageUse::TransferSrc, ImageUse::Storage, ImageUse::ComputeSampledGeneral] {
                 assert!(read(&binding, usage).is_err());
             }
             for bad in [
@@ -2084,8 +2099,39 @@ mod lease_tracker_tests {
             let NativeBinding::Image { usage, .. } = &mut other else { unreachable!() };
             *usage = vk::ImageUsageFlags::TRANSFER_DST;
             assert!(read(&other, ImageUse::Sampled).is_err());
+            use_image(&mut rec, base, &binding, ImageUse::ComputeSampled)?;
+            for usage in [ImageUse::ComputeStorageWrite, ImageUse::ComputeStorageReadWrite, ImageUse::ComputeSampledGeneral] {
+                assert!(use_image(&mut rec, base, &binding, usage).is_err());
+            }
+            use crate::startup_reader_draws::{DescriptorResource, DescriptorWrite, prepare_compute_images};
+            let write = |index, level| {
+                let mut selected = binding.clone();
+                let NativeBinding::Image { range, .. } = &mut selected else { unreachable!() };
+                range.base_mip_level = level;
+                range.level_count = 7 - level;
+                DescriptorWrite {
+                    binding: index, set: 0, ty: vk::DescriptorType::SAMPLED_IMAGE,
+                    sampler: vk::Sampler::null(),
+                    resource: DescriptorResource::Image { binding: selected, layout_use: ImageUse::Sampled },
+                }
+            };
+            // Both complete suffix views survive even though the region planner
+            // splits the first into [3,5) and [5,7). Neither may be transitioned.
+            let mut reads = [write(0, 3), write(1, 5)];
+            prepare_compute_images(&mut rec, base, &mut reads)?;
+            assert!(reads.iter().all(|w| matches!(w.resource, DescriptorResource::Image {
+                layout_use: ImageUse::ComputeSampled, ..
+            })));
+            reads[1].ty = vk::DescriptorType::STORAGE_IMAGE;
+            assert!(prepare_compute_images(&mut rec, base, &mut reads).is_err());
+            let mut invalid = write(0, 3);
+            if let DescriptorResource::Image { binding: NativeBinding::Image { range, .. }, .. } = &mut invalid.resource {
+                range.level_count = 2;
+            }
+            assert!(prepare_compute_images(&mut rec, base, &mut [invalid]).is_err());
         }
-        assert_eq!(retained.len(), 1);
+        assert_eq!(retained.len(), 4);
+        assert!(retained.iter().all(|item| Arc::ptr_eq(item, &lease)));
         assert!(Arc::ptr_eq(&retained[0], &lease));
         assert_eq!(tracked_whole_access(base, handle)?, None);
         let key = (base, handle.as_raw());

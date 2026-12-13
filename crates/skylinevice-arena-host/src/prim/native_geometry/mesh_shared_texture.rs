@@ -11,6 +11,7 @@ use sv_shader::{Comp, DescKind, ImageDim};
 
 #[path = "mesh_top_down.rs"]
 mod top_down;
+pub(crate) use top_down::publish_top_down_frame;
 
 const FRAME_ID: u32 = 0x0C03_6ACC;
 const FRAME_TEXTURE: u32 = 0x0C03_6BD0;

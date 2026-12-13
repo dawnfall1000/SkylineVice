@@ -97,14 +97,15 @@ pub(crate) fn verify_tessellation_setup(image: usize) -> Result<()> {
 
 /// 00313792 is variation 1 of the registered setup technique. Prewarm
 /// while the material block is being prepared, before bin 15 can flush.
-pub(crate) fn prewarm_tessellation_flush(image: usize) -> Result<()> {
+pub(crate) fn tessellation_flush_route(image: usize) -> Result<(&'static str, Arc<EffectReadiness>, StageId)> {
     let expected = ComputeProgram {
         ordinal: 674,
         hash: 0xa9ab_d588_44e0_7f16,
         workgroup: Some([32, 1, 1]),
     };
     let (ready, id) = verified_program(image, &TESSELLATION_BINDING, TESSELLATION.name, 1, expected)?;
-    crate::startup_compute_items::prewarm(image, TESSELLATION.name, &ready, id)
+    crate::startup_compute_items::prewarm(image, TESSELLATION.name, &ready, id)?;
+    Ok((TESSELLATION.name, ready, id))
 }
 
 /// The selected pass 11 program at PCs 0..28 writes one zero per active

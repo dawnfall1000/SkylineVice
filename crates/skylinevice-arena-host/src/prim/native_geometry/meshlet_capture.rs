@@ -131,7 +131,9 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
     let hash = sv_shader::fnv1a64(input.code);
     // Resolve the independent flush route even if this material needs a
     // producer the generic compute-item binder does not own.
-    let flush = crate::startup_meshlet_tessellation::prewarm_tessellation_flush(image);
+    let cursor = mem.u32_at(frame - 0x50)?;
+    ensure!(cursor & 15 == bin, "meshlet reservation cursor mismatch");
+    let flush = crate::startup_compute_items::CaptureFlush::prepare(image, cursor);
     let output = crate::startup_sv_pixel_binding::tessellation_material_output(*id, hash);
     let material_plan = output.context("unmapped tessellation setup program").and_then(|_| {
         let vertex = super::meshlet_inputs::vertex(&mem, geometry as usize)
@@ -143,17 +145,17 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
         )
     });
     let binds = material_plan.with_context(|| format!(
-        "003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} bin={bin} first={first} groups={count} CS674={flush:?}",
-        id.ordinal
+        "003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} bin={bin} first={first} groups={count} CS674 error={:#?}",
+        id.ordinal, flush.as_ref().err()
     ))?;
-    if bin == 15 {
-        flush?;
-        bail!("00313427 requires CS674 flush after material bin 15");
-    }
+    let flush = flush?;
     let stamps = super::meshlet_constants::epoch_targets(&mem, material, pass)?;
     let epoch = mem.u32_at(mem.global(0x0E7B_B964))?;
     crate::startup_compute_items::record_capture(image, name, &ready, *id, binds, bin, first, count)
         .with_context(|| format!("003133A2 {name} CS{} bin={bin} first={first} groups={count}", id.ordinal))?;
+    if let Some(flush) = flush {
+        flush.record(image)?;
+    }
     for address in stamps {
         mem.put_u64(address, u64::from(epoch))?;
     }

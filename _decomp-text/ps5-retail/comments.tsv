@@ -6770,7 +6770,8 @@ va	kind	text
 08CF7DF0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08CF7DA0(grcore.context) and 08CF7E90(render.ui); [08CF7DF0,08CF7E37) 16 insns)
 08CF7E40	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: linker run: between 08CF7DA0(grcore.context) and 08CF7E90(render.ui); [08CF7E40,08CF7E8C) 14 insns)\nworld64l [be023c4b9067:12] | HAL+9DC8h source, console context at +9BA0h. Sets stride 12 and stream state.
 08CF7E90	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: called by DrawRetailUiPreparedPrimitiveBatches@01A1FFA0; [08CF7E90,08CF7F92) 66 insns)
-08CF7FA0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: all in-range callers (08D05900) are render.ui; [08CF7FA0,08CF807B) 59 insns)
+08CF7FA0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: all in-range callers (08D05900) are render.ui; [08CF7FA0,08CF807B) 59 insns)\nworld70d [cd496e4d915b:2] | Keep optional vslot D0 and 08EE7AE0. Item+60 and +68 buffer owners resolve +60 resources. Null resources return zero. Returns item+80 shifted right one for 08D063BB.
+08CF8080	func_rpt	world70d [cd496e4d915b:7] | Reads HAL+9BA0 and calls 0008DF30 with count and index offsets before console command pressure check. Also reached through HAL slot 380.
 08CF8180	func_rpt	rmap r63: rmap[ui|verified] render.ui: Hardware-facing instanced draw branch (evidence: Final HAL +388; 01A22251 in prepared draw with batch+28==2)\nrmap[agc-device|inferred] unknown-renderer: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00300190 EmitRetailInstancedIndexedDraw, 011F7180 RolloverRendererCommandContext; 1 callers; in fptr/vtable run 0A3E60E0[113])\nrmap[sweep-70|verified] grcore.context: grcore.context code (evidence: calls RolloverRendererCommandContext@011F7180; calls EmitRetailInstancedIndexedDraw@00300190; [08CF8180,08CF8273) 76 insns)
 08CF8280	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08CF8180(grcore.context) and 08CF82E0(render.ui); [08CF8280,08CF82D7) 30 insns)
 08CF82E0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: called by EndRetailScaleformDisplay@00511EA0 (ui map); [08CF82E0,08CF84F6) 137 insns)
@@ -6852,7 +6853,7 @@ va	kind	text
 08D057B0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: linker run: between 08D05150(render.ui) and 08D057D0(render.ui); [08D057B0,08D057B8) 2 insns)
 08D057C0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: linker run: between 08D05150(render.ui) and 08D057D0(render.ui); [08D057C0,08D057C4) 2 insns)
 08D057D0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: called by DrawRetailUiPreparedPrimitiveBatches@01A1FFA0; [08D057D0,08D058FF) 88 insns)
-08D05900	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: calls ApplyRetailUiMaterialSelection@01A238B0; [08D05900,08D0671A) 789 insns)
+08D05900	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: calls ApplyRetailUiMaterialSelection@01A238B0; [08D05900,08D0671A) 789 insns)\nworld70d [cd496e4d915b:4] | Selects material before 08D05B03. 08D05B51 obtains base index from 08CF7FA0. Fill constants and planes precede indexed call 08D063CC. No native ownership implied.
 08D06720	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: all in-range callers (08D05900) are render.ui; [08D06720,08D06C9F) 331 insns)
 08D06CA0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.ui: Scaleform GFx UI (player/AS3 VM/HAL) (evidence: all in-range callers (08D05900) are render.ui; [08D06CA0,08D06F3D) 154 insns)
 08D06F40	func_rpt	rmap r63: rmap[sweep-70|verified] grcore.texture: grcore.texture code (evidence: calls PushRetailRenderTargetEntry@0050C0F0; calls AttachDepthToRetailTemporarySurfaceHolder@02F67160; [08D06F40,08D0768F) 447 insns)
@@ -35919,7 +35920,7 @@ va	kind	text
 00938ED7	line_rpt	world67v [583f8bc67de8:8] | Select direct texture in 0C161A20 then load its +28h record. This texture and the D108AEFF per-record T32 images have separate owners.
 009396D2	line_rpt	world67u [df44f4436162:5] | If mode bit zero is set, use the low stamp plus count minus one only when the high stamp exceeds the worker serial. Addition wraps to 32 bits before the remainder.
 009396FC	line_rpt	world67u [df44f4436162:6] | Select the record replica from its own wrapper, whose mode and stamp are independent of the constant wrapper. The late adjustment is one or two according to replica count.
-0093AA56	line_rpt	world67d [9e2046b150e1:4] | 0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.
+0093AA56	line_rpt	world67d [9e2046b150e1:4] | 0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.\nworld70d [cd496e4d915b:9] Role/alias: TailBindTopDownAfterFrameUpdate. | 00939FE0 writes frame rows, restores registers and tail jumps to 0093C190 with EDI zero. Preserve CPU row updates.
 0093C1BF	line_rpt	world67d [9e2046b150e1:5] | Reads 0C036AA0 before 0093C1CF. Mounted prop_batch_slod_regiontint_cpv passes 18 and 19 use dword 466. PS2489 PC1C0 reads USER2+E90h for Dref at PC1CC.
 0093C1DD	line_rpt	world67d [9e2046b150e1:6] | Disabled or forced path selects 0E3D1C38, original one-scalar default. Read its sampled record at +28h and publish to the first context at 0093C21C.
 0093C2E5	line_rpt	world67d [9e2046b150e1:7] | Disabled or forced path also publishes 0E3D1C38 to the 362BE893 context field at 0093C324.
@@ -99234,6 +99235,7 @@ va	kind	text
 02349988	line_rpt	world69o [ae2e5ba0b350:15] | VXORPS at 02349984 zeroes the entire XMM0 argument before 00923DD0.
 023499A5	line_rpt	world69o [ae2e5ba0b350:16] | 0E3CF390 indexed by context+12110h. Missing entry goes to 0234A232. Native job needs the selected context identity before the shared resource path.
 023499F8	line_rpt	world69o [ae2e5ba0b350:17] | Conditional 0164DB80 call when +0Ch of the active owner matches any of three keys. Other edge goes to 023499FD.\nworld69s [aa20dc1b9110:9] Role/alias: BindWaterRowSharedRdpIfSelected. | Compare active BEFFF98 key at +C with BF6DD38, BED1C68 and D65C1D0 keys. Calls 0164DB80 on match.
+02349DB4	line_rpt	world70d [cd496e4d915b:8] | 00929050 declares frame array 12A7C75B then binds C036ACC. Next 0092A310 uses C036AD0 and C036B30. Live world70c reached this boundary.
 0234A300	line_rpt	world69o [ae2e5ba0b350:18] | Cache the wrapper allocated by the missing-entry path, then resume owner selection. Allocation failure handling remains part of the stock contract.
 0234A3C0	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0234A535	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -341030,6 +341032,7 @@ va	kind	text
 08CF7870	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 08CF7C6A	line_rpt	world64g [41e44ef019ea:9] | Changed pair reaches this load before pending stencil and depth writes. HAL +9BA0h null in native UI.
 08CF7CA2	line_rpt	world64g [41e44ef019ea:10] | Compares mode records at 09EC3B60+36*mode+12 to gate blend selection.
+08CF8019	line_rpt	world70d [cd496e4d915b:3] | World70b fault with HAL+9BA0 null. Index resource at ctx+124C8, vertex resource and range at +122B0 and +123C8. Preserve dirty state and item offsets together.
 08CF815D	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08CF825F	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08CF854F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -341212,6 +341215,8 @@ va	kind	text
 08D05628	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D056DE	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D05914	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08D05B51	line_rpt	world70d [cd496e4d915b:5] | Direct 08CF7FA0 with HAL R13, fill R14, slot zero and item at RBP-98. Result at RBP-100.
+08D063CC	line_rpt	world70d [cd496e4d915b:6] | 08CF8080 count at fill+1C, first index fill+18 plus mesh base, R9 zero. Reached statically, world70b stopped before this draw.
 08D066F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D06713	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D06731	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

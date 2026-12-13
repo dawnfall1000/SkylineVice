@@ -1847,7 +1847,22 @@ pub fn prepare_compute_images(rec: &mut Recording<'_>, image: usize, writes: &mu
         views.push(ViewUse { image: *image, range, sampled: !storage, storage });
     }
     let plan = compute_plan(&views)?;
+    // A streamed view carries the residency proof for its full uploaded
+    // suffix. Resolve and retain each original view before the region planner's
+    // subdivisions can lose that proof. Upload already made it visible to
+    // ALL_COMMANDS for sampled reads. No GENERAL or storage alias is legal.
+    let partial = chokes::partial_compute_views(image, views.iter().map(|v| v.image))?;
+    for (i, &index) in indices.iter().enumerate() {
+        if !partial[i] { continue; }
+        let write = &writes[index];
+        ensure!(views[i].sampled && !plan.general[i],
+            "compute binding {} requires writable layout on a streamed suffix", write.binding);
+        let DescriptorResource::Image { binding, .. } = &write.resource else { unreachable!() };
+        chokes::use_streamed_suffix(rec, image, binding, ImageUse::ComputeSampled)
+            .with_context(|| format!("compute binding {}", write.binding))?;
+    }
     for region in &plan.regions {
+        if partial[region.source] { continue; }
         let DescriptorResource::Image { binding, .. } = &writes[indices[region.source]].resource else { unreachable!() };
         let mut binding = binding.clone();
         let NativeBinding::Image { range, .. } = &mut binding else { unreachable!() };

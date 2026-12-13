@@ -309,6 +309,43 @@ pub(crate) fn prepare_capture(
     Ok(binds)
 }
 
+#[path = "tessellation_flush.rs"]
+mod tessellation_flush;
+
+pub(crate) struct CaptureFlush {
+    route: Arc<Route>,
+    binds: ComputeBinds,
+    values: [u32; 4],
+}
+
+impl CaptureFlush {
+    pub(crate) fn prepare(image: usize, cursor: u32) -> Result<Option<Self>> {
+        let (name, ready, id) = crate::startup_meshlet_tessellation::tessellation_flush_route(image)?;
+        if cursor & 15 != 15 {
+            return Ok(None);
+        }
+        let route = route(image, name, &ready, id)?;
+        let (binds, values) = tessellation_flush::prepare(image, &route.plan, cursor)?;
+        Ok(Some(Self { route, binds, values }))
+    }
+
+    pub(crate) fn record(self, image: usize) -> Result<()> {
+        let recorded = record_route(image, &self.route, self.binds, &|dword| {
+            self.values.get(dword.checked_sub(2)?).copied()
+        }, DispatchGroups::Direct([1, 1, 1]), &mut |work| {
+            crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
+                rec.key.context("missing CS674 recording generation")?;
+                work(rec)
+            })
+        })?;
+        ensure!(recorded, "missing CS674 recording");
+        sv_core::startup_guard_log::observe_once("meshlet flush recorded", 674, || {
+            format!("CS674 first bin={} groups=1", self.values[1])
+        });
+        Ok(())
+    }
+}
+
 pub(crate) fn record_capture(
     image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
     binds: ComputeBinds, bin: u32, first: u32, count: u32,

@@ -145,6 +145,13 @@ impl StartupMeshletBuffer {
             .range(self.size)
     }
 
+    /// The constructor creates a full-range R32_UINT view over words.
+    /// The same byte step applies to indexed atomics through the SSBO alias.
+    pub(crate) fn uint_stride(&self) -> Result<u32> {
+        self.uint_view().context("meshlet stride requested for an untyped allocation")?;
+        Ok(std::mem::size_of::<u32>() as u32)
+    }
+
     pub(crate) fn uint_view(&self) -> Option<vk::BufferView> {
         self.view.as_ref().map(|view| view.handle)
     }

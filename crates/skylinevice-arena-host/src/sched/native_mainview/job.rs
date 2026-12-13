@@ -629,8 +629,14 @@ impl MainViewJob {
                     let reads = super::water_inputs::declare_targets(&mem, |key, range, kind|
                         ctx.declare()?.declare_title(0, key, range, kind))?;
                     log_once("active-water-reads", || format!("row 10 active water declarations={reads}"));
-                    let (binds, ring) = services(ctx).context("water targets need main-view bind tables")?;
-                    super::water::target_row(&mut mem, env, &mut binds.tables, ring.device.handle())?;
+                    ctx.sync_deferred();
+                    let sv_frame::frame_graph::JobServices { binds, constants, declare } = &mut ctx.services;
+                    let binds = binds.as_deref_mut().and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+                        .context("water targets need main-view bind tables")?;
+                    let ring = constants.as_deref_mut().and_then(|c| c.as_any_mut().downcast_mut::<ArenaConstantRing>())
+                        .context("water targets need constant ring")?;
+                    let accesses = declare.as_mut().context("water targets need job declarations")?;
+                    super::water::target_row(&mut mem, env, &mut binds.tables, ring.device.handle(), &mut **accesses)?;
                     let member = super::water_inputs::scene_member(&mem, env.tls, 8)?;
                     if member != 0 {
                         bail!("row 10 active water scene callback at 0651215A needs native inputs, member={member:#x}");

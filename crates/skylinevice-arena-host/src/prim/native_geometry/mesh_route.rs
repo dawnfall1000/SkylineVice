@@ -36,6 +36,7 @@ pub(super) mod mesh_frame_row;
 mod mesh_shared_buffer;
 #[path = "mesh_shared_texture.rs"]
 mod mesh_shared_texture;
+pub(crate) use mesh_shared_texture::publish_top_down_frame;
 #[path = "mesh_ripple.rs"]
 mod mesh_ripple;
 #[path = "model_material.rs"]

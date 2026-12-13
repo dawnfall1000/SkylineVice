@@ -58672,6 +58672,7 @@ va	name	kind
 02349988	ZeroRow22FrameVector	code
 023499A5	SelectRow22ContextWrapper	code
 023499F8	BindRow22SharedRdpResources	code
+02349DB4	PublishWaterFrameArrayAndCompanion	code
 0234A300	PublishRow22ContextWrapper	code
 0234A608	call_memcpy_234a608	code
 0234A65E	call_memcpy_234a65e	code
@@ -250801,6 +250802,9 @@ va	name	kind
 08CF7C6A	LoadScaleformMaskStateContext	code
 08CF7CA2	LoadScaleformMaskModeClasses	code
 08CF7E40	BindScaleformRectangleVertexSource	function
+08CF7FA0	BindScaleformMeshCacheItemForIndexedDraw	function
+08CF8019	CompareScaleformMeshIndexBinding	code
+08CF8080	IssueScaleformHalIndexedDraw	function
 08CF815D	call_sceKernelWaitSema_8cf815d	code
 08CF8180	SubmitRetailScaleformInstancedIndexedBatch	function
 08CF825F	call_sceKernelWaitSema_8cf825f	code
@@ -250974,7 +250978,10 @@ va	name	kind
 08D054C8	PublishTemporarySurfaceState_Candidate	code
 08D05628	reference___stack_chk_guard_8d05628	code
 08D056DE	call___stack_chk_fail_8d056de	code
+08D05900	EmitScaleformMeshCacheIndexedFills	function
 08D05914	reference___stack_chk_guard_8d05914	code
+08D05B51	SelectScaleformIndexedMeshSource	code
+08D063CC	DrawScaleformIndexedMeshFill	code
 08D066F1	reference___stack_chk_guard_8d066f1	code
 08D06713	call___stack_chk_fail_8d06713	code
 08D06731	reference___stack_chk_guard_8d06731	code

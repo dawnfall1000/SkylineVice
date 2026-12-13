@@ -93,11 +93,13 @@ impl Inputs<'_> {
             let id = engine_semantic_id(image, class, hash);
             id != 0 && id >> 2 == key.slot
         };
+        let mut out = ComputeBinds::default();
         let resource = match key.table {
             Table::C => {
                 let [table, _, pool, _] =
                     crate::startup_meshlet_resources::tessellation_buffers(image)?;
                 if matches(1, 0x37c6_86a1) && ty == vk::DescriptorType::STORAGE_BUFFER {
+                    out.strides.push((binding, table.uint_stride()?));
                     let info = table.binding();
                     DescriptorResource::Buffer(BufferSlice {
                         buffer: info.buffer,
@@ -107,6 +109,7 @@ impl Inputs<'_> {
                     })
                 } else if matches(1, 0xe75c_234d) && ty == vk::DescriptorType::STORAGE_TEXEL_BUFFER
                 {
+                    out.strides.push((binding, pool.uint_stride()?));
                     DescriptorResource::Texel(TexelBinding {
                         view: pool.uint_view().context("missing UINT pool")?,
                         lease: pool,
@@ -168,7 +171,6 @@ impl Inputs<'_> {
                 return unsafe { draws::compute_descriptor_view(image, key, &plan.slots, view) };
             }
         };
-        let mut out = ComputeBinds::default();
         out.writes.push(DescriptorWrite {
             set: 0,
             binding,
