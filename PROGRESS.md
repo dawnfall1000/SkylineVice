@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72o](docs/engine/boundary-coverage/world62.md#world72o-depth-dispatch-and-water-raster) CS280 and the water indirect draw recorded in one frame. T0 stopped at viewport row 19. GPU completion and visible 3D remain unverified.
-- **Next** - Recover row 19 camera activation, water callback and restoration before later main-view passes.
+- **Last boot** - [world72p](docs/engine/boundary-coverage/world62.md#world72p-water-viewport-activation) Row 19 activated the temporary camera and resolved its keyed target. The optional water draw selected 516 items and stopped before recording.
+- **Next** - Link and lower the orthographic water stages together and bind the four rotating inputs for the mode 9 draw.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72p)
+- [world72p](docs/engine/boundary-coverage/world62.md#world72p-water-viewport-activation) Staged census, mip publication test and 33 targeted release tests. Normal boot reached the mode 9 list after pass 12. No 3D presentation proof.
 
 ### 2026-12-13 (world72o)
 - [world72o](docs/engine/boundary-coverage/world62.md#world72o-depth-dispatch-and-water-raster) Normal boot after census, 25 targeted release tests and the staged mip test passed their respective checks through water recording. Row 19 remains open.

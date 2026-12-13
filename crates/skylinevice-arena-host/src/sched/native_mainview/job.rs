@@ -110,7 +110,7 @@ impl MainViewJob {
 }
 
 /// The job context's S3 services (disjoint borrows of `ctx.services`).
-fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c mut ArenaConstantRing)> {
+pub(super) fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c mut ArenaConstantRing)> {
     // Publications queued by title functions the job's stock calls reached come first.
     ctx.sync_deferred();
     let sv_frame::frame_graph::JobServices { binds, constants, .. } = &mut ctx.services;
@@ -743,18 +743,25 @@ impl MainViewJob {
                 }
             }
             T0Op::ActivateViewport => {
-                let row = &MV_ROWS[usize::from(seq) - 1];
-                if self.passes.has_main_view_after(row.pass) {
-                    bail!(
-                        "row {seq} {} has no native owner, and later main-view passes are registered ({:?}) that would render with \
-                         an unactivated viewport camera",
-                        row.callee,
-                        self.passes.ids().filter(|id| id.0.starts_with("MV-") && id.0 > row.pass.0).map(|id| id.0).collect::<Vec<_>>()
-                    );
+                use super::{water_patch_camera, water_viewport};
+                let mut mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+                let view = water_viewport::prepare(&mut mem, env, ctx)?;
+                let saved: usize = tls_read(env, TLS_ACTIVE_CAMERA);
+                let axis: u8 = tls_read(env, TLS_AXIS);
+                let mut camera = water_patch_camera::viewport(&mem, view)?;
+                let active = camera.ptr();
+                let result = run.activate_camera(ctx, active)
+                    .and_then(|_| water_viewport::execute(&mem, env, ctx, view, active));
+                // Restore TLS before any fallible publication or scratch drop.
+                tls_write(env, TLS_ACTIVE_CAMERA, saved);
+                tls_write(env, TLS_AXIS, axis);
+                let restored = if saved != 0 { run.activate_camera(ctx, saved).map(|_| ()) } else { Ok(()) };
+                if let Some((binds, _)) = services(ctx) {
+                    water_viewport::flush(env, &mut binds.tables);
                 }
-                log_once(format!("t0-missing-{seq}"), || {
-                    format!("row {seq} {} ({op:?}) has no native owner yet; skipped (no later main-view pass is registered)", row.callee)
-                });
+                result?;
+                restored?;
+                water_viewport::finish(&mem, view, ctx)?;
             }
         }
         Ok(())

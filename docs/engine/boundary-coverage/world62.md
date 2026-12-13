@@ -2811,3 +2811,11 @@ The keyed frame views AA0028 and BB0028 resolve as sRGB and UNORM for the active
 The normal boot after the staged census recorded weathering reset, CS280 [160, 90, 1] and main effect 850 pass 12 VS6764 PS6826 at 2560 × 1440 in that order. See target/ps5-kyty-world72o.log.err lines 10488, 10489 and 10529. Owner 1, epoch 1210, slot 1 and generation 403 agree. Water returned through 06514466 with 516 patches. The log shows command recording only. Main-view T0 then refused row 19 at ActivateViewportForRender_195B800 with later passes registered. Recover the temporary camera activation, water callback and restoration together.
 
 The generic PS6826 export still refuses at +0x1278. Keep the specialized recording evidence independent. The unallowlisted boundary at 011DE090 remains open.
+
+### world72p Water viewport activation
+
+Row 19 now binds rotating row 22 through 01208090, snaps the camera to the quarter-unit grid and derives its orthographic transform before publication. The staged 019678A0 CPU prefix differs only at the translated TLS load. A private camera exits at 01967AFB before console work. Native activation publishes the derived camera, then restores the previous TLS camera and axis on callback failure. The post-call whole-resource declaration is conditional on the three stock tests at 0369F4E7.
+
+The 0195C05E and 0195C53D calls use A34E100 slot +90h to reach 062DC700. Mode 3 selects the camera-delta constants and both list branches. See [names](world72p-names.tsv) and [verification](world72p-verify.tsv). The world72p boot recorded pass 12 in epoch 1243, slot 1, generation 414. Lines 11276 and 11277 show three grid reads, a keyed color attachment, 516 optional items and zero queued items. The refusal precedes the optional draw. The callback has no submission or completion receipt.
+
+At 062DC9F3 the optional variation is 3 times mode, hence 9. The main catalog candidate is water_micro_geom_renderer technique 5 variation 9, pass 27 VS6779 PS6836. Verify B3D3964 and the runtime pass link. The generic pixel probe refuses mixed interpolation at +70h. The four rotating resources use 062CED50 before 062CFC70 draws four vertices per item. The mode 10 queued branch is empty on this boot. Neither the empty queue nor successful camera activation provides a valid color result.

@@ -278,12 +278,23 @@ pub(super) fn target_row(
     device: ash::vk::Device,
     declare: &mut dyn sv_frame::frame_graph::ResourceDeclare,
 ) -> Result<()> {
+    bind_row22(mem, env, tables, device, declare, rows::Wrapper::Rows120ACB0)
+}
+
+pub(super) fn bind_row22(
+    mem: &mut crate::native_geometry::title_mem::ImageMemory,
+    env: JobEnv,
+    tables: &mut BindTables,
+    device: ash::vk::Device,
+    declare: &mut dyn sv_frame::frame_graph::ResourceDeclare,
+    wrapper: rows::Wrapper,
+) -> Result<()> {
     let cells = rows::RowCells::from_image(env.image);
     // SAFETY: same main-view TLS and rotating row bank as the prefix. A
     // pending callback must be served before the wrapper marks row 22 bound.
     let index = unsafe { rows::frame_index(Some(env.tls)) }.context("missing target row TLS")?;
     let replay = unsafe {
-        rows::replay_with_binding(rows::Wrapper::Rows120ACB0, &cells, 22, Some(index), |callback| -> Result<bool> {
+        rows::replay_with_binding(wrapper, &cells, 22, Some(index), |callback| -> Result<bool> {
             super::water_row::publish(mem, env, tables, device, callback, declare)?;
             // 02349709 issues another publication after 02349940 returns.
             super::water_row_textures::bind(mem, env.tls, tables)?;

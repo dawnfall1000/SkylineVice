@@ -1,7 +1,31 @@
-//! 062CF030 as called at 062CE382 with ECX=1 and XMM0=0. The caller
-//! supplies the selected camera at DCC8350 + index * 730h and its planes.
+//! 062CF030 shares the selected camera at DCC8350 + index * 730h
+//! between patch generation (062CE382) and the water viewport (062DC9D4).
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Context, Result, ensure};
+
+fn read_word(m: &dyn TitleMemory, base: usize, offset: usize) -> Result<u32> {
+    let at = base
+        .checked_add(offset)
+        .context("water patch address overflow")?;
+    at.checked_add(3).context("water patch word overflow")?;
+    m.u32_at(at)
+}
+
+/// 062DC7DC takes the nonzero mode branch for row 19 (mode 3).
+/// The first two vectors replace planes with the camera delta and source.
+pub(super) fn viewport(m: &dyn TitleMemory, camera: usize, active: usize) -> Result<[u32; 64]> {
+    ensure!(camera != 0 && active != 0, "missing water viewport camera");
+    let mut vectors = [[0; 4]; 6];
+    for (lane, offset) in [0xF0, 0xF4, 0xF8].into_iter().enumerate() {
+        let source = read_word(m, camera, offset)?;
+        let position = read_word(m, active, offset)?;
+        vectors[0][lane] = (f32::from_bits(position) - f32::from_bits(source)).to_bits();
+        vectors[1][lane] = source;
+    }
+    let mut out = pack(m, camera, vectors, [0; 2], false)?;
+    out[7] = 0; // 062DC9BD clears ECX, skipping the texture branch at 062CF187.
+    Ok(out)
+}
 
 pub(super) fn pack(
     m: &dyn TitleMemory,
@@ -15,13 +39,7 @@ pub(super) fn pack(
         camera != 0 && owner != 0,
         "missing water patch camera or parameter owner"
     );
-    let word = |base: usize, offset| {
-        let at = base
-            .checked_add(offset)
-            .context("water patch address overflow")?;
-        at.checked_add(3).context("water patch word overflow")?;
-        m.u32_at(at)
-    };
+    let word = |base, offset| read_word(m, base, offset);
     let global = |va| word(m.global(va), 0);
     let row = 1usize
         .checked_sub(global(0x0BF6_8EE8)? as usize)
@@ -72,6 +90,31 @@ mod tests {
 
     const CAMERA: usize = 0x2_0000_0000;
     const OWNER: usize = 0x3_0000_0000;
+
+    #[test]
+    fn viewport_preserves_source_sign_and_ignores_fourth_lanes() -> Result<()> {
+        const ACTIVE: usize = 0x4_0000_0000;
+        let mut m = FakeMemory::default();
+        m.put_u64(m.g(0x0BF6_9318), OWNER as u64)?;
+        m.put_f32(CAMERA + 0x6D4, 80.)?;
+        m.put_f32(ACTIVE + 0x6D4, 100.)?;
+        for (base, values) in [(CAMERA, [5., -0., -9., 7.]), (ACTIVE, [-2., 4., -1., 42.])] {
+            for (lane, value) in values.into_iter().enumerate() {
+                m.put_f32(base + 0xF0 + lane * 4, value)?;
+            }
+        }
+        let out = viewport(&m, CAMERA, ACTIVE)?;
+        assert_eq!(&out[2..4], &[0; 2]);
+        assert_eq!(out[7], 0);
+        assert_eq!(&out[8..12], &[-7., 4., 8., 0.].map(f32::to_bits));
+        assert_eq!(&out[12..16], &[5., -0., -9., 0.].map(f32::to_bits));
+        assert_eq!(&out[16..35], &[0; 19]);
+        assert_eq!(out[56], 0);
+        assert_eq!(out[60], 80f32.to_bits());
+        assert!(viewport(&m, CAMERA, usize::MAX).is_err());
+        assert!(viewport(&m, CAMERA, 0).is_err());
+        Ok(())
+    }
 
     #[test]
     fn preserves_planes_padding_and_sign_bits() -> Result<()> {

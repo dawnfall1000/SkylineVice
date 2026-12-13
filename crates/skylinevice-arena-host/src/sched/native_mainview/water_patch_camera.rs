@@ -1,5 +1,6 @@
 //! 062D923F..062D9BEA builds a local camera for the six patch planes.
 //! 062CE2BA builds a separate axis-1 camera for worker activation.
+//! 0369F442..0369F4D3 and 0195B800 build the row 19 water viewport camera.
 use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
 use anyhow::{Context, Result};
 
@@ -86,6 +87,47 @@ impl Local {
         self.set(0x80, &projection);
         self.set(0x2c0, &projection);
     }
+
+    fn water_viewport_projection(&mut self, position: [f32; 2]) {
+        self.reset();
+        self.0[0x714 / 4] &= !255;
+        // 0369F488..0369F4BA snaps the lower corner down to a quarter unit.
+        let [x, y] = position.map(|v| v.mul_add(4., -128.).floor() * 0.25);
+        let (right, bottom) = (x + 64., y + 64.);
+        self.set(0x550, &[x, right, y, bottom].map(f32::to_bits));
+        let (near, far) = (-10f32, 100f32);
+        self.set(0x6d0, &[near, far].map(f32::to_bits));
+        // 0195BD47..0195BDDB uses the packed scale directly and reverses
+        // the depth denominator relative to the patch worker projection.
+        let z = 1. / (near - far);
+        let mut projection = identity();
+        projection[0] = (2f32 / 64.).to_bits();
+        projection[5] = (-2f32 / 64.).to_bits();
+        projection[10] = z.to_bits();
+        projection[12] = ((right + x) / (x - right)).to_bits();
+        projection[13] = ((y + bottom) / (bottom - y)).to_bits();
+        projection[14] = (z * near).to_bits();
+        self.set(0x80, &projection);
+        self.set(0x2c0, &projection);
+    }
+
+    fn water_viewport_extent(&mut self, m: &dyn TitleMemory, view: usize) -> Result<()> {
+        let texture = m.u64_at(view + 8)? as usize;
+        let mip = (m.u8_at(view + 0x12)? >> 1) & 15;
+        let [w, h] = [m.u16_at(texture + 0x38)?, m.u16_at(texture + 0x3a)?]
+            .map(|v| i32::from((v >> mip).max(1)));
+        self.set(
+            0x718,
+            &[0., 0., w as f32, h as f32, 0., 1.].map(f32::to_bits),
+        );
+        // 0195BEB2 negates before the arithmetic shift for odd heights.
+        // The derived third row at +220 stays untouched.
+        let (cx, cy) = ((w >> 1) as f32, (h >> 1) as f32);
+        self.set(0x200, &[cx.to_bits(), 0, 0, 0]);
+        self.set(0x210, &[0, ((-h >> 1) as f32).to_bits(), 0, 0]);
+        self.set(0x230, &[cx.to_bits(), cy.to_bits(), 0, ONE]);
+        Ok(())
+    }
 }
 
 // These are the title's CPU matrix producers. In the staged PE the only
@@ -98,6 +140,33 @@ unsafe fn derive(m: &ImageMemory, p: usize) {
         let f: unsafe extern "sysv64" fn(usize) = unsafe { std::mem::transmute(m.global(va)) };
         unsafe { f(p) };
     }
+}
+
+pub(super) fn viewport(m: &ImageMemory, view: usize) -> Result<Box<Local>> {
+    let source = m.global_ptr(0x0BF6_9318)?;
+    anyhow::ensure!(source != 0, "missing water viewport origin");
+    let mut camera = Box::new(Local([0; 0x730 / 4]));
+    camera.water_viewport_projection([m.f32_at(source + 0x90)?, m.f32_at(source + 0x94)?]);
+    // SAFETY: 0195BDE4..0195BDEC runs on the T0 worker before the private
+    // 730h camera enters TLS. The box remains live through both calls.
+    unsafe { derive(m, camera.ptr()) };
+    camera.water_viewport_extent(m, view)?;
+    // 0195C2EF supplies a default affine transform. Run the stock CPU
+    // transform before publishing the local camera so 01967AFB returns
+    // before console allocation. Native activation then publishes T/P/K.
+    if camera.0[0x714 / 4] & 0xff00 == 0 {
+        let mut transform = identity();
+        transform[15] = 0;
+        // SAFETY: local is distinct from the TLS camera, and both buffers
+        // live through the synchronous SysV64 worker call.
+        unsafe {
+            let activate: unsafe extern "sysv64" fn(usize, *const u32) =
+                std::mem::transmute(m.global(0x0196_78A0));
+            activate(camera.ptr(), transform.as_ptr());
+        }
+        camera.0[0x714 / 4] |= 0x100;
+    }
+    Ok(camera)
 }
 
 pub(super) fn build_planes(m: &ImageMemory) -> Result<[[u32; 4]; 6]> {
@@ -163,6 +232,64 @@ pub(super) fn worker(m: &ImageMemory, at: usize) -> Result<Box<Local>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn viewport_snaps_down_and_uses_the_row_19_depth_projection() {
+        let mut c = Local([0; 0x730 / 4]);
+        c.water_viewport_projection([-0.01, 1.45]);
+        assert_eq!(
+            &c.0[0x550 / 4..0x560 / 4],
+            &[-32.25, 31.75, -30.75, 33.25].map(f32::to_bits)
+        );
+        assert_eq!(c.0[0x714 / 4], 0x10000);
+        assert_eq!(c.matrix(0x80), c.matrix(0x2c0));
+        let z = -1f32 / 110.;
+        assert_eq!(
+            c.matrix(0x80).map(f32::from_bits),
+            [
+                1. / 32.,
+                0.,
+                0.,
+                0.,
+                0.,
+                -1. / 32.,
+                0.,
+                0.,
+                0.,
+                0.,
+                z,
+                0.,
+                0.5 / 64.,
+                2.5 / 64.,
+                -10. * z,
+                1.,
+            ]
+        );
+    }
+
+    #[test]
+    fn viewport_selects_mip_and_rounds_negative_half_height_down() -> Result<()> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        m.put_u64(0x1008, 0x2000)?;
+        m.put_u32(0x2038, 23 | (15 << 16))?;
+        m.put_u8(0x1012, 0xe5)?;
+        let mut c = Local([0; 0x730 / 4]);
+        c.set(0x220, &[1, 2, 3, 4]);
+        c.water_viewport_extent(&m, 0x1000)?;
+        assert_eq!(
+            &c.0[0x718 / 4..],
+            &[0., 0., 5., 3., 0., 1.].map(f32::to_bits)
+        );
+        let matrix = c.matrix(0x200);
+        assert_eq!(matrix[0], 2f32.to_bits());
+        assert_eq!(matrix[5], (-2f32).to_bits());
+        assert_eq!(&matrix[8..12], &[1, 2, 3, 4]);
+        assert_eq!(&matrix[12..], &[2., 1., 0., 1.].map(f32::to_bits));
+        m.put_u8(0x1012, 0xff)?;
+        c.water_viewport_extent(&m, 0x1000)?;
+        assert_eq!(&c.0[0x720 / 4..0x728 / 4], &[ONE, ONE]);
+        Ok(())
+    }
+
     #[test]
     fn planes_follow_the_two_transposed_camera_blocks() {
         let mut c = Local(std::array::from_fn(|i| i as u32 * 4));

@@ -46,6 +46,7 @@ mod water_row_grid;
 mod water_view_constants;
 mod water_patch_program;
 mod water_patch_camera;
+mod water_viewport;
 mod water_patch_bank;
 mod water_patch_texels;
 mod water_patch_record;

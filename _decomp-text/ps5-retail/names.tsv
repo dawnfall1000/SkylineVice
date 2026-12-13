@@ -42744,8 +42744,11 @@ va	name	kind
 0195B7E2	call___stack_chk_fail_195b7e2	code
 0195B800	ActivateViewportForRender_195B800	function
 0195B814	reference___stack_chk_guard_195b814	code
+0195BDF1	ReadWaterViewportMipDimensions	code
+0195C05E	DispatchWaterGridViewportLists	code
 0195C0B5	reference___stack_chk_guard_195c0b5	code
 0195C369	call___stack_chk_fail_195c369	code
+0195C53D	DispatchWaterGridViewportListsWeakPath	code
 0195C5F0	WaterWmgOrthographicSetup	function
 0195C604	reference___stack_chk_guard_195c604	code
 0195CDF1	reference___stack_chk_guard_195cdf1	code
@@ -89860,6 +89863,8 @@ va	name	kind
 0369EA14	CallMainViewWaterTargetSubpasses	code
 0369ED2C	call_sceAgcCbReleaseMem_369ed2c	code
 0369F155	load_published_render_configuration_for_draw_context	code
+0369F4D3	RenderMainViewWaterGridViewport	code
+0369F553	DeclareMainViewWaterGridResult	code
 0369F58B	CallWeatheringWorldPassUnprofiled	code
 036A1161	call_expf_36a1161	code
 036A1186	call_expf_36a1186	code
@@ -167895,6 +167900,8 @@ va	name	kind
 062C8031	reference___stack_chk_guard_62c8031	code
 062C84D6	reference___stack_chk_guard_62c84d6	code
 062C850E	call___stack_chk_fail_62c850e	code
+062C8590	SelectWaterViewportMaterialThunk	function
+062C85A0	SelectWaterViewportMaterial	function
 062C85AD	reference___stack_chk_guard_62c85ad	code
 062C8799	call___stack_chk_fail_62c8799	code
 062C8AA0	CreateWaterGridRootsWrapper	function
@@ -168052,6 +168059,9 @@ va	name	kind
 062DC700	WaterGridTileSamplePass	function
 062DC714	reference___stack_chk_guard_62dc714	code
 062DC942	reference___stack_chk_guard_62dc942	code
+062DC9D4	PublishWaterGridCameraDeltaConstants	code
+062DCA0F	ProcessWaterGridOptionalList	code
+062DCACD	RenderWaterGridQueuedList	code
 062DCB63	call___stack_chk_fail_62dcb63	code
 062DCB94	reference___stack_chk_guard_62dcb94	code
 062DDBBD	reference___stack_chk_guard_62ddbbd	code
@@ -266968,6 +266978,7 @@ va	name	kind
 0A34C548	Taa2ReconstructionRecordSlot	data
 0A34CC00	DepthEmbeddedOrMixedProxyVtable	data
 0A34E100	RetailWaterViewSystemVtable	data
+0A34E190	WaterGridViewportDispatchSlot	data
 0A34E540	TextureViewBankOwnerVtable	data
 0A3502F8	HeightMapStoreVtable	data
 0A350438	HeightMapStoreDerivedVtable	data
@@ -269736,6 +269747,7 @@ va	name	kind
 0BF68FE0	WaterSurfaceTextureSemantic	data
 0BF69270	g_waterPassTargetKey	data
 0BF69298	g_WaterClipFxEffect	data
+0BF69330	MainViewWaterGridColorView	data
 0BF69650	g_WaterCombinedReflectionsEffect	data
 0BF69B40	WaterTargetBranchWord	data
 0BF69CC0	WaterTargetSampledWrapper	data

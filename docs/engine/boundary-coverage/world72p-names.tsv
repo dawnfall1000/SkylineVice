@@ -1,0 +1,13 @@
+va	name	kind	comment
+0195BDF1	ReadWaterViewportMipDimensions	code	Reads [view+8]+38h width and height. Shift by bits 1..4 of view+12h and clamp each dimension to one. The later color count comparison does not guard this load.
+0195C05E	DispatchWaterGridViewportLists	code	BF63EE0 vtable slot +90h to 062DC700. Receiver BF68970. ESI saved mode, EDX and ECX both one. R8 material callback. R9 first qword and stack pointer to the 32 byte tail.
+0195C53D	DispatchWaterGridViewportListsWeakPath	code	Sibling of 0195C05E after the weak callback. Same receiver, slot and list selectors.
+0369F4D3	RenderMainViewWaterGridViewport	code	Range 68. Calls 0195B800 mode 3 with BF69330 view cell and 062C8590. Snap origin floor(4*xy-128)/4 from [BF69318]+90h. Scale 1/64, depth endpoints -10 and 100.
+0369F553	DeclareMainViewWaterGridResult	code	Whole registered backing of BF69330 with access 83h when BF5F4DC equals one, BF5F4DE bit zero set and BF5F4F0 ordered below one.
+062C8590	SelectWaterViewportMaterialThunk	function	Passed in RCX at 0369F4D3, jumps directly to 062C85A0. Queued scene callback from 062DCACD.
+062C85A0	SelectWaterViewportMaterial	function	Examines [RDI]->D10h including hash 7F3A6AA9 and selector B3D3B20. Reached via thunk 062C8590. Material identity depends on the selected item.
+062DC9D4	PublishWaterGridCameraDeltaConstants	code	Calls 062CF030 ECX zero. Mode 3 packs active minus source xyz then source xyz from camera +F0h. Zero grid offset and reciprocal on this branch.
+062DCA0F	ProcessWaterGridOptionalList	code	Mode times three. List receiver+8, count receiver+1Ch. Empty test 062CFCBA precedes raster work.
+062DCACD	RenderWaterGridQueuedList	code	Mode times three plus one. Queue receiver+F8h, count receiver+108h. Empty arm at 062DB70F still clears the item binding.
+0A34E190	WaterGridViewportDispatchSlot	data	Water table A34E100 plus 90h. ELF relocation to 062DC700 confirmed in staged PE. Invoked at 0195C05E and 0195C53D.
+0BF69330	MainViewWaterGridColorView	data	Pointer to selected color view for 0369F4D3. Provides camera extent and the backing declared at 0369F553.
