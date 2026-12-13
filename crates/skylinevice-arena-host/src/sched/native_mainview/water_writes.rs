@@ -75,7 +75,8 @@ static WRITES: Mutex<Index> = Mutex::new(Index(Vec::new()));
 fn validate(access: Access, shader: u32) -> Result<()> {
     let r = access.range;
     ensure!(
-        matches!(shader, 728 | 729 | 1446)
+        matches!(shader, 728 | 729 | 1434 | 1446)
+            && (shader != 1434 || access.format == vk::Format::R16_SFLOAT)
             && access.storage
             && !access.immutable
             && access.image != vk::Image::null()

@@ -261,6 +261,7 @@ pub(crate) fn masked_ocean(
     };
     // 0249A790 invokes the graphics producer before 0249DBE0.
     let reset = super::water_surface_reset::select(&m)?;
+    let alternate = reset.is_none();
     if let Some(plans) = reset {
         with_child(
             Domain::Graphics,
@@ -278,7 +279,7 @@ pub(crate) fn masked_ocean(
             serial: ctx.job.serial,
         },
         || {
-            super::water_surface_driver::run(&mut m, image, tls, &snapshot)?;
+            super::water_surface_driver::run(&mut m, image, tls, &snapshot, ctx, alternate)?;
             super::water_ocean_record::record(&mut m, image, ctx, snapshot)
         },
     )??;

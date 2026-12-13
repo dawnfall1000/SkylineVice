@@ -94,7 +94,7 @@ fn validate(grid: &Grid, rec: &Recording<'_>, writers: &mut Vec<Access>) -> Resu
     Ok(())
 }
 
-fn transition(
+pub(super) fn transition(
     image: usize,
     rec: &mut Recording<'_>,
     access: Access,

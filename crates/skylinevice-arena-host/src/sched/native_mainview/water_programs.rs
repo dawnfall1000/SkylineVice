@@ -143,6 +143,11 @@ impl Programs {
                             if shader.key.ordinal == 1427 {
                                 Ok(Shallow::Indexed(Box::new(shader)))
                             } else if (41..=43).contains(&variation) {
+                                // The initial-clear dependency proof in water_surface_record
+                                // depends on the exact mask branch at CS1432 +2F8.
+                                let expected = [0x56a9_5292_30f9_dc6d, 0x9a3e_e40a_b1e5_336c, 0x6daf_ac67_6520_3e90];
+                                ensure!(identity.is_some_and(|(_,hash)| hash == expected[(variation-41) as usize]),
+                                    "unverified surface wave ISA variation {variation}");
                                 let inputs = super::water_surface_bind::inputs(variation, &shader)?;
                                 Program::build((shader, inputs), &build).map(Shallow::Surface)
                             } else {

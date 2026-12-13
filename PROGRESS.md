@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71c](docs/engine/boundary-coverage/world62.md#world71c-ordinary-terrain-material-pairs) All eight ordinary terrain passes planned. Both boots reached T0. Nonempty packing verified.
-- **Next** - Verify the alternate first-use CS1432 through CS1434 chain and the wet source receipt.
+- **Last boot** - [world71d](docs/engine/boundary-coverage/world62.md#world71d-surface-input-provenance-and-scan-coverage) Type 17 stopped at three unproven initial clears before the surface dispatches.
+- **Next** - Trace clear provenance across frame retirement, then verify the wet batch, mips and actual T0 consumption.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71d)
+- [world71d](docs/engine/boundary-coverage/world62.md#world71d-surface-input-provenance-and-scan-coverage) 554 release tests, mounted Vulkan fixture, 94 census tests and strict archive receipt passed. The [coverage scan](docs/howto/shader-coverage.md) now ranks failures without pass identities separately.
 
 ### 2026-12-13 (world71c)
 - [world71c](docs/engine/boundary-coverage/world62.md#world71c-ordinary-terrain-material-pairs) 553 integrated tests and mounted Vulkan test passed. Both staged boots stopped at the water wait.

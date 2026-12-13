@@ -10,9 +10,22 @@ use crate::startup_prim_texfamily::{
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Arc;
+use sv_frame::resource_access::AccessState;
+
+const INITIAL_CLEAR: AccessState = AccessState {
+    layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+    stage: vk::PipelineStageFlags2::CLEAR,
+    access: vk::AccessFlags2::TRANSFER_WRITE,
+};
+
+fn initialized(format: vk::Format, whole: Option<AccessState>) -> bool {
+    format == vk::Format::R32_SFLOAT && whole == Some(INITIAL_CLEAR)
+}
 
 pub(super) enum Source {
     Uploaded(OwnedSampledRead),
+    /// First-init transfer clear only. No current water writer receipt.
+    Initialized(OwnedSampledView),
     /// Written on this primary. The consumer must still insert a sampling dependency.
     Recorded {
         view: OwnedSampledView,
@@ -20,6 +33,7 @@ pub(super) enum Source {
     },
     /// Placement leases storage only. Dispatch still needs the writer dependency.
     Placed(WaterView),
+    Filtered(WaterView),
 }
 
 impl Source {
@@ -38,6 +52,16 @@ impl Source {
                 view.backing_generation(),
                 view.view_generation(),
                 view.format(),
+            ),
+            Self::Initialized(view) => format!(
+                "initial clear gen={} view_gen={} {:?} needs writer dependency",
+                view.backing_generation(),
+                view.view_generation(),
+                view.format(),
+            ),
+            Self::Filtered(view) => format!(
+                "recorded CS1434 gen={} {:?} needs write-to-sample barrier",
+                view.generation, view.format
             ),
             Self::Placed(view) => format!(
                 "placed gen={} {:?} mips={} needs writer dependency",
@@ -58,6 +82,15 @@ fn check_recorded_plane(
         Writer::ColorClear => vk::Format::R32_SFLOAT,
         _ => anyhow::bail!("unexpected wetupdate writer {writer}"),
     };
+    check_plane(expected, format, ty, range)
+}
+
+fn check_plane(
+    expected: vk::Format,
+    format: vk::Format,
+    ty: vk::ImageViewType,
+    range: vk::ImageSubresourceRange,
+) -> Result<()> {
     ensure!(
         format == expected
             && ty == vk::ImageViewType::TYPE_2D
@@ -66,7 +99,7 @@ fn check_recorded_plane(
             && range.level_count == 1
             && range.base_array_layer == 0
             && range.layer_count == 1,
-        "wetupdate {writer} requires a single {expected:?} 2D color plane, got {format:?} {ty:?} {range:?}"
+        "wetupdate requires a single {expected:?} 2D color plane, got {format:?} {ty:?} {range:?}"
     );
     Ok(())
 }
@@ -109,9 +142,16 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
             )?;
             Ok(())
         })?;
-        if let Some(writer) = writer {
+        // drain_pending_first_init can be the sole producer of records 4/5.
+        // tracked_whole_access excludes partial uploads and nonuniform ranges.
+        let whole = if writer.is_none() {
+            crate::startup_reader_chokes::tracked_whole_access(image, owner.image.image)?
+        } else {
+            None
+        };
+        if writer.is_some() || initialized(owner.image.format, whole) {
             let view = acquire_sampled_view(image, record, Some(backing)).with_context(|| {
-                format!("wetupdate {writer} source {backing:#x} record {record:#x}")
+                format!("wetupdate source {backing:#x} record {record:#x} writer={writer:?} state={whole:?}")
             })?;
             let native = view.image();
             ensure!(
@@ -127,13 +167,23 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
                     && native.layers == 1
                     && native.mips == 1
                     && !native.depth,
-                "wetupdate {writer} source {backing:#x} changed generation or image shape"
+                "wetupdate source {backing:#x} changed generation or image shape writer={writer:?} state={whole:?}"
             );
-            check_recorded_plane(writer, view.format(), view.view_type(), view.range())?;
-            return Ok(Source::Recorded { view, writer });
+            if let Some(writer) = writer {
+                check_recorded_plane(writer, view.format(), view.view_type(), view.range())?;
+                return Ok(Source::Recorded { view, writer });
+            }
+            check_plane(
+                vk::Format::R32_SFLOAT,
+                view.format(),
+                view.view_type(),
+                view.range(),
+            )?;
+            return Ok(Source::Initialized(view));
         }
-        let read = acquire_sampled_read(image, record, backing)
-            .with_context(|| format!("wetupdate source {backing:#x} record {record:#x}"))?;
+        let read = acquire_sampled_read(image, record, backing).with_context(|| {
+            format!("wetupdate source {backing:#x} record {record:#x} state={whole:?}")
+        })?;
         let native = read.image();
         let range = read.range();
         ensure!(
@@ -160,7 +210,17 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
         // generation, sampled role and single mip before returning a lease.
         let view = water_placement::acquire(image, backing, record, ViewRole::Sampled, 0)?;
         let format = view.format;
-        (Source::Placed(view), format)
+        let mut writer = None;
+        super::services::with_job_recording(&mut |rec| {
+            writer = super::water_writes::lookup(rec, image, view.image, format, view.generation)?;
+            Ok(())
+        })?;
+        let source = match writer {
+            Some(Writer::Compute(1434)) if format == vk::Format::R16_SFLOAT => Source::Filtered(view),
+            Some(other) => anyhow::bail!("unexpected placed wet writer {other}"),
+            None => Source::Placed(view),
+        };
+        (source, format)
     };
     ensure!(
         matches!(format, vk::Format::R16_SFLOAT | vk::Format::R32_SFLOAT),
@@ -172,6 +232,40 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initial_clear_requires_exact_whole_scalar_transfer() {
+        let format = vk::Format::R32_SFLOAT;
+        assert!(initialized(format, Some(INITIAL_CLEAR)));
+        assert!(!initialized(vk::Format::R16_SFLOAT, Some(INITIAL_CLEAR)));
+        assert!(!initialized(vk::Format::R32_UINT, Some(INITIAL_CLEAR)));
+        // Untracked images, partial uploads and split states return None.
+        assert!(!initialized(format, None));
+        for state in [
+            AccessState {
+                layout: vk::ImageLayout::GENERAL,
+                ..INITIAL_CLEAR
+            },
+            AccessState {
+                stage: vk::PipelineStageFlags2::COPY,
+                ..INITIAL_CLEAR
+            },
+            AccessState {
+                stage: INITIAL_CLEAR.stage | vk::PipelineStageFlags2::COPY,
+                ..INITIAL_CLEAR
+            },
+            AccessState {
+                access: vk::AccessFlags2::TRANSFER_READ,
+                ..INITIAL_CLEAR
+            },
+            AccessState {
+                access: INITIAL_CLEAR.access | vk::AccessFlags2::TRANSFER_READ,
+                ..INITIAL_CLEAR
+            },
+        ] {
+            assert!(!initialized(format, Some(state)));
+        }
+    }
 
     #[test]
     fn recorded_wet_source_requires_the_written_plane() {

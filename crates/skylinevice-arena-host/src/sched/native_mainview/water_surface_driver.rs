@@ -38,6 +38,8 @@ pub(super) fn run(
     image: usize,
     tls: usize,
     snapshot: &Snapshot,
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    alternate: bool,
 ) -> Result<()> {
     let Driver::Publish(flags) = &snapshot.driver else {
         return Ok(());
@@ -64,6 +66,9 @@ pub(super) fn run(
                 )
             },
         );
+        if alternate {
+            super::water_surface_record::record(m, image, tls, scene, &packed, ctx)?;
+        }
     }
     Ok(())
 }
