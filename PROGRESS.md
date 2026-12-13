@@ -24,6 +24,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-13 (world70ze coverage recheck)
+- [Expanded scan](docs/howto/shader-coverage.md#world70ze-recheck) verified the staged PE, raw shader hashes and two saved boots. 40 distinct jobs skipped, 13 outside S5. 2,414 direct sites unresolved. All 38 scan tests passed. No renderer change or new boot.
+
 ### 2026-12-13 (world70ze)
 - [world70ze](docs/engine/boundary-coverage/world62.md#world70ze-ocean-image-ownership-at-job-entry) 493 focused tests and the isolated water fixture passed. 15 model and 12 proxy pairs recorded. The three ocean grids have storage views at job entry.
 

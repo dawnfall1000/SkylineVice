@@ -104,6 +104,21 @@ class Coverage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "review new VGT"):
             audit.check_launch_modes("main", data, stages, passes)
 
+    def test_stale_isa_with_matching_range(self):
+        data = bytearray(raw.MEMBERS["main"][0] + 20)
+        struct.pack_into("<II4s", data, len(data)-12, 0, 4, b"abcd")
+        row = dict(state="ready", wrapper_start=0, code_start=16, code_len=4,
+                   code_hash="fc179f83ee0724dd")
+        audit.code_index(self.root, "main", data, {"0-1": row})
+        data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, "stale ISA"):
+            audit.code_index(self.root, "main", data, {"0-1": row})
+
+    def test_missing_primary_probe(self):
+        self.passes.write_text(self.passes.read_text().replace("refused X", "-"))
+        with self.assertRaisesRegex(ValueError, "unclassified"):
+            self.verify()
+
     def test_unlisted_wrapper(self):
         with self.assertRaisesRegex(ValueError, "unaccounted"):
             raw._check_markers(raw.PROGRAM*2, raw.PROGRAM, [0])

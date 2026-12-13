@@ -3,10 +3,9 @@
 Static map, not a boot: joins docs/engine/renderer-boundary/boundary_edges.tsv (5,116 call sites
 from game-side code into renderer entry points) with the byte diff of the staged PE against the
 converted stock PE. An edge is covered when
-  * its call site bytes are patched (a call-site arm), or
+  * its call site branches into mapped .svtext, or
   * a reviewed whole-body callee entry cut is installed, or
   * a reviewed whole-body caller entry cut is installed, or
-  * the caller is a render-job body the native dispatcher owns or skips (job table), or
   * a reviewed covered.tsv rule proves every named inside-cut is installed, or
   * a reviewed stock-ok/stock-guard rule allows stock CPU work.
 Rules with missing arm cuts or guard evidence remain UNCOVERED. This is a context-isolation
@@ -15,6 +14,7 @@ census, not proof of successful rendering or lifetime replay. Indirect edges are
   py -3.12 tools/census/boundary_coverage.py [baseline.exe] [staged.exe] > target/census/boundary-uncovered.tsv
 """
 import csv
+import json
 import hashlib
 import re
 import struct
@@ -208,21 +208,78 @@ def whole_entry_installed(entry, cuts, rb, rs):
             and (entry != 0x0023F890 or resource_access_chain(entry + SHIFT, rs)))
 
 
-def edge_status(caller, site, callee, rb, rs, cuts, coverage, native_jobs):
-    if caller in native_jobs:
-        return "caller-native-job"
+def validate_edges(edges, rb):
+    seen = set()
+    for e in edges:
+        site, callee = (int(e[k], 16) for k in ("call_site", "callee"))
+        op = {"call": b"\xe8", "jmp": b"\xe9"}.get(e["kind"])
+        code = rb(site + SHIFT, 5)
+        if (site in seen or len(code) != 5 or code[:1] != op
+                or site + 5 + struct.unpack_from("<i", code, 1)[0] != callee):
+            raise ValueError(f"duplicate or stale boundary site {site:08X}")
+        seen.add(site)
+
+
+def edge_status(caller, site, callee, rb, rs, cuts, coverage, section_at=None):
+    # Dispatcher interception alone says nothing about an individual producer.
     if whole_entry_installed(caller, cuts, rb, rs):
         return "caller-entry-cut"
     # Entry observers/partial cuts cannot masquerade as site arms either.
     a, b = rb(site + SHIFT, 5), rs(site + SHIFT, 5)
     if site not in {caller, callee} and len(a) == len(b) == 5 and a != b:
-        return "site-arm"
+        if b[0] in (0xE8, 0xE9) and section_at:
+            target = site + SHIFT + 5 + struct.unpack_from("<i", b, 1)[0]
+            if section_at(target) == b".svtext" and rs(target, 1):
+                return "site-arm"
+        return "UNCOVERED"
     if whole_entry_installed(callee, cuts, rb, rs):
         return "callee-entry-cut"
     return coverage.get(callee) or "UNCOVERED"
 
 
+def candidate_sites(code, start, targets):
+    """Overlapping rel32 search includes tail jumps and possible data bytes."""
+    for match in re.finditer(rb"[\xe8\xe9]", code):
+        offset = match.start()
+        if offset + 5 > len(code):
+            break
+        site = start + offset
+        target = site + 5 + struct.unpack_from("<i", code, offset + 1)[0]
+        if target in targets:
+            yield site, target, "call" if code[offset] == 0xe8 else "jmp"
+
+
+def frontier(base, edges, rs, output):
+    path = ROOT / "docs/engine/renderer-boundary/boundary.tsv"
+    with path.open(encoding="utf-8", newline="") as src:
+        targets = {int(row["va"], 16) for row in csv.DictReader(src, delimiter="\t")
+                   if row["side"] in {"RENDERER", "MIXED"}}
+    known = {int(row["call_site"], 16): int(row["callee"], 16) for row in edges}
+    targets.update(known.values())
+    _, va, _, raw, size = next(s for s in sections(base) if s[0] == b".elf0")
+    code = memoryview(base)[raw:raw+size]
+    count = 0
+    with output.open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow(["site", "target", "kind", "staged_changed", "status"])
+        for site, target, kind in candidate_sites(code, va - SHIFT, targets):
+            if known.pop(site, None) == target:
+                continue
+            offset = site + SHIFT - va
+            changed = rs(site + SHIFT, 5) != code[offset:offset+5]
+            writer.writerow([f"{site:08X}", f"{target:08X}", kind, int(changed), "candidate"])
+            count += 1
+    if known:
+        raise ValueError(f"{len(known)} known sites absent from independent scan")
+    return dict(targets=len(targets), additional_candidates=count,
+                target_map_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+
 def main():
+    report = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    if report:
+        report.mkdir(parents=True, exist_ok=True)
+        (report / "boundary.json").unlink(missing_ok=True)
     base = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/SkylineVice/target/ps5-boot-current/retail.exe").read_bytes()
     stage = Path(sys.argv[2] if len(sys.argv) > 2 else "D:/SkylineVice/target/stage/retail.exe").read_bytes()
     rb, rs = reader(base), reader(stage)
@@ -252,36 +309,38 @@ def main():
         if coverage[callee] is None:
             print(f"allowlist not satisfied: {callee:08X} ({rule.classification}): {rule.reason}", file=sys.stderr)
 
-    # Render-job bodies: owned or skipped by the native dispatcher (never entered on the title side)
-    # unless listed as stock in sv-frame STOCK_JOBS.
-    jobs, stock_jobs = set(), set()
-    job_src = (ROOT / "crates/sv-frame/src/frame_graph/job_table.rs").read_text(encoding="utf-8")
-    for part in job_src.split("job_fn: 0x")[1:]:
-        jobs.add(int(part[:8].replace("_", ""), 16))
-    jobs_rs = (ROOT / "crates/sv-frame/src/frame_graph/jobs.rs").read_text(encoding="utf-8")
-    stock_block = jobs_rs.split("pub static STOCK_JOBS")[1].split("];")[0]
-    for tok in stock_block.split("0x")[1:]:
-        stock_jobs.add(int(tok[:8], 16))
-    # This census models the normal boot configuration, not observe/off mode. A job-table row
-    # by itself does not establish that the PE has either dispatcher cut.
-    dispatch_installed = all(svtext_jump(site, bytes.fromhex(stock), rb, rs, section_at)
-                             for site, stock in ((0x08BD1FE9, "4c8bb0d8ffffff"),
-                                                  (0x08BD23B0, "498b7c2410418b74241841ff542408")))
-    native_jobs = jobs - stock_jobs if dispatch_installed else set()
-
-    edges = list(csv.DictReader(open(next(p for p in (ROOT / "docs/engine/renderer-boundary/boundary_edges.tsv", Path("D:/SkylineVice/docs/engine/renderer-boundary/boundary_edges.tsv")) if p.exists()), encoding="utf-8"), delimiter="\t"))
+    path = ROOT / "docs/engine/renderer-boundary/boundary_edges.tsv"
+    digest = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if digest != "5bec649d1dca7a84aeccc064de728ab2e0df06d5a0a97a358e52cd6f3e69b00b":
+        raise ValueError(f"review changed boundary inventory before updating pin: {digest}")
+    with path.open(encoding="utf-8", newline="") as src:
+        edges = list(csv.DictReader(src, delimiter="\t"))
+    validate_edges(edges, rb)
+    print(f"inventory_sha256={digest} direct_sites={len(edges)}", file=sys.stderr)
     w = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     w.writerow(["caller", "caller_name", "call_site", "kind", "callee", "callee_name", "callee_subsystem", "status"])
+    classified = []
     by_status = defaultdict(int)
     uncovered_callees = defaultdict(int)
     for e in edges:
         caller, site, callee = (int(e[k], 16) for k in ("caller", "call_site", "callee"))
-        status = edge_status(caller, site, callee, rb, rs, cuts, coverage, native_jobs)
+        status = edge_status(caller, site, callee, rb, rs, cuts, coverage, section_at)
         if status == "UNCOVERED":
             uncovered_callees[(e["callee"], e["callee_name"], e["callee_subsystem"])] += 1
         by_status[status] += 1
+        classified.append((e["caller"], e["call_site"], e["callee"], e["kind"], status))
         if status == "UNCOVERED":
             w.writerow([e["caller"], e["caller_name"], e["call_site"], e["kind"], e["callee"], e["callee_name"], e["callee_subsystem"], status])
+    if report:
+        with (report / "edges.tsv").open("w", encoding="utf-8", newline="") as out:
+            writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+            writer.writerow(["caller", "site", "target", "kind", "status"])
+            writer.writerows(classified)
+        result = frontier(base, edges, rs, report / "frontier.tsv")
+        result.update(statuses=dict(by_status), inventory_sha256=digest,
+                      baseline_sha256=hashlib.sha256(base).hexdigest(),
+                      staged_sha256=hashlib.sha256(stage).hexdigest())
+        (report / "boundary.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
     print(dict(by_status), file=sys.stderr)
     print(f"{len(uncovered_callees)} uncovered renderer entry points; top by game-side sites:", file=sys.stderr)
     for (va, name, sub), n in sorted(uncovered_callees.items(), key=lambda kv: -kv[1])[:60]:

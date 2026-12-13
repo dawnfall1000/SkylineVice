@@ -11,8 +11,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from .job_coverage import audit_jobs
+    from .runtime_gaps import audit_runtime
     from .archive_raw import MEMBERS, read_archive
 else:
+    from job_coverage import audit_jobs
+    from runtime_gaps import audit_runtime
     from archive_raw import MEMBERS, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dump_path import shader_argument
@@ -51,7 +55,7 @@ def verify_member(directory, raw):
         check(ordinal not in seen and key not in passes and raw["passes"].get(ordinal) == identity,
               f"{directory}: wrong or duplicate pass {ordinal} {identity}")
         check(r["kind"] in {"fast_launch", "other_ngg", "vertex", "compute", "unlowered", "adapter_error"}
-              and r["primary"] and r["fragment"], f"unclassified pass {key}")
+              and r["primary"] not in ("", "-") and r["fragment"], f"unclassified pass {key}")
         ids = r["stages"].split(",") if r["stages"] != "-" else []
         check(all(s in stages for s in ids), f"missing stage reference {key}")
         if r["kind"] != "unlowered":
@@ -82,7 +86,7 @@ def routes(batch, stages, passes):
             ids = passes[key]["stages"].split(",")
             stage = r["stage"] if route == "model" else "0-" + r["vertex"]
             ps = next((f"Some({s[2:]})" for s in ids if s.startswith("1-")), "None")
-            check(stage in ids and stages[stage]["code_hash"] == r["code_hash"] and r["fragment"] == ps,
+            check(stage in ids and stage.startswith(("0-", "5-")) and stages[stage]["code_hash"] == r["code_hash"] and r["fragment"] == ps,
                   f"wrong {route} pair or hash {key}")
             results[key][route] = r["result"]
     missing = [(k, route) for k, p in passes.items() if p["kind"] == "fast_launch"
@@ -159,6 +163,14 @@ def check_launch_modes(member, data, stages, passes):
     return Counter(modes.values())
 
 
+def isa_hash(code):
+    """Same FNV-1a as the runtime, computed independently from the mounted bytes."""
+    value = 0xcbf29ce484222325
+    for byte in code:
+        value = ((value ^ byte) * 0x100000001b3) & 0xffffffffffffffff
+    return f"{value:016x}"
+
+
 def code_index(directory, member, data, stages):
     """Fingerprint the actual ISA even for wrappers skipped by the retail loader."""
     base, _ = MEMBERS[member]
@@ -171,7 +183,10 @@ def code_index(directory, member, data, stages):
             if row["state"] != "retail_skip":
                 check((start-base, size) == (int(row["code_start"]), int(row["code_len"])),
                       f"wrong ISA range for {member} {key}")
-            print(key, start, size, hashlib.sha256(data[start:start+size]).hexdigest(), sep="\t", file=out)
+            code = data[start:start+size]
+            if row["state"] != "retail_skip":
+                check(isa_hash(code) == row["code_hash"], f"stale ISA hash {member} {key}")
+            print(key, start, size, hashlib.sha256(code).hexdigest(), sep="\t", file=out)
 
 
 def techniques(root, catalogs, tests, events):
@@ -233,12 +248,23 @@ def audit(batch, archive, logs, scarlett=None):
     stages, passes = catalogs["main"]
     tests = routes(batch, stages, passes)
     events = observations(logs, passes, stages)
+    summary["jobs"] = audit_jobs(Path(__file__).resolve().parents[2], root, logs)
+    summary["runtime"] = audit_runtime(root, logs, events)
     techniques(root, catalogs, tests, events)
     summary["observations"] = Counter(k for hits in events.values() for k, _, _ in hits)
     mesh = [tests[key] for key, p in passes.items() if p["kind"] == "fast_launch"]
     summary["routes"] = {route: dict(tested=len(mesh),
         passed=sum(t.get(route) == success for t in mesh))
         for route,success in [("model","planned"), ("proxy","ok")]}
+    summary["fast_launch"] = Counter(
+        "both" if t["model"] == "planned" and t["proxy"] == "ok" else
+        "model_only" if t["model"] == "planned" else
+        "proxy_only" if t["proxy"] == "ok" else "neither" for t in mesh)
+    summary["scope"] = "archive accounting only"
+    summary["untested"] = {route: sum(
+        member != "main" or route not in tests.get(key, {})
+        for member, (_, entries) in catalogs.items() for key in entries
+    ) for route in ("model", "proxy")}
     def priority(key):
         hits = events.get(key, [])
         return (0 if any(h[0].endswith("refused") for h in hits) else 1 if hits else 2, key)
@@ -257,7 +283,17 @@ def audit(batch, archive, logs, scarlett=None):
             events, tests = {}, {}
     if scarlett is not None:
         summary["scarlett_mesh_keys"] = scarlett_audit(batch, scarlett)
-    receipt.write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
+    reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
+    reports.extend(root / f"{name}.tsv" for name in ("coverage", "jobs", "runtime_gaps", "techniques"))
+    for member in catalogs:
+        reports.extend(root / member / f"{name}.tsv" for name in ("isa", "passes", "stages", "references"))
+    if scarlett is not None:
+        reports.append(root / "handout_gaps.tsv")
+    summary["report_sha256"] = {p.relative_to(batch).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                                for p in reports}
+    tmp = receipt.with_suffix(".tmp")
+    tmp.write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
+    tmp.replace(receipt)
     print("Archive accounting verified.", summary["routes"], summary["observations"])
 
 

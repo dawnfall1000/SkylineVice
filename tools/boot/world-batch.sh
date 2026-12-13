@@ -70,7 +70,11 @@ for family in model proxy; do
 done
 tail -10 "$out/integrated.log"
 if [[ "$ret" == 0 ]]; then
+    py -3.12 -B tools/census/test_boundary_coverage.py || ret=1
+    py -3.12 -B tools/census/test_job_coverage.py || ret=1
+    py -3.12 -B tools/census/test_runtime_gaps.py || ret=1
     py -3.12 -B tools/census/test_archive_coverage.py || ret=1
+    py -3.12 -B tools/census/boundary_coverage.py "${STOCK_PE:-target/ps5-boot-current/retail.exe}" "$stage/retail.exe" "$out" >"$out/uncovered.tsv" 2>"$out/boundary.log" || ret=1
     py -3.12 -B tools/census/archive_coverage.py "$out" "${@:3}" || ret=1
     py -3.12 -B tools/census/world_families.py "$out" "${@:3}" || ret=1
 fi

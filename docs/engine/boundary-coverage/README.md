@@ -1,9 +1,8 @@
-# Boundary coverage census (2026-12-10)
+# Boundary coverage census
 
-Why: boots r410..r435 fell back into crash-by-crash discovery (each boot stopped at the next
-renderer function still reached with the null renderer context `[fs:0]-0x28`). This census makes
-the remaining stops visible statically, before a boot. Rule (AGENTS.md "Boot gate"): every
-UNCOVERED edge on the milestone path gets an owner in one batch before the next boot.
+Use the [current coverage workflow](../../howto/shader-coverage.md) before verification boots. Uncovered sites guide investigation. Dispatcher interception alone earns no coverage. The historical results below used earlier rules.
+
+## Historical baseline (2026-12-10)
 
 ## Inputs and tool
 

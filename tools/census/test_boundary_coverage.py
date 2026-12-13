@@ -95,6 +95,27 @@ class EntryTests(unittest.TestCase):
                 self.assertEqual(bc.edge_status(0x30, 0x20, 0x10, rb, rs, cuts, {}, set()),
                                  "callee-entry-cut" if scope == "whole" else "UNCOVERED")
 
+    def test_frontier_includes_backward_jump_and_ignores_truncation(self):
+        code = b"\xe8" + struct.pack("<i", 11) + b"\xe9" + struct.pack("<i", -10) + b"\xe8"
+        self.assertEqual(list(bc.candidate_sites(code, 32, {32, 48})),
+                         [(32, 48, "call"), (37, 32, "jmp")])
+
+    def test_stock_edge_identity_and_duplicate(self):
+        edge = dict(call_site="20", callee="30", kind="call")
+        rb = lambda r, n: b"\xe8" + struct.pack("<i", 11)
+        bc.validate_edges([edge], rb)
+        for group in ([edge, edge], [dict(edge, kind="jmp")], [dict(edge, callee="31")]):
+            with self.assertRaises(ValueError):
+                bc.validate_edges(group, rb)
+
+    def test_only_mapped_branch_gets_site_credit(self):
+        rb = lambda r, n: b"\xe8" + struct.pack("<i", 11)
+        for op, section, expected in [(0x90, b".svtext", "UNCOVERED"),
+                                      (0xe9, b".data", "UNCOVERED"),
+                                      (0xe9, b".svtext", "site-arm")]:
+            rs = lambda r, n: (bytes([op]) + struct.pack("<i", 15))[:n]
+            self.assertEqual(bc.edge_status(16, 32, 48, rb, rs, {}, {}, lambda _: section), expected)
+
     def test_probe_at_site_is_not_a_site_arm(self):
         rb = lambda r, n: b"abcde"[:n]
         rs = lambda r, n: b"\xe9abcd"[:n]
