@@ -1,0 +1,5 @@
+va	name	kind	comment
+063FD139	SelectRtPlacementProxySource	code	Object+2D0h bit 3 or extended object flag bit 23 enables the proxy at +318h. Saved at stack+50h by 063FCB6B.
+063FF0DF	TestRtPlacementProxyRadius	code	Use a positive proxy+58h radius scaled by at least one and the larger reciprocal scale. Scene+404h can reduce the inner radius.
+063FF14C	SelectRtPlacementTransitionMask	code	Inverted range admits the band above the inner and through the outer radius with mask 20h. Stack+140h marks this transition independently of the queue mask.
+063FF57D	SelectRtPlacementOuterMask	code	Normal range retains mask 60h inside, selects 40h in the band and rejects beyond the outer radius. Inverted range retains 60h beyond it.

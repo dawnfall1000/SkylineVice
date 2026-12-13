@@ -169763,6 +169763,7 @@ va	name	kind
 063FCE19	CheckRtDirectPlacementSource	code
 063FD04D	ExpandRtProxyRelativeTranslation	code
 063FD128	LoadRtPlacementCullingRadius	code
+063FD139	SelectRtPlacementProxySource	code
 063FD755	QueryRtPrimaryProxyPose	code
 063FDC6C	TestRtModelSceneMask	code
 063FDCC5	SelectRtModelPoseBypass	code
@@ -169771,6 +169772,9 @@ va	name	kind
 063FEFFB	CheckRtPlacementExclusion	code
 063FF026	TestRtPreselectedPlacement	code
 063FF0BA	ReadRtPlacementReciprocalScales	code
+063FF0DF	TestRtPlacementProxyRadius	code
+063FF14C	SelectRtPlacementTransitionMask	code
+063FF57D	SelectRtPlacementOuterMask	code
 063FF632	TestRtPlacementDistance	code
 063FF68E	CullRtPlacementByAngularSize	code
 063FF6C1	MergeRtExtraPlacementLayer	code

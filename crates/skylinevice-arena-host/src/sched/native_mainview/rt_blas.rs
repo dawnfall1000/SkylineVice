@@ -14,6 +14,7 @@ pub(super) struct Part<'a> {
     pub(super) positions: &'a [[f32; 3]],
     pub(super) triangles: &'a [[u32; 3]],
     pub(super) opaque: bool,
+    pub(super) reversed: bool,
 }
 
 impl<'a> Part<'a> {
@@ -57,7 +58,13 @@ impl<'a> Part<'a> {
             primitive_count: count,
             index: IndexTriple::U32,
             opaque: self.opaque,
-            winding: Winding::AsStored,
+            // 013659AD selects callback 5-113 for descriptor bit 2.
+            // It exchanges v6 and v8 at +140h/+148h, leaving v7 intact.
+            winding: if self.reversed {
+                Winding::SwapFirstAndLast
+            } else {
+                Winding::AsStored
+            },
             transform: IDENTITY,
         })
     }
@@ -110,7 +117,28 @@ mod tests {
         positions: &[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]],
         triangles: &[[2, 0, 1]],
         opaque: false,
+        reversed: false,
     };
+
+    #[test]
+    fn ccw_callback_exchanges_outer_corners_without_changing_hit_order() -> Result<()> {
+        let first = Part {
+            triangles: &[[0, 1, 2], [2, 0, 1]],
+            ..PART
+        };
+        let second = Part {
+            reversed: true,
+            ..first
+        };
+        let prepared = prepare(KEY, 11, 42, &[first, second])?;
+        let g = prepared.geometry();
+        assert_eq!(g.triangles, [[1, 2, 3], [3, 1, 2], [6, 5, 4], [5, 4, 6]]);
+        let remap = g.baked.unwrap();
+        assert_eq!(remap.source_geometries, [0, 0, 1, 1]);
+        assert_eq!(remap.source_primitives, [0, 1, 0, 1]);
+        assert_eq!(remap.opaque, [false; 4]);
+        Ok(())
+    }
 
     #[test]
     fn mixed_rows_retain_local_primitive_ids_and_winding() -> Result<()> {
@@ -120,6 +148,7 @@ mod tests {
                 positions: &positions,
                 triangles: &[[0, 1, 2], [2, 3, 0]],
                 opaque: true,
+                reversed: false,
             };
             prepare(KEY, 11, 42, &[first, PART])?
         };

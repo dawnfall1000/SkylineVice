@@ -1,0 +1,6 @@
+va	name	kind	comment
+01364B45	ReadRetailBvhGeometryCallbacks	code	Save triangle callback slots +28h and +30h to frame locals -790h and -780h. Slots +38h and +40h are the vertex decoders.
+013659AD	SelectRetailBvhMeshletWinding	code	Descriptor flag 4 selects the second triangle callback via -780h. Otherwise use -790h. Store callback entry from +100h into build row +38h.
+013673CB	BindRetailBvhMeshletTriangleCallback	code	Pass 0 of bvh_build_callbacks supplies config+28h. Mounted main 5-112 returns remapped triangle corners in serialized order.
+013673DF	BindRetailBvhMeshletCcwCallback	code	Pass 1 supplies config+30h. Mounted main 5-113 exchanges destinations v6 and v8 at shader offsets 140h and 148h while preserving v7.
+06407A08	MarkRtSecondaryGeometryDescriptor	code	Resolved by 013659AD and mounted 5-113. Bit 2 selects reversed outer corners for the adjacent secondary meshlet row, preserving primitive order and opacity.

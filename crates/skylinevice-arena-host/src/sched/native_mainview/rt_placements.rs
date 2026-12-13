@@ -15,11 +15,70 @@ pub(super) struct Placement {
 pub(super) struct Group {
     pub(super) placements: Vec<Placement>,
     pub(super) layers: u64,
-    pub(super) distance_layers: Vec<(usize, u64)>,
-    // Near, far, and combined masks. The distance branch selects one
-    // before layer admission. Preserve the alternatives until then.
-    pub(super) masks: [u8; 3],
+    pub(super) distance_layers: Vec<Selected>,
     pub(super) ids: IdSource,
+}
+
+pub(super) struct Selected {
+    pub(super) index: usize,
+    pub(super) layers: u64,
+    pub(super) mask: u8,
+    // Stack+140h is consumed separately even if the queue overrides the mask.
+    pub(super) transition: bool,
+}
+
+struct ProxyRange {
+    radius: f32,
+    split: f32,
+    inverted: bool,
+}
+
+impl ProxyRange {
+    // 063FD139..159, 063FCB6B, 063FF0DF..EE.
+    fn read(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Option<Self>> {
+        let inverted = m.u8_at(field(object, 0x2d0, 1)?)? & 8 != 0;
+        if !inverted && m.u8_at(field(object, 0x125, 1)?)? & 0x80 == 0 {
+            return Ok(None);
+        }
+        let proxy = m.u64_at(field(object, 0x318, 8)?)? as usize;
+        if proxy == 0 {
+            return Ok(None);
+        }
+        let radius = m.f32_at(field(proxy, 0x58, 4)?)?;
+        if !(radius > 0.) {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            radius,
+            split: m.f32_at(field(scene, 0x404, 4)?)?,
+            inverted,
+        }))
+    }
+
+    // 063FF0F0..15D and 063FF57D..5AD. Both limits are inclusive.
+    fn select(&self, distance2: f32, scale: f32) -> Option<u8> {
+        let outer = self.radius * if 1. > scale { 1. } else { scale };
+        let inner = if self.split > 0. && self.split < outer {
+            self.split
+        } else {
+            outer
+        };
+        if self.inverted {
+            if !(distance2 <= outer * outer) {
+                Some(0x60)
+            } else if distance2 <= inner * inner {
+                None
+            } else {
+                Some(0x20)
+            }
+        } else if distance2 > outer * outer {
+            None
+        } else if distance2 > inner * inner {
+            Some(0x40)
+        } else {
+            Some(0x60)
+        }
+    }
 }
 
 pub(super) enum IdSource {
@@ -72,16 +131,12 @@ pub(super) fn group(
         IdSource::Queue(item.token as u32)
     };
     let enabled = m.u8_at(field(scene, 0xe8, 1)?)? != 0;
-    let masks = [0x20, 0x40, 0x60].map(|default| {
-        use super::rt_instance_mask::{instance_mask, placement_mask};
-        let supplied = placement_mask(item.flags as u32, default);
-        instance_mask(enabled, item.token as u32, supplied)
-    });
     let layers = (item.flags >> 17) & 0x7_ffff_ffff;
     let angle = angular_limit(m, scene, item.object)?;
+    let proxy = ProxyRange::read(m, scene, item.object)?;
     let mut scales = Vec::new();
     let placements = read_placements(m, item.object, |at| {
-        if angle.is_some() {
+        if angle.is_some() || proxy.is_some() {
             scales.push([
                 m.f32_at(field(at, 0x30, 4)?)?,
                 m.f32_at(field(at, 0x38, 4)?)?,
@@ -90,18 +145,35 @@ pub(super) fn group(
         Ok(())
     })?;
     let gate = DistanceGate::read(m, scene, item.object)?;
-    let mut distance_layers: Vec<_> = placements
-        .iter()
-        .enumerate()
-        .filter_map(|(index, placement)| gate.select(placement, layers).map(|bits| (index, bits)))
-        .collect();
-    if let Some((tangent2, radius)) = angle {
-        distance_layers.retain(|&(index, _)| {
-            passes_angle(&placements[index], scales[index], tangent2, radius)
+    let mut distance_layers = Vec::new();
+    for (index, placement) in placements.iter().enumerate() {
+        use super::rt_instance_mask::{instance_mask, placement_mask};
+        let Some(bits) = gate.select(placement, layers) else {
+            continue;
+        };
+        let default = if let Some(range) = &proxy {
+            let Some(mask) = range.select(placement.distance2(), reciprocal(scales[index])) else {
+                continue;
+            };
+            mask
+        } else {
+            // The separate fade curve still has to be evaluated on this path.
+            0x60
+        };
+        if let Some((tangent2, radius)) = angle {
+            if !passes_angle(placement, scales[index], tangent2, radius) {
+                continue;
+            }
+        }
+        let supplied = placement_mask(item.flags as u32, default);
+        distance_layers.push(Selected {
+            index,
+            layers: bits,
+            mask: instance_mask(enabled, item.token as u32, supplied),
+            transition: default == 0x20,
         });
     }
     Ok(Group {
-        masks,
         placements,
         layers,
         distance_layers,
@@ -149,12 +221,22 @@ fn angular_limit(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Opt
 
 // 063FF0BA..D7 and 063FF68E..BB. Preserve MAXSS operand order,
 // including its second-operand result when unordered.
-fn passes_angle(placement: &Placement, scales: [f32; 2], tangent2: f32, radius: f32) -> bool {
-    let [x, y, z] = placement.rows.map(|row| row[3]);
+fn reciprocal(scales: [f32; 2]) -> f32 {
     let a = 1. / scales[0];
     let b = 1. / scales[1];
-    let scaled = (if a > b { a } else { b }) * radius;
-    !(((x * x + y * y) + z * z) * tangent2 > scaled * scaled)
+    if a > b { a } else { b }
+}
+
+impl Placement {
+    fn distance2(&self) -> f32 {
+        let [x, y, z] = self.rows.map(|row| row[3]);
+        (x * x + y * y) + z * z
+    }
+}
+
+fn passes_angle(placement: &Placement, scales: [f32; 2], tangent2: f32, radius: f32) -> bool {
+    let scaled = reciprocal(scales) * radius;
+    !(placement.distance2() * tangent2 > scaled * scaled)
 }
 
 /// 063F644A, 063F6A45..6B4D and 063FF632..6733. Only this radial
@@ -191,9 +273,7 @@ impl DistanceGate {
     }
 
     fn select(&self, placement: &Placement, queue: u64) -> Option<u64> {
-        let [x, y, z] = placement.rows.map(|row| row[3]);
-        // Two HADDs after squaring, without FMA.
-        let distance2 = (x * x + y * y) + z * z;
+        let distance2 = placement.distance2();
         let mut selected = if distance2 > self.limit2 {
             if !self.allow_far {
                 return None;
@@ -306,6 +386,27 @@ fn read_placements(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn proxy_range_preserves_split_and_outer_boundaries() {
+        let mut r = ProxyRange {
+            radius: 5.,
+            split: 3.,
+            inverted: false,
+        };
+        assert_eq!(r.select(9., 0.5), Some(0x60));
+        assert_eq!(r.select(25., 0.5), Some(0x40));
+        assert_eq!(r.select(26., 0.5), None);
+        assert_eq!(r.select(100., 2.), Some(0x40));
+        r.inverted = true;
+        assert_eq!(r.select(9., 1.), None);
+        assert_eq!(r.select(25., 1.), Some(0x20));
+        assert_eq!(r.select(26., 1.), Some(0x60));
+        r.split = 0.;
+        assert_eq!(r.select(25., 1.), None);
+        r.split = 6.;
+        assert_eq!(r.select(25., 1.), None);
+    }
 
     #[test]
     fn angle_uses_max_reciprocal_and_preserves_boundary() {

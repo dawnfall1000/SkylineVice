@@ -14,6 +14,7 @@ struct Element {
     material: usize,
     effect: u32,
     opaque: bool,
+    reversed: bool,
     vertex_generation: u64,
     vertex_revision: u64,
     index_generation: u64,
@@ -35,7 +36,34 @@ pub(in super::super) struct Models {
     builds: Vec<Prepared>,
     // First selected draw of each model occurrence -> build ordinal.
     bindings: Vec<(usize, usize)>,
+    pub(in super::super) culled: usize,
+    pub(in super::super) reversed_rows: usize,
     pub(in super::super) rejected: Vec<String>,
+}
+
+// 063FF675 and 063FF6BB bypass 064005F9 for rejected placements.
+// Only skip an occurrence if its placement selection actually completed.
+fn needs_model(kind: u8, candidates: Option<usize>) -> Result<bool> {
+    if matches!(kind, 6 | 27) {
+        return Ok(candidates.context("missing RT placement group")? != 0);
+    }
+    Ok(true)
+}
+
+// 064060F0 emits flag 4 immediately after its source descriptor.
+// Mounted callback 5-113 exchanges the first and last corners of 5-112.
+fn descriptors(rows: &[PrimaryGeometry]) -> impl Iterator<Item = (&PrimaryGeometry, bool)> {
+    rows.iter()
+        .flat_map(|row| std::iter::once((row, false)).chain(row.second.then_some((row, true))))
+}
+
+fn descriptor_count(rows: &[PrimaryGeometry]) -> Result<usize> {
+    let count = descriptors(rows).count();
+    ensure!(
+        count <= 0x3ff,
+        "RT model descriptor count exceeds engine limit"
+    );
+    Ok(count)
 }
 
 fn generation() -> Result<u64> {
@@ -66,26 +94,17 @@ impl Models {
 
     fn append(&mut self, batch: &Batch, rows: &[PrimaryGeometry]) -> Result<()> {
         let first = &batch.draws[rows[0].draw];
-        ensure!(
-            rows.len() <= 0x3ff,
-            "RT model descriptor count exceeds engine limit"
-        );
+        let count = descriptor_count(rows)?;
         ensure!(first.base.is_some(), "unresolved model transform or pose");
         let mut layout = Layout {
             model: first.model.model,
             table: first.set.materials,
-            elements: Vec::with_capacity(rows.len()),
+            elements: Vec::with_capacity(count),
         };
-        let mut parts = Vec::with_capacity(rows.len());
-        for row in rows {
+        let mut parts = Vec::with_capacity(count);
+        for (row, reversed) in descriptors(rows) {
             let draw = &batch.draws[row.draw];
             let entry = &draw.model;
-            // Descriptor flag 4 on the second row has distinct semantics.
-            // Never duplicate the first triangles or silently drop that row.
-            ensure!(
-                !row.second,
-                "secondary meshlet geometry requires flag 4 conversion"
-            );
             let bank = batch
                 .banks
                 .get(&entry.geometry)
@@ -100,6 +119,7 @@ impl Models {
                 material: entry.material,
                 effect,
                 opaque: row.opaque,
+                reversed,
                 vertex_generation: bank.vertices.generation,
                 vertex_revision: bank.vertex_revision,
                 index_generation: bank.indices.root_generation,
@@ -110,6 +130,7 @@ impl Models {
                 positions: &bank.positions,
                 triangles: &bank.triangles,
                 opaque: row.opaque,
+                reversed,
             });
         }
         let index = if let Some(&index) = self.layouts.get(&layout) {
@@ -124,6 +145,7 @@ impl Models {
             let prepared = prepare(key, key.generation, u32::try_from(index)?, &parts)?;
             self.builds.push(prepared);
             self.layouts.insert(layout, index);
+            self.reversed_rows += count - rows.len();
             index
         };
         self.bindings.push((rows[0].draw, index));
@@ -137,6 +159,8 @@ impl Batch {
             layouts: BTreeMap::new(),
             builds: Vec::new(),
             bindings: Vec::new(),
+            culled: 0,
+            reversed_rows: 0,
             rejected: Vec::new(),
         };
         let identity = |row: &PrimaryGeometry| {
@@ -144,13 +168,70 @@ impl Batch {
             (draw.instance.ordinal, draw.set.set, draw.model.ordinal)
         };
         for rows in self.primary.chunk_by(|a, b| identity(a) == identity(b)) {
-            if let Err(e) = models.append(self, rows) {
-                models.rejected.push(format!(
-                    "model {:#x}: {e:#}",
-                    self.draws[rows[0].draw].model.model
-                ));
+            let first = &self.draws[rows[0].draw];
+            let item = &first.instance;
+            let candidates = self
+                .placements
+                .get(&item.ordinal)
+                .map(|g| g.distance_layers.len());
+            let result = match needs_model(item.kind, candidates) {
+                Ok(false) => {
+                    models.culled += 1;
+                    continue;
+                }
+                Ok(true) => models.append(self, rows),
+                Err(e) => Err(e.context(format!("queue ordinal {}", item.ordinal))),
+            };
+            if let Err(e) = result {
+                models
+                    .rejected
+                    .push(format!("model {:#x}: {e:#}", first.model.model));
             }
         }
         models
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secondary_descriptors_preserve_source_order_and_count_toward_limit() -> Result<()> {
+        let row = |draw, second| PrimaryGeometry {
+            draw,
+            second,
+            opaque: draw == 4,
+        };
+        let rows = [row(4, true), row(7, false), row(9, true)];
+        assert_eq!(
+            descriptors(&rows)
+                .map(|(r, rev)| (r.draw, r.opaque, rev))
+                .collect::<Vec<_>>(),
+            [
+                (4, true, false),
+                (4, true, true),
+                (7, false, false),
+                (9, false, false),
+                (9, false, true)
+            ]
+        );
+        let mut limit: Vec<_> = (0..512).map(|i| row(i, i != 511)).collect();
+        assert_eq!(descriptor_count(&limit)?, 0x3ff);
+        limit[511].second = true;
+        assert!(descriptor_count(&limit).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn placement_culling_distinguishes_empty_from_missing() -> Result<()> {
+        for kind in [6, 27] {
+            assert!(needs_model(kind, None).is_err());
+            assert!(!needs_model(kind, Some(0))?);
+            assert!(needs_model(kind, Some(1))?);
+        }
+        assert!(needs_model(26, None)?);
+        assert!(needs_model(26, Some(0))?);
+        Ok(())
     }
 }

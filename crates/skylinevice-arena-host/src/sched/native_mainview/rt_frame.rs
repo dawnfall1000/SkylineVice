@@ -81,8 +81,8 @@ impl Staged {
                 }
             }
             let available = s.layers.as_ref().map(super::rt_layers::Layers::available);
-            format!("scene {} remaining={available:?} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
-                s.index, s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
+            format!("scene {} remaining={available:?} culled={} reversed_rows={} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
+                s.index, s.models.culled, s.models.reversed_rows, s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
         }).collect::<Vec<_>>().join(", ")
     }
 

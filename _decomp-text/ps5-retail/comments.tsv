@@ -235072,6 +235072,7 @@ va	kind	text
 063FCE19	line_rpt	world72zw [dad2177b82b8:5] | Require bit twelve at +334h, bit one at +2A8h, direct records at +298h and nonzero count at +228h. Failure advances the queue at 063FDA39.
 063FD04D	line_rpt	world72zn [b6e32a0f3494:2] | Reconstruct signed sector offsets from the origin-relative packed translation. The direct kind 26 path uses this before model pose selection. Kinds 6 and 27 select identity base rows instead.
 063FD128	line_rpt	world72zad [43a63b8159e3:4] | Only positive angular thresholds enable the radius at object+25Ch for placement size culling.
+063FD139	line_rpt	world72zae [d851340e76ac:2] | Object+2D0h bit 3 or extended object flag bit 23 enables the proxy at +318h. Saved at stack+50h by 063FCB6B.
 063FD755	line_rpt	world72zv [b296c0b711e5:5] | Slot 100h controls the second virtual dispatch at 063FD775. Null selects 108h. The result is retained in the model loop.
 063FDC6C	line_rpt	world72zk [b51e7f10e5d6:2] | Model byte +34h intersects scene field +F0h shifted by eight. Skipped models can still increment the secondary counter at 063FDCA9.
 063FDCC5	line_rpt	world72zv [b296c0b711e5:6] | Kind 1 or a null table keeps the incoming columns. Otherwise compare model+33h with the u32 count then compose the 48-byte pose selected at 063FDCEA.
@@ -235080,6 +235081,9 @@ va	kind	text
 063FEFFB	line_rpt	world72zq [12ea581b289e:6] | Optional bitset at object+2D8h suppresses in-range ordinals below the count at +2E4h. A separate local mask follows.
 063FF026	line_rpt	world72zw [dad2177b82b8:6] | After the exclusion bits, test the prepass mask at stack+660h for ordinals below 256 when enabled. Other ordinals continue to the distance checks.
 063FF0BA	line_rpt	world72zad [43a63b8159e3:5] | Use the greater reciprocal of placement+30h and +38h to scale the radius. The same value also reaches proxy distance checks.
+063FF0DF	line_rpt	world72zae [d851340e76ac:3] | Use a positive proxy+58h radius scaled by at least one and the larger reciprocal scale. Scene+404h can reduce the inner radius.
+063FF14C	line_rpt	world72zae [d851340e76ac:4] | Inverted range admits the band above the inner and through the outer radius with mask 20h. Stack+140h marks this transition independently of the queue mask.
+063FF57D	line_rpt	world72zae [d851340e76ac:5] | Normal range retains mask 60h inside, selects 40h in the band and rejects beyond the outer radius. Inverted range retains 60h beyond it.
 063FF632	line_rpt	world72zac [2f303555fce1:5] | Compare squared distance with the selected radius squared. Beyond it require object+334h bits 1 or 2 and scene+EAh equal one for the far override.
 063FF68E	line_rpt	world72zad [43a63b8159e3:6] | Positive object radius enables the comparison. Skip if squared distance times squared tangent exceeds squared scaled radius.
 063FF6C1	line_rpt	world72zac [2f303555fce1:6] | Above the squared-distance threshold OR the byte at scene+118h into the requested layers when scene+EAh is nonzero.

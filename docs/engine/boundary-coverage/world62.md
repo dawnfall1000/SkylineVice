@@ -3242,3 +3242,34 @@ list. It recorded 652 BLAS for 947 bindings and 1,402,455 triangles,
 with zero deferred and 97 rejected occurrences. The first rejection
 was secondary meshlet geometry. MV-07 stopped before TLAS and submit.
 See [angular sites](world72zad-names.tsv) and [fresh verification](world72zad-verify.tsv).
+
+### world72zaf meshlet winding
+
+World72zae connected placement visibility to actual model preparation.
+An empty group skips only that occurrence. A missing group remains an
+error. The proxy radius selects near, far or combined masks before the
+queue override. Preserve the transition flag separately. [Proxy sites](world72zae-names.tsv)
+and [verification](world72zae-verify.tsv) cover both range directions.
+At epoch 1143, 656 model occurrences were culled, 300 BLAS recorded,
+and 92 occurrences rejected. The first rejection was flag 4.
+
+The second meshlet row at 06407A08 reuses the geometry, material and
+opacity. At 013673CB and 013673DF the engine binds main 5-112 and 5-113
+from the mounted bvh_build_callbacks effect. At 01364B45 it takes these
+slots into locals -790h and -780h. The test at 013659AD selects the
+second callback when descriptor bit 2 is set. The actual code extracted
+from F:/GTAVIPS5/shaders.rpf and disassembled with sv-shader differs
+only in two destination registers before the return at +150h. At +140h
+and +148h the CCW callback exchanges v8 and v6, keeping v7. Two further
+word differences follow the return and code-end instructions.
+[Winding sites](world72zaf-names.tsv) link the engine to those shaders.
+
+The builder now emits the second row immediately after its source,
+using SwapFirstAndLast with its own geometry ordinal and unchanged local
+primitive order. The descriptor cap applies after expansion. Winding
+participates in layout reuse. Epoch 1266 of world72zaf culled 651 model
+occurrences. Eight reversed rows reached the unique builds. Job 78
+recorded 222 BLAS with 255 bindings, 1,088,638 triangles, zero deferred
+builds and zero rejected model occurrences. Counts vary with streaming.
+Two level batches remained separate. The loading image was still on
+screen at MV-07. No world TLAS, submission or completed frame was observed.

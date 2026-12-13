@@ -385,10 +385,10 @@ impl Batch {
         let mut radial = BTreeMap::new();
         let mut masks = BTreeMap::new();
         for group in self.placements.values() {
-            for &(_, bits) in &group.distance_layers {
-                *radial.entry(bits).or_insert(0usize) += 1;
+            for selected in &group.distance_layers {
+                *radial.entry(selected.layers).or_insert(0usize) += 1;
+                *masks.entry((selected.mask, selected.transition)).or_insert(0usize) += 1;
             }
-            *masks.entry(group.masks).or_insert(0usize) += group.placements.len();
             *layer_counts.entry(group.layers).or_insert(0usize) += group.placements.len();
         }
         let reordered = self.banks.values().filter(|b| !b.serialized_order).count();

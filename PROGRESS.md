@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zad](docs/engine/boundary-coverage/world62.md#world72zac-placement-visibility) recorded 652 Vulkan BLAS. MV-07 stopped before TLAS publication and world submission.
-- **Next** - Carry surviving placements into Vulkan model preparation. Resolve proxy masks, secondary meshlet selection and level batches before layer admission.
+- **Last boot** - [world72zaf](docs/engine/boundary-coverage/world62.md#world72zaf-meshlet-winding) recorded 222 Vulkan BLAS with zero rejected model occurrences. MV-07 stopped before TLAS publication and world submission.
+- **Next** - Resolve resident level batches, remaining visibility and layer assignment. Keep the two meshlet winding callbacks separate.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 world72zae and world72zaf
+- Placement culling now controls BLAS preparation. Decoded both mounted triangle callbacks and implemented flag 4 winding. [Evidence](docs/engine/boundary-coverage/world62.md#world72zaf-meshlet-winding)
+- Normal boot recorded eight reversed rows, 255 bindings and 1,088,638 triangles. No deferred builds. Loading art remained visible. Staged census ran and focused tests passed (240 passed, one ignored).
 
 ### 2026-12-13 world72zac and world72zad
 - Added radial and angular placement selection at job 78. Normal boot world72zad retained 32 of 12,660 candidates before remaining visibility tests. The model builder still prepared every occurrence.

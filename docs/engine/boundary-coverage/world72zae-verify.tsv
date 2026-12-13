@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063FD139	SelectRtPlacementProxySource	063FD139	ELF_BYTES_MATCH	PASS
+063FF0DF	TestRtPlacementProxyRadius	063FF0DF	ELF_BYTES_MATCH	PASS
+063FF14C	SelectRtPlacementTransitionMask	063FF14C	ELF_BYTES_MATCH	PASS
+063FF57D	SelectRtPlacementOuterMask	063FF57D	ELF_BYTES_MATCH	PASS
