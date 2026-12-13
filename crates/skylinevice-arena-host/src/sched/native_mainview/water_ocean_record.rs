@@ -154,26 +154,8 @@ pub(super) fn record(
     }
     let mut grids = Vec::new();
     let mut failures = Vec::new();
-    for update in snapshot.updates {
-        let result = update
-            .ocean
-            .and_then(|ocean| water_ocean_resources::prepare(m, image, &ocean));
-        match result {
-            Ok(steps) => grids.push(Grid {
-                address: Some(update.grid),
-                steps,
-            }),
-            Err(err) => failures.push(err.context(format!("ocean grid {}", update.index))),
-        }
-    }
-    if !failures.is_empty() {
-        let first = failures.remove(0);
-        return Err(first.context(format!(
-            "{} grids prepared, other errors {failures:?}",
-            grids.len()
-        )));
-    }
-
+    let mut outer = super::water_outer::select(m, snapshot.scene, snapshot.last)?;
+    let mut masked = snapshot.updates;
     // The job segment is the frame owner's primary. The job boundary has
     // no open render scope and no outstanding native draw block.
     ctx.select_range(7)?;
@@ -182,8 +164,36 @@ pub(super) fn record(
     let mut writers = Vec::new();
     let mut frame = None;
     let mut recorded = Vec::new();
-    for phase in ["masked", "keyframes", "interpolation"] {
-        if phase == "keyframes" {
+    for phase in ["outer", "masked", "keyframes", "interpolation"] {
+        if matches!(phase, "outer" | "masked") {
+            let updates = if phase == "outer" {
+                &mut outer
+            } else {
+                &mut masked
+            };
+            for update in updates.drain(..) {
+                // If a primary and a masked update share a grid, the
+                // former has already cleared grid+C at the masked call.
+                let ocean = if phase == "masked" && update.index >= 3 {
+                    super::water_ocean::select(
+                        m,
+                        update.grid,
+                        m.u32_at(m.global(0x0D83_6A88))?,
+                        m.u8_at(m.global(0x0A8F_D07E))?,
+                        0,
+                    )
+                } else {
+                    update.ocean
+                };
+                match ocean.and_then(|ocean| water_ocean_resources::prepare(m, image, &ocean)) {
+                    Ok(steps) => grids.push(Grid {
+                        address: Some(update.grid),
+                        steps,
+                    }),
+                    Err(e) => failures.push(e.context(format!("{phase} grid {}", update.index))),
+                }
+            }
+        } else if phase == "keyframes" {
             for f in water_keyframes::select(m, snapshot.scene, snapshot.last)? {
                 match water_ocean_resources::prepare_keyframe(m, image, &f.ocean) {
                     Ok(steps) => grids.push(Grid {
@@ -265,6 +275,7 @@ pub(super) fn record(
             }
             sv_core::startup_guard_log::observe_once(
                 match phase {
+                    "outer" => "ocean outer grids recorded",
                     "masked" => "ocean compute recorded",
                     "keyframes" => "ocean keyframes recorded",
                     _ => "ocean interpolation recorded",

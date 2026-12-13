@@ -24,15 +24,22 @@ fn variation(inputs: &[Input], extra: bool) -> Result<usize> {
     Ok(if extra { 6 } else { 5 })
 }
 
-fn check_output(format: vk::Format, range: vk::ImageSubresourceRange) -> Result<()> {
+fn check_output(extra: bool, format: vk::Format, range: vk::ImageSubresourceRange) -> Result<()> {
+    // Both mounted shaders store XYZW. The extra-input path writes
+    // four signed channels, the scalar-only path retains the first two.
+    let expected = if extra {
+        vk::Format::R16G16B16A16_SNORM
+    } else {
+        vk::Format::R8G8_SNORM
+    };
     ensure!(
-        format == vk::Format::R8G8_SNORM
+        format == expected
             && range.aspect_mask == vk::ImageAspectFlags::COLOR
             && range.base_mip_level == 0
             && range.level_count == 1
             && range.base_array_layer == 0
             && range.layer_count == 1,
-        "wetupdate needs a single R8G8_SNORM base plane, got {format:?} {range:?}"
+        "wetupdate needs a single {expected:?} base plane, got {format:?} {range:?}"
     );
     Ok(())
 }
@@ -122,7 +129,7 @@ pub(super) fn prepare(chain: &Chain) -> Result<Step> {
                 Input::Source => sampled(&chain.source)?,
                 Input::Extra => sampled(chain.extra.as_ref().context("missing wetupdate extra")?)?,
                 Input::Output => {
-                    check_output(chain.output.format, chain.output.range)?;
+                    check_output(extra, chain.output.format, chain.output.range)?;
                     placed(&chain.output, true)
                 }
             };
@@ -194,8 +201,12 @@ mod tests {
             .aspect_mask(vk::ImageAspectFlags::COLOR)
             .level_count(1)
             .layer_count(1);
-        assert!(check_output(format, r).is_ok());
-        assert!(check_output(vk::Format::R8G8_UNORM, r).is_err());
+        assert!(check_output(false, format, r).is_ok());
+        let four = vk::Format::R16G16B16A16_SNORM;
+        assert!(check_output(true, four, r).is_ok());
+        assert!(check_output(false, four, r).is_err());
+        assert!(check_output(true, format, r).is_err());
+        assert!(check_output(false, vk::Format::R8G8_UNORM, r).is_err());
         for invalid in [
             r.base_mip_level(1),
             r.level_count(2),
@@ -203,7 +214,7 @@ mod tests {
             r.layer_count(2),
             r.aspect_mask(vk::ImageAspectFlags::DEPTH),
         ] {
-            assert!(check_output(format, invalid).is_err());
+            assert!(check_output(false, format, invalid).is_err());
         }
     }
 

@@ -103,7 +103,7 @@ pub(super) fn acquire(m: &dyn TitleMemory, image: usize, backing: usize) -> Resu
         })?;
         if let Some(shader) = writer {
             ensure!(
-                matches!(shader, 729 | 1446),
+                matches!(shader, 728 | 729 | 1446),
                 "unexpected wetupdate writer CS{shader} for {backing:#x}"
             );
             let view = acquire_sampled_view(image, record, Some(backing)).with_context(|| {
