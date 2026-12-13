@@ -9,7 +9,10 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::sync::Arc;
 
-const PASS: u32 = 0x34;
+const WET: u32 = 0x34;
+// 0249A640 enters range 4 before the simulation driver and switches
+// to 11 only after it returns. These intermediates expire before WET.
+const EARLY: u32 = 4;
 
 pub(super) struct WaterView {
     pub(super) image: vk::Image,
@@ -74,14 +77,14 @@ fn validate(
     Ok((image, extent))
 }
 
-fn same_root(root: &PlacedTransient, owner: &PlacedTransient) -> Result<()> {
+fn same_root(root: &PlacedTransient, owner: &PlacedTransient, pass: u32) -> Result<()> {
     ensure!(
         owner.key == root.key
             && owner.slot == root.slot
             && owner.generation == root.generation
             && owner.descriptor == root.descriptor
             && owner.handle == root.handle
-            && (owner.first_pass..=owner.last_pass).contains(&PASS),
+            && (owner.first_pass..=owner.last_pass).contains(&pass),
         "water mip view has stale placement {owner:?}, expected {root:?}"
     );
     Ok(())
@@ -97,7 +100,7 @@ pub(super) fn wet_output(
     record: usize,
     wrapper: usize,
 ) -> Result<WaterView> {
-    let alias = resolve(image, backing, record, ViewRole::Storage, None)?;
+    let alias = resolve(image, backing, record, ViewRole::Storage, None, WET)?;
     if alias.range.level_count == 1 {
         ensure!(
             alias.range.base_mip_level == 0,
@@ -133,7 +136,51 @@ pub(super) fn acquire(
     role: ViewRole,
     mip: u32,
 ) -> Result<WaterView> {
-    resolve(image, backing, record, role, Some(mip))
+    resolve(image, backing, record, role, Some(mip), WET)
+}
+
+// CS726 and CS727 write a single-level transform, sampled by the next
+// dispatch. The root wrapper isn't a deferred SRV. Its matching queued UAV
+// proves the image and range, but has STORAGE-only VkImageViewUsage.
+pub(super) fn transform(
+    image: usize,
+    backing: usize,
+    writer: usize,
+    format: vk::Format,
+    extent: vk::Extent2D,
+) -> Result<(WaterView, WaterView)> {
+    let dst = resolve(image, backing, writer, ViewRole::Storage, Some(0), EARLY)?;
+    ensure!(
+        dst.format == format && dst.extent == extent,
+        "ocean transform expected {format:?} {extent:?}, got {:?} {:?}",
+        dst.format,
+        dst.extent
+    );
+    let sampled = crate::vk_device::with_startup_device(|_, _, device| {
+        let mut usage = vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::SAMPLED);
+        let info = vk::ImageViewCreateInfo::default()
+            .image(dst.image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(format)
+            .subresource_range(dst.range)
+            .push_next(&mut usage);
+        // SAFETY: resolve verified a live single-layer 2D placement with
+        // sampled usage. The owning lease drops the new view before the image.
+        Ok(crate::vk_targets::OwnedImageView {
+            device: device.clone(),
+            view: unsafe { device.create_image_view(&info, None) }?,
+        })
+    })?;
+    let src = WaterView {
+        image: dst.image,
+        view: sampled.view,
+        format,
+        range: dst.range,
+        extent,
+        generation: dst.generation,
+        lease: Arc::new((sampled, dst.lease.clone())),
+    };
+    Ok((dst, src))
 }
 
 fn resolve(
@@ -142,6 +189,7 @@ fn resolve(
     record: usize,
     role: ViewRole,
     mip: Option<u32>,
+    pass: u32,
 ) -> Result<WaterView> {
     ensure!(
         image != 0 && backing != 0 && record != 0,
@@ -154,9 +202,16 @@ fn resolve(
     ensure!(
         root.key == key
             && root.descriptor.generation == root.generation
-            && (root.first_pass..=root.last_pass).contains(&PASS),
-        "water backing {root:?} unavailable for pass {PASS:#x}"
+            && (root.first_pass..=root.last_pass).contains(&pass),
+        "water backing {root:?} unavailable for pass {pass:#x}"
     );
+    if pass == EARLY {
+        ensure!(
+            matches!(root.handle, PlacedHandle::Image { mip_levels: 1, usage, .. }
+            if usage.contains(vk::ImageUsageFlags::SAMPLED)),
+            "ocean transform needs a single sampled mip"
+        );
+    }
     let mut guest = [0; 8];
     let link = record
         .checked_add(8)
@@ -183,7 +238,7 @@ fn resolve(
         None
     };
     let (view, format, range, view_lease): (_, _, _, Lease) = if let Some((native, owner)) = late {
-        same_root(&root, &owner)?;
+        same_root(&root, &owner, pass)?;
         ensure!(
             matches!(root.handle, PlacedHandle::Image { image, .. } if image == native.image),
             "late water view {record:#x} belongs to another image"
@@ -192,7 +247,7 @@ fn resolve(
     } else {
         let placed = find_placed_view(title, record)
             .with_context(|| format!("unplaced water {role:?} record {record:#x}"))?;
-        same_root(&root, &placed.backing)?;
+        same_root(&root, &placed.backing, pass)?;
         ensure!(
             placed.view_record == record
                 && placed.role == role

@@ -129,17 +129,58 @@ fn describe_resource(
     let mut result = format!("backing={key:x} record={record:x} native={native:x?}");
     if matches!(input, super::water_ocean_bind::Input::Sampled(0x0B17_757C)) {
         let stream = tex::streamed_view_diagnostic(image, record);
-        result.push_str(&format!(" stream={stream:?}"));
+        let mut raw = [0; 0x80];
+        m.read(key, &mut raw)?;
+        let header = sv_prim::startup_streamed_texture::StreamedRecord::decode(&raw);
+        result.push_str(&format!(" stream={stream:?} header={header:x?}"));
     }
     if native.is_none() {
         let title = image as *const u8;
         let placement = find_placed_transient(title, TransientKey::Guest { backing: key })?
             .map(|r| (r.generation, r.first_pass, r.last_pass, r.handle));
-        let view = find_placed_view(title, record)
-            .map(|v| (v.backing.key, v.backing.generation, v.role));
+        let view =
+            find_placed_view(title, record).map(|v| (v.backing.key, v.backing.generation, v.role));
         result.push_str(&format!(" placement={placement:x?} view={view:x?}"));
     }
     Ok(result)
+}
+
+fn transform_pair(
+    m: &dyn TitleMemory,
+    image: usize,
+    previous: &super::water_ocean::Dispatch,
+    semantic: u32,
+    reader: usize,
+    extent: vk::Extent2D,
+) -> Result<(
+    super::water_placement::WaterView,
+    super::water_placement::WaterView,
+)> {
+    let (writer_slot, format) = transform_slot(previous.variation, semantic)?;
+    let writer = previous
+        .storage
+        .iter()
+        .find(|(slot, _)| *slot == writer_slot)
+        .context("missing ocean transform writer")?
+        .1;
+    let key = backing(m, reader)?;
+    ensure!(
+        backing(m, writer)? == key,
+        "ocean transform backing mismatch"
+    );
+    super::water_placement::transform(image, key, writer, format, extent)
+}
+
+fn transform_slot(previous: usize, semantic: u32) -> Result<(u32, vk::Format)> {
+    // Grid +38/+58 sample +48/+68. Grid +30/+50 sample +40/+60.
+    // 7586 is reused for a different output on variation 4.
+    Ok(match (previous, semantic) {
+        (1, 0x0B17_7572) => (0x0B17_7580, vk::Format::R16G16_SFLOAT),
+        (1, 0x0B17_7574) => (0x0B17_7582, vk::Format::R16G16B16A16_SFLOAT),
+        (2, 0x0B17_7576) => (0x0B17_7584, vk::Format::R16G16_SFLOAT),
+        (2, 0x0B17_7578) => (0x0B17_7586, vk::Format::R16G16B16A16_SFLOAT),
+        _ => anyhow::bail!("invalid ocean transform edge {previous} -> {semantic:#x}"),
+    })
 }
 
 fn describe_ocean(
@@ -150,7 +191,20 @@ fn describe_ocean(
     use super::water_ocean_bind::Input;
     let bank = crate::startup_row181_rest::water_programs(image)?;
     let mut result = String::new();
-    for d in ocean.dispatches {
+    let width = ocean
+        .dispatches
+        .iter()
+        .find(|d| d.variation == 2)
+        .context("ocean width")?
+        .groups[0];
+    let height = ocean
+        .dispatches
+        .iter()
+        .find(|d| d.variation == 1)
+        .context("ocean height")?
+        .groups[1];
+    let extent = vk::Extent2D { width, height };
+    for (index, d) in ocean.dispatches.iter().enumerate() {
         let plan = bank.ocean(d.variation)?;
         let mut fields = Vec::new();
         for input in plan.inputs.iter() {
@@ -163,6 +217,15 @@ fn describe_ocean(
                 fields.push(format!("missing {input:x?}"));
                 continue;
             };
+            if matches!(input, Input::Sampled(0x0B17_7572..=0x0B17_7578)) {
+                let previous = index.checked_sub(1).context("missing ocean producer")?;
+                let pair =
+                    transform_pair(m, image, &ocean.dispatches[previous], *va, record, extent).map(
+                        |(dst, src)| (dst.image, dst.view, src.view, src.format, src.generation),
+                    );
+                fields.push(format!("{input:x?}={record:x}/transform={pair:x?}"));
+                continue;
+            }
             let native = describe_resource(m, image, *input, record);
             fields.push(format!("{input:x?}={record:x}/{native:x?}"));
         }
@@ -192,7 +255,8 @@ fn describe(m: &dyn TitleMemory, image: usize, i: usize) -> Result<String> {
     // The interpolation extra is declared at 00207F18. The wet extra
     // instead comes from grid+80, paired with the CS729 output at +88.
     let extra = describe(grid.extra, 0x0BF6_8DC8 + 8 * i as u32);
-    let wet = m.u64_at(grid.grid + 0x88)
+    let wet = m
+        .u64_at(grid.grid + 0x88)
         .and_then(|writer| describe(writer as usize, 0x0DC8_B150 + 0x90 * i as u32));
     let program = crate::startup_row181_rest::water_programs(image)
         .and_then(|bank| bank.simulation(grid.variation == 9))
@@ -246,9 +310,17 @@ pub(crate) fn observe(image: usize, job: &JobRef) {
             // The driver republishes flags at 0249E0EC. A scheduler-entry
             // snapshot alone cannot establish that the masked loop ran.
             let masked = super::water_masked::snapshot(&mem).map(|s| {
-                let updates: Vec<_> = s.updates.into_iter().map(|u| {
-                    (u.index, u.grid, u.ocean.and_then(|o| describe_ocean(&mem, image, o)))
-                }).collect();
+                let updates: Vec<_> = s
+                    .updates
+                    .into_iter()
+                    .map(|u| {
+                        (
+                            u.index,
+                            u.grid,
+                            u.ocean.and_then(|o| describe_ocean(&mem, image, o)),
+                        )
+                    })
+                    .collect();
                 (s.scene, s.flags, s.last, s.mask, updates)
             });
             detail.push_str(&format!(" pre_driver_scene_flags_last_mask={masked:x?}"));
@@ -290,6 +362,19 @@ mod tests {
         assert!(ocean_record(&m, Input::Sampled(0xB17757C), usize::MAX).is_err());
         assert!(ocean_record(&m, Input::Sampled(0xB17757C), 0x30000).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn transform_edges_are_scoped_to_the_previous_dispatch() {
+        for (i, slot) in [0x0B17_7580, 0x0B17_7582, 0x0B17_7584, 0x0B17_7586]
+            .into_iter()
+            .enumerate()
+        {
+            let input = 0x0B17_7572 + 2 * i as u32;
+            assert_eq!(transform_slot(1 + i / 2, input).unwrap().0, slot);
+            assert!(transform_slot(2 - i / 2, input).is_err());
+            assert!(transform_slot(4, input).is_err());
+        }
     }
 
     #[test]
