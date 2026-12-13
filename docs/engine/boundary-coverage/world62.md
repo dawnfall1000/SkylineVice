@@ -3308,3 +3308,33 @@ No world TLAS was published. The four-frame RTX 5080 test used its own
 fixture geometry and checked query results separately from the title.
 [Verified callback and registration sites](world72zag-verify.tsv)
 include the five winding sites and six level-selection sites.
+
+[Fresh type 1 verification](world72zah-verify.tsv) covers the four
+sites including the named count getter.
+
+### world72zai placement fade
+
+The shared CPU helper at 0634D940 returns a four-lane vector. Invoke it
+during the range 41 input snapshot on the title worker for groups that
+need the fade path. The staged helper retains the original CPU code
+with the executing base's TLS substitutions. The object stays in the
+producer scope. No guest pointers enter the GPU build.
+
+At 063FF174, without a positive proxy radius, object+334h bits 1 or 2
+enable both fade curves. The original placement ordinal indexes the
+optional half-distance bitset. Square-root refinement, scaled radius
+and the two factors precede the layer mask. The comparison rejects a
+product below one. Tests cover the lower and upper curves and a bounded
+second word of the bitset. [Fade sites](world72zai-names.tsv) and [fresh verification](world72zai-verify.tsv) cover the helper and five instruction sites.
+
+The staged PE passed the depth and mip checks after the boundary census.
+Normal boot world72zai at epoch 1244 retained 37 of 12,668 placements
+after the implemented tests. These totals do not isolate the effect of
+fade or establish full visibility. Of 2,629 geometry rows, 65 came from
+the level path. All had base transforms. 28 of 460 bindings came from
+level batches. The builder culled 653 occurrences and recorded 417 BLAS
+with 93 reversed rows and 1,649,892 triangles, zero deferred and zero
+rejected model occurrences. The image still shows loading art. The
+MV-07 stop at 064137D0 precedes TLAS publication and submission.
+The tagged prepass, remaining visibility and selection branches, final
+per-layer order and hit metadata still need to reach the TLAS owner.

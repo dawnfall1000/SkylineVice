@@ -1,0 +1,7 @@
+va	name	kind	comment
+0634D940	GetRetailRtPlacementFadeParameters	function	CPU distance helper at 063FECDB. RDI is the proxy. Worker TLS chooses scale inputs. XMM0 returns upper thresholds, lower width and half-distance multiplier.
+0634DB48	PackRtPlacementFadeParameters	code	Pack scaled unsigned object+2B4h and its biased upper bound, width selected by +2D0h bit 1, and the lower multiplier in XMM0.
+063FECDB	AcquireRtPlacementFadeParameters	code	Read the four CPU fade inputs once per placement group, before iterating original ordinals.
+063FF174	EvaluateRtPlacementFadeDistance	code	No positive proxy range and object+334h bits 1 or 2. Refine reciprocal square root then apply the clamped radius scale.
+063FF1C1	LoadRtPlacementHalfDistance	code	The bounded bitset at object+2E8h indexed by original ordinal enables the half float at placement+3Ch. Otherwise use zero.
+063FF29C	RejectRtPartiallyFadedPlacement	code	Compare one with the product of upper and lower fade factors. Strictly lower products branch to the next placement at 063FF675.

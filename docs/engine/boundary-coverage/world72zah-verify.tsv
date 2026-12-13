@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+06409226	TestRtLevelTypeOneSource	06409226	ELF_BYTES_MATCH	PASS
+064092F8	SelectRtTypeOneLevelDrawable	064092F8	ELF_BYTES_MATCH	PASS
+0640C15E	RegisterRtTypeOneLevelDrawable	0640C15E	ELF_BYTES_MATCH	PASS
+07D118D0	ReadRtLevelChildRecordCount	07D118D0	ELF_BYTES_MATCH	PASS

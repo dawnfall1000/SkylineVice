@@ -120,8 +120,11 @@ pub(super) fn eligible(m: &dyn TitleMemory, object: usize) -> Result<bool> {
         && m.u32_at(field(object, 0x228, 4)?)? != 0)
 }
 
+#[path = "rt_fade.rs"]
+mod fade;
+
 pub(super) fn group(
-    m: &dyn TitleMemory,
+    m: &super::rt_frame::Checked,
     scene: usize,
     item: &super::rt_queue::Item,
 ) -> Result<Group> {
@@ -134,9 +137,22 @@ pub(super) fn group(
     let layers = (item.flags >> 17) & 0x7_ffff_ffff;
     let angle = angular_limit(m, scene, item.object)?;
     let proxy = ProxyRange::read(m, scene, item.object)?;
+    let fade = if proxy.is_none() && m.u8_at(field(item.object, 0x334, 1)?)? & 6 != 0 {
+        Some(fade::Curve::read(
+            m,
+            item.object,
+            m.placement_fade(item.object),
+        )?)
+    } else {
+        None
+    };
+    let mut records = Vec::new();
     let mut scales = Vec::new();
     let placements = read_placements(m, item.object, |at| {
-        if angle.is_some() || proxy.is_some() {
+        if fade.is_some() {
+            records.push(at);
+        }
+        if angle.is_some() || proxy.is_some() || fade.is_some() {
             scales.push([
                 m.f32_at(field(at, 0x30, 4)?)?,
                 m.f32_at(field(at, 0x38, 4)?)?,
@@ -157,7 +173,11 @@ pub(super) fn group(
             };
             mask
         } else {
-            // The separate fade curve still has to be evaluated on this path.
+            if let Some(curve) = &fade {
+                if !curve.visible(m, placement, records[index], reciprocal(scales[index]))? {
+                    continue;
+                }
+            }
             0x60
         };
         if let Some((tangent2, radius)) = angle {

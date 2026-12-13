@@ -6,7 +6,28 @@ use crate::startup_row180_bvh_markers::scene_marker;
 use anyhow::{Context, Result, bail, ensure};
 use sv_frame::frame_graph::JobCtx;
 
-struct Checked(usize);
+pub(super) struct Checked(usize);
+
+impl Checked {
+    // Called only during the synchronous range 41 producer, while the
+    // selected object and the executing title worker TLS are still live.
+    pub(super) fn placement_fade(&self, object: usize) -> [f32; 4] {
+        let lanes: core::arch::x86_64::__m128;
+        // SAFETY: 063FECDB passes the selected proxy in RDI. 0634D940 is
+        // a CPU-only leaf family, with guest TLS loads patched by the base.
+        // Its return uses all four lanes of XMM0 (0634DB6B..78).
+        unsafe {
+            core::arch::asm!(
+                "call {helper}",
+                helper = in(reg) self.global(0x0634_d940),
+                in("rdi") object,
+                lateout("xmm0") lanes,
+                clobber_abi("sysv64"),
+            );
+            core::mem::transmute(lanes)
+        }
+    }
+}
 impl TitleMemory for Checked {
     fn global(&self, va: u32) -> usize {
         self.0 + PE_BIAS + va as usize

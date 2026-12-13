@@ -4,11 +4,11 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-13)
+## Status (2026-12-14)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zah](docs/engine/boundary-coverage/world62.md#world72zag-level-geometry) recorded 427 Vulkan BLAS including 22 level bindings. MV-07 stopped before TLAS publication and world submission.
+- **Last boot** - [world72zai](docs/engine/boundary-coverage/world62.md#world72zai-placement-fade) recorded 417 Vulkan BLAS for 460 bindings, 28 from level batches. MV-07 stopped before TLAS publication and world submission.
 - **Next** - Resolve remaining instance visibility, final layer assignment, hit metadata and TLAS publication at MV-07. Verify the actual downstream consumer and visible frame.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zai
+- Added placement fade selection with the original CPU helper at 0634D940. Epoch 1244 recorded 417 BLAS with 1,649,892 triangles, zero deferred and zero rejected model occurrences. [Evidence](docs/engine/boundary-coverage/world62.md#world72zai-placement-fade)
+- Normal boot and staged PE census completed through the MV-07 stop. The screenshot still shows loading art. 249 focused tests passed. The RTX 5080 query fixture passed separately.
 
 ### 2026-12-13 world72zag and world72zah
 - Connected resident level 3 geometry to the existing Vulkan builder. Normal boot world72zah at epoch 1268 recorded 427 BLAS for 472 model bindings and 2,032,372 triangles. Zero deferred or rejected. [Evidence](docs/engine/boundary-coverage/world62.md#world72zag-level-geometry)

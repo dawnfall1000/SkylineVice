@@ -4051,7 +4051,7 @@ va	kind	text
 0634B570	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D798 at BillboardDrawDispatchOwnerA+0x20, same draw address point as +0x30 and +0x1A0; exact role unresolved; data slots 0A34D798,0A34D978; data 0634B586>0E5565A8, 0634B595>0E6BE3B8; ELF FDE 09663E20, IDA en)
 0634B780	func_rpt	rmap r63: rmap[vtables|verified] not-renderer: existing slot method SubmitRetailDrawItemVariants (evidence: R_X86_64_RELATIVE 0A34D918 (vptr 0A34D778+1A0), 0A34DAF8 (vptr 0A34D958+1A0); 2 slot occurrences)\nrmap[sweep-60|inferred] render.drawlist: Submit render draw-item variants (evidence: Existing analyst name; engine indirect variant submission owner; direct 0634B955>028C6E80 BuildRetailPassDrawItemIndirectArgs, 0634BAFD>08F68A00 plt___stack_chk_fail_8f68a00; data slots 0A34D918,0A34DAF8; callers 0649738)
 0634BB10	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D9B8 at BillboardDrawDispatchOwnerB+0x60, same draw address point as +0x30 and +0x1A0; exact role unresolved; data slots 0A34D9B8; data 0634BB42>0D8269A0, 0634BB4A>09AAAED0; indirect 0634BC95 call qword ptr )
-0634D940	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D8F8 at BillboardDrawDispatchOwnerA+0x180, same draw address point as +0x30 and +0x1A0; exact role unresolved; direct 0634DC2F>0634DF60; data slots 0A34D8F8,0A34DAD8; callers 063F6350@063FECDB; data 0634D950)
+0634D940	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D8F8 at BillboardDrawDispatchOwnerA+0x180, same draw address point as +0x30 and +0x1A0; exact role unresolved; direct 0634DC2F>0634DF60; data slots 0A34D8F8,0A34DAD8; callers 063F6350@063FECDB; data 0634D950)\nworld72zai [42d23ca40e04:2] | CPU distance helper at 063FECDB. RDI is the proxy. Worker TLS chooses scale inputs. XMM0 returns upper thresholds, lower width and half-distance multiplier.
 0634DF60	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D900 at BillboardDrawDispatchOwnerA+0x188, same draw address point as +0x30 and +0x1A0; exact role unresolved; data slots 0A34D900,0A34DAE0; callers 0634D940@0634DC2F, 0634E2B0@0634E52B; data 0634DF82>0A3E9C)
 0634E210	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D910 at BillboardDrawDispatchOwnerA+0x198, same draw address point as +0x30 and +0x1A0; exact role unresolved; data slots 0A34D910,0A34DAF0; data 0634E275>0E6B70A0; ELF FDE 09663F0C, IDA end 0634E2A1; [0634E)
 0634E2B0	func_rpt	rmap r63: rmap[sweep-60|inferred] render.drawlist: Billboard draw-side virtual member; exact behavior unresolved (evidence: ELF slot 0A34D908 at BillboardDrawDispatchOwnerA+0x190, same draw address point as +0x30 and +0x1A0; exact role unresolved; direct 0634E52B>0634DF60; data slots 0A34D908,0A34DAE8; callers 061AAAC0@061AAB5B; data 0634E31B)
@@ -4568,6 +4568,7 @@ va	kind	text
 07D0EF30	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | LOD slot/mask predicate from TLS model/part list and C62C150.
 07D0F0E0	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | Effect pointer equality against C62C178 lane slot.
 07D0F150	func_rpt	reconcile_20261211 [9de3a0fdf067] Role/alias: InstallScopedPartMaskAndEffectPredicates. | Candidate role; preserve existing name as alias. RDI16-byte save,RSIarray,DLindex,RCXeffect. Publishes selected mask pointer, conditionally installs07D0EF30. Null effect clears-AC8 without saving; binding values are not restored. Pointer publication not ownership/value-writer proof.
+07D118D0	func_rpt	world72zah [a961dc07d7ca:2] | The level type 1 vtable at 0A38AA80 binds this at +58h. Returns the dword at child->70h +4 for 06409235. Also shared by other child types.
 07D118E0	func_rpt	reconcile_20261211 [5a0f8a392504] | Proposed role alias, not recovered symbol. Preserve meaningful canonical name; add repeatable comment. Static source split t_e2274ffd, baseline 0eacbddec779c5933e3b7c9185d2f4f566b892d7
 07D12110	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | Factory063E0F90 publishes0A2603C8; +D8 predicate requires child+18 nonnull,+3C!=2 and !(child+29C&8); consumed0638B2B9. 00D53660 comparison is a different address point.
 07D12800	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.shader: grcore.shader code (evidence: adjacent (<=3 funcs) to renderer anchor 07D13480(grcore.shader); opposite anchor none; [07D12800,07D1283B) 19 insns)
@@ -234002,6 +234003,7 @@ va	kind	text
 0634B791	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0634BADD	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0634BAFD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0634DB48	line_rpt	world72zai [42d23ca40e04:3] | Pack scaled unsigned object+2B4h and its biased upper bound, width selected by +2D0h bit 1, and the lower multiplier in XMM0.
 0634E710	line_rpt	r21-r24: AcbDispatchScheduledComputeBatch: ACB dispatch encoder (void). rdi=engine ctx, rsi=desc (+4 pipeline idx, +8 active, +0xC/+0x10 item range, +0x30/+0x38 base V# size/addr, +0x40/+0x48 16B records, +0x50/+0x60 dword array, +0x58 indirect triplet). Gate [ctx+0x1E240]&1. Retires desc at 0634E739. r23-p3 entry hook K_ACB_DISPATCH_ENTRY. Callers 024A2409/024A287C. Inference: name. [ida-queue-r23-p3.json]
 0634E721	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0634E739	line_rpt	world63m [2fe8791dee47:13] | Store 0, UINT_MAX, 0 to shared table +8,+C,+10h on empty and completed paths.
@@ -235082,11 +235084,15 @@ va	kind	text
 063FDCC5	line_rpt	world72zv [b296c0b711e5:6] | Kind 1 or a null table keeps the incoming columns. Otherwise compare model+33h with the u32 count then compose the 48-byte pose selected at 063FDCEA.
 063FDCEA	line_rpt	world72zk [b51e7f10e5d6:3] | Optional model byte +33h indexes the array of 48-byte transforms when within the table count. Otherwise retain incoming transform.
 063FEAB2	line_rpt	world72zq [12ea581b289e:5] | For the kinds 6 and 27 arm, object+335h bit 4 selects object+298h instead of source+90h through object+220h. Count at object+228h.
+063FECDB	line_rpt	world72zai [42d23ca40e04:4] | Read the four CPU fade inputs once per placement group, before iterating original ordinals.
 063FEFFB	line_rpt	world72zq [12ea581b289e:6] | Optional bitset at object+2D8h suppresses in-range ordinals below the count at +2E4h. A separate local mask follows.
 063FF026	line_rpt	world72zw [dad2177b82b8:6] | After the exclusion bits, test the prepass mask at stack+660h for ordinals below 256 when enabled. Other ordinals continue to the distance checks.
 063FF0BA	line_rpt	world72zad [43a63b8159e3:5] | Use the greater reciprocal of placement+30h and +38h to scale the radius. The same value also reaches proxy distance checks.
 063FF0DF	line_rpt	world72zae [d851340e76ac:3] | Use a positive proxy+58h radius scaled by at least one and the larger reciprocal scale. Scene+404h can reduce the inner radius.
 063FF14C	line_rpt	world72zae [d851340e76ac:4] | Inverted range admits the band above the inner and through the outer radius with mask 20h. Stack+140h marks this transition independently of the queue mask.
+063FF174	line_rpt	world72zai [42d23ca40e04:5] | No positive proxy range and object+334h bits 1 or 2. Refine reciprocal square root then apply the clamped radius scale.
+063FF1C1	line_rpt	world72zai [42d23ca40e04:6] | The bounded bitset at object+2E8h indexed by original ordinal enables the half float at placement+3Ch. Otherwise use zero.
+063FF29C	line_rpt	world72zai [42d23ca40e04:7] | Compare one with the product of upper and lower fade factors. Strictly lower products branch to the next placement at 063FF675.
 063FF57D	line_rpt	world72zae [d851340e76ac:5] | Normal range retains mask 60h inside, selects 40h in the band and rejects beyond the outer radius. Inverted range retains 60h beyond it.
 063FF632	line_rpt	world72zac [2f303555fce1:5] | Compare squared distance with the selected radius squared. Beyond it require object+334h bits 1 or 2 and scene+EAh equal one for the far override.
 063FF68E	line_rpt	world72zad [43a63b8159e3:6] | Positive object radius enables the comparison. Skip if squared distance times squared tangent exceeds squared scaled radius.
@@ -235134,7 +235140,9 @@ va	kind	text
 0640912A	line_rpt	world72zx [a0fe87c85200:6] | For kind 1 the object at r14 carries group count +844h and pointer array +848h. Child order is preserved within and across groups.
 064091A1	line_rpt	world72zx [a0fe87c85200:7] | Inline pointers start at group+18h with u32 count at +14h. Null children and those without bit four at +5Eh advance to 0640C7AB.
 064091C2	line_rpt	world72zx [a0fe87c85200:8] Role/alias: TestRtLevelChildEligibility. | Virtual slot 68h decides admission before testing the child type and level. The native candidate list precedes this call.
+06409226	line_rpt	world72zah [a961dc07d7ca:3] | Bit 1 at child+5Dh selects the +90h pointer check. Otherwise require slot 58h, a nonempty +70h table and first record flags +8Ch low three bits equal to 2.
 064092AA	line_rpt	world72zag [1b6e6042bdd4:3] | Types 4 through 9 skip level 3 after slot 58h. The child+5Dh bit 1 path also skips at 06409554.
+064092F8	line_rpt	world72zah [a961dc07d7ca:4] | Level 3 mode 1 uses the direct child+28h drawable then +18h fallback. Test stream residency with the distinct base E7925A0.
 064093C0	line_rpt	world72zag [1b6e6042bdd4:4] | Type zero mode zero prefers child+28h and low 22 bits of +38h. Test the rotated 28-bit stream index against the 503-slot residency bitset.
 0640A777	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0640A7A0	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -235142,6 +235150,7 @@ va	kind	text
 0640AC00	line_rpt	world72zag [1b6e6042bdd4:5] | Use child+18h and low 22 bits of +30h if the preferred wrapper is absent or not resident. A resident wrapper supplies level zero to the registration branch.
 0640AE04	line_rpt	world72zag [1b6e6042bdd4:6] | When child+29Ch bit 0 is set use the child axes and unpacked world translation at +140h through +17Ch, splitting XY before subtracting origin sectors.
 0640AF06	line_rpt	world72zag [1b6e6042bdd4:7] | Wrapper+18h supplies the drawable to 064126B0. The direct type zero level 3 path uses level zero, material table drawable+10h and set drawable+50h.
+0640C15E	line_rpt	world72zah [a961dc07d7ca:5] | Direct registration uses the parent matrix and chosen drawable without the wrapper indirection of type zero.
 0640C96A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0640C9CF	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0640D73C	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)

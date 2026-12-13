@@ -234,7 +234,7 @@ pub(super) struct Batch {
 impl Batch {
     pub(super) fn collect(
         &mut self,
-        m: &dyn TitleMemory,
+        m: &super::rt_frame::Checked,
         image: usize,
         scene: usize,
         item: &super::rt_queue::Item,
@@ -245,7 +245,7 @@ impl Batch {
 
     pub(super) fn collect_source(
         &mut self,
-        m: &dyn TitleMemory,
+        m: &super::rt_frame::Checked,
         image: usize,
         scene: usize,
         item: &super::rt_queue::Item,

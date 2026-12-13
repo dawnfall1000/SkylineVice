@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0634D940	GetRetailRtPlacementFadeParameters	0634D940	ELF_BYTES_MATCH	PASS
+0634DB48	PackRtPlacementFadeParameters	0634DB48	ELF_BYTES_MATCH	PASS
+063FECDB	AcquireRtPlacementFadeParameters	063FECDB	ELF_BYTES_MATCH	PASS
+063FF174	EvaluateRtPlacementFadeDistance	063FF174	ELF_BYTES_MATCH	PASS
+063FF1C1	LoadRtPlacementHalfDistance	063FF1C1	ELF_BYTES_MATCH	PASS
+063FF29C	RejectRtPartiallyFadedPlacement	063FF29C	ELF_BYTES_MATCH	PASS
