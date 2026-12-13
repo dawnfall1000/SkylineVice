@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from . import mainview_branches, native_failures, payload_ledger
     from . import boot_window, obligations, closure_delta, refusal_impact, shader_integrity, root_sources
     from .binding_coverage import audit_bindings
     from .operation_gaps import audit_operations, audit_image_gaps, audit_writers, audit_writer_mentions
@@ -26,6 +27,7 @@ if __package__:
     from .recording_order import audit_recordings
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
+    import mainview_branches, native_failures, payload_ledger
     import boot_window, obligations, closure_delta, refusal_impact, shader_integrity, root_sources
     from binding_coverage import audit_bindings
     from operation_gaps import audit_operations, audit_image_gaps, audit_writers, audit_writer_mentions
@@ -319,6 +321,8 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
                          if not p.name.startswith("test_")))
     if require_boundary:
         inputs.extend(mainview_sites.sources(repo))
+        rust = native_failures.sources(repo)
+        inputs.extend(p for p in rust if p not in inputs)
     before = fingerprints()
     data = archive.read_bytes()
     summary = {"sha256": hashlib.sha256(data).hexdigest(), "regions": partition_archive(data)}
@@ -343,6 +347,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     if logs:
         print("Latest operation markers", summary["operations"]["per_log"][logs[-1].name])
     summary["isa"] = inspect_isa(root, data, catalogs)
+    summary["payload"] = payload_ledger.audit(root, catalogs, rows)
     summary["handouts"] = prioritize(root, catalogs, scarlett)
     print("ISA", summary["isa"])
     stages, passes = catalogs["main"]
@@ -414,7 +419,11 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["obligations"] = obligations.audit(root, catalogs, rows, [*logs, *companion_logs])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
+    reports.append(root / "payload_ledger.tsv")
     if require_boundary:
+        summary["branches"] = mainview_branches.audit(root, repo)
+        summary["native"] = native_failures.audit(root, repo, rust)
+        reports.extend(root / name for name in ("mainview_branches.tsv", "native_sources.tsv", "native_failures.tsv"))
         summary["mainview"] = mainview_sites.audit(root, repo)
         reports.extend(root / name for name in ("mainview_sites.tsv", "mainview_transfers.tsv", "elf_transfers.tsv.gz"))
         summary["elf"] = elf_transfers.audit(batch, mainview_sites.sources(repo)[2],
@@ -437,6 +446,10 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     check(summary["sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest(),
           "archive changed during audit")
     check(before == fingerprints(), "boot or Scarlett input changed during audit")
+    if require_boundary:
+        check(rust == native_failures.sources(repo), "Rust source inventory changed")
+        summary["open_questions"] = coverage_receipt.open_questions(summary)
+        print("Open coverage questions (overlapping counts)", summary["open_questions"])
     coverage_receipt.require_contracts(summary)
     tmp = receipt.with_suffix(".tmp")
     tmp.write_text(json.dumps(coverage_receipt.seal_summary(summary), indent=2)+"\n", encoding="utf-8")

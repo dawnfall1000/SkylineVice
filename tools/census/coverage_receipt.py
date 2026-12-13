@@ -100,6 +100,43 @@ def require_original(summary):
              "ELF transfer mismatch")
 
 
+def open_questions(summary):
+    """Independent scopes overlap. No inferred execution credit from inventory counts."""
+    return dict(uncovered_boundary=summary["boundary"]["uncovered"],
+                unlisted_calls_or_exits=summary["mainview"]["transfers"]["unlisted"],
+                unverified_branch_arms=summary["branches"]["edges"],
+                unresolved_branch_targets=summary["branches"]["unresolved"],
+                source_parse_gaps=summary["native"]["kinds"].get("syntax_gap", 0),
+                passes_without_reviewed_producer=summary["producers"]["unmapped"],
+                bytes_outside_reachable_code=summary["payload"]["unresolved"],
+                unreferenced_stages=summary["payload"]["unreferenced"],
+                passes_without_end_to_end_proof=summary["families"]["passes"])
+
+
+def require_inventory(summary):
+    reports = summary["report_sha256"]
+    p = summary.get("payload", {})
+    _require("archive/payload_ledger.tsv" in reports and p
+             and p["stages"] == summary["shader_integrity"]["stages"]
+             and p["references"] == summary["shader_integrity"]["references"]
+             and 0 <= p["unreferenced"] <= p["stages"]
+             and min(p["reachable"], p["gap"], p["tail"], p["failed"]) >= 0
+             and p["bytes"] == p["reachable"] + p["unresolved"] > 0
+             and p["unresolved"] == p["gap"] + p["tail"] + p["failed"], "shader byte ledger mismatch")
+    if "window_logs" not in summary:
+        return
+    b = summary.get("branches", {})
+    _require("archive/mainview_branches.tsv" in reports and b
+             and b["edges"] == 2 * b["conditional"] + b["unconditional"] + b["extra_cases"] > 0
+             and b["extra_cases"] == 3
+             and 0 <= b["unresolved"] <= b["edges"], "branch inventory mismatch")
+    n = summary.get("native", {})
+    _require("archive/native_failures.tsv" in reports and "archive/native_sources.tsv" in reports
+             and n and n["sites"] == sum(n["kinds"].values()) > 0 and n["files"] > 0
+             and n["execution_verified"] is False, "native failure inventory mismatch")
+    _require(summary.get("open_questions") == open_questions(summary), "open question counts disagree")
+
+
 def require_contracts(summary):
     """Reject legacy receipts and enforce aggregate closure across report families."""
     reports = summary["report_sha256"]
@@ -141,6 +178,7 @@ def require_contracts(summary):
                  and mv["rows"] == 323 and mv["calls"] == 442 == sum(mv["groups"].values()),
                  "main-view inventory mismatch")
         require_original(summary)
+    require_inventory(summary)
     producers = summary.get("producers", {})
     _require("archive/producer_contract.tsv" in reports and producers.get("execution_verified") is False
              and producers["linked"] + producers["unmapped"] == producers["passes"] == summary["families"]["passes"]
@@ -224,6 +262,13 @@ def verify(batch, *, contracts=False):
                 from .boot_window import check_window
             else:
                 from boot_window import check_window
+            if __package__:
+                from .native_failures import sources
+            else:
+                from native_failures import sources
+            rust = sources(Path(__file__).resolve().parents[2])
+            _require(len(rust) == summary["native"]["files"] and all(str(p.resolve()) in inputs for p in rust),
+                     "Rust source inventory changed")
             _require(summary.get("window_logs") == check_window(logs), "unverified boot window")
     checksum = summary.pop("summary_sha256", None)
     _require(_digest(checksum), "missing or invalid summary_sha256")

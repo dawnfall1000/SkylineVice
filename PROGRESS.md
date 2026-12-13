@@ -24,6 +24,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+- 2026-12-13 [coverage-zb](docs/design/renderer-coverage.md#reproducing-the-world72zb-audit) — Replayed world72zb with 74 logs, 8,292 MainView branch edges, a native Rust failure inventory and per-stage byte partitions. Extracted weathering, ripple and init shader samples locally. 191 census tests passed. No new boot or GPU credit.
+
 - 2026-12-13 [world72zb](docs/engine/boundary-coverage/world62.md#world72zb-mainview-particle-and-rt-selection) — Restored MainView rows 29–31 selection and shared the particle mode reset. Live branch selects RT scene access first. Seven canonical sites verified, 97 tests and 74-boot audit passed.
 
 - 2026-12-13 [world72z and world72za](docs/engine/boundary-coverage/world62.md#world72za-cascade-dependency-enumeration) — Added keyed depth lookup and CPU dependency enumeration. Removed stale 001FD28E trap after verifying both stock wrapper producers. Seven canonical entries verified, 92 tests passed.

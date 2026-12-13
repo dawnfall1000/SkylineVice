@@ -2,6 +2,43 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## Coverage contract for continuation
+
+Start with the union of the stock operation inventory, mounted selections, native source candidates and observed work. A log provides one observation of this union. Loss of a log line must never shrink the expected set. Track three outcomes separately.
+
+| Outcome | Rule | Consequence |
+| --- | --- | --- |
+| Invalid inventory | Missing or changed inputs, duplicate or omitted identity, contradictory counts, malformed range or stale report | Reject the receipt. Rebuild the affected inventories. |
+| Open question | Unresolved branch, missing producer, failed reflection, unknown generation, unavailable observations or unverified execution | Keep the row, identify which evidence would resolve it and continue independent analysis. |
+| Verified occurrence | A branch witness and complete causal chain for that occurrence in one run | Credit that occurrence only. Recheck all siblings, zero iterations and other enabled configurations. |
+
+The strict receipt records overlapping counts under `open_questions`. Never sum these to obtain a renderer completion percentage. The current scanner has no general end-to-end verifier. It conservatively keeps every pass open in that category, including passes that have narrower tests. A title need not execute every archived variation in one run.
+
+### Inputs that expose failures before a boot
+
+* `mainview_branches.tsv` covers the full MainView body, independent of the grouped call list and recursive walk. Key edges by instruction VA and arm, including two distinct arms when both destinations coincide. Validate destinations against instruction starts. Preserve external, invalid and indirect targets. A valid target still needs branch semantics and a live witness.
+* `native_sources.tsv` lists every file matching `crates/*/src/**/*.rs`, including files with zero matches. `native_failures.tsv` identifies candidates by path and byte interval with enclosing function, line, kind and a short preview. Review all siblings in the selected function before implementing one. Include propagation, checks, explicit errors, panic paths and parser recovery. The scan includes tests and unlinked modules. Check the actual build, installer and caller before assigning a blocker. Macro expansion, generated code, custom error conventions, installer Python and foreign code are outside this syntax scan. The source snapshot describes the workspace at audit time. A historical PE cannot establish which current source sites it compiled.
+* `payload_ledger.tsv` reconstructs each ordered partition from decoder gaps. It reconciles the wrapper end, size, hash, status and reference count against the mounted indexes. A reachable interval may contain unclaimed instructions. A tail can contain padding or data. Keep failed CFGs separate. Read `isa_gaps.tsv` and `stage_consumers.tsv` before assigning work.
+
+### Reproducing the world72zb audit
+
+The local `target/coverage-zb` replay uses the world72zb staged executable, boundary census and 74 error logs with companions. It reuses world72n mounted route and reflection tables and reruns the decode and archive checks. Those tables are historical probe results. A matching archive digest establishes identity of the shader bytes. A new compiler, lowering option or binder needs fresh probes. For comparable future runs retain the probe executable digest, source revision and dirty diff, options, mounted digest, device features, driver and pipeline cache UUID with each probe. Treat missing provenance as unknown freshness.
+
+The first linear pass left one indirect jump in MainView. The canonical label `ReadUnlitBoxShapeSelector` and table `jpt_36B7E0C` already describe it. Zword MCP could not read this execute-only segment. The local retail site check and the original ELF agree on the 36 bytes at 036B7DEA. The unsigned check at 036B7DF1 branches to 036B87A5 for selectors above three. Otherwise the jump at 036B7E0C uses signed offsets relative to 09D2F714. The scanner validates the selector instructions, reads all four entries and checks each instruction boundary. In order they lead to 036B7E0E, 036B8681, 036B8498 and 036B85A5. The four edges replace one unresolved jump in the branch report. The independent linear transfer report retains the original indirect instruction.
+
+For this body 3,821 conditional instructions yield 7,642 arms. Another 647 unconditional jumps yield 650 destinations after expanding the switch. All 8,292 destinations are statically accounted for. The scan does not resolve indirect calls by this method. The wider ELF walk has its own unresolved inventory. In this replay 1,393 MainView calls or exits remain outside the grouped plan. The reviewed producer contract links five ripple passes and leaves 29,907 passes open. These numbers measure mapping work.
+
+### Contract for closing a producer family
+
+1. Derive a manifest from the original build before inspecting runtime results. Key by build, root, entry, site, arm, operation and occurrence. Specify predicates, repeat bounds, zero-work behavior, callbacks, dependencies, expected writes, cleanup and successor. Follow indirect registrations and cold bodies. Keep each unresolved target as a work item. Diff the manifest against both PEs and the installed owner. Include operations without shaders.
+2. Expand each selection into member, effect ID, technique ID, variation, pass and ordered selectors. Keep actual stage hashes, specialization, vertex layout, attachment state, sample count and required device features. Model fallback, disabled, skipped and cache-hit paths explicitly. Carry the original operation identity through replacements that split or fuse commands.
+3. At runtime assign a boot ID, frame epoch, invocation ID and per-stream sequence number. Emit start and terminal records and loss counters. Check sequence continuity and flush receipts. A missing terminal, a dropped stream or an unobserved predicate leaves affected events unknown. Do not infer a disabled branch from silence.
+4. Instantiate expected occurrences from witnessed branch decisions and loop counts. Full outer join with observed IDs, preserving duplicate, unexpected, missing and contradictory occurrences. Validate predecessor order and exactly one allowed terminal outcome per occurrence. On a stock failure require the matching cleanup path. On a cache hit require the original generation and proof of unchanged inputs.
+5. For GPU work join allocation generation, view format, byte or subresource interval, last writer, visibility dependency, command span, queue submission and completed timeline value. Check the actual downstream read or visible presentation, then last-use retirement. A barrier alone cannot prove initialization. Keep queue timelines separate. Require all child operations before crediting a parent.
+6. Test the verifier by deleting one sibling, swapping equivalent hashes between members, truncating a range, interleaving frames, duplicating an event, dropping a terminal, recycling a generation and retiring early. A successful inventory with any such open execution question must not close that family.
+
+Steps 1–2 have partial producer-specific coverage. Steps 3–6 describe the acceptance contract for runtime instrumentation. Existing text logs cannot satisfy it globally.
+
 ## Original executable as a third, independent inventory
 
 The converted stock PE can lose reachability before our installer runs. For example, the world72x stock walk from MainView jumps outside the scanned section at 0369E5C7. Comparing only the two PEs cannot recover the rest of that function.

@@ -2,6 +2,14 @@
 
 See the [renderer coverage design](../design/renderer-coverage.md) for root reconciliation, shader identity checks, failure ranking and the remaining runtime evidence contract. Use a fresh boundary census and mounted probes for the expanded scan. Older receipts lack these reports.
 
+## Inspect open coverage questions
+
+Strict boundary scans use Python 3.12 with `tree-sitter==0.27.0` and `tree-sitter-rust==0.24.2` alongside Capstone. Run the existing strict archive and receipt commands below in a fresh batch. The new receipt also checks Rust source additions, removals and content changes. Recreate it after edits. Use the same tool versions for comparisons.
+
+Read `archive/verified.json` field `open_questions` first. For the current RT and particle branches filter `archive/native_failures.tsv` on `cascade_route.rs` and function `begin`. Compare both refusals with `archive/mainview_branches.tsv` and the call occurrences in `archive/mainview_transfers.tsv`. Follow the producer and its actual resource consumers before changing a refusal. Review `syntax_gap` rows against source. See the [coverage contract](../design/renderer-coverage.md#coverage-contract-for-continuation) for scope and proof requirements.
+
+For payloads use `archive/payload_ledger.tsv` keyed by member and stage. The world72zb replay checked main 5-3145 (`weathering:CS_Accumulate`, effect 908 pass 0), main 1-299 (`PS_clearRipple`, effect 42 pass 4) and init 0-0 (`VS_AIFPassthrough`). CS3145 has 2,072 reachable bytes in a 2,512-byte payload. Of 14 reflected bindings, five are writable 2D storage images at USER[2] offsets 0xc0, 0xe0, 0x80, 0xa0 and 0x60 in reflection order. Check all five image generations and consumers. ClearRipple has four instructions in 28 reachable bytes, two packed literal loads followed by export and termination. It has no reflected descriptors. These are offline properties.
+
 ## Inspect an actual shader
 
 Use the member and stage from the pass row. The extractor checks the sealed summary, index hash, member bounds, full local archive and payload SHA-256. It creates a new file and refuses to overwrite an existing one. Keep extracts and disassembly under ignored local output.

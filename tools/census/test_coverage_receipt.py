@@ -28,8 +28,10 @@ class ContractReceipt(unittest.TestCase):
             "runtime": {"inputs": per_log, "lines": 5, "companions": ["two"]},
             "operations": {"per_log": per_log},
             "report_sha256": {f"archive/{n}.tsv": "" for n in
-                              ("producer_contract", "ripple_contract", "recording_order", "draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "coverage", "pass_evidence", "jobs", "image_gaps", "refusal_impact", "probe_failures", "stage_consumers", "technique_families", "binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
+                              ("payload_ledger", "producer_contract", "ripple_contract", "recording_order", "draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "coverage", "pass_evidence", "jobs", "image_gaps", "refusal_impact", "probe_failures", "stage_consumers", "technique_families", "binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
             "bindings": {m: {"binding": 1, "references": 1, "passes": 1} for m in members},
+            "payload": dict(stages=2, references=2, bytes=8, reachable=4, unresolved=4,
+                            gap=0, tail=4, failed=0, unreferenced=0),
             "shader_integrity": {"stages": 2, "references": 2},
             "refusal_impact": {"references": 0},
             **{m: {"stages": 1, "references": 1, "passes": 1} for m in members},
