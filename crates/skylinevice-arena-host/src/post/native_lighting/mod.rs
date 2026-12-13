@@ -27,6 +27,8 @@ pub(crate) mod legacy;
 mod legacy_prelude;
 mod legacy_items;
 mod legacy_vertices;
+mod cascade_targets;
+mod weathering_inputs;
 mod legacy_live;
 mod legacy_link;
 mod legacy_raster;

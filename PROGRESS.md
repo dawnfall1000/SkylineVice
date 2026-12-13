@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72x](docs/engine/boundary-coverage/world62.md#world72x-ripple-draws-recorded-before-cascades) Row 20 recorded wind, border and ten mip blits after the 516-instance water grid. Row 34 MV-07 refused before reading its target cells. No submission yet.
-- **Next** - Resolve both standalone cascade colors, depth and pending initialization at 0644F760. Check the separate 0633AA60 and 0633B210 weathering calls inside MV-06. Verify nonempty ripple draws and the actual consumer.
+- **Last boot** - [world72y](docs/engine/boundary-coverage/world62.md#world72y-cascade-target-acquisition) recorded seven ripple items, three draws and ten blits. Both cascade colors resolved. MV-07 failed before submission.
+- **Next** - Resolve 08212500 synchronization and 0BE85BE0 depth publication independently. Stage the weathering snapshot and check both weathering calls. Verify shared resources and cascade lists.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+- 2026-12-13 [world72y](docs/engine/boundary-coverage/world62.md#world72y-cascade-target-acquisition) — Replaced the unconditional cascade plan refusal with target acquisition and an ordered wait boundary. Normal boot exposed two independent requirements. All 88 targeted tests passed with staged symbols.
 
 - 2026-12-13 [world72x coverage review](docs/design/renderer-coverage.md#world72x-review) — Strict replay over the existing boot window passed with 180 census tests. Added original ELF comparison across 1,971 roots and whole-body MainView inventory. Both converted walks missed the lighting and weathering call sites. Inspected local init and cascade shader extracts. The last normal boot remains world72x.
 

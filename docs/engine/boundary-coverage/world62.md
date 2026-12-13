@@ -2904,3 +2904,17 @@ The grid and ripple markers share frame owner 1, epoch 1154, slot 2, generation 
 The first subsequent refusal is MV-07 row 34, RenderCascadeShadowPrepass at 0644F760. The partial Zword result uses graph a02a4474c3dc23093a4e5554fe4c079de9b6131212ad80e5c9b1d669db3bf1c0 and artifact 8b1e3a6357346041268eb18f68adf0841f8f241135e238ef97716dccf2f37454. The live refusal occurs before reading the color cells. Stock tests both at 0644F7C5..0644F7E3 before selecting depth, so the enable byte alone cannot establish that the consumer needs targets. Inspect the two standalone color publications at 02F2DE3A and 02F2DE83, the depth owner and any pending clears together. Per-cascade work uses the pass list at 000AF2A0. Keep shadow phase geometry separate.
 
 The grouped main-view plan enters MV-06 only once. The original arms each call 019850A0, 0633AA60 and 0633B210 in order. The latter two weathering operations have no independent execution evidence from the ripple marker. Preserve the alternate arm and the 0633AA86 disabled publication to 0B3F55C0 when integrating the existing weathering owners. The main-view report lists both arms separately.
+
+### world72y cascade target acquisition
+
+The stage gate and boundary census passed for arena SHA-256 `53452ab6487d56b5869d021248ad9ffaaa4197e9d0f560184e82b0d99d58457c`. Normal startup in `target/ps5-kyty-world72y.log.err` recorded the previously unobserved nonempty ripple path. At epoch 1252 slot 1 generation 417 command 0xff24ee00d0, seven items yielded 42 vertices in the second list. The total was three draws and ten blits. The tail did not run. Recording stopped before submission.
+
+At row 34, view 0x102dd43600 selected the 0644F7A8 synchronization call. The dispatch enable at 0CDC79E0 was one. The later TLS and scheduling decisions are unresolved. Even the direct path at 082125B3 uses the current recording context. Preserve this dependency ahead of the view enable test. With the wait still open, the native path inspects independent inputs without issuing transitions or using a stale command buffer.
+
+| Cell | Wrapper | Backing | Resolution |
+| --- | --- | --- | --- |
+| 0BE85BD0 | 1018603A30 | 10185C5400 | A1R5G5B5_UNORM_PACK16 color |
+| 0BE85BD8 | 1018603E60 | 10185C5480 | R16_UNORM color |
+| 0BE85BE0 | 1018604370 | 10185C5500 | No native attachment resolved |
+
+The partial Zword graph and artifact for 0644F760 match world72x. The original factory call at 02F2DEE7 supplies engine format 37h, flags 48h to 0386A690. Check backing creation and publication separately from the depth view returned through 0386A89A. An unresolved attachment does not distinguish failure of creation, token publication or lookup. Neither pending clears nor shared bindings nor cascade lists were recorded. The weathering inspection was added after the staged DLL compiled. Its tests ran, but this boot contains no weathering snapshot.

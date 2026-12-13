@@ -27,6 +27,8 @@ use crate::startup_deferred_tiled_masks::NativeMaskReset;
 pub enum NativeStep {
     /// 019850A0 resolves the remaining list gates from its live child.
     LegacyFrame,
+    CascadeFrame { view: u64, cascades: u32, alternate: bool, wait: bool },
+    CascadeWait,
     /// `deferred_tiled` variation 2 through `startup_deferred_tiled_masks`.
     TileMaskReset,
     /// `PrepareDeferredLightingContextWork` 01984EA0: GPU timer begin
@@ -141,6 +143,11 @@ pub fn execute(
                 "required lighting step {} has no native owner: {why}",
                 step.step
             ),
+            Action::Native(NativeStep::CascadeWait) => super::cascade_targets::wait(title)?,
+            Action::Native(NativeStep::CascadeFrame { view, cascades, alternate, wait }) => {
+                super::cascade_targets::record(ctx, title, image, *view, *cascades, *alternate, *wait)
+                    .context("MV-07 cascade prepass")?;
+            }
             Action::Native(NativeStep::LegacyFrame) => {
                 super::legacy_live::record(ctx, image).context("MV-06 legacy frame")?;
             }
@@ -216,6 +223,11 @@ impl<P: LightingPass> NativePass for Native<P> {
         let snapshot = LightingSnapshot::capture(&title)
             .with_context(|| format!("{}: required lighting snapshot unreadable", self.0.name()))?;
         let plan = self.0.plan(ctx.gates, &snapshot);
+        if self.0.id() == PassId("MV-06") {
+            log_once("weathering-inputs", || {
+                format!("MV-06 weathering preflight {}", super::weathering_inputs::inspect(&title))
+            });
+        }
         execute(&self.0, &plan, ctx, &title, image, &mut LiveBackend)?;
         Ok(())
     }
@@ -278,30 +290,27 @@ impl LightingPass for CascadeShadowPrepass {
         69
     }
     /// Mixed: SelectRenderPhaseColorTargets + depth target + PrepareSelectedRenderTargets
-    /// (graphics targets) and the cascadeshadows per-cascade pass list via 000AF2A0 kind 1 (compute).
+    /// (graphics targets) and the per-cascade calls via 000AF2A0.
     fn domain(&self) -> Domain {
         Domain::Unspecified
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).prepass {
             CascadePrepass::NoView => vec![off("cascades", "cascade view [0BED0AC8] is null")],
+            CascadePrepass::Disabled if s.scene_flags & 2 != 0 => {
+                vec![native("cascade wait", NativeStep::CascadeWait)]
+            }
             CascadePrepass::Disabled => vec![off(
                 "cascades",
                 "cascade enable view+0x49F8 == 0 and +0x49F7 != 1",
             )],
-            CascadePrepass::Enabled { cascades } => vec![
-                skip(
-                    "targets",
-                    "SelectRenderPhaseColorTargets([0BE85BD0],[0BE85BD8]) + depth [0BE85BE0] + PrepareSelectedRenderTargets",
-                ),
-                skip(
-                    "per-cascade passes",
-                    format!(
-                        "{cascades} cascade(s): cascadeshadows technique row pass list via 000AF2A0 kind 1 \
-                         (compute), no native cascadeshadows_processing pipeline"
-                    ),
-                ),
-            ],
+            CascadePrepass::Enabled { cascades } => vec![native(
+                "cascade frame",
+                NativeStep::CascadeFrame {
+                    view: s.cascade_view, cascades, alternate: s.cascade_enable_alt == 1,
+                    wait: s.scene_flags & 2 != 0,
+                },
+            )],
         }
     }
 }

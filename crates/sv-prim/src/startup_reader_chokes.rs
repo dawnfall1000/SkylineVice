@@ -902,7 +902,7 @@ pub fn prepare_tracked_depth_stencil(
 
 /// Initialize a native attachment on first use; synchronize later uses even
 /// when the whole image is already in its attachment layout.
-fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding) -> Result<()> {
+pub fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding) -> Result<()> {
     let NativeBinding::Image { role, image, format, usage, clear, lease, .. } = binding else {
         bail!("buffer bound as attachment");
     };
