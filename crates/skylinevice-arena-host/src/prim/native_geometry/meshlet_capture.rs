@@ -59,7 +59,8 @@ fn dependency(buffer: vk::Buffer, before: bool) -> vk::BufferMemoryBarrier2<'sta
 
 fn initialize(image: usize) -> Result<()> {
     verify_tessellation_setup(image)?;
-    let [table, ..] = tessellation_buffers(image)?;
+    let bank = tessellation_buffers(image)?;
+    let table = &bank[0];
     let binding = table.binding();
     let words = initial_words();
     ensure!(
@@ -70,6 +71,7 @@ fn initialize(image: usize) -> Result<()> {
     with_recording(image, &mut |rec| {
         let frame = rec.key.context("missing CS673 recording generation")?;
         (rec.retain)(table.clone())?;
+        crate::startup_compute_items::reset_tessellation_indirect(image, frame, rec.command, &bank)?;
         let before = [dependency(binding.buffer, true)];
         let after = [dependency(binding.buffer, false)];
         // SAFETY: capture precedes the material rendering scope. The frame

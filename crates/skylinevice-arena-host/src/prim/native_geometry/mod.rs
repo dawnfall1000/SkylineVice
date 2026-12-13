@@ -56,6 +56,7 @@ pub(crate) mod submission;
 pub(crate) mod resource_access_entry;
 mod terrain_item;
 mod terrain_pair;
+mod terrain_banks;
 pub(crate) mod title_mem;
 pub(crate) mod transient_publish;
 pub(crate) mod vis_mode;

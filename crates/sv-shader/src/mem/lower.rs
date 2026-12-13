@@ -298,8 +298,42 @@ impl Lowerer<'_> {
             BufferData::TFormat { comps, d16, format } => {
                 self.tbuffer(x.0, res, b, comps, d16, format, byte)
             }
+            BufferData::Dwords(4) if b.kind == BufferKind::Store && self.refl.mesh_tasks_export == Some(pc) => {
+                let word = x.shr(byte, 2);
+                let len = x.0.buf_words(res)?;
+                Self::store_dwords(x.0, res, word, len, b.vdata, 4, true)
+            }
             ref d => self.access(x.0, res, b.kind, d, byte, b.vdata, b.cache.glc),
         }
+    }
+
+    fn store_dwords<E: Emit>(
+        em: &mut E, res: usize, word: E::V, len: E::V, vdata: u32, n: u32, export: bool,
+    ) -> Result<()> {
+        let mut x = Bits(em);
+        let active = x.0.lane_active();
+        let last = x.addk(word, n - 1);
+        let ok = x.0.cmp(Cmp::Ult, last, len);
+        let pred = x.0.and_bool(active, ok);
+        for k in 0..n {
+            let idx = x.addk(word, k);
+            let v = x.0.vgpr(vdata + k);
+            x.0.buf_store(res, idx, v, pred)?;
+        }
+        if export {
+            // Preserve the original predicate even on truncated banks. Only
+            // publish XYZ if the entire command fits, leaving word 7 alone.
+            let end = x.addk(word, 6);
+            let fits = x.0.cmp(Cmp::Ult, end, len);
+            let publish = x.0.and_bool(pred, fits);
+            let count = x.0.vgpr(vdata);
+            let one = x.k(1);
+            for (k, value) in [(4, count), (5, one), (6, one)] {
+                let idx = x.addk(word, k);
+                x.0.buf_store(res, idx, value, publish)?;
+            }
+        }
+        Ok(())
     }
 
     /// Untyped dword/byte/short access through a word array: shared by MUBUF and global memory.
@@ -308,6 +342,9 @@ impl Lowerer<'_> {
         let mut x = Bits(em);
         let word = x.shr(byte, 2);
         let len = x.0.buf_words(res)?;
+        if let (BufferKind::Store, BufferData::Dwords(n)) = (kind, *data) {
+            return Self::store_dwords(x.0, res, word, len, vdata, u32::from(n), false);
+        }
         let active = x.0.lane_active();
         let zero = x.k(0);
         match (kind, *data) {
@@ -319,16 +356,6 @@ impl Lowerer<'_> {
                     let v = x.0.buf_load(res, idx)?;
                     let v = x.0.sel(ok, v, zero);
                     x.0.set_vgpr(vdata + k, v);
-                }
-            }
-            (BufferKind::Store, BufferData::Dwords(n)) => {
-                let last = x.addk(word, u32::from(n) - 1);
-                let ok = x.0.cmp(Cmp::Ult, last, len);
-                let pred = x.0.and_bool(active, ok);
-                for k in 0..u32::from(n) {
-                    let idx = x.addk(word, k);
-                    let v = x.0.vgpr(vdata + k);
-                    x.0.buf_store(res, idx, v, pred)?;
                 }
             }
             (BufferKind::Load, BufferData::Byte { signed, d16 }) | (BufferKind::Load, BufferData::Short { signed, d16 }) => {
@@ -1077,6 +1104,7 @@ mod tests {
 
     /// Single-lane reference machine: the semantics the SPIR-V backend has to reproduce (x5 generalises it).
     struct Ref {
+        active: bool,
         v: [u32; 256],
         s: [u32; 128],
         bufs: Vec<Vec<u32>>,
@@ -1086,7 +1114,7 @@ mod tests {
 
     impl Ref {
         fn new() -> Self {
-            Ref { v: [0; 256], s: [0; 128], bufs: vec![], stride: 0, lds: vec![] }
+            Ref { active: true, v: [0; 256], s: [0; 128], bufs: vec![], stride: 0, lds: vec![] }
         }
     }
 
@@ -1143,7 +1171,7 @@ mod tests {
             }
         }
         fn lane_active(&mut self) -> u32 {
-            1
+            u32::from(self.active)
         }
         fn lane_id(&mut self) -> u32 {
             0
@@ -1235,6 +1263,33 @@ mod tests {
         let r = refl();
         let (inst, _) = MemInst::decode_at(words, 0).unwrap().unwrap();
         Lowerer { refl: &r }.lower(m, 0, &inst).unwrap();
+    }
+
+    #[test]
+    fn mesh_tasks_export_keeps_original_store_predicate_and_neighbor_bins() {
+        let (inst, _) = MemInst::decode_at(&[0xe078_1000, 0x8000_1506], 0).unwrap().unwrap();
+        let raw = [37, 1, 0, 0];
+        for (export, active, words) in [
+            (true, true, 24), (false, true, 24), (true, false, 24),
+            (true, true, 11), (true, true, 14), (true, true, 15),
+        ] {
+            let mut r = refl();
+            r.mesh_tasks_export = export.then_some(0);
+            let mut m = Ref::new();
+            m.active = active;
+            m.v[6] = 32;
+            m.v[21..25].copy_from_slice(&raw);
+            let mut expected = vec![0xabba_abba; words];
+            m.bufs.push(expected.clone());
+            Lowerer { refl: &r }.lower(&mut m, 0, &inst).unwrap();
+            if active && words >= 12 {
+                expected[8..12].copy_from_slice(&raw);
+                if export && words >= 15 {
+                    expected[12..15].copy_from_slice(&[37, 1, 1]);
+                }
+            }
+            assert_eq!(m.bufs[0], expected, "export={export} active={active} words={words}");
+        }
     }
 
     #[test]

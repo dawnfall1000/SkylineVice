@@ -2521,3 +2521,11 @@ The mounted terrain pairs use direct mesh linkage. The indirect dispatch source 
 Normal boot recorded CS2312 setup and CS674 for two bins starting at zero, then bound ordinal 9 at 0009B44A. Phase 2 at 000A4CDF needs the tier 12 command source. This does not establish descriptor consumption, submission or world display. The wet epoch wait at 065125D1 remains open.
 
 The strict archive check reconciled 29,912 passes and 52,747 references. Model layout checks now pass 4,047 of 20,749 cases. Interleaved log records preserve the second diagnostic. Six canonical names and comments verified on reopen, three pseudo-C entries refreshed including one header-only fallback, Zword revision 44.
+
+### world70zt Tier 12 GPU command export
+
+The 0009B250 and 00301320 mesh branches use TLS -10D0 as first bin and -10CC as count. AEA35 shifts the bin by five for the AEA6B call to 115B0 with [BDB04F8]. AE970 publishes six words per global bin plus the local index shifted 15. AEAF6 and 307508 consume the range. Zword's 115B0 result was partial. The [seven instruction sites](world70zt-names.tsv) were checked against ELF bytes and verified in reopened IDA. Three pseudo-C entries refreshed, one header-only. Zword sync verified 16,135 names.
+
+CS674 hash a9abd58844e07f16 emits its original four words at +0 and the native mesh command [computed X,1,1] at +16 using the same active predicate. This preserves zero work. CS673 resets the receipt and CS674 publishes only recorded intervals for the exact image, frame, command and bank allocations. MS5142 and MS5160 use R32_UINT views for metadata and pool. The draw path precomputes the per-bin pushes, retains all three buffers and records one indirect mesh call per bin. Ordering across different command buffers remains unsupported.
+
+Both world70zt and world70ztb used the same staged PE. Both reached 0369E580 and failed at the water epoch wait with 15 declarations. Neither recorded CS674, so the new draw is unverified in-game. Wet records 4 and 5 still lack readable writes and record 6 lacks a placed writer dependency. Do not signal the ticket until the actual producer work is ordered. Logs are target/ps5-kyty-world70zt{,b}.log.err.

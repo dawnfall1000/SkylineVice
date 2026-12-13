@@ -78,12 +78,13 @@ fn state<'a, 'b>(cx: &'a mut Ctx<'b>) -> &'a mut State {
 
 /// Lower a retail fast-launch NGG stage (as built by the FXDB adapter) to one MeshEXT module.
 pub fn lower_mesh(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered> {
-    lower_direct(input, opts, &Default::default())
+    lower_direct(input, opts, &Default::default(), &Default::default())
 }
 
 fn lower_direct(
     input: &StageInput<'_>,
     opts: &Options,
+    reflection: &crate::reflect::ReflectOptions,
     mirrors: &crate::varying_link::Mirrors,
 ) -> Result<MeshLowered> {
     ensure!(
@@ -103,7 +104,7 @@ fn lower_direct(
         code[at..at + 4].copy_from_slice(&((w & !0x007f_0000) | (2 << 16)).to_le_bytes());
         required_zero_user_bits.push((sel.user_dword, sel.mask));
     }
-    lower_linked_mesh_code(input, &code, opts, &Default::default(), required_zero_user_bits, mirrors)
+    lower_linked_mesh_code(input, &code, opts, reflection, required_zero_user_bits, mirrors)
 }
 
 // SPI_SHADER_PGM_RSRC2_GS.LDS_SIZE is in 128-dword blocks, unlike
@@ -184,6 +185,8 @@ pub fn lower_model_list_stage(
 #[derive(Clone, Copy)]
 pub enum MeshSelection<'a> {
     Direct,
+    /// Preserve direct specialization when a producer supplies typed views.
+    DirectWithReflection(&'a crate::reflect::ReflectOptions),
     Proxy(&'a crate::reflect::ReflectOptions),
     Model(&'a crate::reflect::ReflectOptions),
 }
@@ -197,9 +200,16 @@ impl MeshSelection<'_> {
         self, input: &StageInput<'_>, opts: &Options, mirrors: &crate::varying_link::Mirrors,
     ) -> Result<MeshLowered> {
         let reflection = match self {
-            Self::Direct => {
+            Self::Direct | Self::DirectWithReflection(_) => {
                 ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
-                return label_mesh_stage(input, lower_direct(input, opts, mirrors)?);
+                let defaults;
+                let reflection = if let Self::DirectWithReflection(r) = self {
+                    r
+                } else {
+                    defaults = Default::default();
+                    &defaults
+                };
+                return label_mesh_stage(input, lower_direct(input, opts, reflection, mirrors)?);
             }
             Self::Proxy(reflection) => {
                 ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);

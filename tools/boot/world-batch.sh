@@ -44,7 +44,7 @@ tests=(
     mounted_meshlet_tessellation_family meshlet_capture:: meshlet_inputs:: meshlet_constants:: meshlet_slots:: list_run:: native_render_phase:: top_down:: tessellation_flush:: startup_meshlet_resources:: startup_meshlet_tessellation::
     world_profile_admission_is_frozen_at_owner_publication profile_capture_failure_does_not_block world_profile_publication:: native_mainview:: startup_deferred_lighting_targets::tests
     native_rotating_rows:: startup_boundary_frame_flush:: frame_root_target material_bind::tests
-    model_pass::tests proxy_rows:: proxy_primary:: mesh_lists::
+    model_pass::tests terrain_banks::tests mesh_tasks_export_is_specific_to_mounted_cs674 proxy_rows:: proxy_primary:: mesh_lists::
     world_select::tests item_entry::tests depth_setup::tests model_image_bank_layout
     proxy_image_bank_layout
 )

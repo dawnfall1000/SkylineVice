@@ -1,0 +1,8 @@
+va	name	kind	comment
+000A4ED5	LoadModelTessellatedBinCount	code	Tier >=12 after TLS -10D3 skip and lane selection. Count TLS -10CC, first TLS -10D0. Zero count jumps to AEAED.
+000AE970	PublishModelTessellatedBinScalar	code	Linked user dword [pass+56]+[row+B] receives 6*absoluteBin | (localIndex<<15). Both cursors advance at AE8E1.
+000AEA6B	EmitModelTessellatedIndirectBin	code	Calls 115B0 with [BDB04F8] and byte offset absoluteBin<<5 from AEA35. The native Vulkan projection is separate from the original command words.
+000AEAF6	ConsumeModelTessellatedBinRange	code	Advance TLS -10D0 to the next bin and clear -10CC after the loop including empty range. Compare 307508.
+00307320	BeginSiblingTessellatedBinDraw	code	00301320 family loads the linked pass and row for each bin after 305ACE count and 305AD4 first. Local index begins at zero.
+00307508	ConsumeSiblingTessellatedBinRange	code	Update TLS -10D0 and clear -10CC as in AEAF6. The 305AA9 skip bypasses consumption.
+00312E44	AdvanceTessellationSetupBinRange	code	Advance -10D0 by previous -10CC and select the next count with the unsigned 1000h limit before 312E6C. No CPU readback of command contents.

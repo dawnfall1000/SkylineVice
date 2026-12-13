@@ -823,6 +823,8 @@ pub struct SiteRes {
 pub struct Reflection {
     pub bindings: Vec<ReflectedBinding>,
     pub sites: BTreeMap<u32, SiteRes>,
+    /// Validated store that also publishes a VkDrawMeshTasksIndirectCommandEXT.
+    pub(crate) mesh_tasks_export: Option<u32>,
     pub(crate) buffer_indices: BTreeMap<u32, IndexLoad>,
     pub(crate) image_indices: BTreeMap<u32, IndexLoad>,
     /// Sample-instruction pc -> the S# table index load (runtime-indexed sampler array).
@@ -951,8 +953,20 @@ impl StorageImageFormat {
     }
 }
 
+/// The owner proves a 32-byte bin stride, unused bytes 16..28, and X in
+/// the first word of the original store. Keep the native command adjacent
+/// to the original record so both consumers see one GPU-produced generation.
+#[derive(Clone, Debug)]
+pub struct MeshTasksExport {
+    pub pc: u32,
+    pub instruction: [u32; 2],
+    pub source: ResourcePath,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ReflectOptions {
+    /// Opt in only for the exact mounted producer and its matching indirect bank.
+    pub mesh_tasks_export: Option<MeshTasksExport>,
     /// Read-only constant buffers read only by `s_buffer_load` become uniform buffers instead of
     /// read-only storage buffers (off by default: engine views have no 64 KiB range guarantee).
     pub prefer_uniform: bool,
@@ -1267,6 +1281,16 @@ impl Resolver<'_> {
 
 /// Reflect `prog` against the stage's user-data size. `input.user_sgprs` is the user-data dword count.
 pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) -> Result<Reflection, ReflectError> {
+    if let Some(export) = &opts.mesh_tasks_export {
+        let pc = export.pc;
+        if input.stage != crate::api::Stage::Compute
+            || !input.compute.as_ref().is_some_and(|c| c.workgroup == [32, 1, 1])
+            || !prog.ins.iter().any(|i| i.pc == pc && i.enc == Enc::MUBUF
+                && i.name == "buffer_store_dwordx4" && i.nw == 2 && i.w[..2] == export.instruction)
+        {
+            return Err(ReflectError::Unsupported { pc, what: "mesh task export stage or store changed".into() });
+        }
+    }
     let blocks = build_blocks(prog);
     let mut pending_uint_mip = opts.runtime_uint_mip_loads.clone();
     let mut pending_r32 = opts.runtime_r32_stores.clone();
@@ -1957,7 +1981,19 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let samp = sk.and_then(|k| samp_index.get(&k).copied());
         site_map.insert(pc, SiteRes { res, samp });
     }
-    Ok(Reflection { bindings: out, sites: site_map, buffer_indices, image_indices, sampler_indices, ds_m0 })
+    let mesh_tasks_export = if let Some(export) = &opts.mesh_tasks_export {
+        let pc = export.pc;
+        let binding = site_map.get(&pc).and_then(|site| site.res).and_then(|res| out.get(res));
+        if !binding.is_some_and(|b| b.writable && b.kind == DescKind::StorageBuffer
+            && !b.origin.dynamic && b.origin.to_path() == export.source)
+        {
+            return Err(ReflectError::Unsupported { pc, what: "mesh task export needs its proven writable bank".into() });
+        }
+        Some(pc)
+    } else {
+        None
+    };
+    Ok(Reflection { bindings: out, sites: site_map, buffer_indices, image_indices, sampler_indices, ds_m0, mesh_tasks_export })
 }
 
 fn api_dim(d: crate::mem::model::SpvDim) -> ApiDim {
@@ -2341,6 +2377,41 @@ pub fn check_binding_compat(b: &ReflectedBinding, facts: &BindingFacts) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mesh_tasks_export_requires_exact_live_store_and_source() {
+        let words = [
+            0xf408_0000u32, 0xfa00_0020, // s_load_dwordx4 s[0:3], s[0:1], 0x20
+            0xe078_1000, 0x8000_1506, // buffer_store_dwordx4 v[21:24], v6, s[0:3], 0 offen
+            0xbf81_0000,
+        ];
+        let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let mut input = StageInput::new(crate::StageKey::default(), crate::Stage::Compute, &code);
+        input.user_sgprs = 2;
+        input.compute = Some(crate::ComputeIn { workgroup: [32, 1, 1], ..Default::default() });
+        let mut opts = ReflectOptions::default();
+        assert_eq!(reflect(&prog, &input, &opts).unwrap().mesh_tasks_export, None);
+        let export = MeshTasksExport {
+            pc: 8,
+            instruction: [words[2], words[3]],
+            source: ResourcePath::user(0, 0x20),
+        };
+        opts.mesh_tasks_export = Some(export.clone());
+        assert_eq!(reflect(&prog, &input, &opts).unwrap().mesh_tasks_export, Some(8));
+        for invalid in [
+            MeshTasksExport { pc: 16, ..export.clone() },
+            MeshTasksExport { source: ResourcePath::user(0, 0x10), ..export.clone() },
+            MeshTasksExport { instruction: [words[2] ^ 4, words[3]], ..export.clone() },
+            MeshTasksExport { instruction: [words[2], words[3] ^ 1], ..export.clone() },
+        ] {
+            opts.mesh_tasks_export = Some(invalid);
+            assert!(reflect(&prog, &input, &opts).is_err());
+        }
+        opts.mesh_tasks_export = Some(export);
+        input.compute.as_mut().unwrap().workgroup[0] = 64;
+        assert!(reflect(&prog, &input, &opts).is_err());
+    }
 
     fn terrain_roles(stage: crate::api::Stage, table: u32, mip: u32, store: u32, opts: &ReflectOptions)
         -> Result<Reflection, ReflectError>

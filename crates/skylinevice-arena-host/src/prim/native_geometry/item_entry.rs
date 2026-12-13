@@ -453,6 +453,7 @@ pub(super) fn prepare_model(
 pub(super) fn emit_model(
     image: usize, ctx: usize, draw: ModelDraw, work: Option<&super::model_work::ModelWork>,
     material: Option<&super::material_bind::ModelPayload>,
+    bins: Option<super::model_pass::Bins>,
 ) -> Result<()> {
     ensure!(material.is_none() || matches!(draw.op, GeomOp::DirectIndexAuto { .. }),
         "prebuilt material requires a model mesh draw");
@@ -460,7 +461,7 @@ pub(super) fn emit_model(
     ensure!(ptr(&ImageMemory::live()?, ctx + draws::CTX_PASS)? == draw.pass,
         "model draw pass changed before emission");
     let status = emit_item(image, ctx, draw, |count| {
-        mesh_route::record_model(image, ctx, count, work, material)?;
+        mesh_route::record_model(image, ctx, count, work, material, bins)?;
         Ok(draws::NATIVE)
     })?;
     ensure!(status == draws::NATIVE, "model indexed draw returned {status} without a native emitter");

@@ -13897,6 +13897,7 @@ va	kind	text
 000A4C8D	line_rpt	world66i [cc02c770545a:2] | world66ht job 70 model handoff. Observed TLS flags 1043h, tier 8, seven meshlets and terrain_lod_grass_wetness pass 0. The fallback selects 00300380 with implicit instance count.
 000A4CDF	line_rpt	world66h [652c8e84ec43:7] | After TLS housekeeping, R12B selects mesh versus indexed. Native draw consumes the already prepared item for this invocation and returns at A615D.
 000A4D22	line_rpt	world64w [fe9223d43882:12] | Below 12 enters the linked mesh program check at 000A6E68. Separate from the lane visibility mode.
+000A4ED5	line_rpt	world70zt [b81fc4228075:2] | Tier >=12 after TLS -10D3 skip and lane selection. Count TLS -10CC, first TLS -10D0. Zero count jumps to AEAED.
 000A4F21	line_rpt	world66g [45b2d4a01b54:13] | Stage zero equal side keys also require equal layout byte +50. Difference or absent side sets 1011 at A4F32.
 000A5122	line_rpt	world64w [fe9223d43882:8] | Read item+8. The raw vertex range uses root+8 count times the low 12 bits of the word at root+Ch.
 000A5170	line_rpt	world64w [fe9223d43882:9] | Read item+40h wrapper, then wrapper[0]+28h view pointer at 000A517F. Table A slot is 0E3D036A shifted right two.
@@ -14066,8 +14067,11 @@ va	kind	text
 000AE701	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AE7DB	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AE8AF	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+000AE970	line_rpt	world70zt [b81fc4228075:3] | Linked user dword [pass+56]+[row+B] receives 6*absoluteBin | (localIndex<<15). Both cursors advance at AE8E1.
 000AE9DD	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000AEA16	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+000AEA6B	line_rpt	world70zt [b81fc4228075:4] | Calls 115B0 with [BDB04F8] and byte offset absoluteBin<<5 from AEA35. The native Vulkan projection is separate from the original command words.
+000AEAF6	line_rpt	world70zt [b81fc4228075:5] | Advance TLS -10D0 to the next bin and clear -10CC after the loop including empty range. Compare 307508.
 000AEBC7	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AEC79	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AED58	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -21663,8 +21667,10 @@ va	kind	text
 0030704B	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDrawIndirect, NID 1q1titRBL6o, target ELF VA 0x8f69150
 003070DB	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
 0030723D	line_rpt	world66u [2968a7fcd692:18] | Tier below twelve and empty pass +20h and +28h call 00300380 on the selected wrapper with zero list argument.
+00307320	line_rpt	world70zt [b81fc4228075:6] | 00301320 family loads the linked pass and row for each bin after 305ACE count and 305AD4 first. Local index begins at zero.
 003073F3	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00307423	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+00307508	line_rpt	world70zt [b81fc4228075:7] | Update TLS -10D0 and clear -10CC as in AEAF6. The 305AA9 skip bypasses consumption.
 003075F2	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 00307710	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 00307917	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -21801,6 +21807,7 @@ va	kind	text
 00312DEA	line_rpt	world64q [6de0a1ac20f0:9] | If wrapper absent or mode outside 4 and 5, return incoming mode unless TLS -10D3h is set, then suppress with 16.
 00312E22	line_rpt	world64q [6de0a1ac20f0:10] | FF setup selector returns TLS byte -10D3h shifted left by four. Execute with zero returns mode zero.
 00312E39	line_rpt	world64q [6de0a1ac20f0:11] | Execution after setup technique hit. Advance TLS -10D0h by previous -10CCh before accounting for EDX blocks.
+00312E44	line_rpt	world70zt [b81fc4228075:8] | Advance -10D0 by previous -10CC and select the next count with the unsigned 1000h limit before 312E6C. No CPU readback of command contents.
 00312F38	line_rpt	world67a [8dbfbc5242a1:7] | Two compute scalars, 16 bins and 1134Fh encoding shifts 15,13,17. Per-bin ranges occupy 2A0000h words total.
 00312FB1	line_rpt	world67a [8dbfbc5242a1:8] | CS673, one 32-lane group. First 16 lanes write six R32_UINT values each into the first startup tessellation buffer.
 00313098	line_rpt	world67a [8dbfbc5242a1:9] | Reads guest TLS minus 10D8h after the setup join, before testing the geometry meshlet count.

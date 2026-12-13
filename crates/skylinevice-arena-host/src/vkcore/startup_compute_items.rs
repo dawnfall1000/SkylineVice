@@ -311,11 +311,13 @@ pub(crate) fn prepare_capture(
 
 #[path = "tessellation_flush.rs"]
 mod tessellation_flush;
+pub(crate) use tessellation_flush::{reset_tessellation_indirect, tessellation_indirect};
 
 pub(crate) struct CaptureFlush {
     route: Arc<Route>,
     binds: ComputeBinds,
     values: [u32; 4],
+    bank: [Arc<crate::startup_meshlet_resources::StartupMeshletBuffer>; 4],
 }
 
 impl CaptureFlush {
@@ -328,8 +330,8 @@ impl CaptureFlush {
     }
 
     fn group(image: usize, route: Arc<Route>, first: u32, count: u32) -> Result<Self> {
-        let (binds, values) = tessellation_flush::prepare(image, &route.plan, first, count)?;
-        Ok(Self { route, binds, values })
+        let (binds, values, bank) = tessellation_flush::prepare(image, &route.plan, first, count)?;
+        Ok(Self { route, binds, values, bank })
     }
 
     /// 000AF89D..000B18B6. The prior compute barrier already made the
@@ -348,8 +350,7 @@ impl CaptureFlush {
             self.values.get(dword.checked_sub(2)?).copied()
         }, DispatchGroups::Direct([1, 1, 1]), &mut |work| {
             crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
-                rec.key.context("missing CS674 recording generation")?;
-                work(rec)
+                tessellation_flush::record_flush(image, rec, &self.bank, self.values, work)
             })
         })?;
         ensure!(recorded, "missing CS674 recording");

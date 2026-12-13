@@ -339,11 +339,6 @@ pub(crate) fn lower_mesh_variant(
     if matches!(selection, Selection::Proxy | Selection::Model | Selection::ModelBaseCube) {
         reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
     }
-    let route = match selection {
-        Selection::Model | Selection::ModelBaseCube => MeshSelection::Model(&reflection),
-        Selection::Proxy => MeshSelection::Proxy(&reflection),
-        Selection::Direct | Selection::Cleared => MeshSelection::Direct,
-    };
     // Both halves of a packed varying and P0 mirrors must agree before
     // either program enters the cache. Keep the chosen list route intact.
     let pixel = fragment.map(|id| sv_shader::fxdb::pass_stage_input(readiness, pass, id)).transpose()?;
@@ -369,7 +364,20 @@ pub(crate) fn lower_mesh_variant(
         let [first, second, store] = pair.sites;
         pixel_reflection.runtime_uint_mip_loads.extend([first, second]);
         pixel_reflection.runtime_r32_stores.insert(store);
+        if super::terrain_pair::shared_record(pair.mesh.0, pair.pixel.0) {
+            // 029940E6 / 02994159 publish R32_UINT views for the mounted
+            // 4DC1BCCC and E75C234D semantics. Other direct pairs retain defaults.
+            for path in ["USER[2]+0x1a0", "USER[2]+0x1160"] {
+                reflection.comp_hints.insert(path.into(), sv_shader::Comp::Uint);
+            }
+        }
     }
+    let route = match selection {
+        Selection::Model | Selection::ModelBaseCube => MeshSelection::Model(&reflection),
+        Selection::Proxy => MeshSelection::Proxy(&reflection),
+        Selection::Direct if !reflection.comp_hints.is_empty() => MeshSelection::DirectWithReflection(&reflection),
+        Selection::Direct | Selection::Cleared => MeshSelection::Direct,
+    };
     let (mesh, paired_pixel) = if let Some(ps) = pixel.as_ref() && needs_mesh_link(&input, ps)? {
         // Offline inventories have no negotiated device. The live path
         // selects its interface before either stage enters the device cache.

@@ -267,7 +267,8 @@ impl InstLower for Memory {
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
-        if cx.reflection_options.base_cube_gradients.is_empty() && !prog.ins.iter().any(|i| self.claims(i)) {
+        if cx.reflection_options.mesh_tasks_export.is_none()
+            && cx.reflection_options.base_cube_gradients.is_empty() && !prog.ins.iter().any(|i| self.claims(i)) {
             return Ok(());
         }
         let reflection = reflect(prog, cx.input, &cx.reflection_options)?;

@@ -173,6 +173,7 @@ pub(crate) fn lower_pass_stage_with_features(
     if let Some(hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
+    ensure!((id.family, id.ordinal) != (5, 674), "CS674 indirect producer hash changed");
     lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
 }
 
@@ -268,6 +269,15 @@ fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option
     // selects the coarser integral v10 when the rectangle exceeds 4.
     // E9C/F04/F70/FD4 use the same red channel and border sampler.
     hints.integral_red_border_gather = matches!(id.ordinal, 656 | 665);
+    if id.ordinal == 674 {
+        // 000AEA35..000AEA6B selects a 32-byte bin. The first 16 bytes
+        // are still read by the title. Emit Vulkan XYZ in the unused tail.
+        hints.mesh_tasks_export = Some(sv_shader::reflect::MeshTasksExport {
+            pc: 0x1b0,
+            instruction: [0xe078_1000, 0x8000_1506],
+            source: sv_shader::ResourcePath::user(0, 0x20),
+        });
+    }
     for &offset in offsets {
         hints.comp_hints.insert(sv_shader::ResourcePath::user(user, offset).key(), sv_shader::Comp::Uint);
     }
@@ -478,6 +488,20 @@ mod tests {
         assert!(error.to_string().contains("fragmentStoresAndAtomics"));
         stage.stage = Stage::Compute;
         check_enabled_features(&stage, disabled)
+    }
+
+    #[test]
+    fn mesh_tasks_export_is_specific_to_mounted_cs674() {
+        let id = StageId { family: 5, ordinal: 674 };
+        let hash = 0xa9ab_d588_44e0_7f16;
+        let export = meshlet_culling_hints(id, || hash).unwrap().mesh_tasks_export.unwrap();
+        assert_eq!(export.pc, 0x1b0);
+        assert_eq!(export.instruction, [0xe078_1000, 0x8000_1506]);
+        assert_eq!(export.source, sv_shader::ResourcePath::user(0, 0x20));
+        assert!(meshlet_culling_hints(id, || hash ^ 1).is_none());
+        assert!(meshlet_culling_hints(StageId { family: 4, ..id }, || hash).is_none());
+        let sibling = StageId { ordinal: 673, ..id };
+        assert!(meshlet_culling_hints(sibling, || 0x4c28_5ce6_627f_4288).unwrap().mesh_tasks_export.is_none());
     }
 
     #[test]

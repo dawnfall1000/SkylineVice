@@ -110,6 +110,23 @@ fn probe(db: &EffectReadiness, pair: &Pair, ordinal: usize) -> Result<()> {
         "unexpected specialization"
     );
     let mesh = &mesh.lowered;
+    if matches!((ms.key.ordinal, ps.key.ordinal), (5142, 5116) | (5160, 5138)) {
+        for offset in [0x1a0, 0x1160] {
+            let path = sv_shader::ResourcePath::user(2, offset);
+            let mut matching = mesh.descriptors.iter().filter(|d| d.source == path);
+            let d = matching.next().with_context(|| format!("missing {}", path.key()))?;
+            ensure!(
+                matching.next().is_none()
+                    && !d.writable
+                    && d.detail == sv_shader::BindingDetail::Single
+                    && d.kind == (sv_shader::DescKind::TexelBuffer {
+                        storage: false,
+                        comp: sv_shader::Comp::Uint,
+                    }),
+                "expected one read-only UINT descriptor at {}, got {d:?}", path.key()
+            );
+        }
+    }
     ensure!(
         mesh.uses_lds_dwords == 3584 + 128 + 4 + 1,
         "unexpected mesh shared memory charge {}",

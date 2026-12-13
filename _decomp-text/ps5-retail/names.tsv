@@ -1267,6 +1267,7 @@ va	name	kind
 000A4C8D	CheckModelItemPostBindTls	code
 000A4CDF	SelectInlineModelGeometryDraw	code
 000A4D22	TestDirectWorldMeshletTier	code
+000A4ED5	LoadModelTessellatedBinCount	code
 000A4F21	CompareModelMaterialFirstUserDword	code
 000A5122	LoadWorldMeshRawVertexRoot	code
 000A5170	LoadWorldMeshletViewFromWrapper	code
@@ -1423,8 +1424,11 @@ va	name	kind
 000AE701	call_sceKernelWaitSema_ae701	code
 000AE7DB	call_sceKernelWaitSema_ae7db	code
 000AE8AF	call_sceKernelWaitSema_ae8af	code
+000AE970	PublishModelTessellatedBinScalar	code
 000AE9DD	call_sceAgcCbSetShRegisterRangeDirect_ae9dd	code
 000AEA16	call_sceAgcCbSetShRegisterRangeDirect_aea16	code
+000AEA6B	EmitModelTessellatedIndirectBin	code
+000AEAF6	ConsumeModelTessellatedBinRange	code
 000AEBC7	call_sceKernelWaitSema_aebc7	code
 000AEC79	call_sceKernelWaitSema_aec79	code
 000AED58	call_sceKernelWaitSema_aed58	code
@@ -5724,8 +5728,10 @@ va	name	kind
 0030704B	call_sceAgcDcbDrawIndirect_30704b	code
 003070DB	call_sceAgcDcbSetShRegistersIndirect_3070db	code
 0030723D	CallRetailModelMeshTierFallback	code
+00307320	BeginSiblingTessellatedBinDraw	code
 003073F3	call_sceAgcCbSetShRegisterRangeDirect_3073f3	code
 00307423	call_sceAgcCbSetShRegisterRangeDirect_307423	code
+00307508	ConsumeSiblingTessellatedBinRange	code
 003075F2	call_sceAgcJumpPatchSetTarget_0300_3075f2	code
 00307917	call_sceAgcCbSetShRegisterRangeDirect_307917	code
 0030792C	call_sceAgcGetDataPacketPayloadAddress_0090_30792c	code
@@ -5809,6 +5815,7 @@ va	name	kind
 00312DEA	ResolveMeshletModeWithoutSetup	code
 00312E22	ResolveMissingMeshletSetupSelector	code
 00312E39	BeginMeshletSetupExecution	code
+00312E44	AdvanceTessellationSetupBinRange	code
 00312F38	PackMeshletTessellationBinLayout	code
 00312FB1	DispatchMeshletTessellationSetup	code
 00313098	LoadMeshletReservationCursor	code

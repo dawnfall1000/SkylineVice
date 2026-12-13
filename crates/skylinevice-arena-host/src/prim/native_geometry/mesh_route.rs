@@ -118,6 +118,7 @@ pub(crate) fn register_draw_enable() {
 pub(super) fn record_model(
     image: usize, ctx: usize, count: u32, work: Option<&super::model_work::ModelWork>,
     payload: Option<&super::material_bind::ModelPayload>,
+    bins: Option<super::model_pass::Bins>,
 ) -> Result<()> {
     let mut label = PassLabel::default();
     ensure!(sv_frame::thread_render_state::current() == Some(ctx), "model mesh recording block");
@@ -126,7 +127,7 @@ pub(super) fn record_model(
         ((ctx + CTX_WORK) as *mut u8).write(1);
         label.handle = rd(ctx + draws::CTX_PASS);
     }
-    record(image, ctx, count, &mut label, None, work, payload)
+    record(image, ctx, count, &mut label, None, work, payload, bins)
         .with_context(|| {
             let material = payload
                 .map(|payload| model_material::diagnostic(image, payload)).unwrap_or_default();
@@ -144,7 +145,7 @@ pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u3
             ((ctx + CTX_WORK) as *mut u8).write(1);
             label.handle = rd(ctx + draws::CTX_PASS);
         }
-        record(image, ctx, count, &mut label, None, None, None)
+        record(image, ctx, count, &mut label, None, None, None, None)
     }));
     match result {
         Ok(Ok(())) => {}
@@ -537,9 +538,12 @@ fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<Meshle
 }
 
 fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: Option<proxy_primary::Primary>,
-    work: Option<&super::model_work::ModelWork>, payload: Option<&super::material_bind::ModelPayload>) -> Result<()> {
+    work: Option<&super::model_work::ModelWork>, payload: Option<&super::material_bind::ModelPayload>,
+    bins: Option<super::model_pass::Bins>) -> Result<()> {
     // Material selection precedes 00300380. Only its list arm owns CS656.
-    let model_draw = work.is_some() || payload.is_some();
+    let model_draw = work.is_some() || payload.is_some() || bins.is_some();
+    ensure!(bins.is_none() || (primary.is_none() && work.is_none() && payload.is_some()),
+        "tessellation requires its bound material and no visibility list");
     let env = services::job_env().context("mesh job environment")?;
     ensure!(env.image == image && env.tls >= TECHNIQUE_TLS_OFFSET, "mesh draw without a matching job image and TLS");
     let mem = ImageMemory::live().context("mesh title image")?;
@@ -638,6 +642,17 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let material = payload.map(|payload| {
             model_material::claim(&mut plan, &program.pass, payload.kind).map(|layout| (layout, payload))
         }).transpose().context("model material layout")?;
+        let terrain = if let Some(span) = bins {
+            ensure!(matches!(material.as_ref(), Some((model_material::ModelMaterial::FourLayer(_), _))),
+                "missing tessellation material for {name} pass {ordinal}");
+            let frame = rec.key.context("missing terrain recording generation")?;
+            let lease = crate::startup_compute_items::tessellation_indirect(
+                image, frame, rec.command, span.first, span.count)?;
+            extra.extend(super::terrain_banks::claim(image, &mut plan, &program.pass)?);
+            let buffer = lease.binding().buffer;
+            (rec.retain)(lease);
+            Some((span, buffer))
+        } else { None };
         let proxy_material = if primary.is_some() && proxy_contract::material_word(&input).is_some() {
             let source = super::material_bind::proxy_material_image(image, env.tls, ctx, label.handle)
                 .context("proxy texture from prebuilt material")?;
@@ -754,7 +769,20 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let mut plan = binder::bind_request_views(&request, &programs, plan)
             .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
-        let mesh_push = if let (None, Some(_)) = (list_word, material.as_ref()) {
+        let mut terrain_commands = Vec::new();
+        let mesh_push = if let Some((span, buffer)) = terrain {
+            let strides = model_material::terrain_strides(&plan)?;
+            for (word, offset) in span.commands() {
+                let constants = proxy_primary::pack_with_strides(&plan, word, Some(0), Some(strides),
+                    |name, original| {
+                        ensure!(matches!(original, 0 | 2), "unexpected terrain bank {name}");
+                        Ok(4)
+                    })?;
+                terrain_commands.push((buffer, offset, constants));
+            }
+            let first = terrain_commands.first().context("missing terrain command")?;
+            Some(proxy_primary::finish_push(&mut plan, first.2.clone())?)
+        } else if let (None, Some(_)) = (list_word, material.as_ref()) {
             // Direct material meshes use the linked scalar and a private record at
             // byte zero. Resolve reflected stride fields from their live views.
             let push = if matches!(material.as_ref(), Some((model_material::ModelMaterial::FourLayer(_), _))) {
@@ -847,7 +875,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
         let command = rows.as_ref().map(|r| r.command)
             .or_else(|| model.as_ref().map(|m| ProxyCommand::Indirect { buffer: m.indirect, offset: 0 }));
-        let calls = if command.is_some() {
+        let calls = if command.is_some() || terrain.is_some() {
             ensure!(sets.len() == 1, "primary mesh draw requires set zero");
             Vec::new()
         } else {
@@ -868,7 +896,21 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let _extent = chokes::begin_mesh_rendering(rec, image, ctx).context("mesh begin rendering")?;
             rec.device.cmd_set_viewport(rec.command, 0, &[viewport]);
             rec.device.cmd_set_scissor(rec.command, 0, &[scissor]);
-            let result = if let Some(command) = command {
+            let result = if let Some((span, buffer)) = terrain {
+                let layout = pipeline.layouts.pipeline_layout;
+                rec.device.cmd_bind_pipeline(rec.command, vk::PipelineBindPoint::GRAPHICS, pipeline.pipeline);
+                rec.device.cmd_bind_descriptor_sets(rec.command, vk::PipelineBindPoint::GRAPHICS, layout, 0, &sets, &[]);
+                for (bank, offset, constants) in &terrain_commands {
+                    for (flags, at, bytes) in constants {
+                        rec.device.cmd_push_constants(rec.command, layout, *flags, *at, bytes);
+                    }
+                    loader.cmd_draw_mesh_tasks_indirect(rec.command, *bank, *offset, 1, 12);
+                }
+                sv_core::startup_guard_log::observe_once("model mesh indirect recorded", label.handle as u64, ||
+                    format!("effect={name} pass={ordinal} stage={vertex:?} frame={:?} CS674 first={} bins={} indirect={buffer:?}",
+                        rec.key, span.first, span.count));
+                Ok(())
+            } else if let Some(command) = command {
                 let layout = pipeline.layouts.pipeline_layout;
                 rec.device.cmd_bind_pipeline(rec.command, vk::PipelineBindPoint::GRAPHICS, pipeline.pipeline);
                 rec.device.cmd_bind_descriptor_sets(rec.command, vk::PipelineBindPoint::GRAPHICS, layout, 0, &sets, &[]);

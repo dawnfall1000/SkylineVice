@@ -77,6 +77,55 @@ enum MeshPath {
     Skip,
     Direct,
     Indirect(ModelWork),
+    Tessellation(Bins),
+}
+
+// 000AE8E1 and 00307320 advance one six-word metadata record and one
+// 32-byte command per bin. The high field is local to this material.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bins {
+    pub first: u32,
+    pub count: u32,
+}
+
+impl Bins {
+    fn new(first: u32, count: u32) -> Result<Self> {
+        ensure!(count != 0 && first.checked_add(count).is_some_and(|end| end <= 4096),
+            "tessellation bank range {first}+{count}");
+        Ok(Self { first, count })
+    }
+
+    pub fn commands(self) -> impl Iterator<Item = (u32, u64)> {
+        (0..self.count).map(move |local| {
+            let bin = self.first + local;
+            (6 * bin | (local << 15), u64::from(bin) * 32 + 16)
+        })
+    }
+
+    fn finish(self, mem: &mut impl TitleMemory, tls: usize) -> Result<()> {
+        mem.put_u32(tls - 0x10d0, self.first + self.count)?;
+        mem.put_u32(tls - 0x10cc, 0)
+    }
+}
+
+fn tessellation_lane(mem: &mut impl TitleMemory, tls: usize, ctx: usize, flags: u16) -> Result<()> {
+    // The command context and its queue counters are native. Keep the CPU
+    // transitions at 000A4E1B and 000A92B4, including both saved ranges.
+    if flags & 1 != 0 {
+        if flags & 8 == 0 {
+            mem.put_u8(tls - 0x1190, flags as u8 | 8)?;
+        } else if flags & 16 != 0 {
+            if mem.u32_at(tls - 0x1104)? == mem.u32_at(ctx + 0x12120)? {
+                for src in [tls - 0x1178, tls - 0x1158] {
+                    let value = mem.u64_at(src)?;
+                    mem.put_u64(src - 8, value)?;
+                    mem.put_u64(src, 0)?;
+                }
+            }
+            mem.put_u8(tls - 0x1190, flags as u8 & !16)?;
+        }
+    }
+    Ok(())
 }
 
 // 00300521..00300555 selects the override's raster index when installed.
@@ -96,10 +145,6 @@ fn fallback(
     pass: usize,
 ) -> Result<MeshPath> {
     let tier = mem.u8_at(ctx + 0x125d3)?;
-    ensure!(
-        tier < 12,
-        "model mesh tier {tier} needs the indirect producer"
-    );
     if mem.u8_at(tls - 0x10d3)? != 0 {
         return Ok(MeshPath::Skip);
     }
@@ -108,6 +153,23 @@ fn fallback(
         flags &= !1;
         mem.put_u8(tls - 0x1190, flags as u8)?;
         mem.put_u8(tls - 0x10c1, 1)?;
+    }
+    if tier >= 12 {
+        tessellation_lane(mem, tls, ctx, flags)?;
+        let count = mem.u32_at(tls - 0x10cc)?;
+        if count == 0 {
+            return Ok(MeshPath::Skip);
+        }
+        let bins = Bins::new(mem.u32_at(tls - 0x10d0)?, count)?;
+        let row = mem.u64_at(ctx + 0x125d8)? as usize;
+        ensure!(row != 0, "missing tessellation pass row");
+        let id = mem.u8_at(row + 11)?;
+        let layout = native_pass_user_bytes(image, pass).context("missing tessellation layout")?;
+        let (base, size) = linked_scalar_window(&layout).context("missing tessellation scalar window")?;
+        ensure!(id < size && usize::from(base) + usize::from(id) == 10,
+            "tessellation USER10 mapping {base}+{id} size={size}");
+        direct_scalar(mem, ctx, 10)?;
+        return Ok(MeshPath::Tessellation(bins));
     }
     let record = mem.u64_at(ctx + 0x125d8)? as usize;
     ensure!(record != 0, "model mesh missing its pass row");
@@ -211,10 +273,15 @@ fn step(
             let Pending { draw, material, .. } = PENDING.with(|s| take(&mut s.borrow_mut(), frame, ctx))?;
             // The bound material belongs to the selected pass. Only the
             // indirect branch needs a culling dispatch and visibility list.
+            let mut bins = None;
             let work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
                 match fallback(&mut mem, image, ctx, tls, draw.pass)? {
                     MeshPath::Skip => return Ok(HANDLED),
                     MeshPath::Direct => None,
+                    MeshPath::Tessellation(span) => {
+                        bins = Some(span);
+                        None
+                    }
                     MeshPath::Indirect(work) => Some(work),
                 }
             } else {
@@ -222,8 +289,13 @@ fn step(
             };
             let pass = draw.pass;
             let op = draw.op;
-            item_entry::emit_model(image, ctx, draw, work.as_ref(), material.as_ref())
+            item_entry::emit_model(image, ctx, draw, work.as_ref(), material.as_ref(), bins)
                 .with_context(|| format!("model {pass:#x} {op:?}"))?;
+            if let Some(span) = bins {
+                let (word, _) = span.commands().last().unwrap();
+                mem.put_u32(ctx + USER_MIRROR + 40, word)?;
+                span.finish(&mut mem, tls)?;
+            }
             sv_core::startup_guard_log::observe_once(
                 if phase == 5 { "00301320 model emission returned" } else { "model emission returned" },
                 pass as u64,
@@ -279,6 +351,22 @@ pub unsafe extern "sysv64" fn skylinevice_model_material_step(
 mod tests {
     use super::super::title_mem::FakeMemory;
     use super::*;
+
+    #[test]
+    fn tessellation_bins_preserve_global_and_local_indices() -> Result<()> {
+        let span = Bins::new(15, 2)?;
+        assert_eq!(span.commands().collect::<Vec<_>>(), [(90, 496), (0x8060, 528)]);
+        assert_eq!(Bins::new(4095, 1)?.commands().next(), Some((24570, 131056)));
+        assert!(Bins::new(4095, 2).is_err());
+        assert!(Bins::new(0, 0).is_err());
+        assert!(Bins::new(u32::MAX, 1).is_err());
+        let mut mem = FakeMemory::default();
+        let tls = 0x20000;
+        span.finish(&mut mem, tls)?;
+        assert_eq!(mem.u32_at(tls - 0x10d0)?, 17);
+        assert_eq!(mem.u32_at(tls - 0x10cc)?, 0);
+        Ok(())
+    }
 
     #[test]
     fn model_replay_outside_block_touches_no_title_memory() {
@@ -341,7 +429,7 @@ mod tests {
         let material = material_bind::ModelPayload {
             kind: material_bind::ModelLayout::Structure, set: 2, effect: 3, bytes: vec![],
         };
-        let err = item_entry::emit_model(0, 0, draw, None, Some(&material)).unwrap_err();
+        let err = item_entry::emit_model(0, 0, draw, None, Some(&material), None).unwrap_err();
         assert!(err.to_string().contains("prebuilt material requires a model mesh"));
     }
 
