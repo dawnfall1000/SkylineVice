@@ -103,6 +103,11 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
     if let Bound::OwnedCpu { bytes, len } = &entry.bound {
         return Resolution::Cpu { ptr: bytes.as_ptr() as usize, len: usize::from(*len) };
     }
+    // Geometry selection precedes ordinary descriptor resolution. In
+    // particular, a table-B fallback must never serve the zero guest word.
+    if let Bound::GeometryStorage { .. } = &entry.bound {
+        return Resolution::Unresolved(format!("{key:?}: {:?} needs a pass-selected span", entry.bound));
+    }
     // A and B share the class-zero table. Never offer a native buffer
     // to the sampled-image hook, even when it would accept a zero word.
     if matches!(&entry.bound, Bound::NativeBuffer(_)) && key.table != Table::A {
@@ -135,6 +140,7 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
         }
     }
     match &entry.bound {
+        Bound::GeometryStorage { .. } => unreachable!("checked before sampled hooks"),
         Bound::Null if key.table == Table::F => Resolution::DefaultAddress,
         Bound::Null => Resolution::Null,
         Bound::Record(p) | Bound::NativeToken(p) => from_result(r.record(key, p.get()), Resolution::Stock),

@@ -2,7 +2,7 @@
 //! the row bound. The shared instance allocation stays live through the draw.
 use super::services::JobEnv;
 use crate::native_geometry::title_mem::{ImageMemory, LaneSlot, TitleMemory};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use sv_prim::bind_tables::{BindTables, Bound, Route, SlotClass};
 
@@ -70,7 +70,7 @@ pub(super) fn publish(
     declare: &mut dyn sv_frame::frame_graph::ResourceDeclare,
 ) -> Result<()> {
     ensure!(callback == mem.global(0x0234_9700), "unowned rotating row 22 callback {callback:#x}");
-    let id = instances(mem, env, tables, device)?;
+    instances(mem, env, tables, device)?;
     update_constants(mem, tables);
     // 023499A5..99F8. This job already has its graphics tables, so
     // use them directly in place of caching a console context wrapper.
@@ -134,13 +134,66 @@ pub(super) fn publish(
         Ok(())
     };
     bind(tables, 0x0C03_6AB4, mem.global_ptr(0x0B5E_8ED0)?)?;
-    if mem.global_ptr(0x0B53_6598)? != 0 {
-        bind(tables, 0x0C03_69F6, super::water_inputs::rotating_shell(mem, env.tls, 0x0B53_6598)?)?;
-    }
+    publish_frame_records(mem, env.image, env.tls, tables)?;
     super::water_row_ripple::publish(mem, env.tls, tables)?;
-    bail!("row 22 requires shared raw storage at 0234A04A: read={:#x} write={:#x} lengths={:#x}+{:#x}+{:#x} instance={id:x?} active={active:x} shared_rdp={shared}",
-        mem.u16_at(mem.global(0x0E63_9F64))?, mem.u16_at(mem.global(0x0E63_9F66))?,
-        mem.u32_at(mem.global(0x0E3B_EDA8))?, mem.u32_at(mem.global(0x0E63_A770))?, mem.u32_at(mem.global(0x0E63_A778))?)
+    publish_geometry(mem, env.image, tables)?;
+    super::water_row_tail::publish(mem, env.tls, tables)
+}
+
+fn publish_frame_records(mem: &dyn TitleMemory, image: usize, tls: usize, tables: &mut BindTables) -> Result<()> {
+    use sv_frame::startup_frame_record_buffer as records;
+    use crate::startup_reader_chokes::NativeBinding;
+    let shell = mem.global_ptr(0x0B53_6598)?;
+    if shell == 0 { return Ok(()); }
+    let id = mem.u16_at(mem.global(0x0C03_69F6))?;
+    if id == 0 { return Ok(()); }
+    let slot = super::water_inputs::rotation_index(mem, tls, shell, false)?;
+    let value = match records::frame_record_ticket(image, shell, slot)? {
+        Some(ticket) => Bound::NativeBuffer(Arc::new(move || {
+            let buffer = ticket.acquire()?;
+            Ok(NativeBinding::Buffer {
+                owner: "frame records",
+                buffer: buffer.handle(),
+                offset: 0,
+                range: records::BYTES as u64,
+                shader_offset: 0,
+                element_stride: Some(records::STRIDE),
+                format: None,
+                lease: buffer,
+            })
+        })),
+        None => {
+            let texture = mem.u64_at(shell + 8 * slot)? as usize;
+            ensure!(texture != 0, "missing foreign frame record {shell:#x} slot {slot}");
+            Bound::record(mem.u64_at(texture + 0x28)? as usize)
+        }
+    };
+    tables.bind(Route::Graphics, SlotClass::C0, id, value)?;
+    Ok(())
+}
+
+// 064D3BB3/3BC6 publish 7B09BD38 and 95557B50. The console descriptor
+// covers a legacy pool and both banks. Native geometry and material
+// owners select their own spans (model_material::claim_record, geometry_views)
+// before ordinary binding. Never expose the entire arena as one storage view.
+fn publish_geometry(mem: &dyn TitleMemory, image: usize, tables: &mut BindTables) -> Result<()> {
+    use crate::startup_geometry_arena::RangeBank;
+    let read = mem.u16_at(mem.global(0x0E63_9F64))?;
+    let write = mem.u16_at(mem.global(0x0E63_9F66))?;
+    if read == 0 && write == 0 { return Ok(()); }
+    let arena = crate::startup_mode2_geometry::mode2_geometry(image)
+        .context("missing row 22 mode-two geometry generation")?;
+    let banks = [RangeBank::First, RangeBank::Second].map(|b| arena.capacity(b));
+    let prefix_bytes = u64::from(mem.u32_at(mem.global(0x0E3B_EDA8))?);
+    let generation = arena.generation();
+    for (class, id, writable) in [(SlotClass::C0, read, false), (SlotClass::C12, write, true)] {
+        tables.bind(Route::GraphicsOnly, class, id, Bound::GeometryStorage {
+            generation, prefix_bytes, banks, writable,
+        })?;
+    }
+    sv_core::startup_guard_log::observe_once("row 22 geometry storage", generation, ||
+        format!("read={read:#x} write={write:#x} generation={generation} prefix={prefix_bytes:#x} banks={banks:x?}"));
+    Ok(())
 }
 
 // 02349EF0..02349F68. The first store has its own graphics context.

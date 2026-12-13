@@ -169,6 +169,15 @@ pub enum Bound {
     Transient(Arc<TransientConst>),
     /// `bind_graphics_storage` / owner-registered tokens; resolved through `SLOT_RESOLVERS`.
     NativeToken(NonZeroUsize),
+    /// The engine publishes a logical address space, not one Vulkan buffer.
+    /// The consuming pass must select a range (or its material record) and
+    /// retain that range's generation. The legacy prefix is not CPU memory.
+    GeometryStorage {
+        generation: u64,
+        prefix_bytes: u64,
+        banks: [u64; 2],
+        writable: bool,
+    },
     /// Persistent table A slot whose owner supplies the current generation
     /// and its lease when a draw consumes it (00934900, row 22).
     NativeBuffer(Arc<dyn Fn() -> anyhow::Result<crate::startup_reader_chokes::NativeBinding> + Send + Sync>),
@@ -188,6 +197,8 @@ impl std::fmt::Debug for Bound {
             Bound::Transient(t) => write!(f, "Transient(generation {} vec4 {} {:?})", t.generation, t.vec4, t.view),
             Bound::NativeToken(t) => write!(f, "NativeToken({:#x})", t.get()),
             Bound::NativeBuffer(_) => f.write_str("NativeBuffer"),
+            Bound::GeometryStorage { generation, prefix_bytes, banks, writable } =>
+                f.debug_tuple("GeometryStorage").field(generation).field(prefix_bytes).field(banks).field(writable).finish(),
             Bound::NativeSampledImage(_) => f.write_str("NativeSampledImage"),
         }
     }
@@ -212,6 +223,9 @@ impl Bound {
             (Bound::OwnedCpu { bytes: a, len: x }, Bound::OwnedCpu { bytes: b, len: y }) => Arc::ptr_eq(a, b) && x == y,
             (Bound::Transient(a), Bound::Transient(b)) => a.generation == b.generation,
             (Bound::NativeToken(a), Bound::NativeToken(b)) => a == b,
+            (Bound::GeometryStorage { generation: a, prefix_bytes: b, banks: c, writable: d },
+             Bound::GeometryStorage { generation: x, prefix_bytes: y, banks: z, writable: w }) =>
+                (a, b, c, d) == (x, y, z, w),
             (Bound::NativeBuffer(a), Bound::NativeBuffer(b)) => Arc::ptr_eq(a, b),
             (Bound::NativeSampledImage(a), Bound::NativeSampledImage(b)) => Arc::ptr_eq(a, b),
             _ => false,
@@ -225,7 +239,7 @@ impl Bound {
             Bound::Record(p) | Bound::NativeToken(p) => p.get(),
             Bound::PendingCpu { ptr, .. } => *ptr,
             Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_)
-            | Bound::NativeBuffer(_) | Bound::NativeSampledImage(_) => 0,
+            | Bound::NativeBuffer(_) | Bound::NativeSampledImage(_) | Bound::GeometryStorage { .. } => 0,
         }
     }
 }

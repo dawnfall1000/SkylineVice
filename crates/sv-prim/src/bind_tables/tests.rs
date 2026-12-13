@@ -220,6 +220,25 @@ fn native_buffer_resolves_each_generation_and_retains_its_lease() -> Result<()> 
 }
 
 #[test]
+fn geometry_storage_is_not_a_null_texture_or_an_unbounded_descriptor() -> Result<()> {
+    let r = FakeResolver::default();
+    let mut d = Domain::new();
+    let view = |generation, writable| Bound::GeometryStorage {
+        generation, prefix_bytes: 4096, banks: [8192, 16384], writable,
+    };
+    assert!(d.bind(SlotClass::C0, id(22, 0), view(1, false))?);
+    assert!(!d.bind(SlotClass::C0, id(22, 0), view(1, false))?);
+    assert!(d.bind(SlotClass::C0, id(22, 0), view(2, false))?);
+    assert!(d.bind(SlotClass::C12, id(22, 0), view(2, true))?);
+    for table in [Table::A, Table::B, Table::C, Table::D] {
+        let k = key(table, 22);
+        assert!(matches!(resolve(&r, k, d.entry(k).as_ref()), Resolution::Unresolved(w) if w.contains("pass-selected")));
+    }
+    assert!(r.calls.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
 fn native_buffer_owner_failures_and_images_never_fall_back() -> Result<()> {
     let r = FakeResolver::default();
     let mut d = Domain::new();

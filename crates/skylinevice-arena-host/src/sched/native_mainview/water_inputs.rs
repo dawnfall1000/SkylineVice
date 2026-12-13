@@ -51,6 +51,11 @@ fn select_shell(mem: &dyn TitleMemory, tls_base: usize, shell: usize, prior: boo
     if shell == 0 {
         return Ok(0);
     }
+    let index = rotation_index(mem, tls_base, shell, prior)?;
+    Ok(mem.u64_at(shell + 8 * index)? as usize)
+}
+
+pub(super) fn rotation_index(mem: &dyn TitleMemory, tls_base: usize, shell: usize, prior: bool) -> Result<usize> {
     let flags = mem.u32_at(shell + 0x18)?;
     let serial = if secondary(mem, tls_base)? {
         let ptr = mem.global_ptr(SERIAL_PTR)?;
@@ -69,7 +74,7 @@ fn select_shell(mem: &dyn TitleMemory, tls_base: usize, shell: usize, prior: boo
             .wrapping_add(if prior { lanes - 1 } else { 0 })
             .wrapping_add(if previous { lanes - 1 } else { 0 })
     };
-    Ok(mem.u64_at(shell + 8 * (ticket % lanes) as usize)? as usize)
+    Ok((ticket % lanes) as usize)
 }
 
 pub(super) fn parity(mem: &dyn TitleMemory, tls_base: usize) -> Result<usize> {

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70m](docs/engine/boundary-coverage/world62.md#world70m-sampled-lighting-and-temporal-inputs) The shared row reached the frame record shell at 00927180. Alternate water depth setup at 06512B24 remains open.
-- **Next** - Bind the current native frame record with a retirement-aware ticket. Verify the ripple, material and capture inputs, and trace the alternate water draw.
+- **Last boot** - [world70n](docs/engine/boundary-coverage/world62.md#world70n-water-row-completion-and-frame-record-tickets) Normal startup passed the full row 22 callback and reached view constants at 0651215D.
+- **Next** - Complete the water-view constants, conditional epoch wait and 062D79C0 target work. Map the independent nonzero view-count depth pass.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70n)
+- [world70n](docs/engine/boundary-coverage/world62.md#world70n-water-row-completion-and-frame-record-tickets) 452 host checks and three owner tests passed. The row completed and selected the zero view-count arm.
 
 ### 2026-12-13 (world70m)
 - [world70m](docs/engine/boundary-coverage/world62.md#world70m-sampled-lighting-and-temporal-inputs) 449 host checks passed including Vulkan view retirement. Two normal runs selected different water paths.

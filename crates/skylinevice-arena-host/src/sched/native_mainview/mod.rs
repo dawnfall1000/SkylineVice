@@ -37,6 +37,7 @@ mod water_scene_inputs;
 mod water_cascades;
 mod water_row;
 mod water_row_frame;
+mod water_row_tail;
 mod water_row_temporal;
 mod water_row_ripple;
 mod water_row_history;

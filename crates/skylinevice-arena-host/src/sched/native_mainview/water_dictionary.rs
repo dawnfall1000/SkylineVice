@@ -1,10 +1,12 @@
-//! Row 24, 0617016D..06170548. Keep the title's four lazy texture caches
-//! separate from the default texture and sampled alias selected by the caller.
+//! Row 24, 0617016D..06170548, and the uncached row 22 lookup at 0092CD90.
+//! The callers have different sentinel and empty-dictionary behavior.
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Context, Result, bail};
 use std::cmp::Ordering;
 
 const HANDLE: u32 = 0x0DC9_0B70;
+const TAIL_HANDLE: u32 = 0x0AAA_BD3C;
+const TAIL_HASH: u32 = 0x4B60_199A;
 const INDEX_MASK: u32 = 0x003F_FFFF;
 const TABLE: u32 = 0x0E79_23E8;
 const STRIDE: u32 = 0x0E79_23F0;
@@ -48,36 +50,45 @@ fn find(mem: &dyn TitleMemory, dict: usize, len: usize, hash: u32) -> Result<Opt
     Ok(None)
 }
 
-fn lookup(mem: &dyn TitleMemory, hash: u32) -> Result<usize> {
-    let index = mem.u32_at(mem.global(HANDLE))? & INDEX_MASK;
-    if index == INDEX_MASK {
-        return Ok(0);
-    }
+fn dictionary_at(mem: &dyn TitleMemory, index: u32) -> Result<usize> {
     // The title multiplies in EAX before adding the table pointer.
     let offset = index.wrapping_mul(mem.u32_at(mem.global(STRIDE))?);
-    let mut dict = ptr(mem, mem.global_ptr(TABLE)?, offset as usize)?;
-    if dict == 0 {
+    ptr(mem, mem.global_ptr(TABLE)?, offset as usize)
+}
+
+fn search(mem: &dyn TitleMemory, mut dict: usize, hash: u32, require_first_entries: bool) -> Result<usize> {
+    let mut len = if dict == 0 { 0 } else { count(mem, dict)? };
+    if require_first_entries && len == 0 {
         return Ok(0);
     }
-    let mut len = count(mem, dict)?;
-    if len == 0 {
-        return Ok(0);
-    }
-    loop {
+    while dict != 0 {
         if let Some(texture) = find(mem, dict, len, hash)? {
             return Ok(texture);
         }
         dict = ptr(mem, dict, 0x10)?;
-        if dict == 0 {
-            break;
+        if dict != 0 {
+            len = count(mem, dict)?;
         }
-        len = count(mem, dict)?;
     }
     let fallback = mem.global_ptr(FALLBACK)?;
     if fallback == 0 {
         return Ok(0);
     }
     Ok(find(mem, fallback, count(mem, fallback)?, hash)?.unwrap_or(0))
+}
+
+pub(super) fn tail_texture(mem: &dyn TitleMemory) -> Result<usize> {
+    let index = mem.u32_at(mem.global(TAIL_HANDLE))? & INDEX_MASK;
+    let index = if index == INDEX_MASK { u32::MAX } else { index };
+    search(mem, dictionary_at(mem, index)?, TAIL_HASH, false)
+}
+
+fn lookup(mem: &dyn TitleMemory, hash: u32) -> Result<usize> {
+    let index = mem.u32_at(mem.global(HANDLE))? & INDEX_MASK;
+    if index == INDEX_MASK {
+        return Ok(0);
+    }
+    search(mem, dictionary_at(mem, index)?, hash, true)
 }
 
 pub(super) fn texture(mem: &mut dyn TitleMemory, cell: u32) -> Result<usize> {
@@ -127,6 +138,23 @@ mod tests {
             mem.put_u32(dict + 0x100 + i * 4, key)?;
             mem.put_u64(dict + 0x200 + i * 8, value)?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn tail_uses_wrapping_sentinel_and_searches_past_an_empty_first_dictionary() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(mem.g(TAIL_HANDLE), 0xC000_0000 | INDEX_MASK)?;
+        mem.put_u32(mem.g(STRIDE), 0x20)?;
+        mem.put_u64(BASE + 0xFFFF_FFE0, CHILD as u64)?;
+        mem.put_u64(CHILD + 0x10, PARENT as u64)?;
+        dictionary(&mut mem, PARENT, &[(TAIL_HASH, 42)])?;
+        dictionary(&mut mem, LAST, &[(TAIL_HASH, 73)])?;
+        assert_eq!(tail_texture(&mem)?, 42);
+        dictionary(&mut mem, PARENT, &[(TAIL_HASH, 0)])?;
+        assert_eq!(tail_texture(&mem)?, 0);
+        dictionary(&mut mem, PARENT, &[(TAIL_HASH + 1, 42)])?;
+        assert_eq!(tail_texture(&mem)?, 73);
         Ok(())
     }
 
