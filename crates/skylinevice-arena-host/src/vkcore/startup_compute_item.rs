@@ -552,6 +552,14 @@ impl ItemCx {
         self.mutate(class, id, move |tables| tables.bind(Route::ComputeOnly, class, id, Bound::record(record)).map(drop))
     }
 
+    /// Pin the sampled publication through the queued operation and each dispatch.
+    pub fn bind_native_sample(&self, id: u16, binding: crate::startup_reader_chokes::NativeBinding) -> Result<()> {
+        self.mutate(SlotClass::C0, id, move |tables| {
+            let sample = Bound::NativeSampledImage(Arc::new(move || Ok(binding.clone())));
+            tables.bind(Route::ComputeOnly, SlotClass::C0, id, sample).map(drop)
+        })
+    }
+
     /// CPU array bind (`00933580(ctx, id, ptr, bytes, stride)`, `00936560` with `fmt`); the bytes are
     /// snapshotted when the dispatch resolves the slot.
     pub fn bind_inline(&self, id: u16, ptr: usize, bytes: u32, stride: u32, fmt: u8) -> Result<()> {

@@ -867,6 +867,12 @@ fn record_route(
                         route.name, route.id.ordinal, backing.generation, backing.base, rec.key)
                 });
             }
+            DispatchGroups::Direct(counts) if route.name == "volume_atlas_utils" => {
+                sv_core::startup_guard_log::observe_once("volume atlas mip recorded", log_key(route.name, route.id), || {
+                    format!("{} CS {} groups {counts:?} recorded on {:?} bindings {:?}",
+                        route.name, route.id.ordinal, rec.key, binds.natives)
+                });
+            }
             DispatchGroups::Direct(counts) if route.name == "vfx_triangleClip" => {
                 sv_core::startup_guard_log::observe_once("triangle clip compute recorded", log_key(route.name, route.id), || {
                     format!("{} CS {} groups {counts:?} binding strides {:?} push strides {strides:?} recorded on {:?}",

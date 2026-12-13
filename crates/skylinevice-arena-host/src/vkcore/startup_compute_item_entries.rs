@@ -362,7 +362,7 @@ mod frame {
     pub const GROUP_Z: usize = 0x4C; // u32 item+344
     pub const SCALE_Y: usize = 0x50; // f32
     pub const SCALE_X: usize = 0x54; // f32
-    pub const DEST: usize = 0x60; // destination resource record (view at +0x28)
+    pub const TEXTURE: usize = 0x60; // sampled texture (view at +0x28)
     pub const GROUPS: usize = 0x6C; // u32 ((max(w, h) + 7) >> 3)
     pub const INV_H: usize = 0x70; // f32
     pub const INV_W: usize = 0x74; // f32
@@ -435,8 +435,15 @@ unsafe fn hair_program(image: usize, item_object: usize, stage_offset: usize) ->
     }
 }
 
-/// One iteration of the `02499A20` mip loop from `0249A05D` (declare the source mip, bind it,
-/// build and publish the 64-byte constants record, select the item program, bind the destination
+fn needs_mounted_mip(
+    stage: crate::startup_effect_readiness::StageId, id: u16, view: usize,
+    native: impl FnOnce() -> Result<bool>,
+) -> Result<bool> {
+    Ok(stage.family == 5 && (2882..=2885).contains(&stage.ordinal) && id != 0 && view != 0 && !native()?)
+}
+
+/// One iteration of the `02499A20` mip loop from `0249A05D` (declare the output mip, bind it,
+/// build and publish the 64-byte constants record, select the item program, bind the sampled
 /// view, dispatch) with no renderer context. The CPU values it consumes were computed by the
 /// stock prologue of the iteration into the frame. The program and its descriptor plan are
 /// checked before any item mutation (named refusal: `volume_atlas_utils` plan unsupported).
@@ -452,22 +459,29 @@ pub unsafe extern "sysv64" fn skylinevice_hair_mip_item_region(frame_base: usize
         let div = unsafe { rd::<i32>(f(frame::DIV)) };
         ensure!(div > 0, "mip divisor {div}");
         let program = unsafe { hair_program(image, item_object, rd::<usize>(f(frame::STAGE_OFFSET)))? };
-        crate::startup_compute_items::preflight(image, &program)?;
+        let texture = unsafe { rd::<usize>(f(frame::TEXTURE)) };
+        let context = || format!("volume atlas item={item_object:#x} mip={mip} stage={:?} texture={texture:#x}", program.stage);
+        crate::startup_compute_items::preflight(image, &program).with_context(context)?;
         run_entry(image, 0x0249_9A20, Admission::SelfContained, |cx| {
-            let source = unsafe { rd::<usize>(rd::<usize>(item_object + MIP_RECORDS) + 8 * mip) };
-            unsafe { declare_record(image, source, 0x85)? };
+            let output = unsafe { rd::<usize>(rd::<usize>(item_object + MIP_RECORDS) + 8 * mip) };
+            unsafe { declare_record(image, output, 0x85)? };
             let id_c12 = unsafe { rd::<u16>(f(frame::ID_C12)) };
             if id_c12 != 0 {
-                cx.bind(SlotClass::C12, id_c12, source)?;
+                cx.bind(SlotClass::C12, id_c12, output)?;
             }
             // The 64-byte per-mip record (contract t_74ef6494 section 2).
             let record = unsafe { mip_record(frame_base, div, mip) };
             cx.select(program.clone());
-            // Destination view (class 0) of the item's target record.
-            let dest = unsafe { rd::<usize>(f(frame::DEST)) };
-            let view = if dest == 0 { 0 } else { unsafe { rd::<usize>(dest + 0x28) } };
+            // CS2882..2885 read the 2D source at +28 and write the mip at +0.
+            let view = if texture == 0 { 0 } else { unsafe { rd::<usize>(texture + 0x28) } };
             let id_c0 = unsafe { rd::<u16>(f(frame::ID_C0)) };
-            if id_c0 != 0 {
+            if needs_mounted_mip(program.stage, id_c0, view, || {
+                Ok(crate::startup_reader_chokes::resolve_binding(image, view)?.is_some())
+            })? {
+                let memory = crate::native_geometry::title_mem::ImageMemory::live()?;
+                let binding = crate::native_mainview::water_txd::acquire(&memory, texture)?;
+                cx.bind_native_sample(id_c0, binding)?;
+            } else if id_c0 != 0 {
                 cx.bind(SlotClass::C0, id_c0, view)?;
             }
             let publish = unsafe { rd::<u16>(item_object + MIP_PUBLISH_ID) };
@@ -476,7 +490,7 @@ pub unsafe extern "sysv64" fn skylinevice_hair_mip_item_region(frame_base: usize
             }
             let groups = unsafe { rd::<u32>(f(frame::GROUPS)) };
             cx.dispatch([groups, groups, unsafe { rd::<u32>(f(frame::GROUP_Z)) }])
-        })
+        }).with_context(context)
     });
     0
 }
@@ -507,6 +521,22 @@ unsafe fn mip_record(frame_base: usize, div: i32, mip: usize) -> [u8; 64] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_unresolved_2d_volume_atlas_samples_use_the_mounted_owner() -> Result<()> {
+        use crate::startup_effect_readiness::StageId;
+        for ordinal in 2882..=2885 {
+            let stage = StageId { family: 5, ordinal };
+            assert!(needs_mounted_mip(stage, 4, 8, || Ok(false))?);
+            assert!(!needs_mounted_mip(stage, 4, 8, || Ok(true))?);
+            assert!(needs_mounted_mip(stage, 4, 8, || bail!("stale publication")).is_err());
+        }
+        for (family, ordinal, id, view) in [(1, 2882, 4, 8), (5, 2881, 4, 8), (5, 2886, 4, 8),
+            (5, 2882, 0, 8), (5, 2882, 4, 0)] {
+            assert!(!needs_mounted_mip(StageId { family, ordinal }, id, view, || panic!("unexpected lookup"))?);
+        }
+        Ok(())
+    }
 
     #[test]
     fn item_publish_semantics_preserves_technique_gaps_and_other_fields_even_on_misses() {

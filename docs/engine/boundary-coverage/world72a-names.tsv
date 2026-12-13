@@ -1,0 +1,16 @@
+va	name	kind	comment
+02499A20	UpdateVolumeAtlasTiles	function	Shared mip item, including water calls 06F68D86 and 0249A76C. Mounted volume_atlas_utils CS2882-85 2D and CS2886-89 3D. Verify actual selected variant and write before accepting cache hits.
+02499E98	CheckVolumeAtlasTileCache	code	Compare 22-bit tile key in owner+258h table. Hit skips to 0249A5ED.
+02499FA6	PublishVolumeAtlasTileCacheKey	code	CPU key publication before GPU work. Not proof of a completed tile write.
+0249A05D	HairMipItemContextHalf	code	Shared volume atlas output record from item+238h table at mip*8. C12 writable view. Stock resumes at 0249A434.
+0249A19A	SelectVolumeAtlasStage	code	Stage pointer from item+1C8h plus 8 times selected variant.
+0249A2B2	SelectVolumeAtlasSourceTexture	code	Frame+60h texture to +28h sampled record. CS2882-85 read float D2 at descriptor offset 28h.
+0249A3D9	DispatchVolumeAtlasMip	code	00920B80 dispatch with equal XY groups and Z from frame+158h.
+0249A76C	UpdateSecondWaterAtlasTiles	code	Type 17 tests B3BDD30 parity, calls 02499A20 on [B3BDD28]+8 pointer with ESI zero before 02495790.
+06F68D86	UpdateFirstWaterAtlasTiles	code	Type 62 calls 02499A20 with BF6E040 item and ESI zero after BF6E049 gate.
+03868039	StoreFirstWaterAtlasSlot	code	0299ADE0 with BC29DFF3h stores BF6E032. Mounted CS2909 USER0+480h B135.
+041CDAC3	StoreSecondWaterAtlasSlot	code	0299ADE0 with 27E9BCC0h stores B3BDCCE. Mounted CS2909 USER0+900h B56.
+0616FBDF	BindFirstWaterAtlasSample	code	B135 via BF6E040 item+18h texture and sampled record at texture+28h.
+0616FF38	BindSecondWaterAtlasSample	code	B56 via B3BDD28 bank+8 item+18h or E769EF0 fallback.
+0BF6E032	FirstWaterAtlasSampleId	data	16-bit B135 slot set at 03868039.
+0B3BDCCE	SecondWaterAtlasSampleId	data	16-bit B56 slot set at 041CDAC3.

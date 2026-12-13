@@ -1877,6 +1877,7 @@ va	kind	text
 02469860	func_rpt	rmap r63: rmap[globals|inferred] unknown-renderer: Writes or atomically updates ThreadResourcePathScratch, ThreadResourcePathScratchInitialized (evidence: 0246AA73 W/tls -0xCE0; 0246AA7B W/tls -0xCD8)\nrmap[sweep-20|verified] render.ui: Set up movie request and publish shell at 02469F42. (evidence: 0246A1F3 -> literal 09C6C747 '%i_%i'; 0246ACD8 -> literal 09C5B2C8 'bink_%u'; 024699F4 -> 08F66770 plt_strcpy_8f66770; 02469BA5 -> 007BA4D0; 02469BD2 -> 044794C0; incoming 0246D740 from 0246D550; incoming 0247AD8B from 0)
 02483630	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Direct reference to 'common:/data/TVPlaylists'; classify as media UI setup, not graphics API. (evidence: 024836AF -> literal 09C51F3A 'common:/data/TVPlaylists'; 02483654 -> 0247C270; 024836EC -> 032F3490 DiagnosticLogWithTscScope; 0248370E -> 081B5510; incoming 03C5EFE3 from 03C5E790 InitializeRetailParticleEffectsByMode)
 02495790	func_rpt	rmap r63: rmap[agc-device|verified] render.water: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 0006E830 RendererDrawAuto, 00074A50 ApplyRetailRectanglePassAndDrawState, 0008DF30 RendererDrawIndexed; 1 callers)\nrmap[sweep-20|inferred] render.water: Static role from code and literal/edge anchors; source name not recovered. (evidence: Existing analyst name; static body/xrefs below. 02495C14 -> 0023F890 RecordResourceAccessBookkeeping; 02496675 -> 01989580 PrepareSelectedRenderTargets; 02496745 -> 0197A7F0 BindRenderConfigurationToContext; incoming 024)\nr340 [renderer-decomp/names-queue.tsv] | existing [rdecomp top-water-sky-particles]
+02499A20	func_rpt	world72a [0b96dc9fb440:2] | Shared mip item, including water calls 06F68D86 and 0249A76C. Mounted volume_atlas_utils CS2882-85 2D and CS2886-89 3D. Verify actual selected variant and write before accepting cache hits.
 0249A640	func_rpt	rmap r63: rmap[agc-device|inferred] unknown-renderer: caller of CbReleaseMem:1 AcbWaitRegMem:1 (evidence: direct AGC caller: CbReleaseMem:1 AcbWaitRegMem:1; 0 callers; outer unique-caller top 0249A640 sub_249A640 (+0 hops); nearest indirect frontier none<=12; static scheduler-root paths: none in walk-r62)\nrmap[effects|inferred] render.water: Consumer of effect pointer(s) water_interaction_foam@0B3EDC58 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0B3EDC58)\nrmap[phases|inferred] render.drawlist: render-thread job callback enqueued by the phase BuildDrawList on RenderJobQueue (evidence: RendererDrawAuto, BindRenderConfigurationToContext)\nrmap[sweep-20|inferred] render.water: Invokes 02495790, switches command range through 011F5120, updates camera 0195A3D0, records draw 0006E830. (evidence: 0249A790 -> 02495790 ShallowWaterV39V44DrawPass; 0249A9C1 -> 08F69000 plt_sceAgcAcbWaitRegMem_8f69000; 0249B5E6 -> 00090520 PublishTransientShaderConstantRecord)\nr340 [renderer-decomp/names-queue.tsv] | water phase job; table ref 01916FC0 in 01916F30 [rdecomp top-water-sky-particles; alternatives: RenderPhaseType17_WaterFoamJob]\nworld70zg [72cbb1eef2bb:2] | Water driver call at 0249AAD9 uses separate selectors. B3D31E0 scene owner follows thread and reverse parity. The BF6D750 argument and fourth argument use opposite parity regardless of thread.
 0249CCB0	func_rpt	world70z [14991391ef54:12] | DC90A84 and DC90A88 select keyframes when at least one exists and DC90A8C is nonzero. Else invoke 061545E0 and WaterSimMgrFx variation 10.
 0249D260	func_rpt	rmap r63: rmap[effects|inferred] render.water: Consumer of effect pointer(s) water_compressed_simulation_rendertarget@0BF6E580 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0BF6E580)\nrmap[sweep-20|inferred] unknown-renderer: Contains indirect call 0249D544 qword ptr [rax+2A0h]; dynamic receiver and target not proved. Inventory label, not a canonical rename. (evidence: No ownership inferred from these edges alone: from 0249A640 @ 0249AE21. 0249D3A9 -> 011EB170; 0249D464 -> 0616F780; 0249D48D -> 002257B0; incoming 0249AE21 from 0249A640)
@@ -102175,13 +102176,19 @@ va	kind	text
 0249996B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 024999F6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02499A3B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
-0249A05D	line_rpt	close_20261211 [f9d112ab4898:13] | 02499A20 mip loop: start of the per-mip context half (source declare, binds, 64-byte record publish, stage select, dispatch); resume 0249A434
+02499E98	line_rpt	world72a [0b96dc9fb440:3] | Compare 22-bit tile key in owner+258h table. Hit skips to 0249A5ED.
+02499FA6	line_rpt	world72a [0b96dc9fb440:4] | CPU key publication before GPU work. Not proof of a completed tile write.
+0249A05D	line_rpt	close_20261211 [f9d112ab4898:13] | 02499A20 mip loop: start of the per-mip context half (source declare, binds, 64-byte record publish, stage select, dispatch); resume 0249A434\nworld72a [0b96dc9fb440:5] | Shared volume atlas output record from item+238h table at mip*8. C12 writable view. Stock resumes at 0249A434.
+0249A19A	line_rpt	world72a [0b96dc9fb440:6] | Stage pointer from item+1C8h plus 8 times selected variant.
+0249A2B2	line_rpt	world72a [0b96dc9fb440:7] | Frame+60h texture to +28h sampled record. CS2882-85 read float D2 at descriptor offset 28h.
+0249A3D9	line_rpt	world72a [0b96dc9fb440:8] | 00920B80 dispatch with equal XY groups and Z from frame+158h.
 0249A434	line_rpt	close_20261211 [f9d112ab4898:14] | 02499A20 mip loop tail: rdi=[rbx+0x38]; r8d=[rbx+0x18]; inc r14
 0249A60C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249A62E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0249A635	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0249A654	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249A6B7	line_rpt	world70z [14991391ef54:8] | Range 4 water path needs phase+774 bit zero set and BF5F4E3 zero. The other branch continues at range 11.
+0249A76C	line_rpt	world72a [0b96dc9fb440:9] | Type 17 tests B3BDD30 parity, calls 02499A20 on [B3BDD28]+8 pointer with ESI zero before 02495790.
 0249A9C1	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000
 0249AA69	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249AA8A	line_rpt	world70zg [72cbb1eef2bb:3] | Thread flags at TLS minus F0 masked by 6 select opposite parity for the B3D31E0 owner when nonzero. Main thread branches to 0249B1DB.
@@ -144368,6 +144375,7 @@ va	kind	text
 03867F91	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 03867FAF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03867FD1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+03868039	line_rpt	world72a [0b96dc9fb440:11] | 0299ADE0 with BC29DFF3h stores BF6E032. Mounted CS2909 USER0+480h B135.
 0386826E	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 03868295	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038682E2	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -168300,6 +168308,7 @@ va	kind	text
 041CCCF3	line_rpt	world70zd [4cf2425f347d:3] | Store texture returned by 038680F0 for hash 83D3A909 when B1775F0 was null. Direct texture object, not grid view wrapper. Used by CS725.
 041CD0C9	line_rpt	r51-t6: r45-l1: merge store mov [r13+446980],rcx of the inline WaterSimMgr probe; detoured by attach_ps5_effect_params probe 3. | [ida-queue-r45-l1.json]
 041CD106	line_rpt	world70z [14991391ef54:16] | Selector at D84A1C0+446988 for WaterSimMgrFx hash 2691613E. Mounted full FXDB selector 0.
+041CDAC3	line_rpt	world72a [0b96dc9fb440:12] | 0299ADE0 with 27E9BCC0h stores B3BDCCE. Mounted CS2909 USER0+900h B56.
 041CDBE6	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 041CDBE8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 041CDCB9	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
@@ -230214,9 +230223,11 @@ va	kind	text
 0616FA42	line_rpt	world66y [99c0aba52ca4:12] | Same 0DC90B28 shell as 00227B60. Inline 0021EC00 selector uses 0E7C53BC or the worker serial through 0E7C53C8.
 0616FAC7	line_rpt	world66y [99c0aba52ca4:13] | Constant semantic 0B3BDCDA uses the selected record directly in context +5540h.
 0616FB2F	line_rpt	world66y [99c0aba52ca4:14] | Exact value one enables 0BF6E030 and 0BF6E032. Textures from owner +248h and +18h supply primary records at +28h.
+0616FBDF	line_rpt	world72a [0b96dc9fb440:13] | B135 via BF6E040 item+18h texture and sampled record at texture+28h.
 0616FC51	line_rpt	world66y [99c0aba52ca4:15] | Three semantic words from 0B179A88 with textures starting at 0B1798B8. Null inputs clear their slots.
 0616FD62	line_rpt	world66y [99c0aba52ca4:16] | 0DC90B80 uses 0E769EE8 as its own fallback. The other cached aliases below use 0E769EF0.
 0616FE72	line_rpt	world66y [99c0aba52ca4:17] | The second parity bank controls selection of child +248h and +18h textures. Both have a black default.
+0616FF38	line_rpt	world72a [0b96dc9fb440:14] | B56 via B3BDD28 bank+8 item+18h or E769EF0 fallback.
 0617019C	line_rpt	world66y [99c0aba52ca4:18] | Cache lookup result at 0DC90B88 before selecting the default texture for 0B3BDCD8.
 061701D7	line_rpt	world66y [99c0aba52ca4:19] | Cache lookup result at 0DC90B90 for 0B3BDCD4.
 06170212	line_rpt	world66y [99c0aba52ca4:20] | Cache lookup result at 0DC90B98 for 0B3BDCD6.
@@ -270298,6 +270309,7 @@ va	kind	text
 06F68950	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68A5B	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68AA6	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
+06F68D86	line_rpt	world72a [0b96dc9fb440:10] | Type 62 calls 02499A20 with BF6E040 item and ESI zero after BF6E049 gate.
 06F68DDA	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F68E30	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 06F68EEC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -359603,6 +359615,7 @@ va	kind	text
 0B17B5B0	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): ShallowWaterSim effect object read at 02496718 for the v44 bind (02496745); INFERENCE: second cell for the same registry object as 0B1775F8 | [ida-queue-r54-p7.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Shallow Water Sim V44 Effect (existing analyst label) (evidence: IDA prior comment: r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): ShallowWaterSim effect object read at 02496718 for the v44 bind (02496745); INFERENCE: second cell for the same registry obj)
 0B17B5B8	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): technique selector byte for the v44 bind (02496726); technique hash F26C5B5A per passtables check_water_readers | [ida-queue-r54-p7.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Shallow Water Sim V44 Technique Index (existing analyst label) (evidence: IDA prior comment: r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): technique selector byte for the v44 bind (02496726); technique hash F26C5B5A per passtables check_water_readers | [ida-queue)
 0B17B5C8	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): render configuration record for v44 (SurfaceWaveDisturbers VS 2608/PS 2920), bound at 02496745, drawn by 0008DF30 at 024967C5 | [ida-queue-r54-p7.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Shallow Water Sim V44 Render Config (existing analyst label) (evidence: IDA prior comment: r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): render configuration record for v44 (SurfaceWaveDisturbers VS 2608/PS 2920), bound at 02496745, drawn by 0008DF30 at 024967C)
+0B3BDCB0	line_rpt	world72a [0b96dc9fb440:16] 0B3BDCCE (+0x1E) Role/alias: SecondWaterAtlasSampleId. | 16-bit B56 slot set at 041CDAC3.
 0B3BDCDA	line_rpt	world66y [99c0aba52ca4:35] | Graphics constant semantic for the selected 0DC90B28 record at 0616FAA6.
 0B3BDD28	line_rpt	world66y [99c0aba52ca4:33] | Owner pointer at +8h, texture members +248h and +18h.
 0B3BDD30	line_rpt	world66y [99c0aba52ca4:34] | 00227C76 and 0616FE72 check the selected byte for exactly one.
@@ -360132,6 +360145,7 @@ va	kind	text
 0BF6DEF8	line_rpt	rmap r63: rmap[post|verified] render.post: 600-byte DOF receiver object (evidence: 4025280 allocates/stores; RenderFrame reads)\nr108 [symtab] Role/alias: Row179LensReceiver. symtab: skylinevice-arena-host/src/sched/startup_row179_lens.rs (receiver; r74-rust-3)
 0BF6DF20	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: qword stored to TAA2 input record +0x70; neighbours BF6DF28(+0x78) BF6DF30(+0x88) BF6DF38(+0x90) BF6DF40(+0x98 / alt branch). Roles unresolved. Evidence post_dis.txt:8014-8021\nreconcile_20261211 [f378ae3340f9]
 0BF6DFC8	line_rpt	r24-r25: g_RetailPass46To55DepthRoot: Evidence: Existing root loaded 041FDC9D, replaced at 041FDD25. Subsequent 01BCA490/01BCA250/01BC9780 aliases use wrapper+8; cleanup at 063D0DE6/0DF7. [ida-queue-r25-c5.json]\nrmap r63: rmap[sweep-90|inferred] grcore.texture: Retail Pass46 To55 Depth Root (existing analyst label) (evidence: IDA prior comment: r24-r25: g_RetailPass46To55DepthRoot: Evidence: Existing root loaded 041FDC9D, replaced at 041FDD25. Subsequent 01BCA490/01BCA250/01BC9780 aliases use wrapper+8; cleanup at 063D0DE6/0DF7. [ida-queue-r2)
+0BF6E030	line_rpt	world72a [0b96dc9fb440:15] 0BF6E032 (+0x2) Role/alias: FirstWaterAtlasSampleId. | 16-bit B135 slot set at 03868039.
 0BF6E040	line_rpt	world66y [99c0aba52ca4:31] | Water row 24 and resource declaration prefix share this owner. Texture members +248h and +18h.
 0BF6E050	line_rpt	world66y [99c0aba52ca4:32] | 00227BEA and 0616FB2F check a parity-selected byte for exactly one.
 0BF6E058	line_rpt	r53: r50-r1: wave tile state; 0386FA30 cells at +0x238.. +0x590. | [ida-queue-r50-r1.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Water Wave State (existing analyst label) (evidence: IDA prior comment: r53: r50-r1: wave tile state; 0386FA30 cells at +0x238.. +0x590. | [ida-queue-r50-r1.json]; IDA refs 0021D97E, 01158BAC, 01158C89, 01354A98)

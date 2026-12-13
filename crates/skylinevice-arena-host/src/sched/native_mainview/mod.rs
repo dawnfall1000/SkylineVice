@@ -85,7 +85,7 @@ mod water_ocean_record;
 mod water_keyframes;
 mod water_interpolate;
 mod water_ocean_resources;
-mod water_txd;
+pub(crate) mod water_txd;
 mod water_ocean;
 mod water_sim_grid;
 pub(crate) mod water_jobs;

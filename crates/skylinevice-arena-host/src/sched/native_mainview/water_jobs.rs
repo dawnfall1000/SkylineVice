@@ -247,6 +247,16 @@ fn describe(m: &dyn TitleMemory, image: usize, i: usize) -> Result<String> {
     ))
 }
 
+// 0249A721..0249A76C uses the current worker's bank before touching the root.
+fn second_water_item(m: &dyn TitleMemory, tls: usize) -> Result<Option<usize>> {
+    use super::water_inputs;
+    if !water_inputs::enabled(m, tls, water_inputs::SECOND_ENABLED)? {
+        return Ok(None);
+    }
+    let root = m.global_ptr(water_inputs::SECOND_ROOT)?;
+    Ok(Some(m.u64_at(root.checked_add(8).context("water second item address")?)? as usize))
+}
+
 // Only entered for the unowned remainder of type 17. A future complete
 // dispatcher owner must invoke the operation itself, never both paths.
 pub(crate) fn masked_ocean(
@@ -259,6 +269,17 @@ pub(crate) fn masked_ocean(
     let Some(Route::Early {run_queue, release}) = select(&m, &ctx.job)? else {
         return Ok(());
     };
+    if let Some(item) = second_water_item(&m, tls)? {
+        super::job::log_once("water-second-item", || format!("water 02499A20 item={item:#x}"));
+        // SAFETY: the live title image maps the SysV entry called at 0249A76C
+        // with RDI = [root+8], ESI = 0 on this worker. Its installed 0249A05D
+        // mip hook enters its own child recording scope.
+        unsafe {
+            let update: unsafe extern "sysv64" fn(usize, u32) =
+                std::mem::transmute(m.global(0x0249_9A20));
+            update(item, 0);
+        }
+    }
     // 0249A790 invokes the graphics producer before 0249DBE0.
     let reset = super::water_surface_reset::select(&m)?;
     let alternate = reset.is_none();
@@ -376,6 +397,29 @@ mod tests {
             serial: 3,
         }
     }
+    #[test]
+    fn disabled_second_water_bank_leaves_root_unread() -> Result<()> {
+        use super::super::water_inputs;
+        let mut m = FakeMemory::default();
+        m.put_u64(m.g(water_inputs::SECOND_ROOT), u64::MAX)?;
+        m.put_u8(m.g(water_inputs::SECOND_ENABLED) + 1, 1)?;
+        assert_eq!(second_water_item(&m, 0x10000)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn enabled_second_water_bank_loads_item_for_current_worker() -> Result<()> {
+        use super::super::water_inputs;
+        use crate::native_geometry::title_mem::tls;
+        let mut m = FakeMemory::default();
+        m.put_u8(0x10000 - tls::THREAD_FLAGS, 4)?;
+        m.put_u8(m.g(water_inputs::SECOND_ENABLED) + 1, 1)?;
+        m.put_u64(m.g(water_inputs::SECOND_ROOT), 0x20000)?;
+        m.put_u64(0x20008, 0x1234_5678_9ABC)?;
+        assert_eq!(second_water_item(&m, 0x10000)?, Some(0x1234_5678_9ABC));
+        Ok(())
+    }
+
     #[test]
     fn ocean_texture_is_not_a_view_wrapper() -> Result<()> {
         use super::super::water_ocean_bind::Input;

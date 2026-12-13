@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71w](docs/engine/boundary-coverage/world62.md#world71w-water-cull-dispatch-and-sampled-image-producers) Two global image writers remain unverified before CS2909. Both culling variants build on Vulkan. Normal startup recorded the second reset.
-- **Next** - Trace B135 and B56 through the engine publications to generation-matched writers. Check the color and depth preparation following slot +50h.
+- **Last boot** - [world72a](docs/engine/boundary-coverage/world62.md#world72a-water-atlas-samples-and-cull-recording) Both missing samples now reach CS2909. The five-dispatch sequence records on one command buffer.
+- **Next** - Implement the post-cull color and depth operations starting at 0651271A, preserving resource declarations and size publication.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72a)
+- [world72a](docs/engine/boundary-coverage/world62.md#world72a-water-atlas-samples-and-cull-recording) Normal boot reached the post-cull attachment boundary. Mounted TXD samples resolved and CS2909 recorded. Canonical names, pseudo-C, pool and Zword refreshed.
 
 ### 2026-12-13 (world72scan)
 - [Coverage contract](docs/howto/shader-coverage.md#coverage-contract-for-each-batch) verified against the mounted RPF and retained world71w PE, route reports and boot logs. No new boot. Both members contain 29,912 passes with 52,747 stage references. Generic reflection refused 28,202 references, including 14,840 on one runtime-indexed V# requirement.

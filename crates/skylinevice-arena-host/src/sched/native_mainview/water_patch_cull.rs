@@ -471,9 +471,19 @@ pub(super) fn record(
                         let default=sv_prim::startup_default_cells::kind_of_backing(image,root);
                         let initial=tex::acquire_sampled_read(image,*word,root).map(|r|r.content().upload_dependency());
                         let lock=tex::cpu_lock_receipt(image,root,generation);
-                        let water=[0x0BF6_9620,0x0BF6_9638,0x0BF6_96C8,0x0BF6_3DA0,0x0BF6_3DC0,0x0B3F_44D0,0x0B3D_3740].into_iter().filter(|&cell|{
-                            m.global_ptr(cell).ok().filter(|p|*p!=0).is_some_and(|p|[8,0x18,0x248].iter().any(|off|p.checked_add(*off).and_then(|a|m.u64_at(a).ok())==Some(root as u64)))
-                        }).collect::<Vec<_>>();
+                        // 0616FBDF and 0616FF38 select these two atlas items.
+                        // A matching root does not imply any mip was written.
+                        use super::water_inputs::{FIRST_OWNER, SECOND_ROOT};
+                        let first = m.global_ptr(FIRST_OWNER).ok();
+                        let second = m.global_ptr(SECOND_ROOT).ok().filter(|&p| p != 0)
+                            .and_then(|p| m.u64_at(p.checked_add(8)?).ok()).map(|p| p as usize);
+                        let water = [first, second].map(|candidate| {
+                            let p = candidate.filter(|&p| p != 0)?;
+                            let texture = m.u64_at(p.checked_add(0x18)?).ok()?;
+                            let enabled = m.u8_at(p.checked_add(0x170)?).ok();
+                            let mips = m.u16_at(p.checked_add(0x240)?).ok();
+                            Some((p, texture, texture == root as u64, enabled, mips))
+                        });
                         format!("root={root:x} generation={generation} default={default:?} initial={initial:?} lock={lock:?} water={water:x?}")
                     });
                     missing.push(format!("{path} record={word:x} {error:#} {owner} {format:?} {extent:?} {usage:?} {provenance:?}"));

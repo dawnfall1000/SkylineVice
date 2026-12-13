@@ -1,5 +1,6 @@
 //! CS725 reads the mounted dictionary texture selected at 038680F0.
 //! 061546E6 passes the texture itself to the +140 setter for B17757C.
+//! CS2882..2885 use the same mounted 2D publication at 02499A20.
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::native_post::compute::view_comp;
 use crate::startup_reader_chokes::{ImageRole, NativeBinding};
@@ -19,7 +20,7 @@ fn validate(desc: TxdViewDescription) -> Result<()> {
             && desc.extent.depth == 1
             && range.layer_count == 1
             && range.aspect_mask == vk::ImageAspectFlags::COLOR,
-        "water dictionary requires a published 2D color view, got {desc:?}"
+        "mounted TXD requires a published 2D color view, got {desc:?}"
     );
     // The shared compute numeric table covers uncompressed formats. Vulkan
     // BC1 through BC7 all return floating-point components on sampled reads.
@@ -27,22 +28,22 @@ fn validate(desc: TxdViewDescription) -> Result<()> {
         .contains(&desc.format.as_raw());
     ensure!(
         bc || view_comp(desc.format, range.aspect_mask) == Some(Comp::Float),
-        "water dictionary requires float sampling, got {:?}",
+        "mounted TXD requires float sampling, got {:?}",
         desc.format
     );
     Ok(())
 }
 
-pub(super) fn acquire(m: &dyn TitleMemory, texture: usize) -> Result<NativeBinding> {
-    ensure!(texture != 0, "missing CS725 dictionary texture");
-    let record = m.u64_at(texture.checked_add(0x28).context("CS725 record address")?)? as usize;
-    ensure!(record != 0, "missing CS725 sampled record");
-    let token = m.u64_at(record.checked_add(0x18).context("CS725 token address")?)? as usize;
+pub(crate) fn acquire(m: &dyn TitleMemory, texture: usize) -> Result<NativeBinding> {
+    ensure!(texture != 0, "missing dictionary texture");
+    let record = m.u64_at(texture.checked_add(0x28).context("TXD record address")?)? as usize;
+    ensure!(record != 0, "missing TXD sampled record");
+    let token = m.u64_at(record.checked_add(0x18).context("TXD token address")?)? as usize;
     let (_, lease) = STARTUP_TXD_VIEWS
         .acquire_published(texture, record, token)
         .with_context(|| {
             format!(
-                "water missing mounted TXD texture={texture:#x} record={record:#x} token={token:#x}"
+                "missing mounted TXD texture={texture:#x} record={record:#x} token={token:#x}"
             )
         })?;
     let desc = lease.description();
@@ -51,7 +52,7 @@ pub(super) fn acquire(m: &dyn TitleMemory, texture: usize) -> Result<NativeBindi
     let view = lease.view();
     ensure!(
         image != vk::Image::null() && view != vk::ImageView::null(),
-        "CS725 dictionary publication has no Vulkan image or view"
+        "mounted TXD publication has no Vulkan image or view"
     );
     Ok(NativeBinding::Image {
         owner: MOUNTED_TXD_SAMPLE_OWNER,

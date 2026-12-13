@@ -60968,14 +60968,21 @@ va	name	kind
 024995A7	call___stack_chk_fail_24995a7	code
 0249996B	reference___stack_chk_guard_249996b	code
 024999F6	call___stack_chk_fail_24999f6	code
+02499A20	UpdateVolumeAtlasTiles	function
 02499A3B	reference___stack_chk_guard_2499a3b	code
+02499E98	CheckVolumeAtlasTileCache	code
+02499FA6	PublishVolumeAtlasTileCacheKey	code
 0249A05D	HairMipItemContextHalf	code
+0249A19A	SelectVolumeAtlasStage	code
+0249A2B2	SelectVolumeAtlasSourceTexture	code
+0249A3D9	DispatchVolumeAtlasMip	code
 0249A434	HairMipItemLoopTail	code
 0249A60C	reference___stack_chk_guard_249a60c	code
 0249A62E	call___stack_chk_fail_249a62e	code
 0249A640	RenderPhaseType17_ExecuteJob	function
 0249A654	reference___stack_chk_guard_249a654	code
 0249A6B7	TestType17WaterPhase	code
+0249A76C	UpdateSecondWaterAtlasTiles	code
 0249A9C1	call_sceAgcAcbWaitRegMem_249a9c1	code
 0249AA69	reference___stack_chk_guard_249aa69	code
 0249AA8A	TestWaterDriverSecondaryThread	code
@@ -93173,6 +93180,7 @@ va	name	kind
 03867F91	call___cxa_guard_release_3867f91	code
 03867FAF	reference___stack_chk_guard_3867faf	code
 03867FD1	call___stack_chk_fail_3867fd1	code
+03868039	StoreFirstWaterAtlasSlot	code
 038680F0	FindWaterSceneDictionaryTextureByHash	function
 03868295	reference___stack_chk_guard_3868295	code
 038682E2	call_memset_38682e2	code
@@ -114672,6 +114680,7 @@ va	name	kind
 041CCCF3	CacheOceanWaveInputTexture	code
 041CD0C9	WaterSim_StoreWaterSimMgrEffect	code
 041CD106	PublishWaterSimMgrTechnique	code
+041CDAC3	StoreSecondWaterAtlasSlot	code
 041CDBE8	reference___stack_chk_guard_41cdbe8	code
 041CDCB9	call_scePthreadSelf_41cdcb9	code
 041CDD28	call___stack_chk_fail_41cdd28	code
@@ -165341,9 +165350,11 @@ va	name	kind
 0616FA42	LoadWaterRowRotatingShell	code
 0616FAC7	BindWaterSelectedConstantRecord	code
 0616FB2F	TestWaterFirstAliasPair	code
+0616FBDF	BindFirstWaterAtlasSample	code
 0616FC51	BindWaterFixedTextureTriplet	code
 0616FD62	SelectWaterOptionalContextTexture	code
 0616FE72	TestWaterSecondAliasPair	code
+0616FF38	BindSecondWaterAtlasSample	code
 0617019C	PublishWaterTextureHashEFC05BBF	code
 061701D7	PublishWaterTextureHash98D5B7CD	code
 06170212	PublishWaterTextureHash230BEEF4	code
@@ -170758,6 +170769,7 @@ va	name	kind
 064A6708	call___cxa_guard_acquire_64a6708	code
 064A673A	call___cxa_guard_release_64a673a	code
 064A6785	call___stack_chk_fail_64a6785	code
+064A6FF0	j_UpdateVolumeAtlasTiles	function
 064A7011	reference___stack_chk_guard_64a7011	code
 064A70A8	call_modff_64a70a8	code
 064A70EB	call_modff_64a70eb	code
@@ -200555,6 +200567,7 @@ va	name	kind
 06F68950	call_modff_6f68950	code
 06F68A5B	call_modff_6f68a5b	code
 06F68AA6	call_modff_6f68aa6	code
+06F68D86	UpdateFirstWaterAtlasTiles	code
 06F68DDA	call_memcpy_6f68dda	code
 06F68E30	call_memset_6f68e30	code
 06F68EEC	call_memcpy_6f68eec	code
