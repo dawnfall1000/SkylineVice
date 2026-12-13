@@ -15,6 +15,14 @@ The scan checks inventory completeness separately from execution. The denominato
 
 For a new producer family, derive both sides independently from the catalog or original binary. Include sibling variations, optional stages, empty operations and failure continuations. Add a report to the receipt hash list. Exercise missing, duplicate, stale and ambiguous identities in tests. Require a producer and consumer to share a resource generation and a compatible range before claiming a live dependency. Link recorded commands to the submitting queue and completion value before advancing execution status. Never use a matching stage ordinal, a nearby log line or a Scarlett request as that proof.
 
+## File and instruction coverage
+
+The retail scan partitions the entire file before interpreting either database. In `verified.json`, `regions` lists each range in file order. The two opaque regions are pinned by offset, size and digest. All space between regions must be zero. A changed envelope, extra tail or nonzero gap requires reviewing the new archive layout even if no shader signature appears. This check does not interpret opaque container metadata.
+
+In `decode.tsv`, `unreached_ranges` lists comma-separated half-open byte intervals as decimal `start:end` relative to the stage's first instruction. An empty field means the decoded span is fully reachable. A dash means reachability is unknown. To inspect an interval in the archive, add the matching member and stage's `archive_code_start` from `isa.tsv`. Check the tail separately in `isa_ranges.tsv`.
+
+The Rust scanner checks contiguous instructions in each block and disjoint block ranges. Python checks alignment, ordering, bounds and the sum against independently counted instruction bytes. Identical payloads across records must agree on the complete decode result. Each record retains its own pass references. The world71h rescan located 841,124 bytes across 9,940 gaps. These bytes could include unreachable code or data. No execution credit follows from classifying them.
+
 ## Recheck an existing scan
 
 Run `py -3.12 -B tools/census/coverage_receipt.py target/world71d` before using saved results. From world71d the verifier checks the summary totals against a full receipt checksum and includes both frame job source tables. Rebuild older receipts. The verifier rehashes the original archive, the ordered boot inputs, comparison files, census inputs and the exact report list committed by the audit. It rejects missing reports, changed content and reordered log identities. Paths are local. Regenerate the audit after moving inputs or when using a receipt from before this check. The checksum detects accidental edits. It cannot authenticate the author or establish that a newer boot has been included.

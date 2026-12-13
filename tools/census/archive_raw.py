@@ -1,4 +1,5 @@
 """Independent raw PS5 SGD5 inventory. Return metadata only, without stage payloads."""
+import hashlib
 import struct
 
 if __package__:
@@ -8,6 +9,40 @@ else:
 
 
 MEMBERS = {"main": (0x40000, 0xE900DBF), "init": (0xE980000, 0x1A433C)}
+# Opaque regions in the mounted retail RPF. A different layout needs review
+# even when the new data has neither an SGD5 nor a program signature.
+OPAQUE = {
+    "prefix": (0, 0x280, "93a3a2d94c8a16bd92675409a5bafe609ef943d73676f74f4cfba4de0ca1ee9f"),
+    "suffix": (0xEB24340, 0x70, "c74b66178fa5b333fc3980d7996c9a73e82902e85f7842b533558d78c9ff0f70"),
+}
+
+
+def partition_archive(data, members=MEMBERS, opaque=OPAQUE):
+    """Partition the file into parsed members, pinned opaque regions and zero fill."""
+    regions = [(base, size, name, None) for name, (base, size) in members.items()]
+    regions.extend((base, size, name, digest) for name, (base, size, digest) in opaque.items())
+    cursor = 0
+    result = []
+    for base, size, name, digest in sorted(regions):
+        end = base + size
+        if base < cursor or size <= 0 or end > len(data):
+            raise ValueError(f"invalid or overlapping archive region {name} at {base:#x}")
+        if base > cursor:
+            if data.count(b"\0", cursor, base) != base - cursor:
+                raise ValueError(f"unclassified bytes in archive gap [{cursor:#x}, {base:#x})")
+            result.append(dict(kind="zero", start=cursor, length=base - cursor))
+        region = dict(name=name, start=base, length=size, kind="member")
+        if digest is not None:
+            if hashlib.sha256(memoryview(data)[base:end]).hexdigest() != digest:
+                raise ValueError(f"changed opaque archive region {name}")
+            region.update(kind="opaque", sha256=digest)
+        result.append(region)
+        cursor = end
+    if cursor != len(data):
+        raise ValueError(f"unclassified archive tail at {cursor:#x}")
+    return result
+
+
 PROGRAM = b"sgaProg\0"
 REFERENCE = 0x80000000
 

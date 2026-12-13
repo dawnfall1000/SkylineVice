@@ -18,7 +18,7 @@ if __package__:
     from .job_coverage import audit_jobs
     from .runtime_gaps import audit_runtime, companions
     from .water_receipts import audit_water
-    from .archive_raw import MEMBERS, read_archive
+    from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
     import coverage_matrix, coverage_receipt
     from pass_evidence import write_evidence
@@ -27,7 +27,7 @@ else:
     from job_coverage import audit_jobs
     from runtime_gaps import audit_runtime, companions
     from water_receipts import audit_water
-    from archive_raw import MEMBERS, read_archive
+    from archive_raw import MEMBERS, partition_archive, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dump_path import shader_argument
 
@@ -270,8 +270,8 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         return {p: hashlib.sha256(p.read_bytes()).digest() for p in inputs}
     before = fingerprints()
     data = archive.read_bytes()
+    summary = {"sha256": hashlib.sha256(data).hexdigest(), "regions": partition_archive(data)}
     raw = read_archive(data)
-    summary = {"sha256": hashlib.sha256(data).hexdigest()}
     catalogs = {}
     for member in ("init", "main"):
         stages, passes, counts = verify_member(root / member, raw[member])

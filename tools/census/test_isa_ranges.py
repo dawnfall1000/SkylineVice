@@ -20,8 +20,11 @@ class IsaRanges(unittest.TestCase):
 
     def stage(self, member, stage, status, span, reachable):
         # Two stages may share a digest. Count both archive records.
-        self.index[member, stage] = dict(length="32", archive_code_start="105", sha256="abc")
-        self.records.append(dict(member=member, stage=stage, sha256="abc", status=status,
+        digest = f"{status}-{span}-{reachable}"
+        gaps = "-" if reachable == "-" else ("" if reachable == span else f"{reachable}:{span}")
+        self.index[member, stage] = dict(length="32", archive_code_start="105", sha256=digest)
+        self.records.append(dict(member=member, stage=stage, sha256=digest, status=status,
+                                 unreached_ranges=gaps,
                                  code_span=span, reachable_bytes=reachable,
                                  instructions="2" if reachable != "-" else "-",
                                  blocks="1" if reachable != "-" else "-",
@@ -44,7 +47,22 @@ class IsaRanges(unittest.TestCase):
         self.assertEqual([r["status"] for r in rows], [r["status"] for r in self.records])
         self.assertEqual([r["tail_bytes"] for r in rows], ["8", "0", "0", "0"])
         self.assertEqual([r["unresolved_bytes"] for r in rows], ["0", "0", "32", "32"])
-        self.assertTrue(all(r["sha256"] == "abc" for r in rows))
+        self.assertEqual([r["sha256"] for r in rows], [r["sha256"] for r in self.records])
+
+    def test_equal_payloads_require_equal_evidence(self):
+        for member in ("init", "main"):
+            self.stage(member, "0-0", "claimed", "24", "16")
+        self.assertEqual(self.scan()["payload_bytes"], 64)
+        self.records[1]["unreached_ranges"] = "8:16"
+        with self.assertRaisesRegex(ValueError, "identical bytes"):
+            self.scan()
+
+    def test_gap_bounds_alignment_overlap_and_total(self):
+        self.stage("init", "0-0", "claimed", "24", "16")
+        for invalid in ("", "4:12,8:12", "8:16,8:16", "2:10", "20:28", "8:4", "4:8"):
+            self.records[0]["unreached_ranges"] = invalid
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.scan()
 
     def test_alignment_is_relative_to_the_program(self):
         self.stage("main", "0-0", "claimed", "24", "16")

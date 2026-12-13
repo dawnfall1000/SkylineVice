@@ -1,4 +1,5 @@
 """Synthetic negative cases for the archive audit. No dump required."""
+import hashlib
 import struct
 import tempfile
 import unittest
@@ -41,9 +42,23 @@ class Coverage(unittest.TestCase):
     def verify(self):
         return audit.verify_member(self.root, self.catalog)
 
+    def test_markerless_archive_changes(self):
+        data = b"head\0\0body\0end"
+        members = {"main": (6, 4)}
+        opaque = {"prefix": (0, 4, hashlib.sha256(b"head").hexdigest()),
+                  "suffix": (11, 3, hashlib.sha256(b"end").hexdigest())}
+        parts = raw.partition_archive(data, members, opaque)
+        self.assertEqual([p["length"] for p in parts], [4, 2, 4, 1, 3])
+        for changed in (data[:-1], data + b"\0", data.replace(b"\0", b"x"),
+                        data.replace(b"head", b"else"), data[:-1] + b"!"):
+            with self.assertRaises(ValueError):
+                raw.partition_archive(changed, members, opaque)
+        with self.assertRaises(ValueError):
+            raw.partition_archive(data, {"main": (3, 7)}, opaque)
+
     def test_exact_decode_partition(self):
         row = dict(member="main", stage="5-1", sha256="abc", status="claimed", detail="",
-                   instructions="2", reachable_bytes="8", code_span="12", blocks="1")
+                   instructions="2", reachable_bytes="8", code_span="12", blocks="1", unreached_ranges="8:12")
         index = {("main","5-1"): dict(sha256="abc", length="16")}
         self.assertEqual(len(isa.reconcile(index, [row])), 1)
         for records in ([], [row,row], [dict(row, member="init")], [dict(row, sha256="bad")],

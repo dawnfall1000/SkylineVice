@@ -25,6 +25,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Log
 
 ### 2026-12-13 (world71h)
+- [Archive rescan](docs/howto/shader-coverage.md#file-and-instruction-coverage) verified the whole file layout, 18,272 stage records and 29,912 passes. All eight extracted CS2900–2907 hashes matched. 103 census tests passed. The rescan used the same boot logs.
 - [world71h](docs/engine/boundary-coverage/world62.md#world71h-water-patch-vulkan-pipelines) 560 integrated tests, two focused shader tests, seven mounted patch pipeline creations and 100 census tests passed. Six IDA entries verified and five pseudo-C bodies refreshed. Zword revision 50.
 
 ### 2026-12-13 (world71g)

@@ -10,8 +10,11 @@ from collections import Counter, defaultdict
 
 def reconcile(index, records):
     result = {}
+    payloads = {}
     for row in records:
         key = row["member"], row["stage"]
+        if None in row or None in row.values() or "unreached_ranges" not in row:
+            raise ValueError(f"malformed ISA row {key}")
         if key in result or key not in index or index[key]["sha256"] != row["sha256"]:
             raise ValueError(f"duplicate, unknown or stale ISA result {key}")
         status = row["status"]
@@ -20,8 +23,25 @@ def reconcile(index, records):
                     <= int(row["reachable_bytes"]) // 4
                     and int(row["reachable_bytes"]) <= int(row["code_span"]) <= int(index[key]["length"])):
                 raise ValueError(f"invalid reachable span {key}")
+            span = int(row["code_span"])
+            cursor = missing = 0
+            gap = row["unreached_ranges"]
+            if gap:
+                for interval in gap.split(","):
+                    start, end = map(int, interval.split(":"))
+                    if not cursor <= start < end <= span or start % 4 or end % 4:
+                        raise ValueError(f"invalid ISA gap {key} {interval}")
+                    missing += end - start
+                    cursor = end
+            if missing + int(row["reachable_bytes"]) != span:
+                raise ValueError(f"ISA intervals disagree with reachable bytes {key}")
         elif status not in ("decode_error", "cfg_error"):
             raise ValueError(f"unknown ISA status {key}")
+        elif row["unreached_ranges"] != "-":
+            raise ValueError(f"failed ISA scan reports intervals {key}")
+        evidence = {k: v for k, v in row.items() if k not in ("member", "stage")}
+        if payloads.setdefault(row["sha256"], evidence) != evidence:
+            raise ValueError(f"inconsistent ISA results for identical bytes {key}")
         if (status != "claimed") != bool(row["detail"]):
             raise ValueError(f"inconsistent ISA detail {key}")
         result[key] = row
@@ -33,8 +53,8 @@ def reconcile(index, records):
 def write_isa_ranges(root, index, results):
     """Partition each mounted payload once, independently of opcode support.
 
-    The scanner supplies aggregate lengths. Neither the locations of gaps
-    within the span nor the contents of the tail can be inferred from them.
+    See decode.tsv for exact stage-relative gaps in the decoded span.
+    The contents of the tail are unknown.
     """
     if index.keys() != results.keys():
         raise ValueError("ISA range stage sets disagree")
