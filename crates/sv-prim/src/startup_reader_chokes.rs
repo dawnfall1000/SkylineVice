@@ -407,6 +407,9 @@ mod owners {
             if let Some(binding) = crate::startup_prim_keyedtarget::color_attachment(image, backing, record)? {
                 return Ok(Some(binding));
             }
+            if let Some(binding) = crate::startup_prim_keyedtarget::depth_attachment(image, backing, record)? {
+                return Ok(Some(binding));
+            }
         }
         // Streamed world textures: the embedded sampled view record of a backing seen at
         // 0133FEE0, matched by address only. Its native image over the resident levels, or the

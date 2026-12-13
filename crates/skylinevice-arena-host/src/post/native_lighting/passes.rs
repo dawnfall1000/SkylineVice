@@ -143,7 +143,7 @@ pub fn execute(
                 "required lighting step {} has no native owner: {why}",
                 step.step
             ),
-            Action::Native(NativeStep::CascadeWait) => super::cascade_targets::wait(title)?,
+            Action::Native(NativeStep::CascadeWait) => super::cascade_access::record(title)?,
             Action::Native(NativeStep::CascadeFrame { view, cascades, alternate, wait }) => {
                 super::cascade_targets::record(ctx, title, image, *view, *cascades, *alternate, *wait)
                     .context("MV-07 cascade prepass")?;

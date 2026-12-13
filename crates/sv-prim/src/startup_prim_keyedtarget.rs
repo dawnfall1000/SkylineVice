@@ -1286,23 +1286,47 @@ fn sampled_root(
 pub fn color_attachment(title: usize, backing: usize, wrapper: usize)
     -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
 {
+    factory_attachment(title, backing, wrapper, false)
+}
+
+/// 0644F7F1 selects the keyed depth wrapper from 02F2DEEC. The factory's
+/// attachment covers both planes on combined formats, unlike its sampled view.
+pub fn depth_attachment(title: usize, backing: usize, wrapper: usize)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    factory_attachment(title, backing, wrapper, true)
+}
+
+fn factory_attachment(title: usize, backing: usize, wrapper: usize, depth: bool)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
     use crate::startup_reader_chokes::{ImageRole, NativeBinding};
     let owned = TEXTURES.lock().ok().context("keyed texture registry poisoned")?;
     let Some(g) = owned.get(&(title, backing)) else { return Ok(None) };
     let info = g.info;
-    if g.wrapper != Some(wrapper) || !info.usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+    let (label, role, required, aspect) = if depth {
+        let aspect = crate::startup_reader_chokes::aspect_of(info.format);
+        if !aspect.contains(vk::ImageAspectFlags::DEPTH) {
+            return Ok(None);
+        }
+        ("depth", ImageRole::Depth, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT, aspect)
+    } else {
+        ("colour", ImageRole::Color, vk::ImageUsageFlags::COLOR_ATTACHMENT, vk::ImageAspectFlags::COLOR)
+    };
+    if g.wrapper != Some(wrapper) || !info.usage.contains(required) {
         return Ok(None);
     }
-    let identity = || format!("keyed colour wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
+    let identity = || format!("keyed {label} wrapper={wrapper:#x} backing={backing:#x} generation={}", g.generation);
+    ensure!(g.image != vk::Image::null(), "{} missing attachment image", identity());
     let view = g.attachment.filter(|v| *v != vk::ImageView::null())
         .with_context(|| format!("{} missing attachment view", identity()))?;
     let lease = g.lease.upgrade().with_context(|| format!("{} expired", identity()))?;
     Ok(Some(NativeBinding::Image {
-        owner: "keyedtarget", role: ImageRole::Color, image: g.image, view,
+        owner: "keyedtarget", role, image: g.image, view,
         format: info.format, extent: info.extent, usage: info.usage,
         dimensions: (info.mips, info.layers),
         range: vk::ImageSubresourceRange {
-            aspect_mask: vk::ImageAspectFlags::COLOR,
+            aspect_mask: aspect,
             base_mip_level: 0, level_count: 1,
             base_array_layer: 0, layer_count: info.layers,
         },
@@ -2016,6 +2040,80 @@ mod tests {
                 sampled_aspect: vk::ImageAspectFlags::DEPTH,
             },
         }
+    }
+
+    #[test]
+    fn keyed_depth_attachment_keeps_the_factory_view_alive() -> Result<()> {
+        use ash::vk::Handle;
+        use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+        let (title, backing, wrapper) = (0xff01_0000_0036, 0xff02_0000_0036, 0xff03_0000_0036);
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let weak = Arc::downgrade(&lease);
+        let mut generation = depth_generation(wrapper, &lease);
+        generation.info.key = 0x0045_0036;
+        TEXTURES.lock().unwrap().insert((title, backing), generation);
+        let lookup = || depth_attachment(title, backing, wrapper);
+        assert!(depth_attachment(title, backing, wrapper + 8)?.is_none());
+        assert!(depth_attachment(title + 1, backing, wrapper)?.is_none());
+        assert!(depth_attachment(title, backing + 1, wrapper)?.is_none());
+        assert!(color_attachment(title, backing, wrapper)?.is_none());
+        let Some(NativeBinding::Image { role: ImageRole::Depth, image, view, format, range,
+            lease: retained, clear: None, .. }) = lookup()? else { panic!("missing keyed depth attachment") };
+        assert_eq!(image, vk::Image::from_raw(201));
+        assert_eq!(view, vk::ImageView::from_raw(203));
+        assert_eq!(format, vk::Format::D16_UNORM);
+        assert_eq!(range.aspect_mask, vk::ImageAspectFlags::DEPTH);
+        assert_eq!((range.base_mip_level, range.level_count), (0, 1));
+        assert_eq!((range.base_array_layer, range.layer_count), (0, 1));
+        assert!(Arc::ptr_eq(&lease, &retained));
+        drop(lease);
+        retire(title, backing, |_, _| Ok(()))?;
+        assert!(lookup()?.is_none());
+        assert!(weak.upgrade().is_some());
+        drop(retained);
+        assert!(weak.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn keyed_depth_attachment_validates_aspect_usage_and_generation() -> Result<()> {
+        use crate::startup_reader_chokes::NativeBinding;
+        let (title, backing, wrapper) = (0xff01_0000_0037, 0xff02_0000_0037, 0xff03_0000_0037);
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let key = (title, backing);
+        let publish = |change: fn(&mut Generation)| {
+            let mut generation = depth_generation(wrapper, &lease);
+            change(&mut generation);
+            TEXTURES.lock().unwrap().insert(key, generation);
+        };
+        let lookup = || depth_attachment(title, backing, wrapper);
+        publish(|g| {
+            g.info.format = vk::Format::D32_SFLOAT_S8_UINT;
+            g.info.layers = 2;
+            g.info.mips = 3;
+            g.sampled = None;
+        });
+        {
+            let Some(NativeBinding::Image { range, dimensions, .. }) = lookup()? else { panic!("missing combined attachment") };
+            assert_eq!(range.aspect_mask, vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+            assert_eq!(dimensions, (3, 2));
+            assert_eq!((range.level_count, range.layer_count), (1, 2));
+        }
+        publish(|g| g.info.usage = vk::ImageUsageFlags::SAMPLED);
+        assert!(lookup()?.is_none());
+        publish(|g| g.info.format = vk::Format::R16_UNORM);
+        assert!(lookup()?.is_none());
+        publish(|g| g.attachment = None);
+        assert!(lookup().is_err());
+        publish(|g| g.attachment = Some(vk::ImageView::null()));
+        assert!(lookup().is_err());
+        publish(|g| g.image = vk::Image::null());
+        assert!(lookup().is_err());
+        publish(|_| {});
+        drop(lease);
+        assert!(lookup().is_err());
+        TEXTURES.lock().unwrap().remove(&key);
+        Ok(())
     }
 
     #[test]

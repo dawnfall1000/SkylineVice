@@ -139,13 +139,6 @@ fn acquire_with(
     Ok(Some(bindings))
 }
 
-pub(super) fn wait(title: &dyn TitleRead) -> Result<()> {
-    // Both arms consume the recording thread's context, including the direct
-    // path at 082125B3 when the async dispatcher is disabled.
-    let enabled = title.u8(Addr::Global(0x0CDC_79E0))?;
-    bail!("08212500 cascade synchronization needs native epoch/ticket owner (dispatch={enabled})")
-}
-
 pub(super) fn record(
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
     title: &dyn TitleRead,
@@ -160,7 +153,7 @@ pub(super) fn record(
 
     let targets = acquire(title, image);
     if needs_wait {
-        wait(title)
+        super::cascade_access::record(title)
             .with_context(|| format!("cascade view {view:#x} independent targets {targets:?}"))?;
     }
     let Some(targets) = targets

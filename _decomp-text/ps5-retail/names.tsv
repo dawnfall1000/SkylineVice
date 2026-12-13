@@ -4061,6 +4061,8 @@ va	name	kind
 001FD0B7	reference___stack_chk_guard_1fd0b7	code
 001FD0F3	reference___stack_chk_guard_1fd0f3	code
 001FD11E	call___stack_chk_fail_1fd11e	code
+001FD130	VisitRowPassInputRootResources	function
+001FD620	VisitRowPassAuxiliaryResources	function
 001FDB60	ProjectRendererResourceAccessVisitor	function
 001FDB74	reference___stack_chk_guard_1fdb74	code
 001FDE13	reference___stack_chk_guard_1fde13	code
@@ -4323,6 +4325,7 @@ va	name	kind
 00219D23	MarkOptionalReadPending4	code
 00219D3C	TailDeclareOptionalFrameResource	code
 00219D56	MarkOptionalReadPending5	code
+0021A680	VisitRotatingRowPassResources	function
 0021EC00	SelectRetailCurrentRotatingBufferLane	function
 00220730	DeclareResourceAccessVisitor	function
 00220BC7	call_memset_220bc7	code
@@ -78411,6 +78414,7 @@ va	name	kind
 02F2DD09	PublishRetailCascadeAttachment1	code
 02F2DD7B	CreateRetailAuxiliaryCascadeDepth	code
 02F2DD84	PublishRetailAuxiliaryCascadeDepth	code
+02F2DEE7	CreateCascadePrepassDepthTarget	code
 02F2EB84	CreateCascadeSeededVertexRoot	code
 02F2EB89	SeededUniformCascadeReturn	code
 02F2F29A	reference___stack_chk_guard_2f2f29a	code
@@ -170183,6 +170187,7 @@ va	name	kind
 0644F6B6	call___stack_chk_fail_644f6b6	code
 0644F760	RenderCascadeShadowPrepass	function
 0644F774	reference___stack_chk_guard_644f774	code
+0644F7A8	DeclareCascadePrepassDependencies	code
 0644F7C5	ReadCascadePrepassFirstColor	code
 0644F7CC	ReadCascadePrepassSecondColor	code
 0644F7E3	BranchIfCascadeColorsUnavailable	code
@@ -225460,8 +225465,10 @@ va	name	kind
 08211DD3	call_sceKernelWaitSema_8211dd3	code
 08212311	reference___stack_chk_guard_8212311	code
 08212461	call___stack_chk_fail_8212461	code
+08212500	DeclareRowPassInputsOrWaitForTicket	function
 0821250D	reference___stack_chk_guard_821250d	code
 0821264F	call___stack_chk_fail_821264f	code
+08212660	VisitRowPassTicketInputs	function
 082129B4	reference___stack_chk_guard_82129b4	code
 08212A3F	call_memcpy_8212a3f	code
 082130D7	call_sinf_82130d7	code

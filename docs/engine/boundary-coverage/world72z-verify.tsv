@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001FD130	VisitRowPassInputRootResources	001FD130	ELF_BYTES_MATCH	PASS
+001FD620	VisitRowPassAuxiliaryResources	001FD620	ELF_BYTES_MATCH	PASS
+0021A680	VisitRotatingRowPassResources	0021A680	ELF_BYTES_MATCH	PASS
+02F2DEE7	CreateCascadePrepassDepthTarget	02F2DEE7	ELF_BYTES_MATCH	PASS
+0644F7A8	DeclareCascadePrepassDependencies	0644F7A8	ELF_BYTES_MATCH	PASS
+08212500	DeclareRowPassInputsOrWaitForTicket	08212500	ELF_BYTES_MATCH	PASS
+08212660	VisitRowPassTicketInputs	08212660	ELF_BYTES_MATCH	PASS

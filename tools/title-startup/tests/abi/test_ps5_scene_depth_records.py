@@ -50,6 +50,8 @@ STOCK = {
     0x0423902A: "e8211299fd",              # call 01BCA250 (11)
     0x04239036: "488905a3d34209",          # mov [0D6663E0],rax
     0x0423904F: "e8fc1199fd",              # call 01BCA250 (10)
+    0x001FD28E: "488b0523d94f0d",          # row pass depth alias
+    0x001FD295: "488b0d2cd94f0d",          # keyed deferred wrapper
     0x0423905B: "488905561b4c09",          # mov [0D6FABB8],rax
     0x04239075: "e8d61199fd",              # call 01BCA250 (01)
     0x04239081: "4889057814ce07",          # mov [0BF1A500],rax
@@ -84,6 +86,8 @@ def elf_literals():
     assert call_target(0x04238FED, b(STOCK[0x04238FED])) == 0x01BCA490
     assert rip_target(0x0423866A, b(STOCK[0x0423866A])) == 0x0BF1A428
     assert rip_target(0x063288BE, b(STOCK[0x063288BE])) == 0x0BF1A428
+    assert rip_target(0x001FD28E, b(STOCK[0x001FD28E])) == 0x0D6FABB8
+    assert rip_target(0x001FD295, b(STOCK[0x001FD295])) == 0x0D6FABC8
     cells = {0x0423900C: 0x0D6FABF8, 0x04239036: 0x0D6663E0, 0x0423905B: 0x0D6FABB8, 0x04239081: 0x0BF1A500}
     for va, cell in cells.items():
         assert rip_target(va, b(STOCK[va])) == cell, hex(va)
@@ -92,7 +96,7 @@ def elf_literals():
 
 def installer_source():
     src = ARENA.read_text(encoding="utf-8")
-    for gone in ("skylinevice_create_startup_scene_depth_aliases", "install_row180_c08_lanes",
+    for gone in ("ArenaAttachAnchor1286", "skylinevice_create_startup_scene_depth_aliases", "install_row180_c08_lanes",
                  "attach_ps5_row180_c08_lanes", '"d55bc2f5950f6aa894f2e02a424050a30b8c4869d311a174924028e5b0927131"',
                  '"f168891154541784bb3b67b287f449ba3204d4a1745898b50596411db6145848"'):
         assert gone not in src, gone
@@ -134,9 +138,13 @@ def attach():
     proc = subprocess.run([sys.executable, str(ARENA), str(BASE), str(out)], env=env, text=True, capture_output=True)
     (WORK / "attach_r290.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
     assert proc.returncode == 0, proc.stderr[-2000:]
+    check_stage(out)
+
+
+def check_stage(out):
     stock, new = pe_reader(BASE), pe_reader(out)
     # Spans that must be stock again: the producer up to the cut, and the alias views.
-    for start, end in ((0x042385D0, 0x0423863B), (0x04238641, 0x04238671), (0x04238FE2, 0x04239088), (0x063288E0, 0x063288ED)):
+    for start, end in ((0x001FD130, 0x001FD620), (0x042385D0, 0x0423863B), (0x04238641, 0x04238671), (0x04238FE2, 0x04239088), (0x063288E0, 0x063288ED)):
         assert new(start + PE_BIAS, end - start) == stock(start + PE_BIAS, end - start), hex(start)
     site = 0x0423863B + PE_BIAS
     patch = new(site, 6)
@@ -150,17 +158,21 @@ def attach():
     tail = code[26:]
     assert tail[:14] == bytes.fromhex("4883f8ff75020f0b4989c74939de"), tail.hex()
     assert tail[14] == 0xE9 and thunk + 26 + 19 + struct.unpack_from("<i", tail, 15)[0] == 0x04238641 + PE_BIAS
-    print(f"scratch attach: 0423863B -> thunk {thunk:#x}, stock producer/alias/C08 spans intact")
+    print(f"{out}: 0423863B -> thunk {thunk:#x}, stock producer/alias/C08 spans intact")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--attach", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--attach", action="store_true")
+    group.add_argument("--stage", type=_SV_Path, help="Verify an existing staged PE")
     args = parser.parse_args()
     elf_literals()
     installer_source()
     if args.attach:
         attach()
+    if args.stage:
+        check_stage(args.stage)
 
 
 if __name__ == "__main__":

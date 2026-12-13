@@ -1,0 +1,8 @@
+va	name	kind	comment
+08212500	DeclareRowPassInputsOrWaitForTicket	function	0644F7A8 calls before cascade enable on scene bit 1. 0CDC79E0 == 1 permits async, TLS and BF6DD20/24 bit 2 select actual arm. Direct enumerates three input banks. Async calls 011F3230 with 08212660.
+08212660	VisitRowPassTicketInputs	function	0821259E passes this callback to 011F3230. Same CPU enumeration as 08212618..08212636. Dereferences root argument and forwards visitor to 0021A680, 001FD130, then 001FD620 at root+60h.
+0021A680	VisitRotatingRowPassResources	function	First of three resource walks at 08212670. Selects 0C036980 by TLS and serial, then nested resources. Callback data and invocation at visitor+0/+8. Individual kinds and flags vary.
+001FD130	VisitRowPassInputRootResources	function	Second walk at 0821267F with RetailRowPassInputRoot, rotating slot +29550h. First callback gets resource from wrapper+8 and packed range from +12h.
+001FD620	VisitRowPassAuxiliaryResources	function	Tail walk at 08212692 and direct at 08212636. Receives 0CDC6930, first resource +120h, whole range, kind 6.
+02F2DEE7	CreateCascadePrepassDepthTarget	code	0386A690 keyed factory. EDI 450036h, flags 48h, descriptor format 37h. Return stored at 0BE85BE0 at 02F2DEF0. Distinct from adjacent standalone colors.
+0644F7A8	DeclareCascadePrepassDependencies	code	Scene bit 1 selects 08212500 before view-enable check. Both direct and queued arms enumerate inputs. Observed world72y, async enable alone does not establish a wait.

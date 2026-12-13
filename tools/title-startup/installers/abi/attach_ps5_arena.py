@@ -4875,7 +4875,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1283"), bytes.fromhex("488b057abbd30a")),  # RGBA8 scene attachment bind
         (pe_sym("ArenaAttachAnchor1284"), bytes.fromhex("488b1d5d36dd0c")),  # scene depth sampled alias
         (pe_sym("ArenaAttachAnchor1285"), bytes.fromhex("4c8b3580ca480c")),  # read-only depth variant
-        (pe_sym("ArenaAttachAnchor1286"), bytes.fromhex("488b0523d94f0d")),  # depth-only read-only variant
+        # 001FD28E walks stock reconstruction and deferred wrappers. The
+        # resource callbacks own access, including the 08212660 native visitor.
         (pe_sym("SelectRetailSceneReconstructionDepth01Alias"), bytes.fromhex("488d055fedd20a")),  # stencil-only read-only variant
         (pe_sym("ArenaAttachAnchor1288"), bytes.fromhex("488b1dd0c09c04")),  # sampled depth/backing pair
         (pe_sym("ArenaAttachAnchor1289"), bytes.fromhex("488b057f20d10b")),  # tile resource ranges
