@@ -170,6 +170,20 @@ pub(crate) fn lower_pass_stage_with_features(
     enabled: EnabledShaderFeatures,
 ) -> Result<Lowered> {
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, id)?;
+    if let Some(expected) = water_raster_pair_hash(id) {
+        ensure!(sv_shader::fnv1a64(input.code) == expected, "water raster VS{} code changed", id.ordinal);
+        // 062DA2F4 publishes CS2909's culled R32G32_UINT pairs as A697.
+        // VS6763 +90h and VS6764 +68h unpack both words with integer masks.
+        let pair = sv_shader::ResourcePath::user(4, 0);
+        let mut hints = sv_shader::reflect::ReflectOptions::default();
+        hints.comp_hints.insert(pair.key(), sv_shader::Comp::Uint);
+        let stage = lower_stage_with_reflection(&input, &Options::default(), &hints, enabled)?;
+        let mut views = stage.descriptors.iter().filter(|d| d.source == pair);
+        ensure!(views.next().is_some_and(|d| !d.writable && matches!(d.kind,
+            sv_shader::DescKind::TexelBuffer { storage: false, comp: sv_shader::Comp::Uint }))
+            && views.next().is_none(), "water raster VS{} needs one unsigned texel read at USER[4]+0", id.ordinal);
+        return Ok(stage);
+    }
     if id.family == 5 && (2903..=2906).contains(&id.ordinal)
         && water_patch_gather(id, sv_shader::fnv1a64(input.code))
     {
@@ -216,6 +230,25 @@ pub(crate) fn lower_pass_stage_with_features(
     }
     ensure!((id.family, id.ordinal) != (5, 674), "CS674 indirect producer hash changed");
     lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
+}
+
+fn water_raster_pair_hash(id: StageId) -> Option<u64> {
+    match (id.family, id.ordinal) {
+        (0, 6763) => Some(0x057f_b137_d63c_7d0f),
+        (0, 6764) => Some(0x9885_0f56_2155_e8f2),
+        _ => None,
+    }
+}
+
+#[test]
+fn water_raster_pair_hints_are_limited_to_indirect_vertex_variants() {
+    let id = StageId { family: 0, ordinal: 6763 };
+    assert_eq!(water_raster_pair_hash(id), Some(0x057f_b137_d63c_7d0f));
+    assert_eq!(water_raster_pair_hash(StageId { ordinal: 6764, ..id }), Some(0x9885_0f56_2155_e8f2));
+    assert_eq!(water_raster_pair_hash(StageId { family: 1, ..id }), None);
+    for ordinal in 6765..=6769 {
+        assert_eq!(water_raster_pair_hash(StageId { ordinal, ..id }), None);
+    }
 }
 
 // WMG_GeneratePatches. CS2903/4+B44..B58 and CS2905/6+B4C..B60

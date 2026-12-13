@@ -52,6 +52,7 @@ mod depth_record;
 mod depth_sets;
 #[path = "depth_storage.rs"]
 mod depth_storage;
+pub(crate) use depth_storage::dictionary_image;
 pub(super) use depth_storage::{fixed_sampled_as, material_image, material_gradient_image, TerrainTextures, shared_fixed_texture};
 #[path = "depth_target.rs"]
 mod depth_target;

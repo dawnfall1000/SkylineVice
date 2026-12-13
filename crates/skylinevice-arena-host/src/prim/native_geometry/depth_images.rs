@@ -245,7 +245,7 @@ fn mounted_as(mem: &dyn TitleMemory, backing: usize, record: usize, expected: vk
 
 // Direct material handles carry the auxiliary only. The registry recovers
 // its exact backing and dictionary generation under the same lock.
-pub(super) fn dictionary_image(
+pub(crate) fn dictionary_image(
     backing: Option<usize>,
     record: usize,
     token: usize,

@@ -92,10 +92,7 @@ pub(super) fn snapshot(
     let backing = m.u64_at(root + 0x18)? as usize;
     let bytes = u64::from(count) * u64::from(stride);
     ensure!(
-        stride == u32::from(pitch)
-            && desc.offset == 0
-            && bytes <= desc.range
-            && backing != 0,
+        stride == u32::from(pitch) && desc.offset == 0 && bytes <= desc.range && backing != 0,
         "invalid patch input root={root:x} count={count} pitch={pitch} backing={backing:x} descriptor={desc:?}"
     );
     let size = usize::try_from(bytes)?;
@@ -128,7 +125,6 @@ pub(super) fn acquire(
     views: [usize; 2],
     count: u32,
 ) -> Result<Inputs> {
-    use crate::startup_reader_chokes::{self as chokes, NativeBinding};
     let records = snapshot(m, image, views[0], STRIDE as u32);
     let work = sv_prim::startup_prim_misc::patch_work_words(image, views[1], frame, count);
     ensure!(
@@ -139,6 +135,15 @@ pub(super) fn acquire(
     );
     let work = work?;
     let bank = remap(&records?, &work, count)?;
+    resolve_samples(image, bank, work)
+}
+
+pub(super) fn resolve_samples(
+    image: usize,
+    bank: Bank,
+    work: std::sync::Arc<[u8]>,
+) -> Result<Inputs> {
+    use crate::startup_reader_chokes::{self as chokes, NativeBinding};
     let mut samples = Vec::new();
     let mut failures = Vec::new();
     for &index in &bank.indices {

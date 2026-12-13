@@ -110,6 +110,7 @@ pub(super) fn prepare(
     image: usize,
     receiver: usize,
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    frame: sv_frame::FrameGeneration,
 ) -> Result<()> {
     let variation = usize::from(m.u8_at(receiver + 0xf0)?);
     let selector = usize::from(m.u8_at(m.global(0x0B3D_3963))?);
@@ -164,6 +165,8 @@ pub(super) fn prepare(
     )?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let keys = link.keys();
+    let range = ctx.current_range().context("missing raster range")?;
+    let tls = super::services::job_env()?.tls;
     let tables = &ctx
         .services
         .binds
@@ -190,6 +193,7 @@ pub(super) fn prepare(
             k.slot
         ));
     }
+    let mut resources = None;
     let plan = (|| -> Result<_> {
         let mut programs = Vec::new();
         for (stage, flags, shader) in [
@@ -216,6 +220,20 @@ pub(super) fn prepare(
         }
         let plan = binder::plan_with_inline(&user, &keys, &programs)?;
         let modules = binder::relocated_modules(&plan, &programs)?;
+        resources = Some(
+            super::water_raster_resources::Owner {
+                m,
+                image,
+                tls,
+                receiver,
+                pass: range,
+                tables,
+                users: &link.user,
+                frame,
+                variation,
+            }
+            .acquire(&plan, &programs),
+        );
         Ok((
             modules.len(),
             plan.bindings.len(),
@@ -223,11 +241,21 @@ pub(super) fn prepare(
             plan.value_dwords,
         ))
     })();
+    let leased = resources.as_ref().map(|r| {
+        (
+            r.native.len(),
+            r.placed.len(),
+            r.pairs.is_some(),
+            r.bank.as_ref().map(|b| (b.samples.len(), b.bank.rows)),
+            &r.strides,
+            &r.errors,
+        )
+    });
     let config = m.u64_at(m.global(0x0BF6_3DF8) + variation * 8)?;
     let state = [0x0BF5_F510, 0x0BF5_F512, 0x0BF5_F514].map(|cell| m.u8_at(m.global(cell)));
     let describe = |s: Result<Lowered>| s.map(|x| (x.key, x.descriptors.len()));
     bail!(
-        "WMG_RasterizeHW needs graphics binding and indirect draw at 062DA439 variation={variation} pass={p} {vertex:?}/{ps:?} args={:?} targets={targets:?} VS={:?} PS={:?} config={config:x} state={state:?} plan={plan:?} slots={slots:?}",
+        "WMG_RasterizeHW needs graphics binding and indirect draw at 062DA439 variation={variation} pass={p} {vertex:?}/{ps:?} args={:?} targets={targets:?} VS={:?} PS={:?} config={config:x} state={state:?} leased={leased:?} plan={plan:?} slots={slots:?}",
         args.map(|v| (v.buffer, v.offset, v.range)),
         describe(vs),
         describe(pixel)

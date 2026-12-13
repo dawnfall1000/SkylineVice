@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72f](docs/engine/boundary-coverage/world62.md#world72f-selected-water-raster-pass) Pass 12 selected VS6764 and PS6826. The 96-byte argument lease, three attachments and shader relocation succeeded. Draw recording is pending.
-- **Next** - Resolve the water draw's rotating and projection buffers, D2 bank, strides, configured state and storage image before recording 062DA439.
+- **Last boot** - [world72i](docs/engine/boundary-coverage/world62.md#world72i-water-raster-resource-acquisition) All 45 slot-backed inputs and seven strides resolved for pass 12. The draw still refuses before recording.
+- **Next** - Bind the two runtime arrays with their count buffers, immutable samplers and typed pushes. Use the actual fixed state and record the 062DA439 indirect draw with resource retirement.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72i)
+- [world72i](docs/engine/boundary-coverage/world62.md#world72i-water-raster-resource-acquisition) World72g/h/i ran normal startup. Resource errors went from 18 to one to zero. No water draw submitted. Nine focused host tests passed.
 
 ### 2026-12-13 (world72f)
 - [world72f](docs/engine/boundary-coverage/world62.md#world72f-selected-water-raster-pass) Normal boot reached water raster variation 1. All 14 water SPIR-V modules validated. 339 shader tests and 590 integrated tests passed. The post-boot coverage receipt verified.

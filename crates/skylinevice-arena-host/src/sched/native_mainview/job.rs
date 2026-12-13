@@ -730,7 +730,7 @@ impl MainViewJob {
                     }
                     super::water_raster_inputs::publish(&mem,env.image,env.tls,ctx,receiver)?;
                     if mem.u32_at(receiver+0x4c)? != 0 {
-                        super::water_raster::prepare(&mem,env.image,receiver,ctx)?;
+                        super::water_raster::prepare(&mem,env.image,receiver,ctx,run.recording.context("water raster frame")?)?;
                     }
                     bail!("water scene needs 062DA4A8 cleanup and slot 68h continuation");
                 }

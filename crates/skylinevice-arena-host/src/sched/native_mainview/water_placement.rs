@@ -70,10 +70,14 @@ fn validate(
                 .checked_add(range.level_count)
                 .is_some_and(|end| end <= mip_levels)
             && mip.is_none_or(|n| range.base_mip_level == n && range.level_count == 1)
-            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && (range.aspect_mask == vk::ImageAspectFlags::COLOR
+                || (role == ViewRole::Sampled
+                    && range.aspect_mask == vk::ImageAspectFlags::DEPTH
+                    && crate::native_post::compute::view_comp(format, range.aspect_mask)
+                        == Some(sv_shader::Comp::Float)))
             && range.base_array_layer == 0
             && range.layer_count == 1,
-        "water {role:?} needs a color view of {mip_levels} levels, got {range:?}"
+        "water {role:?} needs a compatible view of {mip_levels} levels, got {range:?}"
     );
     Ok((image, extent))
 }
@@ -203,17 +207,25 @@ pub(super) fn transform(
 pub(super) fn levels(image: usize, backing: usize, output: &WaterView) -> Result<u32> {
     let key = TransientKey::Guest { backing };
     let root = find_placed_transient(image as *const u8, key)?.context("missing wet output")?;
-    ensure!(root.key == key && root.generation == output.generation
-        && root.descriptor.generation == root.generation && (root.first_pass..=root.last_pass).contains(&WET),
-        "wet output generation changed");
+    ensure!(
+        root.key == key
+            && root.generation == output.generation
+            && root.descriptor.generation == root.generation
+            && (root.first_pass..=root.last_pass).contains(&WET),
+        "wet output generation changed"
+    );
     match root.handle {
-        PlacedHandle::Image { image, format, mip_levels, .. }
-            if image == output.image && format == output.format => Ok(mip_levels),
+        PlacedHandle::Image {
+            image,
+            format,
+            mip_levels,
+            ..
+        } if image == output.image && format == output.format => Ok(mip_levels),
         _ => bail!("wet backing no longer names output"),
     }
 }
 
-fn resolve(
+pub(super) fn resolve(
     image: usize,
     backing: usize,
     record: usize,
@@ -316,6 +328,41 @@ fn resolve(
 mod tests {
     use super::*;
     use ash::vk::Handle;
+
+    #[test]
+    fn water_depth_plane_is_sampled_only() -> Result<()> {
+        let handle = PlacedHandle::Image {
+            image: vk::Image::from_raw(1),
+            format: vk::Format::D32_SFLOAT,
+            extent: vk::Extent2D {
+                width: 128,
+                height: 64,
+            },
+            depth: 1,
+            layers: 1,
+            mip_levels: 1,
+            usage: vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::STORAGE
+                | vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        };
+        let view = vk::ImageView::from_raw(2);
+        let range = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::DEPTH)
+            .layer_count(1)
+            .level_count(1);
+        let check = |role, range| validate(handle, role, None, view, vk::Format::D32_SFLOAT, range);
+        check(ViewRole::Sampled, range)?;
+        assert!(check(ViewRole::Storage, range).is_err());
+        assert!(check(ViewRole::Attachment, range).is_err());
+        assert!(
+            check(
+                ViewRole::Sampled,
+                range.aspect_mask(vk::ImageAspectFlags::STENCIL)
+            )
+            .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn water_view_matches_exact_usage_and_single_color_mip() -> Result<()> {
