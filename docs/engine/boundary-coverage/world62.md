@@ -2106,3 +2106,44 @@ MS1144 PC904 packs v2 before exporting PARAM8.x at 974. MS1151 does the same for
 PS1134 also reuses the ancillary VGPR as an image result. At 01F0 the sample writes v6 through v8, and at 049C a multiply reads v6. The lane proof now recognizes definite MIMG results from the register model. Partial, unknown and read-only footprints do not establish an overwrite. Widening EXEC still requires coverage for all readers.
 
 Relative to t, x added 181 direct pairs and 354 planned model rows with no losses on the same input lists. All 181 new direct pairs passed external Vulkan 1.3 validation. Only eight came from the 514 flagged export failures. The ordered union rose to 2,737 of 7,197 unambiguous stage sets and 13,645 of 24,346 handout keys. These are translation checks. PS5627 exposed a separate array channel-mask restriction at 1124.
+
+## World68y mounted drawable chain
+
+Normal startup identified source element 8 in DWD 541F at order 30748. The word at 5006DCC8 was 500C2D80 before placement, bracketed by 500C2D30 and 500C2DD0. The placement callback saw the row, reference array, source and link at their expected addresses relative to root 1085D500000. Set 1085D5D72D0 failed with the published cube. These four independent probes establish the same serialized chain across v, w, x and y.
+
+| Serialized address | Input before placement | Meaning |
+| --- | --- | --- |
+| 500493F8 | 000000206994EF3F | semantic 6994EF3F, source element 8 |
+| 5006DCC8 | 500C2D80 | reference table element 8 |
+| 500C2DB0 | 500EB7F0 | typed texture link at reference +30h |
+| 500EB7F8 | 7A1885882AC9748A | kind 5 payload at link +8 |
+
+The link, reference and parameter values are present in the mounted generation before the stock relocation callback. Changing the source index or replacing the key would contradict the observed producer. The next comparison belongs at the sampled view builder and shader consumer. Check whether the title supplies an explicit view override, a subresource range or a separate texture generation. The default kind-2 branch in CreateSampledTextureView at 01BCA490 chooses the cube family (partial Zword artifact c91bf0f6c4f54d60b20c741a86c4a957ebf0e065021af77c8b068d2e92f139e6).
+
+PS5627 uses adjusted array samples with masks 3, 6, 4 and 3. The native vec4 result selector already packs active components in mask order. Extending reflection to nonempty masks yielded 114 newly validated direct pairs and 72 additional planned model rows with no losses. The ordered union reached 2,851 sets and 13,894 keys. Explicit LOD zero at 1700 then became visible.
+
+## World68z and world69a stock streamed view
+
+The non-traced z boot consumed 23 prewarmed selections. It recorded 13 model and 12 proxy pairs, including standard_emissive_layer_dirt/20 for the first time in this series. It reached the same phase 2 cube refusal. The direct sweep validated 33 additional pairs after permitting plain LOD zero on normalized, floating-point, sampled 2D arrays in pixel programs. The ordered union rose to 2,884 PS5 sets and 13,957 handout keys. Neither depth comparison nor implicit derivatives without adjustment were added.
+
+The [stock streamed rebuild](world69a-names.tsv) ran after the native hook in 69a on the same staged image. The preboot census was repeated. Both probes installed. All 205 observed kind-2 entries requested operation 2, mip 0, count 15, request dword +0Ch zero and layer count FFFh. Of the 205 exits, 188 had descriptor word 3 high nibble B and word 4 equal to 5. For the other 17 both checked fields were zero. The failing backing 1030596380 was in the first group. Its request dropped 3 levels. The original heap pointer at inline view +18h gave words B0560FAC and 00000005, and the inline view was unchanged across the call. There was no observed face selection. Do not treat a request for all layers as a particular face. This is the streamed backing path, separate from the dictionary placement of the reference.
+
+```c
+// Partial RebuildRetailStreamedTextureView observation, Zword artifact
+// 01f78c1450d1ab273c063abdd524072baef6af56533d16191b5faed9ba2c3312.
+// Instrumentation reads only. Stock rebuild continues through the original body.
+saved_backing = backing; // RBP - 948h
+// ... original branch and descriptor updates ...
+sampled_view = read64(saved_backing, 0x28);
+descriptor = read64(sampled_view, 0x18);
+```
+
+The remaining comparison is the title's handling of the actual mixed-dimension sample. The pre-placement word checks and the streamed descriptor agree on the supplied resource. No normal startup run has verified GPU completion or a visible world frame.
+
+## World69b correlated shader branches
+
+PS5627 exports from MS5623 now lower as a pair. The pixel shader's interpolation starts at 03B4 using v7 and ends at 0444. The path taking SCC0 at 04F0 bypasses the image write at 0530. It also bypasses the v7 read at 0560 because 0544 repeats the same signed compare against zero with no intervening change to the scalar operand. The liveness check follows that implication only on the first taken edge. Other predecessors keep both successors. This does not change executed branches.
+
+The release run passed 294 shader tests and 332 integrated tests, then staged tests and the normal preboot census with open edges. The ordered sweep reported 2,788 direct and 1,026 model/proxy stage sets, with a union of 2,890 of 7,197 unambiguous sets. These correspond to 14,000 of 24,346 unambiguous Scarlett keys. All 334 additional direct pairs since world68t were rerun through external Vulkan 1.3 spirv-val on the final build and none of the earlier direct passes regressed. The first handout gap remains 57,495, PS1769 PC 0898, a remaining-mask iteration with separate lane and value registers and branches inside the loop.
+
+The uninstrumented normal boot played 450 intro frames, recorded 13 model and 12 proxy pairs and refused the same 512-square BC1 sRGB cube for the 2D sample at standard_2lyr_interior/4. The preboot census did not block startup. No observation here proves a completed world submission. Investigate the dimension mismatch against an independent consumer or known hardware behavior. The full source chain and the stock rebuilt descriptor are already verified, so repeating the same input probes would not settle it.

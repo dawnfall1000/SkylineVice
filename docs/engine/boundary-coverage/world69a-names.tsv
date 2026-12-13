@@ -1,0 +1,4 @@
+va	name	kind	comment
+0133FEE6	ResumeStockStreamedViewRebuild	code	Native entry hook restores the original registers and prologue before this instruction. World69a captured RDI backing 1030596380, RSI request op 2, mip 0 count 15, layers FFFh, drop 3.
+0133FF05	SaveStreamedViewBackingForRebuild	code	Save original RDI backing at RBP-948h. World69a confirmed the same address at the epilogue for the failing material's sampled cube.
+01340688	FinishStockStreamedViewRebuild	code	Successful stack-canary path before releasing the frame. World69a 205 kind-2 entries and exits. Failing backing 1030596380 had inline view +60h, heap pointer at inline+18h. Descriptor dwords 3 and 4 B0560FAC and 00000005. No evidence of a separate 2D face selection.

@@ -263,6 +263,45 @@ fn mix_reads(i: &Inst, reg: u32) -> Option<u8> {
     (reads != 0).then_some(reads)
 }
 
+/// PS5627 04F0 -> 0538: the taken edge already proves the identical SCC
+/// test at 0548. Only shortcut that edge for P1 liveness. Other predecessors
+/// still visit the entire second block with both successors.
+fn repeated_scc_target(
+    prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, b: usize, n: usize, reg: u32,
+) -> Option<usize> {
+    use crate::cfg::{CondKind, Term};
+    use crate::decode::{Src, src9};
+    let first = &cfg.blocks[b];
+    let second = &cfg.blocks[n];
+    let Term::Cond { kind, taken, fall } = first.term else { return None };
+    if !matches!(kind, CondKind::Scc0 | CondKind::Scc1) || taken != n || fall == n
+        || second.first <= first.last || first.first == first.last || second.first == second.last
+    {
+        return None;
+    }
+    let Term::Cond { kind: next, taken: dest, .. } = second.term else { return None };
+    if next != kind || cfg.blocks[dest].first <= second.last {
+        return None;
+    }
+    let cmp = &prog.ins[first.last - 1];
+    let repeated = &prog.ins[second.last - 1];
+    if cmp.enc != Enc::SOPC || cmp.name != "s_cmp_ge_i32" || cmp.w[0] & 255 > 105
+        || (cmp.w[0] >> 8) & 255 != 128 || repeated.w[0] != cmp.w[0]
+    {
+        return None;
+    }
+    // These moves cannot change EXEC or the compared SGPR, or touch P1.
+    for i in &prog.ins[second.first..second.last - 1] {
+        if i.enc != Enc::VOP1 || i.name != "v_mov_b32" || i.nw != 1
+            || (i.w[0] >> 17) & 255 == reg
+            || !matches!(src9(i.w[0] & 511, None), Ok(Src::K(..)))
+        {
+            return None;
+        }
+    }
+    Some(dest)
+}
+
 /// No path after the pair may observe either half of the folded P1 result.
 fn p1_dead_after(prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, at: usize, reg: u32) -> bool {
     let Some(start) = cfg.blocks.iter().position(|b| b.first <= at && at <= b.last) else { return false };
@@ -293,6 +332,7 @@ fn p1_dead_after(prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, at: usize
         }
         if live != 0 {
             for &n in &cfg.blocks[b].succ {
+                let n = repeated_scc_target(prog, cfg, b, n, reg).unwrap_or(n);
                 if seen.insert((n, live)) {
                     work.push((n, cfg.blocks[n].first, live));
                 }
@@ -321,6 +361,33 @@ mod tests {
         let p = program(&words);
         let cfg = crate::cfg::build(&p).unwrap();
         p1_dead_after(&p, &cfg, 1, 9)
+    }
+
+    #[test]
+    fn interp16_repeated_scc_only_correlates_the_taken_edge() {
+        let tail = [
+            0xbf03_8044, 0xbf84_0002, // s_cmp_ge_i32 s68, 0; skip image if false
+            0xf080_0709, 0x0205_0705, // full overwrite of v7..9
+            0x7e22_0280, 0x7e24_0280, 0x7e2a_0280,
+            0xbf03_8044, 0xbf84_0001, // same test skips the read
+            0x7e00_0309, // v_mov_b32 v0, v9
+        ];
+        assert!(v9_dead(&tail));
+        for (k, word) in [
+            (7, 0xbf03_8045), // different scalar
+            (8, 0xbf85_0001), // opposite branch sense
+            (4, 0xbec4_0380), // overwrite s68
+            (5, 0xbefe_0380), // overwrite EXEC
+            (6, 0x7e2a_0309), // read v9 on the taken path
+            (3, 0x0205_0605), // fallthrough image no longer overwrites v9
+        ] {
+            let mut bad = tail;
+            bad[k] = word;
+            assert!(!v9_dead(&bad), "unexpected proof for {word:#x}");
+        }
+        let mut after = tail.to_vec();
+        after.push(0x7e00_0309); // the second taken successor remains live
+        assert!(!v9_dead(&after));
     }
 
     #[test]

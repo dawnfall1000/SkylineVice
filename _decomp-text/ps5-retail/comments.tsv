@@ -61501,7 +61501,9 @@ va	kind	text
 0133EFF1	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0133FCF5	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0133FEB3	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+0133FEE6	line_rpt	world69a [7d90ba95a1be:2] | Native entry hook restores the original registers and prologue before this instruction. World69a captured RDI backing 1030596380, RSI request op 2, mip 0 count 15, layers FFFh, drop 3.
 0133FEF4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0133FF05	line_rpt	world69a [7d90ba95a1be:3] | Save original RDI backing at RBP-948h. World69a confirmed the same address at the epilogue for the failing material's sampled cube.
 0133FF56	line_rpt	world67m [847240b60b13:3] | Read backing +38h as a u16. This starts the 16-byte description shared with the streamed publication.
 0133FF62	line_rpt	world67m [847240b60b13:4] | Read backing +3Ah as a u16. Extent alone does not determine the sampled view type.
 0133FF6E	line_rpt	world67m [847240b60b13:5] | Read backing +42h. The native sampled view exposes the resident uploaded suffix within the backing mip chain.
@@ -61514,6 +61516,7 @@ va	kind	text
 0134011B	line_rpt	jumptable 0000000001340119 cases 20,40,41
 01340648	line_rpt	jumptable 000000000134241D default case
 01340668	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01340688	line_rpt	world69a [7d90ba95a1be:4] | Successful stack-canary path before releasing the frame. World69a 205 kind-2 entries and exits. Failing backing 1030596380 had inline view +60h, heap pointer at inline+18h. Descriptor dwords 3 and 4 B0560FAC and 00000005. No evidence of a separate 2D face selection.
 0134088D	line	switch 18 cases
 013408AB	line	switch jump
 013408AD	line_rpt	jumptable 00000000013408AB cases 0,8

@@ -1592,8 +1592,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         ImageDim::D2 => pixel && (grad || img.kind == ImageKind::Sample(SampleMods {
                             deriv: Deriv::D, clamp: true, ..Default::default()
                         })),
-                        ImageDim::D2Array => grad || (pixel && img.dmask == 7
-                            && img.kind == ImageKind::Sample(SampleMods { adjust: true, ..Default::default() })),
+                        // PS5627 PCs 1124/1138/1A0C/1D00 select RG, GB, B, RG
+                        // from the same view. The nonempty mask only selects result lanes.
+                        // PS5627 PC1700 also uses image_sample_lz (f09c0728).
+                        ImageDim::D2Array => grad || (pixel
+                            && (img.kind == ImageKind::Sample(SampleMods { adjust: true, ..Default::default() })
+                                || img.kind == ImageKind::Sample(SampleMods { lz: true, ..Default::default() }))),
                         _ => false,
                     } && storage.is_none()
                         && opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float)

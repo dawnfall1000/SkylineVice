@@ -445,25 +445,32 @@ mod tests {
     #[test]
     fn runtime_table_2d_array_pixel_adjust_reuses_grad_view() {
         use crate::api::ImageDim;
-        let reflect_pair = |implicit| {
+        let reflect_pair = |sample| {
             let code = image_table_code(&[
                 0xf408_0400, 0xfa00_0040, // sampler s[16:19]
                 0xf088_0728, 0x0082_0b00, // image_sample_d
-                implicit, 0x0082_0800,
+                sample, 0x0082_0800,
             ]);
             let prog = crate::decode::decode_program_general(&code).unwrap();
             let mut input = StageInput::new(StageKey { family: 1, ordinal: 2007 }, Stage::Pixel, &code);
             input.user_sgprs = 3;
             crate::reflect::reflect(&prog, &input, &Default::default())
         };
-        let r = reflect_pair(0xf080_0729).unwrap(); // image_sample_a, RGB
-        let descriptors = r.descriptors();
-        let [image, sampler, count] = descriptors.as_slice() else { panic!("expected shared array and count") };
-        assert!(matches!(image.kind, DescKind::SampledImage { dim: ImageDim::D2, arrayed: true, .. }));
-        assert!(matches!(sampler.kind, DescKind::Sampler { .. }));
-        assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: image.binding });
-        assert!(reflect_pair(0xf080_0728).is_err()); // implicit without adjust
-        assert!(reflect_pair(0xf080_0f29).is_err()); // adjusted RGBA
+        for mask in 1u32..=15 {
+            let adjusted = 0xf080_0029 | (mask << 8);
+            let r = reflect_pair(adjusted).unwrap_or_else(|e| panic!("dmask {mask:#x}: {e:?}"));
+            let descriptors = r.descriptors();
+            let [image, sampler, count] = descriptors.as_slice() else { panic!("expected shared array and count") };
+            assert!(matches!(image.kind, DescKind::SampledImage { dim: ImageDim::D2, arrayed: true, .. }));
+            assert!(matches!(sampler.kind, DescKind::Sampler { .. }));
+            assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: image.binding });
+            let lz = reflect_pair(0xf09c_0028 | (mask << 8)).unwrap_or_else(|e| panic!("LOD zero dmask {mask:#x}: {e:?}"));
+            assert_eq!(lz.descriptors(), descriptors);
+            assert!(reflect_pair(adjusted & !1).is_err(), "implicit without adjust, dmask {mask:#x}");
+        }
+        assert!(reflect_pair(0xf080_0029).is_err()); // empty mask
+        assert!(reflect_pair(0xf09c_0028).is_err()); // LOD zero, empty mask
+        assert!(reflect_pair(0xf0bc_0128).is_err()); // image_sample_c_lz
     }
 
     #[test]
@@ -482,6 +489,7 @@ mod tests {
             (0xf088_0728, 0x8082_0b00), // D16
             (0xf080_0728, 0x0082_0b00), // implicit LOD
             (0xf080_0729, 0x0082_0b00), // adjusted implicit LOD outside pixel
+            (0xf09c_0728, 0x0082_0b00), // LOD zero outside pixel
             (0xf090_0728, 0x0082_0b00), // explicit LOD
             (0xf0bc_0128, 0x0082_0b00), // depth compare
         ] {
