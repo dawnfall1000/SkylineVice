@@ -304,6 +304,22 @@ fn claim_record(
     Ok(key)
 }
 
+// PS6063/6064 read the current count at PC C4 and the rows at PC 150.
+// PS5197 uses the same fields at USER[2]+1C0h and +530h.
+fn claim_ripples(
+    plan: &mut BindPlan,
+    descriptors: &[sv_shader::Descriptor],
+    offset: u32,
+) -> Result<[(u32, draws::SlotKey); 2]> {
+    ensure!(matches!(offset, 0x540 | 0x560), "unsupported ripple material offset {offset:#x}");
+    let mut field = |at| -> Result<_> {
+        let id = mapped(plan, PIXEL, record_binding(descriptors, at)?)?;
+        Ok((id, claim_record(plan, id, u16::try_from(at / 8)?, PIXEL)?))
+    };
+    // mesh_ripple::acquire validates both slots against the live semantic IDs.
+    Ok([field(offset - 0x3A0)?, field(offset - 0x30)?])
+}
+
 pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: ModelLayout) -> Result<ModelMaterial> {
     let [vertex, fragment] = pass.stages.as_slice() else { bail!("missing model material stages") };
     let mesh = &vertex.lowered;
@@ -358,14 +374,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
         ModelLayout::FourLayer => ModelMaterial::FourLayer(
             terrain::claim(plan, &pixel.descriptors, record, b, bc)?),
         ModelLayout::Grass { words } => {
-            // PS6063/6064 read the current count at PC C4 and index the
-            // current records at PC 150. Both buffers are fragment-only.
-            let mut field = |at| -> Result<_> {
-                let id = mapped(plan, PIXEL, record_binding(&pixel.descriptors, at)?)?;
-                Ok((id, claim_record(plan, id, u16::try_from(at / 8)?, PIXEL)?))
-            };
-            let fields = [field(offset - 0x3a0)?, field(offset - 0x30)?];
-            // mesh_ripple::acquire validates both slots against the live semantic IDs.
+            let fields = claim_ripples(plan, &pixel.descriptors, offset)?;
             ModelMaterial::Grass {
                 layout: Material { record, arrays: [b], counts: [bc] },
                 fields, words,
@@ -651,8 +660,9 @@ fn remap_grass<T>(
     Ok((record, [views]))
 }
 
-// PS6064 PC19C indexes the same D2 bank as the material. Change only the
-// last word of each private row and retain every live view through retirement.
+// PS6064 PC19C and PS5197 PC5D1C index the material's D2 bank. Change only
+// the last word of each active private row. A zero count leaves the one
+// engine row backing the descriptor untouched, including its inactive ID.
 fn append_ripples<T>(
     bank: &mut Vec<T>,
     capacity: u32,
@@ -660,10 +670,10 @@ fn append_ripples<T>(
     textures: &[usize],
     mut resolve: impl FnMut(usize, u32) -> Result<T>,
 ) -> Result<()> {
-    ensure!(matches!(bank.len(), 4 | 8) && !records.is_empty() && records.len() % 0x90 == 0
-        && records.len() / 0x90 == textures.len(), "invalid grass ripple spans");
-    let count = bank.len().checked_add(textures.len()).context("grass image count overflow")?;
-    ensure!(count <= capacity as usize, "grass image count {count} exceeds descriptor capacity {capacity}");
+    ensure!(!bank.is_empty() && records.len() % 0x90 == 0
+        && records.len() / 0x90 == textures.len().max(1), "invalid material ripple spans");
+    let count = bank.len().checked_add(textures.len()).context("material image count overflow")?;
+    ensure!(count <= capacity as usize, "material image count {count} exceeds descriptor capacity {capacity}");
     bank.try_reserve_exact(textures.len())?;
     for (row, &owner) in records.chunks_exact_mut(0x90).zip(textures) {
         let id = u32::from_le_bytes(row[0x8c..].try_into()?);
@@ -673,6 +683,35 @@ fn append_ripples<T>(
         row[0x8c..].copy_from_slice(&index.to_le_bytes());
     }
     Ok(())
+}
+
+fn bind_ripples(
+    image: usize,
+    mem: &ImageMemory,
+    limits: &vk::PhysicalDeviceLimits,
+    fields: &[(u32, draws::SlotKey); 2],
+    bank: &mut Vec<NativeBinding>,
+) -> Result<Vec<DescriptorWrite>> {
+    let tls = super::super::title_mem::guest_tls().context("missing ripple TLS")?;
+    let slots = fields.map(|(_, key)| key.slot);
+    let mut snapshot = super::mesh_ripple::acquire(mem, tls, slots)?;
+    let capacity = limits.max_per_stage_descriptor_sampled_images.min(limits.max_descriptor_set_sampled_images);
+    append_ripples(bank, capacity, &mut snapshot.records, &snapshot.textures,
+        |texture, id| ripple_view(mem, image, texture, id))?;
+    let mut writes = Vec::with_capacity(2);
+    for (&(binding, _), bytes) in fields.iter().zip([&snapshot.constants, &snapshot.records]) {
+        writes.push(DescriptorWrite {
+            set: 0,
+            binding,
+            ty: STORAGE,
+            resource: DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, limits)?),
+            sampler: vk::Sampler::null(),
+        });
+    }
+    sv_core::startup_guard_log::observe_once("material ripple bindings", snapshot.textures.len() as u64,
+        || format!("slots={slots:?} constants={} records={} textures={:x?}",
+            snapshot.constants.len(), snapshot.records.len(), snapshot.textures));
+    Ok(writes)
 }
 
 fn ripple_view(mem: &ImageMemory, image: usize, texture: usize, id: u32) -> Result<NativeBinding> {
@@ -745,7 +784,7 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
         return "missing title image".into();
     };
     let mut report = format!("material={:#x} {:?} bytes={}", payload.set, payload.kind, payload.bytes.len());
-    if matches!(payload.kind, ModelLayout::Grass { .. }) {
+    if matches!(payload.kind, ModelLayout::Grass { .. } | ModelLayout::FourLayer) {
         report.push(' ');
         report.push_str(&ripple_diagnostic(&mem));
     }
@@ -826,25 +865,9 @@ impl ModelMaterial {
             }
             (Self::Grass { layout, fields, words }, ModelLayout::Grass { words: count }) if *words == count => {
                 let (record, [mut bank]) = remap_grass(&payload.bytes, count, resolve)?;
-                let tls = super::super::title_mem::guest_tls().context("missing grass TLS")?;
-                let slots = fields.map(|(_, key)| key.slot);
-                let mut snapshot = super::mesh_ripple::acquire(mem, tls, slots)?;
-                let capacity = limits.max_per_stage_descriptor_sampled_images.min(limits.max_descriptor_set_sampled_images);
-                append_ripples(&mut bank, capacity, &mut snapshot.records, &snapshot.textures,
-                    |texture, id| ripple_view(mem, image, texture, id))?;
+                let ripples = bind_ripples(image, mem, &limits, fields, &mut bank)?;
                 let mut writes = layout.writes(image, plan, &limits, &record, [bank])?;
-                for (&(binding, _), bytes) in fields.iter().zip([&snapshot.constants, &snapshot.records]) {
-                    writes.push(DescriptorWrite {
-                        set: 0,
-                        binding,
-                        ty: STORAGE,
-                        resource: DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, &limits)?),
-                        sampler: vk::Sampler::null(),
-                    });
-                }
-                sv_core::startup_guard_log::observe_once("grass ripple bindings", snapshot.textures.len() as u64,
-                    || format!("slots={slots:?} constants={} records={} textures={:x?}",
-                        snapshot.constants.len(), snapshot.records.len(), snapshot.textures));
+                writes.extend(ripples);
                 Ok(writes)
             }
             (Self::Layered { layout, words, layered }, ModelLayout::Layered { words: count, layered: layer })
@@ -934,6 +957,39 @@ mod tests {
         bank.truncate(4);
         assert!(append_ripples(&mut bank, 6, &mut rows, &[71], |_, _| unreachable!()).is_err());
         assert!(append_ripples(&mut bank, 6, &mut rows, &[71, 71], |_, _| bail!("stale")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn terrain_ripples_follow_the_complete_flat_bank() -> Result<()> {
+        let mut bank: Vec<_> = (0usize..74).collect();
+        let mut rows = [0xA5; 0x120];
+        let mut expected = rows;
+        expected[0x8c..0x90].copy_from_slice(&74u32.to_le_bytes());
+        expected[0x11c..].copy_from_slice(&75u32.to_le_bytes());
+        assert!(append_ripples(&mut bank, 75, &mut rows, &[81, 82], |_, _| unreachable!()).is_err());
+        append_ripples(&mut bank, 76, &mut rows, &[81, 82], |owner, id| {
+            assert_eq!(id, 0xA5A5_A5A5);
+            Ok(owner)
+        })?;
+        assert_eq!(rows, expected);
+        assert_eq!(&bank[74..], &[81, 82]);
+        assert!(bank[..74].iter().copied().eq(0..74));
+        Ok(())
+    }
+
+    #[test]
+    fn inactive_ripple_row_is_preserved_without_resolving_its_texture() -> Result<()> {
+        let mut bank = vec![19u32];
+        let mut row = [0xCE; 0x90];
+        append_ripples(&mut bank, 1, &mut row, &[], |_, _| unreachable!())?;
+        assert_eq!(row, [0xCE; 0x90]);
+        assert_eq!(bank, [19]);
+        for bytes in [0, 0x8f, 0x120] {
+            assert!(append_ripples(&mut bank, 1, &mut vec![0; bytes], &[], |_, _| unreachable!()).is_err());
+        }
+        bank.clear();
+        assert!(append_ripples(&mut bank, 1, &mut row, &[], |_, _| unreachable!()).is_err());
         Ok(())
     }
 

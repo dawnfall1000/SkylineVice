@@ -94,16 +94,17 @@ impl<R: Fn(usize, &mut [u8]) -> Result<()>> Reader<R> {
         let (data, capacity) = self.rows(mem.global(RECORDS), serial, RECORD_STRIDE)?;
         let sources = self.word(mem.global(SOURCE_COUNT), 0)? as usize;
         ensure!(
-            capacity % 2 == 0 && count <= capacity / 2 && count <= sources,
+            capacity >= 2 && capacity % 2 == 0 && count <= capacity / 2 && count <= sources,
             "ripple current={count} records={capacity} sources={sources}"
         );
-        let mut records = Vec::new();
+        // The zero-count loop reads no records. Vulkan still needs a
+        // nonempty descriptor, so retain the first real row of this lane.
+        let bytes = count.max(1).checked_mul(RECORD_STRIDE).context("ripple record span overflow")?;
+        let records = self.copy(data, bytes)?;
         let mut textures = Vec::new();
         if count != 0 {
             let table = self.ptr(mem.global(SOURCES), 0)?;
             address(table, 0, count.checked_mul(8).context("ripple source table overflow")?)?;
-            let bytes = count.checked_mul(RECORD_STRIDE).context("ripple record span overflow")?;
-            records = self.copy(data, bytes)?;
             textures.try_reserve_exact(count)?;
             for i in 0..count {
                 // 081FC5CD selects a texture owner before encoding its T32 ID.
@@ -175,6 +176,22 @@ mod tests {
         assert_eq!(held.records[0x11f], 0x44);
         assert_eq!(held.textures, [0x90000, 0x91000]);
         assert_eq!(mem.bytes, before);
+        Ok(())
+    }
+
+    #[test]
+    fn zero_count_keeps_real_storage_without_reading_texture_pointers() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(0x60000, 0)?;
+        mem.put_u8(0x6108f, 0x73)?;
+        mem.put_u64(mem.g(SOURCES), 0)?;
+        let held = capture(&mem)?;
+        assert_eq!(&held.constants[..4], &[0; 4]);
+        assert_eq!(held.records.len(), RECORD_STRIDE);
+        assert_eq!(held.records[0x8f], 0x73);
+        assert!(held.textures.is_empty());
+        mem.put_u32(0x51008, 0)?;
+        assert!(capture(&mem).is_err());
         Ok(())
     }
 

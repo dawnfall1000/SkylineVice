@@ -6,6 +6,7 @@ use sv_shader::{Comp, Descriptor};
 #[derive(Debug)]
 pub(in crate::native_geometry::mesh_route) struct Layout {
     material: Material<2>,
+    ripples: [(u32, draws::SlotKey); 2],
     item: (u32, u16),
     pages: [(u32, u16); 3],
     indirection: (u32, u32),
@@ -235,6 +236,9 @@ pub(super) fn claim(
             arrays: [flat, array],
             counts: [flat_count, count],
         },
+        // USER2+1C0 and +530 in PS5197/5198/5199. These two
+        // engine rings address the same flat bank as the page rows.
+        ripples: claim_ripples(plan, descriptors, 0x560)?,
         item: detach(plan, 18, Table::F)?,
         pages: [
             detach(plan, 2, Table::A)?,
@@ -305,7 +309,7 @@ impl Layout {
         let [a, b, c, paged, feedback] = views?;
         let feedback = terrain_feedback_view::storage(device, feedback)?;
         let mut textures = depth_lists::TerrainTextures::default();
-        let (record, item, pages, banks) = four_layer::prepare(
+        let (record, item, pages, mut banks) = four_layer::prepare(
             &payload.bytes,
             item?,
             [constants, rows],
@@ -317,6 +321,7 @@ impl Layout {
                 terrain_item::page_owner(mem, ctx, self.pages[0].1)
             }),
         )?;
+        let ripples = bind_ripples(image, mem, limits, &self.ripples, &mut banks[0])?;
         for (i, &id) in self.material.arrays.iter().enumerate() {
             let b = plan
                 .bindings
@@ -338,6 +343,7 @@ impl Layout {
                 sampler: vk::Sampler::null(),
             })
         };
+        writes.extend(ripples);
         writes.push(buffer(self.item.0, &item)?);
         for ((binding, _), bytes) in self
             .pages

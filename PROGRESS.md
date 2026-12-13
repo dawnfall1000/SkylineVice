@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70w](docs/engine/boundary-coverage/world62.md#world70w-named-array-and-water-source-leases) All four-layer material views resolved. Draw assembly needs the two ripple buffers.
-- **Next** - Share the existing ripple owner across PS5197-5199 and grass. Validate with the mounted semantic IDs and normal startup.
+- **Last boot** - [world70y](docs/engine/boundary-coverage/world62.md#world70y-shared-ripple-inputs-and-water-dependency-check) Both normal boots stopped at the water epoch wait. Nine inputs lack upload receipts and the placed source needs its writer.
+- **Next** - Trace the water simulation writers and type 82 work before 03162324. Verify terrain pass 2 at the next normal boot that reaches it.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70y)
+- [world70y](docs/engine/boundary-coverage/world62.md#world70y-shared-ripple-inputs-and-water-dependency-check) 481 integrated tests and isolated 18-pipeline fixture passed. Two censuses and normal boots, 450 intro frames each. Both stopped at 065125D1. No gameplay presentation.
 
 ### 2026-12-13 (world70w)
 - [world70w](docs/engine/boundary-coverage/world62.md#world70w-named-array-and-water-source-leases) 478 integrated checks and isolated water fixture passed, staged checks and census ran. 450 movie frames, 19 model and 12 proxy pass pairs recorded. No completed four-layer draw.

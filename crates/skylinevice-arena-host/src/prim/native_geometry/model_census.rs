@@ -114,6 +114,18 @@ fn mounted_model_shared_fields() -> Result<()> {
         let key = SlotKey { stage, table, slot, dword };
         ensure!(keys.contains(&key), "{hash:08X} missing {key:?}");
     }
+    let name = "standard_uber_4lyr_spx_dm_hbb";
+    let effect = ready.effect(name).context("missing terrain effect")?;
+    for ordinal in [2, 5, 6, 7] {
+        let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
+            full.semantics().lookup(class, hash).map_or(0, |id| id.value())
+        })?;
+        for (hash, slot, dword) in [(0x06AD2A7A, 2, 56), (0xD108AEFF, 227, 166)] {
+            let id = full.semantics().lookup(0, hash).context("missing terrain ripple semantic")?.value();
+            ensure!(id >> 2 == slot && link.keys().contains(&SlotKey { stage: 0, table: A, slot, dword }),
+                "{name} pass {ordinal} missing {hash:08X}");
+        }
+    }
     // 00938B10 supplies both ripple rings. PS6063 and PS6064 use
     // different field offsets but consume the same five engine semantics.
     for name in [TERRAIN, TERRAIN_TWO] {
