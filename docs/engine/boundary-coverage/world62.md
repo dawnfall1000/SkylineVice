@@ -2473,3 +2473,11 @@ The mounted ShallowWaterSim family now passes spirv-val for all 41 programs. Com
 Normal startup recorded 79 ocean dispatches with 221 barriers in epoch 1224. Job 82 prepared twelve descriptor sets across records 0 through 3. Records 4 and 5 still lack simulation writes and record 6 lacks a placed writer. T0 reached the epoch wait at 065125D1 with 15 declarations. Keep the alternate depth branch observed in world70zl. No verified world completion or present.
 
 515 focused tests, eight compiler tests, eight staged checks and the Vulkan pipeline test passed. PE census reported 2414 unresolved. Canonical IDA reopened with all six findings verified, six pseudo-C refreshes, eight pool copies and Zword revision 44.
+
+### world70zn Per pass shader evidence
+
+The [coverage contract](../../howto/shader-coverage.md) now separates current log evidence from history. Rechecked F:/GTAVIPS5/shaders.rpf against both mounted catalogs and eight logs ending with world70zn using --require-shallow. All 23 report hashes verified. The 29,912 pass rows include BlurCS dummy with no stages. The unlowered GS_VoxelizeGeneric stage 2-0 affects 264 passes. Across 18,272 stages the scanner found 17,549 distinct payloads, 851 unclaimed and 288 CFG errors by stage. Loader or decoder gaps reach 2,717 distinct passes.
+
+The normal boot joined all 41 shallow compute results. Variation 35 at line 756 matches CS1427 ApplyDisturb, 2352 ISA bytes, hash 5f9fa2a3dc4558f5. The specialized lowering awaits engine table counts. The other 40 created Vulkan pipelines. No per-pass prewarm evidence exists for the other 29,871 passes in this scan. No complete submission to consumer join yet.
+
+516 integrated tests, one device test, 53 scan tests and staged checks passed. PE census still reports 2414 uncovered sites. Boot recorded 79 ocean dispatches in epoch 1334. Wet job 43772 supplied the ticket that T0 needed at 065125D1. No new ELF names or types in this instrumentation batch.

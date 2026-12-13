@@ -15,6 +15,31 @@ py -3.12 -B tools/census/test_archive_coverage.py
 py -3.12 -B tools/census/archive_coverage.py target/world70zb target/ps5-kyty-world70za.log.err target/ps5-kyty-world70zb.log.err --archive F:/GTAVIPS5/shaders.rpf --scarlett E:/SkylineVice-Scarlett
 ```
 
+## Coverage contract
+
+Use the mounted archive as the denominator, even when the game never reaches a world draw. Maintain three independent inventories and join only on verified identity.
+
+1. Enumerate both PS5 FXDB members, every family and ordinal, every technique and variation, and every reference. Verify wrapper extents, ISA hashes, raw launch mode and exact pass records independently of the compiler. Compare all marker offsets with parsed offsets. Keep skipped stages and stages without consumers. This covers the known uncompressed SGD5 format. A new archive layout, embedded program, generated shader or external library needs a separate inventory. A marker scan cannot establish that compressed members contain no shaders.
+2. Enumerate producer roots, branch conditions, installed edges and callback targets. Keep unresolved indirect calls in the frontier. Include stock paths, native failures and jobs seen only at runtime. Link the selected operation to the PS5 member, effect, pass and ordered stages. Scarlett request order sets investigation priority. One Scarlett key may map to several PS5 passes. Preserve every candidate.
+3. Enumerate live operations separately for each run. Order logs explicitly, with the boot under test last. A preboot scan describes the last supplied historical run. Use the log digest in verified.json to identify that run. Preserve failed attempts even when a later attempt succeeds. Missing joins stay unknown.
+
+After a boot expected to reach shallow water initialization, append `--require-shallow` to the archive command. An empty or truncated current log, absent batch, unsupported receipt version, duplicate or omitted variation, changed hash, wrong stage or inconsistent total fails verification. Older aggregate-only logs carry no variation evidence. The expected set comes from selector zero in the mounted catalog, including compute passes on both sides of graphics variations. An indexed result still needs live table sizes. A failed result can lack identity and earns no build credit.
+
+**Read pass_evidence.tsv first.** Each member, effect and pass has its own row. The gaps column lists simultaneous loader, ISA, adapter, generic compiler and applicable mesh route issues. A dash means no issue detected by those probes. Specialized compilers can succeed where a generic probe fails. Current draw and prewarm fields summarize only the last log, with conflicting outcomes preserved. See coverage.tsv for draw locations and pass_evidence.tsv for individual prewarm locations. Use stage_impact.tsv to rank loader and ISA gaps by distinct dependent passes. Join stage_consumers.tsv by member and stage to recover the exact consumers. Counts overlap across causes.
+
+### Execution evidence still required
+
+The scanner cannot yet certify an executed frame. Keep the last four columns unknown until the following joins exist.
+
+| Evidence | Required identity and checks |
+|---|---|
+| Selection and pipeline | Run, frame epoch, job serial, queue, operation ordinal, member, pass, variant, ordered shader digests, specialization, pipeline layout, attachment state and sample count |
+| Bind and record | Same operation, descriptor range, generation, view format, subresource, upload or prior writer, access transition and command segment. Check all independent slots on failure. |
+| Submit and complete | Segment to queue submission, semaphore and timeline value or fence generation. Retain cancelled and failed submissions separately. |
+| Consumer and retirement | Matching downstream read of the written generation or acquired swapchain image with visible frame evidence. Retire only after the last dependent queue completes. |
+
+Check these joins per operation before aggregating by pass. One pass may have several pipelines and thousands of draws. A completed instance cannot clear a sibling failure. For consecutive boots compare only like inputs and branches. Track missing observations separately from explicit regressions. Add a negative fixture for each new join, including stale generations, cross-run collisions, reordered records and partial logs.
+
 ## Scope and trust boundaries
 
 The scan answers four questions independently. Which programs exist? Which combinations did a compiler or route probe accept? Which engine operations can still reach console code? What actually ran? Keep the evidence for each question separate. A missing input produces an unknown or fails the accounting check. It never grants execution credit.

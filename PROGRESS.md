@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zm](docs/engine/boundary-coverage/world62.md#world70zm-shallow-water-pipeline-prewarm) 450 movie frames, 15 model and 12 proxy pass pairs, 79 ocean dispatches recorded. T0 waited for the water epoch.
-- **Next** - Resolve the alternate depth branch and missing water writers before submitting wet work.
+- **Last boot** - [world70zn](docs/engine/boundary-coverage/world62.md#world70zn-per-pass-shader-evidence) 450 movie frames, 17 model and 12 proxy pass pairs recorded. 40 shallow pipelines built. T0 stopped at the water epoch wait.
+- **Next** - Resolve wet records 4 through 6 and the alternate depth path. Join submissions to completion by operation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zn)
+- [world70zn](docs/engine/boundary-coverage/world62.md#world70zn-per-pass-shader-evidence) Verified all 41 shallow receipts against the mounted archive. The pass report retains independent gaps and separate current boot results.
 
 ### 2026-12-13 (world70zm)
 - [world70zm](docs/engine/boundary-coverage/world62.md#world70zm-shallow-water-pipeline-prewarm) 40 shallow and 26 ocean pipelines built. Four wet records resolved their inputs.

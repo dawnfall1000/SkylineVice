@@ -5,7 +5,9 @@ use super::{
     water_wetupdate,
 };
 use crate::{
-    startup_deferred_tiled_vk::TiledPipeline, startup_effect_readiness::EffectReadiness, vk_device,
+    startup_deferred_tiled_vk::TiledPipeline,
+    startup_effect_readiness::{EffectReadiness, PassStages, StageId},
+    vk_device,
 };
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
@@ -36,6 +38,26 @@ type Entry<T> = Result<Program<T>, String>;
 enum Shallow {
     Fixed(Arc<TiledPipeline>),
     Indexed(Box<sv_shader::Lowered>),
+}
+
+// Use the mounted pass even if the compiler or device rejected its program.
+// The archive census hashes the ISA bytes, excluding the wrapper and header.
+fn shallow_identity(db: &EffectReadiness, variation: u32) -> Option<(StageId, u64)> {
+    let pass = db.effect("ShallowWaterSim")?.pass(0, variation as usize)?;
+    let PassStages::Compute(id) = pass.stages else {
+        return None;
+    };
+    let program = db.stage(id)?.program.as_ref()?;
+    let code = db.catalog().bytes().get(program.code.clone())?;
+    Some((id, sv_shader::fnv1a64(code)))
+}
+
+fn shallow_receipt(variation: u32, identity: Option<(StageId, u64)>, state: &str) -> String {
+    let fields = match identity {
+        Some((id, hash)) => format!("stage={}-{} hash={hash:016x}", id.family, id.ordinal),
+        None => "stage=- hash=-".to_owned(),
+    };
+    format!("SkylineVice shallow-coverage v1 variation={variation} {fields} state={state}")
 }
 
 pub(crate) struct Programs {
@@ -107,7 +129,11 @@ impl Programs {
         });
         let shallow = std::array::from_fn(|i| {
             let variation = super::water_shallow::COMPUTE[i];
-            shallow
+            let identity = shallow
+                .as_deref()
+                .ok()
+                .and_then(|db| shallow_identity(db, variation));
+            let result = shallow
                 .as_ref()
                 .map_err(|e| format!("ShallowWaterSim catalog: {e:#}"))
                 .and_then(|db| {
@@ -120,7 +146,14 @@ impl Programs {
                             }
                         })
                         .map_err(|e| format!("ShallowWaterSim {variation}: {e:#}"))
-                })
+                });
+            let state = match &result {
+                Ok(Shallow::Fixed(_)) => "built",
+                Ok(Shallow::Indexed(_)) => "indexed",
+                Err(_) => "failed",
+            };
+            eprintln!("{}", shallow_receipt(variation, identity, state));
+            result
         });
         let programs = Self {
             shallow,
@@ -183,4 +216,20 @@ impl Programs {
             .clone()
             .map_err(anyhow::Error::msg)
     }
+}
+
+#[test]
+fn shallow_coverage_preserves_stage_and_hash_width() {
+    let stage = StageId {
+        family: 5,
+        ordinal: 1427,
+    };
+    assert_eq!(
+        shallow_receipt(35, Some((stage, 0xabc)), "indexed"),
+        "SkylineVice shallow-coverage v1 variation=35 stage=5-1427 hash=0000000000000abc state=indexed"
+    );
+    assert_eq!(
+        shallow_receipt(0, None, "failed"),
+        "SkylineVice shallow-coverage v1 variation=0 stage=- hash=- state=failed"
+    );
 }

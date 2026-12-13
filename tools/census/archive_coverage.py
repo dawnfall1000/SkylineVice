@@ -11,11 +11,15 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from .pass_evidence import write_evidence
+    from .shallow_coverage import read_shallow
     from .isa_coverage import prioritize, inspect_isa
     from .job_coverage import audit_jobs
     from .runtime_gaps import audit_runtime
     from .archive_raw import MEMBERS, read_archive
 else:
+    from pass_evidence import write_evidence
+    from shallow_coverage import read_shallow
     from isa_coverage import prioritize, inspect_isa
     from job_coverage import audit_jobs
     from runtime_gaps import audit_runtime
@@ -231,7 +235,7 @@ def scarlett_audit(batch, directory):
     return counts
 
 
-def audit(batch, archive, logs, scarlett=None):
+def audit(batch, archive, logs, scarlett=None, require_shallow=False):
     root = batch / "archive"
     receipt = root / "verified.json"
     receipt.unlink(missing_ok=True)
@@ -261,8 +265,14 @@ def audit(batch, archive, logs, scarlett=None):
     stages, passes = catalogs["main"]
     tests = routes(batch, stages, passes)
     events = observations(logs, passes, stages)
+    warm = read_shallow(logs, stages, passes, require_shallow)
+    summary['require_shallow'] = require_shallow
+    summary["evidence"] = write_evidence(root, catalogs, rows(root / "decode.tsv"),
+                                         tests, events, warm, logs)
     summary["jobs"] = audit_jobs(Path(__file__).resolve().parents[2], root, logs)
-    summary["runtime"] = audit_runtime(root, logs, events)
+    summary["runtime"] = audit_runtime(root, logs, {
+        k: events.get(k, []) + [("prewarm_" + s, log, n) for s, log, n in warm.get(k, [])]
+        for k in events.keys() | warm.keys()})
     techniques(root, catalogs, tests, events)
     summary["observations"] = Counter(k for hits in events.values() for k, _, _ in hits)
     mesh = [tests[key] for key, p in passes.items() if p["kind"] == "fast_launch"]
@@ -297,7 +307,7 @@ def audit(batch, archive, logs, scarlett=None):
     if scarlett is not None:
         summary["scarlett_mesh_keys"] = scarlett_audit(batch, scarlett)
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("coverage", "jobs", "runtime_gaps", "runtime_lines", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("pass_evidence", "stage_impact", "coverage", "jobs", "runtime_gaps", "runtime_lines", "decode", "isa_gaps", "stage_consumers", "techniques"))
     for member in catalogs:
         reports.extend(root / member / f"{name}.tsv" for name in ("isa", "passes", "stages", "references"))
     if scarlett is not None:
@@ -317,5 +327,7 @@ if __name__ == "__main__":
     parser.add_argument("logs", nargs="*", type=Path)
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--scarlett", type=Path, default=os.environ.get("SV_SCARLETT_CENSUS"))
+    parser.add_argument("--require-shallow", action="store_true",
+                        help="require complete per-variation prewarm receipts in the last log")
     args = parser.parse_args()
-    audit(args.batch, shader_argument(parser, args.archive), args.logs, args.scarlett)
+    audit(args.batch, shader_argument(parser, args.archive), args.logs, args.scarlett, args.require_shallow)
