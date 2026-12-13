@@ -8,7 +8,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zai](docs/engine/boundary-coverage/world62.md#world72zai-placement-fade) recorded 417 Vulkan BLAS for 460 bindings, 28 from level batches. MV-07 stopped before TLAS publication and world submission.
+- **Last boot** - [world72zaj](docs/engine/boundary-coverage/world62.md#world72zaj-tagged-placements) recorded 197 Vulkan BLAS for 229 bindings. MV-07 stopped before TLAS publication and world submission.
 - **Next** - Resolve remaining instance visibility, final layer assignment, hit metadata and TLAS publication at MV-07. Verify the actual downstream consumer and visible frame.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zaj
+- Applied the engine rotation and visibility bitmap to tagged placements. Four groups took the tagged path, none requested expansion. [Evidence](docs/engine/boundary-coverage/world62.md#world72zaj-tagged-placements)
+- Passed 254 focused tests and a separate RTX 5080 fixture. Verified eight canonical labels, refreshed text and pseudo-C and synchronized Zword.
 
 ### 2026-12-14 world72zai
 - Added placement fade selection with the original CPU helper at 0634D940. Epoch 1244 recorded 417 BLAS with 1,649,892 triangles, zero deferred and zero rejected model occurrences. [Evidence](docs/engine/boundary-coverage/world62.md#world72zai-placement-fade)

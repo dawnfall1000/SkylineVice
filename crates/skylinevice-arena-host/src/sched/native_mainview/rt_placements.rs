@@ -13,6 +13,7 @@ pub(super) struct Placement {
 /// Inputs shared by calls from 064005F9 (last stack argument zero).
 /// The producer can override the 35-bit layer set after visibility tests.
 pub(super) struct Group {
+    pub(super) routes: routes::Routes,
     pub(super) placements: Vec<Placement>,
     pub(super) layers: u64,
     pub(super) distance_layers: Vec<Selected>,
@@ -120,6 +121,11 @@ pub(super) fn eligible(m: &dyn TitleMemory, object: usize) -> Result<bool> {
         && m.u32_at(field(object, 0x228, 4)?)? != 0)
 }
 
+#[path = "rt_rotation.rs"]
+mod rotation;
+#[path = "rt_placement_routes.rs"]
+pub(super) mod routes;
+
 #[path = "rt_fade.rs"]
 mod fade;
 
@@ -127,6 +133,7 @@ pub(super) fn group(
     m: &super::rt_frame::Checked,
     scene: usize,
     item: &super::rt_queue::Item,
+    level: u8,
 ) -> Result<Group> {
     let ids = if m.u8_at(field(scene, 0xe9, 1)?)? & 1 != 0 {
         IdSource::Object(m.u16_at(field(item.object, 0x12e, 2)?)?)
@@ -135,7 +142,22 @@ pub(super) fn group(
     };
     let enabled = m.u8_at(field(scene, 0xe8, 1)?)? != 0;
     let layers = (item.flags >> 17) & 0x7_ffff_ffff;
-    let angle = angular_limit(m, scene, item.object)?;
+    let (angle2, size_enabled) = angular_squared(m, scene, item.object)?;
+    let routes = routes::Routes::read(m, scene, item, m.1, level, angle2)?;
+    if routes.empty() {
+        return Ok(Group {
+            routes,
+            ids,
+            layers,
+            placements: Vec::new(),
+            distance_layers: Vec::new(),
+        });
+    }
+    let angle = if size_enabled {
+        size_limit(m, item.object, angle2)?
+    } else {
+        None
+    };
     let proxy = ProxyRange::read(m, scene, item.object)?;
     let fade = if proxy.is_none() && m.u8_at(field(item.object, 0x334, 1)?)? & 6 != 0 {
         Some(fade::Curve::read(
@@ -148,7 +170,7 @@ pub(super) fn group(
     };
     let mut records = Vec::new();
     let mut scales = Vec::new();
-    let placements = read_placements(m, item.object, |at| {
+    let placements = read_placements(m, item.object, &routes, |at| {
         if fade.is_some() {
             records.push(at);
         }
@@ -194,6 +216,7 @@ pub(super) fn group(
         });
     }
     Ok(Group {
+        routes,
         placements,
         layers,
         distance_layers,
@@ -205,12 +228,20 @@ pub(super) fn group(
 // optional per-scene multiplier. 063FC3E8..C451 chooses the bank.
 // The nested scene tangent at C50C only changes stack+228h.
 // The per-placement test below uses stack+22Ch.
-fn angular_limit(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Option<(f32, f32)>> {
+fn angular_squared(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<(f32, bool)> {
     let alternate = m.u8_at(field(object, 0x129, 1)?)? & 0x40 != 0;
-    let angle = if alternate {
-        m.f32_at(field(scene, 0x2ec, 4)?)?
-    } else {
-        let extended = m.u8_at(field(object, 0x125, 1)?)? & 0x80 != 0;
+    // 063F6597 initializes the override tangent from the primary lane.
+    // A nonpositive override disables the later size test, but the
+    // earlier tagged prepass still uses that primary tangent.
+    if alternate {
+        let angle = m.f32_at(field(scene, 0x2ec, 4)?)?;
+        if angle > 0. {
+            let t = angle.to_radians().tan();
+            return Ok((t * t, true));
+        }
+    }
+    let angle = {
+        let extended = !alternate && m.u8_at(field(object, 0x125, 1)?)? & 0x80 != 0;
         let (value, selector) = if extended {
             (0x2d4, 0x444)
         } else {
@@ -228,15 +259,29 @@ fn angular_limit(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Opt
         };
         (m.f32_at(field(scene, value, 4)?)? * scale).clamp(0., 8.)
     };
-    if !(angle > 0.) {
+    let tangent = angle.to_radians().tan();
+    Ok((tangent * tangent, !alternate && angle > 0.))
+}
+
+#[cfg(test)]
+fn angular_limit(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Option<(f32, f32)>> {
+    let (value, enabled) = angular_squared(m, scene, object)?;
+    if enabled {
+        size_limit(m, object, value)
+    } else {
+        Ok(None)
+    }
+}
+
+fn size_limit(m: &dyn TitleMemory, object: usize, tangent2: f32) -> Result<Option<(f32, f32)>> {
+    if !(tangent2 > 0.) {
         return Ok(None);
     }
     let radius = m.f32_at(field(object, 0x25c, 4)?)?;
     if !(radius > 0.) {
         return Ok(None);
     }
-    let tangent = angle.to_radians().tan();
-    Ok(Some((tangent * tangent, radius)))
+    Ok(Some((tangent2, radius)))
 }
 
 // 063FF0BA..D7 and 063FF68E..BB. Preserve MAXSS operand order,
@@ -323,12 +368,13 @@ fn field(base: usize, offset: usize, width: usize) -> Result<usize> {
 
 #[cfg(test)]
 fn candidates(m: &dyn TitleMemory, object: usize) -> Result<Vec<Placement>> {
-    read_placements(m, object, |_| Ok(()))
+    read_placements(m, object, &routes::Routes::default(), |_| Ok(()))
 }
 
 fn read_placements(
     m: &dyn TitleMemory,
     object: usize,
+    routes: &routes::Routes,
     mut record: impl FnMut(usize) -> Result<()>,
 ) -> Result<Vec<Placement>> {
     let count = m.u32_at(field(object, 0x228, 4)?)?;
@@ -365,6 +411,10 @@ fn read_placements(
             if bits & (1 << (ordinal & 31)) != 0 {
                 continue;
             }
+        }
+
+        if !routes.direct(ordinal) {
+            continue;
         }
 
         // 06400881 advances by 64 bytes. 063FF6CF..063FF73E consumes
@@ -460,6 +510,12 @@ mod tests {
         m.put_f32(scene + 0x2d4, 0.)?;
         assert!(angular_limit(&m, scene, OBJECT)?.is_none());
         m.put_u8(OBJECT + 0x129, 0x40)?;
+        m.put_f32(scene + 0x2ec, 0.)?;
+        assert_eq!(
+            angular_squared(&m, scene, OBJECT)?,
+            (8f32.to_radians().tan().powi(2), false)
+        );
+        assert!(angular_limit(&m, scene, OBJECT)?.is_none());
         m.put_f32(scene + 0x2ec, 10.)?;
         assert_eq!(
             angular_limit(&m, scene, OBJECT)?.unwrap().0,

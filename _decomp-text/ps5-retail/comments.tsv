@@ -235066,20 +235066,28 @@ va	kind	text
 063F6B68	line_rpt	world72zd [120184ccb880:5] | Read +B0 queue first for +AC entries then +A0 for +9C entries, 24-byte stride. Null first qword terminates both.
 063F6BA8	line_rpt	world72zd [120184ccb880:6] | Compare object+10h with GeometryRotationEpoch then reject +C0h equal to -1.
 063F6BD5	line_rpt	world72zd [120184ccb880:7] | For kinds 1,13,16 require bit 3 of object+B06h after the epoch and sentinel checks.
+063F6C19	line_rpt	world72zaj [498adf912bc9:2] | Object+E4h low sixteen bits select one of 1280 rows at E63EF60+B8h with B0h stride. Match the entire handle at row+A0h.
+063F6CD0	line_rpt	world72zaj [498adf912bc9:3] | Controller+18h bit 1 selects two or three lanes. Intersect the shifted byte at row+A9h with the word at row+A6h.
 063F6D56	line_rpt	world72zac [2f303555fce1:4] | Bit 23 of the unaligned qword at object+123h is byte +125h bit 7. Preserved at stack+4C4h for the placement distance checks.
 063F6DE9	line_rpt	world72zt [8c51a5457367:2] | Kinds in mask 38410h test object+331h and +374h followed by up to two 128-byte activity sets. Can preserve level zero instead of extracting queue bits 3..5.
 063F6EA0	line_rpt	world72zt [8c51a5457367:3] | Kind 16 and kind 1 with zero input level take byte +B0Ah. The later direct kind 1 path remaps level 3 to zero.
 063F6F30	line_rpt	world72zw [dad2177b82b8:2] | Kind 1 uses the level batch below level three or on queue bit 55 or object+B08h bit one. Keep separate from direct geometry registration.
 063F868E	line_rpt	world72zw [dad2177b82b8:3] | Calls 06408B20 with the selected level after scene budget adjustment. Continues at the queue advance.
+063F86AC	line_rpt	world72zaj [498adf912bc9:4] | Controller bit 0 replaces the worker frame with the low word pair at +20h plus lanes minus one when the upper dword exceeds the worker frame.
 063F8A64	line_rpt	call libc/libc atan2f, NID EH-x713A99c, target ELF VA 0x8f68820
 063FC3E8	line_rpt	world72zad [43a63b8159e3:3] | Object flag bit 23 selects the extended precomputed angle and bit 54 selects the override. Stack+22Ch keeps the squared tangent used by 063FF6AA.
 063FC4E4	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
 063FC589	line_rpt	world72zw [dad2177b82b8:4] | Signed object+14h and bit ten at +334h select the visibility prepass. Untagged items continue to the transform call.
 063FCE19	line_rpt	world72zw [dad2177b82b8:5] | Require bit twelve at +334h, bit one at +2A8h, direct records at +298h and nonzero count at +228h. Failure advances the queue at 063FDA39.
+063FCE90	line_rpt	world72zaj [498adf912bc9:5] | Combine the nonnegative signed value at object+358h with rotation membership and object flag 60 for the tagged prepass.
+063FCF2D	line_rpt	world72zaj [498adf912bc9:6] | Only ordinals below 256 set a direct placement bit. The prepass precedes the separate exclusion bitset.
+063FCFBB	line_rpt	world72zaj [498adf912bc9:7] | Pass original ordinal, level byte or selected fallback level, rotation gate and object flag 60 to 0640DC20. Does not mark the direct bit.
 063FD04D	line_rpt	world72zn [b6e32a0f3494:2] | Reconstruct signed sector offsets from the origin-relative packed translation. The direct kind 26 path uses this before model pose selection. Kinds 6 and 27 select identity base rows instead.
 063FD128	line_rpt	world72zad [43a63b8159e3:4] | Only positive angular thresholds enable the radius at object+25Ch for placement size culling.
 063FD139	line_rpt	world72zae [d851340e76ac:2] | Object+2D0h bit 3 or extended object flag bit 23 enables the proxy at +318h. Saved at stack+50h by 063FCB6B.
 063FD755	line_rpt	world72zv [b296c0b711e5:5] | Slot 100h controls the second virtual dispatch at 063FD775. Null selects 108h. The result is retained in the model loop.
+063FD9F5	line_rpt	world72zaj [498adf912bc9:8] | All eight dwords empty skips the entire direct group, even if placement count exceeds 256.
+063FDBBB	line_rpt	world72zaj [498adf912bc9:9] | Store the inverted prepass flag at stack+120h. Untagged groups bypass the 256-bit mask at 063FF026.
 063FDC6C	line_rpt	world72zk [b51e7f10e5d6:2] | Model byte +34h intersects scene field +F0h shifted by eight. Skipped models can still increment the secondary counter at 063FDCA9.
 063FDCC5	line_rpt	world72zv [b296c0b711e5:6] | Kind 1 or a null table keeps the incoming columns. Otherwise compare model+33h with the u32 count then compose the 48-byte pose selected at 063FDCEA.
 063FDCEA	line_rpt	world72zk [b51e7f10e5d6:3] | Optional model byte +33h indexes the array of 48-byte transforms when within the table count. Otherwise retain incoming transform.

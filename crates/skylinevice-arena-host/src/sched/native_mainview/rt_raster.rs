@@ -275,7 +275,7 @@ impl Batch {
             .map_err(|e| *self.errors.entry(format!("instance {e:#}")).or_default() += 1)
             .ok();
         if matches!(item.kind, 6 | 27) {
-            match super::rt_placements::group(m, scene, item) {
+            match super::rt_placements::group(m, scene, item, set.level) {
                 Ok(list) => {
                     self.placements.insert(item.ordinal, list);
                 }
@@ -407,6 +407,16 @@ impl Batch {
                     .map(|g| g.placements.len())
             })
             .sum::<usize>();
+        let tagged = self
+            .placements
+            .values()
+            .filter(|g| g.routes.tagged())
+            .count();
+        let expanded = self
+            .placements
+            .values()
+            .map(|g| g.routes.expanded.len())
+            .sum::<usize>();
         let mut layer_counts = BTreeMap::new();
         let mut radial = BTreeMap::new();
         let mut masks = BTreeMap::new();
@@ -424,7 +434,7 @@ impl Batch {
         errors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         errors.truncate(4);
         format!(
-            "candidates={} level_rows={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} distance_size={radial:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
+            "candidates={} level_rows={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} tagged={tagged} expanded_pending={expanded} placed_primary={placed_primary} layers={layer_counts:x?} distance_size={radial:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
             self.draws.len(),
             self.draws
                 .iter()

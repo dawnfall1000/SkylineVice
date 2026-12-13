@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063F6C19	ResolveRtPlacementRotationHandle	063F6C19	ELF_BYTES_MATCH	PASS
+063F6CD0	TestRtPlacementRotationLane	063F6CD0	ELF_BYTES_MATCH	PASS
+063F86AC	SelectRtPlacementRotationFrame	063F86AC	ELF_BYTES_MATCH	PASS
+063FCE90	CacheRtExpandedPlacementEligibility	063FCE90	ELF_BYTES_MATCH	PASS
+063FCF2D	MarkRtDirectPlacementOrdinal	063FCF2D	ELF_BYTES_MATCH	PASS
+063FCFBB	RequestRtExpandedPlacement	063FCFBB	ELF_BYTES_MATCH	PASS
+063FD9F5	CheckRtDirectPlacementBitmap	063FD9F5	ELF_BYTES_MATCH	PASS
+063FDBBB	InvertRtPlacementPrepassFlag	063FDBBB	ELF_BYTES_MATCH	PASS

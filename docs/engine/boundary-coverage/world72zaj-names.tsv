@@ -1,0 +1,9 @@
+va	name	kind	comment
+063F6C19	ResolveRtPlacementRotationHandle	code	Object+E4h low sixteen bits select one of 1280 rows at E63EF60+B8h with B0h stride. Match the entire handle at row+A0h.
+063F6CD0	TestRtPlacementRotationLane	code	Controller+18h bit 1 selects two or three lanes. Intersect the shifted byte at row+A9h with the word at row+A6h.
+063F86AC	SelectRtPlacementRotationFrame	code	Controller bit 0 replaces the worker frame with the low word pair at +20h plus lanes minus one when the upper dword exceeds the worker frame.
+063FCE90	CacheRtExpandedPlacementEligibility	code	Combine the nonnegative signed value at object+358h with rotation membership and object flag 60 for the tagged prepass.
+063FCF2D	MarkRtDirectPlacementOrdinal	code	Only ordinals below 256 set a direct placement bit. The prepass precedes the separate exclusion bitset.
+063FCFBB	RequestRtExpandedPlacement	code	Pass original ordinal, level byte or selected fallback level, rotation gate and object flag 60 to 0640DC20. Does not mark the direct bit.
+063FD9F5	CheckRtDirectPlacementBitmap	code	All eight dwords empty skips the entire direct group, even if placement count exceeds 256.
+063FDBBB	InvertRtPlacementPrepassFlag	code	Store the inverted prepass flag at stack+120h. Untagged groups bypass the 256-bit mask at 063FF026.

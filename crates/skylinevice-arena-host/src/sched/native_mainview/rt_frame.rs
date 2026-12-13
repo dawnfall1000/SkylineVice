@@ -6,7 +6,7 @@ use crate::startup_row180_bvh_markers::scene_marker;
 use anyhow::{Context, Result, bail, ensure};
 use sv_frame::frame_graph::JobCtx;
 
-pub(super) struct Checked(usize);
+pub(super) struct Checked(usize, pub(super) usize);
 
 impl Checked {
     // Called only during the synchronous range 41 producer, while the
@@ -157,7 +157,7 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
     crate::startup_output::job_rt_capabilities()?;
     let key = crate::startup_output::active_frame_generation()?;
     let mut staged = Staged { scenes: Vec::new() };
-    let mem = Checked(image);
+    let mem = Checked(image, tls);
     let list = scenes(&mem);
     let pairs = rt_pairs::acquire(&mem, tls, image).map(|p| (p.counts, p.pairs.len()));
     let epoch = mem.u32_at(mem.global(0x0E7B_B964));
@@ -292,7 +292,7 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
 
 pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
     let env = services::job_env()?;
-    let mem = Checked(env.image);
+    let mem = Checked(env.image, env.tls);
     let marker = scene_marker(env.image);
     let inputs = rt_pairs::acquire(&mem, env.tls, env.image);
     let scene = crate::startup_output::acquire_job_rt_scene();

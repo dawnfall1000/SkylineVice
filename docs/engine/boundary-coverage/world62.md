@@ -3338,3 +3338,9 @@ rejected model occurrences. The image still shows loading art. The
 MV-07 stop at 064137D0 precedes TLAS publication and submission.
 The tagged prepass, remaining visibility and selection branches, final
 per-layer order and hit metadata still need to reach the TLAS owner.
+
+### world72zaj tagged placements
+
+The worker TLS rotation and controller gates precede the 256-bit visibility pass for signed objects with the +334 flag. At 063FD9F5 all eight words participate in the group rejection. At 063FDBBB untagged placements bypass the ordinal test. Expanded geometry uses a distinct request at 0640DC20 and still needs its own builder. [Labels](world72zaj-names.tsv) and [reopen](world72zaj-verify.tsv).
+
+Normal boot epoch 1311 selected 928 items, four tagged groups and no expanded requests. MV-07 recorded 197 BLAS for 229 bindings with 1,295,123 triangles and no deferred or rejected builds. The captured window still showed loading art. No scene was submitted. The separate four-frame RTX fixture passed.
