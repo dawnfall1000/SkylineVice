@@ -38,6 +38,16 @@ pub(super) fn rotating_shell(mem: &dyn TitleMemory, tls_base: usize, source: u32
 }
 
 pub(super) fn rotating_pointer(mem: &dyn TitleMemory, tls_base: usize, shell: usize) -> Result<usize> {
+    select_shell(mem, tls_base, shell, false)
+}
+
+// 00938E23 uses the ticket before the current one. The unmapped
+// variant at 00939754 decrements the 32-bit serial before division.
+pub(super) fn previous_shell(mem: &dyn TitleMemory, tls: usize, source: u32) -> Result<usize> {
+    select_shell(mem, tls, mem.global_ptr(source)?, true)
+}
+
+fn select_shell(mem: &dyn TitleMemory, tls_base: usize, shell: usize, prior: bool) -> Result<usize> {
     if shell == 0 {
         return Ok(0);
     }
@@ -51,11 +61,13 @@ pub(super) fn rotating_pointer(mem: &dyn TitleMemory, tls_base: usize, shell: us
     };
     let lanes = if flags & 2 != 0 { 3 } else { 2 };
     let ticket = if flags & 1 == 0 {
-        serial
+        serial.wrapping_sub(u32::from(prior))
     } else {
         let counter = mem.u64_at(shell + 0x20)?;
         let previous = (counter >> 32) as u32 > serial;
-        (counter as u32).wrapping_add(if previous { lanes - 1 } else { 0 })
+        (counter as u32)
+            .wrapping_add(if prior { lanes - 1 } else { 0 })
+            .wrapping_add(if previous { lanes - 1 } else { 0 })
     };
     Ok(mem.u64_at(shell + 8 * (ticket % lanes) as usize)? as usize)
 }

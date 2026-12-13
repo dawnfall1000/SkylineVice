@@ -1,0 +1,17 @@
+va	name	kind	comment
+0093FBD8	ReadFrameDeferredLightingSampledTargets	code	Child [D7000F0]+90 owns 7FE8/8028/8030. Native 03868434 deliberately keeps guest fields null. Sample full 1C/31/3D chains for C036AE6/E8/EA.
+00928100	BindSharedSceneViewTriplet	function	02349F5E and 0234A119 bind BF1A518/520/528 wrapper+8 texture+28 to C0369DC/DE/E0 in both active domains.
+0092A980	BindSharedSceneViewFour	function	02349F63. BF1A538 wrapper+8 texture+28 to C0369E4. Null texture clears slot.
+00929D80	BindSharedSceneViewFive	function	02349F68. BF1A540 wrapper+8 texture+28 to C0369E6.
+00928D20	BindTemporalSceneAndHistoryInputs	function	02349FF2 and 02349F8C. Calls 00935220 then reissues previous A4 and 9A. Uses B3F06EC for B3F2A50/A90 banks and stamps C161A28.
+00935220	BindTemporalSceneParityBanks	function	Graphics current and previous B3F0700 banks, honoring byte B3F2F53 and history B3F2F50. Raw 2560 and paired 25A0 records. B3F2CEA selects class 1/2 at context+39C0.
+02557720	UpdateTemporalViewFrameConstants	function	0234A02B and 02349FC5 supply D65C1D0 object +7C0+730*TLS lane. Staged body through 02559D46 differs at TLS loads. Conditional context dirty updates. CPU writer still computes index values from E7911F8.
+009293E0	BindIndexedSceneArrayView	function	0234A032 passes zero. B5E8ED0 texture array to C036AB4.
+00927180	BindOptionalRotatingSceneView	function	0234A037. B536598 shell with 0021EC00 rotation semantics to C0369F6 if shell exists.
+00938B10	BindRotatingRippleAndRelatedInputs	function	D068620/628 shells, current and previous D03D968, C161A28 stamp. Surface bank AFD68B0 selects active side and conditional history views.
+0234A04A	PublishSharedGeometryStoragePair	code	Graphics C0 E639F64 and C12 E639F66. Raw view spans legacy pool plus both post-device banks. Bind per-use resource spans before PC execution.
+064D3BB3	RegisterGeometryStorageReadSemantic	code	Stores 0299ADE0(7B09BD38,0) result at E639F64. Mesh and pixel material readers use table A.
+064D3BC6	RegisterGeometryStorageWriteSemantic	code	Stores 0299ADE0(95557B50,1) result at E639F66. Table C sibling of 7B09BD38.
+0093F120	BindTessellationCaptureResources	function	0234A114 passes sentinel 5B. Clear row word +7F8 rather than deriving a heap offset. BDB0570 controls four optional bindings.
+00930C20	BindSharedSceneViewThree	function	0234A11E publishes BF1A530 wrapper+8 texture+28 at C0369E2 to both domains.
+0092CD90	BindSceneDictionaryAndAuxiliaryTexture	function	0234A131 tail call. Dictionary handle AAABD3C hash 4B60199A lookup and C036B60 texture published at C036B10 and C036B00.

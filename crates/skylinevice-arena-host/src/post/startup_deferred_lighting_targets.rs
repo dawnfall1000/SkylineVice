@@ -27,6 +27,7 @@ use crate::startup_post_services::with_startup_deferred_lighting;
 use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
 use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_reader_chokes::{ImageRole, Lease, NativeBinding};
+use sv_prim::bind_tables::Bound;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
@@ -309,6 +310,9 @@ impl DeferredLightingTarget {
 /// registered here; embed this in the corresponding host child generation.
 #[derive(Default)]
 pub(crate) struct DeferredLightingTargets {
+    // Drop admission before releasing the three owners. A recording only
+    // retains its image, so it cannot keep this generation open for new reads.
+    lifetime: Arc<()>,
     // Rust drops fields in declaration order, matching the engine destructor.
     format_1c: Option<Arc<DeferredLightingTarget>>,
     format_31: Option<Arc<DeferredLightingTarget>>,
@@ -347,6 +351,30 @@ impl DeferredLightingTargets {
         .clone()
     }
 
+    fn sampled_inputs(&self) -> Result<[Bound; 3]> {
+        use DeferredLightingSlot::*;
+        let input = |slot| -> Result<Bound> {
+            let target = self.acquire(slot)
+                .with_context(|| format!("missing deferred-lighting target {slot:?}"))?;
+            let target = Arc::downgrade(&target);
+            let lifetime = Arc::downgrade(&self.lifetime);
+            Ok(Bound::NativeSampledImage(Arc::new(move || {
+                lifetime.upgrade()
+                    .with_context(|| format!("retired deferred-lighting generation for {slot:?}"))?;
+                let target = target.upgrade()
+                    .with_context(|| format!("retired deferred-lighting target {slot:?}"))?;
+                let mut binding = target.mip_binding();
+                let NativeBinding::Image { role, view, .. } = &mut binding else {
+                    unreachable!("deferred-lighting targets are images")
+                };
+                *role = ImageRole::Sampled;
+                *view = target.sampled_chain();
+                Ok(binding)
+            })))
+        };
+        Ok([input(Format1c)?, input(Format31)?, input(Format3d)?])
+    }
+
     /// Close future acquisition before the child is freed. Recording leases
     /// deliberately outlive this CPU retirement until their own fences retire.
     pub(crate) fn retire(self) {
@@ -355,6 +383,17 @@ impl DeferredLightingTargets {
 }
 
 pub(crate) type ChildTargets = BTreeMap<(usize, usize), DeferredLightingTargets>;
+
+/// 0093FBD8..0093FC31 reads the child in field order 7FE8, 8028, 8030.
+/// Capture one generation under the pool lock. Table reads can then acquire
+/// their own sampled leases while the renderer is already recording.
+pub(crate) fn sampled_inputs(image: usize, child: usize) -> Result<[Bound; 3]> {
+    with_startup_deferred_lighting(|_, _, _, owners| {
+        owners.get(&(image, child))
+            .with_context(|| format!("missing deferred-lighting image {image:#x} child {child:#x}"))?
+            .sampled_inputs()
+    })?.context("deferred-lighting renderer unavailable")
+}
 
 const SLOTS: [DeferredLightingSlot; 3] = [
     DeferredLightingSlot::Format31,
@@ -646,9 +685,31 @@ mod tests {
                 );
                 retired.push(Arc::downgrade(&target));
             }
+            let inputs = bank.sampled_inputs()?;
+            for (bound, slot) in inputs.iter().zip([SLOTS[1], SLOTS[0], SLOTS[2]]) {
+                let Bound::NativeSampledImage(resolve) = bound else { panic!("expected sampled input") };
+                let target = bank.acquire(slot).unwrap();
+                let NativeBinding::Image {
+                    role, view, image, format, range, dimensions, usage, lease, ..
+                } = resolve()? else { panic!("expected image") };
+                assert_eq!(role, ImageRole::Sampled);
+                assert_eq!(image, target.image());
+                assert_eq!(view, target.sampled_chain());
+                assert_eq!(format, target.base.spec.format);
+                assert_eq!(usage, target.base.spec.usage);
+                assert!(usage.contains(vk::ImageUsageFlags::SAMPLED));
+                assert_eq!(dimensions, (slot.mip_levels(), 1));
+                assert_eq!((range.base_mip_level, range.level_count), (0, slot.mip_levels()));
+                assert_eq!((range.base_array_layer, range.layer_count), (0, 1));
+                assert!(Arc::ptr_eq(&lease, &(target as Lease)));
+            }
             let submitted = commands.submit(frame.key(), vk::SubmitInfo::default())?;
             bank.retire();
             assert!(retired.iter().all(|target| target.upgrade().is_some()));
+            for bound in &inputs {
+                let Bound::NativeSampledImage(resolve) = bound else { unreachable!() };
+                assert!(resolve().is_err(), "recording lease reopened a retired child");
+            }
             ensure!(
                 commands.wait_complete(submitted, u64::MAX)?,
                 "deferred-lighting fence did not retire"

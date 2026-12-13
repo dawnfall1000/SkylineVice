@@ -15347,15 +15347,21 @@ va	name	kind
 0092645A	CallActiveWaterViewHistoryBinder	code
 00926700	BindBillboardStructuredInputs	function
 00926719	ReadBillboardSupplementalRoot	code
+00927180	BindOptionalRotatingSceneView	function
 00927560	BindRetailFrameTexturePairAndRecord	function
+00928100	BindSharedSceneViewTriplet	function
 009289C0	PublishDeferredTiledSceneBindings	function
+00928D20	BindTemporalSceneAndHistoryInputs	function
 00929050	BindRetailFrameArray12A7C75B	function
 00929083	LoadRetailFrameArrayTexture	code
 009290BE	ReadRetailFrameArraySemantic	code
 009290FC	PublishRetailFrameArrayView	code
+009293E0	BindIndexedSceneArrayView	function
 00929C60	BindRetailSampledRecordBySemantic	function
+00929D80	BindSharedSceneViewFive	function
 0092A310	BindRetailTextureSampledSemanticFromAuxiliary	function
 0092A540	BindIndexedFrameTexture	function
+0092A980	BindSharedSceneViewFour	function
 0092B6CA	ReadRetailStartupSlotTableForSemanticBind	code
 0092B7AF	ResolveRetailStartupSlotTableSemantic	code
 0092C296	LoadRetailRdpC6F8AAEEForScene	code
@@ -15363,6 +15369,7 @@ va	name	kind
 0092C920	SelectBillboardStructuredRingBase	code
 0092CA40	PublishSelectedSceneTextureBanks	function
 0092CD20	BindCtxClass0PointerFromRecordBySemantic	function
+0092CD90	BindSceneDictionaryAndAuxiliaryTexture	function
 0092CF6E	ReadFrameTexture3D781CDASemantic	code
 0092CF76	LoadFrameTexture3D781CDA	code
 0092D0F1	reference___stack_chk_guard_92d0f1	code
@@ -15387,6 +15394,7 @@ va	name	kind
 009308D0	ReplaceLegacyConstantSlotRefAndRelease	function
 009309F9	call_sceKernelWaitSema_9309f9	code
 00930A20	PublishSceneRecordOrDefaultTexture	function
+00930C20	BindSharedSceneViewThree	function
 00930E30	BindRetailCascadeSceneTextures	function
 00930E85	LoadRetailCascadeComparisonWrapper	code
 00931162	ReadRetailCascadeComparisonSemantic	code
@@ -15413,6 +15421,7 @@ va	name	kind
 00933917	call_sceKernelWaitSema_933917	code
 00934900	UpdateRetailInstanceArrayBinding	function
 009349A4	ReadGeometryInstanceSemanticForDirectBind	code
+00935220	BindTemporalSceneParityBanks	function
 00936560	WriteRetailStructuredBufferSlotRecord	function
 00936571	reference___stack_chk_guard_936571	code
 009365CA	EncodeStructuredSlotElementCount	code
@@ -15458,6 +15467,7 @@ va	name	kind
 0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function
 0093F9C0	BeginStandardRdpFrameResourceBody	code
 0093FA74	call_memcpy_93fa74	code
+0093FBD8	ReadFrameDeferredLightingSampledTargets	code
 0094052E	ReadStandardRdpTextureSemantic92B1B5AE	code
 0094054F	LoadStandardRdpTextureOverride4CA4DDFC	code
 0094058E	PublishStandardRdpTextureAlias92B1B5AE	code
@@ -58691,6 +58701,7 @@ va	name	kind
 023499F8	BindRow22SharedRdpResources	code
 02349DB4	PublishWaterFrameArrayAndCompanion	code
 02349ECD	Row22PublishExtendedRdpInputs	code
+0234A04A	PublishSharedGeometryStoragePair	code
 0234A300	PublishRow22ContextWrapper	code
 0234A608	call_memcpy_234a608	code
 0234A65E	call_memcpy_234a65e	code
@@ -62420,6 +62431,7 @@ va	name	kind
 025572BB	call___cxa_guard_release_25572bb	code
 025572DF	reference___stack_chk_guard_25572df	code
 025574F1	call___stack_chk_fail_25574f1	code
+02557720	UpdateTemporalViewFrameConstants	function
 02557738	reference___stack_chk_guard_2557738	code
 02557780	call_memset_2557780	code
 0255778F	call_memset_255778f	code
@@ -170960,7 +170972,9 @@ va	name	kind
 064D3B0A	GuardRetailModeTwoGeometryFixedBlockAllocator	code
 064D3B2D	GuardRetailModeTwoGeometryFreeListSpanPublication	code
 064D3B9D	ResumeRetailAfterModeTwoGeometryArenaPublication	code
+064D3BB3	RegisterGeometryStorageReadSemantic	code
 064D3BBF	SelectGeometryExtraReadHash	code
+064D3BC6	RegisterGeometryStorageWriteSemantic	code
 064D3BD9	PublishGeometryExtraReadId	code
 064D3CA6	CallRetailModeTwoGeometryArchiveInstanceCopy	code
 064D3CAB	CallRetailModeTwoGeometryFreeListInitializer	code

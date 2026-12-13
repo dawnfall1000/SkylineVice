@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70k](docs/engine/boundary-coverage/world62.md#world70k-row-22-scene-and-history-publications) The frame writer at 0093F9B0 reached the deferred-lighting child after the extended RDP bindings.
-- **Next** - Acquire the three native sampled targets, then verify the history, grid and temporal inputs.
+- **Last boot** - [world70m](docs/engine/boundary-coverage/world62.md#world70m-sampled-lighting-and-temporal-inputs) The shared row reached the frame record shell at 00927180. Alternate water depth setup at 06512B24 remains open.
+- **Next** - Bind the current native frame record with a retirement-aware ticket. Verify the ripple, material and capture inputs, and trace the alternate water draw.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70m)
+- [world70m](docs/engine/boundary-coverage/world62.md#world70m-sampled-lighting-and-temporal-inputs) 449 host checks passed including Vulkan view retirement. Two normal runs selected different water paths.
 
 ### 2026-12-13 (world70k)
 - [world70k](docs/engine/boundary-coverage/world62.md#world70k-row-22-scene-and-history-publications) 440 host checks passed. The first 02349720 returned. The frame writer needs native deferred-lighting images.

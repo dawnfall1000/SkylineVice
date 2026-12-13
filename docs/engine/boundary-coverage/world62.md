@@ -2315,3 +2315,11 @@ Normal startup completed 450 movie frames, served 400 effects and recorded 17 mo
 01652F0C and 0164F222 share the same 105 RIP references. Reuse the graphics wrapper and apply the extended choices after it. The optional async companion remains open at 016545AD. Keep the second 02349720 after the inner callback. Static downstream coverage includes the two rotation modes in 00925FE0, the existing 0616FA20 owner, 025E9DE0(false), and 062D9EB0 through vtable A34E100+80. These publications still need live confirmation.
 
 440 host checks and staged gates passed. Preboot census still lists 011DE090. [Canonical batch](world70k-names.tsv) verified eight renames and ten comments. Refreshed 68 pseudo-C entries, including a header-only fallback at 0131FD30. Refreshed the eight query slots and Zword revision 32.
+
+### world70m Sampled lighting and temporal inputs
+
+Two normal startups used the world70l build after 449 passing host checks, including the Vulkan retirement test, and the staged gates. Both preboot censuses retained the 011DE090 gap. Both reached 450 movie frames. L recorded 17 model and 12 proxy pairs and selected BF69B40=1 at 06512B24. M recorded 14 and 12, selected the shared row, passed the 0093F9B0 publication, water history, grid and temporal inputs, and reached the native frame-record shell at 00927180. These are recording counts.
+
+The 03868434 owner supplies one generation of three sampled lighting views. Weak table references stop resolving at retirement while recorded work retains existing leases. The CPU writer 02557720 receives the active view and TLS lane. All 57 patched nine-byte windows through 02559D46 are guest TLS loads. The temporal banks retain separate read flags, raw pairs, and history choices. Ripple publications and the raw pair at 0234A04A remain unverified.
+
+The new blocker is the rotating 104-by-136-byte frame-record buffer, whose owner leaves its guest slot empty. Job 62 recorded order for populated slot 2 on shell 10186B3D00. Recompute the reader selection using its own serial. [Canonical batch](world70l-names.tsv) verified 14 names and 16 comments, with 45 pseudo-C entries regenerated and no fallbacks.

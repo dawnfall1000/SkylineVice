@@ -106,13 +106,41 @@ pub(super) fn publish(
     // First issuing site. The outer callback publishes the same slots
     // again after the rest of 02349940 completes.
     super::water_row_textures::bind(mem, env.tls, tables)?;
-    super::water_row_frame::publish(mem, env.tls, tables)?;
+    super::water_row_frame::publish(env.image, mem, env.tls, tables)?;
     super::water_row_history::publish(mem, env.tls, tables)?;
     super::water::bind_row(mem, env.tls, tables)?;
     super::water_row_grid::publish(mem, env.tls, tables)?;
     super::water_row_history::finish(mem, env.tls, tables)?;
     publish_views(mem, tables)?;
-    bail!("row 22 requires 00928D20 at 02349FF2 (alternate 02349F8C): instance={id:x?} active={active:x} shared_rdp={shared}")
+    super::water_row_temporal::publish(mem, tables)?;
+    // Both 02349FC5 and 0234A02B use the worker lane (without stack depth).
+    // The title builds constants from the active view and its temporal bank.
+    // 02557720..02559D46 has only conditional dirty stores through renderer
+    // contexts. The staged code redirects guest TLS and keeps CPU work intact.
+    let lane = mem.u8_at(env.tls - crate::native_geometry::title_mem::tls::LANE)?;
+    let owner = mem.global_ptr(0x0D65_C1D0)?;
+    ensure!(owner != 0, "missing row 22 temporal camera");
+    let view = owner + usize::from(lane) * 0x730 + 0x7C0;
+    // SAFETY: active retail worker, mapped view and title TLS, SysV ABI.
+    unsafe {
+        let update: unsafe extern "sysv64" fn(usize) = std::mem::transmute(mem.global(0x0255_7720));
+        update(view);
+    }
+    tables.mark_frame_dirty();
+    let bind = |t: &mut BindTables, semantic, texture| -> Result<()> {
+        ensure!(texture != 0, "missing row 22 texture at {semantic:08X}");
+        let record = mem.u64_at(texture + 0x28)? as usize;
+        t.bind(Route::Graphics, SlotClass::C0, mem.u16_at(mem.global(semantic))?, Bound::record(record))?;
+        Ok(())
+    };
+    bind(tables, 0x0C03_6AB4, mem.global_ptr(0x0B5E_8ED0)?)?;
+    if mem.global_ptr(0x0B53_6598)? != 0 {
+        bind(tables, 0x0C03_69F6, super::water_inputs::rotating_shell(mem, env.tls, 0x0B53_6598)?)?;
+    }
+    super::water_row_ripple::publish(mem, env.tls, tables)?;
+    bail!("row 22 requires shared raw storage at 0234A04A: read={:#x} write={:#x} lengths={:#x}+{:#x}+{:#x} instance={id:x?} active={active:x} shared_rdp={shared}",
+        mem.u16_at(mem.global(0x0E63_9F64))?, mem.u16_at(mem.global(0x0E63_9F66))?,
+        mem.u32_at(mem.global(0x0E3B_EDA8))?, mem.u32_at(mem.global(0x0E63_A770))?, mem.u32_at(mem.global(0x0E63_A778))?)
 }
 
 // 02349EF0..02349F68. The first store has its own graphics context.

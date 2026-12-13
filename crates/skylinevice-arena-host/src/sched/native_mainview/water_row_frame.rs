@@ -18,7 +18,7 @@ fn field(m: &dyn TitleMemory, base: usize, offset: usize) -> Result<usize> {
     Ok(m.u64_at(at)? as usize)
 }
 
-pub(super) fn publish(m: &mut dyn TitleMemory, tls: usize, t: &mut BindTables) -> Result<()> {
+pub(super) fn publish(image: usize, m: &mut dyn TitleMemory, tls: usize, t: &mut BindTables) -> Result<()> {
     let owner = m.global_ptr(OWNER)?;
     if owner == 0 {
         return Ok(());
@@ -50,29 +50,43 @@ pub(super) fn publish(m: &mut dyn TitleMemory, tls: usize, t: &mut BindTables) -
     }
 
     let scene = field(m, m.global_ptr(0x0D70_00F0)?, 0x90)?;
-    let mut bind = |semantic: u32, texture: usize| -> Result<()> {
+    // 03868434 deliberately leaves all three fields empty on native ownership.
+    // The title can also retain a stock child. Never mix the two generations.
+    let wrappers = [field(m, scene, 0x7FE8)?, field(m, scene, 0x8028)?, field(m, scene, 0x8030)?];
+    let texture = |ptr| -> Result<Bound> {
+        Ok(Bound::record(if ptr == 0 { 0 } else { field(m, ptr, 0x28)? }))
+    };
+    let [format_1c, format_31, format_3d] = if wrappers == [0; 3] {
+        crate::startup_deferred_lighting_targets::sampled_inputs(image, scene)
+            .with_context(|| format!("row 22 deferred-lighting child {scene:#x}"))?
+    } else {
+        ensure!(!wrappers.contains(&0), "partial deferred-lighting child {scene:#x}: {wrappers:x?}");
+        let sampled = |wrapper| texture(field(m, wrapper, 8)?);
+        [sampled(wrappers[0])?, sampled(wrappers[1])?, sampled(wrappers[2])?]
+    };
+    let mut bind = |semantic: u32, bound: Bound| -> Result<()> {
         let id = m.u16_at(m.global(semantic))?;
-        let record = if texture == 0 { 0 } else { field(m, texture, 0x28)? };
-        t.bind(Route::Graphics, SlotClass::C0, id, Bound::record(record))?;
+        t.bind(Route::Graphics, SlotClass::C0, id, bound)?;
         Ok(())
     };
-    let scene_texture = |offset| field(m, field(m, scene, offset)?, 8);
-    bind(0x0C03_6AE2, field(m, m.global_ptr(0x0CDE_6B00)?, 8)?)?;
-    bind(0x0C03_6AE4, field(m, m.global_ptr(0x0CDE_6AE8)?, 8)?)?;
-    bind(0x0C03_6AE6, scene_texture(0x7FE8)?)?;
+    for (id, source) in [(0x0C03_6AE2, 0x0CDE_6B00), (0x0C03_6AE4, 0x0CDE_6AE8)] {
+        let wrapper = m.global_ptr(source)?;
+        bind(id, texture(field(m, wrapper, 8).with_context(|| format!("frame wrapper {source:08X}"))?)?)?;
+    }
+    bind(0x0C03_6AE6, format_1c)?;
     let selected = m.global_ptr(0x0B3F_5428)?;
-    bind(0x0C03_6AF0, if selected == 0 { m.global_ptr(0x0E76_9EF0)? } else { selected })?;
-    bind(0x0C03_6AE8, scene_texture(0x8028)?)?;
-    bind(0x0C03_6AEA, scene_texture(0x8030)?)?;
+    bind(0x0C03_6AF0, texture(if selected == 0 { m.global_ptr(0x0E76_9EF0)? } else { selected })?)?;
+    bind(0x0C03_6AE8, format_31)?;
+    bind(0x0C03_6AEA, format_3d)?;
     if m.u16_at(m.global(0x0C03_6AEC))? != 0 {
         let fallback = m.global_ptr(0x0C03_6AF8)?;
         if fallback != 0 {
             let preferred = m.global_ptr(0x0C03_6B48)?;
-            bind(0x0C03_6AEC, if preferred == 0 { fallback } else { preferred })?;
+            bind(0x0C03_6AEC, texture(if preferred == 0 { fallback } else { preferred })?)?;
         }
     }
-    bind(0x0C03_6B02, m.global_ptr(0x0C03_6B50)?)?;
-    bind(0x0C03_6AEE, saved)
+    bind(0x0C03_6B02, texture(m.global_ptr(0x0C03_6B50)?)?)?;
+    bind(0x0C03_6AEE, texture(saved)?)
 }
 
 #[cfg(test)]
@@ -85,6 +99,19 @@ mod tests {
         0x0C03_6AE2, 0x0C03_6AE4, 0x0C03_6AE6, 0x0C03_6AF0, 0x0C03_6AE8,
         0x0C03_6AEA, 0x0C03_6AEC, 0x0C03_6B02, 0x0C03_6AEE,
     ];
+
+    fn publish(m: &mut dyn TitleMemory, tls: usize, t: &mut BindTables) -> Result<()> {
+        super::publish(0, m, tls, t)
+    }
+
+    #[test]
+    fn rejects_mixed_native_and_guest_children() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u64(0x58028, 0)?;
+        let err = publish(&mut m, TLS, &mut BindTables::new(true)).unwrap_err();
+        assert!(err.to_string().contains("partial deferred-lighting"));
+        Ok(())
+    }
 
     fn fixture() -> Result<FakeMemory> {
         let mut m = FakeMemory::default();

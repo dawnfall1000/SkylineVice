@@ -41,7 +41,7 @@ tests=(
     four_layer:: four_layer_terrain:: terrain_feedback_view:: terrain_single_image_roles_ four_layer_image_banks_ storage_image_indexing_and_pixel_writes_ model_requires_bc terrain_indirection_ mesh_frame_row::tests model_material::tests mesh_ripple::tests depth_images::tests depth_bank::tests
     mounted_proxy_family proxy_bank::tests mesh_samplers::tests terrain_item::
     mounted_meshlet_tessellation_family meshlet_capture:: meshlet_inputs:: meshlet_constants:: meshlet_slots:: list_run:: native_render_phase:: top_down:: tessellation_flush:: startup_meshlet_resources:: startup_meshlet_tessellation::
-    world_profile_admission_is_frozen_at_owner_publication profile_capture_failure_does_not_block world_profile_publication:: native_mainview::
+    world_profile_admission_is_frozen_at_owner_publication profile_capture_failure_does_not_block world_profile_publication:: native_mainview:: startup_deferred_lighting_targets::tests
     native_rotating_rows:: startup_boundary_frame_flush:: frame_root_target material_bind::tests
     model_pass::tests proxy_rows:: proxy_primary:: mesh_lists::
     world_select::tests item_entry::tests depth_setup::tests model_image_bank_layout
