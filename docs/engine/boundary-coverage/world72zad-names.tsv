@@ -1,0 +1,6 @@
+va	name	kind	comment
+063F64AD	ResolveRtExtendedAngularScale	code	Scene+444h selects a signed multiplier index. Sentinel 57Fh leaves the angle at +2D4h unscaled. Normal lane uses +448h and +2D8h.
+063FC3E8	SelectRtPlacementAngularThreshold	code	Object flag bit 23 selects the extended precomputed angle and bit 54 selects the override. Stack+22Ch keeps the squared tangent used by 063FF6AA.
+063FD128	LoadRtPlacementCullingRadius	code	Only positive angular thresholds enable the radius at object+25Ch for placement size culling.
+063FF0BA	ReadRtPlacementReciprocalScales	code	Use the greater reciprocal of placement+30h and +38h to scale the radius. The same value also reaches proxy distance checks.
+063FF68E	CullRtPlacementByAngularSize	code	Positive object radius enables the comparison. Skip if squared distance times squared tangent exceeds squared scaled radius.

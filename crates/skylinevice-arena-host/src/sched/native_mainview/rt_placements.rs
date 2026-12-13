@@ -15,6 +15,7 @@ pub(super) struct Placement {
 pub(super) struct Group {
     pub(super) placements: Vec<Placement>,
     pub(super) layers: u64,
+    pub(super) distance_layers: Vec<(usize, u64)>,
     // Near, far, and combined masks. The distance branch selects one
     // before layer admission. Preserve the alternatives until then.
     pub(super) masks: [u8; 3],
@@ -76,12 +77,137 @@ pub(super) fn group(
         let supplied = placement_mask(item.flags as u32, default);
         instance_mask(enabled, item.token as u32, supplied)
     });
+    let layers = (item.flags >> 17) & 0x7_ffff_ffff;
+    let angle = angular_limit(m, scene, item.object)?;
+    let mut scales = Vec::new();
+    let placements = read_placements(m, item.object, |at| {
+        if angle.is_some() {
+            scales.push([
+                m.f32_at(field(at, 0x30, 4)?)?,
+                m.f32_at(field(at, 0x38, 4)?)?,
+            ]);
+        }
+        Ok(())
+    })?;
+    let gate = DistanceGate::read(m, scene, item.object)?;
+    let mut distance_layers: Vec<_> = placements
+        .iter()
+        .enumerate()
+        .filter_map(|(index, placement)| gate.select(placement, layers).map(|bits| (index, bits)))
+        .collect();
+    if let Some((tangent2, radius)) = angle {
+        distance_layers.retain(|&(index, _)| {
+            passes_angle(&placements[index], scales[index], tangent2, radius)
+        });
+    }
     Ok(Group {
         masks,
-        placements: candidates(m, item.object)?,
-        layers: (item.flags >> 17) & 0x7_ffff_ffff,
+        placements,
+        layers,
+        distance_layers,
         ids,
     })
+}
+
+// 063F644A..65CE precomputes the squared tangent, including the
+// optional per-scene multiplier. 063FC3E8..C451 chooses the bank.
+// The nested scene tangent at C50C only changes stack+228h.
+// The per-placement test below uses stack+22Ch.
+fn angular_limit(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Option<(f32, f32)>> {
+    let alternate = m.u8_at(field(object, 0x129, 1)?)? & 0x40 != 0;
+    let angle = if alternate {
+        m.f32_at(field(scene, 0x2ec, 4)?)?
+    } else {
+        let extended = m.u8_at(field(object, 0x125, 1)?)? & 0x80 != 0;
+        let (value, selector) = if extended {
+            (0x2d4, 0x444)
+        } else {
+            (0x2d8, 0x448)
+        };
+        let index = m.u32_at(field(scene, selector, 4)?)? as i32;
+        let scale = if index == 0x57f {
+            1.0
+        } else {
+            let at = m
+                .global(0x0d79_ac40)
+                .checked_add_signed(index as isize * 4)
+                .context("RT angular scale offset overflow")?;
+            m.f32_at(at)?
+        };
+        (m.f32_at(field(scene, value, 4)?)? * scale).clamp(0., 8.)
+    };
+    if !(angle > 0.) {
+        return Ok(None);
+    }
+    let radius = m.f32_at(field(object, 0x25c, 4)?)?;
+    if !(radius > 0.) {
+        return Ok(None);
+    }
+    let tangent = angle.to_radians().tan();
+    Ok(Some((tangent * tangent, radius)))
+}
+
+// 063FF0BA..D7 and 063FF68E..BB. Preserve MAXSS operand order,
+// including its second-operand result when unordered.
+fn passes_angle(placement: &Placement, scales: [f32; 2], tangent2: f32, radius: f32) -> bool {
+    let [x, y, z] = placement.rows.map(|row| row[3]);
+    let a = 1. / scales[0];
+    let b = 1. / scales[1];
+    let scaled = (if a > b { a } else { b }) * radius;
+    !(((x * x + y * y) + z * z) * tangent2 > scaled * scaled)
+}
+
+/// 063F644A, 063F6A45..6B4D and 063FF632..6733. Only this radial
+/// test is independent of budget order. Keep the original ordinal for
+/// the earlier mask and the later per-instance distance/size decisions.
+struct DistanceGate {
+    limit2: f32,
+    extra_after2: f32,
+    allow_far: bool,
+    extra: u8,
+}
+
+impl DistanceGate {
+    fn read(m: &dyn TitleMemory, scene: usize, object: usize) -> Result<Self> {
+        let radius = m.f32_at(field(scene, 0x394, 4)?)?;
+        let extended = m.u8_at(field(object, 0x125, 1)?)? & 0x80 != 0;
+        let limit = if extended {
+            let other = m.f32_at(field(scene, 0x2f0, 4)?)?;
+            if radius > other { radius } else { other }
+        } else {
+            radius
+        };
+        let mode = m.u8_at(field(scene, 0xea, 1)?)?;
+        Ok(Self {
+            limit2: limit * limit,
+            extra_after2: (radius * radius) * 0.85,
+            allow_far: mode == 1 && m.u8_at(field(object, 0x334, 1)?)? & 6 != 0,
+            extra: if mode != 0 {
+                m.u8_at(field(scene, 0x118, 1)?)?
+            } else {
+                0
+            },
+        })
+    }
+
+    fn select(&self, placement: &Placement, queue: u64) -> Option<u64> {
+        let [x, y, z] = placement.rows.map(|row| row[3]);
+        // Two HADDs after squaring, without FMA.
+        let distance2 = (x * x + y * y) + z * z;
+        let mut selected = if distance2 > self.limit2 {
+            if !self.allow_far {
+                return None;
+            }
+            u64::from(self.extra)
+        } else {
+            queue
+        };
+        if distance2 > self.extra_after2 {
+            selected |= u64::from(self.extra);
+        }
+        // 001933DB..E4: a zero override keeps the original queue bits.
+        Some(if selected == 0 { queue } else { selected })
+    }
 }
 
 fn field(base: usize, offset: usize, width: usize) -> Result<usize> {
@@ -95,7 +221,16 @@ fn field(base: usize, offset: usize, width: usize) -> Result<usize> {
     Ok(address)
 }
 
-pub(super) fn candidates(m: &dyn TitleMemory, object: usize) -> Result<Vec<Placement>> {
+#[cfg(test)]
+fn candidates(m: &dyn TitleMemory, object: usize) -> Result<Vec<Placement>> {
+    read_placements(m, object, |_| Ok(()))
+}
+
+fn read_placements(
+    m: &dyn TitleMemory,
+    object: usize,
+    mut record: impl FnMut(usize) -> Result<()>,
+) -> Result<Vec<Placement>> {
     let count = m.u32_at(field(object, 0x228, 4)?)?;
     let mut out = Vec::new();
     if count == 0 {
@@ -161,6 +296,7 @@ pub(super) fn candidates(m: &dyn TitleMemory, object: usize) -> Result<Vec<Place
             columns[3][axis] = translation;
         }
         let rows = sv_rt::startup_rt_scene_collect::rows_from_columns(columns);
+        record(field(records, offset, 0x40)?)?;
         out.push(Placement { ordinal, rows });
     }
     Ok(out)
@@ -170,6 +306,74 @@ pub(super) fn candidates(m: &dyn TitleMemory, object: usize) -> Result<Vec<Place
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn angle_uses_max_reciprocal_and_preserves_boundary() {
+        let mut p = Placement {
+            ordinal: 7,
+            rows: [[0.; 4]; 3],
+        };
+        p.rows[0][3] = 4.;
+        assert!(passes_angle(&p, [2., 0.5], 0.25, 1.));
+        assert!(passes_angle(&p, [0.5, 2.], 0.25, 1.));
+        p.rows[0][3] = 4.1;
+        assert!(!passes_angle(&p, [0.5, 2.], 0.25, 1.));
+    }
+
+    #[test]
+    fn angle_uses_selected_scene_scale_and_object_override() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let scene = 0x70000;
+        m.put_u8(OBJECT + 0x129, 0)?;
+        m.put_u8(OBJECT + 0x125, 0)?;
+        m.put_u32(scene + 0x448, 2)?;
+        m.put_f32(m.g(0x0d79_ac48), 2.)?;
+        m.put_f32(scene + 0x2d8, 5.)?;
+        m.put_f32(OBJECT + 0x25c, 1.)?;
+        assert_eq!(
+            angular_limit(&m, scene, OBJECT)?.unwrap().0,
+            8f32.to_radians().tan().powi(2)
+        );
+        m.put_u8(OBJECT + 0x125, 0x80)?;
+        m.put_u32(scene + 0x444, 0x57f)?;
+        m.put_f32(scene + 0x2d4, 0.)?;
+        assert!(angular_limit(&m, scene, OBJECT)?.is_none());
+        m.put_u8(OBJECT + 0x129, 0x40)?;
+        m.put_f32(scene + 0x2ec, 10.)?;
+        assert_eq!(
+            angular_limit(&m, scene, OBJECT)?.unwrap().0,
+            10f32.to_radians().tan().powi(2)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn radial_thresholds_preserve_layer_override_and_queue_bits() {
+        let mut gate = DistanceGate {
+            limit2: 100.,
+            extra_after2: 85.,
+            allow_far: false,
+            extra: 2,
+        };
+        let mut p = Placement {
+            ordinal: 4,
+            rows: [[0.; 4]; 3],
+        };
+        p.rows[0][3] = 9.;
+        p.rows[1][3] = 2.;
+        assert_eq!(gate.select(&p, 1), Some(1));
+        p.rows[1][3] = 3.;
+        assert_eq!(gate.select(&p, 1), Some(3));
+        p.rows[0][3] = 8.;
+        p.rows[1][3] = 6.;
+        assert_eq!(gate.select(&p, 1), Some(3));
+        p.rows[2][3] = 1.;
+        assert_eq!(gate.select(&p, 1), None);
+        gate.allow_far = true;
+        assert_eq!(gate.select(&p, 1), Some(2));
+        gate.extra = 0;
+        assert_eq!(gate.select(&p, 1), Some(1));
+    }
 
     #[test]
     fn placement_identity_preserves_both_engine_encodings() {

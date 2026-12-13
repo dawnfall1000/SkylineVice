@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063F64AD	ResolveRtExtendedAngularScale	063F64AD	ELF_BYTES_MATCH	PASS
+063FC3E8	SelectRtPlacementAngularThreshold	063FC3E8	ELF_BYTES_MATCH	PASS
+063FD128	LoadRtPlacementCullingRadius	063FD128	ELF_BYTES_MATCH	PASS
+063FF0BA	ReadRtPlacementReciprocalScales	063FF0BA	ELF_BYTES_MATCH	PASS
+063FF68E	CullRtPlacementByAngularSize	063FF68E	ELF_BYTES_MATCH	PASS

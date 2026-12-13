@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zab](docs/engine/boundary-coverage/world62.md#layer-budgets-and-per-level-geometry) recorded 672 Vulkan BLAS with zero deferred. MV-07 stopped before TLAS publication and world submission.
-- **Next** - Resolve secondary meshlet selection, per-level geometry and instance visibility before layer admission. Verify the indexed Scaleform fill when selected.
+- **Last boot** - [world72zad](docs/engine/boundary-coverage/world62.md#world72zac-placement-visibility) recorded 652 Vulkan BLAS. MV-07 stopped before TLAS publication and world submission.
+- **Next** - Carry surviving placements into Vulkan model preparation. Resolve proxy masks, secondary meshlet selection and level batches before layer admission.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 world72zac and world72zad
+- Added radial and angular placement selection at job 78. Normal boot world72zad retained 32 of 12,660 candidates before remaining visibility tests. The model builder still prepared every occurrence.
+- Staged PE census and focused checks passed. 236 tests passed and one was ignored. Ten IDA sites verified across two batches. [Evidence](docs/engine/boundary-coverage/world62.md#world72zac-placement-visibility)
 
 - 2026-12-13 [world72zw through world72zab](docs/engine/boundary-coverage/world62.md#scaleform-indexed-fills-during-loading) added Vulkan indexed UI fills, RT layer inputs and the level child predicate.
   Normal repeat on world72zaa-stage decoded 1,959 banks. MV-07 recorded 1,395,995 triangles in BLAS builds. 92 model occurrences were rejected. The dispatcher deliberately stopped on the incomplete scene.

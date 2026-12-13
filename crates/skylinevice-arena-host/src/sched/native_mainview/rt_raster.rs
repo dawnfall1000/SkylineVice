@@ -382,8 +382,12 @@ impl Batch {
             })
             .sum::<usize>();
         let mut layer_counts = BTreeMap::new();
+        let mut radial = BTreeMap::new();
         let mut masks = BTreeMap::new();
         for group in self.placements.values() {
+            for &(_, bits) in &group.distance_layers {
+                *radial.entry(bits).or_insert(0usize) += 1;
+            }
             *masks.entry(group.masks).or_insert(0usize) += group.placements.len();
             *layer_counts.entry(group.layers).or_insert(0usize) += group.placements.len();
         }
@@ -392,7 +396,7 @@ impl Batch {
         errors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         errors.truncate(4);
         format!(
-            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
+            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} distance_size={radial:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
             self.draws.len(),
             self.draws.iter().filter(|d| d.base.is_some()).count(),
             self.banks.len(),

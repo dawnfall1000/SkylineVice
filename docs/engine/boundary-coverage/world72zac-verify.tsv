@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063F6A45	SelectRtPlacementRadii	063F6A45	ELF_BYTES_MATCH	PASS
+063F6B3D	ComputeRtExtraLayerThreshold	063F6B3D	ELF_BYTES_MATCH	PASS
+063F6D56	SaveRtPlacementRadiusSelector	063F6D56	ELF_BYTES_MATCH	PASS
+063FF632	TestRtPlacementDistance	063FF632	ELF_BYTES_MATCH	PASS
+063FF6C1	MergeRtExtraPlacementLayer	063FF6C1	ELF_BYTES_MATCH	PASS

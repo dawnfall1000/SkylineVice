@@ -1,0 +1,6 @@
+va	name	kind	comment
+063F6A45	SelectRtPlacementRadii	code	Primary radius from scene+394h. Extended radius takes MAXSS with scene+2F0h. Squares at stack+2E8h and +2F8h respectively.
+063F6B3D	ComputeRtExtraLayerThreshold	code	Multiply primary squared radius by float 0.85 at 09C7B304. Stack+2E4h controls the optional layer at 063FF6C1.
+063F6D56	SaveRtPlacementRadiusSelector	code	Bit 23 of the unaligned qword at object+123h is byte +125h bit 7. Preserved at stack+4C4h for the placement distance checks.
+063FF632	TestRtPlacementDistance	code	Compare squared distance with the selected radius squared. Beyond it require object+334h bits 1 or 2 and scene+EAh equal one for the far override.
+063FF6C1	MergeRtExtraPlacementLayer	code	Above the squared-distance threshold OR the byte at scene+118h into the requested layers when scene+EAh is nonzero.

@@ -3202,3 +3202,43 @@ UD2 at the fault PC. The hair guard for 06453E52 has a separate UD2
 at RVA 0FF65E0C. The apparent second blocker was a reporting error.
 The helper now checks the staged PE digest against the exported plan
 and verifies the dispatch call, rejection branch and restore bytes.
+
+### world72zac placement visibility
+
+The live job 78 placement owner now computes the scene radius test and
+layer override for each surviving kind 6 and 27 record. It keeps the
+original placement ordinal through exclusion. The ordered result indexes
+the original Vulkan transform and carries the requested layer bits.
+The primary radius comes from scene+394h. Object+125h bit seven selects
+the greater of that radius and scene+2F0h. Scene+EAh enables extra
+layers above 0.85 times the primary radius squared. Beyond the selected
+radius, only mode one with eligible object flags takes the far override.
+
+World72zac epoch 1357 had 11,624 placement records after exclusion.
+The radial step retained 42 with layer bits 1, 4,561 with bits 2 and
+six with bits 3. These are candidates before final budget admission.
+All 1,455 banks decoded. MV-07 recorded 564 BLAS for 820 bindings and
+1,137,854 triangles. Eleven model occurrences were rejected. The first
+required secondary geometry. Four level batches still needed registration.
+The plan-matched dispatcher confirmed the MV-07 refusal.
+
+Zword returned a partial graph for 063FF632. The original instructions,
+including the comparison direction and corner cases at equality, were
+checked against the ELF and the named pseudo-C. See the [radius sites](world72zac-names.tsv)
+and [fresh verification](world72zac-verify.tsv).
+
+The follow-up angular test uses the active scene angle and signed
+multiplier selector, or the object-selected override angle. Positive
+angles and radii enable the comparison at 063FF68E. Use the larger
+reciprocal of the two placement scales with the object radius. The
+nested camera tangent stored at stack+228h differs from the original
+threshold at +22Ch used by this test. CPU tangent rounding at exact
+cutoffs has not been compared against the console math library.
+
+World72zad epoch 1261 had 12,660 placements after exclusion. The
+combined thresholds retained 15 with layer bits 1, ten with bits 2
+and seven with bits 3. The model builder still processed the original
+list. It recorded 652 BLAS for 947 bindings and 1,402,455 triangles,
+with zero deferred and 97 rejected occurrences. The first rejection
+was secondary meshlet geometry. MV-07 stopped before TLAS and submit.
+See [angular sites](world72zad-names.tsv) and [fresh verification](world72zad-verify.tsv).
