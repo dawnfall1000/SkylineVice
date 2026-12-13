@@ -2497,3 +2497,9 @@ Normal boot type 17 serial 32934 saw tick zero, groups 64 by 64 and 11, 5 and 3 
 523 integrated tests plus the mounted Vulkan test passed, including validation of all three surface wave layouts. 53 scan checks, staged probes and strict postboot audit passed. PE census 2414 uncovered. Seven canonical entries verified on reopen including role annotations at 0615CCD8 and DA97B18. Three pseudo-C functions refreshed without fallback, eight pool copies refreshed, Zword revision 44.
 
 Terrain pass 9 from world70zo uses MS5142 and PS5116 with 12 user dwords each. The mesh needs two typed fetches at USER2+1A0 and +1160 plus stride push fields. Pass 13 MS5143 uses +190 and +1780. The regular MS5109 owner has 11 user dwords and no stride fields. Preserve separate paths and verify CS2312 setup and group counts before admitting a draw.
+
+### world70zq Surface wave reset
+
+The type 17 selector now distinguishes the two scene reset calls from the alternate path at 02497347. The empty disturbance and history resets retain their physical attachment leases and order alias writes. Nonempty disturbance draws still require their own graphics operation. See [verified sites](world70zq-names.tsv). Eight names and comments were reopened in canonical IDA, three pseudo-C functions refreshed and Zword synchronized at revision 44.
+
+Normal boot selected the alternate path. Neither reset was exercised. The secondary grid selected 64 by 64 groups and 11/5/3 bindings. Ocean recorded 79 dispatches and 221 barriers. The epoch wait at 065125D1 still stopped the frame. The archive scan found 40 shallow pipelines built and one indexed. There is no world completion or display evidence.

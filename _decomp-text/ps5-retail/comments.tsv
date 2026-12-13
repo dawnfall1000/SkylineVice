@@ -102112,6 +102112,8 @@ va	kind	text
 0249596E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 02496745	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): v44 BindRenderConfigurationToContext | [ida-queue-r54-p7.json]
 024967C5	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): v44 draw 0008DF30 with stream rbx and index object r12 | [ida-queue-r54-p7.json]
+02496C36	line_rpt	world70zq [9d3c006d7735:2] | 02496C1C or alternate flag checks at 02497311 select both 06158420 calls. First scene D84A1C0 followed by DA6A910.
+02496C45	line_rpt	world70zq [9d3c006d7735:3] | 06158420 receives DA6A910 before later surface update 0249E366. Disturbance is scene+2D238, history begins +2D1E8.
 02498A88	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02498FDB	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): v39 BindRenderConfigurationToContext | [ida-queue-r54-p7.json]
 024990DE	line_rpt	r57: r54-p7 (target/handoff-r54-p7.md; tools/census/r54_p7_water_checks.py): v39 draw 00074A50(ctx,6,1,0), no vertex stream | [ida-queue-r54-p7.json]
@@ -229954,6 +229956,8 @@ va	kind	text
 06154F99	line_rpt	r66 [r62-w2-08] 025D5B20 for root return 06154F70, prior slot +2B1B0h, shape (1, 4, 88h, 2Ah); 0135DC79 binds native range; 06154F9E publishes +2B1B8h.
 0615500E	line_rpt	r66 [r62-w2-08] Same owner for root return 06154FEB, prior +C8h; dynamic count from the quotient product at 06154FA5–FBF, stride 16, flags 88h, kind 2Dh; alias +D0h.
 06155068	line_rpt	r66 [r62-w2-08] Same owner for root return 06155048, prior +D8h, shape (8, 4, 90h, 27h) (no embedded view); alias +E0h at 06155071.
+061556A5	line_rpt	world70zq [9d3c006d7735:4] | Scene+32 and +2D1C8 select triple R16_SFLOAT history. Format 36h, zero vector, flags A8h. Sibling calls 0615589D and 061559A9.
+06155C2D	line_rpt	world70zq [9d3c006d7735:5] | Keyed format 2Ah R32_UINT, zero clear vector, flags 28h, wrapper at scene+2D238. Key 000B0004 or 00280004.
 06156173	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 061561AB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 061561E7	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -229977,7 +229981,11 @@ va	kind	text
 061583EB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0615840D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06158434	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+06159B3D	line_rpt	world70zq [9d3c006d7735:6] | 06159AD5 requires scene+32 equal 1. Force flag B1776A9 bit 0 or zero opposite-lane count takes clear. Nonzero count enters camera and list work at 0615A69C.
+0615A719	line_rpt	world70zq [9d3c006d7735:7] | 01989580 color mask FFh after binding disturbance wrapper from scene+2D238. Sibling debug route 0615A3CF.
+0615A73E	line_rpt	world70zq [9d3c006d7735:8] | Tests saved byte from scene+2D1C0 at 06158465 independently of the disturbance branch. Zero exits without history writes.
 0615A912	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0615A99F	line_rpt	world70zq [9d3c006d7735:9] | Zero clear scene+2D1E8 color attachment then +2D1F0 and +2D1F8 at 0615AA17 and 0615AA99. Physical order precedes tick rotation at 0615C74D.
 0615ADE0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0615B063	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0615B072	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)

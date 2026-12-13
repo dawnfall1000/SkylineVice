@@ -37,7 +37,7 @@ fn validate(
     let required = match role {
         ViewRole::Sampled => vk::ImageUsageFlags::SAMPLED,
         ViewRole::Storage => vk::ImageUsageFlags::STORAGE,
-        ViewRole::Attachment => bail!("water mip input cannot use an attachment view"),
+        ViewRole::Attachment => vk::ImageUsageFlags::COLOR_ATTACHMENT,
     };
     let PlacedHandle::Image {
         image,
@@ -138,6 +138,10 @@ pub(super) fn acquire(
     mip: u32,
 ) -> Result<WaterView> {
     resolve(image, backing, record, role, Some(mip), WET)
+}
+
+pub(super) fn disturbance_target(image: usize, backing: usize, record: usize) -> Result<WaterView> {
+    resolve(image, backing, record, ViewRole::Attachment, Some(0), EARLY)
 }
 
 pub(super) fn early_output(

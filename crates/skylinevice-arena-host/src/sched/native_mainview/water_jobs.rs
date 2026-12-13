@@ -259,6 +259,17 @@ pub(crate) fn masked_ocean(
     if !matches!(select(&m, &ctx.job)?, Some(Route::Early { .. })) {
         return Ok(());
     }
+    // 0249A790 invokes the graphics producer before 0249DBE0.
+    let reset = super::water_surface_reset::select(&m)?;
+    if let Some(plans) = reset {
+        with_child(
+            Domain::Graphics,
+            Producer::Job { fn_va: ctx.job.fn_va, serial: ctx.job.serial },
+            || super::water_surface_clear::record(&m, image, ctx, &plans),
+        )??;
+    } else {
+        super::job::log_once("surface-wave-alternate", || "surface wave alternate path 02497347".into());
+    }
     let snapshot = super::water_masked::snapshot(&m, tls)?;
     with_child(
         Domain::Compute,

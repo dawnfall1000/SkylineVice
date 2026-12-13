@@ -1790,20 +1790,43 @@ pub fn begin_aliased_compute_write(
     format: vk::Format,
     lease: &Lease,
 ) -> Result<usize> {
+    begin_aliased_write(rec, image_base, image, format, lease, AccessState {
+        layout: vk::ImageLayout::GENERAL,
+        stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+        access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+    })
+}
+
+/// First use of a single-level, single-layer color alias for a full attachment
+/// clear (0615A719). The placement owner must prove same-queue ordering.
+pub fn begin_aliased_color_clear(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    image: vk::Image,
+    format: vk::Format,
+    lease: &Lease,
+) -> Result<usize> {
+    begin_aliased_write(rec, image_base, image, format, lease, attachment_state(ImageRole::Color))
+}
+
+fn begin_aliased_write(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    image: vk::Image,
+    format: vk::Format,
+    lease: &Lease,
+    destination: AccessState,
+) -> Result<usize> {
     ensure!(rec.command != vk::CommandBuffer::null(), "missing alias recording");
     ensure!(image != vk::Image::null(), "missing aliased image");
     let aspect = aspect_of(format);
     ensure!(format != vk::Format::UNDEFINED && aspect == vk::ImageAspectFlags::COLOR,
-        "expected aliased color storage format, got {format:?}");
+        "expected aliased color format, got {format:?}");
     (rec.retain)(lease.clone())?;
     // Validate the tracker before emitting either part of this dependency.
     let planned = plan_transition(
         (image_base, vk::Handle::as_raw(image)), aspect, Some((1, 1)), None, true,
-        Want::State(AccessState {
-            layout: vk::ImageLayout::GENERAL,
-            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
-            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
-        }),
+        Want::State(destination),
     )?;
     let memory = [vk::MemoryBarrier2::default()
         .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
@@ -1992,7 +2015,12 @@ mod attachment_sync_tests {
         };
         assert_eq!(BARRIERS.with(|out| out.take()), [(discard, writer)]);
         assert_eq!(tracked_whole_access(BASE, image)?, Some(writer));
-        assert_eq!(retained.len(), 1);
+        assert_eq!(begin_aliased_color_clear(&mut rec, BASE, image, vk::Format::R32_UINT, &lease)?, 2);
+        let color = attachment_state(ImageRole::Color);
+        assert_eq!(BARRIERS.with(|out| out.take()), [(discard, color)]);
+        assert_eq!(MEMORY.with(|out| out.take()), [(0, 0, all, write, all, write | vk::AccessFlags2::MEMORY_READ)]);
+        assert_eq!(tracked_whole_access(BASE, image)?, Some(color));
+        assert_eq!(retained.len(), 2);
         assert!(Arc::ptr_eq(&lease, &retained[0]));
         retire_image(BASE)?;
         Ok(())

@@ -60917,6 +60917,8 @@ va	name	kind
 024957A4	reference___stack_chk_guard_24957a4	code
 0249590C	call_memcpy_249590c	code
 0249596E	call_memcpy_249596e	code
+02496C36	RenderPrimaryShallowWaterInputs	code
+02496C45	RenderSecondaryShallowWaterInputs	code
 02498A88	reference___stack_chk_guard_2498a88	code
 024995A7	call___stack_chk_fail_24995a7	code
 0249996B	reference___stack_chk_guard_249996b	code
@@ -165127,6 +165129,8 @@ va	name	kind
 061547BA	call___stack_chk_fail_61547ba	code
 06154860	WaterGridRoots_06154860	function
 06154874	reference___stack_chk_guard_6154874	code
+061556A5	CreateFirstSurfaceWaveHistory	code
+06155C2D	CreateSurfaceWaveDisturbanceTarget	code
 06156173	reference___stack_chk_guard_6156173	code
 061561AB	call___stack_chk_fail_61561ab	code
 06156400	RetireWaterGridResources	function
@@ -165143,7 +165147,11 @@ va	name	kind
 0615840D	call___stack_chk_fail_615840d	code
 06158420	RenderShallowWaterSimulationPass	function
 06158434	reference___stack_chk_guard_6158434	code
+06159B3D	SelectSurfaceWaveDisturbanceClear	code
+0615A719	ClearSurfaceWaveDisturbance	code
+0615A73E	TestSurfaceWaveHistoryReset	code
 0615A912	reference___stack_chk_guard_615a912	code
+0615A99F	ClearFirstSurfaceWaveHistory	code
 0615ADE0	call___stack_chk_fail_615ade0	code
 0615B090	DispatchShallowWaterSimStages	function
 0615B0A7	reference___stack_chk_guard_615b0a7	code
