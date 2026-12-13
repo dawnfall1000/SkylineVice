@@ -343,7 +343,60 @@ pub struct Gpu<'a> {
     pub device: &'a Device,
 }
 
+struct PatchWords {
+    frame: sv_frame::FrameGeneration,
+    bytes: Arc<[u8]>,
+}
+
+#[test]
+fn patch_words_require_the_exact_recording_and_count() {
+    use sv_frame::FrameGeneration;
+    let frame = FrameGeneration::synthetic(1, 23);
+    let list = PatchWords { frame, bytes: Arc::from([1u8; 12]) };
+    assert!(Arc::ptr_eq(&list.for_draw(frame, 3).unwrap(), &list.bytes));
+    assert!(list.for_draw(frame, 2).is_err());
+    assert!(list.for_draw(FrameGeneration::synthetic(2, 23), 3).is_err());
+    assert!(list.for_draw(FrameGeneration::synthetic(1, 24), 3).is_err());
+}
+
+impl PatchWords {
+    fn for_draw(&self, frame: sv_frame::FrameGeneration, count: u32) -> Result<Arc<[u8]>> {
+        ensure!(self.frame == frame && self.bytes.len() as u64 == u64::from(count) * 4,
+            "water patch list recorded {:?} bytes={} requested {frame:?} count={count}", self.frame, self.bytes.len());
+        Ok(self.bytes.clone())
+    }
+}
+
+// Commit only after cmd_copy_buffer succeeds. Any subsequent region
+// copy to this allocation invalidates the previous work-list snapshot.
+pub(crate) fn note_recorded_copy(
+    image: usize, object: usize, buffer: vk::Buffer, frame: Option<sv_frame::FrameGeneration>,
+    words: Option<Arc<[u8]>>,
+) -> Result<()> {
+    let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
+    if let Some(root) = state.as_mut().filter(|o| o.image == image)
+        .and_then(|o| o.roots.get_mut(&object)).filter(|r| r.buffer.handle() == buffer)
+    {
+        root.patch_words = frame.zip(words).map(|(frame, bytes)| PatchWords { frame, bytes });
+    }
+    Ok(())
+}
+
+pub fn patch_work_words(
+    image: usize, view: usize, frame: sv_frame::FrameGeneration, count: u32,
+) -> Result<Arc<[u8]>> {
+    let state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
+    let owner = state.as_ref().filter(|o| o.image == image).context("water patch list owner")?;
+    let alias = owner.views.get(&view).context("water patch work alias")?;
+    ensure!(alias.plan.byte_offset == 0 && u64::from(count)*4 <= alias.plan.byte_len,
+        "work list exceeds current patch alias");
+    let root = owner.roots.get(&alias.obj).context("water patch work root")?;
+    root.patch_words.as_ref().with_context(|| format!("no 01345209 work copy for root {:#x} generation {}", alias.obj, root.generation))?
+        .for_draw(frame, count)
+}
+
 struct Root {
+    patch_words: Option<PatchWords>,
     generation: u64,
     buffer: Arc<OwnedBuffer>,
     size: u64,
@@ -593,7 +646,7 @@ impl ViewOwner {
                 }
                 self.roots.insert(
                     obj_addr,
-                    Root { generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
+                    Root { patch_words: None, generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
                 );
             }
             self.roots.get_mut(&obj_addr).context("root")?.aliases += 1;
@@ -704,6 +757,7 @@ impl ViewOwner {
         ensure!(backing.len() as u64 == root.size, "backing length changed");
         unsafe { Arc::get_mut(&mut root.buffer).context("buffer retained by an active copy")?.write_prefix(backing) }?;
         root.initialized_bytes = backing.len() as u64;
+        root.patch_words = None;
         root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -1190,6 +1244,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, fr
             ensure!(owner.image == image && !owner.roots.contains_key(&object), "count/stride root already owned");
             let generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
             owner.roots.insert(object, Root {
+                patch_words: None,
                 generation, buffer: Arc::new(buffer), size: bytes, initialized_bytes: bytes, content_revision: generation, aliases: 0,
                 count_store: Some(CountStore { host, index }), rotating_prefix: None,
             });

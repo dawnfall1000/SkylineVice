@@ -173,10 +173,16 @@ pub(crate) fn lower_pass_stage_with_features(
     if id.family == 5 && (2903..=2906).contains(&id.ordinal)
         && water_patch_gather(id, sv_shader::fnv1a64(input.code))
     {
-        let hints = sv_shader::reflect::ReflectOptions {
+        let mut hints = sv_shader::reflect::ReflectOptions {
             integral_red_border_gather: true,
             ..Default::default()
         };
+        // WMG_GeneratePatches PC 14h reads the packed work word masked
+        // and shifted at 20h/28h. The 5B8h/5C0h loads fetch R32_UINT
+        // planes as raw bits before the float operations at 5CCh.
+        for offset in [0x10, 0x30, 0x50] {
+            hints.comp_hints.insert(sv_shader::ResourcePath::user(4, offset).key(), sv_shader::Comp::Uint);
+        }
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);
     }
     if let Some(hints) = meshlet_culling_hints(id, || sv_shader::fnv1a64(input.code)) {

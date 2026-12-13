@@ -8,6 +8,37 @@ import subprocess
 from collections import Counter, defaultdict
 
 
+def check_sites(key, row, holes):
+    sites = row.get("unclaimed_sites")
+    if row["status"] != "unclaimed":
+        expected = "" if row["status"] == "claimed" else "-"
+        if sites != expected:
+            raise ValueError(f"inconsistent ISA sites {key}")
+        return
+    by_op = defaultdict(list)
+    end = count = size = 0
+    for site in (sites or "").split(","):
+        match = re.fullmatch(r"([^@,*: ]+)@(0x[0-9a-f]+):([1-9][0-9]*)", site)
+        if not match:
+            raise ValueError(f"invalid ISA site {key} {site}")
+        op, pc, width = match.groups()
+        pc, width = int(pc, 16), int(width)
+        if (pc < end or pc % 4 or width % 4 or pc + width > int(row["code_span"])
+                or any(pc < b and pc + width > a for a, b in holes)):
+            raise ValueError(f"unreachable or overlapping ISA site {key} {site}")
+        end = pc + width
+        count += 1
+        size += width
+        by_op[op].append(pc)
+    remaining = int(row["instructions"]) - count
+    left = int(row["reachable_bytes"]) - size
+    if remaining < 0 or left < remaining * 4 or (remaining == 0 and left):
+        raise ValueError(f"inconsistent ISA site totals {key}")
+    summary = ",".join(f"{op}*{len(pcs)}@{pcs[0]:#x}" for op, pcs in sorted(by_op.items()))
+    if summary != row["detail"]:
+        raise ValueError(f"ISA site summary mismatch {key}")
+
+
 def reconcile(index, records):
     result = {}
     payloads = {}
@@ -17,6 +48,7 @@ def reconcile(index, records):
             raise ValueError(f"malformed ISA row {key}")
         if key in result or key not in index or index[key]["sha256"] != row["sha256"]:
             raise ValueError(f"duplicate, unknown or stale ISA result {key}")
+        holes = []
         status = row["status"]
         if status in ("claimed", "unclaimed"):
             if not (0 < int(row["blocks"]) <= int(row["instructions"])
@@ -31,6 +63,7 @@ def reconcile(index, records):
                     start, end = map(int, interval.split(":"))
                     if not cursor <= start < end <= span or start % 4 or end % 4:
                         raise ValueError(f"invalid ISA gap {key} {interval}")
+                    holes.append((start, end))
                     missing += end - start
                     cursor = end
             if missing + int(row["reachable_bytes"]) != span:
@@ -39,6 +72,7 @@ def reconcile(index, records):
             raise ValueError(f"unknown ISA status {key}")
         elif row["unreached_ranges"] != "-":
             raise ValueError(f"failed ISA scan reports intervals {key}")
+        check_sites(key, row, holes)
         evidence = {k: v for k, v in row.items() if k not in ("member", "stage")}
         if payloads.setdefault(row["sha256"], evidence) != evidence:
             raise ValueError(f"inconsistent ISA results for identical bytes {key}")
@@ -150,6 +184,7 @@ def inspect_isa(root, data, catalogs):
                 distinct_payloads=len({r["sha256"] for r in results.values()}),
                 reachable_instructions=sum(int(r["instructions"]) for r in results.values()
                                            if r["status"] in ("claimed","unclaimed")),
+                unclaimed_instructions=sum(r["unclaimed_sites"].count("@") for r in results.values()),
                 scanner_sha256=hashlib.sha256(exe.read_bytes()).hexdigest())
 
 

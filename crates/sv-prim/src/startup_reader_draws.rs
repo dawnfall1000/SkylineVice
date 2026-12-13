@@ -2081,7 +2081,7 @@ pub(crate) unsafe fn copy_entry_with(
         return Ok(STOCK);
     }
     #[cfg(not(reader_chokes_fixture))]
-    if unsafe { copy_transfer::try_copy(image, ctx, dst, src, &d, &s, active)? } {
+    if unsafe { copy_transfer::try_copy(image, ctx, dst, src, &d, &s, active, caller)? } {
         return Ok(NATIVE);
     }
     // Src kind 1 = engine CPU bytes (0026A900 first arm); only the

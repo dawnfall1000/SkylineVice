@@ -28,7 +28,8 @@ class IsaRanges(unittest.TestCase):
                                  code_span=span, reachable_bytes=reachable,
                                  instructions="2" if reachable != "-" else "-",
                                  blocks="1" if reachable != "-" else "-",
-                                 detail="" if status == "claimed" else "gap"))
+                                 unclaimed_sites={"claimed": "", "unclaimed": "op@0x0:4"}.get(status, "-"),
+                                 detail={"claimed": "", "unclaimed": "op*1@0x0"}.get(status, "gap")))
 
     def scan(self):
         return write_isa_ranges(self.root, self.index, reconcile(self.index, self.records))
@@ -62,6 +63,18 @@ class IsaRanges(unittest.TestCase):
         for invalid in ("", "4:12,8:12", "8:16,8:16", "2:10", "20:28", "8:4", "4:8"):
             self.records[0]["unreached_ranges"] = invalid
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.scan()
+
+    def test_sites_match_summary_and_reachable_intervals(self):
+        self.stage("main", "5-3", "unclaimed", "24", "12")
+        row = self.records[0]
+        row.update(detail="op*2@0x0", unclaimed_sites="op@0x0:4,op@0x4:8")
+        self.scan()
+        for sites in ("", "op@0x0:4", "op@0x0:4,op@0x0:8", "op@0x0:4,op@0x8:8",
+                      "op@0x0:4,op@0x4:4", "op@0x0:4,other@0x4:8",
+                      "op@0x0:6,op@0x6:6", "op@0x4:8,op@0x0:4"):
+            row["unclaimed_sites"] = sites
+            with self.subTest(sites=sites), self.assertRaises(ValueError):
                 self.scan()
 
     def test_alignment_is_relative_to_the_program(self):

@@ -15740,6 +15740,7 @@ va	kind	text
 00136D6F	line_rpt	MarkRetailCompanionProjectionParameterDirty. Static available legacy companion context branch sets dirty bit 40. Its TLS pointer was zero in the full-depth witness.
 00136DE9	line_rpt	MarkRetailProjectionTablePhaseEleven. Original per-table phase 11 mark. Semantic 0x0479 (hash 0x314B8C17) consumes the 0x120-byte camera row. Full-depth retains the CPU row and mask.
 00136E67	line_rpt	close_20261211 [614bf83a0292:3; 614bf83a0292:3] | Original32B row store at+10, followed by z at+30. Together with00136D27 firstfloat4 gives full52B temporal scalar footprint. Mode C+714 controls perspective vs alternate numerical prefix; callback[0E3D03E0] gates updates independently of P mode C+716. Preserve existing meaningful name as alias.
+00136F38	line_rpt	world71m [a35e4fd44e07:2] | Camera +720h,+724h dimensions are rounded by truncating after adding 0.5. CS2906 reads resulting height through USER4+20h and scalar buffer PC EC8h.
 001373AF	line_rpt	CheckRetailLegacyContextForProjectionViewport. Static viewport comparison path requires the legacy primary TLS context, which was zero in full-depth.
 0013741A	line_rpt	GateCameraConstantPublicationBySelectedObject. Static +0x716 selects matching camera block producer. Live slot 0 had byte 1 at the pre-activation cut. Other arm reaches 0x040A7040 and remains unresolved.\nGateCameraConstantPublicationBySelectedObject. Retail takes this block for camera +0x716=1. The same staged hashes accepted 1 and refused an injected 0 as the alternate producer, retired the primary acquisition and trapped at PE RVA 0x06F74CB8 before publication or return.\nCheckRetailCameraConstantProducerMode. Stock +0x716 byte selects mode-one camera constants. Camera-owner replay recorded byte one at composition. Camera viewport is independent of the bound primary extent.
 00137427	line_rpt	LoadOriginalCameraProjectionOriginVector. Loads the original 16-byte vector at camera +0x400. Block B retains it and also stores the derived vector.\nClassifySharedCameraOriginInputs. Candidate role (inference). Candidate role (ambient classify). Source: target/handoff-ambient-classify.md.
@@ -15757,6 +15758,7 @@ va	kind	text
 001379DD	line_rpt	SelectDefaultOrTransientCameraMaskBinding. Static mask call when +0x6C4!=0 or +0x6C0 differs from +0x6C8. Observed initial slot 0 selects zero new mask under original predicate, requiring actual immutable 0x80-byte default range and valid prior ownership.\nSelectDefaultOrTransientCameraMaskBinding. Original predicate checks changed mask. Live zero-mask route retained semantic 0x0049 with a real immutable 128-byte buffer and combined pending dirty bits 0x2002 on the same recorded primary image.
 001379F0	line_rpt	CopyRetailPendingCameraViewportToLegacyContext. Static differing-viewport copy from camera +0x718. The regular Vulkan owner tracks the logical camera viewport and physical attachment bind separately.
 00137A54	line_rpt	StoreRetailLegacyCameraViewportDirtyBit. Static legacy viewport dirty bit 27 update compares pending and recorded viewports.
+00137AEB	line_rpt	world71m [a35e4fd44e07:3] | Store width, height, reciprocal width and reciprocal height at selected C036140 row+44h if either dimension differs. Semantic hash 314B8C17, class zero.
 00137C44	line_rpt	GuardCameraConstantSpanBRollover. Static prior-B retirement and conditional rollover may submit an earlier segment. Require real reference/accounting state and preserve primary lease across a split.
 00137D11	line_rpt	GuardCameraConstantSpanARollover. Static corresponding prior-A rollover. Empty deferred work alone does not exclude it.
 00137D27	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -61797,6 +61799,7 @@ va	kind	text
 01343378	line_rpt	jumptable 0000000001342FAC case 83
 013435CC	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0134361C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01343689	line_rpt	world71m [a35e4fd44e07:4] | Vtable A34E100+48h. Save receiver+48h in packet+8. The count at +4 and buffer pointer at +8 reach 062CE2B0 and 062CE21C.
 01343E51	line_rpt	world62b [4afa4dc7e1ba:3] | world62a saved return at RBP+8. Passes packet with stack-backed CPU dword list to 013444E0.
 01343E6D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01343E91	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -61811,8 +61814,11 @@ va	kind	text
 01344490	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 013444F4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01345197	line_rpt	world62b [4afa4dc7e1ba:5] | world62a AV at 0000000901345197. R12 null, pending byte +12124 before 0023F890 kind 99h. RDX 1018AD7220, R14 count 204h.
+013451AD	line_rpt	world71m [a35e4fd44e07:5] | Read temporary work pointer from packet list+8. The low 16 bits of each word select an 84-byte row at CS2906 PC 20h..34h.
 013451BA	line_rpt	world62b [4afa4dc7e1ba:6] | Pending byte before building kind 0 buffer destination and kind 1 CPU source. Preserve stock packet preparation.
+013451DA	line_rpt	world71m [a35e4fd44e07:6] | Scale list count by four for the CPU transfer. RendererCopyRegion records against destination root without refreshing its CPU mirror.
 01345209	line_rpt	world62b [4afa4dc7e1ba:7] | 0026A900 destination [RBX+8] offset zero, CPU [R14+8] length 4*[R14+10h]. Static successor to world62a failure, not observed.
+0134520E	line_rpt	world71m [a35e4fd44e07:7] | Original return word for 01345209 before access 83h and publication of list count. CS2906 USER4+10h reads one packed dword per group.
 0134523B	line_rpt	world62b [4afa4dc7e1ba:8] | Pending byte before 0023F890 kind 83h after upload, only when registered.
 01345249	line_rpt	world62b [4afa4dc7e1ba:9] | Publish count to RBX+4 including the zero-count arm which skips the copy.\nworld62d [f9a4ab50f2ea:2] | world62c probe passed 01345197. Count 516 R12 null RBX 90BF63F28 R14 7EE5972B8 before count store.
 0134524D	line_rpt	world62d [f9a4ab50f2ea:3] | Store EAX to RBX+4 after count load. Probe at 01345249 precedes the store.
@@ -233047,6 +233053,8 @@ va	kind	text
 062CEB62	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CED38	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CF044	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062CF20D	line_rpt	world71m [a35e4fd44e07:8] | Live class zero semantic B3D39A8 selects BF6E198 texture root. 0299E66E resolves DFD7EC7F. Mounted CS2906 side record uses USER4+50h.
+062CF263	line_rpt	world71m [a35e4fd44e07:9] | Live class zero semantic B3D39AA selects BF6E060 texture root. Hash E7DEB8FD maps to USER4+30h. Direct variants load unsigned words at 5B8h and 5C0h before v_max_f32.
 062CF379	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CF39B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CF3C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

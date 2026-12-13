@@ -38,7 +38,7 @@ tests=(
     mounted_model_shared_fields startup_crenderer_init::tests model_row_zero model_extra
     native_geometry::mesh_route::tests first_world_preserves_both_selection_paths proxy_contract::tests first_frame_root_follows mesh_shared_texture::top_down::tests
     mesh_shared_buffer::tests mesh_shared_texture::tests depth_first_root::tests startup_terrain_pass::tests
-    world_raster::tests static_sampler_ auxiliary_camera_semantic native_renderer_context::tests
+    world_raster::tests border_sampling_checks_pairs_in_mixed_stages static_sampler_ auxiliary_camera_semantic native_renderer_context::tests
     four_layer:: four_layer_terrain:: terrain_feedback_view:: terrain_single_image_roles_ four_layer_image_banks_ storage_image_indexing_and_pixel_writes_ model_requires_bc terrain_indirection_ mesh_frame_row::tests model_material::tests model_material::terrain:: mesh_ripple::tests depth_images::tests depth_bank::tests terrain_textures::
     mounted_proxy_family proxy_bank::tests mesh_samplers::tests terrain_item::
     mounted_meshlet_tessellation_family meshlet_capture:: meshlet_inputs:: meshlet_constants:: meshlet_slots:: list_run:: native_render_phase:: top_down:: tessellation_flush:: startup_meshlet_resources:: startup_meshlet_tessellation::

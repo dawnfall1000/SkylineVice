@@ -21,6 +21,10 @@ The retail scan partitions the entire file before interpreting either database. 
 
 In `decode.tsv`, `unreached_ranges` lists comma-separated half-open byte intervals as decimal `start:end` relative to the stage's first instruction. An empty field means the decoded span is fully reachable. A dash means reachability is unknown. To inspect an interval in the archive, add the matching member and stage's `archive_code_start` from `isa.tsv`. Check the tail separately in `isa_ranges.tsv`.
 
+For every reachable instruction without a handler, `decode.tsv` now records the mnemonic, hexadecimal program counter and decimal byte width in `unclaimed_sites`. A row such as `op@0x4:4,op@0x8:8` retains both instances. An empty field means all reachable instructions have handlers. A dash means decoding or control flow failed and the entire payload stays unresolved. Python rebuilds the summary counts and first offsets from these sites and checks alignment, overlap, unreachable ranges and the remaining instruction budget. The receipt counts occurrences per stage record, including repeated payloads. Handler selection alone cannot establish that lowering or device creation succeeded.
+
+For example, the mounted CS2906 shader reads two unsigned images at offsets `0x5b8` and `0x5c0`. A pipeline check rejected the entire mixed stage because it also used a floating-point border sampler. Inspecting the actual image loads and SPIR-V sample pairs distinguished those independent uses. Keep the mounted Vulkan test in the batch even when the entire stage has ISA handlers.
+
 The Rust scanner checks contiguous instructions in each block and disjoint block ranges. Python checks alignment, ordering, bounds and the sum against independently counted instruction bytes. Identical payloads across records must agree on the complete decode result. Each record retains its own pass references. The world71h rescan located 841,124 bytes across 9,940 gaps. These bytes could include unreachable code or data. No execution credit follows from classifying them.
 
 ## Recheck an existing scan

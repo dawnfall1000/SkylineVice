@@ -450,6 +450,45 @@ fn sampler_params_admitted(p: &sv_shader::reflect::SamplerParams, max_bias: f32)
         && p.min_lod <= p.max_lod
 }
 
+/// All admitted border samplers use float color. Check actual OpSampledImage
+/// constructions. OpImageFetch on a separate integer texture uses no sampler
+/// (water patch CS2906 at 0x5b8 and 0x5c0). Conservatively require *every*
+/// sampler pair in the mixed stage to be float until integer borders are owned.
+fn require_float_sampling(words: &[u32]) -> Result<()> {
+    use std::collections::BTreeSet;
+    let mut floats = BTreeSet::new();
+    let mut images = BTreeSet::new();
+    let mut sampled = BTreeSet::new();
+    ensure!(words.len() >= 5, "missing tiled SPIR-V header");
+    for i in instruction_offsets(words)? {
+        let n = (words[i] >> 16) as usize;
+        match words[i] & 0xffff {
+            22 => { // OpTypeFloat
+                ensure!(n == 3, "invalid float type");
+                floats.insert(words[i + 1]);
+            }
+            25 => { // OpTypeImage
+                ensure!(n >= 9, "invalid image type");
+                if floats.contains(&words[i + 2]) {
+                    images.insert(words[i + 1]);
+                }
+            }
+            27 => { // OpTypeSampledImage
+                ensure!(n == 3, "invalid sampled image type");
+                if images.contains(&words[i + 2]) {
+                    sampled.insert(words[i + 1]);
+                }
+            }
+            86 => ensure!(
+                n == 5 && sampled.contains(&words[i + 1]),
+                "tiled border sampler needs floating point sampled images"
+            ),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32, stage: &Lowered) -> Result<vk::Sampler> {
     // These are the exact fixed S# words used by the admitted depth/cone/water
     // stages. Refuse when an FXDB update needs reduced/compare/aniso sampling.
@@ -459,12 +498,7 @@ fn static_sampler(device: &Device, words: [u32; 4], max_bias: f32, stage: &Lower
         "unadmitted tiled static sampler {words:08x?}"
     );
     if p.address.contains(&3) {
-        // The fixed border color is floating point. Mixed image types
-        // require per-sampler use analysis before selecting an integer border.
-        ensure!(stage.descriptors.iter().all(|d| match d.kind {
-            DescKind::SampledImage { comp, .. } => comp == sv_shader::Comp::Float,
-            _ => true,
-        }), "tiled border sampler needs floating point sampled images");
+        require_float_sampling(&stage.spirv)?;
     }
     Ok(unsafe {
         device.create_sampler(
@@ -1592,6 +1626,24 @@ impl PreparedTiledBindings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn border_sampling_checks_pairs_in_mixed_stages() {
+        let mut words = vec![0x07230203, 0, 0, 10, 0,
+            3 << 16 | 22, 1, 32,
+            4 << 16 | 21, 2, 32, 0,
+            9 << 16 | 25, 3, 1, 1, 0, 0, 0, 1, 0,
+            9 << 16 | 25, 4, 2, 1, 0, 0, 0, 1, 0,
+            3 << 16 | 27, 5, 3,
+            3 << 16 | 27, 6, 4,
+            5 << 16 | 86, 5, 7, 8, 9];
+        require_float_sampling(&words).unwrap();
+        let ty = words.len() - 4;
+        words[ty] = 6;
+        assert!(require_float_sampling(&words).is_err());
+        words[ty] = 99;
+        assert!(require_float_sampling(&words).is_err());
+    }
+
     #[test]
     fn tiled_indirect_span_usage_alignment_and_overflow() {
         use ash::vk::Handle;

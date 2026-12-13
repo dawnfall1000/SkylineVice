@@ -694,7 +694,15 @@ impl MainViewJob {
                         let result = (|| -> Result<()> {
                             let active = run.activate_camera(ctx,local.ptr())?;
                             log_once("patch-camera", ||format!("water patch camera source={source:#x} mode={} T/P={:?} K={} planes={planes:x?} reads={reads:x?}",active.mode,active.tp,active.k));
-                            super::water_patch_generation::prepare(&mem,env.image,ctx,receiver,view,planes,source)
+                            let frame = run.recording.context("missing water patch generation frame")?;
+                            let (binds, ring) = services(ctx).context("water patch viewport services")?;
+                            let id = mem.u16_at(mem.global(0x0C03_6A9E))?;
+                            let checkpoint = binds.tables.gfx.checkpoint(&[(SlotClass::C0,id)])?;
+                            super::water_patch_viewport::publish(&mem,local.ptr(),&mut binds.tables,&mut ring.ring)?;
+                            let prepared = super::water_patch_generation::prepare(&mem,env.image,ctx,receiver,view,planes,source,frame);
+                            let (binds, _) = services(ctx).context("water patch viewport restore")?;
+                            binds.tables.gfx.restore(&checkpoint)?;
+                            prepared
                         })();
                         // Never let the TLS active-camera cell outlive this copy,
                         // including when a native binding or publication fails.

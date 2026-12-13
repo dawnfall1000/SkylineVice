@@ -306,6 +306,7 @@ pub(super) unsafe fn try_copy(
     d: &Region,
     s: &Region,
     active: ActiveRecorder,
+    caller: usize,
 ) -> Result<bool> {
     let cpu = s.kind == 1;
     let d_root = buffer_root(image, d.object)?;
@@ -361,6 +362,7 @@ pub(super) unsafe fn try_copy(
     let to = d_root.context("native buffer copy has a stock destination")?;
     let size_dst = to.size;
     let dst_offset = unsafe { rd::<u64>(dst + 0x10) };
+    let mut patch_words = None;
     let (source, size, source_lease): (_, _, chokes::Lease) = if cpu {
         let size = unsafe { rd::<u64>(src + 0x10) };
         ensure!(
@@ -374,6 +376,13 @@ pub(super) unsafe fn try_copy(
             "invalid DMA source"
         );
         let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, size as usize) };
+        // 013451AD..0134520E transfers count*4 bytes out of the
+        // engine job's temporary work list. The destination's +18h
+        // backing is not updated by this transfer. Retain the same
+        // input for descriptor indexing, never the temporary pointer.
+        if caller.checked_sub(image) == Some(super::PE_SHIFT + 0x0134_520E) && dst_offset == 0 {
+            patch_words = Some(std::sync::Arc::<[u8]>::from(bytes));
+        }
         // Keep legacy staging and validation before the deferred recorder.
         let staging = stage_cpu(&to, dst_offset, bytes, |bytes| {
             upload(image, bytes, vk::BufferUsageFlags::TRANSFER_SRC)
@@ -412,7 +421,8 @@ pub(super) unsafe fn try_copy(
     };
     let target = validate_buffer_copy(&to, dst_offset, &source, size)?;
     record_on_owner(image, ctx, active, &mut |rec| {
-        record_buffer_copy(rec, &source, &target, size, &source_lease, &to.lease)
+        record_buffer_copy(rec, &source, &target, size, &source_lease, &to.lease)?;
+        startup_prim_misc::note_recorded_copy(image, d.object, to.buffer, rec.key, patch_words.clone())
     })?;
     Ok(true)
 }

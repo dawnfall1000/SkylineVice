@@ -1,0 +1,9 @@
+va	name	kind	comment
+00136F38	LoadProjectionRowViewportSize	code	Camera +720h,+724h dimensions are rounded by truncating after adding 0.5. CS2906 reads resulting height through USER4+20h and scalar buffer PC EC8h.
+00137AEB	PublishProjectionRowSizeAndReciprocals	code	Store width, height, reciprocal width and reciprocal height at selected C036140 row+44h if either dimension differs. Semantic hash 314B8C17, class zero.
+01343689	SelectWaterPatchWorkDestination	code	Vtable A34E100+48h. Save receiver+48h in packet+8. The count at +4 and buffer pointer at +8 reach 062CE2B0 and 062CE21C.
+013451AD	LoadWaterPatchWorkSource	code	Read temporary work pointer from packet list+8. The low 16 bits of each word select an 84-byte row at CS2906 PC 20h..34h.
+013451DA	SizeWaterPatchWorkUpload	code	Scale list count by four for the CPU transfer. RendererCopyRegion records against destination root without refreshing its CPU mirror.
+0134520E	ResumeAfterWaterPatchWorkUpload	code	Original return word for 01345209 before access 83h and publication of list count. CS2906 USER4+10h reads one packed dword per group.
+062CF20D	SelectWaterPatchFirstUintPlane	code	Live class zero semantic B3D39A8 selects BF6E198 texture root. 0299E66E resolves DFD7EC7F. Mounted CS2906 side record uses USER4+50h.
+062CF263	SelectWaterPatchSecondUintPlane	code	Live class zero semantic B3D39AA selects BF6E060 texture root. Hash E7DEB8FD maps to USER4+30h. Direct variants load unsigned words at 5B8h and 5C0h before v_max_f32.

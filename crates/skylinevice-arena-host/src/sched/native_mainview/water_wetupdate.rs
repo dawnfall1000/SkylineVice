@@ -282,6 +282,31 @@ mod tests {
                                     &db, &pass.stages, id, capabilities)?
                             };
                             ensure!(!shader.requires_explicit_gather_lod(), "patch LOD gather not portable");
+                            if (2903..=2906).contains(&ordinal) {
+                                use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, ResourcePath};
+                                let plane = |comp| DescKind::SampledImage {
+                                    dim: ImageDim::D2, arrayed: false, ms: false, comp,
+                                };
+                                for (offset, kind) in [
+                                    (0x10, DescKind::TexelBuffer { storage: false, comp: Comp::Uint }),
+                                    (0x30, plane(Comp::Uint)),
+                                    (0x50, plane(Comp::Uint)),
+                                    (0x70, plane(Comp::Float)),
+                                ] {
+                                    let source = ResourcePath::user(4, offset);
+                                    let mut found = shader.descriptors.iter().filter(|d| d.source == source);
+                                    ensure!(found.next().is_some_and(|d| d.set == 0 && !d.writable
+                                        && d.detail == BindingDetail::Single && d.kind == kind)
+                                        && found.next().is_none(),
+                                        "CS{ordinal} expected one read-only {kind:?} at {}", source.key());
+                                }
+                                ensure!(shader.descriptors.iter().any(|d|
+                                    d.source.key() == "USER[0]{0x10}+0x0[]" && !d.writable
+                                    && d.kind == plane(Comp::Float)
+                                    && d.detail == BindingDetail::RuntimeSampledImageArray {
+                                        entry_bytes: 32, dim: ImageDim::D2,
+                                    }), "CS{ordinal} missing dynamic float texture bank");
+                            }
                             // Test two entries per sampled array to exercise indexing.
                             // The live producer must supply its actual table widths.
                             let arrays = shader.descriptors.iter().filter(|d| matches!(

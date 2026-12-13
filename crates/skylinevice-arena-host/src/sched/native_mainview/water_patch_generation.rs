@@ -41,6 +41,7 @@ pub(super) fn prepare(
     scene: usize,
     planes: [[u32; 4]; 6],
     camera: usize,
+    frame: sv_frame::FrameGeneration,
 ) -> Result<()> {
     let block = receiver + 0x58;
     let count = m.u32_at(receiver + 0x4c)?;
@@ -192,7 +193,7 @@ pub(super) fn prepare(
         ));
     }
     let bank = if stage.ordinal == 2906 {
-        super::water_patch_bank::acquire(m, image, sources, count).map(|a| {
+        super::water_patch_bank::acquire(m, image, frame, sources, count).map(|a| {
             format!(
                 "rows={} bytes={} work={} samples={} indices={:x?}",
                 a.bank.rows,

@@ -2626,6 +2626,7 @@ va	name	kind
 00136D6F	MarkRetailCompanionProjectionParameterDirty	code
 00136DE9	MarkRetailProjectionTablePhaseEleven	code
 00136E67	WriteTemporalProjectionRowEightTailWords	code
+00136F38	LoadProjectionRowViewportSize	code
 001373AF	CheckRetailLegacyContextForProjectionViewport	code
 0013741A	GateCameraConstantPublicationBySelectedObject	code
 00137427	LoadOriginalCameraProjectionOriginVector	code
@@ -2643,6 +2644,7 @@ va	name	kind
 001379DD	SelectDefaultOrTransientCameraMaskBinding	code
 001379F0	CopyRetailPendingCameraViewportToLegacyContext	code
 00137A54	StoreRetailLegacyCameraViewportDirtyBit	code
+00137AEB	PublishProjectionRowSizeAndReciprocals	code
 00137C44	GuardCameraConstantSpanBRollover	code
 00137D11	GuardCameraConstantSpanARollover	code
 00137D27	reference___stack_chk_guard_137d27	code
@@ -33367,6 +33369,7 @@ va	name	kind
 013435CC	call_memset_13435cc	code
 01343610	PrepareRetailFrameRotatingRowsAndIndexList	function
 0134361C	reference___stack_chk_guard_134361c	code
+01343689	SelectWaterPatchWorkDestination	code
 01343E51	CallFrameRotatingRowsAndIndexUpload	code
 01343E6D	call___stack_chk_fail_1343e6d	code
 01343E91	reference___stack_chk_guard_1343e91	code
@@ -33376,8 +33379,11 @@ va	name	kind
 013444E0	BuildRetailRotatingRowsAndUploadIndexList	function
 013444F4	reference___stack_chk_guard_13444f4	code
 01345197	MarkFrameIndexDestinationPending	code
+013451AD	LoadWaterPatchWorkSource	code
 013451BA	MarkFrameIndexCopyPending	code
+013451DA	SizeWaterPatchWorkUpload	code
 01345209	UploadFrameIndexDwords	code
+0134520E	ResumeAfterWaterPatchWorkUpload	code
 0134523B	MarkFrameIndexReadPending	code
 01345249	PublishFrameIndexCount	code
 0134524D	StorePublishedFrameIndexCount	code
@@ -167885,6 +167891,8 @@ va	name	kind
 062CED50	BindWaterPatchRotatingInputs	function
 062CF030	PublishWaterPatchGenerationConstants	function
 062CF044	reference___stack_chk_guard_62cf044	code
+062CF20D	SelectWaterPatchFirstUintPlane	code
+062CF263	SelectWaterPatchSecondUintPlane	code
 062CF379	reference___stack_chk_guard_62cf379	code
 062CF39B	call___stack_chk_fail_62cf39b	code
 062CF3B0	RenderWaterSceneAdditionalPass	function

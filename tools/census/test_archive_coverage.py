@@ -58,7 +58,7 @@ class Coverage(unittest.TestCase):
 
     def test_exact_decode_partition(self):
         row = dict(member="main", stage="5-1", sha256="abc", status="claimed", detail="",
-                   instructions="2", reachable_bytes="8", code_span="12", blocks="1", unreached_ranges="8:12")
+                   instructions="2", reachable_bytes="8", code_span="12", blocks="1", unreached_ranges="8:12", unclaimed_sites="")
         index = {("main","5-1"): dict(sha256="abc", length="16")}
         self.assertEqual(len(isa.reconcile(index, [row])), 1)
         for records in ([], [row,row], [dict(row, member="init")], [dict(row, sha256="bad")],

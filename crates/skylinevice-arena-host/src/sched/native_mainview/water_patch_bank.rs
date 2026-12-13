@@ -62,15 +62,14 @@ pub(super) fn remap(records: &[u8], work: &[u8], count: u32) -> Result<Bank> {
     })
 }
 
-// These two inputs are CPU-written structured records from 0394FEC0
-// and 0394ADA4. A native alias is an allocation identity, not proof
+// The rotating 0394FEC0 bank is directly CPU-written. The work list
+// instead comes from 01345209. Allocation identity alone is not proof
 // that the initial upload still contains this rotation's title bytes.
 fn snapshot(
     m: &dyn crate::native_geometry::title_mem::TitleMemory,
     image: usize,
     view: usize,
     stride: u32,
-    used: Option<u32>,
 ) -> Result<Vec<u8>> {
     use sv_prim::startup_prim_misc as misc;
     ensure!(view != 0, "missing CPU patch record view");
@@ -83,11 +82,9 @@ fn snapshot(
     let count = m.u32_at(root + 8)?;
     let pitch = m.u16_at(root + 12)? & 0xfff;
     let backing = m.u64_at(root + 0x18)? as usize;
-    let n = used.unwrap_or(count);
-    let bytes = u64::from(n) * u64::from(stride);
+    let bytes = u64::from(count) * u64::from(stride);
     ensure!(
-        n <= count
-            && stride == u32::from(pitch)
+        stride == u32::from(pitch)
             && desc.offset == 0
             && bytes <= desc.range
             && backing != 0,
@@ -112,24 +109,25 @@ fn snapshot(
 
 pub(super) struct Inputs {
     pub(super) bank: Bank,
-    pub(super) work: Vec<u8>,
+    pub(super) work: std::sync::Arc<[u8]>,
     pub(super) samples: Vec<crate::startup_reader_chokes::NativeBinding>,
 }
 
 pub(super) fn acquire(
     m: &dyn crate::native_geometry::title_mem::TitleMemory,
     image: usize,
+    frame: sv_frame::FrameGeneration,
     views: [usize; 2],
     count: u32,
 ) -> Result<Inputs> {
     use crate::startup_reader_chokes::{self as chokes, NativeBinding};
-    let records = snapshot(m, image, views[0], STRIDE as u32, None);
-    let work = snapshot(m, image, views[1], 4, Some(count));
+    let records = snapshot(m, image, views[0], STRIDE as u32);
+    let work = sv_prim::startup_prim_misc::patch_work_words(image, views[1], frame, count);
     ensure!(
         records.is_ok() && work.is_ok(),
         "patch rows={:?} work={:?}",
         records.as_ref().map(Vec::len),
-        work.as_ref().map(Vec::len)
+        work.as_ref().map(|w| w.len())
     );
     let work = work?;
     let bank = remap(&records?, &work, count)?;
