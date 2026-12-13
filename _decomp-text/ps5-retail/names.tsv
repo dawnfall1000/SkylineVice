@@ -233203,7 +233203,11 @@ va	name	kind
 0854A6AA	ShaderInstanceNullDefaultEffectAssert	code
 0854A6FE	ShaderInstanceTemplateRelocMissAssert	code
 0854A704	ShaderInstanceMetaTagAssert	code
+0854AA1D	LoadDrawableParameterSemantic	code
+0854AA25	MatchDrawableLayoutSemantic	code
+0854AAA7	SelectDrawableTextureSource	code
 0854AAB4	ClearDrawableLookupTagOutput	code
+0854AB65	LoadDrawableTextureKeyFromLink	code
 0854AD43	ShaderInstanceLegacyDefault1dViewGuard	code
 0854AE97	LookupDrawableTextureParameterByName	code
 0854AED2	StoreDrawableTaggedTextureParameter	code

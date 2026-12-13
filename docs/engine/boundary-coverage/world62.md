@@ -2055,3 +2055,23 @@ if (node->keys[i] == key) {
 The same 64-bit key 7A1885882AC9748A selected the same object 100C5446C8 on seven placements in t. Six used cube semantic 17D3B5C2 at destination 4 or 6. One used 6994EF3F at destination 7 on set 1086F9D72D0. The output slot was initially zero. Investigate the incoming material parameter and its source reference before changing the lookup. The live stop this time was a different instance, 1086F9D4C90, standard_emissive_layer_dirt/20 in phase 0. No inference about the ordering of pending jobs follows from this change.
 
 Uniform SCC arms inside a proven Wave32 whole-quad expansion can sample with full EXEC. Varying arms, narrowed masks, restores and loops retain their checks. Eight additional PS5 stage sets passed offline checks. The eight mesh and eight pixel outputs passed Vulkan 1.3 spirv-val. The ordered union rose to 2,556 sets of 7,197 and 12,025 Scarlett keys, including 909 model/proxy sets and 2,454 direct sets with overlap. PS3690 now reaches 0F5C where the runtime descriptor still needs a uniformity proof.
+
+## World68u incoming drawable parameter
+
+The mounted census now checks both list passes on 30 standard families. Sixteen more pairs use the shared typed handoff at USER[2]+560h. The mesh reads word 2. Fabric, fabric_pxm, pxm and pxm_secmo use six words with array slot 3. Fabric_dirt, fabric_pxm_dirt and dirt_pxm use seven with array slot 4. Emissive_layer_dirt uses eight with array slot 4. All 32 generated stage outputs passed Vulkan 1.3 spirv-val. The release batch passed 332 tests including the mounted plans. The staged checks passed and the preboot census still lists open edges.
+
+Normal boot played 450 intro frames and recorded 12 model plus 12 proxy pairs before the phase 2 cube refusal. No live selection of emissive_layer_dirt was recorded. For the failing material the incoming tuple at 0854AA1D was already (6994EF3F, 20h). [The source path](world68u-names.tsv) selected a typed texture reference at 108692C2D80 on set 108692D72D0. The type-5 link at 0854AB65 held key 7A1885882AC9748A before the dictionary lookup. The other six traced uses had semantic 17D3B5C2. The optional name probe was rejected because another branch targets its overwrite window. Both link and lookup probes installed, and all seven assignments used the link.
+
+```c
+// Partial 0854A590 texture arm. Source and destination indices are independent.
+row = incoming[ordinal];
+entry = find_by_second_hash(layout, row.hash);
+if (entry && (row.bits & 3) == 0 && entry->kind == 0) {
+    source = texture_sources[(row.bits & 0xFC) >> 2];
+    // For the observed typed reference, a type-5 link carries the key.
+    key = read64(link, 8);
+    // The following lookup writes to handles[entry->index].
+}
+```
+
+Source element 8 and destination 7 agree with the engine instructions. The mismatch precedes view creation, tag resolution and parameter placement. Compare the original mounted drawable reference and its relocation to the live tuple, and check whether an engine override changes a reference before consumption. PS3265 uses DIM 1 for both samples under the [RDNA 2 image instruction encoding](https://docs.amd.com/api/khub/documents/Et~wpu9g~Ffl7d9q0QZ~Og/content#page=77). That encoding supplies no evidence for a specific cube face. No substitute view has been introduced.

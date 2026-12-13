@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world68s](docs/engine/boundary-coverage/world62.md#world68s-anisotropy-and-the-first-texture-store) recorded 12 model and 12 proxy pairs. A later standard_2lyr_interior/4 material supplied a cube for a D2 read. No completed world image yet.
-- **Next** - Trace the scoped lookup of texture key 7A1885882AC9748A for destination 7 and continue the [ordered mesh checks](docs/howto/scarlett-pipelines.md#working-in-handout-order).
+- **Last boot** - [world68u](docs/engine/boundary-coverage/world62.md#world68u-incoming-drawable-parameter) recorded 12 model and 12 proxy pairs. A later standard_2lyr_interior/4 material supplied a cube for a D2 read. No completed world image yet.
+- **Next** - Compare the mounted drawable and relocated type-5 link for key 7A1885882AC9748A at semantic 6994EF3F and continue the [ordered mesh checks](docs/howto/scarlett-pipelines.md#working-in-handout-order).
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world68u)
+- [Incoming drawable parameter](docs/engine/boundary-coverage/world62.md#world68u-incoming-drawable-parameter) already selects the cube before lookup. 450 intro frames, 24 recorded pairs, no completed 3D frame.
+- Added 16 mounted material pairs. All 32 stage outputs passed spirv-val and 332 integrated tests passed. The new emissive dirt path awaits a live selection.
 
 ### 2026-12-13 (world68t)
 - [Scoped lookup and uniform sampling](docs/engine/boundary-coverage/world62.md#world68t-scoped-lookup-and-uniform-sampling) added eight offline stage sets. 287 shader tests and 331 integrated tests passed. Six canonical sites verified.

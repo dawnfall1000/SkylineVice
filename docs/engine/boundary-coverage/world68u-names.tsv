@@ -1,0 +1,5 @@
+va	name	kind	comment
+0854AA1D	LoadDrawableParameterSemantic	code	Load the incoming parameter key from R12+8*R13+8. The next dword supplies the kind and encoded source index. World68u key 6994EF3F carried 20h for set 108692D72D0.
+0854AA25	MatchDrawableLayoutSemantic	code	Compare against dword +4 of the 16-byte layout entry. R15 starts at zero and is incremented after the kind check before the texture store.
+0854AAA7	SelectDrawableTextureSource	code	After masking with FCh, the second parameter dword times two selects the source pointer from RBX+20h array. World68u 20h selected element 8, distinct from destination 7.
+0854AB65	LoadDrawableTextureKeyFromLink	code	Low three bits of link descriptor are 5. RCX+8 carries the 64-bit key. World68u incoming 6994EF3F already named 7A1885882AC9748A before the scoped lookup. Six other assignments of that key used 17D3B5C2.
