@@ -211,6 +211,7 @@ struct PrimaryGeometry {
 
 struct Draw {
     base: Option<[[f32; 4]; 3]>,
+    level_child: Option<(u32, u32)>,
     instance: super::rt_queue::Item,
     set: DrawSet,
     model: rt_model::Candidate,
@@ -239,6 +240,18 @@ impl Batch {
         item: &super::rt_queue::Item,
         set: &DrawSet,
     ) -> Result<()> {
+        self.collect_source(m, image, scene, item, set, None)
+    }
+
+    pub(super) fn collect_source(
+        &mut self,
+        m: &dyn TitleMemory,
+        image: usize,
+        scene: usize,
+        item: &super::rt_queue::Item,
+        set: &DrawSet,
+        child: Option<&super::rt_level::Candidate>,
+    ) -> Result<()> {
         let masks = super::rt_mask::Masks::read(m, scene)?;
         let force_nonopaque = m.u8_at(field(item.object, 298)?)? & 0x20 != 0;
         let proxy = InstanceSource::read(m, item)
@@ -248,7 +261,15 @@ impl Batch {
                     source.transform == 0x028A9980,
                     "unsupported proxy transform"
                 );
-                let base = super::rt_transform::base_rows(m, item.object, item.kind)?;
+                let base = match child {
+                    Some(c)
+                        if c.selected == Some((0, 0))
+                            && m.u8_at(field(c.child, 0x29c)?)? & 1 != 0 =>
+                    {
+                        super::rt_transform::level_override(m, c.child)?
+                    }
+                    _ => super::rt_transform::base_rows(m, item.object, item.kind)?,
+                };
                 Ok((source, base))
             })
             .map_err(|e| *self.errors.entry(format!("instance {e:#}")).or_default() += 1)
@@ -265,6 +286,10 @@ impl Batch {
         for entry in rt_model::candidates(m, scene, set)? {
             let base = *pose_rows.entry(entry.bone).or_insert_with(|| {
                 let (source, base) = proxy?;
+                // 0640AF06 passes the selected child matrix directly.
+                if child.is_some() {
+                    return Some(base);
+                }
                 super::rt_pose::model_rows(
                     m,
                     item.object,
@@ -319,7 +344,7 @@ impl Batch {
             }
             // 06407155..71F2. Keep the primary set in model order. The
             // other modes also have overrides and must be built separately.
-            if masks.primary_enabled() {
+            if child.is_some() || masks.primary_enabled() {
                 let word = m.u32_at(field(entry.material, 0x3c)?)?;
                 if let Some(selected) = masks.select(word).filter(|s| s.mode == 0) {
                     if let Some((_, flags)) = self.materials.get(&entry.material) {
@@ -334,6 +359,7 @@ impl Batch {
             }
             self.draws.push(Draw {
                 base,
+                level_child: child.map(|c| (c.group_ordinal, c.child_ordinal)),
                 instance: *item,
                 set: *set,
                 model: entry,
@@ -387,7 +413,9 @@ impl Batch {
         for group in self.placements.values() {
             for selected in &group.distance_layers {
                 *radial.entry(selected.layers).or_insert(0usize) += 1;
-                *masks.entry((selected.mask, selected.transition)).or_insert(0usize) += 1;
+                *masks
+                    .entry((selected.mask, selected.transition))
+                    .or_insert(0usize) += 1;
             }
             *layer_counts.entry(group.layers).or_insert(0usize) += group.placements.len();
         }
@@ -396,8 +424,12 @@ impl Batch {
         errors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         errors.truncate(4);
         format!(
-            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} distance_size={radial:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
+            "candidates={} level_rows={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} distance_size={radial:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
             self.draws.len(),
+            self.draws
+                .iter()
+                .filter(|d| d.level_child.is_some())
+                .count(),
             self.draws.iter().filter(|d| d.base.is_some()).count(),
             self.banks.len(),
             self.failed.len(),

@@ -4,6 +4,51 @@
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Context, Result, ensure};
 
+#[path = "rt_level_drawable.rs"]
+mod drawable;
+
+// Direct 063F868E call (r8d = 0). The alternate branch at 0640AF35
+// consumes the child through a different owner. Do not feed it twice.
+pub(super) fn registers(m: &dyn TitleMemory, flags: u64) -> Result<bool> {
+    Ok(flags & (1 << 55) == 0
+        || m.u32_at(m.global(0x0bdb_7b0c))? >= m.u32_at(m.global(0x0bdc_a9c4))?
+        || m.u32_at(m.global(0x0bdb_7e40))?
+            >= if m.u8_at(m.global(0x0bdc_a9c0))? != 0 {
+                0x400
+            } else {
+                0x180
+            })
+}
+
+pub(super) fn visit_registered(
+    m: &dyn TitleMemory,
+    flags: u64,
+    children: &[Candidate],
+    mut visit: impl FnMut(&Candidate, super::rt_parts::DrawSet) -> Result<()>,
+    mut failed: impl FnMut(anyhow::Error),
+) {
+    match registers(m, flags) {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(e) => return failed(e),
+    }
+    for child in children {
+        let set = match child.selected {
+            Some((0, 0)) => drawable::type_zero(m, child.child),
+            Some((1, 1)) => drawable::type_one(m, child.child),
+            // 064092AA and 06409554 exclude types 4..9 at level 3.
+            // Other paths remain in the parent batch for later handling.
+            _ => continue,
+        };
+        if let Err(e) = set.and_then(|selected| match selected {
+            Some(set) => visit(child, set),
+            None => Ok(()),
+        }) {
+            failed(e.context(format!("child {:#x}", child.child)));
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Candidate {
     pub(super) group_ordinal: u32,
@@ -105,6 +150,22 @@ mod tests {
         m.put_u64(CHILD, VTABLE as u64)?;
         m.put_u64(VTABLE + 0x68, m.g(0x123456) as u64)?;
         Ok(m)
+    }
+
+    #[test]
+    fn registration_uses_queue_flag_then_live_thresholds() -> Result<()> {
+        let mut m = FakeMemory::default();
+        assert!(registers(&m, 0)?);
+        m.put_u32(m.g(0x0bdb_7b0c), 0)?;
+        m.put_u32(m.g(0x0bdc_a9c4), 1)?;
+        m.put_u32(m.g(0x0bdb_7e40), 0x180)?;
+        m.put_u8(m.g(0x0bdc_a9c0), 0)?;
+        assert!(registers(&m, 1 << 55)?);
+        m.put_u8(m.g(0x0bdc_a9c0), 1)?;
+        assert!(!registers(&m, 1 << 55)?);
+        m.put_u32(m.g(0x0bdb_7b0c), 1)?;
+        assert!(registers(&m, 1 << 55)?);
+        Ok(())
     }
 
     #[test]

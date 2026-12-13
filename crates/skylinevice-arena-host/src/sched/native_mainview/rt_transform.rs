@@ -65,12 +65,75 @@ pub(crate) fn base_rows(m: &dyn TitleMemory, object: usize, kind: u8) -> Result<
     Ok(rows)
 }
 
+// 0640AE04..AEFE builds a camera-relative child override from an
+// unpacked world translation. Split XY before subtracting origin sectors.
+pub(super) fn level_override(m: &dyn TitleMemory, child: usize) -> Result<[[f32; 4]; 3]> {
+    ensure!(child != 0, "null RT child");
+    child
+        .checked_add(0x17f)
+        .context("RT child matrix overflow")?;
+    let origin = m.global(ORIGIN);
+    origin.checked_add(15).context("RT child origin overflow")?;
+    let reference = m.u32_at(origin + 12)?;
+    let mut rows = [[0.; 4]; 3];
+    for (axis, row) in rows.iter_mut().enumerate() {
+        for (i, element) in row[..3].iter_mut().enumerate() {
+            *element = m.f32_at(child + 0x140 + i * 16 + axis * 4)?;
+        }
+        let world = m.f32_at(child + 0x170 + axis * 4)?;
+        let offset = m.f32_at(origin + axis * 4)?;
+        row[3] = if axis == 2 {
+            world - offset
+        } else {
+            let sector = (world / 32.).trunc();
+            ensure!(
+                (-2147483648.0f32..2147483648.0f32).contains(&sector),
+                "invalid RT child sector"
+            );
+            relative_axis(
+                sector.mul_add(-32., world),
+                offset,
+                sector as i16,
+                (reference >> (axis * 16)) as i16,
+            )?
+        };
+        ensure!(
+            row.iter().all(|v| v.is_finite()),
+            "nonfinite RT level transform"
+        );
+    }
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
 
     const OBJECT: usize = 0x10000;
+
+    #[test]
+    fn level_matrix_uses_world_translation_and_unscaled_axes() -> Result<()> {
+        let mut m = FakeMemory::default();
+        for (i, v) in [
+            1., 2., 3., 1., 4., 5., 6., 2., 7., 8., 9., 3., 65., -33., 5., 0.,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            m.put_f32(OBJECT + 0x140 + i * 4, v)?;
+        }
+        let origin = m.g(ORIGIN);
+        m.put_f32(origin, 2.)?;
+        m.put_f32(origin + 4, 3.)?;
+        m.put_f32(origin + 8, 1.)?;
+        m.put_u32(origin + 12, 0xffff0002)?;
+        assert_eq!(
+            level_override(&m, OBJECT)?,
+            [[1., 4., 7., -1.], [2., 5., 8., -4.], [3., 6., 9., 4.]]
+        );
+        Ok(())
+    }
 
     #[test]
     fn identity_kinds_skip_the_proxy_and_origin() -> Result<()> {

@@ -3273,3 +3273,38 @@ recorded 222 BLAS with 255 bindings, 1,088,638 triangles, zero deferred
 builds and zero rejected model occurrences. Counts vary with streaming.
 Two level batches remained separate. The loading image was still on
 screen at MV-07. No world TLAS, submission or completed frame was observed.
+
+### world72zag level geometry
+
+The level 3 kind 1 path at 063F868E calls 06408B20 with r8d zero.
+Queue bit 55 clear selects immediate registration. Otherwise 064090E2
+checks live budgets. The alternate branch at 0640AF35 remains separate.
+Types 4 through 9 exit this level at 064092AA or 06409554.
+
+After the shared slot 68h predicate, type 0 mode 0 checks the preferred
+wrapper at child+28h and fallback at +18h. Use the paired low 22 bits
+at +38h and +30h respectively. The rotated stream index uses 503 slots,
+with a separate sentinel bit. For a resident wrapper, +18h supplies
+the drawable. The child+29Ch override replaces the entire matrix using
+unpacked world coordinates. [Registration sites](world72zag-names.tsv)
+
+Type 1 mode 1 uses direct drawable pointers and the E7925A0 index base.
+The relocation at 0A38AAD8 points to 07D118D0. Its slot 58h reads the
+record count unless the +90h source branch was taken. At 0640C15E
+the parent transform and level 0 reach 064126B0. Preserve the child
+and group ordinals even when the same model can share a BLAS.
+[Type 1 sites](world72zah-names.tsv)
+
+Epoch 1126 of world72zag staged 53 level rows. Its log ended during
+MV-07 and did not verify recording. World72zah epoch 1268 selected
+nine level batches with both child routes present. Of 3,076 geometry
+rows, 92 came from levels. All rows had base matrices and the bank
+reader reported zero errors. The model builder retained 22 level
+bindings among 472 model bindings. It culled 657 occurrences and
+recorded 427 BLAS containing 2,032,372 triangles including 94 reversed
+geometry rows. Zero deferred builds and zero rejected model occurrences.
+The live output remained loading art at the explicit MV-07 stop.
+No world TLAS was published. The four-frame RTX 5080 test used its own
+fixture geometry and checked query results separately from the title.
+[Verified callback and registration sites](world72zag-verify.tsv)
+include the five winding sites and six level-selection sites.

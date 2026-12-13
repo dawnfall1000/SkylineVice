@@ -1,0 +1,5 @@
+va	name	kind	comment
+07D118D0	ReadRtLevelChildRecordCount	function	The level type 1 vtable at 0A38AA80 binds this at +58h. Returns the dword at child->70h +4 for 06409235. Also shared by other child types.
+06409226	TestRtLevelTypeOneSource	code	Bit 1 at child+5Dh selects the +90h pointer check. Otherwise require slot 58h, a nonempty +70h table and first record flags +8Ch low three bits equal to 2.
+064092F8	SelectRtTypeOneLevelDrawable	code	Level 3 mode 1 uses the direct child+28h drawable then +18h fallback. Test stream residency with the distinct base E7925A0.
+0640C15E	RegisterRtTypeOneLevelDrawable	code	Direct registration uses the parent matrix and chosen drawable without the wrapper indirection of type zero.

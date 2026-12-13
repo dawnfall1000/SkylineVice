@@ -81,8 +81,8 @@ impl Staged {
                 }
             }
             let available = s.layers.as_ref().map(super::rt_layers::Layers::available);
-            format!("scene {} remaining={available:?} culled={} reversed_rows={} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
-                s.index, s.models.culled, s.models.reversed_rows, s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
+            format!("scene {} remaining={available:?} culled={} reversed_rows={} level_bindings={} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
+                s.index, s.models.culled, s.models.reversed_rows, s.models.level_bindings(&s.raster), s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
         }).collect::<Vec<_>>().join(", ")
     }
 
@@ -172,7 +172,17 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                         match super::rt_drawable::level_batch(&mem, record, item) {
                             Ok(Some(level)) => {
                                 match super::rt_level::candidates(&mem, item.object) {
-                                    Ok(children) => level_batches.push((*item, level, children)),
+                                    Ok(children) => {
+                                        if level == 3 {
+                                            super::rt_level::visit_registered(&mem, item.flags, &children,
+                                                |child, set| {
+                                                    sets += usize::from(set.count);
+                                                    raster.collect_source(&mem, image, record, item, &set, Some(child))
+                                                },
+                                                |err| errors.push(format!("{} level {level}: {err:#}", item.ordinal)));
+                                        }
+                                        level_batches.push((*item, level, children));
+                                    }
                                     Err(e) => errors.push(format!("{} level {level} children: {e:#}", item.ordinal)),
                                 }
                                 continue;

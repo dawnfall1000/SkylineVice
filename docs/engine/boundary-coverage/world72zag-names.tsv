@@ -1,0 +1,7 @@
+va	name	kind	comment
+0640909F	SelectRtLevelRegistrationBranch	code	For the direct kind 1 level 3 call, queue bit 55 clear selects immediate registration. Otherwise use the count and threshold tests through 06409116.
+064092AA	SkipRtExtendedChildrenAtLevelThree	code	Types 4 through 9 skip level 3 after slot 58h. The child+5Dh bit 1 path also skips at 06409554.
+064093C0	SelectRtResidentLevelThreeWrapper	code	Type zero mode zero prefers child+28h and low 22 bits of +38h. Test the rotated 28-bit stream index against the 503-slot residency bitset.
+0640AC00	SelectRtFallbackLevelWrapper	code	Use child+18h and low 22 bits of +30h if the preferred wrapper is absent or not resident. A resident wrapper supplies level zero to the registration branch.
+0640AE04	BuildRtLevelChildOverrideMatrix	code	When child+29Ch bit 0 is set use the child axes and unpacked world translation at +140h through +17Ch, splitting XY before subtracting origin sectors.
+0640AF06	RegisterRtLevelChildDrawable	code	Wrapper+18h supplies the drawable to 064126B0. The direct type zero level 3 path uses level zero, material table drawable+10h and set drawable+50h.

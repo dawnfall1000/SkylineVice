@@ -80,6 +80,13 @@ impl Models {
         self.builds.iter().map(Prepared::geometry).collect()
     }
 
+    pub(in super::super) fn level_bindings(&self, batch: &Batch) -> usize {
+        self.bindings
+            .iter()
+            .filter(|(draw, _)| batch.draws[*draw].level_child.is_some())
+            .count()
+    }
+
     pub(in super::super) fn counts(&self) -> (usize, usize, usize, usize) {
         (
             self.builds.len(),
@@ -165,7 +172,12 @@ impl Batch {
         };
         let identity = |row: &PrimaryGeometry| {
             let draw = &self.draws[row.draw];
-            (draw.instance.ordinal, draw.set.set, draw.model.ordinal)
+            (
+                draw.instance.ordinal,
+                draw.level_child,
+                draw.set.set,
+                draw.model.ordinal,
+            )
         };
         for rows in self.primary.chunk_by(|a, b| identity(a) == identity(b)) {
             let first = &self.draws[rows[0].draw];

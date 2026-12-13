@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zaf](docs/engine/boundary-coverage/world62.md#world72zaf-meshlet-winding) recorded 222 Vulkan BLAS with zero rejected model occurrences. MV-07 stopped before TLAS publication and world submission.
-- **Next** - Resolve resident level batches, remaining visibility and layer assignment. Keep the two meshlet winding callbacks separate.
+- **Last boot** - [world72zah](docs/engine/boundary-coverage/world62.md#world72zag-level-geometry) recorded 427 Vulkan BLAS including 22 level bindings. MV-07 stopped before TLAS publication and world submission.
+- **Next** - Resolve remaining instance visibility, final layer assignment, hit metadata and TLAS publication at MV-07. Verify the actual downstream consumer and visible frame.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 world72zag and world72zah
+- Connected resident level 3 geometry to the existing Vulkan builder. Normal boot world72zah at epoch 1268 recorded 427 BLAS for 472 model bindings and 2,032,372 triangles. Zero deferred or rejected. [Evidence](docs/engine/boundary-coverage/world62.md#world72zag-level-geometry)
+- Staged PE census and depth/mip checks ran. 247 focused tests passed. The separately run RTX 5080 scene fixture passed. The game remained on loading art with no world TLAS.
 
 ### 2026-12-13 world72zae and world72zaf
 - Placement culling now controls BLAS preparation. Decoded both mounted triangle callbacks and implemented flag 4 winding. [Evidence](docs/engine/boundary-coverage/world62.md#world72zaf-meshlet-winding)

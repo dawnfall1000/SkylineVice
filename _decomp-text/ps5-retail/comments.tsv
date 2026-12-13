@@ -62203,6 +62203,7 @@ va	kind	text
 01364971	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01364A75	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01364A94	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01364B45	line_rpt	world72zag [bbdfce9fa107:2] | Save triangle callback slots +28h and +30h to frame locals -790h and -780h. Slots +38h and +40h are the vertex decoders.
 01364E66	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01364FB8	line_rpt	RetailTrinityBvhRowFormat_G14: Trinity G14: row +0x20=gate, +0x24=3|4 (2 writers) Evidence: static. [census/trinity-uses.tsv]
 01364FE5	line	switch 4 cases
@@ -62221,6 +62222,7 @@ va	kind	text
 01365619	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01365653	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0136588D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+013659AD	line_rpt	world72zag [bbdfce9fa107:3] | Descriptor flag 4 selects the second triangle callback via -780h. Otherwise use -790h. Store callback entry from +100h into build row +38h.
 01365EBD	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01365F1D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01366FC0	line_rpt	BuildRetailBlasConfigurationAndCompaction: Inferred stock size/budget/reuse/compaction owner; two-frame retirement, no Vulkan execution claimed. [sr-proof-backward; sr-proof-gating; bvh4/8-format; bvh-stream]
@@ -62228,6 +62230,8 @@ va	kind	text
 0136713A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 013671AE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 013672F2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+013673CB	line_rpt	world72zag [bbdfce9fa107:4] | Pass 0 of bvh_build_callbacks supplies config+28h. Mounted main 5-112 returns remapped triangle corners in serialized order.
+013673DF	line_rpt	world72zag [bbdfce9fa107:5] | Pass 1 supplies config+30h. Mounted main 5-113 exchanges destinations v6 and v8 at shader offsets 140h and 148h while preserving v7.
 01367429	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01367653	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 013676BA	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235118,7 +235122,7 @@ va	kind	text
 06407704	line_rpt	world72zk [b51e7f10e5d6:5] | Vertex root +40h supplies declaration. Dword zero and +138h shifted right ten reach row +24h and +1Ch respectively.
 06407784	line_rpt	world72zk [b51e7f10e5d6:6] | Declaration bytes +104h and +D0h overwrite initial format 6 and stride 12. Do not infer the final format from defaults.
 0640779A	line_rpt	world72zk [b51e7f10e5d6:7] | Geometry +40h wrapper selects meshlet root, format 35h and packed byte extent. Use raster shader remaps before reconstructing index triples.
-06407A08	line_rpt	world72zt [8c51a5457367:6] | Set flag 4 on the additional descriptor then advance the count by two. Distinct from the opacity bit. Further semantics unresolved.
+06407A08	line_rpt	world72zt [8c51a5457367:6] | Set flag 4 on the additional descriptor then advance the count by two. Distinct from the opacity bit. Further semantics unresolved.\nworld72zag [bbdfce9fa107:6] | Resolved by 013659AD and mounted 5-113. Bit 2 selects reversed outer corners for the adjacent secondary meshlet row, preserving primitive order and opacity.
 06407B0B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06408211	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 064087E9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235126,12 +235130,18 @@ va	kind	text
 06408990	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064089EE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06408B3B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0640909F	line_rpt	world72zag [1b6e6042bdd4:2] | For the direct kind 1 level 3 call, queue bit 55 clear selects immediate registration. Otherwise use the count and threshold tests through 06409116.
 0640912A	line_rpt	world72zx [a0fe87c85200:6] | For kind 1 the object at r14 carries group count +844h and pointer array +848h. Child order is preserved within and across groups.
 064091A1	line_rpt	world72zx [a0fe87c85200:7] | Inline pointers start at group+18h with u32 count at +14h. Null children and those without bit four at +5Eh advance to 0640C7AB.
 064091C2	line_rpt	world72zx [a0fe87c85200:8] Role/alias: TestRtLevelChildEligibility. | Virtual slot 68h decides admission before testing the child type and level. The native candidate list precedes this call.
+064092AA	line_rpt	world72zag [1b6e6042bdd4:3] | Types 4 through 9 skip level 3 after slot 58h. The child+5Dh bit 1 path also skips at 06409554.
+064093C0	line_rpt	world72zag [1b6e6042bdd4:4] | Type zero mode zero prefers child+28h and low 22 bits of +38h. Test the rotated 28-bit stream index against the 503-slot residency bitset.
 0640A777	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0640A7A0	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0640A7E4	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
+0640AC00	line_rpt	world72zag [1b6e6042bdd4:5] | Use child+18h and low 22 bits of +30h if the preferred wrapper is absent or not resident. A resident wrapper supplies level zero to the registration branch.
+0640AE04	line_rpt	world72zag [1b6e6042bdd4:6] | When child+29Ch bit 0 is set use the child axes and unpacked world translation at +140h through +17Ch, splitting XY before subtracting origin sectors.
+0640AF06	line_rpt	world72zag [1b6e6042bdd4:7] | Wrapper+18h supplies the drawable to 064126B0. The direct type zero level 3 path uses level zero, material table drawable+10h and set drawable+50h.
 0640C96A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0640C9CF	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0640D73C	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
