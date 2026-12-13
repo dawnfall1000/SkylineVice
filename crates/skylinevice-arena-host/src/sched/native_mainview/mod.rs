@@ -53,6 +53,8 @@ mod water_wet_packet;
 mod water_sim_bind;
 mod water_shallow;
 mod water_surface_bind;
+mod water_surface_constants;
+mod water_surface_filters;
 mod water_surface_wave;
 mod water_surface_reset;
 mod water_surface_clear;

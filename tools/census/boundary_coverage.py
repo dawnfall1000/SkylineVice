@@ -9,7 +9,7 @@ converted stock PE. An edge is covered when
   * a reviewed covered.tsv rule proves every named inside-cut is installed, or
   * a reviewed stock-ok/stock-guard rule allows stock CPU work.
 Rules with missing arm cuts or guard evidence remain UNCOVERED. This is a context-isolation
-census, not proof of successful rendering or lifetime replay. Indirect edges are not enumerated.
+census, not proof of successful rendering or lifetime replay. Indirect sites remain unresolved in the separate root walk.
 
   py -3.12 tools/census/boundary_coverage.py [baseline.exe] [staged.exe] > target/census/boundary-uncovered.tsv
 """
@@ -238,16 +238,31 @@ def edge_status(caller, site, callee, rb, rs, cuts, coverage, section_at=None):
     return coverage.get(callee) or "UNCOVERED"
 
 
+BRANCH_LENGTH = {"call": 5, "jmp": 5, "jmp_short": 2, "jcc_short": 2,
+                 "loop": 2, "jrcxz": 2, "jcc_near": 6}
+BRANCH_KIND = {0xe8: "call", 0xe9: "jmp", 0xeb: "jmp_short", 0x0f: "jcc_near",
+               0xe0: "loop", 0xe1: "loop", 0xe2: "loop", 0xe3: "jrcxz",
+               **dict.fromkeys(range(0x70, 0x80), "jcc_short")}
+
+
 def candidate_sites(code, start, targets):
-    """Overlapping rel32 search includes tail jumps and possible data bytes."""
-    for match in re.finditer(rb"[\xe8\xe9]", code):
+    """Scan every possible rel8/rel32 start, including data and instruction interiors."""
+    # Match only the first byte to preserve overlaps, even in a displacement.
+    for match in re.finditer(rb"[\x0f\x70-\x7f\xe0-\xe3\xe8\xe9\xeb]", code):
         offset = match.start()
-        if offset + 5 > len(code):
-            break
+        kind = BRANCH_KIND[code[offset]]
+        size = BRANCH_LENGTH[kind]
+        end = offset + size
+        if end > len(code):
+            continue  # A shorter branch may still fit inside this suffix.
+        if size == 6 and not 0x80 <= code[offset + 1] <= 0x8f:
+            continue
         site = start + offset
-        target = site + 5 + struct.unpack_from("<i", code, offset + 1)[0]
+        delta = (struct.unpack_from("<b", code, end - 1)[0] if size == 2
+                 else struct.unpack_from("<i", code, end - 4)[0])
+        target = start + end + delta
         if target in targets:
-            yield site, target, "call" if code[offset] == 0xe8 else "jmp"
+            yield site, target, kind
 
 
 def address_candidates(data, start, targets, preferred, executable):
@@ -303,30 +318,140 @@ def frontier(base, edges, rs, output, address_output=None):
     targets.update(known.values())
     _, va, _, raw, size = next(s for s in sections(base) if s[0] == b".elf0")
     code = memoryview(base)[raw:raw+size]
-    count = 0
+    counts = dict.fromkeys(BRANCH_LENGTH, 0)
     with output.open("w", encoding="utf-8", newline="") as out:
         writer = csv.writer(out, delimiter="\t", lineterminator="\n")
         writer.writerow(["site", "target", "kind", "staged_changed", "status"])
         for site, target, kind in candidate_sites(code, va - SHIFT, targets):
+            n = BRANCH_LENGTH[kind]
+            if site in known and known[site] != target:
+                raise ValueError(f"boundary site {site:08X} targets {target:08X}, expected {known[site]:08X}")
+            staged = rs(site + SHIFT, n)
+            if len(staged) != n:
+                raise ValueError(f"unreadable staged branch at {site:08X}, expected {n} bytes")
             if site in known:
-                if known[site] != target:
-                    raise ValueError(f"boundary site {site:08X} targets {target:08X}, expected {known[site]:08X}")
                 del known[site]
                 continue
             offset = site + SHIFT - va
-            changed = rs(site + SHIFT, 5) != code[offset:offset+5]
+            changed = staged != code[offset:offset+n]
             writer.writerow([f"{site:08X}", f"{target:08X}", kind, int(changed), "candidate"])
-            count += 1
+            counts[kind] += 1
     if known:
         raise ValueError(f"{len(known)} known sites absent from independent scan")
     extra = addresses(base, targets, rs, address_output) if address_output else {}
-    return dict(**extra, targets=len(targets), additional_candidates=count,
+    return dict(**extra, targets=len(targets), additional_candidates=sum(counts.values()),
+                branch_candidates=counts,
                 target_map_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
+def walk_root(decoder, start, end, root, roots):
+    """Follow both branch arms, ending at sibling entries and unknown jumps.
+
+    Each root owns its own visit set. A callback reached by several producers
+    must remain visible for each. Calls keep their return path. Unexpanded
+    direct callees are queued as leads, never treated as proven CPU work.
+    """
+    from iced_x86 import FlowControl as fc
+    todo, seen = [root], set()
+    while todo:
+        ip = todo.pop()
+        while ip not in seen:
+            seen.add(ip)
+            if ip != root and ip in roots:
+                yield ip, "sibling", f"{ip:08X}", "-"
+                break
+            if not start <= ip < end:
+                yield ip, "outside", "-", "-"
+                break
+            decoder.position = ip - start
+            decoder.ip = ip
+            ins = decoder.decode()
+            flow = ins.flow_control
+            if ins.is_invalid:
+                yield ip, "invalid", "-", "-"
+                break
+            if flow == fc.RETURN:
+                yield ip, "return", "-", str(ins)
+                break
+            if flow in (fc.INDIRECT_CALL, fc.INDIRECT_BRANCH):
+                kind = "indirect_call" if flow == fc.INDIRECT_CALL else "indirect_jump"
+                yield ip, kind, "-", str(ins)
+                if flow == fc.INDIRECT_BRANCH:
+                    break
+            elif flow in (fc.CALL, fc.CONDITIONAL_BRANCH, fc.UNCONDITIONAL_BRANCH):
+                target = ins.near_branch_target
+                if flow == fc.CALL:
+                    kind = "root_call" if target in roots else "unexpanded_call"
+                elif flow == fc.CONDITIONAL_BRANCH:
+                    kind = "conditional"
+                    todo.append(target)
+                else:
+                    kind = "jump"
+                    todo.append(target)
+                yield ip, kind, f"{target:08X}", str(ins)
+                if flow == fc.UNCONDITIONAL_BRANCH:
+                    break
+            elif flow != fc.NEXT:
+                yield ip, "special", "-", str(ins)
+                break
+            ip = ins.next_ip
+
+
+def interior_targets(rb, rs, transfers):
+    """Flag alternate entries into newly installed rel32 displacements.
+
+    A displacement may itself decode successfully. Do not rely on invalid
+    instructions to discover an overwritten secondary entry.
+    """
+    for root, site, target in transfers:
+        for delta in range(1, 5):
+            start = target - delta
+            staged = rs(start + SHIFT, 5)
+            if (len(staged) == 5 and staged[0] in (0xE8, 0xE9)
+                    and staged != rb(start + SHIFT, 5)):
+                yield root, site, target, start, staged.hex()
+
+
+def walk_images(base, stage, roots, path):
+    from iced_x86 import Decoder
+    counts = {}
+    transfers = []
+    decoded = set()
+    with path.open("w", encoding="utf-8", newline="") as out:
+        w = csv.writer(out, delimiter="\t", lineterminator="\n")
+        w.writerow("image root site kind target instruction".split())
+        for label, image in (("stock", base), ("staged", stage)):
+            _, va, _, offset, size = next(s for s in sections(image) if s[0] == b".elf0")
+            if offset + size > len(image):
+                raise ValueError(f"short {label} code section")
+            start = va - SHIFT
+            decoder = Decoder(64, image[offset:offset+size])
+            totals = defaultdict(int)
+            for root in sorted(roots):
+                for site, kind, target, ins in walk_root(decoder, start, start + size, root, roots):
+                    w.writerow([label, f"{root:08X}", f"{site:08X}", kind, target, ins])
+                    totals[kind] += 1
+                    if label == "staged" and target != "-" and kind != "sibling":
+                        transfers.append((root, site, int(target, 16)))
+                        decoded.add(site)
+            counts[label] = dict(totals)
+    with path.with_name("patch_interiors.tsv").open("w", encoding="utf-8", newline="") as out:
+        w = csv.writer(out, delimiter="\t", lineterminator="\n")
+        w.writerow("root site target possible_patch staged_bytes decoded_patch".split())
+        hits = anchored = 0
+        for root, site, target, start, data in interior_targets(reader(base), reader(stage), transfers):
+            w.writerow([f"{v:08X}" for v in (root, site, target, start)] + [data, int(start in decoded)])
+            anchored += start in decoded
+            hits += 1
+    return dict(roots=len(roots), images=counts, possible_patch_interiors=hits, decoded_patch_interiors=anchored)
+
+
 def publish_receipt(report, result):
+    tables = ["edges.tsv", "frontier.tsv", "addresses.tsv"]
+    if "walk" in result:
+        tables.extend(["walk.tsv", "patch_interiors.tsv"])
     hashes = {name: hashlib.sha256((report / name).read_bytes()).hexdigest()
-              for name in ("edges.tsv", "frontier.tsv", "addresses.tsv")}
+              for name in tables}
     payload = json.dumps({**result, "report_sha256": hashes}, indent=2) + "\n"
     out = tempfile.NamedTemporaryFile(dir=report, prefix="boundary-", suffix=".tmp", delete=False)
     tmp = Path(out.name)
@@ -403,6 +528,17 @@ def main():
         result.update(statuses=dict(by_status), inventory_sha256=digest,
                       baseline_sha256=hashlib.sha256(base).hexdigest(),
                       staged_sha256=hashlib.sha256(stage).hexdigest())
+        with (ROOT / "docs/engine/renderer-boundary/boundary.tsv").open(encoding="utf-8") as src:
+            roots = {int(r["va"], 16) for r in csv.DictReader(src, delimiter="\t")
+                     if r["side"] in {"RENDERER", "MIXED"}}
+        roots.update(int(e[field], 16) for e in edges for field in ("caller", "callee"))
+        if __package__:
+            from .job_coverage import job_entries
+        else:
+            from job_coverage import job_entries
+        jobs = job_entries(ROOT)
+        roots.update(addr for _, enqueue, body in jobs for addr in (enqueue, body))
+        result["walk"] = walk_images(base, stage, roots, report / "walk.tsv")
         publish_receipt(report, result)
     print(dict(by_status), file=sys.stderr)
     print(f"{len(uncovered_callees)} uncovered renderer entry points; top by game-side sites:", file=sys.stderr)

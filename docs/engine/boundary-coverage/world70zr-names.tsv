@@ -1,0 +1,6 @@
+va	name	kind	comment
+00B8613C	LoadDefaultGeometrySlotForReader	code	Primary entry loads RDX from RCX. Anchor97 checks native geometry slots. Alternate edge 00B874A5 must enter at +3 with RDX preserved.
+00B8613F	LoadGeometryReaderVtable	code	Shared suffix mov rcx,[rdi] before 00B86142 and virtual method comparison at +D0. Alternate caller skips the RDX load. Do not overwrite this entry without relocating the incoming edge.
+00B874A5	JoinGeometryReaderWithExistingRdx	code	Stock E995ECFFFF jumps to 00B8613F inside the Anchor97 detour window. Preserve RDX and flags and replay only mov rcx,[rdi] before 00B86142. Static edge, live branch unverified.
+0615C8E0	BindSurfaceWaveDisturbanceUint	code	Slot B177606 receives scene+2D238 via vtable +148. Creator 06155C2D uses R32_UINT. Mounted CS1432 loads USER[0]+80h and tests mask 4 at ISA offset 2F0h.
+0615CA10	PrepareSurfaceWaveFilterConstants	code	Loads scene+2D248 before preparing the filter variant of the simulation constants. Distinguish the update block before CS1432 from the following filter passes.

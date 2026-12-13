@@ -63,12 +63,7 @@ pub(super) fn capture(m: &dyn TitleMemory, tls: usize, scene: usize) -> Result<O
 
 // The update writes the current slot, then X and Y each have their own
 // intermediate. A shared backing is necessary but does not prove a write.
-fn pair(m: &dyn TitleMemory, writer: usize, reader: usize) -> Result<usize> {
-    let dst = super::water_jobs::backing(m, writer)?;
-    let src = super::water_jobs::backing(m, reader)?;
-    anyhow::ensure!(dst == src, "surface output {dst:#x} differs from reader {src:#x}");
-    Ok(dst)
-}
+use super::water_surface_filters::paired as pair;
 
 pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usize) -> Result<String> {
     let Some(w) = capture(m, tls, scene)? else {
@@ -76,11 +71,13 @@ pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usiz
     };
     let programs = crate::startup_row181_rest::water_programs(image)?;
     let layouts = [41, 42, 43].map(|v| programs.surface(v).map(|p| p.inputs.len()));
+    let filters = super::water_surface_filters::prepare(m, image, scene, &w)
+        .map(|steps| steps.map(|step| step.accesses.len()));
     let pairs = [0, 1, 2].map(|i| pair(m, w.writers[i], w.sampled[[0, 3, 4][i]]));
     let wet = m.global_ptr(0x0DA9_7B18).and_then(|reader| pair(m, w.writers[2], reader));
     let history = [1, 2].map(|i| super::water_jobs::backing(m, w.sampled[i]));
     Ok(format!(
-        "scene={scene:#x} tick={} groups={:?} CS1432..1434 inputs={layouts:?} outputs={pairs:x?} wet={wet:x?} history={history:x?} disturbance={:#x} buffers={:x?} optional={:x?}",
+        "scene={scene:#x} tick={} groups={:?} CS1432..1434 inputs={layouts:?} outputs={pairs:x?} wet={wet:x?} history={history:x?} disturbance={:#x} buffers={:x?} optional={:x?} filter_preflight={filters:?}",
         w.tick, w.groups, w.disturbance, w.buffers, w.optional
     ))
 }

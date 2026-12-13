@@ -19,6 +19,39 @@ MARKERS = re.compile(
 )
 EXCERPT = 400
 
+# These are the event spellings in archive_coverage.observations. A second
+# renderer diagnostic can be interleaved before the line terminator.
+_EVENT = {
+    "model_recorded": re.compile(r"observed model mesh (?:indirect )?(recorded):"),
+    "proxy_recorded": re.compile(r"mesh list (recorded) graph="),
+    "meshlet_recorded": re.compile(r"observed meshlet material (recorded):"),
+    "model_refused": re.compile(r"native model phase \d+ (refused):"),
+}
+_WARM = re.compile(r"SkylineVice shallow-coverage v1 variation=\d+ stage=\S+ hash=\S+ state=(built|indexed|failed)\b")
+
+
+def _attributed(kind, line):
+    """Return one marker offset or None if ownership is ambiguous."""
+    if kind in _EVENT:
+        word = kind.rsplit("_", 1)[1]
+        candidates = [m.start() for m in re.finditer(rf"\b{word}\b", line)]
+        if not candidates:
+            raise ValueError(f"stale {kind} evidence")
+        anchored = [m.start(1) for m in _EVENT[kind].finditer(line)]
+        if anchored:
+            return anchored[0] if len(anchored) == 1 else None
+        # A standalone keyword can identify a legacy event, but never borrow
+        # a keyword from another recognized parser.
+        if len(candidates) == 1 and not any(p.search(line) for p in _EVENT.values()):
+            return candidates[0]
+    elif kind in ("prewarm_built", "prewarm_indexed", "prewarm_failed"):
+        anchored = [m.start(1) for m in _WARM.finditer(line) if kind == "prewarm_" + m[1]]
+        if not anchored:
+            raise ValueError(f"stale {kind} evidence")
+        if len(anchored) == 1:
+            return anchored[0]
+    return None
+
 
 def raw_lines(data):
     """Match the pass reader's universal newlines, preserving exact source bytes."""
@@ -56,7 +89,7 @@ def audit_runtime(output: Path, logs: list[Path], events):
         (output / "runtime_lines.tsv").open("w", encoding="utf-8", newline="") as index,
     ):
         writer = csv.writer(out, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE, quotechar=None)
-        writer.writerow(["log", "line", "unjoined_markers", "excerpt"])
+        writer.writerow(["log", "line", "unjoined_markers", "excerpt", "marker_char_offsets"])
         lines = csv.writer(index, delimiter="\t", lineterminator="\n")
         lines.writerow(["log", "line", "byte_offset", "byte_length", "sha256", "status",
                         "kind", "effect", "pass", "marker_char_offsets"])
@@ -67,24 +100,39 @@ def audit_runtime(output: Path, logs: list[Path], events):
                 counts["lines"] += 1
                 line = raw.decode("utf-8", errors="replace")
                 matches = [(m.lastgroup, m.start()) for m in MARKERS.finditer(line)]
-                marks = dict.fromkeys(name for name, _ in matches)
+                # Failed prewarms already have a failure marker at the state.
+                warm = [("prewarm", m.start(1)) for m in _WARM.finditer(line) if m[1] != "failed"]
+                if warm:
+                    matches = sorted(matches + warm, key=lambda row: row[1])
                 hit = pending.pop((log.name, n), None)
                 kind = effect = ordinal = ""
+                credited = None
                 if hit is not None:
                     key, kind = hit
-                    if kind.rsplit("_", 1)[-1] not in line:
-                        raise ValueError(f"stale {kind} for {key} at {log.name}:{n}")
+                    try:
+                        credited = _attributed(kind, line)
+                    except ValueError as exc:
+                        raise ValueError(f"{exc} for {key} at {log.name}:{n}") from exc
                     effect, ordinal = key
                     status = "joined"
-                    joined.update(marks.keys())
-                elif marks:
-                    status = "unmatched"
-                    leads.update(marks.keys())
-                    start = max(0, matches[0][1] - EXCERPT // 2)
-                    excerpt = line[start:start + EXCERPT].rstrip().replace("\t", " ")
-                    writer.writerow([log.name, n, ",".join(marks), excerpt])
                 else:
-                    status = "unclassified"
+                    status = "unmatched" if matches else "unclassified"
+                joined.update(name for name, pos in matches if pos == credited)
+                gaps = [(name, pos) for name, pos in matches if pos != credited]
+                leads.update({name for name, _ in gaps})
+                # Split widely separated markers so each has surrounding text.
+                i = 0
+                while i < len(gaps):
+                    start = max(0, gaps[i][1] - EXCERPT // 2)
+                    end = start + EXCERPT
+                    j = i + 1
+                    while j < len(gaps) and gaps[j][1] + 32 <= end:
+                        j += 1
+                    chunk = gaps[i:j]
+                    writer.writerow([log.name, n, ",".join(dict.fromkeys(k for k, _ in chunk)),
+                                     line[start:end].rstrip().replace("\t", " "),
+                                     ",".join(f"{k}@{pos}" for k, pos in chunk)])
+                    i = j
                 counts[status] += 1
                 lines.writerow([log.name, n, offset, len(raw), hashlib.sha256(raw).hexdigest(),
                                 status, kind, effect, ordinal,

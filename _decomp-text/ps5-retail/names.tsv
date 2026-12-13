@@ -18949,6 +18949,9 @@ va	name	kind
 00B8576C	call_sceKernelWaitSema_b8576c	code
 00B8582D	call_sceKernelWaitSema_b8582d	code
 00B85871	reference___stack_chk_guard_b85871	code
+00B8613C	LoadDefaultGeometrySlotForReader	code
+00B8613F	LoadGeometryReaderVtable	code
+00B874A5	JoinGeometryReaderWithExistingRdx	code
 00B87C41	call___stack_chk_fail_b87c41	code
 00B87CAA	call_sceKernelWaitSema_b87caa	code
 00B87D0B	call_sceKernelWaitSema_b87d0b	code
@@ -165156,7 +165159,9 @@ va	name	kind
 0615B090	DispatchShallowWaterSimStages	function
 0615B0A7	reference___stack_chk_guard_615b0a7	code
 0615C6D6	TestSurfaceWaveHistoryBank	code
+0615C8E0	BindSurfaceWaveDisturbanceUint	code
 0615C9D9	DispatchSurfaceWaveSimUpdate	code
+0615CA10	PrepareSurfaceWaveFilterConstants	code
 0615CBF8	DispatchSurfaceWaveSimFilterX	code
 0615CCEE	reference___stack_chk_guard_615ccee	code
 0615DAEC	call___stack_chk_fail_615daec	code

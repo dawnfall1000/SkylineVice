@@ -58,6 +58,12 @@ pub(super) fn lower(
         .context("missing shallowWaterSim workgroup")?
         .workgroup;
     let mut reflection = ReflectOptions::default();
+    if expected == 1432 {
+        // Scene+2D238 is R32_UINT. ISA +2F0 tests bit 2 of the loaded word.
+        reflection
+            .comp_hints
+            .insert("USER[0]+0x80".into(), Comp::Uint);
+    }
     if expected == 1427 {
         // CS1427 +1B0/+1B8/+1C4 load formatted X values. +1D0/+1E0/+1E8
         // shift them left four bits for raw dwordx2 byte addresses. The binder

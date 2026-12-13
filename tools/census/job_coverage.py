@@ -24,17 +24,19 @@ def _entries(path, name, pattern):
     return entries
 
 
+def job_entries(root):
+    return [(int(kind), int(enqueue, 16), int(fn, 16))
+            for kind, enqueue, fn in _entries(
+                root / "crates/sv-frame/src/frame_graph/job_table.rs", "JOB_TABLE",
+                r"JobRow\s*\{\s*job_type:\s*(\d+),\s*enqueue_fn:\s*0x([\da-fA-F_]+),"
+                r"\s*job_fn:\s*0x([\da-fA-F_]+),",
+            )]
+
+
 def audit_jobs(root: Path, output: Path, logs: list[Path]):
     """Count unique type/body pairs. The dispatcher logs only the first skip per body."""
     graph = root / "crates/sv-frame/src/frame_graph"
-    table = Counter(
-        (int(kind), int(fn, 16))
-        for kind, fn in _entries(
-            graph / "job_table.rs", "JOB_TABLE",
-            r"JobRow\s*\{\s*job_type:\s*(\d+),\s*enqueue_fn:\s*0x[\da-fA-F_]+,"
-            r"\s*job_fn:\s*0x([\da-fA-F_]+),",
-        )
-    )
+    table = Counter((kind, fn) for kind, _, fn in job_entries(root))
     stock = {int(fn, 16) for fn in _entries(
         graph / "jobs.rs", "STOCK_JOBS", r'\(\s*0x([\da-fA-F_]+),\s*"'
     )}

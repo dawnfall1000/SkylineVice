@@ -15,6 +15,33 @@ py -3.12 -B tools/census/test_archive_coverage.py
 py -3.12 -B tools/census/archive_coverage.py target/world70zb target/ps5-kyty-world70za.log.err target/ps5-kyty-world70zb.log.err --archive F:/GTAVIPS5/shaders.rpf --scarlett E:/SkylineVice-Scarlett
 ```
 
+## Cross-checks and investigation order
+
+Start with `archive/priorities.tsv`. Every mounted pass has a row, even when it has no stage, no matching Scarlett request or no runtime evidence. Keep the member in every identity. An ordinal can refer to different shaders in the two members.
+
+| Priority | What put the pass here |
+|---|---|
+| 0 | A parsed refusal or failed prewarm in the last supplied log |
+| 1 | Other last-log draw or prewarm evidence, or a candidate shader mention |
+| 2 | A candidate in the Scarlett trace, ordered by earliest possible request |
+| 3 | Remaining archive passes, including unobserved variants |
+
+Use `archive/coverage.tsv` for historical refusals and `archive/request_order.tsv` for repeated requests. The first possible request can identify several stage sets. A shared stage set can identify several effects. Keep every possibility until the engine resolves it. The scanner compares the ordered references, per-stage counts, pass identities and variations across the generated reports. It rejects missing and extra rows even if totals balance. It checks every handout occurrence and its candidate count against the mounted groups.
+
+`archive/shader_mentions.tsv` indexes CS, VS, MS and PS ordinal tokens and expands inclusive ranges such as CS1432..1434. For this catalog MS and VS lead to family 0. Check the actual launch mode separately. Each hit retains its source line and character offset. Look up all matches in `stage_consumers.tsv` across both members. A unique mention can describe preparation, a failure, or another operation's input. It earns no draw or submission credit. On interleaved lines a recognized event can own one marker. The remaining markers keep their own offsets in `runtime_gaps.tsv`, even when `runtime_lines.tsv` calls the line joined.
+
+`archive/isa_ranges.tsv` partitions every payload into reachable bytes, bytes inside the decoded span outside reachable blocks, trailing bytes and wholly unresolved payloads. Treat failed control-flow or decode results as wholly unresolved. The length partition does not prove that the tail is padding. A handler claim still needs lowering, pipeline creation, binding and execution evidence.
+
+`archive/ui_draws.tsv` checks sampled Scaleform diagnostics against the init member by effect, technique, variation, ordinal and both stages. The priority report keeps last-log UI counts separate from world draws. Truncated diagnostics or mismatched pairs fail verification.
+
+### Detecting broken alternate entries
+
+Install the Python `iced-x86` decoder in the scanner environment. The boundary scan walks both converted stock and staged `.elf0` from renderer and mixed entries, reviewed callers and callees, and the declared job enqueue and execution functions. `walk.tsv` records both conditional arms through their reachable control transfers, follows jumps, keeps the return path of calls and stops at sibling roots. Filter by image, root and site. Repeated sites under different roots are intentional. Unexpanded calls, indirect jumps and calls, invalid instructions, special exits and transfers outside the section remain open. The walk cannot identify every dynamic registration, infer every callee or prove execution through native thunks.
+
+Check `patch_interiors.tsv` before boot. For every walked staged direct transfer, inspect the previous four possible starts for a changed five-byte call or jump. A displacement can decode as valid instructions. `decoded_patch=1` means a walk also found the candidate start as a transfer. Inspect even the unconfirmed rows against the actual instruction boundaries. On world70zq, 00512F1C was a displacement inside a jump starting at 00512F1B. In contrast 00B874A5 really entered the displacement at 00B8613C+3. Check the original live registers before redirecting any alternate entry.
+
+The batch requires `--require-boundary`. Use the same switch on the postboot audit. It checks the sibling stage executable digest, boundary report hashes, stock and staged root sets, transfer counts and the full set of uncovered edge identities. Archive-only runs without a census report the boundary as unscanned. A failed scan invalidates its receipt. A successful scan still reports unresolved operations. Only the engine consumer can prove a rendered result.
+
 ## Coverage contract
 
 Use the mounted archive as the denominator, even when the game never reaches a world draw. Maintain three independent inventories and join only on verified identity.
@@ -25,7 +52,7 @@ Use the mounted archive as the denominator, even when the game never reaches a w
 
 After a boot expected to reach shallow water initialization, append `--require-shallow` to the archive command. An empty or truncated current log, absent batch, unsupported receipt version, duplicate or omitted variation, changed hash, wrong stage or inconsistent total fails verification. Older aggregate-only logs carry no variation evidence. The expected set comes from selector zero in the mounted catalog, including compute passes on both sides of graphics variations. An indexed result still needs live table sizes. A failed result can lack identity and earns no build credit.
 
-**Read pass_evidence.tsv first.** Each member, effect and pass has its own row. The gaps column lists simultaneous loader, ISA, adapter, generic compiler and applicable mesh route issues. A dash means no issue detected by those probes. Specialized compilers can succeed where a generic probe fails. Current draw and prewarm fields summarize only the last log, with conflicting outcomes preserved. See coverage.tsv for draw locations and pass_evidence.tsv for individual prewarm locations. Use stage_impact.tsv to rank loader and ISA gaps by distinct dependent passes. Join stage_consumers.tsv by member and stage to recover the exact consumers. Counts overlap across causes.
+**Use pass_evidence.tsv to inspect individual obligations.** Each member, effect and pass has its own row. The gaps column lists simultaneous loader, ISA, adapter, generic compiler and applicable mesh route issues. A dash means no issue detected by those probes. Specialized compilers can succeed where a generic probe fails. Current draw and prewarm fields summarize only the last log, with conflicting outcomes preserved. See coverage.tsv for draw locations and pass_evidence.tsv for individual prewarm locations. Use stage_impact.tsv to rank loader and ISA gaps by distinct dependent passes. Join stage_consumers.tsv by member and stage to recover the exact consumers. Counts overlap across causes.
 
 ### Execution evidence still required
 
@@ -51,7 +78,7 @@ py -3.12 -B tools/census/boundary_coverage.py target/ps5-boot-current/retail.exe
 ```
 
 - **Static edges** — Check the reviewed map digest, site uniqueness and each direct branch opcode and destination against the baseline. A changed call site needs a direct call or jump into mapped `.svtext` for site credit. A dispatcher intercept earns no job ownership. See `edges.tsv`, `uncovered.tsv` and `boundary.json`. Review changes to the inventory against the original ELF before replacing the digest.
-- **Independent search** — Search the entire converted `.elf0` section for overlapping relative calls and tail jumps targeting the renderer and mixed function inventory. Rediscover every reviewed site. Put other matches in `frontier.tsv` for disassembly and caller classification. This includes internal renderer calls and possible data bytes. Expand through constructor stores, vtables, callbacks and registration tables with Zword. Indirect branches and unknown destinations remain outside this byte search.
+- **Independent search** — Search the entire converted `.elf0` section for overlapping relative calls, tail jumps, short and near conditional branches and loop branches targeting the renderer and mixed function inventory. Rediscover every reviewed site. Put other matches in `frontier.tsv` for disassembly and caller classification. This includes internal renderer calls and possible data bytes. Expand through constructor stores, vtables, callbacks and registration tables with Zword. The separate instruction walk retains unresolved indirect transfers.
 - **Jobs** — Reconcile every declared enqueue row and stock body with every logged type and function pair. Keep disabled or unobserved routes unverified. Inspect `archive/jobs.tsv` for skips, stock routes, failed owners and missing rows. Log-once counts are reports, never dispatch totals. Check the first location per outcome against the relevant boot before prioritizing.
 - **Runtime** — Partition every supplied log line into joined pass evidence, unjoined markers in `archive/runtime_gaps.tsv`, or unclassified text. Marker matches include diagnostic counters and can be false positives. Check the original line using the log hash and line number. No supplied logs means no live evidence. Repeated observations of a pass do not increase the number of unique passes.
 - **Completion** — Require a common operation identity across selection, bindings, recording, submit, fence or timeline completion, downstream read or visible present, and retirement. Include frame, queue, pass, attachment formats, dynamic state, resource generation, ranges and producer dependencies. The current text logs lack a complete join across those phases. Leave these claims open until correlated receipts exist. Review new and disappearing failures per boot even when the offline totals improve.

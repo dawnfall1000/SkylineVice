@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zq](docs/engine/boundary-coverage/world62.md#world70zq-surface-wave-reset) Selected alternate 02497347. Ocean recorded 79 dispatches, stopped at 065125D1.
-- **Next** - Trace both surface branches, overlapping pair inputs and typed disturbance reads before publishing wet sources.
+- **Last boot** - [world70zr](docs/engine/boundary-coverage/world62.md#world70zr-coverage-and-alternate-entries) Alternate entry fixed. Shallow filters prepared. Startup stopped at four-layer terrain pass 9.
+- **Next** - Resolve the shared pass 9/11 scalar source, MS5142 list and PS5116 indexed write. Wet completion still pending.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zr)
+- [world70zr](docs/engine/boundary-coverage/world62.md#world70zr-coverage-and-alternate-entries) 529 integrated tests, mounted device test, 71 scan tests, two alternate-entry tests and eight preflights passed. Strict postboot audit reconciled all 29,912 passes.
 
 ### 2026-12-13 (world70zq)
 - [world70zq](docs/engine/boundary-coverage/world62.md#world70zq-surface-wave-reset) 527 integrated tests, mounted device test, alias test, 53 scan checks and eight staged checks passed. Census found 2,414 uncovered sites.

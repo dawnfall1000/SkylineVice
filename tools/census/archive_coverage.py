@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from . import coverage_matrix
     from .pass_evidence import write_evidence
     from .shallow_coverage import read_shallow
     from .isa_coverage import prioritize, inspect_isa
@@ -18,6 +19,7 @@ if __package__:
     from .runtime_gaps import audit_runtime
     from .archive_raw import MEMBERS, read_archive
 else:
+    import coverage_matrix
     from pass_evidence import write_evidence
     from shallow_coverage import read_shallow
     from isa_coverage import prioritize, inspect_isa
@@ -235,14 +237,26 @@ def scarlett_audit(batch, directory):
     return counts
 
 
-def audit(batch, archive, logs, scarlett=None, require_shallow=False):
+def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_boundary=False):
     root = batch / "archive"
     receipt = root / "verified.json"
     receipt.unlink(missing_ok=True)
     (root / "handout_gaps.tsv").unlink(missing_ok=True)
     (root / "all_handouts.tsv").unlink(missing_ok=True)
     (root / "request_order.tsv").unlink(missing_ok=True)
-    inputs = list(logs)
+    boundary = coverage_matrix.boundary(batch, rows)
+    check(not require_boundary or boundary["status"] == "inventoried", "missing staged boundary census")
+    check(not require_boundary or "decoded_patch_interiors" in (boundary.get("walk") or {}),
+          "missing control-flow walk or patch interior scan")
+    inputs = list(logs) + [batch / "model.tsv", batch / "proxy.tsv"]
+    if boundary["status"] == "inventoried":
+        inputs.extend(batch / f for f in ("uncovered.tsv", "edges.tsv", "frontier.tsv", "addresses.tsv", "boundary.json"))
+    if boundary.get("walk"):
+        inputs.append(batch / "walk.tsv")
+        if "possible_patch_interiors" in boundary["walk"]:
+            inputs.append(batch / "patch_interiors.tsv")
+    for member in ("init", "main"):
+        inputs.extend(root / member / f for f in ("effects.count", "passes.tsv", "stages.tsv"))
     if scarlett is not None:
         inputs.extend([scarlett / "live.tsv", scarlett / "ps5-pipelines.tsv"])
     def fingerprints():
@@ -306,9 +320,15 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False):
             events, tests = {}, {}
     if scarlett is not None:
         summary["scarlett_mesh_keys"] = scarlett_audit(batch, scarlett)
+    summary["boundary"] = boundary
+    summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
+    print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("pass_evidence", "stage_impact", "coverage", "jobs", "runtime_gaps", "runtime_lines", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("priorities", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "runtime_gaps", "runtime_lines", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    if boundary["status"] == "inventoried":
+        reports.append(batch / "uncovered.tsv")
     for member in catalogs:
+        reports.append(root / member / "effects.count")
         reports.extend(root / member / f"{name}.tsv" for name in ("isa", "passes", "stages", "references"))
     if scarlett is not None:
         reports.extend([root / "handout_gaps.tsv", root / "all_handouts.tsv", root / "request_order.tsv"])
@@ -329,5 +349,6 @@ if __name__ == "__main__":
     parser.add_argument("--scarlett", type=Path, default=os.environ.get("SV_SCARLETT_CENSUS"))
     parser.add_argument("--require-shallow", action="store_true",
                         help="require complete per-variation prewarm receipts in the last log")
+    parser.add_argument("--require-boundary", action="store_true", help="require a matching staged PE census")
     args = parser.parse_args()
-    audit(args.batch, shader_argument(parser, args.archive), args.logs, args.scarlett, args.require_shallow)
+    audit(args.batch, shader_argument(parser, args.archive), args.logs, args.scarlett, args.require_shallow, args.require_boundary)

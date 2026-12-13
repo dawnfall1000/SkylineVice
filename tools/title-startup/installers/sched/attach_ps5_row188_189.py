@@ -475,13 +475,24 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     guard(sym("Row188189Row188189Anchor24"), "488b052be5b609", "prerender_native", relocate=(3, 7))
     publish(sym("Row188189Row188189Anchor25"), "e87160ceff", "geometry", required=True)
     retire(sym("Row188189Row188189Anchor26"), "488b3d278e5906", "geometry_retire", relocate=(3, 7))
+    anchor97 = sym("Row188189Row188189Anchor97")
     for elf, original, register in (
-        (sym("Row188189Row188189Anchor97"), "488b11488b0f", "rcx"),
+        (anchor97, "488b11488b0f", "rcx"),
         (sym("Row188189Row188189Anchor98"), "488b11498b4d00", "rcx"),
         (sym("Row188189Row188189Anchor99"), "488b124d8b06", "rdx"),
     ):
         guard(elf, original, "geometry_native", candidate=register,
               matching_slots=(sym("Row188189Row188189Global148"), sym("Row188189Row188189Global149"), sym("Row188189Row188189Global150")))
+    # 00B874A5 enters 00B8613C+3 with RDX already live. The entry guard
+    # displaces both loads, so this path must replay only mov rcx,[rdi].
+    alternate = anchor97 + 0x1369
+    branch = "e995ecffff"
+    check(alternate, branch)
+    replay = fragment_rva + len(fragment)
+    fragment.extend(bytes.fromhex("488b0fe9"))
+    fragment.extend(struct.pack("<i", _pe(anchor97 + 6) - (replay + 8)))
+    pending.append((_pe(alternate), branch, replay, b"\xe9"))
+
     guard(sym("Row188189Row188189Anchor27"), "4c8b3083bf7003000001", "geometry_native", candidate="rax",
           matching_slots=(sym("Row188189Row188189Global137"), sym("Row188189Row188189Global138"), sym("Row188189Row188189Global139")))
 

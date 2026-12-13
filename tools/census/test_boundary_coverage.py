@@ -115,7 +115,56 @@ class EntryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "00000020 targets 00000030, expected 00000031"):
                 bc.frontier(code, [edge], Mock(), output)
             edge["callee"] = "30"
-            self.assertEqual(bc.frontier(code, [edge], Mock(), output)["additional_candidates"], 0)
+            self.assertEqual(bc.frontier(code, [edge], Mock(return_value=code), output)["additional_candidates"], 0)
+            with self.assertRaisesRegex(ValueError, "unreadable staged branch"):
+                bc.frontier(code, [edge], Mock(return_value=code[:-1]), output)
+
+    def test_signed_short_and_near_candidates(self):
+        for kind, opcodes in (("jmp_short", [0xeb]), ("jcc_short", range(0x70, 0x80)),
+                              ("loop", range(0xe0, 0xe3)), ("jrcxz", [0xe3])):
+            for opcode in opcodes:
+                with self.subTest(opcode=opcode):
+                    code = bytes([opcode, 0x80])
+                    self.assertEqual(list(bc.candidate_sites(code, 256, {130})), [(256, 130, kind)])
+                    self.assertEqual(list(bc.candidate_sites(code[:1], 256, {130})), [])
+        for opcode in range(0x80, 0x90):
+            code = bytes([0x0f, opcode]) + struct.pack("<i", -262)
+            self.assertEqual(list(bc.candidate_sites(code, 256, {0})), [(256, 0, "jcc_near")])
+            self.assertEqual(list(bc.candidate_sites(code[:-1], 256, {0})), [])
+        self.assertEqual(list(bc.candidate_sites(b"\x0f\x90\0\0\0\0", 0, {6})), [])
+
+    def test_branch_candidates_overlap_and_survive_truncated_rel32(self):
+        code = b"\x0f\x84\xeb\x00\x00\x00"
+        self.assertEqual(list(bc.candidate_sites(code, 0, {241, 4})),
+                         [(0, 241, "jcc_near"), (2, 4, "jmp_short")])
+        self.assertEqual(list(bc.candidate_sites(b"\xe8\x70\xfd", 32, {32})),
+                         [(33, 32, "jcc_short")])
+
+    def test_frontier_compares_exact_branch_width_without_granting_coverage(self):
+        code = b"\x75\xfe\x0f\x85\xf8\xff\xff\xff"
+        staged = code[:-1] + b"\x00"
+        section = (b".elf0", bc.SHIFT + 32, len(code), 0, len(code))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bc, "ROOT", Path(tmp)), \
+                patch.object(bc, "sections", return_value=[section]):
+            path = Path(tmp) / "docs/engine/renderer-boundary/boundary.tsv"
+            path.parent.mkdir(parents=True)
+            path.write_text("va\tside\n20\tMIXED\n", encoding="utf-8")
+            output = Path(tmp) / "frontier.tsv"
+            def read(at, n):
+                offset = at - section[1]
+                return staged[offset:offset+n]
+            result = bc.frontier(code, [], read, output)
+            self.assertEqual(result["additional_candidates"], 2)
+            self.assertEqual(result["branch_candidates"]["jcc_short"], 1)
+            self.assertEqual(result["branch_candidates"]["jcc_near"], 1)
+            self.assertEqual(output.read_text(encoding="utf-8").splitlines()[1:], [
+                "00000020\t00000020\tjcc_short\t0\tcandidate",
+                "00000022\t00000020\tjcc_near\t1\tcandidate",
+            ])
+            for limit in (1, 7):
+                staged = code[:limit]
+                with self.assertRaisesRegex(ValueError, "unreadable staged branch"):
+                    bc.frontier(code, [], read, output)
 
     def test_boundary_receipt_hashes_closed_reports_and_publishes_atomically(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -239,6 +288,34 @@ class BoundaryCoverageTests(unittest.TestCase):
         self.assertEqual(read(0x1000, 4), b"ABCD")
         self.assertEqual(read(0x1003, 2), b"")
         self.assertEqual(read(0x1004, 1), b"")
+
+
+class Walk(unittest.TestCase):
+    def trace(self, code, roots=(0x100,)):
+        from iced_x86 import Decoder
+        return list(bc.walk_root(Decoder(64, code), 0x100, 0x100+len(code), 0x100, set(roots)))
+
+    def test_both_arms_indirect_call_and_tail(self):
+        seen = self.trace(bytes.fromhex("7503 ffd0 c3 ff6028"))
+        self.assertEqual([(site, kind) for site, kind, _, _ in seen],
+                         [(0x100, "conditional"), (0x102, "indirect_call"),
+                          (0x104, "return"), (0x105, "indirect_jump")])
+
+    def test_alternate_entry_even_when_displacement_decodes(self):
+        def read(code):
+            return lambda va, n: code[va-bc.SHIFT:va-bc.SHIFT+n]
+        stock = read(bytes.fromhex("488b11488b0fc3"))
+        staged = read(bytes.fromhex("e90000909090c3"))
+        transfers = [(0, 100, i) for i in (0, 3, 5)]
+        self.assertEqual(list(bc.interior_targets(stock, staged, transfers)),
+                         [(0, 100, 3, 0, "e900009090")])
+        self.assertFalse(list(bc.interior_targets(staged, staged, transfers)))
+
+    def test_unknowns_and_cycles(self):
+        for code, kind in [("ebfe", "jump"), ("0f", "invalid"), ("eb30", "outside"),
+                           ("0f0b", "special"), ("e8ffffff00 c3", "unexpanded_call")]:
+            self.assertIn(kind, [r[1] for r in self.trace(bytes.fromhex(code))])
+        self.assertEqual(self.trace(b"\x90\xc3", (0x100,0x101))[0][1], "sibling")
 
 
 if __name__ == "__main__":

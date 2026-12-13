@@ -30,6 +30,56 @@ def reconcile(index, records):
     return result
 
 
+def write_isa_ranges(root, index, results):
+    """Partition each mounted payload once, independently of opcode support.
+
+    The scanner supplies aggregate lengths. Neither the locations of gaps
+    within the span nor the contents of the tail can be inferred from them.
+    """
+    if index.keys() != results.keys():
+        raise ValueError("ISA range stage sets disagree")
+    columns = ("payload_bytes", "reachable_bytes", "unreached_span_bytes",
+               "tail_bytes", "unresolved_bytes")
+    totals = dict.fromkeys(columns, 0)
+    with (root / "isa_ranges.tsv").open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow(["member", "stage", "sha256", "status", *columns])
+        for key, entry in index.items():
+            row = results[key]
+            if (row["member"], row["stage"]) != key or row["sha256"] != entry["sha256"]:
+                raise ValueError(f"stale ISA range {key}")
+            # The packed archive start can be unaligned. Dword alignment
+            # applies to the lengths measured from the program's own start.
+            size = int(entry["length"])
+            status = row["status"]
+            if size <= 0 or size % 4:
+                raise ValueError(f"invalid ISA payload length {key}")
+            if status in ("claimed", "unclaimed"):
+                span = int(row["code_span"])
+                reachable = int(row["reachable_bytes"])
+                if not 0 < reachable <= span <= size or span % 4 or reachable % 4:
+                    raise ValueError(f"invalid ISA byte span {key}")
+                parts = (size, reachable, span - reachable, size - span, 0)
+            elif status in ("cfg_error", "decode_error"):
+                if any(row[k] != "-" for k in ("reachable_bytes", "instructions", "blocks")):
+                    raise ValueError(f"failed ISA scan reports reachable code {key}")
+                if status == "cfg_error":
+                    span = int(row["code_span"])
+                    if not 0 <= span <= size or span % 4:
+                        raise ValueError(f"invalid failed ISA span {key}")
+                elif row["code_span"] != "-":
+                    raise ValueError(f"failed decode reports a span {key}")
+                parts = (size, 0, 0, 0, size)
+            else:
+                raise ValueError(f"unknown ISA status {key}")
+            writer.writerow([*key, entry["sha256"], status, *parts])
+            for name, count in zip(columns, parts, strict=True):
+                totals[name] += count
+    if totals["payload_bytes"] != sum(totals[name] for name in columns[1:]):
+        raise ValueError("incomplete ISA byte partition")
+    return totals
+
+
 def inspect_isa(root, data, catalogs):
     repo = Path(__file__).resolve().parents[2]
     target = Path(os.environ.get("CARGO_TARGET_DIR", repo / "target/wk-r57")).resolve()
@@ -76,6 +126,7 @@ def inspect_isa(root, data, catalogs):
                 if gaps:
                     impacted["any"] += 1
     return dict(statuses=totals, affected_passes=impacted,
+                byte_accounting=write_isa_ranges(root, index, results),
                 distinct_payloads=len({r["sha256"] for r in results.values()}),
                 reachable_instructions=sum(int(r["instructions"]) for r in results.values()
                                            if r["status"] in ("claimed","unclaimed")),

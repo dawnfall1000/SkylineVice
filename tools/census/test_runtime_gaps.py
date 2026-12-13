@@ -51,8 +51,14 @@ class RuntimeGaps(unittest.TestCase):
         data = raw[0] + b"\r\n" + body + b"\r\n\n" + raw[-1] + b"\r"
         self.log.write_bytes(data)
         report = audit_runtime(self.root, [self.log], self.events)
-        self.assertEqual(report["joined_markers"], {"recording": 1, "failure": 1})
-        self.assertEqual(report["unjoined_markers"], {"submission": 1, "failure": 1})
+        self.assertEqual(report["joined_markers"], {"recording": 1})
+        self.assertEqual(report["unjoined_markers"], {"submission": 1, "failure": 2})
+        with (self.root / "runtime_gaps.tsv").open(encoding="utf-8") as src:
+            gaps = list(csv.DictReader(src, delimiter="\t"))
+        self.assertEqual([r["line"] for r in gaps], ["2", "4", "4"])
+        self.assertEqual(gaps[0]["marker_char_offsets"], f"failure@{len(prefix)+1},failure@{len(prefix)+9}")
+        self.assertIn("failed: error", gaps[0]["excerpt"])
+        self.assertIn("trap", gaps[-1]["excerpt"])
         with (self.root / "runtime_lines.tsv").open(encoding="utf-8", newline="") as src:
             rows = list(csv.DictReader(src, delimiter="\t"))
         self.assertEqual([r["status"] for r in rows], ["unclassified", "joined", "unclassified", "unmatched"])
@@ -66,6 +72,40 @@ class RuntimeGaps(unittest.TestCase):
                          f"recording@2,failure@{len(prefix)+1},failure@{len(prefix)+9}")
         self.assertEqual(rows[3]["marker_char_offsets"], f"submission@0,failure@{EXCERPT+8}")
         self.assertEqual(rows[2]["marker_char_offsets"], "")
+
+    def test_interleaved_records_and_unrelated_markers(self):
+        body = ("observed model mesh indirect recorded: effect=surface pass=0 "
+                "mesh list recorded graph=other failed submit completed present")
+        self.log.write_text("first\n" + body)
+        report = audit_runtime(self.root, [self.log], self.events)
+        self.assertEqual(report["joined_markers"], {"recording": 1})
+        self.assertEqual(report["unjoined_markers"],
+                         dict(recording=1, failure=1, submission=1, completion=1, presentation=1))
+        with (self.root / "runtime_gaps.tsv").open(encoding="utf-8") as src:
+            gap = next(csv.DictReader(src, delimiter="\t"))
+        self.assertIn(f"recording@{body.rindex('recorded')}", gap["marker_char_offsets"])
+        self.assertNotIn(f"recording@{body.index('recorded')}", gap["marker_char_offsets"])
+
+    def test_duplicate_keyword_is_ambiguous_and_unknown_kind_cannot_claim(self):
+        line = "observed model mesh recorded: " * 2
+        self.log.write_text("submitted\n" + line)
+        self.events[("other", 1)] = [("future_submitted", self.log.name, 1)]
+        report = audit_runtime(self.root, [self.log], self.events)
+        self.assertEqual(report["joined_markers"], {})
+        self.assertEqual(report["unjoined_markers"], dict(recording=1, submission=1))
+        with (self.root / "runtime_gaps.tsv").open(encoding="utf-8") as src:
+            gaps = list(csv.DictReader(src, delimiter="\t"))
+        self.assertEqual(gaps[1]["marker_char_offsets"].count("recording@"), 2)
+
+    def test_prewarm_and_refusal_do_not_swallow_diagnostics(self):
+        self.log.write_text("SkylineVice shallow-coverage v1 variation=1 stage=5-1397 "
+                            "hash=0e4937765c8e582e state=built submit\n"
+                            "native model phase 0 refused: error unsupported\n")
+        events = {("surface", 0): [("prewarm_built", self.log.name, 1),
+                                   ("model_refused", self.log.name, 2)]}
+        report = audit_runtime(self.root, [self.log], events)
+        self.assertEqual(report["joined_markers"], dict(prewarm=1, failure=1))
+        self.assertEqual(report["unjoined_markers"], dict(submission=1, failure=1, skip=1))
 
     def test_reject_missing_or_stale_lines(self):
         self.log.write_text("first\n")

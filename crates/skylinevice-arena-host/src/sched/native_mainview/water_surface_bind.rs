@@ -95,7 +95,7 @@ pub(super) fn inputs(variation: u32, shader: &Lowered) -> Result<Vec<Input>> {
                 dim: ImageDim::D2,
                 arrayed: cell == 0x0B17_761A,
                 ms: false,
-                comp: Comp::Float,
+                comp: if cell == 0x0B17_7606 { Comp::Uint } else { Comp::Float },
             },
             Storage(_) => DescKind::StorageImage {
                 dim: ImageDim::D2,
