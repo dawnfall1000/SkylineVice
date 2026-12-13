@@ -11,6 +11,8 @@ const PARITY: u32 = 0x0BF5_F4F4;
 const REVERSE: u32 = 0x0BF6_3C92;
 const SCENE_ROOTS: u32 = 0x0B3D_31E0;
 const DEFAULT_TEXTURE: u32 = 0x0E76_9EF0;
+const TARGET: u32 = 0x0BF6_9CC0;
+const OPTIONAL_TARGET: u32 = 0x0BF6_96C8;
 pub(super) const FIRST_ENABLED: u32 = 0x0BF6_E050;
 pub(super) const FIRST_READY: u32 = 0x0BF6_E049;
 pub(super) const FIRST_OWNER: u32 = 0x0BF6_E040;
@@ -68,6 +70,39 @@ fn registered(mem: &dyn TitleMemory, resource: usize) -> Result<bool> {
         && mem.u16_at(resource + 0x12)?.wrapping_sub(1) < mem.u16_at(mem.global(CAPACITY))?)
 }
 
+// 06511CA6 and 065120CF select different members of the same scene bank.
+pub(super) fn scene_member(mem: &dyn TitleMemory, tls: usize, offset: usize) -> Result<usize> {
+    Ok(mem.u64_at(mem.global(SCENE_ROOTS) + 24 * parity(mem, tls)? + offset)? as usize)
+}
+
+// 06511EBC..0651206B, only when the caller selected the zero 0BF69B40 path.
+pub(super) fn declare_targets(
+    mem: &dyn TitleMemory,
+    mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
+) -> Result<usize> {
+    let mut count = 0;
+    let mut record = |resource: usize| -> Result<()> {
+        if registered(mem, resource)? {
+            emit(resource as u64, WHOLE, 0x83)?;
+            count += 1;
+        }
+        Ok(())
+    };
+    let target = mem.global_ptr(TARGET)?;
+    ensure!(target != 0, "missing water target wrapper");
+    record(mem.u64_at(target + 8)? as usize)?;
+    // Stock loads the default once but publishes three separate accesses.
+    let default = mem.global_ptr(DEFAULT_TEXTURE)?;
+    for _ in 0..3 {
+        record(default)?;
+    }
+    let optional = mem.global_ptr(OPTIONAL_TARGET)?;
+    if optional != 0 {
+        record(mem.u64_at(optional + 8)? as usize)?;
+    }
+    Ok(count)
+}
+
 // 0369E959..0369EA0F. The caller declares the selected view's range.
 // Both no-declaration branches rejoin at 0369EA14 before the subpass.
 pub(super) fn declare_caller(
@@ -75,7 +110,7 @@ pub(super) fn declare_caller(
     tls: usize,
     mut emit: impl FnMut(u64, u64, u32) -> Result<()>,
 ) -> Result<usize> {
-    let root = mem.u64_at(mem.global(SCENE_ROOTS) + 24 * parity(mem, tls)?)? as usize;
+    let root = scene_member(mem, tls, 0)?;
     if root == 0 {
         return Ok(0);
     }
@@ -201,6 +236,69 @@ mod tests {
         mem.put_u64(VIEW + 0x12, 0xFEDC_BA98_7654_3210)?;
         mem.put_u8(TLS - tls::THREAD_FLAGS, 2)?;
         Ok(mem)
+    }
+
+    #[test]
+    fn scene_members_follow_the_current_worker_bank() -> Result<()> {
+        let mut mem = inputs()?;
+        for (offset, resource) in [(0, A), (8, B), (24, C), (32, A)] {
+            mem.put_u64(mem.g(SCENE_ROOTS) + offset, resource)?;
+        }
+        assert_eq!(scene_member(&mem, TLS, 0)?, A as usize);
+        assert_eq!(scene_member(&mem, TLS, 8)?, B as usize);
+        mem.put_u8(TLS - tls::THREAD_FLAGS, 2)?;
+        assert_eq!(scene_member(&mem, TLS, 0)?, C as usize);
+        assert_eq!(scene_member(&mem, TLS, 8)?, A as usize);
+        mem.put_u32(mem.g(PARITY), 1)?;
+        assert_eq!(scene_member(&mem, TLS, 8)?, B as usize);
+        Ok(())
+    }
+
+    #[test]
+    fn targets_keep_repeated_defaults_and_filter_unregistered_resources() -> Result<()> {
+        let mut mem = inputs()?;
+        let check = |mem: &FakeMemory, expected: &[u64]| -> Result<()> {
+            let mut keys = vec![];
+            let count = declare_targets(mem, |key, range, access| {
+                assert_eq!((range, access), (WHOLE, 0x83));
+                keys.push(key);
+                Ok(())
+            })?;
+            assert_eq!(count, expected.len());
+            assert_eq!(keys, expected);
+            Ok(())
+        };
+        mem.put_u64(mem.g(DEFAULT_TEXTURE), B)?;
+        assert!(declare_targets(&mem, |_, _, _| panic!("missing wrapper")).is_err());
+        mem.put_u64(mem.g(TARGET), FIRST as u64)?;
+        mem.put_u64(FIRST + 8, A)?;
+        check(&mem, &[A, B, B, B])?;
+        mem.put_u64(mem.g(OPTIONAL_TARGET), SECOND as u64)?;
+        mem.put_u64(SECOND + 8, C)?;
+        check(&mem, &[A, B, B, B, C])?;
+        mem.write(B as usize + 0x12, &4u16.to_le_bytes())?;
+        check(&mem, &[A, C])?;
+        mem.put_u64(FIRST + 8, 0)?;
+        mem.put_u64(SECOND + 8, 0)?;
+        check(&mem, &[])?;
+        Ok(())
+    }
+
+    #[test]
+    fn targets_stop_at_failed_default_declaration() -> Result<()> {
+        let mut mem = inputs()?;
+        mem.put_u64(mem.g(TARGET), FIRST as u64)?;
+        mem.put_u64(FIRST + 8, A)?;
+        mem.put_u64(mem.g(DEFAULT_TEXTURE), B)?;
+        let mut keys = vec![];
+        let result = declare_targets(&mem, |key, _, _| {
+            keys.push(key);
+            ensure!(keys.len() != 3, "second default failed");
+            Ok(())
+        });
+        assert_eq!(keys, [A, B, B]);
+        assert_eq!(result.unwrap_err().to_string(), "second default failed");
+        Ok(())
     }
 
     #[test]

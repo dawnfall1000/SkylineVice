@@ -622,7 +622,20 @@ impl MainViewJob {
                     "row 10 water prefix frame={:?} declared={caller}+{inputs} {prefix:?}", run.recording
                 ));
                 if prefix.active() {
-                    bail!("row 10 active water targets at 06511C69 require native subpasses: {prefix:?}");
+                    let branch = super::water::active_inputs(&mut mem, env.tls, &mut binds.tables)?;
+                    if branch != 0 {
+                        bail!("row 10 water target setup at 06512B24 needs native attachments, 0BF69B40={branch:#x}");
+                    }
+                    let reads = super::water_inputs::declare_targets(&mem, |key, range, kind|
+                        ctx.declare()?.declare_title(0, key, range, kind))?;
+                    log_once("active-water-reads", || format!("row 10 active water declarations={reads}"));
+                    let (binds, _) = services(ctx).context("water targets need main-view bind tables")?;
+                    super::water::target_row(env, &mut binds.tables)?;
+                    let member = super::water_inputs::scene_member(&mem, env.tls, 8)?;
+                    if member != 0 {
+                        bail!("row 10 active water scene callback at 0651215A needs native inputs, member={member:#x}");
+                    }
+                    bail!("row 10 active water view setup at 0651215D needs native attachments");
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

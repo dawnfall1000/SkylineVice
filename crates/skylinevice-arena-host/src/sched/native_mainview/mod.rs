@@ -24,6 +24,7 @@
 mod water;
 mod water_dictionary;
 mod water_inputs;
+mod water_frame;
 pub mod camera;
 pub mod gates;
 pub mod job;

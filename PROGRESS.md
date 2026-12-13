@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69l](docs/engine/boundary-coverage/world62.md#world69l-direct-ground-and-material-families) recorded standard_ground/26 and reached active water subpasses in MainView row 10.
-- **Next** - Map the active water producer, its target lifetimes and subpass consumers at 06511C69.
+- **Last boot** - [world69m](docs/engine/boundary-coverage/world62.md#world69m-active-water-publications) stopped on standard_doublesided/20 before the new water publications.
+- **Next** - Lower the mounted fragment facing input and verify the resulting draw and active water path.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69m)
+- [world69m](docs/engine/boundary-coverage/world62.md#world69m-active-water-publications) passed 342 checks. Normal startup recorded 18 model and 12 proxy pairs. Active water remains unverified.
 
 ### 2026-12-13 (world69l)
 - [world69l](docs/engine/boundary-coverage/world62.md#world69l-direct-ground-and-material-families) expanded mounted direct coverage from 12 to 66 pairs. Normal startup recorded MS2844, then stopped at active water. No completed world image yet.

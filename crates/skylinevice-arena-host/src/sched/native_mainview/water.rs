@@ -174,10 +174,95 @@ pub(super) fn prepare(
     })
 }
 
+// 06511C69..06511EA0. The optional scene binding is unchanged when its
+// wrapper is absent. A present wrapper with a null texture clears the slot.
+pub(super) fn active_inputs(
+    mem: &mut dyn TitleMemory,
+    tls: usize,
+    tables: &mut BindTables,
+) -> Result<u32> {
+    let root = inputs::scene_member(mem, tls, 0)?;
+    let scene = child(mem, root, 0x28)?;
+    if root != 0 && scene == 0 {
+        bail!("06511CE0 missing active water scene at {root:#x}+28h");
+    }
+    let mut bind = |semantic, wrapper| -> Result<()> {
+        // 0092A310 publishes texture+28h to both present domains.
+        let texture = child(mem, wrapper, 8)?;
+        let view = child(mem, texture, 0x28)?;
+        let bound = NonZeroUsize::new(view).map_or(Bound::Null, Bound::Record);
+        tables.bind(Route::Graphics, SlotClass::C0, mem.u16_at(mem.global(semantic))?, bound)?;
+        Ok(())
+    };
+    let optional = child(mem, scene, 0x1f8)?;
+    if optional != 0 {
+        bind(0x0BF6_DB20, optional)?;
+    }
+    let wrapper = mem.global_ptr(0x0BF6_9CC0)?;
+    if wrapper == 0 {
+        bail!("06511D41 missing active water wrapper at 0BF69CC0");
+    }
+    bind(0x0BF6_DB22, wrapper)?;
+    super::water_frame::update(mem, tls)?;
+    tables.mark_frame_dirty();
+    mem.u32_at(mem.global(0x0BF6_9B40))
+}
+
+pub(super) fn target_row(env: JobEnv, tables: &mut BindTables) -> Result<()> {
+    let cells = rows::RowCells::from_image(env.image);
+    // SAFETY: same main-view TLS and rotating row bank as the prefix. A
+    // pending callback must be served before the wrapper marks row 22 bound.
+    let index = unsafe { rows::frame_index(Some(env.tls)) }.context("missing target row TLS")?;
+    let replay = unsafe {
+        rows::replay_with_binding(rows::Wrapper::Rows120ACB0, &cells, 22, Some(index), |callback| -> Result<bool> {
+            bail!("06512094 active water row 22 needs resource publications 02349940 and 02349720, callback={callback:#x}")
+        })?
+    };
+    if let Some(reason) = replay.refusal {
+        bail!("water rotating row 22 at {:#x}: {reason:?}", replay.row);
+    }
+    if let Some(slot) = replay.slot_word {
+        tables.bind_null(Route::GraphicsOnly, SlotClass::C0, slot)?;
+    }
+    rows::mark_native_frame(&replay.lanes, cells.pool, cells.third_semantic, "water row 22");
+    if replay.code == rows::Code::PhaseClear {
+        // SAFETY: the live mask bank has this worker's active row.
+        unsafe { rows::clear_tail(cells.masks + 4 * index as usize) };
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn active_scene_distinguishes_absent_wrapper_from_null_texture() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let tls = 0x10000;
+        let mut tables = BindTables::new(true);
+        mem.write(mem.g(0x0BF6_DB20), &[4, 0, 8, 0])?;
+        mem.put_u64(mem.g(0x0BF6_9CC0), 0x20000)?;
+        mem.put_u64(0x20008, 0x30000)?;
+        mem.put_u64(0x30028, 0x40000)?;
+        mem.put_u32(mem.g(0x0BF6_9B40), 9)?;
+        tables.bind(Route::Graphics, SlotClass::C0, 4, Bound::Record(NonZeroUsize::new(1).unwrap()))?;
+        assert_eq!(active_inputs(&mut mem, tls, &mut tables)?, 9);
+        for compute in [false, true] {
+            let domain = tables.domain(compute).unwrap();
+            assert!(matches!(domain.get(SlotClass::C0, 1).unwrap(), Bound::Record(v) if v.get() == 1));
+            assert!(matches!(domain.get(SlotClass::C0, 2).unwrap(), Bound::Record(v) if v.get() == 0x40000));
+        }
+        mem.put_u64(mem.g(0x0B3D_31E0), 0x50000)?;
+        mem.put_u64(0x50028, 0x60000)?;
+        mem.put_u64(0x601f8, 0x70000)?;
+        active_inputs(&mut mem, tls, &mut tables)?;
+        for compute in [false, true] {
+            assert!(matches!(tables.domain(compute).unwrap().get(SlotClass::C0, 1).unwrap(), Bound::Null));
+        }
+        Ok(())
+    }
 
     #[test]
     fn only_exact_mode_and_low_bit_enter_target_work() {

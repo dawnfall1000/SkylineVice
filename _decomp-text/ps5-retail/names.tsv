@@ -58631,6 +58631,9 @@ va	name	kind
 02348D5D	reference___stack_chk_guard_2348d5d	code
 023490C1	call___stack_chk_fail_23490c1	code
 023490D2	call_atan2f_23490d2	code
+02349700	BindRotatingFrameRow22Inputs	function
+02349720	BindRow22BillboardAndWaterTextures	function
+02349940	PrepareRow22FrameAndWaterResources	function
 0234A608	call_memcpy_234a608	code
 0234A65E	call_memcpy_234a65e	code
 0234A6B4	call_memcpy_234a6b4	code
@@ -171215,6 +171218,16 @@ va	name	kind
 06511C3D	EnterMainViewWaterCallback	code
 06511C4F	TestMainViewWaterMode	code
 06511C5C	TestMainViewWaterEnabledBit	code
+06511C69	BeginActiveWaterTargetInputs	code
+06511D2E	BindWaterSceneSampledInput	code
+06511D45	BindWaterTargetSampledInput	code
+06511D4A	SelectActiveWaterFrameVector	code
+06511DDE	PublishWaterFrameVector	code
+06511EA0	TestActiveWaterTargetBranch	code
+06511F04	DeclareWaterTargetWholeRead	code
+0651206B	DeclareOptionalWaterTargetRead	code
+06512094	BindActiveWaterRotatingRow22	code
+0651215A	InvokeWaterSceneMemberSlot10	code
 0651270F	InvokeWaterViewSlot50	code
 06512A92	reference___stack_chk_guard_6512a92	code
 06512ABC	reference___stack_chk_guard_6512abc	code
@@ -266239,6 +266252,7 @@ va	name	kind
 09ECE250	jpt_537A5CD	data
 09ED09E8	funcs_267F3B8	data
 09ED2950	AlternateWorldQueueSourceSelectors	data
+09ED2B90	RotatingFrameRow22CallbackCell	data
 09ED2BA0	WaterRotatingRow24Callback	data
 09ED3210	funcs_26D3AF3	data
 09ED3240	funcs_22D0BAC	data
@@ -269323,8 +269337,12 @@ va	name	kind
 0BF69270	g_waterPassTargetKey	data
 0BF69298	g_WaterClipFxEffect	data
 0BF69650	g_WaterCombinedReflectionsEffect	data
+0BF69B40	WaterTargetBranchWord	data
+0BF69CC0	WaterTargetSampledWrapper	data
 0BF6D510	g_WaterTexEffect	data
 0BF6DB10	g_waterRecreateRequested	data
+0BF6DB20	WaterSceneSampledSemantic	data
+0BF6DB22	WaterTargetSampledSemantic	data
 0BF6DB28	g_WaterEffect_0BF6DB28	data
 0BF6DBD0	WorldListBlendAndDepthStateIds	data
 0BF6DBD4	WorldListRasterStateId	data

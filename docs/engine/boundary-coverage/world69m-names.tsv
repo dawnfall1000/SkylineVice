@@ -1,0 +1,19 @@
+va	name	kind	comment
+02349700	BindRotatingFrameRow22Inputs	function	ELF relative relocation at 09ED2B90. Calls 02349940 and 02349720 in order then returns true in AL. Active water at 06512094 requests row 22.
+02349720	BindRow22BillboardAndWaterTextures	function	Second row 22 publisher. Starts with default texture 0E769EF0 and semantics 0BF1B022 and 0BF1B024. Also reads billboard depth and water flags.
+02349940	PrepareRow22FrameAndWaterResources	function	First publisher called at 02349704. Includes the 0BF6DB20 and 0BF6DB22 water semantics. Other branches still partial.
+06511C69	BeginActiveWaterTargetInputs	code	World69l reached mode 1 and flags 1. Select the parity root at 0B3D31E0 with stride 24. This observation does not establish a non-null root.
+06511D2E	BindWaterSceneSampledInput	code	If the selected root and its +28h child field +1F8h are present, pass wrapper+8 to 0092A310 with 0BF6DB20.
+06511D45	BindWaterTargetSampledInput	code	Pass [0BF69CC0]+8 texture to 0092A310 with 0BF6DB22. A null texture clears the sampled slot.
+06511D4A	SelectActiveWaterFrameVector	code	Bit 20h of the other scene row at 0BE85980+61B0h selects a 16-byte vector at +1250h or +1260h.
+06511DDE	PublishWaterFrameVector	code	Copy to 0C035430+290h*(TLS thread plus selector)+170h. Mark both contexts dirty and set phase mask bit 5.
+06511EA0	TestActiveWaterTargetBranch	code	Nonzero dword 0BF69B40 goes to 06512B24. Zero starts resource declarations before row 22.
+06511F04	DeclareWaterTargetWholeRead	code	Declare registered wrapper child [0BF69CC0]+8 with 83h. Three default declarations follow at 1F5F, 1FB3 and 2007.
+0651206B	DeclareOptionalWaterTargetRead	code	Non-null wrapper 0BF696C8 and registered child at +8 select a whole 83h declaration.
+06512094	BindActiveWaterRotatingRow22	code	0120ACB0 row 22 before testing parity-selected scene member +8. Callback via 09ED2B90.
+0651215A	InvokeWaterSceneMemberSlot10	code	Scene member +8 callback slot +10h receives a context-indexed entry and 0BF6E058. Only on the selected member path.
+09ED2B90	RotatingFrameRow22CallbackCell	data	ELF R_X86_64_RELATIVE addend 02349700, index 22 in table 09ED2AE0.
+0BF69CC0	WaterTargetSampledWrapper	data	Pointer read at 06511D33 and 06511EBC. Field +8 supplies both a sampled texture and a declaration.
+0BF6DB20	WaterSceneSampledSemantic	data	16-bit sampled ID consumed at 06511D2E for the optional selected scene input.
+0BF6DB22	WaterTargetSampledSemantic	data	16-bit sampled ID consumed at 06511D45 for the target input.
+0BF69B40	WaterTargetBranchWord	data	06511EA0 tests for zero before the target declarations. Meaning of individual values unresolved.
