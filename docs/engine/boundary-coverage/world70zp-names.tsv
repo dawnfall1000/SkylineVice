@@ -1,0 +1,8 @@
+va	name	kind	comment
+0249E366	DispatchSecondaryShallowWaterScene	code	Flags mask 6 selects scene+220750 for 0615B090 independently of bit 0 selecting the primary. For D84A1C0 the secondary scene plus 2D208 equals DA97B18.
+0615C6D6	TestSurfaceWaveHistoryBank	code	Skip update and both filters when scene+2D1E8 is null. Otherwise publish 40h bytes via B177624 and derive current, next and third slots modulo 3 from scene+2D24C.
+0615C9D9	DispatchSurfaceWaveSimUpdate	code	ShallowWaterSim v41 CS1432 side 35 reads next and third history plus scene+2D238. Writes current UAV at scene+2D210+slot*8. Dispatch dimensions scene+2D1CC and +2D1D0 each shifted right 4.
+0615CBF8	DispatchSurfaceWaveSimFilterX	code	ShallowWaterSim v42 CS1433 side 36 reads current and next via B17761C and B17761E. Output UAV scene+2D228 at B177622. Check paired backing with sampled +2D200.
+0615CCD8	DispatchSurfaceWaveSimFilterY	code	ShallowWaterSim v43 CS1434 side 37 reads scene+2D200 via B17761C. Output scene+2D230 via B177622. Candidate sampled partner +2D208 for 0316289C requires generation and writer proof.
+0316289C	SelectWetUpdateSurfaceWaveInput	code	DA97B18 plus 8 selects source backing for final wet record on mask bit 4. Null wrapper takes E769EF0 fallback at 03162955.
+0DA97B18	WaterSurfaceWaveSampledWrapper	data	Observed as wet input at 0316289C and sampled at 025EA495. Candidate secondary scene filter Y partner for D84A1C0 plus 220750 plus 2D208. Verify physical identity before consumption.

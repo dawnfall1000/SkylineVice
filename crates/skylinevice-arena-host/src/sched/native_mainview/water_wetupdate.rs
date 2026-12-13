@@ -233,6 +233,9 @@ mod tests {
                             if shader.key.ordinal == 1427 {
                                 return Ok(());
                             }
+                            if (41..=43).contains(&variation) {
+                                super::super::water_surface_bind::inputs(variation, &shader)?;
+                            }
                             build(&shader)
                         });
                         if let Err(e) = outcome {

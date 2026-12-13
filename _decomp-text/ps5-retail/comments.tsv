@@ -102156,6 +102156,7 @@ va	kind	text
 0249DBCC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0249DBF4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0249DF90	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0249E366	line_rpt	world70zp [4f477b4135b1:2] | Flags mask 6 selects scene+220750 for 0615B090 independently of bit 0 selecting the primary. For D84A1C0 the secondary scene plus 2D208 equals DA97B18.
 0249E627	line_rpt	world70zc [550096ef4bcd:5] | After driver publication at 0249E0EC, test bit 3 at scene+441688. Clear skips origin updates. Set considers nonnull outputs for grids 3..5 then the masked alternate loop at 0249E72A.
 0249E635	line_rpt	world70zk [547aabf9408d:2] | Before the masked loop, grid i in 3..5 runs when last >= i or unsigned (first+3) <= i. D836A88 supplies the origin word. Grids 3 and 4 also use A8FD07E.
 0249E71A	line_rpt	world70zk [547aabf9408d:3] | 061545E0 receives scene+4411E0, origin byte zero and [scene+441380]. Clears grid+C after return. Main scene primary feeds the DC8B538 wetupdate wrapper.
@@ -129979,6 +129980,7 @@ va	kind	text
 0316208C	line_rpt	world70p [9e7de357226b:3] | From 03161F99 when BF5F4E3 zero, require BF5F4DC == 1 and BF5F4DE bit 0. BF5F4E2 selects compute versus graphics context.
 031621CA	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000
 03162324	line_rpt	world70p [9e7de357226b:5] | Stack+1F0 four records at stride 30h followed by up to three from DC8B848 mask. Pair at +20/+28 carries output and view.
+0316289C	line_rpt	world70zp [4f477b4135b1:7] | DA97B18 plus 8 selects source backing for final wet record on mask bit 4. Null wrapper takes E769EF0 fallback at 03162955.
 031629CE	line_rpt	world70p [9e7de357226b:6] | For each work item call slot 1B0 with output and kind 5. All outputs precede the first dispatch.
 03162A1A	line_rpt	world70p [9e7de357226b:7] | Source sampled via texture+28 at B3D3B40, output B3D3B42, optional second texture B3D3B44. 16 bytes at B3D3B46 contain size and two reciprocal coefficients then zero.
 03162AB7	line_rpt	world70zc [550096ef4bcd:8] | Nonzero record+18 is a wrapper from DC8B150 plus 90 per cascade. Read +8 backing and +28 sampled view for B3D3B44 before choosing variation 6. Distinct from interpolation extra BF68DE0.
@@ -229981,6 +229983,10 @@ va	kind	text
 0615B072	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0615B080	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0615B0A7	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0615C6D6	line_rpt	world70zp [4f477b4135b1:3] | Skip update and both filters when scene+2D1E8 is null. Otherwise publish 40h bytes via B177624 and derive current, next and third slots modulo 3 from scene+2D24C.
+0615C9D9	line_rpt	world70zp [4f477b4135b1:4] | ShallowWaterSim v41 CS1432 side 35 reads next and third history plus scene+2D238. Writes current UAV at scene+2D210+slot*8. Dispatch dimensions scene+2D1CC and +2D1D0 each shifted right 4.
+0615CBF8	line_rpt	world70zp [4f477b4135b1:5] | ShallowWaterSim v42 CS1433 side 36 reads current and next via B17761C and B17761E. Output UAV scene+2D228 at B177622. Check paired backing with sampled +2D200.
+0615CCD8	line_rpt	world70zp [4f477b4135b1:6] Role/alias: DispatchSurfaceWaveSimFilterY. | ShallowWaterSim v43 CS1434 side 37 reads scene+2D200 via B17761C. Output scene+2D230 via B177622. Candidate sampled partner +2D208 for 0316289C requires generation and writer proof.
 0615CCEE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0615DAEC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0615DEEF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -360287,6 +360293,7 @@ va	kind	text
 0D82F1E8	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "firevbuffer" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C5BF46; 5 code readers)\nrmap r63 +0x8 (0D82F1F0): g_FirevbufferEmissiveEffect rmap[effects|verified] render.particles: Effect object pointer for "firevbuffer_emissive" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C5BF5B; 1 code readers)
 0D83B8F8	line_rpt	RetailStartupNetworkHeapRawBacking. Static 0x180000-byte CPU backing pointer from the B198EC07 network heap producer.\nrmap r63: rmap[sweep-90|verified] not-renderer: Static 0x180000-byte CPU backing pointer from the B198EC07 network heap producer. (evidence: ELF RIP xref 082D948A; IDA refs 082D948A (InitializeRetailStartupNetworkCpuHeap), 082D94DE (InitializeRetailStartupNetworkCpuHeap), 082EEA2C, 082EEA4C)
 0D83BCB8	line_rpt	r108 [wk-r77-frameseq/ida-queue.tsv] 06F4CD99 stores pointer to 0DCDB950; 0449A674 loads then dereferences it. Separate from C38CA70 timing table.
+0DA97B18	line_rpt	world70zp [4f477b4135b1:8] Role/alias: WaterSurfaceWaveSampledWrapper. | Observed as wet input at 0316289C and sampled at 025EA495. Candidate secondary scene filter Y partner for D84A1C0 plus 220750 plus 2D208. Verify physical identity before consumption.
 0DC8B4C8	line_rpt	world70zk [547aabf9408d:5] | Low dword of the combined store at 0386DFDD. First primary slot at 0386E126 and scene+441308 for grid selection at 0249E63D.\nworld70zk [547aabf9408d:6] 0DC8B4CC (+0x4) Role/alias: OceanLastKeyframeGridIndex. | High dword of the combined store at 0386DFDD. Inclusive grid limit at 0386E11D and scene+44130C at 0249EBB5.
 0DC8B538	line_rpt	world70zk [547aabf9408d:7] | Main scene D84A1C0+441378. At 03162712 the texture at wrapper+8 supplies wetupdate record 3. Adjacent storage record is at DC8B540.\nworld70zk [547aabf9408d:8] 0DC8B540 (+0x8) Role/alias: OceanGridFivePrimaryStorage. | Main scene+441380. When selected, the outer grid five update passes this storage view to 061545E0 at 0249E71A. Separate from the FIFO keyframe bank.
 0DC90B28	line_rpt	world66y [99c0aba52ca4:24] | 00227B60 declares the selected record, 0616FA20 binds it to the graphics constants.

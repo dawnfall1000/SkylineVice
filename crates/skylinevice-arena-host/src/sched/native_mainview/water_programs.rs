@@ -37,6 +37,7 @@ type Entry<T> = Result<Program<T>, String>;
 // with the owning catalog until the producer supplies both live counts.
 enum Shallow {
     Fixed(Arc<TiledPipeline>),
+    Surface(Program<super::water_surface_bind::Input>),
     Indexed(Box<sv_shader::Lowered>),
 }
 
@@ -141,6 +142,9 @@ impl Programs {
                         .and_then(|shader| {
                             if shader.key.ordinal == 1427 {
                                 Ok(Shallow::Indexed(Box::new(shader)))
+                            } else if (41..=43).contains(&variation) {
+                                let inputs = super::water_surface_bind::inputs(variation, &shader)?;
+                                Program::build((shader, inputs), &build).map(Shallow::Surface)
                             } else {
                                 build(shader).map(Shallow::Fixed)
                             }
@@ -148,7 +152,7 @@ impl Programs {
                         .map_err(|e| format!("ShallowWaterSim {variation}: {e:#}"))
                 });
             let state = match &result {
-                Ok(Shallow::Fixed(_)) => "built",
+                Ok(Shallow::Fixed(_) | Shallow::Surface(_)) => "built",
                 Ok(Shallow::Indexed(_)) => "indexed",
                 Err(_) => "failed",
             };
@@ -177,7 +181,7 @@ impl Programs {
         let mut built = 0;
         for result in &programs.shallow {
             match result {
-                Ok(Shallow::Fixed(_)) => built += 1,
+                Ok(Shallow::Fixed(_) | Shallow::Surface(_)) => built += 1,
                 Ok(Shallow::Indexed(code)) => eprintln!(
                     "SkylineVice water prewarm: CS{} awaits engine table counts",
                     code.key.ordinal
@@ -187,6 +191,16 @@ impl Programs {
         }
         eprintln!("SkylineVice ShallowWaterSim prewarm: {built}/41 Vulkan compute pipelines built");
         Ok(programs)
+    }
+
+    pub(super) fn surface(&self, variation: u32) -> Result<Program<super::water_surface_bind::Input>> {
+        let i = super::water_shallow::COMPUTE.binary_search(&variation)
+            .map_err(|_| anyhow::anyhow!("unknown shallow variation {variation}"))?;
+        match &self.shallow[i] {
+            Ok(Shallow::Surface(p)) => Ok(p.clone()),
+            Err(e) => Err(anyhow::anyhow!("{e}")),
+            _ => Err(anyhow::anyhow!("variation {variation} has no surface binding contract")),
+        }
     }
 
     pub(super) fn ocean(&self, variation: usize) -> Result<Program<water_ocean_bind::Input>> {

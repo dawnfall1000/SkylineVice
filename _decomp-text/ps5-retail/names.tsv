@@ -60954,6 +60954,7 @@ va	name	kind
 0249DBE0	ShallowWaterSimStagesDriver	function
 0249DBF4	reference___stack_chk_guard_249dbf4	code
 0249DF90	reference___stack_chk_guard_249df90	code
+0249E366	DispatchSecondaryShallowWaterScene	code
 0249E627	TestOceanWaveStageMask	code
 0249E635	SelectOuterOceanGridUpdates	code
 0249E71A	DispatchOuterOceanGridFive	code
@@ -81956,6 +81957,7 @@ va	name	kind
 0316208C	CheckPhase82WaterUpdate	code
 031621CA	call_sceAgcAcbWaitRegMem_31621ca	code
 03162324	AssembleWetUpdateRecords	code
+0316289C	SelectWetUpdateSurfaceWaveInput	code
 031629CE	DeclareWetUpdateOutputs	code
 03162A1A	BindWetUpdateInputs	code
 03162AB7	ResolveWetUpdateAlternateTexture	code
@@ -165145,6 +165147,9 @@ va	name	kind
 0615ADE0	call___stack_chk_fail_615ade0	code
 0615B090	DispatchShallowWaterSimStages	function
 0615B0A7	reference___stack_chk_guard_615b0a7	code
+0615C6D6	TestSurfaceWaveHistoryBank	code
+0615C9D9	DispatchSurfaceWaveSimUpdate	code
+0615CBF8	DispatchSurfaceWaveSimFilterX	code
 0615CCEE	reference___stack_chk_guard_615ccee	code
 0615DAEC	call___stack_chk_fail_615daec	code
 0615DEE0	DeepOceanTextureRequestSlot	function

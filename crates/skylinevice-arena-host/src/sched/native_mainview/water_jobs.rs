@@ -291,6 +291,15 @@ pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
             // The driver republishes flags at 0249E0EC. A scheduler-entry
             // snapshot alone cannot establish that the masked loop ran.
             let masked = super::water_masked::snapshot(&mem, tls).map(|s| {
+                if let super::water_masked::Driver::Publish(flags) = &s.driver {
+                    // 0249E319..0249E366 selects siblings independently.
+                    for (bits, scene) in [(1, s.scene), (6, s.scene + 0x220750)] {
+                        if flags & bits != 0 {
+                            let wave = super::water_surface_wave::inspect(&mem, image, tls, scene);
+                            detail.push_str(&format!(" surface={wave:?}"));
+                        }
+                    }
+                }
                 (
                     s.scene,
                     s.flags,
