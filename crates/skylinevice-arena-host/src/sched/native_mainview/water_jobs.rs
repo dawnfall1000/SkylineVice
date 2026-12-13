@@ -330,6 +330,15 @@ pub(crate) fn billboard_queue(image: usize, tls: usize, job: JobRef) -> Result<(
 pub(crate) fn wet_update(image: usize, ctx: &mut sv_frame::frame_graph::JobCtx<'_>) -> Result<()> {
     use sv_frame::recording_scope::{Domain, Producer, with_child};
     let m = ImageMemory::live()?;
+    // Job 82 also owns depth processing before the wet update. Diagnose
+    // independent inputs together and preserve the original missing-writer
+    // refusal in the consumer until this operation can actually record.
+    let job = ctx.job;
+    let depth = with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
+        || super::depth_processing::prepare(&m, image, ctx))?;
+    if let Err(error) = depth {
+        super::job::log_once("depth-processing-inputs", || format!("job82 depth processing refused: {error:#}"));
+    }
     if let Some(Route::Wet { dependency }) = select(&m, &ctx.job)? {
         let job = ctx.job;
         with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },

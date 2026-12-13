@@ -6,8 +6,9 @@ from pathlib import Path
 
 
 _MARKER = "unowned render job skipped"
+_SKIP_PREFIX = _MARKER + " (logged once): "
 _SKIP = re.compile(
-    r" \(logged once\): type (\d+) fn ([\da-fA-F]{8}) arg 0x[\da-fA-F]+ flags 0x[\da-fA-F]+\b"
+    re.escape(_SKIP_PREFIX) + r"type (\d+) fn ([\da-fA-F]{8}) arg 0x[\da-fA-F]+ flags 0x[\da-fA-F]+\b"
 )
 
 
@@ -33,6 +34,25 @@ def job_entries(root):
             )]
 
 
+def _events(path, stock):
+    with path.open(encoding="utf-8", errors="replace") as source:
+        for number, line in enumerate(source, 1):
+            # Several threads can write messages on the same physical line.
+            for marker in re.finditer(_MARKER, line):
+                skip = _SKIP.match(line, marker.start())
+                if not skip:
+                    raise ValueError(f"malformed job skip at {path}:{number}")
+                if int(skip[2], 16) in stock:
+                    raise ValueError(f"stock job {skip[2]} skipped at {path}:{number}")
+            for match in re.finditer(r"\btype (\d+) fn ([\da-fA-F]{8})\b", line):
+                offset = match.start()
+                label = ("stock" if line.endswith("stock render job: ", 0, offset) else
+                         "refused" if line.endswith("refused render job: ", 0, offset) else
+                         "native_failed" if line.endswith("failed: ", 0, offset) else
+                         "skipped" if line.endswith(_SKIP_PREFIX, 0, offset) else "unclassified")
+                yield number, offset, int(match[1]), int(match[2], 16), label
+
+
 def audit_jobs(root: Path, output: Path, logs: list[Path]):
     """Count unique type/body pairs. The dispatcher logs only the first skip per body."""
     graph = root / "crates/sv-frame/src/frame_graph"
@@ -47,34 +67,27 @@ def audit_jobs(root: Path, output: Path, logs: list[Path]):
     details = {}
     skips = Counter()
     first = {}
-    for path in logs:
-        with path.open(encoding="utf-8", errors="replace") as source:
-            for number, line in enumerate(source, 1):
+    if len({path.name.casefold() for path in logs}) != len(logs):
+        raise ValueError("duplicate job log basename")
+    per_log = {path.name: 0 for path in logs}
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "job_events.tsv").open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow(["log", "line", "marker_char_offset", "job_type", "job_fn", "outcome"])
+        for path in logs:
+            for number, offset, kind, fn, label in _events(path, stock):
+                writer.writerow([path.name, number, offset, kind, f"{fn:08X}", label])
+                per_log[path.name] += 1
+                key = kind, fn
                 location = f"{path}:{number}"
-                for match in re.finditer(r"\btype (\d+) fn ([\da-fA-F]{8})\b", line):
-                    key = int(match[1]), int(match[2], 16)
-                    reports[key] += 1
-                    prefix = line[:match.start()]
-                    label = ("stock" if prefix.endswith("stock render job: ") else
-                             "refused" if prefix.endswith("refused render job: ") else
-                             "native_failed" if prefix.endswith("failed: ") else
-                             "skipped" if _MARKER in prefix else "unclassified")
-                    details.setdefault(key, {}).setdefault(label, location)
-                if _MARKER not in line:
-                    continue
-                for tail in line.split(_MARKER)[1:]:
-                    match = _SKIP.match(tail)
-                    if not match:
-                        raise ValueError(f"malformed job skip at {location}")
-                    key = int(match[1]), int(match[2], 16)
-                    if key[1] in stock:
-                        raise ValueError(f"stock job {match[2]} skipped at {location}")
+                reports[key] += 1
+                details.setdefault(key, {}).setdefault(label, location)
+                if label == "skipped":
                     skips[key] += 1
                     first.setdefault(key, location)
 
     counts = dict(stock=0, ownership_unverified=0, observed_skipped=0,
                   observed_skipped_outside_table=0)
-    output.mkdir(parents=True, exist_ok=True)
     with (output / "jobs.tsv").open("w", encoding="utf-8", newline="") as out:
         writer = csv.writer(out, delimiter="\t", lineterminator="\n")
         writer.writerow(["job_type", "job_fn", "table_rows", "status", "skip_reports", "first_skip", "reports", "first_by_outcome"])
@@ -91,4 +104,4 @@ def audit_jobs(root: Path, output: Path, logs: list[Path]):
             writer.writerow([kind, f"{fn:08X}", table[key], status, skips[key], first.get(key, "-"),
                              reports[key], ";".join(f"{k}@{v}" for k, v in details.get(key, {}).items()) or "-"])
     return dict(table_rows=table.total(), table_pairs=len(table), pairs=sum(counts.values()),
-                skip_reports=skips.total(), **counts)
+                skip_reports=skips.total(), events=reports.total(), per_log=per_log, **counts)

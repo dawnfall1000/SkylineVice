@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
+use std::sync::Arc;
 
 const MAX_SCENE_MIP_LEVELS: usize = 16;
 
@@ -76,13 +77,62 @@ impl SceneMipChain {
             return Ok(owner.insert(Box::new(chain)));
         }
         let chain = owner.as_deref().context("missing scene mip chain")?;
+        chain.check_request(device, output_generation, shape)?;
+        Ok(chain)
+    }
+
+    fn check_request(&self, device: &Device, generation: u64, shape: SceneMipShape) -> Result<()> {
         ensure!(
-            chain.output_generation == output_generation
-                && chain.shape == shape
-                && chain.device.handle() == device.handle(),
+            self.output_generation == generation
+                && self.shape == shape
+                && self.device.handle() == device.handle(),
             "scene mip chain requires retirement before replacement"
         );
+        Ok(())
+    }
+
+    /// The writable float pair is leased by command recordings. Allocate in
+    /// its final shared owner before publishing addresses of the view cells.
+    ///
+    /// # Safety
+    /// The instance, physical and logical device must match. The device must
+    /// outlive all leases, including recordings retained until GPU completion.
+    pub unsafe fn get_or_create_writable<'owner>(
+        owner: &'owner mut Option<Arc<Self>>,
+        instance: &Instance,
+        physical: vk::PhysicalDevice,
+        device: &Device,
+        output_generation: u64,
+        shape: SceneMipShape,
+    ) -> Result<&'owner Self> {
+        ensure!(shape.levels == 2 && shape.format == vk::Format::R32_SFLOAT,
+            "invalid writable scene mip recipe");
+        if owner.is_none() {
+            let chain = unsafe {
+                Self::create(instance, physical, device, output_generation, shape, IMAGE_USAGE, false)
+            }?;
+            return Ok(owner.insert(Arc::new(chain)));
+        }
+        let chain = owner.as_deref().context("missing writable scene mip chain")?;
+        chain.check_request(device, output_generation, shape)?;
         Ok(chain)
+    }
+
+    pub fn shape(&self) -> SceneMipShape {
+        self.shape
+    }
+
+    /// Backing token followed by the two writable tokens in engine order.
+    pub fn writable_publication(&self) -> Result<[usize; 3]> {
+        ensure!(self.shape.levels == 2 && self.shape.format == vk::Format::R32_SFLOAT
+            && self.image != vk::Image::null() && self.sampled_chain != vk::ImageView::null()
+            && self.storage_mips().iter().all(|&view| view != vk::ImageView::null()),
+            "invalid writable scene mip views");
+        Ok([
+            std::ptr::from_ref(self.sampled_chain()).addr(),
+            std::ptr::from_ref(&self.storage_mips()[0]).addr(),
+            std::ptr::from_ref(&self.storage_mips()[1]).addr(),
+        ])
     }
 
     /// Dedicated packed display root from ELF 03868F2D. Stock creates one

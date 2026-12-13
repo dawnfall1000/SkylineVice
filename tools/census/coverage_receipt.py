@@ -114,6 +114,22 @@ def require_contracts(summary):
         _require("archive/closure_delta.tsv" in reports and "closure_delta" in summary,
                  "missing closure delta")
     expected = {Path(p).name for p in summary["manifest"]["logs"]} | set(summary["runtime"]["companions"])
+    for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions",
+                 "coverage", "pass_evidence", "jobs"):
+        _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
+    jobs = summary["jobs"]
+    _require(set(jobs["per_log"]) == expected and sum(jobs["per_log"].values()) == jobs["events"],
+             "job event log mismatch")
+    _require(summary["writer_mentions"]["occurrences"] ==
+             summary["operations"].get("classifications", {}).get("missing_writer", 0),
+             "writer mention mismatch")
+    ledger = summary["obligations"]
+    _require(ledger["passes"] == summary["families"]["passes"], "obligation pass mismatch")
+    for field in ("descriptors", "refused", "empty"):
+        _require(ledger.get(field, 0) == sum(summary["bindings"][m].get(field, 0) for m in ("init", "main")),
+                 f"obligation {field} mismatch")
+    _require(sum(ledger.get(k, 0) for k in ("read", "write", "static_sampler")) ==
+             ledger.get("descriptors", 0), "unclassified descriptor")
     per_log = summary["operations"]["per_log"]
     _require(set(per_log) == expected, "operation log set mismatch")
     _require({k: v["lines"] for k, v in per_log.items()} ==
@@ -165,6 +181,12 @@ def verify(batch, *, contracts=False):
         _require(actual == digest, f"stale SHA-256 for {path}")
     if contracts:
         require_contracts(summary)
+        if summary.get("boundary", {}).get("status") == "inventoried":
+            if __package__:
+                from .boot_window import check_window
+            else:
+                from boot_window import check_window
+            _require(summary.get("window_logs") == check_window(logs), "unverified boot window")
     checksum = summary.pop("summary_sha256", None)
     _require(_digest(checksum), "missing or invalid summary_sha256")
     _require(checksum == _seal(summary), "coverage summary changed (summary_sha256 mismatch)")

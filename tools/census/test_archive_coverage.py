@@ -131,6 +131,22 @@ class Coverage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong model"):
             audit.routes(self.root, *self.verify()[:2])
 
+    def test_stitched_draws_and_refusals(self):
+        log = self.root / "boot.err"
+        log.write_text("native model phase 0 refused: a pass 0: unsupported"
+                       "SkylineVice native model phase 2 refused: b pass 1: missing")
+        hits = audit.observations([log], {("a", 0): {}, ("b", 1): {}}, {})
+        self.assertEqual(set(hits), {("a", 0), ("b", 1)})
+        self.assertFalse(any(audit.single_event_lines(hits, {}).values()))
+
+    def test_direct_and_indirect_draws_share_one_physical_line(self):
+        stages, passes, _ = self.verify()
+        log = self.root / "boot.err"
+        log.write_text("".join("observed model mesh " + route +
+                               " recorded: effect=surface pass=0 stage=StageId { family: 0, ordinal: 2 }"
+                               for route in ("direct", "indirect")))
+        self.assertEqual(len(audit.observations([log], passes, stages)["surface", 0]), 2)
+
     def test_stale_recording(self):
         stages, passes, _ = self.verify()
         log = self.root / "boot.err"

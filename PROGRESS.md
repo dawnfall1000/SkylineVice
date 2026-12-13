@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72k](docs/engine/boundary-coverage/world62.md#world72k-water-pipeline-and-depth-writer) Water pass 12 pipeline and descriptor writes succeeded. Input transitions stopped before recording on the missing scene13 depth writer.
-- **Next** - Implement job 82 deferred_tiled depth processing CS280 and verify its scene13 output reaches the water draw.
+- **Last boot** - [world72l](docs/engine/boundary-coverage/world62.md#world72l-depth-inputs-and-coverage-windows) Job 82 selected CS280. Nine resources resolved, eleven bindings and one stride failed. Water still needs the scene13 write.
+- **Next** - Recover inherited job 82 publications, weathering flags, D170 and B656. Verify CS280 writes before water samples scene13.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72l)
+- [world72l](docs/engine/boundary-coverage/world62.md#world72l-depth-inputs-and-coverage-windows) Added depth acquisition and mip leases. The coverage scan checks boot windows, event offsets and every mounted descriptor obligation. Six historical logs were missing from the prior scan.
 
 ### 2026-12-13 (world72k)
 - [world72k](docs/engine/boundary-coverage/world62.md#world72k-water-pipeline-and-depth-writer) World72j and world72k booted normally through the intro. Twenty host tests, one device feature test and 147 census tests passed. The post-boot secondary cleanup is unit tested only.

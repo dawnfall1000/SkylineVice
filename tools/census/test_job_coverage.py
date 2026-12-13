@@ -53,6 +53,29 @@ class JobCoverage(unittest.TestCase):
         self.assertEqual(rows[0]["skip_reports"], "2")
         self.assertEqual(rows[0]["table_rows"], "2")
 
+    def test_stitched_jobs_keep_local_outcome_and_log_identity(self):
+        prefix = self.skip(32, "011F50E0").rstrip() + " next "
+        self.log.write_text("first\n" + prefix + "type 65 fn 02e33460\n")
+        current = self.root / "current.err"
+        current.write_text("refused render job: type 32 fn 011F50E0\n")
+        companion = self.root / "current.out"
+        companion.write_text("")
+        totals = audit_jobs(self.root, self.output, [self.log, current, companion])
+        self.assertEqual(totals["events"], 3)
+        self.assertEqual(totals["skip_reports"], 1)
+        self.assertEqual(totals["per_log"], {"boot.err": 2, "current.err": 1, "current.out": 0})
+        with (self.output / "job_events.tsv").open(encoding="utf-8") as file:
+            rows = list(csv.DictReader(file, delimiter="\t"))
+        self.assertEqual([r["outcome"] for r in rows], ["skipped", "unclassified", "refused"])
+        self.assertEqual(rows[1], dict(log="boot.err", line="2", marker_char_offset=str(len(prefix)),
+                                       job_type="65", job_fn="02E33460", outcome="unclassified"))
+        self.assertEqual(rows[2]["log"], current.name)
+        self.assertIn("unclassified@", (self.output / "jobs.tsv").read_text())
+
+    def test_duplicate_basename(self):
+        with self.assertRaisesRegex(ValueError, "duplicate job log basename"):
+            audit_jobs(self.root, self.output, [self.log, self.root / "other" / "BOOT.err"])
+
     def test_skip_contradictions(self):
         for line, reason in [(self.skip(65, "011F5060"), "stock job"),
                              (self.skip(32, "011F50E0") + "unowned render job skipped", "malformed")]:

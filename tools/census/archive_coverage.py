@@ -11,9 +11,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
-    from . import closure_delta, refusal_impact, shader_integrity, root_sources
+    from . import boot_window, obligations, closure_delta, refusal_impact, shader_integrity, root_sources
     from .binding_coverage import audit_bindings
-    from .operation_gaps import audit_operations, audit_image_gaps, audit_writers
+    from .operation_gaps import audit_operations, audit_image_gaps, audit_writers, audit_writer_mentions
     from . import coverage_matrix, coverage_receipt
     from .pass_evidence import write_evidence
     from .shallow_coverage import read_shallow
@@ -24,9 +24,9 @@ if __package__:
     from .water_receipts import audit_water
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
-    import closure_delta, refusal_impact, shader_integrity, root_sources
+    import boot_window, obligations, closure_delta, refusal_impact, shader_integrity, root_sources
     from binding_coverage import audit_bindings
-    from operation_gaps import audit_operations, audit_image_gaps, audit_writers
+    from operation_gaps import audit_operations, audit_image_gaps, audit_writers, audit_writer_mentions
     import coverage_matrix, coverage_receipt
     from pass_evidence import write_evidence
     from shallow_coverage import read_shallow
@@ -113,11 +113,37 @@ def routes(batch, stages, passes):
     return results
 
 
-def observations(logs, passes, stages):
+_DRAW = re.compile(r"observed model mesh (?:[\w-]+ )*recorded:|mesh list recorded graph=|"
+                   r"observed meshlet material recorded:|native model phase \d+ refused:")
+
+
+def _draw_messages(src):
+    for n, line in enumerate(src, 1):
+        hits = list(_DRAW.finditer(line))
+        for i, hit in enumerate(hits):
+            end = hits[i + 1].start() if i + 1 < len(hits) else len(line)
+            yield n, hit.start(), line[hit.start():end].split("SkylineVice ", 1)[0]
+
+
+def single_event_lines(events, warm):
+    """Leave every marker uncredited on lines with multiple candidate passes."""
+    all_hits = {k: events.get(k, []) + [("prewarm_" + s, log, n) for s, log, n in warm.get(k, [])]
+                for k in events.keys() | warm.keys()}
+    counts = Counter((log, n) for hits in all_hits.values() for _, log, n in hits)
+    return {k: [h for h in hits if counts[h[1:]] == 1] for k, hits in all_hits.items()}
+
+
+def observations(logs, passes, stages, out=None):
     evidence = defaultdict(list)
+
+    def record(key, kind):
+        if out is not None:
+            out.writerow([log.name, n, pos, kind, *(key or ("-", "-"))])
+        if key is not None:
+            evidence[key].append((kind, log.name, n))
     for log in logs:
         with log.open(encoding="utf-8", errors="replace") as src:
-            for n, line in enumerate(src, 1):
+            for n, pos, line in _draw_messages(src):
                 if "observed model mesh " in line and " recorded:" in line:
                     match = re.search(r"effect=(\S+) pass=(\d+) stage=StageId \{ family: 0, ordinal: (\d+)", line)
                     kind = "model_recorded"
@@ -130,7 +156,7 @@ def observations(logs, passes, stages):
                     key = match[1], int(match[3])
                     check(key in passes and "5-" + match[2] in passes[key]["stages"].split(","),
                           f"unknown meshlet material {key} at {log}:{n}")
-                    evidence[key].append(("meshlet_recorded", log.name, n))
+                    record(key, "meshlet_recorded")
                     continue
                 elif "native model phase" in line and "refused:" in line:
                     match = re.search(r'model mesh effect=Some\("([^"]+)"\) pass=Some\((\d+)\)', line)
@@ -138,6 +164,7 @@ def observations(logs, passes, stages):
                         match = re.search(r"(\S+) pass (\d+):", line)
                     kind = "model_refused"
                     if not match:
+                        record(None, kind)
                         continue  # no pass identity to compare
                 else:
                     continue
@@ -150,7 +177,7 @@ def observations(logs, passes, stages):
                     check(stage in passes[key]["stages"].split(","), f"stale stage {key} at {log}:{n}")
                     if proxy:
                         check(int(match[4],16) == int(stages[stage]["code_hash"],16), f"stale proxy hash {key}")
-                evidence[key].append((kind, log.name, n))
+                record(key, kind)
     return evidence
 
 
@@ -253,6 +280,8 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     root = batch / "archive"
     receipt = root / "verified.json"
     receipt.unlink(missing_ok=True)
+    if require_boundary:
+        boot_window.check_window(logs)
     (root / "handout_gaps.tsv").unlink(missing_ok=True)
     (root / "all_handouts.tsv").unlink(missing_ok=True)
     (root / "request_order.tsv").unlink(missing_ok=True)
@@ -312,22 +341,28 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     tests = routes(batch, stages, passes)
     summary["shader_integrity"] = shader_integrity.check_consumers(root, catalogs, rows, data, MEMBERS)
     summary["probe_failures"] = shader_integrity.write_failures(root, catalogs, tests)
-    events = observations(logs, passes, stages)
+    with (root / "draw_events.tsv").open("w", encoding="utf-8", newline="") as stream:
+        out = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        out.writerow("log line offset kind effect pass".split())
+        events = observations([*logs, *companion_logs], passes, stages, out)
     warm = read_shallow(logs, stages, passes, require_shallow)
     summary['require_shallow'] = require_shallow
     summary["evidence"] = write_evidence(root, catalogs, rows(root / "decode.tsv"),
                                          tests, events, warm, logs)
-    summary["jobs"] = audit_jobs(repo, root, logs)
+    summary["jobs"] = audit_jobs(repo, root, [*logs, *companion_logs])
+    summary["writer_mentions"] = audit_writer_mentions(root, [*logs, *companion_logs])
     if boundary.get("walk"):
         summary["root_sources"] = root_sources.check_roots(batch, repo, rows)
     summary["patches"] = audit_patches(root, logs)
     summary["water"] = audit_water(root, logs)
-    summary["runtime"] = audit_runtime(root, logs, {
-        k: events.get(k, []) + [("prewarm_" + s, log, n) for s, log, n in warm.get(k, [])]
-        for k in events.keys() | warm.keys()}, companion_logs=companion_logs)
+    summary["runtime"] = audit_runtime(root, logs, single_event_lines(events, warm),
+                                       companion_logs=companion_logs)
     print("Latest unjoined blocker candidates by priority", summary["runtime"]["last_blocker_candidates"])
     techniques(root, catalogs, tests, events)
     summary["observations"] = Counter(k for hits in events.values() for k, _, _ in hits)
+    with (root / "draw_events.tsv").open(encoding="utf-8", newline="") as stream:
+        accounted = Counter(r["kind"] for r in csv.DictReader(stream, delimiter="\t") if r["effect"] != "-")
+    check(accounted == summary["observations"], "lost draw observations")
     mesh = [tests[key] for key, p in passes.items() if p["kind"] == "fast_launch"]
     summary["routes"] = {route: dict(tested=len(mesh),
         passed=sum(t.get(route) == success for t in mesh))
@@ -336,6 +371,8 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         "both" if t["model"] == "planned" and t["proxy"] == "ok" else
         "model_only" if t["model"] == "planned" else
         "proxy_only" if t["proxy"] == "ok" else "neither" for t in mesh)
+    if require_boundary:
+        summary["window_logs"] = boot_window.check_window(logs)
     summary["scope"] = "archive accounting only"
     summary["untested"] = {route: sum(
         member != "main" or route not in tests.get(key, {})
@@ -362,13 +399,14 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["boundary"] = boundary
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
     summary["families"] = coverage_matrix.technique_families(root, catalogs, rows, logs)
+    summary["obligations"] = obligations.audit(root, catalogs, rows, [*logs, *companion_logs])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
     if "root_sources" in summary:
         reports.append(root / "root_sources.tsv")
     if "closure_delta" in summary:
         reports.append(root / "closure_delta.tsv")
-    reports.extend(root / f"{name}.tsv" for name in ("image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:
@@ -398,5 +436,11 @@ if __name__ == "__main__":
     parser.add_argument("--require-shallow", action="store_true",
                         help="require complete per-variation prewarm receipts in the last log")
     parser.add_argument("--require-boundary", action="store_true", help="require a matching staged PE census")
+    parser.add_argument("--boot-window", nargs=2, type=Path, metavar=("FIRST", "LAST"),
+                        help="include all local world boots between these two logs by modification time")
     args = parser.parse_args()
+    if args.boot_window:
+        if args.logs:
+            parser.error("choose either explicit logs or --boot-window")
+        args.logs = boot_window.window(*args.boot_window)
     audit(args.batch, shader_argument(parser, args.archive), args.logs, args.scarlett, args.require_shallow, args.require_boundary)

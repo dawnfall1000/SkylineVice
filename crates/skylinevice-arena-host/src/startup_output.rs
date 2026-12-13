@@ -2694,16 +2694,16 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_rw_mips(
         let mut owner = SCENE_RW_MIPS.lock().ok().context("startup writable scene mip lock poisoned")?;
         let (chain, publication) = &mut *owner;
         ensure!(previous == *publication, "foreign writable scene mip publication");
+        ensure!(previous == match chain.as_ref() {
+            Some(owner) => owner.writable_publication()?,
+            None => [0; 3],
+        }, "writable scene mip publication does not match owner");
         let extent = scene_extent(&fields);
         let shape = SceneMipShape { extent, format: vk::Format::R32_SFLOAT, levels: 2 };
         let chain = with_startup_device(|instance, physical, device| unsafe {
-            SceneMipChain::get_or_create(chain, instance, physical, device, generation, shape)
+            SceneMipChain::get_or_create_writable(chain, instance, physical, device, generation, shape)
         })?;
-        *publication = [
-            std::ptr::from_ref(chain.sampled_chain()).addr(),
-            std::ptr::from_ref(&chain.storage_mips()[0]).addr(),
-            std::ptr::from_ref(&chain.storage_mips()[1]).addr(),
-        ];
+        *publication = chain.writable_publication()?;
         eprintln!("SkylineVice scene writable mips {}x{} image {:?}, mip bindings {:?}",
             extent.width, extent.height, chain.image(), chain.storage_mips());
         Ok(std::ptr::from_ref(publication).addr())

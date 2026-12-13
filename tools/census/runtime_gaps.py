@@ -26,7 +26,7 @@ _STOP = re.compile(r"\b(?:failed\s*:|refused\s*:|panic(?:ked)?\b|fatal\b|crash(?
 # These are the event spellings in archive_coverage.observations. A second
 # renderer diagnostic can be interleaved before the line terminator.
 _EVENT = {
-    "model_recorded": re.compile(r"observed model mesh (?:indirect )?(recorded):"),
+    "model_recorded": re.compile(r"observed model mesh (?:[\w-]+ )*?(recorded):"),
     "proxy_recorded": re.compile(r"mesh list (recorded) graph="),
     "meshlet_recorded": re.compile(r"observed meshlet material (recorded):"),
     "model_refused": re.compile(r"native model phase \d+ (refused):"),

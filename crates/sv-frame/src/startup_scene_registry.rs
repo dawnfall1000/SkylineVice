@@ -15,8 +15,22 @@ pub static SCENE_TARGETS: Mutex<[Option<Box<PublishedSceneTarget>>; 27]> =
 
 pub static SCENE_MIPS: Mutex<[Option<Box<SceneMipChain>>; 5]> = Mutex::new([const { None }; 5]);
 
-pub static SCENE_RW_MIPS: Mutex<(Option<Box<SceneMipChain>>, [usize; 3])> =
+pub static SCENE_RW_MIPS: Mutex<(Option<Arc<SceneMipChain>>, [usize; 3])> =
     Mutex::new((None, [0; 3]));
+
+/// Lease one exact storage view under the same lock as publication and
+/// retirement. The sampled backing token is never a writable descriptor.
+pub fn acquire_writable_scene_mip(token: usize) -> anyhow::Result<Option<(Arc<SceneMipChain>, u32)>> {
+    let owner = SCENE_RW_MIPS.lock().map_err(|_| anyhow::anyhow!("scene mip owner poisoned"))?;
+    let (root, tokens) = &*owner;
+    let Some(chain) = root else {
+        anyhow::ensure!(*tokens == [0; 3], "stale writable scene mip tokens");
+        return Ok(None);
+    };
+    anyhow::ensure!(*tokens == chain.writable_publication()?, "foreign writable scene mip publication");
+    Ok(tokens[1..].iter().position(|&cell| cell == token)
+        .map(|level| (Arc::clone(chain), level as u32)))
+}
 
 pub static SCENE_ATTACHMENTS: Mutex<[Option<PublishedSceneAttachment>; 17]> =
     Mutex::new([const { None }; 17]);

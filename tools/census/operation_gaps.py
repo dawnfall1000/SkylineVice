@@ -67,6 +67,59 @@ def audit_operations(root: Path, logs: list[Path]) -> dict:
     return {"occurrences": sum(totals.values()), "classifications": dict(totals), "per_log": per_log}
 
 
+_MESSAGE_BREAK = re.compile(r"SkylineVice\s|;|\|")
+_COMPUTE_ID = re.compile(r"\bCS([0-9]+)\b", re.I)
+
+
+def audit_writer_mentions(root: Path, logs: list[Path]) -> dict:
+    """Keep all missing-writer mentions independent of the narrower slot parser.
+
+    A local CS number names a mentioned stage only. It does not identify a
+    member, a selected pass or the missing producer.
+    """
+    if len({p.name.casefold() for p in logs}) != len(logs):
+        raise ValueError("duplicate boot log basename")
+    root.mkdir(parents=True, exist_ok=True)
+    occurrences = identified = 0
+    with (root / "writer_mentions.tsv").open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow("log line marker_char_offset stage excerpt".split())
+        for log in logs:
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                for number, line in enumerate(stream, 1):
+                    if line.isascii():
+                        lower = line.lower()
+                        if "writer" not in lower and "producer" not in lower:
+                            continue
+                    # Match on the original line to preserve offsets and the
+                    # same counter exclusions and rule precedence as audit_operations.
+                    breaks = iter(_MESSAGE_BREAK.finditer(line))
+                    boundary = next(breaks, None)
+                    left = 0
+                    stages = None
+                    for marker in _MARKER.finditer(line):
+                        if marker.lastgroup != "missing_writer":
+                            continue
+                        while boundary and boundary.start() < marker.start():
+                            left = boundary.end()
+                            boundary = next(breaks, None)
+                            stages = None
+                        right = boundary.start() if boundary else len(line)
+                        if stages is None:
+                            matches = list(_COMPUTE_ID.finditer(line, left, right))
+                            stages = {hit[1] for hit in matches}
+                        start = max(left, marker.start() - 144)
+                        end = min(right, marker.end() + 256)
+                        excerpt = " ".join(line[start:end].split())
+                        stage = "-"
+                        if len(stages) == 1 and any(start <= hit.start() and hit.end() <= end for hit in matches):
+                            stage = "5-" + next(iter(stages))
+                            identified += 1
+                        writer.writerow([log.name, number, marker.start(), stage, excerpt])
+                        occurrences += 1
+    return {"occurrences": occurrences, "identified": identified}
+
+
 _WRITERS = re.compile(r"\bCS(\d+) needs writers\b")
 _SLOT = re.compile(r"(USER\[\d+\][^\s\"]*) record=([0-9a-fA-F]+)\b")
 

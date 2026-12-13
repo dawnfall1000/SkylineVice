@@ -17,6 +17,26 @@ The scan checks inventory completeness separately from execution. The denominato
 
 For a new producer family, derive both sides independently from the catalog or original binary. Include sibling variations, optional stages, empty operations and failure continuations. Add a report to the receipt hash list. Exercise missing, duplicate, stale and ambiguous identities in tests. Require a producer and consumer to share a resource generation and a compatible range before claiming a live dependency. Link recorded commands to the submitting queue and completion value before advancing execution status. Never use a matching stage ordinal, a nearby log line or a Scarlett request as that proof.
 
+## Scan all available boots in a period
+
+Run the boundary census first. Populate the mounted probe files as described below, then use an explicit start and end log. This example includes the six previously omitted boots between world70za and world70zi.
+
+```powershell
+py -3.12 -B tools/census/archive_coverage.py target/world72l --boot-window target/ps5-kyty-world70za.log.err target/ps5-kyty-world72l.log.err --archive F:/GTAVIPS5/shaders.rpf --scarlett E:/SkylineVice-Scarlett --require-shallow --require-boundary
+py -3.12 -B tools/census/coverage_receipt.py target/world72l --require-contracts
+```
+
+A strict boundary audit checks the full local world log window even when given individual paths. Use a fresh batch for a new build. The last selected error log determines the current draw and prewarm fields. Companion streams contribute diagnostics. Check the local file timestamps before using copied logs.
+
+Read these reports under the batch's `archive/` directory.
+
+| File | How to use it |
+| --- | --- |
+| `descriptor_obligations.tsv` | Filter by member, effect ID, pass and stage. Each reflection result retains a row, with repeated rows per matched compute diagnostic. Use the summary for unique inventory counts. |
+| `compute_mentions.tsv` | Inspect unparsed and ambiguous CS tokens, scalar errors and origin details that did not join. A CS token alone gives no execution credit. |
+| `job_events.tsv` and `draw_events.tsv` | Filter on the exact stream name for the current run. Check the offset when several events share a line. |
+| `writer_mentions.tsv` | Start here for all recognized missing-writer markers. Use `writer_gaps.tsv` and `image_gaps.tsv` for narrower record and image matches. |
+
 ## Finding the next missing operation
 
 Start with `archive/technique_families.tsv`. Each row groups all passes under the mounted member, effect ID and technique ID. Its priority starts at the most urgent sibling's priority. The latest log can raise it to priority 1 through a technique-name token of six or more characters or a verified producer marker. The water draw marker at 065143DD uses callback 062D9FD0 and technique ID even when no pass was selected. Name matches can be ambiguous. See `last_log_lines` for the candidate lines. The pass and variation lists are parallel. The lead list identifies the highest-ranked individual passes before any family promotion. Each reason names its own affected pass ordinals. The first Scarlett candidate is a scheduling hint only. Use `priorities.tsv` for each pass's own arrival and evidence. A missed or duplicated sibling invalidates the batch even if its replacement has the same stages.

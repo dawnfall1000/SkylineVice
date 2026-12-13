@@ -2770,3 +2770,22 @@ World72k line 11239 reports the missing tracked R32_SFLOAT image. The same strea
 Next implement the selected depth operation in job 82 with its original ordering and visibility. Follow native_lighting record::Kernel::DepthPrefix(5), PreparedLighting::scene13_write and the startup_scene_registry lease. Check all 22 inputs and outputs, generation and consumer range before claiming the write. A creation clear cannot replace classification.
 
 The [seven new names](world72k-names.tsv) passed [canonical reopen verification](world72k-verify.tsv). All eight affected Hex-Rays bodies regenerated under `target/pseudoc` without fallbacks. The expanded `image_gaps.tsv` joins line 11239 to creation line 157 and the earlier job skip while leaving content unknown. The world72k coverage receipt passed after this addition.
+
+### world72l Depth inputs and coverage windows
+
+Normal Kyty startup with the staged PE and boundary walk in `target/world72l` reached the menu, intro and world loading path. The boot reported 450 Bink frames and 434 effects served. The last main-view failure was water's missing tracked R32_SFLOAT writer. The scanner can now relate that failure to a partial upstream acquisition without giving it GPU credit.
+
+Job 82 selected the secondary context and requested 160 × 90 × 1 groups. The existing named selector and scene output sites in the world72k IDA batch identify the main member, effect 44, technique 1, variation 5, pass 14. The mounted stage `5-280` is `deferred_tiled:CS_DepthProcessingHBO_509d59dc_Wrapped`. Its 8,608 code bytes start at archive offset 149721565 and hash to `c3af73dcc413342702f5fa8cbd431067710941cd32d304a9794fb95ed0703850`. The ISA scan claimed 1,384 instructions in 107 blocks covering 7,800 bytes, with an 808-byte tail. Zword's view of RenderFrameLightingAndWeatheringTail is partial. Use the existing named pseudo-C and the mounted reflection together.
+
+| Binding indices | Live evidence from the job 82 diagnostic |
+| --- | --- |
+| 0, 8, 10, 11, 13–16, 19 | Nine acquired resources. Binding 10 names the same image later refused by water. No write occurred. |
+| 1–7, 9, 17 | Empty B10, B8, B176, B479, A146, A286, A144, C15 and F17 publications. Binding 9 also needs buffer_stride_9. |
+| 12, 18 | D170 lacked a native view owner. B656 was an unowned record. |
+| 20, 21 | Embedded samplers, outside the dynamic acquisition list. |
+
+Follow the inherited table publications, weathering reset and C12 output ownership before enabling command recording. Preserve exact mip leases through retirement. The access helper has a subresource test and is not on the active dispatch path. This build prepares the pipeline and reports acquisition errors together. CS280 did not dispatch, submit or complete. No new ELF identity was inferred from a runtime handle.
+
+The [coverage workflow](../../howto/shader-coverage.md) uses the world72i mounted probe tables with a fresh raw RPF comparison, current staged census and all available world70za through world72l logs. The omitted world70zb–world70zf and world70zh logs are now included. The scan covers 29,912 passes, 52,747 stage references and 272,306 reflected descriptor occurrences. The 28,195 refused references have unknown resource sets. Staged direct closure retains 17,203 unresolved sites. These counts describe the checked files and leave execution evidence open.
+
+Strict receipt verification passed for 58 boots, 58 companion streams and 779,827 lines. The scan indexed 2,307 job events and 104 missing-writer mentions. Only two mentions named an unambiguous local CS number. Of 4,957 compute tokens, one carried the paired diagnostic lists. The remaining 4,956 stay searchable without slot credit. All 29,912 passes still lack a correlated submission and completion in this report. The census suite passed 156 tests. Five depth tests and four scene retirement tests passed, including RTX 5080 retirement.

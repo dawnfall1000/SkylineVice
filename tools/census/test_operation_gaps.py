@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .operation_gaps import audit_operations, audit_image_gaps, audit_writers
+    from .operation_gaps import audit_operations, audit_image_gaps, audit_writer_mentions, audit_writers
 else:
-    from operation_gaps import audit_operations, audit_image_gaps, audit_writers
+    from operation_gaps import audit_operations, audit_image_gaps, audit_writer_mentions, audit_writers
 
 
 class OperationGaps(unittest.TestCase):
@@ -53,6 +53,31 @@ class OperationGaps(unittest.TestCase):
         ])
         self.assertEqual(summary["per_log"][empty.name]["occurrences"], 0)
         self.assertEqual(summary["per_log"][out.name]["lines"], 4)
+
+    def test_all_writer_mentions_match_operation_offsets_even_without_slots(self):
+        err, out = self.root / "z.log.err", self.root / "z.log"
+        err.write_bytes(b"CS2909 needs writers [?]SkylineVice water image 0xabc lacks tracked producer "
+                        b"SkylineVice CS280: NO PRIOR WRITER; writer missing\r\n"
+                        b"CS? no producer\xff\nCS123 missing writer=false\n")
+        out.write_bytes(b"cs5 writer unavailable | CS8 CS9 writer unverified\n"
+                        b"CS10 " + b"x" * 800 + b" CS11 missing writer\n"
+                        b"CS12 " + b"x" * 800 + b" without a writer")
+        _, operations = self.scan(err, out)
+        expected = [r for r in operations if r["classification"] == "missing_writer"]
+        counts = audit_writer_mentions(self.root, [err, out])
+        with (self.root / "writer_mentions.tsv").open(encoding="utf-8", newline="") as src:
+            rows = list(csv.DictReader(src, delimiter="\t"))
+        self.assertEqual(counts, {"occurrences": 9, "identified": 3})
+        for field in ("log", "line", "marker_char_offset"):
+            self.assertEqual([r[field] for r in rows], [r[field] for r in expected])
+        self.assertEqual([r["stage"] for r in rows], ["5-2909", "-", "5-280", "-", "-", "5-5", "-", "-", "-"])
+        self.assertEqual(rows[1]["excerpt"], "water image 0xabc lacks tracked producer")
+        self.assertTrue(all(len(r["excerpt"]) < 450 for r in rows))
+
+    def test_writer_mentions_empty_and_duplicate_logs(self):
+        self.assertEqual(audit_writer_mentions(self.root, []), {"occurrences": 0, "identified": 0})
+        with self.assertRaisesRegex(ValueError, "duplicate boot log basename"):
+            audit_writer_mentions(self.root, [Path("a/log"), Path("b/LOG")])
 
     def test_writer_candidates_preserve_multiplicity_and_missing_resources(self):
         log = self.root / "example.err"

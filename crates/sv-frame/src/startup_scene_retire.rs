@@ -470,9 +470,10 @@ mod tests {
             assert!(weak.upgrade().is_none());
         }
         {
+            use crate::startup_scene_registry::acquire_writable_scene_mip;
             let mut mip = SCENE_RW_MIPS.lock().unwrap();
             let chain = unsafe {
-                SceneMipChain::get_or_create(
+                SceneMipChain::get_or_create_writable(
                     &mut mip.0,
                     &instance,
                     physical,
@@ -490,13 +491,41 @@ mod tests {
                 ptr::from_ref(&chain.storage_mips()[0]).addr(),
                 ptr::from_ref(&chain.storage_mips()[1]).addr(),
             ];
+            let shape = chain.shape();
+            let repeat = |owner: &mut Option<Arc<SceneMipChain>>, generation, recipe| unsafe {
+                SceneMipChain::get_or_create_writable(
+                    owner, &instance, physical, &device, generation, recipe,
+                )?.writable_publication()
+            };
+            assert_eq!(repeat(&mut mip.0, 1, shape)?, tokens);
+            assert!(repeat(&mut mip.0, 2, shape).is_err());
+            let mut changed = shape;
+            changed.extent.width += 1;
+            assert!(repeat(&mut mip.0, 1, changed).is_err());
             mip.1 = tokens;
-            publish(&*RW_MIPS, &[tokens[2], tokens[1], tokens[0]]);
+            mip.1.swap(1, 2);
             drop(mip);
+            assert!(acquire_writable_scene_mip(tokens[1]).is_err());
+            SCENE_RW_MIPS.lock().unwrap().1 = tokens;
+            assert!(acquire_writable_scene_mip(tokens[0])?.is_none());
+            assert!(acquire_writable_scene_mip(0)?.is_none());
+            let (lease, level) = acquire_writable_scene_mip(tokens[1])?.context("missing mip zero")?;
+            assert_eq!(level, 0);
+            let (second, level) = acquire_writable_scene_mip(tokens[2])?.context("missing mip one")?;
+            assert_eq!(level, 1);
+            assert!(Arc::ptr_eq(&lease, &second));
+            let weak = Arc::downgrade(&lease);
+            drop(second);
+            publish(&*RW_MIPS, &[tokens[2], tokens[1], tokens[0]]);
             assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor3") as u32), 2);
             publish(&*RW_MIPS, &[tokens[1], tokens[2], tokens[0]]);
             assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor3") as u32), 1);
             assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor3") as u32), 0);
+            assert!(acquire_writable_scene_mip(tokens[1])?.is_none());
+            assert!(acquire_writable_scene_mip(tokens[2])?.is_none());
+            assert_eq!(lease.writable_publication()?, tokens);
+            drop(lease);
+            assert!(weak.upgrade().is_none());
         }
         {
             let props = unsafe { instance.get_physical_device_memory_properties(physical) };

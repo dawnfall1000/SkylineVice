@@ -17,12 +17,15 @@ class ContractReceipt(unittest.TestCase):
         per_log = {"one": {"lines": 2}, "two": {"lines": 3}}
         members = ["init", "main"]
         summary = {
+            "jobs": {"per_log": {"one": 0, "two": 0}, "events": 0},
+            "writer_mentions": {"occurrences": 0},
+            "obligations": {"passes": 2},
             "families": {"passes": 2, "families": 2},
             "manifest": {"logs": ["one"]},
             "runtime": {"inputs": per_log, "lines": 5, "companions": ["two"]},
             "operations": {"per_log": per_log},
             "report_sha256": {f"archive/{n}.tsv": "" for n in
-                              ("image_gaps", "refusal_impact", "probe_failures", "stage_consumers", "technique_families", "binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
+                              ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "coverage", "pass_evidence", "jobs", "image_gaps", "refusal_impact", "probe_failures", "stage_consumers", "technique_families", "binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
             "bindings": {m: {"binding": 1, "references": 1, "passes": 1} for m in members},
             "shader_integrity": {"stages": 2, "references": 2},
             "refusal_impact": {"references": 0},
