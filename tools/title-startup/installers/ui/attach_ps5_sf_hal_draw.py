@@ -33,6 +33,10 @@ owner retains, mesh-cache LRU move) runs stock.
         first index). Resumes the CPU continuation 01A21290.
   op 6  01A22245  batch type 2 (SubmitRetailScaleformInstancedIndexedBatch):
         not served, the focused stop after the bridge log.
+  op 7  08D063B2  complex mesh draw. The earlier stream helper returns the
+        base index at 08CF8068 only for this caller without a console context.
+        The stock CPU callbacks run through the draw handoff. RDI in the
+        spill holds the interface. Resume at 08D063D1 after the submit call.
 
 BeginDisplay default render target (export skylinevice_sf_default_target,
 ui/startup_sf_default_target.rs):
@@ -63,6 +67,7 @@ EXPORT = b"skylinevice_sf_hal_draw"
 DEFAULT_TARGET_EXPORT = b"skylinevice_sf_default_target"
 EXPORTS = (EXPORT, DEFAULT_TARGET_EXPORT)
 OP_CONST, OP_DECL, OP_TEX, OP_COLOUR, OP_STREAMS, OP_SUBMIT, OP_INSTANCED = range(7)
+OP_COMPLEX = 7
 
 # (ELF VA, original bytes, native resume ELF VA)
 CONST_SITE = (sym("SfHalDrawConstantsWindow"),
@@ -81,9 +86,16 @@ MASK_REPEAT_DEPTH = (sym("SfHalMaskRepeatDepthLoad"), "488b93a09b0000488b9210250
 MASK_POP_ROOT = sym("ScaleformHalComplexEmitFilterPop")
 MASK_POP_DEPTH = (MASK_POP_ROOT + 0x159, "488b93a09b0000488b9210250100", MASK_POP_ROOT + 0x167)
 MASK_DEPTH_SITES = (MASK_BEGIN_DEPTH, MASK_REPEAT_DEPTH, MASK_POP_DEPTH)
+COMPLEX_STREAM = (0x08CF8012, "498b96a09b0000", 0x08CF8068)
+COMPLEX_RETURN = 0x08D05B56
+COMPLEX_DRAW = (0x08D063B2, "e809adc1f7", 0x08D063D1)
 
 # Original bytes the cuts depend on (ELF VA, bytes).
 ANCHORS = (
+    (0x08D05B03, "4180bda812000000"),
+    (COMPLEX_RETURN - 5, "e84a24ffff"),
+    (COMPLEX_STREAM[2], "488b8380000000"),
+    (COMPLEX_DRAW[2] - 5, "e8af1cffff"),
     (MASK_BEGIN_DEPTH[2], "4885c97426"),
     (MASK_REPEAT_DEPTH[2], "4885d2741e"),
     # 01A1DD71..01A1DDA4 forms R14 = [HAL+1A8] + [HAL+1B0]*340h.
@@ -206,6 +218,42 @@ def build_instanced(base, iat):
     return t
 
 
+def build_complex_stream(base, iat=None):
+    del iat
+    va, original, resume = COMPLEX_STREAM
+    t = _Thunk(base, _pe(va), original, {})
+    t.emit(original)                                    # mov rdx,[r14+9BA0]
+    t.emit(_SPILL)
+    t.emit("49895330")                                  # replay RDX through the saved slot
+    t.emit("4885d2")
+    t.rel("0f85", "stock")
+    t.rel("4c8d1d", _pe(COMPLEX_RETURN))                # lea r11,[rip+return]
+    t.emit("4c395d08")                                  # cmp [rbp+8],r11
+    t.rel("0f85", "stock")
+    t.restore()
+    t.resume(resume)
+    t.at("stock")
+    t.restore()
+    t.resume()
+    return t
+
+
+def build_complex_draw(base, iat):
+    va, original, resume = COMPLEX_DRAW
+    t = _Thunk(base, _pe(va), original, {"draw": iat})
+    t.emit("4983bda09b000000")                          # cmp qword [r13+9BA0],0
+    t.rel("0f85", "stock")
+    _bridge(t, OP_COMPLEX)
+    t.resume(resume)
+    t.at("stock")
+    t.restore()
+    # Tail transfer with the original 08D063B7 return word and live inputs.
+    call = _Light(base + len(t.code))
+    call.stock_call(va, t.original)
+    t.emit(call.code)
+    return t
+
+
 def build_default_target(base, iat):
     va, original, resume = DEFAULT_TARGET_SITE
     t = _Thunk(base, _pe(va), original, {"target": iat})
@@ -234,7 +282,7 @@ def build_default_target(base, iat):
 
 
 SITES = (CONST_SITE, DECL_SITE, TEX_SITE, BLEND_LOAD, COLOUR_SITE, STREAM_SITE, SUBMIT_SITE, INSTANCED_SITE,
-         DEFAULT_TARGET_SITE) + MASK_DEPTH_SITES
+         DEFAULT_TARGET_SITE, COMPLEX_STREAM, COMPLEX_DRAW) + MASK_DEPTH_SITES
 
 # The indexed submit has one owner (this installer). With a live console
 # context the stock route continues from 01A21271 into these two typed taps of
@@ -310,6 +358,7 @@ def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget
         (build_blend_load, BLEND_LOAD), (build_colour, COLOUR_SITE),
         (build_streams, STREAM_SITE), (build_submit, SUBMIT_SITE),
         (build_instanced, INSTANCED_SITE), (build_default_target, DEFAULT_TARGET_SITE),
+        (build_complex_stream, COMPLEX_STREAM), (build_complex_draw, COMPLEX_DRAW),
     )
     patches = []
     for build, (va, raw, _) in builds:

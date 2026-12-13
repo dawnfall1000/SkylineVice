@@ -12,6 +12,8 @@
 6. The BeginDisplay default-target cut 0050E3BE runs (x64, real ELF bytes of
    0050E3CE..0050E3EA) for a live context, the records route, the stock skip
    and the refusal.
+7. Complex mesh stream and draw thunks preserve the live context route,
+   distinguish the exact caller, and pass the native interface through op 7.
 
 Usage: py -3.12 test_ps5_sf_hal_draw.py [--elf PATH]
 Needs SKYLINEVICE_RUNTIME_SYMBOLS (svsym with the r78 names).
@@ -65,6 +67,10 @@ def preflight(elf):
     # One owner: the submit taps are no longer installed by sf_publish / listed by ui_batches.
     assert not {va for _, va, *_ in mod.PUBLISH_TAPS} & {va for va, *_ in pub.SITES}
     assert mod.SUBMIT_SITE[2] == sym('SubmitRetailUiIndexedBatch') + 0x1A
+    assert mod.COMPLEX_STREAM == (0x08CF8012, '498b96a09b0000', 0x08CF8068)
+    assert mod.COMPLEX_DRAW == (0x08D063B2, 'e809adc1f7', 0x08D063D1)
+    assert mod.COMPLEX_RETURN == 0x08D05B56
+    assert 0x08D063B7 + struct.unpack('<i', elf.read(0x08D063B3, 4))[0] == 0x009210C0
     owned = [(va, raw) for va, raw, _ in mod.SITES] + [(va, raw) for _, va, raw, _ in mod.PUBLISH_TAPS]
     others = list(pub.WINDOWS) + [(va, sig) for va, sig, *_ in (*ui.CALLS, *ui.RING_FRONTIERS, *ui.RING_VCALLS)]
     others += [(va, raw) for va, raw in init.windows()]
@@ -134,15 +140,17 @@ def arena_arm():
 
 
 def default_target_thunk(elf):
-    """Execute the 0050E3BE cut: thunk + the real stock bytes it resumes into."""
+    """Execute the default target and complex mesh cuts with instrumented joins."""
     import ctypes as C
     k = C.WinDLL('kernel32')
     k.VirtualAlloc.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong]
     k.VirtualAlloc.restype = C.c_void_p
     k.VirtualFree.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong]
-    size = 0x00700000
-    base = k.VirtualAlloc(None, size, 0x3000, 0x40)
+    # Reserve the original relative layout and commit just the fixture ranges.
+    base = k.VirtualAlloc(None, 0x08D20000, 0x2000, 0x01)
     assert base
+    for rva, size in ((0, 0x00700000), (0x00930000, 0x2000), (0x08D00000, 0x20000)):
+        assert k.VirtualAlloc(base + rva, size, 0x1000, 0x40) == base + rva
     shift = 0x10000
     site, raw, build = mod.DEFAULT_TARGET_SITE
     check, skip = sym('SfHalDefaultTargetStackCheck'), sym('SfHalDefaultTargetSkip')
@@ -251,7 +259,50 @@ def default_target_thunk(elf):
         word(f['out_d'], 0xD0D0)
         assert invoke(0, False) == (2, 0) and (word(f['rsi']), word(f['rdx'])) == (0x5151, 0xD0D0)
         assert invoke(2, False) == (3, 1)
-        return 5
+        # Reuse the call harness with R13/R14 = HAL, RDI = interface, and
+        # R11 live across the RIP-relative caller comparison and bridge.
+        del code[:]
+        emit('535556574154415541564157')
+        emit('488925', f['rsp'])
+        emit('48bd' + struct.pack('<Q', base + frame).hex())
+        emit('49bd' + struct.pack('<Q', base + hal).hex())
+        emit('49be' + struct.pack('<Q', base + hal).hex())
+        emit('49bb3412000000000000')
+        emit('48bf7856000000000000')
+        emit('e9', thunk)
+        put(harness, code)
+        for i, join in enumerate((0x08CF8019, 0x08CF8068, 0x08D063B7, 0x08D063D1), 4):
+            # The draw joins are only 26 bytes apart. Keep the exit
+            # recorders out of line so neither overwrites the other.
+            stub = 0x00613000 + i * 0x100
+            script(join + shift, [('e9', stub)])
+            script(stub, [('488915', f['rdx']), ('4c891d', f['rsi']),
+                                  ('48893d', f['rax']), ('48c705', f['exit'] - 4),
+                                  (struct.pack('<I', i).hex(), None), ('488b25', f['rsp']),
+                                  ('415f415e415d415c5f5e5d5bc3', None)])
+        put(thunk, mod.build_complex_stream(thunk).finish())
+        for live, caller, expected in ((True, 0x08D05B56, 4), (False, 0x08D05B57, 4),
+                                       (False, 0x08D05B56, 5)):
+            word(frame + 8, base + shift + caller)
+            assert invoke(1, live) == (expected, 0)
+            assert word(f['calls']) == 0 and word(f['rdx']) == (base + ctx if live else 0)
+            assert (word(f['rsi']), word(f['rax'])) == (0x1234, 0x5678)
+
+        put(thunk, mod.build_complex_draw(thunk, iat).finish())
+        # Live stock call must carry its original return address.
+        script(0x009210C0 + shift, [('488b0424', None), ('488905', f['a0']),
+                                   ('ff05', f['calls']), ('c3', None)])
+        assert invoke(1, True) == (6, 0)
+        assert word(f['calls']) == 1 and word(f['a0']) == base + shift + 0x08D063B7
+        # Native spy reads the interface from the saved RDI slot.
+        script(spy, [('48893d', f['a0']), ('488935', f['a1']), ('488b4220', None),
+                     ('488905', f['a2']), ('48890d', f['a3']), ('ff05', f['calls']),
+                     ('8b05', f['status']), ('c3', None)])
+        assert invoke(1, False) == (7, 0) and word(f['calls']) == 1
+        assert [word(f[a]) for a in ('a0', 'a1', 'a2', 'a3')] == [base, 7, 0x5678, base + frame]
+        assert (word(f['rsi']), word(f['rax'])) == (0x1234, 0x5678)
+        assert invoke(2, False) == (3, 1)
+        return 11
     finally:
         k.RemoveVectoredExceptionHandler(veh)
         k.VirtualFree(C.c_void_p(base), 0, 0x8000)
@@ -323,7 +374,7 @@ def main():
     print('damaged windows refused', damaged(elf))
     print('ring rows', ring(elf))
     print('arena arm', arena_arm())
-    print('default target thunk cases', default_target_thunk(elf))
+    print('default target and complex mesh thunk cases', default_target_thunk(elf))
     print('stock viewport flush routes', viewport_flush_routes_stock(elf))
     print('all Scaleform HAL draw static fixtures passed')
 

@@ -1,0 +1,8 @@
+va	name	kind	comment
+00193475	AdmitRtInstanceLayers	code	Test selected layer bits against the current count array at scene+38h and limits at +88h. Increment current and additions at +58h for each accepted layer.
+0019366B	TrimFullRtInstanceLayer	code	Clear just the saturated bit before continuing the layer loop. The instance slot was already allocated.
+001937C9	ScaleRtInstanceVisibilityMask	code	When scene+E8h is nonzero preserve supplied bit 7 and set N low bits. Queue token bit 22 selects truncated high byte times float at 09C7CAB4, otherwise N is seven.
+06400589	SelectRtPlacementVisibilityMask	code	Queue bits 6 through 13 override the distance branch mask when nonzero. First stack argument to 00193290 at 064005F9.
+0640912A	BeginRtProxyLevelGroups	code	For kind 1 the object at r14 carries group count +844h and pointer array +848h. Child order is preserved within and across groups.
+064091A1	LoadRtLevelGroupChild	code	Inline pointers start at group+18h with u32 count at +14h. Null children and those without bit four at +5Eh advance to 0640C7AB.
+064091C2	TestRtLevelChildEligibility	code	Virtual slot 68h decides admission before testing the child type and level. The native candidate list precedes this call.

@@ -1,0 +1,7 @@
+va	name	kind	comment
+00D53660	IsRtLevelChildBackedAndEnabled	function	Observed slot 68h from 064091C2 for five level-three children in world72zy. AL is true when child+3Ch is not two and qword +18h is nonzero.
+08CF8012	LoadIndexedMeshBindingContext	code	World72zw return 08D05B56 entered with null HAL+9BA0. Keep mesh callbacks and both page checks. Native indexed fill consumes entry and vertex offset before 08D063D1.
+08CF8068	ReturnScaleformCacheBaseIndex	code	Cache item+80h byte offset divided by two supplies the base UINT16 index used by 08D063BB.
+08D05B03	ContinueScaleformIndexedFillMaterial	code	01A238B0 returns here for the ordered indexed fill emitter. Its interface is HAL+1248h and the material belongs to this emitter frame.
+08D063B2	PublishScaleformIndexedFillConstants	code	009210C0 publishes ranges for the active interface before the fill at 08D063CC. Cache entry at frame-98h, fill at frame-78h, base index at frame-100h.
+08D063D1	ContinueScaleformIndexedFill	code	Stock per-fill counter and loop continuation after the draw.

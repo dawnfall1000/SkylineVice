@@ -68,6 +68,10 @@ const OP_COLOUR: u32 = 3;
 const OP_STREAMS: u32 = 4;
 const OP_SUBMIT: u32 = 5;
 const OP_INSTANCED: u32 = 6;
+const OP_MESH_FILL: u32 = 7;
+
+#[path = "startup_sf_mesh_fill.rs"]
+mod mesh_fill;
 // GPR spill written by the thunk's _SAVE (r11 slot carries R13 for op 0).
 const F_R11: usize = 0;
 const F_R8: usize = 3;
@@ -357,6 +361,16 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         );
         ensure!(rd::<u32>(rbx + BATCH_TYPE) != 2, "instanced Scaleform batch reached the indexed submit");
         let (material, parent) = parent_of(image, hal, rbp)?;
+        submit_indexed(image, hal, streams, count, first_index, material, parent, false)
+    }
+}
+
+unsafe fn submit_indexed(
+    image: usize, hal: usize, streams: Streams, count: u32, first_index: u32,
+    material: SfChildMaterial, parent: usize, mesh: bool,
+) -> Result<()> {
+    unsafe {
+        let Streams { entry, draw_rbp: rbp, batch: rbx, .. } = streams;
         let colour_override = material.record_bytes[RECORD_FLAGS] & 4 != 0;
         let begun: BeginState = child_begin::with_begun(image, hal, parent, |state, _| Ok(*state))?;
         let colour = if colour_override { material.state.colour } else { begun.colour };
@@ -377,6 +391,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             .and_then(|entry| entry.pass(technique, variation))
             .context("located Scaleform pass vanished")?
             .stages;
+        let route = if mesh { "indexed mesh fill 08D063CC".to_owned() } else { route_name(image, rbp) };
         // Every refusal past this point names the material, the FXDB pass and its programs.
         let identity = format!(
             "{effect} technique {technique}.{variation} (key {:#x}, row {}, pass {}, {}), route {}",
@@ -384,7 +399,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             material.row,
             material.pass_index,
             program_ids(pass_stages),
-            route_name(image, rbp)
+            route
         );
         let route_key: RouteKey = (effect, technique, variation);
         let enabled = enabled_features()?;
@@ -413,7 +428,6 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         let target = ordered_ui_target(image, parent)?;
         ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
         let title_color = target.title_color().get();
-        let route = route_name(image, rbp);
         // r78: the HAL draws into the top of its surface stack; only the BeginDisplay
         // default target over the selected records is served by the ordered UI pass.
         unsafe {
@@ -526,7 +540,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         }
         if sv_core::svtrace::on() {
             sv_core::svtrace::emit("native.draw", |e| {
-                e.site(sv_core::sym!("SubmitRetailUiIndexedBatch") as u64)
+                e.site(if mesh { 0x08d0_63cc } else { sv_core::sym!("SubmitRetailUiIndexedBatch") as u64 })
                     .owner("ui.sf_hal_draw")
                     .u("count", u64::from(count))
                     .u("first_index", u64::from(first_index))
@@ -971,6 +985,10 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_draw(
 ) -> u32 {
     effect_bridge_result("Scaleform prepared-batch draw", || unsafe {
         ensure!(image != 0 && !regs.is_null() && rbp != 0, "missing Scaleform draw frame");
+        if op == OP_MESH_FILL {
+            mesh_fill::record_fill(image, rbp, *regs.add(F_RDI))?;
+            return Ok(1);
+        }
         let hal: usize = rd(rbp - 0xb0);
         ensure!(hal != 0 && rd::<usize>(hal + HAL_CONTEXT) == 0, "Scaleform draw with a console context");
         // r125: HAL class described, not required.

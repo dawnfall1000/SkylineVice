@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00D53660	IsRtLevelChildBackedAndEnabled	00D53660	ELF_BYTES_MATCH	PASS
+08CF8012	LoadIndexedMeshBindingContext	08CF8012	ELF_BYTES_MATCH	PASS
+08CF8068	ReturnScaleformCacheBaseIndex	08CF8068	ELF_BYTES_MATCH	PASS
+08D05B03	ContinueScaleformIndexedFillMaterial	08D05B03	ELF_BYTES_MATCH	PASS
+08D063B2	PublishScaleformIndexedFillConstants	08D063B2	ELF_BYTES_MATCH	PASS
+08D063D1	ContinueScaleformIndexedFill	08D063D1	ELF_BYTES_MATCH	PASS

@@ -3134,3 +3134,60 @@ regressions also passed. Logs are under `target/world72zu/`.
 Canonical [geometry findings](world72zt-names.tsv) and [pose findings](world72zv-names.tsv)
 were checked by fresh reopen ([geometry](world72zt-verify.tsv),
 [pose](world72zv-verify.tsv)). The named pseudo-C was regenerated locally.
+
+### Layer budgets and per-level geometry
+
+The [level dispatch and placement sites](world72zw-names.tsv) and the
+[layer and child loop](world72zx-names.tsv) passed fresh-open checks
+([world72zw](world72zw-verify.tsv), [world72zx](world72zx-verify.tsv)).
+The instruction at 064091C2 carries a repeatable role comment.
+
+At world72zx epoch 1140, 896 queue entries produced 1,347 decoded banks,
+547 recorded BLAS, 828 bindings and 1,086,581 triangles. Two models
+required the secondary descriptor. Four items went to the level batch.
+The scene began with 32,768 / 32,768 / 256 / 64 free layer slots.
+All 12,704 placement candidates had masks 20h, 40h or 60h depending on
+the distance branch. Preserve these alternatives until visibility is known.
+00193475 increments two counters per admitted bit. 0019366B clears
+only a full layer. Applying these budgets to unculled placements would
+change which instances survive, so only the initial capacities are live.
+
+World72zy recorded 533 BLAS. The one level-three request reached five
+children with slot 68h at 00D53660. Zword and ELF agree that this
+implementation returns false for mode two or a null owner at +18h.
+Unknown implementations remain explicit. Child selection still precedes
+the type-specific geometry registration at 064126B0.
+
+### Scaleform indexed fills during loading
+
+World72zw reached 450 intro frames, then faulted at 08CF8019 reading
+address 124C8h. The saved return was 08D05B56, which identifies the
+indexed fill emitter. The same fault was seen in world70b. The material
+return 08D05B03 belongs to this emitter frame. The native stream cut
+keeps the virtual callbacks and both page tests. With no console context
+it returns the cache base index through 08CF8068 for that caller.
+
+At 08D063B2 the native owner reads both dirty constant ranges before the
+CPU stores clear them. It uses the fill's own format, vertex byte offset,
+index range and material with the shared Vulkan UI draw implementation.
+08D063D1 keeps the original iteration and counters. The live-context path
+calls 009210C0 with its original return address. The Windows executable
+fixture verifies the two branch paths, register preservation, caller
+selection and refusal. This does not establish a visible indexed fill.
+
+[Indexed fill and child predicate names](world72zz-names.tsv) passed
+[reopen verification](world72zz-verify.tsv). Five named bodies were
+regenerated without a fallback. Zword revision 67 includes 00D53660.
+
+World72zz recorded 715 model BLAS and 2,030,785 triangles. World72zaa
+reached MV-07, then stopped at the hair bank guard before the recording
+summary. A normal repeat on the same staged image, world72zab, reached
+epoch 1218 and decoded 1,959 banks with zero bank errors. It recorded
+672 BLAS for 973 model bindings and 1,395,995 triangles with zero deferred.
+There were 92 rejected model occurrences. The first requires secondary
+geometry. Five level batches selected 27 children (19 type zero, four
+type one and four type nine). No TLAS was published. The main-view job
+refused the incomplete scene. The guest also reached the hair extent bank
+guard for 06453E52. Neither post-patch boot established a live indexed
+fill at 08D063CC. Logs are local under target/ps5-kyty-world72*.log
+and the matching .log.err files.

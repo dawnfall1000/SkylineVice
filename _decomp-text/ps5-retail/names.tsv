@@ -3354,6 +3354,9 @@ va	name	kind
 00193290	AppendRetailRtSceneInstance	function
 00193445	PackRetailRtInstanceIds	code
 0019344A	CopyRetailRtInstanceTransform	code
+00193475	AdmitRtInstanceLayers	code
+0019366B	TrimFullRtInstanceLayer	code
+001937C9	ScaleRtInstanceVisibilityMask	code
 001945B0	MaterializeColorTargetClear	function
 001945C8	reference___stack_chk_guard_1945c8	code
 00194883	materialize_load_first_clear_word	code
@@ -22558,6 +22561,7 @@ va	name	kind
 00D5164D	call_memset_d5164d	code
 00D52462	reference___stack_chk_guard_d52462	code
 00D527B4	call___stack_chk_fail_d527b4	code
+00D53660	IsRtLevelChildBackedAndEnabled	function
 00D53C11	reference___stack_chk_guard_d53c11	code
 00D53C3F	reference___stack_chk_guard_d53c3f	code
 00D542BF	call___stack_chk_fail_d542bf	code
@@ -169761,6 +169765,7 @@ va	name	kind
 063FEFFB	CheckRtPlacementExclusion	code
 063FF026	TestRtPreselectedPlacement	code
 063FF6CF	ReadRtPlacementTransform	code
+06400589	SelectRtPlacementVisibilityMask	code
 064005F9	CallAppendRtPlacement	code
 064007E4	call_log2f_64007e4	code
 064013D0	LoadBillboard32ShellForRayScene	code
@@ -169801,6 +169806,8 @@ va	name	kind
 064089EE	reference___stack_chk_guard_64089ee	code
 06408B20	PrepareRetailRtSceneGeometryBatch	function
 06408B3B	reference___stack_chk_guard_6408b3b	code
+0640912A	BeginRtProxyLevelGroups	code
+064091A1	LoadRtLevelGroupChild	code
 0640A7A0	call___cxa_guard_acquire_640a7a0	code
 0640A7E4	call___cxa_guard_release_640a7e4	code
 0640C96A	reference___stack_chk_guard_640c96a	code
@@ -251241,7 +251248,9 @@ va	name	kind
 08CF7CA2	LoadScaleformMaskModeClasses	code
 08CF7E40	BindScaleformRectangleVertexSource	function
 08CF7FA0	BindScaleformMeshCacheItemForIndexedDraw	function
+08CF8012	LoadIndexedMeshBindingContext	code
 08CF8019	CompareScaleformMeshIndexBinding	code
+08CF8068	ReturnScaleformCacheBaseIndex	code
 08CF8080	IssueScaleformHalIndexedDraw	function
 08CF815D	call_sceKernelWaitSema_8cf815d	code
 08CF8180	SubmitRetailScaleformInstancedIndexedBatch	function
@@ -251418,8 +251427,11 @@ va	name	kind
 08D056DE	call___stack_chk_fail_8d056de	code
 08D05900	EmitScaleformMeshCacheIndexedFills	function
 08D05914	reference___stack_chk_guard_8d05914	code
+08D05B03	ContinueScaleformIndexedFillMaterial	code
 08D05B51	SelectScaleformIndexedMeshSource	code
+08D063B2	PublishScaleformIndexedFillConstants	code
 08D063CC	DrawScaleformIndexedMeshFill	code
+08D063D1	ContinueScaleformIndexedFill	code
 08D066F1	reference___stack_chk_guard_8d066f1	code
 08D06713	call___stack_chk_fail_8d06713	code
 08D06731	reference___stack_chk_guard_8d06731	code

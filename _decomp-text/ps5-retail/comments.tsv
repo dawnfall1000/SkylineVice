@@ -545,6 +545,7 @@ va	kind	text
 00D22BA0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x124BC,+0x124C0,+0x124E8,+0x124EC (evidence: accesses renderer-context fields +0x124BC,+0x124C0,+0x124E8,+0x124EC)
 00D29CC0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x124B8,+0x124E4,+0x12510,+0x1253C (evidence: accesses renderer-context fields +0x124B8,+0x124E4,+0x12510,+0x1253C | vtable/table member @0A2EE898)
 00D511E0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.memory: renderer grcore.memory function; refs g_laserLightManager_candidate@0BED1BF8 (evidence: refs g_laserLightManager_candidate@0BED1BF8; refs ConsoleDescriptorHeapBase_16@0E7911A0; refs ConsoleDescriptorHeapBase_T32@0E7911F8; refs RendererFrameEpoch@0E7BB964)
+00D53660	func_rpt	world72zz [d7999d3b7ea5:2] | Observed slot 68h from 064091C2 for five level-three children in world72zy. AL is true when child+3Ch is not two and qword +18h is nonzero.
 00D58750	func_rpt	reconcile_20261211 [5a0f8a392504] | Proposed role alias, not recovered symbol. Preserve meaningful canonical name; add repeatable comment. Static source split t_e2274ffd, baseline 0eacbddec779c5933e3b7c9185d2f4f566b892d7
 00D9B1F0	func_rpt	rmap r63: rmap[sweep-00|inferred] render.water: renderer render.water function (placeholder name: role not decompiled) (evidence: called by CopyRetailWaterReadbackTripleToOwner@02846300 | graph-neighbour renderer seeds 02846300)
 00DC7190	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.memory: renderer grcore.memory function; refs ConsoleDescriptorHeapBase_T32@0E7911F8 (evidence: refs ConsoleDescriptorHeapBase_T32@0E7911F8; refs ConsoleDescriptorHeapCount_T32@0E3840F8; refs ConsoleDescriptorHeapBase_16@0E7911A0)
@@ -16655,6 +16656,9 @@ va	kind	text
 0019325F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00193445	line_rpt	world72zq [12ea581b289e:3] | Store two 24-bit values at +40h preserving the high bytes. Object+12Eh contributes above the ten placement ordinal bits when the object is present.
 0019344A	line_rpt	world72zq [12ea581b289e:4] | Copy four vectors from RCX to the 96-byte scene instance. The placement caller supplies three source vectors and relative translation.
+00193475	line_rpt	world72zx [a0fe87c85200:2] | Test selected layer bits against the current count array at scene+38h and limits at +88h. Increment current and additions at +58h for each accepted layer.
+0019366B	line_rpt	world72zx [a0fe87c85200:3] | Clear just the saturated bit before continuing the layer loop. The instance slot was already allocated.
+001937C9	line_rpt	world72zx [a0fe87c85200:4] | When scene+E8h is nonzero preserve supplied bit 7 and set N low bits. Queue token bit 22 selects truncated high byte times float at 09C7CAB4, otherwise N is seven.
 001945B0	line_rpt	MaterializeColorTargetClear. Selects the toolkit program based on the target and fragment mode. Verified in the original retail ELF.\nMaterializeColorTargetClear. Validates color flags, format, ranges and clear code before selecting metadata operations or a storage-view dispatch. The first live texel consumer remains unobserved.\nMaterializeColorTargetClear. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 001945C8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00194883	line_rpt	materialize_load_first_clear_word. Loads descriptor +0x3C before reconstructing the packed clear tuple according to format.
@@ -235070,6 +235074,7 @@ va	kind	text
 063FEFFB	line_rpt	world72zq [12ea581b289e:6] | Optional bitset at object+2D8h suppresses in-range ordinals below the count at +2E4h. A separate local mask follows.
 063FF026	line_rpt	world72zw [dad2177b82b8:6] | After the exclusion bits, test the prepass mask at stack+660h for ordinals below 256 when enabled. Other ordinals continue to the distance checks.
 063FF6CF	line_rpt	world72zq [12ea581b289e:7] | Load three float4 vectors from the 64-byte placement. Gather W components and subtract BDB7AD0 to produce the fourth vector for 00193290.
+06400589	line_rpt	world72zx [a0fe87c85200:5] | Queue bits 6 through 13 override the distance branch mask when nonzero. First stack argument to 00193290 at 064005F9.
 064005F9	line_rpt	world72zq [12ea581b289e:8] | Pass placement ordinal, transform and selected geometry to the RT scene instance append path.
 064007E4	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
 064013D0	line_rpt	r30: Stock shell and scene-budget gate precede the child loads; not a direct caller of 0650A540. [ida-queue-r30-w2.json]
@@ -235107,6 +235112,9 @@ va	kind	text
 06408990	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 064089EE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06408B3B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0640912A	line_rpt	world72zx [a0fe87c85200:6] | For kind 1 the object at r14 carries group count +844h and pointer array +848h. Child order is preserved within and across groups.
+064091A1	line_rpt	world72zx [a0fe87c85200:7] | Inline pointers start at group+18h with u32 count at +14h. Null children and those without bit four at +5Eh advance to 0640C7AB.
+064091C2	line_rpt	world72zx [a0fe87c85200:8] Role/alias: TestRtLevelChildEligibility. | Virtual slot 68h decides admission before testing the child type and level. The native candidate list precedes this call.
 0640A777	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0640A7A0	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 0640A7E4	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
@@ -341463,7 +341471,9 @@ va	kind	text
 08CF7870	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 08CF7C6A	line_rpt	world64g [41e44ef019ea:9] | Changed pair reaches this load before pending stencil and depth writes. HAL +9BA0h null in native UI.
 08CF7CA2	line_rpt	world64g [41e44ef019ea:10] | Compares mode records at 09EC3B60+36*mode+12 to gate blend selection.
+08CF8012	line_rpt	world72zz [d7999d3b7ea5:3] | World72zw return 08D05B56 entered with null HAL+9BA0. Keep mesh callbacks and both page checks. Native indexed fill consumes entry and vertex offset before 08D063D1.
 08CF8019	line_rpt	world70d [cd496e4d915b:3] | World70b fault with HAL+9BA0 null. Index resource at ctx+124C8, vertex resource and range at +122B0 and +123C8. Preserve dirty state and item offsets together.
+08CF8068	line_rpt	world72zz [d7999d3b7ea5:4] | Cache item+80h byte offset divided by two supplies the base UINT16 index used by 08D063BB.
 08CF815D	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08CF825F	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 08CF854F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -341646,8 +341656,11 @@ va	kind	text
 08D05628	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D056DE	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D05914	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08D05B03	line_rpt	world72zz [d7999d3b7ea5:5] | 01A238B0 returns here for the ordered indexed fill emitter. Its interface is HAL+1248h and the material belongs to this emitter frame.
 08D05B51	line_rpt	world70d [cd496e4d915b:5] | Direct 08CF7FA0 with HAL R13, fill R14, slot zero and item at RBP-98. Result at RBP-100.
+08D063B2	line_rpt	world72zz [d7999d3b7ea5:6] | 009210C0 publishes ranges for the active interface before the fill at 08D063CC. Cache entry at frame-98h, fill at frame-78h, base index at frame-100h.
 08D063CC	line_rpt	world70d [cd496e4d915b:6] | 08CF8080 count at fill+1C, first index fill+18 plus mesh base, R9 zero. Reached statically, world70b stopped before this draw.
+08D063D1	line_rpt	world72zz [d7999d3b7ea5:7] | Stock per-fill counter and loop continuation after the draw.
 08D066F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D06713	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D06731	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

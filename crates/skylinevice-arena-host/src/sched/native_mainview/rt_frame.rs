@@ -61,7 +61,7 @@ struct SceneInputs {
     raster: super::rt_raster::Batch,
     models: super::rt_raster::Models,
     layers: Option<super::rt_layers::Layers>,
-    level_batches: Vec<(super::rt_queue::Item, u8)>,
+    level_batches: Vec<(super::rt_queue::Item, u8, Vec<super::rt_level::Candidate>)>,
     unresolved: std::collections::BTreeMap<u8, usize>,
     errors: Vec<String>,
 }
@@ -74,8 +74,14 @@ impl Staged {
     fn summary(&self) -> String {
         self.scenes.iter().map(|s| {
             let counts = s.models.counts();
+            let mut methods = std::collections::BTreeMap::new();
+            for (_, level, children) in &s.level_batches {
+                for child in children {
+                    *methods.entry((*level, child.method, child.selected)).or_insert(0usize) += 1;
+                }
+            }
             let available = s.layers.as_ref().map(super::rt_layers::Layers::available);
-            format!("scene {} remaining={available:?} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} unhandled={:?} errors={:?}",
+            format!("scene {} remaining={available:?} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
                 s.index, s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
         }).collect::<Vec<_>>().join(", ")
     }
@@ -165,7 +171,10 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                         }
                         match super::rt_drawable::level_batch(&mem, record, item) {
                             Ok(Some(level)) => {
-                                level_batches.push((*item, level));
+                                match super::rt_level::candidates(&mem, item.object) {
+                                    Ok(children) => level_batches.push((*item, level, children)),
+                                    Err(e) => errors.push(format!("{} level {level} children: {e:#}", item.ordinal)),
+                                }
                                 continue;
                             }
                             Err(e) => {

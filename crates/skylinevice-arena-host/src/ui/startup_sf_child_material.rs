@@ -111,6 +111,8 @@ const RECORD_SIZE: usize = 24;
 pub(crate) struct SfChildMaterial {
     /// Draw frame and its selected batch. Fills and rectangles use batch zero.
     pub draw_frame: usize,
+    /// 08EE8230 writes a new colour only when the mode changes.
+    pub blend_enabled: u8,
     pub batch: usize,
     /// Material key (`rbx` after `01A23945`) and HAL effect-cache row.
     pub key: u32,
@@ -282,7 +284,9 @@ unsafe fn unbatched_chain(image: usize, hal: usize, rbp: usize) -> Option<Result
     let caller = unsafe { read::<usize>(rbp + 8) };
     if caller == image + fill_material_return() {
         Some(unsafe { fill_chain(image, hal, rbp) })
-    } else if caller == image + PE + sv_core::sym!("SfRectMaterialReturn") {
+    } else if caller == image + PE + sv_core::sym!("SfRectMaterialReturn")
+        || caller == image + PE + 0x08d0_5b03
+    {
         let draw = unsafe { read::<usize>(rbp) };
         Some(unsafe { draw_chain(image, draw) }.map(|parent| (draw, parent)))
     } else {
@@ -383,6 +387,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
             *state = state.with_pass_override(&record_bytes);
             *slot = Some(SfChildMaterial {
                 draw_frame: draw,
+                blend_enabled: unsafe { read(hal + 0x212) },
                 batch,
                 key,
                 row,
@@ -426,12 +431,17 @@ pub(crate) fn draw_parent(image: usize, draw_rbp: usize) -> Result<usize> {
 
 /// Match the active receipt to the rectangle that selected it at 01A1F175.
 pub(crate) fn rect_material(image: usize, hal: usize, rect_rbp: usize) -> Result<SfChildMaterial> {
+    unbatched_material(image, hal, rect_rbp)
+}
+
+/// Both rectangle and indexed fill emitters select outside 01A1FFA0.
+pub(super) fn unbatched_material(image: usize, hal: usize, rect_rbp: usize) -> Result<SfChildMaterial> {
     let parent = unsafe { draw_chain(image, rect_rbp)? };
     child_begin::with_begun(image, hal, parent, |_, slot| {
-        let material = (*slot).context("Scaleform rectangle has no native material (01A23A60)")?;
+        let material = (*slot).context("Scaleform fill has no native material (01A23A60)")?;
         ensure!(
             material.draw_frame == rect_rbp && material.batch == 0,
-            "native material belongs to another rectangle or batch"
+            "native material belongs to another fill or batch"
         );
         Ok(material)
     })
