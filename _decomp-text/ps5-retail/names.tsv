@@ -233159,6 +233159,11 @@ va	name	kind
 085497EA	call___cxa_thread_atexit_85497ea	code
 08549A77	call___stack_chk_fail_8549a77	code
 08549C10	LookupShaderParameterTextureByName	function
+08549C94	CompareGlobalShaderTextureKey	code
+08549DC0	CompareScopedShaderTextureKey	code
+08549E73	ReadScopedShaderTextureRecordIndex	code
+08549EA1	LoadPackedScopedTextureReference	code
+08549EC5	PublishScopedShaderTextureTag	code
 08549F3E	call___cxa_thread_atexit_8549f3e	code
 08549F54	call___cxa_thread_atexit_8549f54	code
 08549FE6	call___cxa_guard_acquire_8549fe6	code
@@ -233198,6 +233203,7 @@ va	name	kind
 0854A6AA	ShaderInstanceNullDefaultEffectAssert	code
 0854A6FE	ShaderInstanceTemplateRelocMissAssert	code
 0854A704	ShaderInstanceMetaTagAssert	code
+0854AAB4	ClearDrawableLookupTagOutput	code
 0854AD43	ShaderInstanceLegacyDefault1dViewGuard	code
 0854AE97	LookupDrawableTextureParameterByName	code
 0854AED2	StoreDrawableTaggedTextureParameter	code

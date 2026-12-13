@@ -1,0 +1,7 @@
+va	name	kind	comment
+0854AAB4	ClearDrawableLookupTagOutput	code	Clear RBX+50h before resolving the current non-null drawable texture input. World68s saw the primary hit store select object 100C540748 on shader set 10851DD72D0, destination 7.
+08549C94	CompareGlobalShaderTextureKey	code	Compare full 64-bit key after hashing. A direct hit at 08549E63 returns the second qword without filling the tag output.
+08549DC0	CompareScopedShaderTextureKey	code	Compare the full key in RDI against key RAX of a 30h-byte node reached from the thread-local scope. Equal goes to 08549E73. This arm alone does not establish a specific texture dimension.
+08549E73	ReadScopedShaderTextureRecordIndex	code	Read u16 at node+26h+2*matched_key_index. Zero goes to further lookup. Otherwise use one-based index into 10h-byte records.
+08549EA1	LoadPackedScopedTextureReference	code	Read dword at record+4. Bits 15..22 select bank, low 15 bits select the 8-byte object in the bank. Verify the offset against the caller's key before inferring asset identity.
+08549EC5	PublishScopedShaderTextureTag	code	Store the object pointer to the optional output RCX before reading the +6 tag to index 0E76F230. The caller at 0854AED2 sets bit 63 when publishing the handle.

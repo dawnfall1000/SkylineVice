@@ -303,9 +303,17 @@ impl Walker<'_> {
             self.plan.whole_quad_at.insert(idx);
         }
         if derivative && !self.plan.arm_grads.contains_key(&idx) {
-            if (st.exec != TRUE && !self.reexpanded_quad32(idx, arm))
-                || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty()
-            {
+            // PS3690 005C..00B0. The planner propagates per_lane through
+            // nested branches, so a uniform arm keeps the quad converged.
+            // Require full EXEC here, even when a narrower mask was expanded.
+            let whole_quad = if arm.id.is_some() {
+                st.exec == TRUE && self.wqm.is_some_and(|w| idx > w.expand)
+                    && self.loop_back.range(..idx).next().is_none()
+                    && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
+            } else {
+                st.exec == TRUE || self.reexpanded_quad32(idx, arm)
+            };
+            if !whole_quad || arm.per_lane || !self.loop_stack.is_empty() {
                 return Err((
                     idx,
                     format!(
@@ -555,6 +563,31 @@ mod tests {
         let p = plan(&[SAVE_ODD, EXPAND, 0xbe86_0381, RESTORE, EXPAND_SAVED, END]).unwrap();
         assert_eq!(p.word_masks, [0, 3].into_iter().collect());
         assert_eq!(p.word_wqm.get(&4), Some(&true));
+    }
+
+    #[test]
+    fn uniform_scc_arm_samples_only_with_full_wave32_exec() {
+        let mut words = [
+            SAVE_ODD, EXPAND,
+            0x7d84_0081, 0x8a09_6a07, // s9 = s7 & !vcc_lo
+            0xbf80_0000, // keep full EXEC
+            0xbf07_0880, // PS3690 s_cmp_lg_u32 0, s8
+            0xbf84_0002, // s_cbranch_scc0 past the sample
+            0xf080_0109, 0x00c3_0908, // image_sample_a
+            0xbf80_0000, END,
+        ];
+        let p = plan(&words).unwrap();
+        assert!(p.arm_of[7].is_some());
+        assert!(p.whole_quad_at.contains(&7));
+        assert!(!p.arm_grads.contains_key(&7));
+        for mask in [RESTORE, 0xbefe_0909] {
+            words[4] = mask; // exact restore or re-expand narrowed s9
+            assert!(plan(&words).unwrap_err().1.contains("implicit derivatives"));
+        }
+        words[4] = 0xbf80_0000;
+        words[6] = 0xbf87_0002; // varying VCC branch
+        words[7] = 0xf094_0109; // bias cannot use explicit gradient capture
+        assert!(plan(&words).is_err());
     }
 
     #[test]

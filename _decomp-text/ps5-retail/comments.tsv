@@ -319276,6 +319276,11 @@ va	kind	text
 08549B51	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 08549B82	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 08549BB3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+08549C94	line_rpt	world68t [c7787b0bce85:3] | Compare full 64-bit key after hashing. A direct hit at 08549E63 returns the second qword without filling the tag output.
+08549DC0	line_rpt	world68t [c7787b0bce85:4] | Compare the full key in RDI against key RAX of a 30h-byte node reached from the thread-local scope. Equal goes to 08549E73. This arm alone does not establish a specific texture dimension.
+08549E73	line_rpt	world68t [c7787b0bce85:5] | Read u16 at node+26h+2*matched_key_index. Zero goes to further lookup. Otherwise use one-based index into 10h-byte records.
+08549EA1	line_rpt	world68t [c7787b0bce85:6] | Read dword at record+4. Bits 15..22 select bank, low 15 bits select the 8-byte object in the bank. Verify the offset against the caller's key before inferring asset identity.
+08549EC5	line_rpt	world68t [c7787b0bce85:7] | Store the object pointer to the optional output RCX before reading the +6 tag to index 0E76F230. The caller at 0854AED2 sets bit 63 when publishing the handle.
 08549F3E	line_rpt	call libc/libc __cxa_thread_atexit, NID BKSCW2bCACA, target ELF VA 0x8f66870
 08549F54	line_rpt	call libc/libc __cxa_thread_atexit, NID BKSCW2bCACA, target ELF VA 0x8f66870
 08549FE6	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -319319,6 +319324,7 @@ va	kind	text
 0854A85A	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854A915	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854A99D	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0854AAB4	line_rpt	world68t [c7787b0bce85:2] | Clear RBX+50h before resolving the current non-null drawable texture input. World68s saw the primary hit store select object 100C540748 on shader set 10851DD72D0, destination 7.
 0854AB2C	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0854AD43	line_rpt	r108 [wk-r77-shaderinst/ida-queue.tsv] Param 0x2C8D7182 not found in the drawable resource list [fs:-0A20] -> RetailDefault1dSrgbViewAlias; replaced by UD2 (ArenaAttachAnchor1348, legacy borrowed 1D view).
 0854AE97	line_rpt	world68r [865a9d38449e:2] | First placement loop calls g_ShaderParameterTextureLookup. RDI contains the lookup key saved at RBX+28h. RCX points to the optional tag object slot RBX+50h.

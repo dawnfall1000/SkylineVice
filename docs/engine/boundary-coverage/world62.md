@@ -2025,3 +2025,33 @@ if (object) {
 ```
 
 The r trace saw 341 acquisitions for template 1EC at 0854AF60, including one with parameter 8. This does not identify the failing material. Compare the handle index, semantic and actual object at the two stores. This boot stopped earlier at standard_anisotropy/20 after 450 intro frames. The mounted pair 3331/3633 had lowered but lacked a typed scalar record. The r batch passed 331 integrated tests. The canonical database reopened with 15 verified names and comments, 56 pseudo-C bodies refreshed without fallback, eight query copies refreshed and Zword synced to revision 22.
+
+## World68s anisotropy and the first texture store
+
+The pre-AGC model handoff now accepts six additional pass and fingerprint pairs. MS3331/3332 with PS3633/3634 (also secmo) and MS3441/3442 with PS3690/3691 (PXM) use seven words with the array at 3. MS3422/3423 with PS3679/3680 use nine words with the array at 4 and seven flat pixel images. All read USER[2]+560h and use D1 at word 2. Layout recognition stays independent of translation. The mounted tests cover both passes of anisotropy, secmo and dirt_plus_normal. The first boot after this change did not select the plain anisotropy pair.
+
+The s build passed 331 integrated tests and the staged checks. Boundary coverage ran before normal startup. After 450 intro frames, 22 prewarmed selections were consumed and 12 model plus 12 proxy pairs recorded. The trace joined the actual refusal to a specific assignment. Among 1,184 primary hits at index 7 for 6994EF3F, templates 09C, 02E, 078 and 1EC occurred 1,130, 51, 2 and 1 times respectively. The sole 1EC came from texture key 7A1885882AC9748A at 0854AED2, set 10851DD72D0, object 100C540748, tag 4B0. The very same set and object reached phase 2 with ID 1803. The streamed descriptor matched the published cube. The miss path was never used for this assignment. No cube face or substitute texture was bound.
+
+The s ordered sweep still covered 2,548 of 7,197 unambiguous PS5 stage sets across all routes, representing 12,003 Scarlett handout keys. Ancillary handling changed the reported failure on 126 candidate rows without adding passing pairs. Xbox handouts say nothing about completion on either GPU.
+
+## World68t scoped lookup and uniform sampling
+
+[ELF sites](world68t-names.tsv) in LookupShaderParameterTextureByName and its caller were verified on reopening the canonical database. Two Hex-Rays bodies were refreshed. The query pool and Zword were synced. The newly labeled instructions added no function names to Zword.
+
+```c
+// Partial reconstruction of the scoped hit at 08549DC0..08549EC8.
+// Direct returns, misses and the subsequent live table lookup are omitted.
+if (node->keys[i] == key) {
+    uint16_t index = read16(node, 0x26 + 2*i);
+    if (index != 0 && records) {
+        uint32_t packed = records[index-1].packed;
+        uint8_t bank = (uint8_t)(packed >> 15);
+        if (banks[bank])
+            *object_out = &banks[bank][packed & 0x7fff];
+    }
+}
+```
+
+The same 64-bit key 7A1885882AC9748A selected the same object 100C5446C8 on seven placements in t. Six used cube semantic 17D3B5C2 at destination 4 or 6. One used 6994EF3F at destination 7 on set 1086F9D72D0. The output slot was initially zero. Investigate the incoming material parameter and its source reference before changing the lookup. The live stop this time was a different instance, 1086F9D4C90, standard_emissive_layer_dirt/20 in phase 0. No inference about the ordering of pending jobs follows from this change.
+
+Uniform SCC arms inside a proven Wave32 whole-quad expansion can sample with full EXEC. Varying arms, narrowed masks, restores and loops retain their checks. Eight additional PS5 stage sets passed offline checks. The eight mesh and eight pixel outputs passed Vulkan 1.3 spirv-val. The ordered union rose to 2,556 sets of 7,197 and 12,025 Scarlett keys, including 909 model/proxy sets and 2,454 direct sets with overlap. PS3690 now reaches 0F5C where the runtime descriptor still needs a uniformity proof.
