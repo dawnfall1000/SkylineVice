@@ -64,16 +64,22 @@ pub(super) fn publish(
     ensure!(callback == mem.global(0x0234_9700), "unowned rotating row 22 callback {callback:#x}");
     let id = instances(mem, env, tables, device)?;
     update_constants(mem, tables);
-    // 023499A5..99F8 tests three owner keys after obtaining the per-context
-    // wrapper. Capture the selector without allocating a legacy context.
-    let key = |va| -> Result<Option<u32>> {
+    // 023499A5..99F8. This job already has its graphics tables, so
+    // use them directly in place of caching a console context wrapper.
+    let key = |va| -> Result<u32> {
         let owner = mem.global_ptr(va)?;
-        if owner == 0 { return Ok(None); }
-        Ok(Some(mem.u32_at(owner + 0xc)?))
+        ensure!(owner != 0, "row 22 missing key owner {va:08X}");
+        mem.u32_at(owner + 0xc)
     };
     let active = key(0x0BEF_FF98)?;
-    let owners = [key(0x0BF6_DD38)?, key(0x0BED_1C68)?, key(0x0D65_C1D0)?];
-    bail!("023499A5 row 22 context wrapper and shared resources unowned after CPU constants: instance={id:x?} active={active:x?} owners={owners:x?}")
+    let shared = active == key(0x0BF6_DD38)? || active == key(0x0BED_1C68)?
+        || active == key(0x0D65_C1D0)?;
+    if shared {
+        super::water_rdp::prefix(mem, env.tls, tables)?;
+        super::water_rdp_constants::publish(mem, env.tls, tables)?;
+        super::water_rdp_wrapper::publish(mem, env.tls, tables)?;
+    }
+    bail!("023499FD row 22 requires 01648150 after CPU constants: instance={id:x?} active={active:x} shared_rdp={shared}")
 }
 
 #[cfg(test)]

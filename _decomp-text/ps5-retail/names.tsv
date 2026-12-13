@@ -15332,6 +15332,7 @@ va	name	kind
 00925D3D	LoadLodFrameStructuredView	code
 00926700	BindBillboardStructuredInputs	function
 00926719	ReadBillboardSupplementalRoot	code
+00927560	BindRetailFrameTexturePairAndRecord	function
 00929050	BindRetailFrameArray12A7C75B	function
 00929083	LoadRetailFrameArrayTexture	code
 009290BE	ReadRetailFrameArraySemantic	code
@@ -37756,6 +37757,7 @@ va	name	kind
 0164768A	call___stack_chk_fail_164768a	code
 0164771B	reference___stack_chk_guard_164771b	code
 0164778D	call___stack_chk_fail_164778d	code
+01648150	UpdateRetailFrameTrigonometricConstants	function
 016481EE	call_cosf_16481ee	code
 0164826B	call_tanf_164826b	code
 0164827C	call_cosf_164827c	code
@@ -37790,7 +37792,11 @@ va	name	kind
 0164DED4	PublishRetailSharedParticle1DToRdp	code
 0164E8DE	LoadRetailRdpC6F8AAEERoot	code
 0164E935	PublishRetailRdpC6F8AAEEView	code
+0164EED2	UpdateRdpSignedFrameScalars	code
+0164F222	PublishStandardRdpWrapperBindings	code
 01651A34	call_sceKernelWaitSema_1651a34	code
+01651AD0	BindStandardRdpThreeTextureViews	function
+016523F0	BindStandardRdpSceneBank	function
 01652B7A	call_sceKernelWaitSema_1652b7a	code
 01652BEF	call_sceKernelWaitSema_1652bef	code
 01652C64	call_sceKernelWaitSema_1652c64	code

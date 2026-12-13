@@ -1,0 +1,9 @@
+va	name	kind	comment
+0164DB80	BindRetailStandardRdpSharedResources	function	023499F8 selects on one of three owner keys. First 16 C0 publications include 01651AD0. Then signed constants, graphics wrapper and 016523F0. Row 22 observed third key 1Dh.
+01651AD0	BindStandardRdpThreeTextureViews	function	C036AC6 direct texture, C036AC8 selected wrapper at D0B54E8 plus byte D0B5604 times 8, C036ACA wrapper D0B5500. Null inner texture clears the record.
+016523F0	BindStandardRdpSceneBank	function	Worker parity selects BF69648 byte. Zero publishes four default textures only. Nonzero publishes +248 and +18 from each scene root then the rotating BF69608 C3 record.
+0164EED2	UpdateRdpSignedFrameScalars	code	BED22B8 and decremented BED22BC to C032C40 stride 7FC fields C4,C8. Stack 0 broadcasts five slots. Stack 1 marks one across three phases.
+0164F222	PublishStandardRdpWrapperBindings	code	Wrapper A0 class 3 BE3CE20 then D8 class 0 views and inline class 3 D51B820. BE453E6 tests worker readiness but selects previous unflipped bank.
+01648150	UpdateRetailFrameTrigonometricConstants	function	023499FD calls unconditionally. TLS dirty ORs, cosf and tanf imports, C032C40 stride 7FC and C036A00 phase masks. Staged world69r differs only at FS instructions.
+00927560	BindRetailFrameTexturePairAndRecord	function	02349A02 publishes two nullable texture views BF1A428 and BF1A5E8 for C0369D0 and D4, then raw D6FABF8 for D6. C0 mirrors to companion.
+023499F8	BindWaterRowSharedRdpIfSelected	code	Compare active BEFFF98 key at +C with BF6DD38, BED1C68 and D65C1D0 keys. Calls 0164DB80 on match.

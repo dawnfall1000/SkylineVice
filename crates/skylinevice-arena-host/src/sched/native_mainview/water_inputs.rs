@@ -30,7 +30,11 @@ fn secondary(mem: &dyn TitleMemory, tls_base: usize) -> Result<bool> {
 // 0021EC00 takes the current worker's serial. For a mapped shell the
 // previous ticket is selected when the publication is newer than this worker.
 pub(super) fn rotating(mem: &dyn TitleMemory, tls_base: usize) -> Result<usize> {
-    let shell = mem.global_ptr(SHELL)?;
+    rotating_shell(mem, tls_base, SHELL)
+}
+
+pub(super) fn rotating_shell(mem: &dyn TitleMemory, tls_base: usize, source: u32) -> Result<usize> {
+    let shell = mem.global_ptr(source)?;
     if shell == 0 {
         return Ok(0);
     }
@@ -53,7 +57,7 @@ pub(super) fn rotating(mem: &dyn TitleMemory, tls_base: usize) -> Result<usize> 
     Ok(mem.u64_at(shell + 8 * (ticket % lanes) as usize)? as usize)
 }
 
-fn parity(mem: &dyn TitleMemory, tls_base: usize) -> Result<usize> {
+pub(super) fn parity(mem: &dyn TitleMemory, tls_base: usize) -> Result<usize> {
     let flip = secondary(mem, tls_base)? || mem.u8_at(mem.global(REVERSE))? != 0;
     let parity = mem.u32_at(mem.global(PARITY))?;
     ensure!(parity <= 1, "invalid water input parity {parity:#x}");

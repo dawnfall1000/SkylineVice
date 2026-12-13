@@ -2254,3 +2254,9 @@ The 02994070..02994207 constructor and mounted class 1 table C records fix the U
 After 450 Bink frames and 19 model / 12 proxy pass pairs recorded, 003133A2 selected CS2312 again for seven groups at bin zero. The CS674 flush pipeline built on the live Vulkan device. The generic material plan rejects four unclaimed descriptors together. Binding 2 needs the USER8 inline span, 7 and 16 need the USER0 dynamic 2D array and count, and 15 needs the USER0 fixed sampler at 400h. Provide these from the mesh/material owners and verify scalar inputs before dispatch. No material dispatch, flush dispatch or world submission was claimed. The independent row 22 water path remains open.
 
 IDA was saved and reopened, with 15 names and 17 comments verified, four named pseudo-C bodies regenerated and eight query slots refreshed.
+
+### world69s Shared RDP water bindings
+
+Row 22 now follows the owner comparison at 023499A5. A match runs the 0164DB80 handoff in title order. Its 16 direct class 0 views mirror to the companion, including the 01651AD0 three-view publication and both temporal slots. The signed C4/C8 constants update one lane or five rows, with dirty bit 8 across three phases. The graphics wrapper uses the current job's native tables for A0 and D8. 016523F0 selects four default views or four scene views plus one rotating record. The history readiness byte and previous bank use different parity calculations. See [the verified IDA batch](world69s-names.tsv). Six names and eight comments verified, 27 pseudo-C bodies refreshed, eight pool copies refreshed and Zword synchronized.
+
+352 integrated tests passed including six focused RDP tests. Staged checks and boundary census ran, with 011DE090 still open. After 450 Bink frames and 18 model and 12 proxy pass pairs recorded, CS2312 reached the material refusal before row 22. The new water handoff has fixture coverage only. No submitted world frame.

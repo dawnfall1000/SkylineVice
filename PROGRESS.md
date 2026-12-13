@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69r](docs/engine/boundary-coverage/world62.md#world69r-typed-tessellation-pipelines) CS674 Vulkan pipeline built. CS2312 still needs four descriptor claims. No completed world frame.
-- **Next** - Resolve the meshlet material inputs and the independent row 22 RDP publication.
+- **Last boot** - [world69s](docs/engine/boundary-coverage/world62.md#world69s-shared-rdp-water-bindings) CS2312 reached first. Row 22 shared RDP has fixture coverage only.
+- **Next** - Prepare the capture material, inline vertex and sampler bindings. Continue row 22 from 01648150.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69s)
+- [world69s](docs/engine/boundary-coverage/world62.md#world69s-shared-rdp-water-bindings) 352 tests passed. Normal boot stopped at CS2312 before the new water bindings. No completed world frame.
 
 ### 2026-12-13 (world69r)
 - [world69r](docs/engine/boundary-coverage/world62.md#world69r-typed-tessellation-pipelines) 346 tests passed, including 73 typed setup occurrences. Normal boot reached the same seven-group block and built the flush pipeline. Canonical batch world69q verified.
