@@ -219,24 +219,24 @@ pub(super) enum ModelMaterial {
     Structure(Material),
     Grass { layout: Material<1>, fields: [(u32, draws::SlotKey); 2] },
     Layered { layout: Material<3>, words: usize, layered: usize },
-    Interior(Material<4>),
+    Interior { layout: Material<4>, kind: ModelLayout },
 }
 
 fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
     match (kind, mesh, pixel) {
-        (ModelLayout::Interior, 2982, 3339) | (ModelLayout::Interior, 2983, 3340) => Ok(0x560),
-        (ModelLayout::Interior, 2988, 3345) => Ok(0x540),
-        (ModelLayout::Layered { words: 12, layered: 3 }, 2966, 3302)
-        | (ModelLayout::Layered { words: 12, layered: 3 }, 2967, 3303) => Ok(0x560),
-        (ModelLayout::Layered { words: 12, layered: 3 }, 2972, 3309) => Ok(0x540),
+        (ModelLayout::Interior | ModelLayout::SingleInterior | ModelLayout::Layered { words: 12, layered: 3 }, _, _) =>
+            super::super::material_bind::material_pair_offset(kind, mesh, pixel)
+                .with_context(|| format!("unsupported {kind:?} material pair {mesh}/{pixel}")),
         (ModelLayout::Structure, 6257, 5996) | (ModelLayout::Grass, 6304, 6063) => Ok(0x540),
         (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass, 6305 | 6306, 6064) => Ok(0x560),
-        (ModelLayout::Layered { words: 6, layered: 3 }, 2670, 2965 | 2996 | 3119 | 4606 | 4745 | 5083)
-        | (ModelLayout::Layered { words: 6, layered: 3 }, 2671, 2966 | 2997 | 3120 | 4607 | 4746 | 5084)
+        (ModelLayout::Layered { words: 6, layered: 3 }, 2670 | 2674, 2965 | 3119 | 4606 | 4745 | 5083)
+        | (ModelLayout::Layered { words: 6, layered: 3 }, 2671 | 2675, 2966 | 3120 | 4607 | 4746 | 5084)
+        | (ModelLayout::Layered { words: 6, layered: 3 }, 2670, 2996)
+        | (ModelLayout::Layered { words: 6, layered: 3 }, 2671, 2997)
         | (ModelLayout::Layered { words: 6, layered: 3 }, 2840, 3129 | 3862 | 3874)
         | (ModelLayout::Layered { words: 6, layered: 3 }, 2841, 3130 | 3863 | 3875)
-        | (ModelLayout::Layered { words: 7, layered: 3 }, 2670, 5024)
-        | (ModelLayout::Layered { words: 7, layered: 3 }, 2671, 5025)
+        | (ModelLayout::Layered { words: 7, layered: 3 }, 2670 | 2674, 5024)
+        | (ModelLayout::Layered { words: 7, layered: 3 }, 2671 | 2675, 5025)
         | (ModelLayout::Layered { words: 7, layered: 3 }, 4199, 4329)
         | (ModelLayout::Layered { words: 7, layered: 3 }, 4200, 4330)
         | (ModelLayout::Layered { words: 7, layered: 4 }, 3801, 4044)
@@ -312,7 +312,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
     let field = u16::try_from(offset / 8)?;
     let record = mapped(plan, PIXEL, record_binding(&pixel.descriptors, offset)?)?;
     let stages = match kind {
-        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior => {
+        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior | ModelLayout::SingleInterior => {
             ensure!(mapped(plan, MESH, record_binding(&mesh.descriptors, offset)?)? == record,
                 "material readers disagree");
             MESH | PIXEL
@@ -329,7 +329,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
     let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::D2, false)?;
     let (b, bc) = claim_bank(plan, PIXEL, array, count, ImageDim::D2, false)?;
     let layout = match kind {
-        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior => {
+        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior | ModelLayout::SingleInterior => {
             let (array, count) = typed_bindings(&mesh.descriptors, ImageDim::D1, false)?;
             let (a, ac) = claim_bank(plan, MESH, array, count, ImageDim::D1, false)?;
             if kind == ModelLayout::Structure {
@@ -345,9 +345,10 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
                 } else {
                     let (array, count) = typed_bindings(&pixel.descriptors, ImageDim::Cube, false)?;
                     let (cubes, cube_count) = claim_bank(plan, PIXEL, array, count, ImageDim::Cube, false)?;
-                    ModelMaterial::Interior(Material {
-                        record, arrays: [a, b, layers, cubes], counts: [ac, bc, size, cube_count],
-                    })
+                    ModelMaterial::Interior {
+                        layout: Material { record, arrays: [a, b, layers, cubes], counts: [ac, bc, size, cube_count] },
+                        kind,
+                    }
                 }
             }
         }
@@ -364,11 +365,8 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
             }
         }
     };
-    ensure!(
-        plan.owner_claims.is_empty(),
-        "unserved model material claims {:?}",
-        plan.owner_claims
-    );
+    // Direct models still have typed stride claims here. Their push owner
+    // resolves them from the linked views and checks for remaining claims.
     Ok(layout)
 }
 
@@ -377,10 +375,15 @@ pub(super) fn push(
     word: u32,
     kind: ModelLayout,
 ) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    ensure!(
+        plan.owner_claims.is_empty(),
+        "unserved model material claims {:?}",
+        plan.owner_claims
+    );
     let mesh = plan.stage(MESH)?;
     let pixel = plan.stage(PIXEL)?;
     let (base, values): (u32, &[(vk::ShaderStageFlags, u16)]) = match kind {
-        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior =>
+        ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior | ModelLayout::SingleInterior =>
             (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
         ModelLayout::Grass => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
     };
@@ -449,22 +452,31 @@ fn remap_layered<T>(
 
 // Mesh 2982 A3C reads word 1. PS3339 1070 samples word 3 as a layered
 // texture. The 2770 and 2A48 cube reads use words 4 and 11 respectively.
+// Single-layer PS4814/4815 use +C, +18, +24 at 6FC, 1C3C, 1D7C
+// (PS4989/4990 D4C, 2198, 22D8). Word 5 is not a referenced image.
 // Both cube indices are relative to the same bank, separate from the array.
 fn remap_interior<T>(
     raw: &[u8],
+    kind: ModelLayout,
     mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
 ) -> Result<(Vec<u8>, [Vec<T>; 4])> {
-    let prefix = raw.get(..16 * 4).context("short interior model material")?;
+    let (words, mesh, cubes, flat) = match kind {
+        ModelLayout::SingleInterior => (11, 2, [6, 9], 6),
+        ModelLayout::Interior => (16, 1, [4, 11], 12),
+        _ => bail!("unexpected interior model layout {kind:?}"),
+    };
+    let prefix = raw.get(..words * 4).context("short interior model material")?;
     let mut record = raw.to_vec();
-    let mut banks = [1, 12, 1, 2].map(Vec::with_capacity);
+    let mut banks = [1, flat, 1, 2].map(Vec::with_capacity);
     for (i, bytes) in prefix.chunks_exact(4).enumerate() {
-        let id = u32::from_le_bytes(bytes.try_into()?);
         let (bank, ty) = match i {
-            1 => (0, vk::ImageViewType::TYPE_1D),
+            5 if kind == ModelLayout::SingleInterior => continue,
+            _ if i == mesh => (0, vk::ImageViewType::TYPE_1D),
             3 => (2, vk::ImageViewType::TYPE_2D_ARRAY),
-            4 | 11 => (3, vk::ImageViewType::CUBE),
+            _ if cubes.contains(&i) => (3, vk::ImageViewType::CUBE),
             _ => (1, vk::ImageViewType::TYPE_2D),
         };
+        let id = u32::from_le_bytes(bytes.try_into()?);
         let view = resolve(i, id, ty).with_context(|| format!("interior dword {i} T32 {id:#x} {ty:?}"))?;
         record[4*i..4*i+4].copy_from_slice(&(banks[bank].len() as u32).to_le_bytes());
         banks[bank].push(view);
@@ -638,7 +650,9 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
     match payload.kind {
         ModelLayout::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
         ModelLayout::Grass => { let _ = remap_grass(&payload.bytes, resolve); }
-        ModelLayout::Interior => { let _ = remap_interior(&payload.bytes, resolve); }
+        ModelLayout::Interior | ModelLayout::SingleInterior => {
+            let _ = remap_interior(&payload.bytes, payload.kind, resolve);
+        }
         ModelLayout::Layered { words, layered } => { let _ = remap_layered(&payload.bytes, words, layered, resolve); }
     }
     report
@@ -667,8 +681,8 @@ impl ModelMaterial {
                 let (record, banks) = remap(&payload.bytes, 3, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
-            (Self::Interior(layout), ModelLayout::Interior) => {
-                let (record, banks) = remap_interior(&payload.bytes, resolve)?;
+            (Self::Interior { layout, kind }, actual) if *kind == actual => {
+                let (record, banks) = remap_interior(&payload.bytes, actual, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
             (Self::Grass { layout, fields }, ModelLayout::Grass) => {
@@ -910,10 +924,14 @@ mod tests {
 
     #[test]
     fn layered_model_pairs_use_the_shared_record_with_the_right_word_count() -> Result<()> {
-        let pxm = ModelLayout::Layered { words: 12, layered: 3 };
-        for (mesh, pixel, offset) in [(2966, 3302, 0x560), (2967, 3303, 0x560), (2972, 3309, 0x540)] {
-            assert_eq!(record_offset(pxm, mesh, pixel)?, offset);
-            assert!(record_offset(pxm, mesh, pixel + 1).is_err());
+        let two_layer = ModelLayout::Layered { words: 12, layered: 3 };
+        for (mesh, pixel, offset) in [
+            (2966, 3302, 0x560), (2967, 3303, 0x560), (2972, 3309, 0x540),
+            (2848, 3134, 0x560), (2849, 3135, 0x560), (2854, 3140, 0x540),
+        ] {
+            assert_eq!(record_offset(two_layer, mesh, pixel)?, offset);
+            assert!(record_offset(two_layer, mesh, pixel + 1).is_err());
+            assert!(record_offset(ModelLayout::Interior, mesh, pixel).is_err());
             assert!(record_offset(ModelLayout::Layered { words: 12, layered: 4 }, mesh, pixel).is_err());
             assert!(record_offset(ModelLayout::Layered { words: 6, layered: 3 }, mesh, pixel).is_err());
         }
@@ -924,6 +942,13 @@ mod tests {
                 let pixel = first + variation;
                 assert_eq!(record_offset(kind, mesh, pixel)?, 0x560);
                 assert!(record_offset(kind, 2671 - variation, pixel).is_err());
+                if first == 2996 {
+                    assert!(record_offset(kind, mesh + 4, pixel).is_err());
+                } else {
+                    assert_eq!(record_offset(kind, mesh + 4, pixel)?, 0x560);
+                    assert!(record_offset(kind, 2675 - variation, pixel).is_err());
+                    assert!(record_offset(ModelLayout::Layered { words: 13 - words, layered: 3 }, mesh + 4, pixel).is_err());
+                }
                 assert!(record_offset(ModelLayout::Layered { words: 13 - words, layered: 3 }, mesh, pixel).is_err());
                 assert!(record_offset(ModelLayout::Layered { words, layered: 4 }, mesh, pixel).is_err());
             }
@@ -1023,7 +1048,7 @@ mod tests {
         let raw = [11u32, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 0xdead_beef]
             .map(u32::to_le_bytes);
         let bytes = raw.as_flattened();
-        let (record, [mesh, pixel, layers, cubes]) = remap_interior(bytes, |i, id, ty| {
+        let (record, [mesh, pixel, layers, cubes]) = remap_interior(bytes, ModelLayout::Interior, |i, id, ty| {
             assert_eq!(ty, match i {
                 1 => vk::ImageViewType::TYPE_1D,
                 3 => vk::ImageViewType::TYPE_2D_ARRAY,
@@ -1039,14 +1064,45 @@ mod tests {
         let expected = [0u32, 0, 1, 0, 0, 2, 3, 4, 5, 6, 7, 1, 8, 9, 10, 11, 0xdead_beef]
             .map(u32::to_le_bytes);
         assert_eq!(record, expected.as_flattened());
-        assert!(remap_interior::<()>(&bytes[..63], |_, _, _| unreachable!()).is_err());
+        assert!(remap_interior::<()>(&bytes[..63], ModelLayout::Interior, |_, _, _| unreachable!()).is_err());
         let lease = Arc::new(());
-        let failed = remap_interior(bytes, |dest, _, _| {
+        let failed = remap_interior(bytes, ModelLayout::Interior, |dest, _, _| {
             ensure!(dest != 11, "missing second cube");
             Ok(lease.clone())
         });
         assert!(failed.unwrap_err().to_string().contains("interior dword 11"));
         assert_eq!(Arc::strong_count(&lease), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn single_interior_keeps_word_five_and_tail_out_of_image_banks() -> Result<()> {
+        let kind = ModelLayout::SingleInterior;
+        let raw = [11u32, 12, 13, 14, 15, 0xfeed_beef, 17, 18, 19, 20, 21, 0x1234_5678].map(u32::to_le_bytes);
+        let bytes = raw.as_flattened();
+        let (record, [mesh, pixel, layers, cubes]) = remap_interior(bytes, kind, |i, id, ty| {
+            assert_eq!(ty, match i {
+                2 => vk::ImageViewType::TYPE_1D,
+                3 => vk::ImageViewType::TYPE_2D_ARRAY,
+                6 | 9 => vk::ImageViewType::CUBE,
+                0 | 1 | 4 | 7 | 8 | 10 => vk::ImageViewType::TYPE_2D,
+                _ => panic!("unexpected image at word {i}"),
+            });
+            Ok(id)
+        })?;
+        assert_eq!(mesh, [13]);
+        assert_eq!(pixel, [11, 12, 15, 18, 19, 21]);
+        assert_eq!(layers, [14]);
+        assert_eq!(cubes, [17, 20]);
+        let expected = [0u32, 1, 0, 0, 2, 0xfeed_beef, 0, 3, 4, 1, 5, 0x1234_5678].map(u32::to_le_bytes);
+        assert_eq!(record, expected.as_flattened());
+        assert!(remap_interior::<()>(&bytes[..43], kind, |_, _, _| unreachable!()).is_err());
+        assert!(remap_interior(&bytes[..44], kind, |_, _, _| Ok(())).is_ok());
+        for (mesh, pixel) in [(4843, 4814), (4844, 4815), (5026, 4989), (5027, 4990)] {
+            assert_eq!(record_offset(kind, mesh, pixel)?, 0x560);
+            assert!(record_offset(kind, mesh, pixel + 1).is_err());
+            assert!(record_offset(ModelLayout::Interior, mesh, pixel).is_err());
+        }
         Ok(())
     }
 
@@ -1068,7 +1124,12 @@ mod tests {
         let selector = 0x1000_0035;
         let expected = push(&plan, selector, ModelLayout::Structure)?;
         assert_eq!(push(&plan, selector, ModelLayout::Interior)?, expected);
-        for (mesh, pixel, offset) in [(2982, 3339, 0x560), (2983, 3340, 0x560), (2988, 3345, 0x540)] {
+        assert_eq!(push(&plan, selector, ModelLayout::SingleInterior)?, expected);
+        for (mesh, pixel, offset) in [
+            (2982, 3339, 0x560), (2983, 3340, 0x560), (2988, 3345, 0x540),
+            (2938, 3265, 0x560), (2939, 3266, 0x560), (2944, 3271, 0x540),
+            (2731, 3019, 0x560), (2732, 3020, 0x560), (2738, 3025, 0x540),
+        ] {
             assert_eq!(record_offset(ModelLayout::Interior, mesh, pixel)?, offset);
             assert!(record_offset(ModelLayout::Interior, mesh, pixel + 1).is_err());
             assert!(record_offset(ModelLayout::Layered { words: 12, layered: 3 }, mesh, pixel).is_err());

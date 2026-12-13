@@ -230,6 +230,52 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
 
 #[test]
 #[ignore = "requires local retail shader archive"]
+fn mounted_model_family_direct_materials() -> Result<()> {
+    let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let mut pairs = std::collections::BTreeSet::new();
+    for effect in ready.effects() {
+        let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
+        for pass in &effect.passes {
+            let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = &pass.stages else { continue };
+            if !matches!(vertex.ordinal, 2674 | 2675) { continue; }
+            let ms = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+            let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *pixel)?;
+            let Some(kind) = super::super::material_bind::model_pair(&name, pass.ordinal, &ms, &ps) else { continue };
+            ensure!(sv_shader::ngg::model_list_selector(&ms)?.is_none(), "direct variant has a list branch");
+            let mesh = mesh_draw::lower_mesh_variant(&ready, &pass.stages, EnabledShaderFeatures::default(),
+                mesh_draw::Selection::Direct)?;
+            let mut slots = std::collections::BTreeMap::new();
+            let link = link_graphics_pass(
+                &ready,
+                effect,
+                "model census",
+                pass.ordinal,
+                &mut |class, hash| {
+                    let next = (slots.len() + 1) as u16;
+                    *slots.entry((class, hash)).or_insert(next << 2)
+                },
+            )?;
+            let user = PassUserData::from_link_bytes(link.user)?;
+            let programs: Vec<_> = mesh.stages.iter().map(|stage| stage.program()).collect();
+            let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+            let _samplers = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
+            let _material = super::model_material::claim(&mut plan, &mesh, kind)?;
+            let pushes = super::proxy_primary::pack(&plan, 0, Some(0), |_, original| {
+                ensure!(ms.key.ordinal == vertex.ordinal && original == 8, "unexpected direct stride {original}");
+                Ok(48)
+            })?;
+            let pushes = super::proxy_primary::finish_push(&mut plan, pushes)?;
+            ensure!(pushes.iter().any(|(_, _, bytes)| bytes.get(52..56) == Some(&48u32.to_le_bytes()[..])),
+                "direct stride missing");
+            pairs.insert((vertex.ordinal, pixel.ordinal));
+        }
+    }
+    ensure!(pairs.len() == 12, "direct model pairs {pairs:?}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
 fn mounted_model_family() -> Result<()> {
     let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let mut report: Box<dyn Write> = match std::env::var_os("SV_MODEL_CENSUS") {
@@ -244,7 +290,11 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = false;
     let mut layered = false;
-    const LAYERED: [&str; 17] = [
+    const INTERIORS: [&str; 3] = [
+        "standard_2lyr_pxm_interior", "standard_2lyr_interior", "standard_2lyr_curved_interior",
+    ];
+    const LAYERED: [&str; 19] = [
+        "standard_interior", "standard_pxm_interior",
         "standard_ground", "standard_lod_ground", "standard_cutout_hbb",
         "standard_cutout_hbb_ground", "standard_cutout_hbb_secmo",
         "standard_emissive_layer", "standard_dirt", "standard_anisotropy_dirt",
@@ -275,9 +325,9 @@ fn mounted_model_family() -> Result<()> {
             // Include all four live-family passes even if the proof regresses.
             let target = name == TERRAIN && pass.ordinal < terrain.len();
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
-            let interior = name == "standard_2lyr_pxm_interior";
-            let pxm_material = (interior || name == "standard_2lyr_pxm") && matches!(pass.ordinal, 4 | 5 | 21);
-            if variation.is_none() && !target && !pxm && !pxm_material {
+            let interior = INTERIORS.contains(&name.as_ref());
+            let two_layer = (interior || matches!(name.as_ref(), "standard_2lyr_pxm" | "standard_2lyr")) && matches!(pass.ordinal, 4 | 5 | 21);
+            if variation.is_none() && !target && !pxm && !two_layer {
                 if !sv_shader::ngg::is_fast_launch(&input) {
                     continue;
                 }
@@ -291,7 +341,7 @@ fn mounted_model_family() -> Result<()> {
                 }
             }
             let hash = sv_shader::fnv1a64(input.code);
-            let standard = pxm_material || (LAYERED.contains(&name.as_ref()) && matches!(pass.ordinal, 20 | 21));
+            let standard = two_layer || (LAYERED.contains(&name.as_ref()) && matches!(pass.ordinal, 20 | 21));
             // The identical mesh can carry a different fragment program.
             // Check negative pairs even if pixel lowering fails first.
             if matches!(id.ordinal, 2670 | 2671) && !standard && variation.is_none() {
@@ -364,17 +414,21 @@ fn mounted_model_family() -> Result<()> {
                     if standard {
                         let (words, layered) = match name.as_ref() {
                             "standard_retroreflection" | "standard_emissive_layer" => (7, 3),
-                            "standard_2lyr_pxm" => (12, 3),
+                            "standard_2lyr_pxm" | "standard_2lyr" => (12, 3),
                             "standard_dirt" => (7, 4),
                             "standard_anisotropy_dirt" => (8, 4),
                             _ => (6, 3),
                         };
-                        let expected_kind = if interior { ModelLayout::Interior } else { ModelLayout::Layered { words, layered } };
+                        let expected_kind = match name.as_ref() {
+                            "standard_interior" | "standard_pxm_interior" => ModelLayout::SingleInterior,
+                            _ if interior => ModelLayout::Interior,
+                            _ => ModelLayout::Layered { words, layered },
+                        };
                         ensure!(kind == expected_kind, "wrong model span {name}");
                         let mut fixed: Vec<_> = samplers.iter().map(|&(_, slot, cmp)| (slot, cmp)).collect();
                         fixed.sort_unstable();
                         let mut expected = vec![(66, false), (67, false), (75, false), (82, false)];
-                        if pxm_material {
+                        if two_layer {
                             expected.pop(); // no sampler 82
                             if pass.ordinal == 21 { expected.insert(0, (65, false)); }
                         }
@@ -444,8 +498,12 @@ fn mounted_model_family() -> Result<()> {
     ensure!(wetness == [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2), (true, 3)]
         .into_iter().collect(), "incomplete wetness material plans {wetness:?}");
     for pass in [4, 5, 21] {
-        ensure!(covered.contains(&("standard_2lyr_pxm_interior".to_owned(), pass)), "missing interior pass {pass} material");
-        ensure!(covered.contains(&("standard_2lyr_pxm".to_owned(), pass)), "missing two-layer pass {pass} material");
+        for name in INTERIORS {
+            ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
+        }
+        for name in ["standard_2lyr_pxm", "standard_2lyr"] {
+            ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
+        }
     }
     ensure!(layered, "missing standard_2lyr_pxm pass zero plan");
     ensure!(compute == [true; 10], "selector zero coverage {compute:?}");

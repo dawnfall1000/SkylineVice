@@ -5,7 +5,6 @@ use anyhow::{Result, ensure};
 
 #[derive(Debug)]
 pub(super) struct ModelWork {
-    pub(super) material: Option<super::material_bind::ModelPayload>,
     pub(super) groups: u32,
     pub(super) count: u32,
     pub(super) view: usize,
@@ -119,7 +118,7 @@ pub(super) fn prepare(
     let records = (0..groups)
         .map(|group| [1 | (tag << 24), 0, auxiliary, group * 64, 0, 0])
         .collect();
-    Ok(ModelWork { material: None, groups, count, view, phase, records, transform })
+    Ok(ModelWork { groups, count, view, phase, records, transform })
 }
 
 #[cfg(test)]

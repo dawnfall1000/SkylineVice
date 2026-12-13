@@ -108,7 +108,10 @@ pub(crate) fn register_draw_enable() {
 }
 
 /// 0009B250's inline producer must propagate failures to its own continuation.
-pub(super) fn record_model(image: usize, ctx: usize, count: u32, work: Option<&super::model_work::ModelWork>) -> Result<()> {
+pub(super) fn record_model(
+    image: usize, ctx: usize, count: u32, work: Option<&super::model_work::ModelWork>,
+    payload: Option<&super::material_bind::ModelPayload>,
+) -> Result<()> {
     let mut label = PassLabel::default();
     ensure!(sv_frame::thread_render_state::current() == Some(ctx), "model mesh recording block");
     // SAFETY: active thread owns the block. The title marks work before the draw.
@@ -116,9 +119,9 @@ pub(super) fn record_model(image: usize, ctx: usize, count: u32, work: Option<&s
         ((ctx + CTX_WORK) as *mut u8).write(1);
         label.handle = rd(ctx + draws::CTX_PASS);
     }
-    record(image, ctx, count, &mut label, None, work)
+    record(image, ctx, count, &mut label, None, work, payload)
         .with_context(|| {
-            let material = work.and_then(|w| w.material.as_ref())
+            let material = payload
                 .map(|payload| model_material::diagnostic(image, payload)).unwrap_or_default();
             format!("model mesh effect={:?} pass={:?} count={count} {material}", label.effect, label.pass)
         })
@@ -134,7 +137,7 @@ pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u3
             ((ctx + CTX_WORK) as *mut u8).write(1);
             label.handle = rd(ctx + draws::CTX_PASS);
         }
-        record(image, ctx, count, &mut label, None, None)
+        record(image, ctx, count, &mut label, None, None, None)
     }));
     match result {
         Ok(Ok(())) => {}
@@ -527,7 +530,9 @@ fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<Meshle
 }
 
 fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: Option<proxy_primary::Primary>,
-    work: Option<&super::model_work::ModelWork>) -> Result<()> {
+    work: Option<&super::model_work::ModelWork>, payload: Option<&super::material_bind::ModelPayload>) -> Result<()> {
+    // Material selection precedes 00300380. Only its list arm owns CS656.
+    let model_draw = work.is_some() || payload.is_some();
     let env = services::job_env().context("mesh job environment")?;
     ensure!(env.image == image && env.tls >= TECHNIQUE_TLS_OFFSET, "mesh draw without a matching job image and TLS");
     let mem = ImageMemory::live().context("mesh title image")?;
@@ -619,7 +624,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 .context("model visibility bank")?;
             Some(model)
         } else { None };
-        let material = work.and_then(|w| w.material.as_ref()).map(|payload| {
+        let material = payload.map(|payload| {
             model_material::claim(&mut plan, &program.pass, payload.kind).map(|layout| (layout, payload))
         }).transpose().context("model material layout")?;
         let proxy_material = if primary.is_some() && proxy_contract::material_word(&input).is_some() {
@@ -642,7 +647,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             read_keys.push(draw.vertex as u64);
             Some(rows)
         } else {
-            ensure!(model.is_some() || plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+            ensure!(model_draw || plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
             None
         };
         if !fixed_samplers.is_empty() {
@@ -653,7 +658,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         }
         // Observe the cascade choice independently of the order of the other
         // fixed inputs. This is diagnostic only and never supplies a binding.
-        if model.is_some() && plan.bindings.iter().any(|b| b.slot.is_some_and(|k|
+        if model_draw && plan.bindings.iter().any(|b| b.slot.is_some_and(|k|
             k.table == Table::B && k.slot == 261 && b.ty == vk::DescriptorType::SAMPLED_IMAGE)) {
             sv_core::startup_guard_log::observe_once("model cascade choice", label.handle as u64, ||
                 mesh_shared_texture::cascade_diagnostic(&mem, image).unwrap_or_else(|e| format!("{e:#}")));
@@ -691,7 +696,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     }
                     // The proxy mesh stage has a private queue-index block. A
                     // fragment alias still consumes the original engine row.
-                    Classified::View(SlotView::Null) if (model.is_some() || rows.is_some()) && key.table == Table::A
+                    Classified::View(SlotView::Null) if (model_draw || rows.is_some()) && key.table == Table::A
                         && binder::read_only_frame_buffer(&plan, &programs, *key).is_some() => {
                         if let Some(cpu) = mesh_frame_row::resolve(&mem, env.tls, *key)? {
                             cpu
@@ -703,7 +708,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                         }
                     }
                     // Preserve live publications. Select shared inputs only for empty sampled slots.
-                    Classified::View(SlotView::Null) if (model.is_some() || rows.is_some()) && key.table == Table::B => {
+                    Classified::View(SlotView::Null) if (model_draw || rows.is_some()) && key.table == Table::B => {
                         let mut aliases = plan.bindings.iter().filter(|b| b.slot == Some(*key));
                         let shared = match aliases.next() {
                             Some(b) if b.ty == vk::DescriptorType::SAMPLED_IMAGE
@@ -738,7 +743,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let mut plan = binder::bind_request_views(&request, &programs, plan)
             .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
-        let proxy_push = list_word.map(|word| {
+        let mesh_push = if let (None, Some(_)) = (list_word, material.as_ref()) {
+            // Direct MS2674/2675 use the linked scalar and a private record at
+            // byte zero. Resolve reflected stride fields from their live views.
+            Some(proxy_primary::push(ctx, &mut plan, &views, mirror[10], Some(0))
+                .context("direct model push constants")?)
+        } else { list_word.map(|word| {
             if let Some((_, payload)) = material.as_ref() {
                 model_material::push(&plan, word, payload.kind)
             } else {
@@ -755,7 +765,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 };
                 proxy_primary::push(ctx, &mut plan, &views, word, parameter)
             }
-        }).transpose().context("primary push constants")?;
+        }).transpose().context("primary push constants")? };
         if let Some((layout, payload)) = material {
             extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload).context("model material views")?);
             sv_core::startup_guard_log::observe_once("model material views", label.handle as u64, ||
@@ -763,7 +773,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                     vertex.ordinal, payload.kind, payload.bytes.len(), rec.key));
         }
         let inline = inline_vertex::prepare(rec.device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan).context("mesh inline descriptor")?;
-        let push = match proxy_push { Some(push) => push, None => plan.push(values)? };
+        let push = match mesh_push { Some(push) => push, None => plan.push(values)? };
         let bank = if plan.bindings.iter().any(|b| b.source == binder::Source::GlobalSamplers) {
             let (_, sampler_caps) = binder::sampler_device(rec.device).context("mesh sampler device")?;
             Some(crate::startup_state_registry::sampler_bank(rec.device, &sampler_caps, image).context("mesh sampler bank")?)
@@ -780,7 +790,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         // Resolve inside this recording, preserving each buffer's generation lease.
         let mut attempts = RootAttempts::default();
         let resolve_root = |slot: u16| -> Result<Option<draws::BufferSlice>> {
-            let shared = shared_frame_root(&mem, slot, model.is_some(), rows.is_some(),
+            let shared = shared_frame_root(&mem, slot, model_draw, rows.is_some(),
                 || super::depth_lists::acquire_first_root(&mem),
                 || crate::sched::startup_instance_culling::model_extra(image, rec, slot),
                 |obj, aux| crate::startup_crenderer_init::key_buffer_slice(
@@ -790,7 +800,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 (None, Some(cull)) => {
                     crate::sched::startup_instance_culling::model_geometry_row(image, rec, slot, &cull.memory, &cull.limits)?
                 },
-                (None, None) if rows.is_some() => {
+                (None, None) if rows.is_some() || model_draw => {
                     crate::sched::startup_instance_culling::proxy_geometry_row(image, rec, slot)?
                 }
                 (other, _) => other,
@@ -800,7 +810,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |slot| {
             let slice = attempts.record(slot, resolve_root(slot))?;
             if let Some(buffer) = &slice {
-                let route = if model.is_some() { "model shared frame buffer" } else { "proxy shared frame buffer" };
+                let route = if model_draw { "model shared frame buffer" } else { "proxy shared frame buffer" };
                 sv_core::startup_guard_log::observe_once(route, u64::from(slot), ||
                     format!("A{slot} bytes={} buffer={:?} frame={:?}", buffer.range, buffer.buffer, rec.key));
             }
@@ -857,6 +867,13 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                 vk_record::execute(rec.device, Some(&loader), rec.command, &calls)
             };
             rec.device.cmd_end_rendering(rec.command);
+            if result.is_ok() && payload.is_some() && command.is_none()
+                && calls.iter().any(|call| matches!(call, vk_record::VkCall::DrawMeshTasks([x, y, z])
+                    if *x != 0 && *y != 0 && *z != 0))
+            {
+                sv_core::startup_guard_log::observe_once("model mesh direct recorded", label.handle as u64, ||
+                    format!("effect={name} pass={ordinal} stage={vertex:?} frame={:?} meshlets={}", rec.key, header.count));
+            }
             if let (Some(draw), Some(rows)) = (primary, &rows) {
                 proxy_primary::observed(label, draw, rows, rec);
             }

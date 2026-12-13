@@ -4,12 +4,12 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-12)
+## Status (2026-12-13)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** — [world68a](docs/engine/boundary-coverage/world62.md#world68a-two-layer-model-and-scarlett-comparison) recorded twelve proxy combinations and seven model passes. The interior two-layer material stopped at phase 0.
-- **Next** — Resolve the PS3339/3340/3345 MIMG 23h family, paired material and stencil state using the [Scarlett inventory](docs/howto/scarlett-pipelines.md).
+- **Last boot** - [world68n](docs/engine/boundary-coverage/world62.md#world68mn-direct-stride-and-selected-image) returned from standard/26 and recorded standard_interior/20. A later standard_2lyr_interior/4 material supplied a cube for a D2 read. No completed world image yet.
+- **Next** - Compare the streamed publication with the current title record for destination 7 and continue the [ordered mesh checks](docs/howto/scarlett-pipelines.md#working-in-handout-order).
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,26 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world68m–n)
+
+- [Material and stride ownership](docs/engine/boundary-coverage/world62.md#world68mn-direct-stride-and-selected-image) verified through 00305A50. World68n passed 331 checks, consumed 23 prewarms and recorded twelve proxy and eleven indirect model pairs.
+- The offline union covers 2,548 of 7,197 exact stage sets. No draw or completion is implied by that count.
+
+### 2026-12-13 (world68j–l)
+
+- World68j reached phase 3 with 22 prewarms consumed. [Direct model materials](docs/engine/boundary-coverage/world62.md#world68jl-direct-model-materials) follow the selected pass independently of optional CS656 culling.
+- World68k mounted checks added 64 planned model stage sets. World68l passed 329 checks but its DLL build overlapped a helper rename. Discarded that stage and rebuilt under a fresh label.
+
+### 2026-12-13 (world68f-i)
+
+- [Interior routing](docs/engine/boundary-coverage/world62.md#world68i-resident-cubes-and-interior-variants) now handles sparse cube face strides and paired varying compaction. Mask pop uses the retained depth owner. World68i reached standard_2lyr_interior/4 after 450 intro frames and 20 prewarm hits.
+- Canonical PS5 batches g and i reopened, exported and synchronized. Nine pseudo-C bodies regenerated. The [Scarlett report](docs/howto/scarlett-pipelines.md) counts offline translation separately from execution.
+
+### 2026-12-13 (world68b-e)
+
+- Cold/warm driver cache and in-memory mesh prewarm verified through normal startup. Six interior modules passed spirv-val. World68d showed two checkerboard cubes. World68e distinguished [reduced allocations from sparse records](docs/engine/ps5-streamed-texture-assets.md#world68-cube-residency).
+- All 327 integrated checks passed. The direct scan tried all 7,197 unambiguous PS5 mesh sets in Xbox handout order. 2,357 lowered directly, 2,466 passed at least one route covering 11,821 keys. First remaining handout 57,495. These counts do not measure draws.
 
 ### 2026-12-12 (world68a)
 

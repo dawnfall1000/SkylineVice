@@ -2,19 +2,22 @@
 //! The seed is a scheduling hint only. The draw still selects its own pass,
 //! descriptor plan, interner state, targets and live resource generations.
 use super::{CACHE, Cache, EffectReadiness, MeshPass, ProgramKey, mesh_draw, vk_device};
-use mesh_draw::Selection::{self, Cleared, Model, Proxy};
+use mesh_draw::Selection::{self, Cleared, Direct, Model, Proxy};
 use std::sync::Arc;
 
-// world68a-c: schedule actual selection variants, including the first
+// world68a-i: schedule actual selection variants, including the first
 // interior request. A cleared draw label alone does not select Cleared.
 const FIRST_WORLD: &[(&str, usize, Selection)] = &[
     ("prop_batch", 26, Cleared),
     ("prop_batch_lod", 24, Cleared),
     ("prop_batch_slod_regiontint_cpv", 24, Cleared),
     ("standard", 20, Model),
+    ("standard", 26, Direct),
     ("standard_2lyr_pxm", 4, Model),
     ("standard_2lyr_pxm_interior", 4, Model),
+    ("standard_2lyr_interior", 4, Model),
     ("standard_anisotropy_dirt", 20, Model),
+    ("standard_dirt", 20, Model),
     ("standard_emissive_layer", 20, Model),
     ("standard_ground", 20, Model),
     ("structure_lod_wetness", 1, Model),
@@ -122,5 +125,8 @@ fn first_world_preserves_both_selection_paths() {
     assert_eq!(distinct.len(), FIRST_WORLD.len());
     assert!(FIRST_WORLD.contains(&("prop_batch_lod", 18, Proxy)));
     assert!(FIRST_WORLD.contains(&("prop_batch_lod", 24, Cleared)));
+    assert!(FIRST_WORLD.contains(&("standard_2lyr_interior", 4, Model)));
+    assert!(FIRST_WORLD.contains(&("standard", 26, Direct)));
+    assert!(FIRST_WORLD.contains(&("standard_dirt", 20, Model)));
     assert!(!FIRST_WORLD.contains(&("prop_batch_lod", 18, Cleared)));
 }

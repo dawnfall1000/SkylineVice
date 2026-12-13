@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 PAIR = re.compile(r'effect=Some\("([^"]+)"\).*?pass=Some\((\d+)\)')
-MODEL = re.compile(r"model mesh indirect recorded: effect=(\S+) pass=(\d+)")
+MODEL = re.compile(r"model mesh (?:indirect|direct) recorded: effect=(\S+) pass=(\d+)")
 ROW = re.compile(r"model geometry snapshot: (\w+) slot=(\d+) row=(\d+) .*?bytes: (\d+), stride: (\d+)")
 SLOTS = re.compile(
     r"mesh draw assembly missing \(table, slot, stage, field\) "

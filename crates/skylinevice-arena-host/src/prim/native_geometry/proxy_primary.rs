@@ -140,7 +140,7 @@ fn submit(
         };
         unsafe { ((ctx + CTX_WORK) as *mut u8).write(1) };
         inline_vertex::with_scope(scope, Some(slice), || {
-            record(image, ctx, 0, &mut label, Some(draw), None)
+            record(image, ctx, 0, &mut label, Some(draw), None, None)
         })
     }));
     let reason = match outcome {
@@ -216,7 +216,7 @@ pub(super) fn diagnostic(ctx: usize, plan: &BindPlan) -> String {
 
 type Push = Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>;
 
-fn pack(
+pub(super) fn pack(
     plan: &BindPlan,
     word: u32,
     material: Option<u32>,
@@ -328,6 +328,11 @@ pub(super) fn push(
             .filter(|s| *s != 0)
             .with_context(context)
     })?;
+    finish_push(plan, push)
+}
+
+// Retire stride claims only after the typed owner supplied every value.
+pub(super) fn finish_push(plan: &mut BindPlan, push: Push) -> Result<Push> {
     for (name, at) in &plan.stage(MESH)?.strides.clone() {
         let claim = (
             MESH,

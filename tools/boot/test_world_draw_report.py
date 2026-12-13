@@ -21,6 +21,15 @@ class WorldDrawReport(unittest.TestCase):
                          ["Recorded effect/pass pairs  proxy=1 model=1 b/20"])
         self.assertEqual(list(report(["0 refused"])), [])
 
+    def test_direct_and_indirect_records_count_unique_pairs_only(self):
+        lines = [
+            "model material views: effect=a pass=26",
+            "model mesh direct recorded: effect=b pass=26",
+            "model mesh indirect recorded: effect=b pass=20",
+            "model mesh direct recorded: effect=b pass=26",
+        ]
+        self.assertEqual(list(report(lines)), ["Recorded effect/pass pairs  proxy=0 model=2 b/20 b/26"])
+
     def test_geometry_and_recoverable_observations(self):
         skip = "SkylineVice observed native-material-bind-skip: unknown scalar"
         row = "model geometry snapshot: 7543300E slot=72 row=12 Span { owner: 10, bytes: 48, stride: 24 }"

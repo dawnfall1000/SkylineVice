@@ -209,7 +209,9 @@ fn step(
         }
         2 | 5 => {
             let Pending { draw, material, .. } = PENDING.with(|s| take(&mut s.borrow_mut(), frame, ctx))?;
-            let mut work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
+            // The bound material belongs to the selected pass. Only the
+            // indirect branch needs a culling dispatch and visibility list.
+            let work = if matches!(draw.op, GeomOp::DirectIndexAuto { .. }) {
                 match fallback(&mut mem, image, ctx, tls, draw.pass)? {
                     MeshPath::Skip => return Ok(HANDLED),
                     MeshPath::Direct => None,
@@ -218,12 +220,9 @@ fn step(
             } else {
                 None
             };
-            if let Some(payload) = material {
-                work.as_mut().context("prebuilt material requires the model list mesh path")?.material = Some(payload);
-            }
             let pass = draw.pass;
             let op = draw.op;
-            item_entry::emit_model(image, ctx, draw, work.as_ref())
+            item_entry::emit_model(image, ctx, draw, work.as_ref(), material.as_ref())
                 .with_context(|| format!("model {pass:#x} {op:?}"))?;
             sv_core::startup_guard_log::observe_once(
                 if phase == 5 { "00301320 model emission returned" } else { "model emission returned" },
@@ -306,7 +305,12 @@ mod tests {
         let pending = |frame| Pending {
             frame,
             ctx: 42,
-            material: None,
+            material: Some(material_bind::ModelPayload {
+                kind: material_bind::ModelLayout::Structure,
+                set: frame + 2,
+                effect: frame + 3,
+                bytes: vec![],
+            }),
             draw: ModelDraw {
                 pass: frame + 1,
                 raw: None,
@@ -316,9 +320,29 @@ mod tests {
         let mut stack = vec![pending(10), pending(30)];
         assert!(take(&mut stack, 10, 42).is_err());
         assert!(take(&mut stack, 30, 7).is_err());
-        assert_eq!(take(&mut stack, 30, 42).unwrap().draw.pass, 31);
-        assert_eq!(take(&mut stack, 10, 42).unwrap().draw.pass, 11);
+        for frame in [30, 10] {
+            let item = take(&mut stack, frame, 42).unwrap();
+            assert_eq!(item.draw.pass, frame + 1);
+            assert_eq!(item.material.unwrap().set, frame + 2);
+        }
         assert!(take(&mut stack, 10, 42).is_err());
+    }
+
+    #[test]
+    fn indexed_model_refuses_mesh_material_before_acquiring_resources() {
+        let draw = ModelDraw {
+            pass: 1,
+            raw: None,
+            op: GeomOp::DrawIndexed {
+                index_count: 3, instance_count: 1, first_index: 0, vertex_offset: 0,
+                index: super::super::draw_ops::IndexSource::Bound,
+            },
+        };
+        let material = material_bind::ModelPayload {
+            kind: material_bind::ModelLayout::Structure, set: 2, effect: 3, bytes: vec![],
+        };
+        let err = item_entry::emit_model(0, 0, draw, None, Some(&material)).unwrap_err();
+        assert!(err.to_string().contains("prebuilt material requires a model mesh"));
     }
 
     #[test]
