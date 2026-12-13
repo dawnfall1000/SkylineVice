@@ -135,6 +135,8 @@ pub(crate) struct ExecPlan {
     pub breaks: BTreeMap<usize, BreakDef>,
     /// `v_readfirstlane_b32` heads of waterfall loops (`wave::waterfall`): lowered as the invocation's own value.
     pub waterfall_reads: BTreeSet<usize>,
+    /// Pure VCC writes with no remaining reader after single-trip projection.
+    pub dead_waterfall_ops: BTreeSet<usize>,
     /// `s_cmp_lg_u64 <mask>, 0`: SCC becomes the wave-wide nonzero flag of a projected mask (the lowering only marks
     /// SCC wave-wide; a later `s_cbranch_scc1` reads the mask bit).
     pub mask_tests: BTreeSet<usize>,
@@ -1395,14 +1397,19 @@ impl Walker<'_> {
         }
     }
 
-    /// r49-p1: a Wave64 waterfall loop `H: v_readfirstlane_b32 sD, vS; <plain eq compare of sD, vS> ...;
+    /// r49-p1: a waterfall loop `H: v_readfirstlane_b32 sD, vS; <plain eq compare of sD, vS> ...;
     /// s_cbranch_execnz H` with one back edge.
     fn once_candidate(&self, h: usize) -> bool {
         // the back edge may target a wait/nop before the head (`L: s_waitcnt; v_readfirstlane_b32 ...` in 1-6865)
         let head = (h..self.end).find(|&j| !matches!(self.ins[j].name, "s_waitcnt" | "s_nop" | "s_waitcnt_vscnt" | "s_waitcnt_vmcnt" | "s_waitcnt_expcnt" | "s_waitcnt_lgkmcnt"));
-        !self.wave32
-            && head.is_some_and(|j| crate::wave::waterfall_compare(self.prog, j).is_some())
-            && self.loop_back.get(&h).is_some_and(|b| b.len() == 1 && self.ins[b[0]].name == "s_cbranch_execnz")
+        let Some([back]) = self.loop_back.get(&h).map(Vec::as_slice) else { return false };
+        self.ins[*back].name == "s_cbranch_execnz" && head.is_some_and(|j| {
+            if self.wave32 {
+                self.prog.waterfall_compare32(j, *back).is_some()
+            } else {
+                crate::wave::waterfall_compare(self.prog, j).is_some()
+            }
+        })
     }
 
     /// r49-p1: single-trip waterfall. In the lane-local projection the head reads this invocation's own value, the
@@ -1520,7 +1527,12 @@ impl Walker<'_> {
         let Some(g) = img.dim.grads() else {
             return Err(format!("{:?} sampling needs the face-projected derivative", img.dim));
         };
-        if arm.id.is_none() || !arm.per_lane || !self.loop_stack.is_empty() {
+        let waterfall = match self.loop_stack.as_slice() {
+            [] => None,
+            [LoopCtx { once: Some((h, b)), linear: true, .. }] if self.wave32 => Some((*h, *b)),
+            _ => return Err("not a per-lane arm outside loops".into()),
+        };
+        if arm.id.is_none() || !arm.per_lane {
             return Err("not a per-lane arm outside loops".into());
         }
         let layout = img.addr_layout().map_err(|e| format!("{e:?}"))?;
@@ -1531,16 +1543,57 @@ impl Walker<'_> {
         // PS3302 DB0 branches directly on VCC with whole-quad EXEC.
         // Capture at that branch, after the last coordinate updates.
         let vcc = |j: usize| self.wave32 && matches!(self.ins[j].name, "s_cbranch_vccz" | "s_cbranch_vccnz");
-        let Some(e) = (0..idx).rev().find(|&j| vcc(j) || self.acc[j].is_none_or(|a| a.writes_s(EXEC))) else {
+        // PS5197 058C..05C8. The single-trip save selects one descriptor
+        // group inside the outer arm. Capture before the outer narrowing.
+        let before = waterfall.map_or(idx, |(h, _)| h);
+        let Some(e) = (0..before).rev().find(|&j| vcc(j) || self.acc[j].is_none_or(|a| a.writes_s(EXEC))) else {
             return Err("no EXEC narrowing before the sample".into());
         };
-        // PS3302 10CC/1170 and 15F8/16A4. Nested VCC diamonds emit
-        // selects. Capture the current VGPRs on all four invocations at
-        // the sample, including the old values in disabled lanes.
-        if vcc(e) && self.plan.arm_of[e].is_some()
+        if let Some((h, b)) = waterfall {
+            if !self.wqm.is_some_and(|w| w.expand < h && w.restore == w.expand)
+                || !self.linear_prefix32(h)
+                || self.loop_back.range(h + 1..=b).next().is_some()
+                || self.ins[..=b].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
+            {
+                return Err("waterfall gradient requires a flat, converged WQM arm".into());
+            }
+            let anchor = if self.ins[e].name == "s_and_saveexec_b32" && self.plan.arm_of[e].is_none() {
+                e
+            } else {
+                // Nested masks (PS5197 2064..20B8) may calculate the
+                // address after narrowing. All lanes reach this linear
+                // header, before the first descriptor group is selected.
+                h
+            };
+            let writes = self.written_vgprs(anchor, b).ok_or("unknown VGPR write around waterfall")?;
+            if let Some(r) = coords.iter().find(|&&r| uv_has(&writes, r)) {
+                return Err(format!("address VGPR v{r} written inside the waterfall arm"));
+            }
+            return Ok(anchor);
+        }
+        // A flattened nested arm computes its coordinates with predicated
+        // writes. Capture the old values in disabled neighbours at the sample
+        // (PS3302 10CC, PS5197 09F0), even after erased descriptor loops.
+        if self.wave32 && self.plan.arm_of[e].is_some()
             && self.wqm.is_some_and(|w| e > w.expand)
-            && self.loop_back.range(..idx).next().is_none()
-            && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
+            && self.linear_prefix32(before)
+            && (vcc(e) || matches!(self.ins[e].name, "s_mov_b32" | "s_and_saveexec_b32") || self.ins[e].name.starts_with("v_cmpx_"))
+        {
+            return Ok(idx);
+        }
+        // PS5197 3A18..3B70 recomputes UVs after cmpx. If every
+        // coordinate already has a whole-quad definition, linear arm
+        // writes preserve the right old value in each disabled neighbour.
+        if self.wave32 && (self.ins[e].name.starts_with("v_cmpx_") || self.ins[e].name == "s_and_saveexec_b32")
+            && self.exec_at[e] == TRUE
+            && self.linear_prefix32(idx) && self.wqm.is_some_and(|w| {
+                w.expand < e && w.expand == w.restore && coords.iter().all(|&r| {
+                    (w.expand + 1..e).rev().any(|j| self.plan.arm_of[j].is_none()
+                        && self.exec_at[j] == TRUE && self.acc[j].is_some_and(|a| a.writes_v(r))
+                        && !self.plan.waterfall_once.range(..=j).next_back().is_some_and(|(_, &back)| j <= back))
+                })
+            })
+            && (e..idx).any(|j| self.acc[j].is_some_and(|a| coords.iter().any(|&r| a.writes_v(r))))
         {
             return Ok(idx);
         }
@@ -1552,7 +1605,12 @@ impl Walker<'_> {
         }
         for j in e..idx {
             let x = &self.ins[j];
-            if (x.name.starts_with("s_cbranch") && x.name != "s_cbranch_execz" && !(j == e && vcc(j))) || x.name == "s_branch" {
+            // The other side of a forward VCC diamond jumps over this
+            // sample. Check coordinate writes in both arms below.
+            let peer_exit = vcc(e) && x.name == "s_branch" && self.linear_prefix32(idx)
+                && self.prog.index_of(self.ins[e].branch_target()) == Some(j + 1)
+                && self.prog.index_of(x.branch_target()).is_some_and(|target| target > idx);
+            if (x.name.starts_with("s_cbranch") && x.name != "s_cbranch_execz" && !(j == e && vcc(j))) || (x.name == "s_branch" && !peer_exit) {
                 return Err(format!("{} at {:#x} between the arm entry and the sample", x.name, x.pc));
             }
             let Some(a) = self.acc[j] else { return Err(format!("{} at {:#x}: register access not modelled", x.name, x.pc)) };
@@ -2337,7 +2395,25 @@ impl Walker<'_> {
         if arm.id.is_some() && is_exp(&i) {
             return Err((idx, "export inside a predicated arm".into()));
         }
-        let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
+        self.plan.dead_waterfall_ops.remove(&idx);
+        if !self.wave32 && i.name == "s_and_b64"
+            && self.loop_stack.last().and_then(|l| l.once)
+                .is_some_and(|(_, back)| crate::wave::dead_waterfall_and(prog, idx, back))
+        {
+            self.plan.dead_waterfall_ops.insert(idx);
+            self.effectful[idx] = false;
+            return Ok(());
+        }
+        let lane_read = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty();
+        let cmp32 = if self.wave32 && lane_read {
+            self.loop_stack.last().and_then(|l| l.once)
+                .and_then(|(_, back)| self.prog.waterfall_compare32(idx, back))
+        } else {
+            None
+        };
+        // Keep the existing cmpx gather projection in non-erased loops.
+        let general = !self.wave32 || self.loop_stack.last().is_some_and(|l| l.once.is_none());
+        let waterfall_head = cmp32.is_some() || (general && lane_read && crate::wave::waterfall_read(self.prog, idx));
         // r47-n1: a read of a VGPR every invocation holds alike (the walk's uniform set) is that value in every lane
         let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && (uv_has(&st.uv, (i.w[0] & 0x1ff) - 256) || (uv_has(&st.ua, (i.w[0] & 0x1ff) - 256) && st.exec == st.ua_exec));
         // r388: same-EXEC-epoch scalar-only slice (`wave::uniform::prove_same_epoch`); every invocation active at the
@@ -2520,7 +2596,8 @@ impl Walker<'_> {
         }
         if waterfall_head {
             // head of a waterfall loop: this invocation's own value, per-invocation afterwards
-            if let Some(j) = crate::wave::waterfall_compare(self.prog, idx) {
+            let cmp = if general { crate::wave::waterfall_compare(self.prog, idx) } else { cmp32 };
+            if let Some(j) = cmp {
                 self.wf_cmp.insert(j);
             }
             let d = a.swrite.trailing_zeros();
@@ -3246,6 +3323,39 @@ mod tests {
     /// v_cmpx_eq_u32 exec, s4, v1; v_mov_b32 v2, s4; s_andn2_b64 exec, s[0:1], exec; s_cbranch_execnz L;
     /// s_mov_b64 exec, s[0:1]; s_endpgm
     const WATERFALL: [u32; 8] = [0xbe80_047e, 0x7e08_0501, 0x7da4_0204, 0x7e04_0204, 0x8afe_7e00, 0xbf89_fffb, 0xbefe_0400, END];
+
+    #[test]
+    fn wave32_waterfall_captures_before_outer_exec_narrowing() {
+        let _model = PerInvocationScalars::enable(true);
+        let words = [
+            0xbe87_037e, 0xbefe_097e, 0x7d84_0081, 0xbe89_036a, // WQM, s9 = lane mask
+            0x7e42_0280, 0x7e44_0280, // v33, v34
+            0xbeb8_3c09, 0xbf88_0013, 0xbeb9_037e, // PS5197 058C..0594
+            0xbf8c_3f70, 0x7ed4_0505, 0x7d84_0af9, 0x0686_ba6a,
+            0xbeeb_3c3a, 0x8f6a_856a, 0xf42c_050e, 0xd400_0000, 0xbf8c_c07f,
+            0xf080_0e09, 0x0105_0921, 0x8a7e_3a6b, 0xbf89_fff3,
+            0xbefe_0339, 0xbf8c_3f70, 0x10c4_9f09, 0x10c6_9f0a, 0x10c2_9f0b,
+            0xbefe_0338, END,
+        ];
+        let p = prog(&words);
+        let at = |word| p.index_of(word * 4u32).unwrap();
+        let plan = plan32(&words).unwrap();
+        assert_eq!(plan.waterfall_once.get(&at(9)), Some(&at(21)));
+        assert!(plan.erased.contains(&at(21)) && plan.waterfall_reads.contains(&at(10)));
+        assert_eq!(plan.arm_grads.get(&at(18)), Some(&at(6)));
+        assert!(plan.loops.is_empty());
+        for (k, change) in [
+            (9, 0x7e42_0280), // coordinate clobber before the lane read
+            (17, 0x7e44_0280), // coordinate clobber inside the body
+            (19, 0x0105_2121), // sample result aliases v33 for later iterations
+            (20, 0x8a7e_3b6b), // wrong removal mask
+            (23, 0xbe81_036a), // last iteration's scalar escapes
+        ] {
+            let mut bad = words;
+            bad[k] = change;
+            assert!(plan32(&bad).is_err(), "accepted {change:#x} at word {k}");
+        }
+    }
 
     #[test]
     fn single_trip_waterfall_is_straight_line() {

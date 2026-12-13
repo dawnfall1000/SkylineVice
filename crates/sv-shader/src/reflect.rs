@@ -856,6 +856,10 @@ impl Reflection {
                     } else {
                         crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
                     }
+                } else if b.origin.dynamic && b.storage_format == Some(StorageImageFormat::R32Uint)
+                    && matches!(&b.kind, DescKind::StorageImage { .. })
+                {
+                    crate::api::BindingDetail::RuntimeR32UintImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && matches!(&b.kind, DescKind::StorageImage { .. }) {
                     crate::api::BindingDetail::RuntimeR16UintImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
@@ -880,7 +884,8 @@ impl Reflection {
                 BindingDetail::RuntimeBufferArray { .. } => BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
                 BindingDetail::RuntimeUniformTexelArray { .. } => BindingDetail::RuntimeUniformTexelCount { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSampledImageArray { .. } => BindingDetail::RuntimeSampledImageCount { array_binding: descriptor.binding },
-                BindingDetail::RuntimeR16UintImageArray { .. } => BindingDetail::RuntimeStorageImageCount { array_binding: descriptor.binding },
+                BindingDetail::RuntimeR16UintImageArray { .. } | BindingDetail::RuntimeR32UintImageArray { .. } =>
+                    BindingDetail::RuntimeStorageImageCount { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSamplerArray { .. } => BindingDetail::RuntimeSamplerCount { array_binding: descriptor.binding },
                 _ => continue,
             };
@@ -986,6 +991,12 @@ pub struct ReflectOptions {
     /// sample addresses the base face of a runtime cube view. Include these
     /// in the program cache key. Every requested site must be verified.
     pub base_cube_gradients: BTreeSet<u32>,
+    /// Pixel PCs reading the terrain indirection table as sampled R16_UINT.
+    /// The material owner verifies the view format and keys this site set.
+    pub runtime_uint_mip_loads: BTreeSet<u32>,
+    /// Pixel PCs writing the terrain feedback table as storage R32_UINT.
+    /// Keep these sites in the program key independently of the sampled views.
+    pub runtime_r32_stores: BTreeSet<u32>,
     /// Per-program proof for explicit gathers of normalized float 2D red,
     /// integral LOD, transparent-black border and unrestricted mip range.
     /// Include this option in any program cache key.
@@ -1013,6 +1024,8 @@ enum View {
     RuntimeD1,
     RuntimeD2Array,
     RuntimeCube,
+    RuntimeUintMip,
+    RuntimeR32Store,
 }
 
 type Resource = (Origin, View);
@@ -1255,7 +1268,18 @@ impl Resolver<'_> {
 /// Reflect `prog` against the stage's user-data size. `input.user_sgprs` is the user-data dword count.
 pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) -> Result<Reflection, ReflectError> {
     let blocks = build_blocks(prog);
+    let mut pending_uint_mip = opts.runtime_uint_mip_loads.clone();
+    let mut pending_r32 = opts.runtime_r32_stores.clone();
+    let verify_typed_sites = |loads: &BTreeSet<u32>, stores: &BTreeSet<u32>| -> Result<(), ReflectError> {
+        for (pending, what) in [(loads, "runtime UINT mip load"), (stores, "runtime R32_UINT store")] {
+            if let Some(&pc) = pending.first() {
+                return Err(ReflectError::Unsupported { pc, what: format!("no verified {what} at requested PC") });
+            }
+        }
+        Ok(())
+    };
     if blocks.is_empty() {
+        verify_typed_sites(&pending_uint_mip, &pending_r32)?;
         if let Some(&pc) = opts.base_cube_gradients.first() {
             return Err(ReflectError::Unsupported { pc, what: "missing base-face cube gradient site".into() });
         }
@@ -1570,6 +1594,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
                 let mut view_dim = img.dim;
+                let mut typed_view = None;
                 if o.dynamic {
                     let storage = opts.storage_formats.get(&o.key());
                     let r16 = storage == Some(&StorageImageFormat::R16Uint);
@@ -1596,6 +1621,24 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     // PS2007 PCs 460/470 also supply a layer. Its array sample at
                     // PC 4d4 uses implicit derivatives, subject to quad checks.
                     let pixel = input.stage == crate::api::Stage::Pixel;
+                    // PS5197/5198 use one T# origin for filtered terrain, mip
+                    // indirection and feedback. Only the supplied PCs change
+                    // view. Freeze D2, R-only, contiguous full-width operands,
+                    // no cache/status modifiers, leaving register numbers free.
+                    let mip = pending_uint_mip.remove(&pc);
+                    let store = pending_r32.remove(&pc);
+                    if mip || store {
+                        let inst = &prog.ins[site.idx];
+                        let opcode = if mip { 0xf004_0108 } else { 0xf020_0108 };
+                        if mip == store || !pixel || !bindless::image_table_path(&o.to_path())
+                            || storage.is_some() || opts.comp_hints.contains_key(&o.key())
+                            || opts.cube_face_arrays.contains(&o.key()) || inst.nw != 2
+                            || inst.w[0] != opcode || inst.w[1] & 0xffe0_0000 != 0
+                        {
+                            return Err(unsup("typed terrain T# requires an exact pixel D2 R-only image_load_mip or image_store on USER[0]{0x10}+0x0[]"));
+                        }
+                        typed_view = Some(if mip { View::RuntimeUintMip } else { View::RuntimeR32Store });
+                    }
                     let grad = img.kind == ImageKind::Sample(SampleMods { deriv: Deriv::D, ..Default::default() });
                     let grad_or_array_sample = match img.dim {
                         ImageDim::D2 => pixel && (grad || img.kind == ImageKind::Sample(SampleMods {
@@ -1621,7 +1664,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         }
                         view_dim = ImageDim::Cube;
                     }
-                    let supported_image_use = d1_read || cube_sample || grad_or_array_sample ||
+                    let supported_image_use = typed_view.is_some() || d1_read || cube_sample || grad_or_array_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -1642,7 +1685,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         };
                     if !supported_image_use {
                         return Err(unsup(&format!(
-                            "runtime-indexed descriptor {} has unsupported T# access {:?} on {:?} (dmask {:#x}); stores require an engine-proven R16_UINT single-mip array with R-only accesses",
+                            "runtime-indexed descriptor {} has unsupported T# access {:?} on {:?} (dmask {:#x}); stores require a proven R16_UINT single-mip array or R32_UINT feedback site",
                             o.key(), img.kind, img.dim, img.dmask)));
                     }
                     image_indices.insert(pc, index);
@@ -1686,12 +1729,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     e.compare |= compare;
                     e.unorm |= img.unorm;
                 }
-                let view = match (o.dynamic, view_dim) {
+                let view = typed_view.unwrap_or(match (o.dynamic, view_dim) {
                     (true, ImageDim::D1) => View::RuntimeD1,
                     (true, ImageDim::D2Array) => View::RuntimeD2Array,
                     (true, ImageDim::Cube) => View::RuntimeCube,
                     _ => View::Default,
-                };
+                });
                 let res = (o, view);
                 site_keys.push((pc, Some(res.clone()), samp_key));
                 let acc = accs.entry(res).or_default();
@@ -1735,6 +1778,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         }
     }
 
+    verify_typed_sites(&pending_uint_mip, &pending_r32)?;
     if let Some(&pc) = pending_cube_gradients.first() {
         return Err(ReflectError::Unsupported { pc, what: "no verified runtime base-face cube gradient at requested PC".into() });
     }
@@ -1751,6 +1795,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let key = o.key();
         let r16_array = o.dynamic && a.is_image
             && opts.storage_formats.get(&key) == Some(&StorageImageFormat::R16Uint);
+        let r32_array = view == View::RuntimeR32Store;
         let typed_table = view == View::RuntimeTexel;
         if typed_table && (opts.packed_r8_uint.contains(&key) || accs.get(&(o.clone(), View::Default))
             .is_some_and(|alias| alias.writes || alias.atomics || alias.is_region || alias.is_image))
@@ -1758,7 +1803,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             return Err(ReflectError::Conflict { key, what: "runtime texel array has a writable or incompatible alias".into() });
         }
         if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.atomics || (a.texel && !typed_table)
-            || (a.stored && !r16_array) || a.atomic_img || !(a.is_buffer || a.is_image))) {
+            || (a.stored && !r16_array && !r32_array) || a.atomic_img || !(a.is_buffer || a.is_image))) {
             return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
         }
         if matches!(o.root, Root::UserInlineBuffer(_)) && (a.texel || a.is_image) {
@@ -1783,8 +1828,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             if written && a.sampled {
                 return Err(ReflectError::Conflict { key, what: "written and sampled through the same descriptor".into() });
             }
-            let storage_format = opts.storage_formats.get(&key).copied();
-            let comp = if a.atomic_img || r16_array {
+            let storage_format = if r32_array {
+                Some(StorageImageFormat::R32Uint)
+            } else {
+                opts.storage_formats.get(&key).copied()
+            };
+            let comp = if a.atomic_img || r16_array || r32_array || view == View::RuntimeUintMip {
                 Comp::Uint
             } else {
                 opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float)
@@ -1800,8 +1849,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 } else if format == StorageImageFormat::R32Float
                     && (o.dynamic || dim != ImageDim::D2) {
                     Some("R32Float requires a static non-MS D2 storage view")
-                } else if o.dynamic && !r16_array {
-                    Some("runtime storage formats require the existing R16_UINT array contract")
+                } else if o.dynamic && !r16_array && !r32_array {
+                    Some("runtime storage formats require the R16_UINT array or R32_UINT feedback contract")
                 } else {
                     None
                 };
@@ -2292,6 +2341,88 @@ pub fn check_binding_compat(b: &ReflectedBinding, facts: &BindingFacts) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn terrain_roles(stage: crate::api::Stage, table: u32, mip: u32, store: u32, opts: &ReflectOptions)
+        -> Result<Reflection, ReflectError>
+    {
+        let words = [
+            0xf408_0200, table, // V# from USER[0]+0x10
+            0x8f6a_8502, 0xf42c_0204, 0xd400_0000, // s[8:15] at s2 << 5
+            mip, 0x0002_0900, // 14: indirection
+            store, 0x0002_0500, // 1c: feedback
+            0xf004_0108, 0x0002_0800, // 24: ordinary unmarked float mip load
+            0xf408_0400, 0xfa00_0040, // sampler s[16:19]
+            0xf088_0728, 0x0082_0b00, // 34: layered terrain sample
+            0xbf81_0000,
+        ];
+        let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        assert!(prog.index_of(0x3c).is_some());
+        let mut input = StageInput::new(crate::StageKey::default(), stage, &code);
+        input.user_sgprs = 3;
+        reflect(&prog, &input, opts)
+    }
+
+    #[test]
+    fn terrain_roles_keep_private_image_views_and_counts_on_one_path() {
+        use crate::api::{BindingDetail, Stage};
+        let mut opts = ReflectOptions::default();
+        opts.runtime_uint_mip_loads.insert(0x14);
+        opts.runtime_r32_stores.insert(0x1c);
+        let r = terrain_roles(Stage::Pixel, 0xfa00_0010, 0xf004_0108, 0xf020_0108, &opts).unwrap();
+        let descriptors = r.descriptors();
+        let dim = ApiDim::D2;
+        let mut bindings = BTreeSet::new();
+        for (pc, kind) in [
+            (0x14, DescKind::SampledImage { dim, arrayed: false, ms: false, comp: Comp::Uint }),
+            (0x1c, DescKind::StorageImage { dim, arrayed: false, comp: Comp::Uint }),
+            (0x24, DescKind::SampledImage { dim, arrayed: false, ms: false, comp: Comp::Float }),
+            (0x34, DescKind::SampledImage { dim, arrayed: true, ms: false, comp: Comp::Float }),
+        ] {
+            let index = r.site(pc).res.unwrap();
+            assert!(bindings.insert(index));
+            let d = &descriptors[index];
+            assert_eq!(d.source.key(), "USER[0]{0x10}+0x0[]");
+            assert_eq!(d.kind, kind);
+            assert_eq!(d.writable, pc == 0x1c);
+            assert_eq!(r.bindings[index].storage_format, (pc == 0x1c).then_some(StorageImageFormat::R32Uint));
+            let array_binding = d.binding;
+            let count = if pc == 0x1c {
+                assert_eq!(d.detail, BindingDetail::RuntimeR32UintImageArray { entry_bytes: 32 });
+                BindingDetail::RuntimeStorageImageCount { array_binding }
+            } else {
+                assert_eq!(d.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim });
+                BindingDetail::RuntimeSampledImageCount { array_binding }
+            };
+            assert_eq!(descriptors.iter().filter(|v| v.detail == count && v.source == d.source).count(), 1);
+        }
+    }
+
+    #[test]
+    fn terrain_roles_require_exact_reachable_pixel_accesses() {
+        use crate::api::Stage;
+        let mut opts = ReflectOptions::default();
+        opts.runtime_uint_mip_loads.insert(0x14);
+        opts.runtime_r32_stores.insert(0x1c);
+        let (table, mip, store) = (0xfa00_0010, 0xf004_0108, 0xf020_0108);
+        let run = |options: &ReflectOptions| terrain_roles(Stage::Pixel, table, mip, store, options);
+        assert!(run(&ReflectOptions::default()).is_err());
+        assert!(terrain_roles(Stage::Compute, table, mip, store, &opts).is_err());
+        assert!(terrain_roles(Stage::Pixel, 0xfa00_0020, mip, store, &opts).is_err());
+        assert!(terrain_roles(Stage::Pixel, table, 0xf000_0108, store, &opts).is_err());
+        assert!(terrain_roles(Stage::Pixel, table, mip, mip, &opts).is_err());
+        for bit in [0x20, 0x200, 0x1000, 0x10000] {
+            assert!(terrain_roles(Stage::Pixel, table, mip ^ bit, store, &opts).is_err());
+            assert!(terrain_roles(Stage::Pixel, table, mip, store ^ bit, &opts).is_err());
+        }
+        for pc in [0x1c, 0x34, 0x3c, 0x40] {
+            let mut bad = opts.clone();
+            bad.runtime_uint_mip_loads.insert(pc);
+            assert!(run(&bad).is_err());
+        }
+        opts.runtime_r32_stores.insert(0x40);
+        assert!(run(&opts).is_err());
+    }
 
     #[test]
     fn runtime_2d_pixel_grad_requires_plain_normalized_float_sample() {

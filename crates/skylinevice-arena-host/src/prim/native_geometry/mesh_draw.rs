@@ -356,18 +356,24 @@ pub(crate) fn lower_mesh_variant(
             (ps.key.ordinal, sv_shader::fnv1a64(ps.code)),
         ).context("unverified base cube shader pair")?;
         pixel_reflection.base_cube_gradients.extend(sites);
+    } else if selection == Selection::Model
+        && let Some(ps) = pixel.as_ref()
+        && let Some((loads, store)) = super::material_bind::four_layer_sites(&input, ps)
+    {
+        pixel_reflection.runtime_uint_mip_loads.extend(loads);
+        pixel_reflection.runtime_r32_stores.insert(store);
     }
-    let (mesh, paired_pixel) = if let Some(ps) = pixel && needs_mesh_link(&input, &ps)? {
+    let (mesh, paired_pixel) = if let Some(ps) = pixel.as_ref() && needs_mesh_link(&input, ps)? {
         // Offline inventories have no negotiated device. The live path
         // selects its interface before either stage enters the device cache.
         let budget = enabled.mesh_shader().map_or(u32::MAX, |caps| caps.param_budget());
-        let (mesh, pixel) = crate::startup_sv_pixel_binding::lower_stage(&ps, &options, enabled,
+        let (mesh, pixel) = crate::startup_sv_pixel_binding::lower_stage(ps, &options, enabled,
             |pixel, opts| lower_mesh_pair_with_pixel_reflection(&input, pixel, &options, opts, route, budget, &pixel_reflection))?;
         (mesh, Some(pixel))
     } else {
-        let fragment = if selection == Selection::ModelBaseCube {
-            let ps = sv_shader::fxdb::pass_stage_input(readiness, pass, fragment.context("missing base cube PS")?)?;
-            Some(crate::startup_sv_pixel_binding::lower_stage_with_reflection(&ps, &options, &pixel_reflection, enabled)?)
+        let fragment = if selection == Selection::ModelBaseCube || !pixel_reflection.runtime_r32_stores.is_empty() {
+            let ps = pixel.as_ref().context("missing typed model PS")?;
+            Some(crate::startup_sv_pixel_binding::lower_stage_with_reflection(ps, &options, &pixel_reflection, enabled)?)
         } else { None };
         (route.lower_stage(&input, &options)?, fragment)
     };

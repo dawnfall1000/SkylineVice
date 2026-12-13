@@ -93,6 +93,8 @@ pub struct EnabledShaderFeatures {
     maximal_reconvergence: bool,
     runtime_descriptor_array: bool,
     sampled_image_array_non_uniform_indexing: bool,
+    storage_image_array_non_uniform_indexing: bool,
+    fragment_stores_and_atomics: bool,
     storage_buffer_array_non_uniform_indexing: bool,
     uniform_texel_buffer_array_non_uniform_indexing: bool,
     sampler_filter_minmax: bool,
@@ -370,6 +372,7 @@ impl EnabledShaderFeatures {
     }
 
     fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
+        self.fragment_stores_and_atomics = enabled.fragment_stores_and_atomics == vk::TRUE;
         self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
         self.resource_min_lod = enabled.shader_resource_min_lod == vk::TRUE;
         self
@@ -401,6 +404,8 @@ impl EnabledShaderFeatures {
         self.runtime_descriptor_array = enabled.runtime_descriptor_array == vk::TRUE;
         self.sampled_image_array_non_uniform_indexing =
             enabled.shader_sampled_image_array_non_uniform_indexing == vk::TRUE;
+        self.storage_image_array_non_uniform_indexing =
+            enabled.shader_storage_image_array_non_uniform_indexing == vk::TRUE;
         self.uniform_texel_buffer_array_non_uniform_indexing =
             enabled.shader_uniform_texel_buffer_array_non_uniform_indexing == vk::TRUE;
         self.storage_buffer_array_non_uniform_indexing =
@@ -426,6 +431,14 @@ impl EnabledShaderFeatures {
 
     pub fn sampled_image_array_non_uniform_indexing(self) -> bool {
         self.sampled_image_array_non_uniform_indexing
+    }
+
+    pub fn storage_image_array_non_uniform_indexing(self) -> bool {
+        self.storage_image_array_non_uniform_indexing
+    }
+
+    pub fn fragment_stores_and_atomics(self) -> bool {
+        self.fragment_stores_and_atomics
     }
 
     pub fn uniform_texel_buffer_array_non_uniform_indexing(self) -> bool {
@@ -819,6 +832,23 @@ mod tests {
         assert!(format!("{:#}", features.require_ray_tracing().unwrap_err()).contains("ray tracing is unavailable"));
         let features = EnabledShaderFeatures { ray_tracing: enabled, ..features };
         assert_eq!(features.require_ray_tracing().unwrap(), ray_probe().caps);
+    }
+
+    #[test]
+    fn storage_image_indexing_and_fragment_stores_follow_independent_enabled_masks() {
+        let mut enabled = EnabledShaderFeatures::default();
+        for storage in [true, false] {
+            for stores in [true, false] {
+                let v12 = vk::PhysicalDeviceVulkan12Features::default()
+                    .shader_sampled_image_array_non_uniform_indexing(!storage)
+                    .shader_storage_buffer_array_non_uniform_indexing(!storage)
+                    .shader_storage_image_array_non_uniform_indexing(storage);
+                let core = vk::PhysicalDeviceFeatures::default().fragment_stores_and_atomics(stores);
+                enabled = enabled.with_enabled_vulkan12(&v12).with_enabled_core_features(&core);
+                assert_eq!(enabled.storage_image_array_non_uniform_indexing(), storage);
+                assert_eq!(enabled.fragment_stores_and_atomics(), stores);
+            }
+        }
     }
 
     #[test]

@@ -390,7 +390,7 @@ impl InstLower for Memory {
                     }
                     cx.b.capability(cap::IMAGE_QUERY);
                     let (slot, var) = if desc.dynamic {
-                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, false);
+                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, false, None)?;
                         image_counts.insert(n, slot);
                         (slot, var)
                     } else {
@@ -427,8 +427,12 @@ impl InstLower for Memory {
                     }
                     cx.b.capability(cap::IMAGE_QUERY);
                     let (slot, var) = if desc.dynamic {
-                        ensure!(format == 38, "runtime storage image array needs an R16ui format proof");
-                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, binding.writable);
+                        // AtomicImageR32Uint is a single-view contract. Never infer a
+                        // runtime array format from the fallback atomic declaration.
+                        ensure!(!atomic, "runtime storage array cannot use the atomic single-view contract");
+                        let (slot, var) = bindless::declare_images(
+                            cx, binding.kind.clone(), desc, ty, binding.writable, binding.storage_format,
+                        )?;
                         image_counts.insert(n, slot);
                         (slot, var)
                     } else {
@@ -476,7 +480,7 @@ impl InstLower for Memory {
                         cx.b.capability(cap::SAMPLED_BUFFER);
                     }
                     let (slot, var) = if desc.dynamic {
-                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, false);
+                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, false, None)?;
                         image_counts.insert(n, slot);
                         (slot, var)
                     } else {

@@ -217,6 +217,7 @@ impl ProxyBank {
 #[derive(Debug)]
 pub(super) enum ModelMaterial {
     Structure(Material),
+    FourLayer(terrain::Layout),
     Grass { layout: Material<1>, fields: [(u32, draws::SlotKey); 2], words: usize },
     Layered { layout: Material<3>, words: usize, layered: usize },
     Interior { layout: Material<4>, kind: ModelLayout },
@@ -319,11 +320,11 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
                 "material readers disagree");
             MESH | PIXEL
         }
-        ModelLayout::Grass { .. } => {
+        ModelLayout::Grass { .. } | ModelLayout::FourLayer => {
             let path = sv_shader::ResourcePath::user(2, offset);
             ensure!(!mesh.descriptors.iter().any(|d| d.source == path
                 || matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. })),
-                "grass mesh unexpectedly reads the wetness material");
+                "mesh unexpectedly reads the fragment material");
             PIXEL
         }
     };
@@ -354,6 +355,8 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
                 }
             }
         }
+        ModelLayout::FourLayer => ModelMaterial::FourLayer(
+            terrain::claim(plan, &pixel.descriptors, record, b, bc)?),
         ModelLayout::Grass { words } => {
             // PS6063/6064 read the current count at PC C4 and index the
             // current records at PC 150. Both buffers are fragment-only.
@@ -389,8 +392,11 @@ pub(super) fn push(
     let (base, values): (u32, &[(vk::ShaderStageFlags, u16)]) = match kind {
         ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior | ModelLayout::SingleInterior =>
             (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
-        ModelLayout::Grass { .. } => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
+        ModelLayout::Grass { .. } | ModelLayout::FourLayer => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
     };
+    if kind == ModelLayout::FourLayer {
+        return terrain::push(plan, word, values);
+    }
     ensure!(
         mesh.meshlet_base == Some(base) && mesh.push_dwords == base + 1
             && mesh.user.len() == base as usize
@@ -766,6 +772,7 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
         Ok(())
     };
     match payload.kind {
+        ModelLayout::FourLayer => { let _ = four_layer::remap(&payload.bytes, resolve); }
         ModelLayout::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
         ModelLayout::Grass { words } => { let _ = remap_grass(&payload.bytes, words, resolve); }
         ModelLayout::Interior | ModelLayout::SingleInterior => {
@@ -776,10 +783,14 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
     report
 }
 
+#[path = "model_terrain.rs"]
+mod terrain;
+
 impl ModelMaterial {
     pub(super) fn bind(
         &self,
         image: usize,
+        ctx: usize,
         rec: &chokes::Recording<'_>,
         enabled: EnabledShaderFeatures,
         mem: &ImageMemory,
@@ -796,6 +807,8 @@ impl ModelMaterial {
             depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
         };
         match (self, payload.kind) {
+            (Self::FourLayer(layout), ModelLayout::FourLayer) =>
+                layout.bind(image, ctx, rec.device, mem, plan, payload, &limits),
             (Self::Structure(layout), ModelLayout::Structure) => {
                 let (record, banks) = remap(&payload.bytes, 3, resolve)?;
                 layout.writes(image, plan, &limits, &record, banks)
@@ -874,6 +887,8 @@ impl<const N: usize> Material<N> {
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
             b.source = match (i, elements.len()) {
+                (_, n) if matches!(b.source, Source::FourLayerImageBank { .. }) =>
+                    Source::FourLayerImageBank { count: u32::try_from(n)?, arrayed: i == 1 },
                 (0, 1) if N == 1 && b.source == Source::CaptureImageBank => Source::CaptureImageBank,
                 (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
                 (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,

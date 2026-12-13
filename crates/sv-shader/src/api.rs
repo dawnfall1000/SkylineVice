@@ -248,6 +248,8 @@ pub enum BindingDetail {
     /// Requires runtimeDescriptorArray, shaderStorageImageArrayNonUniformIndexing,
     /// and shaderStorageImageExtendedFormats. Every element selects one mip.
     RuntimeR16UintImageArray { entry_bytes: u32 },
+    /// A native 2D R32_UINT storage-image descriptor array for feedback writes.
+    RuntimeR32UintImageArray { entry_bytes: u32 },
     /// A read-only u32 live-view count. Element zero must be valid even when it is zero.
     RuntimeStorageImageCount { array_binding: u32 },
     /// A sampler descriptor array (r38-e3). Element `i` is the engine sampler built from the 16-byte S# at console

@@ -35,7 +35,7 @@ fn initial(input: &StageInput<'_>) -> State {
     State { sgpr: mask & !NEVER_UNIFORM, scc: false }
 }
 
-fn transfer(i: &Inst, mut st: State) -> State {
+fn transfer(i: &Inst, mut st: State, wave32: bool) -> State {
     let Some(a) = regs::access(i) else {
         return State { sgpr: 0, scc: false };
     };
@@ -45,7 +45,14 @@ fn transfer(i: &Inst, mut st: State) -> State {
     }
     let scalar = matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SMEM);
     if !scalar {
-        st.sgpr &= !a.swrite;
+        // regs::access conservatively describes a full Wave64 compare.
+        // PS5197 3BF0 names s10, leaving USER11 intact for 3C10.
+        let writes = if wave32 && i.enc == Enc::VOPC && i.w[0] & 0x1ff == 249
+            && i.w[1] & (1 << 15) != 0 && !i.name.starts_with("v_cmpx")
+        {
+            a.swrite & (1u128 << ((i.w[1] >> 8) & 127))
+        } else { a.swrite };
+        st.sgpr &= !writes;
         if may_write_vcc(i) {
             st.sgpr &= !((1 << 106) | (1 << 107));
         }
@@ -58,7 +65,9 @@ fn transfer(i: &Inst, mut st: State) -> State {
         // into s10. Both leave the adjacent USER11 material offset intact.
         // swrite is a lower bound, so rely on it only for known single-word
         // destinations. Keep the pair kill for conditional and unknown forms.
-        let single = a.swrite == 1u128 << d && match i.enc {
+        // SAVEEXEC_B32 also defines EXEC_LO but leaves d+1 alone.
+        let single = (i.name == "s_and_saveexec_b32" && a.swrite == ((1u128 << d) | (1u128 << 126)))
+            || a.swrite == 1u128 << d && match i.enc {
             Enc::SOP1 => i.name == "s_mov_b32",
             Enc::SOP2 => matches!(i.name,
                 "s_lshl_b32" | "s_lshr_b32" | "s_ashr_i32" | "s_bfe_i32" | "s_bfe_u32" | "s_bfm_b32"
@@ -99,7 +108,7 @@ fn may_write_vcc(i: &Inst) -> bool {
         // PS2421 at 0xc14 and PS2438 at 0x528 also write only a VGPR.
         // PS4329/4330 interpolate f16 in both phases while s106 holds the material index.
         Enc::VOP3 => !matches!((i.op, n),
-            (0x141, "v_mad_f32") | (0x11f, "v_mac_f32") |
+            (0x360, "v_readlane_b32") | (0x361, "v_writelane_b32") | (0x141, "v_mad_f32") | (0x11f, "v_mac_f32") |
             (0x101, "v_cndmask_b32") | (0x342, "v_interp_p1ll_f16") |
             (0x35a, "v_interp_p2_f16")),
         // PS2383 PC 0x2ec..0x2fc uses V_FMA_MIX_F32 between the index
@@ -135,7 +144,7 @@ pub(crate) fn sgpr_lane_uniform_at(prog: &Program, cfg: &Cfg, input: &StageInput
         let mut out = inp;
         let blk = &cfg.blocks[b];
         for k in blk.first..=blk.last {
-            out = transfer(&prog.ins[k], out);
+            out = transfer(&prog.ins[k], out, input.wave32);
         }
         for &s in &blk.succ {
             let merged = match at_in[s] {
@@ -150,7 +159,7 @@ pub(crate) fn sgpr_lane_uniform_at(prog: &Program, cfg: &Cfg, input: &StageInput
     }
     let Some(mut st) = at_in[target] else { return false };
     for k in cfg.blocks[target].first..idx {
-        st = transfer(&prog.ins[k], st);
+        st = transfer(&prog.ins[k], st, input.wave32);
     }
     st.sgpr >> sgpr & 1 == 1
 }
@@ -201,6 +210,8 @@ mod tests {
             0xbf8c_c07f,
             0x8f6a_851d, // PCAA8 scale s29 by 32 for the T# lookup
         ]);
+        assert!(uniform(0xbe8a_3c0a)); // PS5197 329C saves EXEC_LO into s10
+        assert!(!uniform(0xbe8b_3c0a));
         assert!(uniform(0x8f0a_9c6a)); // s_lshl_b32 s10, vcc_lo, 28
         assert!(!uniform(0x8f0b_9c6a)); // writes s11 itself
         assert!(!uniform(0x8f8a_9c6a)); // s_lshl_b64 s[10:11], vcc, 28
@@ -213,6 +224,28 @@ mod tests {
         let shifted = |mov| uniform_at_fetch(vec![mov, 0x8f6a_850b]); // s106 = s11 << 5
         assert!(shifted(0xbe8a_037c)); // s_mov_b32 s10, m0
         assert!(!shifted(0xbe8b_037c)); // s_mov_b32 s11, m0
+    }
+
+    #[test]
+    fn wave32_sdwa_compare_preserves_only_the_adjacent_word() {
+        let bytes: Vec<u8> = [0x7c09_e4f9u32, 0x8686_8a09, 0xbf81_0000].into_iter()
+            .flat_map(u32::to_le_bytes).collect();
+        let prog = crate::decode::decode_program_general(&bytes).unwrap();
+        let cfg = crate::cfg::build(&prog).unwrap();
+        let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &bytes);
+        input.user_sgprs = 12;
+        assert!(!sgpr_lane_uniform_at(&prog, &cfg, &input, 1, 11));
+        input.wave32 = true;
+        assert!(!sgpr_lane_uniform_at(&prog, &cfg, &input, 1, 10));
+        assert!(sgpr_lane_uniform_at(&prog, &cfg, &input, 1, 11));
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_survives_scalar_spill_to_vgpr() {
+        // PS5198 0090 saves s8 into v49, leaving the VCC_LO index untouched.
+        assert!(uniform_texture_offset(&[0xd7610031, 0x00011408], &[]));
+        assert!(uniform_texture_offset(&[0xd7600008, 0x00010131], &[]));
+        assert!(!uniform_texture_offset(&[], &[0xd760006a, 0x00010131]));
     }
 
     #[test]

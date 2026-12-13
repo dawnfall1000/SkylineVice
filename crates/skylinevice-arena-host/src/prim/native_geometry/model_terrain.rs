@@ -1,0 +1,351 @@
+//! PS5197/5198/5199 share the terrain producer and four independent T32 views.
+use super::*;
+use crate::native_geometry::terrain_item;
+use sv_shader::{Comp, Descriptor};
+
+#[derive(Debug)]
+pub(in crate::native_geometry::mesh_route) struct Layout {
+    material: Material<2>,
+    item: (u32, u16),
+    pages: [(u32, u16); 3],
+    indirection: (u32, u32),
+    feedback: (u32, u32),
+}
+
+fn detach(plan: &mut BindPlan, field: u16, table: Table) -> Result<(u32, u16)> {
+    let class = if table == Table::A {
+        Class::Buffer16
+    } else {
+        Class::Address8
+    };
+    let mut found = plan.bindings.iter_mut().filter(|b| {
+        b.source
+            == (Source::Block {
+                dword: 4,
+                field,
+                class,
+            })
+    });
+    let b = found.next().context("missing terrain block")?;
+    ensure!(
+        found.next().is_none()
+            && b.stages == PIXEL
+            && b.ty == STORAGE
+            && b.kind == DescKind::StorageBuffer
+            && b.detail == BindingDetail::Single,
+        "terrain block {field}: {b:?}"
+    );
+    let key = b.slot.take().context("missing terrain slot")?;
+    ensure!(
+        key.stage == 1 && key.table == table && key.dword == field,
+        "terrain field {field}: {key:?}"
+    );
+    let (_, target) = plan
+        .slots
+        .iter_mut()
+        .find(|(k, _)| *k == key)
+        .context("missing terrain target")?;
+    ensure!(
+        matches!(*target,SlotTarget::Descriptor {set:0,binding,ty:STORAGE,..} if binding == b.binding),
+        "unexpected terrain target {target:?}"
+    );
+    *target = SlotTarget::Unused;
+    Ok((b.binding, key.slot))
+}
+
+fn uint_bank(
+    plan: &mut BindPlan,
+    descriptors: &[Descriptor],
+    feedback: bool,
+) -> Result<(u32, u32)> {
+    let dim = ImageDim::D2;
+    let (kind, detail, source) = if feedback {
+        (
+            DescKind::StorageImage {
+                dim,
+                arrayed: false,
+                comp: Comp::Uint,
+            },
+            BindingDetail::RuntimeR32UintImageArray { entry_bytes: 32 },
+            Source::TerrainFeedback,
+        )
+    } else {
+        (
+            DescKind::SampledImage {
+                dim,
+                arrayed: false,
+                ms: false,
+                comp: Comp::Uint,
+            },
+            BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32,
+                dim,
+            },
+            Source::TerrainIndirection,
+        )
+    };
+    let mut matches = descriptors
+        .iter()
+        .filter(|d| d.detail == detail && d.kind == kind);
+    let array = matches.next().context("missing terrain uint image")?;
+    ensure!(
+        matches.next().is_none()
+            && array.writable == feedback
+            && array.source.key() == "USER[0]{0x10}+0x0[]",
+        "invalid uint terrain array {array:?}"
+    );
+    let count_detail = if feedback {
+        BindingDetail::RuntimeStorageImageCount {
+            array_binding: array.binding,
+        }
+    } else {
+        BindingDetail::RuntimeSampledImageCount {
+            array_binding: array.binding,
+        }
+    };
+    let count = descriptors
+        .iter()
+        .find(|d| d.detail == count_detail)
+        .context("missing uint terrain count")?;
+    ensure!(
+        count.kind == DescKind::StorageBuffer && !count.writable && count.source == array.source,
+        "invalid terrain count {count:?}"
+    );
+    let mut claim = |d: &Descriptor| -> Result<u32> {
+        let id = mapped(plan, PIXEL, d.binding)?;
+        let b = plan
+            .bindings
+            .iter()
+            .find(|b| b.binding == id)
+            .context("terrain mapping")?;
+        let Source::Owner(what) = &b.source else {
+            bail!("terrain owner collision {b:?}")
+        };
+        ensure!(
+            d.set == 0
+                && b.stages == PIXEL
+                && b.kind == d.kind
+                && b.detail == d.detail
+                && b.slot.is_none(),
+            "terrain view mismatch {b:?}"
+        );
+        let key = (PIXEL, format!("binding {}: {what}", d.binding));
+        let at = plan
+            .owner_claims
+            .iter()
+            .position(|k| k == &key)
+            .context("terrain claim")?;
+        plan.owner_claims.remove(at);
+        Ok(id)
+    };
+    let pair = (claim(array)?, claim(count)?);
+    plan.bindings
+        .iter_mut()
+        .find(|b| b.binding == pair.0)
+        .context("terrain bank")?
+        .source = source;
+    Ok(pair)
+}
+
+fn page_strides(plan: &BindPlan) -> Result<[u32; 2]> {
+    let pixel = plan.stage(PIXEL)?;
+    ensure!(pixel.strides.len() == 2, "terrain page stride count");
+    let mut strides = [0; 2];
+    for (name, at) in &pixel.strides {
+        let descriptor = name
+            .strip_prefix("buffer_stride_")
+            .context("terrain stride name")?
+            .parse::<u32>()?;
+        let binding = mapped(plan, PIXEL, descriptor)?;
+        let b = plan
+            .bindings
+            .iter()
+            .find(|b| b.binding == binding)
+            .context("terrain stride binding")?;
+        let Source::Block {
+            dword: 4,
+            field,
+            class: Class::Buffer16,
+        } = b.source
+        else {
+            bail!("terrain stride {b:?}")
+        };
+        let index = at.checked_sub(12).context("overlap terrain USER")? as usize;
+        *strides.get_mut(index).context("terrain stride index")? = match (descriptor, field) {
+            (6, 14) => 128,
+            (7, 8) => 4,
+            _ => bail!("unknown terrain stride field {field}"),
+        };
+    }
+    ensure!(
+        strides.contains(&128) && strides.contains(&4),
+        "incomplete terrain strides"
+    );
+    Ok(strides)
+}
+
+pub(super) fn claim(
+    plan: &mut BindPlan,
+    descriptors: &[Descriptor],
+    record: u32,
+    flat: u32,
+    flat_count: u32,
+) -> Result<Layout> {
+    let (a, c) = typed_bindings(descriptors, ImageDim::D2, true)?;
+    let (array, count) = claim_bank(plan, PIXEL, a, c, ImageDim::D2, true)?;
+    // Only the two linked structured sections supply these trailing words.
+    // bind snapshots and validates both data ranges before recording.
+    page_strides(plan)?;
+    for (name, at) in plan.stage(PIXEL)?.strides.clone() {
+        let claim = (
+            PIXEL,
+            format!(
+                "push stride {name} (1 dword at {at}): only its typed buffer owner supplies it"
+            ),
+        );
+        let i = plan
+            .owner_claims
+            .iter()
+            .position(|v| *v == claim)
+            .context("missing terrain stride claim")?;
+        plan.owner_claims.remove(i);
+    }
+    Ok(Layout {
+        material: Material {
+            record,
+            arrays: [flat, array],
+            counts: [flat_count, count],
+        },
+        item: detach(plan, 18, Table::F)?,
+        pages: [
+            detach(plan, 2, Table::A)?,
+            detach(plan, 14, Table::A)?,
+            detach(plan, 8, Table::A)?,
+        ],
+        indirection: uint_bank(plan, descriptors, false)?,
+        feedback: uint_bank(plan, descriptors, true)?,
+    })
+}
+
+pub(super) fn push(
+    plan: &BindPlan,
+    word: u32,
+    values: &[(vk::ShaderStageFlags, u16)],
+) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    let mesh = plan.stage(MESH)?;
+    let pixel = plan.stage(PIXEL)?;
+    ensure!(
+        mesh.meshlet_base == Some(11)
+            && mesh.push_dwords == 12
+            && mesh.user.len() == 11
+            && mesh.strides.is_empty()
+            && mesh.user_at == 0
+            && pixel.user_at == 0
+            && pixel.user.len() == 12
+            && pixel.push_dwords == 14
+            && pixel.strides.len() == 2
+            && plan.value_dwords == values,
+        "unexpected terrain push"
+    );
+    let strides = page_strides(plan)?;
+    plan.push(|stage, d| match d {
+        10 => Some(word),
+        11 if stage == PIXEL => Some(0),
+        12 | 13 if stage == PIXEL => Some(strides[(d - 12) as usize]),
+        _ => None,
+    })
+}
+
+impl Layout {
+    pub(super) fn bind(
+        &self,
+        image: usize,
+        ctx: usize,
+        device: &Device,
+        mem: &ImageMemory,
+        plan: &mut BindPlan,
+        payload: &ModelPayload,
+        limits: &vk::PhysicalDeviceLimits,
+    ) -> Result<Vec<DescriptorWrite>> {
+        let item = four_layer::item(mem, ctx, self.item.1);
+        let pages = terrain_item::page_blocks(mem, ctx, self.pages.map(|(_, slot)| slot));
+        // SAFETY: this is the current title image inside the engine recording callback.
+        let views = unsafe { crate::startup_row181_terrain_consumers::model_views(image) };
+        if item.is_err() || pages.is_err() || views.is_err() {
+            let status = |r: Option<&anyhow::Error>| {
+                r.map_or_else(|| "ready".to_owned(), |e| format!("{e:#}"))
+            };
+            bail!(
+                "terrain F161={} pages={} VT={}",
+                status(item.as_ref().err()),
+                status(pages.as_ref().err()),
+                status(views.as_ref().err())
+            );
+        }
+        let [constants, rows, indices] = pages?;
+        let [a, b, c, paged, feedback] = views?;
+        let feedback = terrain_feedback_view::storage(device, feedback)?;
+        let (record, item, pages, banks) = four_layer::prepare(
+            &payload.bytes,
+            item?,
+            [constants, rows],
+            [a, b, c],
+            |dest, id, ty| {
+                depth_lists::material_image(mem, image, payload.set, payload.effect, dest, id, ty)
+            },
+            |id, ty| depth_lists::terrain_image(image, id, ty),
+        )?;
+        for (i, &id) in self.material.arrays.iter().enumerate() {
+            let b = plan
+                .bindings
+                .iter_mut()
+                .find(|b| b.binding == id)
+                .context("terrain bank")?;
+            b.source = Source::FourLayerImageBank {
+                arrayed: i == 1,
+                count: u32::try_from(banks[i].len())?,
+            };
+        }
+        let mut writes = self.material.writes(image, plan, limits, &record, banks)?;
+        let buffer = |binding, bytes: &[u8]| -> Result<DescriptorWrite> {
+            Ok(DescriptorWrite {
+                set: 0,
+                binding,
+                ty: STORAGE,
+                resource: DescriptorResource::Buffer(proxy_bank::metadata(image, bytes, limits)?),
+                sampler: vk::Sampler::null(),
+            })
+        };
+        writes.push(buffer(self.item.0, &item)?);
+        for ((binding, _), bytes) in self
+            .pages
+            .into_iter()
+            .zip(pages.into_iter().chain([indices]))
+        {
+            writes.push(buffer(binding, &bytes)?);
+        }
+        for ((id, count), binding, layout_use) in [
+            (self.indirection, paged, chokes::ImageUse::Sampled),
+            (self.feedback, feedback, chokes::ImageUse::Storage),
+        ] {
+            let b = plan
+                .bindings
+                .iter()
+                .find(|b| b.binding == id)
+                .context("terrain typed image")?;
+            binder::check_native(b, &binding)?;
+            writes.push(buffer(count, &1u32.to_le_bytes())?);
+            writes.push(DescriptorWrite {
+                set: 0,
+                binding: id,
+                ty: b.ty,
+                resource: DescriptorResource::Image {
+                    binding,
+                    layout_use,
+                },
+                sampler: vk::Sampler::null(),
+            });
+        }
+        Ok(writes)
+    }
+}

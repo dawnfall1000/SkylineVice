@@ -440,6 +440,7 @@ fn mounted_model_family() -> Result<()> {
     let mut compute = [false; 10];
     let mut traced = [false; 2];
     let mut layered = false;
+    let mut terrain_errors = Vec::new();
     const TWO_LAYER: &[&str] = &[
         "standard_2lyr", "standard_2lyr_secmo", "standard_2lyr_ground",
         "standard_2lyr_cutout_hbb", "standard_2lyr_cutout_hbb_ground", "standard_2lyr_cutout_hbb_secmo",
@@ -493,12 +494,13 @@ fn mounted_model_family() -> Result<()> {
             // Include all four live-family passes even if the proof regresses.
             let terrain_index = usize::from(name == TERRAIN_TWO);
             let target = (name == TERRAIN || name == TERRAIN_TWO) && pass.ordinal < 4;
+            let four_layer = name == "standard_uber_4lyr_spx_dm_hbb" && matches!(pass.ordinal, 2 | 5..=7);
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
             let interior = INTERIORS.contains(&name.as_ref());
             let two_layer = (interior || TWO_LAYER.contains(&name.as_ref()))
                 && matches!(pass.ordinal, 4 | 5 | 21)
                 && !(name == "standard_2lyr_fabric_pxm" && pass.ordinal == 4);
-            if variation.is_none() && !target && !pxm && !two_layer {
+            if variation.is_none() && !target && !pxm && !two_layer && !four_layer {
                 if !sv_shader::ngg::is_fast_launch(&input) {
                     continue;
                 }
@@ -577,7 +579,7 @@ fn mounted_model_family() -> Result<()> {
                 }
                 // 0009B250 tests each recipient independently. The terrain
                 // selector is shared but its material offset is pixel-only.
-                if standard || (name == "structure_lod_wetness" && pass.ordinal <= 2)
+                if four_layer || standard || (name == "structure_lod_wetness" && pass.ordinal <= 2)
                     || (target && matches!(pass.ordinal, 1..=3)) {
                     use super::super::material_bind::{ModelLayout, model_pair};
                     let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, fragment.context("model material PS")?)?;
@@ -615,6 +617,9 @@ fn mounted_model_family() -> Result<()> {
                         }
                         ensure!(fixed == expected, "unexpected {name} sampler slots {fixed:?}");
                     }
+                    if four_layer {
+                        ensure!(kind == ModelLayout::FourLayer, "missing four-layer material");
+                    }
                     if target {
                         let words = [4, 8][terrain_index];
                         ensure!(kind == ModelLayout::Grass { words }, "{name} wetness width mismatch");
@@ -634,7 +639,7 @@ fn mounted_model_family() -> Result<()> {
                         let report = sv_shader::harness::spvcheck::check_module(&code);
                         ensure!(report.ok(), "model SPIR-V structure: {:?}", report.errors);
                     }
-                    if standard {
+                    if standard || four_layer {
                         covered.insert((name.to_string(), pass.ordinal));
                     } else {
                         wetness.insert((name.to_string(), pass.ordinal));
@@ -649,6 +654,9 @@ fn mounted_model_family() -> Result<()> {
                 totals[1] += 1;
                 Ok(())
             })();
+            if four_layer && let Err(e) = &check {
+                terrain_errors.push(format!("four-layer pass {}: {e:#}", pass.ordinal));
+            }
             let result = match check {
                 Ok(()) if variation.is_some() => "lowered".to_owned(),
                 Ok(()) => "planned".to_owned(),
@@ -663,6 +671,7 @@ fn mounted_model_family() -> Result<()> {
         }
     }
     report.flush()?;
+    ensure!(terrain_errors.is_empty(), "{}", terrain_errors.join(" | "));
     eprintln!("model census [candidates, planned, compute, lowered] {totals:?}");
     ensure!(terrain.iter().flatten().all(Option::is_some), "terrain coverage {terrain:?}");
     ensure!(
@@ -673,6 +682,9 @@ fn mounted_model_family() -> Result<()> {
     ensure!(traced == [true; 2] && totals[3] == 10, "missing job 70 model bank or compute plan");
     ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
         "missing scheduled model list sibling in {siblings:?}");
+    for pass in [2, 5, 6, 7] {
+        ensure!(covered.contains(&("standard_uber_4lyr_spx_dm_hbb".to_owned(), pass)), "missing four-layer pass {pass}");
+    }
     for name in LAYERED {
         for pass in [20, 21] {
             ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");

@@ -4,6 +4,7 @@ use crate::api::{BindingDetail, DescKind, ResourcePath};
 use crate::builder::{Builder, deco, op, sc};
 use crate::ctx::Ctx;
 use crate::mem::model::{Smem, SmemKind};
+use crate::reflect::StorageImageFormat;
 use crate::sem::Be;
 
 pub(crate) const ENTRY_BYTES: u32 = 16;
@@ -172,66 +173,64 @@ pub(super) fn decorate_pointer(b: &mut Builder, ptr: u32, selected: bool) {
     }
 }
 
-pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePath, ty: u32, writable: bool) -> (u32, u32) {
-    let storage = matches!(kind, DescKind::StorageImage { .. });
-    let texel = matches!(kind, DescKind::TexelBuffer { storage: false, .. });
-    let capability = if texel {
-        UNIFORM_TEXEL_BUFFER_ARRAY_NON_UNIFORM_INDEXING
-    } else if storage {
-        STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING
-    } else {
-        SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING
+pub(super) fn declare_images(
+    cx: &mut Ctx<'_>,
+    kind: DescKind,
+    path: ResourcePath,
+    ty: u32,
+    writable: bool,
+    storage_format: Option<StorageImageFormat>,
+) -> anyhow::Result<(u32, u32)> {
+    let (capability, detail) = match (&kind, storage_format) {
+        (DescKind::TexelBuffer { storage: false, .. }, None) => (
+            UNIFORM_TEXEL_BUFFER_ARRAY_NON_UNIFORM_INDEXING,
+            BindingDetail::RuntimeUniformTexelArray { entry_bytes: ENTRY_BYTES },
+        ),
+        (DescKind::SampledImage { dim, .. }, None) => (
+            SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING,
+            BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES, dim: *dim },
+        ),
+        (DescKind::StorageImage { .. }, Some(StorageImageFormat::R16Uint)) => (
+            STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING,
+            BindingDetail::RuntimeR16UintImageArray { entry_bytes: IMAGE_ENTRY_BYTES },
+        ),
+        (DescKind::StorageImage {
+            dim: crate::api::ImageDim::D2, arrayed: false, comp: crate::api::Comp::Uint,
+        }, Some(StorageImageFormat::R32Uint)) if writable => (
+            STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING,
+            BindingDetail::RuntimeR32UintImageArray { entry_bytes: IMAGE_ENTRY_BYTES },
+        ),
+        _ => anyhow::bail!("unsupported runtime image array {kind:?} with format {storage_format:?}"),
     };
     cx.b.extension("SPV_EXT_descriptor_indexing");
     for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, capability] {
         cx.b.capability(capability);
     }
-    let view_dim = match &kind {
-        DescKind::SampledImage { dim, .. } => *dim,
-        _ => crate::api::ImageDim::D2,
-    };
-    let (binding, var) = cx.descriptor(kind, path, writable, |b| {
+    // R16ui and R32ui share a Uint storage kind. Include their concrete
+    // formats in the declaration key before the descriptor is interned.
+    Ok(cx.descriptor_with_detail(kind, path, writable, detail, |b| {
         let array = b.runtime_descriptor_array(ty);
         b.global_var(sc::UNIFORM_CONSTANT, array)
-    });
-    cx.descriptors[binding as usize].detail = if texel {
-        BindingDetail::RuntimeUniformTexelArray { entry_bytes: ENTRY_BYTES }
-    } else if storage {
-        BindingDetail::RuntimeR16UintImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
-    } else {
-        BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES, dim: view_dim }
-    };
-    (binding, var)
+    }))
 }
 
 pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
     let path = cx.descriptors[array_binding as usize].source.clone();
-    // The aligned dynamic path has byte 0. Keep this internal key distinct
-    // from the raw SSBO array's stride metadata when the two views coexist.
-    // Each view over the same T# table needs an independent count, including
-    // arrayed and non-arrayed views with the same SPIR-V dimension.
-    let byte = match &cx.descriptors[array_binding as usize].kind {
-        DescKind::SampledImage { dim: crate::api::ImageDim::D2, arrayed: true, .. } => u32::MAX - 5,
-        DescKind::SampledImage { dim: crate::api::ImageDim::D1, .. } => u32::MAX - 4,
-        DescKind::SampledImage { dim, .. } if *dim != crate::api::ImageDim::D2 => u32::MAX - 3,
-        _ => u32::MAX - 1,
+    // Key the count by its actual array binding. Float and Uint fetches,
+    // arrayed samples and storage writes may all name the same T# path.
+    let detail = match cx.descriptors[array_binding as usize].detail {
+        BindingDetail::RuntimeUniformTexelArray { .. } => BindingDetail::RuntimeUniformTexelCount { array_binding },
+        BindingDetail::RuntimeR16UintImageArray { .. } | BindingDetail::RuntimeR32UintImageArray { .. } =>
+            BindingDetail::RuntimeStorageImageCount { array_binding },
+        _ => BindingDetail::RuntimeSampledImageCount { array_binding },
     };
-    let metadata = ResourcePath { byte, ..path.clone() };
-    let (binding, var) = cx.descriptor(DescKind::StorageBuffer, metadata, false, |b| {
+    let (_, var) = cx.descriptor_with_detail(DescKind::StorageBuffer, path, false, detail, |b| {
         let block = b.struct_ty(&[b.t_u32]);
         b.decorate(block, deco::BLOCK, &[]);
         b.member_decorate(block, 0, deco::OFFSET, &[0]);
         b.global_var(sc::STORAGE_BUFFER, block)
     });
     cx.b.decorate(var, deco::NON_WRITABLE, &[]);
-    let detail = match cx.descriptors[array_binding as usize].detail {
-        BindingDetail::RuntimeUniformTexelArray { .. } => BindingDetail::RuntimeUniformTexelCount { array_binding },
-        BindingDetail::RuntimeR16UintImageArray { .. } => BindingDetail::RuntimeStorageImageCount { array_binding },
-        _ => BindingDetail::RuntimeSampledImageCount { array_binding },
-    };
-    let d = &mut cx.descriptors[binding as usize];
-    d.source = path;
-    d.detail = detail;
     var
 }
 
@@ -380,6 +379,78 @@ mod tests {
         input.user_sgprs = 3;
         input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
         input
+    }
+
+    #[test]
+    fn typed_t32_views_have_distinct_arrays_and_paired_counts() -> anyhow::Result<()> {
+        use crate::api::{Comp, ImageDim, WaveModel};
+        use StorageImageFormat::{R16Uint, R32Uint};
+        let code = image_table_code(&[0xf004_0108, 0x0002_0400]);
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let input = image_table_input(&code);
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+        let path = ResourcePath { user_sgpr: 0, chain: vec![(0x10, true)], byte: 0, dynamic: true };
+        let mut vars = std::collections::BTreeSet::new();
+        let dim = ImageDim::D2;
+        for (arrayed, comp) in [(false, Comp::Float), (true, Comp::Float), (false, Comp::Uint)] {
+            let kind = DescKind::SampledImage { dim, arrayed, ms: false, comp };
+            let ct = if comp == Comp::Uint { cx.b.t_u32 } else { cx.b.t_f32 };
+            let ty = cx.b.image(ct, 1, 0, arrayed, false, 1, 0);
+            let (_, var) = declare_images(&mut cx, kind, path.clone(), ty, false, None)?;
+            assert!(vars.insert(var));
+        }
+        let storage = DescKind::StorageImage { dim, arrayed: false, comp: Comp::Uint };
+        for (format, value, detail) in [
+            (R16Uint, 38, BindingDetail::RuntimeR16UintImageArray { entry_bytes: 32 }),
+            (R32Uint, 33, BindingDetail::RuntimeR32UintImageArray { entry_bytes: 32 }),
+        ] {
+            assert_eq!(format.spirv_format(), value);
+            let ty = cx.b.image(cx.b.t_u32, 1, 0, false, false, 2, value);
+            let (slot, var) = declare_images(&mut cx, storage.clone(), path.clone(), ty, true, Some(format))?;
+            assert!(vars.insert(var));
+            assert_eq!(cx.descriptors[slot as usize].detail, detail);
+        }
+        assert_eq!(cx.descriptors.len(), 5);
+        assert!(cx.b.has_capability(SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING));
+        assert!(cx.b.has_capability(STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING));
+        assert!(cx.b.has_capability(RUNTIME_DESCRIPTOR_ARRAY));
+        assert!(cx.b.has_capability(SHADER_NON_UNIFORM));
+        for array_binding in 0..5 {
+            let var = declare_image_count(&mut cx, array_binding);
+            assert!(vars.insert(var));
+            let count = cx.descriptors.last().unwrap();
+            assert_eq!(count.source, path);
+            assert_eq!(count.detail, if array_binding < 3 {
+                BindingDetail::RuntimeSampledImageCount { array_binding }
+            } else {
+                BindingDetail::RuntimeStorageImageCount { array_binding }
+            });
+        }
+        assert_eq!(cx.descriptors.len(), 10);
+        Ok(())
+    }
+
+    #[test]
+    fn feedback_array_requires_a_writable_proven_uint_2d_view() {
+        use crate::api::{Comp, ImageDim, WaveModel};
+        let code = image_table_code(&[0xf020_0108, 0x0002_0400]);
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let input = image_table_input(&code);
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+        let path = ResourcePath { user_sgpr: 0, chain: vec![(0x10, true)], byte: 0, dynamic: true };
+        let proof = Some(StorageImageFormat::R32Uint);
+        let ty = cx.b.image(cx.b.t_u32, 1, 0, false, false, 2, 33);
+        for (dim, arrayed, comp, writable, format) in [
+            (ImageDim::D2, false, Comp::Uint, true, None),
+            (ImageDim::D2, false, Comp::Uint, false, proof),
+            (ImageDim::D2, false, Comp::Float, true, proof),
+            (ImageDim::D2, true, Comp::Uint, true, proof),
+            (ImageDim::D1, false, Comp::Uint, true, proof),
+        ] {
+            let kind = DescKind::StorageImage { dim, arrayed, comp };
+            assert!(declare_images(&mut cx, kind, path.clone(), ty, writable, format).is_err());
+        }
+        assert!(cx.descriptors.is_empty());
     }
 
     #[test]

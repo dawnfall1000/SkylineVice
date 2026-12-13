@@ -15265,6 +15265,7 @@ va	name	kind
 0091E376	LoadRetailCurrentExposureView	code
 0091E8E0	BindTerrainItemInputs	function
 0091E900	LoadTerrainItemConstantSemantic	code
+0091E91C	ReadTerrainItemFiveViewPointer	code
 0091E9BF	SelectTerrainTileRowsProfilePath	code
 0091E9D2	BindProfiledTerrainItemRows	code
 0091EAA4	BindTerrainItemPageConstants	code
@@ -35252,6 +35253,7 @@ va	name	kind
 0149E9CD	call_memcpy_149e9cd	code
 0149ED89	call_memcpy_149ed89	code
 0149EDFA	PublishTerrainItemConstantPointer	code
+0149EE15	CopyTerrainItemFiveViewTail	code
 0149EE26	call_sampler_id_record_builder	code
 0149F5B7	reference___stack_chk_guard_149f5b7	code
 0149FEB3	RetailTrinityBvhBlobGuard_G16	code
@@ -169768,6 +169770,8 @@ va	name	kind
 0643E1E6	call_log2_643e1e6	code
 0643E21A	call_log2_643e21a	code
 0643E2E2	TerrainLegacyFiveWayIndexMode	code
+0643E357	PublishTerrainIndirectionSampleIndex	code
+0643E36F	PublishTerrainFeedbackWriteIndex	code
 0643E383	Row181TerrainConsumersFiveWayResume	code
 0643E3BE	call_scePthreadSelf_643e3be	code
 0643E3DF	call___stack_chk_fail_643e3df	code
@@ -269555,6 +269559,7 @@ va	name	kind
 0C36C2D8	g_terrainIndirectionMipDescriptorIndices	data
 0C36C310	g_TerrainIndirectionTextureEffect	data
 0C36C318	Row181TerrainIndirectionRowSelector	data
+0C36F560	g_terrainItemFiveViewConstants	data
 0C36F578	Row181TerrainConsumersLegacyReady	data
 0C373100	g_terrainWarmupDoneByte	data
 0C3734B8	RetailSchedulerSourceRowIndexCell	data

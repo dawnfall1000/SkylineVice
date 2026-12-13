@@ -4,9 +4,68 @@ use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
 use anyhow::{Context, Result, ensure};
 use sv_core::startup_guard_log::{effect_bridge_result, observe_once};
 use sv_prim::bind_tables::table::C0_SLOTS;
-use sv_prim::startup_ctx_inline_buffer::publish_structured;
+use sv_prim::startup_ctx_inline_buffer::{InlineBuffer, publish_structured, structured_source};
 
 const SEMANTICS: [u32; 3] = [0x0C36_C29A, 0x0C36_C29C, 0x0C36_C29E];
+
+/// PS5197/5198 consume section 1 constants at USER4+10h, section 0 rows
+/// at +70h and section 2 indices at +40h. Resolve all on the current worker.
+pub(super) fn page_blocks(mem: &dyn TitleMemory, ctx: usize, slots: [u16; 3]) -> Result<[Vec<u8>; 3]> {
+    capture_pages(mem, ctx, slots, structured_source)
+}
+
+fn capture_pages(
+    mem: &dyn TitleMemory,
+    ctx: usize,
+    slots: [u16; 3],
+    source: impl Fn(usize, u16, usize) -> Option<InlineBuffer>,
+) -> Result<[Vec<u8>; 3]> {
+    ensure!(ctx != 0, "missing terrain page context");
+    let copy = |section: usize, slot: u16, stride: u32, count: Option<u32>| -> Result<Vec<u8>> {
+        let id = mem.u16_at(mem.global(SEMANTICS[section]))?;
+        ensure!(id != 0 && id >> 2 == slot && usize::from(slot) < C0_SLOTS,
+            "terrain section {section} id={id:#x} requested A{slot}");
+        let at = ctx.checked_add(0x40 + 8 * usize::from(slot))
+            .filter(|addr| addr.checked_add(8).is_some()).context("terrain slot overflow")?;
+        let word = mem.u64_at(at)? as usize;
+        let buffer = source(ctx, slot, word)
+            .with_context(|| format!("terrain section {section} A{slot} stale structured word {word:#x}"))?;
+        ensure!(buffer.stride == stride && buffer.bytes != 0 && buffer.bytes % stride == 0
+            && count.is_none_or(|n| buffer.bytes == n * stride),
+            "terrain section {section} A{slot} bytes={:#x} stride={:#x}", buffer.bytes, buffer.stride);
+        let len = buffer.bytes as usize;
+        ensure!(buffer.ptr != 0 && buffer.ptr.checked_add(len).is_some(), "invalid terrain A{slot} range");
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(len)?;
+        bytes.resize(len, 0);
+        mem.read_gpu_input(buffer.ptr, &mut bytes)
+            .with_context(|| format!("terrain A{slot} source {:#x}+{len:#x}", buffer.ptr))?;
+        Ok(bytes)
+    };
+    // Collect independent failures in one draw, retaining the original
+    // first error and identifying any sections that did resolve.
+    let sections = [(1, 0x174, Some(1)), (0, 0x80, None), (2, 4, Some(64))];
+    let mut pages = [Vec::new(), Vec::new(), Vec::new()];
+    let mut first = None;
+    let mut status = Vec::new();
+    for (i, (section, stride, count)) in sections.into_iter().enumerate() {
+        let slot = slots[i];
+        match copy(section, slot, stride, count) {
+            Ok(bytes) => pages[i] = bytes,
+            Err(error) => {
+                status.push(format!("section {section} A{slot}: {error:#}"));
+                first.get_or_insert(error);
+            }
+        }
+    }
+    if let Some(error) = first {
+        for (i, bytes) in pages.iter().enumerate().filter(|(_, bytes)| !bytes.is_empty()) {
+            status.push(format!("section {} A{} resolved {:#x} bytes", sections[i].0, slots[i], bytes.len()));
+        }
+        return Err(error.context(status.join("; ")));
+    }
+    Ok(pages)
+}
 
 fn bind(
     mem: &mut dyn TitleMemory,
@@ -77,6 +136,53 @@ mod tests {
     const ITEM: usize = 0x4_0000;
     const SLOT: usize = 0x530;
     const PENDING: usize = CTX + 0x6200 + 2 * SLOT;
+
+    #[test]
+    fn terrain_pages_require_live_slots_and_whole_ranges() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let slots = [1028u16, 1328, 1329];
+        let at = |slot: u16| CTX + 0x40 + 8 * usize::from(slot);
+        for (i, slot) in slots.into_iter().enumerate() {
+            mem.write(mem.g(SEMANTICS[[1, 0, 2][i]]), &((slot << 2) | 3).to_le_bytes())?;
+            mem.put_u64(at(slot), 0x9000 + i as u64)?;
+        }
+        let blocks = [
+            InlineBuffer::from_engine(ITEM, 0x174, 0x174, 0)?,
+            InlineBuffer::from_engine(ITEM + 0x200, 0x100, 0x80, 0)?,
+            InlineBuffer::from_engine(ITEM + 0x400, 0x100, 4, 0)?,
+        ];
+        let capture = |mem: &FakeMemory, requested, data: [InlineBuffer; 3]| {
+            capture_pages(mem, CTX, requested, |ctx, slot, word| {
+                let i = slots.iter().position(|&s| s == slot)?;
+                (ctx == CTX && word == 0x9000 + i).then_some(data[i])
+            })
+        };
+        mem.write(ITEM, &[7; 0x174])?;
+        mem.write(ITEM + 0x200, &[9; 0x100])?;
+        mem.write(ITEM + 0x400, &[11; 0x100])?;
+        assert_eq!(capture(&mem, slots, blocks)?, [vec![7; 0x174], vec![9; 0x100], vec![11; 0x100]]);
+        assert!(capture(&mem, [slots[1], slots[0], slots[2]], blocks).is_err());
+        for (i, bytes, stride) in [
+            (0, 0x2e8, 0x174), (0, 0x174, 4), (1, 0, 0x80),
+            (1, 0xff, 0x80), (1, 0x100, 0x40),
+            (2, 0xfc, 4), (2, 0x104, 4), (2, 0x100, 8),
+        ] {
+            let mut bad = blocks;
+            bad[i].bytes = bytes;
+            bad[i].stride = stride;
+            assert!(capture(&mem, slots, bad).is_err());
+        }
+        mem.put_u64(at(slots[1]), 0x9000)?;
+        mem.put_u64(at(slots[2]), 0x9001)?;
+        let err = capture(&mem, slots, blocks).unwrap_err();
+        let status = err.to_string();
+        assert!(status.contains("section 0 A1328 stale structured word"));
+        assert!(status.contains("section 2 A1329 stale structured word"));
+        assert!(status.contains("section 1 A1028 resolved"));
+        assert!(err.root_cause().to_string().contains("section 0 A1328 stale structured word"));
+        assert!(page_blocks(&mem, CTX, slots).is_err());
+        Ok(())
+    }
 
     #[test]
     fn publishes_all_three_cpu_arrays_and_only_the_selected_pending_word() -> Result<()> {

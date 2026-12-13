@@ -52,7 +52,7 @@ mod depth_record;
 mod depth_sets;
 #[path = "depth_storage.rs"]
 mod depth_storage;
-pub(super) use depth_storage::{fixed_sampled_as, material_image, material_gradient_image, shared_fixed_texture};
+pub(super) use depth_storage::{fixed_sampled_as, material_image, material_gradient_image, terrain_image, shared_fixed_texture};
 #[path = "depth_target.rs"]
 mod depth_target;
 #[path = "depth_techniques.rs"]

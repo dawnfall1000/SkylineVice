@@ -225,13 +225,14 @@ pub fn access(i: &Inst) -> Option<Access> {
                 _ => {
                     a.src9(w0 & 0xff, if wide(n) { 2 } else { 1 });
                     let saveexec = n.contains("saveexec") || n.contains("wrexec");
+                    let exec_width = if n.ends_with("_b32") { 1 } else { 2 };
                     if saveexec {
-                        a.s(126, 2);
+                        a.s(126, exec_width);
                     }
                     if n.starts_with("s_cmov") {
                         a.scc_read = true;
                     } else if !matches!(n, "s_setpc_b64" | "s_rfe_b64") {
-                        let dw = if saveexec
+                        let dw = if saveexec && exec_width == 2
                             || matches!(n, "s_mov_b64" | "s_not_b64" | "s_wqm_b64" | "s_brev_b64" | "s_quadmask_b64" | "s_bitreplicate_b64_b32")
                         {
                             2
@@ -240,7 +241,7 @@ pub fn access(i: &Inst) -> Option<Access> {
                         };
                         a.sw(d, dw);
                         if saveexec {
-                            a.sw(126, 2);
+                            a.sw(126, exec_width);
                         }
                     }
                     a.scc_write = saveexec

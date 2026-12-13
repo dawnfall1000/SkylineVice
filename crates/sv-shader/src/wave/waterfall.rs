@@ -149,6 +149,18 @@ fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
 /// `v_readfirstlane_b32 sD, vS` at `idx` followed (before `sD` or `vS` changes) by an integer-equality compare of
 /// `sD` with `vS` that narrows EXEC (`v_cmpx_eq_*`, or `v_cmp_eq_*` whose mask feeds `s_and_saveexec_b64`).
 pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
+    if let Some(h) = compound_start(prog, idx) {
+        return compound_compare(prog, h, idx, None).is_some();
+    }
+    waterfall_read_width(prog, idx, false)
+}
+
+fn waterfall_read_width(prog: &Program, idx: usize, wave32: bool) -> bool {
+    let (save, and) = if wave32 {
+        ("s_and_saveexec_b32", "s_and_b32")
+    } else {
+        ("s_and_saveexec_b64", "s_and_b64")
+    };
     let Some(i) = prog.ins.get(idx) else { return false };
     if i.name != "v_readfirstlane_b32" || i.enc != Enc::VOP1 || i.nw != 1 {
         return false;
@@ -172,7 +184,7 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
             if x.name.starts_with("v_cmpx") {
                 return true;
             }
-            // v_cmp_eq with an SGPR-pair destination: it must feed s_and_saveexec_b64 within the next instructions,
+            // v_cmp_eq with an SGPR mask destination must feed a matching-width saveexec,
             // directly or (r49-p1, multi-key waterfalls such as water PS 1-6860: three heads, three compares) through
             // `s_and_b64` of the key masks
             let mut tracked = vec![a.swrite.trailing_zeros()];
@@ -180,13 +192,13 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
                 let y = &prog.ins[k];
                 let Some(b) = access(y) else { return false };
                 let feeds = tracked.iter().any(|&m| b.reads_s(m));
-                if y.name == "s_and_saveexec_b64" {
+                if y.name == save {
                     return feeds;
                 }
                 if y.name.starts_with("s_cbranch") || y.name == "s_branch" || b.swrite & (3u128 << crate::ctx::EXEC) != 0 {
                     return false;
                 }
-                if feeds && y.name == "s_and_b64" {
+                if feeds && y.name == and {
                     tracked.push(b.swrite.trailing_zeros());
                 } else if tracked.iter().any(|&m| b.writes_s(m)) {
                     tracked.retain(|&m| !b.writes_s(m));
@@ -211,7 +223,14 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
 /// the invocation's own `vS`, so this compare is identically true in every invocation that executes it (the
 /// planner models its lane mask as the current EXEC).
 pub(crate) fn waterfall_compare(prog: &Program, idx: usize) -> Option<usize> {
-    if !waterfall_read(prog, idx) {
+    if let Some(h) = compound_start(prog, idx) {
+        return compound_compare(prog, h, idx, None);
+    }
+    waterfall_compare_width(prog, idx, false)
+}
+
+fn waterfall_compare_width(prog: &Program, idx: usize, wave32: bool) -> Option<usize> {
+    if !waterfall_read_width(prog, idx, wave32) {
         return None;
     }
     let i = &prog.ins[idx];
@@ -237,6 +256,186 @@ pub(crate) fn waterfall_compare(prog: &Program, idx: usize) -> Option<usize> {
         (y.name.starts_with("s_cbranch") || y.name == "s_branch") && prog.index_of(y.branch_target()).is_some_and(|t| t > idx && t <= j)
     });
     (plain && !entered).then_some(j)
+}
+
+// Recognize the four reads as one unit. In particular, do not let an
+// invalid tuple fall back to proving only its first equality independently.
+fn compound_start(prog: &Program, idx: usize) -> Option<usize> {
+    let pair = |j| matches!(prog.ins.get(j..j + 2), Some([wait, read])
+        if wait.name == "s_waitcnt" && read.name == "v_readfirstlane_b32");
+    let mut h = idx.checked_sub(1)?;
+    if !pair(h) {
+        return None;
+    }
+    for _ in 0..3 {
+        if h < 2 || !pair(h - 2) { break; }
+        h -= 2;
+    }
+    (1..4).all(|k| pair(h + 2 * k)).then_some(h)
+}
+
+/// PS5197 2064..20B8 and PS5198 2060..20B8. All four keys are read
+/// under the original EXEC. Each unmodified CMPX compares its own key
+/// and intersects EXEC, so the four together select precisely one tuple.
+/// The Wave32 planner already has the back edge. Wave64 discovers it here.
+fn compound_compare(prog: &Program, h: usize, idx: usize, back32: Option<usize>) -> Option<usize> {
+    let ins = &prog.ins;
+    let wave32 = back32.is_some();
+    let back = match back32 {
+        Some(b) => b,
+        None => h + 8 + ins.get(h + 8..)?.iter().take(32).position(|i| i.name == "s_cbranch_execnz")?,
+    };
+    let branch = ins.get(back)?;
+    if branch.name != "s_cbranch_execnz" || prog.index_of(branch.branch_target())? != h {
+        return None;
+    }
+    let mut keys = 0u128;
+    let mut matches = [0; 4];
+    for (n, expected) in matches.iter_mut().enumerate() {
+        let read = &ins[h + 2 * n + 1];
+        let d = (read.w[0] >> 17) & 255;
+        if read.enc != Enc::VOP1 || read.nw != 1 || read.w[0] & 0x100 == 0
+            || (d >= 104 && !matches!(d, 106 | 107)) || keys & (1u128 << d) != 0
+        {
+            return None;
+        }
+        keys |= 1u128 << d;
+        *expected = 0x7da4_0000 | ((read.w[0] & 255) << 9) | d;
+    }
+    let mut save_at = h + 8;
+    // PS5198 2080 updates VCC independently of the four scalar keys.
+    if !wave32 && ins.get(save_at)?.w[0] == 0x87ea_6a00 {
+        let a = access(&ins[save_at])?;
+        if (a.sread | a.swrite) & keys != 0 { return None; }
+        save_at += 1;
+    }
+    let save = ins.get(save_at)?;
+    let saved = save.sdst7();
+    let (mov, remove, width) = if wave32 {
+        ("s_mov_b32", "s_andn2_b32", 1u128)
+    } else {
+        ("s_mov_b64", "s_andn2_b64", 3u128)
+    };
+    if save.name != mov || save.w[0] & 255 != crate::ctx::EXEC || saved >= 108
+        || (!wave32 && saved % 2 != 0) || keys & (width << saved) != 0
+    {
+        return None;
+    }
+    let first = save_at + 1;
+    for (n, expected) in matches.into_iter().enumerate() {
+        let cmp = ins.get(first + n)?;
+        if cmp.name != "v_cmpx_eq_u32" || cmp.nw != 1 || cmp.w[0] != expected {
+            return None;
+        }
+    }
+    let protected = (width << saved) | (width << crate::ctx::EXEC);
+    for i in ins.get(first + 4..back.checked_sub(1)?)? {
+        if access(i)?.swrite & protected != 0 || i.name.starts_with("s_cmov")
+            || i.name.starts_with("s_cbranch")
+            || matches!(i.name, "s_branch" | "s_setpc_b64" | "s_swappc_b64" | "s_call_b64"
+                | "s_rfe_b64" | "s_trap" | "s_endpgm")
+        {
+            return None;
+        }
+    }
+    let tail = &ins[back - 1];
+    if tail.name != remove || tail.sdst7() != crate::ctx::EXEC
+        || tail.w[0] & 255 != saved || (tail.w[0] >> 8) & 255 != crate::ctx::EXEC
+    {
+        return None;
+    }
+    if ins.iter().any(|i| (i.name == "s_branch" || i.name.starts_with("s_cbranch"))
+        && ins[h].pc < i.branch_target() && i.branch_target() <= branch.pc)
+    {
+        return None;
+    }
+    Some(first + (idx - h) / 2)
+}
+
+/// PS5198 2080 writes VCC and SCC, but only VCC_HI survives 2098.
+/// The caller must independently prove this loop single-trip before using
+/// the result. Only its own back edge can be ignored. Later waterfalls and
+/// conditional skips retain every successor until all three results die.
+pub(crate) fn dead_waterfall_and(prog: &Program, idx: usize, back: usize) -> bool {
+    use crate::ctx::VCC;
+    const BOTH: u8 = 3;
+    const SCC: u8 = 4;
+    let Some(and) = prog.ins.get(idx) else { return false };
+    let Some(branch) = prog.ins.get(back) else { return false };
+    if and.enc != Enc::SOP2 || and.name != "s_and_b64" || and.sdst7() != VCC
+        || back <= idx || branch.name != "s_cbranch_execnz"
+        || !prog.index_of(branch.branch_target()).is_some_and(|h| h <= idx)
+    {
+        return false;
+    }
+
+    // At most three new live bits can reach any instruction, even on cycles.
+    let mut seen = vec![0u8; prog.ins.len()];
+    let mut work = vec![(idx + 1, BOTH | SCC)];
+    while let Some((j, incoming)) = work.pop() {
+        let Some(i) = prog.ins.get(j) else { return false };
+        let mut live = incoming & !seen[j];
+        if live == 0 { continue; }
+        seen[j] |= live;
+        if j == idx { return false; }
+        if i.name == "s_endpgm" { continue; }
+        let jump = i.name == "s_branch" || crate::cfg::CondKind::of(i.name).is_some();
+        if (i.enc == Enc::SOPP && !jump && !matches!(i.name, "s_waitcnt" | "s_nop"))
+            || matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64" | "s_rfe_b64"
+                | "s_subvector_loop_begin" | "s_subvector_loop_end")
+        {
+            return false;
+        }
+        let Some(a) = access(i) else { return false };
+        if ((a.sread >> VCC) as u8 & BOTH & live) != 0 || (a.scc_read && live & SCC != 0) {
+            return false;
+        }
+        live &= !((a.swrite >> VCC) as u8 & BOTH);
+        if a.scc_write { live &= !SCC; }
+        if live == 0 { continue; }
+
+        if jump && j != back {
+            let Some(t) = prog.index_of(i.branch_target()) else { return false };
+            work.push((t, live));
+            if i.name == "s_branch" { continue; }
+        }
+        work.push((j + 1, live));
+    }
+    true
+}
+
+impl Program {
+    /// PS5197 059C..05C8 uses VCC_LO for the key and VCC_HI for saved
+    /// EXEC. Require the exact single-word save and removal of the same mask.
+    pub(crate) fn waterfall_compare32(&self, head: usize, back: usize) -> Option<usize> {
+        if let Some(h) = compound_start(self, head) {
+            return compound_compare(self, h, head, Some(back));
+        }
+        let cmp = waterfall_compare_width(self, head, true)?;
+        if cmp != head + 1 || cmp + 2 >= back {
+            return None;
+        }
+        let mask = access(&self.ins[cmp])?.swrite.trailing_zeros();
+        let save = &self.ins[cmp + 1];
+        let remove = &self.ins[back - 1];
+        if mask >= 108 || save.name != "s_and_saveexec_b32" || save.w[0] & 255 != mask
+            || save.sdst7() == mask || save.sdst7() >= 108
+            || remove.name != "s_andn2_b32" || remove.sdst7() != crate::ctx::EXEC
+            || remove.w[0] & 255 != save.sdst7() || (remove.w[0] >> 8) & 255 != mask
+        {
+            return None;
+        }
+        for i in &self.ins[cmp + 2..back - 1] {
+            let a = access(i)?;
+            if a.writes_s(mask) || a.writes_s(save.sdst7()) || a.writes_s(crate::ctx::EXEC)
+                || i.name.starts_with("s_cmov") || i.name.starts_with("s_cbranch")
+                || matches!(i.name, "s_branch" | "s_trap" | "s_endpgm")
+            {
+                return None;
+            }
+        }
+        Some(cmp)
+    }
 }
 
 #[cfg(test)]
@@ -305,6 +504,102 @@ mod tests {
         assert!(!waterfall_read(&prog(&[0x7e1a_0531, 0x7e62_0280, 0x7da4_620d, END]), 0));
         // no compare at all
         assert!(!waterfall_read(&prog(&[0x7e1a_0531, END]), 0));
+    }
+
+    #[test]
+    fn dead_and_follows_both_arms_and_later_waterfall_backedges() {
+        let words = [
+            0xbf8c_3f73, 0x87ea_6a00, // PS5198 AND VCC, s[0:1], VCC
+            0x8f6a_850a, // VCC_LO and SCC overwritten
+            0xbf89_fffc, // proven single-trip edge to wait
+            0x7ed4_0509, 0x7d84_12f9, 0x0686_a06a, // read first lane, compare into s32
+            0xbf89_fffc, // later loop: both edges matter
+            0xbf88_0001, // conditional skip
+            0xbf80_0000,
+            0x7d84_3e8f, // full compare into VCC at 2190
+            0x87ea_1c6a, END, // later VCC read sees the compare
+        ];
+        assert!(dead_waterfall_and(&prog(&words), 1, 3));
+        for (k, change) in [
+            (2, 0xbe81_036a), // VCC_LO before overwrite
+            (2, 0xbe81_03fd), // SCC before overwrite
+            (7, 0xbf87_fffc), // later back edge consumes VCC
+            (8, 0xbf88_0002), // taken path bypasses the full compare
+            (9, 0xbe81_036b), // fallthrough reads VCC_HI
+            (9, 0xbf92_0000), // opaque control effect
+            (10, 0xbeea_0380), // only the low word dies
+        ] {
+            let mut bad = words;
+            bad[k] = change;
+            assert!(!dead_waterfall_and(&prog(&bad), 1, 3), "accepted word {k}");
+        }
+        assert!(!dead_waterfall_and(&prog(&words), 1, 6));
+        assert!(dead_waterfall_and(&prog(&[0x87ea_6a00, 0xbf89_fffe, END]), 0, 1));
+    }
+
+    #[test]
+    fn four_key_waterfalls_prove_every_comparison_at_the_matching_width() {
+        let w32 = [
+            0xbf8c_3f73, 0x7e18_050d, 0xbf8c_3f72, 0x7ed4_050c,
+            0xbf8c_3f71, 0x7e1a_050a, 0xbf8c_3f70, 0x7e1c_050b,
+            0xbeeb_037e, 0x7da4_1a0c, 0x7da4_186a, 0x7da4_140d, 0x7da4_160e,
+            0x8f6a_850c, 0xbf8c_c07f, 0xf42c_030a, 0xd400_0000, 0xbf8c_c07f,
+            0xf080_0709, 0x00c3_0508, 0x8a7e_7e6b, 0xbf89_ffea, END,
+        ];
+        let w64 = [
+            0xbf8c_3f73, 0x7e14_050a, 0xbf8c_3f72, 0x7e18_0509,
+            0xbf8c_3f71, 0x7e1a_0507, 0xbf8c_3f70, 0x7e1c_0508,
+            0x87ea_6a00, 0xbea0_047e, 0x7da4_140a, 0x7da4_120c, 0x7da4_0e0d, 0x7da4_100e,
+            0x8f6a_850a, 0xbf8c_c07f, 0xf42c_030a, 0xd400_0000, 0xbf8c_c07f,
+            0xf080_0709, 0x00c3_1a05, 0x8afe_7e20, 0xbf89_ffe9, END,
+        ];
+        let a = prog(&w32);
+        let b = prog(&w64);
+        assert!(dead_waterfall_and(&b, 8, 20));
+        for n in 0..4 {
+            let read = 2 * n + 1;
+            assert_eq!(a.waterfall_compare32(read, 19), Some(9 + n));
+            assert!(!waterfall_read(&a, read));
+            assert_eq!(waterfall_compare(&a, read), None);
+            assert!(waterfall_read(&b, read));
+            assert_eq!(waterfall_compare(&b, read), Some(10 + n));
+            assert_eq!(b.waterfall_compare32(read, 20), None);
+        }
+        for (k, change) in [
+            (7, 0x7e18_050b), // overwrite s12 before its compare
+            (8, 0xbe8d_037e), // saved EXEC aliases a key
+            (12, 0x7da4_140e), // compares the wrong VGPR
+            (13, 0xbeeb_0380), // clobber saved EXEC
+            (14, 0xbefe_0380), // clobber EXEC
+            (20, 0x8a7e_7e6a), // remove from the wrong mask
+            (21, 0xbf89_ffeb), // branch skips the header wait
+        ] {
+            let mut bad = w32;
+            bad[k] = change;
+            assert_eq!(prog(&bad).waterfall_compare32(1, 19), None, "word {k}");
+        }
+        let mut entered = vec![0xbf84_0003]; // alternate entry at the second read
+        entered.extend(w64);
+        assert_eq!(waterfall_compare(&prog(&entered), 2), None);
+        let mut bad = w64;
+        bad[14] = 0xbea1_0380; // high half of saved EXEC
+        assert!(!waterfall_read(&prog(&bad), 1));
+    }
+
+    #[test]
+    fn wave32_requires_matching_single_word_save_and_removal() {
+        let mut words = [
+            0x7ed4_0505, 0x7d84_0af9, 0x0686_ba6a, 0xbeeb_3c3a,
+            0x8f6a_856a, 0x8a7e_3a6b, 0xbf89_fff9, END,
+        ];
+        let p = prog(&words);
+        assert_eq!(p.waterfall_compare32(0, 5), Some(1));
+        assert_eq!(waterfall_compare(&p, 0), None);
+        words[5] = 0x8a7e_3b6b;
+        assert_eq!(prog(&words).waterfall_compare32(0, 5), None);
+        words[5] = 0x8a7e_3a6b;
+        words[3] = 0xbeaa_243a;
+        assert_eq!(prog(&words).waterfall_compare32(0, 5), None);
     }
 
     #[test]

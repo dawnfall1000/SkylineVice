@@ -357,7 +357,11 @@ unsafe fn store_structured(ctx: usize, slot: u32, ptr: usize, count: u32, stride
     Ok(())
 }
 
-fn structured_source(ctx: usize, slot: u16, word: usize) -> Option<InlineBuffer> {
+/// Copy the calling thread's structured metadata only when the current slot
+/// word matches its native publication. Read the word from `ctx + 0x40 + 8*slot`
+/// at consumption. Rebinding keeps this identity but changes the source range.
+/// The returned metadata does not extend the lifetime of the engine's bytes.
+pub fn structured_source(ctx: usize, slot: u16, word: usize) -> Option<InlineBuffer> {
     STRUCTURED.with_borrow(|entries| {
         let entry = entries.get(&(ctx, slot))?;
         (std::ptr::from_ref(entry.as_ref()) as usize == word).then_some(**entry)

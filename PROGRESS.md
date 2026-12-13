@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70h](docs/engine/boundary-coverage/world62.md#world70h-deferred-tessellation-and-water-inputs) CS674 recorded the partial bin. Deferred phase 0 reached the four-layer material scalar.
-- **Next** - Trace MS5109 and PS5197 scalar and descriptor consumers, then verify water and phase release.
+- **Last boot** - [world70j](docs/engine/boundary-coverage/world62.md#world70j-four-layer-terrain-materials) T0 row 22 passed scene and buffer publication and reached 02349ECD.
+- **Next** - Map 01652EC0(0) and sibling continuations. Recheck deferred four-layer bindings and phase release.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70j)
+- [world70j](docs/engine/boundary-coverage/world62.md#world70j-four-layer-terrain-materials) 430 checks passed. Added 16 offline model pairs. Normal boot stopped before the row 22 shared resource bindings.
 
 ### 2026-12-13 (world70h)
 - [world70h](docs/engine/boundary-coverage/world62.md#world70h-deferred-tessellation-and-water-inputs) 412 tests passed. Normal boots g and h verified CS2312 and then partial CS674 recording. Deferred phase 0 exposed the four-layer material.

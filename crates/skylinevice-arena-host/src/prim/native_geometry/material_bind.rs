@@ -319,6 +319,7 @@ pub(crate) enum Op {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ModelLayout {
+    FourLayer,
     Interior,
     SingleInterior,
     Structure,
@@ -339,6 +340,56 @@ fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
 // sixteen-word interior records also have cubes at USER11+10h/+2Ch.
 // Pass, mesh and pixel (ordinal, code hash), USER[2] byte offset, layout.
 type MaterialPair = (usize, (u32, u64), (u32, u64), u32, ModelLayout);
+// world70h: only the pixel stage reads the trailing scalar. USER[2]+560h
+// selects the table and USER[11]+0..40h spans seventeen material words.
+const FOUR_LAYER_NAME: &str = "standard_uber_4lyr_spx_dm_hbb";
+const FOUR_LAYER_PAIRS: &[MaterialPair] = &[
+    (2, (5109, 0xa920_f5db_b8d1_9591), (5197, 0xbeed_2aca_e6c3_3d73), 0x560, ModelLayout::FourLayer),
+    (5, (5110, 0xf3b3_26b3_7cde_754e), (5199, 0x87be_b392_5dc2_f03b), 0x560, ModelLayout::FourLayer),
+    (6, (5109, 0xa920_f5db_b8d1_9591), (5198, 0x87be_b392_5dc2_f03b), 0x560, ModelLayout::FourLayer),
+    (7, (5110, 0xf3b3_26b3_7cde_754e), (5199, 0x87be_b392_5dc2_f03b), 0x560, ModelLayout::FourLayer),
+];
+
+fn four_layer_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Option<ModelLayout> {
+    FOUR_LAYER_PAIRS.iter().find_map(|&(pass, ms, ps, _, kind)| {
+        ((ordinal, mesh, pixel) == (pass, ms, ps)).then_some(kind)
+    })
+}
+
+fn four_layer_stages(mesh: &sv_shader::StageInput<'_>, pixel: &sv_shader::StageInput<'_>) -> bool {
+    use sv_shader::Stage;
+    (mesh.stage, mesh.key.family, mesh.user_sgprs) == (Stage::Vertex, 0, 11)
+        && (pixel.stage, pixel.key.family, pixel.user_sgprs) == (Stage::Pixel, 1, 12)
+}
+
+/// PCs are relative to the mounted pixel body. The other accesses through
+/// this same T32 path still use float sampled views.
+pub(super) fn four_layer_sites(
+    mesh: &sv_shader::StageInput<'_>,
+    pixel: &sv_shader::StageInput<'_>,
+) -> Option<([u32; 2], u32)> {
+    if !four_layer_stages(mesh, pixel) || !FOUR_LAYER_PAIRS.iter().any(|(_, ms, ps, _, _)|
+        (ms.0, ps.0) == (mesh.key.ordinal, pixel.key.ordinal))
+    {
+        return None;
+    }
+    four_layer_site_pair(
+        (mesh.key.ordinal, sv_shader::fnv1a64(mesh.code)),
+        (pixel.key.ordinal, sv_shader::fnv1a64(pixel.code)),
+    )
+}
+
+fn four_layer_site_pair(mesh: (u32, u64), pixel: (u32, u64)) -> Option<([u32; 2], u32)> {
+    if !FOUR_LAYER_PAIRS.iter().any(|&(_, ms, ps, _, _)| (ms, ps) == (mesh, pixel)) {
+        return None;
+    }
+    match pixel.0 {
+        5197 => Some(([0x1E2C, 0x1F58], 0x3628)),
+        5198 | 5199 => Some(([0x1E24, 0x1F54], 0x35DC)),
+        _ => None,
+    }
+}
+
 const TWO_LAYER: ModelLayout = ModelLayout::Layered { words: 12, layered: 3 };
 const ANISOTROPY: ModelLayout = ModelLayout::Layered { words: 7, layered: 3 };
 const ANISOTROPY_DIRT_NORMAL: ModelLayout = ModelLayout::Layered { words: 9, layered: 4 };
@@ -621,7 +672,7 @@ pub(super) fn interior_gradient_sites(mesh: (u32, u64), pixel: (u32, u64)) -> Op
 }
 
 pub(super) fn material_pair_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Option<u32> {
-    MATERIAL_PAIRS.iter().find_map(|&(_, (ms, _), (ps, _), offset, layout)| {
+    MATERIAL_PAIRS.iter().chain(FOUR_LAYER_PAIRS).find_map(|&(_, (ms, _), (ps, _), offset, layout)| {
         ((layout, ms, ps) == (kind, mesh, pixel)).then_some(offset)
     })
 }
@@ -700,6 +751,16 @@ pub(super) fn model_pair(
     pixel: &sv_shader::StageInput<'_>,
 ) -> Option<ModelLayout> {
     use sv_shader::Stage;
+    if name == FOUR_LAYER_NAME {
+        if !four_layer_stages(mesh, pixel) {
+            return None;
+        }
+        return four_layer_pair(
+            ordinal,
+            (mesh.key.ordinal, sv_shader::fnv1a64(mesh.code)),
+            (pixel.key.ordinal, sv_shader::fnv1a64(pixel.code)),
+        );
+    }
     if matches!(ordinal, 4 | 5 | 20 | 21 | 26 | 27) {
         if (mesh.stage, mesh.key.family, mesh.user_sgprs) != (Stage::Vertex, 0, 12)
             || (pixel.stage, pixel.key.family, pixel.user_sgprs) != (Stage::Pixel, 1, 12)
@@ -848,8 +909,13 @@ pub(crate) fn plan<M: TitleMemory>(
     } else {
         let active = id != 0xFF && !registry.inactive_graphics_scalar(image, pass, id);
         let trailing_scalar = active && id == 1 && layout.k3 == 1;
-        let model = if trailing_scalar {
+        let four_layer = active && id == 1 && layout.k3 == 2 && name == FOUR_LAYER_NAME
+            && FOUR_LAYER_PAIRS.iter().any(|pair| pair.0 == ordinal);
+        let model = if four_layer {
+            registry.model_material_scalar(image, pass).filter(|&kind| kind == ModelLayout::FourLayer)
+        } else if trailing_scalar {
             registry.model_material_scalar(image, pass).filter(|&kind| match kind {
+                ModelLayout::FourLayer => false,
                 ModelLayout::Interior | ModelLayout::Layered { words: 12, layered: 3 } => matches!(ordinal, 4 | 5 | 21),
                 ModelLayout::SingleInterior => matches!(ordinal, 20 | 21 | 26 | 27),
                 ModelLayout::Layered { words, layered } =>
@@ -895,20 +961,21 @@ pub(crate) fn plan<M: TitleMemory>(
                     (Some(ProxyLayout::Slod), _) => 8,
                     (Some(ProxyLayout::Batch { count, .. }), _) => (count * 4) as u64,
                     (_, Some(ModelLayout::Layered { words, .. })) => (words * 4) as u64,
+                    (_, Some(ModelLayout::FourLayer)) => 68,
                     (_, Some(ModelLayout::Interior)) => 64,
                     (_, Some(ModelLayout::SingleInterior)) => 44,
                     (_, Some(ModelLayout::Grass { words })) => (words * 4) as u64,
                     _ => 20,
                 };
                 if param_bytes < required {
-                    return skip(Refusal::UnreadableInput, format!("{name} prebuilt[1] has only {param_bytes} bytes"));
+                    return skip(Refusal::UnreadableInput, format!("{name} prebuilt[{}] has only {param_bytes} bytes", layout.k3));
                 }
                 let mut ptr = [0; 8];
                 registry.read_model_bytes(mem, entry, &mut ptr)
-                    .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} prebuilt[1]: {error:#}") })?;
+                    .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{name} prebuilt[{}]: {error:#}", layout.k3) })?;
                 let src = u64::from_le_bytes(ptr) as usize;
                 if src == 0 {
-                    return skip(Refusal::NullPrebuiltRecord, format!("{name} prebuilt[1] is null"));
+                    return skip(Refusal::NullPrebuiltRecord, format!("{name} prebuilt[{}] is null", layout.k3));
                 }
                 if src.checked_add(param_bytes as usize).is_none() {
                     return skip(Refusal::UnreadableInput, "model payload range overflow");
@@ -2257,6 +2324,98 @@ mod tests {
         m.put_u64(PREBUILT + 16, src as u64).unwrap();
         m.put_u64(PREBUILT + 24, 0x44).unwrap();
         m
+    }
+
+    fn four_layer_fixture(ordinal: usize, dwords: u8) -> FakeMemory {
+        let mut m = wetness(dwords, DATA + 0x100);
+        m.put_u32(WORDS, (1 << 24) | ((ordinal as u32) << 15)).unwrap();
+        put16(&mut m, E + E_PASS_COUNT, 8);
+        put16(&mut m, LAYOUT + L_PASS_COUNT, 8);
+        m.put_u64(PAIRS + 8 * ordinal, PASS0 as u64).unwrap();
+        put16(&mut m, STARTS + 2 * ordinal, 0);
+        m.put_u8(LAYOUT + L_K3, 2).unwrap();
+        m.put_u64(PREBUILT + 32, DATA as u64).unwrap();
+        m.put_u64(PREBUILT + 40, 0x33).unwrap();
+        m
+    }
+
+    #[test]
+    fn four_layer_typed_sites_require_the_linked_stage_shapes_and_both_hashes() {
+        use sv_shader::{Stage, StageInput, StageKey};
+        for &(_, ms, ps, _, _) in FOUR_LAYER_PAIRS {
+            let sites = match ps.0 {
+                5197 => ([0x1E2C, 0x1F58], 0x3628),
+                5198 | 5199 => ([0x1E24, 0x1F54], 0x35DC),
+                _ => panic!("missing typed image sites"),
+            };
+            assert_eq!(four_layer_site_pair(ms, ps), Some(sites));
+            assert!(four_layer_site_pair((ms.0, ms.1 ^ 1), ps).is_none());
+            assert!(four_layer_site_pair(ms, (ps.0, ps.1 ^ 1)).is_none());
+            assert!(four_layer_site_pair(ms, (ps.0 ^ 1, ps.1)).is_none());
+        }
+        let mut mesh = StageInput::new(StageKey { family: 0, ordinal: 5109 }, Stage::Vertex, &[]);
+        let mut ps = StageInput::new(StageKey { family: 1, ordinal: 5197 }, Stage::Pixel, &[]);
+        mesh.user_sgprs = 11;
+        ps.user_sgprs = 12;
+        assert!(four_layer_stages(&mesh, &ps));
+        assert!(four_layer_sites(&mesh, &ps).is_none());
+        mesh.user_sgprs = 12;
+        assert!(!four_layer_stages(&mesh, &ps));
+        mesh.user_sgprs = 11;
+        ps.user_sgprs = 11;
+        assert!(!four_layer_stages(&mesh, &ps));
+        ps.user_sgprs = 12;
+        ps.stage = Stage::Vertex;
+        assert!(!four_layer_stages(&mesh, &ps));
+    }
+
+    #[test]
+    fn four_layer_checks_both_keys_and_copies_through_word_sixteen_before_stamp() {
+        for &(ordinal, mesh, pixel, _, kind) in FOUR_LAYER_PAIRS {
+            assert_eq!(four_layer_pair(ordinal, mesh, pixel), Some(ModelLayout::FourLayer));
+            assert_eq!(material_pair_offset(kind, mesh.0, pixel.0), Some(0x560));
+            assert!(four_layer_pair(ordinal ^ 1, mesh, pixel).is_none());
+            assert!(four_layer_pair(ordinal, (mesh.0, mesh.1 ^ 1), pixel).is_none());
+            assert!(four_layer_pair(ordinal, mesh, (pixel.0, pixel.1 ^ 1)).is_none());
+            assert!(four_layer_pair(ordinal, mesh, (pixel.0 ^ 1, pixel.1)).is_none());
+            assert!(layered_model_pair(ordinal, mesh, pixel).is_none());
+            let registry = ModelRegistry(FOUR_LAYER_NAME, ordinal, Some(kind));
+            for size in [17, 20] {
+                let mut m = four_layer_fixture(ordinal, size);
+                let expected: Vec<u8> = (0..4 * size).collect();
+                m.write(DATA, &expected).unwrap();
+                let plan = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap();
+                assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x44);
+                assert_eq!(m.u64_at(PREBUILT + 40).unwrap(), 0x55);
+                m.write(DATA, &vec![0; expected.len()]).unwrap();
+                assert_eq!(plan.payload, Some(ModelPayload { kind, set: SET, effect: E, bytes: expected }));
+            }
+        }
+    }
+
+    #[test]
+    fn four_layer_refuses_short_or_mismatched_trailing_records_before_stores() {
+        use ModelLayout::{FourLayer, Interior};
+        for (name, ordinal, kind, id, k3, size, reason) in [
+            (FOUR_LAYER_NAME, 2, FourLayer, 1, 2, 16, Refusal::UnreadableInput),
+            (FOUR_LAYER_NAME, 2, FourLayer, 1, 1, 17, Refusal::PrebuiltScalarStorageRelative),
+            (FOUR_LAYER_NAME, 5, Interior, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
+            (FOUR_LAYER_NAME, 6, FourLayer, 0, 2, 17, Refusal::PrebuiltScalarStorageRelative),
+            (FOUR_LAYER_NAME, 4, FourLayer, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
+            ("other", 7, FourLayer, 1, 2, 17, Refusal::PrebuiltScalarStorageRelative),
+        ] {
+            let mut m = four_layer_fixture(ordinal, size);
+            m.put_u8(LAYOUT + L_K3, k3).unwrap();
+            m.put_u8(LISTS, id).unwrap();
+            let before = m.bytes.clone();
+            let mut p = publisher();
+            let registry = ModelRegistry(name, ordinal, Some(kind));
+            let err = serve(&mut m, &registry, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap_err();
+            assert_eq!(err.reason, reason, "{}", err.detail);
+            assert!(err.detail.contains(&format!("prebuilt[{k3}]")), "{}", err.detail);
+            assert!(p.1.is_empty());
+            assert_eq!(m.bytes, before);
+        }
     }
 
     #[test]

@@ -304,8 +304,16 @@ pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFe
             }
             5307 => ensure!(enabled.sampled_image_array_non_uniform_indexing(),
                 "{} needs enabled shaderSampledImageArrayNonUniformIndexing", lowered.key),
+            5309 => ensure!(enabled.storage_image_array_non_uniform_indexing(),
+                "{} needs enabled shaderStorageImageArrayNonUniformIndexing", lowered.key),
             _ => {}
         }
+    }
+    if lowered.stage == Stage::Pixel && lowered.descriptors.iter().any(|d|
+        d.writable && matches!(d.kind, sv_shader::DescKind::StorageImage { .. }))
+    {
+        ensure!(enabled.fragment_stores_and_atomics(),
+            "{} needs enabled fragmentStoresAndAtomics for storage image writes", lowered.key);
     }
     Ok(())
 }
@@ -441,6 +449,36 @@ mod proxy_finalize_gpu_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_image_indexing_and_pixel_writes_require_separate_enabled_features() -> Result<()> {
+        let mut stage = Lowered {
+            stage: Stage::Pixel, key: sv_shader::StageKey { family: 1, ordinal: 5197 },
+            spirv: vec![0x0723_0203, 0x0001_0600, 0, 1, 0, (2 << 16) | 17, 5309],
+            workgroup: None, wave: sv_shader::WaveModel::Subgroup, required_subgroup_size: None,
+            descriptors: vec![sv_shader::Descriptor {
+                set: 0, binding: 0, writable: false,
+                kind: sv_shader::DescKind::StorageImage {
+                    dim: sv_shader::ImageDim::D2, arrayed: false, comp: sv_shader::Comp::Uint,
+                },
+                source: sv_shader::ResourcePath::user(0, 0),
+                detail: sv_shader::BindingDetail::Single,
+            }],
+            push: Default::default(), vertex_inputs: vec![], vertex_fetches: vec![],
+            inputs: vec![], outputs: vec![], uses_lds_dwords: 0, fingerprint: 0,
+            notes: vec![], single_sample_contract: false, requires_fragment_quad_control: false,
+        };
+        let disabled = EnabledShaderFeatures::default();
+        let error = check_enabled_features(&stage, disabled).unwrap_err();
+        assert!(error.to_string().contains("shaderStorageImageArrayNonUniformIndexing"));
+        stage.spirv.truncate(5);
+        check_enabled_features(&stage, disabled)?;
+        stage.descriptors[0].writable = true;
+        let error = check_enabled_features(&stage, disabled).unwrap_err();
+        assert!(error.to_string().contains("fragmentStoresAndAtomics"));
+        stage.stage = Stage::Compute;
+        check_enabled_features(&stage, disabled)
+    }
 
     #[test]
     fn meshlet_culling_hints_require_exact_stage_and_code() {

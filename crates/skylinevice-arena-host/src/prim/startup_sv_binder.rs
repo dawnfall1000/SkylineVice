@@ -292,6 +292,13 @@ pub(crate) enum Source {
     /// PS6063/6064 share one flat 2D array across four material views and
     /// the ripple images selected by the 0x90-byte A227 records at +0x8c.
     GrassImageBank(u32),
+    /// PS5197/5198 share each material bank with the terrain views
+    /// selected by the flat (+144h) and layered (+164h) constants.
+    FourLayerImageBank { count: u32, arrayed: bool },
+    /// PS5197/5198 use one R16_UINT mip chain and one writable R32_UINT
+    /// feedback view. Each is written as a single DescriptorResource::Image.
+    TerrainIndirection,
+    TerrainFeedback,
     /// A single rebased 2D displacement map for the meshlet setup dispatch.
     CaptureImageBank,
     /// No engine slot can serve it; the named owner must claim the binding.
@@ -417,7 +424,9 @@ impl PlannedBinding {
 
     fn explicit_image_bank(&self) -> bool {
         matches!(self.source, Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
-            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) | Source::CaptureImageBank)
+            | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_)
+            | Source::FourLayerImageBank { .. } | Source::CaptureImageBank
+            | Source::TerrainIndirection | Source::TerrainFeedback)
     }
 
     fn descriptor_count(&self) -> u32 {
@@ -426,7 +435,8 @@ impl PlannedBinding {
             Source::MaterialImageBank => 5,
             Source::ModelCubeImageBank(count) => count,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
-            Source::ProxyFlatImageBank(count) | Source::GrassImageBank(count) => count,
+            Source::ProxyFlatImageBank(count) | Source::GrassImageBank(count)
+            | Source::FourLayerImageBank { count, .. } => count,
             _ => 1,
         }
     }
@@ -558,6 +568,15 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
         for d in &lowered.descriptors {
             ensure!(d.set == 0, "{}: descriptor set {} (sv-shader emits set 0 only)", lowered.key, d.set);
             ensure!(seen.insert(d.binding), "{}: binding {} declared twice", lowered.key, d.binding);
+            // PlannedBinding retains descriptor shape but not the access bit.
+            if matches!(d.detail, BindingDetail::RuntimeR32UintImageArray { .. }) {
+                ensure!(d.writable, "{}: read-only terrain feedback binding {}", lowered.key, d.binding);
+            }
+            if matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. })
+                && matches!(d.kind, DescKind::SampledImage { comp: sv_shader::Comp::Uint, .. })
+            {
+                ensure!(!d.writable, "{}: writable sampled UINT binding {}", lowered.key, d.binding);
+            }
             let ty = descriptor_type(&d.kind);
             let mut source = match globals.get(&d.binding) {
                 Some(source) => source.clone(),
@@ -631,7 +650,9 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     binding
                 }
                 Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
-                | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_) | Source::CaptureImageBank =>
+                | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_)
+                | Source::FourLayerImageBank { .. } | Source::CaptureImageBank
+                | Source::TerrainIndirection | Source::TerrainFeedback =>
                     bail!("material image bank requires an explicit owner"),
                 Source::Owner(what) => {
                     out.owner_claims.push((stage.flags, format!("binding {}: {what}", d.binding)));
@@ -1056,11 +1077,19 @@ fn format_channels(format: vk::Format) -> Option<u8> {
 pub(crate) fn check_native(b: &PlannedBinding, native: &crate::startup_reader_chokes::NativeBinding) -> Result<()> {
     use crate::startup_reader_chokes::NativeBinding;
     match (b.ty, native) {
-        (vk::DescriptorType::SAMPLED_IMAGE, NativeBinding::Image { usage, .. }) => {
-            ensure!(usage.contains(vk::ImageUsageFlags::SAMPLED), "sampled binding {} on an image without SAMPLED usage", b.binding)
+        (vk::DescriptorType::SAMPLED_IMAGE, NativeBinding::Image { usage, format, range, .. }) => {
+            ensure!(usage.contains(vk::ImageUsageFlags::SAMPLED), "sampled binding {} on an image without SAMPLED usage", b.binding);
+            if b.source == Source::TerrainIndirection {
+                ensure!(*format == vk::Format::R16_UINT && range.layer_count == 1 && range.level_count != 0,
+                    "terrain indirection binding {} needs a single-layer R16_UINT view", b.binding);
+            }
         }
         (vk::DescriptorType::STORAGE_IMAGE, NativeBinding::Image { usage, format, range, .. }) => {
             ensure!(usage.contains(vk::ImageUsageFlags::STORAGE), "storage binding {} on an image without STORAGE usage", b.binding);
+            if b.source == Source::TerrainFeedback {
+                ensure!(*format == vk::Format::R32_UINT && range.layer_count == 1 && range.level_count == 1,
+                    "terrain feedback binding {} needs a single-layer single-mip R32_UINT view", b.binding);
+            }
             if b.detail == BindingDetail::AtomicImageR32Uint {
                 ensure!(
                     *format == vk::Format::R32_UINT && range.level_count == 1,
@@ -1233,6 +1262,21 @@ pub(crate) unsafe fn create_layouts(device: &Device, plan: &BindPlan) -> Result<
 fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimits) -> Result<()> {
     use sv_shader::ImageDim;
     for b in plan.bindings.iter().filter(|b| b.explicit_image_bank()) {
+        if matches!(b.source, Source::TerrainIndirection | Source::TerrainFeedback) {
+            let dim = ImageDim::D2;
+            let comp = sv_shader::Comp::Uint;
+            let (kind, detail) = if b.source == Source::TerrainIndirection {
+                (DescKind::SampledImage { dim, arrayed: false, ms: false, comp },
+                    BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim })
+            } else {
+                (DescKind::StorageImage { dim, arrayed: false, comp },
+                    BindingDetail::RuntimeR32UintImageArray { entry_bytes: 32 })
+            };
+            ensure!(b.stages == vk::ShaderStageFlags::FRAGMENT && b.ty == descriptor_type(&kind)
+                && b.kind == kind && b.detail == detail && b.slot.is_none() && b.immutable.is_none(),
+                "invalid terrain image layout at binding {}", b.binding);
+            continue;
+        }
         let dim = match (&b.source, b.stages) {
             (Source::CaptureImageBank, vk::ShaderStageFlags::COMPUTE) => ImageDim::D2,
             (Source::MaterialImageBank, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
@@ -1250,14 +1294,21 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
                 ensure!(*count >= 4, "grass image count {count} lacks the four material views at binding {}", b.binding);
                 ImageDim::D2
             }
+            (Source::FourLayerImageBank { count, arrayed }, vk::ShaderStageFlags::FRAGMENT) => {
+                let minimum = if *arrayed { 1 } else { 16 };
+                ensure!(*count >= minimum,
+                    "four-layer image count {count} below {minimum} material views at binding {}", b.binding);
+                ImageDim::D2
+            }
             _ => bail!("invalid material image bank stage {:?} at binding {}", b.stages, b.binding),
         };
+        let arrayed = matches!(b.source, Source::ProxyImageBank | Source::FourLayerImageBank { arrayed: true, .. });
         ensure!(
             b.ty == vk::DescriptorType::SAMPLED_IMAGE
                 && b.slot.is_none() && b.immutable.is_none()
                 && b.detail == (BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim })
                 && (b.source == Source::MaterialImageBank || b.kind == (DescKind::SampledImage {
-                    dim, arrayed: b.source == Source::ProxyImageBank, ms: false, comp: sv_shader::Comp::Float,
+                    dim, arrayed, ms: false, comp: sv_shader::Comp::Float,
                 })),
             "invalid material image bank layout at binding {}", b.binding
         );
@@ -1272,10 +1323,22 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
     let total = sampled(vk::ShaderStageFlags::ALL)?;
     ensure!(total <= limits.max_descriptor_set_sampled_images,
         "material set needs {total} sampled images, above maxDescriptorSetSampledImages");
+    let storage = |stages: vk::ShaderStageFlags| -> Result<u32> {
+        plan.bindings.iter().filter(|b| b.stages.intersects(stages) && matches!(b.ty,
+            vk::DescriptorType::STORAGE_IMAGE | vk::DescriptorType::STORAGE_TEXEL_BUFFER
+        )).map(PlannedBinding::descriptor_count).try_fold(0u32, u32::checked_add)
+            .context("material storage image count overflow")
+    };
+    let total = storage(vk::ShaderStageFlags::ALL)?;
+    ensure!(total <= limits.max_descriptor_set_storage_images,
+        "material set needs {total} storage images, above maxDescriptorSetStorageImages");
     for stage in &plan.stages {
         let count = sampled(stage.flags)?;
         ensure!(count <= limits.max_per_stage_descriptor_sampled_images,
             "{:?} needs {count} sampled images, above maxPerStageDescriptorSampledImages", stage.flags);
+        let count = storage(stage.flags)?;
+        ensure!(count <= limits.max_per_stage_descriptor_storage_images,
+            "{:?} needs {count} storage images, above maxPerStageDescriptorStorageImages", stage.flags);
     }
     Ok(())
 }
@@ -2070,6 +2133,123 @@ mod tests {
         plan.bindings[1].source = flat;
         plan.bindings[2].source = Source::ProxyImageBank;
         Ok(plan)
+    }
+
+    #[test]
+    fn terrain_single_image_roles_validate_access_types_and_independent_limits() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let dim = ImageDim::D2;
+        let comp = Comp::Uint;
+        let mut indirection = desc(8, DescKind::SampledImage { dim, arrayed: false, ms: false, comp },
+            0, vec![(0x10, true)], 0);
+        indirection.source.dynamic = true;
+        indirection.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+        let mut feedback = desc(12, DescKind::StorageImage { dim, arrayed: false, comp },
+            0, vec![(0x10, true)], 0);
+        feedback.source.dynamic = true;
+        feedback.writable = true;
+        feedback.detail = BindingDetail::RuntimeR32UintImageArray { entry_bytes: 32 };
+        let build = |sample, store| {
+            let mut stage = sampler_bank_stage();
+            stage.descriptors = vec![sample, store];
+            let user = PassUserData { global: Some(0), ..Default::default() };
+            plan(&user, &[], &[StageProgram {
+                flags: vk::ShaderStageFlags::FRAGMENT, lowered: &stage, vertex_tables: vec![], user_end: 2,
+            }])
+        };
+        assert!(build(Descriptor { writable: true, ..indirection.clone() }, feedback.clone()).is_err());
+        assert!(build(indirection.clone(), Descriptor { writable: false, ..feedback.clone() }).is_err());
+        let mut images = build(indirection, feedback)?;
+        assert_eq!(images.owner_claims.len(), 2);
+        images.owner_claims.clear();
+        images.bindings[0].source = Source::TerrainIndirection;
+        images.bindings[1].source = Source::TerrainFeedback;
+        assert!(images.require_automatic_images().is_err());
+        assert_eq!(signature(&images).0.iter().map(|b| (b.1, b.2)).collect::<Vec<_>>(), [
+            (vk::DescriptorType::SAMPLED_IMAGE, 1), (vk::DescriptorType::STORAGE_IMAGE, 1),
+        ]);
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 1, max_per_stage_descriptor_sampled_images: 1,
+            max_descriptor_set_storage_images: 1, max_per_stage_descriptor_storage_images: 1,
+            ..Default::default()
+        };
+        check_material_image_limits(&images, &limits)?;
+        for short in [
+            vk::PhysicalDeviceLimits { max_descriptor_set_storage_images: 0, ..limits },
+            vk::PhysicalDeviceLimits { max_per_stage_descriptor_storage_images: 0, ..limits },
+            vk::PhysicalDeviceLimits { max_descriptor_set_sampled_images: 0, ..limits },
+            vk::PhysicalDeviceLimits { max_per_stage_descriptor_sampled_images: 0, ..limits },
+        ] {
+            assert!(check_material_image_limits(&images, &short).is_err());
+        }
+        for i in [0, 1] {
+            let rejects = |change: fn(&mut PlannedBinding)| {
+                let mut bad = images.clone();
+                change(&mut bad.bindings[i]);
+                assert!(check_material_image_limits(&bad, &limits).is_err());
+            };
+            rejects(|b| b.stages = vk::ShaderStageFlags::MESH_EXT);
+            rejects(|b| b.ty = vk::DescriptorType::STORAGE_BUFFER);
+            rejects(|b| b.detail = BindingDetail::Single);
+            rejects(|b| b.kind = DescKind::SampledImage {
+                dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+            });
+        }
+        let mut extra = images.bindings[1].clone();
+        extra.binding += 1;
+        images.bindings.push(extra);
+        assert!(check_material_image_limits(&images, &limits).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn four_layer_image_banks_count_terrain_views_and_validate_both_dimensions() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let bank = |count, arrayed| Source::FourLayerImageBank { count, arrayed };
+        let mut plan = proxy_image_plan(bank(16, false))?;
+        // Retain the unrelated mesh view to distinguish set and stage budgets.
+        for (flat, layers) in [(16, 1), (17, 3), (24, 2)] {
+            plan.bindings[1].source = bank(flat, false);
+            plan.bindings[2].source = bank(layers, true);
+            assert!(plan.require_automatic_images().is_err());
+            assert_eq!(signature(&plan).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, flat, layers]);
+            let limits = vk::PhysicalDeviceLimits {
+                max_descriptor_set_sampled_images: flat + layers + 1,
+                max_per_stage_descriptor_sampled_images: flat + layers,
+                ..Default::default()
+            };
+            check_material_image_limits(&plan, &limits)?;
+            assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+                max_descriptor_set_sampled_images: flat + layers, ..limits
+            }).is_err());
+            assert!(check_material_image_limits(&plan, &vk::PhysicalDeviceLimits {
+                max_per_stage_descriptor_sampled_images: flat + layers - 1, ..limits
+            }).is_err());
+        }
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: u32::MAX,
+            max_per_stage_descriptor_sampled_images: u32::MAX,
+            ..Default::default()
+        };
+        for (i, arrayed, short) in [(1, false, 15), (2, true, 0)] {
+            let mut bad = plan.clone();
+            bad.bindings[i].source = bank(short, arrayed);
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+            bad.bindings[i].source = bank(16, !arrayed);
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+            bad.bindings[i].source = bank(u32::MAX, arrayed);
+            assert!(check_material_image_limits(&bad, &limits).unwrap_err().to_string().contains("overflow"));
+            bad.bindings[i].source = bank(16, arrayed);
+            bad.bindings[i].stages = vk::ShaderStageFlags::MESH_EXT;
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+            bad.bindings[i].stages = vk::ShaderStageFlags::FRAGMENT;
+            bad.bindings[i].kind = DescKind::SampledImage { dim: ImageDim::Cube, arrayed, ms: false, comp: Comp::Float };
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+            bad.bindings[i].kind = plan.bindings[i].kind.clone();
+            bad.bindings[i].detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D1 };
+            assert!(check_material_image_limits(&bad, &limits).is_err());
+        }
+        Ok(())
     }
 
     #[test]

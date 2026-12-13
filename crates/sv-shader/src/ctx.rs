@@ -454,8 +454,9 @@ impl<'a> Ctx<'a> {
         let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
         let mask_test = plan.mask_tests.contains(&idx);
 
+        let dead = plan.dead_waterfall_ops.contains(&idx);
         self.arm = None;
-        if idx > end {
+        if dead || idx > end {
             // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
             return true;
         }

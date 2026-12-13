@@ -1,0 +1,11 @@
+va	name	kind	comment
+0091E8E0	BindTerrainItemInputs	function	PS5197 USER4+10 and +70 resolve A1028 5CA7CB60 and A1328 FC4CC2EF. Structured constants item+D08 size 174h, tile rows item+D10 stride 80h. USER4+90 E2240C86 resolves F161.
+0091E91C	ReadTerrainItemFiveViewPointer	code	Loads the 1Ch allocation published at 0149EDFA. F161 record+18 gets its pointer at 0091E946. 10h at +C does not bound the allocation.
+0091F1A0	BindTerrainVirtualTexturePageBlocks	function	Same page constants and tile row semantics as 0091E8E0. Null item chooses 0C36F580 rather than 0C36F598 for the F161 source.
+0149EDFA	PublishTerrainItemConstantPointer	code	0149EDAE requests 1Ch bytes. Two overlapping 16-byte copies from F560 and F56C cover all 28 bytes including readiness at +18h.
+0149EE15	CopyTerrainItemFiveViewTail	code	Second store at allocation+C copies the indirection ID, feedback ID and trailing control words through +1Bh.
+0643E2E2	TerrainLegacyFiveWayIndexMode	code	PS5197 F161 USER4+90 loads words 0..2 at 225C/2264 for BC views, word 3 at 1C70 for uint mip reads and word 4 at 35CC for R32_UINT feedback. Check current native generation independently of legacy index arithmetic.
+0643E357	PublishTerrainIndirectionSampleIndex	code	Stores full-chain sampled view index via C36C2D0 owner+8 and backing+28 to C36F56C. PS5197 image_load_mip PCs 1E2C/1F58, PS5198 1E24/1F54.
+0643E36F	PublishTerrainFeedbackWriteIndex	code	BA48 view to C36F570. Fragment image_store PS5197 3628 and PS5198 35DC target the R32_UINT feedback image, not the sampled indirection image.
+0643EE70	Row181TerrainConsumersRestoreDefault	function	Replaces all five terrain IDs with the same default at EE8D..EED1. Invalidates the live native view set.
+0C36F560	g_terrainItemFiveViewConstants	data	1Ch source for 0149EDFA. BC indices at +0/+4/+8, full-chain indirection +C, feedback +10, legacy ready byte +18. PS5197/5198 F161.

@@ -183,10 +183,16 @@ impl Walker<'_> {
     // Predicated diamonds emit selects, but actual loops introduce independently
     // executing dynamic instances. Keep exchanges out of and before any loop,
     // and after no trap/termination on the emitted path.
+    pub(super) fn linear_prefix32(&self, idx: usize) -> bool {
+        self.loop_back.range(..idx).all(|(&head, backs)| {
+            backs.len() == 1 && backs[0] < idx && self.plan.waterfall_once.get(&head) == Some(&backs[0])
+                && self.plan.erased.contains(&backs[0])
+        }) && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
+    }
+
     fn quad_site32(&self, idx: usize, arm: Arm) -> bool {
         arm.id.is_none() && !arm.per_lane && self.loop_stack.is_empty()
-            && self.loop_back.range(..idx).next().is_none()
-            && self.ins[..idx].iter().all(|i| !matches!(i.name, "s_trap" | "s_endpgm"))
+            && self.linear_prefix32(idx)
     }
 
     // PS3302 33C..35C. Linearized arms run the broadcast in all four
@@ -194,10 +200,19 @@ impl Walker<'_> {
     // predicate) and applies the inactive-source and bound-control rules.
     // Keep loops, partial row/bank masks and early exits outside this proof.
     pub(super) fn predicated_quad32(&self, idx: usize, i: &Inst, arm: Arm) -> bool {
-        self.wave32 && arm.per_lane && arm.id.is_some()
+        // This also covers a partial EXEC after a merge (PS5197 6C84).
+        // pixel_quad applies the source EXEC bit independently of arm_vars.
+        self.wave32 && (arm.id.is_some() || (!arm.per_lane && self.plan.loops.range(..idx).next().is_some()))
             && self.wqm.is_some_and(|w| idx > w.expand)
             && crate::wave32_dpp::is_quad(i)
-            && self.loop_stack.is_empty() && self.loop_back.range(..idx).next().is_none()
+            && self.loop_stack.is_empty()
+            // Quad broadcasts after a structured merge see all neighbours
+            // again. No branch in a planned loop can bypass its merge.
+            && self.loop_back.range(..idx).all(|(&h, backs)| {
+                backs.len() == 1 && backs[0] < idx && (self.plan.waterfall_once.get(&h) == Some(&backs[0])
+                    || (self.plan.loops.get(&h).is_some_and(|l| l.back == backs[0])
+                        && self.plan.back_edges.get(&backs[0]) == Some(&h)))
+            })
             && !self.ins[..idx].iter().any(|op| matches!(op.name, "s_trap" | "s_endpgm"))
     }
 

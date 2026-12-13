@@ -53,6 +53,115 @@ fn legacy_ready() -> usize {
     sv_core::sym!("Row181TerrainConsumersLegacyReady")
 }
 
+// 0643E2E2..E383 publishes identities, not a lease for the life of the
+// terrain system. Both backing and view can be replaced at the same address.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ModelRoot {
+    owner: usize,
+    backing: usize,
+    record: usize,
+    backing_generation: u64,
+    view_generation: u64,
+}
+
+type ModelPublication = Result<[ModelRoot; 5]>;
+static MODEL_ROOTS: Mutex<BTreeMap<usize, ModelPublication>> = Mutex::new(BTreeMap::new());
+
+unsafe fn model_root(image: usize, index: usize) -> Result<ModelRoot> {
+    let (owner, backing) = if index < 3 {
+        (0, unsafe { cell(image, BC[index]) })
+    } else {
+        let owner = unsafe { cell(image, if index == 3 { paged_owner() } else { lookup_owner() }) };
+        ensure!(owner != 0, "terrain view {index} missing owner");
+        (owner, unsafe { read::<usize>(owner + 8) })
+    };
+    let record = if index == 4 {
+        unsafe { cell(image, lookup()) }
+    } else {
+        // Only registered CPU backings carry a readable inline record pointer.
+        tex::resolve_backing(image, backing).context("terrain backing is not native")?;
+        unsafe { read::<usize>(backing + 0x28) }
+    };
+    let view = tex::acquire_sampled_view(image, record, Some(backing))?;
+    ensure!(unsafe { read::<usize>(record + 8) } == backing,
+        "terrain view {index} stale CPU alias");
+    ensure!(view.view_type() == vk::ImageViewType::TYPE_2D && view.format() == view.image().format,
+        "terrain view {index} type or format differs from the native 2D image");
+    Ok(ModelRoot {
+        owner,
+        backing,
+        record,
+        backing_generation: view.backing_generation(),
+        view_generation: view.view_generation(),
+    })
+}
+
+unsafe fn capture_model_roots(image: usize) -> ModelPublication {
+    let root = |i| unsafe { model_root(image, i) }
+        .with_context(|| format!("terrain publication view {i}"));
+    Ok([root(0)?, root(1)?, root(2)?, root(3)?, root(4)?])
+}
+
+fn validate_model_view(index: usize, source: &NativeBinding) -> Result<()> {
+    let NativeBinding::Image {
+        role: ImageRole::Sampled, format, extent, usage, range, dimensions, ..
+    } = source else {
+        anyhow::bail!("terrain view {index} is not a sampled image")
+    };
+    ensure!(
+        extent.depth == 1 && dimensions.1 == 1 && dimensions.0 != 0
+            && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.base_array_layer == 0 && range.layer_count == 1
+            && range.base_mip_level == 0 && range.level_count == dimensions.0
+            && usage.contains(vk::ImageUsageFlags::SAMPLED),
+        "terrain view {index} does not cover its full 2D backing"
+    );
+    let valid = match index {
+        0..=2 => *format == vk::Format::BC1_RGBA_UNORM_BLOCK && dimensions.0 == 1,
+        3 => *format == vk::Format::R16_UINT && extent.width == extent.height,
+        4 => *format == vk::Format::R32_UINT && dimensions.0 == 1
+            && extent.width == 240 && extent.height == 135
+            && usage.contains(vk::ImageUsageFlags::STORAGE),
+        _ => false,
+    };
+    ensure!(valid, "terrain view {index} mismatch {format:?} {extent:?} {usage:?}");
+    Ok(())
+}
+
+/// Reacquire the F560 publication in BC, paged, feedback order. The feedback
+/// lease identifies the source range for a dedicated storage view, as in the
+/// feedback clear. Keep all leases until the recording retires.
+///
+/// # Safety
+/// The live retail image and its terrain owners must remain readable and
+/// stable throughout capture on the owning recording path.
+pub(crate) unsafe fn model_views(image: usize) -> Result<[NativeBinding; 5]> {
+    let publications = MODEL_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
+    let roots = publications.get(&image).context("terrain model views not published")?
+        .as_ref().map_err(|e| anyhow::anyhow!("terrain model publication incomplete: {e:#}"))?;
+    let resolve = |index: usize| -> Result<NativeBinding> {
+        let root = roots[index];
+        let source = if index == 3 {
+            // binding() handles the individual mip vector. F56C instead uses
+            // the sampled view of the entire paged image at [backing+28].
+            let paged = terrain_paged_image(image)?.context("missing terrain paged image")?;
+            let source = sampled(image, root.record).context("missing terrain full-chain view")?;
+            ensure!(matches!(&source, NativeBinding::Image { image, extent, dimensions, .. }
+                if *image == paged.image && extent.width == paged.side && dimensions.0 == paged.mips),
+                "terrain paged view belongs to another image or chain");
+            source
+        } else {
+            unsafe { binding(image, root.record) }?
+                .with_context(|| format!("missing terrain view {index}"))?
+        };
+        validate_model_view(index, &source)?;
+        ensure!(unsafe { model_root(image, index) }? == root,
+            "terrain view {index} owner, alias or generation changed after publication");
+        Ok(source)
+    };
+    Ok([resolve(0)?, resolve(1)?, resolve(2)?, resolve(3)?, resolve(4)?])
+}
+
 /// Refuse the legacy five-way publication if even one member has a native
 /// owner. Never publish host pointer arithmetic as a bindless index. Stock
 /// fallback words and the separate 373100 phase flag remain unchanged.
@@ -64,6 +173,8 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_index_mode(
     if image == 0 {
         return 0;
     }
+    let mut publications = MODEL_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
+    publications.remove(&image);
     let native = match mode {
         0 => {
             let bc = BC
@@ -80,6 +191,11 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_index_mode(
     };
     if !native {
         return 0;
+    }
+    if mode == 0 {
+        // The CPU continuation still runs on partial native ownership. Report
+        // incomplete publications only if a draw actually consumes them.
+        publications.insert(image, unsafe { capture_model_roots(image) });
     }
     unsafe { ((image + SHIFT + legacy_ready()) as *mut u8).write(0) };
     1
@@ -200,6 +316,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_shell(image: usize, she
 }
 
 pub(crate) fn retire_shell(image: usize) -> bool {
+    MODEL_ROOTS.lock().unwrap_or_else(|e| e.into_inner()).remove(&image);
     SHELLS
         .lock()
         .unwrap_or_else(|err| err.into_inner())
@@ -647,5 +764,76 @@ pub(crate) unsafe fn record_atlas_bc_page(
             &vk::DependencyInfo::default().buffer_memory_barriers(&[ready]),
         );
         record_bc_page(device, command, scratch, scratch_size, 0, root, page)
+    }
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::*;
+
+    fn image(format: vk::Format, width: u32, height: u32, mips: u32) -> NativeBinding {
+        NativeBinding::Image {
+            owner: "terrain-test",
+            role: ImageRole::Sampled,
+            image: vk::Image::null(),
+            view: vk::ImageView::null(),
+            format,
+            extent: vk::Extent3D { width, height, depth: 1 },
+            usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(mips)
+                .layer_count(1),
+            dimensions: (mips, 1),
+            clear: None,
+            lease: std::sync::Arc::new(()),
+        }
+    }
+
+    #[test]
+    fn model_requires_bc_and_the_entire_paged_chain() -> Result<()> {
+        let bc = image(vk::Format::BC1_RGBA_UNORM_BLOCK, 264, 264, 1);
+        for i in 0..3 {
+            validate_model_view(i, &bc)?;
+        }
+        assert!(validate_model_view(3, &bc).is_err());
+        let mut paged = image(vk::Format::R16_UINT, 256, 256, 9);
+        validate_model_view(3, &paged)?;
+        assert!(validate_model_view(0, &paged).is_err());
+        if let NativeBinding::Image { range, .. } = &mut paged {
+            range.level_count = 1;
+        }
+        assert!(validate_model_view(3, &paged).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn feedback_matches_storage_clear_target() -> Result<()> {
+        let mut feedback = image(vk::Format::R32_UINT, 240, 135, 1);
+        validate_model_view(4, &feedback)?;
+        assert!(validate_model_view(4, &image(vk::Format::R32_UINT, 240, 134, 1)).is_err());
+        assert!(validate_model_view(4, &image(vk::Format::R16_UINT, 240, 135, 1)).is_err());
+        if let NativeBinding::Image { usage, .. } = &mut feedback {
+            *usage = vk::ImageUsageFlags::SAMPLED;
+        }
+        assert!(validate_model_view(4, &feedback).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_publication_expires_even_on_stock_transition() {
+        // Mode 2 reads no image cells. A failed publication must also return
+        // before any guest reads, and clearing this image must leave peers alone.
+        let ids = [usize::MAX - 1, usize::MAX - 2];
+        for id in ids {
+            MODEL_ROOTS.lock().unwrap().insert(id, Err(anyhow::anyhow!("partial terrain")));
+            let err = unsafe { model_views(id) }.unwrap_err();
+            assert!(err.to_string().contains("partial terrain"));
+        }
+        assert_eq!(unsafe { skylinevice_row181_terrain_index_mode(ids[0], 2) }, 0);
+        assert!(!MODEL_ROOTS.lock().unwrap().contains_key(&ids[0]));
+        assert!(MODEL_ROOTS.lock().unwrap().contains_key(&ids[1]));
+        retire_shell(ids[1]);
+        assert!(!MODEL_ROOTS.lock().unwrap().contains_key(&ids[1]));
     }
 }

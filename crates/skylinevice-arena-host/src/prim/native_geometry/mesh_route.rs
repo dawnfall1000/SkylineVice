@@ -39,6 +39,12 @@ mod mesh_shared_texture;
 pub(crate) use mesh_shared_texture::publish_top_down_frame;
 #[path = "mesh_ripple.rs"]
 mod mesh_ripple;
+#[path = "four_layer.rs"]
+mod four_layer;
+#[path = "four_layer_terrain.rs"]
+mod four_layer_terrain;
+#[path = "terrain_feedback_view.rs"]
+mod terrain_feedback_view;
 #[path = "model_material.rs"]
 pub(crate) mod model_material;
 #[path = "proxy_bank.rs"]
@@ -363,6 +369,9 @@ struct PipelineKey {
     program: ProgramKey,
     state: InternerState,
     attach: Attachments,
+    // Terrain tile and ripple counts vary between draws sharing a pass.
+    // Descriptor counts, stage remaps and push offsets define the Vulkan layout.
+    layout: binder::Signature,
 }
 
 pub(crate) struct Program {
@@ -379,7 +388,7 @@ struct Cache {
     prepared: HashMap<ProgramKey, (Arc<EffectReadiness>, MeshPass)>,
     // Negative results must pin the readiness identity just as successful programs do.
     programs: HashMap<ProgramKey, Result<Arc<Program>, (Arc<EffectReadiness>, String)>>,
-    pipelines: HashMap<PipelineKey, (Arc<SvPipeline>, binder::Signature)>,
+    pipelines: HashMap<PipelineKey, Arc<SvPipeline>>,
 }
 
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(Cache::default()));
@@ -463,16 +472,15 @@ pub(super) fn depth_pipeline(
         program: program.key.clone(),
         state,
         attach: Attachments { colors: vec![], depth: format, stencil: format },
+        layout: binder::signature(plan),
     };
     pipeline(device, enabled, key, &program.pass, plan)
 }
 
 fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, pass: &MeshPass, plan: &BindPlan) -> Result<Arc<SvPipeline>> {
-    let sig = binder::signature(plan);
     {
         let cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
-        if let Some((pipeline, known)) = cache.pipelines.get(&key) {
-            ensure!(*known == sig, "mesh bind layout changed for a cached pipeline");
+        if let Some(pipeline) = cache.pipelines.get(&key) {
             return Ok(pipeline.clone());
         }
     }
@@ -499,9 +507,7 @@ fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, p
     // Build without holding the route lock: the global sampler count can acquire the renderer pool.
     let built = Arc::new(unsafe { mesh_draw::build_pipeline(device, plan, pass, &fixed, enabled) }?);
     let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
-    let (built, known) = cache.pipelines.entry(key).or_insert((built, sig.clone()));
-    ensure!(*known == sig, "mesh bind layout changed for a cached pipeline");
-    Ok(built.clone())
+    Ok(cache.pipelines.entry(key).or_insert(built).clone())
 }
 
 struct MeshletBinding {
@@ -772,7 +778,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             }
         }).transpose().context("primary push constants")? };
         if let Some((layout, payload)) = material {
-            extra.extend(layout.bind(image, rec, enabled, &mem, &mut plan, payload, gradient.as_ref()).context("model material views")?);
+            extra.extend(layout.bind(image, ctx, rec, enabled, &mem, &mut plan, payload, gradient.as_ref()).context("model material views")?);
             if base_cube {
                 sv_core::startup_guard_log::observe_once("model material base cube", label.handle as u64, ||
                     format!("{name} pass={ordinal} stage={} set={:#x} frame={:?}", vertex.ordinal, payload.set, rec.key));
@@ -787,7 +793,9 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let (_, sampler_caps) = binder::sampler_device(rec.device).context("mesh sampler device")?;
             Some(crate::startup_state_registry::sampler_bank(rec.device, &sampler_caps, image).context("mesh sampler bank")?)
         } else { None };
-        let key = PipelineKey { program: program_key, state: state.clone(), attach: attach.clone() };
+        let key = PipelineKey {
+            program: program_key, state: state.clone(), attach: attach.clone(), layout: binder::signature(&plan),
+        };
         let pipeline = pipeline(rec.device, enabled, key, &program.pass, &plan).context("mesh graphics pipeline")?;
         let mut native = NativePipeline { pipeline: pipeline.pipeline, layout: pipeline.layouts.pipeline_layout,
             set_layouts: pipeline.set_layouts(), immutable_samplers: u32::try_from(pipeline.layouts.samplers.len())?,
@@ -1086,6 +1094,7 @@ mod tests {
     #[test]
     fn changed_state_key_selects_another_pipeline() {
         let mut key = PipelineKey {
+            layout: (vec![(2, vk::DescriptorType::SAMPLED_IMAGE, 16, vk::ShaderStageFlags::FRAGMENT, None)], vec![], vec![]),
             program: ProgramKey { image: 1, device: vk::Device::null(), readiness: 2, effect: 3, technique: 4, variation: 0, selection: mesh_draw::Selection::Direct },
             attach: Attachments { colors: vec![vk::Format::R8G8B8A8_UNORM], depth: vk::Format::UNDEFINED, stencil: vk::Format::UNDEFINED },
             state: InternerState { color_key: [0; 0x44], depth_key: [0; 24], raster_key: [0; 16], write_mask: 15,
@@ -1098,6 +1107,10 @@ mod tests {
             assert_eq!(cache.get(&key), None);
         }
         key.program.selection = mesh_draw::Selection::Direct;
+        key.layout.0[0].2 += 1;
+        assert_eq!(cache.get(&key), None);
+        key.layout.0[0].2 -= 1;
+        assert_eq!(cache.get(&key), Some(&1));
         key.state.write_mask = 7;
         assert_eq!(cache.get(&key), None);
         assert_eq!(*cache.entry(key).or_insert(2), 2);
