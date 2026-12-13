@@ -182,6 +182,12 @@ fn waterfall_read_width(prog: &Program, idx: usize, wave32: bool) -> bool {
         let is_eq = matches!(x.name, "v_cmpx_eq_u32" | "v_cmpx_eq_i32" | "v_cmp_eq_u32" | "v_cmp_eq_i32");
         if is_eq && a.reads_s(d) && a.reads_v(v) {
             if x.name.starts_with("v_cmpx") {
+                // A missing or interrupted read can prevent compound_start
+                // from finding all four keys. Never certify the first CMPX
+                // of that tuple as an independent single-key waterfall.
+                if prog.ins.get(j..j + 4).is_some_and(|group| group.iter().all(|i| i.name == "v_cmpx_eq_u32")) {
+                    return false;
+                }
                 return true;
             }
             // v_cmp_eq with an SGPR mask destination must feed a matching-width saveexec,
@@ -258,32 +264,47 @@ fn waterfall_compare_width(prog: &Program, idx: usize, wave32: bool) -> Option<u
     (plain && !entered).then_some(j)
 }
 
-// Recognize the four reads as one unit. In particular, do not let an
-// invalid tuple fall back to proving only its first equality independently.
+// Find the first read independently of the wait schedule. Even a missing
+// header wait or a mixed schedule must not fall through to a single CMPX.
 fn compound_start(prog: &Program, idx: usize) -> Option<usize> {
-    let pair = |j| matches!(prog.ins.get(j..j + 2), Some([wait, read])
-        if wait.name == "s_waitcnt" && read.name == "v_readfirstlane_b32");
-    let mut h = idx.checked_sub(1)?;
-    if !pair(h) {
-        return None;
-    }
+    let read = |j: usize| prog.ins.get(j).is_some_and(|i| i.name == "v_readfirstlane_b32");
+    let wait = |j: usize| prog.ins.get(j).is_some_and(|i| i.name == "s_waitcnt");
+    if !read(idx) { return None; }
+    let mut start = idx;
     for _ in 0..3 {
-        if h < 2 || !pair(h - 2) { break; }
-        h -= 2;
+        let Some(prev) = start.checked_sub(1) else { break };
+        if read(prev) {
+            start = prev;
+        } else if wait(prev) && prev > 0 && read(prev - 1) {
+            start = prev - 1;
+        } else {
+            break;
+        }
     }
-    (1..4).all(|k| pair(h + 2 * k)).then_some(h)
+    let mut next = start;
+    for _ in 0..3 {
+        next += 1;
+        if wait(next) { next += 1; }
+        if !read(next) { return None; }
+    }
+    Some(start)
 }
 
-/// PS5197 2064..20B8 and PS5198 2060..20B8. All four keys are read
+/// PS5197 2064..20B8 and PS5198 2060..20B8 wait before each read.
+/// PS5111/5112 23D4..2418 wait once for all four. All four keys are read
 /// under the original EXEC. Each unmodified CMPX compares its own key
 /// and intersects EXEC, so the four together select precisely one tuple.
 /// The Wave32 planner already has the back edge. Wave64 discovers it here.
-fn compound_compare(prog: &Program, h: usize, idx: usize, back32: Option<usize>) -> Option<usize> {
+fn compound_compare(prog: &Program, start: usize, idx: usize, back32: Option<usize>) -> Option<usize> {
     let ins = &prog.ins;
+    let h = start.checked_sub(1)?;
+    if ins[h].name != "s_waitcnt" { return None; }
+    let stride = if ins.get(start + 1)?.name == "s_waitcnt" { 2 } else { 1 };
+    let after_reads = start + 3 * stride + 1;
     let wave32 = back32.is_some();
     let back = match back32 {
         Some(b) => b,
-        None => h + 8 + ins.get(h + 8..)?.iter().take(32).position(|i| i.name == "s_cbranch_execnz")?,
+        None => after_reads + ins.get(after_reads..)?.iter().take(32).position(|i| i.name == "s_cbranch_execnz")?,
     };
     let branch = ins.get(back)?;
     if branch.name != "s_cbranch_execnz" || prog.index_of(branch.branch_target())? != h {
@@ -292,7 +313,11 @@ fn compound_compare(prog: &Program, h: usize, idx: usize, back32: Option<usize>)
     let mut keys = 0u128;
     let mut matches = [0; 4];
     for (n, expected) in matches.iter_mut().enumerate() {
-        let read = &ins[h + 2 * n + 1];
+        let at = start + stride * n;
+        let read = ins.get(at)?;
+        if read.name != "v_readfirstlane_b32" || (stride == 2 && ins[at - 1].name != "s_waitcnt") {
+            return None;
+        }
         let d = (read.w[0] >> 17) & 255;
         if read.enc != Enc::VOP1 || read.nw != 1 || read.w[0] & 0x100 == 0
             || (d >= 104 && !matches!(d, 106 | 107)) || keys & (1u128 << d) != 0
@@ -302,7 +327,7 @@ fn compound_compare(prog: &Program, h: usize, idx: usize, back32: Option<usize>)
         keys |= 1u128 << d;
         *expected = 0x7da4_0000 | ((read.w[0] & 255) << 9) | d;
     }
-    let mut save_at = h + 8;
+    let mut save_at = after_reads;
     // PS5198 2080 updates VCC independently of the four scalar keys.
     if !wave32 && ins.get(save_at)?.w[0] == 0x87ea_6a00 {
         let a = access(&ins[save_at])?;
@@ -349,7 +374,7 @@ fn compound_compare(prog: &Program, h: usize, idx: usize, back32: Option<usize>)
     {
         return None;
     }
-    Some(first + (idx - h) / 2)
+    Some(first + (idx - start) / stride)
 }
 
 /// PS5198 2080 writes VCC and SCC, but only VCC_HI survives 2098.
@@ -584,6 +609,58 @@ mod tests {
         let mut bad = w64;
         bad[14] = 0xbea1_0380; // high half of saved EXEC
         assert!(!waterfall_read(&prog(&bad), 1));
+    }
+
+    #[test]
+    fn four_key_waterfalls_with_one_wait_require_the_entire_tuple() {
+        // Synthetic single-wait head with both VCC words as independent keys.
+        let words = [
+            0xbf8c_3f70, 0x7e14_050a, 0x7e18_0509, 0x7ed4_0507, 0x7ed6_0508,
+            0xbec2_047e, 0x7da4_140a, 0x7da4_120c, 0x7da4_0e6a, 0x7da4_106b,
+            0x8f6a_850a, 0x8afe_7e42, 0xbf89_fff3, END,
+        ];
+        let p = prog(&words);
+        for read in 1..=4 {
+            assert!(waterfall_read(&p, read));
+            assert_eq!(waterfall_compare(&p, read), Some(5 + read));
+            assert_eq!(p.waterfall_compare32(read, 12), None);
+        }
+        let mut narrow = words;
+        narrow[5] = 0xbec2_037e;
+        narrow[11] = 0x8a7e_7e42;
+        let p = prog(&narrow);
+        for read in 1..=4 {
+            assert_eq!(p.waterfall_compare32(read, 12), Some(5 + read));
+            assert!(!waterfall_read(&p, read));
+        }
+        for (k, change) in [
+            (0, 0xbf80_0000), // no wait
+            (4, 0xbf80_0000), // incomplete tuple cannot use the single-key proof
+            (4, 0x7ed4_0508), // duplicate scalar key
+            (5, 0xbe8a_047e), // saved EXEC aliases a key
+            (9, 0x7da4_0e6b), // wrong fourth VGPR
+            (10, 0xbec3_0380), // overwrite high half of EXEC save
+            (11, 0x8afe_7e40), // remove from another mask
+            (12, 0xbf89_fff4), // branch skips wait
+        ] {
+            let mut bad = words;
+            bad[k] = change;
+            let p = prog(&bad);
+            for read in 1..=4 {
+                assert!(!waterfall_read(&p, read), "word {k} read {read}");
+                assert_eq!(waterfall_compare(&p, read), None, "word {k} read {read}");
+            }
+        }
+        let mut mixed = words.to_vec();
+        mixed.insert(3, 0xbf8c_3f70);
+        mixed[13] = 0xbf89_fff2;
+        let p = prog(&mixed);
+        for read in [1, 2, 4, 5] {
+            assert_eq!(waterfall_compare(&p, read), None);
+        }
+        let mut entered = vec![0xbf84_0002];
+        entered.extend(words);
+        assert_eq!(waterfall_compare(&prog(&entered), 2), None);
     }
 
     #[test]

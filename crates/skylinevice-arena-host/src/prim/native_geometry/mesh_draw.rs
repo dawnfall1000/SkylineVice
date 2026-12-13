@@ -357,14 +357,16 @@ pub(crate) fn lower_mesh_variant(
     {
         pixel_reflection.runtime_uint_mip_loads.extend(loads);
         pixel_reflection.runtime_r32_stores.insert(store);
-    } else if selection == Selection::Direct
+    } else if matches!(selection, Selection::Direct | Selection::Model)
         && let Some(ps) = pixel.as_ref()
         && let Some(pair) = super::terrain_pair::by_stages(&input, ps)
+        && (selection == Selection::Direct || super::terrain_pair::MODELS.contains(pair))
     {
         let [first, second, store] = pair.sites;
         pixel_reflection.runtime_uint_mip_loads.extend([first, second]);
         pixel_reflection.runtime_r32_stores.insert(store);
-        if super::terrain_pair::shared_record(pair.mesh.0, pair.pixel.0) {
+        if super::terrain_pair::shared_record(pair.mesh.0, pair.pixel.0)
+            && !super::terrain_pair::MODELS.contains(pair) {
             // 029940E6 / 02994159 publish R32_UINT views for the mounted
             // 4DC1BCCC and E75C234D semantics. Other direct pairs retain defaults.
             for path in ["USER[2]+0x1a0", "USER[2]+0x1160"] {

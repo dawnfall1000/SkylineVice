@@ -747,6 +747,7 @@ fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Op
 // through USER[2]+560h. PS5116/5138 reach the same USER[11] record at +40h.
 fn shared_terrain_pass(name: &str, ordinal: usize) -> Option<&'static super::terrain_pair::Pair> {
     super::terrain_pair::by_pass(name, ordinal)
+        .or_else(|| super::terrain_pair::model_pass(name, ordinal))
         .filter(|pair| super::terrain_pair::shared_record(pair.mesh.0, pair.pixel.0))
 }
 

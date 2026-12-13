@@ -531,7 +531,8 @@ fn mounted_model_family() -> Result<()> {
             // Include all four live-family passes even if the proof regresses.
             let terrain_index = usize::from(name == TERRAIN_TWO);
             let target = (name == TERRAIN || name == TERRAIN_TWO) && pass.ordinal < 4;
-            let four_layer = name == "standard_uber_4lyr_spx_dm_hbb" && matches!(pass.ordinal, 2 | 5..=7);
+            let four_layer = (name == "standard_uber_4lyr_spx_dm_hbb" && matches!(pass.ordinal, 2 | 5..=7))
+                || super::super::terrain_pair::model_pass(&name, pass.ordinal).is_some();
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
             let interior = INTERIORS.contains(&name.as_ref());
             let two_layer = (interior || TWO_LAYER.contains(&name.as_ref()))
@@ -727,7 +728,7 @@ fn mounted_model_family() -> Result<()> {
                 Ok(())
             })();
             if four_layer && let Err(e) = &check {
-                terrain_errors.push(format!("four-layer pass {}: {e:#}", pass.ordinal));
+                terrain_errors.push(format!("four-layer {name} pass {}: {e:#}", pass.ordinal));
             }
             let result = match check {
                 Ok(()) if variation.is_some() => "lowered".to_owned(),
@@ -751,6 +752,13 @@ fn mounted_model_family() -> Result<()> {
     for pair in [(9, 5142, 5116), (11, 5142, 5116), (13, 5143, 5117)] {
         ensure!(lds_candidates.contains(&pair),
             "missing standard_uber_4lyr_dpm_dfm_dm_hbb candidate {pair:?} in {lds_candidates:?}");
+    }
+    for pair in &super::super::terrain_pair::MODELS {
+        for &ordinal in pair.passes {
+            if !covered.contains(&(pair.effect.to_string(), ordinal)) {
+                terrain_errors.push(format!("missing ordinary terrain {} pass {ordinal}", pair.effect));
+            }
+        }
     }
     ensure!(terrain_errors.is_empty(), "{}", terrain_errors.join(" | "));
     eprintln!("model census [candidates, planned, compute, lowered] {totals:?}");

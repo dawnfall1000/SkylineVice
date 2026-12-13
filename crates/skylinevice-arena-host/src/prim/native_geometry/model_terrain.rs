@@ -193,8 +193,8 @@ pub(super) fn page_strides(plan: &BindPlan) -> Result<[u32; 2]> {
         };
         let index = at.checked_sub(12).context("overlap terrain USER")? as usize;
         *strides.get_mut(index).context("terrain stride index")? = match (descriptor, field) {
-            (6, 14) | (7, 16) => 128,
-            (7, 8) | (8, 10) => 4,
+            (6 | 7, 14) | (7, 16) => 128,
+            (7 | 8, 8) | (8, 10) => 4,
             _ => bail!("unknown terrain stride field {field}"),
         };
     }
@@ -238,7 +238,12 @@ pub(super) fn claim(
             .context("missing terrain stride claim")?;
         plan.owner_claims.remove(i);
     }
-    let (item, pages) = if mesh_flat.is_some() {
+    // Ordinary MS5137/5138 share the material and texture bank, but
+    // only tessellated programs insert the extra 16-byte USER4 entry.
+    let tessellated = mesh_flat.is_some() && plan.bindings.iter().any(|b|
+        b.source == (Source::Block { dword: 4, field: 20, class: Class::Address8 })
+            && b.stages == PIXEL);
+    let (item, pages) = if tessellated {
         (detach(plan, 20, Table::F, PIXEL)?, [
             detach(plan, 4, Table::A, MESH | PIXEL)?,
             detach(plan, 16, Table::A, PIXEL)?,
@@ -275,23 +280,31 @@ pub(super) fn push(
 ) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
     let mesh = plan.stage(MESH)?;
     let pixel = plan.stage(PIXEL)?;
+    // MS5137/5138 copy USER[11] to s61 at PC 0x14 and use the same
+    // record offset as the pixel stage. The meshlet base follows it.
+    let shared = mesh.user.len() == 12;
+    let (base, expected): (u32, &[(vk::ShaderStageFlags, u16)]) = if shared {
+        (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)])
+    } else {
+        (11, values)
+    };
     ensure!(
-        mesh.meshlet_base == Some(11)
-            && mesh.push_dwords == 12
-            && mesh.user.len() == 11
+        mesh.meshlet_base == Some(base)
+            && mesh.push_dwords == base + 1
+            && mesh.user.len() == base as usize
             && mesh.strides.is_empty()
             && mesh.user_at == 0
             && pixel.user_at == 0
             && pixel.user.len() == 12
             && pixel.push_dwords == 14
             && pixel.strides.len() == 2
-            && plan.value_dwords == values,
+            && plan.value_dwords == expected,
         "unexpected terrain push"
     );
     let strides = page_strides(plan)?;
     plan.push(|stage, d| match d {
         10 => Some(word),
-        11 if stage == PIXEL => Some(0),
+        11 if stage == PIXEL || (shared && stage == MESH) => Some(0),
         12 | 13 if stage == PIXEL => Some(strides[(d - 12) as usize]),
         _ => None,
     })

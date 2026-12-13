@@ -1,4 +1,4 @@
-//! Direct tessellated terrain programs. Only these paired, mounted bodies
+//! Ordinary and tessellated terrain programs. Only these paired, mounted bodies
 //! establish the two unsigned mip reads and the R32 feedback write.
 use sv_shader::{Stage, StageInput, fnv1a64};
 
@@ -56,15 +56,68 @@ pub(super) const PAIRS: [Pair; 6] = [
     },
 ];
 
+// Ordinary model list passes. MS5137/5138 copy s18:19 to s60:61 at
+// +14. The +848 descriptor uses USER[2]+560h and +868 reads USER[11]+8.
+// Each pixel body loads through +40h of the same record.
+pub(super) const MODELS: [Pair; 6] = [
+    Pair {
+        effect: "standard_uber_4lyr_dpm_dfm_dm_hbb",
+        passes: &[1],
+        mesh: (5137, 0xc746ae06476a6de0),
+        pixel: (5110, 0xa4dcbf19ba7d9c3c),
+        sites: [0x202c, 0x215c, 0x3880],
+    },
+    Pair {
+        effect: "standard_uber_4lyr_dpm_dfm_dm_hbb",
+        passes: &[2, 4],
+        mesh: (5138, 0x5a31a11a9ffd60ba),
+        pixel: (5111, 0xe7db25516fc86f7f),
+        sites: [0x21a0, 0x22d0, 0x3994],
+    },
+    Pair {
+        effect: "standard_uber_4lyr_dpm_dfm_dm_hbb",
+        passes: &[3],
+        mesh: (5137, 0xc746ae06476a6de0),
+        pixel: (5112, 0xe7db25516fc86f7f),
+        sites: [0x21a0, 0x22d0, 0x3994],
+    },
+    Pair {
+        effect: "standard_uber_4lyr_dpm_dm_hbb",
+        passes: &[1],
+        mesh: (5137, 0xc746ae06476a6de0),
+        pixel: (5133, 0x85ba2cb7a2352830),
+        sites: [0x1ec8, 0x1ff8, 0x36c4],
+    },
+    Pair {
+        effect: "standard_uber_4lyr_dpm_dm_hbb",
+        passes: &[2, 4],
+        mesh: (5138, 0x5a31a11a9ffd60ba),
+        pixel: (5134, 0x0160d2ad05e2b3da),
+        sites: [0x1e90, 0x1fc4, 0x3630],
+    },
+    Pair {
+        effect: "standard_uber_4lyr_dpm_dm_hbb",
+        passes: &[3],
+        mesh: (5137, 0xc746ae06476a6de0),
+        pixel: (5135, 0x0160d2ad05e2b3da),
+        sites: [0x1e90, 0x1fc4, 0x3630],
+    },
+];
+
+pub(super) fn model_pass(effect: &str, ordinal: usize) -> Option<&'static Pair> {
+    MODELS.iter().find(|p| p.effect == effect && p.passes.contains(&ordinal))
+}
+
 pub(super) fn by_pass(effect: &str, ordinal: usize) -> Option<&'static Pair> {
     PAIRS
         .iter()
         .find(|p| p.effect == effect && p.passes.contains(&ordinal))
 }
 
-/// Both stages consume the same USER[11] material record on these two pairs.
+/// Both stages consume the same USER[11] material record.
 pub(super) fn shared_record(mesh: u32, pixel: u32) -> bool {
     matches!((mesh, pixel), (5142, 5116) | (5160, 5138))
+        || MODELS.iter().any(|p| (p.mesh.0, p.pixel.0) == (mesh, pixel))
 }
 
 pub(super) fn by_stages(mesh: &StageInput<'_>, pixel: &StageInput<'_>) -> Option<&'static Pair> {
@@ -73,7 +126,7 @@ pub(super) fn by_stages(mesh: &StageInput<'_>, pixel: &StageInput<'_>) -> Option
     {
         return None;
     }
-    PAIRS.iter().find(|p| {
+    PAIRS.iter().chain(&MODELS).find(|p| {
         (p.mesh.0, p.pixel.0) == (mesh.key.ordinal, pixel.key.ordinal)
             && p.mesh.1 == fnv1a64(mesh.code)
             && p.pixel.1 == fnv1a64(pixel.code)

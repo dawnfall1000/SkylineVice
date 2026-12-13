@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zz](docs/engine/boundary-coverage/world62.md#world70zz-locked-surface-disturbance-publication) Both selected scenes published zero rows through the original packer. Model phase 0 stopped on MS5137 and PS5110.
-- **Next** - Support the ordinary four-layer model pairs and check whole-image transfer writes for the two scalar wet sources. Verify actual nonempty packing on a selected frame.
+- **Last boot** - [world71c](docs/engine/boundary-coverage/world62.md#world71c-ordinary-terrain-material-pairs) All eight ordinary terrain passes planned. Both boots reached T0. Nonempty packing verified.
+- **Next** - Verify the alternate first-use CS1432 through CS1434 chain and the wet source receipt.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71c)
+- [world71c](docs/engine/boundary-coverage/world62.md#world71c-ordinary-terrain-material-pairs) 553 integrated tests and mounted Vulkan test passed. Both staged boots stopped at the water wait.
 
 ### 2026-12-13 (world70zz)
 - [world70zz](docs/engine/boundary-coverage/world62.md#world70zz-locked-surface-disturbance-publication) 552 integrated tests plus mounted Vulkan test passed. The staged census still lists 2,414 uncovered sites.
