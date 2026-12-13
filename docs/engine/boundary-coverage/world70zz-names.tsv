@@ -1,0 +1,6 @@
+va	name	kind	comment
+0135E4DD	LockSurfaceDisturbanceLane	code	Call 1050 on scene+40 before selecting the signed tick lane. 0135E525 releases it before all three synchronous renderer publications.
+0135E543	PublishSurfaceDisturbanceCount	code	Slot B8 receives B177610, stack pointer and 16 bytes. Only the first signed count dword was initialized.
+0135E56A	PublishSurfaceDisturbanceRows	code	Slot 118 receives B177640, scene+B1A0, count times 70h and stride 70h. CS1432 reads this stream through the descriptor at USER plus 30h.
+0135E594	PublishSurfaceDisturbanceBounds	code	Second slot 118 publication supplies B177642, scene+271A0, count times 10h and stride 10h. Not the CS1432 row stream.
+0615B0FC	SelectSurfaceSimulationWork	code	After timer skip test, mask DC8B848 bit 4 or nonzero count at [scene+9D308]+4 enables work. Both paths reach 0615B409 before the wave bank check.

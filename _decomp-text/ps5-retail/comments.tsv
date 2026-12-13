@@ -62088,7 +62088,11 @@ va	kind	text
 0135E49C	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0135E49C	line_rpt	AssertRetailDisplayGridViewDescriptorFailure. Actual original INT 41 in display-grid. This is separate from the prior typed buffer constructor assertion.\nAssertRetailDisplayGridViewDescriptorFailure. Original INT 41 in the explicit raw-view descriptor path. Also seen in row 180 at caller 0x041FE6AB with a non-null root and freelist head equal to capacity. Separate from the null-root and typed constructor assertions.\nAssertRetailRawViewDescriptorFailure. Also observed from the hair first tail in smh-pe.log:1523-1536. Stacked 0x040B9A9F ties this shared raw-view failure to the active hair call, not a completed tail or null-root inference.\nr27: INT41: raw-view pool 0E3BEC80 exhaustion in 0135E150. r26-witness hit via 025D3517 <- 03A6DBD9; served by raw-view owner once the root is a grid_roots record (r27-t1). [ida-queue-r27-t1.json]
 0135E4C1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0135E4DD	line_rpt	world70zz [a5a2500294b5:2] | Call 1050 on scene+40 before selecting the signed tick lane. 0135E525 releases it before all three synchronous renderer publications.
+0135E543	line_rpt	world70zz [a5a2500294b5:3] | Slot B8 receives B177610, stack pointer and 16 bytes. Only the first signed count dword was initialized.
 0135E54C	line_rpt	world70zu [7d500babe418:8] | B177640 at vtable+118 takes scene+B1A0, count times 70h and stride 70h. Distinct from rotating inputs B177648 and B177644. Companion B177642 stride 10h at 135E570.
+0135E56A	line_rpt	world70zz [a5a2500294b5:4] | Slot 118 receives B177640, scene+B1A0, count times 70h and stride 70h. CS1432 reads this stream through the descriptor at USER plus 30h.
+0135E594	line_rpt	world70zz [a5a2500294b5:5] | Second slot 118 publication supplies B177642, scene+271A0, count times 10h and stride 10h. Not the CS1432 row stream.
 0135E777	line	switch 11 cases
 0135E7A6	line	switch jump
 0135E7A9	line_rpt	jumptable 000000000135E7A6 cases 3,5,9
@@ -230021,6 +230025,7 @@ va	kind	text
 0615B072	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0615B080	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0615B0A7	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0615B0FC	line_rpt	world70zz [a5a2500294b5:6] | After timer skip test, mask DC8B848 bit 4 or nonzero count at [scene+9D308]+4 enables work. Both paths reach 0615B409 before the wave bank check.
 0615B123	line_rpt	world70zu [7d500babe418:10] | If scene+9D308 absent, DC8B848 bit 2 alone selects work. With a counter its +4 count is ORed before 615B11A. The timer may have returned earlier.
 0615B409	line_rpt	world70zu [7d500babe418:9] | Before the surface chain in DispatchShallowWaterSimStages. 135E4B0 packs the third CS1432 structured input, including a zero-count call.
 0615C6D6	line_rpt	world70zp [4f477b4135b1:3] | Skip update and both filters when scene+2D1E8 is null. Otherwise publish 40h bytes via B177624 and derive current, next and third slots modulo 3 from scene+2D24C.

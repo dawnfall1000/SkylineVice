@@ -43,7 +43,7 @@ pub(super) fn previous(image: usize, ticket: usize) -> Result<()> {
 
 // 01354B4A and 01354C3D. A disabled timer refreshes the timestamp.
 // The signed comparison follows a wrapping 32-bit subtraction.
-fn clear(m: &mut dyn TitleMemory, enabled: bool) -> Result<bool> {
+pub(super) fn clear(m: &mut dyn TitleMemory, enabled: bool) -> Result<bool> {
     if !enabled {
         return Ok(true);
     }

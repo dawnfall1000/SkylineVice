@@ -65,29 +65,43 @@ pub(super) fn capture(m: &dyn TitleMemory, tls: usize, scene: usize) -> Result<O
 // intermediate. A shared backing is necessary but does not prove a write.
 use super::water_surface_filters::paired as pair;
 
-pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usize) -> Result<String> {
+pub(super) fn inspect(m: &dyn TitleMemory, image: usize, tls: usize, scene: usize, packed: &super::water_disturbance::Packed) -> Result<String> {
     // Compare the active scene's storage outputs against the two wet inputs.
-    // These are binding identities at job entry, never publication receipts.
+    // These are binding identities after packing, never publication receipts.
     let link = |wrapper| super::water_jobs::backing(m, wrapper);
     let inputs = [0x0BF6_E140, 0x0BF6_E240].map(|cell| m.global_ptr(cell).and_then(link));
     let outputs = [0x108, 0x110, 0x150, 0x158, 0x160, 0x168].map(|field| {
         m.u64_at(scene + field).and_then(|wrapper| link(wrapper as usize))
     });
-    let count = super::water_surface_reset::disturbance_count(m, scene);
-    let state = format!("scene={scene:#x} wet_inputs={inputs:x?} storage={outputs:x?} disturbance_count={count:?}");
+    let count = packed.rows.len() / 0x70;
+    let bounds = packed.bounds.len();
+    let state = format!("scene={scene:#x} wet_inputs={inputs:x?} storage={outputs:x?} packed_count={count} bounds_bytes={bounds}");
     let Some(w) = capture(m, tls, scene)? else {
         return Ok(format!("{state} no surface grid"));
     };
     let programs = crate::startup_row181_rest::water_programs(image)?;
     let layouts = [41, 42, 43].map(|v| programs.surface(v).map(|p| p.inputs.len()));
-    // Preflight only. 0135E505 forces an empty list on bit zero. Never
-    // consume nonempty scene scratch before the locked packing operation.
-    let empty = m.u8_at(m.global(0x0B17_76A9)).is_ok_and(|flags| flags & 1 != 0)
-        || matches!(count, Ok(0));
-    let update = super::water_surface_update::prepare(m, image, scene, &w, empty.then_some(&[][..]))
-        .map(|p| (p.step.accesses.len(), p.generations));
+    let update = super::water_surface_update::prepare(m, image, scene, &w, Some(&packed.rows))
+        .and_then(|p| {
+            let reads: Vec<_> = p.step.accesses.iter()
+                .filter(|a| !a.storage && !a.immutable)
+                .map(|a| (a.generation, a.alias, crate::startup_reader_chokes::tracked_whole_access(image, a.image)))
+                .collect();
+            super::services::with_job_recording(&mut |rec| {
+                p.step.bindings.validate_dispatch(rec, p.step.groups)
+            })?;
+            Ok((p.step.accesses.len(), p.generations, reads))
+        });
     let filters = super::water_surface_filters::prepare(m, image, scene, &w)
-        .map(|steps| steps.map(|step| step.accesses.len()));
+        .and_then(|steps| {
+            super::services::with_job_recording(&mut |rec| {
+                for step in &steps {
+                    step.bindings.validate_dispatch(rec, step.groups)?;
+                }
+                Ok(())
+            })?;
+            Ok(steps.map(|step| step.accesses.len()))
+        });
     let pairs = [0, 1, 2].map(|i| pair(m, w.writers[i], w.sampled[[0, 3, 4][i]]));
     let wet = m.global_ptr(0x0DA9_7B18).and_then(|reader| pair(m, w.writers[2], reader));
     let history = [1, 2].map(|i| super::water_jobs::backing(m, w.sampled[i]));

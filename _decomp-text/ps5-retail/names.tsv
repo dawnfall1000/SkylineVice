@@ -33623,7 +33623,11 @@ va	name	kind
 0135E49C	AssertRetailDisplayGridViewDescriptorFailure	code
 0135E4B0	PackShallowWaterDisturbanceRows	function
 0135E4C1	reference___stack_chk_guard_135e4c1	code
+0135E4DD	LockSurfaceDisturbanceLane	code
+0135E543	PublishSurfaceDisturbanceCount	code
 0135E54C	BindShallowDisturbanceRecordArray	code
+0135E56A	PublishSurfaceDisturbanceRows	code
+0135E594	PublishSurfaceDisturbanceBounds	code
 0135E890	call___stack_chk_fail_135e890	code
 0135E8A2	def_135E7A6	code
 0135EBB0	DcbIf_PublishTransientBufferView	function
@@ -165184,6 +165188,7 @@ va	name	kind
 0615ADE0	call___stack_chk_fail_615ade0	code
 0615B090	DispatchShallowWaterSimStages	function
 0615B0A7	reference___stack_chk_guard_615b0a7	code
+0615B0FC	SelectSurfaceSimulationWork	code
 0615B123	TestShallowSimulationWithoutCounter	code
 0615B409	PrepareShallowWaterDisturbanceRows	code
 0615C6D6	TestSurfaceWaveHistoryBank	code

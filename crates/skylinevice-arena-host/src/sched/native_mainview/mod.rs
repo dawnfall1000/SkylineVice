@@ -58,6 +58,8 @@ mod water_surface_constants;
 mod water_surface_filters;
 mod water_surface_images;
 mod water_surface_update;
+mod water_disturbance;
+mod water_surface_driver;
 mod water_surface_wave;
 mod water_surface_reset;
 mod water_surface_clear;

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zy](docs/engine/boundary-coverage/world62.md#world70zy-surface-wave-frame-array-and-scene-selection) All three surface compute packets prepared on the zero-disturbance branch. No completed world frame. T0 still waits at 065125D1.
-- **Next** - Recover locked nonempty disturbance packing and grid writers. Verify history and disturbance readiness before recording CS1432–1434. Resolve the other two active wet inputs independently.
+- **Last boot** - [world70zz](docs/engine/boundary-coverage/world62.md#world70zz-locked-surface-disturbance-publication) Both selected scenes published zero rows through the original packer. Model phase 0 stopped on MS5137 and PS5110.
+- **Next** - Support the ordinary four-layer model pairs and check whole-image transfer writes for the two scalar wet sources. Verify actual nonempty packing on a selected frame.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zz)
+- [world70zz](docs/engine/boundary-coverage/world62.md#world70zz-locked-surface-disturbance-publication) 552 integrated tests plus mounted Vulkan test passed. The staged census still lists 2,414 uncovered sites.
 
 ### 2026-12-13 (world70zy)
 - [world70zy](docs/engine/boundary-coverage/world62.md#world70zy-surface-wave-frame-array-and-scene-selection) 549 integrated tests and mounted Vulkan test passed. Staged census counted 2,414 uncovered sites. T0 stopped after 15 declarations.
