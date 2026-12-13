@@ -158,6 +158,10 @@ impl Row180Mode2Buffer {
         self.texel.as_ref().map(|view| view.handle)
     }
 
+    pub(crate) fn format(&self) -> Option<vk::Format> {
+        self.root.recipe.format
+    }
+
     pub(crate) fn geometry(&self) -> (u32, u32) {
         (self.root.recipe.count, self.root.recipe.stride)
     }

@@ -386,15 +386,19 @@ va	kind	text
 0092C0E0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.memory: renderer grcore.memory function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; refs CRendererKeyStructuredBuffer@0BF0FEE8; accesses renderer-context fields +0x1E840 | graph-neighbour renderer seeds 0092A310)
 0092C760	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.shader: renderer grcore.shader function; refs g_RetailC25TechniquesResolved@0C59FDE0 (evidence: refs g_RetailC25TechniquesResolved@0C59FDE0)
 0092C890	func_rpt	world65p [afdcec3f5b1f:6] | For nonzero 0C02F0F0 select the rotated entry of 0C02F0F8 using serial and stamp. Publish its plus 28h view or null.
+0092CA40	func_rpt	world70h [c97fc599395b:12] | Checks byte A918A06 and dword BF0BFC0. BE45B74 indexes the BE454C0 and BE454E0 banks. Caller 02349DE7.
 0092CD20	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 41 (+0x148), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x148; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-00|inferred] unknown-renderer: renderer unknown-renderer function (placeholder name: role not decompiled) (evidence: vtable/table member @0A3DC5E8 | graph-neighbour renderer seeds 002266F0,085513A0,0195D300 | inside renderer run (HMM over address order; local signal R, score 0.00, global 0.596))\nr340 [renderer-decomp/names-queue.tsv] | ctx iface +0x148 (DCB): pointer = [[rec+8]+0x28]; observed [rdecomp top-grcore]
 0092E0D0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE: ctx+8*a2+59264 = a3 after dropping old legacy-pool segment refcount (rollover if pending threshold) [rdecomp chunk04]\nclose_20261211 [81bd18dbd6a5:3] | t_38861195: reads old C0 ref [rdi+8*rsi+E780] at 0092E0DE before any test; PC entry cut as 009308D0
+0092E340	func_rpt	world70h [c97fc599395b:11] | Publishes E3D1C38 to C0369F0 and C0369F2 before cascades at 02349DDD.
 0092E930	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 42 (+0x150), semantics unrecovered (evidence: RELA slot(s): RetailComputeContextWrapperVtable+0x150; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[sweep-00|inferred] unknown-renderer: renderer unknown-renderer function (placeholder name: role not decompiled) (evidence: vtable/table member @0A3DC5E8 | graph-neighbour renderer seeds 002266F0,085513A0,0195D300 | inside renderer run (HMM over address order; local signal R, score 0.00, global 0.596))
 0092F7E0	func_rpt	world69u [982d6ecdd651:8] | BF68FE0 selects class zero BC851C9B. Worker chooses BF69200 child or E769EF0 on active low threshold path. E3D1C40 otherwise. CS2312 reads USER2+750.
 0092F9B0	func_rpt	rmap r63: rmap[sweep-00|inferred] render.post: renderer render.post function; refs TemporalReconstructionInputReference08@0BF1A428 (evidence: refs TemporalReconstructionInputReference08@0BF1A428)
 00930790	func_rpt	r340 [renderer-decomp/names-queue.tsv] | proposed (sub_930790): store new ptr in ctx+59264+8*g, drop refcount of previous page (80B page entries), maybe submit ACB span. ACB twin of sub_92E0D0 (inferred) [rdecomp chunk12]
 009308D0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | INFERENCE: ctx+8*a2+56000 = a3, same release logic as 0092E0D0 [rdecomp chunk04]\nclose_20261211 [81bd18dbd6a5:2] | t_38861195: reads old C3 ref [rdi+8*rsi+DAC0] at 009308DE before any test; PC entry cut: live ctx replays stock, null ctx = named stop unless the caller continuation is lowered (slot-ref-continuations.tsv)
+00930A20	func_rpt	world70h [c97fc599395b:13] | Direct record BEFBC58 or texture E3D1C88 view at +28 to BED22CC, called by 02349E25.
 00930E30	func_rpt	world66q [1fa8eb87cdc1:6] | Select opposite parity scene row and bind shared sampled views. Includes 78262FB4 at 00931162. Both low scene flags and wrapper identity matter.
 00931B10	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; refs RetailPackedSceneColorPassEnabled@0BE85DDC; refs TemporalReconstructionInputReference28@0D6FABE0 | graph-neighbour renderer seeds 0)\nworld70a [8b4b05d2a26f:2] | MainView callbacks 0648E8A0 and 0648E8D0 pass BF04DF8. Phase discriminator at +8 controls the BC851C9B texture selection at 00931FB3.
+00932BB0	func_rpt	world70h [c97fc599395b:10] | 02349DD8 passes C167830. Graphics C3 object+370 and C0 texture selected through lane E6B6FEC. Active branch also publishes ID at +31E.
 00933190	func_rpt	world63z [98d89302c144:2] | Loads context from TLS -28h and calls 009331C0. Static route only.
 009331C0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs g_retailModeTwoImFirstLegacyMipShell@0B9C7D58 (evidence: refs g_retailModeTwoImFirstLegacyMipShell@0B9C7D58)\nworld63z [98d89302c144:3] | Select rotating first mip from 0B9C7D58. Publish a 20-byte CPU structured record for class 0 CA14DCC1 via 00933580. Mounted InstanceCulling CS619 reads the final three floats at USER[2]+100h.
 00933580	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function (placeholder name: role not decompiled) (evidence: called by TranslateBillboardDrawRecord@063487D0; called by RunHairKeyBankTransferCallback@06F684C0 | graph-neighbour renderer seeds 0014D220,0369E590,063487D0)\nr108 [ida-queue-r57-terrain.json] r57 (static): (ctx, u16 semantic, ptr, size, stride); semantic 0 returns. Calls 00936560(ctx, semantic, ptr, size, stride, r9d=0), then 0092E0D0(ctx, slot, 0) and clears pending size ctx+0x6200+2*slot (009335AD). Not a pending-constant bind: the slot is a s...\nr108 [symtab] Role/alias: TerrainCpuBindsBinder. symtab: prim/attach_ps5_terrain_cpu_binds.py:14 (0x00933580 ELF VA)\nr340 [orchestrator-2026-12-09] Role/alias: BindCpuStructuredBufferCompute.\nclose_20261211 [51dc47c72b1e:5] | Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
@@ -13754,6 +13758,7 @@ va	kind	text
 0009BB34	line_rpt	world64w [fe9223d43882:5] | Load model+8 pointer array indexed by the output geometry ordinal. 0009BB41 stores the result at TLS -A80h.
 0009BB48	line_rpt	world66h [652c8e84ec43:3] | After the original callback and item TLS publication, load optional set table at TLS -A78. Model and output ordinal are at RBP-278 and -288. Native no-draw rejoins A1B60.
 0009BB56	line_rpt	world64w [fe9223d43882:6] | Item+38h, TLS -A78h and global 0E383C98 equal to one select the alternate meshlet set path. Otherwise branch to 0009C880.
+0009BDC4	line_rpt	world70h [c97fc599395b:2] | Atomic add 04000000 on packed accounting through context+12118. On success 000A933E sets TLS phase flag 8 for release by EndRenderPhaseJob.
 0009BEE4	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009BF1F	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 0009C2F3	line_rpt	world64w [fe9223d43882:15] | Sibling block emission using R15+8 after the tier and linked program gates at 0009C1E5 and 0009C2AA. No claim of live reachability.
@@ -13905,6 +13910,7 @@ va	kind	text
 000A8F44	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000A9076	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000A9148	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
+000A934D	line_rpt	world70h [c97fc599395b:3] | Set bit 3 on TLS-1190 after 0009BDC4 credit acquisition. Store at 0009C407.
 000A954F	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
 000A966B	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 000A9A2C	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
@@ -14061,6 +14067,8 @@ va	kind	text
 000AF562	line_rpt	jumptable 00000000000AF493 case 3
 000AF568	line_rpt	jumptable 00000000000AF493 case 6
 000AF56C	line_rpt	jumptable 00000000000AF493 default case, cases 4,5
+000AF8B3	line_rpt	world70h [c97fc599395b:6] | Capture latch at TLS-10D4. Low four bits of TLS-10D8 select remaining bins. Zero remainder branches to 000B1771 and closes the list without a second dispatch.
+000AFC15	line_rpt	world70h [c97fc599395b:7] | Pass 1 at 000AFA89, compute scalar base at program+F6. Write 100000 OR count, cursor minus count, 1134F and 32. Same CS674 as 00313792.
 000AFCA6	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000AFECB	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
 000B03B2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -14081,7 +14089,7 @@ va	kind	text
 000B1260	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 000B12E8	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 000B169B	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
-000B16EF	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
+000B16EF	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld70h [c97fc599395b:8] Role/alias: DispatchPartialTessellationFlush. | One group after list capture. Access records for metadata, indirect and geometry follow. 000B18B6 clears latch before deferred list traversal.
 000B1985	line	switch 8 cases
 000B198C	line	switch jump
 000B198E	line_rpt	jumptable 00000000000B198C case 0
@@ -35922,6 +35930,7 @@ va	kind	text
 009396FC	line_rpt	world67u [df44f4436162:6] | Select the record replica from its own wrapper, whose mode and stamp are independent of the constant wrapper. The late adjustment is one or two according to replica count.
 0093AA56	line_rpt	world67d [9e2046b150e1:4] | 0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.\nworld70d [cd496e4d915b:9] Role/alias: TailBindTopDownAfterFrameUpdate. | 00939FE0 writes frame rows, restores registers and tail jumps to 0093C190 with EDI zero. Preserve CPU row updates.
 0093C1BF	line_rpt	world67d [9e2046b150e1:5] | Reads 0C036AA0 before 0093C1CF. Mounted prop_batch_slod_regiontint_cpv passes 18 and 19 use dword 466. PS2489 PC1C0 reads USER2+E90h for Dref at PC1CC.
+0093C1CC	line_rpt	world70h [c97fc599395b:9] | Test DIL and CL, live wrapper in RAX when taken. 0093CDEB and 0093CE3A preserve default and live CPU frame constants respectively.
 0093C1DD	line_rpt	world67d [9e2046b150e1:6] | Disabled or forced path selects 0E3D1C38, original one-scalar default. Read its sampled record at +28h and publish to the first context at 0093C21C.
 0093C2E5	line_rpt	world67d [9e2046b150e1:7] | Disabled or forced path also publishes 0E3D1C38 to the 362BE893 context field at 0093C324.
 0093CE02	line_rpt	world67d [9e2046b150e1:8] | Live path takes 0D700078 wrapper+8 to 0092A310 with FA3E02F7. Null child is distinct from absent wrapper.
@@ -58281,6 +58290,8 @@ va	kind	text
 011F6021	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011F61F1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011F640B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+011F6728	line_rpt	world70h [c97fc599395b:4] | Bit 3 without bit 4 decrements packed accounting by 04000000 before testing pressure. Not an unconditional semaphore wait.
+011F6784	line_rpt	world70h [c97fc599395b:5] | Only reached on high accounting byte or circular usage above half capacity after credit release. 011F6789 clears bits 3 and 4.
 011F6F40	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011F7180	line_rpt	RolloverRendererCommandContext. Can process deferred work before finalizing and submitting a command span. Runtime pending-list contents remain unobserved.\nRolloverRendererCommandContext. Uses active recording at context +0x12170, deferred records at +0x12690 and count at +0x1E690. Can record or submit on conditional routes even when the deferred list is empty.\nRolloverRendererCommandContext. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.\nRetireRetailSharedContextWorkRollover. Static inference from stock code. Retires accumulated work of the shared context: +1E690 conditionally admits sorted 24-byte deferred ops from +12690 (011F7255/7282 -> 000227E0); preexisting DCB span ctx+12610..+12620, active record *[ctx+12170]; ring route 011F735E only for DCB bytes or record+68 != 0; wait at 011F753F. Source: target/handoff-row183-segment.md.\nr51-t6: Full evidence: target/ida-batch-r51-t6.tsv at 0x011F7180.
 011F7191	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

@@ -253,7 +253,7 @@ fn batch(
     Ok(())
 }
 
-/// Run the opaque list, refusing S1's console flush if its latch is set.
+/// Run the opaque list, completing any S1 material bins before S2.
 pub(super) fn run_opaque(
     mem: &mut dyn TitleMemory,
     tls_base: usize,
@@ -283,6 +283,7 @@ fn run_opaque_with(
     view_index: u32,
     calls: &mut impl Calls,
 ) -> Result<()> {
+    let mem_image = mem.global(0) - super::title_mem::PE_BIAS;
     let flags = tls_base - TLS_FLAGS;
     let selector = mem.u32_at(tls_base - TLS_SELECTOR)?;
     let inside = mem.u8_at(flags)? & 2;
@@ -319,7 +320,10 @@ fn run_opaque_with(
         }
     };
     let result = if matches!(selector, 2 | 3 | 6) {
-        run_split(mem, tls_base, record, pass)
+        run_split(mem, tls_base, record, pass, |cursor| {
+            let image = mem_image;
+            crate::startup_compute_items::CaptureFlush::list_tail(image, cursor)
+        })
     } else {
         pass(mem)
     };
@@ -336,6 +340,7 @@ fn run_split(
     tls_base: usize,
     record: usize,
     mut pass: impl FnMut(&mut dyn TitleMemory) -> Result<()>,
+    finish_bins: impl FnOnce(u32) -> Result<()>,
 ) -> Result<()> {
     let required = record + REQUIRED_PASS;
     let original = mem.u16_at(required)?;
@@ -349,14 +354,14 @@ fn run_split(
         pass(mem)
     })();
     let first = first.and(mem.write(required, &original.to_le_bytes()));
-    let flush = first.and_then(|()| mem.u8_at(latch));
-    // Leave capture mode even when S1 fails or asks for the unimplemented console flush.
-    let capture_off = mem.put_u8(capture, 0);
-    let latch_set = flush? == 1;
-    capture_off?;
-    if latch_set {
-        anyhow::bail!("AF2A0: path S console flush requested by TLS latch; refusing console encoding");
-    }
+    let flush = first.and_then(|()| {
+        if mem.u8_at(latch)? == 1 {
+            finish_bins(mem.u32_at(tls_base - TLS_ACCESS_COUNT)?)?;
+            mem.put_u8(latch, 0)?;
+        }
+        Ok(())
+    });
+    flush.and(mem.put_u8(capture, 0))?;
 
     let deferred = tls_base - TLS_DEFERRED;
     let active = tls_base - TLS_DEFERRED_ACTIVE;
@@ -629,15 +634,27 @@ mod tests {
     }
 
     #[test]
-    fn s1_flush_latch_refuses_before_s2() {
+    fn s1_flush_latch_clears_before_s2_for_already_complete_bins() {
         let mut m = split_fixture(3);
-        let mut probe = Probe {
-            latch_s1: true,
-            ..Probe::default()
-        };
-        let err = run_opaque_with(&mut m, T, L, R, 69, 0, &mut probe).unwrap_err();
-        assert!(err.to_string().contains("console flush requested"));
-        assert_eq!(probe.draws, [(0x608, 1, 0)]);
+        let mut probe = Probe { latch_s1: true, ..Probe::default() };
+        run_opaque_with(&mut m, T, L, R, 69, 0, &mut probe).unwrap();
+        assert_eq!(m.u8_at(T - TLS_FLUSH_LATCH).unwrap(), 0);
+        assert_eq!(probe.draws, [(0x608, 1, 0), (0x600, 0, 1), (0x608, 0, 1)]);
+    }
+
+    #[test]
+    fn failed_partial_flush_preserves_latch_and_refuses_s2() {
+        let mut m = split_fixture(3);
+        let err = run_split(&mut m, T, R, |m| {
+            assert_eq!(m.u8_at(T - TLS_CAPTURE)?, 1);
+            m.put_u32(T - TLS_ACCESS_COUNT, 17)?;
+            m.put_u8(T - TLS_FLUSH_LATCH, 1)
+        }, |cursor| {
+            assert_eq!(cursor, 17);
+            anyhow::bail!("flush error")
+        }).unwrap_err();
+        assert_eq!(err.to_string(), "flush error");
+        assert_eq!(m.u8_at(T - TLS_FLUSH_LATCH).unwrap(), 1);
         assert_eq!(m.u64_at(T - TLS_DEFERRED).unwrap(), u64::MAX);
         assert_restored(&m, 0x90);
     }

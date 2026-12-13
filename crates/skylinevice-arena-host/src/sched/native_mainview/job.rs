@@ -472,11 +472,17 @@ impl NativeJob for MainViewJob {
         ctx.end_job();
         let ended = unsafe { end_render_phase_job(&cells, env.tls) };
         tls_write::<u32>(env, TLS_MAIN_VIEW, saved_main_view);
-        if let Some((_, ring)) = services(ctx) {
-            ring.flush()?;
+        let flushed = services(ctx).map_or(Ok(()), |(_, ring)| ring.flush());
+        // Execute every cleanup, then preserve the operation failure even
+        // when a separate phase or constant-ring close also fails.
+        if let Err(error) = result {
+            if ended.is_err() || flushed.is_err() {
+                bail!("{error:#}; cleanup errors: phase={:?}, constants={:?}", ended.err(), flushed.err());
+            }
+            return Err(error);
         }
         ended?;
-        result
+        flushed
     }
 }
 

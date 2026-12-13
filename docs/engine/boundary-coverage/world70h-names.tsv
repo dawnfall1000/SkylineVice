@@ -1,0 +1,13 @@
+va	name	kind	comment
+0009BDC4	AcquireModelListSubmissionCredit	code	Atomic add 04000000 on packed accounting through context+12118. On success 000A933E sets TLS phase flag 8 for release by EndRenderPhaseJob.
+000A934D	MarkOutstandingSubmissionCredit	code	Set bit 3 on TLS-1190 after 0009BDC4 credit acquisition. Store at 0009C407.
+011F6728	ReleasePhaseSubmissionCredit	code	Bit 3 without bit 4 decrements packed accounting by 04000000 before testing pressure. Not an unconditional semaphore wait.
+011F6784	RollOverPressuredRenderPhase	code	Only reached on high accounting byte or circular usage above half capacity after credit release. 011F6789 clears bits 3 and 4.
+000AF8B3	SelectRemainingTessellationBins	code	Capture latch at TLS-10D4. Low four bits of TLS-10D8 select remaining bins. Zero remainder branches to 000B1771 and closes the list without a second dispatch.
+000AFC15	EncodePartialTessellationFlushCount	code	Pass 1 at 000AFA89, compute scalar base at program+F6. Write 100000 OR count, cursor minus count, 1134F and 32. Same CS674 as 00313792.
+000B16EF	DispatchPartialTessellationFlush	code	One group after list capture. Access records for metadata, indirect and geometry follow. 000B18B6 clears latch before deferred list traversal.
+0093C1CC	SelectTopDownTexturePair	code	Test DIL and CL, live wrapper in RAX when taken. 0093CDEB and 0093CE3A preserve default and live CPU frame constants respectively.
+00932BB0	PublishSceneConstantsAndLaneTextures	function	02349DD8 passes C167830. Graphics C3 object+370 and C0 texture selected through lane E6B6FEC. Active branch also publishes ID at +31E.
+0092E340	PublishSharedOneTexturePair	function	Publishes E3D1C38 to C0369F0 and C0369F2 before cascades at 02349DDD.
+0092CA40	PublishSelectedSceneTextureBanks	function	Checks byte A918A06 and dword BF0BFC0. BE45B74 indexes the BE454C0 and BE454E0 banks. Caller 02349DE7.
+00930A20	PublishSceneRecordOrDefaultTexture	function	Direct record BEFBC58 or texture E3D1C88 view at +28 to BED22CC, called by 02349E25.

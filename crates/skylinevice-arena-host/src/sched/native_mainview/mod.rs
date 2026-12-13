@@ -33,6 +33,8 @@ mod water_rdp_wrapper;
 mod water_geometry_callbacks;
 mod water_geometry_rows;
 mod water_scene_rows;
+mod water_scene_inputs;
+mod water_cascades;
 mod water_row;
 mod water_row_resources;
 mod water_row_textures;

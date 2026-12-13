@@ -2,8 +2,8 @@
 //!
 //! One shared pair of functions, used by the MainView owner (`native_mainview/job.rs`), the job-36
 //! decoration owner, and the entry cuts that take every stock caller (stock-run render-job bodies:
-//! colour picker 01317B80, decal hit 03180380, terrain callback 011F5060, ...). The ordinary entry
-//! cuts do not touch the renderer context. The opaque-world jobs also share the prefix, with
+//! colour picker 01317B80, decal hit 03180380, terrain callback 011F5060, ...). End can release a
+//! submission credit on the installed native context. The opaque-world jobs share the prefix, with
 //! their installed engine-state block taking the stock default texture bind.
 //!
 //! # `BeginRenderPhaseJob(phase rdi, type esi, wait dl)` 011F6070, store by store
@@ -37,15 +37,15 @@
 //! | flags bit 4: `[-0x1178]`, `[-0x1158]` command-segment refcount drops on the context (ctx+0x12180) | only with both cells null (nothing to drop); otherwise named refusal |
 //! | ring walk: `[-0x118C] += 1` twice, `[-0x1120]` -> `[-0x1128]`, `[-0x1118]` -> `[-0x111C]`, slot pointers `[-0x1180 + 32k]`, `[-0x1160 + 32k]` | all slot pointers null (the zero state `011F9BC0` leaves): the two null branches run (TLS stores only); a non-null slot is a console command segment: named refusal |
 //! | release of `[-0x1140]`, `[-0x1138]`, `[-0x1130]` (context refcounts), then zero `[-0x1140..-0x1118]` | cells null: only the zeroing; non-null: named refusal |
-//! | flags bit 3 (`0x8`): without bit 4 waits on the renderer worker semaphore and rolls the command context over; with bit 4 only clears bits 3-4 | bit 3 without bit 4: named refusal |
+//! | bit 3 without bit 4 releases a packed submission credit and checks pressure at 011F66D7..011F67AA | match the installed context and accounting owner, refuse a required console rollover at 011F7180 |
+//! | bit 3 set with bit 4 | clear both without touching submission credits |
 //! | `[-0x1190] = flags & ~1`, `[-0x10E0] = 0` | as stock |
 //! | tail: `[A3E9DA8]` hook, `[fs:0]-0x12BC = 0`, `[A3E9CD8]` hook, `E6B4650[tid] = -1` | as stock (hooks logged once if set) |
 //!
-//! A refusal never runs with the zero ring state `011F9BC0` leaves and no console context, so it
-//! marks a state this build cannot reach natively; the cut logs it and stops the title instead of
-//! faulting on the null context.
+//! Unowned accounting, live console segments and command rollover remain named refusals.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use sv_frame::thread_render_state;
 
 pub const PE_BIAS: usize = 0x10000;
 
@@ -65,8 +65,12 @@ const CASCADE_STATE_VA: usize = 0x0BE8_5980;
 const CASCADE_PARITY_VA: usize = 0x0BED_0A50;
 const CASCADE_STRIDE: i64 = 0x3360;
 const CASCADE_BYTE_OFFSET: i64 = 0x61B0;
+const ACCOUNTING_WORD_VA: usize = 0x0E38_4150;
+const ACCOUNTING_LIMIT_VA: usize = 0x0ABA_4028;
+const SUBMISSION_CREDIT: u32 = 0x0400_0000;
 
 // TLS offsets (`[fs:0] - N`).
+const TLS_CONTEXT: usize = 0x28;
 const TLS_THREAD_INDEX: usize = 324;
 const TLS_VTABLE_FLAG: usize = 4796;
 const TLS_INIT_MARKER: usize = 4289;
@@ -98,6 +102,8 @@ pub struct PhaseCells {
     pub ring_constant: usize,
     pub cascade_state: usize,
     pub cascade_parity: usize,
+    pub accounting_word: usize,
+    pub accounting_limit: usize,
 }
 
 impl PhaseCells {
@@ -113,6 +119,8 @@ impl PhaseCells {
             ring_constant: at(RING_CONSTANT_VA),
             cascade_state: at(CASCADE_STATE_VA),
             cascade_parity: at(CASCADE_PARITY_VA),
+            accounting_word: at(ACCOUNTING_WORD_VA),
+            accounting_limit: at(ACCOUNTING_LIMIT_VA),
         }
     }
 }
@@ -361,24 +369,27 @@ unsafe fn ensure_init_marker(tls: usize) {
     }
 }
 
-/// A state of `EndRenderPhaseJob` whose stock continuation would act on the console context.
+/// A state of `EndRenderPhaseJob` that cannot be completed on the native context.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Refusal(pub &'static str);
 
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "EndRenderPhaseJob 011F61E0: {} (stock would use the null renderer context)", self.0)
+        write!(f, "EndRenderPhaseJob 011F61E0: {}", self.0)
     }
 }
 
 impl std::error::Error for Refusal {}
 
-/// `EndRenderPhaseJob()` without any context access. `Err` names the context-dependent state
-/// found; nothing has been written to the ring cells at that point.
+/// Close the active phase. A refusal leaves the ring and outstanding credit retryable.
 ///
 /// # Safety
 /// As [`begin_render_phase_job`].
 pub unsafe fn end_render_phase_job(cells: &PhaseCells, tls: usize) -> Result<(), Refusal> {
+    unsafe { end_with_context(cells, tls, thread_render_state::current) }
+}
+
+unsafe fn end_with_context(cells: &PhaseCells, tls: usize, current: impl FnOnce() -> Option<usize>) -> Result<(), Refusal> {
     unsafe {
         ensure_init_marker(tls);
         if tls_rd::<u32>(tls, TLS_PHASE_TYPE) != 0 {
@@ -386,7 +397,7 @@ pub unsafe fn end_render_phase_job(cells: &PhaseCells, tls: usize) -> Result<(),
             if flags & 1 == 0 {
                 tls_wr::<u32>(tls, TLS_PHASE_TYPE, 0);
             } else {
-                close_ring(tls, flags)?;
+                close_ring(cells, tls, flags, current)?;
             }
         }
         // LABEL_68 tail.
@@ -399,8 +410,39 @@ pub unsafe fn end_render_phase_job(cells: &PhaseCells, tls: usize) -> Result<(),
     }
 }
 
+fn rollover_required(packed: u32, limit: u32, [size, start, end]: [u32; 3]) -> bool {
+    let (delta, borrow) = end.overflowing_sub(start);
+    let used = if borrow { delta.wrapping_add(size) } else { delta };
+    ((packed >> 8) & 0xff) > (limit >> 1) || used > (size >> 1)
+}
+
+/// 0009BDC4 adds the credit and 000A934D sets bit 3. Only the installed
+/// native block can attest to the packed word and circular credit window.
+unsafe fn release_credit(cells: &PhaseCells, tls: usize, current: Option<usize>) -> Result<(), Refusal> {
+    let ctx = current.filter(|&c| c != 0).ok_or(Refusal("missing native submission context"))?;
+    if unsafe { tls_rd::<usize>(tls, TLS_CONTEXT) } != ctx {
+        return Err(Refusal("submission context differs from guest TLS"));
+    }
+    let owner = unsafe { rd::<usize>(ctx + thread_render_state::ACCOUNTING_POINTER) };
+    if owner == 0 || owner != cells.accounting_word || owner % std::mem::align_of::<AtomicU32>() != 0 {
+        return Err(Refusal("invalid packed submission accounting owner"));
+    }
+    // 011F6728 is the locked counterpart of the title's acquisition.
+    let packed = unsafe { AtomicU32::from_ptr(owner as *mut u32) };
+    let after = packed.fetch_sub(SUBMISSION_CREDIT, Ordering::SeqCst).wrapping_sub(SUBMISSION_CREDIT);
+    let limit = unsafe { rd(cells.accounting_limit) };
+    let window = unsafe { rd(ctx + 0x12138) };
+    if rollover_required(after, limit, window) {
+        // The outstanding TLS flag is retained on refusal. Undo only our
+        // delta so a retry cannot debit twice or overwrite concurrent changes.
+        packed.fetch_add(SUBMISSION_CREDIT, Ordering::SeqCst);
+        return Err(Refusal("submission pressure requires command context rollover 011F7180"));
+    }
+    Ok(())
+}
+
 /// Ring walk of `EndRenderPhaseJob` (flags bit 0 set, phase type non-zero).
-unsafe fn close_ring(tls: usize, flags: u16) -> Result<(), Refusal> {
+unsafe fn close_ring(cells: &PhaseCells, tls: usize, flags: u16, current: impl FnOnce() -> Option<usize>) -> Result<(), Refusal> {
     unsafe {
         if flags & 0x10 != 0 && (tls_rd::<u64>(tls, TLS_SEG_A) != 0 || tls_rd::<u64>(tls, TLS_SEG_B) != 0) {
             return Err(Refusal("command segment refcount drop on the context (flags bit 4, cells -0x1178/-0x1158 set)"));
@@ -416,8 +458,8 @@ unsafe fn close_ring(tls: usize, flags: u16) -> Result<(), Refusal> {
         if tls_rd::<u64>(tls, TLS_LIST_A) != 0 || tls_rd::<u64>(tls, TLS_LIST_B) != 0 || tls_rd::<u64>(tls, TLS_LIST_C) != 0 {
             return Err(Refusal("pending command list cell (-0x1140/-0x1138/-0x1130) is set"));
         }
-        if flags & 8 != 0 && flags & 0x10 == 0 {
-            return Err(Refusal("flags bit 3 without bit 4 requests a command context rollover"));
+        if flags & 0x18 == 8 {
+            release_credit(cells, tls, current())?;
         }
         // Stock stores, null-slot branches.
         let ring_const: u32 = tls_rd(tls, TLS_RING_CONST);
@@ -431,7 +473,7 @@ unsafe fn close_ring(tls: usize, flags: u16) -> Result<(), Refusal> {
         tls_wr::<u64>(tls, TLS_LIST_C, 0);
         let mut word = flags;
         if word & 8 != 0 {
-            // bit 4 set: no semaphore wait; stock clears bits 3 and 4.
+            // Both the release and the bit-4 path clear bits 3 and 4.
             word = tls_rd::<u16>(tls, TLS_FLAGS) & 0xFFE7;
         }
         tls_wr::<u16>(tls, TLS_FLAGS, word & 0xFFFE);
@@ -442,7 +484,7 @@ unsafe fn close_ring(tls: usize, flags: u16) -> Result<(), Refusal> {
 
 static REFUSAL_LOGGED: AtomicBool = AtomicBool::new(false);
 
-/// Logs a refusal and stops the title: the stock continuation would fault on the null context.
+/// Stop before entering a console-only path or touching an unowned context.
 fn stop_on(refusal: Refusal) -> ! {
     if !REFUSAL_LOGGED.swap(true, Ordering::AcqRel) {
         sv_core::startup_guard_log::log_now(&format!("SkylineVice render phase: {refusal}"));
@@ -652,6 +694,8 @@ mod tests {
                     // The cascade byte sits at state + 0x3360*(parity^1) + 0x61B0; parity 1 -> state + 0x61B0.
                     cascade_state: base + CASCADE_STATE - 0x61B0,
                     cascade_parity: base + CASCADE_PARITY,
+                    accounting_word: base + 0x1A0,
+                    accounting_limit: base + 0x1A4,
                 },
                 tls: base + BLOCK + TLS_AT,
                 phase: base + PHASE_OBJ,
@@ -851,20 +895,108 @@ mod tests {
     }
 
     #[test]
-    fn end_refuses_pending_lists_rollover_and_segment_cells() {
+    fn end_refuses_pending_lists_missing_credit_owner_and_segment_cells() {
         let mut rig = Rig::new();
         rig.begin(45, false);
         rig.put_tls(4416, 1u64);
         assert!(rig.end().is_err());
         rig.put_tls(4416, 0u64);
         rig.put_tls(4496, 0x1009u16);
-        assert!(rig.end().is_err(), "bit 3 without bit 4");
+        assert!(rig.end().is_err(), "credit release without an installed context");
         rig.put_tls(4496, 0x1011u16);
         rig.put_tls(4472, 5u64);
         assert!(rig.end().is_err(), "bit 4 with a live segment");
         rig.put_tls(4472, 0u64);
         rig.end().unwrap();
         assert_eq!(rig.tls::<u16>(4496) & 1, 0, "bit 0 cleared; bit 4 stays when bit 3 is clear");
+    }
+
+    #[test]
+    fn pressure_tests_are_unsigned_strict_and_wrap_on_borrow() {
+        assert!(!rollover_required(0xFFFF_00FF, 0, [0, 0, 0]));
+        assert!(!rollover_required(0xFFFF_03FF, 7, [9, 7, 2]));
+        assert!(rollover_required(0xFFFF_04FF, 7, [9, 7, 2]));
+        assert!(rollover_required(0, 0, [9, 7, 3]));
+        assert!(!rollover_required(0, 0, [8, 1, 5]));
+        assert!(rollover_required(0, 0, [8, 1, 6]));
+        assert!(rollover_required(0, 0, [0, 0, 4]));
+        assert!(rollover_required(0, 0, [8, 10, 0]));
+    }
+
+    fn credit_fixture() -> (Rig, Vec<u64>) {
+        let mut rig = Rig::new();
+        rig.begin(71, false);
+        rig.put_tls(TLS_FLAGS, 0x1049u16);
+        let mut context = vec![0u64; 0x12148 / 8];
+        context[thread_render_state::ACCOUNTING_POINTER / 8] = rig.cells.accounting_word as u64;
+        rig.put_tls(TLS_CONTEXT, context.as_ptr() as usize);
+        rig.put(0x1A0, 0x0B55_03A5u32);
+        rig.put(0x1A4, 6u32);
+        (rig, context)
+    }
+
+    #[test]
+    fn matched_release_preserves_packed_bits_and_clears_phase_once() {
+        let (rig, context) = credit_fixture();
+        let ctx = context.as_ptr() as usize;
+        unsafe {
+            end_with_context(&rig.cells, rig.tls, || Some(ctx)).unwrap();
+            assert_eq!(rd::<u32>(rig.cells.accounting_word), 0x0755_03A5);
+            assert_eq!(rig.tls::<u16>(TLS_FLAGS), 0x1040);
+            assert_eq!(rig.tls::<u32>(TLS_PHASE_TYPE), 0);
+            assert_eq!(rig.tls::<u32>(TLS_RING_INDEX), 1);
+            assert_eq!(rig.phase_id(3), u32::MAX);
+            end_with_context(&rig.cells, rig.tls, || unreachable!()).unwrap();
+            assert_eq!(rd::<u32>(rig.cells.accounting_word), 0x0755_03A5);
+        }
+    }
+
+    #[test]
+    fn release_checks_tls_and_accounting_owner_before_debit() {
+        let (rig, mut context) = credit_fixture();
+        let ctx = context.as_ptr() as usize;
+        unsafe {
+            assert!(end_with_context(&rig.cells, rig.tls, || None).is_err());
+            assert!(end_with_context(&rig.cells, rig.tls, || Some(ctx + 8)).is_err());
+            context[thread_render_state::ACCOUNTING_POINTER / 8] += 4;
+            assert!(end_with_context(&rig.cells, rig.tls, || Some(ctx)).is_err());
+            assert_eq!(rd::<u32>(rig.cells.accounting_word), 0x0B55_03A5);
+            assert_eq!(rig.tls::<u16>(TLS_FLAGS), 0x1049);
+            assert_eq!(rig.tls::<u32>(TLS_RING_INDEX), u32::MAX);
+        }
+    }
+
+    #[test]
+    fn pressure_refusal_and_retry_release_only_one_credit() {
+        let (mut rig, mut context) = credit_fixture();
+        let ctx = context.as_ptr() as usize;
+        rig.put(0x1A4, 5u32);
+        unsafe {
+            let end = || end_with_context(&rig.cells, rig.tls, || Some(ctx));
+            assert!(end().unwrap_err().0.contains("011F7180"));
+            assert_eq!(rd::<u32>(rig.cells.accounting_word), 0x0B55_03A5);
+            wr(rig.cells.accounting_limit, 6u32);
+            context[0x12140 / 8] = 4;
+            assert!(end().unwrap_err().0.contains("011F7180"));
+            assert_eq!(rig.tls::<u16>(TLS_FLAGS), 0x1049);
+            assert_eq!(rig.tls::<u32>(TLS_RING_INDEX), u32::MAX);
+            assert_eq!(rig.tls::<u32>(TLS_PHASE_TYPE), 71);
+            context[0x12140 / 8] = 0;
+            end().unwrap();
+            assert_eq!(rd::<u32>(rig.cells.accounting_word), 0x0755_03A5);
+            assert_eq!(rig.tls::<u16>(TLS_FLAGS), 0x1040);
+        }
+    }
+
+    #[test]
+    fn segment_flag_skips_credit_release_and_clears_both_bits() {
+        let (mut rig, _context) = credit_fixture();
+        rig.put_tls(TLS_FLAGS, 0x1059u16);
+        unsafe {
+            end_with_context(&rig.cells, rig.tls, || unreachable!()).unwrap();
+            assert_eq!(rd::<u32>(rig.cells.accounting_word), 0x0B55_03A5);
+            assert_eq!(rig.tls::<u16>(TLS_FLAGS), 0x1040);
+        }
     }
 
     impl Rig {

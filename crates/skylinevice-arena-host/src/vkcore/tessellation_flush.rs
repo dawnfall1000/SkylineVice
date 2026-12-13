@@ -3,14 +3,15 @@ use super::*;
 use crate::startup_reader_draws::{BufferSlice, SlotTarget, Table, TexelBinding};
 use sv_shader::{Comp, DescKind};
 
-fn scalars(cursor: u32) -> Result<[u32; 4]> {
-    ensure!(cursor & 15 == 15, "CS674 flush before bin 15 at cursor {cursor:#x}");
-    // USER[2..6]. The second word is the first bin in this group.
-    Ok([0x0010_0010, cursor & !15, 0x0001_134f, 32])
+// Full groups arrive before 0031384E increments the cursor. The
+// 000AF8B3 list tail receives the next free index after all increments.
+pub(super) fn scalars(first: u32, count: u32) -> Result<[u32; 4]> {
+    ensure!(first & 15 == 0 && (1..=16).contains(&count), "invalid CS674 range {first}+{count}");
+    Ok([0x0010_0000 | count, first, 0x0001_134f, 32])
 }
 
-pub(super) fn prepare(image: usize, plan: &BindPlan, cursor: u32) -> Result<(ComputeBinds, [u32; 4])> {
-    let values = scalars(cursor)?;
+pub(super) fn prepare(image: usize, plan: &BindPlan, first: u32, count: u32) -> Result<(ComputeBinds, [u32; 4])> {
+    let values = scalars(first, count)?;
     ensure!(plan.bindings.len() == 3, "CS674 requires three output descriptors");
     let buffers = crate::startup_meshlet_resources::tessellation_buffers(image)?;
     let mut binds = ComputeBinds::default();
@@ -66,16 +67,19 @@ mod tests {
 
     #[test]
     fn flush_scalar_block_starts_at_the_first_bin_of_each_group() -> Result<()> {
-        assert_eq!(scalars(15)?, [0x100010, 0, 0x1134f, 32]);
-        assert_eq!(scalars(31)?, [0x100010, 16, 0x1134f, 32]);
-        assert_eq!(scalars(0x12ff)?, [0x100010, 0x12f0, 0x1134f, 32]);
+        assert_eq!(scalars(0, 16)?, [0x100010, 0, 0x1134f, 32]);
+        assert_eq!(scalars(16, 16)?, [0x100010, 16, 0x1134f, 32]);
+        assert_eq!(scalars(0x12f0, 16)?, [0x100010, 0x12f0, 0x1134f, 32]);
         Ok(())
     }
 
     #[test]
-    fn flush_requires_the_last_bin() {
-        for cursor in [0, 1, 14, 16, 30, 32, 0x12fe] {
-            assert!(scalars(cursor).is_err());
+    fn tail_uses_only_remaining_bins() {
+        for count in 1..16 {
+            assert_eq!(scalars(32, count).unwrap(), [0x100000 | count, 32, 0x1134f, 32]);
         }
+        assert!(scalars(0, 0).is_err());
+        assert!(scalars(16, 17).is_err());
+        assert!(scalars(15, 1).is_err());
     }
 }

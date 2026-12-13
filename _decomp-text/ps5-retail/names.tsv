@@ -1154,6 +1154,7 @@ va	name	kind
 0009BB34	LoadWorldPassOutputGeometry	code
 0009BB48	BeginInlineModelItemSelection	code
 0009BB56	CheckWorldItemMeshletSet	code
+0009BDC4	AcquireModelListSubmissionCredit	code
 0009BEE4	call_sceAgcCbSetShRegisterRangeDirect_9bee4	code
 0009BF1F	call_sceAgcCbSetShRegisterRangeDirect_9bf1f	code
 0009C2F3	EmitAlternateWorldMeshletBlocks	code
@@ -1304,6 +1305,7 @@ va	name	kind
 000A8F44	call_sceAgcCbSetShRegisterRangeDirect_a8f44	code
 000A9076	call_sceAgcCbSetShRegisterRangeDirect_a9076	code
 000A9148	call_sceAgcCbSetShRegisterRangeDirect_a9148	code
+000A934D	MarkOutstandingSubmissionCredit	code
 000A954F	call_sceAgcJumpPatchSetTarget_0300_a954f	code
 000A9A2C	call_sceAgcJumpPatchSetTarget_0300_a9a2c	code
 000A9AA3	call_sceAgcCbSetShRegisterRangeDirect_a9aa3	code
@@ -1434,6 +1436,8 @@ va	name	kind
 000AF2B4	reference___stack_chk_guard_af2b4	code
 000AF4CC	def_AF3D2	code
 000AF56C	def_AF493	code
+000AF8B3	SelectRemainingTessellationBins	code
+000AFC15	EncodePartialTessellationFlushCount	code
 000AFCA6	call_sceAgcCbSetShRegisterRangeDirect_afca6	code
 000AFECB	call_sceAgcDcbSetShRegistersIndirect_afecb	code
 000B03B2	call_memcpy_b03b2	code
@@ -15353,6 +15357,7 @@ va	name	kind
 0092C296	LoadRetailRdpC6F8AAEEForScene	code
 0092C890	BindBillboardStructuredRing44	function
 0092C920	SelectBillboardStructuredRingBase	code
+0092CA40	PublishSelectedSceneTextureBanks	function
 0092CD20	BindCtxClass0PointerFromRecordBySemantic	function
 0092CF6E	ReadFrameTexture3D781CDASemantic	code
 0092CF76	LoadFrameTexture3D781CDA	code
@@ -15362,6 +15367,7 @@ va	name	kind
 0092E0D0	ReplaceLegacyTextureSlotRefAndRelease	function
 0092E1F9	call_sceKernelWaitSema_92e1f9	code
 0092E208	RollOverRetailContextRetirementQueue	code
+0092E340	PublishSharedOneTexturePair	function
 0092EC51	reference___stack_chk_guard_92ec51	code
 0092F0A5	LoadSynthesized8192ViewForC0_0092F0A5	code
 0092F13C	LoadSynthesized256ViewForC0_0092F13C	code
@@ -15376,6 +15382,7 @@ va	name	kind
 00930790	ReleaseAndSetSlotRecordGroupAcbBound	function
 009308D0	ReplaceLegacyConstantSlotRefAndRelease	function
 009309F9	call_sceKernelWaitSema_9309f9	code
+00930A20	PublishSceneRecordOrDefaultTexture	function
 00930E30	BindRetailCascadeSceneTextures	function
 00930E85	LoadRetailCascadeComparisonWrapper	code
 00931162	ReadRetailCascadeComparisonSemantic	code
@@ -15383,6 +15390,7 @@ va	name	kind
 00931475	SelectRetailDefaultCascadeTextures	code
 00931B10	PublishRenderPhaseSceneResources	function
 00931DBF	ReadRetailPackedColorForSampleBinding	code
+00932BB0	PublishSceneConstantsAndLaneTextures	function
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function
 009331C0	BindDepthPyramidMipAndParameters	function
@@ -15435,6 +15443,7 @@ va	name	kind
 0093AA56	TailBindTopDownWithLiveSelection	code
 0093C190	BindTopDownCascadeAndWeatheringInputs	function
 0093C1BF	LoadTopDownComparisonSemantic	code
+0093C1CC	SelectTopDownTexturePair	code
 0093C1DD	SelectOneScalarForTopDownComparison	code
 0093C2E5	SelectOneScalarForWeatheringSample	code
 0093CE02	LoadTopDownComparisonBacking	code
@@ -31102,6 +31111,8 @@ va	name	kind
 011F61E0	EndRenderPhaseJob	function
 011F61F1	reference___stack_chk_guard_11f61f1	code
 011F640B	reference___stack_chk_guard_11f640b	code
+011F6728	ReleasePhaseSubmissionCredit	code
+011F6784	RollOverPressuredRenderPhase	code
 011F6F40	call___stack_chk_fail_11f6f40	code
 011F6F60	ComposeRetailContextMatrixPair80And280	function
 011F7070	ComposeRetailContextMatrixPair180And380	function

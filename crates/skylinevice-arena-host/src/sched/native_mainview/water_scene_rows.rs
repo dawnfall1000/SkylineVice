@@ -21,9 +21,9 @@ fn wrapped(mem: &dyn TitleMemory, cell: u32) -> Result<Bound> {
     Ok(Bound::record(field(mem, texture, 0x28)?))
 }
 
-fn scene_buffer(mem: &dyn TitleMemory, cell: u32) -> Result<Bound> {
+pub(super) fn scene_buffer(mem: &dyn TitleMemory, cell: u32) -> Result<Bound> {
     let texture = mem.global_ptr(cell)?;
-    if texture == 0 && matches!(cell, 0x0B9A_AD40 | 0x0B9A_AD50) {
+    if texture == 0 && matches!(cell, 0x0B9A_AD40 | 0x0B9A_AD50 | 0x0D6F_F308 | 0x0D6F_F2E8) {
         // Row 180 leaves the guest cell empty for a replaced structured
         // root or its full-range alias. Reacquire on consumption so a
         // persistent job table never pins a previous frame's generation.
@@ -40,7 +40,7 @@ fn scene_buffer(mem: &dyn TitleMemory, cell: u32) -> Result<Bound> {
                     range: info.range,
                     shader_offset: 0,
                     element_stride: Some(stride),
-                    format: None,
+                    format: owner.format(),
                     lease: owner,
                 })
             })));

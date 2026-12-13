@@ -516,7 +516,7 @@ fn flush_frame_constants(live: Live, job: OpaqueListJob, jc: &mut JobCtx<'_>) {
     wr(live.at(0x0E63_A7E0) + selector + live.tid, 1u8);
 }
 
-fn finish_effect(live: Live, job: OpaqueListJob, jc: &mut JobCtx<'_>, cells: &PhaseCells) {
+fn finish_effect(live: Live, job: OpaqueListJob, jc: &mut JobCtx<'_>, cells: &PhaseCells) -> Result<()> {
     // 011FF744..750, 011FF885..88F and their weak-hook arms null-check fs:-1008.
     unsafe {
         let finish: extern "sysv64" fn(f32) = std::mem::transmute(live.at(0x011F_F620));
@@ -546,13 +546,9 @@ fn finish_effect(live: Live, job: OpaqueListJob, jc: &mut JobCtx<'_>, cells: &Ph
         live.set_state(0x12200, 0x12270, 28, rd::<[u32; 4]>(live.at(0x09AB_F440)));
     }
     wr(live.tls(4240), 0u8);
-    if let Err(refusal) = unsafe { end_render_phase_job(cells, live.env.tls) } {
-        job.note(&format!("011F61E0: {refusal}; skipped console ring close"));
-        // Preserve the phase-visible tail; don't consume another owner's console ring.
-        wr(live.tls(4796), 0u8);
-        wr(cells.phase_ids + 4 * live.tid, u32::MAX);
-    }
+    let ended = unsafe { end_render_phase_job(cells, live.env.tls) };
     jc.sync_deferred();
+    ended.map_err(Into::into)
 }
 
 impl NativeJob for OpaqueListJob {
@@ -610,14 +606,13 @@ impl NativeJob for OpaqueListJob {
             live.call(0x0120_0E10);
         }
         jc.sync_deferred();
-        if let Err(error) = run_list(live, *self, phase) {
-            self.note(&format!(
-                "AF2A0: list run failed: {error:#}; running the job tail"
-            ));
-        }
-        finish_effect(live, *self, jc, &cells);
+        let list = run_list(live, *self, phase);
+        let ended = finish_effect(live, *self, jc, &cells);
         drop(scope);
-        Ok(())
+        if let (Err(first), Err(tail)) = (&list, &ended) {
+            anyhow::bail!("AF2A0: {first:#}; phase close also failed: {tail:#}");
+        }
+        list.and(ended)
     }
 }
 

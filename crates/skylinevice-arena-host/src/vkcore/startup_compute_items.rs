@@ -324,9 +324,23 @@ impl CaptureFlush {
         if cursor & 15 != 15 {
             return Ok(None);
         }
-        let route = route(image, name, &ready, id)?;
-        let (binds, values) = tessellation_flush::prepare(image, &route.plan, cursor)?;
-        Ok(Some(Self { route, binds, values }))
+        Self::group(image, route(image, name, &ready, id)?, cursor & !15, 16).map(Some)
+    }
+
+    fn group(image: usize, route: Arc<Route>, first: u32, count: u32) -> Result<Self> {
+        let (binds, values) = tessellation_flush::prepare(image, &route.plan, first, count)?;
+        Ok(Self { route, binds, values })
+    }
+
+    /// 000AF89D..000B18B6. The prior compute barrier already made the
+    /// bin, indirect and geometry writes visible to their next consumers.
+    pub(crate) fn list_tail(image: usize, cursor: u32) -> Result<()> {
+        let count = cursor & 15;
+        if count == 0 {
+            return Ok(());
+        }
+        let (name, ready, id) = crate::startup_meshlet_tessellation::tessellation_flush_route(image)?;
+        Self::group(image, route(image, name, &ready, id)?, cursor - count, count)?.record(image)
     }
 
     pub(crate) fn record(self, image: usize) -> Result<()> {
@@ -340,7 +354,7 @@ impl CaptureFlush {
         })?;
         ensure!(recorded, "missing CS674 recording");
         sv_core::startup_guard_log::observe_once("meshlet flush recorded", 674, || {
-            format!("CS674 first bin={} groups=1", self.values[1])
+            format!("CS674 first bin={} bins={} groups=1", self.values[1], self.values[0] & 0xffff)
         });
         Ok(())
     }

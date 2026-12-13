@@ -54,6 +54,13 @@ fn update_constants(mem: &ImageMemory, tables: &mut BindTables) {
     tables.mark_frame_dirty();
 }
 
+fn publish_rdp(mem: &mut ImageMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
+    super::water_rdp::prefix(mem, tls, tables)?;
+    super::water_rdp_constants::publish(mem, tls, tables)?;
+    super::water_rdp_wrapper::publish(mem, tls, tables)?;
+    Ok(())
+}
+
 pub(super) fn publish(
     mem: &mut ImageMemory,
     env: JobEnv,
@@ -76,9 +83,7 @@ pub(super) fn publish(
     let shared = active == key(0x0BF6_DD38)? || active == key(0x0BED_1C68)?
         || active == key(0x0D65_C1D0)?;
     if shared {
-        super::water_rdp::prefix(mem, env.tls, tables)?;
-        super::water_rdp_constants::publish(mem, env.tls, tables)?;
-        super::water_rdp_wrapper::publish(mem, env.tls, tables)?;
+        publish_rdp(mem, env.tls, tables)?;
     }
     // 023499FD runs on both paths. The original CPU writer only uses
     // cosf/tanf and conditional context dirty stores. TLS is staged.
@@ -94,7 +99,10 @@ pub(super) fn publish(
     super::water::scene_selection(mem, env.tls, tables)?;
     super::water_frame_array::publish(mem, tables, declare)?;
     crate::native_geometry::mesh_route::publish_top_down_frame(mem, env.image, tables)?;
-    bail!("row 22 requires 00932BB0 at 02349DD8: instance={id:x?} active={active:x} shared_rdp={shared}")
+    super::water_scene_inputs::publish(mem, tables)?;
+    publish_rdp(mem, env.tls, tables)?;
+    super::water_rdp::buffers(mem, env.tls, tables)?;
+    bail!("row 22 requires 01652EC0 at 02349ECD: instance={id:x?} active={active:x} shared_rdp={shared}")
 }
 
 #[cfg(test)]

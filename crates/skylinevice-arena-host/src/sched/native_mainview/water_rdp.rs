@@ -25,6 +25,20 @@ fn indexed(mem: &dyn TitleMemory, global: u32, index: i64) -> Result<usize> {
     Ok(mem.u64_at(address)? as usize)
 }
 
+// Repeated at 02349E2F..02349EC6 after the second 0164DB80.
+pub(super) fn buffers(mem: &dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
+    let rotating = super::water_inputs::rotating_shell(mem, tls, 0x0D6F_F2F0)?;
+    let mut bind = |semantic, bound| -> Result<()> {
+        tables.bind(Route::Graphics, SlotClass::C0, mem.u16_at(mem.global(semantic))?, bound)?;
+        Ok(())
+    };
+    bind(0x0C03_6AA8, Bound::record(child(mem, rotating, 0x28)?))?;
+    for (semantic, cell) in [(0x0C03_6AAA, 0x0D6F_F308), (0x0C03_6AA4, 0x0D6F_F2F8), (0x0C03_6AAC, 0x0D6F_F2E8)] {
+        bind(semantic, super::water_scene_rows::scene_buffer(mem, cell)?)?;
+    }
+    Ok(())
+}
+
 pub(super) fn prefix(mem: &dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
     let mut publish = |semantic, record| -> Result<()> {
         let id = mem.u16_at(mem.global(semantic))?;
@@ -44,11 +58,12 @@ pub(super) fn prefix(mem: &dyn TitleMemory, tls: usize, tables: &mut BindTables)
     publish(0x0C03_6AC8, child(mem, child(mem, wrapper, 8)?, 0x28)?)?;
     publish(0x0C03_6ACA, wrapped(0x0D0B_5500)?)?;
 
-    let rotating = super::water_inputs::rotating_shell(mem, tls, 0x0D6F_F2F0)?;
-    publish(0x0C03_6AA8, child(mem, rotating, 0x28)?)?;
-    publish(0x0C03_6AAA, texture(0x0D6F_F308)?)?;
-    publish(0x0C03_6AA4, texture(0x0D6F_F2F8)?)?;
-    publish(0x0C03_6AAC, texture(0x0D6F_F2E8)?)?;
+    buffers(mem, tls, tables)?;
+    let mut publish = |semantic, record| -> Result<()> {
+        let id = mem.u16_at(mem.global(semantic))?;
+        tables.bind(Route::Graphics, SlotClass::C0, id, Bound::record(record))?;
+        Ok(())
+    };
     publish(0x0C03_6AA6, wrapped(0x0D6F_F300)?)?;
     publish(0x0C03_6AAE, wrapped(0x0C04_2D10)?)?;
     // 0164E900 tests the inner texture before loading its view at +28h.
