@@ -14,6 +14,25 @@ pub(crate) static HANDLER: HalfParam = HalfParam;
 // (attr9, PCs 130h/234h). The selector, not the destination half, picks LO.
 pub(crate) const F16_LOW_INPUT: u32 = 0x10;
 
+// PS5628 attr6.w (PC38/50) selects the low half of MS5623's 300606.
+// Only admit this input flag when the linked producer and all reads prove it.
+pub(crate) const F16_INPUT_20: u32 = 0x20;
+
+pub(crate) fn proven_input_20(
+    pixel: &crate::StageInput<'_>, prog: &crate::decode::Program, cfg: &crate::cfg::Cfg,
+    attr: usize, output: u32,
+) -> bool {
+    let semantic = location(output);
+    let input = F16_INPUT_20 << 16 | semantic;
+    output >> 16 == F16_PAIR_FLAG
+        && pixel.inputs.get(attr) == Some(&input)
+        && pixel.inputs.iter().filter(|w| location(**w) == semantic).count() == 1
+        && pixel.interpolants.iter().filter(|(ps, vs)| {
+            location(*ps) == semantic || vs.is_some_and(|word| location(word) == semantic)
+        }).copied().eq([(input, Some(output))])
+        && low_only(prog, cfg, attr, false)
+}
+
 pub(crate) fn low_only(
     prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, attr: usize, allow_unread: bool,
 ) -> bool {
@@ -95,7 +114,8 @@ impl InstLower for HalfParam {
             return Err(fail(cx, "attribute has no FXDB semantic"));
         };
         let low = word >> 16 == F16_LOW_INPUT;
-        if (word >> 16 != F16_PAIR_FLAG && !low) || (word >> 8) & 255 != 0 {
+        let input_20 = word >> 16 == F16_INPUT_20;
+        if (word >> 16 != F16_PAIR_FLAG && !low && !input_20) || (word >> 8) & 255 != 0 {
             return Err(fail(cx, "attribute is not an is_f16 (packed binary16 pair) semantic"));
         }
         if low && (p.high || cx.input.inputs.iter().filter(|w| location(**w) == location(word)).count() != 1) {
@@ -112,6 +132,9 @@ impl InstLower for HalfParam {
             return Err(fail(cx, "ambiguous interpolant or VS output is not the same is_f16 semantic"));
         }
         let cfg = crate::cfg::build(cx.prog).map_err(|e| fail(cx, &e.to_string()))?;
+        if input_20 && !proven_input_20(cx.input, cx.prog, &cfg, p.attr as usize, *vs) {
+            return Err(fail(cx, "flag 0x20 requires a unique packed producer and paired low reads"));
+        }
         let (lo, hi) = f16_locations(location(word)).map_err(|e| fail(cx, &e.to_string()))?;
         let var_loc = if low_producer {
             if !low_only(cx.prog, &cfg, p.attr as usize, false) {
@@ -388,6 +411,24 @@ mod tests {
         let mut after = tail.to_vec();
         after.push(0x7e00_0309); // the second taken successor remains live
         assert!(!v9_dead(&after));
+    }
+
+    #[test]
+    fn interp16_flag_20_uses_the_proven_low_selector() -> anyhow::Result<()> {
+        let code = [0xd742_0005u32, 0x0002_00c6, 0xd75a_0005, 0x0416_02c6, 0xbf81_0000]
+            .into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut ps = crate::StageInput::new(crate::StageKey::default(), Stage::Pixel, &code);
+        ps.shader_registers.extend([(0x1b3, 2), (0x1b4, 2)]);
+        ps.inputs = (0..6).chain([0x200006]).collect();
+        ps.interpolants = vec![(0x200006, Some(0x300606))];
+        let result = crate::lower(&ps, &crate::Options::default())?;
+        assert!(result.inputs.iter().any(|s| s.builtin.is_none() && s.location == 6));
+        assert!(!result.inputs.iter().any(|s| s.builtin.is_none() && s.location == 14));
+        for output in [0x100606, 0x200606, 0x300607] {
+            ps.interpolants[0].1 = Some(output);
+            assert!(crate::lower(&ps, &crate::Options::default()).is_err());
+        }
+        Ok(())
     }
 
     #[test]

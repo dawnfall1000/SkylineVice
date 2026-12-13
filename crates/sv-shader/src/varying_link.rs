@@ -149,7 +149,17 @@ fn reserve_halves(
     // Reserve all uncontested high halves first. Otherwise a remap could
     // steal a later export's location. Keep unread producer outputs occupied.
     let mut collisions = BTreeSet::new();
+    for (attr, &input) in pixel.inputs.iter().enumerate() {
+        if input >> 16 == crate::interp16::F16_INPUT_20 {
+            let semantic = location(input);
+            let mut outputs = vertex.outputs.iter().copied().filter(|w| location(*w) == semantic);
+            ensure!(outputs.next().is_some_and(|output| {
+                crate::interp16::proven_input_20(pixel, decoded, cfg, attr, output)
+            }) && outputs.next().is_none(), "unproven flag 0x20 input for semantic {semantic}");
+        }
+    }
     for &word in &vertex.outputs {
+        ensure!(word >> 16 != crate::interp16::F16_INPUT_20, "unsupported flag 0x20 producer {word:#x}");
         let low_producer = word >> 16 == crate::interp16::F16_LOW_INPUT;
         if word >> 16 != crate::io::F16_PAIR_FLAG && !low_producer {
             continue;
@@ -170,6 +180,9 @@ fn reserve_halves(
                 "low-only is_f16 linkage mismatch for semantic {semantic}: declared={declared} links={links}");
         }
         for (attr, &input) in pixel.inputs.iter().enumerate().filter(|(_, w)| location(**w) == semantic) {
+            if input >> 16 == crate::interp16::F16_INPUT_20 {
+                continue; // Already proved against this unique packed output above.
+            }
             let mut links = pixel.interpolants.iter().filter(|(ps, _)| *ps == input);
             ensure!(links.next().is_some_and(|(_, vs)| *vs == Some(word)) && links.next().is_none(),
                 "ambiguous is_f16 linkage for semantic {semantic}");
@@ -431,6 +444,26 @@ mod tests {
         assert!(plan(&vs, &ps).is_err());
         ps.inputs[9] = 0x20000a;
         ps.interpolants = vec![(0x20000a, Some(0x300a0a))];
+        assert_eq!(plan(&vs, &ps)?.half[&10], 9);
+        let plain = [0xc800_2400u32, 0xc801_2401, 0xbf81_0000].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let partial = [0xd742_0007u32, 0x0002_0009, 0xbf81_0000].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        for invalid in [&high, &absent, &plain, &partial] {
+            ps.code = invalid;
+            assert!(plan(&vs, &ps).is_err());
+        }
+        ps.code = &low;
+        ps.interpolants.push((0x20000a, Some(0x300a0a)));
+        assert!(plan(&vs, &ps).is_err());
+        ps.interpolants.pop();
+        ps.inputs.push(0x20000a);
+        assert!(plan(&vs, &ps).is_err());
+        ps.inputs.pop();
+        for output in [0x100a0a, 0x200a0a, 0x0a0a] {
+            vs.outputs[0] = output;
+            ps.interpolants[0].1 = Some(output);
+            assert!(plan(&vs, &ps).is_err());
+        }
+        vs.outputs.clear();
         assert!(plan(&vs, &ps).is_err());
         Ok(())
     }

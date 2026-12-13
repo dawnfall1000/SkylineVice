@@ -548,6 +548,24 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     if !uploaded.is_empty() {
         let chain = detile_levels(&layout, uploaded.start - skipped..uploaded.end - skipped, &source)?;
         drop(source);
+        if d.kind == 2 && d.cnt == 6 {
+            static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *TRACE.get_or_init(|| std::env::var("SKYLINEVICE_TRACE_CUBE_UPLOAD").as_deref() == Ok("1")) {
+                use std::fmt::Write;
+                let mut line = format!(
+                    "SkylineVice streamed cube pre-upload backing={backing:#x} image={:?} mip:bytes_per_layer:equal_to_face0",
+                    native.image.image
+                );
+                for (level, bytes) in uploaded.clone().zip(&chain) {
+                    if let Some((size, mask)) = cube_face_equality(bytes) {
+                        let _ = write!(line, " {level}:{size}:{mask:#04x}");
+                    } else {
+                        let _ = write!(line, " {level}:invalid");
+                    }
+                }
+                sv_core::startup_guard_log::log_now(&line);
+            }
+        }
         let upload = tex::streamed_upload().ok_or_else(|| {
             count(&UPLOAD_FAILURES, 1);
             unserved("native streamed texture uploader unavailable".to_owned());
@@ -617,6 +635,22 @@ fn read_level(layout: &TxdLayout, level: u32, data: usize, source: &mut [u8]) ->
         }
     }
     Ok(())
+}
+
+/// Each bit names a tight layer whose bytes match layer zero exactly.
+fn cube_face_equality(bytes: &[u8]) -> Option<(usize, u8)> {
+    if bytes.is_empty() || bytes.len() % 6 != 0 {
+        return None;
+    }
+    let size = bytes.len() / 6;
+    let first = &bytes[..size];
+    let mut mask = 1u8;
+    for (index, face) in bytes.chunks_exact(size).enumerate().skip(1) {
+        if face == first {
+            mask |= 1 << index;
+        }
+    }
+    Some((size, mask))
 }
 
 /// Detile `levels` (all layers each) into tight bytes (the TXD eager path's `detile_mip`).
@@ -746,6 +780,16 @@ pub unsafe extern "sysv64" fn skylinevice_streamed_texture_view(image: usize, ba
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streamed_cube_compares_entire_tight_faces_against_the_first() {
+        let varied = [1, 2, 1, 3, 1, 2, 2, 1, 0, 2, 1, 2];
+        assert_eq!(cube_face_equality(&varied), Some((2, 0b100101)));
+        assert_eq!(cube_face_equality(&[1, 2, 3, 4, 5, 6]), Some((1, 1)));
+        assert_eq!(cube_face_equality(&[9; 24]), Some((4, 0x3f)));
+        assert_eq!(cube_face_equality(&[]), None);
+        assert_eq!(cube_face_equality(&[9; 13]), None);
+    }
 
     #[test]
     fn streamed_cube_prefix_clips_regions_and_stops_before_unreadable_pages() {
