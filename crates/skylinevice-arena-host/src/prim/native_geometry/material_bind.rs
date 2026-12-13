@@ -322,14 +322,15 @@ pub(super) enum ModelLayout {
     Interior,
     SingleInterior,
     Structure,
-    Grass,
+    Grass { words: usize },
     Layered { words: usize, layered: usize },
 }
 
 fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
     match (name, ordinal) {
         ("structure_lod_wetness", 0..=2) => Some(ModelLayout::Structure),
-        ("terrain_lod_grass_wetness", 1..=3) => Some(ModelLayout::Grass),
+        ("terrain_lod_grass_wetness", 1..=3) => Some(ModelLayout::Grass { words: 4 }),
+        ("terrain_lod_2lyr_grass_wetness", 1..=3) => Some(ModelLayout::Grass { words: 8 }),
         _ => None,
     }
 }
@@ -345,6 +346,143 @@ const STANDARD: ModelLayout = ModelLayout::Layered { words: 6, layered: 3 };
 const DIRT: ModelLayout = ModelLayout::Layered { words: 7, layered: 4 };
 const EMISSIVE_DIRT: ModelLayout = ModelLayout::Layered { words: 8, layered: 4 };
 const MATERIAL_PAIRS: &[MaterialPair] = &[
+    // Direct MS variants. Same pixel program as the corresponding
+    // list pass, same USER2+560 record and mesh word 2. MS2844 loads
+    // at 6D8/738. The meshlet base and stride stay direct-draw inputs.
+    // standard_fabric_dirt
+    (26, (2805, 0xb8ee_c0c3_8029_c4e2), (3091, 0xf935_2d20_5c3a_e9f6), 0x560, DIRT),
+    (27, (2806, 0x8333_6998_0e14_5579), (3092, 0xdb89_cf0f_790a_6092), 0x560, DIRT),
+    // standard_lod_ground
+    (26, (2844, 0x58b4_6dcc_9387_67ee), (3129, 0xeb34_b598_5d89_992f), 0x560, STANDARD),
+    (27, (2845, 0x466b_13ad_5f4c_34a5), (3130, 0x6679_3f30_4e82_b18b), 0x560, STANDARD),
+    // standard_anisotropy
+    (26, (3335, 0xedfc_c0ff_c2f7_ff57), (3633, 0x91f6_4123_2028_1866), 0x560, ANISOTROPY),
+    (27, (3336, 0xda4f_9e95_305a_ed4b), (3634, 0xaa9a_f45a_4c77_407a), 0x560, ANISOTROPY),
+    // standard_anisotropy_dirt
+    (26, (3382, 0x9c6c_20ab_6708_0f00), (3656, 0xdd54_7f0f_1ac8_01a5), 0x560, EMISSIVE_DIRT),
+    (27, (3383, 0x665b_d488_cd14_37a6), (3657, 0x4163_1bdf_2be3_e8ca), 0x560, EMISSIVE_DIRT),
+    // standard_anisotropy_dirt_plus_normal
+    (26, (3426, 0xec31_8cb5_91ce_29da), (3679, 0xe974_cedf_2bf8_dc04), 0x560, ANISOTROPY_DIRT_NORMAL),
+    (27, (3427, 0xcd2b_bd80_23e8_72c7), (3680, 0x097a_25f0_8435_8ce2), 0x560, ANISOTROPY_DIRT_NORMAL),
+    // standard_bumpoffset
+    (26, (3513, 0xe57b_d559_9ae9_5c64), (3741, 0x2ce8_ca54_c799_792a), 0x560, STANDARD),
+    (27, (3514, 0x1798_64c1_be87_6e17), (3742, 0x2b9e_5aac_6498_5d0e), 0x560, STANDARD),
+    // standard_cutout_hbb
+    (26, (2844, 0x58b4_6dcc_9387_67ee), (3862, 0xeb31_7f10_2b7e_80cf), 0x560, STANDARD),
+    (27, (2845, 0x466b_13ad_5f4c_34a5), (3863, 0x9782_9d71_a7b1_8451), 0x560, STANDARD),
+    // standard_cutout_hbb_ground
+    (26, (2844, 0x58b4_6dcc_9387_67ee), (3874, 0x646b_95c7_6591_9b05), 0x560, STANDARD),
+    (27, (2845, 0x466b_13ad_5f4c_34a5), (3875, 0xa05c_57b3_6701_4d3f), 0x560, STANDARD),
+    // standard_dirt
+    (26, (3805, 0xf24b_c559_1a38_c281), (4044, 0xa10d_6021_9df8_1b60), 0x560, DIRT),
+    (27, (3806, 0x4596_b9b4_4395_d5ed), (4045, 0x6b9e_ba31_1440_dd68), 0x560, DIRT),
+    // standard_dirt_cutout
+    (26, (3911, 0xa3fe_8810_14a5_f2a6), (4111, 0xa012_721f_3c29_eaf0), 0x560, DIRT),
+    (27, (3912, 0x60b8_895d_b8ea_edec), (4112, 0x00e5_1dd6_f57c_0008), 0x560, DIRT),
+    // standard_dirt_cutout_ground
+    (26, (3911, 0xa3fe_8810_14a5_f2a6), (4124, 0x5519_1f29_7c8b_0aff), 0x560, DIRT),
+    (27, (3912, 0x60b8_895d_b8ea_edec), (4125, 0x6c1c_ce58_7ead_1103), 0x560, DIRT),
+    // standard_dirt_ground
+    (26, (3805, 0xf24b_c559_1a38_c281), (4166, 0x2b7a_fa73_f177_1879), 0x560, DIRT),
+    (27, (3806, 0x4596_b9b4_4395_d5ed), (4167, 0xb141_044f_dab2_58de), 0x560, DIRT),
+    // standard_dirt_pxm
+    (27, (3973, 0xb203_a7a7_66e7_c405), (4186, 0xc91a_7034_9c92_a120), 0x560, DIRT),
+    // standard_dirt_pxm_ground
+    (27, (3973, 0xb203_a7a7_66e7_c405), (4197, 0x5f6a_623c_f591_4b9a), 0x560, DIRT),
+    // standard_dynamictint
+    (26, (4057, 0xdb46_b0b3_7aae_7c92), (4253, 0x9793_ce45_6e54_8db2), 0x560, STANDARD),
+    (27, (4058, 0x37e8_f05b_b82a_d099), (4254, 0xafff_9995_b8f4_0198), 0x560, STANDARD),
+    // standard_emissive_layer
+    (26, (4203, 0x110f_c429_ddce_95c7), (4329, 0x58b7_be62_be07_713e), 0x560, ANISOTROPY),
+    (27, (4204, 0x1692_fe47_56ac_947e), (4330, 0x358b_6eb8_82ab_aa50), 0x560, ANISOTROPY),
+    // standard_emissive_layer_dirt
+    (26, (4323, 0xb0a4_7aad_5f4d_bf57), (4408, 0x3374_fe0b_1b0a_6983), 0x560, EMISSIVE_DIRT),
+    (27, (4324, 0x4686_ffd2_f755_9ed9), (4409, 0xcb86_1398_7619_89c6), 0x560, EMISSIVE_DIRT),
+    // standard_fabric
+    (26, (4490, 0x9714_e7a8_f2d9_caee), (4519, 0x1cd5_95af_c12b_8bd2), 0x560, STANDARD),
+    (27, (4491, 0x0438_a463_be65_ac06), (4520, 0x89db_17c6_488f_4beb), 0x560, STANDARD),
+    // standard_fabric_anisotropy
+    (26, (3549, 0x047f_ff6f_78f1_82e1), (4536, 0x21e4_d7c0_29ca_6bf3), 0x560, ANISOTROPY),
+    (27, (3550, 0x91a1_b3bb_75f8_63aa), (4537, 0x357e_0fe4_8ab1_9f38), 0x560, ANISOTROPY),
+    // standard_fabric_pxm
+    (27, (4559, 0x3130_15a6_e5a8_af0f), (4575, 0x3232_8b0d_5a12_30c2), 0x560, STANDARD),
+    // standard_fabric_pxm_dirt
+    (27, (4577, 0x924a_fad8_fe7f_1237), (4587, 0xa752_1bc3_1f03_9156), 0x560, DIRT),
+    // standard_glints_dirt
+    (26, (3805, 0xf24b_c559_1a38_c281), (4752, 0x3606_609f_12b1_1abc), 0x560, DIRT),
+    (27, (3806, 0x4596_b9b4_4395_d5ed), (4753, 0x59be_8dba_52db_4d9f), 0x560, DIRT),
+    // standard_interior
+    (26, (4847, 0xca86_84c6_10ad_9b9b), (4814, 0xd7ca_e149_07f1_9a76), 0x560, ModelLayout::SingleInterior),
+    (27, (4848, 0x891b_b908_e6e4_b842), (4815, 0xfbf9_4c47_7977_f160), 0x560, ModelLayout::SingleInterior),
+    // standard_pxm
+    (27, (4987, 0x2c13_307c_132e_298f), (4950, 0x2346_8375_44af_a249), 0x560, STANDARD),
+    // standard_pxm_ground
+    (27, (5015, 0x1f8d_b465_f43e_1b28), (4979, 0xd429_29d8_c01b_9b46), 0x560, STANDARD),
+    // standard_pxm_interior
+    (26, (5030, 0x40c5_2403_c74d_e14c), (4989, 0xca74_8cdd_7aa1_569a), 0x560, ModelLayout::SingleInterior),
+    (27, (5031, 0x5684_6858_b3bd_9b77), (4990, 0x0b72_0b8d_0aed_0836), 0x560, ModelLayout::SingleInterior),
+    // standard_window
+    (26, (6204, 0x52fc_0a40_23aa_90fe), (5946, 0x13cc_1bfc_c66e_383e), 0x560, DIRT),
+    (27, (6205, 0xc79f_cca0_46ba_5618), (5947, 0x4676_cd26_b1a4_28b7), 0x560, DIRT),
+    // standard_window_ground
+    (26, (6216, 0x3307_db31_4cb8_9b73), (5956, 0xfc73_7874_8b84_cb10), 0x560, DIRT),
+    (27, (6217, 0x38d2_526a_a12b_9240), (5957, 0x336b_52a8_b0d7_4d84), 0x560, DIRT),
+    // standard_with_fur
+    (26, (6232, 0x2a09_d48b_4c17_3a99), (5965, 0x74f9_7293_d0f9_a005), 0x560, STANDARD),
+    (27, (6233, 0x5eb7_0c3c_770b_247c), (5966, 0x2668_a3b2_316e_c830), 0x560, STANDARD),
+    // standard_with_fur_ground
+    (26, (6242, 0x1bc2_d60b_94e8_edfb), (5975, 0x280c_1a4f_e41a_1500), 0x560, STANDARD),
+    (27, (6243, 0x2c93_8c81_c815_fad8), (5976, 0x9f3c_b2d6_38cc_6734), 0x560, STANDARD),
+    // USER2+560, mesh word 2. Pixel array index at USER11+10h for
+    // DIRT, +Ch for STANDARD and ANISOTROPY. All other PS words are D2.
+    // standard_bumpoffset
+    (20, (3509, 0x2709_668f_43e8_8f12), (3741, 0x2ce8_ca54_c799_792a), 0x560, STANDARD),
+    (21, (3510, 0x73c8_7c42_2d40_77f6), (3742, 0x2b9e_5aac_6498_5d0e), 0x560, STANDARD),
+    // standard_dirt_secmo
+    (20, (3819, 0x4cf2_89b3_b807_1b5b), (4056, 0xcc81_3e5b_5b74_cde7), 0x560, DIRT),
+    (21, (3820, 0x2fa2_6b7a_37fc_bde8), (4057, 0x8922_68b8_40c0_2cb3), 0x560, DIRT),
+    // standard_dirt_cutout
+    (20, (3907, 0xe06f_156d_ee5e_248c), (4111, 0xa012_721f_3c29_eaf0), 0x560, DIRT),
+    (21, (3908, 0x8fd5_5463_ae34_dcd4), (4112, 0x00e5_1dd6_f57c_0008), 0x560, DIRT),
+    // standard_dirt_cutout_ground
+    (20, (3907, 0xe06f_156d_ee5e_248c), (4124, 0x5519_1f29_7c8b_0aff), 0x560, DIRT),
+    (21, (3908, 0x8fd5_5463_ae34_dcd4), (4125, 0x6c1c_ce58_7ead_1103), 0x560, DIRT),
+    // standard_dirt_cutout_secmo
+    (20, (3801, 0x0b25_11b5_da75_cd05), (4135, 0x9b26_1012_74ff_e661), 0x560, DIRT),
+    (21, (3802, 0xe704_1f9a_f4c1_0f70), (4136, 0xa3bc_d8b1_d639_c5da), 0x560, DIRT),
+    // standard_dirt_ground
+    (20, (3801, 0x0b25_11b5_da75_cd05), (4166, 0x2b7a_fa73_f177_1879), 0x560, DIRT),
+    (21, (3802, 0xe704_1f9a_f4c1_0f70), (4167, 0xb141_044f_dab2_58de), 0x560, DIRT),
+    // standard_dirt_pxm_ground
+    (20, (3968, 0x7237_d018_caea_2c4e), (4196, 0x14e8_b7f4_3f58_4302), 0x560, DIRT),
+    (21, (3969, 0x575e_5de9_a9f1_423e), (4197, 0x5f6a_623c_f591_4b9a), 0x560, DIRT),
+    // standard_dpm
+    (20, (4030, 0x27fc_eda6_58d4_49de), (4240, 0x8d1c_2a66_d562_fb35), 0x560, STANDARD),
+    (21, (4031, 0x0212_7be8_b760_7c2a), (4241, 0x7b4a_9bc4_e513_4d78), 0x560, STANDARD),
+    // standard_dynamictint
+    (20, (4053, 0x7f6d_ad14_cb40_9ee9), (4253, 0x9793_ce45_6e54_8db2), 0x560, STANDARD),
+    (21, (4054, 0x37f1_c88e_38c7_b80f), (4254, 0xafff_9995_b8f4_0198), 0x560, STANDARD),
+    // standard_fabric_anisotropy
+    (20, (3545, 0x7efe_c57e_5db8_11ef), (4536, 0x21e4_d7c0_29ca_6bf3), 0x560, ANISOTROPY),
+    (21, (3546, 0x11c7_b09e_9b54_485a), (4537, 0x357e_0fe4_8ab1_9f38), 0x560, ANISOTROPY),
+    // standard_glints_dirt
+    (20, (3801, 0x0b25_11b5_da75_cd05), (4752, 0x3606_609f_12b1_1abc), 0x560, DIRT),
+    (21, (3802, 0xe704_1f9a_f4c1_0f70), (4753, 0x59be_8dba_52db_4d9f), 0x560, DIRT),
+    // standard_pxm_ground
+    (20, (5010, 0x8a67_3583_56c1_dd3e), (4978, 0x5e43_f93c_75ac_9241), 0x560, STANDARD),
+    (21, (5011, 0x896b_47a4_6b26_57de), (4979, 0xd429_29d8_c01b_9b46), 0x560, STANDARD),
+    // standard_window
+    (20, (6200, 0xf224_d609_9d76_3a45), (5946, 0x13cc_1bfc_c66e_383e), 0x560, DIRT),
+    (21, (6201, 0x9e60_8b59_34e2_d2e4), (5947, 0x4676_cd26_b1a4_28b7), 0x560, DIRT),
+    // standard_window_ground
+    (20, (6212, 0x5b40_b1e9_6335_ff95), (5956, 0xfc73_7874_8b84_cb10), 0x560, DIRT),
+    (21, (6213, 0x6c51_b13c_bb55_184c), (5957, 0x336b_52a8_b0d7_4d84), 0x560, DIRT),
+    // standard_with_fur
+    (20, (6228, 0x8c43_61a9_9ba8_9d66), (5965, 0x74f9_7293_d0f9_a005), 0x560, STANDARD),
+    (21, (6229, 0xa224_f56e_bf45_ab61), (5966, 0x2668_a3b2_316e_c830), 0x560, STANDARD),
+    // standard_with_fur_ground
+    (20, (6238, 0xf51b_0444_91d1_5b45), (5975, 0x280c_1a4f_e41a_1500), 0x560, STANDARD),
+    (21, (6239, 0xd5ff_5731_f002_1db9), (5976, 0x9f3c_b2d6_38cc_6734), 0x560, STANDARD),
     // standard_fabric_dirt
     (20, (2801, 0x82b4_ce9a_a196_36d8), (3091, 0xf935_2d20_5c3a_e9f6), 0x560, DIRT),
     (21, (2802, 0x3d65_27f0_c863_1cba), (3092, 0xdb89_cf0f_790a_6092), 0x560, DIRT),
@@ -390,6 +528,39 @@ const MATERIAL_PAIRS: &[MaterialPair] = &[
     (4, (2966, 0x6186_d0aa_14fa_7da1), (3302, 0x0843_2b0a_49ff_f004), 0x560, TWO_LAYER),
     (5, (2967, 0xbe4c_b8c8_0a74_5b9f), (3303, 0x40e8_8f1c_2845_94a5), 0x560, TWO_LAYER),
     (21, (2972, 0xe829_16df_1478_4936), (3309, 0x9469_b5f8_7edc_7d61), 0x540, TWO_LAYER),
+    // Same twelve FXDB texture declarations. Mesh reads word 1,
+    // pixel reads the other eleven with the layer array at word 3.
+    // MS2718 PC92C and PS3244 PCs 2DC -> 398 -> 590 are the ground path.
+    // standard_2lyr_secmo
+    (4, (2856, 0x0a94_c738_8f6f_ba57), (3141, 0xdcf3_3553_0a69_da37), 0x560, TWO_LAYER),
+    (5, (2857, 0xde05_67e7_3aee_55d6), (3142, 0x9a61_be5b_0eae_de66), 0x560, TWO_LAYER),
+    (21, (2862, 0xb411_c966_42b5_5dfc), (3152, 0x062a_8bfd_cf69_06b6), 0x540, TWO_LAYER),
+    // standard_2lyr_cutout_hbb
+    (4, (2856, 0x0a94_c738_8f6f_ba57), (3154, 0xa8d8_23ba_9d33_1d33), 0x560, TWO_LAYER),
+    (5, (2857, 0xde05_67e7_3aee_55d6), (3155, 0x8c53_06c9_da36_686c), 0x560, TWO_LAYER),
+    (21, (2862, 0xb411_c966_42b5_5dfc), (3159, 0x43ba_73d3_0f84_cf52), 0x540, TWO_LAYER),
+    // standard_2lyr_cutout_hbb_ground
+    (4, (2856, 0x0a94_c738_8f6f_ba57), (3163, 0xb675_ccfe_ec7c_6640), 0x560, TWO_LAYER),
+    (5, (2857, 0xde05_67e7_3aee_55d6), (3164, 0x2db4_e5bf_f4be_4413), 0x560, TWO_LAYER),
+    (21, (2862, 0xb411_c966_42b5_5dfc), (3168, 0xed8f_50c4_4bfb_8f56), 0x540, TWO_LAYER),
+    // standard_2lyr_fabric
+    (4, (2848, 0x308e_3671_0ebe_752a), (3223, 0x3d17_e40d_8172_6f42), 0x560, TWO_LAYER),
+    (5, (2849, 0x5204_887e_b7cc_220b), (3224, 0x501a_ddc0_c7cf_e209), 0x560, TWO_LAYER),
+    (21, (2854, 0xf332_f6b0_9b85_f952), (3229, 0xc969_5210_7c66_6c43), 0x540, TWO_LAYER),
+    // standard_2lyr_fabric_pxm
+    (5, (2918, 0xde32_0e8c_8dff_dd90), (3237, 0xddf9_1875_5d37_7940), 0x560, TWO_LAYER),
+    (21, (2923, 0xa639_3070_284a_2025), (3243, 0x8d40_cb5d_c1d0_e287), 0x540, TWO_LAYER),
+    // standard_2lyr_ground
+    (4, (2718, 0xeef7_1f6e_4a9f_2bab), (3244, 0x8e86_9b63_16b2_8adc), 0x560, TWO_LAYER),
+    (5, (2719, 0xf3b0_a084_117d_2370), (3245, 0x0b41_4fdd_b55a_ab29), 0x560, TWO_LAYER),
+    (21, (2728, 0x07ab_ae02_776f_f0a6), (3251, 0x7049_4e5b_5596_491a), 0x540, TWO_LAYER),
+    // standard_2lyr_iridescence
+    (4, (2718, 0xeef7_1f6e_4a9f_2bab), (3272, 0xcede_04bf_6190_bfdd), 0x560, TWO_LAYER),
+    (5, (2719, 0xf3b0_a084_117d_2370), (3273, 0x91cf_8ee4_b288_3619), 0x560, TWO_LAYER),
+    (21, (2728, 0x07ab_ae02_776f_f0a6), (3276, 0x2db3_b620_c783_9643), 0x540, TWO_LAYER),
+    // standard_2lyr_pxm_ground
+    (4, (2966, 0x6186_d0aa_14fa_7da1), (3333, 0x8332_b321_daa4_3928), 0x560, TWO_LAYER),
+    (5, (2967, 0xbe4c_b8c8_0a74_5b9f), (3334, 0x22d4_0d80_e931_95a5), 0x560, TWO_LAYER),
     // standard_2lyr_pxm_interior
     (4, (2982, 0x1586_cee0_5b7a_072e), (3339, 0x4910_a642_1ba5_9294), 0x560, ModelLayout::Interior),
     (5, (2983, 0x9ab3_3a76_b944_fde2), (3340, 0x4ad3_7622_be4e_3b45), 0x560, ModelLayout::Interior),
@@ -500,7 +671,8 @@ fn layered_model_pair(ordinal: usize, mesh: (u32, u64), pixel: (u32, u64)) -> Op
 
 /// Pass inputs retain the vertex-facing NGG stage and the reflected USER end.
 /// Structure reads mesh word 3 and pixel words 0,1,2,4. Grass only uses
-/// USER[11] in the pixel pair loads (PS6063 5C8/E70, PS6064 57C/BDC).
+/// USER[11] in the pixel stage (PS6063 5C8/E70, PS6064 57C/BDC).
+/// PS6057/6058 read through word 7 at F5C/10C8 from USER[2]+540h/560h.
 pub(super) fn model_pair(
     name: &str,
     ordinal: usize,
@@ -525,12 +697,15 @@ pub(super) fn model_pair(
         (ModelLayout::Structure, 0) => (6257, 0xc86b_6812_06be_16fd, 5996, 0xd544_8b76_0be4_ced1),
         (ModelLayout::Structure, 1) => (6258, 0xd33d_854a_ac67_c5fd, 5997, 0x0c6e_d66d_8965_7082),
         (ModelLayout::Structure, 2) => (6259, 0xdf4f_c18f_964c_d2c5, 5997, 0x0c6e_d66d_8965_7082),
-        (ModelLayout::Grass, 1) => (6304, 0x0367_c83e_bd44_895e, 6063, 0xee6f_d538_2840_0e04),
-        (ModelLayout::Grass, 2) => (6305, 0xa4c5_8a5a_5b69_fadf, 6064, 0x9c82_7a08_5667_5b2b),
-        (ModelLayout::Grass, 3) => (6306, 0xf531_095d_eec5_fb2c, 6064, 0x9c82_7a08_5667_5b2b),
+        (ModelLayout::Grass { words: 4 }, 1) => (6304, 0x0367_c83e_bd44_895e, 6063, 0xee6f_d538_2840_0e04),
+        (ModelLayout::Grass { words: 4 }, 2) => (6305, 0xa4c5_8a5a_5b69_fadf, 6064, 0x9c82_7a08_5667_5b2b),
+        (ModelLayout::Grass { words: 4 }, 3) => (6306, 0xf531_095d_eec5_fb2c, 6064, 0x9c82_7a08_5667_5b2b),
+        (ModelLayout::Grass { words: 8 }, 1) => (6295, 0xe2fc_23d1_c719_d98a, 6057, 0xb5b7_758d_23d7_c344),
+        (ModelLayout::Grass { words: 8 }, 2) => (6296, 0xba00_e017_1aa7_b914, 6058, 0x2f97_06e9_0c86_a3cf),
+        (ModelLayout::Grass { words: 8 }, 3) => (6297, 0x45e5_9e91_4b22_ca97, 6058, 0x2f97_06e9_0c86_a3cf),
         _ => return None,
     };
-    let mesh_end = if kind == ModelLayout::Grass { 11 } else { 12 };
+    let mesh_end = if matches!(kind, ModelLayout::Grass { .. }) { 11 } else { 12 };
     ((mesh.stage, mesh.key.family, mesh.key.ordinal, mesh.user_sgprs) == (Stage::Vertex, 0, mesh_id, mesh_end)
         && (pixel.stage, pixel.key.family, pixel.key.ordinal, pixel.user_sgprs) == (Stage::Pixel, 1, pixel_id, 12)
         && sv_shader::fnv1a64(mesh.code) == mesh_hash && sv_shader::fnv1a64(pixel.code) == pixel_hash)
@@ -656,10 +831,9 @@ pub(crate) fn plan<M: TitleMemory>(
         let model = if trailing_scalar {
             registry.model_material_scalar(image, pass).filter(|&kind| match kind {
                 ModelLayout::Interior | ModelLayout::Layered { words: 12, layered: 3 } => matches!(ordinal, 4 | 5 | 21),
-                ModelLayout::SingleInterior => matches!(ordinal, 20 | 21),
-                ModelLayout::Layered { words: 6 | 7, layered: 3 } if matches!(ordinal, 26 | 27) => true,
+                ModelLayout::SingleInterior => matches!(ordinal, 20 | 21 | 26 | 27),
                 ModelLayout::Layered { words, layered } =>
-                    matches!(ordinal, 20 | 21) && batch_mesh_word(words, layered) == Some(2),
+                    matches!(ordinal, 20 | 21 | 26 | 27) && batch_mesh_word(words, layered) == Some(2),
                 _ => wetness_identity(name, ordinal) == Some(kind),
             })
         } else {
@@ -695,7 +869,7 @@ pub(crate) fn plan<M: TitleMemory>(
                 return skip(Refusal::UnreadableInput, "prebuilt trailing record overflow");
             };
             if active {
-                // Grass reads four words. Structure and paired LOD read through dword 4.
+                // Grass reads four or eight words. Structure and paired LOD read through dword 4.
                 // Mesh 2274/75/77/78 shift the ID at +4 by five to index T32.
                 let required = match (proxy, model) {
                     (Some(ProxyLayout::Slod), _) => 8,
@@ -703,7 +877,7 @@ pub(crate) fn plan<M: TitleMemory>(
                     (_, Some(ModelLayout::Layered { words, .. })) => (words * 4) as u64,
                     (_, Some(ModelLayout::Interior)) => 64,
                     (_, Some(ModelLayout::SingleInterior)) => 44,
-                    (_, Some(ModelLayout::Grass)) => 16,
+                    (_, Some(ModelLayout::Grass { words })) => (words * 4) as u64,
                     _ => 20,
                 };
                 if param_bytes < required {
@@ -2135,7 +2309,7 @@ mod tests {
                     let before = m.bytes.clone();
                     let result = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0);
                     if (ordinal <= 5 && words != 12) || (words == 12 && (ordinal == 20 || layered != 3))
-                        || (ordinal >= 26 && !matches!((words, layered), (6 | 7, 3)))
+                        || (ordinal >= 26 && words == 12)
                     {
                         assert_eq!(result.unwrap_err().reason, Refusal::PrebuiltScalarStorageRelative);
                         assert_eq!(m.bytes, before);
@@ -2172,9 +2346,15 @@ mod tests {
     }
 
     #[test]
-    fn model_wetness_grass_pass_two_captures_four_words_and_preserves_surplus() {
-        let registry = ModelRegistry("terrain_lod_grass_wetness", 2, Some(ModelLayout::Grass));
-        for size in [4, 6] {
+    fn model_wetness_grass_pass_two_captures_each_layout_and_preserves_surplus() {
+        for (name, words, size) in [
+            ("terrain_lod_grass_wetness", 4, 4),
+            ("terrain_lod_grass_wetness", 4, 6),
+            ("terrain_lod_2lyr_grass_wetness", 8, 8),
+            ("terrain_lod_2lyr_grass_wetness", 8, 10),
+        ] {
+            let kind = ModelLayout::Grass { words };
+            let registry = ModelRegistry(name, 2, Some(kind));
             let mut m = wetness(size, DATA);
             m.put_u32(WORDS, (1 << 24) | (2 << 15)).unwrap();
             put16(&mut m, E + E_PASS_COUNT, 3);
@@ -2184,9 +2364,9 @@ mod tests {
             let expected: Vec<u8> = (0..4 * size).collect();
             m.write(DATA, &expected).unwrap();
             let plan = serve(&mut m, &registry, &mut publisher(), IMAGE, TLS, SET, CTX, 0).unwrap();
-            m.write(DATA, &[0; 24]).unwrap();
+            m.write(DATA, &vec![0; expected.len()]).unwrap();
             assert_eq!(plan.ordinal, 2);
-            assert_eq!(plan.payload, Some(ModelPayload { kind: ModelLayout::Grass, set: SET, effect: E, bytes: expected }));
+            assert_eq!(plan.payload, Some(ModelPayload { kind, set: SET, effect: E, bytes: expected }));
             assert_eq!(plan.ops, vec![Op::Stamp { address: PREBUILT + 24 }]);
             assert_eq!(m.u64_at(PREBUILT + 24).unwrap(), 0x55);
         }
@@ -2195,12 +2375,18 @@ mod tests {
     #[test]
     fn model_wetness_rejects_short_grass_and_mismatched_identity_before_stores() {
         let grass = "terrain_lod_grass_wetness";
+        let two = "terrain_lod_2lyr_grass_wetness";
+        let four = ModelLayout::Grass { words: 4 };
+        let eight = ModelLayout::Grass { words: 8 };
         for (name, ordinal, kind, size, reason) in [
-            (grass, 1, ModelLayout::Grass, 3, Refusal::UnreadableInput),
-            (grass, 0, ModelLayout::Grass, 5, Refusal::PrebuiltScalarStorageRelative),
+            (grass, 1, four, 3, Refusal::UnreadableInput),
+            (two, 1, eight, 7, Refusal::UnreadableInput),
+            (two, 1, four, 8, Refusal::PrebuiltScalarStorageRelative),
+            (grass, 1, eight, 8, Refusal::PrebuiltScalarStorageRelative),
+            (grass, 0, four, 5, Refusal::PrebuiltScalarStorageRelative),
             (grass, 1, ModelLayout::Structure, 5, Refusal::PrebuiltScalarStorageRelative),
-            ("structure_lod_wetness", 1, ModelLayout::Grass, 5, Refusal::PrebuiltScalarStorageRelative),
-            ("unknown", 1, ModelLayout::Grass, 5, Refusal::PrebuiltScalarStorageRelative),
+            ("structure_lod_wetness", 1, four, 5, Refusal::PrebuiltScalarStorageRelative),
+            ("unknown", 1, four, 5, Refusal::PrebuiltScalarStorageRelative),
         ] {
             let mut m = wetness(size, DATA);
             m.put_u64(PAIRS + 8 * ordinal, PASS0 as u64).unwrap();

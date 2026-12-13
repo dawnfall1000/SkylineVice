@@ -1,5 +1,5 @@
 //! Job 70 splits structure and layered model T32 references by view type.
-//! Grass uses four fragment textures and leaves the mesh stage independent of the record.
+//! Grass uses four or eight fragment textures and leaves the mesh stage independent of the record.
 //! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight
 //! or twelve words for layered prop materials.
 use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, ModelLayout, batch_mesh_word}};
@@ -217,7 +217,7 @@ impl ProxyBank {
 #[derive(Debug)]
 pub(super) enum ModelMaterial {
     Structure(Material),
-    Grass { layout: Material<1>, fields: [(u32, draws::SlotKey); 2] },
+    Grass { layout: Material<1>, fields: [(u32, draws::SlotKey); 2], words: usize },
     Layered { layout: Material<3>, words: usize, layered: usize },
     Interior { layout: Material<4>, kind: ModelLayout },
 }
@@ -227,8 +227,10 @@ fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
         return Ok(offset);
     }
     match (kind, mesh, pixel) {
-        (ModelLayout::Structure, 6257, 5996) | (ModelLayout::Grass, 6304, 6063) => Ok(0x540),
-        (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass, 6305 | 6306, 6064) => Ok(0x560),
+        (ModelLayout::Structure, 6257, 5996) | (ModelLayout::Grass { words: 4 }, 6304, 6063)
+        | (ModelLayout::Grass { words: 8 }, 6295, 6057) => Ok(0x540),
+        (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass { words: 4 }, 6305 | 6306, 6064)
+        | (ModelLayout::Grass { words: 8 }, 6296 | 6297, 6058) => Ok(0x560),
         (ModelLayout::Layered { words: 6, layered: 3 }, 2670 | 2674, 2965 | 3119 | 4606 | 4745 | 5083)
         | (ModelLayout::Layered { words: 6, layered: 3 }, 2671 | 2675, 2966 | 3120 | 4607 | 4746 | 5084)
         | (ModelLayout::Layered { words: 6, layered: 3 }, 2670, 2996)
@@ -317,7 +319,7 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
                 "material readers disagree");
             MESH | PIXEL
         }
-        ModelLayout::Grass => {
+        ModelLayout::Grass { .. } => {
             let path = sv_shader::ResourcePath::user(2, offset);
             ensure!(!mesh.descriptors.iter().any(|d| d.source == path
                 || matches!(d.detail, BindingDetail::RuntimeSampledImageArray { .. })),
@@ -352,16 +354,18 @@ pub(super) fn claim(plan: &mut BindPlan, pass: &mesh_draw::MeshPass, kind: Model
                 }
             }
         }
-        ModelLayout::Grass => {
+        ModelLayout::Grass { words } => {
             // PS6063/6064 read the current count at PC C4 and index the
             // current records at PC 150. Both buffers are fragment-only.
             let mut field = |at| -> Result<_> {
                 let id = mapped(plan, PIXEL, record_binding(&pixel.descriptors, at)?)?;
                 Ok((id, claim_record(plan, id, u16::try_from(at / 8)?, PIXEL)?))
             };
+            let fields = [field(offset - 0x3a0)?, field(offset - 0x30)?];
+            // mesh_ripple::acquire validates both slots against the live semantic IDs.
             ModelMaterial::Grass {
                 layout: Material { record, arrays: [b], counts: [bc] },
-                fields: [field(offset - 0x3a0)?, field(offset - 0x30)?],
+                fields, words,
             }
         }
     };
@@ -385,7 +389,7 @@ pub(super) fn push(
     let (base, values): (u32, &[(vk::ShaderStageFlags, u16)]) = match kind {
         ModelLayout::Structure | ModelLayout::Layered { .. } | ModelLayout::Interior | ModelLayout::SingleInterior =>
             (12, &[(MESH, 10), (MESH, 11), (PIXEL, 10), (PIXEL, 11)]),
-        ModelLayout::Grass => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
+        ModelLayout::Grass { .. } => (11, &[(MESH, 10), (PIXEL, 10), (PIXEL, 11)]),
     };
     ensure!(
         mesh.meshlet_base == Some(base) && mesh.push_dwords == base + 1
@@ -544,16 +548,19 @@ fn remap<T>(
     Ok((record, banks))
 }
 
-// PS6064 PC57C and PCBDC read dword pairs at +8 and +0. Keep distinct
-// destination leases even if the T32 IDs in the source are identical.
+// PS6064 reads dword pairs at +8 and +0. PS6057/6058 also read +10h
+// through +1Ch (last reads at F5C/10C8). Keep distinct destination leases
+// even if the T32 IDs in the source are identical.
 fn remap_grass<T>(
     raw: &[u8],
+    words: usize,
     mut resolve: impl FnMut(usize, u32, vk::ImageViewType) -> Result<T>,
 ) -> Result<(Vec<u8>, [Vec<T>; 1])> {
-    ensure!(raw.len() >= 16 && raw.len() % 4 == 0, "short grass material payload {}", raw.len());
+    ensure!(matches!(words, 4 | 8), "unsupported grass material width {words}");
+    ensure!(raw.len() >= words * 4 && raw.len() % 4 == 0, "short grass material payload {}", raw.len());
     let mut record = raw.to_vec();
-    let mut views = Vec::with_capacity(4);
-    for (i, word) in record[..16].chunks_exact_mut(4).enumerate() {
+    let mut views = Vec::with_capacity(words);
+    for (i, word) in record[..words * 4].chunks_exact_mut(4).enumerate() {
         let id = u32::from_le_bytes((&*word).try_into()?);
         views.push(resolve(i, id, vk::ImageViewType::TYPE_2D)
             .with_context(|| format!("grass material dword {i} T32 {id:#x}"))?);
@@ -566,12 +573,16 @@ fn remap_grass<T>(
 // last word of each private row and retain every live view through retirement.
 fn append_ripples<T>(
     bank: &mut Vec<T>,
+    capacity: u32,
     records: &mut [u8],
     textures: &[usize],
     mut resolve: impl FnMut(usize, u32) -> Result<T>,
 ) -> Result<()> {
-    ensure!(bank.len() == 4 && !records.is_empty() && records.len() % 0x90 == 0
+    ensure!(matches!(bank.len(), 4 | 8) && !records.is_empty() && records.len() % 0x90 == 0
         && records.len() / 0x90 == textures.len(), "invalid grass ripple spans");
+    let count = bank.len().checked_add(textures.len()).context("grass image count overflow")?;
+    ensure!(count <= capacity as usize, "grass image count {count} exceeds descriptor capacity {capacity}");
+    bank.try_reserve_exact(textures.len())?;
     for (row, &owner) in records.chunks_exact_mut(0x90).zip(textures) {
         let id = u32::from_le_bytes(row[0x8c..].try_into()?);
         let index = u32::try_from(bank.len())?;
@@ -652,7 +663,7 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
         return "missing title image".into();
     };
     let mut report = format!("material={:#x} {:?} bytes={}", payload.set, payload.kind, payload.bytes.len());
-    if payload.kind == ModelLayout::Grass {
+    if matches!(payload.kind, ModelLayout::Grass { .. }) {
         report.push(' ');
         report.push_str(&ripple_diagnostic(&mem));
     }
@@ -680,7 +691,7 @@ pub(super) fn diagnostic(image: usize, payload: &ModelPayload) -> String {
     };
     match payload.kind {
         ModelLayout::Structure => { let _ = remap(&payload.bytes, 3, resolve); }
-        ModelLayout::Grass => { let _ = remap_grass(&payload.bytes, resolve); }
+        ModelLayout::Grass { words } => { let _ = remap_grass(&payload.bytes, words, resolve); }
         ModelLayout::Interior | ModelLayout::SingleInterior => {
             let _ = remap_interior(&payload.bytes, payload.kind, resolve);
         }
@@ -724,12 +735,13 @@ impl ModelMaterial {
                 })?;
                 layout.writes(image, plan, &limits, &record, banks)
             }
-            (Self::Grass { layout, fields }, ModelLayout::Grass) => {
-                let (record, [mut bank]) = remap_grass(&payload.bytes, resolve)?;
+            (Self::Grass { layout, fields, words }, ModelLayout::Grass { words: count }) if *words == count => {
+                let (record, [mut bank]) = remap_grass(&payload.bytes, count, resolve)?;
                 let tls = super::super::title_mem::guest_tls().context("missing grass TLS")?;
                 let slots = fields.map(|(_, key)| key.slot);
                 let mut snapshot = super::mesh_ripple::acquire(mem, tls, slots)?;
-                append_ripples(&mut bank, &mut snapshot.records, &snapshot.textures,
+                let capacity = limits.max_per_stage_descriptor_sampled_images.min(limits.max_descriptor_set_sampled_images);
+                append_ripples(&mut bank, capacity, &mut snapshot.records, &snapshot.textures,
                     |texture, id| ripple_view(mem, image, texture, id))?;
                 let mut writes = layout.writes(image, plan, &limits, &record, [bank])?;
                 for (&(binding, _), bytes) in fields.iter().zip([&snapshot.constants, &snapshot.records]) {
@@ -818,7 +830,7 @@ mod tests {
     fn grass_and_ripples_share_only_the_texture_indices() -> Result<()> {
         let mut rows = vec![0x55; 0x120];
         let mut bank = vec![1, 2, 3, 4];
-        append_ripples(&mut bank, &mut rows, &[71, 71], |owner, id| {
+        append_ripples(&mut bank, 6, &mut rows, &[71, 71], |owner, id| {
             assert_eq!(id, 0x55555555);
             Ok(owner)
         })?;
@@ -828,8 +840,8 @@ mod tests {
             assert_eq!(row[0x8c..], (4 + i as u32).to_le_bytes());
         }
         bank.truncate(4);
-        assert!(append_ripples(&mut bank, &mut rows, &[71], |_, _| unreachable!()).is_err());
-        assert!(append_ripples(&mut bank, &mut rows, &[71, 71], |_, _| bail!("stale")).is_err());
+        assert!(append_ripples(&mut bank, 6, &mut rows, &[71], |_, _| unreachable!()).is_err());
+        assert!(append_ripples(&mut bank, 6, &mut rows, &[71, 71], |_, _| bail!("stale")).is_err());
         Ok(())
     }
 
@@ -1225,13 +1237,18 @@ mod tests {
             (ModelLayout::Structure, 6257, 5996, 0x540),
             (ModelLayout::Structure, 6258, 5997, 0x560),
             (ModelLayout::Structure, 6259, 5997, 0x560),
-            (ModelLayout::Grass, 6304, 6063, 0x540),
-            (ModelLayout::Grass, 6305, 6064, 0x560),
-            (ModelLayout::Grass, 6306, 6064, 0x560),
+            (ModelLayout::Grass { words: 4 }, 6304, 6063, 0x540),
+            (ModelLayout::Grass { words: 4 }, 6305, 6064, 0x560),
+            (ModelLayout::Grass { words: 4 }, 6306, 6064, 0x560),
+            (ModelLayout::Grass { words: 8 }, 6295, 6057, 0x540),
+            (ModelLayout::Grass { words: 8 }, 6296, 6058, 0x560),
+            (ModelLayout::Grass { words: 8 }, 6297, 6058, 0x560),
         ] {
             assert_eq!(record_offset(kind, mesh, pixel)?, offset);
         }
-        assert!(record_offset(ModelLayout::Grass, 6304, 6064).is_err());
+        assert!(record_offset(ModelLayout::Grass { words: 4 }, 6304, 6064).is_err());
+        assert!(record_offset(ModelLayout::Grass { words: 8 }, 6304, 6063).is_err());
+        assert!(record_offset(ModelLayout::Grass { words: 4 }, 6295, 6057).is_err());
         assert!(record_offset(ModelLayout::Structure, 6305, 6064).is_err());
         let mut d = sv_shader::Descriptor {
             set: 0, binding: 6, kind: DescKind::StorageBuffer,
@@ -1262,7 +1279,8 @@ mod tests {
         let mut plan = BindPlan::fixture(vec![], vec![], vec![mesh, pixel], vec![],
             vec![(MESH, 10), (PIXEL, 10), (PIXEL, 11)]);
         let selector = 0x1000_0035;
-        let pushed = push(&plan, selector, ModelLayout::Grass)?;
+        let pushed = push(&plan, selector, ModelLayout::Grass { words: 4 })?;
+        assert_eq!(pushed, push(&plan, selector, ModelLayout::Grass { words: 8 })?);
         assert_eq!(pushed.len(), 2);
         for (_, _, bytes) in pushed {
             assert_eq!(bytes[40..44], selector.to_le_bytes());
@@ -1270,25 +1288,48 @@ mod tests {
         }
         assert!(push(&plan, selector, ModelLayout::Structure).is_err());
         plan.value_dwords.remove(2);
-        assert!(push(&plan, selector, ModelLayout::Grass).is_err());
+        assert!(push(&plan, selector, ModelLayout::Grass { words: 4 }).is_err());
+        assert!(push(&plan, selector, ModelLayout::Grass { words: 8 }).is_err());
         Ok(())
     }
 
     #[test]
     fn wetness_grass_remaps_four_independent_fragment_views_and_preserves_tail() -> Result<()> {
         let raw = [23u32, 8, 23, 8, 0xdead_beef].map(u32::to_le_bytes);
-        let (record, [pixel]) = remap_grass(raw.as_flattened(), |i, id, ty| {
+        let (record, [pixel]) = remap_grass(raw.as_flattened(), 4, |i, id, ty| {
             assert_eq!(ty, vk::ImageViewType::TYPE_2D);
             Ok((i, id))
         })?;
         assert_eq!(pixel, [(0, 23), (1, 8), (2, 23), (3, 8)]);
         assert_eq!(record, [0u32, 1, 2, 3, 0xdead_beef].map(u32::to_le_bytes).as_flattened());
         assert_eq!(raw[0], 23u32.to_le_bytes());
-        assert!(remap_grass(&raw.as_flattened()[..12], |_, _, _| Ok(())).is_err());
-        assert!(remap_grass(&raw.as_flattened()[..16], |i, _, _| {
+        assert!(remap_grass(&raw.as_flattened()[..12], 4, |_, _, _| Ok(())).is_err());
+        assert!(remap_grass(&raw.as_flattened()[..16], 4, |i, _, _| {
             ensure!(i != 3, "missing final grass view");
             Ok(())
         }).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn two_layer_grass_keeps_tail_and_appends_ripples_after_eight_views() -> Result<()> {
+        let raw = [23u32, 8, 23, 8, 31, 44, 8, 12, 0xdead_beef].map(u32::to_le_bytes);
+        let (record, [mut bank]) = remap_grass(raw.as_flattened(), 8, |i, id, ty| {
+            assert_eq!(ty, vk::ImageViewType::TYPE_2D);
+            assert_eq!(id.to_le_bytes(), raw[i]);
+            Ok(id as usize)
+        })?;
+        assert_eq!(record, [0u32, 1, 2, 3, 4, 5, 6, 7, 0xdead_beef].map(u32::to_le_bytes).as_flattened());
+        assert!(remap_grass(&raw.as_flattened()[..28], 8, |_, _, _| Ok(())).is_err());
+        assert!(remap_grass(raw.as_flattened(), 6, |_, _, _| Ok(())).is_err());
+        let mut rows = vec![0x55; 0x120];
+        assert!(append_ripples(&mut bank, 9, &mut rows, &[71, 72], |_, _| unreachable!()).is_err());
+        assert_eq!(bank.len(), 8);
+        assert_eq!(rows, vec![0x55; 0x120]);
+        append_ripples(&mut bank, 10, &mut rows, &[71, 72], |owner, _| Ok(owner))?;
+        assert_eq!(bank, [23, 8, 23, 8, 31, 44, 8, 12, 71, 72]);
+        assert_eq!(rows[0x8c..0x90], 8u32.to_le_bytes());
+        assert_eq!(rows[0x11c..], 9u32.to_le_bytes());
         Ok(())
     }
 

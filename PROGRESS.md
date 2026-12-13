@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69g](docs/engine/boundary-coverage/world62.md#world69g-dimension-independent-solid-textures) passed both mixed-shape materials, recorded 15 model and 12 proxy pairs and stopped on standard_2lyr_ground/4. No completed world image yet.
-- **Next** - Match the prebuilt USER11 record for standard_2lyr_ground and sibling material families, then verify the draw through normal startup.
+- **Last boot** - [world69l](docs/engine/boundary-coverage/world62.md#world69l-direct-ground-and-material-families) recorded standard_ground/26 and reached active water subpasses in MainView row 10.
+- **Next** - Map the active water producer, its target lifetimes and subpass consumers at 06511C69.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,15 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69l)
+- [world69l](docs/engine/boundary-coverage/world62.md#world69l-direct-ground-and-material-families) expanded mounted direct coverage from 12 to 66 pairs. Normal startup recorded MS2844, then stopped at active water. No completed world image yet.
+
+### 2026-12-13 (world69j)
+- [world69j](docs/engine/boundary-coverage/world62.md#world69j-eight-word-grass-records) passed 336 integrated checks and recorded 17 model and 12 proxy pairs. World submission and presentation remain unverified.
+
+### 2026-12-13 (world69h)
+- [world69h](docs/engine/boundary-coverage/world62.md#world69h-two-layer-ground-materials) added 22 exact pairs and passed 335 integrated checks. Normal startup recorded 16 model and 12 proxy pairs. No completed world image yet.
 
 ### 2026-12-13 (world69g)
 - [Solid texture views](docs/engine/boundary-coverage/world62.md#world69g-dimension-independent-solid-textures) passed 27 focused texture tests and 335 integrated checks. Normal boot selected the native BC3 cube companion, recorded 15 model and 12 proxy pairs, then refused the next phase 0 prebuilt scalar.

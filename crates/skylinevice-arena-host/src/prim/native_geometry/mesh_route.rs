@@ -748,7 +748,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             .with_context(|| format!("mesh bind views slot records {:?}", proxy_primary::records(ctx, &views)))?;
         let list_word = primary.map(|draw| draw.word).or(model.as_ref().map(|_| 0x1000_0000));
         let mesh_push = if let (None, Some(_)) = (list_word, material.as_ref()) {
-            // Direct MS2674/2675 use the linked scalar and a private record at
+            // Direct material meshes use the linked scalar and a private record at
             // byte zero. Resolve reflected stride fields from their live views.
             Some(proxy_primary::push(ctx, &mut plan, &views, mirror[10], Some(0))
                 .context("direct model push constants")?)

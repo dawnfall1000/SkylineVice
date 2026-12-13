@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 use std::io::{Read, Seek, SeekFrom, Write};
 use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 
+const TERRAIN_TWO: &str = "terrain_lod_2lyr_grass_wetness";
 const TERRAIN: &str = "terrain_lod_grass_wetness";
 
 #[derive(Default)]
@@ -115,7 +116,7 @@ fn mounted_model_shared_fields() -> Result<()> {
     }
     // 00938B10 supplies both ripple rings. PS6063 and PS6064 use
     // different field offsets but consume the same five engine semantics.
-    for name in [TERRAIN, "terrain_lod_2lyr_grass_wetness"] {
+    for name in [TERRAIN, TERRAIN_TWO] {
         let effect = ready.effect(name).context("missing grass effect")?;
         for ordinal in 1..=3 {
             let link = link_graphics_pass(&ready, effect, name, ordinal, &mut |class, hash| {
@@ -237,7 +238,7 @@ fn mounted_model_family_direct_materials() -> Result<()> {
         let name = String::from_utf8_lossy(&ready.catalog().bytes()[effect.name.clone()]);
         for pass in &effect.passes {
             let PassStages::Graphics { vertex, fragment: Some(pixel), .. } = &pass.stages else { continue };
-            if !matches!(vertex.ordinal, 2674 | 2675) { continue; }
+            if !matches!(pass.ordinal, 26 | 27) { continue; }
             let ms = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
             let ps = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *pixel)?;
             let Some(kind) = super::super::material_bind::model_pair(&name, pass.ordinal, &ms, &ps) else { continue };
@@ -261,7 +262,12 @@ fn mounted_model_family_direct_materials() -> Result<()> {
             let _samplers = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
             let _material = super::model_material::claim(&mut plan, &mesh, kind)?;
             let pushes = super::proxy_primary::pack(&plan, 0, Some(0), |_, original| {
-                ensure!(ms.key.ordinal == vertex.ordinal && original == 8, "unexpected direct stride {original}");
+                let expected = match vertex.ordinal {
+                    3335 | 3336 | 3382 | 3383 | 3427 | 3549 | 3550 | 3973 | 4577 => 7,
+                    _ => 8,
+                };
+                ensure!(ms.key.ordinal == vertex.ordinal && original == expected,
+                    "unexpected direct stride {original} on {name} MS{}", vertex.ordinal);
                 Ok(48)
             })?;
             let pushes = super::proxy_primary::finish_push(&mut plan, pushes)?;
@@ -270,7 +276,7 @@ fn mounted_model_family_direct_materials() -> Result<()> {
             pairs.insert((vertex.ordinal, pixel.ordinal));
         }
     }
-    ensure!(pairs.len() == 12, "direct model pairs {pairs:?}");
+    ensure!(pairs.len() == 66 && pairs.contains(&(2844, 3129)) && pairs.contains(&(2845, 3130)), "direct model pairs {pairs:?}");
     Ok(())
 }
 
@@ -350,14 +356,26 @@ fn mounted_model_family() -> Result<()> {
         report,
         "effect\tpass\tvariation\tstage\tfragment\tcode_hash\tworkgroup\tpush\tbindings\trequired_zero_user_bits\towner_claims\tresult"
     )?;
-    let mut terrain = [None; 4];
+    let mut terrain = [[None; 4]; 2];
     let mut compute = [false; 10];
-    let mut traced = false;
+    let mut traced = [false; 2];
     let mut layered = false;
+    const TWO_LAYER: &[&str] = &[
+        "standard_2lyr", "standard_2lyr_secmo", "standard_2lyr_ground",
+        "standard_2lyr_cutout_hbb", "standard_2lyr_cutout_hbb_ground", "standard_2lyr_cutout_hbb_secmo",
+        "standard_2lyr_fabric", "standard_2lyr_fabric_secmo", "standard_2lyr_fabric_pxm",
+        "standard_2lyr_iridescence", "standard_2lyr_pxm", "standard_2lyr_pxm_ground", "standard_2lyr_tnt",
+    ];
     const INTERIORS: [&str; 3] = [
         "standard_2lyr_pxm_interior", "standard_2lyr_interior", "standard_2lyr_curved_interior",
     ];
-    const LAYERED: [&str; 30] = [
+    const LAYERED: [&str; 46] = [
+        "standard_bumpoffset", "standard_dirt_secmo", "standard_dirt_cutout",
+        "standard_dirt_cutout_ground", "standard_dirt_cutout_secmo", "standard_dirt_ground",
+        "standard_dirt_pxm_ground", "standard_dpm", "standard_dynamictint",
+        "standard_fabric_anisotropy", "standard_glints_dirt", "standard_pxm_ground",
+        "standard_window", "standard_window_ground", "standard_with_fur",
+        "standard_with_fur_ground",
         "standard_emissive_layer_dirt", "standard_fabric", "standard_fabric_dirt",
         "standard_dirt_pxm", "standard_pxm", "standard_pxm_secmo",
         "standard_fabric_pxm", "standard_fabric_pxm_dirt",
@@ -391,10 +409,13 @@ fn mounted_model_family() -> Result<()> {
             };
             let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, id)?;
             // Include all four live-family passes even if the proof regresses.
-            let target = name == TERRAIN && pass.ordinal < terrain.len();
+            let terrain_index = usize::from(name == TERRAIN_TWO);
+            let target = (name == TERRAIN || name == TERRAIN_TWO) && pass.ordinal < 4;
             let pxm = name == "standard_2lyr_pxm" && pass.ordinal == 0;
             let interior = INTERIORS.contains(&name.as_ref());
-            let two_layer = (interior || matches!(name.as_ref(), "standard_2lyr_pxm" | "standard_2lyr")) && matches!(pass.ordinal, 4 | 5 | 21);
+            let two_layer = (interior || TWO_LAYER.contains(&name.as_ref()))
+                && matches!(pass.ordinal, 4 | 5 | 21)
+                && !(name == "standard_2lyr_fabric_pxm" && pass.ordinal == 4);
             if variation.is_none() && !target && !pxm && !two_layer {
                 if !sv_shader::ngg::is_fast_launch(&input) {
                     continue;
@@ -420,7 +441,7 @@ fn mounted_model_family() -> Result<()> {
                 }
             }
             if target {
-                terrain[pass.ordinal] = Some((id.family, id.ordinal, hash));
+                terrain[terrain_index][pass.ordinal] = Some((id.family, id.ordinal, hash));
             }
             if variation.is_none() && pass.ordinal == 0 && id.family == 0
                 && matches!(id.ordinal, 733 | 847 | 1142 | 2887 | 5276)
@@ -470,7 +491,7 @@ fn mounted_model_family() -> Result<()> {
                 let (bound, _) = super::proxy_bank::claim_model(&plan, &mesh.mesh().lowered)?;
                 if target && pass.ordinal == 0 {
                     ensure!(bound.owner_claims.is_empty(), "unserved {:?}", bound.owner_claims);
-                    traced = true;
+                    traced[terrain_index] = true;
                 }
                 // 0009B250 tests each recipient independently. The terrain
                 // selector is shared but its material offset is pixel-only.
@@ -482,11 +503,14 @@ fn mounted_model_family() -> Result<()> {
                     if standard {
                         let (words, layered) = match name.as_ref() {
                             "standard_retroreflection" | "standard_emissive_layer" => (7, 3),
-                            "standard_2lyr_pxm" | "standard_2lyr" => (12, 3),
+                            _ if TWO_LAYER.contains(&name.as_ref()) => (12, 3),
                             "standard_dirt" | "standard_dirt_pxm" | "standard_fabric_dirt"
-                            | "standard_fabric_pxm_dirt" => (7, 4),
+                            | "standard_fabric_pxm_dirt"
+                            | "standard_dirt_secmo" | "standard_dirt_cutout" | "standard_dirt_cutout_ground"
+                            | "standard_dirt_cutout_secmo" | "standard_dirt_ground" | "standard_dirt_pxm_ground"
+                            | "standard_glints_dirt" | "standard_window" | "standard_window_ground" => (7, 4),
                             "standard_anisotropy_dirt" | "standard_emissive_layer_dirt" => (8, 4),
-                            "standard_anisotropy" | "standard_anisotropy_secmo" => (7, 3),
+                            "standard_anisotropy" | "standard_anisotropy_secmo" | "standard_fabric_anisotropy" => (7, 3),
                             "standard_anisotropy_dirt_plus_normal" => (9, 4),
                             _ => (6, 3),
                         };
@@ -504,12 +528,17 @@ fn mounted_model_family() -> Result<()> {
                             if pass.ordinal == 21 { expected.insert(0, (65, false)); }
                         }
                         // PS3129/3130 and PS3874/3875 also load sampler 64 at A50.
-                        if matches!(name.as_ref(), "standard_ground" | "standard_lod_ground" | "standard_cutout_hbb_ground") {
+                        if name.ends_with("_ground") && (!two_layer || pass.ordinal != 21) {
                             expected.insert(0, (64, false));
                         }
                         ensure!(fixed == expected, "unexpected {name} sampler slots {fixed:?}");
                     }
-                    ensure!((kind == ModelLayout::Grass) == target, "wetness stage ownership mismatch");
+                    if target {
+                        let words = [4, 8][terrain_index];
+                        ensure!(kind == ModelLayout::Grass { words }, "{name} wetness width mismatch");
+                    } else {
+                        ensure!(!matches!(kind, ModelLayout::Grass { .. }), "unexpected grass material");
+                    }
                     ensure!(crate::startup_native_pass_slots::linked_scalar_window(&link.user)
                         .is_some_and(|(base, count)| base == 10 && count >= 2), "missing model scalar window");
                     let mut joined = bound.clone();
@@ -526,7 +555,7 @@ fn mounted_model_family() -> Result<()> {
                     if standard {
                         covered.insert((name.to_string(), pass.ordinal));
                     } else {
-                        wetness.insert((target, pass.ordinal));
+                        wetness.insert((name.to_string(), pass.ordinal));
                     }
                 }
                 if pxm {
@@ -553,12 +582,13 @@ fn mounted_model_family() -> Result<()> {
     }
     report.flush()?;
     eprintln!("model census [candidates, planned, compute, lowered] {totals:?}");
-    ensure!(terrain.iter().all(Option::is_some), "terrain coverage {terrain:?}");
+    ensure!(terrain.iter().flatten().all(Option::is_some), "terrain coverage {terrain:?}");
     ensure!(
-        terrain[0] == Some((0, 6303, 0x5aa8_505e_22d5_f40c)),
-        "unexpected terrain pass zero: {:x?}", terrain[0]
+        terrain[0][0] == Some((0, 6303, 0x5aa8_505e_22d5_f40c))
+            && terrain[1][0] == Some((0, 6294, 0x5aa8_505e_22d5_f40c)),
+        "unexpected terrain pass zero: {:x?}", terrain
     );
-    ensure!(traced && totals[3] == 10, "missing job 70 model bank or compute plan");
+    ensure!(traced == [true; 2] && totals[3] == 10, "missing job 70 model bank or compute plan");
     ensure!(siblings == [733, 847, 1142, 2887, 5276].into_iter().collect(),
         "missing scheduled model list sibling in {siblings:?}");
     for name in LAYERED {
@@ -566,13 +596,17 @@ fn mounted_model_family() -> Result<()> {
             ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
         }
     }
-    ensure!(wetness == [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2), (true, 3)]
-        .into_iter().collect(), "incomplete wetness material plans {wetness:?}");
+    for (name, start) in [("structure_lod_wetness", 0), (TERRAIN, 1), (TERRAIN_TWO, 1)] {
+        for pass in start..start + 3 {
+            ensure!(wetness.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
+        }
+    }
     for pass in [4, 5, 21] {
         for name in INTERIORS {
             ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
         }
-        for name in ["standard_2lyr_pxm", "standard_2lyr"] {
+        for &name in TWO_LAYER {
+            if name == "standard_2lyr_fabric_pxm" && pass == 4 { continue; }
             ensure!(covered.contains(&(name.to_owned(), pass)), "missing {name} pass {pass} material");
         }
     }
