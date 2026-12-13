@@ -272,7 +272,7 @@ pub(crate) enum ProxyLayout {
 /// Keep capture and descriptor remapping on the same verified word layout.
 pub(super) fn batch_mesh_word(count: usize, layered: usize) -> Option<usize> {
     match (count, layered) {
-        (6, 3) | (7, 3 | 4) | (8, 4) => Some(2),
+        (6, 3) | (7, 3 | 4) | (8 | 9, 4) => Some(2),
         (12, 3) => Some(1),
         _ => None,
     }
@@ -339,7 +339,20 @@ fn wetness_identity(name: &str, ordinal: usize) -> Option<ModelLayout> {
 // Pass, mesh and pixel (ordinal, code hash), USER[2] byte offset, layout.
 type MaterialPair = (usize, (u32, u64), (u32, u64), u32, ModelLayout);
 const TWO_LAYER: ModelLayout = ModelLayout::Layered { words: 12, layered: 3 };
+const ANISOTROPY: ModelLayout = ModelLayout::Layered { words: 7, layered: 3 };
+const ANISOTROPY_DIRT_NORMAL: ModelLayout = ModelLayout::Layered { words: 9, layered: 4 };
 const MATERIAL_PAIRS: &[MaterialPair] = &[
+    // standard_anisotropy and secmo share both stages. Mesh word 2
+    // (PC790/808) is absent from the PS reads through +18h.
+    (20, (3331, 0x645a_ab62_23ab_b6fd), (3633, 0x91f6_4123_2028_1866), 0x560, ANISOTROPY),
+    (21, (3332, 0xacc5_0ae0_8f96_a3de), (3634, 0xaa9a_f45a_4c77_407a), 0x560, ANISOTROPY),
+    // standard_anisotropy_pxm. Material identity is independent of the
+    // pixel lowering checks, including PS3690 whole-quad execution.
+    (20, (3441, 0xc541_2b53_4fdb_0722), (3690, 0x21fd_89f2_90dd_640d), 0x560, ANISOTROPY),
+    (21, (3442, 0xcfdc_cc86_cc51_bea4), (3691, 0xd5b0_5ae2_4c5c_c16a), 0x560, ANISOTROPY),
+    // standard_anisotropy_dirt_plus_normal. Array word 4 and final PS load at +20h.
+    (20, (3422, 0x6cd6_ea93_0d26_db2d), (3679, 0xe974_cedf_2bf8_dc04), 0x560, ANISOTROPY_DIRT_NORMAL),
+    (21, (3423, 0x8f65_c0e6_e778_03ae), (3680, 0x097a_25f0_8435_8ce2), 0x560, ANISOTROPY_DIRT_NORMAL),
     // standard_2lyr: MS2848 PC92C reads +4. PS3134 PC2DC loads +C
     // into the array path through s28 at PC398 and the sample at PC590.
     (4, (2848, 0x308e_3671_0ebe_752a), (3134, 0x41bd_870a_ba88_5911), 0x560, TWO_LAYER),
@@ -612,6 +625,7 @@ pub(crate) fn plan<M: TitleMemory>(
             None
         };
         let mesh_word = match proxy {
+            Some(ProxyLayout::Batch { count: 9, .. }) => None, // Nine-word shape is model-only.
             Some(ProxyLayout::Batch { count, layered }) => batch_mesh_word(count, layered),
             Some(ProxyLayout::Lod) => Some(2),
             Some(ProxyLayout::Slod) => Some(1),
@@ -2059,7 +2073,7 @@ mod tests {
     #[test]
     fn model_layered_preserves_payload_tail_and_rejects_short_records_before_epoch() {
         for ordinal in [4usize, 5, 20, 21, 26, 27] {
-            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4), (12, 3), (12, 4)] {
+            for (words, layered) in [(6usize, 3), (7, 3), (7, 4), (8, 4), (9, 4), (12, 3), (12, 4)] {
                 let kind = ModelLayout::Layered { words, layered };
                 let registry = ModelRegistry("shared_effect", ordinal, Some(kind));
                 for size in [words - 1, words, words + 2] {

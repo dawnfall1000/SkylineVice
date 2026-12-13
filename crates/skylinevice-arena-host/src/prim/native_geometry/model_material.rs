@@ -223,10 +223,10 @@ pub(super) enum ModelMaterial {
 }
 
 fn record_offset(kind: ModelLayout, mesh: u32, pixel: u32) -> Result<u32> {
+    if let Some(offset) = super::super::material_bind::material_pair_offset(kind, mesh, pixel) {
+        return Ok(offset);
+    }
     match (kind, mesh, pixel) {
-        (ModelLayout::Interior | ModelLayout::SingleInterior | ModelLayout::Layered { words: 12, layered: 3 }, _, _) =>
-            super::super::material_bind::material_pair_offset(kind, mesh, pixel)
-                .with_context(|| format!("unsupported {kind:?} material pair {mesh}/{pixel}")),
         (ModelLayout::Structure, 6257, 5996) | (ModelLayout::Grass, 6304, 6063) => Ok(0x540),
         (ModelLayout::Structure, 6258 | 6259, 5997) | (ModelLayout::Grass, 6305 | 6306, 6064) => Ok(0x560),
         (ModelLayout::Layered { words: 6, layered: 3 }, 2670 | 2674, 2965 | 3119 | 4606 | 4745 | 5083)
@@ -750,6 +750,7 @@ impl<const N: usize> Material<N> {
                 (0, n) if N == 1 && n >= 4 => Source::GrassImageBank(u32::try_from(n)?),
                 (0, 1) | (1, 4) if N >= 2 => Source::ModelImageBank,
                 (1, n @ (5 | 6 | 10)) => Source::ProxyFlatImageBank(n as u32),
+                (1, 7) if N == 3 => Source::ProxyFlatImageBank(7),
                 (1, 12) if N == 4 => Source::ProxyFlatImageBank(12),
                 (2, 1) => Source::ProxyImageBank,
                 (3, 2) if N == 4 => Source::ModelCubeImageBank,
@@ -924,6 +925,18 @@ mod tests {
 
     #[test]
     fn layered_model_pairs_use_the_shared_record_with_the_right_word_count() -> Result<()> {
+        let aniso = ModelLayout::Layered { words: 7, layered: 3 };
+        let dirt_normal = ModelLayout::Layered { words: 9, layered: 4 };
+        for i in 0..=1 {
+            for (mesh, pixel) in [(3331 + i, 3633 + i), (3441 + i, 3690 + i)] {
+                assert_eq!(record_offset(aniso, mesh, pixel)?, 0x560);
+                assert!(record_offset(dirt_normal, mesh, pixel).is_err());
+                assert!(record_offset(aniso, mesh, pixel + 1).is_err());
+            }
+            assert_eq!(record_offset(dirt_normal, 3422 + i, 3679 + i)?, 0x560);
+            assert!(record_offset(aniso, 3422 + i, 3679 + i).is_err());
+            assert!(record_offset(dirt_normal, 3422 + i, 3680 - i).is_err());
+        }
         let two_layer = ModelLayout::Layered { words: 12, layered: 3 };
         for (mesh, pixel, offset) in [
             (2966, 3302, 0x560), (2967, 3303, 0x560), (2972, 3309, 0x540),
@@ -985,9 +998,9 @@ mod tests {
 
     #[test]
     fn layered_model_keeps_the_snapshot_tail_and_each_destination_lease() -> Result<()> {
-        let raw = [7u32, 7, 7, 7, 7, 7, 7, 7, 0xdead_beef].map(u32::to_le_bytes);
+        let raw = [7u32, 7, 7, 7, 7, 7, 7, 7, 7, 0xdead_beef].map(u32::to_le_bytes);
         let bytes = raw.as_flattened();
-        for (words, layered) in [(6, 3), (7, 3), (7, 4), (8, 4)] {
+        for (words, layered) in [(6, 3), (7, 3), (7, 4), (8, 4), (9, 4)] {
             let mut retained = Vec::new();
             let (record, [mesh, pixel, layers]) = remap_layered(bytes, words, layered, |i, id, ty| {
                 assert_eq!(id, 7);
@@ -1001,9 +1014,9 @@ mod tests {
                 Ok(lease)
             })?;
             let (indices, flat) = if layered == 3 {
-                ([0u32, 1, 0, 0, 2, 3, 4, 5], [0usize, 1, 4, 5, 6, 7])
+                ([0u32, 1, 0, 0, 2, 3, 4, 5, 6], [0usize, 1, 4, 5, 6, 7, 8])
             } else {
-                ([0u32, 1, 0, 2, 0, 3, 4, 5], [0usize, 1, 3, 5, 6, 7])
+                ([0u32, 1, 0, 2, 0, 3, 4, 5, 6], [0usize, 1, 3, 5, 6, 7, 8])
             };
             let expected = indices.map(u32::to_le_bytes);
             assert_eq!(record[..4 * words], expected.as_flattened()[..4 * words]);
@@ -1016,7 +1029,7 @@ mod tests {
             assert!(retained.iter().all(|v| v.strong_count() == 0));
             assert!(remap_layered::<()>(&bytes[..4 * words - 1], words, layered, |_, _, _| unreachable!()).is_err());
         }
-        for (words, layered) in [(5, 3), (6, 4), (7, 2), (8, 3), (8, 5), (9, 4), (11, 3), (12, 4)] {
+        for (words, layered) in [(5, 3), (6, 4), (7, 2), (8, 3), (8, 5), (9, 3), (11, 3), (12, 4)] {
             assert!(remap_layered::<()>(&[0; 48], words, layered, |_, _, _| unreachable!()).is_err());
         }
         Ok(())

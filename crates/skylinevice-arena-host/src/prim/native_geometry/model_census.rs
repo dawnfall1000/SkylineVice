@@ -293,7 +293,8 @@ fn mounted_model_family() -> Result<()> {
     const INTERIORS: [&str; 3] = [
         "standard_2lyr_pxm_interior", "standard_2lyr_interior", "standard_2lyr_curved_interior",
     ];
-    const LAYERED: [&str; 19] = [
+    const LAYERED: [&str; 22] = [
+        "standard_anisotropy", "standard_anisotropy_secmo", "standard_anisotropy_dirt_plus_normal",
         "standard_interior", "standard_pxm_interior",
         "standard_ground", "standard_lod_ground", "standard_cutout_hbb",
         "standard_cutout_hbb_ground", "standard_cutout_hbb_secmo",
@@ -417,6 +418,8 @@ fn mounted_model_family() -> Result<()> {
                             "standard_2lyr_pxm" | "standard_2lyr" => (12, 3),
                             "standard_dirt" => (7, 4),
                             "standard_anisotropy_dirt" => (8, 4),
+                            "standard_anisotropy" | "standard_anisotropy_secmo" => (7, 3),
+                            "standard_anisotropy_dirt_plus_normal" => (9, 4),
                             _ => (6, 3),
                         };
                         let expected_kind = match name.as_ref() {
