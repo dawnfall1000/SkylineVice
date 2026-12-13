@@ -82,6 +82,24 @@ def _absolute(value):
     return Path(value)
 
 
+def require_original(summary):
+    reports = summary["report_sha256"]
+    mv = summary["mainview"]
+    t = mv.get("transfers", {})
+    _require("archive/mainview_transfers.tsv" in reports and t.get("listed") == mv["calls"]
+             and 0 < t["listed"] <= t["direct_calls"]
+             and t["direct_calls"] + t["indirect_calls"] + t["exits"] == t["listed"] + t["unlisted"],
+             "main-view transfer mismatch")
+    elf = summary.get("elf", {})
+    statuses = elf.get("statuses", {})
+    _require("archive/elf_transfers.tsv.gz" in reports and elf.get("execution_verified") is False
+             and elf["roots"] == summary["root_sources"]["roots"]
+             and elf["union_sites"] == sum(statuses.values())
+             and elf["union_sites"] == summary["closure_delta"]["union_sites"] + statuses.get("elf_only", 0)
+             and elf["union_sites"] == sum(elf["kinds"].values()) + statuses.get("outside_elf_walk", 0),
+             "ELF transfer mismatch")
+
+
 def require_contracts(summary):
     """Reject legacy receipts and enforce aggregate closure across report families."""
     reports = summary["report_sha256"]
@@ -122,6 +140,7 @@ def require_contracts(summary):
         _require("archive/mainview_sites.tsv" in reports and mv.get("execution_verified") is False
                  and mv["rows"] == 323 and mv["calls"] == 442 == sum(mv["groups"].values()),
                  "main-view inventory mismatch")
+        require_original(summary)
     producers = summary.get("producers", {})
     _require("archive/producer_contract.tsv" in reports and producers.get("execution_verified") is False
              and producers["linked"] + producers["unmapped"] == producers["passes"] == summary["families"]["passes"]

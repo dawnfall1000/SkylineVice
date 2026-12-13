@@ -24,6 +24,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+- 2026-12-13 [world72x coverage review](docs/design/renderer-coverage.md#world72x-review) — Strict replay over the existing boot window passed with 180 census tests. Added original ELF comparison across 1,971 roots and whole-body MainView inventory. Both converted walks missed the lighting and weathering call sites. Inspected local init and cascade shader extracts. The last normal boot remains world72x.
+
 ### 2026-12-13 (world72u through world72x)
 - [world72x](docs/engine/boundary-coverage/world62.md#world72x-ripple-draws-recorded-before-cascades) Integrated five mounted ripple pairs, native deferred recipes and the dictionary lease. World72w timed out. Its identical repeat reached cascade shadows. 79 focused release tests and 173 census tests passed. Strict 70-boot audit reconciled 442 main-view calls in 323 rows. Canonical reopen verified 19 sites.
 

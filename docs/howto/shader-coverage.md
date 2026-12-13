@@ -10,6 +10,10 @@ Use the member and stage from the pass row. The extractor checks the sealed summ
 py -3.12 -B tools/census/extract_shader.py target/world72s main 1-299 --archive F:/GTAVIPS5/shaders.rpf --output target/world72s/clear-ripple.bin
 ```
 
+For strict scans inspect `archive/elf_transfers.tsv.gz` alongside `archive/closure_delta.tsv`. Start with original-only sites, then conversion differences and unresolved indirect transfers. Filter `archive/mainview_transfers.tsv` for `row=unlisted`. Join the listed rows by site to `archive/mainview_sites.tsv`. Neither list grants ownership. Strict receipts now require both new inventories and fingerprint the census Python modules. Rebuild previous receipts in a new batch.
+
+For the world72x cascade example, use the extraction command above with `main 0-28`, `main 1-83` and `init 0-0`, each with a separate output path. Compare the digest and byte length with the member index, the reachable span in `decode.tsv`, the ordered pass references and the route results in `coverage.tsv`. The two main samples belong to different pass variants. Never pair them by effect name alone.
+
 For strict scans read `archive/mainview_sites.tsv` by group and compare each occurrence with the actual installed owner. For MV-06 check both alternate triples. Check `archive/producer_contract.tsv` for the reviewed stock sequence and the reverse list of unmapped passes. Check `archive/ripple_contract.tsv` for the expected operations from each MV-06 preflight, including empty streams and unlinked selectors. Read the original evidence column for target failures. A recorded ripple marker gets a separate counts_match only when its draw count agrees with the active wind, item chunks and mandatory border and it reports five blits per selected six-level chain. This comparison cannot establish ordering, submission or completion. Older receipts predate these two required reports.
 
 ## What the scan can certify

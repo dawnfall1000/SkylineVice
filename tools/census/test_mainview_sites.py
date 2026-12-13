@@ -2,9 +2,9 @@ import io
 import unittest
 
 if __package__:
-    from .mainview_sites import reconcile
+    from .mainview_sites import START, cross_check, decode_transfers, reconcile
 else:
-    from mainview_sites import reconcile
+    from mainview_sites import START, cross_check, decode_transfers, reconcile
 
 
 class Calls(io.BytesIO):
@@ -26,6 +26,33 @@ class MainView(unittest.TestCase):
         self.assertEqual([x[2] for x in calls], ["0369E590", "0369E59A"])
         self.assertEqual([x[3] for x in calls], ["0369E59F"] * 2)
         self.assertTrue(all(x[-1] == "unknown" for x in calls))
+
+    def test_silent_omission_in_both_lists(self):
+        reviewed = list(reconcile([self.row], self.rust, Calls(self.code)))
+        transfers = list(decode_transfers(Calls(self.code), START + len(self.code)))
+        result = list(cross_check(transfers, reviewed))
+        self.assertEqual([x[3] for x in result], [1, "unlisted", 1])
+        self.assertEqual(result[1], ("0369E595", "0369E5AB", "direct_call", "unlisted", "unknown"))
+        with self.assertRaisesRegex(ValueError, "transfer mismatch"):
+            list(cross_check([("0369E590", "0369E5AB", "direct_call")], reviewed))
+
+    def test_instruction_interior_cannot_claim_call(self):
+        # A movabs immediate begins with E8. Starting at that byte invents a call.
+        code = bytes.fromhex("48 b8 e8 00000000 000000")
+        fake = [(1, 1, "0369E592", "0369E597")]
+        with self.assertRaisesRegex(ValueError, "outside decoded calls"):
+            list(cross_check(decode_transfers(Calls(code), START + len(code)), fake))
+
+    def test_indirect_and_outgoing_branches(self):
+        code = bytes.fromhex("ff d0 ff 20 eb fa 75 00")
+        result = list(decode_transfers(Calls(code), START + len(code)))
+        self.assertEqual([t[2] for t in result], ["indirect_call", "indirect_jump", "external_jump"])
+        self.assertEqual(result[-1][1], "0369E598")
+
+    def test_tail_truncation_and_invalid_decode(self):
+        for code in (self.code, self.code + b"\xe8"):
+            with self.assertRaises(ValueError):
+                list(decode_transfers(Calls(code), START + len(self.code) + 1))
 
     def test_omitted_or_changed_call(self):
         for rust, code in [("", self.code), (self.rust, self.code[:-1]),

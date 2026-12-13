@@ -2,6 +2,33 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## Original executable as a third, independent inventory
+
+The converted stock PE can lose reachability before our installer runs. For example, the world72x stock walk from MainView jumps outside the scanned section at 0369E5C7. Comparing only the two PEs cannot recover the rest of that function.
+
+Strict audits now start from the reconciled roots and decode the pinned retail ELF executable segment as well. `elf_transfers.tsv.gz` is a full outer join by site. Preserve each image's transfer kind and target, including returns, traps and unresolved edges. The following partition is exhaustive in priority order.
+
+| Status | Interpretation and follow-up |
+| --- | --- |
+| outside_elf_walk | Only converted code reached this site. Check conversion thunks, additional roots and staged jumps. |
+| elf_only | Neither converted walk reached this original site. Trace the earliest divergent predecessor before assigning an owner. |
+| conversion_difference | Original and converted stock differ. Check the staged columns independently, including reversions. |
+| stage_difference | Conversion agrees with the original. Check the installed handoff and original continuation. |
+| unresolved | All three walks terminate or transfer here with the same unresolved classification. Recover the actual target or exception path. |
+| same | The transfer kind and direct destination agree. Operands, surrounding instructions and behavior still require verification. |
+
+Check that the union equals both the PE union plus ELF-only sites and the original count plus sites outside the ELF walk. Compare totals per kind and report unmatched roots. Never collapse multiple sites by target. For indirect transfers the generic walk preserves the site and kind only. The detailed MainView scan also preserves the operand. A decoded direct destination of zero remains a candidate requiring review. Do not equate it with a resolved function.
+
+For a replaced body, add a second independent inventory covering its **whole verified extent**, even where control flow stops at an unresolved branch. MainView uses Capstone over the original bytes and compares against every grouped row at an instruction boundary. Keep cold blocks and unlisted sites. Require an explicit disposition per occurrence before closing a family. Valid dispositions need evidence of a native handoff, stock CPU continuation, engine failure or disabled branch, or a decoding artifact. Record the branch, predecessor, multiplicity, resources and successor. Unreviewed occurrences stay open even when their siblings have owners. A linear candidate alone cannot prove reachability.
+
+### world72x review
+
+The strict replay in `target/world72x-review` used 1,971 roots. Of 882,009 union sites, 460,344 were reached only in the ELF walk. This includes 0369F581, 0369F586 and 0369F58B, the three lighting and weathering calls. A single early conversion jump can remove thousands of descendants from a walk. These counts measure differences in reachability, not the number of missing implementations.
+
+The MainView linear scan found 1,823 direct calls (476 with destination zero), 11 indirect calls and one outgoing jump. The grouped plan names 442 occurrences. The remaining 1,393 transfers require classification. The separate producer contract currently links five archive passes out of 29,912. This is the extent of that reviewed mapping alone.
+
+The mounted RPF reconciled 18,272 stages, 17,549 distinct payloads and 52,747 ordered references. Local extracts under `target/coverage-review` included init 0-0 (336 bytes), main 0-28 (1,648 bytes, 186 reachable instructions in 16 blocks) and main 1-83 (432 bytes, 28 instructions in three blocks). Effect 16 uses 0-28 alone in passes 0, 3 and 5. Fading pass 4 uses 0-31 and 1-83. The pixel stage reflects two read-only storage buffer references. All 12 cascade passes lack a proven list selector in both offline route probes. The replay reused the prior mounted model and proxy probes. It did not establish runtime branch selection.
+
 ## How to detect an operation that never logged a failure
 
 Build the expected work from the stock engine before reading any native log. Use four independent inventories. A new entry on either side of a join must produce a row. A zero denominator must have a reason. Keep the following keys and obligations even when there is no corresponding shader.
@@ -40,7 +67,7 @@ Next, give every engine handoff a monotonic invocation ID and log its parent and
 
 | Independent source | Required join | Failure policy |
 | --- | --- | --- |
-| Original PS5 ELF, converted stock PE and staged PE | Keep ELF VA, image digest, mapping and patch evidence separate. Walk stock and staged code from identical roots. Compare direct edges by caller, site, target and transfer kind. | Reject a stale PE, changed inventory, missing root or substituted edge. Check new VA identities in Zword and canonical IDA before naming. The current census compares two PEs. ELF verification remains a separate analyst step. |
+| Original PS5 ELF, converted stock PE and staged PE | Keep ELF VA, image digest, mapping and patch evidence separate. Walk stock and staged code from identical roots. Compare direct edges by caller, site, target and transfer kind. | Reject a stale PE, changed inventory, missing root or substituted edge. Check new VA identities in Zword and canonical IDA before naming. Strict scans include the original ELF. Verify semantic differences separately. |
 | Renderer and mixed entries, job enqueue and body tables, direct callers, jump candidates and observed job callbacks | Reconstruct the root set independently of the walk. Retain all roles for each address. Intersect both images with observed jobs by actual entry VA. | Reject lost roots even if both walks lost the same ones. Keep dynamic-only roots visible as `observed_outside_walk`. Add proven registration paths to future scans. A tail candidate can start inside data. |
 | Direct closure and address materialization | Compare every decoded transfer site in the union. Retain unresolved calls, jumps, invalid instructions, special transfers and exits from the scanned section even when unchanged. | A removed edge might mean lost reachability. A new trap might be intentional. Require a reviewed replacement and continuation before closing either. Do not equate reachability with ownership. |
 | Original RPF bytes and both independently parsed FXDB catalogs | Partition the file, check wrapper bounds, hash each ISA range, reconcile every stage, pass, ordered selector and reflected binding. Rejoin payload digest, decode outcome, diagnostic, loader state, technique and variation to the consumer multiset. | Fail on substitutions, duplicates, omissions, stray records and range escapes. Keep skipped stages, zero-selector passes, unreferenced stages, unresolved spans and opaque bytes explicit. Deduplicate work by hash only where context is identical. |

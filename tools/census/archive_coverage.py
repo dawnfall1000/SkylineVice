@@ -22,7 +22,7 @@ if __package__:
     from .runtime_gaps import audit_runtime, companions
     from .patch_receipts import audit_patches
     from .water_receipts import audit_water
-    from . import producer_contract, ripple_contract, mainview_sites
+    from . import producer_contract, ripple_contract, mainview_sites, elf_transfers
     from .recording_order import audit_recordings
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
@@ -37,7 +37,7 @@ else:
     from runtime_gaps import audit_runtime, companions
     from patch_receipts import audit_patches
     from water_receipts import audit_water
-    import producer_contract, ripple_contract, mainview_sites
+    import producer_contract, ripple_contract, mainview_sites, elf_transfers
     from recording_order import audit_recordings
     from archive_raw import MEMBERS, partition_archive, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -315,9 +315,10 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         inputs.extend([scarlett / "live.tsv", scarlett / "ps5-pipelines.tsv"])
     def fingerprints():
         return {p: hashlib.sha256(p.read_bytes()).digest() for p in inputs}
-    inputs.extend(Path(module.__file__) for module in (producer_contract, ripple_contract))
+    inputs.extend(sorted(p for p in Path(__file__).resolve().parent.glob("*.py")
+                         if not p.name.startswith("test_")))
     if require_boundary:
-        inputs.extend([*mainview_sites.sources(repo), Path(mainview_sites.__file__)])
+        inputs.extend(mainview_sites.sources(repo))
     before = fingerprints()
     data = archive.read_bytes()
     summary = {"sha256": hashlib.sha256(data).hexdigest(), "regions": partition_archive(data)}
@@ -415,7 +416,9 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
     if require_boundary:
         summary["mainview"] = mainview_sites.audit(root, repo)
-        reports.append(root / "mainview_sites.tsv")
+        reports.extend(root / name for name in ("mainview_sites.tsv", "mainview_transfers.tsv", "elf_transfers.tsv.gz"))
+        summary["elf"] = elf_transfers.audit(batch, mainview_sites.sources(repo)[2],
+                                             boundary["walk"]["direct_closure"], rows)
     if "root_sources" in summary:
         reports.append(root / "root_sources.tsv")
     if "closure_delta" in summary:
