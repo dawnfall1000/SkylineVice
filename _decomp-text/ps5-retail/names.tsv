@@ -15342,6 +15342,9 @@ va	name	kind
 00925BF8	SelectLodTableRecordCount	code
 00925CCE	SelectLodFrameReadRing	code
 00925D3D	LoadLodFrameStructuredView	code
+00925FE0	BindWaterHistoryGridAndViewInputs	function
+00926442	Row22BindRiverGridGraphicsInputs	code
+0092645A	CallActiveWaterViewHistoryBinder	code
 00926700	BindBillboardStructuredInputs	function
 00926719	ReadBillboardSupplementalRoot	code
 00927560	BindRetailFrameTexturePairAndRecord	function
@@ -37828,6 +37831,7 @@ va	name	kind
 01652C64	call_sceKernelWaitSema_1652c64	code
 01652CD8	call_sceKernelWaitSema_1652cd8	code
 01652D7E	call_sceKernelWaitSema_1652d7e	code
+01652EC0	BindExtendedSceneRdpGraphicsInputs	function
 01654253	call_sceKernelWaitSema_1654253	code
 016542B3	call_sceKernelWaitSema_16542b3	code
 0165431D	call_sceKernelWaitSema_165431d	code
@@ -58686,6 +58690,7 @@ va	name	kind
 023499A5	SelectRow22ContextWrapper	code
 023499F8	BindRow22SharedRdpResources	code
 02349DB4	PublishWaterFrameArrayAndCompanion	code
+02349ECD	Row22PublishExtendedRdpInputs	code
 0234A300	PublishRow22ContextWrapper	code
 0234A608	call_memcpy_234a608	code
 0234A65E	call_memcpy_234a65e	code
@@ -63215,6 +63220,7 @@ va	name	kind
 025E9C56	call_fmodf_25e9c56	code
 025E9CEA	call_fmodf_25e9cea	code
 025E9DA4	reference___stack_chk_guard_25e9da4	code
+025E9DE0	PublishRiverGridInputsOrDeclareRanges	function
 025EAEAF	reference___stack_chk_guard_25eaeaf	code
 025EAFE1	call___stack_chk_fail_25eafe1	code
 025EB001	reference___stack_chk_guard_25eb001	code
@@ -167774,6 +167780,7 @@ va	name	kind
 062D9251	call_memcpy_62d9251	code
 062D9DE0	reference___stack_chk_guard_62d9de0	code
 062D9E55	call___stack_chk_fail_62d9e55	code
+062D9EB0	BindActiveWaterViewHistoryPair	function
 062D9FE4	reference___stack_chk_guard_62d9fe4	code
 062DA49A	reference___stack_chk_guard_62da49a	code
 062DA5A7	call___stack_chk_fail_62da5a7	code
@@ -269613,6 +269620,7 @@ va	name	kind
 0CD4CF70	g_retailBinkScriptSourceSemantic	data
 0CD4D748	RetailDrawFireTechniqueProfileRemaps	data
 0CD4D750	RetailDrawFireTechniqueProfileRemapCount	data
+0CD4DFC0	g_FrameRdpTextureAndConstantOwner	data
 0CD4E250	g_retailSceneTailPrimaryColorTarget	data
 0CD4E258	RetailBlurFiltersOwner	data
 0CD4E270	UiCompositePostBank	data

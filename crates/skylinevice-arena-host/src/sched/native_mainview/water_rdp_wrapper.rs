@@ -1,4 +1,4 @@
-//! 0164F222..0164F942. Use the job's graphics domain for the wrapper
+//! 0164F222..0164F942 and 01652EC0. Use the job's graphics domain for the wrapper
 //! slots (+A0 class 3, +D8 class 0). The earlier direct publications
 //! also update the companion and are handled separately in water_rdp.
 use super::{water_inputs, water_rdp_scene};
@@ -133,10 +133,113 @@ pub(super) fn publish(m: &dyn TitleMemory, tls: usize, t: &mut BindTables) -> Re
     c0(t, 0x0BE4_54B0, tex(m.global_ptr(0x0BE4_5580)?)?)
 }
 
+/// 06527CB0 selects worker readiness independently of the main-thread gate.
+fn companion_ready(m: &dyn TitleMemory, tls: usize) -> Result<bool> {
+    if m.u8_at(tls - tls::THREAD_FLAGS)? & 6 != 0 {
+        return Ok(m.u8_at(m.global(0x0BF6_DD24))? & 0x20 != 0);
+    }
+    Ok(m.u8_at(m.global(0x0BF6_DD20))? & 0x20 != 0 && m.u8_at(m.global(0x0E7B_BB11))? != 0)
+}
+
+pub(super) fn publish_extended(
+    m: &dyn TitleMemory,
+    tls: usize,
+    t: &mut BindTables,
+    alternate: bool,
+) -> Result<()> {
+    // 01652F0C..0165361D repeats the 0164F222..0164F942 publications.
+    publish(m, tls, t)?;
+    let c0 = |t: &mut BindTables, id, ptr| set(m, t, SlotClass::C0, id, field(m, ptr, 0x28)?);
+    set(m, t, SlotClass::C3, 0x0BE4_545C, m.global(0x0BE4_4C90))?;
+    c0(t, 0x0BE4_545E, m.global_ptr(0x0BE4_4DC0)?)?;
+    let (wrapped, direct) = if alternate {
+        (0x0BE4_4D48, 0x0BE4_56D8)
+    } else {
+        (0x0BE4_4D30, 0x0BE4_56C8)
+    };
+    c0(t, 0x0BE4_5460, field(m, m.global_ptr(wrapped)?, 8)?)?;
+    c0(t, 0x0BE4_5468, m.global_ptr(direct)?)?;
+
+    if m.u8_at(m.global(0x0BE3_8040))? == 1
+        && companion_ready(m, tls)?
+        && m.u64_at(tls - tls::COMPANION)? != 0
+    {
+        anyhow::bail!("016545AD water RDP companion 06427070 requires a native owner");
+    }
+    for (id, source) in [
+        (0x0BE4_537C, 0x0BE4_4DD0),
+        (0x0BE4_5384, 0x0BE4_4E08),
+        (0x0BE4_5386, 0x0BE4_4E10),
+        (0x0BE4_5388, 0x0BE4_4E18),
+    ] {
+        c0(t, id, m.global_ptr(source)?)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn extended_binds_selected_pair_and_tail_only_to_graphics() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let mut t = BindTables::new(true);
+        for (i, id) in [
+            0x0BE4_545C, 0x0BE4_545E, 0x0BE4_5460, 0x0BE4_5468,
+            0x0BE4_537C, 0x0BE4_5384, 0x0BE4_5386, 0x0BE4_5388,
+        ].into_iter().enumerate() {
+            m.write(m.g(id), &(((i + 1) * 4) as u16).to_le_bytes())?;
+        }
+        for (i, source) in [
+            0x0BE4_4DC0, 0x0BE4_4D30, 0x0BE4_56C8, 0x0BE4_4D48, 0x0BE4_56D8,
+            0x0BE4_4DD0, 0x0BE4_4E08, 0x0BE4_4E10, 0x0BE4_4E18,
+        ].into_iter().enumerate() {
+            let ptr = 0x30000 + 0x100 * i;
+            m.put_u64(m.g(source), ptr as u64)?;
+            let tex = if matches!(i, 1 | 3) {
+                m.put_u64(ptr + 8, (ptr + 0x40) as u64)?;
+                ptr + 0x40
+            } else {
+                ptr
+            };
+            m.put_u64(tex + 0x28, i as u64 + 1)?;
+        }
+        for (alternate, a, b) in [(false, 2, 3), (true, 4, 5)] {
+            publish_extended(&m, 0x10000, &mut t, alternate)?;
+            let records = [m.g(0x0BE4_4C90), 1, a, b, 6, 7, 8, 9];
+            for (i, record) in records.into_iter().enumerate() {
+                let class = if i == 0 { SlotClass::C3 } else { SlotClass::C0 };
+                assert_eq!(t.gfx.get(class, i + 1).unwrap().word(), record);
+                assert_eq!(t.compute.as_ref().unwrap().get(class, i + 1).unwrap().word(), 0);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn extended_companion_requires_selected_ready_bank_and_live_pointer() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let mut t = BindTables::new(true);
+        let tls = 0x10000;
+        m.put_u8(m.g(0x0BE3_8040), 1)?;
+        m.put_u8(m.g(0x0BF6_DD20), 0x20)?;
+        m.put_u8(m.g(0x0E7B_BB11), 1)?;
+        publish_extended(&m, tls, &mut t, false)?;
+        m.put_u64(tls - tls::COMPANION, 0x30000)?;
+        let err = publish_extended(&m, tls, &mut t, false).unwrap_err();
+        assert!(err.to_string().contains("016545AD"));
+        m.put_u8(m.g(0x0E7B_BB11), 0)?;
+        publish_extended(&m, tls, &mut t, false)?;
+        m.put_u8(tls - tls::THREAD_FLAGS, 4)?;
+        publish_extended(&m, tls, &mut t, false)?;
+        m.put_u8(m.g(0x0BF6_DD24), 0x20)?;
+        let err = publish_extended(&m, tls, &mut t, true).unwrap_err();
+        assert!(err.to_string().contains("06427070"));
+        m.put_u8(m.g(0x0BE3_8040), 2)?;
+        publish_extended(&m, tls, &mut t, true)
+    }
 
     #[test]
     fn history_readiness_flips_without_swapping_the_records() -> Result<()> {

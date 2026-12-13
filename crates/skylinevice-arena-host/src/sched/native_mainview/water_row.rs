@@ -102,7 +102,40 @@ pub(super) fn publish(
     super::water_scene_inputs::publish(mem, tables)?;
     publish_rdp(mem, env.tls, tables)?;
     super::water_rdp::buffers(mem, env.tls, tables)?;
-    bail!("row 22 requires 01652EC0 at 02349ECD: instance={id:x?} active={active:x} shared_rdp={shared}")
+    super::water_rdp_wrapper::publish_extended(mem, env.tls, tables, false)?;
+    // First issuing site. The outer callback publishes the same slots
+    // again after the rest of 02349940 completes.
+    super::water_row_textures::bind(mem, env.tls, tables)?;
+    super::water_row_frame::publish(mem, env.tls, tables)?;
+    super::water_row_history::publish(mem, env.tls, tables)?;
+    super::water::bind_row(mem, env.tls, tables)?;
+    super::water_row_grid::publish(mem, env.tls, tables)?;
+    super::water_row_history::finish(mem, env.tls, tables)?;
+    publish_views(mem, tables)?;
+    bail!("row 22 requires 00928D20 at 02349FF2 (alternate 02349F8C): instance={id:x?} active={active:x} shared_rdp={shared}")
+}
+
+// 02349EF0..02349F68. The first store has its own graphics context.
+// 00928100, 0092A980 and 00929D80 publish to both active domains.
+fn publish_views(mem: &mut dyn TitleMemory, tables: &mut BindTables) -> Result<()> {
+    let serial = mem.u32_at(mem.global(0x0E76_AC84))?;
+    mem.put_u32(mem.global(0x0C16_1A40), serial)?;
+    let id = mem.u16_at(mem.global(0x0BE8_5DCA))?;
+    if id != 0 {
+        let texture = mem.global_ptr(0x0C16_1A38)?;
+        ensure!(texture != 0, "missing row 22 frame texture");
+        let record = mem.u64_at(texture + 0x28)? as usize;
+        tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::record(record))?;
+    }
+    for i in [0u32, 1, 2, 4, 5] {
+        let wrapper = mem.global_ptr(0x0BF1_A518 + i * 8)?;
+        ensure!(wrapper != 0, "missing row 22 view wrapper {i}");
+        let texture = mem.u64_at(wrapper + 8)? as usize;
+        let record = if texture == 0 { 0 } else { mem.u64_at(texture + 0x28)? as usize };
+        let id = mem.u16_at(mem.global(0x0C03_69DC + 2 * i))?;
+        tables.bind(Route::Graphics, SlotClass::C0, id, Bound::record(record))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

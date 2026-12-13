@@ -1,0 +1,11 @@
+va	name	kind	comment
+01652EC0	BindExtendedSceneRdpGraphicsInputs	function	First 105 RIP references from 01652F0C match 0164F222 wrapper. Adds C3 BE4545C, C0 BE4545E/60/68 and BE4537C/384/386/388. Low byte selects alternate texture pair. Conditional companion branch 01654561.
+02349ECD	Row22PublishExtendedRdpInputs	code	Normal world70j selected shared RDP key 1D and reached this operation after 02349EC6. Pass zero selects BE44D30 and BE456C8. Static following operations 02349720, 0093F9B0, 00925FE0.
+02349720	BindRow22BillboardAndWaterTextures	function	02349ED2 invokes the same publication as 02349709. Preserve both passes around later row bindings.
+0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	function	02349ED7. Owner CD4DFC0 null returns. Copy E8h at owner+F0 to C032C40+278h in selected 7FCh banks, OR phase bit 8 and publish nine texture inputs including optional C036AEC.
+00925FE0	BindWaterHistoryGridAndViewInputs	function	02349EDC. Rotating BF69CD8 texture, optional BF68D88 triplet, then 0616FA20, 025E9DE0(false), active water view callback and graphics B3F3DD0 raw record.
+00926442	Row22BindRiverGridGraphicsInputs	code	EDI zero takes 025EA148 graphics branch. The nonzero resource declarations belong to a different operation.
+025E9DE0	PublishRiverGridInputsOrDeclareRanges	function	False path publishes grid and wave views B3D396C onward, optional mask DC8B848, worker scene and rotating C3 B3D39C4. True path calls 0023F890 for ranges.
+0092645A	CallActiveWaterViewHistoryBinder	code	Receiver [BF68970], dispatch through [BF63EE0]+80. Constructor 062D5F02 installs A34E100. ELF relocation A34E180 adds 062D9EB0.
+062D9EB0	BindActiveWaterViewHistoryPair	function	Vtable A34E100+80. Two 0021EC00 selections on receiver+3238 and +10. Graphics C0 semantics receiver+3294 and B3D3B34 read selected texture+28.
+0CD4DFC0	g_FrameRdpTextureAndConstantOwner	data	0093F9B0 null exits. Texture +E8 feeds C036AEE, block +F0 copied for E8h bytes.

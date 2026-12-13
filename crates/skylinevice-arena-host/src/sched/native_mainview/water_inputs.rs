@@ -34,7 +34,10 @@ pub(super) fn rotating(mem: &dyn TitleMemory, tls_base: usize) -> Result<usize> 
 }
 
 pub(super) fn rotating_shell(mem: &dyn TitleMemory, tls_base: usize, source: u32) -> Result<usize> {
-    let shell = mem.global_ptr(source)?;
+    rotating_pointer(mem, tls_base, mem.global_ptr(source)?)
+}
+
+pub(super) fn rotating_pointer(mem: &dyn TitleMemory, tls_base: usize, shell: usize) -> Result<usize> {
     if shell == 0 {
         return Ok(0);
     }

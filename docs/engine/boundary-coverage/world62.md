@@ -2307,3 +2307,11 @@ The world70h deferred list selected standard_uber_4lyr_spx_dm_hbb pass 2. Carry 
 * 314 shader tests, the independent Vulkan feature test, 430 host checks and staged gates passed. The mounted inventory improved by 20 model rows across 16 distinct pairs with no losses. 1,342 of 5,424 model sets and 190 of 736 proxy sets passed at least one offline check. The preboot census still flags 011DE090.
 
 Normal startup ran 450 movie frames, served 421 effects and recorded 17 model and 12 proxy pairs. T0 selected row 22 with active key 1D, shared RDP and instance semantic zero. It completed the scene inputs, second RDP and buffer publications and stopped at 02349ECD before 01652EC0(0). This run did not establish a live four-layer draw, phase release or visible 3D.
+
+### world70k Row 22 scene and history publications
+
+Normal startup completed 450 movie frames, served 400 effects and recorded 17 model and 12 proxy pairs. T0 passed 01652EC0 and the first 02349720 publication. The 0093F9B0 frame writer then failed on a missing +8 wrapper. Job 62 had already acquired the 1C target of child 1017590190. At 03868434 the native owner publishes all three images without guest wrappers. Use its sampled views at 0093FBD8 rather than interpreting empty guest fields as textures.
+
+01652F0C and 0164F222 share the same 105 RIP references. Reuse the graphics wrapper and apply the extended choices after it. The optional async companion remains open at 016545AD. Keep the second 02349720 after the inner callback. Static downstream coverage includes the two rotation modes in 00925FE0, the existing 0616FA20 owner, 025E9DE0(false), and 062D9EB0 through vtable A34E100+80. These publications still need live confirmation.
+
+440 host checks and staged gates passed. Preboot census still lists 011DE090. [Canonical batch](world70k-names.tsv) verified eight renames and ten comments. Refreshed 68 pseudo-C entries, including a header-only fallback at 0131FD30. Refreshed the eight query slots and Zword revision 32.

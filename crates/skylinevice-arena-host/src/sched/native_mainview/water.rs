@@ -73,7 +73,7 @@ fn texture(
 
 // ELF relocation 09ED2BA0 -> 0648FB50 -> 0616FA20. Preserve the order
 // of the rotating record, conditional aliases, fixed aliases and TXD caches.
-fn bind_row(mem: &mut dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<usize> {
+pub(super) fn bind_row(mem: &mut dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<usize> {
     let mut changes = publish(
         mem,
         tables,
