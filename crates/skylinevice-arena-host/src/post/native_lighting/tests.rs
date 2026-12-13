@@ -303,7 +303,7 @@ fn pass_plans_follow_stock_order() {
     let s = LightingSnapshot::capture(&world_title()).unwrap();
     assert_eq!(
         actions(&LegacyDeferredLighting.plan(&g, &s)),
-        [("composition", 'S')]
+        [("composition", 'N')]
     );
     assert_eq!(
         actions(&CascadeShadowPrepass.plan(&g, &s)),

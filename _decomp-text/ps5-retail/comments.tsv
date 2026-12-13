@@ -74979,14 +74979,26 @@ va	kind	text
 01985018	line_rpt	tail_jump libSceAgc/libSceAgc sceAgcDcbEventWrite, NID aJf+j5yntiU, target ELF VA 0x8f69170
 01985048	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetCxRegisterDirect, NID LHFXRrlTPD8, target ELF VA 0x8f69110
 019850B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01985389	line_rpt	world72s [2074c45e6ac3:2] | 48 bytes to the settings+4 semantic. Last vector is D6FABD8 selected dimensions and reciprocals. The preceding 3472EF9E search is a TXD lookup.
+019853AF	line_rpt	world72s [2074c45e6ac3:3] | Settings+78h must equal one after texture and settings bindings. Failure jumps to 01986D53 without child work.
+0198541D	line_rpt	world72s [2074c45e6ac3:4] | Child+3Ch items, 1Ch stride. Emits base and independent X/Y edge copies. The logical scratch count saturates at 255.
+019855B9	line_rpt	world72s [2074c45e6ac3:5] | An empty list and zero maximum at 019867FA skip the first draw only if child+7FE1h is already nonzero. 01985A4C updates that latch.
+01985A02	line_rpt	world72s [2074c45e6ac3:6] | Selector child+7FF5h with configuration +8000h, after the three-vertex draw at 019858F2. Mips for +7FE8h follow.
 01985A3A	line_rpt	r28: mov rdi,[r15+7FE8] (child format-0x1C RGBA8 512^2 6-mip slot); next call 01985A41 -> GenerateMips 01987B40, first mip 0. r28-u7: native child leaves the field null, null rdi is intercepted (skylinevice_deferred_lighting_mipgen). r27-t3 table had 0x31 here (wrong). Static. [ida-queue-r28-u7.json]
+01985D3D	line_rpt	world72s [2074c45e6ac3:7] | Selector child+7FF6h and configuration +8008h. Source rows start at +1540h with count +2A40h. A separate rectangle follows.
+01985E1F	line_rpt	world72s [2074c45e6ac3:8] | Selector child+7FF8h, configuration +8018h. Independent of whether the second stream had items.
+019860A4	line_rpt	world72s [2074c45e6ac3:9] | Immediate rectangle after 01985E1F. Child+7FE0h optional third-arm test follows at 01986157.
+019863F6	line_rpt	world72s [2074c45e6ac3:10] | Selector child+7FF7h and configuration +8010h. Source rows +2A44h count +3F44h, target +8030h. Mip generation at 01986435 still targets +8028h.
 0198642E	line_rpt	r28: mov rdi,[r15+8028] (child format-0x31 R8G8 1024^2 6-mip slot); call 01986435 -> GenerateMips 01987B40. Static. [ida-queue-r28-u7.json]
 01986488	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+019866BD	line_rpt	world72s [2074c45e6ac3:11] | Checks child+3F70h against one before loading settings+98h. Later checks also govern actual tail submission.
 01986D4A	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 01986EAE	line_rpt	call libSceAgc/libSceAgc sceAgcDcbEventWrite, NID aJf+j5yntiU, target ELF VA 0x8f69170
 01986ECA	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetCxRegisterDirect, NID LHFXRrlTPD8, target ELF VA 0x8f69110
 01987238	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 019874B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+019876D4	line_rpt	world72s [2074c45e6ac3:12] | Read current source row and transformed coordinates. Third arm replaces the last two lanes with absolute height and width.
+019877D5	line_rpt	world72s [2074c45e6ac3:13] | Six vertices of stride 30h, 120h bytes per item. Each has two vectors and one scalar, followed by padding.
 01987A77	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01987B1B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01987B40	line_rpt	r26: r26-s1 inference: if im effect (0BF1A5A8) present and texture usage +0E bit 0x80 and extent>=16 and fmt class ok -> 01987BE0 (im compute mip chain) else 0648E6C0/08540930/011DA9C0 fallback. Callers 01985A41 01986435 02D745F2 0647668A 064778FF. [ida-queue-r26-s1.json]\nr27: Role alias GenerateMipsEntry: r27-t3: (wrapper rdi, first mip implicit 0). im!=0 && backing usage&0x80 && w,h>=16 && type in {1,2} -> 01987BE0 else 08540930. Callers 01985A41/01986435/02D745F2/0647668A/064778FF. Inference from ELF disasm. [ida-queue-r27-t3.json] [kept existing name GenerateTextureMips_ImCompute]\nr28: Role alias GenerateMips_Entry: (wrapper rdi) callers 01985A41,01986435,02D745F2,0647668A,064778FF; eligible arm -> 01987BE0 (compute), else 08540930. Null rdi faults at 01987B4A; hosts intercept null at the call sites (r28-u7). [ida-queue-r28-u7.json] [kept existing name GenerateTextureMips_ImCompute]
@@ -360484,6 +360496,7 @@ va	kind	text
 0D6FF330	line_rpt	g_retailSceneSecondR8UintPrimary. Stock publishes the primary to 0x0D6FF330. Verified RIP-relative publication at ELF 0x042382A0.\nrmap r63: rmap[sweep-90|verified] render.scene: Stock publishes the primary to 0x0D6FF330. Verified RIP-relative publication at ELF 0x042382A0. (evidence: ELF RIP xref 042382A0; IDA refs 02523042, 025274FE, 02527566, 02C15F5F)
 0D700078	line_rpt	world67d [9e2046b150e1:18] | Published by 0386B519. The comparison input uses the backing at +8, independent of the writable alias.
 0D700094	line_rpt	reconcile_20261211 [983be07ad887] | Packed bootstrap id0x25; read under source publication borrow; evidence.json initializer stores.
+0D7000F0	line_rpt	world72s [2074c45e6ac3:14] | 019850C7 loads this pointer. Intensity +60h, body enable +78h, child +90h, tail +98h. Selected in main view range 68.
 0D748E00	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/effects/startup_ped_samplers.rs:10 (PE RVA 0x0d75_8e00)
 0D748E10	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/post/startup_output/startup_telescopic_sight.rs (sweep_receiver; r74-rust-3)
 0D749108	line_rpt	rmap r63: rmap[effects|verified] render.post: Effect object pointer for "TelescopicSight" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02527821; 8 code readers)\nr108 [symtab] Role/alias: TelescopicSightStockEffect. symtab: skylinevice-arena-host/src/post/startup_output/startup_telescopic_sight.rs (stock_effect; r74-rust-3)

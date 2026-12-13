@@ -25,6 +25,8 @@ use crate::startup_deferred_tiled_masks::NativeMaskReset;
 /// Native sub-steps that exist today.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeStep {
+    /// 019850A0 resolves the remaining list gates from its live child.
+    LegacyFrame,
     /// `deferred_tiled` variation 2 through `startup_deferred_tiled_masks`.
     TileMaskReset,
     /// `PrepareDeferredLightingContextWork` 01984EA0: GPU timer begin
@@ -139,6 +141,9 @@ pub fn execute(
                 "required lighting step {} has no native owner: {why}",
                 step.step
             ),
+            Action::Native(NativeStep::LegacyFrame) => {
+                super::legacy_live::record(ctx, image).context("MV-06 legacy frame")?;
+            }
             Action::Native(NativeStep::GpuTimerBegin) => {
                 log_once(&format!("{}:{}:timer", pass.name(), step.step), || {
                     format!(
@@ -242,13 +247,10 @@ impl LightingPass for LegacyDeferredLighting {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).legacy {
-            LegacyLighting::Run { intensity } => vec![skip(
-                "composition",
-                format!(
-                    "intensity {intensity}: selected legacy six-vertex-per-item streams, separate \
-                     three-vertex prepass and two mip chains; native targets exist but selected draws do not"
-                ),
-            )],
+            LegacyLighting::Run { .. } => vec![native("composition", NativeStep::LegacyFrame)],
+            LegacyLighting::Off { intensity } if intensity > 0. => {
+                vec![native("settings", NativeStep::LegacyFrame)]
+            }
             LegacyLighting::Off { intensity } => {
                 vec![off(
                     "composition",

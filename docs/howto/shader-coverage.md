@@ -2,6 +2,16 @@
 
 See the [renderer coverage design](../design/renderer-coverage.md) for root reconciliation, shader identity checks, failure ranking and the remaining runtime evidence contract. Use a fresh boundary census and mounted probes for the expanded scan. Older receipts lack these reports.
 
+## Inspect an actual shader
+
+Use the member and stage from the pass row. The extractor checks the sealed summary, index hash, member bounds, full local archive and payload SHA-256. It creates a new file and refuses to overwrite an existing one. Keep extracts and disassembly under ignored local output.
+
+```powershell
+py -3.12 -B tools/census/extract_shader.py target/world72s main 1-299 --archive F:/GTAVIPS5/shaders.rpf --output target/world72s/clear-ripple.bin
+```
+
+Check `archive/producer_contract.tsv` for the reviewed stock sequence and the reverse list of unmapped passes. Check `archive/ripple_contract.tsv` for the expected operations from each MV-06 preflight, including empty streams and unlinked selectors. Read the original evidence column for target failures. Older receipts predate these two required reports.
+
 ## What the scan can certify
 
 The scan checks inventory completeness separately from execution. The denominator comes from each original input, including records that no native implementation recognizes. A successful audit means that every expected identity in the checked inventories has a result. It can succeed with thousands of unresolved operations. Read the failure counts and unknown fields even when the command succeeds.

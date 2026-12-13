@@ -117,6 +117,15 @@ def require_contracts(summary):
     for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions",
                  "coverage", "pass_evidence", "jobs"):
         _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
+    producers = summary.get("producers", {})
+    _require("archive/producer_contract.tsv" in reports and producers.get("execution_verified") is False
+             and producers["linked"] + producers["unmapped"] == producers["passes"] == summary["families"]["passes"]
+             and producers["mapped"] + producers["non_pass"] == producers["sites"]
+             and producers["mapped"] >= producers["linked"], "producer contract mismatch")
+    ripple = summary.get("ripples", {})
+    _require("archive/ripple_contract.tsv" in reports and "markers" in ripple
+             and ripple["markers"] == ripple["events"] >= ripple["unparsed"] >= 0
+             and ripple["rows"] >= ripple["events"], "ripple contract mismatch")
     recording = summary.get("recordings", {})
     _require("archive/recording_order.tsv" in reports and recording.get("execution_verified") is False
              and set(recording.get("per_log", {})) == expected

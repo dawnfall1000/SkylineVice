@@ -22,6 +22,7 @@ if __package__:
     from .runtime_gaps import audit_runtime, companions
     from .patch_receipts import audit_patches
     from .water_receipts import audit_water
+    from . import producer_contract, ripple_contract
     from .recording_order import audit_recordings
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
@@ -36,6 +37,7 @@ else:
     from runtime_gaps import audit_runtime, companions
     from patch_receipts import audit_patches
     from water_receipts import audit_water
+    import producer_contract, ripple_contract
     from recording_order import audit_recordings
     from archive_raw import MEMBERS, partition_archive, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -313,6 +315,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         inputs.extend([scarlett / "live.tsv", scarlett / "ps5-pipelines.tsv"])
     def fingerprints():
         return {p: hashlib.sha256(p.read_bytes()).digest() for p in inputs}
+    inputs.extend(Path(module.__file__) for module in (producer_contract, ripple_contract))
     before = fingerprints()
     data = archive.read_bytes()
     summary = {"sha256": hashlib.sha256(data).hexdigest(), "regions": partition_archive(data)}
@@ -357,6 +360,9 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         summary["root_sources"] = root_sources.check_roots(batch, repo, rows)
     summary["patches"] = audit_patches(root, logs)
     summary["water"] = audit_water(root, logs)
+    summary["producers"] = producer_contract.inventory(root, catalogs)
+    streams = [*logs, *companion_logs]
+    summary["ripples"] = producer_contract.check_markers(streams, ripple_contract.audit_ripples(root, streams))
     summary["recordings"] = audit_recordings(root, [*logs, *companion_logs])
     summary["runtime"] = audit_runtime(root, logs, single_event_lines(events, warm),
                                        companion_logs=companion_logs)
@@ -409,7 +415,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         reports.append(root / "root_sources.tsv")
     if "closure_delta" in summary:
         reports.append(root / "closure_delta.tsv")
-    reports.extend(root / f"{name}.tsv" for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "recording_order", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "recording_order", "producer_contract", "ripple_contract", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:

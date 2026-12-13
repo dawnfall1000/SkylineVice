@@ -23,6 +23,8 @@
 
 mod water;
 mod water_dictionary;
+pub(crate) use water_dictionary::lighting_dictionary;
+pub(crate) use water_scene_targets::extent as view_extent;
 mod water_inputs;
 mod water_queue;
 mod water_frame;

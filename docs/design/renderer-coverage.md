@@ -2,6 +2,34 @@
 
 The question for a build is which engine requests can reach a verified consumer, and what evidence is missing for the rest. The scan publishes **inventory validity**, **open obligations** and **execution evidence** separately. A verified receipt means the listed inputs reconciled. It never grants rendering credit. No static walk can establish that every dynamic callback has been seen.
 
+## How to detect an operation that never logged a failure
+
+Build the expected work from the stock engine before reading any native log. Use four independent inventories. A new entry on either side of a join must produce a row. A zero denominator must have a reason. Keep the following keys and obligations even when there is no corresponding shader.
+
+| Inventory | Stable identity | Required coverage |
+| --- | --- | --- |
+| Stock control flow | Build digest, registered entry, body, call site, branch and occurrence | Both arms, loop zero and nonzero, callback targets, fallback, cancellation, publication, cleanup and original return. Keep unresolved indirect targets as open entries. Include removed edges behind a hook. |
+| Engine work | Parent operation, site, guard, sequence, repeat index | Draw, dispatch, bind-only, clear, resolve, copy, mip chain, transition, allocation, release, present and CPU-only changes. Order siblings by execution. A skipped branch needs an observed predicate. |
+| Shader choice | Archive digest, member, effect ID, technique ID, variation, pass, ordered selector index, stage hash | Preserve aliases and repeated selectors. Expand all applicable vertex layouts, linked stages, attachment formats, sample counts, fixed state and device features. Track generic and producer-specific compilation separately. |
+| Live work | Boot and build, invocation ID, parent, frame generation, command span, queue and signal | Track input snapshot, branch choice, actual work, result and retirement. Each read needs a producer with matching allocation generation, compatible subresource or byte interval and visible contents. Include indirect counts, sampled aliases, uploads and external imports. |
+
+### Reconciliation and acceptance
+
+1. Freeze the inputs and tool versions. Reconcile roots in both directions against registrations, installed cuts and observed callbacks. Give every unresolved frontier an owner and an evidence location. Reuse an offline probe only when the archive, probe binary, options and relevant lowering sources match. Existing copied probe tables still need that provenance check.
+2. Enumerate the stock branch alternatives before consulting installed code. Mark infeasible alternatives only with evidence. For an unknown guard keep both possible outcomes. For loops compare counts and ordered identities, including the final partial chunk. Preserve operations that have no stage or descriptor. Match the installed continuation and list each lost stock side effect.
+3. Independently enumerate every archive pass and reverse join to reviewed sites. A pass can have several producers. A site can select several passes. Preserve both multiplicities. Report unused candidates separately from confirmed missing work. Never infer ownership of other variations from one observed pair.
+4. For a live invocation evaluate guards from the producer snapshot. Compare the resulting ordered multiset with the actual command spans and all resource accesses. Report missing, extra, duplicate, reordered, ambiguous and mismatched entries. A missing end marker, sequence gap, dropped record counter or log-once stream makes negative evidence inconclusive. Keep unrelated failures in the same report.
+5. For each read, intersect the requested interval with all prior visible writes of that generation. Subtract overwritten and discarded ranges and check queue ownership, access masks, layout, mip, layer and aspect. Report every uncovered interval. Verify timeline or fence completion, the downstream result and last use before reuse. Presentation needs a visible frame from that submission. Validate intermediate output at its first real consumer.
+6. Reject invalid inventories and stale or contradictory evidence. Publish remaining unknowns with counts by build, root, site, family and first handout. Rank live blockers first, then shared dependencies by affected operations. Keep an unresolved inventory available for triage and normal verification boots. A release claim requires no unknowns in its stated scope and a successful consumer check.
+
+### Implemented scope and next instrumentation
+
+The first machine-readable site map in `producer_contract.py` covers the positive-intensity ripple path at 019850A0. The scan writes `producer_contract.tsv` even with no runtime markers. The five pass links describe world72s. All other mounted passes remain explicitly unmapped in this map, including passes with evidence in other reports. The tail test is an open frontier. Site counts are independent of pass counts.
+
+`ripple_contract.tsv` independently expands the live branch marker. The order is wind, first stream, first mips when active, then second stream, mandatory rectangle, optional third stream and second mips. Three empty streams still require the wind draw when selected, the rectangle and both selected mip operations. The receipt checks marker multiplicity against a separate byte count. Regression tests compare all eight first, third and tail combinations with stock order. Neither table proves an issued command.
+
+Next, give every engine handoff a monotonic invocation ID and log its parent and guard snapshot before validation. Emit ordered begin, child, resource access and end records including failure and cancellation. Carry the ID through command span, submission, completion and retirement. Count lost records at the producer. Test by removing a whole silent sibling, changing one stage while keeping totals constant, dropping a mip write, reusing a generation early and swapping queue signals. Each mutation must either fail reconciliation or leave the corresponding claim explicitly unknown. Generic root discovery, dynamic target resolution and this end-to-end event stream remain incomplete.
+
 ## What must be counted
 
 | Independent source | Required join | Failure policy |

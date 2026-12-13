@@ -77,6 +77,11 @@ fn search(mem: &dyn TitleMemory, mut dict: usize, hash: u32, require_first_entri
     Ok(find(mem, fallback, count(mem, fallback)?, hash)?.unwrap_or(0))
 }
 
+/// 019851E3 uses the same parent and fallback search with a distinct hash.
+pub(crate) fn lighting_dictionary(mem: &dyn TitleMemory, index: u32, hash: u32) -> Result<usize> {
+    search(mem, dictionary_at(mem, index)?, hash, false)
+}
+
 pub(super) fn tail_texture(mem: &dyn TitleMemory) -> Result<usize> {
     let index = mem.u32_at(mem.global(TAIL_HANDLE))? & INDEX_MASK;
     let index = if index == INDEX_MASK { u32::MAX } else { index };

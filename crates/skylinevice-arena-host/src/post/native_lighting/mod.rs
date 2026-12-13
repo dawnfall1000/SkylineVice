@@ -24,6 +24,10 @@ pub mod cascade_record;
 #[path = "contracts/interface.rs"]
 pub mod interface;
 pub(crate) mod legacy;
+mod legacy_prelude;
+mod legacy_items;
+mod legacy_vertices;
+mod legacy_live;
 pub mod light_numeric;
 pub mod light_resources;
 pub(crate) mod record;

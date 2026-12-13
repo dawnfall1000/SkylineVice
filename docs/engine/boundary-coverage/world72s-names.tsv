@@ -1,0 +1,14 @@
+va	name	kind	comment
+01985389	PublishDeferredRippleSettings	code	48 bytes to the settings+4 semantic. Last vector is D6FABD8 selected dimensions and reciprocals. The preceding 3472EF9E search is a TXD lookup.
+019853AF	TestDeferredRippleBodyEnabled	code	Settings+78h must equal one after texture and settings bindings. Failure jumps to 01986D53 without child work.
+0198541D	AppendWrappedRippleCoordinates	code	Child+3Ch items, 1Ch stride. Emits base and independent X/Y edge copies. The logical scratch count saturates at 255.
+019855B9	TestWindRippleIdleLatch	code	An empty list and zero maximum at 019867FA skip the first draw only if child+7FE1h is already nonzero. 01985A4C updates that latch.
+01985A02	DrawFirstRippleItemStream	code	Selector child+7FF5h with configuration +8000h, after the three-vertex draw at 019858F2. Mips for +7FE8h follow.
+01985D3D	DrawSecondRippleItemStream	code	Selector child+7FF6h and configuration +8008h. Source rows start at +1540h with count +2A40h. A separate rectangle follows.
+01985E1F	SelectRippleRectanglePass	code	Selector child+7FF8h, configuration +8018h. Independent of whether the second stream had items.
+019860A4	DrawRippleRectangleBeforeOptionalList	code	Immediate rectangle after 01985E1F. Child+7FE0h optional third-arm test follows at 01986157.
+019863F6	DrawOptionalRippleItemStream	code	Selector child+7FF7h and configuration +8010h. Source rows +2A44h count +3F44h, target +8030h. Mip generation at 01986435 still targets +8028h.
+019866BD	TestDeferredRippleTail	code	Checks child+3F70h against one before loading settings+98h. Later checks also govern actual tail submission.
+019876D4	ExpandDeferredRippleVertexItem	code	Read current source row and transformed coordinates. Third arm replaces the last two lanes with absolute height and width.
+019877D5	WriteDeferredRippleTrianglePair	code	Six vertices of stride 30h, 120h bytes per item. Each has two vectors and one scalar, followed by padding.
+0D7000F0	DeferredRippleSettingsOwner	data	019850C7 loads this pointer. Intensity +60h, body enable +78h, child +90h, tail +98h. Selected in main view range 68.

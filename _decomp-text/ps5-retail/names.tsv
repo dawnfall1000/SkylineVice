@@ -43049,9 +43049,19 @@ va	name	kind
 01985048	call_sceAgcDcbSetCxRegisterDirect_1985048	code
 019850A0	RunDeferredLightingFramePass	function
 019850B4	reference___stack_chk_guard_19850b4	code
+01985389	PublishDeferredRippleSettings	code
+019853AF	TestDeferredRippleBodyEnabled	code
+0198541D	AppendWrappedRippleCoordinates	code
+019855B9	TestWindRippleIdleLatch	code
+01985A02	DrawFirstRippleItemStream	code
 01985A3A	DeferredLighting_MipCall_1c_Field	code
+01985D3D	DrawSecondRippleItemStream	code
+01985E1F	SelectRippleRectanglePass	code
+019860A4	DrawRippleRectangleBeforeOptionalList	code
+019863F6	DrawOptionalRippleItemStream	code
 0198642E	DeferredLighting_MipCall_31_Field	code
 01986488	reference___stack_chk_guard_1986488	code
+019866BD	TestDeferredRippleTail	code
 01986D4A	call_sceAgcCbReleaseMem_1986d4a	code
 01986EAE	call_sceAgcDcbEventWrite_1986eae	code
 01986ECA	call_sceAgcDcbSetCxRegisterDirect_1986eca	code
@@ -43059,6 +43069,8 @@ va	name	kind
 01987310	SubmitDeferredLightingFullscreenHelper	function
 019874A0	DrawDeferredLightingComposition	function
 019874B4	reference___stack_chk_guard_19874b4	code
+019876D4	ExpandDeferredRippleVertexItem	code
+019877D5	WriteDeferredRippleTrianglePair	code
 01987A77	reference___stack_chk_guard_1987a77	code
 01987B1B	call___stack_chk_fail_1987b1b	code
 01987B40	GenerateTextureMips_ImCompute	function
@@ -270047,6 +270059,7 @@ va	name	kind
 0D6FF330	g_retailSceneSecondR8UintPrimary	data
 0D700078	TopDownDepthTargetWrapper	data
 0D700094	WorldRegistryExtensionType25Id	data
+0D7000F0	DeferredRippleSettingsOwner	data
 0D748E00	PedSamplersPedOwner	data
 0D748E10	TelescopicSightSweepReceiver	data
 0D749108	g_TelescopicSightEffect	data

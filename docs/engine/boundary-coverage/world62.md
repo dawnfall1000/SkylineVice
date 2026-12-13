@@ -1407,14 +1407,6 @@ void MainViewRenderPhase_ExecuteJob_row10_partial(Context *ctx, Texture **cell)
 }
 ```
 
-### world72r Water grid draw recorded
-
-The optional caller clears R8D at 062DCA06. The callee saves it at 062CFCAF and publishes that one dword through 00920E20 at 062CFD83. The linked scalar window is USER6 length one. VS6779 adds s14 at +40h to the instance ID. Keep this push separate from the vertex stride at dword seven. The binder test uses a nonzero scalar to catch accidental defaulting, then checks that omitting it fails.
-
-The staged PE census still lists 011DE090 and 0260EEA0 as pending. The live path uses the engine pass link. The normal boot logged 450 Bink frames and 401 served effects. The first four recording markers in the selected frame are at target/ps5-kyty-world72r.log.err lines 11910, 11911, 11949 and 11956. Main effect 850 passes 12 and 27 recorded on command 0xff24efc8d0 in epoch 1254, slot 0, generation 419. Pass 27 drew four vertices per instance for 516 instances into a 256 × 256 R16_UNORM attachment. The strict archive receipt includes all four markers. No submission, completion or visible 3D result has been demonstrated.
-
-Line 11957 stops in MV-06 at 019850A0, legacy intensity 0.01. The positive-intensity prelude includes a dictionary texture lookup, then the +78h byte controls entry into the child body. Check the actual child count, latch and scalar gates before selecting draws. The generic refusal lists possible work, not the observed draw count. Reuse native_lighting/legacy.rs for the validated step sequence. PreparedLegacy requires real producer leases and refuses a selected tail fullscreen operation. The two water branches and temporal buffers need downstream verification as the frame advances. The guest fault after the native refusal remains separate from the initial stop.
-
 ### world66y Main-view water prefix
 
 The main-view job now distinguishes caller resource selection, the common water setup, the active target work and the later viewport operation. Row 10 stays on graphics range 64 for setup. The original disabled branch reaches the range 65 switch. The next plan row selects 66. The active branch requires native water subpasses before reaching that continuation.
@@ -2862,3 +2854,19 @@ if (queuedEnabled)
     RenderQueuedWaterSceneItemsForMode(3 * mode + 1, &receiver->queue, callback);
 ReleaseGridConstants(ctx);
 ```
+
+### world72r Water grid draw recorded
+
+The optional caller clears R8D at 062DCA06. The callee saves it at 062CFCAF and publishes that one dword through 00920E20 at 062CFD83. The linked scalar window is USER6 length one. VS6779 adds s14 at +40h to the instance ID. Keep this push separate from the vertex stride at dword seven. The binder test uses a nonzero scalar to catch accidental defaulting, then checks that omitting it fails.
+
+The staged PE census still lists 011DE090 and 0260EEA0 as pending. The live path uses the engine pass link. The normal boot logged 450 Bink frames and 401 served effects. The first four recording markers in the selected frame are at target/ps5-kyty-world72r.log.err lines 11910, 11911, 11949 and 11956. Main effect 850 passes 12 and 27 recorded on command 0xff24efc8d0 in epoch 1254, slot 0, generation 419. Pass 27 drew four vertices per instance for 516 instances into a 256 × 256 R16_UNORM attachment. The strict archive receipt includes all four markers. No submission, completion or visible 3D result has been demonstrated.
+
+Line 11957 stops in MV-06 at 019850A0, legacy intensity 0.01. The positive-intensity prelude includes a dictionary texture lookup, then the +78h byte controls entry into the child body. Check the actual child count, latch and scalar gates before selecting draws. The generic refusal lists possible work, not the observed draw count. The detached legacy plan still needs the mandatory rectangle identified in world72s. PreparedLegacy requires real producer leases and refuses a selected tail fullscreen operation. The two water branches and temporal buffers need downstream verification as the frame advances. The guest fault after the native refusal remains separate from the initial stop.
+
+### world72s Lighting ripple producers
+
+The normal boot reached MV-06 row 20 after the orthographic water draw. The positive-intensity prelude binds dictionary texture hash 3472EF9E and publishes 48 bytes of settings. The body selected first and third, no tail, and zero items for all three streams. The three guest color view pointers at child +7FE8, +8028 and +8030 were null. This does not establish that the backing images are absent. No ripple submission or completion was observed.
+
+Mounted main effect 42 selected passes 0 through 4. All ten extracted payloads matched the archive and local disassembly was inspected. PS295 samples an image. PS299 exports packed 38003800 and 00003C00. The second stream is followed by the rectangle at 019860A4 even when empty. The optional third stream precedes mip generation for +8028. The live path checks resources and prepares streams. Raster, mip recording and tail ownership remain open.
+
+The staged boundary census and strict 65-boot audit reused world72n probe tables. Both mounted databases reconcile 29,912 passes, 52,747 references and 18,272 stages. The new reviewed map links five passes and exposes 29,907 unmapped in this report. One preflight produced seven expected operations. See [scan design](../../design/renderer-coverage.md), [names](world72s-names.tsv) and [verification](world72s-verify.tsv).
