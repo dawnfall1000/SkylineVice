@@ -13,7 +13,7 @@ use sv_frame::{
 };
 use sv_prim::startup_prim_keyedtarget::{color_attachment, water_scene_depth_attachment};
 
-fn extent(m: &dyn TitleMemory, wrapper: usize) -> Result<[f32; 2]> {
+pub(super) fn extent(m: &dyn TitleMemory, wrapper: usize) -> Result<[f32; 2]> {
     ensure!(wrapper != 0, "missing scene dimensions wrapper");
     let texture = m.u64_at(wrapper + 8)? as usize;
     ensure!(texture != 0, "missing scene dimensions backing");

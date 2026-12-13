@@ -131,6 +131,65 @@ pub(super) fn publish(
     declare_alias(m, m.u64_at(at(0xD8)?)? as usize, 0x86, emit)
 }
 
+// The optional second draw is selected by the original ESI argument,
+// receiver+44h and the nonempty list at (receiver+8)+14h.
+fn extra_draw(m: &dyn TitleMemory, receiver: usize, enabled: u8) -> Result<Option<u32>> {
+    if enabled == 0 {
+        return Ok(None);
+    }
+    let count = m.u32_at(receiver + 0x44)?;
+    if count == 0 || m.u32_at(receiver + 0x1c)? == 0 {
+        return Ok(None);
+    }
+    Ok(Some(count))
+}
+
+pub(super) fn finish(
+    m: &dyn TitleMemory,
+    receiver: usize,
+    enabled: u8,
+    tables: &mut sv_prim::bind_tables::BindTables,
+) -> Result<()> {
+    if let Some(count) = extra_draw(m, receiver, enabled)? {
+        anyhow::bail!(
+            "water secondary draw 062CFC70 requires {} items, first={}",
+            count,
+            m.u32_at(receiver + 0x40)?
+        );
+    }
+    let id = m.u16_at(m.global(0x0B3D_39C2))?;
+    if id != 0 {
+        tables.bind_null(Route::GraphicsOnly, SlotClass::C3, id)?;
+    }
+    // 01202760 invalidates frame bindings. The native pipeline and pass
+    // are scoped to this draw and leave no console state pointer to reset.
+    tables.mark_frame_dirty();
+    let active = m.global_ptr(0x0BF6_8970)?;
+    let vptr = m.u64_at(active)? as usize;
+    let leave = m.u64_at(vptr + 0x68)? as usize;
+    ensure!(
+        leave == m.global(0x12D0),
+        "water leave callback needs owner at {leave:#x}"
+    );
+    Ok(())
+}
+
+#[test]
+fn secondary_draw_requires_enabled_nonempty_list() -> Result<()> {
+    use crate::native_geometry::title_mem::FakeMemory;
+    let mut m = FakeMemory::default();
+    let r = 0x10000;
+    assert_eq!(extra_draw(&m, r, 0)?, None);
+    m.put_u32(r + 0x44, 0)?;
+    assert_eq!(extra_draw(&m, r, 1)?, None);
+    m.put_u32(r + 0x44, 6)?;
+    m.put_u32(r + 0x1c, 0)?;
+    assert_eq!(extra_draw(&m, r, 1)?, None);
+    m.put_u32(r + 0x1c, 2)?;
+    assert_eq!(extra_draw(&m, r, 1)?, Some(6));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

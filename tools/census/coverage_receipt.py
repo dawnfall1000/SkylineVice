@@ -98,7 +98,7 @@ def require_contracts(summary):
     _require(summary["families"]["passes"] == sum(summary[m]["passes"] for m in ("init", "main")),
              "technique family pass totals disagree")
     _require(0 < summary["families"]["families"] <= summary["families"]["passes"], "invalid family count")
-    for name in ("refusal_impact", "probe_failures", "stage_consumers"):
+    for name in ("image_gaps", "refusal_impact", "probe_failures", "stage_consumers"):
         _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
     for field in ("stages", "references"):
         _require(summary["shader_integrity"][field] == sum(summary[m][field] for m in ("init", "main")),

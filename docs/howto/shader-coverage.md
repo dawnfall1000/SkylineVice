@@ -66,6 +66,10 @@ Run `py -3.12 -B tools/census/coverage_receipt.py target/world71d` before using 
 
 The runtime index also includes each available Kyty companion `.log` beside its `.log.err`. Both files enter the input hashes. A host exception on the companion stream now appears in the latest blocker list even if the last renderer message looks successful. The two streams have independent line positions. Check `runtime.companions` for missing files.
 
+## Untracked image reads
+
+Read `archive/image_gaps.tsv` after a missing tracked producer. The scanner preserves each marker, including malformed ones, and lists earlier scene target creations with the same handle in that stream. Multiple creations stay ambiguous. An image handle can be recycled, so these rows never grant content credit. For the first writable float target at PE RVA 042486AA, the scan checks the mounted deferred_tiled pass and its writable CS280 binding. It includes a preceding job 82 skip line if present. Require an actual same-generation write and synchronization before using the image.
+
 ## Water input coverage
 
 Use `water_receipts.tsv` to distinguish preparation from recording and consumer acceptance. A paired T0 row needs a unique earlier producer in the same log with the same frame owner, slot, generation, frame epoch, game epoch, output ticket and count. Repeated producers make the result ambiguous. Missing markers may reflect log suppression. Neither a pair nor the dispatch count establishes queue submission or GPU completion. The world71g audit pairs world71gb lines 10615 and 10639 for seven outputs and 22 dispatches.

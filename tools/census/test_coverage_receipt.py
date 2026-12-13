@@ -22,7 +22,7 @@ class ContractReceipt(unittest.TestCase):
             "runtime": {"inputs": per_log, "lines": 5, "companions": ["two"]},
             "operations": {"per_log": per_log},
             "report_sha256": {f"archive/{n}.tsv": "" for n in
-                              ("refusal_impact", "probe_failures", "stage_consumers", "technique_families", "binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
+                              ("image_gaps", "refusal_impact", "probe_failures", "stage_consumers", "technique_families", "binding_coverage", "operation_gaps", "writer_gaps", "init/bindings", "main/bindings")},
             "bindings": {m: {"binding": 1, "references": 1, "passes": 1} for m in members},
             "shader_integrity": {"stages": 2, "references": 2},
             "refusal_impact": {"references": 0},

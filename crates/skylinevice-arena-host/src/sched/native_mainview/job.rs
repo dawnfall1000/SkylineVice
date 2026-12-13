@@ -728,11 +728,14 @@ impl MainViewJob {
                     if callback != mem.global(0x062D_9FD0) {
                         bail!("water scene needs native draw at 065143DD slot88={callback:#x}");
                     }
+                    let extra = mem.u8_at(mem.global(0x0BF5_F4DF))?;
                     super::water_raster_inputs::publish(&mem,env.image,env.tls,ctx,receiver)?;
                     if mem.u32_at(receiver+0x4c)? != 0 {
                         super::water_raster::prepare(&mem,env.image,receiver,ctx,run.recording.context("water raster frame")?)?;
                     }
-                    bail!("water scene needs 062DA4A8 cleanup and slot 68h continuation");
+                    let (binds,_) = services(ctx).context("water scene cleanup")?;
+                    super::water_raster_inputs::finish(&mem,receiver,extra,&mut binds.tables)?;
+                    log_once("water-raster-finished", || format!("water scene returned through 06514466 patches={count} extra={extra}"));
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

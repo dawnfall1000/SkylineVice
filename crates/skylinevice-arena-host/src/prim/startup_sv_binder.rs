@@ -483,6 +483,8 @@ pub(crate) struct BindPlan {
     ui_vertex_rows: Option<[u8; 64]>,
     /// Set only after the native provider supplied every typed inline descriptor for this draw.
     inline_bound: bool,
+    /// Explicit WMG writer only. Keys are relocated bindings, lengths include the sentinel.
+    water_arrays: BTreeMap<u32, u32>,
 }
 
 fn is_global_sampler_path(user: &PassUserData, d: &Descriptor) -> bool {
@@ -556,7 +558,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
             }
         }
     }
-    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false };
+    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false, water_arrays: BTreeMap::new() };
     let mut by_slot: BTreeMap<(u8, u8, u16, u16), usize> = BTreeMap::new();
     let mut push_offset = 0u32;
     for stage in stages {
@@ -718,7 +720,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
             out.owner_claims.push((
                 stage.flags,
                 if keyed {
-                    format!("{STRIDE_CLAIM} {name} (1 dword at {at}): only its typed buffer owner supplies it")
+                    stride_claim(name, *at)
                 } else {
                     format!("push field {name} (1 dwords at {at}): no engine slot carries it")
                 },
@@ -743,6 +745,90 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
 
 const STRIDE_CLAIM: &str = "push stride";
 
+fn stride_claim(name: &str, at: u32) -> String {
+    format!("{STRIDE_CLAIM} {name} (1 dword at {at}): only its typed buffer owner supplies it")
+}
+
+/// WMG_RasterizeHW pass 12. Both stages index the same live image bank but
+/// each declares its own array and count. Keep the local count references for
+/// reflection and use only relocated binding numbers in the Vulkan layout.
+pub(crate) fn water_bank_plan(
+    plan: &BindPlan,
+    programs: &[StageProgram<'_>],
+    capacity: u32,
+    strides: &BTreeMap<(u32, u32), u32>,
+) -> Result<BindPlan> {
+    use sv_shader::{Comp, ImageDim, Stage};
+    use vk::ShaderStageFlags as Flags;
+    ensure!(capacity >= 1, "WMG image bank needs a sentinel");
+    ensure!(programs.len() == 2 && plan.stages.len() == 2 && plan.water_arrays.is_empty()
+        && !plan.has_inline_buffers() && plan.value_dwords.is_empty(),
+        "WMG needs a fresh VS/PS plan with no inline buffers or unserved values");
+    let mut out = plan.clone();
+    let mut remaining = strides.clone();
+    let mut expected = Vec::new();
+    let mut visited = std::collections::BTreeSet::new();
+    for (stage, program) in plan.stages.iter().zip(programs) {
+        let flags = stage.flags;
+        let l = program.lowered;
+        let slots: &[u32] = match (flags, l.stage, l.key.family, l.key.ordinal) {
+            (Flags::VERTEX, Stage::Vertex, 0, 6764) => &[0, 1, 4, 6, 40],
+            (Flags::FRAGMENT, Stage::Pixel, 1, 6826) => &[4, 6],
+            _ => bail!("unsupported WMG stage {flags:?} {}", l.key),
+        };
+        ensure!(flags == program.flags && visited.insert(flags.as_raw())
+            && stage.remap.len() == l.descriptors.len() && stage.push_dwords == l.push.dwords
+            && stage.user.iter().all(Option::is_some), "WMG stage mismatch at {}", l.key);
+        let mut array = None;
+        let mut count_for = None;
+        for (d, &(local, relocated)) in l.descriptors.iter().zip(&stage.remap) {
+            let b = plan.bindings.get(relocated as usize).context("WMG missing relocated binding")?;
+            ensure!(d.set == 0 && d.binding == local && b.binding == relocated && b.stages.contains(flags)
+                && b.kind == d.kind && b.ty == descriptor_type(&d.kind) && b.detail == d.detail,
+                "WMG binding mismatch at {}:{local}", l.key);
+            let Source::Owner(what) = &b.source else {
+                ensure!(b.slot.is_some() || b.immutable.is_some(), "WMG unserved binding {}:{local}", l.key);
+                continue;
+            };
+            ensure!(b.stages == flags && b.slot.is_none() && b.immutable.is_none() && !d.writable
+                && d.source.user_sgpr == 0 && d.source.chain == [(0x10, true)]
+                && d.source.byte == 0 && d.source.dynamic && classify(d).as_ref() == Ok(&b.source),
+                "WMG bank source mismatch at {}:{local}", l.key);
+            match (&d.kind, d.detail) {
+                (DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float },
+                    BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 }) => {
+                    ensure!(array.replace(local).is_none() && out.water_arrays.insert(relocated, capacity).is_none(),
+                        "duplicate WMG image bank at {}", l.key);
+                }
+                (DescKind::StorageBuffer, BindingDetail::RuntimeSampledImageCount { array_binding }) => {
+                    ensure!(count_for.replace(array_binding).is_none(), "duplicate WMG count at {}", l.key);
+                }
+                _ => bail!("WMG unserved binding {}:{local} ({what})", l.key),
+            }
+            expected.push((flags, format!("binding {local}: {what}")));
+        }
+        ensure!(array.is_some() && array == count_for, "WMG missing or mismatched count at {}", l.key);
+        ensure!(stage.strides.len() == slots.len(), "WMG stride count changed at {}", l.key);
+        for slot in slots {
+            let name = format!("buffer_stride_{slot}");
+            let field = l.push.field(&name).context("WMG missing reflected stride")?;
+            let word = field.at;
+            ensure!(field.dwords == 1 && word < stage.push_dwords && stage.strides.contains(&(name.clone(), word))
+                && remaining.remove(&(flags.as_raw(), word)).is_some_and(|value| value != 0),
+                "WMG missing or invalid typed stride {}:{name} at {word}", l.key);
+            expected.push((flags, stride_claim(&name, word)));
+        }
+    }
+    ensure!(remaining.is_empty(), "WMG surplus stride keys {remaining:?}");
+    for claim in expected {
+        let index = out.owner_claims.iter().position(|c| c == &claim)
+            .with_context(|| format!("WMG missing owner claim {claim:?}"))?;
+        out.owner_claims.swap_remove(index);
+    }
+    ensure!(out.owner_claims.is_empty(), "WMG unserved claims {:?}", out.owner_claims);
+    Ok(out)
+}
+
 /// `buffer_stride_<slot>` as emitted by sv-shader for an idxen MUBUF descriptor.
 fn is_stride_field(name: &str) -> bool {
     name.strip_prefix("buffer_stride_").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
@@ -758,11 +844,15 @@ impl BindPlan {
         owner_claims: Vec<(vk::ShaderStageFlags, String)>,
         value_dwords: Vec<(vk::ShaderStageFlags, u16)>,
     ) -> Self {
-        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false }
+        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false, water_arrays: BTreeMap::new() }
     }
 }
 
 impl BindPlan {
+    pub(crate) fn descriptor_count(&self, b: &PlannedBinding) -> u32 {
+        self.water_arrays.get(&b.binding).copied().unwrap_or_else(|| b.descriptor_count())
+    }
+
     pub(crate) fn has_inline_buffers(&self) -> bool {
         self.bindings.iter().any(|b| matches!(b.source, Source::InlineBuffer { .. }))
     }
@@ -858,7 +948,7 @@ impl BindPlan {
     }
 
     fn require_automatic_images(&self) -> Result<()> {
-        ensure!(!self.bindings.iter().any(PlannedBinding::explicit_image_bank),
+        ensure!(self.water_arrays.is_empty() && !self.bindings.iter().any(PlannedBinding::explicit_image_bank),
             "material image bank requires explicit descriptor writes");
         Ok(())
     }
@@ -1323,7 +1413,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
         plan.bindings.iter().filter(|b| b.stages.intersects(stages) && matches!(b.ty,
             vk::DescriptorType::SAMPLED_IMAGE | vk::DescriptorType::COMBINED_IMAGE_SAMPLER
                 | vk::DescriptorType::UNIFORM_TEXEL_BUFFER
-        )).map(PlannedBinding::descriptor_count).try_fold(0u32, u32::checked_add)
+        )).map(|b| plan.descriptor_count(b)).try_fold(0u32, u32::checked_add)
             .context("material sampled image count overflow")
     };
     let total = sampled(vk::ShaderStageFlags::ALL)?;
@@ -1332,7 +1422,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
     let storage = |stages: vk::ShaderStageFlags| -> Result<u32> {
         plan.bindings.iter().filter(|b| b.stages.intersects(stages) && matches!(b.ty,
             vk::DescriptorType::STORAGE_IMAGE | vk::DescriptorType::STORAGE_TEXEL_BUFFER
-        )).map(PlannedBinding::descriptor_count).try_fold(0u32, u32::checked_add)
+        )).map(|b| plan.descriptor_count(b)).try_fold(0u32, u32::checked_add)
             .context("material storage image count overflow")
     };
     let total = storage(vk::ShaderStageFlags::ALL)?;
@@ -1352,7 +1442,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
 unsafe fn create_layouts_with_limit(device: &Device, plan: &BindPlan, enabled_limit: Option<f32>) -> Result<Layouts> {
     ensure!(plan.owner_claims.is_empty(), "sv-shader layout has unserved {:?}", plan.owner_claims);
     plan.require_inline_bound()?;
-    let material = plan.bindings.iter().any(PlannedBinding::explicit_image_bank);
+    let material = !plan.water_arrays.is_empty() || plan.bindings.iter().any(PlannedBinding::explicit_image_bank);
     if material {
         crate::vk_device::with_startup_device(|instance, physical, owner| {
             ensure!(owner.handle() == device.handle(), "material bank has a different Vulkan owner");
@@ -1373,7 +1463,7 @@ unsafe fn create_layouts_with_limit(device: &Device, plan: &BindPlan, enabled_li
         .bindings
         .iter()
         .map(|b| {
-            let mut l = vk::DescriptorSetLayoutBinding::default().binding(b.binding).descriptor_count(b.descriptor_count()).descriptor_type(b.ty).stage_flags(b.stages);
+            let mut l = vk::DescriptorSetLayoutBinding::default().binding(b.binding).descriptor_count(plan.descriptor_count(b)).descriptor_type(b.ty).stage_flags(b.stages);
             if let Some(&(_, i)) = immutable.iter().find(|(binding, _)| *binding == b.binding) {
                 l = l.immutable_samplers(std::slice::from_ref(&out.samplers[i]));
             }
@@ -1653,12 +1743,12 @@ fn sampler_count_buffer(device: &Device, plan: &BindPlan) -> Result<BufferSlice>
         unsafe {
             let limits = instance.get_physical_device_properties(physical).limits;
             let samplers: u32 = plan.bindings.iter().filter(|b| b.ty == vk::DescriptorType::SAMPLER)
-                .map(PlannedBinding::descriptor_count).sum();
+                .map(|b| plan.descriptor_count(b)).sum();
             ensure!(samplers <= limits.max_descriptor_set_samplers,
                 "pass needs {samplers} samplers, above maxDescriptorSetSamplers");
             for stage in &plan.stages {
                 let samplers: u32 = plan.bindings.iter().filter(|b| b.stages.intersects(stage.flags) && b.ty == vk::DescriptorType::SAMPLER)
-                    .map(PlannedBinding::descriptor_count).sum();
+                    .map(|b| plan.descriptor_count(b)).sum();
                 ensure!(samplers <= limits.max_per_stage_descriptor_samplers,
                     "{:?} needs {samplers} samplers, above maxPerStageDescriptorSamplers", stage.flags);
             }
@@ -1716,7 +1806,7 @@ pub(crate) type Signature = (
 
 pub(crate) fn signature(plan: &BindPlan) -> Signature {
     (
-        plan.bindings.iter().map(|b| (b.binding, b.ty, b.descriptor_count(), b.stages, b.immutable_sampler())).collect(),
+        plan.bindings.iter().map(|b| (b.binding, b.ty, plan.descriptor_count(b), b.stages, b.immutable_sampler())).collect(),
         plan.push_ranges().iter().map(|r| (r.stage_flags.as_raw(), r.offset, r.size)).collect(),
         plan.stages.iter().map(|s| s.remap.clone()).collect(),
     )
@@ -2024,6 +2114,82 @@ mod tests {
             vertex_fetches: vec![], inputs: vec![], outputs: vec![], uses_lds_dwords: 0, fingerprint: 0,
             notes: vec![], single_sample_contract: false, requires_fragment_quad_control: false,
         }
+    }
+
+    #[test]
+    fn water_bank_requires_paired_counts_and_exact_typed_strides() -> Result<()> {
+        use sv_shader::{Comp, ImageDim, PushField, Stage, StageKey};
+        use vk::ShaderStageFlags as Flags;
+        let stage = |kind, family, ordinal, slots: &[u32]| {
+            let mut l = sampler_bank_stage();
+            l.stage = kind;
+            l.key = StageKey { family, ordinal };
+            let mut array = desc(5, DescKind::SampledImage {
+                dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float,
+            }, 0, vec![(0x10, true)], 0);
+            array.source.dynamic = true;
+            array.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: ImageDim::D2 };
+            let count = Descriptor { binding: 15, kind: DescKind::StorageBuffer,
+                detail: BindingDetail::RuntimeSampledImageCount { array_binding: 5 }, ..array.clone() };
+            let sampler = desc(3, DescKind::Sampler { static_words: Some([0; 4]) }, 0, vec![], 0);
+            l.descriptors = vec![count, array, sampler];
+            l.push.dwords = 6 + slots.len() as u32;
+            for (i, slot) in slots.iter().enumerate() {
+                l.push.fields.push(PushField { name: format!("buffer_stride_{slot}"), at: 6 + i as u32, dwords: 1 });
+            }
+            l
+        };
+        let vs = stage(Stage::Vertex, 0, 6764, &[0, 1, 4, 6, 40]);
+        let pixel = || stage(Stage::Pixel, 1, 6826, &[4, 6]);
+        let fs = pixel();
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        let strides = BTreeMap::from([
+            ((1, 6), 8), ((1, 7), 84), ((1, 8), 16), ((1, 9), 32), ((1, 10), 496),
+            ((16, 6), 84), ((16, 7), 32),
+        ]);
+        let build = |fragment: &Lowered, capacity, values: &BTreeMap<(u32, u32), u32>| -> Result<_> {
+            let programs = [
+                StageProgram { flags: Flags::VERTEX, lowered: &vs, vertex_tables: vec![], user_end: 2 },
+                StageProgram { flags: Flags::FRAGMENT, lowered: fragment, vertex_tables: vec![], user_end: 2 },
+            ];
+            let generic = plan(&user, &[], &programs)?;
+            let explicit = water_bank_plan(&generic, &programs, capacity, values)?;
+            assert_eq!(generic.stages, explicit.stages);
+            assert_eq!(generic.bindings, explicit.bindings);
+            assert_eq!(generic.owner_claims.len(), 11);
+            Ok(explicit)
+        };
+        let bound = build(&fs, 9, &strides)?;
+        assert!(bound.owner_claims.is_empty());
+        assert!(bound.require_complete().is_err());
+        assert_eq!(signature(&bound).0.iter().map(|b| b.2).collect::<Vec<_>>(), [1, 9, 1, 1, 9, 1]);
+        assert_ne!(signature(&bound), signature(&build(&fs, 10, &strides)?));
+        let push = bound.push(|flags, word| strides.get(&(flags.as_raw(), u32::from(word))).copied())?;
+        assert_eq!(&push[1].2[24..28], &84u32.to_le_bytes());
+        let mut limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 18, max_per_stage_descriptor_sampled_images: 9, ..Default::default()
+        };
+        check_material_image_limits(&bound, &limits)?;
+        limits.max_descriptor_set_sampled_images = 17;
+        assert!(check_material_image_limits(&bound, &limits).is_err());
+        assert!(build(&fs, 0, &strides).is_err());
+        assert!(build(&fs, 1, &strides).is_ok());
+        let mut wrong = strides.clone();
+        wrong.insert((16, 6), 0);
+        assert!(build(&fs, 9, &wrong).is_err());
+        wrong.remove(&(16, 6));
+        wrong.insert((16, 8), 84);
+        assert!(build(&fs, 9, &wrong).is_err());
+        let mut bad = pixel();
+        bad.descriptors[0].detail = BindingDetail::RuntimeSampledImageCount { array_binding: 6 };
+        assert!(build(&bad, 9, &strides).is_err());
+        let mut bad = pixel();
+        bad.descriptors[1].source.chain[0].0 = 0x20;
+        assert!(build(&bad, 9, &strides).is_err());
+        let mut bad = pixel();
+        bad.key.ordinal += 1;
+        assert!(build(&bad, 9, &strides).is_err());
+        Ok(())
     }
 
     #[test]

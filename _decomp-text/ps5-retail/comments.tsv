@@ -3921,6 +3921,7 @@ va	kind	text
 062CED50	func_rpt	world71k [099528b64b2f:8] | 0021EC00 selects four rotating shells. Declare registered roots as 83h then bind +28h views to B3D399A through B3D39A0. Caller adds receiver+50h through B3D3998.
 062CF030	func_rpt	world71k [099528b64b2f:10] | 062CE382 supplies presence flag, capacities, ECX one, zero XMM0 and six planes. 062CF35B publishes 100h bytes to B3D39C2. Texture pair through BF6E198 and BF6E060 when CL nonzero.
 062CF3B0	func_rpt	world70o [d436be251eec:11] | 062D9DDB conditional on bit 8 at [D65C1D0]+5E00. Shares scene helpers with 062CE1B0. 00923CB0 at 062CF9AA.
+062CFC70	func_rpt	world72k [c6e335164ba0:7] | 062DA4E7 passes receiver+8 in RDX and mode 2. At 062CFCBA zero list count at RDX+14h returns without work. Nonempty branch needs separate rendering.
 062D5EE0	func_rpt	world66x [199465fd600f:4] | 064892E0 supplies 0BF63EE0. Initializes the vptr at +0 and child state. The water renderer later publishes this same object at 0650D352.
 062D6A70	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Compares drawable/material shader-effect name hashes: standard_vehicle_glass(FA9CC069), standard_vehicle_alpha(389206D1) (evidence: imm hash at 062D6C73, 062D6C68)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062D6E0D>08F68A00 plt___stack_chk_fail_8f68a00, 062D6E1D>003A4CA0 RetailTlsAllocatorFree, 062D6B62>07D11160; data 062D6A8B>0A3E9FA8, 062D6ACD>0E6B6FEC; interior 062D6A8B reference___stack_chk_guard_62d6a8b, 062D6C)
 062D79C0	func_rpt	world70o [d436be251eec:8] | Tests receiver+30E8 tile queue. Records at +2EE8 stride 10h select bank and tile. Empty queue goes straight to 062D922C. Camera source DCC8350 plus signed E6B6FEC times 730h.
@@ -130032,6 +130033,9 @@ va	kind	text
 0315DEAB	line_rpt	r29: Copies four dwords from [RSP+190h] with start 0; this stock engine helper reaches a console user register encoder. [ida-queue-r29-v4.json]
 0315DED9	line_rpt	r27: FXDB 908 Weathering pass 5 (5-3148). Dispatch Z=64; writes complete args [scalar,0,0,0] plus flags/list resets. Receipt of ordering to world consumers still needed. [ida-queue-r27-t4.json]\nr29: Role alias DispatchWeatheringTileReset: Dispatches X/Y=ceil(published dimensions/8) and Z=64 for 5-3148. The C09 command write is only one output, distinct from flags image and tile list clears. [ida-queue-r29-v4.json] [kept existing name DispatchWeatheringTileAndArgsReset]\nr57: Role alias: site_DispatchWeatheringTileAndArgsReset | call 00920B80(ctx=R12, (tilesX+7)>>3, (tilesY+7)>>3, 0x40). NOT a pure skip window: R14D and [RSP+0x60] (halved-or-full pixel extents + 7, 0315DE64..0315DEA6) are live at 0315DF2D. r54-p9; static. | kept existing name DispatchWeatheringTileAndArgsReset | [ida-queue-r54-p9.json]
 0315DEDE	line_rpt	r57: r55-n3 static: join after the reset dispatch. Live from the window: r14d=((r14d>>ebx)>>1)+7 (0315DD0F,0315DE67,0315DEA2) and [rsp+0x60]=(r9d>>1)+7 (0315DE64,0315DE8F,0315DEA6), consumed as >>3 group counts at 0315DF2D/0315DF35. The halving is unconditional (not the stage compare). | [ida-queue-r55-n3.json]\nr108 [symtab] Role/alias: Row180Weathering3ResetJoin. symtab: sched/attach_ps5_row180_weathering3.py:81 (0x0315DEDE ELF VA)
+0315DF3E	line_rpt	world72k [c6e335164ba0:2] | Tests bit 40h of the phase+5E00h value saved at 0315CBD9. Both context paths contain classification variation 5. Job record flags are a separate field.
+0315E5DC	line_rpt	world72k [c6e335164ba0:3] | Pass record +78h, mounted deferred_tiled technique 1 variation 5 pass 14 CS280. This is static selection evidence only.
+0315E956	line_rpt	world72k [c6e335164ba0:4] | BF1A430 writable companion of C042D08 to C12. CS280 USER[2]+130h stores at F18..10B4. World72k water consumer lacks a tracked writer.
 0315EEC3	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 0315F053	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000\nr21-r24: Role alias call_AcbWaitRegMem_JobLabel_0315CB80: call_AcbWaitRegMem_JobLabel_0315CB80: p4(r22) [ida-queue-r22-p4.json] [kept existing name call_sceAgcAcbWaitRegMem_315f053]
 0315F798	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
@@ -233192,6 +233196,8 @@ va	kind	text
 062DA3E6	line_rpt	world72d [7b9d50c1f9b0:18] | 011DE090 on null configuration. Same selected technique and variation. Requires native owner.
 062DA439	line_rpt	world72b [6dcfee78c783:12] | 006B7D0 receives receiver+D0h, offset zero, after 011DE090 and topology selector 5. Verify selected pass and indirect contents.
 062DA49A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062DA4A8	line_rpt	world72k [c6e335164ba0:6] | Checks saved ESI from BF5F4DF and receiver+44h before calling 062CFC70. Secondary list at receiver+1Ch can still be empty.
+062DA4FB	line_rpt	world72k [c6e335164ba0:8] | Reads B3D39C2 for C3 release after optional secondary work. Native frame binding invalidation follows at 06514444.
 062DA5A7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062DADFC	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062DAE74	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -237123,6 +237129,7 @@ va	kind	text
 0650E691	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
 0650E6CB	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0650E7C2	line_rpt	r51-t6: WMG, WaterShadingTechnique, underwater mask recipes using native interner, no evidence of Vulkan draws. | [ida-queue-r48-o2.json]
+0650E8BB	line_rpt	world72k [c6e335164ba0:5] | Stores 025263C0 selection or null at BF63E00. Variation 1 reaches 062DA3D5 in world72j. State override IDs at +18h, +1Ah and +1Ch.
 0650EEFD	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0650EF31	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0650F591	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)

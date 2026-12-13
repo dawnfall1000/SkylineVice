@@ -13,7 +13,7 @@ from pathlib import Path
 if __package__:
     from . import closure_delta, refusal_impact, shader_integrity, root_sources
     from .binding_coverage import audit_bindings
-    from .operation_gaps import audit_operations, audit_writers
+    from .operation_gaps import audit_operations, audit_image_gaps, audit_writers
     from . import coverage_matrix, coverage_receipt
     from .pass_evidence import write_evidence
     from .shallow_coverage import read_shallow
@@ -26,7 +26,7 @@ if __package__:
 else:
     import closure_delta, refusal_impact, shader_integrity, root_sources
     from binding_coverage import audit_bindings
-    from operation_gaps import audit_operations, audit_writers
+    from operation_gaps import audit_operations, audit_image_gaps, audit_writers
     import coverage_matrix, coverage_receipt
     from pass_evidence import write_evidence
     from shallow_coverage import read_shallow
@@ -300,6 +300,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["refusal_impact"] = refusal_impact.write_refusals(root, catalogs)
     print("Binding contracts", summary["bindings"])
     summary["operations"] = audit_operations(root, [*logs, *companion_logs])
+    summary["image_gaps"] = audit_image_gaps(root, [*logs, *companion_logs], rows)
     summary["writer_gaps"] = audit_writers(root, [*logs, *companion_logs], catalogs, rows)
     print("Unresolved writers", summary["writer_gaps"])
     if logs:
@@ -367,7 +368,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         reports.append(root / "root_sources.tsv")
     if "closure_delta" in summary:
         reports.append(root / "closure_delta.tsv")
-    reports.extend(root / f"{name}.tsv" for name in ("refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:

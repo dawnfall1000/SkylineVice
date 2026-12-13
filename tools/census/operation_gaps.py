@@ -11,7 +11,7 @@ _RULES = {
     "compute_entry_skipped": r"compute[- ]item\s+entry\s+skipped",
     "dispatch_skipped": r"(?:dispatch(?:es)?\s+skip(?:ped)?|skip(?:ped|ping)?\s+(?:this\s+)?(?:compute\s+)?dispatch|without (?:this )?dispatch)",
     "draw_skipped": r"(?:draw(?:s| call)?\s+skip(?:ped)?|skip(?:ped|ping)?\s+(?:this\s+)?draw|without (?:this )?draw)",
-    "missing_writer": r"(?:(?:missing|no|needs?|without)\s+(?:a\s+)?(?:matching\s+|prior\s+|current\s+)?writers?|no producer|writer\s+(?:missing|unavailable|unverified))",
+    "missing_writer": r"(?:(?:missing|no|needs?|without)\s+(?:a\s+)?(?:matching\s+|prior\s+|current\s+)?writers?|lacks tracked producer|no producer|writer\s+(?:missing|unavailable|unverified))",
     "missing_barrier": r"needs? (?:a )?(?:write-to-sample |sampling )?barrier",
     "refusal": r"refus(?:ed|al|ing|es?)",
     "unimplemented": r"(?:unimplemented|not (?:yet )?implemented|todo|not supported|unsupported)",
@@ -111,3 +111,57 @@ def audit_writers(root, logs, catalogs, rows):
             for candidate in candidates or [("-",) * 5]:
                 writer.writerow([*failure, len(candidates), *candidate])
     return {"failures": len(failures), "reflection_candidates": totals}
+
+_SCENE = re.compile(r"SkylineVice scene target (0x[\da-fA-F]+) (\d+x\d+) format (0x[\da-fA-F]+) usage (0x[\da-fA-F]+), image (0x[\da-fA-F]+),")
+_UNTRACKED = re.compile(r"(?:water )?image (0x[\da-fA-F]+) lacks tracked producer\b")
+_SKIPPED = re.compile(r"unowned render job skipped \(logged once\): type (\d+) fn ([\da-fA-F]{8})\b")
+
+
+def audit_image_gaps(root, logs, rows):
+    """Same-stream creation leads only. A VkImage handle can be recycled."""
+    from collections import defaultdict
+    counts = Counter()
+    scene13 = []
+    with (root / "image_gaps.tsv").open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow("log line offset image candidates creation_line site_pe extent format usage writer_candidate skip_line content".split())
+        for path in logs:
+            created = defaultdict(list)
+            skipped = {}
+            with path.open(encoding="utf-8", errors="replace") as stream:
+                for n, line in enumerate(stream, 1):
+                    if "scene target " in line:
+                        for hit in _SCENE.finditer(line):
+                            created[int(hit[5], 16)].append((n, hit.start(), *hit.groups()[:4]))
+                    if "unowned render job skipped" in line:
+                        for hit in _SKIPPED.finditer(line):
+                            skipped[int(hit[1]), int(hit[2], 16)] = n, hit.start()
+                    if "lacks tracked producer" not in line:
+                        continue
+                    for marker in re.finditer("lacks tracked producer", line):
+                        found = _UNTRACKED.search(line, max(0, marker.start()-40), marker.end())
+                        handle = found[1] if found else "-"
+                        prior = [r for r in created.get(int(handle, 16), ()) if r[:2] < (n, marker.start())] if found else []
+                        counts["ambiguous" if len(prior)>1 else "candidate" if prior else "unmatched"] += 1
+                        for number, _, site, extent, fmt, usage in prior or [("-",)*6]:
+                            candidate = skip = "-"
+                            # reveal-native-index.md: PE 042486AA -> C042D08, BF1A430.
+                            if site != "-" and (int(site,16), int(fmt,16), int(usage,16)) == (0x42486AA,0x29,0x88):
+                                candidate = "main/deferred_tiled/14/5-280/USER[2]+0x130"
+                                scene13.append((path.name,n))
+                                when = skipped.get((82,0x0315CB70))
+                                if when and when < (n, marker.start()):
+                                    skip = when[0]
+                            writer.writerow([path.name,n,marker.start(),handle,len(prior),number,site,extent,fmt,usage,candidate,skip,"unknown"])
+    if scene13:
+        passes = [r for r in rows(root / "main/passes.tsv")
+                  if r["effect_id"] == "44" and r["pass"] == "14"]
+        if len(passes) != 1 or tuple(passes[0][k] for k in ("effect","technique","variation","stages")) != (
+                "deferred_tiled","ComputeClassificationTechnique","5","5-280"):
+            raise ValueError("unverified CS280 selection")
+        matches = [r for r in rows(root / "main/bindings.tsv")
+                   if (r["effect_id"],r["pass"],r["stage"],r["origin"]) == ("44","14","5-280","USER[2]+0x130")]
+        if (len(matches) != 1 or matches[0]["status"] != "binding" or matches[0]["writable"] != "true"
+                or not matches[0]["kind"].startswith("StorageImage ")):
+            raise ValueError("unverified CS280 output reflection")
+    return dict(markers=counts.total(), outcomes=dict(counts), scene13_candidates=len(scene13))

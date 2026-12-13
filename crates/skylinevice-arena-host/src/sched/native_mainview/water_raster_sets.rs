@@ -1,0 +1,325 @@
+//! One set per water draw. The recording retains the layout, immutable samplers
+//! and acquired Inputs alongside Sets until GPU retirement.
+use super::{water_patch_record, water_raster_resources::Inputs};
+use crate::{
+    startup_deferred_tiled_vk::Resource,
+    startup_reader_chokes::NativeBinding,
+    startup_reader_draws as draws,
+    startup_sv_pixel_binding::binder::{self, BindPlan, PlannedBinding},
+};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk::{self, DescriptorType as Ty};
+use std::collections::{BTreeMap, BTreeSet};
+use sv_prim::startup_prim_texfamily::PLACEHOLDER_OWNER;
+use sv_shader::{BindingDetail, ImageDim};
+
+pub(super) struct Sets {
+    device: ash::Device,
+    pool: vk::DescriptorPool,
+    pub(super) set: vk::DescriptorSet,
+    _count: draws::BufferSlice,
+}
+
+impl Drop for Sets {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_descriptor_pool(self.pool, None) }
+    }
+}
+
+enum Payload {
+    Image(vk::DescriptorImageInfo),
+    Buffer(vk::DescriptorBufferInfo),
+    Texel(vk::BufferView),
+    Bank,
+    Count,
+}
+
+fn image_info(ty: Ty, view: vk::ImageView) -> Result<vk::DescriptorImageInfo> {
+    ensure!(view != vk::ImageView::null(), "missing image view");
+    let layout = match ty {
+        Ty::SAMPLED_IMAGE => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        Ty::STORAGE_IMAGE => vk::ImageLayout::GENERAL,
+        _ => bail!("image for {ty:?}"),
+    };
+    Ok(vk::DescriptorImageInfo::default()
+        .image_view(view)
+        .image_layout(layout))
+}
+
+fn buffer_info(buffer: vk::Buffer, offset: u64, range: u64) -> Result<vk::DescriptorBufferInfo> {
+    ensure!(
+        buffer != vk::Buffer::null() && range > 0 && offset.checked_add(range).is_some(),
+        "invalid buffer {buffer:?}+{offset:#x} range {range:#x}"
+    );
+    Ok(vk::DescriptorBufferInfo::default()
+        .buffer(buffer)
+        .offset(offset)
+        .range(range))
+}
+
+fn scalar(b: &PlannedBinding, inputs: &Inputs) -> Result<Payload> {
+    let key = b.binding;
+    if let Some(native) = inputs.native.get(&key) {
+        binder::check_native(b, native)?;
+        return match native {
+            NativeBinding::Buffer {
+                buffer,
+                offset,
+                range,
+                shader_offset,
+                ..
+            } => {
+                ensure!(
+                    b.ty == Ty::STORAGE_BUFFER && *shader_offset == 0,
+                    "unsupported buffer or offset"
+                );
+                Ok(Payload::Buffer(buffer_info(*buffer, *offset, *range)?))
+            }
+            NativeBinding::Image {
+                owner,
+                image,
+                view,
+                range,
+                ..
+            } => {
+                ensure!(
+                    *owner != PLACEHOLDER_OWNER
+                        && *image != vk::Image::null()
+                        && range.layer_count > 0
+                        && range.level_count > 0,
+                    "invalid native image {owner}"
+                );
+                Ok(Payload::Image(image_info(b.ty, *view)?))
+            }
+        };
+    }
+    if let Some(v) = inputs.placed.get(&key) {
+        ensure!(
+            v.image != vk::Image::null() && v.range.layer_count > 0 && v.range.level_count > 0,
+            "invalid placed image"
+        );
+        if b.ty == Ty::STORAGE_IMAGE {
+            ensure!(
+                b.detail == BindingDetail::AtomicImageR32Uint
+                    && v.format == vk::Format::R32_UINT
+                    && v.range.level_count == 1,
+                "invalid water atomic image"
+            );
+        }
+        return Ok(Payload::Image(image_info(b.ty, v.view)?));
+    }
+    let (_, endpoint) = inputs
+        .pairs
+        .as_ref()
+        .filter(|(id, _)| *id == key)
+        .context("missing acquired input")?;
+    let Resource::Texel {
+        view,
+        format: vk::Format::R32G32_UINT,
+        comp: sv_shader::Comp::Uint,
+        components: 2,
+        storage: false,
+    } = &endpoint.resource
+    else {
+        bail!("invalid pair texels")
+    };
+    ensure!(
+        b.ty == Ty::UNIFORM_TEXEL_BUFFER && *view != vk::BufferView::null(),
+        "invalid pair view"
+    );
+    Ok(Payload::Texel(*view))
+}
+
+fn bank_images(inputs: &Inputs) -> Result<Vec<vk::DescriptorImageInfo>> {
+    let bank = inputs.bank.as_ref().context("missing water texture bank")?;
+    ensure!(
+        bank.bank.indices.len() == bank.samples.len(),
+        "water bank index/sample mismatch"
+    );
+    // The device enables nullDescriptor. The shader preserves ID zero and
+    // indexes nonzero IDs in the exact order assigned by water_raster_bank.
+    let mut images = vec![
+        vk::DescriptorImageInfo::default().image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+    ];
+    for sample in &bank.samples {
+        ensure!(
+            matches!(sample, NativeBinding::Image {owner, image, ..}
+            if *owner != PLACEHOLDER_OWNER && *image != vk::Image::null()),
+            "invalid water bank entry"
+        );
+        let (_, _, view) = water_patch_record::sampled(sample, None)?;
+        images.push(image_info(Ty::SAMPLED_IMAGE, view)?);
+    }
+    Ok(images)
+}
+
+pub(super) fn write(
+    device: &ash::Device,
+    image: usize,
+    layout: vk::DescriptorSetLayout,
+    plan: &BindPlan,
+    inputs: &Inputs,
+) -> Result<Sets> {
+    ensure!(
+        layout != vk::DescriptorSetLayout::null(),
+        "missing water set layout"
+    );
+    ensure!(
+        inputs.errors.is_empty(),
+        "water inputs: {:?}",
+        inputs.errors
+    );
+    ensure!(
+        plan.owner_claims.is_empty() && plan.value_dwords.is_empty(),
+        "unresolved water plan {:?} {:?}",
+        plan.owner_claims,
+        plan.value_dwords
+    );
+    let images = bank_images(inputs)?;
+    let capacity = u32::try_from(images.len())?;
+    let mut totals = BTreeMap::<i32, u32>::new();
+    let mut seen = BTreeSet::new();
+    let mut payloads = Vec::new();
+    let (mut arrays, mut counts, mut scalars) = (0, 0, 0usize);
+    for b in &plan.bindings {
+        ensure!(
+            seen.insert(b.binding),
+            "duplicate water binding {}",
+            b.binding
+        );
+        let n = plan.descriptor_count(b);
+        let total = totals.entry(b.ty.as_raw()).or_default();
+        *total = total.checked_add(n).context("water pool overflow")?;
+        if b.immutable.is_some() {
+            ensure!(
+                b.ty == Ty::SAMPLER && n == 1,
+                "invalid immutable sampler {}",
+                b.binding
+            );
+            continue;
+        }
+        let payload = match b.detail {
+            BindingDetail::RuntimeSampledImageArray {
+                entry_bytes: 32,
+                dim: ImageDim::D2,
+            } => {
+                ensure!(
+                    b.ty == Ty::SAMPLED_IMAGE && n == capacity,
+                    "water bank {} layout {n}, acquired {capacity}",
+                    b.binding
+                );
+                arrays += 1;
+                Payload::Bank
+            }
+            BindingDetail::RuntimeSampledImageCount { .. } => {
+                ensure!(
+                    b.ty == Ty::STORAGE_BUFFER && n == 1,
+                    "invalid count binding {}",
+                    b.binding
+                );
+                counts += 1;
+                Payload::Count
+            }
+            _ => {
+                ensure!(n == 1 && b.slot.is_some(), "unserved binding {}", b.binding);
+                scalars += 1;
+                scalar(b, inputs)
+                    .with_context(|| format!("water binding {} {:?}", b.binding, b.slot))?
+            }
+        };
+        payloads.push((b, payload));
+    }
+    ensure!(
+        arrays == 2 && counts == 2,
+        "water bank has {arrays} arrays and {counts} counts"
+    );
+    ensure!(
+        scalars == inputs.native.len() + inputs.placed.len() + usize::from(inputs.pairs.is_some()),
+        "unused or conflicting water resources"
+    );
+
+    let count = draws::upload(
+        image,
+        &capacity.to_le_bytes(),
+        vk::BufferUsageFlags::STORAGE_BUFFER,
+    )?;
+    ensure!(
+        count.range == 4,
+        "water count upload length {}",
+        count.range
+    );
+    let count_info = buffer_info(count.buffer, count.offset, count.range)?;
+    let sizes: Vec<_> = totals
+        .into_iter()
+        .map(|(ty, n)| {
+            vk::DescriptorPoolSize::default()
+                .ty(Ty::from_raw(ty))
+                .descriptor_count(n)
+        })
+        .collect();
+    let pool_info = vk::DescriptorPoolCreateInfo::default()
+        .max_sets(1)
+        .pool_sizes(&sizes);
+    let pool = unsafe { device.create_descriptor_pool(&pool_info, None) }
+        .context("water descriptor pool")?;
+    let mut sets = Sets {
+        device: device.clone(),
+        pool,
+        set: vk::DescriptorSet::null(),
+        _count: count,
+    };
+    let alloc = vk::DescriptorSetAllocateInfo::default()
+        .descriptor_pool(pool)
+        .set_layouts(std::slice::from_ref(&layout));
+    sets.set = unsafe { device.allocate_descriptor_sets(&alloc) }
+        .context("water descriptor allocation")?[0];
+    let writes: Vec<_> = payloads
+        .iter()
+        .map(|(b, payload)| {
+            let w = vk::WriteDescriptorSet::default()
+                .dst_set(sets.set)
+                .dst_binding(b.binding)
+                .descriptor_type(b.ty);
+            match payload {
+                Payload::Image(info) => w.image_info(std::slice::from_ref(info)),
+                Payload::Buffer(info) => w.buffer_info(std::slice::from_ref(info)),
+                Payload::Texel(view) => w.texel_buffer_view(std::slice::from_ref(view)),
+                Payload::Bank => w.image_info(&images),
+                Payload::Count => w.buffer_info(std::slice::from_ref(&count_info)),
+            }
+        })
+        .collect();
+    unsafe { device.update_descriptor_sets(&writes, &[]) };
+    Ok(sets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn only_bank_sentinel_can_have_a_null_image_view() {
+        let view = vk::ImageView::from_raw(1);
+        assert!(image_info(Ty::SAMPLED_IMAGE, vk::ImageView::null()).is_err());
+        assert!(image_info(Ty::STORAGE_BUFFER, view).is_err());
+        assert_eq!(
+            image_info(Ty::SAMPLED_IMAGE, view).unwrap().image_layout,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+        );
+        assert_eq!(
+            image_info(Ty::STORAGE_IMAGE, view).unwrap().image_layout,
+            vk::ImageLayout::GENERAL
+        );
+    }
+
+    #[test]
+    fn preserve_exact_upload_slice() {
+        let buffer = vk::Buffer::from_raw(1);
+        let info = buffer_info(buffer, 256, 4).unwrap();
+        assert_eq!((info.buffer, info.offset, info.range), (buffer, 256, 4));
+        assert!(buffer_info(buffer, 256, 0).is_err());
+        assert!(buffer_info(buffer, u64::MAX - 1, 4).is_err());
+        assert!(buffer_info(vk::Buffer::null(), 0, 4).is_err());
+    }
+}

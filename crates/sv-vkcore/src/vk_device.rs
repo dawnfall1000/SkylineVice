@@ -93,6 +93,8 @@ pub struct EnabledShaderFeatures {
     maximal_reconvergence: bool,
     runtime_descriptor_array: bool,
     null_descriptor: bool,
+    draw_indirect_first_instance: bool,
+    independent_blend: bool,
     sampled_image_array_non_uniform_indexing: bool,
     storage_image_array_non_uniform_indexing: bool,
     fragment_stores_and_atomics: bool,
@@ -357,8 +359,16 @@ impl EnabledShaderFeatures {
         self.mesh_shader
     }
 
-    /// Whether shaderClipDistance was enabled on this logical device. This is
-    /// captured from the final VkDeviceCreateInfo core mask, not support alone.
+    /// Captured from the final VkDeviceCreateInfo core mask.
+    pub fn draw_indirect_first_instance(self) -> bool {
+        self.draw_indirect_first_instance
+    }
+
+    pub fn independent_blend(self) -> bool {
+        self.independent_blend
+    }
+
+    /// Whether shaderClipDistance was enabled on this logical device.
     pub fn shader_clip_distance(self) -> bool {
         self.clip_distance
     }
@@ -379,6 +389,8 @@ impl EnabledShaderFeatures {
 
     fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
         self.fragment_stores_and_atomics = enabled.fragment_stores_and_atomics == vk::TRUE;
+        self.draw_indirect_first_instance = enabled.draw_indirect_first_instance == vk::TRUE;
+        self.independent_blend = enabled.independent_blend == vk::TRUE;
         self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
         self.resource_min_lod = enabled.shader_resource_min_lod == vk::TRUE;
         self
@@ -783,6 +795,20 @@ mod tests {
     };
 
     #[test]
+    fn indirect_and_attachment_features_follow_the_enabled_device() {
+        for first in [false, true] {
+            for blend in [false, true] {
+                let available = vk::PhysicalDeviceFeatures::default()
+                    .draw_indirect_first_instance(first).independent_blend(blend);
+                let features = EnabledShaderFeatures::default()
+                    .with_enabled_core_features(&negotiate_core_features(&available));
+                assert_eq!(features.draw_indirect_first_instance(), first);
+                assert_eq!(features.independent_blend(), blend);
+            }
+        }
+    }
+
+    #[test]
     fn null_descriptors_are_optional_and_do_not_enable_other_robustness_features() {
         assert!(!EnabledShaderFeatures::default().null_descriptor());
         for advertised in [false, true] {
@@ -1052,6 +1078,8 @@ fn null_descriptor_request(
 /// capability need it (Vulkan features-shaderClipDistance).
 fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::PhysicalDeviceFeatures {
     vk::PhysicalDeviceFeatures::default()
+        .draw_indirect_first_instance(available.draw_indirect_first_instance == vk::TRUE)
+        .independent_blend(available.independent_blend == vk::TRUE)
         .depth_clamp(available.depth_clamp != 0)
         .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
         .shader_resource_min_lod(available.shader_resource_min_lod == vk::TRUE)

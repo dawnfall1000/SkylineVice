@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .operation_gaps import audit_operations, audit_writers
+    from .operation_gaps import audit_operations, audit_image_gaps, audit_writers
 else:
-    from operation_gaps import audit_operations, audit_writers
+    from operation_gaps import audit_operations, audit_image_gaps, audit_writers
 
 
 class OperationGaps(unittest.TestCase):
@@ -68,6 +68,25 @@ class OperationGaps(unittest.TestCase):
             rows = list(csv.DictReader(f, delimiter="\t"))
         self.assertEqual([r["generation"] for r in rows], ["12", "12", "-", "-"])
         self.assertEqual([r["record"] for r in rows], ["ff", "ff", "aa", "-"])
+
+    def test_image_creation_is_only_a_same_run_candidate(self):
+        a,b = self.root / "a", self.root / "b"
+        create = "SkylineVice scene target 0x42486aa 2560x1440 format 0x29 usage 0x88, image 0xabc, "
+        gap = "water image 0xabc lacks tracked producer"
+        a.write_text(create+"\nunowned render job skipped (logged once): type 82 fn 0315CB70\n"+gap+"\n"+create+gap)
+        b.write_text(gap+"\nlacks tracked producer")
+        binding = dict(effect_id="44", stage="5-280", origin="USER[2]+0x130", status="binding",
+                       writable="true", kind="StorageImage float", **{"pass":"14"})
+        selection = dict(binding, effect="deferred_tiled", technique="ComputeClassificationTechnique",
+                         variation="5", stages="5-280")
+        result = audit_image_gaps(self.root,[a,b],lambda path: [selection if path.name=="passes.tsv" else binding])
+        self.assertEqual(result["outcomes"],dict(candidate=1,ambiguous=1,unmatched=2))
+        with (self.root/"image_gaps.tsv").open() as f:
+            hits = list(csv.DictReader(f, delimiter="\t"))
+        self.assertEqual([r["skip_line"] for r in hits],["2","2","2","-","-"])
+        self.assertEqual({r["content"] for r in hits},{"unknown"})
+        with self.assertRaisesRegex(ValueError,"CS280"):
+            audit_image_gaps(self.root,[a],lambda _: [])
 
     def test_no_success_assumption_from_counters_or_recordings(self):
         log = self.root / "run.log"

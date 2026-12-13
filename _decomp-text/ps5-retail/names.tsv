@@ -82003,6 +82003,9 @@ va	name	kind
 0315DEAB	PublishWeatheringResetUserData	code
 0315DED9	DispatchWeatheringTileAndArgsReset	code
 0315DEDE	WeatheringResetJoin	code
+0315DF3E	SelectDepthProcessingContextByPhaseFlag	code
+0315E5DC	SelectDepthProcessingHBOClassificationPass	code
+0315E956	BindDepthProcessingHBOSceneFloatOutput	code
 0315EEC3	call_sceAgcCbReleaseMem_315eec3	code
 0315F053	call_sceAgcAcbWaitRegMem_315f053	code
 0315F798	call_sceAgcCbDispatch_315f798	code
@@ -167934,6 +167937,7 @@ va	name	kind
 062CFA20	ClearWaterPatchCullConstants	code
 062CFA85	reference___stack_chk_guard_62cfa85	code
 062CFC5D	call___stack_chk_fail_62cfc5d	code
+062CFC70	ProcessOptionalWaterRasterList	function
 062CFC85	reference___stack_chk_guard_62cfc85	code
 062CFEB1	reference___stack_chk_guard_62cfeb1	code
 062CFF08	call___stack_chk_fail_62cff08	code
@@ -168025,6 +168029,8 @@ va	name	kind
 062DA3E6	BindDefaultWaterRasterPass	code
 062DA439	DrawCulledWaterPatchesIndirect	code
 062DA49A	reference___stack_chk_guard_62da49a	code
+062DA4A8	TestWaterSecondaryRasterRequest	code
+062DA4FB	ReleaseWaterRasterConstantSlot	code
 062DA5A7	call___stack_chk_fail_62da5a7	code
 062DADFC	reference___stack_chk_guard_62dadfc	code
 062DAE60	RenderQueuedWaterSceneItems	function
@@ -171525,6 +171531,7 @@ va	name	kind
 0650E691	call_strlen_650e691	code
 0650E6CB	call_memcpy_650e6cb	code
 0650E7C2	BeginRow181TailWaterConfigurationRecipes	code
+0650E8BB	PublishWaterRasterVariationOneConfiguration	code
 0650EEFD	reference___stack_chk_guard_650eefd	code
 0650EF31	reference___stack_chk_guard_650ef31	code
 0650F896	call___cxa_thread_atexit_650f896	code

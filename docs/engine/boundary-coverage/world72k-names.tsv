@@ -1,0 +1,8 @@
+va	name	kind	comment
+0315DF3E	SelectDepthProcessingContextByPhaseFlag	code	Tests bit 40h of the phase+5E00h value saved at 0315CBD9. Both context paths contain classification variation 5. Job record flags are a separate field.
+0315E5DC	SelectDepthProcessingHBOClassificationPass	code	Pass record +78h, mounted deferred_tiled technique 1 variation 5 pass 14 CS280. This is static selection evidence only.
+0315E956	BindDepthProcessingHBOSceneFloatOutput	code	BF1A430 writable companion of C042D08 to C12. CS280 USER[2]+130h stores at F18..10B4. World72k water consumer lacks a tracked writer.
+0650E8BB	PublishWaterRasterVariationOneConfiguration	code	Stores 025263C0 selection or null at BF63E00. Variation 1 reaches 062DA3D5 in world72j. State override IDs at +18h, +1Ah and +1Ch.
+062DA4A8	TestWaterSecondaryRasterRequest	code	Checks saved ESI from BF5F4DF and receiver+44h before calling 062CFC70. Secondary list at receiver+1Ch can still be empty.
+062CFC70	ProcessOptionalWaterRasterList	function	062DA4E7 passes receiver+8 in RDX and mode 2. At 062CFCBA zero list count at RDX+14h returns without work. Nonempty branch needs separate rendering.
+062DA4FB	ReleaseWaterRasterConstantSlot	code	Reads B3D39C2 for C3 release after optional secondary work. Native frame binding invalidation follows at 06514444.

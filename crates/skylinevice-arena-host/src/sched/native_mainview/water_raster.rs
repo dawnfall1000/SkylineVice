@@ -13,7 +13,7 @@ use ash::vk;
 use sv_prim::startup_prim_keyedtarget::{color_attachment, water_scene_depth_attachment};
 use sv_shader::{Lowered, Options, reflect::ReflectOptions};
 const NAME: &str = "water_micro_geom_renderer";
-const COLORS: [vk::Format; 2] = [vk::Format::R16_UINT, vk::Format::R16G16_SFLOAT];
+pub(super) const COLORS: [vk::Format; 2] = [vk::Format::R16_UINT, vk::Format::R16G16_SFLOAT];
 
 pub(super) fn lower_pixel(
     db: &EffectReadiness,
@@ -152,9 +152,7 @@ pub(super) fn prepare(
         }
         lower_pixel(&db, variation, formats, enabled)
     })();
-    use crate::startup_reader_draws::Table;
-    use crate::startup_sv_pixel_binding::binder::{self, PassUserData, StageProgram};
-    use sv_prim::bind_tables::SlotClass;
+    use crate::startup_sv_pixel_binding::binder::{self, PassUserData};
     let effect = db.effect(NAME).context("water effect")?;
     let link = crate::startup_native_pass_slots::link_graphics_pass(
         &db,
@@ -177,87 +175,89 @@ pub(super) fn prepare(
         })
         .context("water raster tables")?
         .tables;
-    let mut slots = Vec::new();
-    for k in &keys {
-        let class = match k.table {
-            Table::A | Table::B => SlotClass::C0,
-            Table::C | Table::D => SlotClass::C12,
-            Table::F => SlotClass::C3,
-        };
-        let bound = tables.gfx.get(class, usize::from(k.slot));
-        slots.push(format!(
-            "{}+{:x} {:?}{}={bound:?}",
-            link.user[k.stage as usize],
-            u32::from(k.dword) * 8,
-            k.table,
-            k.slot
-        ));
+    let mut stages = Vec::new();
+    for (stage, flags, shader) in [
+        (vertex, vk::ShaderStageFlags::VERTEX, vs),
+        (ps, vk::ShaderStageFlags::FRAGMENT, pixel),
+    ] {
+        let reflection = &db
+            .stage(stage)
+            .and_then(|s| s.program.as_ref())
+            .context("water header")?
+            .reflection;
+        stages.push(binder::LoweredStage {
+            flags,
+            lowered: std::sync::Arc::new(shader.with_context(|| format!("water stage {stage:?}"))?),
+            user_end: reflection.user_data_dwords.end,
+            vertex_tables: [8usize, 10]
+                .iter()
+                .filter_map(|&k| reflection.direct_user_dwords[k])
+                .collect(),
+        });
     }
-    let mut resources = None;
-    let plan = (|| -> Result<_> {
-        let mut programs = Vec::new();
-        for (stage, flags, shader) in [
-            (vertex, vk::ShaderStageFlags::VERTEX, &vs),
-            (ps, vk::ShaderStageFlags::FRAGMENT, &pixel),
-        ] {
-            let lowered = shader
-                .as_ref()
-                .map_err(|_| anyhow::anyhow!("stage {stage:?} unavailable"))?;
-            let reflection = &db
-                .stage(stage)
-                .and_then(|s| s.program.as_ref())
-                .context("water header")?
-                .reflection;
-            programs.push(StageProgram {
-                flags,
-                lowered,
-                user_end: reflection.user_data_dwords.end,
-                vertex_tables: [8usize, 10]
-                    .iter()
-                    .filter_map(|&k| reflection.direct_user_dwords[k])
-                    .collect(),
-            });
-        }
-        let plan = binder::plan_with_inline(&user, &keys, &programs)?;
-        let modules = binder::relocated_modules(&plan, &programs)?;
-        resources = Some(
-            super::water_raster_resources::Owner {
-                m,
-                image,
-                tls,
-                receiver,
-                pass: range,
-                tables,
-                users: &link.user,
-                frame,
-                variation,
-            }
-            .acquire(&plan, &programs),
-        );
-        Ok((
-            modules.len(),
-            plan.bindings.len(),
-            plan.owner_claims,
-            plan.value_dwords,
-        ))
-    })();
-    let leased = resources.as_ref().map(|r| {
-        (
-            r.native.len(),
-            r.placed.len(),
-            r.pairs.is_some(),
-            r.bank.as_ref().map(|b| (b.samples.len(), b.bank.rows)),
-            &r.strides,
-            &r.errors,
-        )
-    });
-    let config = m.u64_at(m.global(0x0BF6_3DF8) + variation * 8)?;
-    let state = [0x0BF5_F510, 0x0BF5_F512, 0x0BF5_F514].map(|cell| m.u8_at(m.global(cell)));
-    let describe = |s: Result<Lowered>| s.map(|x| (x.key, x.descriptors.len()));
-    bail!(
-        "WMG_RasterizeHW needs graphics binding and indirect draw at 062DA439 variation={variation} pass={p} {vertex:?}/{ps:?} args={:?} targets={targets:?} VS={:?} PS={:?} config={config:x} state={state:?} leased={leased:?} plan={plan:?} slots={slots:?}",
-        args.map(|v| (v.buffer, v.offset, v.range)),
-        describe(vs),
-        describe(pixel)
+    let programs = stages
+        .iter()
+        .map(binder::LoweredStage::program)
+        .collect::<Vec<_>>();
+    let plan = binder::plan_with_inline(&user, &keys, &programs)?;
+    let inputs = super::water_raster_resources::Owner {
+        m,
+        image,
+        tls,
+        receiver,
+        pass: range,
+        tables,
+        users: &link.user,
+        frame,
+        variation,
+    }
+    .acquire(&plan, &programs);
+    let errors = targets
+        .iter()
+        .filter_map(|t| t.as_ref().err())
+        .collect::<Vec<_>>();
+    ensure!(
+        errors.is_empty() && args.is_ok() && inputs.errors.is_empty(),
+        "water pass {p} targets={errors:?} indirect={:?} resources={:?}",
+        args.as_ref().err(),
+        inputs.errors
+    );
+    let [a, b, z] = targets;
+    let targets = [a?, b?, z?];
+    let bank = inputs.bank.as_ref().context("missing raster bank")?;
+    let capacity = u32::try_from(bank.samples.len())?
+        .checked_add(1)
+        .context("water bank overflow")?;
+    ensure!(
+        enabled.null_descriptor() && enabled.draw_indirect_first_instance(),
+        "water requires nullDescriptor and drawIndirectFirstInstance"
+    );
+    let plan = binder::water_bank_plan(&plan, &programs, capacity, &inputs.strides)?;
+    let pushes = plan.push(|flags, dword| {
+        inputs
+            .strides
+            .get(&(flags.as_raw(), u32::from(dword)))
+            .copied()
+    })?;
+    let device = vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
+    let pipeline =
+        super::water_raster_fixed::build(m, image, variation, &device, &plan, &stages, enabled)
+            .with_context(|| format!("WMG_RasterizeHW pipeline pass {p} capacity {capacity}"))?;
+    let sets = super::water_raster_sets::write(
+        &device,
+        image,
+        pipeline.layouts.set_layout,
+        &plan,
+        &inputs,
     )
+    .context("WMG_RasterizeHW descriptors")?;
+    let dimensions = super::water_scene_targets::extent(m, m.global_ptr(0x0BF6_3DA0)?)?;
+    let packet = super::water_raster_draw::Packet {
+        sets,
+        pipeline,
+        inputs,
+        args: args?,
+        targets,
+    };
+    packet.record(ctx, image, frame, &plan, &pushes, dimensions)
 }
