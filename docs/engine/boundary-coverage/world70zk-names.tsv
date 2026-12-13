@@ -1,0 +1,8 @@
+va	name	kind	comment
+0249E635	SelectOuterOceanGridUpdates	code	Before the masked loop, grid i in 3..5 runs when last >= i or unsigned (first+3) <= i. D836A88 supplies the origin word. Grids 3 and 4 also use A8FD07E.
+0249E71A	DispatchOuterOceanGridFive	code	061545E0 receives scene+4411E0, origin byte zero and [scene+441380]. Clears grid+C after return. Main scene primary feeds the DC8B538 wetupdate wrapper.
+0386E141	SelectOuterOceanPrimaryBank	code	First at DC8B4C8 selects slot scene+441318+30h*first. Through index 2 inclusive, 039992A0 receives format 36h for the scalar outputs of grids 3 through 5.
+0DC8B4C8	OceanOuterFirstPrimaryIndex	data	Low dword of the combined store at 0386DFDD. First primary slot at 0386E126 and scene+441308 for grid selection at 0249E63D.
+0DC8B4CC	OceanLastKeyframeGridIndex	data	High dword of the combined store at 0386DFDD. Inclusive grid limit at 0386E11D and scene+44130C at 0249EBB5.
+0DC8B538	OceanGridFivePrimaryWrapper	data	Main scene D84A1C0+441378. At 03162712 the texture at wrapper+8 supplies wetupdate record 3. Adjacent storage record is at DC8B540.
+0DC8B540	OceanGridFivePrimaryStorage	data	Main scene+441380. When selected, the outer grid five update passes this storage view to 061545E0 at 0249E71A. Separate from the FIFO keyframe bank.

@@ -60955,6 +60955,8 @@ va	name	kind
 0249DBF4	reference___stack_chk_guard_249dbf4	code
 0249DF90	reference___stack_chk_guard_249df90	code
 0249E627	TestOceanWaveStageMask	code
+0249E635	SelectOuterOceanGridUpdates	code
+0249E71A	DispatchOuterOceanGridFive	code
 0249E72A	BeginMaskedOceanGridUpdates	code
 0249E7B5	CollectPendingWaterKeyframeSlots	code
 0249E843	SelectWaterKeyframeGridBank	code
@@ -93313,6 +93315,7 @@ va	name	kind
 0386DE81	reference___stack_chk_guard_386de81	code
 0386DFA0	call___stack_chk_fail_386dfa0	code
 0386DFB0	WaterSystem_CreateCpuTextures	function
+0386E141	SelectOuterOceanPrimaryBank	code
 0386E180	CreateWaterGridTargetsA	function
 0386E18F	reference___stack_chk_guard_386e18f	code
 0386E379	call___stack_chk_fail_386e379	code
@@ -269838,6 +269841,8 @@ va	name	kind
 0D82F1E8	g_FirevbufferEffect	data
 0D83B8F8	RetailStartupNetworkHeapRawBacking	data
 0D83BCB8	RetailStageThreeClockRowSelector	data
+0DC8B4C8	OceanOuterFirstPrimaryIndex	data
+0DC8B538	OceanGridFivePrimaryWrapper	data
 0DC90B28	WaterViewRotatingBufferShell	data
 0DC90B70	WaterRowTextureDictionaryHandle	data
 0DC90B78	WaterRowTextureF8ABFE2D	data

@@ -306,6 +306,12 @@ pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
                 detail.push_str(&format!(" cascade{i}={:?}", describe(&mem, image, i)));
             }
         }
+        if matches!(route, Ok(Some(Route::Wet { .. }))) {
+            detail.push_str(&format!(
+                " wet packets={:?}",
+                super::water_batch::preflight(&mem, image)
+            ));
+        }
         detail
     });
 }

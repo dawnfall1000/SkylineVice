@@ -242,6 +242,16 @@ pub(super) fn record(
                         step.bindings.dispatch(rec, step.groups)?;
                     }
                     for a in step.accesses.iter().filter(|a| a.storage) {
+                        if matches!(step.variation, 3 | 4 | 9)
+                            && matches!(a.format, vk::Format::R16_SFLOAT | vk::Format::R32_SFLOAT)
+                        {
+                            let shader = if step.variation == 9 {
+                                1446
+                            } else {
+                                725 + step.variation as u32
+                            };
+                            super::water_writes::publish(rec, image, *a, shader)?;
+                        }
                         if !recorded.contains(&a.image) {
                             recorded.push(a.image);
                         }

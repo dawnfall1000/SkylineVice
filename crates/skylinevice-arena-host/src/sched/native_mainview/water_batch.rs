@@ -101,6 +101,49 @@ fn capture(m: &dyn TitleMemory, image: usize, r: Record, programs: &Programs) ->
     })
 }
 
+// Validate the real type 82 descriptor sets at its scheduler entry. No
+// command is issued here. The queue dependency and all writers must be
+// established by the actual producer before recording the batch.
+pub(super) fn preflight(m: &dyn TitleMemory, image: usize) -> Result<Vec<String>> {
+    let programs = crate::startup_row181_rest::water_programs(image)?;
+    Ok(records(m)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let result = capture(m, image, r, &programs).and_then(|chain| {
+                let mut steps = Vec::new();
+                let mut errors = Vec::new();
+                for (index, packet) in std::iter::once(super::water_wet_packet::prepare(&chain))
+                    .chain(chain.mips.iter().map(super::water_mip_packet::prepare))
+                    .enumerate()
+                {
+                    match packet {
+                        Ok(step) => steps.push(step),
+                        Err(e) => errors.push(format!("dispatch {index}: {e:#}")),
+                    }
+                }
+                ensure!(errors.is_empty(), "{}", errors.join(", "));
+                super::services::with_job_recording(&mut |rec| {
+                    for s in &steps {
+                        s.bindings.validate_dispatch(rec, s.groups)?;
+                    }
+                    Ok(())
+                })?;
+                Ok(format!(
+                    "{} sets, {} extra={:?}",
+                    steps.len(),
+                    chain.source.describe(),
+                    chain.extra.as_ref().map(Source::describe)
+                ))
+            });
+            match result {
+                Ok(message) => format!("record {i} {message}"),
+                Err(e) => format!("record {i}: {e:#}"),
+            }
+        })
+        .collect())
+}
+
 pub(super) fn inspect(m: &dyn TitleMemory, image: usize) -> Result<Vec<String>> {
     let programs = crate::startup_row181_rest::water_programs(image)?;
     Ok(records(m)?.into_iter().enumerate().map(|(i,r)| {

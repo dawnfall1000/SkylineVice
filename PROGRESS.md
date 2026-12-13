@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world70zj](docs/engine/boundary-coverage/world62.md#world70zj-ocean-keyframes-and-interpolation) 450 movie frames, 17 model and 12 proxy pass pairs. 75 ocean dispatches recorded on the frame primary. T0 waiting for wetupdate.
-- **Next** - Link exact CS729 and CS1446 writers to wetupdate and resolve the remaining queue producers.
+- **Last boot** - [world70zk](docs/engine/boundary-coverage/world62.md#world70zk-wetupdate-writer-receipts) 450 movie frames, 17 model and 12 proxy pass pairs. Six same-primary water inputs resolved. T0 waiting for wetupdate.
+- **Next** - Integrate grids 3 through 5, admit the verified four-channel wet target and trace the queue-dependent simulation outputs.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world70zk)
+- [world70zk](docs/engine/boundary-coverage/world62.md#world70zk-wetupdate-writer-receipts) 513 focused tests, Vulkan probe, 45 scan tests and 8 preflight checks passed. 2414 unresolved staged sites. Seven IDA entries reopened and verified.
 
 ### 2026-12-13 (world70zj)
 - [world70zj](docs/engine/boundary-coverage/world62.md#world70zj-ocean-keyframes-and-interpolation) 506 focused tests, Vulkan probe, 45 scan tests and 8 preflight checks passed. 2414 unresolved staged sites. Keyframe and interpolation sites use the verified world70zi IDA batch.
