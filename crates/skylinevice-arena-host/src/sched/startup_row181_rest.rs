@@ -665,6 +665,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_effect(
         if let Some(slot) = water {
             match WaterPrograms::build(
                 &readiness, full.prepare_effect("WaterSimMgr"), full.prepare_effect("OceanWaveSim"),
+                full.prepare_effect("ShallowWaterSim"),
             ) {
                 Ok(programs) => {
                     let _ = slot.set(Arc::new(programs));

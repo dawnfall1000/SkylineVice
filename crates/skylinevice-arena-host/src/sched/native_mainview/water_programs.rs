@@ -31,7 +31,15 @@ impl<T> Program<T> {
 }
 
 type Entry<T> = Result<Program<T>, String>;
+// CS1427 needs two runtime-sized descriptor arrays. Keep its lowering
+// with the owning catalog until the producer supplies both live counts.
+enum Shallow {
+    Fixed(Arc<TiledPipeline>),
+    Indexed(Box<sv_shader::Lowered>),
+}
+
 pub(crate) struct Programs {
+    shallow: [Result<Shallow, String>; 41],
     ocean: [Entry<water_ocean_bind::Input>; 6],
     sim: [Entry<water_sim_bind::Input>; 2],
     wet: [Entry<water_wet_bind::Input>; 2],
@@ -43,6 +51,7 @@ impl Programs {
         db: &EffectReadiness,
         simulation: Result<Arc<EffectReadiness>>,
         waves: Result<Arc<EffectReadiness>>,
+        shallow: Result<Arc<EffectReadiness>>,
     ) -> Result<Self> {
         let init = crate::startup_post_services::effect_readiness("im")?;
         let (device, enabled) =
@@ -96,7 +105,25 @@ impl Programs {
                         .map_err(|e| format!("OceanWaveSim {i}: {e:#}"))
                 })
         });
+        let shallow = std::array::from_fn(|i| {
+            let variation = super::water_shallow::COMPUTE[i];
+            shallow
+                .as_ref()
+                .map_err(|e| format!("ShallowWaterSim catalog: {e:#}"))
+                .and_then(|db| {
+                    super::water_shallow::lower(db, variation, enabled)
+                        .and_then(|shader| {
+                            if shader.key.ordinal == 1427 {
+                                Ok(Shallow::Indexed(Box::new(shader)))
+                            } else {
+                                build(shader).map(Shallow::Fixed)
+                            }
+                        })
+                        .map_err(|e| format!("ShallowWaterSim {variation}: {e:#}"))
+                })
+        });
         let programs = Self {
+            shallow,
             wet,
             mip,
             sim,
@@ -114,6 +141,18 @@ impl Programs {
             "SkylineVice water prewarm: {}/26 Vulkan compute pipelines built, failures={errors:?}",
             26 - errors.len()
         );
+        let mut built = 0;
+        for result in &programs.shallow {
+            match result {
+                Ok(Shallow::Fixed(_)) => built += 1,
+                Ok(Shallow::Indexed(code)) => eprintln!(
+                    "SkylineVice water prewarm: CS{} awaits engine table counts",
+                    code.key.ordinal
+                ),
+                Err(e) => eprintln!("SkylineVice water prewarm: {e}"),
+            }
+        }
+        eprintln!("SkylineVice ShallowWaterSim prewarm: {built}/41 Vulkan compute pipelines built");
         Ok(programs)
     }
 

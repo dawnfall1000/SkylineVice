@@ -95147,6 +95147,7 @@ va	name	kind
 0394EE22	call___stack_chk_fail_394ee22	code
 0394F27E	call_memcpy_394f27e	code
 0394F3B9	reference___stack_chk_guard_394f3b9	code
+0394F413	CreateVehicleWaterDepthRoot	code
 0394F433	call___stack_chk_fail_394f433	code
 0394F44B	reference___stack_chk_guard_394f44b	code
 0394F4BB	call___stack_chk_fail_394f4bb	code
@@ -167922,6 +167923,7 @@ va	name	kind
 062E49AF	call_memcpy_62e49af	code
 062E4CE0	reference___stack_chk_guard_62e4ce0	code
 062E4E39	call___stack_chk_fail_62e4e39	code
+062E4E80	FindVehicleWaterStencilBatch	function
 062E4E94	reference___stack_chk_guard_62e4e94	code
 062E501B	reference___stack_chk_guard_62e501b	code
 062E5045	call___stack_chk_fail_62e5045	code
@@ -171407,7 +171409,10 @@ va	name	kind
 06512AD5	reference___stack_chk_guard_6512ad5	code
 06512B03	reference___stack_chk_guard_6512b03	code
 06512B24	PrepareWaterDepthViewCamera	code
+0651322D	BindVehicleWaterDepthRoot	code
+0651366F	RouteWaterDepthViewCallback	code
 065136FE	SelectWaterDepthBatchFive	code
+06513B9F	SelectWaterStencilDrawCount	code
 06513C49	AdvanceWaterTargetViewLoop	code
 065143DD	InvokeWaterViewSlot88	code
 06514466	LeaveMainViewWaterCallback	code

@@ -75,6 +75,9 @@ fn lower_impl(
     mirrors: &crate::varying_link::Mirrors, wave_reduce: bool,
 ) -> Result<Lowered> {
     let mut decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
+    if input.stage == Stage::Compute {
+        crate::dead_vcc::erase(&mut decoded);
+    }
     let remaining = if input.stage == Stage::Pixel && !input.wave32 {
         crate::wave::normalize_remaining(&mut decoded, input.code)?
     } else {

@@ -13,6 +13,8 @@ pub mod api;
 pub mod builder;
 pub mod cfg;
 pub mod cpu;
+mod compute_exec;
+mod dead_vcc;
 pub mod ctx;
 pub mod decode;
 pub mod driver;

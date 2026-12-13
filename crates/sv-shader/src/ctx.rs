@@ -670,7 +670,7 @@ impl<'a> Ctx<'a> {
     }
 
     pub(crate) fn lower_wave_step(&mut self, idx: usize, i: &Inst) -> bool {
-        if self.lower_exec_plan_step(idx, i) {
+        if self.lower_exec_plan_step(idx, i) || crate::compute_exec::lower(self, idx, i) {
             return true;
         }
         let wqm = self.projection.plan.as_ref().and_then(|p| p.wqm);

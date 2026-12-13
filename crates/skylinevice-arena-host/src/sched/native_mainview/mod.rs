@@ -51,6 +51,7 @@ mod water_writes;
 mod water_mip_packet;
 mod water_wet_packet;
 mod water_sim_bind;
+mod water_shallow;
 mod water_ocean_bind;
 mod water_ocean_packet;
 mod water_ocean_record;

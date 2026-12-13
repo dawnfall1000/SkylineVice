@@ -220,6 +220,29 @@ mod tests {
                 Ok(None) => errors.push("missing OceanWaveSim catalog".into()),
                 Err(e) => errors.push(format!("OceanWaveSim catalog: {e:#}")),
             }
+            match mounted("ShallowWaterSim") {
+                Ok(Some(db)) => {
+                    for variation in super::super::water_shallow::COMPUTE {
+                        let outcome = super::super::water_shallow::lower(
+                            &db,
+                            variation,
+                            EnabledShaderFeatures::default(),
+                        )
+                        .and_then(|shader| {
+                            // The runtime arrays need actual producer capacities.
+                            if shader.key.ordinal == 1427 {
+                                return Ok(());
+                            }
+                            build(&shader)
+                        });
+                        if let Err(e) = outcome {
+                            errors.push(format!("ShallowWaterSim {variation}: {e:#}"));
+                        }
+                    }
+                }
+                Ok(None) => errors.push("missing ShallowWaterSim catalog".into()),
+                Err(e) => errors.push(format!("ShallowWaterSim catalog: {e:#}")),
+            }
             match mounted("WaterSimMgr") {
                 Ok(Some(db)) => {
                     for interpolate in [true, false] {

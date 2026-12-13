@@ -2465,3 +2465,11 @@ Normal boot confirmed six inputs at job 82 serial 42454 and the T0 inspection. T
 ### world70zl Outer ocean grid and wet outputs
 
 The range-seven recorder processed one outer grid before the masked and FIFO phases. Serial 33948 recorded 79 dispatches and 221 barriers on epoch 1290 slot 0 generation 430. At type 82 serial 33977 the first three records resolved CS1446 and CS729 writers and record 3 resolved the CS728 output of grid five. Those four records prepared 12 descriptor sets. Both mounted shaders store XYZW (CS2900+D8 and CS2901+E8), with a four-channel R16G16B16A16_SNORM destination on the extra-input route and R8G8_SNORM otherwise. Records 4 and 5 still lack writers, and record 6 requires its placed writer. No wet dispatch or signal. This run took the active depth-view branch at 06512B24 with one 256x256 tile on a 512x512 target. The differing wait branch remains open.
+
+### world70zm Shallow water pipeline prewarm
+
+The mounted ShallowWaterSim family now passes spirv-val for all 41 programs. Compute lowering tracks literal Wave64 masks by local invocation index and removes dead VCC writes only when SCC and VCC are dead on every successor. Startup built 40 of 41 shallow pipelines and all 26 ocean pipelines. CS1427 still needs runtime table counts and texel view evidence. Prewarm establishes no dispatch.
+
+Normal startup recorded 79 ocean dispatches with 221 barriers in epoch 1224. Job 82 prepared twelve descriptor sets across records 0 through 3. Records 4 and 5 still lack simulation writes and record 6 lacks a placed writer. T0 reached the epoch wait at 065125D1 with 15 declarations. Keep the alternate depth branch observed in world70zl. No verified world completion or present.
+
+515 focused tests, eight compiler tests, eight staged checks and the Vulkan pipeline test passed. PE census reported 2414 unresolved. Canonical IDA reopened with all six findings verified, six pseudo-C refreshes, eight pool copies and Zword revision 44.

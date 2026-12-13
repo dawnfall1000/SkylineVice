@@ -1,0 +1,7 @@
+va	name	kind	comment
+0394F413	CreateVehicleWaterDepthRoot	code	0386A690 receives key 00430040, engine format 37h D16_UNORM, previous wrapper BF69CC0. Publishes returned wrapper at 0394F41C. Live world70zl wrapper+8 texture is 512 square.
+062E4E80	FindVehicleWaterStencilBatch	function	CPU selector called by 065136FE with view+38 and material slot 5. Traverses collected drawable records, matches material+39 low seven bits and effect+D10 hash FC34F08B, returns corresponding batch or null.
+06391E10	CollectWaterStencilDrawableCandidates	function	062E4ECA supplies a temporary list with 30h entries of stride 70h capacity. Walks object+844 count and +848 pointers when +B04 equals 10h. Includes virtual calls at +88/+90/+98. This name describes the water selector caller.
+0651322D	BindVehicleWaterDepthRoot	code	011EBD40 selects zero colors, then 011EB9D0 uses BF69CC0 with edx=1. 01989580 follows with depth selected. Distinct from the sampled consumer at 06511D45.
+0651366F	RouteWaterDepthViewCallback	code	Nonzero view+48 invokes the callback at 06513D40 with +58 and +60. With null callback and flag byte +30 equal to one, select the vehicle_water_stencil batch at 065136FE.
+06513B9F	SelectWaterStencilDrawCount	code	If batch+40 exists use three times its unaligned +A low 23 bits, else use the dword at [batch+10]+8. Feeds 0006E830 at 06513BC3.
