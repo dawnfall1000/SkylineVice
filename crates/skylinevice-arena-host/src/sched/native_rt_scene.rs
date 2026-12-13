@@ -1,5 +1,5 @@
-//! Host registration seam for the coherent renderer. Parent declares this module, injects
-//! selected same-generation SceneInput from its list pipeline, and polls even when unselected.
+//! The host supplies selected same-generation SceneInput from its list pipeline and
+//! polls for completion even when the current frame has no selected RT consumers.
 //! No title-global constants, renderer mirror, scene loader or title-pointer cache.
 use anyhow::{Context, Result, ensure};
 use ash::{Instance, Device, vk};
@@ -86,6 +86,15 @@ impl NativeRtScene {
         }
         self.pending = Some((recording.key(), pending));
         Ok(snapshot)
+    }
+
+    /// Acquire the scene and its resources together for a consumer in the same recording.
+    /// A pending scene can outlive that recording until poll observes submission or abort.
+    pub fn acquire(&self, commands: &FrameCommands) -> Result<SceneLease> {
+        let recording = commands.active().context("RT scene consumer needs active native recording")?;
+        let (key, pending) = self.pending.as_ref().context("no RT scene recorded for active frame")?;
+        ensure!(recording.key() == *key, "RT scene belongs to a different recording generation");
+        Ok(pending.snapshot())
     }
 
     pub fn evict(&mut self, key: GeometryKey) { self.registry.evict(key); }

@@ -58216,6 +58216,7 @@ va	kind	text
 011E63E3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011E66C9	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 011E6B30	line_rpt	RunRetailFrameRendererJob: Inferred stage-queued frame callback feeding 032325E0; static chain. [sr-proof-backward; sr-proof-gating; bvh4/8-format; bvh-stream]
+011E6B9B	line_rpt	world72zd [120184ccb880:2] | Calls 032325E0 with flag != 0 after selecting range 41. Job 78 flags 1 observed at world72zc, body still skipped by dispatcher.
 011E6BC8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011E6BF1	line_rpt	world64o [6fc69e8d56d8:2] | Store camera pointer at TLS -20h. Job 65 calls at 02E35E36. Four-plane classifier 002E1F30 reads this slot.
 011E6C11	line_rpt	world64o [6fc69e8d56d8:3] | Non-null camera copies its +6CCh byte to TLS -A40h. Job 65 tests this at 02E360A6 and 02E361A1.
@@ -131283,6 +131284,8 @@ va	kind	text
 03232099	line_rpt	call libc/libc fmodf, NID 88Vv-AzHVj8, target ELF VA 0x8f688b0
 032325E0	line_rpt	RunRetailRendererFrameWithRtUpdate: Inferred per-frame RT cadence and double-buffer flip; no runtime RT execution claimed. [sr-proof-backward; sr-proof-gating; bvh4/8-format; bvh-stream]
 032325F4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+03232D1F	line_rpt	world72zd [120184ccb880:3] | Tests +AC or +9C or nested [record+D8]+114 before instance update. world72zc scene 0 selected with 789 entries, scene 1 inactive.
+03232D4F	line_rpt	world72zd [120184ccb880:4] | Passes R14 scene record at 0BDB4720 stride 460h to 063F6350 before iterating +10C layers.
 03232ECD	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 03232F86	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 03233041	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -131308,7 +131311,9 @@ va	kind	text
 032364A3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 032365AE	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40\nr340 [renderer-decomp/names-queue.tsv] Role/alias: RunRetailRendererFrameWithRtUpdate_GfxEpochRelease_Call. | CbReleaseMem gfx DCB, label [ticketA+0x50], data RendererFrameEpoch after deferred ops [rdecomp chunk20]
 032366E1	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000\nr21-r24: Role alias call_AcbWaitRegMem_JobLabel_032325E0: call_AcbWaitRegMem_JobLabel_032325E0: p4(r22) [ida-queue-r22-p4.json] [kept existing name call_sceAgcAcbWaitRegMem_32366e1]\nr340 [renderer-decomp/names-queue.tsv] Role/alias: RunRetailRendererFrameWithRtUpdate_AcbWaitGfxEpoch_Call. | AcbWaitRegMem ctx_cs ACB waits [ticketA+0x50] >= RendererFrameEpoch; patched site [rdecomp chunk20]
-032368AB	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40\nr340 [renderer-decomp/names-queue.tsv] Role/alias: RunRetailRendererFrameWithRtUpdate_CsEpochRelease_Call. | CbReleaseMem ACB, label [ticketB+0x50], data RendererFrameEpoch after AS builds [rdecomp chunk20]
+032367AB	line_rpt	world72zd [120184ccb880:9] | Reads marker 0BDB7B38 after 0323677C build recorder on the separate compute arm.
+0323681E	line_rpt	world72zd [120184ccb880:10] | Uses 064056A0 with 00208620 to enumerate dependencies before signaling the frame epoch. This is separate from AS recording.
+032368AB	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40\nr340 [renderer-decomp/names-queue.tsv] Role/alias: RunRetailRendererFrameWithRtUpdate_CsEpochRelease_Call. | CbReleaseMem ACB, label [ticketB+0x50], data RendererFrameEpoch after AS builds [rdecomp chunk20]\nworld72zd [120184ccb880:11] Role/alias: SignalRtSceneFrameEpoch. | Compute signal for scene ticket+50h after resource visitation. The graphics consumer waits via 0641382D.
 032369B9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 032369DB	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 03236B28	line_rpt	call libkernel/libkernel sceKernelWaitEventFlag, NID JTvBflhYazQ, target ELF VA 0x8f677b0
@@ -140668,7 +140673,9 @@ va	kind	text
 0369F155	line_rpt	load_published_render_configuration_for_draw_context. Reads 0x0D42B1F8 and passes it with technique data and context to 0x0197A7F0. Exact startup key hits remain unobserved.
 0369F4D3	line_rpt	world72p [cd95294084aa:5] | Range 68. Calls 0195B800 mode 3 with BF69330 view cell and 062C8590. Snap origin floor(4*xy-128)/4 from [BF69318]+90h. Scale 1/64, depth endpoints -10 and 100.
 0369F553	line_rpt	world72p [cd95294084aa:6] | Whole registered backing of BF69330 with access 83h when BF5F4DC equals one, BF5F4DE bit zero set and BF5F4F0 ordered below one.
+0369F586	line_rpt	world72zd [120184ccb880:16] | Calls 0633AA60 after ripple work, before 0633B210. world72zc CS3145 selected with 32 by 32 workgroups.
 0369F58B	line_rpt	r57: call 0633B210; profiling arm. 0369F590 is the profiling-end stub, 0369F595 jmp 0369F5C0; alternate arm 0369F5BB calls the same function. No installer window. r53-g1; static. | [ida-queue-r53-g1.json]
+0369F5B6	line_rpt	world72zd [120184ccb880:17] | Alternate profiler arm calls the same 0633AA60 producer exactly once.
 0369F886	line_rpt	world72zb [b50425963003:2] | Overwrites the worker dispatch flag in R12B with [rsp+10h], then inverts the auxiliary predicate at 0369F88F. Do not propagate the prior flag into 0369F8D2.
 0369F8CD	line_rpt	world72zb [b50425963003:3] | Calls 08210420 with EDI zero if auxiliary record is ready and R15B is zero. Alternate tail callers 011F3BBE and 03163F12 are separate.
 0369F8D2	line_rpt	world72zb [b50425963003:4] | Inverted aux flag OR BL. BL is one unless both scene flags are set in the worker-selected lane. Zero reaches 0369F916 and the opposite-parity cascade enable test.
@@ -235034,6 +235041,9 @@ va	kind	text
 063F64FF	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
 063F656B	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
 063F65BC	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
+063F6B68	line_rpt	world72zd [120184ccb880:5] | Read +B0 queue first for +AC entries then +A0 for +9C entries, 24-byte stride. Null first qword terminates both.
+063F6BA8	line_rpt	world72zd [120184ccb880:6] | Compare object+10h with GeometryRotationEpoch then reject +C0h equal to -1.
+063F6BD5	line_rpt	world72zd [120184ccb880:7] | For kinds 1,13,16 require bit 3 of object+B06h after the epoch and sentinel checks.
 063F8A64	line_rpt	call libc/libc atan2f, NID EH-x713A99c, target ELF VA 0x8f68820
 063FC4E4	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
 064007E4	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
@@ -235050,8 +235060,10 @@ va	kind	text
 06404477	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0640526B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0640528E	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+064056B6	line_rpt	world72zd [120184ccb880:15] | Second paired walk emits kinds 2 and 2 for the same rotating views. world72zc found four pairs then one.
 06405A0D	line_rpt	ReadHairGlobalInlineViewForState. Static inference from stock code. Static mode 1/flag 1 enumerator; fixture records request but no native barrier drains it. Source: target/handoff-hairB1b.md.
 06405AA1	line_rpt	ReadRetailStartupSlotTableForAlternateBind. Static third rotating-root view reader.\nr340 [wk-r199-slottable/ida-queue.tsv] | r199: stock. lane via 0021EC00; aux = [lane+28h]; passes ([rbx], aux+8 object, (word aux+16h << 32) | dword aux+12h, 1, 1) to the indirect callback [rbx+8] at 06405AE3 (or the 4-arg form at 06405AF7). Callback target not resolved statically.
+06405EC5	line_rpt	world72zd [120184ccb880:14] | Scene count 0BDB4714. First paired walk emits kinds 5 and 2 for rotating layer views.
 064060F0	line_rpt	RegisterRetailRtGeometrySet: Inferred engine geometry seam, input stride 0x30; accepted baked branch still builds a 0x28 descriptor-record pointer, while +0x18/+0x20 retain baked PSR. [sr-proof-backward; sr-proof-gating; bvh4/8-format; bvh-stream]
 0640610B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06406CEB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235094,6 +235106,8 @@ va	kind	text
 06412CC3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 064136AA	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 064137E1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+06413814	line_rpt	world72zd [120184ccb880:12] | Reads 0BDB7B38 for the graphics wait. Guest cell zero with native label ownership at world72zc.
+0641382D	line_rpt	world72zd [120184ccb880:13] | Calls 011F3230 with 06413A20 callback. Post-wait 06413832 declares both registered sides for graphics.
 064139B0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06413A14	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06413A4D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -236790,6 +236804,7 @@ va	kind	text
 064D3FC6	line_rpt	RequireRetailRow180GeometryBinningEffect. Static next geometry binning declaration and selected semantic anchor.
 064D41ED	line_rpt	r53: r50-r3: row180 binning index 1 resume; 064D41F6 stores AX into the 24th semantic id cell (PE 0BDC7D10). Thunk returns that cell in AX. | [ida-queue-r50-r3.json]
 064D41FD	line_rpt	RegisterRetailRow180BvhDeferredCallbacks. Static original callback publication cut. No callback execution receipt at range stop.
+064D4248	line_rpt	world72zd [120184ccb880:8] | Registers hash 41710FF6 kind 2 policy 1 for the second BVH marker. Native recipe generation alone cannot establish completion.
 064D43C4	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 064D45EC	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 064D4662	line_rpt	call_initialize_unit_quad_geometry. Original caller initializes the unit box first, then the unit quad, then publishes each geometry object through separate global stores.

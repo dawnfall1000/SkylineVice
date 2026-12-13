@@ -1685,6 +1685,11 @@ impl StartupFirstFrame {
             crate::startup_witness_trace::regular_predecessor_poll(cursor.0, predecessor.key(), complete);
             Ok(complete)
         })?;
+        // Both early job recordings and regular begin pass here, including frames
+        // without RT. Only the frame owner's generation status can retire a scene.
+        if let Some(scene) = self.rt_scene.as_mut() {
+            scene.poll(&mut self.commands)?;
+        }
         // An adopted forward cursor becomes the frame's published cursor, so the recording
         // that begins at it is the selected one (WorkerRecording::is_selected).
         self.next_frame = Some(next.with_adopted_cursor(cursor));
@@ -4180,6 +4185,63 @@ pub(crate) fn active_frame_generation() -> Result<FrameGeneration> {
     })
 }
 
+fn with_job_rt_frame<T>(work: impl FnOnce(&mut StartupFirstFrame) -> Result<T>) -> Result<T> {
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let (owner, _) = context.binding.context("missing RT renderer owner")?;
+        context.slot.cpu_state(owner)?;
+        let frame = context.first_frame.as_mut().context("missing RT frame owner")?;
+        ensure!(frame.owner == owner, "RT job changed renderer owner");
+        work(frame)
+    })
+}
+
+/// Record the selected scene on the open job recording before its ray-query consumers.
+pub(crate) fn record_job_rt_scene(
+    key: sv_rt::startup_rt_scene::SceneKey,
+    input: &sv_rt::native_rt_scene::SceneInput,
+) -> Result<sv_rt::native_rt_scene::SceneLease> {
+    with_job_rt_frame(|frame| {
+        let recording = frame.commands.active().context("RT build needs an open recording")?;
+        let result = {
+            let mut guard = crate::vk_device::lock_renderer_pool()?;
+            let pool = guard.as_mut().context("missing RT renderer pool")?.services_mut();
+            if frame.rt_scene.is_none() {
+                // Match the three command banks. FrameCommands drains their fences
+                // before this worker releases the registry.
+                frame.rt_scene = Some(unsafe {
+                    crate::native_rt_scene::NativeRtScene::new(
+                        &pool.owner.instance,
+                        pool.physical,
+                        &pool.device,
+                        pool.enabled_shader_features,
+                        3,
+                    )?
+                });
+            }
+            let scene = frame.rt_scene.as_mut().context("missing RT registry")?;
+            pool.ensure_upload_ring()?;
+            let upload = pool.upload_ring.as_mut().context("missing RT upload ring")?;
+            // create_startup_frame_commands and ensure_upload_ring use queue 0 of
+            // this same family. Serialize uploads under the common renderer lock.
+            let stages = vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER;
+            unsafe { scene.record(&mut frame.commands, upload, key, input, stages) }
+        };
+        // A failed build may already have encoded commands. Release the pool lock
+        // before discarding the recording and any primary lease it owns.
+        if let Err(error) = &result {
+            frame.abort_recording(recording.key())
+                .with_context(|| format!("failed to discard RT recording after {error:#}"))?;
+        }
+        result
+    })
+}
+
+pub(crate) fn acquire_job_rt_scene() -> Result<sv_rt::native_rt_scene::SceneLease> {
+    with_job_rt_frame(|frame| {
+        frame.rt_scene.as_ref().context("missing RT registry")?.acquire(&frame.commands)
+    })
+}
+
 /// Publish an immutable C3 slice into this recording's mapped bank, without the renderer pool.
 pub(crate) fn upload_c3(frame_key: FrameGeneration, bytes: &[u8]) -> Result<crate::startup_reader_draws::BufferSlice> {
     WORKER_CONTEXT.with(|cell| {
@@ -5178,6 +5240,7 @@ unsafe fn begin_owned_frame_with(
             initial.insert(StartupFirstFrame {
                 deferred_identity: None,
                 commands: create_startup_frame_commands()?,
+                rt_scene: None,
                 owner,
                 timing_owner,
                 output_slot,

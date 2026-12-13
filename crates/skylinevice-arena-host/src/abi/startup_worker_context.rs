@@ -67,6 +67,8 @@ pub(crate) struct StartupFrameTimer {
 pub(crate) struct StartupFirstFrame {
     pub(crate) deferred_identity: Option<(usize, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity)>,
     pub(crate) commands: FrameCommands,
+    // Rust drops fields in declaration order. Drain command fences before the RT registry.
+    pub(crate) rt_scene: Option<crate::native_rt_scene::NativeRtScene>,
     pub(crate) owner: WorkerContextKey,
     pub(crate) timing_owner: NonZeroUsize,
     pub(crate) output_slot: u32,

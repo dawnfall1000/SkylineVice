@@ -74,11 +74,7 @@ pub(crate) fn begin(ctx: &mut JobCtx<'_>) -> Result<bool> {
         )
     });
     if p.prepare_rt {
-        let ticket = title.u64(Addr::Global(0x0BDB_7B38));
-        let scenes = title.u32(Addr::Global(0x0BDB_4714));
-        bail!(
-            "064137D0 requires RT scene publication before particle work: ticket={ticket:x?} scenes={scenes:?}"
-        );
+        crate::native_mainview::rt_frame::consume(ctx)?;
     }
     if p.build_particles {
         let command = *ctx.segment().context("particle prerender segment")?;

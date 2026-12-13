@@ -30992,6 +30992,7 @@ va	name	kind
 011E6314	reference___stack_chk_guard_11e6314	code
 011E63E3	call___stack_chk_fail_11e63e3	code
 011E6B30	RunRetailFrameRendererJob	function
+011E6B9B	RunRtPhaseSelectedUpdate	code
 011E6BB0	BindRenderPhaseDefaultState	function
 011E6BC8	reference___stack_chk_guard_11e6bc8	code
 011E6BF1	PublishThreadRenderCamera	code
@@ -83032,6 +83033,8 @@ va	name	kind
 03232099	call_fmodf_3232099	code
 032325E0	RunRetailRendererFrameWithRtUpdate	function
 032325F4	reference___stack_chk_guard_32325f4	code
+03232D1F	TestRtSceneInstanceQueues	code
+03232D4F	UpdateSelectedRtSceneInstances	code
 03232ECD	call_memcpy_3232ecd	code
 03232F86	call_memcpy_3232f86	code
 03233041	call_memcpy_3233041	code
@@ -83046,6 +83049,8 @@ va	name	kind
 03235A95	call_memcpy_3235a95	code
 032365AE	call_sceAgcCbReleaseMem_32365ae	code
 032366E1	call_sceAgcAcbWaitRegMem_32366e1	code
+032367AB	LoadRtScenePublicationTicket	code
+0323681E	VisitRtPublishedSceneResources	code
 032368AB	call_sceAgcCbReleaseMem_32368ab	code
 032369B9	reference___stack_chk_guard_32369b9	code
 032369DB	call___stack_chk_fail_32369db	code
@@ -89900,7 +89905,9 @@ va	name	kind
 0369F155	load_published_render_configuration_for_draw_context	code
 0369F4D3	RenderMainViewWaterGridViewport	code
 0369F553	DeclareMainViewWaterGridResult	code
+0369F586	AccumulateMainViewWeathering	code
 0369F58B	CallWeatheringWorldPassUnprofiled	code
+0369F5B6	AccumulateProfiledMainViewWeathering	code
 0369F886	LoadMainViewAuxiliaryRecordPredicate	code
 0369F8CD	BuildMainViewParticlePrerender	code
 0369F8D2	SelectMainViewCascadeCameraPath	code
@@ -169724,6 +169731,9 @@ va	name	kind
 063F64FF	call_tanf_63f64ff	code
 063F656B	call_tanf_63f656b	code
 063F65BC	call_tanf_63f65bc	code
+063F6B68	SelectRtInstanceQueueOrdinal	code
+063F6BA8	CheckRtObjectRotationEpoch	code
+063F6BD5	TestRtObjectKindEligibility	code
 063F8A64	call_atan2f_63f8a64	code
 063FC4E4	call_tanf_63fc4e4	code
 064007E4	call_log2f_64007e4	code
@@ -169742,9 +169752,11 @@ va	name	kind
 0640528E	call___stack_chk_fail_640528e	code
 064052A0	ReadRetailRtFrameGeometryRows	function
 064056A0	PublishRetailRtSceneForSelectedCamera	function
+064056B6	VisitRtPublishedResourcePairs	code
 06405850	BindRetailRtSceneResources	function
 06405A0D	ReadHairGlobalInlineViewForState	code
 06405AA1	ReadRetailStartupSlotTableForAlternateBind	code
+06405EC5	VisitRtBuildResourcePairs	code
 064060F0	RegisterRetailRtGeometrySet	function
 0640610B	reference___stack_chk_guard_640610b	code
 06406CEB	reference___stack_chk_guard_6406ceb	code
@@ -169793,6 +169805,8 @@ va	name	kind
 064136C0	BindRetailRtAuxiliaryPassViews	function
 064137D0	PrepareRetailRtSceneResourceAccess	function
 064137E1	reference___stack_chk_guard_64137e1	code
+06413814	LoadMainViewRtSceneTicket	code
+0641382D	WaitForSelectedRtScene	code
 064139B0	reference___stack_chk_guard_64139b0	code
 06413A14	call___stack_chk_fail_6413a14	code
 06413A20	ForwardRetailRtScenePublication	function
@@ -171301,6 +171315,7 @@ va	name	kind
 064D3FC6	RequireRetailRow180GeometryBinningEffect	code
 064D41ED	row180_shader_binning_utils_binding_store_resume	code
 064D41FD	RegisterRetailRow180BvhDeferredCallbacks	code
+064D4248	RegisterRtSceneEpochLabel	code
 064D43C4	call_memset_64d43c4	code
 064D45EC	call_memcpy_64d45ec	code
 064D4662	call_initialize_unit_quad_geometry	code

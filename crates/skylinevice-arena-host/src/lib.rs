@@ -473,6 +473,9 @@ mod startup_row180_synthesized_buffers;
 mod startup_row180_mode2_buffers;
 #[path = "sched/startup_row180_bvh_markers.rs"]
 mod startup_row180_bvh_markers;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_rt_scene.rs"]
+mod native_rt_scene;
 #[path = "post/startup_deferred_graph_records.rs"]
 mod startup_deferred_graph_records;
 #[path = "sched/startup_row180_record_operations.rs"]

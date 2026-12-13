@@ -291,6 +291,9 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         };
         let outcome = with_native_recording(request, || {
             crate::startup_compute_item::with_job_c3_domain(c3_compute, || {
+                if job.fn_va == 0x011E6B30 {
+                    crate::native_mainview::rt_frame::observe(env.image, tls, job.flags);
+                }
                 crate::native_mainview::water_jobs::observe(image as usize, tls, &job);
                 let mut outcome = consumer.dispatcher.dispatch(&mut ctx);
                 if matches!(outcome, sv_frame::frame_graph::Outcome::SkippedUnowned) {

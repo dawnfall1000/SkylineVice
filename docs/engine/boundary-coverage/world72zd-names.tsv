@@ -1,0 +1,17 @@
+va	name	kind	comment
+011E6B9B	RunRtPhaseSelectedUpdate	code	Calls 032325E0 with flag != 0 after selecting range 41. Job 78 flags 1 observed at world72zc, body still skipped by dispatcher.
+03232D1F	TestRtSceneInstanceQueues	code	Tests +AC or +9C or nested [record+D8]+114 before instance update. world72zc scene 0 selected with 789 entries, scene 1 inactive.
+03232D4F	UpdateSelectedRtSceneInstances	code	Passes R14 scene record at 0BDB4720 stride 460h to 063F6350 before iterating +10C layers.
+063F6B68	SelectRtInstanceQueueOrdinal	code	Read +B0 queue first for +AC entries then +A0 for +9C entries, 24-byte stride. Null first qword terminates both.
+063F6BA8	CheckRtObjectRotationEpoch	code	Compare object+10h with GeometryRotationEpoch then reject +C0h equal to -1.
+063F6BD5	TestRtObjectKindEligibility	code	For kinds 1,13,16 require bit 3 of object+B06h after the epoch and sentinel checks.
+064D4248	RegisterRtSceneEpochLabel	code	Registers hash 41710FF6 kind 2 policy 1 for the second BVH marker. Native recipe generation alone cannot establish completion.
+032367AB	LoadRtScenePublicationTicket	code	Reads marker 0BDB7B38 after 0323677C build recorder on the separate compute arm.
+0323681E	VisitRtPublishedSceneResources	code	Uses 064056A0 with 00208620 to enumerate dependencies before signaling the frame epoch. This is separate from AS recording.
+032368AB	SignalRtSceneFrameEpoch	code	Compute signal for scene ticket+50h after resource visitation. The graphics consumer waits via 0641382D.
+06413814	LoadMainViewRtSceneTicket	code	Reads 0BDB7B38 for the graphics wait. Guest cell zero with native label ownership at world72zc.
+0641382D	WaitForSelectedRtScene	code	Calls 011F3230 with 06413A20 callback. Post-wait 06413832 declares both registered sides for graphics.
+06405EC5	VisitRtBuildResourcePairs	code	Scene count 0BDB4714. First paired walk emits kinds 5 and 2 for rotating layer views.
+064056B6	VisitRtPublishedResourcePairs	code	Second paired walk emits kinds 2 and 2 for the same rotating views. world72zc found four pairs then one.
+0369F586	AccumulateMainViewWeathering	code	Calls 0633AA60 after ripple work, before 0633B210. world72zc CS3145 selected with 32 by 32 workgroups.
+0369F5B6	AccumulateProfiledMainViewWeathering	code	Alternate profiler arm calls the same 0633AA60 producer exactly once.
