@@ -102,6 +102,8 @@ mod water_depth;
 mod water_depth_batch;
 mod water_depth_clear;
 mod water_scene_targets;
+mod water_raster;
+mod water_raster_inputs;
 mod water_row_resources;
 mod water_row_textures;
 pub mod camera;

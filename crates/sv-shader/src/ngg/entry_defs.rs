@@ -1,4 +1,4 @@
-//! Conservative NGG entry-register proof for bodies with relative VGPR reads.
+//! Conservative NGG entry-register proof for bodies with loops.
 //!
 //! The original entry-block scan can't see even the unconditional M0 write
 //! immediately before a relative read when they sit in a loop. A may-be-entry
@@ -82,6 +82,25 @@ pub(super) fn prove(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loop_local_getpc_defines_both_halves_before_use() {
+        let check = |write| {
+            let words: [u32; 7] = [
+                0xbf80_0000, 0xbf82_0000, write,
+                0x8004_0481, // s_add_u32 s4, 1, s4
+                0x8205_0580, // s_addc_u32 s5, 0, s5
+                0xbf85_fffc, 0xbf81_0000,
+            ];
+            let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let p = crate::decode::decode_program_general(&bytes).unwrap();
+            let cfg = crate::cfg::build(&p).unwrap();
+            assert_eq!(cfg.loops.len(), 1);
+            prove(&p, &cfg, 0, 1, 3 << 4, 0)
+        };
+        assert!(check(0xbe84_1f00).is_ok());
+        assert!(check(0xbf80_0000).is_err());
+    }
 
     #[test]
     fn m0_must_be_defined_on_the_loop_entry_and_backedge() {

@@ -725,10 +725,14 @@ impl MainViewJob {
                         .with_context(|| format!("post-cull targets for {patches}"))?;
                     let table = mem.global_ptr(0x0BF6_3EE0)?;
                     let callback = mem.u64_at(table + 0x88)? as usize;
-                    let queues = [mem.u32_at(receiver+0x2120)?, mem.u32_at(receiver+0x2938)?];
-                    let technique = mem.u8_at(mem.global(0x0B3D_3963))?;
-                    let colors = [mem.global_ptr(0x0BF6_3D98)?,mem.global_ptr(0x0D6F_ABE0)?];
-                    bail!("water scene needs native draw at 065143DD slot88={callback:#x} queues={queues:?} patches={count} technique={technique} colors={colors:x?}");
+                    if callback != mem.global(0x062D_9FD0) {
+                        bail!("water scene needs native draw at 065143DD slot88={callback:#x}");
+                    }
+                    super::water_raster_inputs::publish(&mem,env.image,env.tls,ctx,receiver)?;
+                    if mem.u32_at(receiver+0x4c)? != 0 {
+                        super::water_raster::prepare(&mem,env.image,receiver,ctx)?;
+                    }
+                    bail!("water scene needs 062DA4A8 cleanup and slot 68h continuation");
                 }
                 // 0369EA3D/5E. The next plan row selects range 66.
                 if run.recording.is_some() {

@@ -130,6 +130,43 @@ mod tests {
     }
 
     #[test]
+    fn mounted_water_raster_exports() -> Result<()> {
+        let Some(db) = mounted("water_micro_geom_renderer")? else { return Ok(()); };
+        let mut errors = Vec::new();
+        for variation in 0..7 {
+            let pass=db.effect("water_micro_geom_renderer").unwrap().pass(4,variation).unwrap();
+            let PassStages::Graphics {vertex,..}=pass.stages else {anyhow::bail!("missing raster vertex")};
+            match crate::startup_sv_pixel_binding::lower_pass_stage_with_features(&db,&pass.stages,vertex,EnabledShaderFeatures::default()) {
+                Ok(shader)=>{
+                    let report=sv_shader::harness::spvcheck::check_module(&shader.spirv);
+                    ensure!(report.ok(),"water vertex structure {:?}",report.errors);
+                    if let Some(dir)=std::env::var_os("SV_WATER_SPV_DIR") {
+                        std::fs::write(std::path::Path::new(&dir).join(format!("vs-{variation}.spv")),
+                            sv_shader::harness::spvcheck::bytes_from_words(&shader.spirv))?;
+                    }
+                }
+                Err(e) => errors.push(format!("vertex variation {variation}: {e:#}")),
+            }
+            let result = super::super::water_raster::lower_pixel(&db, variation,
+                [vk::Format::R16_UINT, vk::Format::R16G16_SFLOAT], EnabledShaderFeatures::default());
+            match result {
+                Ok(shader) => {
+                    let report = sv_shader::harness::spvcheck::check_module(&shader.spirv);
+                    if !report.ok() { errors.push(format!("variation {variation}: {:?}", report.errors)); }
+                    eprintln!("WMG {variation} {:?} outputs {:?} descriptors {}",shader.key,shader.outputs,shader.descriptors.len());
+                    if let Some(dir) = std::env::var_os("SV_WATER_SPV_DIR") {
+                        std::fs::write(std::path::Path::new(&dir).join(format!("ps-{variation}.spv")),
+                            sv_shader::harness::spvcheck::bytes_from_words(&shader.spirv))?;
+                    }
+                }
+                Err(error) => errors.push(format!("variation {variation}: {error:#}")),
+            }
+        }
+        ensure!(errors.is_empty(), "{}",errors.join("\n"));
+        Ok(())
+    }
+
+    #[test]
     fn mounted_water_wetupdate_variations() -> Result<()> {
         let Some(db) = mounted(EFFECT)? else {
             return Ok(());

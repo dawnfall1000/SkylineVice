@@ -344,6 +344,64 @@ fn exec_effect(i: &Inst, a: &regs::Access) -> Option<bool> {
     Some(narrowing)
 }
 
+/// Recognize a Wave64 else mask inside one basic block. The saved EXEC is E,
+/// the first arm runs under E & (other | !(lower & upper)), and ANDN2
+/// selects E & !other & lower & upper. Nothing about the first arm's
+/// VGPR values carries into the second arm.
+fn bounded_else(prefix: &[Inst], restore: &Inst) -> Option<usize> {
+    let pair = |r: u32| r <= 104 && r % 2 == 0;
+    let saved = restore.w[0] & 255;
+    if restore.name != "s_andn2_b64" || restore.nw != 1
+        || restore.w[0] != (0x8afe_7e00 | saved) || !pair(saved)
+    {
+        return None;
+    }
+    let save_at = prefix.iter().rposition(|i| i.name == "s_and_saveexec_b64")?;
+    let combine = save_at.checked_sub(2)?;
+    let [and, orn, save] = &prefix[combine..=save_at] else { return None };
+    let lower = and.w[0] & 255;
+    let other = orn.w[0] & 255;
+    if !pair(lower) || !pair(other) || lower == other
+        || and.name != "s_and_b64" || and.w[0] != (0x87ea_6a00 | lower)
+        || orn.name != "s_orn2_b64" || orn.w[0] != (0x8bea_6a00 | other)
+        || save.w[0] != (0xbe80_246a | (saved << 16))
+        || [and, orn, save].iter().any(|i| i.nw != 1)
+    {
+        return None;
+    }
+    let upper_at = prefix[..combine].iter().rposition(|i| i.name == "v_cmp_ge_u32")?;
+    let upper = &prefix[upper_at];
+    let v = (upper.w[0] >> 9) & 255;
+    let lower_at = prefix[..upper_at].iter().rposition(|i| i.name == "v_cmp_le_u32")?;
+    let low = &prefix[lower_at];
+    // SDWA DWORD selects on both operands, inline unsigned 1, no modifiers,
+    // explicit scalar destination. The upper compare is e32 with inline 4.
+    if low.enc != Enc::VOPC || low.nw != 2 || low.w[0] != (0x7d86_00f9 | (v << 9))
+        || low.w[1] != (0x0686_8081 | (lower << 8))
+        || upper.enc != Enc::VOPC || upper.nw != 1 || upper.w[0] != (0x7d8c_0084 | (v << 9))
+    {
+        return None;
+    }
+    // Allow scheduled independent instructions only. vgpr_writes includes
+    // partial writes (notably SDWA), which are not full definitions in regs.
+    let clean = |span: &[Inst], masks: u128| -> Option<()> {
+        for i in span {
+            if !matches!(i.name, "s_waitcnt" | "v_cmp_eq_u32" | "v_cmp_ge_u32"
+                | "v_mad_f32" | "v_mul_f32" | "v_bfe_u32" | "v_cndmask_b32")
+                || regs::access(i)?.swrite & (masks | (3u128 << 126)) != 0
+                || crate::wave::vgpr_writes(i)?.iter().any(|&(first, n)| (first..first + n).contains(&v))
+            {
+                return None;
+            }
+        }
+        Some(())
+    };
+    clean(&prefix[lower_at + 1..upper_at], 3u128 << lower)?;
+    clean(&prefix[upper_at + 1..combine], (3u128 << lower) | (3u128 << 106))?;
+    clean(&prefix[save_at + 1..], 3u128 << saved)?;
+    Some(v as usize)
+}
+
 /// Interval of VGPR `reg` at instruction `idx` (inside block `blk`) for every lane that executes it. The
 /// proof region is the chain of single-predecessor blocks ending at `blk` (no join can add paths), starting from
 /// unknown values. Inside it, EXEC may only be narrowed (`v_cmpx`, `s_and exec`, `s_and_saveexec`): every
@@ -362,7 +420,8 @@ fn vmem_offset_range(prog: &Program, cfg: &crate::cfg::Cfg, blk: usize, idx: usi
     for b in chain {
         let first = cfg.blocks[b].first;
         let last = if b == blk { idx } else { cfg.blocks[b].last + 1 };
-        for i in &prog.ins[first..last] {
+        let block = &prog.ins[first..last];
+        for (pos, i) in block.iter().enumerate() {
             let Some(a) = regs::access(i) else {
                 f = Facts::new();
                 continue;
@@ -373,10 +432,20 @@ fn vmem_offset_range(prog: &Program, cfg: &crate::cfg::Cfg, blk: usize, idx: usi
                         refine_cmpx(&mut f, i);
                     }
                 }
-                Some(false) => f = Facts::new(),
+                Some(false) => {
+                    f = Facts::new();
+                    if let Some(v) = bounded_else(&block[..pos], i) {
+                        f.v[v] = Rng { lo: 1, hi: 4, tz: 0 };
+                    }
+                }
                 None => {}
             }
             let modelled = operands(&f, i).and_then(|(s, dst)| eval(i.name, i.enc == Enc::VOP2, s).map(|r| (r, dst)));
+            // Partial SDWA/DPP destinations count as reads in regs. They
+            // cannot preserve a proven index (or an offset derived from it).
+            if matches!(i.enc, Enc::VOP1 | Enc::VOP2) && i.dpp_sdwa().is_some() {
+                f.v[((i.w[0] >> 17) & 255) as usize] = FULL;
+            }
             // Every written VGPR is forgotten, then the one modelled destination is restored.
             for h in 0..2u32 {
                 let mut m = a.vwrite[h as usize];
@@ -902,6 +971,68 @@ fn lower_site(cx: &mut Ctx<'_>, idx: usize, i: &Inst, t: &Table) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Synthetic v9 index, s[4:5] lower bound and s[10:11] saved EXEC.
+    // The branch skips both address calculations on an empty else mask.
+    const ELSE_INDEX: [u32; 17] = [
+        0x7d86_12f9, 0x0686_8481, // s[4:5] = 1 <= v9
+        0x7d84_10f9, 0x0686_806a, // independent compare to s[0:1]
+        0x7d8c_1284, 0xbf8c_0071, // VCC = 4 >= v9, wait
+        0x87ea_6a04, 0x8bea_6a00, 0xbe8a_246a,
+        0x025b_e4f9, 0x8686_0680, // first-arm cndmask writes v45
+        0x8afe_7e0a, 0xbf88_0003,
+        0xd543_000d, 0x0311_0909, // v13 = 4 * v9 - 4
+        0x1608_1284, // v4 = 4 * v9
+        0xbf81_0000,
+    ];
+
+    fn else_ranges(words: &[u32]) -> Result<[Rng; 3]> {
+        let bytes: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let p = crate::decode::decode_program_general(&bytes)?;
+        let cfg = crate::cfg::build(&p)?;
+        let idx = p.ins.iter().position(|i| i.name == "v_mul_u32_u24").unwrap();
+        let b = cfg.blocks.iter().position(|b| b.first <= idx && idx <= b.last).unwrap();
+        Ok([9, 13, 4].map(|r| vmem_offset_range(&p, &cfg, b, idx + 1, r)))
+    }
+
+    #[test]
+    fn else_mask_proves_aligned_table_windows() -> Result<()> {
+        let [index, first, second] = else_ranges(&ELSE_INDEX)?;
+        assert_eq!(index, Rng { lo: 1, hi: 4, tz: 0 });
+        assert_eq!(first, Rng { lo: 0, hi: 12, tz: 2 });
+        assert_eq!(second, Rng { lo: 4, hi: 16, tz: 2 });
+        assert_eq!(second.hi + 3 * 4, 28);
+        Ok(())
+    }
+
+    #[test]
+    fn else_mask_rejects_modified_operands_clobbers_and_joins() -> Result<()> {
+        for (at, replacement) in [
+            (1, 0x0686_8480), // lower bound zero
+            (1, 0x0684_8481), // subword selection
+            (3, 0x0686_846a), // clobber lower pair
+            (4, 0x7d8c_1484), // different index
+            (4, 0x7d8c_1285), // upper bound five
+            (5, 0x7d8c_1084), // clobber VCC
+            (5, 0xbefe_0480), // overwrite EXEC
+            (6, 0x87ea_6a02), // combine wrong pair
+            (7, 0x8bea_006a), // negate wrong operand
+            (9, 0x0213_e4f9), // write index under first-arm EXEC
+            (11, 0x8afe_7e08), // wrong saved mask
+        ] {
+            let mut bad = ELSE_INDEX;
+            bad[at] = replacement;
+            assert_eq!(else_ranges(&bad)?[0], FULL, "word {at}: {replacement:x}");
+        }
+        let mut joined = vec![0xbf84_000d]; // alternate entry at the MAD
+        joined.extend(ELSE_INDEX);
+        assert_eq!(else_ranges(&joined)?[0], FULL);
+        let mut partial = ELSE_INDEX.to_vec();
+        partial.splice(13..13, [0x0213_e4f9, 0x8686_0080]);
+        partial[12] = 0xbf88_0005;
+        assert_eq!(else_ranges(&partial)?[0], FULL);
+        Ok(())
+    }
 
     /// 5-3145 shape: getpc s36, add 0x674, addc, s_load (unrelated), s_and vcc_lo (redefines SCC), movs,
     /// s_buffer_load_dword s56, s[36:39], vcc_lo; end; table.

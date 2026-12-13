@@ -677,6 +677,9 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
         }
     };
     match i.enc {
+        // GETPC writes the next PC. Its low encoding byte is not an SGPR
+        // source (VS6763 +338h follows a descriptor load into s[0:3]).
+        Enc::SOP1 if i.name == "s_getpc_b64" => {}
         Enc::SOP1 => {
             // Ordinary SGPR copies retain provenance. Count the eventual numeric
             // consumers, not the copy (which may only forward a descriptor).
@@ -965,6 +968,9 @@ pub struct MeshTasksExport {
 
 #[derive(Clone, Debug, Default)]
 pub struct ReflectOptions {
+    /// Bit i permits unsigned packed 16-bit pixel exports at MRT i.
+    /// The pipeline owner must verify an unsigned integer attachment at that location.
+    pub uint16_color_targets: u8,
     /// Opt in only for the exact mounted producer and its matching indirect bank.
     pub mesh_tasks_export: Option<MeshTasksExport>,
     /// Read-only constant buffers read only by `s_buffer_load` become uniform buffers instead of
@@ -2542,6 +2548,17 @@ mod tests {
         assert!(sample(Stage::Pixel, grad, regs, &opts).is_ok());
         opts.storage_formats.insert(key.into(), StorageImageFormat::R32Float);
         assert!(sample(Stage::Pixel, grad, regs, &opts).is_err());
+    }
+
+    #[test]
+    fn getpc_does_not_consume_a_descriptor_as_numbers() {
+        for (word, expected) in [(0xbe84_1f00u32, vec![]), (0xbe84_0800, vec![0, 1])] {
+            let code: Vec<_> = [word, 0xbf81_0000].into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut reads = Vec::new();
+            value_reads(&prog.ins[0], &mut reads);
+            assert_eq!(reads, expected);
+        }
     }
 
     #[test]

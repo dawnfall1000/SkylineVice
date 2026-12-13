@@ -651,7 +651,7 @@ impl Emitter<'_, '_> {
             .copied()
             .flatten()
             .with_context(|| {
-                format!("binding {res} needs an unsupported dynamic or typed resource")
+                format!("binding {res} needs an unsupported dynamic or typed resource: {:?}", self.state.reflection.bindings.get(res).map(|d| (&d.kind, d.origin.to_path())))
             })
     }
 

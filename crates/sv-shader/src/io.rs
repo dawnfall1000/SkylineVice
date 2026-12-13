@@ -357,14 +357,17 @@ fn pixel_valid_var(cx: &mut Ctx<'_>) -> u32 {
     })
 }
 
-fn pixel_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
+fn pixel_export(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
+    let e = export(i);
     if e.valid_mask {
         let ptr = pixel_valid_var(cx);
         let active = cx.lane_active();
         let active = cx.b.bool_u(active);
         cx.b.emit_void(STORE, &[ptr, active]);
     }
-    if e.target == 9 && e.mask == 0 {
+    // PS6826..6829 use a compressed MRT0 VM+DONE with no channels
+    // on the empty path. It updates coverage above and stores no color.
+    if (e.target == 9 && e.mask == 0) || (i.nw == 2 && i.w[..2] == [0xf800_1c00, 0]) {
         return Ok(());
     }
     if e.target == 8 {
@@ -400,6 +403,8 @@ fn pixel_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
         (false, 1..=3 | 9, _) => Packing::Raw,
         (true, 4, 0x3 | 0xc | 0xf) => Packing::F16,
         (true, 5, 0x3 | 0xc | 0xf) => Packing::Unorm16,
+        (true, 7, 0x3 | 0xc | 0xf)
+            if cx.reflection_options.uint16_color_targets & (1u8 << e.target) != 0 => Packing::Uint16,
         _ => return Err(cx.unsupported(
             idx,
             format!("MRT{}/format {fmt}/mask {:#x} packing", e.target, e.mask),
@@ -409,8 +414,9 @@ fn pixel_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
 }
 
 fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>, packing: Packing) -> Result<()> {
-    let f = cx.b.t_f32;
-    let vec = cx.b.vec(f, 4);
+    let uint = matches!(packing, Packing::Uint16);
+    let scalar = if uint { cx.b.t_u32 } else { cx.b.t_f32 };
+    let vec = cx.b.vec(scalar, 4);
     let var = match builtin {
         Some(id) => {
             if !cx.outputs.iter().any(|o| o.builtin == slot.builtin) {
@@ -426,9 +432,9 @@ fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>, packi
                 continue;
             }
             let bits = mrt_packing::component(cx, e.src, c, packing);
-            let v = cx.b.tf(bits);
+            let v = if uint { bits } else { cx.b.tf(bits) };
             let idx = cx.b.ku(c as u32);
-            let pty = cx.b.ptr(OUTPUT, f);
+            let pty = cx.b.ptr(OUTPUT, scalar);
             let ptr = cx.b.emit(ACCESS_CHAIN, pty, &[var, idx]);
             cx.b.emit_void(STORE, &[ptr, v]);
         }
@@ -755,7 +761,7 @@ impl InstLower for Io {
         }
         match i.enc {
             Enc::VINTRP => pixel_param(cx, idx, i),
-            Enc::EXP if cx.input.stage == Stage::Pixel => pixel_export(cx, idx, export(i)),
+            Enc::EXP if cx.input.stage == Stage::Pixel => pixel_export(cx, idx, i),
             // r66: fast-launch NGG mesh stage (derived compute-shaped input); the prim export is claimed by `ngg`
             Enc::EXP if crate::ngg::mesh_lower::is_mesh(cx.input) => crate::ngg::mesh_lower::export(cx, idx, export(i)),
             // NGG passthrough (Primitive) stages export POS/PARAM exactly like a vertex stage; their primitive
@@ -781,6 +787,67 @@ impl InstLower for Io {
 mod tests {
     use super::*;
     use crate::api::StageKey;
+
+    fn uint_export(first: u32, sources: u32, targets: u8) -> Result<(u32, usize)> {
+        use crate::builder::{Builder, op};
+        let code = [first, sources, 0xbf81_0000].map(u32::to_le_bytes).concat();
+        let prog = crate::decode::decode_program_general(&code)?;
+        let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &code);
+        input.shader_registers.push((PS_COL_FORMAT, 0x77));
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, crate::api::WaveModel::Subgroup);
+        cx.reflection_options.uint16_color_targets = targets;
+        HANDLER.lower(&mut cx, 0, &prog.ins[0])?;
+        let valid = pixel_valid_var(&mut cx);
+        let scalar = cx.b.t_u32;
+        let ptr = cx.b.ptr(OUTPUT, scalar);
+        let mask = cx.b.ku(0xffff);
+        let channels = [0, 1, 2, 3].map(|c| cx.b.ku(c));
+        let mut written = 0;
+        let mut updates = 0;
+        let mut extracted = None;
+        let mut component = None;
+        let mut body = cx.b.body.as_slice();
+        while !body.is_empty() {
+            let (i, rest) = body.split_at((body[0] >> 16) as usize);
+            match i[0] as u16 {
+                op::BITWISE_AND if i[4] == mask => extracted = Some(i[2]),
+                ACCESS_CHAIN if i[1] == ptr => {
+                    component = Some((i[2], channels.iter().position(|&id| id == i[4]).unwrap()));
+                }
+                STORE if i[1] == valid => updates += 1,
+                STORE if component.is_some_and(|(p, _)| p == i[1]) => {
+                    assert_eq!(Some(i[2]), extracted.take());
+                    written |= 1 << component.take().unwrap().1;
+                }
+                _ => {}
+            }
+            body = rest;
+        }
+        assert_eq!(cx.outputs.len(), usize::from(written != 0));
+        Ok((written, updates))
+    }
+
+    #[test]
+    fn uint16_mrt_writes_only_enabled_paired_channels_without_float_conversion() -> Result<()> {
+        for mask in [3, 12, 15] {
+            assert_eq!(uint_export(0xf800_1c00 | mask, 0x0302, 1)?, (mask, 1));
+        }
+        assert!(uint_export(0xf800_1c03, 0, 0).is_err());
+        assert!(uint_export(0xf800_1c03, 0, 2).is_err());
+        assert!(uint_export(0xf800_1803, 0, 1).is_err());
+        assert!(uint_export(0xf800_1c05, 0, 1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn empty_mrt0_done_keeps_vm_without_declaring_color() -> Result<()> {
+        assert_eq!(uint_export(0xf800_1c00, 0, 1)?, (0, 1));
+        assert!(uint_export(0xf800_1c00, 1, 1).is_err());
+        for word in [0xf800_0c00, 0xf800_1400, 0xf800_1800, 0xf800_1c10] {
+            assert!(uint_export(word, 0, 3).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn front_facing_uses_the_baryc_encoding_and_hardware_vgpr_order() -> Result<()> {

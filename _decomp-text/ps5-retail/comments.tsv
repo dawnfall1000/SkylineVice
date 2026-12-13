@@ -3925,6 +3925,8 @@ va	kind	text
 062D6A70	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Compares drawable/material shader-effect name hashes: standard_vehicle_glass(FA9CC069), standard_vehicle_alpha(389206D1) (evidence: imm hash at 062D6C73, 062D6C68)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062D6E0D>08F68A00 plt___stack_chk_fail_8f68a00, 062D6E1D>003A4CA0 RetailTlsAllocatorFree, 062D6B62>07D11160; data 062D6A8B>0A3E9FA8, 062D6ACD>0E6B6FEC; interior 062D6A8B reference___stack_chk_guard_62d6a8b, 062D6C)
 062D79C0	func_rpt	world70o [d436be251eec:8] | Tests receiver+30E8 tile queue. Records at +2EE8 stride 10h select bank and tile. Empty queue goes straight to 062D922C. Camera source DCC8350 plus signed E6B6FEC times 730h.
 062D9EB0	func_rpt	world70k [17f3cd0c5c50:10] | Vtable A34E100+80. Two 0021EC00 selections on receiver+3238 and +10. Graphics C0 semantics receiver+3294 and B3D3B34 read selected texture+28.
+062D9FD0	func_rpt	world72d [7b9d50c1f9b0:5] | 065143DD slot 88h selected in world72c. Main technique from B3D3963, variation receiver+F0h. Also handles queued scene draws and cleanup.
+062DAE60	func_rpt	world72d [7b9d50c1f9b0:11] | Queue at R8, entries +8 and count +10h. Empty arm goes to 062DB70F and still clears the transient binding.
 062DC700	func_rpt	rmap r63: rmap[vtables|verified] not-renderer: existing slot method WaterGridTileSamplePass (evidence: R_X86_64_RELATIVE 0A34E190 (vptr 0A34E100+90); 1 slot occurrences)\nrmap[sweep-60|inferred] render.water: Sample water grid tile in renderer pass (evidence: Existing IDA WaterGridTileSamplePass; 062DC87D tracks resource access, then uses 062CF030/062CFC70 and shader-binding path; direct 062DC87D>0023F890 RecordResourceAccessBookkeeping, 062DCB63>08F68A00 plt___stack_chk_fail)
 062E0E00	func_rpt	r66 [r62-w2-16] Candidate: mip-loop vs single-level loop (a6, last index exclusive 3), shared backing and companion publications.\nworld70q [46c09f67024c:8] | Mip branch at 062E0E38 uses 03DEB3A0 when keyed then 01BC9780. Publishes root +8 and storage +20 at stride 8 per index.
 062E1870	func_rpt	rmap r63: rmap[effects|inferred] render.water: Consumer of effect pointer(s) water_vehicle_related@0B3D3B98 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0B3D3B98)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062E195A>025263C0 InternRenderConfiguration, 062E1AC9>08F68A00 plt___stack_chk_fail_8f68a00; callers 062E5710@062E5A78; data 062E187B>0A3E9FA8, 062E1895>0E7693F0; interior 062E187B reference___stack_chk_guard_62e1)
@@ -75063,6 +75065,7 @@ va	kind	text
 0198972C	line_rpt	IncludeFreshPrimaryInOrdinaryMask. Static admitted slot 0 enters ordinary color group. This requires an actual matching view at use.
 01989853	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDmaData, NID WmAc2MEj6Io, target ELF VA 0x8f690b0
 019898C5	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDmaData, NID WmAc2MEj6Io, target ELF VA 0x8f690b0
+01989A08	line_rpt	world72d [7b9d50c1f9b0:2] | 0023F890 lane zero, kind 9Eh, range +18h of the selected depth view. Paired with 01989694 color 9Dh.
 01989A6D	line_rpt	SkipRetailPrimaryPrepareWithEmptyMasks. Zero color and depth flags branch to return at 0x0198BE65. An empty bind does not establish a write or a valid backing for frame end.
 01989B17	line_rpt	ProcessRetailSelectedPrepareDeferredRecords. Selected preparation can execute prior records via 0x000227E0. Correlate record phase/backing before assigning earlier work to this primary image.
 01989B60	line_rpt	ProcessRetailRemainingPrepareDeferredRecords. Second grouped deferred executor call during preparation, before later frame-end operation.
@@ -144487,7 +144490,7 @@ va	kind	text
 0386AFD5	line_rpt	world66b [0d0f70992607:11] | Factory key 00560028.
 0386B005	line_rpt	world66b [0d0f70992607:12] | D6FABE8 receives the sixth attachment before slot 4.
 0386B02D	line_rpt	set_motion_attachment_format. Builds a single-layer description with engine format 0x22, layout request 0xFF and option byte 0x13.
-0386B05D	line_rpt	construct_motion_field_attachment. Target/view factory key 0xA40003 and flags 0xA8 construct the RG16F attachment.
+0386B05D	line_rpt	construct_motion_field_attachment. Target/view factory key 0xA40003 and flags 0xA8 construct the RG16F attachment.\nworld72d [7b9d50c1f9b0:4] | Format 22h R16G16_SFLOAT key A40003h. D6FABE0 reused as the second color at 06512A41.
 0386B066	line_rpt	publish_motion_field_attachment. Publishes the attachment consumed by earlier TAA utilities and the reconstruction input at +0x28.\nworld66b [0d0f70992607:13] | D6FABE0 receives the fifth scene root, key 00A40003. Its companion is constructed separately at 0386B0A6.
 0386B0A6	line_rpt	construct_motion_field_companion_view. Passes the published motion record backing at +8 to 0x01BC9780.
 0386B0B3	line_rpt	publish_motion_field_companion_view. Publishes the separate same-backing motion companion to 0x0BF031A0.
@@ -144561,6 +144564,7 @@ va	kind	text
 0386D542	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 0386D571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386D77C	line_rpt	world72b [6dcfee78c783:3] | 0386A690 factory key 840040h, format 28h D32, zero depth. Wrapper published BF63DB8.
+0386DACA	line_rpt	world72d [7b9d50c1f9b0:3] | 0386A690 factory key 670040h, format 39h R16_UINT. BF63D98 color slot zero at 06512A3A.
 0386DAD3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386DAF9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386DB0B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -233174,12 +233178,24 @@ va	kind	text
 062D9DE0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D9E55	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062D9FE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062DA003	line_rpt	world72d [7b9d50c1f9b0:6] | 025E9DE0 true. Preserve stock repeated reads and fallback selection.
+062DA068	line_rpt	world72d [7b9d50c1f9b0:7] | BF69280 registered view, lane one kind 85h with 48-bit range at +12h.
+062DA0D6	line_rpt	world72d [7b9d50c1f9b0:8] | Second declaration before graphics storage semantic B3D39BC.
+062DA158	line_rpt	world72d [7b9d50c1f9b0:9] | 062CF030 with zeroed six planes, capacities and ECX. Distinct from cull, where ECX is one.
+062DA23A	line_rpt	world72d [7b9d50c1f9b0:10] | 062DAE60 receives R8=receiver+F8h. Count at receiver+108h, independent of +2120h and +2938h.
 062DA24B	line_rpt	world72b [6dcfee78c783:11] | After 062DAE60 sum receiver+2120h and +2938h. Nonzero takes 062DA5C8. Otherwise test patch count +4Ch.
+062DA2A0	line_rpt	world72d [7b9d50c1f9b0:13] | 062CED50 with receiver+8 and [C14EF98]+C158h pointer, before reading the culled buffer.
+062DA2F4	line_rpt	world72d [7b9d50c1f9b0:14] | Receiver+B0h root +28h sampled record. Registered lane one kind 83h then C0 B3D39A2.
+062DA39C	line_rpt	world72d [7b9d50c1f9b0:15] | Receiver+D8h alias, lane one kind 86h. Draw uses D0h root at offset zero.
+062DA3A1	line_rpt	world72d [7b9d50c1f9b0:16] | Receiver byte +F0h indexes BF63DF8 configuration array, B3D3963 technique. WMG_RasterizeHW has seven mounted variations.
+062DA3D5	line_rpt	world72d [7b9d50c1f9b0:17] | 0197A7F0 with non-null configuration and selected technique and variation.
+062DA3E6	line_rpt	world72d [7b9d50c1f9b0:18] | 011DE090 on null configuration. Same selected technique and variation. Requires native owner.
 062DA439	line_rpt	world72b [6dcfee78c783:12] | 006B7D0 receives receiver+D0h, offset zero, after 011DE090 and topology selector 5. Verify selected pass and indirect contents.
 062DA49A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062DA5A7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062DADFC	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062DAE74	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062DB71E	line_rpt	world72d [7b9d50c1f9b0:12] | Clear graphics C3 semantic B3D3AE6 after queue, including the empty path.
 062DB780	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062DB7A2	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062DB7C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

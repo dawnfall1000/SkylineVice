@@ -1,4 +1,4 @@
-//! Drop unused scalar mask updates before compute resource reflection.
+//! Drop unused scalar mask updates before resource reflection and wave projection.
 //! CS1430 loads a T# at +A8. Dead ANDs at +D8/+DC would otherwise
 //! classify that descriptor as ordinary numeric data as well as an image.
 use crate::decode::{Enc, Inst, Program, S_NOP_0};
@@ -58,7 +58,7 @@ impl Effect {
     }
 }
 
-/// Caller restricts this pass to compute. Keep original PCs, branch offsets,
+/// Called for compute and fetch-expanded Wave64 vertices. Keep original PCs, branch offsets,
 /// decode stop and instruction count intact.
 pub(crate) fn erase(prog: &mut Program) -> usize {
     if !prog.ins.iter().any(candidate) {

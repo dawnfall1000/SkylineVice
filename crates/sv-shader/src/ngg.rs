@@ -183,15 +183,15 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         dead_v |= 1 << 8;
     }
 
-    if let Err(e) = conservative_dead(prog, &cfg, blk.first, blk.last, last, dead_s, dead_v) {
+    if conservative_dead(prog, &cfg, blk.first, blk.last, last, dead_s, dead_v).is_err() {
         // r43 j2: the straight-line proof only kills VGPRs written under a full EXEC. Decide the remaining reads
         // lane-exactly (if/else arms over VertexID in the deferred_tiled light proxies); loops keep the
         // conservative answer because the symbolic masks are memoised per instruction, not per iteration.
         let bi = cfg.blocks.iter().position(|b| b.first == blk.first).ok_or_else(|| anyhow::anyhow!("prologue block"))?;
         if !cfg.loops.is_empty() {
-            if !prog.ins.iter().any(|i| i.name == "v_movrels_b32") {
-                return Err(e);
-            }
+            // The same fixed point proves SGPR definitions made after a
+            // split (e.g. GETPC and SDWA compares in water raster loops).
+            // No lane predicate from one iteration is reused on another.
             entry_defs::prove(prog, &cfg, bi, last + 1, dead_s, dead_v)?;
         } else {
             let dv: Vec<u32> = (0..128u32).filter(|&r| dead_v >> r & 1 == 1).collect();

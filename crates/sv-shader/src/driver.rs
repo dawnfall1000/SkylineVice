@@ -84,6 +84,11 @@ fn lower_impl(
         Vec::new()
     };
     let (mut prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
+    // After fetch expansion the vertex path has an explicit CFG. Dead VCC
+    // chains would otherwise keep waterfall temporaries live across joins.
+    if input.stage == Stage::Vertex && !input.wave32 {
+        crate::dead_vcc::erase(&mut prog);
+    }
     let mut single_sample_contract = false;
     if opts.single_sample_adjust_ballot && input.stage == Stage::Pixel {
         if let Ok(ena) = crate::io::pixel_enable(input) {

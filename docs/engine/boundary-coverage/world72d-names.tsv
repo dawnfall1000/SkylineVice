@@ -1,0 +1,18 @@
+va	name	kind	comment
+01989A08	DeclareSelectedDepthAttachment	code	0023F890 lane zero, kind 9Eh, range +18h of the selected depth view. Paired with 01989694 color 9Dh.
+0386DACA	CreateWaterRasterUintTarget	code	0386A690 factory key 670040h, format 39h R16_UINT. BF63D98 color slot zero at 06512A3A.
+0386B05D	construct_motion_field_attachment	code	Format 22h R16G16_SFLOAT key A40003h. D6FABE0 reused as the second color at 06512A41.
+062D9FD0	RenderWaterSceneRasterPasses	function	065143DD slot 88h selected in world72c. Main technique from B3D3963, variation receiver+F0h. Also handles queued scene draws and cleanup.
+062DA003	DeclareWaterRasterRiverInputs	code	025E9DE0 true. Preserve stock repeated reads and fallback selection.
+062DA068	DeclareWaterRasterStorageAlias	code	BF69280 registered view, lane one kind 85h with 48-bit range at +12h.
+062DA0D6	RedeclareWaterRasterStorageAlias	code	Second declaration before graphics storage semantic B3D39BC.
+062DA158	PublishWaterRasterPatchConstants	code	062CF030 with zeroed six planes, capacities and ECX. Distinct from cull, where ECX is one.
+062DA23A	ProcessWaterRasterDrawQueue	code	062DAE60 receives R8=receiver+F8h. Count at receiver+108h, independent of +2120h and +2938h.
+062DAE60	RenderQueuedWaterSceneItems	function	Queue at R8, entries +8 and count +10h. Empty arm goes to 062DB70F and still clears the transient binding.
+062DB71E	ReleaseWaterQueueConstants	code	Clear graphics C3 semantic B3D3AE6 after queue, including the empty path.
+062DA2A0	DeclareWaterRasterRotatingInputs	code	062CED50 with receiver+8 and [C14EF98]+C158h pointer, before reading the culled buffer.
+062DA2F4	DeclareCulledPatchPairRead	code	Receiver+B0h root +28h sampled record. Registered lane one kind 83h then C0 B3D39A2.
+062DA39C	DeclareWaterRasterArguments	code	Receiver+D8h alias, lane one kind 86h. Draw uses D0h root at offset zero.
+062DA3A1	SelectWaterRasterVariation	code	Receiver byte +F0h indexes BF63DF8 configuration array, B3D3963 technique. WMG_RasterizeHW has seven mounted variations.
+062DA3D5	BindConfiguredWaterRasterPass	code	0197A7F0 with non-null configuration and selected technique and variation.
+062DA3E6	BindDefaultWaterRasterPass	code	011DE090 on null configuration. Same selected technique and variation. Requires native owner.

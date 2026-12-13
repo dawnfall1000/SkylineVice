@@ -23,6 +23,8 @@ use crate::decode::{Enc, Inst, Program};
 use crate::regs;
 use std::collections::BTreeSet;
 
+mod invariant;
+
 /// Lane-local VALU forms whose result is a pure function of their explicit operands.
 fn lane_local(i: &Inst) -> bool {
     if !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P) {
@@ -122,10 +124,17 @@ fn uniform_mask(prog: &Program, start: usize, at: usize, mask: u32, depth: u32, 
 }
 
 fn uniform(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>) -> Result<(), String> {
-    uniform_sel(prog, start, at, reg, depth, seen, false)
+    uniform_sel(prog, Epoch { start, invariant: None }, at, reg, depth, seen, false)
 }
 
-fn uniform_sel(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>, select: bool) -> Result<(), String> {
+#[derive(Clone, Copy)]
+struct Epoch {
+    start: usize,
+    invariant: Option<u32>,
+}
+
+fn uniform_sel(prog: &Program, epoch: Epoch, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>, select: bool) -> Result<(), String> {
+    let start = epoch.start;
     if !seen.insert((at, reg)) {
         return Ok(());
     }
@@ -134,6 +143,9 @@ fn uniform_sel(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, se
     }
     let def = (start..at).rev().find(|&j| vgpr_writes(&prog.ins[j]).is_none_or(|w| covers(&w, reg)));
     let Some(j) = def else {
+        if epoch.invariant == Some(reg) {
+            return Ok(());
+        }
         if start > 0 {
             // r388 follow-up 5: the epoch floor stops at EXEC writes, branches and branch targets (a loop header)
             return Err(format!(
@@ -153,14 +165,14 @@ fn uniform_sel(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, se
     let a = regs::access(d).ok_or_else(|| format!("register model does not know {} at {:#x}", d.name, d.pc))?;
     for r in 0..256 {
         if a.reads_v(r) {
-            uniform_sel(prog, start, j, r, depth + 1, seen, select)?;
+            uniform_sel(prog, epoch, j, r, depth + 1, seen, select)?;
         }
     }
     for k in compare {
         let c = regs::access(&prog.ins[k]).ok_or_else(|| "register model does not know the compare".to_string())?;
         for r in 0..256 {
             if c.reads_v(r) {
-                uniform_sel(prog, start, k, r, depth + 1, seen, select)?;
+                uniform_sel(prog, epoch, k, r, depth + 1, seen, select)?;
             }
         }
     }
@@ -222,7 +234,10 @@ pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> R
             floor = floor.max(j + 1);
         }
     }
-    uniform_sel(prog, floor, at, src - 256, 0, &mut BTreeSet::new(), select)
+    // Keep the entire reciprocal slice inside the epoch. Only an immutable
+    // scalar field extracted before a proven mask-preserving loop may cross it.
+    let epoch = Epoch { start: floor, invariant: invariant::divisor(prog, floor, at) };
+    uniform_sel(prog, epoch, at, src - 256, 0, &mut BTreeSet::new(), select)
         .map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
 }
 
@@ -257,7 +272,7 @@ mod tests {
     use super::*;
     use crate::decode::decode_program_general;
 
-    fn prog(words: &[u32]) -> Program {
+    pub(super) fn prog(words: &[u32]) -> Program {
         decode_program_general(&words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>()).unwrap()
     }
 
