@@ -129,8 +129,21 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
     };
     let input = sv_shader::fxdb::pass_stage_input(&ready, stages, *id)?;
     let hash = sv_shader::fnv1a64(input.code);
+    // Resolve the independent flush route even if this material needs a
+    // producer the generic compute-item binder does not own.
+    let flush = crate::startup_meshlet_tessellation::prewarm_tessellation_flush(image);
+    let output = crate::startup_sv_pixel_binding::tessellation_material_output(*id, hash);
+    let material_plan = output.context("unmapped tessellation setup program").and_then(|_| {
+        crate::startup_compute_items::check_route(image, name, &ready, *id)
+    });
+    let status = |r: Result<()>, ok| match r {
+        Ok(()) => String::from(ok),
+        Err(e) => format!("{e:#}"),
+    };
+    let flush = status(flush, "pipeline ready");
+    let route = status(material_plan, "plan ready");
     bail!(
-        "unowned 003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} material={material:#x} geometry={geometry:#x} wrapper={wrapper:#x} bin={bin} first={first} groups={count}",
+        "unowned 003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} material={material:#x} geometry={geometry:#x} wrapper={wrapper:#x} bin={bin} first={first} groups={count} output={output:x?} CS674={flush} material_plan={route}",
         id.ordinal
     )
 }

@@ -176,6 +176,63 @@ pub(crate) fn lower_pass_stage_with_features(
     lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
 }
 
+// 02994179 publishes E75C234D for the 2A0000h-word UINT pool. The
+// material program writes packed words, not floating-point texels.
+// Each mounted setup pass links 37C686A1 at the next 16-byte field for
+// atomic reservation in the setup table. Keep that descriptor raw.
+pub(crate) fn tessellation_material_output(id: StageId, hash: u64) -> Option<(u16, u32)> {
+    if id.family != 5 { return None; }
+    Some(match (id.ordinal, hash) {
+        (116, 0x9c45_49b7_2430_a77d) => (2, 0x1780),
+        (117, 0xa718_b599_c1a4_8aa5) => (2, 0x1160),
+        (118, 0xef2b_1451_f466_51cf) => (2, 0xb20),
+        (119, 0x2bdc_00e5_1f94_b57b) => (2, 0x1160),
+        (419, 0x260d_e5be_a81d_b3f6) => (2, 0x1160),
+        (420, 0x5ed5_e4a9_c826_4bba) => (2, 0x1780),
+        (422, 0xb65f_3c5e_5da6_baa5) => (2, 0xb20),
+        (1988, 0x0003_aa63_ae0f_af62) => (2, 0x1160),
+        (1989, 0xabd5_a47c_29ac_0b4a) => (2, 0x1160),
+        (1990, 0x00df_5ff6_ea12_4020) => (2, 0xb20),
+        (1991, 0x4059_2ac8_67ba_7bf7) => (2, 0xb20),
+        (2302, 0xedf4_33f3_3851_9631) => (2, 0x1160),
+        (2303, 0x8c03_5e5f_f1d0_1aa3) => (2, 0x1780),
+        (2309, 0x59a3_6de8_6ea5_6ca4) => (2, 0xb20),
+        (2310, 0xd37c_20eb_3f6d_3413) => (2, 0x1160),
+        (2311, 0xaea8_895a_845b_eaa9) => (2, 0x1780),
+        (2312, 0x2da1_be57_c99c_f847) => (2, 0x1160),
+        (2313, 0x4c00_f65b_dfd1_d07c) => (2, 0x1780),
+        (2319, 0x59df_3c8b_4787_d1a8) => (2, 0xb20),
+        (2320, 0xaffb_0b22_465b_1e14) => (2, 0x1160),
+        (2321, 0xb98c_6684_e4a5_683c) => (2, 0x1780),
+        (2322, 0xf19b_04de_81e7_7fa0) => (2, 0x1160),
+        (2323, 0x999d_6e86_7694_8e4f) => (2, 0x1780),
+        (2329, 0x5634_2088_e716_063f) => (2, 0xb20),
+        (2330, 0x4435_f6e7_e98a_06c3) => (2, 0x1160),
+        (2331, 0xbd7e_ad99_a627_fc26) => (2, 0x1780),
+        (2367, 0x8d3e_5c71_9df7_6ca2) => (2, 0x1160),
+        (2368, 0x6a09_395b_ddb7_e666) => (2, 0x1780),
+        (2374, 0x4e45_6a98_6670_dc01) => (2, 0xb20),
+        (2375, 0x5490_a75a_d8ea_6ce0) => (2, 0x1160),
+        (2376, 0x638d_63fc_dd70_d84d) => (2, 0x1780),
+        (2382, 0xf5b1_9ac1_1d1b_14b3) => (2, 0xb20),
+        (2383, 0xe552_bf7b_9764_65f2) => (2, 0x1160),
+        (2384, 0x0572_11f2_417e_9102) => (2, 0x1780),
+        (2385, 0x7996_cafc_e19c_58d7) => (2, 0xb20),
+        (2661, 0x50fd_e90b_4282_cacd) => (2, 0x1160),
+        (2662, 0xedd4_971c_1812_6d77) => (0, 0xb20),
+        (2678, 0x28d1_7a68_c64a_857b) => (2, 0x1160),
+        (2679, 0xf2e5_0622_8cf4_abc8) => (2, 0x1780),
+        (2680, 0xcc7b_0f60_fcca_bcf6) => (2, 0xb20),
+        (2681, 0x9528_263a_ea37_e42f) => (2, 0x1160),
+        (2682, 0x5f98_ed0e_41e0_bee0) => (2, 0x1780),
+        (2683, 0xc88e_77b7_e6a8_031b) => (2, 0xb20),
+        (2684, 0x892e_c3b5_9114_8b5c) => (2, 0x1160),
+        (2685, 0x1a22_3773_a2b5_e44d) => (2, 0x1780),
+        (2686, 0x6485_da25_fc12_6ce4) => (2, 0xb20),
+        _ => return None,
+    })
+}
+
 fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option<sv_shader::reflect::ReflectOptions> {
     // These passes use the +50 selection view packed as in 00936560 case 42.
     // Pass 12 (0634E710) reserves space atomically and writes the bit-31 tag.
@@ -190,6 +247,15 @@ fn meshlet_culling_hints(id: StageId, code_hash: impl FnOnce() -> u64) -> Option
         (5, 664) => (0x8cb4_7ba6_f3b3_0e62, 0, &[0x10]),
         (5, 665) => (0xa8fd_9592_9bab_9d49, 2, &[0, 0x50]),
         (5, 671) => (0x3a0c_4b9a_027a_1fca, 0, &[0, 0x10]),
+        // 02994070 / 029940F6 select DD0BFCA7 and 75D581C9.
+        (5, 673) => (0x4c28_5ce6_627f_4288, 0, &[0]),
+        (5, 674) => (0xa9ab_d588_44e0_7f16, 0, &[0, 0x10]),
+        (5, _) => {
+            let (user, byte) = tessellation_material_output(id, code_hash())?;
+            let mut hints = sv_shader::reflect::ReflectOptions::default();
+            hints.comp_hints.insert(sv_shader::ResourcePath::user(user, byte).key(), sv_shader::Comp::Uint);
+            return Some(hints);
+        }
         _ => return None,
     };
     if code_hash() != expected {

@@ -185,7 +185,42 @@ fn mounted_model_shared_fields() -> Result<()> {
 #[test]
 #[ignore = "requires local retail shader archive"]
 fn mounted_meshlet_tessellation_family() -> Result<()> {
+    use crate::startup_effect_readiness::{EffectReadinessEntry, StageId};
+    use crate::startup_native_pass_slots::link_compute_stage;
+    use crate::startup_reader_draws::{SlotKey, Table};
+    use crate::startup_sv_pixel_binding::tessellation_material_output;
+    use sv_shader::{Comp, DescKind, ResourcePath};
+
     let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let uint = DescKind::TexelBuffer { storage: true, comp: Comp::Uint };
+    // Link each occurrence against its own side records. Material techniques
+    // can alias a CS ordinal while using different effect-local side tables.
+    let check = |entry: &EffectReadinessEntry, stages: &PassStages, id: StageId, stage: u8,
+                 outputs: &[(u32, u32, DescKind)]| -> Result<u16> {
+        let mut slots = std::collections::BTreeMap::new();
+        let link = link_compute_stage(&ready, entry, "tessellation census", id, &mut |class, hash| {
+            let next = (slots.len() + 1) as u16;
+            *slots.entry((class, hash)).or_insert(next) << 2
+        })?;
+        let user = u16::from(link.user[usize::from(stage)]);
+        ensure!(user != 0xff, "CS{} missing linked table {stage}", id.ordinal);
+        let keys = link.keys();
+        let shader = lower_pass_stage_with_features(&ready, stages, id, EnabledShaderFeatures::default())?;
+        let result = sv_shader::harness::spvcheck::check_module(&shader.spirv);
+        ensure!(result.ok(), "CS{} SPIR-V structure: {:?}", id.ordinal, result.errors);
+        for (hash, byte, kind) in outputs {
+            let slot = *slots.get(&(1, *hash))
+                .with_context(|| format!("CS{} missing class 1 semantic {hash:08X}", id.ordinal))?;
+            let key = SlotKey { stage, table: Table::C, slot, dword: u16::try_from(byte / 8)? };
+            ensure!(keys.contains(&key), "CS{} {hash:08X} missing {key:?}", id.ordinal);
+            let path = ResourcePath::user(user, *byte);
+            let mut matching = shader.descriptors.iter().filter(|d| d.source == path);
+            let output = matching.next().with_context(|| format!("CS{} missing {path:?}", id.ordinal))?;
+            ensure!(matching.next().is_none() && output.writable && output.kind == *kind,
+                "CS{} expected unique writable {kind:?} for {hash:08X}, got {output:?}", id.ordinal);
+        }
+        Ok(user)
+    };
     let effect = ready.effect("meshlet_tessellation").context("missing tessellation effect")?;
     let bytes = ready.catalog().bytes();
     let row = effect.techniques.iter().find(|row| {
@@ -200,6 +235,15 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
         let input = sv_shader::fxdb::pass_stage_input(&ready, stages, *id)?;
         assert_eq!(sv_shader::fnv1a64(input.code), hashes[i]);
         assert_eq!(input.compute.context("missing workgroup")?.workgroup, [32, 1, 1]);
+        // 02994070..02994207. CS675 remains an identity check only.
+        if i < 2 {
+            let outputs = [
+                (0xdd0b_fca7, 0, uint.clone()),
+                (0x75d5_81c9, 0x10, uint.clone()),
+                (0xe34f_247d, 0x20, DescKind::StorageBuffer),
+            ];
+            check(effect, stages, *id, 1, &outputs[..if i == 0 { 1 } else { 3 }])?;
+        }
     }
     // Scan the full material setup family, including forward and depth
     // variants. Structural coverage does not establish descriptor residency.
@@ -218,11 +262,15 @@ fn mounted_meshlet_tessellation_family() -> Result<()> {
             assert_eq!(input.compute.context("missing setup workgroup")?.workgroup, [128, 1, 1]);
             if let Some(previous) = programs.insert(id.ordinal, hash) {
                 assert_eq!(previous, hash);
-                continue;
             }
-            let shader = lower_pass_stage_with_features(&ready, stages, *id, EnabledShaderFeatures::default())?;
-            let result = sv_shader::harness::spvcheck::check_module(&shader.spirv);
-            ensure!(result.ok(), "CS{} SPIR-V structure: {:?}", id.ordinal, result.errors);
+            let (user, payload) = tessellation_material_output(*id, hash)
+                .with_context(|| format!("CS{} {hash:016x} missing tessellation outputs", id.ordinal))?;
+            ensure!(matches!(payload, 0xb20 | 0x1160 | 0x1780), "CS{} payload {payload:#x}", id.ordinal);
+            let linked = check(entry, stages, *id, 0, &[
+                (0xe75c_234d, payload, uint.clone()),
+                (0x37c6_86a1, payload + 0x10, DescKind::StorageBuffer),
+            ])?;
+            assert_eq!(user, linked, "CS{} material output origin", id.ordinal);
         }
     }
     assert_eq!((count, programs.len()), (73, 46));

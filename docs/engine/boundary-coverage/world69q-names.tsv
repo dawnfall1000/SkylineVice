@@ -1,0 +1,18 @@
+va	name	kind	comment
+003133A2	DispatchMeshletCaptureMaterial	code	World69o selected standard_uber_4lyr_dpm_dfm_dm_hbb pass 10 CS2312, bin 0, first 0, seven groups. CS2312 atomics use 37C686A1 at USER2+1170h, packed stores use E75C234D at +1160h.
+00313495	ReadTessellationFlushTableSemantic	code	After completing bin 15, DD0BFCA7 selects the setup buffer for CS674 USER0+0. No CPU readback.
+003134E9	ReadTessellationFlushIndirectSemantic	code	E34F247D selects the fourth allocation for CS674 USER0+20h. Raw dwordx4 write at PC 1B0.
+0031353D	ReadTessellationFlushMetadataSemantic	code	75D581C9 selects the second allocation for CS674 USER0+10h. Its format stores need a UINT texel view.
+00313792	DispatchMeshletCaptureFlush	code	CS674 uses DD0BFCA7, 75D581C9 and E34F247D in side table 1. Distinguish the packed word pool written by the preceding material pass.
+02994090	PublishTessellationBinTableSemantic	code	Class 1 lookup DD0BFCA7 from 02994070. Targets first UINT view for CS673 and CS674.
+0299409C	PublishTessellationAtomicSemantic	code	Class 1 lookup 37C686A1. Alternate access to the first allocation for atomic reservations.
+02994113	PublishTessellationFlushMetadataSemantic	code	Class 1 lookup 75D581C9 from 029940F6, output buffer of 6000h dwords.
+0299411F	PublishTessellationMetadataReaderSemantic	code	Class 0 lookup 4DC1BCCC for the second allocation. Distinct from the class 1 writer ID.
+0299418F	PublishTessellationPackedPoolSemantic	code	Class 1 lookup E75C234D from 02994179. All 73 mounted tessellated setup techniques use it, 46 distinct compute stages.
+02994207	PublishTessellationIndirectSemantic	code	Class 1 lookup E34F247D from 029941E8. Raw indirect records are separate from typed texel writes.
+0BDB04C0	TessellationBinTableSemantic	data	DD0BFCA7, table C byte 0 for CS673 and CS674.
+0BDB04C2	TessellationBinAtomicSemantic	data	37C686A1, table C field immediately after the material packed output. Raw storage atomic add.
+0BDB04D8	TessellationFlushMetadataSemantic	data	75D581C9, table C byte 10h for CS674. Second UINT allocation.
+0BDB04DA	TessellationMetadataReaderSemantic	data	4DC1BCCC class 0, published after the second tessellation allocation.
+0BDB04F0	TessellationPackedPoolSemantic	data	E75C234D, table C bytes B20h, 1160h or 1780h according to material. The third UINT allocation contains 2A0000h words.
+0BDB0508	TessellationIndirectSemantic	data	E34F247D, table C byte 20h for CS674. Fourth allocation, 8000h dwords.

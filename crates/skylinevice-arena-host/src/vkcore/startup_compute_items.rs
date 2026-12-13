@@ -228,6 +228,17 @@ fn route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: Sta
     built.map_err(anyhow::Error::msg)
 }
 
+/// Build the same cached compute route and device pipeline the item recorder
+/// consumes. No descriptor sets, pushes or command-buffer work are implied.
+pub(crate) fn prewarm(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
+) -> Result<()> {
+    let route = route(image, name, ready, id)?;
+    // build_gpu queries the pool again. Release its lock before construction.
+    let device = crate::vk_device::with_startup_device(|_, _, device| Ok(device.clone()))?;
+    gpu(&route, &device).map(drop)
+}
+
 /// Reader-time check (projected decals): the program of `id` lowers and its plan is servable.
 pub(crate) fn check_route(image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId) -> Result<()> {
     route(image, name, ready, id).map(drop)
