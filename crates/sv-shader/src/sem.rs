@@ -1179,7 +1179,20 @@ fn shl64<B: Be>(b: &mut B, lo: B::V, hi: B::V, n: B::V) -> [B::V; 2] {
     [rlo, rhi]
 }
 
-fn shr64<B: Be>(b: &mut B, lo: B::V, hi: B::V, n: B::V) -> [B::V; 2] {
+#[test]
+fn logical_shift_pair_matches_six_bit_counts_across_word_boundaries() {
+    let value = 0x8123_4567_fedc_ba98u64;
+    for count in [0, 1, 31, 32, 33, 63, 64, 65, u32::MAX] {
+        let expected = value.wrapping_shr(count);
+        assert_eq!(
+            shr64(&mut crate::cpu::Cpu, value as u32, (value >> 32) as u32, count),
+            [expected as u32, (expected >> 32) as u32],
+            "count {count}"
+        );
+    }
+}
+
+pub(crate) fn shr64<B: Be>(b: &mut B, lo: B::V, hi: B::V, n: B::V) -> [B::V; 2] {
     let m = b.k(63);
     let n = b.and(n, m);
     let c32 = b.k(32);

@@ -72,6 +72,9 @@ fn salu_known(n: &str) -> bool {
 
 fn valu_known(i: &Inst) -> bool {
     let n = i.name;
+    if n == "v_lshrrev_b64" {
+        return vop_fields(i).is_ok_and(|m| plain_lshr64(i, &m));
+    }
     if vop_fields(i).is_err() {
         return false;
     }
@@ -208,9 +211,38 @@ fn fmods(cx: &mut Ctx<'_>, x: u32, m: &VOp, k: usize) -> u32 {
     x
 }
 
+// VOP3 300h reads a single count and a doubleword value. Only ordinary
+// aligned SGPR pairs, VCC, EXEC, constants and complete VGPR pairs qualify.
+fn plain_lshr64(i: &Inst, m: &VOp) -> bool {
+    let literal = i.vop3_src_raw(0) == 255 || i.vop3_src_raw(1) == 255;
+    i.enc == Enc::VOP3 && i.op == 0x300 && i.nw == 2 + u8::from(literal)
+        && i.w[0] & !0xff == 0xd700_0000 // no ABS, OP_SEL or CLAMP
+        && m.neg == 0 && m.omod == 0 && m.dst < 255
+        && match m.src[1] {
+            Src::V(r) => r < 255,
+            Src::S(r) => (r <= 104 && r % 2 == 0) || matches!(r, VCC | EXEC),
+            Src::K(..) => true,
+            _ => false,
+        }
+}
+
 fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     let m = vop_fields(i)?;
     let name = i.name;
+    if name == "v_lshrrev_b64" {
+        ensure!(plain_lshr64(i, &m), "unsupported v_lshrrev_b64 encoding or register pair");
+        // Read both halves before either predicated write. The count and
+        // the pair may overlap the destination. src64 checks projected masks.
+        let count = cx.src(m.src[0]);
+        let (lo, hi) = match m.src[1] {
+            Src::V(r) => (cx.v(r), cx.v(r + 1)),
+            other => cx.src64(other),
+        };
+        let [lo, hi] = sem::shr64(&mut cx.b, lo, hi, count);
+        cx.set_v(m.dst, lo);
+        cx.set_v(m.dst + 1, hi);
+        return Ok(());
+    }
     let t = cx.b.t_u32;
     let mut s = [0u32; 3];
     let acc = crate::regs::access(i);
@@ -414,6 +446,37 @@ fn m_ok_cmp64(i: &Inst) -> bool {
         m.neg & 3 == 0 && m.abs & 3 == 0 && m.omod == 0 && !m.clamp && m.dpp.is_none() && m.ssel == [6, 6]
     };
     matches!(i.enc, Enc::VOP3 | Enc::VOPC) && i.dpp_sdwa().is_none() && vop_fields(i).is_ok_and(|m| plain(&m))
+}
+
+#[test]
+fn logical_shift_pair_claims_only_unmodified_vop3_with_complete_pairs() {
+    let words = [0xd700_000fu32, 0x0000_d500, 0xbf81_0000]; // v[15:16], v0, vcc
+    let bytes = words.map(u32::to_le_bytes).concat();
+    let i = crate::decode::decode_program_general(&bytes).unwrap().ins[0];
+    assert_eq!(i.name, "v_lshrrev_b64");
+    assert!(HANDLER.claims(&i));
+    let pair = |src: u32| {
+        let mut op = i;
+        op.w[1] = (src << 9) | 256;
+        HANDLER.claims(&op)
+    };
+    for src in [0, 104, EXEC, 128, 193, 256 + 15, 256 + 254] {
+        assert!(pair(src), "pair {src}");
+    }
+    for src in [1, 105, 107, 124, 125, 127, 253, 256 + 255] {
+        assert!(!pair(src), "pair {src}");
+    }
+    let mut literal = i;
+    literal.w[1] = (255 << 9) | 256;
+    assert!(!HANDLER.claims(&literal));
+    literal.nw = 3;
+    literal.w[2] = 0x8000_0000;
+    assert!(HANDLER.claims(&literal));
+    for (word, bits) in [(0, 0xf0), (0, 0x100), (0, 0x800), (0, 0x8000), (1, 1 << 27), (1, 1 << 29)] {
+        let mut bad = i;
+        bad.w[word] |= bits;
+        assert!(!HANDLER.claims(&bad), "word {word} bits {bits:#x}");
+    }
 }
 
 /// 0/1 value of a 64-bit integer comparison of (lo, hi) pairs.

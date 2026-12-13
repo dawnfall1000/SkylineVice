@@ -180,7 +180,9 @@ pub(crate) fn lower_pass_stage_with_features(
         // WMG_GeneratePatches PC 14h reads the packed work word masked
         // and shifted at 20h/28h. The 5B8h/5C0h loads fetch R32_UINT
         // planes as raw bits before the float operations at 5CCh.
-        for offset in [0x10, 0x30, 0x50] {
+        // 0386E65C selects 0x11 (R32G32_UINT) for the eight-byte
+        // output records. Check the actual typed alias again at dispatch.
+        for offset in [0x10, 0x30, 0x50, 0xb0] {
             hints.comp_hints.insert(sv_shader::ResourcePath::user(4, offset).key(), sv_shader::Comp::Uint);
         }
         return lower_stage_with_reflection(&input, &Options::default(), &hints, enabled);

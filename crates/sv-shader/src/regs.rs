@@ -417,7 +417,9 @@ pub fn access(i: &Inst) -> Option<Access> {
             for k in 0..nsrc {
                 let raw = i.vop3_src_raw(k);
                 let mask_src = k == 2 && (CARRY_IN.contains(&n) || n.starts_with("v_div_fmas"));
-                a.src9(raw, if wide(n) || mask_src { 2 } else { 1 });
+                // V_LSHRREV_B64 reads a single shift count and a two-word payload.
+                let count = k == 0 && n == "v_lshrrev_b64";
+                a.src9(raw, if (wide(n) && !count) || mask_src { 2 } else { 1 });
             }
             if n.starts_with("v_div_fmas") {
                 a.s(106, 2);
@@ -743,6 +745,13 @@ mod tests {
         assert!(mac.reads_v(17) && mac.reads_s(29) && !mac.writes_v(17));
         let sel = access(&one(&[0x020a_0d05])).unwrap(); // v_cndmask_b32 v5, v5, v6
         assert!(sel.reads_s(106) && sel.reads_s(107) && sel.writes_v(5));
+    }
+
+    #[test]
+    fn vop3_shift_reads_one_count_and_the_full_mask() {
+        let a = access(&one(&[0xd700_000f, 0x0000_d500])).unwrap();
+        assert!(a.reads_v(0) && !a.reads_v(1) && a.reads_s(106) && a.reads_s(107));
+        assert!(a.writes_v(15) && a.writes_v(16) && !a.writes_v(17));
     }
 
     #[test]

@@ -1,10 +1,12 @@
-//! CS2906 reads USER4+10h at PC 14h, masks the row index to 16 bits and
+//! CS2904 and CS2906 read USER4+10h at PC 14h, masks the row index to 16 bits and
 //! indexes USER4+0 with stride 54h. Only referenced rows contribute textures.
 use anyhow::{Context, Result, ensure};
 use std::collections::{HashMap, HashSet};
 
 const STRIDE: usize = 0x54;
-// In shader lookup order (268h, 400h, E0Ch). Each nonzero ID is shifted
+// Both 01346732 and 01349671 write the complete row before appending
+// its work groups. Lookup PCs are 268h, 400h, DF8h (CS2906 E0Ch).
+// Each nonzero ID is shifted
 // left five bits by the shader to address the USER0+10h descriptor heap.
 const FIELDS: [usize; 3] = [0x34, 0x0C, 0x04];
 
@@ -13,6 +15,7 @@ pub(super) struct Bank {
     pub(super) records: Vec<u8>,
     pub(super) indices: Vec<u32>,
     pub(super) rows: usize,
+    pub(super) populated: usize,
 }
 
 pub(super) fn remap(records: &[u8], work: &[u8], count: u32) -> Result<Bank> {
@@ -32,6 +35,7 @@ pub(super) fn remap(records: &[u8], work: &[u8], count: u32) -> Result<Bank> {
     let mut indices = Vec::new();
     let mut dense = HashMap::new();
     let mut seen = HashSet::new();
+    let mut populated = 0;
     for (group, word) in groups.take(count as usize).enumerate() {
         let row = u16::from_le_bytes([word[0], word[1]]) as usize;
         if !seen.insert(row) {
@@ -41,6 +45,9 @@ pub(super) fn remap(records: &[u8], work: &[u8], count: u32) -> Result<Bank> {
         let data = records
             .get_mut(start..start + STRIDE)
             .with_context(|| format!("CS2906 group {group} references missing row {row}"))?;
+        // Observe the vector writes at 01346741/01349680 independently
+        // of optional texture IDs. Zero vectors are not a refusal.
+        populated += usize::from(data[0x10..0x28].iter().any(|b| *b != 0));
         for offset in FIELDS {
             let field = &mut data[offset..offset + 4];
             let original = u32::from_le_bytes(field[..].try_into()?);
@@ -59,6 +66,7 @@ pub(super) fn remap(records: &[u8], work: &[u8], count: u32) -> Result<Bank> {
         records,
         indices,
         rows: seen.len(),
+        populated,
     })
 }
 
@@ -184,6 +192,7 @@ mod tests {
             .concat();
         let bank = remap(&src, &work, 3)?;
         assert_eq!(bank.rows, 2);
+        assert_eq!(bank.populated, 2);
         assert_eq!(bank.indices, [7, 41, 9]);
         let mut expected = src.clone();
         set(&mut expected, [3, 1, 0]);
@@ -199,6 +208,7 @@ mod tests {
         assert!(empty.indices.is_empty());
         let bank = remap(&[0; STRIDE], &[0; 4], 1)?;
         assert_eq!(bank.rows, 1);
+        assert_eq!(bank.populated, 0);
         assert!(bank.indices.is_empty());
         assert_eq!(bank.records, [0; STRIDE]);
         Ok(())

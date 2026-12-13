@@ -509,12 +509,16 @@ fn is_exhaustion(error: &anyhow::Error) -> bool {
 }
 
 fn alias_root_usage() -> vk::BufferUsageFlags {
-    // Rawview placement uses this same root for storage aliases and classic geometry.
+    // A later rawview can select typed reads or writes after allocation
+    // (water patch USER4+10h/+B0h). Check format support at view creation.
+    // Copy-on-write replacements must keep the original usage contract.
     vk::BufferUsageFlags::STORAGE_BUFFER
         | vk::BufferUsageFlags::TRANSFER_SRC
         | vk::BufferUsageFlags::TRANSFER_DST
         | vk::BufferUsageFlags::VERTEX_BUFFER
         | vk::BufferUsageFlags::INDEX_BUFFER
+        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
+        | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
 }
 
 impl ViewOwner {
@@ -571,24 +575,13 @@ impl ViewOwner {
                         // policy; they are never admitted by acquire_structured_read.
                         // Existing recordings keep the old allocation; publish a fresh
                         // allocation rather than overwriting leased bytes or stopping stock.
-                        let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER
-                            | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST;
+                        let usage = alias_root_usage();
                         for view in self.views.values().filter(|v| v.obj == obj_addr) {
                             ensure!(view.buffer_view.is_none() && view.leases == 0,
                                 "retained root has a live texel view or legacy counter-only alias lease");
-                            if let Some(format) = view.format {
-                                let features = unsafe { gpu.instance.get_physical_device_format_properties(gpu.physical, format) }.buffer_features;
-                                if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER) {
-                                    usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
-                                }
-                            }
                         }
                         if let Layout::Typed { code, .. } = plan.layout {
-                            let format = engine_format_to_vk(code).context("unverified replacement buffer format")?;
-                            let features = unsafe { gpu.instance.get_physical_device_format_properties(gpu.physical, format) }.buffer_features;
-                            if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER) {
-                                usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
-                            }
+                            engine_format_to_vk(code).context("unverified replacement buffer format")?;
                         }
                         let memory = unsafe { gpu.instance.get_physical_device_memory_properties(gpu.physical) };
                         let mut buffer = unsafe { OwnedBuffer::allocate(gpu.device, &memory, root.size.max(4), usage,
@@ -623,15 +616,7 @@ impl ViewOwner {
                     logical <= u64::from(limits.max_storage_buffer_range),
                     "object exceeds maxStorageBufferRange"
                 );
-                let mut usage = alias_root_usage();
-                if let Some(format) = format {
-                    let features =
-                        unsafe { gpu.instance.get_physical_device_format_properties(gpu.physical, format) }
-                            .buffer_features;
-                    if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER) {
-                        usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
-                    }
-                }
+                let usage = alias_root_usage();
                 let mut buffer = unsafe {
                     OwnedBuffer::allocate(
                         gpu.device,
@@ -1593,6 +1578,7 @@ mod tests {
         let usage = alias_root_usage();
         use vk::BufferUsageFlags as U;
         assert!(usage.contains(U::VERTEX_BUFFER | U::INDEX_BUFFER));
+        assert!(usage.contains(U::UNIFORM_TEXEL_BUFFER | U::STORAGE_TEXEL_BUFFER));
         assert!(usage.contains(U::STORAGE_BUFFER | U::TRANSFER_SRC | U::TRANSFER_DST));
     }
 

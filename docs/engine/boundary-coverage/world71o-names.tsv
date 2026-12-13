@@ -1,0 +1,7 @@
+va	name	kind	comment
+013457E0	BuildWaterPatchRowsAndGroups	func	01344C67 shared packet. Writes 54h byte rows to mapped packet+20h and appends work to packet+10h if source+24h is one.
+01346732	IndexWaterPatchPrimaryRow	code	Compute row byte offset. Stores T32 IDs at +4h from source+8h, +Ch from stack -D0h and +34h from stack -90h before group emission.
+01346834	AppendWaterPatchPrimaryGroup	code	Capacity checked dword store. High half advances by 10000h per group. CS2906 masks low 16 bits before indexing the row.
+01348E10	BuildWaterPatchSecondaryRowsAndGroups	func	01347C3C sibling writer uses the same mapped packet and group list. Runtime split between the two writers unverified.
+01349671	IndexWaterPatchSecondaryRow	code	54h stride and packet+20h row bank. Stores +4h at 013496BA, +Ch at 013496C7 and +34h at 013496DC.
+01349772	AppendWaterPatchSecondaryGroup	code	Capacity checked group store to packet+10h list. Same low row and high group encoding as 01346834.

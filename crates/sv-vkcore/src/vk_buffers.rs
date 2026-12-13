@@ -11,6 +11,7 @@ pub struct OwnedBuffer {
     // Dropped after `buffer` is destroyed (see `Drop`): returns the range.
     allocation: Option<MemoryAllocation>,
     size: vk::DeviceSize,
+    usage: vk::BufferUsageFlags,
 }
 
 impl OwnedBuffer {
@@ -53,6 +54,7 @@ impl OwnedBuffer {
                 buffer,
                 allocation: None,
                 size,
+                usage,
             };
             resource.allocation = Some(
                 vk_memory::allocate_buffer(device, memory, buffer, |requirements| {
@@ -124,6 +126,15 @@ impl OwnedBuffer {
 
     pub fn handle(&self) -> vk::Buffer {
         self.buffer
+    }
+
+    /// Logical VkBuffer size, excluding any allocator padding.
+    pub fn size(&self) -> vk::DeviceSize {
+        self.size
+    }
+
+    pub fn usage(&self) -> vk::BufferUsageFlags {
+        self.usage
     }
 
     /// # Safety

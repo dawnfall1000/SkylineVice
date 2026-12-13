@@ -65,6 +65,7 @@ pub(super) fn prepare(
         }
     }
     ctx.sync_deferred();
+    let range = ctx.current_range().context("missing water patch range")?;
     let JobServices {
         binds,
         constants: ring,
@@ -163,6 +164,7 @@ pub(super) fn prepare(
     )?;
     let mut sources = [0; 2];
     let mut records = Vec::new();
+    let mut output = 0;
     for k in link.keys() {
         let user = link.user[usize::from(k.stage)];
         let offset = usize::from(k.dword) * 8;
@@ -179,6 +181,9 @@ pub(super) fn prepare(
         if user == 4 && k.table == Table::A && (offset == 0 || offset == 16) {
             sources[offset / 16] = word;
         }
+        if user == 4 && k.table == Table::C && offset == 0xb0 {
+            output = word;
+        }
         let status = match entry {
             Some(Bound::Transient(bound)) => format!("ring {} bytes", bound.bytes),
             Some(Bound::Record(_)) if k.table != Table::F => {
@@ -192,11 +197,23 @@ pub(super) fn prepare(
             k.table, k.slot
         ));
     }
-    let bank = if stage.ordinal == 2906 {
+    let work_view = super::water_patch_texels::acquire(m, image, sources[1], count, false, range);
+    let output_view = super::water_patch_texels::acquire(m, image, output, cap[0], true, range);
+    for endpoint in [&work_view, &output_view] {
+        records.push(match endpoint {
+            Ok(view) => format!("typed {:?}", view.range),
+            Err(error) => format!("typed {error:#}"),
+        });
+    }
+    let code = sv_shader::fxdb::pass_stage_input(&db, &pass.stages, stage)?;
+    let hash = sv_shader::fnv1a64(code.code);
+    let bank = if matches!((stage.ordinal, hash),
+        (2904, 0x9572_62cb_08e1_8261) | (2906, 0xa4b8_cdbf_6c70_f127)) {
         super::water_patch_bank::acquire(m, image, frame, sources, count).map(|a| {
             format!(
-                "rows={} bytes={} work={} samples={} indices={:x?}",
+                "rows={} populated={} bytes={} work={} samples={} indices={:x?}",
                 a.bank.rows,
+                a.bank.populated,
                 a.bank.records.len(),
                 a.work.len(),
                 a.samples.len(),
@@ -204,7 +221,7 @@ pub(super) fn prepare(
             )
         })
     } else {
-        Err(anyhow::anyhow!("CS2904 needs its own row contract"))
+        Err(anyhow::anyhow!("unverified water row shader {stage:?} {hash:x}"))
     };
     bail!(
         "062CE751 CS{} [{count},1,1] needs generation dispatch: variation={v} cap={cap:?} constants={id} bank={bank:?} inputs={records:?}",

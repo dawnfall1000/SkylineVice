@@ -33393,6 +33393,7 @@ va	name	kind
 0134564C	MarkSecondRotatingRowReadPending	code
 01345674	MarkThirdRotatingRowReadPending	code
 013457BF	MarkOptionalRotatingRowReadPending	code
+013457E0	BuildWaterPatchRowsAndGroups	function
 013457F4	reference___stack_chk_guard_13457f4	code
 01345A6A	call_log2f_1345a6a	code
 01345DF8	call_log2f_1345df8	code
@@ -33404,6 +33405,8 @@ va	name	kind
 013462C3	call_log2f_13462c3	code
 013462D7	call_log2f_13462d7	code
 01346412	call_log2f_1346412	code
+01346732	IndexWaterPatchPrimaryRow	code
+01346834	AppendWaterPatchPrimaryGroup	code
 01346842	reference___stack_chk_guard_1346842	code
 01346964	reference___stack_chk_guard_1346964	code
 01346A38	call___stack_chk_fail_1346a38	code
@@ -33416,11 +33419,14 @@ va	name	kind
 01347C91	reference___stack_chk_guard_1347c91	code
 01348689	call___stack_chk_fail_1348689	code
 01348B90	SelectWaterMicroGeomOrWaterRiverSlod1ByShaderEffectHash_01348B90	function
+01348E10	BuildWaterPatchSecondaryRowsAndGroups	function
 013491E3	call_log2f_13491e3	code
 013491F2	call_log2f_13491f2	code
 01349203	call_log2f_1349203	code
 01349217	call_log2f_1349217	code
 01349336	call_log2f_1349336	code
+01349671	IndexWaterPatchSecondaryRow	code
+01349772	AppendWaterPatchSecondaryGroup	code
 01349BB4	call_log2f_1349bb4	code
 01349BC6	call_log2f_1349bc6	code
 01349BDA	call_log2f_1349bda	code

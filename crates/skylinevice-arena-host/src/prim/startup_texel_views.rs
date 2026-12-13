@@ -18,7 +18,8 @@
 //!   violation is an error (focused stop at the bind), never a silently wrong view.
 //! * A buffer may only back a texel view when it was created with the texel usage bits. Buffer
 //!   owners register that with [`mark_texel_capable`] (a weak lease, so the buffer handle cannot be
-//!   reused while the mark is live). Unregistered buffers are refused.
+//!   reused while the mark is live). [`provide_owned`] instead checks the actual allocation,
+//!   without keeping a weak owner reference that would prevent exclusive refresh.
 //! * Row-252 placement already owns a `VkBufferView` per `PlacedView::Texel`: [`binding_from_placed`]
 //!   publishes it as a binding whose view is reused (not owned) by [`provide`], and marks the placed
 //!   buffer capable (placement creates `UNIFORM_TEXEL_BUFFER | STORAGE_TEXEL_BUFFER` buffers).
@@ -39,6 +40,7 @@ use crate::vk_device::with_startup_device;
 use crate::vk_formats::engine_format_to_vk;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
+use sv_vkcore::vk_buffers::OwnedBuffer;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, LazyLock, Mutex, Weak},
@@ -188,17 +190,69 @@ fn binding_parts(
 
 /// `reader_draws::TexelProvider`: a texel view for a native typed buffer binding.
 pub(crate) fn provide(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
+    provide_view(binding, ty, None)
+}
+
+/// The binding's strong lease retains this allocation through view retirement.
+/// Check the request against the live buffer even on a view-cache hit.
+pub(crate) fn provide_owned(
+    binding: &NativeBinding,
+    ty: vk::DescriptorType,
+    allocation: &OwnedBuffer,
+) -> Result<TexelBinding> {
+    provide_view(binding, ty, Some(allocation))
+}
+
+fn validate_owned(
+    role: TexelRole,
+    buffer: vk::Buffer,
+    offset: u64,
+    range: u64,
+    handle: vk::Buffer,
+    size: u64,
+    usage: vk::BufferUsageFlags,
+) -> Result<()> {
+    ensure!(
+        buffer != vk::Buffer::null() && buffer == handle,
+        "texel binding {buffer:?} does not name owned buffer {handle:?}"
+    );
+    let required = match role {
+        TexelRole::Sampled => vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
+        TexelRole::Storage => vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER,
+    };
+    ensure!(usage.contains(required), "owned buffer {buffer:?} usage {usage:?} lacks {required:?}");
+    ensure!(
+        range != 0 && offset.checked_add(range).is_some_and(|end| end <= size),
+        "texel binding {buffer:?} offset {offset:#x} range {range:#x} outside size {size:#x}"
+    );
+    Ok(())
+}
+
+fn provide_view(
+    binding: &NativeBinding,
+    ty: vk::DescriptorType,
+    allocation: Option<&OwnedBuffer>,
+) -> Result<TexelBinding> {
     use ash::vk::Handle;
     let role = TexelRole::of(ty).with_context(|| format!("{ty:?} is not a texel buffer descriptor"))?;
     let (buffer, offset, range, shader_offset, format, lease) = binding_parts(binding)?;
+    if let Some(owner) = allocation {
+        validate_owned(role, buffer, offset, range, owner.handle(), owner.size(), owner.usage())?;
+    }
     let texel = texel_bytes(format).with_context(|| format!("{format:?} is outside the shared engine format table"))?;
     // Fast path: a live view of the same window (placement-owned views are registered here).
-    let exact = Key { buffer: buffer.as_raw(), format: format.as_raw(), offset: offset + u64::from(shader_offset), range: range.saturating_sub(u64::from(shader_offset)), role };
+    let exact = Key {
+        buffer: buffer.as_raw(),
+        format: format.as_raw(),
+        offset: offset.checked_add(u64::from(shader_offset)).context("texel offset overflow")?,
+        range: range.checked_sub(u64::from(shader_offset)).context("texel bias exceeds range")?,
+        role,
+    };
     if let Some(view) = lock(&VIEWS).get(&exact).and_then(Weak::upgrade) {
         return Ok(TexelBinding { view: view.view, lease: view });
     }
     ensure!(
-        is_capable(buffer),
+        allocation.is_some() || is_capable(buffer),
         "buffer {buffer:?} was not created with texel-buffer usage by a registered owner"
     );
     let created = with_startup_device(|instance, physical, device| {
@@ -318,6 +372,30 @@ pub(crate) fn retire_device() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owned_texel_views_require_matching_handle_usage_and_complete_binding_range() {
+        use ash::vk::Handle;
+        let handle = vk::Buffer::from_raw(1);
+        let other = vk::Buffer::from_raw(2);
+        let uniform = vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
+        let storage = vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER;
+        for (role, required, wrong) in [
+            (TexelRole::Sampled, uniform, storage),
+            (TexelRole::Storage, storage, uniform),
+        ] {
+            let check = |buffer, offset, range, usage| {
+                validate_owned(role, buffer, offset, range, handle, 64, usage)
+            };
+            assert!(check(handle, 16, 48, required).is_ok());
+            assert!(check(handle, 0, 64, uniform | storage).is_ok());
+            assert!(check(other, 16, 48, required).is_err());
+            assert!(check(handle, 16, 48, wrong).is_err());
+            assert!(check(handle, 16, 49, required).is_err());
+            assert!(check(handle, 64, 0, required).is_err());
+            assert!(check(handle, u64::MAX, 1, required).is_err());
+        }
+    }
 
     #[test]
     fn window_starts_after_the_shader_bias_and_keeps_whole_texels() {

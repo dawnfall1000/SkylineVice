@@ -301,6 +301,12 @@ mod tests {
                                         "CS{ordinal} expected one read-only {kind:?} at {}", source.key());
                                 }
                                 ensure!(shader.descriptors.iter().any(|d|
+                                    d.source == ResourcePath::user(4, 0xb0) && d.writable
+                                    && d.kind == DescKind::TexelBuffer { storage: true, comp: Comp::Uint }
+                                    // Full XYZW stores have no partial-channel constraint.
+                                    && d.detail == BindingDetail::Single),
+                                    "CS{ordinal} missing unsigned patch output");
+                                ensure!(shader.descriptors.iter().any(|d|
                                     d.source.key() == "USER[0]{0x10}+0x0[]" && !d.writable
                                     && d.kind == plane(Comp::Float)
                                     && d.detail == BindingDetail::RuntimeSampledImageArray {

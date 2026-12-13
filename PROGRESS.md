@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world71n](docs/engine/boundary-coverage/world62.md#world71n-patch-inputs-and-instruction-coverage) CS2906 resolves 516 distinct work rows and A286. Normal boot stopped before the direct dispatch at 062CE751.
-- **Next** - Verify rotating row writes and zero texture IDs, then record CS2906 and its CS2907 indirect consumer with the real output views.
+- **Last boot** - [world71p](docs/engine/boundary-coverage/world62.md#world71p-water-output-views-and-vector-shifts) All 516 work rows contained vector data. The work and output texel views resolved. Generation stopped before CS2906.
+- **Next** - Record CS2906 with an explicit null array entry for the zero sentinel and validate the CS2907 indirect handoff.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world71p)
+- [world71p](docs/engine/boundary-coverage/world62.md#world71p-water-output-views-and-vector-shifts) Six writer sites refreshed in IDA. Shift lowering covered 2,840 sites. Three more particle pixel passes lowered. Normal boot reached both typed endpoints.
 
 ### 2026-12-13 (world71n)
 - [world71n](docs/engine/boundary-coverage/world62.md#world71n-patch-inputs-and-instruction-coverage) Mounted unsigned-image and border sampler fixes passed. The audit retains all 3,548 unclaimed instruction sites. Eight canonical names and comments and four pseudo-C functions refreshed. No world completion.
