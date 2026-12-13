@@ -20,6 +20,8 @@ MARKERS = re.compile(
     re.IGNORECASE,
 )
 EXCERPT = 400
+# Rank explicit stop language above broad substring hits such as error counters.
+_STOP = re.compile(r"\b(?:failed\s*:|refused\s*:|panic(?:ked)?\b|fatal\b|crash(?:ed)?\b|trap\b|abort(?:ed)?\b|assertion failed\b)", re.I)
 
 # These are the event spellings in archive_coverage.observations. A second
 # renderer diagnostic can be interleaved before the line terminator.
@@ -116,6 +118,7 @@ def audit_runtime(output: Path, logs: list[Path], events):
     counts = Counter(lines=0, joined=0, unmatched=0, unclassified=0)
     leads = Counter()
     joined = Counter()
+    blockers = []
     wet = Counter()
     latest = Counter()
     with (
@@ -161,6 +164,13 @@ def audit_runtime(output: Path, logs: list[Path], events):
                     status = "unmatched" if matches else "unclassified"
                 joined.update(name for name, pos in matches if pos == credited)
                 gaps = [(name, pos) for name, pos in matches if pos != credited]
+                if log == logs[-1]:
+                    for name, pos in gaps:
+                        if name not in ("failure", "skip", "dependency"):
+                            continue
+                        tier = 0 if _STOP.match(line, pos) else 1 if name == "failure" else 2
+                        excerpt = line[max(0, pos - 120):pos + EXCERPT - 120]
+                        blockers.append((tier, log.name, n, pos, name, " ".join(excerpt.split())))
                 leads.update({name for name, _ in gaps})
                 # Split widely separated markers so each has surrounding text.
                 i = 0
@@ -182,4 +192,11 @@ def audit_runtime(output: Path, logs: list[Path], events):
             inputs[log.name] = {"sha256": hashlib.sha256(data).hexdigest(), "lines": n}
     if pending:
         raise ValueError(f"missing pass evidence lines: {list(pending)[:5]}")
-    return {**counts, "wet_packets": dict(wet), "last_wet_packets": dict(latest), "inputs": inputs, "unjoined_markers": dict(leads), "joined_markers": dict(joined)}
+    ranked = Counter()
+    with (output / "blockers.tsv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow("priority log line marker_char_offset marker excerpt".split())
+        for row in sorted(blockers, key=lambda r: (r[0], r[2], r[3])):
+            writer.writerow(row)
+            ranked[str(row[0])] += 1
+    return {**counts, "last_blocker_candidates": dict(ranked), "wet_packets": dict(wet), "last_wet_packets": dict(latest), "inputs": inputs, "unjoined_markers": dict(leads), "joined_markers": dict(joined)}

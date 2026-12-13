@@ -67,6 +67,15 @@ def _unique(items):
     return fields
 
 
+def seal_summary(summary):
+    """Return a sealed snapshot of the complete JSON receipt."""
+    fields = {k: v for k, v in summary.items() if k != "summary_sha256"}
+    # Counter keys may be integers. Normalize to the strings that will be
+    # read back from disk before sorting keys for the checksum.
+    snapshot = json.loads(json.dumps(fields, allow_nan=False), object_pairs_hook=_unique)
+    return {**snapshot, "summary_sha256": _seal(snapshot)}
+
+
 def _absolute(value):
     _require(isinstance(value, str) and Path(value).is_absolute()
              and str(Path(value).resolve()) == value, f"invalid resolved path {value!r}")
@@ -113,6 +122,9 @@ def verify(batch):
         with path.open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         _require(actual == digest, f"stale SHA-256 for {path}")
+    checksum = summary.pop("summary_sha256", None)
+    _require(_digest(checksum), "missing or invalid summary_sha256")
+    _require(checksum == _seal(summary), "coverage summary changed (summary_sha256 mismatch)")
 
 
 if __name__ == "__main__":

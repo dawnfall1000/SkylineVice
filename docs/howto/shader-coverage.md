@@ -17,7 +17,7 @@ For a new producer family, derive both sides independently from the catalog or o
 
 ## Recheck an existing scan
 
-Run `py -3.12 -B tools/census/coverage_receipt.py target/world70zv` before using saved results. The verifier rehashes the original archive, the ordered boot inputs, comparison files, census inputs and the exact report list committed by the audit. It rejects missing reports, changed content and reordered log identities. Paths are local. Regenerate the audit after moving inputs or when using a receipt from before this check. The checksum detects accidental edits. It cannot authenticate the author or establish that a newer boot has been included.
+Run `py -3.12 -B tools/census/coverage_receipt.py target/world71d` before using saved results. From world71d the verifier checks the summary totals against a full receipt checksum and includes both frame job source tables. Rebuild older receipts. The verifier rehashes the original archive, the ordered boot inputs, comparison files, census inputs and the exact report list committed by the audit. It rejects missing reports, changed content and reordered log identities. Paths are local. Regenerate the audit after moving inputs or when using a receipt from before this check. The checksum detects accidental edits. It cannot authenticate the author or establish that a newer boot has been included.
 
 ## Water input coverage
 
@@ -48,7 +48,11 @@ py -3.12 -B tools/census/archive_coverage.py target/world70zb target/ps5-kyty-wo
 
 ## Cross-checks and investigation order
 
-Start with `archive/priorities.tsv`. Every mounted pass has a row, even when it has no stage, no matching Scarlett request or no runtime evidence. Keep the member in every identity. An ordinal can refer to different shaders in the two members.
+Read **both** `archive/blockers.tsv` and `archive/priorities.tsv` after every boot. The first ranks unassigned markers from the last log, even on lines containing a recognized pass. Priority 0 flags explicit stops, 1 flags broader failure language and 2 flags missing dependencies or skipped work. There is one row per candidate marker. Substrings such as “trap” in “bootstrap” can match the broad search. Verify the raw line in `runtime_lines.tsv` before assigning ownership. Historical unassigned markers remain in `runtime_gaps.tsv`. A clean list cannot rule out unlogged paths.
+
+In world71d the only explicit unassigned stop was the type 17 surface input failure at line 17907. The pass ranking had zero priority 0 rows. The two rankings share no implied shader identity.
+
+The pass ranking uses `archive/priorities.tsv`. Every mounted pass has a row, even when it has no stage, no matching Scarlett request or no runtime evidence. Keep the member in every identity. An ordinal can refer to different shaders in the two members.
 
 | Priority | What put the pass here |
 |---|---|

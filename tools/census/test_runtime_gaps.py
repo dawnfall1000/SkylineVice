@@ -38,6 +38,19 @@ class RuntimeGaps(unittest.TestCase):
         self.assertEqual([r["detail"] for r in rows[-4:]], records)
         self.assertEqual(rows[-1]["marker_char_offset"], "7")
 
+    def test_latest_blockers_include_unattributed_failures_on_joined_lines(self):
+        prior = self.root / "prior.err"
+        prior.write_text("prior failed: old")
+        self.log.write_text("skipped missing resource\nobserved model mesh recorded: type 17 masked ocean failed: clear\nerror_count=0")
+        result = audit_runtime(self.root, [prior, self.log], self.events)
+        self.assertEqual(result["last_blocker_candidates"], {"0": 1, "1": 1, "2": 2})
+        with (self.root / "blockers.tsv").open() as src:
+            rows = list(csv.DictReader(src, delimiter="\t"))
+        self.assertEqual([r["priority"] for r in rows], ["0", "1", "2", "2"])
+        self.assertEqual(rows[0]["line"], "2")
+        self.assertEqual(int(rows[0]["marker_char_offset"]), rows[0]["excerpt"].index("failed"))
+        self.assertTrue(all(r["log"] == self.log.name for r in rows))
+
     def test_partition(self):
         data = (b"other text\xff\r\nobserved model mesh indirect recorded:\r"
                 b"native model phase 0 refused: no identity\n"

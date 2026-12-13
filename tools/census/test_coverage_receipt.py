@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .coverage_receipt import build_manifest, verify
+    from .coverage_receipt import build_manifest, seal_summary, verify
 else:
-    from coverage_receipt import build_manifest, verify
+    from coverage_receipt import build_manifest, seal_summary, verify
 
 
 def digest(path):
@@ -38,12 +38,13 @@ class CoverageReceipt(unittest.TestCase):
         return build_manifest(**{**args, **overrides})
 
     def summary(self):
-        return {
+        return seal_summary({
             "manifest": self.manifest(),
+            "routes": {"model": {"tested": 8, "passed": 3}},
             "sha256": digest(self.archive).hex(),
             "report_sha256": {p.relative_to(self.batch).as_posix(): digest(p).hex()
                               for p in self.reports},
-        }
+        })
 
     def write(self, summary):
         self.receipt.write_text(json.dumps(summary, sort_keys=True), encoding="utf-8")
@@ -64,8 +65,28 @@ class CoverageReceipt(unittest.TestCase):
     def test_archive_only_allows_no_logs(self):
         summary = self.summary()
         summary["manifest"] = self.manifest(logs=[], fingerprints={self.live: digest(self.live)})
+        self.write(seal_summary(summary))
+        verify(self.batch)
+
+    def test_summary_seal_detects_edited_route_counts(self):
+        source = self.summary()
+        del source["summary_sha256"]
+        source["counts"] = {2: 12, 10: 8}
+        summary = seal_summary(source)
+        self.assertNotIn("summary_sha256", source)
         self.write(summary)
         verify(self.batch)
+        summary["routes"]["model"]["passed"] += 1
+        self.write(summary)
+        with self.assertRaisesRegex(ValueError, "summary_sha256 mismatch"):
+            verify(self.batch)
+
+    def test_missing_summary_seal(self):
+        summary = self.summary()
+        del summary["summary_sha256"]
+        self.write(summary)
+        with self.assertRaisesRegex(ValueError, "missing or invalid summary_sha256"):
+            verify(self.batch)
 
     def test_duplicate_paths_missing_log_hash_and_empty_tables(self):
         alias = self.batch / ".." / self.logs[0].name

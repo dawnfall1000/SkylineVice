@@ -250,7 +250,9 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     check(not require_boundary or boundary["status"] == "inventoried", "missing staged boundary census")
     check(not require_boundary or "decoded_patch_interiors" in (boundary.get("walk") or {}),
           "missing control-flow walk or patch interior scan")
-    inputs = list(logs) + [batch / "model.tsv", batch / "proxy.tsv"]
+    repo = Path(__file__).resolve().parents[2]
+    graph = repo / "crates/sv-frame/src/frame_graph"
+    inputs = [graph / "job_table.rs", graph / "jobs.rs"] + list(logs) + [batch / "model.tsv", batch / "proxy.tsv"]
     if boundary["status"] == "inventoried":
         inputs.extend(batch / f for f in ("uncovered.tsv", "edges.tsv", "frontier.tsv", "addresses.tsv", "boundary.json"))
     if boundary.get("walk"):
@@ -285,10 +287,11 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary['require_shallow'] = require_shallow
     summary["evidence"] = write_evidence(root, catalogs, rows(root / "decode.tsv"),
                                          tests, events, warm, logs)
-    summary["jobs"] = audit_jobs(Path(__file__).resolve().parents[2], root, logs)
+    summary["jobs"] = audit_jobs(repo, root, logs)
     summary["runtime"] = audit_runtime(root, logs, {
         k: events.get(k, []) + [("prewarm_" + s, log, n) for s, log, n in warm.get(k, [])]
         for k in events.keys() | warm.keys()})
+    print("Latest unjoined blocker candidates by priority", summary["runtime"]["last_blocker_candidates"])
     techniques(root, catalogs, tests, events)
     summary["observations"] = Counter(k for hits in events.values() for k, _, _ in hits)
     mesh = [tests[key] for key, p in passes.items() if p["kind"] == "fast_launch"]
@@ -326,7 +329,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "runtime_gaps", "runtime_lines", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:
@@ -341,7 +344,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
           "archive changed during audit")
     check(before == fingerprints(), "boot or Scarlett input changed during audit")
     tmp = receipt.with_suffix(".tmp")
-    tmp.write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
+    tmp.write_text(json.dumps(coverage_receipt.seal_summary(summary), indent=2)+"\n", encoding="utf-8")
     tmp.replace(receipt)
     print("Archive accounting verified.", summary["routes"], summary["observations"])
 
