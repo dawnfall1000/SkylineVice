@@ -35982,17 +35982,21 @@ va	kind	text
 0093CE02	line_rpt	world67d [9e2046b150e1:8] | Live path takes 0D700078 wrapper+8 to 0092A310 with FA3E02F7. Null child is distinct from absent wrapper.
 0093CE1D	line_rpt	world67d [9e2046b150e1:9] | Use 0B3F5488 wrapper+8 only if nonnull wrapper and 0B3F54C0 equals one. Otherwise 0093CFDD uses the one-scalar texture for the second input.
 0093CE35	line_rpt	world67d [9e2046b150e1:10] | Bind 362BE893. Passes 18 and 19 use dword 462. PS2489 PCB4 USER2+E70h feeds the ordinary sample at PC100.
+0093F135	line_rpt	world70zv [08ff5efbf677:2] | Load the mounted structured root at BDB0570. Both CS2312 setup and MS5142 USER2+D0 consume D00E950B.
+0093F18B	line_rpt	world70zv [08ff5efbf677:3] | Store root+28 record to table A under BDB04A8 shifted right two. Observed terrain slot A184.
 0093F1E3	line_rpt	ReadRetailMeshletFirstTessellationView. Static consumer of the first full-range tessellation view. Native allocation and the job return do not establish use by this site.
 0093F255	line_rpt	world70zs [13f38b58ef22:6] | Graphics table A semantic 4DC1BCCC at BDB04DA selects BDB04C8 wrapper+28. MS5142 and MS5160 use USER2+1A0. CS674 supplies the UINT metadata under a separate writer semantic.
 0093F2C3	line_rpt	world70zs [13f38b58ef22:7] | Graphics table C receives BDB04E8 under E75C234D at BDB04F0. Mounted pass 9 and 11 MS5142 and MS5160 consume USER2+1160. CS2312 writes this pool before the bin flush.
 0093F9C0	line_rpt	world65i [9ccd9d4e3935:7] Role/alias: BindFrameResourcesIncludingStandardRdpTextures. | Includes class zero 92B1B5AE and 0D0390FD. Static links to mounted stage 0-5136 B248 and B249, respectively.\nworld65j [89204f31feb7:3] | Non-null path after 0093F9BA. Prologue within 0093F9B0. Includes 0094052E and 009406B1.
 0093FA74	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0093FBD8	line_rpt	world70l [8879b900bfd1:2] | Child [D7000F0]+90 owns 7FE8/8028/8030. Native 03868434 deliberately keeps guest fields null. Sample full 1C/31/3D chains for C036AE6/E8/EA.
+0093FDB2	line_rpt	world70zv [08ff5efbf677:5] | C036AE4 selects the sampled texture from CDE6AE8 wrapper+8 then texture+28. USER2+8D0 on terrain MS5142 and PS5116.
 0094052E	line_rpt	world65i [9ccd9d4e3935:8] | Skip on zero semantic or missing base texture 0C036AF8.
 0094054F	line_rpt	world65i [9ccd9d4e3935:9] | Prefer nonnull override over required 3472EF9E base.
 0094058E	line_rpt	world65i [9ccd9d4e3935:10] | Selected texture plus 28h enters context at 40h plus eight times semantic shifted right two.
 009406B1	line_rpt	world65i [9ccd9d4e3935:11] | Uses texture at 0C036B50 from dictionary key 375C13DA or default black opaque.
 009406FC	line_rpt	world65i [9ccd9d4e3935:12] | Publish selected texture plus 28h at the shifted context slot.
+0094083A	line_rpt	world70zv [08ff5efbf677:6] | C036AEE identifies the saved direct texture from CD4DFC0 owner+E8. Record at +28. Terrain PS5116 USER2+970.
 00940B83	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0094229B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00942329	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -58506,6 +58510,8 @@ va	kind	text
 01209AF5	line_rpt	PublishRetailThirdRootDescriptorIdentity. Static third-root descriptor slot write. Live selected third-root identity has no initialized GPU range.
 01209B67	line_rpt	ClearRetailThirdRootSelectedPhase. Static per-index bit-9 clear.
 01209BAF	line_rpt	TestRetailSecondRootPhaseTen. Static bit 10. Native startup resolves class-0 key 0x291C28EC to 0x024C and retains the actual initialized second-root descriptor.
+01209BD2	line_rpt	world70zv [08ff5efbf677:9] | Selected phase ten loads C036988. TLS -F0 mask 6 chooses direct serial E7C53BC or indirect E7C53C8. Shell flags select stamp and lane count.
+01209C35	line_rpt	world70zv [08ff5efbf677:10] | C036B28 holds 291C28EC. Selected child+28 to A147 at 1209C58. USER2+260 on MS5142 and PS5116.
 01209C58	line_rpt	PublishRetailSecondRootDescriptorIdentity. Static descriptor slot write. Live resolved second-root buffer 0xFC102AB4D0, offset 0, range 0x140. Shader byte consumption remains unobserved.
 01209CC5	line_rpt	ClearRetailSecondRootSelectedPhase. Static per-index bit-10 clear. Remaining selected 0xC0 in the final root stage leaves bits 6/7 pending.
 0120A831	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -359701,6 +359707,7 @@ va	kind	text
 0BDB0492	line_rpt	world63j [e90990145063:16] | Bound in 063EE530 and 063EE7A0. One 32-byte writable record, pass 10 initializes only 12 bytes.
 0BDB0494	line_rpt	r340 [renderer-decomp/names-queue.tsv] | word read in 02E33470 selecting slot for state binding (inferred) [rdecomp chunk19]
 0BDB04A0	line_rpt	world67a [8dbfbc5242a1:23] | Stock effect pointer for hash 964DEEB7. Native startup retains meshlet_tessellation selector zero with CS673, CS674 and CS675.
+0BDB04A8	line_rpt	world70zv [08ff5efbf677:4] | D00E950B initialized at 02994002, consumed at 0093F15D before the scene root publication.
 0BDB04B0	line_rpt	RetailMeshletTessellationUint1Root. Stock root for 0x60 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock root for 0x60 four-byte words. The full-overlay native owner retained the corresponding independent Vulkan buffer. (evidence: ELF RIP xref 0299405A; IDA refs 02994033 (InitializeBufferViewBank), 0299405A (InitializeBufferViewBank), 06F66EAA, 06F66EBB)
 0BDB04B8	line_rpt	RetailMeshletTessellationUint1Binding. Stock full-range R32_UINT view slot. The native full-overlay publication retained this role. Actual downstream use remains static.\nrmap r63: rmap[sweep-90|verified] grmodel: Stock full-range R32_UINT view slot. The native full-overlay publication retained this role. Actual downstream use remains static. (evidence: ELF RIP xref 0299407A; IDA refs 000AF8D1 (EmitRetailComputeDispatchStateFlush_AF2A0), 000AF955 (EmitRetailComputeDispatchStateFlush_AF2A0), 000B1718 (EmitRetailComputeDispatchStateFlush_AF2A0), 00312B3B)
 0BDB04C0	line_rpt	world69q [21ab36c9e584:13] | DD0BFCA7, table C byte 0 for CS673 and CS674.
@@ -360086,7 +360093,9 @@ va	kind	text
 0C036AC4	line_rpt	world66p [3666175b4de1:18] | Class 0 C6F8AAEE. PS5996 uses a fixed D2 view. The specific active override must be checked at draw time.
 0C036ACC	line_rpt	world66p [3666175b4de1:19] | Class 0 12A7C75B. USER[2]+1220h in PS5996. Also used in temporal passes.
 0C036AD4	line_rpt	world62f [badf432bb5d9:14] | u16 read at 0133950D. High bits choose graphics slot and low two bits select dirty domain.
+0C036AE4	line_rpt	world70zv [08ff5efbf677:7] | Class 0 hash BBD20F53 returned by 0299ADE0 at 0654DFA8, stored 0654DFB4. Observed B21.
 0C036AEC	line_rpt	world65i [9ccd9d4e3935:24] | Class zero texture semantic 92B1B5AE from 0654E000.
+0C036AEE	line_rpt	world70zv [08ff5efbf677:8] | Class 0 hash AEAA26D8 returned by 0299ADE0 at 0654E007, stored 0654E013. Observed B26.
 0C036AF8	line_rpt	world65i [9ccd9d4e3935:25] | Base pointer required by 0094053F before optional override.
 0C036B02	line_rpt	world65i [9ccd9d4e3935:26] | Class zero texture semantic 0D0390FD from 0654E053.
 0C036B20	line_rpt	reconcile_20261211 [1720517f205c] | Preserve name; class0 hashDAAF2AC8, current exposure rootj, common side qword8. Not generic ambient upload.\nworld66q [1fa8eb87cdc1:30] | Class 0 DAAF2AC8. 0091E330 selects current average luminance or an explicit override. Mounted ID 0010h maps to A4.

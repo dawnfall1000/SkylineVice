@@ -1,0 +1,10 @@
+va	name	kind	comment
+0093F135	LoadTessellationSceneBufferRoot	code	Load the mounted structured root at BDB0570. Both CS2312 setup and MS5142 USER2+D0 consume D00E950B.
+0093F18B	PublishTessellationSceneBufferRead	code	Store root+28 record to table A under BDB04A8 shifted right two. Observed terrain slot A184.
+0BDB04A8	TessellationSceneBufferSemanticId	data	D00E950B initialized at 02994002, consumed at 0093F15D before the scene root publication.
+0093FDB2	ReadWaterFrameWrapperSemantic	code	C036AE4 selects the sampled texture from CDE6AE8 wrapper+8 then texture+28. USER2+8D0 on terrain MS5142 and PS5116.
+0094083A	ReadWaterSavedTextureSemantic	code	C036AEE identifies the saved direct texture from CD4DFC0 owner+E8. Record at +28. Terrain PS5116 USER2+970.
+0C036AE4	WaterFrameWrapperSemanticId	data	Class 0 hash BBD20F53 returned by 0299ADE0 at 0654DFA8, stored 0654DFB4. Observed B21.
+0C036AEE	WaterSavedTextureSemanticId	data	Class 0 hash AEAA26D8 returned by 0299ADE0 at 0654E007, stored 0654E013. Observed B26.
+01209BD2	LoadSecondPostRootShellForWorker	code	Selected phase ten loads C036988. TLS -F0 mask 6 chooses direct serial E7C53BC or indirect E7C53C8. Shell flags select stamp and lane count.
+01209C35	ReadSecondPostRootForTerrain	code	C036B28 holds 291C28EC. Selected child+28 to A147 at 1209C58. USER2+260 on MS5142 and PS5116.

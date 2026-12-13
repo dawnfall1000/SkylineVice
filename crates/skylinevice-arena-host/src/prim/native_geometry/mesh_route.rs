@@ -696,7 +696,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
             let mut selected_record = None;
             let view = if used {
-                match if key.table == Table::A && key.slot == mesh_slot {
+                let live = if key.table == Table::A && key.slot == mesh_slot {
                     Classified::View(SlotView::Native(mesh_binding.clone()))
                 } else if key.table == Table::F && binder::read_only_frame_buffer(&plan, &programs, *key).is_some() {
                     // Same image, guest TLS and job block as the draw. build_draw
@@ -705,7 +705,14 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
                         mesh_frame_row::resolve(&mem, env.tls, *key))? }
                 } else {
                     unsafe { draws::classify_slot(image, ctx, *key) }
-                } {
+                };
+                let live = if terrain.is_some() && matches!(live, Classified::View(SlotView::Null))
+                    && let Some((record, view)) = super::meshlet_slots::scene_input(&mem, image, *key)?
+                {
+                    selected_record = Some(record);
+                    Classified::View(view)
+                } else { live };
+                match live {
                     // 00924D63 and 009349A4 share one 48-byte instance array.
                     // Resolve before the proxy push reads element strides.
                     Classified::View(SlotView::Null) if instance_field(*key, ||
@@ -840,6 +847,12 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
         // Resolve inside this recording, preserving each buffer's generation lease.
         let mut attempts = RootAttempts::default();
         let resolve_root = |slot: u16| -> Result<Option<draws::BufferSlice>> {
+            if model_draw {
+                let id = mem.u16_at(mem.global(0x0C03_6B28))?;
+                if id != 0 && id >> 2 == slot {
+                    return super::depth_lists::acquire_second_root(&mem).map(Some);
+                }
+            }
             let shared = shared_frame_root(&mem, slot, model_draw, rows.is_some(),
                 || super::depth_lists::acquire_first_root(&mem),
                 || crate::sched::startup_instance_culling::model_extra(image, rec, slot),

@@ -15480,6 +15480,8 @@ va	name	kind
 0093CE1D	TestWeatheringSampleReady	code
 0093CE35	BindWeatheringSampleTexture	code
 0093F120	BindTessellationCaptureResources	function
+0093F135	LoadTessellationSceneBufferRoot	code
+0093F18B	PublishTessellationSceneBufferRead	code
 0093F1E3	ReadRetailMeshletFirstTessellationView	code
 0093F255	PublishTessellationMetadataReaderSlot	code
 0093F2C3	PublishTessellationPackedPoolSlot	code
@@ -15487,11 +15489,13 @@ va	name	kind
 0093F9C0	BeginStandardRdpFrameResourceBody	code
 0093FA74	call_memcpy_93fa74	code
 0093FBD8	ReadFrameDeferredLightingSampledTargets	code
+0093FDB2	ReadWaterFrameWrapperSemantic	code
 0094052E	ReadStandardRdpTextureSemantic92B1B5AE	code
 0094054F	LoadStandardRdpTextureOverride4CA4DDFC	code
 0094058E	PublishStandardRdpTextureAlias92B1B5AE	code
 009406B1	ReadStandardRdpTextureSemantic0D0390FD	code
 009406FC	PublishStandardRdpTextureAlias0D0390FD	code
+0094083A	ReadWaterSavedTextureSemantic	code
 00940B83	call_memcpy_940b83	code
 0094229B	reference___stack_chk_guard_94229b	code
 00942329	call___stack_chk_fail_942329	code
@@ -31328,6 +31332,8 @@ va	name	kind
 01209AF5	PublishRetailThirdRootDescriptorIdentity	code
 01209B67	ClearRetailThirdRootSelectedPhase	code
 01209BAF	TestRetailSecondRootPhaseTen	code
+01209BD2	LoadSecondPostRootShellForWorker	code
+01209C35	ReadSecondPostRootForTerrain	code
 01209C58	PublishRetailSecondRootDescriptorIdentity	code
 01209CC5	ClearRetailSecondRootSelectedPhase	code
 01209E40	BindRetailInterfaceRotatingFrameConstantRows	function
@@ -269250,6 +269256,7 @@ va	name	kind
 0BDB0492	MeshletCullDispatchSetupSlot	data
 0BDB0494	MeshletCullingSlotId	data
 0BDB04A0	g_meshletTessellationEffect	data
+0BDB04A8	TessellationSceneBufferSemanticId	data
 0BDB04B0	RetailMeshletTessellationUint1Root	data
 0BDB04B8	RetailMeshletTessellationUint1Binding	data
 0BDB04C0	TessellationBinTableSemantic	data
@@ -269653,7 +269660,9 @@ va	name	kind
 0C036AC4	RetailRdpC6F8AAEESemanticId	data
 0C036ACC	RetailFrameArraySemanticId	data
 0C036AD4	g_ColorPickerGraphicsSemantic	data
+0C036AE4	WaterFrameWrapperSemanticId	data
 0C036AEC	StandardRdpGlobal0C036AEC	data
+0C036AEE	WaterSavedTextureSemanticId	data
 0C036AF8	FrameTexture3472EF9E	data
 0C036B02	StandardRdpGlobal0C036B02	data
 0C036B20	RetailCurrentExposureSemanticId	data

@@ -44,20 +44,46 @@ fn scene_texture(mem: &dyn TitleMemory) -> Result<usize> {
     mem.global_ptr(0x0E3D_1C40)
 }
 
-impl Inputs<'_> {
-    fn scene_input(&self, key: SlotKey, plan: &BindPlan, owner: usize) -> Result<ComputeBinds> {
-        ensure!(owner != 0, "missing scene owner");
-        let record = self.mem.u64_at(owner + 0x28)? as usize;
-        ensure!(record != 0, "missing scene record at {owner:#x}");
-        let (native, shape) = crate::startup_reader_chokes::resolve_binding_with_view_type(self.image, record)?
-            .with_context(|| format!("unowned scene record {record:#x} at {owner:#x}"))?;
-        if key.table == Table::B {
-            ensure!(shape == Some(vk::ImageViewType::TYPE_2D), "scene texture {record:#x} expected D2, got {shape:?}");
-        }
-        // SAFETY: the resolved native lease is retained by the dispatch.
-        unsafe { draws::compute_descriptor_view(self.image, key, &plan.slots, draws::SlotView::Native(native)) }
+// 0093F135 and 00931B10 publish the same two scene resources for the
+// setup dispatch and subsequent tessellated graphics reads.
+pub(super) fn scene_input(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+) -> Result<Option<(usize, draws::SlotView)>> {
+    let Some(hash) = scene_semantic(key.table) else { return Ok(None) };
+    let id = engine_semantic_id(image, 0, hash);
+    if id == 0 || id >> 2 != key.slot {
+        return Ok(None);
     }
+    let owner = if key.table == Table::A {
+        mem.global_ptr(0x0BDB_0570)?
+    } else {
+        scene_texture(mem)?
+    };
+    ensure!(owner != 0, "missing scene owner for {key:?}");
+    let record = mem.u64_at(owner.checked_add(0x28).context("scene owner overflow")?)? as usize;
+    ensure!(record != 0, "missing scene record at {owner:#x}");
+    let (native, shape) = crate::startup_reader_chokes::resolve_binding_with_view_type(image, record)?
+        .with_context(|| format!("unowned scene record {record:#x} at {owner:#x}"))?;
+    if key.table == Table::B {
+        ensure!(shape == Some(vk::ImageViewType::TYPE_2D), "scene texture {record:#x} expected D2, got {shape:?}");
+    } else {
+        ensure!(matches!(native, crate::startup_reader_chokes::NativeBinding::Buffer { .. }),
+            "scene structured input {record:#x} is not a buffer");
+    }
+    Ok(Some((record, draws::SlotView::Native(native))))
+}
 
+fn scene_semantic(table: Table) -> Option<u32> {
+    match table {
+        Table::A => Some(0xd00e_950b),
+        Table::B => Some(0xbc85_1c9b),
+        _ => None,
+    }
+}
+
+impl Inputs<'_> {
     fn meshlets(&self) -> Result<crate::startup_reader_chokes::NativeBinding> {
         let head = self.mem.u64_at(self.wrapper)? as usize;
         ensure!(head != 0, "missing capture meshlet root");
@@ -118,12 +144,10 @@ impl Inputs<'_> {
                     bail!("unknown capture output {ty:?}");
                 }
             }
-            Table::A if matches(0, 0xd00e_950b) => {
-                // 0093F135..0164, mounted structured input from 0400EB00.
-                return self.scene_input(key, plan, self.mem.global_ptr(0x0BDB_0570)?);
-            }
-            Table::B if matches(0, 0xbc85_1c9b) => {
-                return self.scene_input(key, plan, scene_texture(self.mem)?);
+            Table::A | Table::B if scene_semantic(key.table).is_some_and(|hash| matches(0, hash)) => {
+                let (_, view) = scene_input(self.mem, image, key)?.context("scene semantic changed")?;
+                // SAFETY: the resolved native lease is retained by the dispatch.
+                return unsafe { draws::compute_descriptor_view(image, key, &plan.slots, view) };
             }
             Table::A if matches(0, 0xe0bf_99e7) => {
                 let native = self.meshlets()?;

@@ -19,6 +19,10 @@ const PARTICLE_ID: u32 = 0x0C03_6AB2;
 const PARTICLE_ROOT: u32 = 0x0D51_BC18;
 const RDP_ID: u32 = 0x0C03_6AC4;
 const RDP_ROOT: u32 = 0x0BE4_5AE0;
+const WATER_FRAME_ID: u32 = 0x0C03_6AE4;
+const WATER_FRAME_WRAPPER: u32 = 0x0CDE_6AE8;
+const WATER_SAVED_ID: u32 = 0x0C03_6AEE;
+const WATER_FRAME_OWNER: u32 = 0x0CD4_DFC0;
 const GRASS_DICTIONARY_ID: u32 = 0x0C03_6B00;
 const GRASS_DICTIONARY_TEXTURE: u32 = 0x0C03_6B60;
 const GRASS_SHARED_ID: u32 = 0x0D06_865C;
@@ -62,6 +66,12 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result
             // 029A33B9..D3 publishes F7387DD4. 00938EC5..EE5 uses +28
             // of the direct texture for PS6063 and PS6064.
             (GRASS_SHARED_ID, GRASS_SHARED_TEXTURE),
+            // 0654DFB4 BBD20F53 (MS5142/PS5116 USER[2]+8D0).
+            // 0093FDB2 reads the water frame wrapper's +8 texture.
+            (WATER_FRAME_ID, WATER_FRAME_WRAPPER),
+            // 0654E013 AEAA26D8 (PS5116 USER[2]+970). 0094083A
+            // publishes the direct texture saved from frame owner +E8.
+            (WATER_SAVED_ID, WATER_FRAME_OWNER),
         ], vk::ImageViewType::TYPE_2D),
         _ => return Ok(None),
     };
@@ -75,15 +85,23 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result
     }
     let Some((semantic, root, id)) = selected else { return Ok(None) };
     let mut texture = mem.global_ptr(root)?;
-    if texture != 0 && matches!(root, PARTICLE_ROOT | RDP_ROOT) {
-        texture = mem.u64_at(
-            texture
-                .checked_add(8)
-                .with_context(|| format!("shared texture wrapper overflow at root {root:#x}"))?,
-        )? as usize;
-    }
     if texture == 0 {
         return Ok(None);
+    }
+    let child = match root {
+        PARTICLE_ROOT | RDP_ROOT | WATER_FRAME_WRAPPER => Some(8),
+        WATER_FRAME_OWNER => Some(0xE8),
+        _ => None,
+    };
+    if let Some(offset) = child {
+        texture = mem.u64_at(
+            texture
+                .checked_add(offset)
+                .with_context(|| format!("shared texture link overflow at root {root:#x} +{offset:#x}"))?,
+        )? as usize;
+        if texture == 0 {
+            return Ok(None);
+        }
     }
     let record = mem.u64_at(
         texture
@@ -583,6 +601,53 @@ mod tests {
             })
         );
         assert_eq!(mem.bytes, before);
+        Ok(())
+    }
+
+    #[test]
+    fn water_frame_planes_follow_live_semantics_and_exact_texture_links() -> Result<()> {
+        for (semantic, root, offset, slot) in [
+            (0x0C03_6AE4, 0x0CDE_6AE8, 8usize, 21u16),
+            (0x0C03_6AEE, 0x0CD4_DFC0, 0xE8, 26),
+        ] {
+            let mut mem = FakeMemory::default();
+            let key = draws::SlotKey { slot, ..KEY };
+            mem.put_u64(mem.g(root), 0x30000)?;
+            // A direct read, wrong owner field or extra wrapper hop has a valid decoy.
+            mem.put_u64(0x30028, 0xA0000)?;
+            mem.put_u64(0x30008, 0x50000)?;
+            mem.put_u64(0x300E8, 0x50000)?;
+            mem.put_u64(0x30000 + offset, 0x40000)?;
+            mem.put_u64(0x40008, 0x50000)?;
+            mem.put_u64(0x40028, 0xB0000)?;
+            mem.put_u64(0x50028, 0xC0000)?;
+            assert!(source(&mem, draws::SlotKey { slot: 0, ..key }, &PLANE)?.is_none());
+            for live in [slot, 79] {
+                for flags in 0u16..4 {
+                    let id = (live << 2) | flags;
+                    mem.write(mem.g(semantic), &id.to_le_bytes())?;
+                    let selected = draws::SlotKey { slot: live, ..key };
+                    assert_eq!(source(&mem, selected, &PLANE)?, Some(Source {
+                        semantic, id, texture: 0x40000, record: 0xB0000,
+                        expected: vk::ImageViewType::TYPE_2D,
+                    }));
+                    assert!(source(&mem, selected, &ARRAY)?.is_none());
+                    assert!(source(&mem, selected, &LINE)?.is_none());
+                    assert_eq!(source(&mem, key, &PLANE)?.is_some(), live == slot);
+                }
+            }
+            mem.write(mem.g(semantic), &(slot << 2).to_le_bytes())?;
+            mem.put_u64(0x40028, 0)?;
+            assert!(source(&mem, key, &PLANE)?.is_none());
+            mem.put_u64(0x28, 0xA0000)?;
+            mem.put_u64(0x30000 + offset, 0)?;
+            assert!(source(&mem, key, &PLANE)?.is_none());
+            mem.put_u64(offset, 0x50000)?;
+            mem.put_u64(mem.g(root), 0)?;
+            assert!(source(&mem, key, &PLANE)?.is_none());
+            mem.put_u64(mem.g(root), u64::MAX)?;
+            assert!(source(&mem, key, &PLANE).is_err());
+        }
         Ok(())
     }
 

@@ -2539,3 +2539,11 @@ Normal startup matched 0249A640 serial 41394 with 0134EF90 serial 41404 via 101C
 CS2312 and CS674 recorded two bins. The phase 2 consumer passed the generation, bin range and material bank checks and failed assembling standard_uber_4lyr_dpm_dfm_dm_hbb pass 9. Missing slots A184, A147, B199, B21 and B26 correspond to mounted fields 26, 76, 234, 282 and 302. A146 resolved. No mesh call for this pass or completed world frame. The scan now recognizes bound effect and pass fields on assembly failures.
 
 [Canonical labels](world70zu-names.tsv) verified on reopen. Five pseudo-C entries regenerated with no fallback, eight query copies refreshed and Zword synchronized to revision 45.
+
+### world70zv Tessellated scene and frame bindings
+
+The five absent USER2 fields from world70zu have producer routes. A184 at +D0 (D00E950B) and B199 at +750 (BC851C9B) share the CS2312 setup resource resolver. The graphics path retains the structured record for access declarations and resolves the phase-selected 2D image. A147 at +260 (291C28EC) reads the second rotating shell at C036988 using the worker serial and its own 140h layout. B21 at +8D0 (BBD20F53) follows CDE6AE8 through +8 to texture+28. B26 at +970 (AEAA26D8) uses the saved texture at CD4DFC0 owner+E8. Match live semantic IDs and preserve populated guest slots.
+
+World70zv and world70zvb reached the water epoch wait at 065125D1. Neither selected CS674. The new bindings passed offline tests but live draw assembly is unverified. Both jobs observed clear mask zero at 013541B0. The optional resets cannot substitute for the live simulation writers. In world70zv the first four wet records have compute receipts, 4 and 5 still lack readable writes and 6 has a placed image without a producer receipt.
+
+[Canonical labels](world70zv-names.tsv) verified after reopen. Five pseudo-C entries regenerated with no fallback, eight query copies refreshed and Zword synchronized to revision 46.
