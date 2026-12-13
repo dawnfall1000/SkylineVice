@@ -143,13 +143,14 @@ pub(super) fn begin_scene(
                 Ok(())
             })
         });
-        // A consumer snapshot can diagnose a missing type 82 publication.
-        // Only the producer can supply the actual dispatch and signal.
-        let wet = super::water_batch::inspect(m, env.image);
-        anyhow::bail!(
-            "water scene needs 065125D1 epoch wait, {} declarations={declarations:?} current inputs={wet:?}",
-            inputs()
-        );
+        let receipt = super::water_wet_record::consume(m, env.image, ticket);
+        if declarations.is_err() || receipt.is_err() {
+            let wet = super::water_batch::inspect(m, env.image);
+            anyhow::bail!(
+                "water scene needs 065125D1 epoch wait, {} declarations={declarations:?} receipt={receipt:?} current inputs={wet:?}",
+                inputs()
+            );
+        }
     }
     let count = count.with_context(|| format!("unowned water scene 0651270F, {}", inputs()))?;
     ensure!(

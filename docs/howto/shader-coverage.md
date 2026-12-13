@@ -19,7 +19,11 @@ For a new producer family, derive both sides independently from the catalog or o
 
 Run `py -3.12 -B tools/census/coverage_receipt.py target/world71d` before using saved results. From world71d the verifier checks the summary totals against a full receipt checksum and includes both frame job source tables. Rebuild older receipts. The verifier rehashes the original archive, the ordered boot inputs, comparison files, census inputs and the exact report list committed by the audit. It rejects missing reports, changed content and reordered log identities. Paths are local. Regenerate the audit after moving inputs or when using a receipt from before this check. The checksum detects accidental edits. It cannot authenticate the author or establish that a newer boot has been included.
 
+The runtime index also includes each available Kyty companion `.log` beside its `.log.err`. Both files enter the input hashes. A host exception on the companion stream now appears in the latest blocker list even if the last renderer message looks successful. The two streams have independent line positions. Check `runtime.companions` for missing files.
+
 ## Water input coverage
+
+Use `water_receipts.tsv` to distinguish preparation from recording and consumer acceptance. A paired T0 row needs a unique earlier producer in the same log with the same frame owner, slot, generation, frame epoch, game epoch, output ticket and count. Repeated producers make the result ambiguous. Missing markers may reflect log suppression. Neither a pair nor the dispatch count establishes queue submission or GPU completion. The world71g audit pairs world71gb lines 10615 and 10639 for seven outputs and 22 dispatches.
 
 `wet_packets.tsv` expands each type 82 preflight by log, line, character offset and compact record index. The engine selects four fixed records and up to three optional records with mask bits 1, 2 and 4. Never infer the optional source from a compact index alone. A malformed, truncated or out-of-order batch gets an unresolved row. A new record spelling remains unknown. Check the last log separately from the historical totals in `runtime.last_wet_packets` and `runtime.wet_packets`.
 

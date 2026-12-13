@@ -19,11 +19,16 @@ fn same(a: Access, b: Access) -> bool {
     a.image == b.image && a.format == b.format && a.generation == b.generation && a.alias == b.alias
 }
 
-fn initial(rec: &Recording<'_>, image: usize, a: Access) -> Result<()> {
+fn initial(
+    image: usize,
+    a: Access,
+    verified: &[(vk::Image, chokes::InitialTransfer)],
+) -> Result<()> {
     let state = chokes::tracked_whole_access(image, a.image)?;
     ensure!(
         !a.alias
-            && water_initial::contains(rec, image, a.image)?
+            && chokes::initial_transfer(image, a.image)?
+                .is_some_and(|t| verified.contains(&(a.image, t)))
             && state.is_some_and(|s| s.layout == vk::ImageLayout::TRANSFER_DST_OPTIMAL
                 && s.stage == vk::PipelineStageFlags2::CLEAR
                 && s.access == vk::AccessFlags2::TRANSFER_WRITE),
@@ -34,7 +39,12 @@ fn initial(rec: &Recording<'_>, image: usize, a: Access) -> Result<()> {
     Ok(())
 }
 
-fn validate(rec: &Recording<'_>, image: usize, steps: &[Step; 3]) -> Result<Access> {
+fn validate(
+    rec: &Recording<'_>,
+    image: usize,
+    steps: &[Step; 3],
+    verified: &[(vk::Image, chokes::InitialTransfer)],
+) -> Result<Access> {
     let mut produced: Vec<Access> = Vec::new();
     let mut initial_inputs = Vec::new();
     let mut problems = Vec::new();
@@ -90,7 +100,7 @@ fn validate(rec: &Recording<'_>, image: usize, steps: &[Step; 3]) -> Result<Acce
                 );
                 linked += 1;
             } else if i == 0 {
-                if let Err(e) = initial(rec, image, *a) {
+                if let Err(e) = initial(image, *a, verified) {
                     problems.push(e);
                 }
                 initial_inputs.push(*a);
@@ -152,9 +162,27 @@ pub(super) fn record(
     let steps = [u.step, x, y];
     ctx.select_range(7)?;
     let segment = *ctx.segment().context("missing surface segment")?;
+    // Poll prior fences before borrowing the worker context for recording.
+    let key = crate::startup_output::active_frame_generation()?;
+    let mut verified = Vec::new();
+    let mut missing = Vec::new();
+    for a in steps[0]
+        .accesses
+        .iter()
+        .filter(|a| !a.storage && !a.immutable)
+    {
+        match water_initial::ready(image, a.image, a.format, key, segment) {
+            Ok(receipt) => verified.push((a.image, receipt)),
+            Err(e) => missing.push(format!("{:?} generation {}: {e:#}", a.image, a.generation)),
+        }
+    }
+    ensure!(missing.is_empty(), "surface inputs at {key:?}: {missing:?}");
     services::with_job_recording(&mut |rec| {
-        ensure!(rec.command == segment, "surface command mismatch");
-        let final_write = validate(rec, image, &steps)?;
+        ensure!(
+            rec.key == Some(key) && rec.command == segment,
+            "surface command mismatch"
+        );
+        let final_write = validate(rec, image, &steps, &verified)?;
         let mut barriers = 0;
         for step in &steps {
             let lease: Lease = step.bindings.clone();

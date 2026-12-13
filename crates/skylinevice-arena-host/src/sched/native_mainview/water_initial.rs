@@ -1,128 +1,126 @@
-//! First-init clears recorded on the same primary as the water pass.
-//! These receipts prove provenance only. Consumers still check the latest
-//! whole-image state and order their reads after the transfer.
-use crate::startup_reader_chokes::Recording;
+//! Water first-init transfer provenance. Query retirement outside the frame
+//! owner borrow. The recorder still checks the current whole-image state.
+use crate::startup_reader_chokes::{self as chokes, InitialTransfer};
 use anyhow::{Context, Result, ensure};
-use ash::vk::{self, Handle};
-use std::sync::{Arc, Mutex, Weak};
+use ash::vk;
 use sv_frame::FrameGeneration;
 
-struct Batch {
+fn check(
+    prior: InitialTransfer,
+    format: vk::Format,
     key: FrameGeneration,
     command: vk::CommandBuffer,
-    images: Vec<(usize, u64)>,
-}
-
-static BATCHES: Mutex<Vec<Weak<Batch>>> = Mutex::new(Vec::new());
-
-/// Call after drain_pending_first_init with its initialised image keys.
-pub(crate) fn retain(rec: &mut Recording<'_>, keys: &[(usize, u64)]) -> Result<()> {
-    let Some(key) = rec.key else { return Ok(()) };
-    if keys.is_empty() {
-        return Ok(());
-    }
+    retired: impl FnOnce(FrameGeneration) -> Result<bool>,
+) -> Result<()> {
     ensure!(
-        rec.command != vk::CommandBuffer::null() && rec.frame == key.generation(),
-        "invalid first-init recording identity"
+        prior.format == format && (format != vk::Format::R32_UINT || prior.zero_uint),
+        "incompatible initial clear for {format:?}: {prior:?}"
     );
-    let batch = Arc::new(Batch {
-        key,
-        command: rec.command,
-        images: keys.to_vec(),
-    });
-    // The recording owns the only strong reference. Never call the frame
-    // owner under the index lock or publish a failed retention.
-    let weak = Arc::downgrade(&batch);
-    (rec.retain)(batch)?;
-    let mut batches = BATCHES
-        .lock()
-        .ok()
-        .context("water first-init index poisoned")?;
-    batches.retain(|entry| entry.strong_count() != 0);
-    batches.push(weak);
+    ensure!(
+        prior.command != vk::CommandBuffer::null() && command != vk::CommandBuffer::null(),
+        "missing command buffer for initial clear {prior:?} or reader {command:?}"
+    );
+    if prior.key == key {
+        ensure!(
+            prior.command == command,
+            "initial clear {prior:?} recorded on another command buffer than {command:?}"
+        );
+    } else {
+        ensure!(
+            retired(prior.key)
+                .with_context(|| format!("checking retirement of initial clear {prior:?}"))?,
+            "initial clear {prior:?} has not retired before {key:?}"
+        );
+    }
     Ok(())
 }
 
-fn lookup(
-    batches: &mut Vec<Weak<Batch>>,
-    key: Option<FrameGeneration>,
-    frame: u64,
-    command: vk::CommandBuffer,
+pub(super) fn ready(
     image: usize,
     handle: vk::Image,
-) -> bool {
-    let mut found = false;
-    batches.retain(|entry| {
-        let Some(batch) = entry.upgrade() else {
-            return false;
-        };
-        if Some(batch.key) == key
-            && batch.key.generation() == frame
-            && batch.command == command
-            && image != 0
-            && handle != vk::Image::null()
-            && batch.images.contains(&(image, handle.as_raw()))
-        {
-            found = true;
-        }
-        true
-    });
-    found
-}
-
-pub(super) fn contains(rec: &Recording<'_>, image: usize, handle: vk::Image) -> Result<bool> {
-    let mut batches = BATCHES
-        .lock()
-        .ok()
-        .context("water first-init index poisoned")?;
-    Ok(lookup(
-        &mut batches,
-        rec.key,
-        rec.frame,
-        rec.command,
-        image,
-        handle,
-    ))
+    format: vk::Format,
+    key: FrameGeneration,
+    command: vk::CommandBuffer,
+) -> Result<InitialTransfer> {
+    let context = || {
+        format!(
+            "water initial transfer image={image:#x} handle={handle:?} format={format:?} reader={key:?} command={command:?}"
+        )
+    };
+    let prior = chokes::initial_transfer(image, handle)
+        .with_context(context)?
+        .context("missing initial transfer receipt")
+        .with_context(context)?;
+    check(
+        prior,
+        format,
+        key,
+        command,
+        crate::startup_output::frame_generation_retired,
+    )
+    .with_context(context)?;
+    Ok(prior)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ash::vk::Handle;
+
+    fn transfer() -> InitialTransfer {
+        InitialTransfer {
+            key: FrameGeneration::synthetic(1, 7),
+            command: vk::CommandBuffer::from_raw(2),
+            format: vk::Format::R32_UINT,
+            zero_uint: true,
+        }
+    }
+
+    fn no_query(_: FrameGeneration) -> Result<bool> {
+        panic!("unexpected retirement query")
+    }
 
     #[test]
-    fn exact_recording_and_image_pair_only_until_fence() {
-        let key = FrameGeneration::synthetic(1, 7);
-        let command = vk::CommandBuffer::from_raw(2);
-        let batch = Arc::new(Batch {
-            key,
-            command,
-            images: vec![(3, 4), (5, 6)],
-        });
-        let mut batches = vec![Arc::downgrade(&batch)];
-        let a = vk::Image::from_raw(4);
-        let b = vk::Image::from_raw(6);
-        assert!(lookup(&mut batches, Some(key), 7, command, 3, a));
-        assert!(lookup(&mut batches, Some(key), 7, command, 5, b));
-        for stale in [
-            None,
-            Some(FrameGeneration::synthetic(2, 7)),
-            Some(FrameGeneration::synthetic(1, 8)),
+    fn current_generation_requires_the_same_primary() {
+        let p = transfer();
+        assert!(check(p, p.format, p.key, p.command, no_query).is_ok());
+        assert!(check(p, p.format, p.key, vk::CommandBuffer::from_raw(3), no_query).is_err());
+    }
+
+    #[test]
+    fn another_generation_requires_confirmed_retirement_of_the_producer() {
+        let p = transfer();
+        for key in [
+            FrameGeneration::synthetic(2, 7),
+            FrameGeneration::synthetic(1, 8),
         ] {
-            assert!(!lookup(&mut batches, stale, 7, command, 3, a));
+            assert!(check(p, p.format, key, p.command, |_| Ok(false)).is_err());
+            assert!(check(p, p.format, key, p.command, |_| anyhow::bail!("aborted")).is_err());
+            assert!(
+                check(
+                    p,
+                    p.format,
+                    key,
+                    vk::CommandBuffer::from_raw(3),
+                    |queried| {
+                        assert_eq!(queried, p.key);
+                        Ok(true)
+                    }
+                )
+                .is_ok()
+            );
         }
-        assert!(!lookup(&mut batches, Some(key), 8, command, 3, a));
-        assert!(!lookup(
-            &mut batches,
-            Some(key),
-            7,
-            vk::CommandBuffer::from_raw(9),
-            3,
-            a
-        ));
-        assert!(!lookup(&mut batches, Some(key), 7, command, 5, a));
-        assert!(!lookup(&mut batches, Some(key), 7, command, 3, b));
-        drop(batch);
-        assert!(!lookup(&mut batches, Some(key), 7, command, 3, a));
-        assert!(batches.is_empty());
+    }
+
+    #[test]
+    fn only_uint_requires_explicit_zero_and_format_always_matches() {
+        let mut p = transfer();
+        p.zero_uint = false;
+        assert!(check(p, p.format, p.key, p.command, no_query).is_err());
+        for format in [vk::Format::R16_SFLOAT, vk::Format::R32_SFLOAT] {
+            assert!(check(p, format, p.key, p.command, no_query).is_err());
+            p.format = format;
+            assert!(check(p, format, p.key, p.command, no_query).is_ok());
+        }
     }
 }

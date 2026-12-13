@@ -1790,7 +1790,21 @@ pub fn begin_aliased_compute_write(
     format: vk::Format,
     lease: &Lease,
 ) -> Result<usize> {
-    begin_aliased_write(rec, image_base, image, format, lease, AccessState {
+    begin_aliased_compute_chain(rec, image_base, image, format, lease, 1)
+}
+
+/// Discard every mip of a newly active single-layer storage alias. The caller
+/// supplies the full mip count, proves same-queue ordering, and must overwrite
+/// each level completely before its first read, including mip generation reads.
+pub fn begin_aliased_compute_chain(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    image: vk::Image,
+    format: vk::Format,
+    lease: &Lease,
+    levels: u32,
+) -> Result<usize> {
+    begin_aliased_write(rec, image_base, image, format, lease, levels, AccessState {
         layout: vk::ImageLayout::GENERAL,
         stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
         access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
@@ -1806,7 +1820,7 @@ pub fn begin_aliased_color_clear(
     format: vk::Format,
     lease: &Lease,
 ) -> Result<usize> {
-    begin_aliased_write(rec, image_base, image, format, lease, attachment_state(ImageRole::Color))
+    begin_aliased_write(rec, image_base, image, format, lease, 1, attachment_state(ImageRole::Color))
 }
 
 fn begin_aliased_write(
@@ -1815,8 +1829,10 @@ fn begin_aliased_write(
     image: vk::Image,
     format: vk::Format,
     lease: &Lease,
+    levels: u32,
     destination: AccessState,
 ) -> Result<usize> {
+    ensure!(levels != 0, "empty aliased mip chain");
     ensure!(rec.command != vk::CommandBuffer::null(), "missing alias recording");
     ensure!(image != vk::Image::null(), "missing aliased image");
     let aspect = aspect_of(format);
@@ -1825,7 +1841,7 @@ fn begin_aliased_write(
     (rec.retain)(lease.clone())?;
     // Validate the tracker before emitting either part of this dependency.
     let planned = plan_transition(
-        (image_base, vk::Handle::as_raw(image)), aspect, Some((1, 1)), None, true,
+        (image_base, vk::Handle::as_raw(image)), aspect, Some((levels, 1)), None, true,
         Want::State(destination),
     )?;
     let memory = [vk::MemoryBarrier2::default()
@@ -1929,6 +1945,7 @@ pub mod startup_reader_deferred;
 #[path = "startup_reader_first_init.rs"]
 mod first_init;
 pub use first_init::{
+    InitialTransfer, initial_transfer,
     DrainReport, Dropped, FreshTarget, InitMethod, InitRecorder, VkInit, drain_pending_first_init, drain_pending_with,
     fresh_clear_value, init_method, pending_count, purge_first_init, register_fresh_target,
 };
@@ -2020,7 +2037,16 @@ mod attachment_sync_tests {
         assert_eq!(BARRIERS.with(|out| out.take()), [(discard, color)]);
         assert_eq!(MEMORY.with(|out| out.take()), [(0, 0, all, write, all, write | vk::AccessFlags2::MEMORY_READ)]);
         assert_eq!(tracked_whole_access(BASE, image)?, Some(color));
-        assert_eq!(retained.len(), 2);
+        let chain: vk::Image = vk::Handle::from_raw(0x9_a171);
+        let format = vk::Format::R8G8_SNORM;
+        assert!(begin_aliased_compute_chain(&mut rec, BASE, chain, format, &lease, 0).is_err());
+        assert!(!image_tracked(BASE, chain)?);
+        assert_eq!(begin_aliased_compute_chain(&mut rec, BASE, chain, format, &lease, 4)?, 2);
+        assert_eq!(MEMORY.with(|out| out.take()), [(0, 0, all, write, all, write | vk::AccessFlags2::MEMORY_READ)]);
+        assert_eq!(BARRIERS.with(|out| out.take()), [(discard, writer)]);
+        assert_eq!(tracked_runs(BASE, chain)?, [(0, 4, 0, 1, Some(writer.layout))]);
+        assert_eq!(tracked_whole_access(BASE, chain)?, Some(writer));
+        assert_eq!(retained.len(), 3);
         assert!(Arc::ptr_eq(&lease, &retained[0]));
         retire_image(BASE)?;
         Ok(())

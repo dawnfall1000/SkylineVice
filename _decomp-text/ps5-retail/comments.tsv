@@ -3912,6 +3912,7 @@ va	kind	text
 062C8AF0	func_rpt	rmap r63: rmap[environment|inferred] render.water: releases camera constant records (evidence: caller 0650FED0)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062C8B00>0330C590 ReleaseCameraConstantResourceRecordBacking, 062C8AF4>041F0610, 062C8B69>039CED50; callers 0650FED0@065104F1; data 062C8AF9>0B3D3858, 062C8B05>0B3D3590; ELF FDE 0965CFE8, IDA end 062C8CB0; [062C8A)\nr66 [r62-w2-03] Role/alias: WaterSlotsTeardown_062C8AF0. Inferred: from WaterSystem_ReleaseResources @065104F1.
 062CA910	func_rpt	rmap r63: rmap[effects|inferred] render.water: Consumer of effect pointer(s) water_shading@0B3D3898 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0B3D3898)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062CAA02>01209E40, 062CAA12>003ED480, 062CAA17>064398F0; callers 065153B0@06519542; data 062CA92D>0A3E9C98, 062CA959>0BF6DD25; ELF FDE 0965D0E8, IDA end 062CBCCD; [062CA910,062CBCCD); 1101 decoded instructions)
 062CC870	func_rpt	rmap r63: rmap[effects|inferred] render.water: Consumer of effect pointer(s) water_shading@0B3D3898 (draw/dispatch/bind or technique-selector consumer) (evidence: code xref to effect global(s) 0B3D3898)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 062CC931>01209E40, 062CCABD>0021EC00, 062CCC71>01202760; callers 065153B0@065165C7; data 062CC87B>0A3E9C98, 062CC897>0BF6DD25; ELF FDE 0965D164, IDA end 062CCE28; [062CC870,062CCE28); 321 decoded instructions)
+062CDE90	func_rpt	world71g [cfa4173bdc59:5] | 062CE2A4 and 062CF4E3 share this CS2902 dispatch. Bind argument offsets 30h and 40h at B3D39B2 and B3D39B4. Runs before patch count test in the main route.
 062CE1B0	func_rpt	world70o [d436be251eec:10] | 062D9BEA. Uses 062CED50, 062CDE90 and 062CF030, issues 00920B80 and 00923CB0, restores camera at 062CEAEC.
 062CF3B0	func_rpt	world70o [d436be251eec:11] | 062D9DDB conditional on bit 8 at [D65C1D0]+5E00. Shares scene helpers with 062CE1B0. 00923CB0 at 062CF9AA.
 062D5EE0	func_rpt	world66x [199465fd600f:4] | 064892E0 supplies 0BF63EE0. Initializes the vptr at +0 and child state. The water renderer later publishes this same object at 0650D352.
@@ -113399,6 +113400,8 @@ va	kind	text
 0299DE94	line_rpt	DeclareRow180Effect_0299DE94. Static ledger, stock/replay: rtdirectionalshadows / _bvh8. Local +C80/+CF8 only; 0299DE99 publishes [rbx+240], dynamically selected RDI name at 0299DE8E. The containing object (not the raw effect pointer) leaves by tail 0299E1DD -> 038DB7C0; that helper itself touches only its +0/+4/+8 vector header, not +240. Other enclosing-owner reads unresolved. Next: Directional-shadow owner 0299DE70 under 02F2F9A0; preserve the BVH8 gate and resolve readers of the owner slot before admission. Source: target/handoff-row180-effects2.md.
 0299E220	line_rpt	r51-t6: Effect pointer [0B3D3958], technique bytes at 0B3D3960..6B reused by row-181 0650E7C2..0650EE4D. | [ida-queue-r48-o2.json]
 0299E229	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0299E278	line_rpt	world71g [cfa4173bdc59:2] | Technique DFD265FA from 0299E265. Main effect 850 WMG_ClearPatches variation zero uses CS2902.
+0299E293	line_rpt	world71f [6c888dc2e0f6:2] | Store matching index for BF0780B4 from 0299E280 or FF. Main FXDB effect 850 WMG_GeneratePatches. Sibling selector at +1 is BE979C7C.
 0299E89D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0299E8C1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0299EB5E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -130014,8 +130017,10 @@ va	kind	text
 031611EF	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
 03161F49	line_rpt	world70q [46c09f67024c:9] | 011F5120 with ESI 34h before the water gate. Within the 31h..66h interval.
 0316208C	line_rpt	world70p [9e7de357226b:3] | From 03161F99 when BF5F4E3 zero, require BF5F4DC == 1 and BF5F4DE bit 0. BF5F4E2 selects compute versus graphics context.
-031621CA	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000
+03162104	line_rpt	world71e [20d297c3e5e2:2] | Mode BF5F4E2 nonzero. Call 00259DA0 on BF68960 with TLS graphics context and 01F3ABC0 visitor. After pending operations 00259F55 releases E7BB964 to ticket+50 before the 031621CA compute wait. This is inside job 82.
+031621CA	line_rpt	call libSceAgc/libSceAgc sceAgcAcbWaitRegMem, NID htn36gPnBk4, target ELF VA 0x8f69000\nworld71e [20d297c3e5e2:3] | Wait for BF68960 ticket+50 at E7BB964 after the same job releases its input. Separate from BF68968 signalled at 031637DF for the main view.
 03162324	line_rpt	world70p [9e7de357226b:5] | Stack+1F0 four records at stride 30h followed by up to three from DC8B848 mask. Pair at +20/+28 carries output and view.
+031627BE	line_rpt	world71g [cfa4173bdc59:4] | BF6E088 low dword supplies record size when mask bit one selects BF6E140. Dispatch uses the logical size independently of the BF68E70 native output dimensions. world71f size 512 and output 256 by 256.
 0316289C	line_rpt	world70zp [4f477b4135b1:7] | DA97B18 plus 8 selects source backing for final wet record on mask bit 4. Null wrapper takes E769EF0 fallback at 03162955.
 031629CE	line_rpt	world70p [9e7de357226b:6] | For each work item call slot 1B0 with output and kind 5. All outputs precede the first dispatch.
 03162A1A	line_rpt	world70p [9e7de357226b:7] | Source sampled via texture+28 at B3D3B40, output B3D3B42, optional second texture B3D3B44. 16 bytes at B3D3B46 contain size and two reciprocal coefficients then zero.
@@ -233016,8 +233021,12 @@ va	kind	text
 062CDAF9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CDC62	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CDC6E	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+062CE124	line_rpt	world71g [cfa4173bdc59:6] | WMG_ClearPatches one group on all axes. Mounted CS2902 stores 16 bytes at 0,20h,40h in first descriptor and at 0,20h in second. Do not clear the intervening fields.
 062CE1C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062CE2B0	line_rpt	world71f [6c888dc2e0f6:5] | Test dword at argument RDX+4 after 062CDE90. Zero exits to 062CEB62 before both patch dispatches. Distinct from receiver+30E8 tile queue.
 062CE2E1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062CE751	line_rpt	world71f [6c888dc2e0f6:6] | GeneratePatches variation 1 plus 2 times byte at R8+48 from entry. CS2904 or CS2906 for flags 0 and 1. Direct groups X from argument RDX+4, Y and Z one.
+062CEA4D	line_rpt	world71f [6c888dc2e0f6:7] | GeneratePatches variation 4 plus same flag. Both 4 and 5 select CS2907 with indirect argument from original R8+28 and offset 20h.
 062CEB62	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CED38	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CF044	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -233099,6 +233108,7 @@ va	kind	text
 062D79D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D922C	line_rpt	world70o [d436be251eec:9] | Clear receiver+30E8 and call 025E9DE0(true) before copying current camera for 01963F50.
 062D9251	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+062D9BEA	line_rpt	world71f [6c888dc2e0f6:4] | Receiver R13. Argument RDX points at +48, R8 at +58. Empty tile path 062D7A04 still reaches this camera and patch path.
 062D9DE0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062D9E55	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062D9FE4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -237019,6 +237029,9 @@ va	kind	text
 0650D2A0	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0650D30C	line_rpt	world66x [199465fd600f:8] | RBX points to 0BF63EE0 across InitWaterMicroGeomAndWaterPoolAndWaterBucketEffects and the later publication.
 0650D352	line_rpt	world66x [199465fd600f:9] | Publish object address 0BF63EE0 in 0BF68970. The latter is a pointer to the object rather than a second vtable.
+0650D3B5	line_rpt	world71e [20d297c3e5e2:4] | Pass address BF68958 and hash A53B890A to 02F38DC0 with lanes 2 and 1. Early job 0249AEB2 to billboard wait 01350927.
+0650D3D0	line_rpt	world71e [20d297c3e5e2:5] | Pass address BF68960 and hash 978CC0FF to 02F38DC0 with lanes 1 and 2. Graphics release to compute wait in job 82.
+0650D3EB	line_rpt	world71e [20d297c3e5e2:6] | Pass address BF68968 and hash 4D3C273F to 02F38DC0 with lanes 2 and 1. Job 82 release to main view.
 0650E095	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
 0650E0CF	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0650E1BF	line_rpt	call libc/libc strlen, NID j4ViWNHEgww, target ELF VA 0x8f66580
@@ -359589,6 +359602,8 @@ va	kind	text
 0B3D3930	line_rpt	r51-t6: r48-o1: 03948FC0('water_micro_geom') at 041DA07B; 041DA087 dereferences without null test. | [ida-queue-r48-o1.json]\nrmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_micro_geom" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 041DA07B; 1 code readers)\nrmap[sweep-90|inferred] render.water: Water Micro Geom Effect (existing analyst label) (evidence: IDA prior comment: r51-t6: r48-o1: 03948FC0('water_micro_geom') at 041DA07B; 041DA087 dereferences without null test. | [ida-queue-r48-o1.json]; IDA refs 041DA080 (InitRetailWaterShadingSurfaceDetail))
 0B3D3950	line_rpt	r51-t6: r48-o1: 025263C0 InternRenderConfiguration result (041DA074); 0 when technique entry or its +8 is null. | [ida-queue-r48-o1.json]\nrmap r63: rmap[sweep-90|inferred] render.water: Water Surface Detail Render Config (existing analyst label) (evidence: IDA prior comment: r51-t6: r48-o1: 025263C0 InternRenderConfiguration result (041DA074); 0 when technique entry or its +8 is null. | [ida-queue-r48-o1.json]; IDA refs 0134B3E7 (WaterSurfaceDetailDrawPass), 0134B47B (Wate)
 0B3D3958	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_micro_geom_renderer" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299E240; 17 code readers)
+0B3D3960	line_rpt	world71g [cfa4173bdc59:3] | Set by 0299E278 and read at 062CDFB9 before the shared water patch reset.
+0B3D3961	line_rpt	world71f [6c888dc2e0f6:3] | Technique index read at 062CE5D1 and 062CE8F1. Main FXDB passes 1 through 6. Variations 4 and 5 share CS2907.
 0B3D39D8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_hierarchical_transmittance_occluders" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949CDD; 1 code readers)
 0B3D39E8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_underwater_mask_mesh_helper" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949E3D; 10 code readers)
 0B3D39F0	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_underwater_mask" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 062C78E9; 12 code readers)

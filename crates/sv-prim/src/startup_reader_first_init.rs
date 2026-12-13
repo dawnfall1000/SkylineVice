@@ -45,6 +45,24 @@ impl FreshTarget {
     }
 }
 
+/// Exact first transfer recorded for a still-untouched image. Cross-frame
+/// users must separately check completion on the issuing frame owner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InitialTransfer {
+    pub key: sv_frame::FrameGeneration,
+    pub command: vk::CommandBuffer,
+    pub format: vk::Format,
+    pub zero_uint: bool,
+}
+
+pub fn initial_transfer(base: usize, image: vk::Image) -> Result<Option<InitialTransfer>> {
+    let key = (base, vk::Handle::as_raw(image));
+    with_state(|s| {
+        if s.partial_uploads.contains(&key) { return None; }
+        s.images.get(&key)?.initial
+    })
+}
+
 struct Pending {
     target: FreshTarget,
     /// Weak: the queue never keeps an image alive; a retired image is skipped.
@@ -303,6 +321,20 @@ impl InitRecorder for VkInit<'_, '_> {
                         InitClear::DepthStencil { depth, stencil } => rec.device.cmd_clear_depth_stencil_image(
                             rec.command, t.image, dst.layout, &vk::ClearDepthStencilValue { depth, stencil }, &[range]),
                     }
+                }
+                if let Some(frame) = rec.key {
+                    let receipt = InitialTransfer {
+                        key: frame,
+                        command: rec.command,
+                        format: t.format,
+                        zero_uint: value == InitClear::ColorZeroUint,
+                    };
+                    with_state(|s| -> Result<()> {
+                        let tracker = s.images.get_mut(&key).context("first clear lost image tracker")?;
+                        ensure!(tracker.uniform() == Some(dst), "first clear lost transfer state");
+                        tracker.initial = Some(receipt);
+                        Ok(())
+                    })??;
                 }
                 Ok(())
             }

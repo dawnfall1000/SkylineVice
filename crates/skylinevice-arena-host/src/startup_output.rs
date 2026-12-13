@@ -1601,8 +1601,8 @@ pub(crate) unsafe fn begin_job_frame_recording(image: *mut u8) -> Result<Option<
     if fresh {
         // Same first-use clears as the regular begin, before any job opens a rendering scope.
         crate::startup_reader_chokes::with_recording(image as usize, &mut |rec| {
-            let cleared = crate::startup_reader_chokes::drain_pending_first_init(rec)?;
-            crate::native_mainview::water_initial::retain(rec, &cleared.initialised)
+            crate::startup_reader_chokes::drain_pending_first_init(rec)?;
+            Ok(())
         })
         .context("pending native target first initialisation at early job frame begin")?;
     }
@@ -5254,9 +5254,7 @@ unsafe fn begin_owned_frame_with(
         // above (an uploaded image is tracked and its entry dropped untouched).
         let mut report = None;
         crate::startup_reader_chokes::with_recording(image as usize, &mut |rec| {
-            let cleared = crate::startup_reader_chokes::drain_pending_first_init(rec)?;
-            crate::native_mainview::water_initial::retain(rec, &cleared.initialised)?;
-            report = Some(cleared);
+            report = Some(crate::startup_reader_chokes::drain_pending_first_init(rec)?);
             Ok(())
         })
         .context("pending native target first initialisation at frame begin")?;

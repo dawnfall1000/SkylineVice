@@ -97,14 +97,21 @@ def wet_packets(line):
             yield match.start(), i, status, detail
 
 
-def audit_runtime(output: Path, logs: list[Path], events):
+def companions(logs):
+    """Kyty puts the fault context and exception PC on the other stream."""
+    return [p.with_suffix("") for p in logs if p.name.endswith(".log.err")
+            and p.with_suffix("").is_file() and p.with_suffix("") not in logs]
+
+
+def audit_runtime(output: Path, logs: list[Path], events, *, companion_logs=()):
     """Index all lines, including joined lines with independent failure markers.
 
     Byte offsets and SHA-256 refer to the raw line without its terminator.
     Marker offsets count characters from zero after UTF-8 replacement decoding.
     Each histogram counts a marker class at most once per source line.
     """
-    if len({log.name.casefold() for log in logs}) != len(logs):
+    streams = [*logs, *companion_logs]
+    if len({log.name.casefold() for log in streams}) != len(streams):
         raise ValueError("duplicate boot log basename")
     pending = {}
     for key, hits in events.items():
@@ -133,7 +140,7 @@ def audit_runtime(output: Path, logs: list[Path], events):
         lines = csv.writer(index, delimiter="\t", lineterminator="\n")
         lines.writerow(["log", "line", "byte_offset", "byte_length", "sha256", "status",
                         "kind", "effect", "pass", "marker_char_offsets"])
-        for log in logs:
+        for log in streams:
             data = log.read_bytes()
             n = 0
             for n, (offset, raw) in enumerate(raw_lines(data), 1):
@@ -164,11 +171,12 @@ def audit_runtime(output: Path, logs: list[Path], events):
                     status = "unmatched" if matches else "unclassified"
                 joined.update(name for name, pos in matches if pos == credited)
                 gaps = [(name, pos) for name, pos in matches if pos != credited]
-                if log == logs[-1]:
+                if log == logs[-1] or (log in companion_logs and log == logs[-1].with_suffix("")):
                     for name, pos in gaps:
                         if name not in ("failure", "skip", "dependency"):
                             continue
-                        tier = 0 if _STOP.match(line, pos) else 1 if name == "failure" else 2
+                        fault = name == "failure" and line[:pos].endswith("Unhandled host ")
+                        tier = 0 if fault or _STOP.match(line, pos) else 1 if name == "failure" else 2
                         excerpt = line[max(0, pos - 120):pos + EXCERPT - 120]
                         blockers.append((tier, log.name, n, pos, name, " ".join(excerpt.split())))
                 leads.update({name for name, _ in gaps})
@@ -199,4 +207,4 @@ def audit_runtime(output: Path, logs: list[Path], events):
         for row in sorted(blockers, key=lambda r: (r[0], r[2], r[3])):
             writer.writerow(row)
             ranked[str(row[0])] += 1
-    return {**counts, "last_blocker_candidates": dict(ranked), "wet_packets": dict(wet), "last_wet_packets": dict(latest), "inputs": inputs, "unjoined_markers": dict(leads), "joined_markers": dict(joined)}
+    return {**counts, "companions": [p.name for p in companion_logs], "last_blocker_candidates": dict(ranked), "wet_packets": dict(wet), "last_wet_packets": dict(latest), "inputs": inputs, "unjoined_markers": dict(leads), "joined_markers": dict(joined)}

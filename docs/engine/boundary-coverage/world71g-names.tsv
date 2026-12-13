@@ -1,0 +1,6 @@
+va	name	kind	comment
+0299E278	PublishWaterClearPatchesSelector	code	Technique DFD265FA from 0299E265. Main effect 850 WMG_ClearPatches variation zero uses CS2902.
+0B3D3960	WaterClearPatchesSelector	data	Set by 0299E278 and read at 062CDFB9 before the shared water patch reset.
+031627BE	StoreWetFirstOptionalLogicalSize	code	BF6E088 low dword supplies record size when mask bit one selects BF6E140. Dispatch uses the logical size independently of the BF68E70 native output dimensions. world71f size 512 and output 256 by 256.
+062CDE90	RecordWaterPatchBufferReset	function	062CE2A4 and 062CF4E3 share this CS2902 dispatch. Bind argument offsets 30h and 40h at B3D39B2 and B3D39B4. Runs before patch count test in the main route.
+062CE124	DispatchWaterPatchBufferReset	code	WMG_ClearPatches one group on all axes. Mounted CS2902 stores 16 bytes at 0,20h,40h in first descriptor and at 0,20h in second. Do not clear the intervening fields.

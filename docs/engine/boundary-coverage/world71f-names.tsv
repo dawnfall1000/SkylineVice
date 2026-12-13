@@ -1,0 +1,7 @@
+va	name	kind	comment
+0299E293	PublishWaterGeneratePatchesSelector	code	Store matching index for BF0780B4 from 0299E280 or FF. Main FXDB effect 850 WMG_GeneratePatches. Sibling selector at +1 is BE979C7C.
+0B3D3961	WaterGeneratePatchesSelector	data	Technique index read at 062CE5D1 and 062CE8F1. Main FXDB passes 1 through 6. Variations 4 and 5 share CS2907.
+062D9BEA	InvokeWaterMainPatchPasses	code	Receiver R13. Argument RDX points at +48, R8 at +58. Empty tile path 062D7A04 still reaches this camera and patch path.
+062CE2B0	TestWaterPatchWorkCount	code	Test dword at argument RDX+4 after 062CDE90. Zero exits to 062CEB62 before both patch dispatches. Distinct from receiver+30E8 tile queue.
+062CE751	DispatchWaterPatchWritingJobs	code	GeneratePatches variation 1 plus 2 times byte at R8+48 from entry. CS2904 or CS2906 for flags 0 and 1. Direct groups X from argument RDX+4, Y and Z one.
+062CEA4D	DispatchIndirectWaterPatchExecution	code	GeneratePatches variation 4 plus same flag. Both 4 and 5 select CS2907 with indirect argument from original R8+28 and offset 20h.

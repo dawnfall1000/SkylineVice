@@ -16,7 +16,8 @@ if __package__:
     from .shallow_coverage import read_shallow
     from .isa_coverage import prioritize, inspect_isa
     from .job_coverage import audit_jobs
-    from .runtime_gaps import audit_runtime
+    from .runtime_gaps import audit_runtime, companions
+    from .water_receipts import audit_water
     from .archive_raw import MEMBERS, read_archive
 else:
     import coverage_matrix, coverage_receipt
@@ -24,7 +25,8 @@ else:
     from shallow_coverage import read_shallow
     from isa_coverage import prioritize, inspect_isa
     from job_coverage import audit_jobs
-    from runtime_gaps import audit_runtime
+    from runtime_gaps import audit_runtime, companions
+    from water_receipts import audit_water
     from archive_raw import MEMBERS, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dump_path import shader_argument
@@ -252,7 +254,8 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
           "missing control-flow walk or patch interior scan")
     repo = Path(__file__).resolve().parents[2]
     graph = repo / "crates/sv-frame/src/frame_graph"
-    inputs = [graph / "job_table.rs", graph / "jobs.rs"] + list(logs) + [batch / "model.tsv", batch / "proxy.tsv"]
+    companion_logs = companions(logs)
+    inputs = companion_logs + [graph / "job_table.rs", graph / "jobs.rs"] + list(logs) + [batch / "model.tsv", batch / "proxy.tsv"]
     if boundary["status"] == "inventoried":
         inputs.extend(batch / f for f in ("uncovered.tsv", "edges.tsv", "frontier.tsv", "addresses.tsv", "boundary.json"))
     if boundary.get("walk"):
@@ -288,9 +291,10 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["evidence"] = write_evidence(root, catalogs, rows(root / "decode.tsv"),
                                          tests, events, warm, logs)
     summary["jobs"] = audit_jobs(repo, root, logs)
+    summary["water"] = audit_water(root, logs)
     summary["runtime"] = audit_runtime(root, logs, {
         k: events.get(k, []) + [("prewarm_" + s, log, n) for s, log, n in warm.get(k, [])]
-        for k in events.keys() | warm.keys()})
+        for k in events.keys() | warm.keys()}, companion_logs=companion_logs)
     print("Latest unjoined blocker candidates by priority", summary["runtime"]["last_blocker_candidates"])
     techniques(root, catalogs, tests, events)
     summary["observations"] = Counter(k for hits in events.values() for k, _, _ in hits)
@@ -329,7 +333,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:

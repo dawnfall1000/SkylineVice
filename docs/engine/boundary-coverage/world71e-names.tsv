@@ -1,0 +1,6 @@
+va	name	kind	comment
+03162104	ReleaseWaterUpdateInputEpoch	code	Mode BF5F4E2 nonzero. Call 00259DA0 on BF68960 with TLS graphics context and 01F3ABC0 visitor. After pending operations 00259F55 releases E7BB964 to ticket+50 before the 031621CA compute wait. This is inside job 82.
+031621CA	call_sceAgcAcbWaitRegMem_31621ca	code	Wait for BF68960 ticket+50 at E7BB964 after the same job releases its input. Separate from BF68968 signalled at 031637DF for the main view.
+0650D3B5	RegisterWaterEarlyQueueTicket	code	Pass address BF68958 and hash A53B890A to 02F38DC0 with lanes 2 and 1. Early job 0249AEB2 to billboard wait 01350927.
+0650D3D0	RegisterWaterUpdateInputTicket	code	Pass address BF68960 and hash 978CC0FF to 02F38DC0 with lanes 1 and 2. Graphics release to compute wait in job 82.
+0650D3EB	RegisterWaterViewEpochTicket	code	Pass address BF68968 and hash 4D3C273F to 02F38DC0 with lanes 2 and 1. Job 82 release to main view.

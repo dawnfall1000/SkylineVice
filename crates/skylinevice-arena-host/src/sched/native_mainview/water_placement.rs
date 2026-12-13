@@ -200,6 +200,19 @@ pub(super) fn transform(
     Ok((dst, src))
 }
 
+pub(super) fn levels(image: usize, backing: usize, output: &WaterView) -> Result<u32> {
+    let key = TransientKey::Guest { backing };
+    let root = find_placed_transient(image as *const u8, key)?.context("missing wet output")?;
+    ensure!(root.key == key && root.generation == output.generation
+        && root.descriptor.generation == root.generation && (root.first_pass..=root.last_pass).contains(&WET),
+        "wet output generation changed");
+    match root.handle {
+        PlacedHandle::Image { image, format, mip_levels, .. }
+            if image == output.image && format == output.format => Ok(mip_levels),
+        _ => bail!("wet backing no longer names output"),
+    }
+}
+
 fn resolve(
     image: usize,
     backing: usize,

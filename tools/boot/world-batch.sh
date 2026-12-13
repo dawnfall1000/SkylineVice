@@ -73,6 +73,7 @@ if [[ "$ret" == 0 ]]; then
     py -3.12 -B tools/census/test_boundary_coverage.py || ret=1
     py -3.12 -B tools/census/test_job_coverage.py || ret=1
     py -3.12 -B tools/census/test_runtime_gaps.py || ret=1
+    py -3.12 -B tools/census/test_water_receipts.py || ret=1
     py -3.12 -B tools/census/test_archive_coverage.py || ret=1
     py -3.12 -B tools/census/test_shallow_coverage.py || ret=1
     py -3.12 -B tools/census/test_isa_ranges.py || ret=1

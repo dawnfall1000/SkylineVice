@@ -239,6 +239,8 @@ pub(crate) fn compute_plan(views: &[ViewUse]) -> Result<ComputePlan> {
 pub(crate) struct ImageTracker {
     layout: SubresourceTracker,
     defined: HashMap<u32, SubresourceTracker>,
+    // Lifetime follows this image tracker, including deferred lease release.
+    pub(super) initial: Option<super::InitialTransfer>,
     pub(super) fresh: Option<super::FreshTarget>,
 }
 
@@ -259,6 +261,7 @@ impl ImageTracker {
     }
 
     pub fn set_all(&mut self, state: Option<AccessState>) {
+        self.initial = None;
         self.layout.set_all(state);
         self.defined.clear(); // adoption writes every aspect, seed from layout on next use
     }
@@ -282,6 +285,8 @@ impl ImageTracker {
                 .or_insert_with(|| self.layout.clone());
         }
         let barriers = self.layout.plan(range, want, discard)?;
+        // A later identical clear is still a different producer.
+        self.initial = None;
         for (&bit, t) in &mut self.defined {
             if defined_aspects.as_raw() & bit != 0 {
                 t.plan(range, want, discard)?;
@@ -336,6 +341,30 @@ impl ImageTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_identical_clear_cannot_inherit_initial_provenance() {
+        let mut tracker = ImageTracker::default();
+        let state = AccessState {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        let receipt = super::super::InitialTransfer {
+            key: sv_frame::FrameGeneration::synthetic(1, 2),
+            command: vk::CommandBuffer::from_raw(3),
+            format: vk::Format::R32_UINT,
+            zero_uint: true,
+        };
+        tracker.set_all(Some(state));
+        tracker.initial = Some(receipt);
+        tracker.plan(None, Want::State(state), true, vk::ImageAspectFlags::COLOR).unwrap();
+        assert_eq!(tracker.uniform(), Some(state));
+        assert!(tracker.initial.is_none());
+        tracker.initial = Some(receipt);
+        tracker.set_all(Some(state));
+        assert!(tracker.initial.is_none());
+    }
 
     fn view(mip: u32, mips: u32, layer: u32, sampled: bool) -> ViewUse {
         ViewUse {

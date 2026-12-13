@@ -306,6 +306,17 @@ pub(crate) fn billboard_queue(image: usize, tls: usize, job: JobRef) -> Result<(
     Ok(())
 }
 
+pub(crate) fn wet_update(image: usize, ctx: &mut sv_frame::frame_graph::JobCtx<'_>) -> Result<()> {
+    use sv_frame::recording_scope::{Domain, Producer, with_child};
+    let m = ImageMemory::live()?;
+    if let Some(Route::Wet { dependency }) = select(&m, &ctx.job)? {
+        let job = ctx.job;
+        with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
+            || super::water_wet_record::record(&m, image, ctx, dependency))??;
+    }
+    Ok(())
+}
+
 pub(crate) fn observe(image: usize, tls: usize, job: &JobRef) {
     if !matches!(job.fn_va, EARLY | BILLBOARD | TAIL) {
         return;

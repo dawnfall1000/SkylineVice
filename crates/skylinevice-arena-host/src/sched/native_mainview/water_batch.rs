@@ -27,7 +27,7 @@ pub(super) struct Mip {
     pub(super) outputs: Vec<WaterView>,
 }
 
-fn capture(m: &dyn TitleMemory, image: usize, r: Record, programs: &Programs) -> Result<Chain> {
+pub(super) fn capture(m: &dyn TitleMemory, image: usize, r: Record, programs: &Programs) -> Result<Chain> {
     let wet = programs.wet_program(r.extra.is_some());
     let source = water_sources::acquire(m, image, r.source);
     let extra = r

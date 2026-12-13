@@ -51,6 +51,16 @@ class RuntimeGaps(unittest.TestCase):
         self.assertEqual(int(rows[0]["marker_char_offset"]), rows[0]["excerpt"].index("failed"))
         self.assertTrue(all(r["log"] == self.log.name for r in rows))
 
+    def test_kyty_companion_fault_survives_quiet_renderer_log(self):
+        renderer = self.root / "boot.log.err"
+        renderer.write_text("model inputs")
+        host = renderer.with_suffix("")
+        host.write_text("Unhandled host exception: pc=0x908bd3a40")
+        result = audit_runtime(self.root, [renderer], {}, companion_logs=[host])
+        self.assertEqual(result["last_blocker_candidates"], {"0": 1})
+        self.assertEqual(result["companions"], [host.name])
+        self.assertIn("0x908bd3a40", (self.root / "blockers.tsv").read_text())
+
     def test_partition(self):
         data = (b"other text\xff\r\nobserved model mesh indirect recorded:\r"
                 b"native model phase 0 refused: no identity\n"

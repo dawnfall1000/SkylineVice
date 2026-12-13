@@ -69195,6 +69195,8 @@ va	name	kind
 0299DE94	DeclareRow180Effect_0299DE94	code
 0299E220	PublishWaterMicroGeometryTechniqueSelectors	function
 0299E229	reference___stack_chk_guard_299e229	code
+0299E278	PublishWaterClearPatchesSelector	code
+0299E293	PublishWaterGeneratePatchesSelector	code
 0299E89D	call___stack_chk_fail_299e89d	code
 0299E8C1	reference___stack_chk_guard_299e8c1	code
 0299EB5E	reference___stack_chk_guard_299eb5e	code
@@ -81990,8 +81992,10 @@ va	name	kind
 031611EF	call_log2f_31611ef	code
 03161F49	SelectPhase82WaterRange	code
 0316208C	CheckPhase82WaterUpdate	code
+03162104	ReleaseWaterUpdateInputEpoch	code
 031621CA	call_sceAgcAcbWaitRegMem_31621ca	code
 03162324	AssembleWetUpdateRecords	code
+031627BE	StoreWetFirstOptionalLogicalSize	code
 0316289C	SelectWetUpdateSurfaceWaveInput	code
 031629CE	DeclareWetUpdateOutputs	code
 03162A1A	BindWetUpdateInputs	code
@@ -167853,9 +167857,14 @@ va	name	kind
 062CCE41	reference___stack_chk_guard_62cce41	code
 062CDAF9	reference___stack_chk_guard_62cdaf9	code
 062CDC62	call___stack_chk_fail_62cdc62	code
+062CDE90	RecordWaterPatchBufferReset	function
+062CE124	DispatchWaterPatchBufferReset	code
 062CE1B0	RenderWaterSceneMainPasses	function
 062CE1C4	reference___stack_chk_guard_62ce1c4	code
+062CE2B0	TestWaterPatchWorkCount	code
 062CE2E1	call_memcpy_62ce2e1	code
+062CE751	DispatchWaterPatchWritingJobs	code
+062CEA4D	DispatchIndirectWaterPatchExecution	code
 062CEB62	reference___stack_chk_guard_62ceb62	code
 062CED38	call___stack_chk_fail_62ced38	code
 062CF044	reference___stack_chk_guard_62cf044	code
@@ -167931,6 +167940,7 @@ va	name	kind
 062D79D4	reference___stack_chk_guard_62d79d4	code
 062D922C	FinishWaterTilesDeclareSceneGrid	code
 062D9251	call_memcpy_62d9251	code
+062D9BEA	InvokeWaterMainPatchPasses	code
 062D9DE0	reference___stack_chk_guard_62d9de0	code
 062D9E55	call___stack_chk_fail_62d9e55	code
 062D9EB0	BindActiveWaterViewHistoryPair	function
@@ -171419,6 +171429,9 @@ va	name	kind
 0650D2A0	call_memcpy_650d2a0	code
 0650D30C	SelectWaterSystemForRow181	code
 0650D352	PublishActiveWaterViewSystem	code
+0650D3B5	RegisterWaterEarlyQueueTicket	code
+0650D3D0	RegisterWaterUpdateInputTicket	code
+0650D3EB	RegisterWaterViewEpochTicket	code
 0650E095	call_strlen_650e095	code
 0650E0CF	call_memcpy_650e0cf	code
 0650E1BF	call_strlen_650e1bf	code
@@ -269136,6 +269149,8 @@ va	name	kind
 0B3D3930	g_WaterMicroGeomEffect	data
 0B3D3950	g_WaterSurfaceDetailRenderConfig	data
 0B3D3958	g_WaterMicroGeomRendererEffect	data
+0B3D3960	WaterClearPatchesSelector	data
+0B3D3961	WaterGeneratePatchesSelector	data
 0B3D39D8	g_WaterHierarchicalTransmittanceOccludersEffect	data
 0B3D39E8	g_WaterUnderwaterMaskMeshHelperEffect	data
 0B3D39F0	g_WaterUnderwaterMaskEffect	data
