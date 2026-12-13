@@ -211,6 +211,9 @@ pub(super) struct Batch {
     failed: BTreeSet<usize>,
     draws: Vec<Draw>,
     primary: Vec<PrimaryGeometry>,
+    // Queue ordinal preserves repeated objects without duplicating placements
+    // for every geometry in each model.
+    placements: BTreeMap<u32, super::rt_placements::Group>,
     sources: BTreeMap<InstanceSource, usize>,
     materials: BTreeMap<usize, (u32, u32)>,
     errors: BTreeMap<String, usize>,
@@ -240,6 +243,14 @@ impl Batch {
             })
             .map_err(|e| *self.errors.entry(format!("instance {e:#}")).or_default() += 1)
             .ok();
+        if matches!(item.kind, 6 | 27) {
+            match super::rt_placements::group(m, scene, item) {
+                Ok(list) => {
+                    self.placements.insert(item.ordinal, list);
+                }
+                Err(e) => *self.errors.entry(format!("placement {e:#}")).or_default() += 1,
+            }
+        }
         for entry in rt_model::candidates(m, scene, set)? {
             let g = entry.geometry;
             if !self.failed.contains(&g) && !self.banks.contains_key(&g) {
@@ -330,12 +341,31 @@ impl Batch {
                 .entry((draw.instance.kind, row.opaque, row.second))
                 .or_insert(0usize) += 1;
         }
+        let placements = self
+            .placements
+            .values()
+            .map(|g| g.placements.len())
+            .sum::<usize>();
+        let placed_primary = self
+            .primary
+            .iter()
+            .filter_map(|row| {
+                let item = &self.draws[row.draw].instance;
+                self.placements
+                    .get(&item.ordinal)
+                    .map(|g| g.placements.len())
+            })
+            .sum::<usize>();
+        let mut layer_counts = BTreeMap::new();
+        for group in self.placements.values() {
+            *layer_counts.entry(group.layers).or_insert(0usize) += group.placements.len();
+        }
         let reordered = self.banks.values().filter(|b| !b.serialized_order).count();
         let mut errors: Vec<_> = self.errors.iter().collect();
         errors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         errors.truncate(4);
         format!(
-            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} primary={primary:?} classes={classes:x?} methods={:x?}",
+            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
             self.draws.len(),
             self.draws.iter().filter(|d| d.base.is_some()).count(),
             self.banks.len(),

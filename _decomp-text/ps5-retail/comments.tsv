@@ -65,6 +65,7 @@ va	kind	text
 00172700	func_rpt	reconcile_20261211 [983be07ad887] | Pure u32 getter from 0C14FBE4; constructor-proved receiver 0A1C5BE0; not arbitrary list vcall.
 00172780	func_rpt	reconcile_20261211 [983be07ad887] | Pure u32 getter from 0C14F364; constructor-proved receiver 0A1C58A0; not arbitrary list vcall.
 00172790	func_rpt	reconcile_20261211 [983be07ad887] | Pure u32 getter from 0D700094; constructor-proved receiver 0A1C5410; not arbitrary list vcall.
+00193290	func_rpt	world72zq [12ea581b289e:2] | Called at 064005F9 with the current placement ordinal. The direct path checks scene capacity, appends a 96-byte instance at scene+28h and copies four vectors. The alternate scene+E0h route is separate.
 001945B0	func_rpt	rmap r63: rmap[agc-device|verified] grcore.context: caller of CbDispatch:1 CbSetShRegisterRangeDirect:1 CbSetShRegistersDirect:1 (evidence: direct AGC caller: CbDispatch:1 CbSetShRegisterRangeDirect:1 CbSetShRegistersDirect:1; 2 callers; outer unique-caller top 001945B0 MaterializeColorTargetClear (+0 hops); nearest indirect frontier 001236D0:EmitRetailCompu)\nrmap[cmdctx|verified] grcore.texture: Validates target flags, format, ranges and clear code; materializes metadata or uses selected storage-view clear dispatch. (evidence: 0002DDBC and 01989C88 call in; 00195070 builds alias view; 00195A91 gates 00195ACC->08F68F30.)\nrmap[sweep-00|verified] grcore.texture: existing analyst name kept (evidence: calls sceAgcCbSetShRegistersDirect; calls sceAgcCbSetShRegisterRangeDirect; calls sceAgcCbDispatch; census producer(180,181,183,189,menu-ui,post-group)->InitAgcToolkitProgramBank,MaterializeColorTargetClear | calls PackC)
 001A8C70	func_rpt	world62mt [e82ec9fb8005:7] | Called from TranslateBillboardDrawRecord twice and ProxyDrawScopedTransientModel. Structured array branches use source +78h and optional +80h, count +8. Identity of elements unresolved.
 001AD5D0	func_rpt	world63a [b0d3b5f220db:4] | Draw helper used from 001A8C70 and 06348130. Selects structured array or alternate resources before direct and indirect draw branches.
@@ -16649,6 +16650,8 @@ va	kind	text
 00192B7B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 001931A1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0019325F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+00193445	line_rpt	world72zq [12ea581b289e:3] | Store two 24-bit values at +40h preserving the high bytes. Object+12Eh contributes above the ten placement ordinal bits when the object is present.
+0019344A	line_rpt	world72zq [12ea581b289e:4] | Copy four vectors from RCX to the 96-byte scene instance. The placement caller supplies three source vectors and relative translation.
 001945B0	line_rpt	MaterializeColorTargetClear. Selects the toolkit program based on the target and fragment mode. Verified in the original retail ELF.\nMaterializeColorTargetClear. Validates color flags, format, ranges and clear code before selecting metadata operations or a storage-view dispatch. The first live texel consumer remains unobserved.\nMaterializeColorTargetClear. Census name already in canonical; repeatable alias from target/census/census.md and readers.md.
 001945C8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00194883	line_rpt	materialize_load_first_clear_word. Loads descriptor +0x3C before reconstructing the packed clear tuple according to format.
@@ -235052,6 +235055,10 @@ va	kind	text
 063FD04D	line_rpt	world72zn [b6e32a0f3494:2] | Reconstruct signed sector offsets from the origin-relative packed translation. The direct kind 26 path uses this before model pose selection. Kinds 6 and 27 select identity base rows instead.
 063FDC6C	line_rpt	world72zk [b51e7f10e5d6:2] | Model byte +34h intersects scene field +F0h shifted by eight. Skipped models can still increment the secondary counter at 063FDCA9.
 063FDCEA	line_rpt	world72zk [b51e7f10e5d6:3] | Optional model byte +33h indexes the array of 48-byte transforms when within the table count. Otherwise retain incoming transform.
+063FEAB2	line_rpt	world72zq [12ea581b289e:5] | For the kinds 6 and 27 arm, object+335h bit 4 selects object+298h instead of source+90h through object+220h. Count at object+228h.
+063FEFFB	line_rpt	world72zq [12ea581b289e:6] | Optional bitset at object+2D8h suppresses in-range ordinals below the count at +2E4h. A separate local mask follows.
+063FF6CF	line_rpt	world72zq [12ea581b289e:7] | Load three float4 vectors from the 64-byte placement. Gather W components and subtract BDB7AD0 to produce the fourth vector for 00193290.
+064005F9	line_rpt	world72zq [12ea581b289e:8] | Pass placement ordinal, transform and selected geometry to the RT scene instance append path.
 064007E4	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
 064013D0	line_rpt	r30: Stock shell and scene-budget gate precede the child loads; not a direct caller of 0650A540. [ida-queue-r30-w2.json]
 06401496	line_rpt	r30: Post-budget live RDX shell; vertex/index source for two geometry records and 064019E5 -> 01366FC0. Not raster draw; native lowering open. [ida-queue-r30-w2.json]
@@ -235074,6 +235081,7 @@ va	kind	text
 0640610B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06406CEB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06406F03	line_rpt	world72zk [b51e7f10e5d6:4] | Model +20h supplies u16 material slots. R13+10h points to the material pointer table. Model geometry count at +36h.
+06407155	line_rpt	world72zq [12ea581b289e:9] | General geometry path compares material+3Ch with scene masks at F4h through 100h. Each lane needs overlap in both low byte and upper bits. Lane two requires scene+310h bit zero.
 06407704	line_rpt	world72zk [b51e7f10e5d6:5] | Vertex root +40h supplies declaration. Dword zero and +138h shifted right ten reach row +24h and +1Ch respectively.
 06407784	line_rpt	world72zk [b51e7f10e5d6:6] | Declaration bytes +104h and +D0h overwrite initial format 6 and stride 12. Do not infer the final format from defaults.
 0640779A	line_rpt	world72zk [b51e7f10e5d6:7] | Geometry +40h wrapper selects meshlet root, format 35h and packed byte extent. Use raster shader remaps before reconstructing index triples.

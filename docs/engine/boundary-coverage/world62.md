@@ -3050,3 +3050,43 @@ kinds only. Queue kinds 1, 15 and 20 also appeared. The batch is still
 sampled once per arm. CS3147 published arguments, then MV-07 stopped
 with five view pairs and no native scene registry. Local evidence is
 in `target/ps5-kyty-world72zo.log.err`.
+
+### world72zq RT material masks and placements
+
+At 06407155 material +3C must overlap both the upper bits and the
+low byte of a single scene mask. Scene +310 gates lane two. The mode
+zero caller requires masks F4 and F8. Mode one and two overrides and
+the later visibility and budget filters still apply separately.
+World72zp matched 2,246 mode zero rows among 2,420 inputs. Eight
+requested a second geometry. Keep its different triangle flags.
+
+The base transform alone cannot place kinds 6 and 27. The two sources
+at 063FEAB2 feed a 64-byte stride. Read the bounded exclusion bitset
+before expanding the records. The engine keeps original ordinals across
+holes. 063FF6CF extracts translation from the W components and subtracts
+BDB7AD0. 064005F9 passes four vectors to 00193290, which copies them to
+a 96-byte instance. The optional transform indexed by geometry +3E
+can still change the basis. [Verified names and bytes](world72zq-verify.tsv)
+cover both the caller and the append operation. The two 24-bit ID fields
+depend on the scene mode, placement ordinal and source object or queue
+token. The 35-bit layer set can be overridden and trimmed by capacity.
+
+World72zq epoch 1222 saw 11,301 placement candidates for kinds 6 and 27.
+Their primary geometry rows yielded 13,778 placement and geometry pairs
+before visibility tests. The 1,334 unique banks held 1,111,187 triangles.
+All 1,684 material and base pairs resolved. The original boot checked
+placement reads only. The subsequent conversion uses the existing
+`rows_from_columns` helper to transpose the basis for Vulkan.
+These inputs still need the local visibility mask, distance tests,
+per-layer admission, remaining queue kinds and native build publication.
+
+The world72zr boot exercised the Vulkan row conversion at epoch 1223.
+Of 861 queue items, 843 entered the direct drawable path. The other
+18 were kinds 1, 15 and 20. The direct path yielded 1,626 candidate
+geometries in 1,274 banks and 1,510 primary rows. There were 12,710
+pre-cull placements from kinds 6 and 27, including five with layer
+bits 0 and 1 both set. The 15,187 placement and primary geometry
+pairs still precede the engine's final instance filters. No active
+scene was recorded. The first refusal in
+`target/ps5-kyty-world72zr.log.err` was MV-07 at 064137D0 after the
+weathering generator recorded. The staged depth and mip checks passed.

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zo](docs/engine/boundary-coverage/world62.md#world72zo-rt-materials-and-transforms) resolved 1,519 material and base transform pairs. MV-07 stopped before submission on the missing RT scene.
-- **Next** - Finish job 78 geometry selection and instance placement, build and lease the native scene to MV-07. Weathering still needs its tiled graphics consumer.
+- **Last boot** - [world72zr](docs/engine/boundary-coverage/world62.md#world72zq-rt-material-masks-and-placements) decoded 12,710 pre-cull placements. MV-07 stopped before submission on the missing RT scene.
+- **Next** - Resolve job 78 visibility, remaining queue kinds and layer budgets. Build the selected scene through record_job_rt_scene and verify its lease at MV-07. Weathering still needs its tiled graphics consumer.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+- 2026-12-13 [world72zp-zr](docs/engine/boundary-coverage/world62.md#world72zq-rt-material-masks-and-placements) - Added primary geometry masks, proxy placement lists and layer inputs. Verified eight canonical sites, regenerated 12 pseudo-C bodies and synced Zword revision 65. All 165 focused tests passed. Scene capture remains diagnostic.
 
 - 2026-12-13 [world72zk-zo](docs/engine/boundary-coverage/world62.md#world72zo-rt-materials-and-transforms) - Joined live vertex and meshlet banks to model materials, verified triangle order and decoded proxy transforms. Removed the dependency on unpublished guest effect rows. Thirteen canonical sites verified across two batches. No world submission.
 

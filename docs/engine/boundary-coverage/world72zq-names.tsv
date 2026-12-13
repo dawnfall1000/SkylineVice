@@ -1,0 +1,9 @@
+va	name	kind	comment
+00193290	AppendRetailRtSceneInstance	function	Called at 064005F9 with the current placement ordinal. The direct path checks scene capacity, appends a 96-byte instance at scene+28h and copies four vectors. The alternate scene+E0h route is separate.
+00193445	PackRetailRtInstanceIds	code	Store two 24-bit values at +40h preserving the high bytes. Object+12Eh contributes above the ten placement ordinal bits when the object is present.
+0019344A	CopyRetailRtInstanceTransform	code	Copy four vectors from RCX to the 96-byte scene instance. The placement caller supplies three source vectors and relative translation.
+063FEAB2	SelectRtPlacementSource	code	For the kinds 6 and 27 arm, object+335h bit 4 selects object+298h instead of source+90h through object+220h. Count at object+228h.
+063FEFFB	CheckRtPlacementExclusion	code	Optional bitset at object+2D8h suppresses in-range ordinals below the count at +2E4h. A separate local mask follows.
+063FF6CF	ReadRtPlacementTransform	code	Load three float4 vectors from the 64-byte placement. Gather W components and subtract BDB7AD0 to produce the fourth vector for 00193290.
+064005F9	CallAppendRtPlacement	code	Pass placement ordinal, transform and selected geometry to the RT scene instance append path.
+06407155	SelectRtGeometryMaskLanes	code	General geometry path compares material+3Ch with scene masks at F4h through 100h. Each lane needs overlap in both low byte and upper bits. Lane two requires scene+310h bit zero.

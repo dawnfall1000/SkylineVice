@@ -35,6 +35,7 @@ mod rt_model;
 mod rt_raster;
 mod rt_material;
 mod rt_mask;
+mod rt_placements;
 mod rt_transform;
 mod water_inputs;
 mod water_queue;

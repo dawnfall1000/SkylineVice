@@ -3351,6 +3351,9 @@ va	name	kind
 00192B7B	reference___stack_chk_guard_192b7b	code
 001931A1	reference___stack_chk_guard_1931a1	code
 0019325F	call___stack_chk_fail_19325f	code
+00193290	AppendRetailRtSceneInstance	function
+00193445	PackRetailRtInstanceIds	code
+0019344A	CopyRetailRtInstanceTransform	code
 001945B0	MaterializeColorTargetClear	function
 001945C8	reference___stack_chk_guard_1945c8	code
 00194883	materialize_load_first_clear_word	code
@@ -169743,6 +169746,10 @@ va	name	kind
 063FD04D	ExpandRtProxyRelativeTranslation	code
 063FDC6C	TestRtModelSceneMask	code
 063FDCEA	SelectRtModelTransformIndex	code
+063FEAB2	SelectRtPlacementSource	code
+063FEFFB	CheckRtPlacementExclusion	code
+063FF6CF	ReadRtPlacementTransform	code
+064005F9	CallAppendRtPlacement	code
 064007E4	call_log2f_64007e4	code
 064013D0	LoadBillboard32ShellForRayScene	code
 06401496	ReadBillboard32BlasGeometryChildren	code
@@ -169768,6 +169775,7 @@ va	name	kind
 0640610B	reference___stack_chk_guard_640610b	code
 06406CEB	reference___stack_chk_guard_6406ceb	code
 06406F03	MapRtGeometryToMaterial	code
+06407155	SelectRtGeometryMaskLanes	code
 06407704	ReadRtPositionDeclaration	code
 06407784	SelectRtPositionFormatAndStride	code
 0640779A	SelectRtMeshletIndexBank	code
