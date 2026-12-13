@@ -1225,6 +1225,20 @@ pub fn sampled_top_down_root(title: usize, backing: usize, wrapper: usize, recor
     })
 }
 
+/// The two frame wrappers selected by CS280. The inline sampled record can
+/// carry a null guest descriptor. Resolve its current factory generation.
+pub fn sampled_frame_color(title: usize, backing: usize, wrapper: usize, record: usize, index: u32)
+    -> Result<Option<crate::startup_reader_chokes::NativeBinding>>
+{
+    let (key, format) = match index {
+        0 => (0x00aa_0028, vk::Format::R8G8B8A8_SRGB), // 0386AE1C
+        3 => (0x00bb_0028, vk::Format::R8G8B8A8_UNORM), // 0386AF11
+        _ => return Ok(None),
+    };
+    Ok(sampled_root(title, backing, wrapper, record, false, |i| i.key == key && i.format == format)?
+        .map(|(binding, _)| binding))
+}
+
 fn sampled_root(
     title: usize, backing: usize, wrapper: usize, record: usize, depth: bool,
     matches_recipe: impl FnOnce(&KeyedImageInfo) -> bool,
@@ -2079,6 +2093,29 @@ mod tests {
         drop(lease);
         assert!(lookup().is_err());
         TEXTURES.lock().unwrap().remove(&key);
+        Ok(())
+    }
+
+    #[test]
+    fn keyed_frame_color_checks_wrapper_slot_and_generation() -> Result<()> {
+        let (title, backing, wrapper) = (0xff01_0000_0082, 0xff02_0000_0082, 0xff03_0000_0082);
+        for (index, key, format) in [(0, 0x00aa_0028, vk::Format::R8G8B8A8_SRGB),
+                                     (3, 0x00bb_0028, vk::Format::R8G8B8A8_UNORM)] {
+            let lease: Arc<dyn Send + Sync> = Arc::new(());
+            let mut generation = depth_generation(wrapper, &lease);
+            generation.info = KeyedImageInfo {
+                key, format, sampled_aspect: vk::ImageAspectFlags::COLOR,
+                usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                ..generation.info
+            };
+            TEXTURES.lock().unwrap().insert((title, backing), generation);
+            let get = |w, i| sampled_frame_color(title, backing, w, backing + 0x60, i);
+            assert!(get(wrapper, index)?.is_some());
+            assert!(get(wrapper, 3 - index)?.is_none());
+            assert!(get(wrapper + 1, index)?.is_none());
+            TEXTURES.lock().unwrap().remove(&(title, backing));
+            assert!(get(wrapper, index)?.is_none());
+        }
         Ok(())
     }
 

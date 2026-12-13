@@ -22,6 +22,7 @@ if __package__:
     from .runtime_gaps import audit_runtime, companions
     from .patch_receipts import audit_patches
     from .water_receipts import audit_water
+    from .recording_order import audit_recordings
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
     import boot_window, obligations, closure_delta, refusal_impact, shader_integrity, root_sources
@@ -35,6 +36,7 @@ else:
     from runtime_gaps import audit_runtime, companions
     from patch_receipts import audit_patches
     from water_receipts import audit_water
+    from recording_order import audit_recordings
     from archive_raw import MEMBERS, partition_archive, read_archive
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dump_path import shader_argument
@@ -355,6 +357,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         summary["root_sources"] = root_sources.check_roots(batch, repo, rows)
     summary["patches"] = audit_patches(root, logs)
     summary["water"] = audit_water(root, logs)
+    summary["recordings"] = audit_recordings(root, [*logs, *companion_logs])
     summary["runtime"] = audit_runtime(root, logs, single_event_lines(events, warm),
                                        companion_logs=companion_logs)
     print("Latest unjoined blocker candidates by priority", summary["runtime"]["last_blocker_candidates"])
@@ -406,7 +409,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         reports.append(root / "root_sources.tsv")
     if "closure_delta" in summary:
         reports.append(root / "closure_delta.tsv")
-    reports.extend(root / f"{name}.tsv" for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions", "image_gaps", "refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "recording_order", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:

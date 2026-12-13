@@ -250,3 +250,17 @@ The main and init catalogs contain 18,272 stage records across 29,912 passes. Fo
 For a concrete shader check, main terrain pass 9 of `standard_uber_4lyr_dpm_dfm_dm_hbb` selects MS5142 and PS5116. The mesh code uses LDS writes and reads at +0x1C and +0x4C. Its debugger branch at +0x25A8 becomes a NOP in the general decoder (`sv-shader/src/decode.rs`). The pixel program stores an image at +0x3880, where the generic compiler lacks a typed feedback declaration. A comparison of decoded instruction starts with raw ISA must account for deliberate decoder transformations.
 
 Keep these outputs local. For the verified counts and known gaps see [world70zb](../engine/boundary-coverage/world62.md#world70zb-complete-shader-archive-accounting).
+
+## world72o archive and recording check
+
+The local PS5 `shaders.rpf` SHA-256 is `c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788`. Init contains 941 stages and main contains 17,331. The 29,912 passes contain 52,747 references to 18,272 stage records with 17,549 distinct payloads. Of those stage records, 663 have unclaimed instructions and 288 have control-flow errors. Reflection refused 28,195 references across both members. Keep these records in the denominator.
+
+The following main payloads were independently sliced from the archive and checked against the SHA-256 values in `main/isa.tsv`. Offsets are absolute decimal bytes.
+
+| Stage | Archive offset | Bytes | Consumer |
+| --- | ---: | ---: | --- |
+| CS280 | 149721565 | 8608 | deferred_tiled pass 14 |
+| VS6764 | 50676225 | 25360 | water_micro_geom_renderer pass 12 |
+| PS6826 | 141756133 | 5408 | water_micro_geom_renderer pass 12 |
+
+Regenerate older receipts to include `recording_order.tsv`. In the world72o scan, world72m and world72n each show only the reset. World72o shows all three recording markers in order. See [the evidence limits](../design/renderer-coverage.md#recording-order-and-blind-spots).

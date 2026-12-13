@@ -113,6 +113,30 @@ fn scene(index: usize, token: usize) -> Result<Bound> {
     })))
 }
 
+pub(super) fn depth(mem: &dyn TitleMemory) -> Result<usize> {
+    let first = mem.global_ptr(0x0BF1_A428)?;
+    let texture = if first == 0 {
+        0
+    } else {
+        wrapped_texture(mem, first)?
+    };
+    record(mem, texture)
+}
+
+pub(super) fn indexed(mem: &dyn TitleMemory, index: u32) -> Result<usize> {
+    ensure!(
+        matches!(index, 0 | 1 | 3),
+        "unsupported frame wrapper {index}"
+    );
+    let wrapper = mem.global_ptr(0x0D6F_ABC0 + index * 8)?;
+    let texture = if wrapper == 0 {
+        mem.global_ptr(0x0E77_D1F8)?
+    } else {
+        wrapped_texture(mem, wrapper)?
+    };
+    record(mem, texture)
+}
+
 pub(super) fn publish(mem: &dyn TitleMemory, tables: &mut BindTables) -> Result<()> {
     publish_with(mem, tables, scene)
 }
@@ -130,29 +154,14 @@ fn publish_with(
 
     // 00927560 accepts an absent first wrapper. The third global already
     // holds a record and never goes through the texture view lookup.
-    let first = mem.global_ptr(0x0BF1_A428)?;
-    let texture = if first == 0 {
-        0
-    } else {
-        wrapped_texture(mem, first)?
-    };
-    bind(0x0C03_69D0, Bound::record(record(mem, texture)?))?;
+    bind(0x0C03_69D0, Bound::record(depth(mem)?))?;
     bind(0x0C03_69D4, view(15, mem.global_ptr(0x0BF1_A5E8)?)?)?;
     bind(0x0C03_69D6, Bound::record(mem.global_ptr(0x0D6F_ABF8)?))?;
 
     // 0092A540 mode zero takes the 0092A77F fallback only for an absent
     // wrapper. A present wrapper with a null texture clears the binding.
     for index in [0, 1, 3] {
-        let wrapper = mem.global_ptr(0x0D6F_ABC0 + index * 8)?;
-        let texture = if wrapper == 0 {
-            mem.global_ptr(0x0E77_D1F8)?
-        } else {
-            wrapped_texture(mem, wrapper)?
-        };
-        bind(
-            0x0C03_69C2 + index * 2,
-            Bound::record(record(mem, texture)?),
-        )?;
+        bind(0x0C03_69C2 + index * 2, Bound::record(indexed(mem, index)?))?;
     }
     bind(0x0C03_69D2, view(13, mem.global_ptr(0x0C04_2D08)?)?)
 }

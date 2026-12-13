@@ -1,0 +1,15 @@
+va	name	kind	comment
+00935E06	BindCurrentTemporalGridStorageSemantic	code	Class 1 semantic id B3F2CEA, shifted by two, indexes context +39C0. Selects B3F2600 by B3F0700. CS280 binding 9 has matching hash 8338771C.
+011E1A1D	BindRenderPhaseLaneCameraDefaults	code	RDI phase+7C0h+730h*byte[FS-144h] for 011E6BB0. Call from 0315CBC5 uses phase type 82. Projection semantic 07487391 is independent of the A286 frame row.
+0315D548	PrepareCurrentDepthTemporalBank	code	Passes B3F0700 to 06321410. If B3F2F51 equals one the sibling call at 0315D562 also prepares the other bank.
+0423885A	PublishRetailSceneWritableFloatMipOne	code	Stock continuation at 04238853 sets R14 then stores RAX here. Installer must leave the third token in RAX, not the array address. World72m D170 matched the incorrect array address.
+04249875	PublishTemporalGridBufferRoot	code	025D58D0 at 0424986C returns typed grid of stride one, kind one, flags 88h. Store to B3F25F0[bank] before constructing the view.
+042498A8	PublishTemporalGridStorageView	code	0135DB40 at 042498A3 returns view for B3F2600[bank]. Read by 00935E14 and 063214D4.
+06321410	PrepareTemporalGridBankResources	function	Job 82 calls this with the current bank and conditionally the opposite bank. Reads B3F25F0[bank xor 1] for sampled B3F2C66 and B3F2600[bank] for resource access. No implication of GPU completion.
+0B3F25F0	g_temporalGridBufferRoots	data	Typed grid roots by parity published at 04249875. Corresponding storage views start at B3F2600.
+0B3F2600	g_temporalGridStorageViews	data	Two storage view records selected by IndirectProbeResourceBankIndex. CS280 reflected binding 9 via class one semantic 8338771C.
+0B3F2CEA	g_temporalGridStorageSemantic	data	029988F0 loads 8338771C, 02998901 resolves class one, 02998910 stores the semantic id here. World72m slot C15.
+0C0369C2	g_frameTextureZeroSemantic	data	FE00AECB class zero at 0654DBD8..EB. Indexed frame wrapper D6FABC0 at 02349A07. CS280 binding 1.
+0C0369C8	g_frameTextureThreeSemantic	data	819FBAEC class zero at 0654DC0A..24. Indexed frame wrapper D6FABD8 at 02349A2A. CS280 binding 4.
+0C0369D0	g_frameDepthWrapperSemantic	data	4CE94B63 class zero at 0654DC56..70. Frame pair binder 00927560 first wrapper BF1A428. CS280 binding 3.
+0C0369D6	g_frameTextureRecordSemantic	data	AAB0CCB1 class zero at 0654DC8F..A9. Frame pair binder 00927560 raw record D6FABF8. CS280 binding 2.

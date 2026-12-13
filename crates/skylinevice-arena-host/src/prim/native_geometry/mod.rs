@@ -63,7 +63,7 @@ pub(crate) mod vis_mode;
 pub(crate) mod vk_record;
 pub(crate) use depth_lists::dictionary_image;
 mod water_frame;
-pub(crate) use water_frame::water_frame_buffer;
+pub(crate) use water_frame::{compute_frame_buffer, water_frame_buffer};
 pub(crate) mod world_item;
 pub(crate) mod world_list;
 pub(crate) mod world_material;

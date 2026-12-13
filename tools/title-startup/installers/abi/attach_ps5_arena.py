@@ -2245,16 +2245,24 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     )
 
     site = pe_sym("CreateRetailSceneSecondWritableFloatTarget")
+    resume = pe_sym("ArenaAttachSite356")
+    # Stock restores R14 at 04238853 and publishes RAX to mip one at 0423885A.
+    continuation = bytes.fromhex("4c8db598feffff488905") + struct.pack(
+        "<i", pe_sym("g_retailSceneWritableFloatMipOne") - (resume + 14)
+    )
+    if read_instructions(resume, len(continuation)) != continuation:
+        raise ValueError("unexpected writable scene mip-one publication at 04238853")
     code = bytearray.fromhex("4889cf8b34244883c410")
     emit_rip(site, b"\x48\x8d\x15", 0)
     emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_rw_mips"))
     code.extend(bytes.fromhex("4883f8ff75020f0b"))
-    for offset, slot in enumerate((pe_sym("g_retailSceneWritableFloatMipBacking"), pe_sym("g_retailSceneWritableFloatMipZero"), pe_sym("g_retailSceneWritableFloatMipOne"))):
+    for offset, slot in enumerate((pe_sym("g_retailSceneWritableFloatMipBacking"), pe_sym("g_retailSceneWritableFloatMipZero"))):
         code.extend(bytes.fromhex("488b50") + bytes([offset * 8]))
         emit_rip(site, b"\x48\x89\x15", slot)
-    jump(site, pe_sym("ArenaAttachSite356"))
+    code.extend(bytes.fromhex("488b4010"))  # mov rax,[rax+16] for the stock store
+    jump(site, resume)
     replace_instructions(
-        site, pe_sym("ArenaAttachSite356"), "b2f879dba838efa5d7e7760c4b8b68339561866f0590661d92fd4c9de6cf17bd", code,
+        site, resume, "b2f879dba838efa5d7e7760c4b8b68339561866f0590661d92fd4c9de6cf17bd", code,
     )
 
     for site, end, primary, companion, shuffle, suffix, digest in (

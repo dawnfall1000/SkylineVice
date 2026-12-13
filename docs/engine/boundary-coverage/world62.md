@@ -2789,3 +2789,25 @@ Follow the inherited table publications, weathering reset and C12 output ownersh
 The [coverage workflow](../../howto/shader-coverage.md) uses the world72i mounted probe tables with a fresh raw RPF comparison, current staged census and all available world70za through world72l logs. The omitted world70zb–world70zf and world70zh logs are now included. The scan covers 29,912 passes, 52,747 stage references and 272,306 reflected descriptor occurrences. The 28,195 refused references have unknown resource sets. Staged direct closure retains 17,203 unresolved sites. These counts describe the checked files and leave execution evidence open.
 
 Strict receipt verification passed for 58 boots, 58 companion streams and 779,827 lines. The scan indexed 2,307 job events and 104 missing-writer mentions. Only two mentions named an unambiguous local CS number. Of 4,957 compute tokens, one carried the paired diagnostic lists. The remaining 4,956 stay searchable without slot credit. All 29,912 passes still lack a correlated submission and completion in this report. The census suite passed 156 tests. Five depth tests and four scene retirement tests passed, including RTX 5080 retirement.
+
+### world72m Reset and frame resources
+
+The normal staged boot reached 450 Bink frames and served 437 effects. The boundary census and strict archive receipt are under `target/world72m`. The current log shows the job 82 weathering reset recorded on the active primary. Three additional CS280 buffers resolved on the selected worker. A146 used the rotating 0x800 child, A286 uploaded the selected 0x120 projection row, and A144 uploaded the selected 0x7FC frame row. Twelve acquired, eight missing and one missing stride. The water input remained unwritten.
+
+The [IDA batch](world72m-names.tsv) and [verification](world72m-verify.tsv) correct the interpretation of 0252FC30. Its historical name is retained. It looks up a texture in a dictionary and walks parents. The separate semantic lookup at 0252F672 assigns hash 3AD00504 to B656. Stock selects the existing opaque black default only when the dictionary lookup returns null. Six pseudo-C functions were regenerated and verified. The focused run passed 17 Rust tests including RTX retirement.
+
+### world72n Worker projection and writable mip publication
+
+The staged continuation at 04238853 reconstructs R14, then 0423885A stores RAX to BF1A448. The installer used to leave the publication array address in RAX, overwriting the mip-one view. The new handoff loads the third token into RAX and lets stock publish it. The staged regression test and live D169 and D170 now agree on distinct mip ranges of a single image.
+
+Normal startup reached 450 intro frames and served 444 effects. The selected lane projection F17, mounted BC1 weathering texture B656, B8 and B176 depth views and mip-one output resolved. Seventeen of twenty dynamic CS280 resources acquired. Two frame color entries had null guest descriptors and the temporal grid was R8_UINT against a generic float declaration. The shader requires its captured stride of one byte. No CS280 dispatch. Water still refused the missing scene13 writer.
+
+The strict receipt in `target/world72n` includes 60 local boots. The focused run passed 23 Rust tests and the staged mip test. The [IDA annotations](world72n-names.tsv) and [verification](world72n-verify.tsv) cover the camera, frame cells, grid bank and mip continuation. Regenerated 28 pseudo-C listings from the verified database.
+
+### world72o Depth dispatch and water raster
+
+The keyed frame views AA0028 and BB0028 resolve as sRGB and UNORM for the active slot and generation. Main effect 44, technique 1, variation 5, pass 14 selects CS280. Bindings 9, 15 and 16 need unsigned storage for C15, D162 and D159. The mounted test also checks the adjacent float view. The installer test verified mip publication on the staged PE.
+
+The normal boot after the staged census recorded weathering reset, CS280 [160, 90, 1] and main effect 850 pass 12 VS6764 PS6826 at 2560 × 1440 in that order. See target/ps5-kyty-world72o.log.err lines 10488, 10489 and 10529. Owner 1, epoch 1210, slot 1 and generation 403 agree. Water returned through 06514466 with 516 patches. The log shows command recording only. Main-view T0 then refused row 19 at ActivateViewportForRender_195B800 with later passes registered. Recover the temporary camera activation, water callback and restoration together.
+
+The generic PS6826 export still refuses at +0x1278. Keep the specialized recording evidence independent. The unallowlisted boundary at 011DE090 remains open.

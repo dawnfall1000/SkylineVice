@@ -103,6 +103,7 @@ mod water_depth_batch;
 mod water_depth_clear;
 mod water_scene_targets;
 mod depth_processing;
+mod depth_processing_inputs;
 mod depth_processing_access;
 mod depth_processing_constants;
 mod depth_processing_outputs;

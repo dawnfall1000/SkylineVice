@@ -335,7 +335,7 @@ pub(crate) fn wet_update(image: usize, ctx: &mut sv_frame::frame_graph::JobCtx<'
     // refusal in the consumer until this operation can actually record.
     let job = ctx.job;
     let depth = with_child(Domain::Compute, Producer::Job { fn_va: job.fn_va, serial: job.serial },
-        || super::depth_processing::prepare(&m, image, ctx))?;
+        || super::depth_processing::record(&m, image, ctx))??;
     if let Err(error) = depth {
         super::job::log_once("depth-processing-inputs", || format!("job82 depth processing refused: {error:#}"));
     }

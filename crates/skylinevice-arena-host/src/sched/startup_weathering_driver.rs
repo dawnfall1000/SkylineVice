@@ -251,6 +251,16 @@ pub(crate) unsafe fn generator_cut(image: usize, ctx: usize) -> Result<u32> {
 /// (`R12` at `0315DCFC`), on the thread that owns the active recording.
 pub(crate) unsafe fn reset_cut(image: usize, ctx: usize) -> Result<u32> {
     ensure!(image != 0 && ctx != 0, "missing reset image or context");
+    record_reset(image)?;
+    // 0315DEC4: byte [ctx+0x12124] = 1 right before the stock call.
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    Ok(DONE)
+}
+
+/// Shared by the stock cut and native job 82 before depth processing.
+/// The caller opens the frame primary before entering this operation.
+pub(crate) fn record_reset(image: usize) -> Result<()> {
+    ensure!(image != 0, "missing weathering reset image");
     let (contract, grid) = TileContract::read(image)?;
     let record = guest_u64(image + SHIFT + (*FLAGS_UAV_CELL))?;
     ensure!(record != 0, "tile flags UAV view cell {FLAGS_UAV_CELL:#010x} is null");
@@ -273,10 +283,7 @@ pub(crate) unsafe fn reset_cut(image: usize, ctx: usize) -> Result<u32> {
         unsafe { weathering_pass::record_reset(rec, image, &prepared, inputs)? };
         Ok(())
     })
-    .context("weathering reset")?;
-    // 0315DEC4: byte [ctx+0x12124] = 1 right before the stock call.
-    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
-    Ok(DONE)
+    .context("weathering reset")
 }
 
 /// Reset cut thunk ABI `(image, site, ctx)`: 0 = stock (foreign effect), 1 = native, resume at the

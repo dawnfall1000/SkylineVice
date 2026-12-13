@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72l](docs/engine/boundary-coverage/world62.md#world72l-depth-inputs-and-coverage-windows) Job 82 selected CS280. Nine resources resolved, eleven bindings and one stride failed. Water still needs the scene13 write.
-- **Next** - Recover inherited job 82 publications, weathering flags, D170 and B656. Verify CS280 writes before water samples scene13.
+- **Last boot** - [world72o](docs/engine/boundary-coverage/world62.md#world72o-depth-dispatch-and-water-raster) CS280 and the water indirect draw recorded in one frame. T0 stopped at viewport row 19. GPU completion and visible 3D remain unverified.
+- **Next** - Recover row 19 camera activation, water callback and restoration before later main-view passes.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,15 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world72o)
+- [world72o](docs/engine/boundary-coverage/world62.md#world72o-depth-dispatch-and-water-raster) Normal boot after census, 25 targeted release tests and the staged mip test passed their respective checks through water recording. Row 19 remains open.
+
+### 2026-12-13 (world72n)
+- [world72n](docs/engine/boundary-coverage/world62.md#world72n-worker-projection-and-writable-mip-publication) Verified the mip-one fix, camera and mounted weathering input. Strict receipt covered 60 boots.
+
+### 2026-12-13 (world72m)
+- [world72m](docs/engine/boundary-coverage/world62.md#world72m-reset-and-frame-resources) Recovered three more CS280 inputs, verified the archive receipt and refreshed the canonical database and pseudo-C.
 
 ### 2026-12-13 (world72l)
 - [world72l](docs/engine/boundary-coverage/world62.md#world72l-depth-inputs-and-coverage-windows) Added depth acquisition and mip leases. The coverage scan checks boot windows, event offsets and every mounted descriptor obligation. Six historical logs were missing from the prior scan.

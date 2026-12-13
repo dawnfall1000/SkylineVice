@@ -76,6 +76,12 @@ fn bind(m: &dyn TitleMemory, t: &mut BindTables, suffix: u32, source: Source) ->
     Ok(())
 }
 
+pub(super) fn current_storage(m:&dyn TitleMemory)->Result<usize>{
+    let p=m.u32_at(m.global(PARITY))?;
+    ensure!(p < 2,"temporal storage bank {p}");
+    Source::Raw(0x600,i64::from(p)).record(m)
+}
+
 pub(super) fn publish(m: &mut dyn TitleMemory, t: &mut BindTables) -> Result<()> {
     use Source::*;
     let p = i64::from(m.u32_at(m.global(PARITY))?);

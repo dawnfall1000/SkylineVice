@@ -15441,6 +15441,7 @@ va	name	kind
 00934900	UpdateRetailInstanceArrayBinding	function
 009349A4	ReadGeometryInstanceSemanticForDirectBind	code
 00935220	BindTemporalSceneParityBanks	function
+00935E06	BindCurrentTemporalGridStorageSemantic	code
 00936560	WriteRetailStructuredBufferSlotRecord	function
 00936571	reference___stack_chk_guard_936571	code
 009365CA	EncodeStructuredSlotElementCount	code
@@ -30953,6 +30954,7 @@ va	name	kind
 011E171C	InvertPendingScissorAndStateForComparison	code
 011E1726	InvalidateCachedScissorAndState	code
 011E1874	PreparePhaseThreadCamera	code
+011E1A1D	BindRenderPhaseLaneCameraDefaults	code
 011E1B13	ReadRetailStartupSlotTableForTrackedView	code
 011E1BA2	reference___stack_chk_guard_11e1ba2	code
 011E1F9D	stage_motion_in_eighth_color_slot	code
@@ -62155,6 +62157,7 @@ va	name	kind
 0252F350	BuildRetailPostDrainWeatheringRecipe	function
 0252F36B	reference___stack_chk_guard_252f36b	code
 0252F389	DeclareRow180Effect_0252F389	code
+0252F65F	LookupWeatheringDepthTexture3AD00504	code
 0252F6D9	CacheWeatheringTextureSemantic7CC91648	code
 0252F803	CreateWeatheringSeededBuffer	code
 0252F83C	PublishWeatheringSecondSelectorPair	code
@@ -81996,6 +81999,7 @@ va	name	kind
 0315CB80	RenderFrameLightingAndWeatheringTail	function
 0315CB98	reference___stack_chk_guard_315cb98	code
 0315CBCA	GateDeferredHboJobOnViewByte753	code
+0315D548	PrepareCurrentDepthTemporalBank	code
 0315D971	call_sceAgcCbReleaseMem_315d971	code
 0315DCEF	LoadWeatheringResetVertexCount	code
 0315DCFC	LoadPostDrainWeatheringEffect_0315DCFC	code
@@ -82008,6 +82012,8 @@ va	name	kind
 0315E956	BindDepthProcessingHBOSceneFloatOutput	code
 0315EEC3	call_sceAgcCbReleaseMem_315eec3	code
 0315F053	call_sceAgcAcbWaitRegMem_315f053	code
+0315F5EF	SelectDepthProcessingWeatheringTextureSlot	code
+0315F5FB	ReadDepthProcessingWeatheringTexture	code
 0315F798	call_sceAgcCbDispatch_315f798	code
 0315F99E	call_sceAgcCbReleaseMem_315f99e	code
 03160561	call_modff_3160561	code
@@ -115543,6 +115549,8 @@ va	name	kind
 04248EF9	call___stack_chk_fail_4248ef9	code
 04248F00	BuildC06IndirectLightingBankVolumes	function
 04248F1B	reference___stack_chk_guard_4248f1b	code
+04249875	PublishTemporalGridBufferRoot	code
+042498A8	PublishTemporalGridStorageView	code
 04249A20	LoadLaneZeroVolumeRootAsExistingForLaneOne	code
 04249A93	CreateC06R32UintVolumeBacking	code
 04249B91	CreateC06SecondVolumeFormat3E	code
@@ -168446,6 +168454,7 @@ va	name	kind
 0631FCE2	call_sceAgcCbReleaseMem_631fce2	code
 06321208	reference___stack_chk_guard_6321208	code
 063213FD	call___stack_chk_fail_63213fd	code
+06321410	PrepareTemporalGridBankResources	function
 06321EC0	RecordIndirectLightProbeComputeSequence	function
 06321ED1	reference___stack_chk_guard_6321ed1	code
 0632206C	call_sceAgcCbReleaseMem_632206c	code
@@ -269305,8 +269314,11 @@ va	name	kind
 0B3F2358	g_IndirectLightProbesEffect	data
 0B3F2360	IndirectProbeTechniqueSelector	data
 0B3F2368	IndirectProbeDispatchArgumentBuffer	data
+0B3F25F0	g_temporalGridBufferRoots	data
+0B3F2600	g_temporalGridStorageViews	data
 0B3F2760	g_c06IndirectLightingVolumeRoot	data
 0B3F2770	g_c06IndirectLightingVolumeRootFormat3E	data
+0B3F2CEA	g_temporalGridStorageSemantic	data
 0B3F2D48	IndirectProbeRootBindingSelector	data
 0B3F2F53	IndirectProbeComputeEnabled	data
 0B3F3DD4	g_retailSrMasterEnable	data
@@ -269319,6 +269331,7 @@ va	name	kind
 0B3F4ED0	g_weatheringAccumulateSourceObject	data
 0B3F4F20	g_postDrainWeatheringVertexShell	data
 0B3F4F32	g_postDrainWeatheringLegacyVertexId	data
+0B3F4F7E	g_weatheringDepthTextureSemanticId	data
 0B3F4F84	WeatheringTextureSemantic7CC91648	data
 0B3F4FA0	g_postDrainWeatheringRecipeBank	data
 0B3F53A0	g_weatheringTileFlagsRoot	data
@@ -269329,6 +269342,7 @@ va	name	kind
 0B3F53D8	g_weatheringTileListAlias	data
 0B3F53E4	g_weatheringTileCountX	data
 0B3F53E8	g_weatheringTileCountY	data
+0B3F5410	g_weatheringDepthTextureRoot	data
 0B3F5488	WeatheringFilteredTextureWrapper	data
 0B3F54B8	g_weatheringSelector2	data
 0B3F54B9	g_weatheringSelector3	data
@@ -269772,6 +269786,10 @@ va	name	kind
 0C036980	RetailFirstPostDefaultRootSlot	data
 0C036988	RetailSecondPostDefaultRootSlot	data
 0C036990	RetailThirdPostDefaultRootSlot	data
+0C0369C2	g_frameTextureZeroSemantic	data
+0C0369C8	g_frameTextureThreeSemantic	data
+0C0369D0	g_frameDepthWrapperSemantic	data
+0C0369D6	g_frameTextureRecordSemantic	data
 0C0369E8	RetailCascadeComparisonSemanticId	data
 0C036A00	RetailFrameDirtyPhaseMasks	data
 0C036A94	RetailEarlyImSemanticSecondId	data

@@ -117,6 +117,11 @@ def require_contracts(summary):
     for name in ("draw_events", "job_events", "writer_mentions", "descriptor_obligations", "compute_mentions",
                  "coverage", "pass_evidence", "jobs"):
         _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
+    recording = summary.get("recordings", {})
+    _require("archive/recording_order.tsv" in reports and recording.get("execution_verified") is False
+             and set(recording.get("per_log", {})) == expected
+             and sum(recording["per_log"].values()) == sum(recording["events_by_status"].values()),
+             "recording order report mismatch")
     jobs = summary["jobs"]
     _require(set(jobs["per_log"]) == expected and sum(jobs["per_log"].values()) == jobs["events"],
              "job event log mismatch")

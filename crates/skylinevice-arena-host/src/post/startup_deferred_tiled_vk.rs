@@ -131,6 +131,14 @@ pub(crate) fn lower_pass_with_features(
                         .insert(ResourcePath::user(0, offset).key(), Comp::Uint);
                 }
             }
+            if id.family == 5 && id.ordinal == 280 {
+                // Job 82: 04249875..A8 supplies C15 (R8_UINT). The secondary
+                // bindings at 0315F380/432 select D159 (R8_UINT) and D162
+                // (R32_UINT). Formatless stores need the view's numeric class.
+                for (user, offset) in [(0, 0x1230), (2, 0x70), (2, 0xf0)] {
+                    hints.comp_hints.insert(ResourcePath::user(user, offset).key(), Comp::Uint);
+                }
+            }
             let decoded = sv_shader::decode::decode_program_general(input.code)?;
             let reflected = sv_shader::reflect::reflect(&decoded, &input, &hints)?;
             ensure!(reflected.bindings.iter().all(|b| b.sampler.is_none() || !(b.compare || b.unnormalized)),
@@ -1668,6 +1676,49 @@ impl PreparedTiledBindings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mounted_cs280_integer_storage_views() -> Result<()> {
+        use crate::startup_effect_db::{MountedMember, decode_mode_one};
+        use std::io::{Read, Seek, SeekFrom};
+
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+            return Ok(());
+        };
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let member = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let catalog = decode_mode_one(
+            MountedMember {
+                expected_path: member,
+                opened_path: member,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?;
+        let db = EffectReadiness::build_for_effect(Arc::new(catalog), false, EFFECT)?;
+        let lowered = lower_pass(&db, TiledPass::Classification(5))?;
+        let [cs] = lowered.as_slice() else {
+            bail!("expected a single depth processing stage")
+        };
+        let image = |comp| DescKind::StorageImage { dim: ImageDim::D2, arrayed: false, comp };
+        for (binding, user, offset, expected) in [
+            (9, 0, 0x1230, DescKind::TexelBuffer { storage: true, comp: Comp::Uint }),
+            (15, 2, 0xf0, image(Comp::Uint)),
+            (16, 2, 0x70, image(Comp::Uint)),
+            (10, 2, 0x130, image(Comp::Float)),
+        ] {
+            let d = cs.descriptors.iter().find(|d| d.binding == binding)
+                .with_context(|| format!("missing CS280 binding {binding}"))?;
+            assert!(d.writable);
+            assert_eq!(d.source, ResourcePath::user(user, offset));
+            assert_eq!(d.kind, expected, "CS280 binding {binding}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn border_sampling_checks_pairs_in_mixed_stages() {
         let mut words = vec![0x07230203, 0, 0, 10, 0,

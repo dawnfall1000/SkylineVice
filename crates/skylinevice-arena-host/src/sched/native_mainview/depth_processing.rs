@@ -123,7 +123,58 @@ fn image_resource(n: &NativeBinding, kind: &DescKind) -> Result<Resource> {
     })
 }
 
-pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<()> {
+struct DepthPass {
+    prepared: std::sync::Arc<tiled::PreparedTiledBindings>,
+    groups: [u32; 3],
+    endpoints: Vec<(NativeBinding, bool)>,
+}
+
+pub(super) fn record(
+    m: &dyn TitleMemory,
+    image: usize,
+    ctx: &mut JobCtx<'_>,
+) -> Result<Result<()>> {
+    ctx.select_range(49)?;
+    let command = *ctx.segment().context("missing depth segment")?;
+    let key = crate::startup_output::active_frame_generation()?;
+    // The title resets tile flags, list and arguments even when subsequent
+    // classification has no usable inputs. Preserve this independent operation.
+    let reset =
+        crate::startup_output::startup_row180_weathering3::weathering_driver::record_reset(image);
+    let pass = prepare(m, image, ctx);
+    if let Err(error) = reset {
+        if let Err(inputs) = pass {
+            bail!("job82 weathering reset: {error:#}; depth inputs: {inputs:#}")
+        }
+        return Err(error.context("job82 weathering reset"));
+    }
+    super::job::log_once("depth-reset", || {
+        format!("job82 weathering reset recorded {key:?}")
+    });
+    let pass = match pass {
+        Ok(pass) => pass,
+        Err(e) => return Ok(Err(e)),
+    };
+    super::services::with_job_recording(&mut |rec| {
+        ensure!(
+            rec.key == Some(key) && rec.command == command,
+            "depth processing primary changed"
+        );
+        pass.prepared.validate_dispatch(rec, pass.groups)?;
+        super::depth_processing_access::prepare(rec, image, &pass.endpoints)?;
+        // SAFETY: the job owns this primary outside rendering. prepare verified
+        // access ranges and retained resources before issuing dependencies.
+        unsafe { pass.prepared.dispatch(rec, pass.groups)? };
+        super::depth_processing_access::finish(rec);
+        super::job::log_once("depth-dispatch", || {
+            format!("job82 CS280 recorded {:?} {key:?}", pass.groups)
+        });
+        Ok(())
+    })?;
+    Ok(Ok(()))
+}
+
+fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -> Result<DepthPass> {
     let phase = usize::try_from(ctx.job.argument)?;
     ensure!(phase != 0, "missing job 82 phase");
     let secondary = m.u16_at(phase.checked_add(0x5e00).context("phase flags")?)? & 0x40 != 0;
@@ -153,8 +204,13 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
     let [shader] = code.as_slice() else {
         bail!("expected one depth shader")
     };
+    let mut semantics = std::collections::BTreeMap::new();
     let link = slots::link_compute_stage(&db, effect, "deferred_tiled", id, &mut |class, hash| {
-        slots::engine_semantic_id(image, class, hash)
+        let id = slots::engine_semantic_id(image, class, hash);
+        if id != 0 {
+            semantics.insert((class, id >> 2), hash);
+        }
+        id
     })?;
     let tables = &ctx
         .services
@@ -215,6 +271,9 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
                 Table::F => SlotClass::C3,
             };
             detail.push_str(&format!(" {:?}{slot}", k.table));
+            if let Some(hash) = semantics.get(&(slots::semantic_class(k.table), k.slot)) {
+                detail.push_str(&format!(" hash={hash:08x}"));
+            }
             let matches = |va| -> Result<bool> {
                 let id = semantic(va)?;
                 Ok(id != 0 && usize::from(id >> 2) == slot)
@@ -223,17 +282,53 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
                 return super::water_ocean_resources::constants(&constants);
             }
             let mut selected = None;
+            let hash = semantics
+                .get(&(slots::semantic_class(k.table), k.slot))
+                .copied();
+            let inherited = domain.and_then(|t| t.get(class, slot));
+            if matches!(inherited, Some(Bound::Null) | None) {
+                if k.table == Table::F
+                    && hash == Some(super::camera::P_KEY)
+                    && !d.writable
+                    && matches!(d.kind, DescKind::StorageBuffer)
+                {
+                    ensure!(
+                        domain.and_then(|t| t.pending_len(class, slot)).unwrap_or(0) == 0,
+                        "pending projection"
+                    );
+                    let tls = crate::native_geometry::title_mem::guest_tls()
+                        .context("missing projection TLS")?;
+                    let bytes = super::depth_processing_inputs::projection(m, phase, tls)?;
+                    return super::water_ocean_resources::constants(&bytes);
+                }
+                if let Some(h) = hash {
+                    if (k.table == Table::B && !d.writable && h != 0x8338_771c)
+                        || (k.table == Table::C && d.writable && h == 0x8338_771c)
+                    {
+                        selected =
+                            super::depth_processing_inputs::inherited(m, h)?.map(Bound::record);
+                    }
+                }
+            }
+            let mut texture = None;
             if class == SlotClass::C12 {
                 for (id, global) in OUTPUTS {
                     if matches(id)? {
+                        detail.push_str(&format!(" source={global:08x}"));
                         selected = Some(Bound::record(m.global_ptr(global)?));
                     }
                 }
             }
-            if class == SlotClass::C0 && matches(0x0B3F_4F7E)? {
+            if k.table == Table::B && matches(0x0B3F_4F7E)? {
                 let root = m.global_ptr(0x0B3F_5410)?;
                 ensure!(root != 0, "missing weathering source");
-                selected = Some(Bound::record(m.u64_at(root + 0x28)? as usize));
+                texture = Some(root);
+                selected = Some(Bound::record(
+                    m.u64_at(
+                        root.checked_add(0x28)
+                            .context("weathering texture overflow")?,
+                    )? as usize,
+                ));
             }
             let value = selected
                 .as_ref()
@@ -242,8 +337,88 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
             let word = value.word();
             detail.push_str(&format!("={word:x}"));
             let n = match value {
-                Bound::NativeSampledImage(get) => get()?,
+                Bound::NativeSampledImage(get) | Bound::NativeBuffer(get) => get()?,
+                Bound::Null
+                    if matches!(k.table, Table::A | Table::F)
+                        && matches!(d.kind, DescKind::StorageBuffer)
+                        && !d.writable =>
+                {
+                    ensure!(
+                        domain.and_then(|t| t.pending_len(class, slot)) == Some(0),
+                        "pending frame source"
+                    );
+                    let tls = crate::native_geometry::title_mem::guest_tls()
+                        .context("missing depth TLS")?;
+                    let b = crate::native_geometry::compute_frame_buffer(m, tls, image, *k)?
+                        .context("no frame source")?;
+                    NativeBinding::Buffer {
+                        owner: "depth frame",
+                        buffer: b.buffer,
+                        offset: b.offset,
+                        range: b.range,
+                        shader_offset: 0,
+                        element_stride: None,
+                        format: None,
+                        lease: b.lease,
+                    }
+                }
                 Bound::Record(_) if d.writable => storage(image, word)?,
+                Bound::Record(_)
+                    if k.table == Table::B
+                        && matches!(
+                            d.kind,
+                            DescKind::SampledImage {
+                                dim: ImageDim::D2,
+                                arrayed: false,
+                                ms: false,
+                                ..
+                            }
+                        ) =>
+                {
+                    let index = match hash {
+                        Some(0xfe00_aecb) => Some(0),
+                        Some(0x819f_baec) => Some(3),
+                        _ => None,
+                    };
+                    let mut frame = None;
+                    if let Some(i) = index {
+                        let wrapper = m.global_ptr(0x0d6f_abc0 + i * 8)?;
+                        if wrapper != 0 {
+                            let backing = m
+                                .u64_at(wrapper.checked_add(8).context("frame wrapper overflow")?)?
+                                as usize;
+                            detail.push_str(&format!(" wrapper={wrapper:#x} backing={backing:#x}"));
+                            frame = sv_prim::startup_prim_keyedtarget::sampled_frame_color(
+                                image, backing, wrapper, word, i,
+                            )?;
+                        }
+                    }
+                    if let Some(n) = frame {
+                        n
+                    } else {
+                        match chokes::resolve_binding_with_view_type(image, word)? {
+                            Some((n, ty)) => {
+                                ensure!(
+                                    ty.is_none_or(|t| t == vk::ImageViewType::TYPE_2D),
+                                    "unexpected depth sample view {ty:?}"
+                                );
+                                n
+                            }
+                            None => {
+                                let token = m.u64_at(
+                                    word.checked_add(0x18)
+                                        .context("depth sample token overflow")?,
+                                )? as usize;
+                                crate::native_geometry::dictionary_image(
+                                    texture,
+                                    word,
+                                    token,
+                                    vk::ImageViewType::TYPE_2D,
+                                )?
+                            }
+                        }
+                    }
+                }
                 Bound::Record(_)
                     if k.table == Table::F
                         && domain.and_then(|t| t.pending_len(class, slot)) != Some(0) =>
@@ -269,14 +444,15 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
                         }
                         DescKind::TexelBuffer {
                             storage: true,
-                            comp: Comp::Float,
+                            comp: Comp::Uint,
                         } => {
-                            let format = format.context("untyped texel")?;
-                            let components = match format {
-                                vk::Format::R32_SFLOAT | vk::Format::R16_SFLOAT => 1,
-                                vk::Format::R32G32_SFLOAT => 2,
-                                _ => bail!("unverified storage texel format {format:?}"),
-                            };
+                            let format = format.context("untyped temporal grid")?;
+                            ensure!(
+                                hash == Some(0x8338_771c)
+                                    && format == vk::Format::R8_UINT
+                                    && *element_stride == Some(1),
+                                "unexpected CS280 grid {format:?} stride={element_stride:?}"
+                            );
                             let v = crate::startup_texel_views::provide(
                                 &n,
                                 vk::DescriptorType::STORAGE_TEXEL_BUFFER,
@@ -285,8 +461,8 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
                                 Resource::Texel {
                                     view: v.view,
                                     format,
-                                    comp: Comp::Float,
-                                    components,
+                                    comp: Comp::Uint,
+                                    components: 1,
                                     storage: true,
                                 },
                                 v.lease,
@@ -353,8 +529,9 @@ pub(super) fn prepare(m: &dyn TitleMemory, image: usize, ctx: &mut JobCtx<'_>) -
         push: &push,
     }])?;
     prepared.validate_grid(groups)?;
-    bail!(
-        "CS280 ready, requires ordered depth inputs and dispatch groups={groups:?} endpoints={}",
-        endpoints.len()
-    )
+    Ok(DepthPass {
+        prepared,
+        groups,
+        endpoints,
+    })
 }
