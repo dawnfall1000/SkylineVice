@@ -10,13 +10,13 @@ fn span(base: usize, len: usize) -> Result<usize> {
     Ok(base)
 }
 
-/// Read the final binding of one F slot. Epoch publication belongs to dispatch.
-pub(super) fn selected(
-    mem: &dyn TitleMemory,
-    set: usize,
-    pass: usize,
-    slot: u16,
-) -> Result<Vec<u8>> {
+struct ConstantList {
+    layout: usize,
+    k3: usize,
+    indices: Vec<u8>,
+}
+
+fn constant_list(mem: &dyn TitleMemory, set: usize, pass: usize) -> Result<ConstantList> {
     span(set, 0x38)?;
     let effect = span(mem.u64_at(set)? as usize, 8)?;
     let layout = span(mem.u64_at(effect)? as usize, 0x6C)?;
@@ -36,12 +36,44 @@ pub(super) fn selected(
     ensure!(first + count <= len, "truncated meshlet pass {pass} constant list");
 
     let k3 = usize::from(mem.u8_at(layout)?);
+    let mut indices = vec![0; count];
+    if count != 0 {
+        mem.read(lists + first, &mut indices)?;
+    }
+    for &k in &indices {
+        ensure!(usize::from(k) < k3, "meshlet pass {pass} constant {k} outside {k3} entries");
+    }
+    Ok(ConstantList { layout, k3, indices })
+}
+
+/// 01352042..01352052 stamps the extra record first. 0135215D..01352169
+/// then stamps every D entry, including repeats and unbound semantics.
+/// Validate the records themselves without following unused payloads.
+/// The caller publishes the zero-extended epoch only after recording.
+pub(super) fn epoch_targets(mem: &dyn TitleMemory, set: usize, pass: usize) -> Result<Vec<usize>> {
+    let ConstantList { k3, indices, .. } = constant_list(mem, set, pass)?;
+    let records = span(mem.u64_at(set + 0x30)? as usize, 16 * (k3 + 1))?;
+    let mut targets = Vec::with_capacity(indices.len() + 1);
+    for k in std::iter::once(k3).chain(indices.into_iter().map(usize::from)) {
+        let record = records + 16 * k;
+        mem.read_gpu_input(record, &mut [0; 16])?;
+        targets.push(record + 8);
+    }
+    Ok(targets)
+}
+
+/// Read the final binding of one F slot. Epoch publication belongs to dispatch.
+pub(super) fn selected(
+    mem: &dyn TitleMemory,
+    set: usize,
+    pass: usize,
+    slot: u16,
+) -> Result<Vec<u8>> {
+    let ConstantList { layout, k3, indices } = constant_list(mem, set, pass)?;
     let ids = span(mem.u64_at(layout + 0x28)? as usize, 2 * k3)?;
     let sizes = span(mem.u64_at(layout + 0x18)? as usize, 2 * k3)?;
     let mut last = None;
-    for i in first..first + count {
-        let k = usize::from(mem.u8_at(lists + i)?);
-        ensure!(k < k3, "meshlet pass {pass} constant {k} outside {k3} entries");
+    for k in indices.into_iter().map(usize::from) {
         let id = mem.u16_at(ids + 2 * k)?;
         if id == 0 || id >> 2 != slot {
             continue;
@@ -92,6 +124,64 @@ mod tests {
         mem.write(0x99000, &[0xA5; 35])?;
         mem.write(0xAA000, &[0x5A; 16])?;
         Ok(mem)
+    }
+
+    #[test]
+    fn epoch_targets_include_extra_unbound_and_zero_length_records_without_writes() -> Result<()> {
+        let mem = fixture()?;
+        let before = mem.bytes.clone();
+        assert_eq!(epoch_targets(&mem, SET, 0)?, [0x44048]);
+        assert_eq!(epoch_targets(&mem, SET, 1)?, [0x44048, 0x44028, 0x44008, 0x44018, 0x44038]);
+        assert_eq!(mem.bytes, before);
+        Ok(())
+    }
+
+    #[test]
+    fn epoch_targets_preserve_aliased_starts_and_duplicate_indices() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u32(0x55000, 4 | (4 << 16))?;
+        mem.write(LISTS + 10, &[3, 0, 3, 0])?;
+        for pass in 0..2 {
+            assert_eq!(epoch_targets(&mem, SET, pass)?, [0x44048, 0x44038, 0x44008, 0x44038, 0x44008]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn epoch_targets_reject_truncated_lists_and_invalid_record_spans() -> Result<()> {
+        let mut mem = fixture()?;
+        assert!(epoch_targets(&mem, SET, 2).is_err());
+        for len in [4, 6, 9, 13] {
+            mem.put_u8(LAYOUT + 0x6A, len)?;
+            assert!(epoch_targets(&mem, SET, 1).is_err());
+        }
+        mem.put_u8(LAYOUT + 0x6A, 14)?;
+        mem.put_u8(LISTS + 13, 4)?;
+        assert!(epoch_targets(&mem, SET, 1).is_err());
+        mem.put_u8(LISTS + 13, 3)?;
+        for records in [0, u64::MAX - 0x40] {
+            mem.put_u64(SET + 0x30, records)?;
+            assert!(epoch_targets(&mem, SET, 1).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn epoch_targets_require_readable_stamp_bytes_even_for_unbound_entries() -> Result<()> {
+        struct MissingStamp(FakeMemory);
+        impl TitleMemory for MissingStamp {
+            fn global(&self, va: u32) -> usize { self.0.g(va) }
+            fn read(&self, address: usize, out: &mut [u8]) -> Result<()> { self.0.read(address, out) }
+            fn write(&mut self, _: usize, _: &[u8]) -> Result<()> { unreachable!() }
+            fn read_gpu_input(&self, address: usize, out: &mut [u8]) -> Result<()> {
+                ensure!(!(address..address + out.len()).contains(&0x4401f), "unreadable stamp");
+                self.0.read(address, out)
+            }
+        }
+        let mem = MissingStamp(fixture()?);
+        assert_eq!(epoch_targets(&mem, SET, 0)?, [0x44048]);
+        assert!(epoch_targets(&mem, SET, 1).unwrap_err().to_string().contains("unreadable stamp"));
+        Ok(())
     }
 
     #[test]

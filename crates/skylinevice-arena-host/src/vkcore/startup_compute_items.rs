@@ -302,8 +302,32 @@ pub(crate) fn prepare_capture(
     }
     ensure!(!failed, "{}", status.join(", "));
     let mut binds = shared?;
+    ensure!(writes.len() == plan.bindings.len() && plan.bindings.iter().all(|b|
+        writes.iter().filter(|w| w.set == 0 && w.binding == b.binding && w.ty == b.ty).count() == 1
+    ), "CS {} incomplete or duplicate capture descriptors", id.ordinal);
     binds.writes = writes;
     Ok(binds)
+}
+
+pub(crate) fn record_capture(
+    image: usize, name: &'static str, ready: &Arc<EffectReadiness>, id: StageId,
+    binds: ComputeBinds, bin: u32, first: u32, count: u32,
+) -> Result<()> {
+    ensure!(bin < 16 && (1..=32).contains(&count), "invalid capture bin {bin} or groups {count}");
+    let route = route_for(image, name, ready, id, true)?;
+    // ELF 003130C2 writes two adjacent values. The linked third scalar
+    // addresses the single rebased material record at index zero.
+    let values = [0x44d3_c400 + bin, first, 0];
+    let recorded = record_route(image, &route, binds, &|dword| {
+        values.get(dword.checked_sub(10)?).copied()
+    }, DispatchGroups::Direct([count, 1, 1]), &mut |work| {
+        crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
+            rec.key.context("missing material recording generation")?;
+            work(rec)
+        })
+    })?;
+    ensure!(recorded, "no live material recording");
+    Ok(())
 }
 
 /// Reader-time check (projected decals): the program of `id` lowers and its plan is servable.

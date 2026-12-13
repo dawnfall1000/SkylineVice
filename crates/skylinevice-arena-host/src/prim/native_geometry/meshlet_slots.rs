@@ -25,7 +25,39 @@ pub(crate) struct Inputs<'a> {
     pub count: u32,
 }
 
+// MainView callbacks 0648E8A0/D0 -> 00931B10. The discriminator
+// is phase+8, not the per-worker phase array (which holds phase+12).
+fn scene_texture(mem: &dyn TitleMemory) -> Result<usize> {
+    let phase = mem.global_ptr(0x0BF0_4DF8)?;
+    ensure!(phase != 0, "missing MainView phase");
+    if mem.u32_at(phase + 8)? != 43
+        && mem.u8_at(mem.global(0x0BF5_F4DC))? != 0
+        && mem.u8_at(mem.global(0x0BF5_F4DE))? & 1 != 0
+        && mem.f32_at(mem.global(0x09C7_A2DC))? > mem.f32_at(mem.global(0x0BF5_F4F0))?
+    {
+        let wrapper = mem.global_ptr(0x0BF6_9200)?;
+        if wrapper != 0 {
+            return Ok(mem.u64_at(wrapper + 8)? as usize);
+        }
+        return mem.global_ptr(0x0E76_9EF0);
+    }
+    mem.global_ptr(0x0E3D_1C40)
+}
+
 impl Inputs<'_> {
+    fn scene_input(&self, key: SlotKey, plan: &BindPlan, owner: usize) -> Result<ComputeBinds> {
+        ensure!(owner != 0, "missing scene owner");
+        let record = self.mem.u64_at(owner + 0x28)? as usize;
+        ensure!(record != 0, "missing scene record at {owner:#x}");
+        let (native, shape) = crate::startup_reader_chokes::resolve_binding_with_view_type(self.image, record)?
+            .with_context(|| format!("unowned scene record {record:#x} at {owner:#x}"))?;
+        if key.table == Table::B {
+            ensure!(shape == Some(vk::ImageViewType::TYPE_2D), "scene texture {record:#x} expected D2, got {shape:?}");
+        }
+        // SAFETY: the resolved native lease is retained by the dispatch.
+        unsafe { draws::compute_descriptor_view(self.image, key, &plan.slots, draws::SlotView::Native(native)) }
+    }
+
     fn meshlets(&self) -> Result<crate::startup_reader_chokes::NativeBinding> {
         let head = self.mem.u64_at(self.wrapper)? as usize;
         ensure!(head != 0, "missing capture meshlet root");
@@ -82,6 +114,13 @@ impl Inputs<'_> {
                 } else {
                     bail!("unknown capture output {ty:?}");
                 }
+            }
+            Table::A if matches(0, 0xd00e_950b) => {
+                // 0093F135..0164, mounted structured input from 0400EB00.
+                return self.scene_input(key, plan, self.mem.global_ptr(0x0BDB_0570)?);
+            }
+            Table::B if matches(0, 0xbc85_1c9b) => {
+                return self.scene_input(key, plan, scene_texture(self.mem)?);
             }
             Table::A if matches(0, 0xe0bf_99e7) => {
                 let native = self.meshlets()?;
@@ -176,5 +215,34 @@ impl Inputs<'_> {
             errors.join(", ")
         );
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::title_mem::FakeMemory;
+
+    #[test]
+    fn scene_selection_matches_phase_and_unordered_float_branch() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u64(m.g(0x0BF0_4DF8), 0x10000)?;
+        m.put_u32(0x10008, 43)?;
+        m.put_u64(m.g(0x0E3D_1C40), 1)?;
+        assert_eq!(scene_texture(&m)?, 1);
+        m.put_u32(0x10008, 22)?;
+        m.put_u8(m.g(0x0BF5_F4DC), 1)?;
+        m.put_u8(m.g(0x0BF5_F4DE), 1)?;
+        m.put_f32(m.g(0x09C7_A2DC), 1.0)?;
+        m.put_f32(m.g(0x0BF5_F4F0), f32::NAN)?;
+        assert_eq!(scene_texture(&m)?, 1);
+        m.put_f32(m.g(0x0BF5_F4F0), 0.0)?;
+        m.put_u64(m.g(0x0BF6_9200), 0)?;
+        m.put_u64(m.g(0x0E76_9EF0), 2)?;
+        assert_eq!(scene_texture(&m)?, 2);
+        m.put_u64(m.g(0x0BF6_9200), 0x20000)?;
+        m.put_u64(0x20008, 3)?;
+        assert_eq!(scene_texture(&m)?, 3);
+        Ok(())
     }
 }

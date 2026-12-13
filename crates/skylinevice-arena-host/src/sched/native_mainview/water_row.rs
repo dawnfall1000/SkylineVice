@@ -88,9 +88,9 @@ pub(super) fn publish(
     tables.mark_frame_dirty();
     super::water_row_resources::publish(mem, tables)?;
     let lane = LaneSlot::read(mem, env.tls)?.slot();
-    let pending = mem.u8_at(mem.global(0x0E3D_1BE0) + 4 * lane + 3)? & 1 != 0;
-    let next = if pending { "000BA560 geometry rows" } else { "009289C0" };
-    bail!("row 22 requires {next} after frame views: instance={id:x?} active={active:x} shared_rdp={shared}")
+    super::water_geometry_rows::publish(mem, tables, lane)?;
+    super::water_scene_rows::publish(mem, tables)?;
+    bail!("row 22 requires 02349A7F rotating scene selection after 009289C0: instance={id:x?} active={active:x} shared_rdp={shared}")
 }
 
 #[cfg(test)]

@@ -99,7 +99,7 @@ fn initialize(image: usize) -> Result<()> {
 // At 003130C2 the engine has already selected the technique and block.
 // Do not dereference a console shader or let the loop claim an unrecorded block.
 fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()> {
-    let mem = ImageMemory::live()?;
+    let mut mem = ImageMemory::live()?;
     let material = mem.u64_at(frame - 0x68)? as usize;
     let geometry = mem.u64_at(frame - 0x70)?;
     let wrapper = mem.u64_at(frame - 0x58)? as usize;
@@ -140,18 +140,27 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
         crate::startup_compute_items::prepare_capture(
             image, name, &ready, *id, &mem, material, effect, vertex, payload,
             super::meshlet_slots::Inputs { image, mem: &mem, wrapper, material, pass, first, count },
-        ).map(drop)
+        )
     });
-    let status = |r: Result<()>, ok| match r {
-        Ok(()) => String::from(ok),
-        Err(e) => format!("{e:#}"),
-    };
-    let flush = status(flush, "pipeline ready");
-    let route = status(material_plan, "pipeline and material writes ready");
-    bail!(
-        "unowned 003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} material={material:#x} geometry={geometry:#x} wrapper={wrapper:#x} bin={bin} first={first} groups={count} output={output:x?} CS674={flush} material_plan={route}",
+    let binds = material_plan.with_context(|| format!(
+        "003133A2 {name} selector={selector} pass={pass} CS{} hash={hash:016x} bin={bin} first={first} groups={count} CS674={flush:?}",
         id.ordinal
-    )
+    ))?;
+    if bin == 15 {
+        flush?;
+        bail!("00313427 requires CS674 flush after material bin 15");
+    }
+    let stamps = super::meshlet_constants::epoch_targets(&mem, material, pass)?;
+    let epoch = mem.u32_at(mem.global(0x0E7B_B964))?;
+    crate::startup_compute_items::record_capture(image, name, &ready, *id, binds, bin, first, count)
+        .with_context(|| format!("003133A2 {name} CS{} bin={bin} first={first} groups={count}", id.ordinal))?;
+    for address in stamps {
+        mem.put_u64(address, u64::from(epoch))?;
+    }
+    observe_once("meshlet material recorded", hash, || {
+        format!("{name} CS{} pass={pass} bin={bin} first={first} groups={count}", id.ordinal)
+    });
+    Ok(())
 }
 
 /// # Safety

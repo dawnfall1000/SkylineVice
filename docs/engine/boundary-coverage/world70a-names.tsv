@@ -1,0 +1,11 @@
+va	name	kind	comment
+00931B10	PublishRenderPhaseSceneResources	function	MainView callbacks 0648E8A0 and 0648E8D0 pass BF04DF8. Phase discriminator at +8 controls the BC851C9B texture selection at 00931FB3.
+0648E8A0	PublishMainViewPhaseAndDepthInput	function	Calls 00931B10 on MainViewRenderPhaseInstance, then passes optional BF1A5E8 child to 0091DCB0.
+0648E8D0	PublishMainViewPhaseAndTiledInputs	function	Calls 00931B10 on BF04DF8, then reads D6FF308 and D6FF310 records. Separate from 0648E750 scissor callback.
+009289C0	PublishDeferredTiledSceneBindings	function	02349A7A passes zero after geometry rows. C3 B9AAE60 and graphics buffers selected by B9AAE58, B9AAEA4 and conditional flags.
+000BABD0	PublishGeometryCallbackStride16	function	Geometry callback through BF8FA30 table. C02F240 semantic, C032188 owner +10 and C0321A0 times C032198 bytes.
+000BAD50	PublishGeometryCallbackVariableStride	function	Geometry callback C02C040, C02EF88 owner +10, stride C02EFA0 and count C02EF98.
+0652BF90	PublishGeometryCallbackStride100	function	Geometry callback BF6EC5C, BF71B98 owner +10, stride 100 and BF71BB0 times BF71BA8 bytes.
+000BAEF0	PublishGeometryCallbackPairedViews	function	Geometry callback BF71BDC stride 28 and BF71BF4 R16_UINT. Misaligned second pointer preserves the prior binding.
+003133B2	RestoreTessellationReservationCursor	code	Restore R14D from RBP-50 saved at 003130B4 before using R14D for first meshlet. 0031384E increments reservation and block indices separately.
+0031373A	PrepareTessellationFlushScalars	code	Bin 15 only. Four dwords 00100010, cursor aligned down to 16, 1134F and 32. CS674 dispatch 1x1x1 at 00313792.

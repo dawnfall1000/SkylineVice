@@ -12,6 +12,8 @@ ANCHORS = (
     (0x00312B0F, "80b82cefffff00"),
     (0x00312F38, "49be100000004f130100"),
     (0x00313098, "448bb028efffff"),
+    (0x003130B4, "448975b0"),
+    (0x003133B2, "448b75b0"),
     (0x003130BB, "83e30f41c1e605"),
     (0x0031384E, "41ffc641ffc7443b7db4"),
 )
@@ -39,6 +41,10 @@ def capture_thunk(base, iat, window):
         t.replay()
     t.at("native")
     t.restore()
+    if window == BLOCK:
+        # 003130B4 saves the full reservation cursor before R14D is
+        # reused for the first meshlet. Restore as at 003133B2 before INC.
+        t.emit("448b75b0")
     t.resume(continuation)
     return t.finish()
 

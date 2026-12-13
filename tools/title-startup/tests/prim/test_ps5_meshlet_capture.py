@@ -59,6 +59,9 @@ def verify(staged, stock, elf):
             assert original_op.bytes == bytes.fromhex("8d8300c4d344")
         assert back.mnemonic == "jmp" and rel(back) == site + size
         native, = [op for op in ops if op.address == rel(handled) + len(_RESTORE)]
+        if window == BLOCK:
+            assert native.bytes == bytes.fromhex("448b75b0")
+            native = ops[ops.index(native) + 1]
         assert native.mnemonic == "jmp" and rel(native) == PE + resume
         assert ops[-1].address == rel(reject) + len(_RESTORE) and ops[-1].mnemonic == "ud2"
 

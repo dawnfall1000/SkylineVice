@@ -2272,3 +2272,9 @@ World69u recorded 17 model and 12 proxy pass pairs after 450 Bink frames and fai
 ### world69z Tessellation material preparation
 
 Normal boots world69y and world69z used the same staged image with separate boundary censuses. The nonzero BF69B40 path in y stopped at 06512B24. In z the opaque job reached 003133A2 after bin initialization. CS2312 (standard_uber_4lyr_dpm_dfm_dm_hbb selector 10 pass 10, hash 2da1be57c99cf847) selected seven groups at bin zero. Both material and CS674 pipelines built. The native plan resolved 15 of 17 descriptors including the rebased material, sampler and vertex inputs. A184 D00E950B and B199 BC851C9B were null. Neither material dispatch nor flush was issued. The new water scene views still need a live revisit.
+
+### world70a Geometry callbacks and reservation cursor
+
+Normal startup completed the 450 movie frames. With shared RDP active, row 22 reached 02349A7F after publishing the scene views, serving the geometry request and running 009289C0. This verifies the previous 00927560 native view fix on this path. The row still needs rotating scene publications and downstream work. The separate world70b run with a fresh census faulted on the indexed UI path at ELF 08CF8019 reading null HAL+9BA0 context at offset 124C8. Neither reached the compute material on this schedule.
+
+003130B4 saves the reservation cursor before R14D becomes a meshlet index. The native rejoin restores that cursor just as 003133B2 does before both loop increments. The new material path resolves the mounted structured input and phase-selected texture, checks all bindings, records compute and publishes the prebuilt epochs. The sixteenth bin still requires a separate flush. Canonical world70a verified 10 names and comments, 69 pseudo-C functions and all eight pool copies. Zword revision 28.

@@ -1584,6 +1584,9 @@ va	name	kind
 000B9FF1	call_memset_b9ff1	code
 000BA052	call_memcpy_ba052	code
 000BA560	PublishPendingGeometryRowsAndCallbacks	function
+000BABD0	PublishGeometryCallbackStride16	function
+000BAD50	PublishGeometryCallbackVariableStride	function
+000BAEF0	PublishGeometryCallbackPairedViews	function
 000BAF01	reference___stack_chk_guard_baf01	code
 000BB228	call___stack_chk_fail_bb228	code
 000BB2C4	reference___stack_chk_guard_bb2c4	code
@@ -5799,10 +5802,12 @@ va	name	kind
 00313128	ReadRetailMeshletIndexBindingForPreparedDispatch	code
 0031317D	ResolveMeshletCaptureMaterialTechnique	code
 003133A2	DispatchMeshletCaptureMaterial	code
+003133B2	RestoreTessellationReservationCursor	code
 00313495	ReadTessellationFlushTableSemantic	code
 003134E9	ReadTessellationFlushIndirectSemantic	code
 0031353D	ReadTessellationFlushMetadataSemantic	code
 00313577	ReadMeshletTessellationBlockEffect	code
+0031373A	PrepareTessellationFlushScalars	code
 00313792	DispatchMeshletTessellationBlock	code
 0031384E	AdvanceMeshletCaptureBlock	code
 003138C7	PublishMeshletCaptureCursor	code
@@ -15335,6 +15340,7 @@ va	name	kind
 00926700	BindBillboardStructuredInputs	function
 00926719	ReadBillboardSupplementalRoot	code
 00927560	BindRetailFrameTexturePairAndRecord	function
+009289C0	PublishDeferredTiledSceneBindings	function
 00929050	BindRetailFrameArray12A7C75B	function
 00929083	LoadRetailFrameArrayTexture	code
 009290BE	ReadRetailFrameArraySemantic	code
@@ -15375,6 +15381,7 @@ va	name	kind
 00931162	ReadRetailCascadeComparisonSemantic	code
 009311AD	PublishRetailCascadeComparisonRecord	code
 00931475	SelectRetailDefaultCascadeTextures	code
+00931B10	PublishRenderPhaseSceneResources	function
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 0093317E	call_sceKernelWaitSema_93317e	code
 00933190	BindDepthPyramidInputsFromTls	function
@@ -170229,6 +170236,8 @@ va	name	kind
 0648E7AA	LoadBatchDefaultScissor	code
 0648E7B7	LoadBatchScissorBounds	code
 0648E80D	LoadBatchScissorScreenWidth	code
+0648E8A0	PublishMainViewPhaseAndDepthInput	function
+0648E8D0	PublishMainViewPhaseAndTiledInputs	function
 0648F0D1	reference___stack_chk_guard_648f0d1	code
 0648F238	LoadRetailRdpC6F8AAEEBeforeFrameArray	code
 0648F869	call___stack_chk_fail_648f869	code
@@ -171368,6 +171377,7 @@ va	name	kind
 0652BADB	call_memset_652badb	code
 0652BAEE	call_memset_652baee	code
 0652BDE4	tail_jump_memset_652bde4	code
+0652BF90	PublishGeometryCallbackStride100	function
 0652C278	call_memset_652c278	code
 0652C36A	call_memset_652c36a	code
 0652C791	reference___stack_chk_guard_652c791	code
