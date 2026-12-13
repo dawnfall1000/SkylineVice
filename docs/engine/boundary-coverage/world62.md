@@ -3090,3 +3090,47 @@ pairs still precede the engine's final instance filters. No active
 scene was recorded. The first refusal in
 `target/ps5-kyty-world72zr.log.err` was MV-07 at 064137D0 after the
 weathering generator recorded. The staged depth and mip checks passed.
+
+## world72zs to world72zw Vulkan model builds
+
+Job 78 snapshots the selected scene on every update. The renderer owns the
+snapshot until MV-07 takes it under the same frame key or the frame ends.
+The model loop preserves repeated occurrences. It selects the model pose
+through slots 100h and 108h, checks the bone against the table count and
+composes its 48-byte transform. Kind 1 bypasses that composition. Its
+per-level batches at 063F868E stay separate from the direct model list.
+Tagged placement groups must pass the direct source test before admission.
+
+For mode zero, each immutable model layout has one BLAS with ordered
+geometry ranges. The layout includes the material and source geometry
+identities and the generations and revisions of both input streams.
+High-bit meshlet banks require a complete token-to-record mapping and
+agreement with raster corners. Serialized triangle order survives conversion.
+The second descriptor at 06407A08 has flag 4 and its own hit record. The
+model stays unresolved until the flag's effect on primitive selection is
+known.
+
+MV-07 records BLAS into the frame command buffer. The upload queue sends
+bounded batches to fresh destinations and waits on the oldest timeline
+value under pressure. The frame retains the build inputs, scratch and
+acceleration structures. Only a complete instance list can finish the
+scene on that command buffer and publish a trace lease. Aborting the frame
+discards the recorded builds. Submitted uploads alone establish no GPU hits.
+
+| Normal boot | Observed work at MV-07 |
+| --- | --- |
+| world72zs | CPU conversion produced 676 builds and 939 model bindings. |
+| world72zt | The first Vulkan recording reached the 14-build budget and deferred 657. |
+| world72zu | Streaming recorded 597 builds with zero deferred. Pose and meshlet errors still rejected 70 model occurrences. |
+| world72zv | At epoch 1254 all 1,341 banks decoded. Recorded 545 builds with 827 bindings and 1,076,504 triangles. One model needed the second descriptor. |
+
+Counts vary with streaming. See the corresponding local
+`target/ps5-kyty-world72*.log.err` files. In the separate RTX 5080
+split-build fixture, a two-copy upload limit exercised backpressure.
+The completed trace produced 198 hits and 14,202 misses with zero
+synchronization validation errors. The lifecycle and reconstruction GPU
+regressions also passed. Logs are under `target/world72zu/`.
+
+Canonical [geometry findings](world72zt-names.tsv) and [pose findings](world72zv-names.tsv)
+were checked by fresh reopen ([geometry](world72zt-verify.tsv),
+[pose](world72zv-verify.tsv)). The named pseudo-C was regenerated locally.

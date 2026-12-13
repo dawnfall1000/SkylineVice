@@ -1,0 +1,6 @@
+va	name	kind	comment
+063F6F30	SelectRtProxyLevelBatch	code	Kind 1 uses the level batch below level three or on queue bit 55 or object+B08h bit one. Keep separate from direct geometry registration.
+063F868E	DispatchRtProxyLevelBatch	code	Calls 06408B20 with the selected level after scene budget adjustment. Continues at the queue advance.
+063FC589	TestRtPlacementGroupTag	code	Signed object+14h and bit ten at +334h select the visibility prepass. Untagged items continue to the transform call.
+063FCE19	CheckRtDirectPlacementSource	code	Require bit twelve at +334h, bit one at +2A8h, direct records at +298h and nonzero count at +228h. Failure advances the queue at 063FDA39.
+063FF026	TestRtPreselectedPlacement	code	After the exclusion bits, test the prepass mask at stack+660h for ordinals below 256 when enabled. Other ordinals continue to the distance checks.

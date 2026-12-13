@@ -15,6 +15,9 @@ pub(super) struct Placement {
 pub(super) struct Group {
     pub(super) placements: Vec<Placement>,
     pub(super) layers: u64,
+    // Near, far, and combined masks. The distance branch selects one
+    // before layer admission. Preserve the alternatives until then.
+    pub(super) masks: [u8; 3],
     pub(super) ids: IdSource,
 }
 
@@ -40,6 +43,23 @@ impl IdSource {
     }
 }
 
+/// 063FC589 and 063FCE19..56. A tagged placement group enters the
+/// 256-bit visibility pass only with a nonempty direct source. Failure
+/// branches to the next queue item before the transform virtual call.
+pub(super) fn eligible(m: &dyn TitleMemory, object: usize) -> Result<bool> {
+    if m.u16_at(field(object, 0x14, 2)?)? & 0x8000 == 0 {
+        return Ok(true);
+    }
+    let flags = m.u32_at(field(object, 0x334, 4)?)?;
+    if flags & 0x400 == 0 {
+        return Ok(true);
+    }
+    Ok(flags & 0x1000 != 0
+        && m.u8_at(field(object, 0x2a8, 1)?)? & 2 != 0
+        && m.u64_at(field(object, 0x298, 8)?)? != 0
+        && m.u32_at(field(object, 0x228, 4)?)? != 0)
+}
+
 pub(super) fn group(
     m: &dyn TitleMemory,
     scene: usize,
@@ -50,7 +70,14 @@ pub(super) fn group(
     } else {
         IdSource::Queue(item.token as u32)
     };
+    let enabled = m.u8_at(field(scene, 0xe8, 1)?)? != 0;
+    let masks = [0x20, 0x40, 0x60].map(|default| {
+        use super::rt_instance_mask::{instance_mask, placement_mask};
+        let supplied = placement_mask(item.flags as u32, default);
+        instance_mask(enabled, item.token as u32, supplied)
+    });
     Ok(Group {
+        masks,
         placements: candidates(m, item.object)?,
         layers: (item.flags >> 17) & 0x7_ffff_ffff,
         ids,
@@ -162,6 +189,28 @@ mod tests {
 
     const OBJECT: usize = 0x10000;
     const RECORDS: usize = 0x20000;
+
+    #[test]
+    fn tagged_groups_require_enabled_direct_records() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u32(OBJECT + 0x14, 0)?;
+        assert!(eligible(&m, OBJECT)?);
+        m.put_u32(OBJECT + 0x14, 0x8000)?;
+        m.put_u32(OBJECT + 0x334, 0)?;
+        assert!(eligible(&m, OBJECT)?);
+        m.put_u32(OBJECT + 0x334, 0x400)?;
+        assert!(!eligible(&m, OBJECT)?);
+        m.put_u32(OBJECT + 0x334, 0x1400)?;
+        m.put_u32(OBJECT + 0x2a8, 2)?;
+        m.put_u64(OBJECT + 0x298, 0)?;
+        assert!(!eligible(&m, OBJECT)?);
+        m.put_u64(OBJECT + 0x298, RECORDS as u64)?;
+        m.put_u32(OBJECT + 0x228, 0)?;
+        assert!(!eligible(&m, OBJECT)?);
+        m.put_u32(OBJECT + 0x228, 1)?;
+        assert!(eligible(&m, OBJECT)?);
+        Ok(())
+    }
 
     #[test]
     fn both_sources_rebase_w_and_ignore_the_fourth_row() -> Result<()> {

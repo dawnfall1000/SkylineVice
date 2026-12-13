@@ -88,6 +88,20 @@ impl NativeRtScene {
         Ok(snapshot)
     }
 
+    /// Record immutable model builds independently of the visible instance list.
+    /// No TLAS or trace lease exists until the instance producer finishes.
+    /// # Safety
+    /// The upload queue and recording must be the same ordered renderer queue.
+    pub(crate) unsafe fn record_models(&mut self, commands: &mut FrameCommands, upload: &mut UploadQueue,
+        key: SceneKey, geometries: &[sv_rt::startup_rt_scene::Geometry<'_>])
+        -> Result<sv_rt::startup_rt_scene::Bottoms> {
+        self.poll(commands)?;
+        ensure!(self.pending.is_none(), "RT scene already recorded before model builds");
+        ensure!(self.submitted.len() < self.max_frames, "RT shared-completion frame budget occupied");
+        let recording = commands.active().context("RT model build outside a frame")?;
+        unsafe { self.registry.record_required_bottoms(key, recording.command_buffer(), upload, geometries) }
+    }
+
     /// Acquire the scene and its resources together for a consumer in the same recording.
     /// A pending scene can outlive that recording until poll observes submission or abort.
     pub fn acquire(&self, commands: &FrameCommands) -> Result<SceneLease> {

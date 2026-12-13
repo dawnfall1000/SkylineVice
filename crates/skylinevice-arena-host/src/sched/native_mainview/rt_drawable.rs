@@ -64,16 +64,75 @@ fn has_source(mem: &dyn TitleMemory, object: usize) -> Result<bool> {
     Ok(mem.u16_at(field(source, 152, 2)?)? != 0 && pointer(mem, source, 144)? != 0)
 }
 
+// 063F6D47..063F6EA8: kind 15 is the only supported direct kind in 0x38410.
+fn force_first_level(mem: &dyn TitleMemory, object: usize) -> Result<bool> {
+    if mem.u8_at(field(object, 0x331, 1)?)? & 8 != 0 {
+        return Ok(true);
+    }
+    let flags = mem.u32_at(field(object, 0x374, 4)?)?;
+    if flags & 0x200 != 0 || (flags & 0x840 == 0x840 && mem.u8_at(field(object, 0x1cd, 1)?)? != 1) {
+        return Ok(true);
+    }
+    let nonempty = |offset| -> Result<bool> {
+        let mut bytes = [0; 128];
+        mem.read(field(object, offset, bytes.len())?, &mut bytes)?;
+        Ok(bytes.iter().any(|&v| v != 0))
+    };
+    if (nonempty(0x218)? || (flags & 0x800 != 0 && nonempty(0x298)?) || flags & 0x400 != 0)
+        && mem.u8_at(field(object, 0x122, 1)?)? != 5
+    {
+        return Ok(true);
+    }
+    let owner = pointer(mem, object, 0x148)?;
+    Ok(owner != 0 && mem.u8_at(field(owner, 0x40, 1)?)? & 8 != 0)
+}
+
+/// 063F6F30 and 063F864F. This route hands a per-level object to
+/// PrepareRetailRtSceneGeometryBatch. The direct level-3 remap is later.
+pub(super) fn level_batch(m: &dyn TitleMemory, scene: usize, item: &Item) -> Result<Option<u8>> {
+    if item.kind != 1 {
+        return Ok(None);
+    }
+    let mut level = ((item.flags >> 3) & 7) as u8;
+    if level == 0 {
+        level = m.u8_at(field(item.object, 0xb0a, 1)?)?;
+    }
+    if level >= 3 && item.flags & (1 << 55) == 0 && m.u8_at(field(item.object, 0xb08, 1)?)? & 2 == 0
+    {
+        return Ok(None);
+    }
+    let nested = if item.flags & 0x8000 != 0 {
+        pointer(m, scene, 0xe0)?
+    } else {
+        0
+    };
+    let owner = if nested != 0 { nested } else { scene };
+    if level < 3 && m.u32_at(field(owner, 0x110, 4)?)? >= m.u32_at(field(owner, 0x330, 4)?)? {
+        level = 2;
+    }
+    Ok(Some(level))
+}
+
 pub(crate) fn select(mem: &dyn TitleMemory, record: usize, item: &Item) -> Result<Option<DrawSet>> {
     ensure!(
-        matches!(item.kind, 6 | 26 | 27),
+        matches!(item.kind, 1 | 6 | 7 | 14 | 15 | 20 | 26 | 27),
         "unsupported RT drawable kind {}",
         item.kind
     );
     let drawable = pointer(mem, item.object, 8)?;
     let materials = pointer(mem, drawable, 16)?;
-    // All three kinds bypass the 0x38410 mask at 063F6350's LABEL_69.
-    let level = match ((item.flags >> 3) & 7) as u8 {
+    let mut level = ((item.flags >> 3) & 7) as u8;
+    if item.kind == 1 {
+        if level == 0 {
+            level = mem.u8_at(field(item.object, 0xb0a, 1)?)?;
+        }
+        if level == 3 {
+            level = 0;
+        }
+    } else if item.kind == 15 && force_first_level(mem, item.object)? {
+        level = 0;
+    }
+    let level = match level {
         7 => {
             let mask = (mem.u32_at(field(record, 240, 4)?)? >> 8) as u8;
             let Some(level) = automatic_level(mem, field(drawable, 32, 1)?, mask)? else {
@@ -177,6 +236,87 @@ mod tests {
         assert_eq!(select(&mem, RECORD, &request)?.unwrap().level, 2);
         populate(&mut mem, 2, &[])?;
         assert_eq!(select(&mem, RECORD, &request)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn level_batch_precedes_direct_remap_and_uses_nested_budget() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u32(RECORD + 0x330, 10)?;
+        let mut it = item(1, 1);
+        assert_eq!(level_batch(&m, RECORD, &it)?, Some(1));
+        it.flags |= 0x8000;
+        m.put_u64(RECORD + 0xe0, SOURCE as u64)?;
+        assert_eq!(level_batch(&m, RECORD, &it)?, Some(2));
+        let mut high = item(1, 3);
+        assert_eq!(level_batch(&m, RECORD, &high)?, None);
+        high.flags |= 1 << 55;
+        assert_eq!(level_batch(&m, RECORD, &high)?, Some(3));
+        Ok(())
+    }
+
+    #[test]
+    fn kind_one_reads_default_before_remapping_level_three() -> Result<()> {
+        let mut mem = fixture()?;
+        for level in 0..4 {
+            populate(&mut mem, level, &[4])?;
+        }
+        mem.put_u8(OBJECT + 0xb0a, 2)?;
+        assert_eq!(select(&mem, RECORD, &item(1, 0))?.unwrap().level, 2);
+        assert_eq!(select(&mem, RECORD, &item(1, 1))?.unwrap().level, 1);
+        assert_eq!(select(&mem, RECORD, &item(1, 3))?.unwrap().level, 0);
+        mem.put_u8(OBJECT + 0xb0a, 3)?;
+        assert_eq!(select(&mem, RECORD, &item(1, 0))?.unwrap().level, 0);
+        mem.put_u8(OBJECT + 0xb0a, 7)?;
+        mem.put_u32(DRAWABLE + 128, 0x10000)?;
+        mem.put_u32(DRAWABLE + 132, 1)?;
+        assert_eq!(select(&mem, RECORD, &item(1, 0))?.unwrap().level, 1);
+        mem.put_u8(OBJECT + 0x331, 8)?;
+        for kind in [7, 14, 20] {
+            assert_eq!(select(&mem, RECORD, &item(kind, 3))?.unwrap().level, 3);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn kind_fifteen_distinguishes_unconditional_and_mode_sensitive_flags() -> Result<()> {
+        let mut mem = fixture()?;
+        populate(&mut mem, 0, &[4])?;
+        populate(&mut mem, 2, &[4])?;
+        let level =
+            |m: &FakeMemory| -> Result<u8> { Ok(select(m, RECORD, &item(15, 2))?.unwrap().level) };
+        mem.put_u8(OBJECT + 0x122, 5)?;
+        mem.put_u8(OBJECT + 0x331, 8)?;
+        assert_eq!(level(&mem)?, 0);
+        mem.put_u8(OBJECT + 0x331, 0)?;
+        mem.put_u32(OBJECT + 0x374, 0x200)?;
+        assert_eq!(level(&mem)?, 0);
+        mem.put_u32(OBJECT + 0x374, 0x840)?;
+        assert_eq!(level(&mem)?, 0);
+        mem.put_u8(OBJECT + 0x1cd, 1)?;
+        assert_eq!(level(&mem)?, 2);
+        mem.put_u32(OBJECT + 0x374, 0x400)?;
+        assert_eq!(level(&mem)?, 2);
+        mem.put_u8(OBJECT + 0x122, 4)?;
+        assert_eq!(level(&mem)?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn kind_fifteen_uses_both_block_ends_and_independent_owner_override() -> Result<()> {
+        let mut mem = fixture()?;
+        mem.put_u8(OBJECT + 0x317, 1)?;
+        assert!(!force_first_level(&mem, OBJECT)?);
+        mem.put_u32(OBJECT + 0x374, 0x800)?;
+        assert!(force_first_level(&mem, OBJECT)?);
+        mem.put_u32(OBJECT + 0x374, 0)?;
+        mem.put_u8(OBJECT + 0x297, 1)?;
+        assert!(force_first_level(&mem, OBJECT)?);
+        mem.put_u8(OBJECT + 0x122, 5)?;
+        assert!(!force_first_level(&mem, OBJECT)?);
+        mem.put_u64(OBJECT + 0x148, SOURCE as u64)?;
+        mem.put_u8(SOURCE + 0x40, 8)?;
+        assert!(force_first_level(&mem, OBJECT)?);
         Ok(())
     }
 

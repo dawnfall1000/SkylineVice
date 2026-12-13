@@ -3,9 +3,10 @@
 ## Live MainView integration
 
 [Job 78 geometry capture](../boundary-coverage/world62.md#world72zl-rt-raster-inputs)
-now reaches the mounted meshlet and position banks. MV-07 requires an
-acceleration structure published under the same frame key. No complete scene
-has reached this consumer yet.
+feeds [ordered model builds](../boundary-coverage/world62.md#world72zs-to-world72zw-vulkan-model-builds)
+on the active MV-07 command buffer. The frame retains BLAS resources
+through completion or discard. Visibility, layer admission and unresolved
+geometry still prevent a traceable TLAS and world submission.
 
 **Earlier coherent runtime handoff:** [coherent-uplift.md](coherent-uplift.md),
 with [coherent-verification.json](coherent-verification.json).

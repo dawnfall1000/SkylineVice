@@ -82,6 +82,8 @@ struct Rig {
     frame: u64,
     owner: GeometryKey,
     /// Negative control: drop each frame's lease at commit instead of at its fence.
+    split: bool,
+    require_all: bool,
     drop_leases_early: bool,
     withdraw_before_commit: Option<GeometryKey>,
 }
@@ -136,17 +138,20 @@ impl Rig {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            let frame = self.registry.record(
-                SceneKey {
-                    owner: self.owner,
-                    frame: self.frame,
-                },
-                cmd,
-                &mut self.upload,
-                geometries,
-                instances,
-                vk::PipelineStageFlags2::COMPUTE_SHADER,
-            )?;
+            let key = SceneKey { owner: self.owner, frame: self.frame };
+            let stages = vk::PipelineStageFlags2::COMPUTE_SHADER;
+            let frame = if self.split {
+                let bottoms = if self.require_all {
+                    self.registry.record_required_bottoms(key, cmd, &mut self.upload, geometries)?
+                } else {
+                    self.registry.record_bottoms(key, cmd, &mut self.upload, geometries)?
+                };
+                let _lease = bottoms.lease();
+                ensure!(!self.require_all || bottoms.deferred().geometries.is_empty(), "required geometry deferred");
+                self.registry.finish_bottoms(bottoms, cmd, &mut self.upload, instances, stages)?
+            } else {
+                self.registry.record(key, cmd, &mut self.upload, geometries, instances, stages)?
+            };
             if let Some(key) = self.withdraw_before_commit.take() { self.registry.evict(key); }
             let stats = frame.stats();
             let deferred = frame.deferred().clone();
@@ -295,19 +300,25 @@ fn ids(hits: &HitStats) -> Vec<u32> {
 #[test]
 #[ignore = "requires an RTX 5080; set SKYLINEVICE_RT_FIXTURE_VALIDATION=1|sync for the validation layer"]
 fn rtx_lifecycle() -> Result<()> {
-    unsafe { run(false) }
+    unsafe { run(false, false) }
 }
 
 #[test]
 #[ignore = "requires Vulkan RT; run serially with synchronization validation; authored PSR fixture, not title geometry"]
 fn rtx_baked_reconstruction() -> Result<()> {
-    unsafe { run(true) }
+    unsafe { run(true, false) }
+}
+
+#[test]
+#[ignore = "requires Vulkan RT and synchronization validation"]
+fn rtx_split_baked() -> Result<()> {
+    unsafe { run(true, true) }
 }
 
 #[path = "startup_rt_baked_gpu_fixture.rs"]
 mod baked_fixture;
 
-unsafe fn run(baked_only: bool) -> Result<()> {
+unsafe fn run(baked_only: bool, split: bool) -> Result<()> {
     let _exclusive = FIXTURE_LOCK
         .lock()
         .map_err(|_| anyhow::anyhow!("RT fixture lock poisoned"))?;
@@ -520,7 +531,7 @@ unsafe fn run(baked_only: bool) -> Result<()> {
                 bytes: 4 << 20,
                 leases: 256,
                 batches: 8,
-                copies_per_batch: 32,
+                copies_per_batch: if split { 2 } else { 32 },
             },
         )?;
         let mut registry =
@@ -545,6 +556,8 @@ unsafe fn run(baked_only: bool) -> Result<()> {
                 object: 0x5CE0E,
                 generation: 1,
             },
+            split,
+            require_all: split,
             drop_leases_early: negative,
             withdraw_before_commit: None,
         };

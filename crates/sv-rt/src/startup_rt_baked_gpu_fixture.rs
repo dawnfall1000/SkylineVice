@@ -313,6 +313,7 @@ pub(super) unsafe fn run(rig: &mut Rig) -> Result<()> {
             key: data::KEY, revision: 4, material: 77, raster: &changed_raster,
             input: Input::Reconstructed { mutability: Mutability::Static, slot_transform: data::SLOT },
         })?;
+        rig.require_all = false;
         rig.registry.set_work_budget(1, 64 << 20)?;
         let deferred = rig.run(&[blocker.geometry(), changed.geometry()], &[placement()], true, false)?;
         ensure!(deferred.deferred.geometries == [data::KEY], "changed BLAS was not deferred");
@@ -322,6 +323,7 @@ pub(super) unsafe fn run(rig: &mut Rig) -> Result<()> {
         );
         oracle(&rig.camera, &rig.trace.read_hits()?, &rig.trace.read_source_hits()?, true)?;
         rig.registry.evict(blocker_key);
+        rig.require_all = rig.split;
         rig.registry.set_work_budget(14, 64 << 20)?;
 
         // Same geometry, reverse independently recovered winding. Facing must

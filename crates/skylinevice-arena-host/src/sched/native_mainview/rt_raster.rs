@@ -142,7 +142,14 @@ fn acquire(m: &dyn TitleMemory, image: usize, geometry: usize) -> Result<RasterB
     let triangles = rt_mesh::expand(&bytes, u32::try_from(positions.len())?)?;
     // The RT path preserves serialized primitive order. Verify the same
     // triangles against the live raster bank, including duplicate corners.
-    let serialized = sv_rt::startup_rt_baked::decode_meshlet_page(&bytes, positions.len())?;
+    let mode = u32::from_le_bytes(bytes[..4].try_into().unwrap()) & 0xfffe_0000;
+    let serialized = if mode & 0xc000_0000 == 0xc000_0000 {
+        rt_mesh::serialized_live(&bytes, u32::try_from(positions.len())?, &triangles)
+    } else {
+        sv_rt::startup_rt_baked::decode_meshlet_page(&bytes, positions.len())
+            .map_err(anyhow::Error::from)
+    }
+    .with_context(|| format!("RT mesh mode {mode:#x}"))?;
     let serialized_order = serialized == triangles;
     if !serialized_order {
         let mut raster = triangles;
@@ -192,6 +199,10 @@ impl InstanceSource {
     }
 }
 
+#[path = "rt_model_build.rs"]
+mod build;
+pub(super) use build::Models;
+
 struct PrimaryGeometry {
     draw: usize,
     opaque: bool,
@@ -230,16 +241,15 @@ impl Batch {
     ) -> Result<()> {
         let masks = super::rt_mask::Masks::read(m, scene)?;
         let force_nonopaque = m.u8_at(field(item.object, 298)?)? & 0x20 != 0;
-        let base = InstanceSource::read(m, item)
+        let proxy = InstanceSource::read(m, item)
             .and_then(|source| {
                 *self.sources.entry(source).or_default() += 1;
                 ensure!(
-                    source.transform == 0x028A9980
-                        && source.primary_pose == 0x11550
-                        && source.fallback_pose == 0x11550,
-                    "unsupported proxy methods"
+                    source.transform == 0x028A9980,
+                    "unsupported proxy transform"
                 );
-                super::rt_transform::base_rows(m, item.object, item.kind)
+                let base = super::rt_transform::base_rows(m, item.object, item.kind)?;
+                Ok((source, base))
             })
             .map_err(|e| *self.errors.entry(format!("instance {e:#}")).or_default() += 1)
             .ok();
@@ -251,7 +261,22 @@ impl Batch {
                 Err(e) => *self.errors.entry(format!("placement {e:#}")).or_default() += 1,
             }
         }
+        let mut pose_rows = BTreeMap::new();
         for entry in rt_model::candidates(m, scene, set)? {
+            let base = *pose_rows.entry(entry.bone).or_insert_with(|| {
+                let (source, base) = proxy?;
+                super::rt_pose::model_rows(
+                    m,
+                    item.object,
+                    item.kind,
+                    source.primary_pose,
+                    source.fallback_pose,
+                    entry.bone,
+                    base,
+                )
+                .map_err(|e| *self.errors.entry(format!("model pose {e:#}")).or_default() += 1)
+                .ok()
+            });
             let g = entry.geometry;
             if !self.failed.contains(&g) && !self.banks.contains_key(&g) {
                 match acquire(m, image, g) {
@@ -357,7 +382,9 @@ impl Batch {
             })
             .sum::<usize>();
         let mut layer_counts = BTreeMap::new();
+        let mut masks = BTreeMap::new();
         for group in self.placements.values() {
+            *masks.entry(group.masks).or_insert(0usize) += group.placements.len();
             *layer_counts.entry(group.layers).or_insert(0usize) += group.placements.len();
         }
         let reordered = self.banks.values().filter(|b| !b.serialized_order).count();
@@ -365,7 +392,7 @@ impl Batch {
         errors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         errors.truncate(4);
         format!(
-            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
+            "candidates={} bases={} unique={} vertices={points} triangles={triangles} layouts={layouts:?} reordered={reordered} failed={} reasons={errors:?} placements={placements} placed_primary={placed_primary} layers={layer_counts:x?} masks={masks:x?} primary={primary:?} classes={classes:x?} methods={:x?}",
             self.draws.len(),
             self.draws.iter().filter(|d| d.base.is_some()).count(),
             self.banks.len(),

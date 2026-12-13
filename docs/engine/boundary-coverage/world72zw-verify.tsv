@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+063F6F30	SelectRtProxyLevelBatch	063F6F30	ELF_BYTES_MATCH	PASS
+063F868E	DispatchRtProxyLevelBatch	063F868E	ELF_BYTES_MATCH	PASS
+063FC589	TestRtPlacementGroupTag	063FC589	ELF_BYTES_MATCH	PASS
+063FCE19	CheckRtDirectPlacementSource	063FCE19	ELF_BYTES_MATCH	PASS
+063FF026	TestRtPreselectedPlacement	063FF026	ELF_BYTES_MATCH	PASS

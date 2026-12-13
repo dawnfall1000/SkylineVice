@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02232050	GetProxyPoseTable180	02232050	ELF_BYTES_MATCH	PASS
+063DF600	GetProxyFallbackPoseTable190	063DF600	ELF_BYTES_MATCH	PASS
+063DF800	GetOptionalProxyPoseTable1A8	063DF800	ELF_BYTES_MATCH	PASS
+063FD755	QueryRtPrimaryProxyPose	063FD755	ELF_BYTES_MATCH	PASS
+063FDCC5	SelectRtModelPoseBypass	063FDCC5	ELF_BYTES_MATCH	PASS

@@ -375,6 +375,21 @@ pub struct UploadQueue {
     after: Barriers,
 }
 
+// Retry only after draining pending copies or retiring an actual flight.
+// An unrelated outstanding write lease cannot be reclaimed by this queue.
+fn retry_backpressure<Q, T>(
+    queue: &mut Q,
+    mut attempt: impl FnMut(&mut Q) -> Result<T>,
+    mut make_progress: impl FnMut(&mut Q) -> Result<bool>,
+) -> Result<T> {
+    loop {
+        match attempt(queue) {
+            Err(UploadError::Backpressure) if make_progress(queue)? => continue,
+            result => return result,
+        }
+    }
+}
+
 impl UploadQueue {
     /// # Safety
     /// The instance/device must refer to the same physical device and remain
@@ -486,6 +501,57 @@ impl UploadQueue {
 
     pub fn arena(&self) -> UploadArena {
         self.arena.clone()
+    }
+
+    /// Maximum copies accepted by one submission.
+    pub fn copy_limit(&self) -> usize {
+        self.copy_limit
+    }
+
+    /// Submit one batch, waiting for the oldest flight if all command slots
+    /// are occupied. A rejected batch retains its leases for the retry.
+    ///
+    /// # Safety
+    /// The requirements of [`Self::submit`] apply for the entire call.
+    pub unsafe fn submit_bounded(&mut self, copies: &mut Vec<UploadCopy>) -> Result<UploadPoint> {
+        retry_backpressure(
+            self,
+            |queue| unsafe { queue.submit(copies) },
+            Self::wait_for_oldest,
+        )
+    }
+
+    /// Reserve the next staging slice in a stream of independent copies.
+    /// Full batches and batches occupying needed staging space are submitted
+    /// here. Submit the final nonempty batch before recording its consumers.
+    /// An error does not roll back batches already accepted by the queue.
+    ///
+    /// # Safety
+    /// The caller satisfies [`Self::submit`] for every pending copy and keeps
+    /// all destinations fresh and disjoint across batches, including aliases.
+    /// Serialize the queue throughout the stream and keep destination owners
+    /// alive until their last consumer completes.
+    pub unsafe fn reserve_batch(
+        &mut self,
+        copies: &mut Vec<UploadCopy>,
+        bytes: usize,
+        alignment: u64,
+    ) -> Result<WriteLease> {
+        if copies.len() >= self.copy_limit {
+            unsafe { self.submit_bounded(copies)? };
+        }
+        retry_backpressure(
+            self,
+            |queue| queue.arena.reserve(bytes, alignment),
+            |queue| {
+                if copies.is_empty() {
+                    queue.wait_for_oldest()
+                } else {
+                    unsafe { queue.submit_bounded(copies)? };
+                    Ok(true)
+                }
+            },
+        )
     }
 
     /// Return completed units to their staging and command budgets without
@@ -1046,5 +1112,60 @@ impl UploadCopy {
                 );
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod bounded_tests {
+    use super::*;
+
+    #[test]
+    fn retries_only_after_progress_and_stops_when_nothing_can_retire() {
+        let mut attempts = 0;
+        let mut flights = 2;
+        let result = retry_backpressure(
+            &mut flights,
+            |_| {
+                attempts += 1;
+                Err::<(), _>(UploadError::Backpressure)
+            },
+            |remaining| {
+                if *remaining == 0 {
+                    return Ok(false);
+                }
+                *remaining -= 1;
+                Ok(true)
+            },
+        );
+        assert_eq!(result, Err(UploadError::Backpressure));
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    fn propagates_non_pressure_errors_and_wait_failures() {
+        let bad = UploadError::Invalid("invalid length");
+        let result = retry_backpressure(&mut (), |_| Err::<(), _>(bad), |_| panic!("unexpected wait"));
+        assert_eq!(result, Err(bad));
+        let lost = UploadError::Vulkan(vk::Result::ERROR_DEVICE_LOST);
+        let result = retry_backpressure(
+            &mut (),
+            |_| Err::<(), _>(UploadError::Backpressure),
+            |_| Err(lost),
+        );
+        assert_eq!(result, Err(lost));
+    }
+
+    #[test]
+    fn returns_the_first_successful_retry() {
+        let result = retry_backpressure(
+            &mut false,
+            |ready| if *ready { Ok(7) } else { Err(UploadError::Backpressure) },
+            |ready| {
+                assert!(!*ready);
+                *ready = true;
+                Ok(true)
+            },
+        );
+        assert_eq!(result, Ok(7));
     }
 }

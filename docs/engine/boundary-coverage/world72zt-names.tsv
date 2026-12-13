@@ -1,0 +1,6 @@
+va	name	kind	comment
+063F6DE9	TestRtDrawableLevelOverride	code	Kinds in mask 38410h test object+331h and +374h followed by up to two 128-byte activity sets. Can preserve level zero instead of extracting queue bits 3..5.
+063F6EA0	LoadRtObjectDetailLevel	code	Kind 16 and kind 1 with zero input level take byte +B0Ah. The later direct kind 1 path remaps level 3 to zero.
+06407200	SelectRtSecondaryMeshletRow	code	Effect row flag 800h and a nonnull geometry+40h request a second geometry descriptor. A second row is not a second model.
+06407699	CheckRtModelGeometryLimit	code	The accumulated descriptor count including the selected geometry must fit 3FFh. The following address uses a 48-byte stride.
+06407A08	MarkRtSecondaryGeometryDescriptor	code	Set flag 4 on the additional descriptor then advance the count by two. Distinct from the opacity bit. Further semantics unresolved.

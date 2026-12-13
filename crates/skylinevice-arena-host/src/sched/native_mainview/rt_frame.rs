@@ -56,14 +56,80 @@ fn scenes(mem: &dyn TitleMemory) -> Result<Vec<Scene>> {
         .collect()
 }
 
-pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
-    // Diagnostic only. Do not walk thousands of guest objects once the
-    // log for this arm is complete. The consuming path acquires fresh leases.
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static OBSERVED: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
-    if OBSERVED[usize::from(flags != 0)].swap(true, Ordering::Relaxed) {
+struct SceneInputs {
+    index: usize,
+    raster: super::rt_raster::Batch,
+    models: super::rt_raster::Models,
+    layers: Option<super::rt_layers::Layers>,
+    level_batches: Vec<(super::rt_queue::Item, u8)>,
+    unresolved: std::collections::BTreeMap<u8, usize>,
+    errors: Vec<String>,
+}
+
+pub(crate) struct Staged {
+    scenes: Vec<SceneInputs>,
+}
+
+impl Staged {
+    fn summary(&self) -> String {
+        self.scenes.iter().map(|s| {
+            let counts = s.models.counts();
+            let available = s.layers.as_ref().map(super::rt_layers::Layers::available);
+            format!("scene {} remaining={available:?} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} unhandled={:?} errors={:?}",
+                s.index, s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
+        }).collect::<Vec<_>>().join(", ")
+    }
+
+    fn record_models(
+        &self,
+        mem: &dyn TitleMemory,
+    ) -> Result<Vec<sv_rt::startup_rt_scene::Bottoms>> {
+        let mut builds = Vec::new();
+        use sv_rt::startup_rt_scene::{GeometryKey, SceneKey};
+        let generation = crate::startup_output::active_frame_generation()?;
+        for s in &self.scenes {
+            let geometries = s.models.geometry();
+            if geometries.is_empty() {
+                continue;
+            }
+            let key = SceneKey {
+                owner: GeometryKey {
+                    object: (mem.global(0x0BDB_4720) + s.index * 0x460) as u64,
+                    generation: generation.generation(),
+                },
+                frame: u64::from(generation.epoch()),
+            };
+            let recorded =
+                crate::startup_output::record_job_rt_models(generation, key, &geometries)
+                    .with_context(|| format!("scene {} Vulkan model builds", s.index))?;
+            super::job::log_once(format!("rt-models-{}", s.index), || {
+                format!(
+                    "RT scene {} Vulkan BLAS recorded {:?} deferred={} frame={generation:?} inputs={}",
+                    s.index,
+                    recorded.stats(),
+                    recorded.deferred().geometries.len(),
+                    s.raster.describe()
+                )
+            });
+            builds.push(recorded);
+        }
+        Ok(builds)
+    }
+}
+
+pub(crate) fn stage(image: usize, tls: usize, flags: u32) {
+    if flags == 0 {
         return;
     }
+    if let Err(e) = stage_selected(image, tls, flags) {
+        super::job::log_once("rt-input-stage", || format!("RT input stage failed: {e:#}"));
+    }
+}
+
+fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
+    crate::startup_output::job_rt_capabilities()?;
+    let key = crate::startup_output::active_frame_generation()?;
+    let mut staged = Staged { scenes: Vec::new() };
     let mem = Checked(image);
     let list = scenes(&mem);
     let pairs = rt_pairs::acquire(&mem, tls, image).map(|p| (p.counts, p.pairs.len()));
@@ -77,17 +143,44 @@ pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
                 super::rt_queue::selected(&mem, record).map(|items| {
                     let mut raster = super::rt_raster::Batch::default();
                     let mut kinds = std::collections::BTreeMap::new();
+                    let mut level_batches = Vec::new();
+                    let mut unresolved = std::collections::BTreeMap::new();
                     let mut models = 0usize;
                     let mut sets = 0usize;
                     let mut errors = Vec::new();
+                    let layers = super::rt_layers::Layers::read(&mem, record)
+                        .map_err(|e| errors.push(format!("layers: {e:#}")))
+                        .ok();
                     for item in &items {
                         *kinds.entry(item.kind).or_insert(0usize) += 1;
-                        if matches!(item.kind, 6 | 26 | 27) {
+                        if matches!(item.kind, 6 | 27) {
+                            match super::rt_placements::eligible(&mem, item.object) {
+                                Ok(false) => continue,
+                                Ok(true) => {}
+                                Err(e) => {
+                                    errors.push(format!("{} placement source: {e:#}", item.ordinal));
+                                    continue;
+                                }
+                            }
+                        }
+                        match super::rt_drawable::level_batch(&mem, record, item) {
+                            Ok(Some(level)) => {
+                                level_batches.push((*item, level));
+                                continue;
+                            }
+                            Err(e) => {
+                                errors.push(format!("{} level: {e:#}", item.ordinal));
+                                continue;
+                            }
+                            Ok(None) => (),
+                        }
+                        if matches!(item.kind, 1 | 6 | 7 | 14 | 15 | 20 | 26 | 27) {
                             match super::rt_drawable::select(&mem, record, item) {
                                 Ok(Some(set)) => {
                                     models += 1;
                                     sets += usize::from(set.count);
-                                    if let Err(e) = raster.collect(&mem, image, record, item, &set) {
+                                    if let Err(e) = raster.collect(&mem, image, record, item, &set)
+                                    {
                                         errors.push(format!("{}: {e:#}", item.ordinal));
                                     }
                                 }
@@ -117,26 +210,44 @@ pub(crate) fn observe(image: usize, tls: usize, flags: u32) {
                             if let Err(e) = result {
                                 errors.push(format!("{}: {e:#}", item.ordinal));
                             }
+                        } else {
+                            *unresolved.entry(item.kind).or_insert(0usize) += 1;
                         }
                     }
-                    (
+                    let prepared = raster.prepare_models();
+                    let info = (
                         i,
                         items.len(),
                         kinds,
                         (models, sets, errors.len(), errors.first().cloned()),
                         raster.describe(),
                         items.first().copied(),
-                    )
+                    );
+                    staged.scenes.push(SceneInputs {
+                        index: i,
+                        raster,
+                        models: prepared,
+                        layers,
+                        level_batches,
+                        unresolved,
+                        errors,
+                    });
+                    info
                 })
             })
             .collect::<Vec<_>>()
     });
     super::job::log_once(format!("rt-41-{}", flags != 0), || {
         format!(
-            "RT range 41 update={} epoch={epoch:?} selected={selected:?} scenes={list:?} resources={pairs:?}",
-            flags != 0
+            "RT range 41 update={} epoch={epoch:?} selected={selected:?} scenes={list:?} resources={pairs:?} key={key:?} {}",
+            flags != 0,
+            staged.summary()
         )
     });
+    for result in selected.map_err(|e| anyhow::anyhow!("{e:#}"))? {
+        result?;
+    }
+    crate::startup_output::stage_job_rt_inputs(key, staged)
 }
 
 pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
@@ -146,8 +257,31 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
     let inputs = rt_pairs::acquire(&mem, env.tls, env.image);
     let scene = crate::startup_output::acquire_job_rt_scene();
     if marker.is_err() || inputs.is_err() || scene.is_err() {
+        let staged = crate::startup_output::take_job_rt_inputs();
+        if marker.is_ok() && inputs.is_ok() && scene.is_err() {
+            if let Ok(ref batch) = staged {
+                let command = *ctx.segment().context("RT model build segment")?;
+                services::with_job_recording(&mut |rec| {
+                    ensure!(
+                        rec.key.is_some() && rec.command == command,
+                        "RT model recording changed"
+                    );
+                    Ok(())
+                })?;
+                let builds = batch.record_models(&mem)?;
+                let pending: usize = builds.iter().map(|b| b.deferred().geometries.len()).sum();
+                let recorded: u32 = builds.iter().map(|b| b.stats().blas_built).sum();
+                // No trace publication until every selected instance has a
+                // valid geometry, visibility decision and layer assignment.
+                bail!(
+                    "064137D0 scene assembly incomplete: BLAS recorded={recorded} deferred={pending}, pending visibility and layer assignment: {}",
+                    batch.summary()
+                );
+            }
+        }
+        let staged = staged.map(|s| s.summary());
         bail!(
-            "064137D0 range 41 publication: marker={:?} pairs={:?} scene={:?} records={:?}",
+            "064137D0 range 41 publication: marker={:?} pairs={:?} scene={:?} records={:?} staged={staged:?}",
             marker.as_ref().map(|m| m.name_hash),
             inputs.as_ref().map(|s| (&s.counts, s.pairs.len())),
             scene.as_ref().map(|s| s.view.instance_count),

@@ -69,6 +69,8 @@ pub(crate) struct StartupFirstFrame {
     pub(crate) commands: FrameCommands,
     // Rust drops fields in declaration order. Drain command fences before the RT registry.
     pub(crate) rt_scene: Option<crate::native_rt_scene::NativeRtScene>,
+    /// Unconsumed job 78 inputs, leased only for the open frame.
+    pub(crate) rt_inputs: Option<(sv_frame::FrameGeneration, crate::native_mainview::rt_frame::Staged)>,
     pub(crate) owner: WorkerContextKey,
     pub(crate) timing_owner: NonZeroUsize,
     pub(crate) output_slot: u32,

@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub(crate) model: usize,
+    pub(crate) ordinal: u16,
     pub(crate) bone: u8,
     /// Geometry ordinal within this model, independent of the material index.
     pub(crate) index: u16,
@@ -66,6 +67,7 @@ pub(crate) fn candidates(
             );
             out.push(Candidate {
                 model,
+                ordinal,
                 bone,
                 index,
                 material: pointer(mem, materials, 8 * usize::from(slot))?,
@@ -129,6 +131,7 @@ mod tests {
         m.put_u64(0x80008, 0x82000)?;
         let a = Candidate {
             model: MODEL,
+            ordinal: 0,
             bone: 0xfe,
             index: 0,
             material: 0x82000,
@@ -140,7 +143,15 @@ mod tests {
             geometry: 0x62000,
             ..a
         };
-        assert_eq!(candidates(&m, SCENE, &set)?, [a, b, a, b]);
+        assert_eq!(
+            candidates(&m, SCENE, &set)?,
+            [
+                a,
+                b,
+                Candidate { ordinal: 1, ..a },
+                Candidate { ordinal: 1, ..b }
+            ]
+        );
         m.write(0x70002, &2u16.to_le_bytes())?;
         assert!(
             candidates(&m, SCENE, &set)

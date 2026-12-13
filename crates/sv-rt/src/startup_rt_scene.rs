@@ -139,6 +139,64 @@ pub struct SceneKey {
     pub frame: u64,
 }
 
+/// A recorded BLAS batch awaiting the engine's visible instances. This is
+/// neither a traceable scene nor a cache publication.
+#[must_use = "retain through GPU completion or discard the recording"]
+pub struct Bottoms {
+    key: SceneKey,
+    command: vk::CommandBuffer,
+    publication: Arc<()>,
+    last: u64,
+    selected: HashMap<GeometryKey, (u32, u64)>,
+    deferred_keys: HashSet<GeometryKey>,
+    geometry_attrs: Vec<[u32; 4]>,
+    replacements: Vec<(GeometryKey, Mesh)>,
+    settled: Vec<GeometryKey>,
+    deferred: Deferred,
+    stats: FrameStats,
+    scratch: Option<Arc<Buffer>>,
+    inputs: Vec<Arc<Buffer>>,
+    references: Vec<Arc<Accel>>,
+    source_leases: Vec<Arc<dyn Send + Sync>>,
+}
+
+impl Bottoms {
+    pub fn stats(&self) -> FrameStats {
+        self.stats
+    }
+
+    pub fn deferred(&self) -> &Deferred {
+        &self.deferred
+    }
+
+    /// Retain the BLAS recording even if visibility or the later TLAS build fails.
+    pub fn lease(&self) -> Arc<dyn Send + Sync> {
+        Arc::new((
+            self.scratch.clone(),
+            self.inputs.clone(),
+            self.references.clone(),
+            self.source_leases.clone(),
+        ))
+    }
+}
+
+// Temporary Vulkan descriptions live only until recording. The public
+// token keeps device objects and owned metadata, never borrowed build lists.
+struct BottomBuild {
+    geometries: Vec<vk::AccelerationStructureGeometryKHR<'static>>,
+    ranges: Vec<vk::AccelerationStructureBuildRangeInfoKHR>,
+    flags: vk::BuildAccelerationStructureFlagsKHR,
+    dst: vk::AccelerationStructureKHR,
+    src: Option<vk::AccelerationStructureKHR>,
+    query: vk::QueryPool,
+}
+
+struct BottomCommands {
+    builds: Vec<BottomBuild>,
+    compact_copies: Vec<(vk::AccelerationStructureKHR, vk::AccelerationStructureKHR)>,
+    scratch_size: u64,
+}
+
 pub struct Frame {
     key: SceneKey,
     publication: Arc<()>,
@@ -601,8 +659,9 @@ impl Registry {
 
     fn stage(
         &self,
-        upload: &UploadQueue,
+        upload: &mut UploadQueue,
         copies: &mut Vec<UploadCopy>,
+        stream: bool,
         input: &[u8],
         usage: vk::BufferUsageFlags,
         alignment: u64,
@@ -615,8 +674,15 @@ impl Registry {
         let address = aligned(buffer.address, alignment)?;
         let offset = address - buffer.address;
         ensure!(offset % 4 == 0, "unaligned RT copy ");
+        let staging = if stream {
+            // Each destination is a fresh allocation. UploadQueue retains
+            // earlier chunks even if a later allocation or validation fails.
+            unsafe { upload.reserve_batch(copies, input.len(), 4)? }
+        } else {
+            upload.arena().reserve(input.len(), 4)?
+        };
         copies.push(UploadCopy::Buffer(
-            upload.arena().reserve(input.len(), 4)?.fill(input)?,
+            staging.fill(input)?,
             BufferTarget {
                 buffer: buffer.handle,
                 capacity: buffer.bytes,
@@ -736,6 +802,116 @@ impl Registry {
         instances: &[SceneInstance],
         trace_stages: vk::PipelineStageFlags2,
     ) -> Result<Frame> {
+        self.validate_top(instances, trace_stages)?;
+        // Keep the one-shot API atomic. All validation and allocation still
+        // precede the single upload submission and the first recorded build.
+        let mut copies = Vec::new();
+        let (bottoms, commands) = self.prepare_bottoms(key, command, upload, geometries, &mut copies, false)?;
+        self.finish_scene(bottoms, Some(commands), upload, copies, instances, trace_stages)
+    }
+
+    /// Record only the selected BLAS work. No TLAS is allocated or published.
+    ///
+    /// # Safety
+    /// Same queue and serialization contract as [`Self::record`]. Retain the
+    /// token or its lease until completion, or discard the command buffer.
+    /// On any failure discard the recording. The token can only be finished
+    /// on this same open recording before any other registry submission.
+    pub unsafe fn record_bottoms(
+        &mut self,
+        key: SceneKey,
+        command: vk::CommandBuffer,
+        upload: &mut UploadQueue,
+        geometries: &[Geometry<'_>],
+    ) -> Result<Bottoms> {
+        self.build_bottoms(key,command,upload,geometries,false)
+    }
+
+    /// Build every required geometry in one recording. Stream disjoint
+    /// vertex/index uploads within the shared ring's actual capacity.
+    /// # Safety
+    /// Same queue and lifetime contract as record_bottoms. On failure,
+    /// discard the recording. Only independent uploads may be in flight.
+    pub unsafe fn record_required_bottoms(
+        &mut self, key:SceneKey, command:vk::CommandBuffer, upload:&mut UploadQueue,
+        geometries:&[Geometry<'_>],
+    )->Result<Bottoms> {
+        self.build_bottoms(key,command,upload,geometries,true)
+    }
+
+    fn build_bottoms(
+        &mut self, key:SceneKey, command:vk::CommandBuffer, upload:&mut UploadQueue,
+        geometries:&[Geometry<'_>], required:bool,
+    )->Result<Bottoms> {
+        let mut copies = Vec::new();
+        let (mut bottoms, commands) = self.prepare_bottoms(key, command, upload, geometries, &mut copies, required)?;
+        let mut scratch_va = 0;
+        if !commands.builds.is_empty() {
+            let alignment = u64::from(self.caps.min_scratch_offset_alignment);
+            let scratch = self.scratch(commands.scratch_size.max(1).checked_add(alignment - 1)
+                .context("RT scratch size overflow")?)?;
+            scratch_va = aligned(scratch.address, alignment)?;
+            bottoms.scratch = Some(scratch);
+        }
+        if !copies.is_empty() {
+            unsafe { upload.submit_bounded(&mut copies)?; }
+        }
+        self.emit_bottoms(command, scratch_va, commands);
+        Ok(bottoms)
+    }
+
+    /// # Safety
+    /// Same as [`Self::record_bottoms`]. Each lease pins the matching source
+    /// and material generation, as in [`Self::record_leased`].
+    pub unsafe fn record_bottoms_leased(
+        &mut self, key: SceneKey, command: vk::CommandBuffer, upload: &mut UploadQueue,
+        geometries: &[Geometry<'_>], leases: &HashMap<GeometryKey, Arc<dyn Send + Sync>>,
+    ) -> Result<Bottoms> {
+        ensure!(geometries.iter().all(|g| leases.contains_key(&g.key)), "RT producer lease missing");
+        let mut bottoms = unsafe { self.record_bottoms(key, command, upload, geometries)? };
+        bottoms.source_leases.extend(leases.values().cloned());
+        for (key, mesh) in &mut bottoms.replacements {
+            if let Some(lease) = leases.get(key) { mesh.source_leases.push(lease.clone()); }
+        }
+        Ok(bottoms)
+    }
+
+    /// Finish the BLAS recording using the actual selected instances.
+    ///
+    /// # Safety
+    /// Same as [`Self::record`]. Use the original command recording and ordered
+    /// upload queue. Retain [`Bottoms::lease`] across this call. On error
+    /// discard the command buffer before releasing that lease.
+    pub unsafe fn finish_bottoms(
+        &mut self, bottoms: Bottoms, command: vk::CommandBuffer, upload: &mut UploadQueue,
+        instances: &[SceneInstance], trace_stages: vk::PipelineStageFlags2,
+    ) -> Result<Frame> {
+        ensure!(command == bottoms.command, "RT bottom recording changed");
+        ensure!(Arc::ptr_eq(&self.publication, &bottoms.publication) && self.last == bottoms.last,
+            "RT bottom registry or publication changed");
+        self.validate_top(instances, trace_stages)?;
+        upload.collect()?;
+        self.finish_scene(bottoms, None, upload, Vec::new(), instances, trace_stages)
+    }
+
+    fn validate_top(&self, instances: &[SceneInstance], trace_stages: vk::PipelineStageFlags2) -> Result<()> {
+        ensure!(
+            !trace_stages.is_empty()
+                && (instances.len() as u64) <= self.caps.max_instance_count
+                && u32::try_from(instances.len()).is_ok(),
+            "invalid RT frame limits"
+        );
+        ensure!(
+            (instances.len().max(1) as u64) * 16 <= self.max_storage_range,
+            "RT attributes exceed storage range"
+        );
+        Ok(())
+    }
+
+    fn prepare_bottoms(
+        &mut self, key: SceneKey, command: vk::CommandBuffer, upload: &mut UploadQueue,
+        geometries: &[Geometry<'_>], copies: &mut Vec<UploadCopy>, required: bool,
+    ) -> Result<(Bottoms, BottomCommands)> {
         let done = self.collect_completed()?;
         upload.collect()?;
         ensure!(
@@ -747,28 +923,15 @@ impl Registry {
             "RT frame budget occupied"
         );
         ensure!(
-            !trace_stages.is_empty()
-                && (instances.len() as u64) <= self.caps.max_instance_count
-                && u32::try_from(instances.len()).is_ok(),
-            "invalid RT frame limits"
-        );
-        ensure!(
             geometries.len() as u64 <= u64::from(u32::MAX)
-                && (geometries.len().max(1) as u64) * 16 <= self.max_storage_range
-                && (instances.len().max(1) as u64) * 16 <= self.max_storage_range,
+                && (geometries.len().max(1) as u64) * 16 <= self.max_storage_range,
             "RT attributes exceed storage range"
         );
         let bottom = vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL;
-        let top = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
         let build_input = AccessScope {
             stages: BUILD,
             access: vk::AccessFlags2::SHADER_READ,
         };
-        let attrs = AccessScope {
-            stages: trace_stages,
-            access: vk::AccessFlags2::SHADER_STORAGE_READ,
-        };
-        let mut copies = Vec::new();
         let mut replacements = Vec::new();
         let mut inputs = Vec::new();
         let mut references = Vec::new();
@@ -902,7 +1065,7 @@ impl Registry {
                     old.is_none_or(|m| m.revision < g.revision),
                     "stale geometry revision"
                 );
-                if builds.len() >= self.max_blas_ops {
+                if !required && builds.len() >= self.max_blas_ops {
                     // Over the per-frame budget: this build waits for a following frame. A
                     // geometry that already has a BLAS keeps tracing it (one frame stale).
                     deferred.geometries.push(g.key);
@@ -957,7 +1120,8 @@ impl Registry {
                     };
                 let (v, va) = self.stage(
                     upload,
-                    &mut copies,
+                    copies,
+                    required,
                     bytes(&positions),
                     INPUT,
                     4,
@@ -965,7 +1129,8 @@ impl Registry {
                 )?;
                 let (i, ia) = self.stage(
                     upload,
-                    &mut copies,
+                    copies,
+                    required,
                     bytes(&safe_indices),
                     INPUT,
                     4,
@@ -1043,7 +1208,9 @@ impl Registry {
                 } else {
                     size.build_scratch_size
                 });
-                builds.push((geo, ranges, flags, accel.handle, source, accel.query));
+                builds.push(BottomBuild {
+                    geometries: geo, ranges, flags, dst: accel.handle, src: source, query: accel.query,
+                });
                 replacements.push((
                     g.key,
                     Mesh {
@@ -1119,6 +1286,114 @@ impl Registry {
             selected.get_mut(&compact_key).context("compacted geometry missing from frame")?.1 = accel.address;
             references.push(accel);
         }
+        ensure!(geometry_attrs.len() as u64 * 16 <= self.max_storage_range, "selected RT metadata exceeds storage range");
+        let source_leases = geometries.iter().filter_map(|g| self.meshes.get(&g.key))
+            .flat_map(|m| m.source_leases.iter().cloned()).collect();
+        Ok((
+            Bottoms {
+                key, command, publication: self.publication.clone(), last: self.last,
+                selected, deferred_keys, geometry_attrs, replacements, settled,
+                deferred, stats, scratch: None, inputs, references, source_leases,
+            },
+            BottomCommands { builds, compact_copies, scratch_size },
+        ))
+    }
+
+    fn record_build(
+        &self, command: vk::CommandBuffer, scratch_va: u64,
+        ty: vk::AccelerationStructureTypeKHR, infos: &[vk::AccelerationStructureGeometryKHR<'_>],
+        ranges: &[vk::AccelerationStructureBuildRangeInfoKHR],
+        flags: vk::BuildAccelerationStructureFlagsKHR, dst: vk::AccelerationStructureKHR,
+        src: Option<vk::AccelerationStructureKHR>,
+    ) {
+        unsafe {
+            let info = vk::AccelerationStructureBuildGeometryInfoKHR::default()
+                .ty(ty)
+                .flags(flags)
+                .mode(if src.is_some() {
+                    vk::BuildAccelerationStructureModeKHR::UPDATE
+                } else {
+                    vk::BuildAccelerationStructureModeKHR::BUILD
+                })
+                .src_acceleration_structure(src.unwrap_or_default())
+                .dst_acceleration_structure(dst)
+                .scratch_data(vk::DeviceOrHostAddressKHR {
+                    device_address: scratch_va,
+                })
+                .geometries(infos);
+            self.api
+                .cmd_build_acceleration_structures(command, &[info], &[ranges]);
+        }
+    }
+
+    fn emit_bottoms(&self, command: vk::CommandBuffer, scratch_va: u64, commands: BottomCommands) {
+        let BottomCommands { builds, compact_copies, .. } = commands;
+        let bottom = vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL;
+        let barrier = |src: vk::PipelineStageFlags2, read: vk::AccessFlags2, dst, access| unsafe {
+            self.device.cmd_pipeline_barrier2(
+                command,
+                &vk::DependencyInfo::default().memory_barriers(&[vk::MemoryBarrier2::default()
+                    .src_stage_mask(src)
+                    .src_access_mask(read)
+                    .dst_stage_mask(dst)
+                    .dst_access_mask(access)]),
+            );
+        };
+        // Previous queue submissions may have written BLAS now selected as update sources.
+        barrier(BUILD, AS_WRITE, BUILD, AS_READ | AS_WRITE);
+        // With KHR acceleration structure alone, copies use the AS build stage.
+        if !compact_copies.is_empty() {
+            barrier(BUILD, AS_WRITE, BUILD, AS_READ | AS_WRITE);
+            for (src, dst) in compact_copies {
+                unsafe {
+                    self.api.cmd_copy_acceleration_structure(
+                        command,
+                        &vk::CopyAccelerationStructureInfoKHR::default()
+                            .src(src)
+                            .dst(dst)
+                            .mode(vk::CopyAccelerationStructureModeKHR::COMPACT),
+                    );
+                }
+            }
+            barrier(BUILD, AS_WRITE, BUILD, AS_READ);
+        }
+        for BottomBuild { geometries, ranges, flags, dst, src, query } in builds {
+            self.record_build(command, scratch_va, bottom, &geometries, &ranges, flags, dst, src);
+            // Scratch reuse, and BLAS writes before the TLAS and property query.
+            barrier(BUILD, AS_WRITE, BUILD, AS_READ | AS_WRITE);
+            if query != vk::QueryPool::null() {
+                unsafe {
+                    self.device.cmd_reset_query_pool(command, query, 0, 1);
+                    self.api.cmd_write_acceleration_structures_properties(
+                        command,
+                        &[dst],
+                        vk::QueryType::ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
+                        query,
+                        0,
+                    );
+                }
+            }
+        }
+    }
+
+    fn finish_scene(
+        &mut self, bottoms: Bottoms, pending: Option<BottomCommands>,
+        upload: &mut UploadQueue, mut copies: Vec<UploadCopy>,
+        instances: &[SceneInstance], trace_stages: vk::PipelineStageFlags2,
+    ) -> Result<Frame> {
+        let Bottoms {
+            key, command, selected, deferred_keys, mut geometry_attrs, replacements, settled,
+            mut deferred, mut stats, scratch: previous, mut inputs, references, source_leases, ..
+        } = bottoms;
+        let top = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
+        let build_input = AccessScope {
+            stages: BUILD,
+            access: vk::AccessFlags2::SHADER_READ,
+        };
+        let attrs = AccessScope {
+            stages: trace_stages,
+            access: vk::AccessFlags2::SHADER_STORAGE_READ,
+        };
         let mut packed = Vec::with_capacity(instances.len().max(1));
         let mut instance_attrs = Vec::with_capacity(instances.len().max(1));
         let mut ids = HashSet::new();
@@ -1138,16 +1413,16 @@ impl Registry {
             packed.push([0; 16]);
             instance_attrs.push([0; 4]);
         }
-        ensure!(geometry_attrs.len() as u64 * 16 <= self.max_storage_range, "selected RT metadata exceeds storage range");
         if geometry_attrs.is_empty() {
             geometry_attrs.push([0; 4]);
         }
         let (instances_buffer, instance_va) =
-            self.stage(upload, &mut copies, bytes(&packed), INPUT, 16, build_input)?;
+            self.stage(upload, &mut copies, pending.is_none(), bytes(&packed), INPUT, 16, build_input)?;
         inputs.push(instances_buffer);
         let (instance_attributes, _) = self.stage(
             upload,
             &mut copies,
+            pending.is_none(),
             bytes(&instance_attrs),
             STORAGE,
             1,
@@ -1156,6 +1431,7 @@ impl Registry {
         let (geometry_attributes, _) = self.stage(
             upload,
             &mut copies,
+            pending.is_none(),
             bytes(&geometry_attrs),
             STORAGE,
             1,
@@ -1178,17 +1454,27 @@ impl Registry {
         stats.instances = n;
         stats.tlas_bytes = size.acceleration_structure_size;
         let alignment = u64::from(self.caps.min_scratch_offset_alignment);
-        let scratch = self.scratch(
-            scratch_size
-                .max(size.build_scratch_size)
-                .max(1)
-                .checked_add(alignment - 1)
-                .context("RT scratch size overflow")?,
-        )?;
+        let required = pending.as_ref().map_or(0, |batch| batch.scratch_size)
+            .max(size.build_scratch_size).max(1)
+            .checked_add(alignment - 1).context("RT scratch size overflow")?;
+        let scratch = match previous {
+            None => self.scratch(required)?,
+            Some(old) if old.bytes >= required => old,
+            Some(old) => {
+                // Both allocations stay leased until the recording retires.
+                // Grow this frame's pool slot rather than taking a second slot.
+                ensure!(required <= self.max_scratch_bytes, "RT scratch request too large");
+                let grown = self.buffer(required, STORAGE)?;
+                if let Some(slot) = self.scratch_pool.iter_mut().find(|b| Arc::ptr_eq(b, &old)) {
+                    *slot = grown.clone();
+                }
+                inputs.push(old);
+                grown
+            }
+        };
         let scratch_va = aligned(scratch.address, alignment)?;
-        // All fallible allocation/validation precedes submission and recording.
-        unsafe {
-            upload.submit(&mut copies)?;
+        if !copies.is_empty() {
+            unsafe { upload.submit_bounded(&mut copies)?; }
         }
         let barrier = |src: vk::PipelineStageFlags2, read: vk::AccessFlags2, dst, access| unsafe {
             self.device.cmd_pipeline_barrier2(
@@ -1200,65 +1486,14 @@ impl Registry {
                     .dst_access_mask(access)]),
             );
         };
-        // Previous queue submissions may have written BLAS now selected as update sources.
-        barrier(BUILD, AS_WRITE, BUILD, AS_READ | AS_WRITE);
-        let record_one = |ty,
-                          infos: &[vk::AccelerationStructureGeometryKHR<'_>],
-                          ranges: &[vk::AccelerationStructureBuildRangeInfoKHR],
-                          flags,
-                          dst,
-                          src: Option<_>| unsafe {
-            let info = vk::AccelerationStructureBuildGeometryInfoKHR::default()
-                .ty(ty)
-                .flags(flags)
-                .mode(if src.is_some() {
-                    vk::BuildAccelerationStructureModeKHR::UPDATE
-                } else {
-                    vk::BuildAccelerationStructureModeKHR::BUILD
-                })
-                .src_acceleration_structure(src.unwrap_or_default())
-                .dst_acceleration_structure(dst)
-                .scratch_data(vk::DeviceOrHostAddressKHR {
-                    device_address: scratch_va,
-                })
-                .geometries(infos);
-            self.api
-                .cmd_build_acceleration_structures(command, &[info], &[ranges]);
-        };
-        // With KHR acceleration structure alone, copies use the AS build stage.
-        if !compact_copies.is_empty() {
+        if let Some(commands) = pending {
+            self.emit_bottoms(command, scratch_va, commands);
+        } else {
+            // Complete visibility of prior BLAS writes and scratch reuse.
             barrier(BUILD, AS_WRITE, BUILD, AS_READ | AS_WRITE);
-            for (src, dst) in compact_copies {
-                unsafe {
-                    self.api.cmd_copy_acceleration_structure(
-                        command,
-                        &vk::CopyAccelerationStructureInfoKHR::default()
-                            .src(src)
-                            .dst(dst)
-                            .mode(vk::CopyAccelerationStructureModeKHR::COMPACT),
-                    );
-                }
-            }
-            barrier(BUILD, AS_WRITE, BUILD, AS_READ);
         }
-        for (g, n, f, d, s, q) in builds {
-            record_one(bottom, &g, &n, f, d, s);
-            // Scratch reuse, and BLAS writes before the TLAS and property query.
-            barrier(BUILD, AS_WRITE, BUILD, AS_READ | AS_WRITE);
-            if q != vk::QueryPool::null() {
-                unsafe {
-                    self.device.cmd_reset_query_pool(command, q, 0, 1);
-                    self.api.cmd_write_acceleration_structures_properties(
-                        command,
-                        &[d],
-                        vk::QueryType::ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
-                        q,
-                        0,
-                    );
-                }
-            }
-        }
-        record_one(
+        self.record_build(
+            command, scratch_va,
             top,
             &[geo],
             &[vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(n)],
@@ -1284,8 +1519,7 @@ impl Registry {
                 geometry_attributes,
                 _inputs: inputs,
                 _blases: references,
-                _source_leases: geometries.iter().filter_map(|g| self.meshes.get(&g.key))
-                    .flat_map(|m| m.source_leases.iter().cloned()).collect(),
+                _source_leases: source_leases,
             }),
             replacements,
             settled,

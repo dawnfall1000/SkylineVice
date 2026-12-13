@@ -1536,17 +1536,18 @@ fn begin_timed_recording(
 /// r372: the regular begin adopts the recording a native render job began earlier in the same
 /// frame; the timer starts here, at the stock producer site, as for a fresh recording.
 fn adopt_timed_recording(
-    commands: &mut FrameCommands,
+    frame: &mut StartupFirstFrame,
     timer: &mut NoPairTimerState,
     early: FrameGeneration,
     sample_start: impl FnOnce() -> u64,
 ) -> Result<Option<(RecordingFrame, u64)>> {
-    let recording = commands.active().filter(|active| active.key() == early)
+    let recording = frame.commands.active().filter(|active| active.key() == early)
         .context("adopted render-job recording is no longer active")?;
     let frame_start = sample_start();
     if let Err(timing_error) = timer.begin_frame(frame_start) {
         // The job segments are discarded with the recording (no prefix was submitted).
-        unsafe { commands.abort(early) }
+        frame.rt_inputs = None;
+        unsafe { frame.commands.abort(early) }
             .with_context(|| format!("abort adopted job recording after rejected timer start: {timing_error}"))?;
         return Err(timing_error.into());
     }
@@ -1631,6 +1632,9 @@ impl StartupFirstFrame {
 
     fn abandon_primary(&mut self) {
         self.frame_capture.take();
+        if self.primary.is_some() || self.commands.active().is_none() {
+            self.rt_inputs = None;
+        }
         if let Some((output, primary)) = self.primary.take() {
             if let Err(error) = output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
                 .abandon_primary(&mut self.commands, primary.lease)
@@ -1645,6 +1649,7 @@ impl StartupFirstFrame {
         ensure!(self.commands.active().is_some_and(|active| active.key() == recording),
             "rollback requires the matching frame recording");
         self.frame_capture.take();
+        self.rt_inputs = None;
         let had_prefix = self.commands.has_accepted_prefix(recording);
         let result = if let Some((_, primary)) = &self.primary {
             ensure!(primary.lease.frame() == recording, "primary lease belongs to another frame");
@@ -1736,7 +1741,11 @@ impl StartupFirstFrame {
         let result = unsafe {
             output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
                 .submit_and_present_primary(&mut self.commands, primary, image, regular_frame)
-        }?;
+        };
+        // Any GPU uses have their own recording leases. Unconsumed CPU inputs
+        // must not cross a submit, including an abandoned primary.
+        self.rt_inputs = None;
+        let result = result?;
         // An accepted title queue submit consumes the retry token even if
         // the WSI present failed. Only a genuine successful flip advances it.
         self.next_frame = None;
@@ -4195,11 +4204,66 @@ fn with_job_rt_frame<T>(work: impl FnOnce(&mut StartupFirstFrame) -> Result<T>) 
     })
 }
 
+/// Probe only the enabled device features. Release the pool before collecting inputs.
+pub(crate) fn job_rt_capabilities() -> Result<()> {
+    let guard = crate::vk_device::lock_renderer_pool()?;
+    let pool = guard.as_ref().context("missing RT renderer pool")?;
+    pool.enabled_shader_features.require_ray_tracing()?;
+    Ok(())
+}
+
+pub(crate) fn stage_job_rt_inputs(
+    key: FrameGeneration,
+    input: crate::native_mainview::rt_frame::Staged,
+) -> Result<()> {
+    with_job_rt_frame(|frame| {
+        let active = frame.commands.active().context("RT input staging needs an open recording")?;
+        ensure!(active.key() == key, "RT input recording changed during collection");
+        frame.rt_inputs = Some((key, input));
+        Ok(())
+    })
+}
+
+pub(crate) fn take_job_rt_inputs() -> Result<crate::native_mainview::rt_frame::Staged> {
+    with_job_rt_frame(|frame| {
+        let active = frame.commands.active().context("RT input consumption needs an open recording")?;
+        let (key, input) = frame.rt_inputs.take().context("missing job 78 RT inputs")?;
+        ensure!(active.key() == key, "job 78 RT inputs belong to another recording");
+        Ok(input)
+    })
+}
+
 /// Record the selected scene on the open job recording before its ray-query consumers.
 pub(crate) fn record_job_rt_scene(
     key: sv_rt::startup_rt_scene::SceneKey,
     input: &sv_rt::native_rt_scene::SceneInput,
 ) -> Result<sv_rt::native_rt_scene::SceneLease> {
+    record_job_rt(|scene, commands, upload| {
+        let stages = vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER;
+        unsafe { scene.record(commands, upload, key, input, stages) }
+    })
+}
+
+/// Reserve a command lifetime before recording. The owner keeps every BLAS,
+/// input and scratch allocation until submission retirement or recording abort.
+pub(crate) fn record_job_rt_models(
+    generation: FrameGeneration, key: sv_rt::startup_rt_scene::SceneKey,
+    geometries: &[sv_rt::startup_rt_scene::Geometry<'_>],
+) -> Result<sv_rt::startup_rt_scene::Bottoms> {
+    ensure!(active_frame_generation()? == generation, "RT model recording rotated");
+    record_job_rt(|scene, commands, upload| {
+        let token = std::sync::Arc::new(std::sync::OnceLock::new());
+        commands.retain(generation, token.clone())?;
+        let builds = unsafe { scene.record_models(commands, upload, key, geometries)? };
+        token.set(builds.lease()).map_err(|_| anyhow::anyhow!("duplicate RT model lease"))?;
+        Ok(builds)
+    })
+}
+
+fn record_job_rt<T>(record: impl FnOnce(
+    &mut crate::native_rt_scene::NativeRtScene, &mut FrameCommands,
+    &mut sv_vkcore::vk_upload_ring::UploadQueue,
+) -> Result<T>) -> Result<T> {
     with_job_rt_frame(|frame| {
         let recording = frame.commands.active().context("RT build needs an open recording")?;
         let result = {
@@ -4223,8 +4287,7 @@ pub(crate) fn record_job_rt_scene(
             let upload = pool.upload_ring.as_mut().context("missing RT upload ring")?;
             // create_startup_frame_commands and ensure_upload_ring use queue 0 of
             // this same family. Serialize uploads under the common renderer lock.
-            let stages = vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER;
-            unsafe { scene.record(&mut frame.commands, upload, key, input, stages) }
+            record(scene, &mut frame.commands, upload)
         };
         // A failed build may already have encoded commands. Release the pool lock
         // before discarding the recording and any primary lease it owns.
@@ -5241,6 +5304,7 @@ unsafe fn begin_owned_frame_with(
                 deferred_identity: None,
                 commands: create_startup_frame_commands()?,
                 rt_scene: None,
+                rt_inputs: None,
                 owner,
                 timing_owner,
                 output_slot,
@@ -5283,7 +5347,7 @@ unsafe fn begin_owned_frame_with(
             }
         };
         let started = match adopted {
-            Some(early) => adopt_timed_recording(&mut frame.commands, &mut timer.no_pair, early, sample_start)?,
+            Some(early) => adopt_timed_recording(frame, &mut timer.no_pair, early, sample_start)?,
             None => begin_timed_recording(&mut frame.commands, &mut timer.no_pair, epoch, sample_start)?,
         };
         let Some((record, frame_start)) = started

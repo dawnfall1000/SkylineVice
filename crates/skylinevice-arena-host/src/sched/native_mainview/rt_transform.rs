@@ -26,7 +26,7 @@ pub(crate) fn base_rows(m: &dyn TitleMemory, object: usize, kind: u8) -> Result<
     // 063F6BE2..6C0A sets the byte tested at 063FD032.
     match kind {
         6 | 27 => return Ok(IDENTITY),
-        26 => (),
+        1 | 7 | 14 | 15 | 20 | 26 => (),
         _ => bail!("unsupported RT base transform kind {kind}"),
     }
 
@@ -78,7 +78,7 @@ mod tests {
         for kind in [6, 27] {
             assert_eq!(base_rows(&m, OBJECT, kind)?, IDENTITY);
         }
-        assert!(base_rows(&m, OBJECT, 1).is_err());
+        assert!(base_rows(&m, OBJECT, 2).is_err());
         assert!(base_rows(&m, usize::MAX - 0x70, 26).is_err());
         Ok(())
     }

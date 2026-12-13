@@ -1,0 +1,6 @@
+va	name	kind	comment
+02232050	GetProxyPoseTable180	function	Returns this+180h. Observed at virtual slot 100h for kind 20. The RT model loop reads the selected table count at offset 8.
+063DF600	GetProxyFallbackPoseTable190	function	Returns this+190h at slot 108h on kinds 1, 7 and 15. The RT caller selects it when the primary result is null.
+063DF800	GetOptionalProxyPoseTable1A8	function	Returns this+1A8h when byte +374h has bit 6 set and null otherwise. Observed at slot 100h on kinds 1 and 15.
+063FD755	QueryRtPrimaryProxyPose	code	Slot 100h controls the second virtual dispatch at 063FD775. Null selects 108h. The result is retained in the model loop.
+063FDCC5	SelectRtModelPoseBypass	code	Kind 1 or a null table keeps the incoming columns. Otherwise compare model+33h with the u32 count then compose the 48-byte pose selected at 063FDCEA.

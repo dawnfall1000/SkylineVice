@@ -1813,6 +1813,7 @@ va	kind	text
 0222A9B0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Static role from code and literal/edge anchors; source name not recovered. (evidence: Existing analyst name; static body/xrefs below. entry mov eax, [rsp+8+arg_10]/imul eax, ecx/test eax, eax/jz short loc_222AA01/mov esi, r8d)
 02230180	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Uses 'dist_text', alignment tokens HAlign/VAlign, and center at 09C53AA4, 09C680ED, 09C6CA0C, 09C5F784. (evidence: 02230542 -> literal 09C53AA4 'dist_text'; 02230560 -> literal 09C5F784 'center'; 02230567 -> literal 09C680ED 'HAlign'; 022301D7 -> 00895D50; 0223028D -> 00078880; 02230330 -> 02230870)
 02230870	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: 4 direct transfer target(s); broader operation unresolved. Inventory label, not a canonical rename. (evidence: Convergent module edges: to 02403B40 @ 0223098E, from 02230180 @ 02230330. 02230952 -> 022357A0; 0223096C -> 022352F0; 0223097B -> 02230FA0; incoming 02230049 from 0222FFE0; incoming 0223007B from 0222FFE0)
+02232050	func_rpt	world72zv [b296c0b711e5:2] | Returns this+180h. Observed at virtual slot 100h for kind 20. The RT model loop reads the selected table count at offset 8.
 02232CC0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: References 'viewingAngle' at 09C5582D; connected to compass type registration 02232DC0. (evidence: 02232D69 -> literal 09C5582D 'viewingAngle'; 02232D08 -> 0393B3F0; 02232D1E -> 08CA9B70; 02232D51 -> 02232DC0)
 02232DC0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: References 'general.hud.Compass' at 09C5486A. (evidence: 02232E12 -> literal 09C5486A 'general.hud.Compass'; 02232E0D -> 01C8A270; 02232E30 -> 02413EF0; 02232E51 -> 08F68A00 plt___stack_chk_fail_8f68a00; incoming 02232D51 from 02232CC0)
 02235900	func_rpt	rmap r63: rmap[globals|verified] grcore.memory: Pushes CPU-release object into bounded producer/consumer ring (evidence: Writes cursor and ring slot in 0E3B53A4/0E3B53B0 under 0E3B5380; 02DE7C10 drains; 0223592A W/rip 0E3B53A4; 02235940 W/indexed 0E3B53B0)\nrmap[sweep-20|verified] grcore.memory: Queue CPU-release bookkeeping in the deferred renderer retirement path. (evidence: 02235910 -> 00001050; 0223594A -> 00001000; incoming 05307BE9 from 05307AC0 HandoffToRetailRegularRenderer; incoming 05307CE1 from 05307AC0 HandoffToRetailRegularRenderer)
@@ -4103,6 +4104,8 @@ va	kind	text
 063D2850	func_rpt	rmap r63: rmap[lighting|verified] render.lighting: Coordinated teardown of display-backed and mode-two light resources (evidence: 063D2857 calls 063D0820; same owning routine reads 0B9AAB88 at 063D289A/063D28ED and 0B9AAB20 at 063D2930/063D2941)
 063D78B0	func_rpt	r66 [r62-s5ba] Inferred: count 15*W*H*D x4, flags 0x108 mode 1, tag 2D; cells +28 root, +30 raw alias, +38 3D texture, +40 view. Native post-shell cut.
 063DEF80	func_rpt	rmap r63: rmap[sweep-60|inferred] grcore.state: Read PSO metadata and metadata format tags (evidence: 09C58A5F pso.meta and 09C58A68 json references; direct 063DF03A>08F67830 plt_memset_8f67830, 063DF047>08F665B0 plt_strchr_8f665b0, 063DF085>08F66580 plt_strlen_8f66580; literal 063DF0EB>09C55DAD 'meta', 063DF114>09C58A5F)
+063DF600	func_rpt	world72zv [b296c0b711e5:3] | Returns this+190h at slot 108h on kinds 1, 7 and 15. The RT caller selects it when the primary result is null.
+063DF800	func_rpt	world72zv [b296c0b711e5:4] | Returns this+1A8h when byte +374h has bit 6 set and null otherwise. Observed at slot 100h on kinds 1 and 15.
 063DFAD0	func_rpt	r340 [renderer-decomp/names-queue.tsv] | wrapper: if (obj+294&4) 016707F0(u32 obj+908, u32 obj+916&0xFFFFFF) (chunk16, observed) [rdecomp chunk16]
 063DFB60	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | alternate scene with optional technique override; retail RELA slot +0x30 at 0A38BCE8; ELF 063DFB60-063DFCD9; preserve meaningful existing name as appropriate
 063DFD20	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | thread-selected scene with optional technique override; retail RELA slot +0x30 at 0A38C228; :18-90; ELF 063DFE06-063DFF77; preserve meaningful existing name as appropriate
@@ -235050,13 +235053,22 @@ va	kind	text
 063F6B68	line_rpt	world72zd [120184ccb880:5] | Read +B0 queue first for +AC entries then +A0 for +9C entries, 24-byte stride. Null first qword terminates both.
 063F6BA8	line_rpt	world72zd [120184ccb880:6] | Compare object+10h with GeometryRotationEpoch then reject +C0h equal to -1.
 063F6BD5	line_rpt	world72zd [120184ccb880:7] | For kinds 1,13,16 require bit 3 of object+B06h after the epoch and sentinel checks.
+063F6DE9	line_rpt	world72zt [8c51a5457367:2] | Kinds in mask 38410h test object+331h and +374h followed by up to two 128-byte activity sets. Can preserve level zero instead of extracting queue bits 3..5.
+063F6EA0	line_rpt	world72zt [8c51a5457367:3] | Kind 16 and kind 1 with zero input level take byte +B0Ah. The later direct kind 1 path remaps level 3 to zero.
+063F6F30	line_rpt	world72zw [dad2177b82b8:2] | Kind 1 uses the level batch below level three or on queue bit 55 or object+B08h bit one. Keep separate from direct geometry registration.
+063F868E	line_rpt	world72zw [dad2177b82b8:3] | Calls 06408B20 with the selected level after scene budget adjustment. Continues at the queue advance.
 063F8A64	line_rpt	call libc/libc atan2f, NID EH-x713A99c, target ELF VA 0x8f68820
 063FC4E4	line_rpt	call libc/libc tanf, NID ZE6RNL+eLbk, target ELF VA 0x8f689b0
+063FC589	line_rpt	world72zw [dad2177b82b8:4] | Signed object+14h and bit ten at +334h select the visibility prepass. Untagged items continue to the transform call.
+063FCE19	line_rpt	world72zw [dad2177b82b8:5] | Require bit twelve at +334h, bit one at +2A8h, direct records at +298h and nonzero count at +228h. Failure advances the queue at 063FDA39.
 063FD04D	line_rpt	world72zn [b6e32a0f3494:2] | Reconstruct signed sector offsets from the origin-relative packed translation. The direct kind 26 path uses this before model pose selection. Kinds 6 and 27 select identity base rows instead.
+063FD755	line_rpt	world72zv [b296c0b711e5:5] | Slot 100h controls the second virtual dispatch at 063FD775. Null selects 108h. The result is retained in the model loop.
 063FDC6C	line_rpt	world72zk [b51e7f10e5d6:2] | Model byte +34h intersects scene field +F0h shifted by eight. Skipped models can still increment the secondary counter at 063FDCA9.
+063FDCC5	line_rpt	world72zv [b296c0b711e5:6] | Kind 1 or a null table keeps the incoming columns. Otherwise compare model+33h with the u32 count then compose the 48-byte pose selected at 063FDCEA.
 063FDCEA	line_rpt	world72zk [b51e7f10e5d6:3] | Optional model byte +33h indexes the array of 48-byte transforms when within the table count. Otherwise retain incoming transform.
 063FEAB2	line_rpt	world72zq [12ea581b289e:5] | For the kinds 6 and 27 arm, object+335h bit 4 selects object+298h instead of source+90h through object+220h. Count at object+228h.
 063FEFFB	line_rpt	world72zq [12ea581b289e:6] | Optional bitset at object+2D8h suppresses in-range ordinals below the count at +2E4h. A separate local mask follows.
+063FF026	line_rpt	world72zw [dad2177b82b8:6] | After the exclusion bits, test the prepass mask at stack+660h for ordinals below 256 when enabled. Other ordinals continue to the distance checks.
 063FF6CF	line_rpt	world72zq [12ea581b289e:7] | Load three float4 vectors from the 64-byte placement. Gather W components and subtract BDB7AD0 to produce the fourth vector for 00193290.
 064005F9	line_rpt	world72zq [12ea581b289e:8] | Pass placement ordinal, transform and selected geometry to the RT scene instance append path.
 064007E4	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
@@ -235082,9 +235094,12 @@ va	kind	text
 06406CEB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06406F03	line_rpt	world72zk [b51e7f10e5d6:4] | Model +20h supplies u16 material slots. R13+10h points to the material pointer table. Model geometry count at +36h.
 06407155	line_rpt	world72zq [12ea581b289e:9] | General geometry path compares material+3Ch with scene masks at F4h through 100h. Each lane needs overlap in both low byte and upper bits. Lane two requires scene+310h bit zero.
+06407200	line_rpt	world72zt [8c51a5457367:4] | Effect row flag 800h and a nonnull geometry+40h request a second geometry descriptor. A second row is not a second model.
+06407699	line_rpt	world72zt [8c51a5457367:5] | The accumulated descriptor count including the selected geometry must fit 3FFh. The following address uses a 48-byte stride.
 06407704	line_rpt	world72zk [b51e7f10e5d6:5] | Vertex root +40h supplies declaration. Dword zero and +138h shifted right ten reach row +24h and +1Ch respectively.
 06407784	line_rpt	world72zk [b51e7f10e5d6:6] | Declaration bytes +104h and +D0h overwrite initial format 6 and stride 12. Do not infer the final format from defaults.
 0640779A	line_rpt	world72zk [b51e7f10e5d6:7] | Geometry +40h wrapper selects meshlet root, format 35h and packed byte extent. Use raster shader remaps before reconstructing index triples.
+06407A08	line_rpt	world72zt [8c51a5457367:6] | Set flag 4 on the additional descriptor then advance the count by two. Distinct from the opacity bit. Further semantics unresolved.
 06407B0B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06408211	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 064087E9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
