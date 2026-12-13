@@ -19,6 +19,7 @@ import hashlib
 import re
 import struct
 import sys
+import tempfile
 from dataclasses import dataclass
 from collections import defaultdict
 from pathlib import Path
@@ -249,7 +250,51 @@ def candidate_sites(code, start, targets):
             yield site, target, "call" if code[offset] == 0xe8 else "jmp"
 
 
-def frontier(base, edges, rs, output):
+def address_candidates(data, start, targets, preferred, executable):
+    """Unverified address materialization. A pointer need not ever be called."""
+    if executable:
+        for m in re.finditer(rb"(?=[\x48-\x4f]\x8d[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]....)", data, re.S):
+            pos = m.start()
+            target = start + pos + 7 + struct.unpack_from("<i", data, pos + 3)[0]
+            if target in targets:
+                yield pos, target, "rip_lea", 7
+    # Look for both pre-relocation ELF values and preferred PE pointers.
+    # Do not assume a dynamic base, promote hits or reject overlapping interpretations.
+    for pos in range((-start) % 8, len(data)-7, 8):
+        value = struct.unpack_from("<Q", data, pos)[0]
+        if value in targets:
+            yield pos, value, "elf_word", 8
+        target = value - preferred - SHIFT
+        if target in targets:
+            yield pos, target, "preferred_pointer", 8
+
+
+def addresses(base, targets, rs, output):
+    pe = struct.unpack_from("<I", base, 0x3C)[0]
+    if struct.unpack_from("<H", base, pe + 24)[0] != 0x20B:
+        raise ValueError("expected PE32+")
+    preferred = struct.unpack_from("<Q", base, pe + 48)[0]
+    counts = defaultdict(int)
+    reached = set()
+    with output.open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow(["section","site","target","kind","staged_changed","status"])
+        for section, va, _, raw, size in sections(base):
+            if not section.startswith(b".elf") or not size:
+                continue
+            data = memoryview(base)[raw:raw+size]
+            for pos, target, kind, n in address_candidates(data, va-SHIFT, targets, preferred, section == b".elf0"):
+                staged = rs(va+pos, n)
+                if len(staged) != n:
+                    raise ValueError(f"unreadable staged address reference at {va+pos:#x}")
+                writer.writerow([section.decode(),f"{va+pos-SHIFT:08X}",f"{target:08X}",kind,
+                                 int(staged != data[pos:pos+n]),"candidate"])
+                counts[kind] += 1
+                reached.add(target)
+    return dict(address_candidates=dict(counts), referenced_targets=len(reached))
+
+
+def frontier(base, edges, rs, output, address_output=None):
     path = ROOT / "docs/engine/renderer-boundary/boundary.tsv"
     with path.open(encoding="utf-8", newline="") as src:
         targets = {int(row["va"], 16) for row in csv.DictReader(src, delimiter="\t")
@@ -263,7 +308,10 @@ def frontier(base, edges, rs, output):
         writer = csv.writer(out, delimiter="\t", lineterminator="\n")
         writer.writerow(["site", "target", "kind", "staged_changed", "status"])
         for site, target, kind in candidate_sites(code, va - SHIFT, targets):
-            if known.pop(site, None) == target:
+            if site in known:
+                if known[site] != target:
+                    raise ValueError(f"boundary site {site:08X} targets {target:08X}, expected {known[site]:08X}")
+                del known[site]
                 continue
             offset = site + SHIFT - va
             changed = rs(site + SHIFT, 5) != code[offset:offset+5]
@@ -271,8 +319,23 @@ def frontier(base, edges, rs, output):
             count += 1
     if known:
         raise ValueError(f"{len(known)} known sites absent from independent scan")
-    return dict(targets=len(targets), additional_candidates=count,
+    extra = addresses(base, targets, rs, address_output) if address_output else {}
+    return dict(**extra, targets=len(targets), additional_candidates=count,
                 target_map_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def publish_receipt(report, result):
+    hashes = {name: hashlib.sha256((report / name).read_bytes()).hexdigest()
+              for name in ("edges.tsv", "frontier.tsv", "addresses.tsv")}
+    payload = json.dumps({**result, "report_sha256": hashes}, indent=2) + "\n"
+    out = tempfile.NamedTemporaryFile(dir=report, prefix="boundary-", suffix=".tmp", delete=False)
+    tmp = Path(out.name)
+    try:
+        with out:
+            out.write(payload.encode("utf-8"))
+        tmp.replace(report / "boundary.json")
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def main():
@@ -336,11 +399,11 @@ def main():
             writer = csv.writer(out, delimiter="\t", lineterminator="\n")
             writer.writerow(["caller", "site", "target", "kind", "status"])
             writer.writerows(classified)
-        result = frontier(base, edges, rs, report / "frontier.tsv")
+        result = frontier(base, edges, rs, report / "frontier.tsv", report / "addresses.tsv")
         result.update(statuses=dict(by_status), inventory_sha256=digest,
                       baseline_sha256=hashlib.sha256(base).hexdigest(),
                       staged_sha256=hashlib.sha256(stage).hexdigest())
-        (report / "boundary.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
+        publish_receipt(report, result)
     print(dict(by_status), file=sys.stderr)
     print(f"{len(uncovered_callees)} uncovered renderer entry points; top by game-side sites:", file=sys.stderr)
     for (va, name, sub), n in sorted(uncovered_callees.items(), key=lambda kv: -kv[1])[:60]:

@@ -5,8 +5,10 @@ import unittest
 from pathlib import Path
 
 if __package__:
+    from . import isa_coverage as isa
     from . import archive_coverage as audit, archive_raw as raw
 else:
+    import isa_coverage as isa
     import archive_coverage as audit
     import archive_raw as raw
 
@@ -38,6 +40,50 @@ class Coverage(unittest.TestCase):
 
     def verify(self):
         return audit.verify_member(self.root, self.catalog)
+
+    def test_exact_decode_partition(self):
+        row = dict(member="main", stage="5-1", sha256="abc", status="claimed", detail="",
+                   instructions="2", reachable_bytes="8", code_span="12", blocks="1")
+        index = {("main","5-1"): dict(sha256="abc", length="16")}
+        self.assertEqual(len(isa.reconcile(index, [row])), 1)
+        for records in ([], [row,row], [dict(row, member="init")], [dict(row, sha256="bad")],
+                        [dict(row, status="unclaimed")], [dict(row, reachable_bytes="16")],
+                        [dict(row, code_span="17")], [dict(row, status="unsupported")]):
+            with self.assertRaises(ValueError):
+                isa.reconcile(index, records)
+
+    def test_full_arrival_order(self):
+        inventory = self.root / "ps5-pipelines.tsv"
+        live = self.root / "live.tsv"
+        inventory.write_text("key\tstages\tclassification\tps5_stage_sets\n"
+                             "a\tcompute=x\tambiguous_stages\tinit:5-1|base:5-1\n"
+                             "b\tcompute=y\tshared_stages\tbase:5-1\n"
+                             "c\tclear\tembedded_clear\t\n")
+        live.write_text("a\ttrue\tcompute=x\t\n"*2+"b\ttrue\tcompute=y\t\n")
+        targets = {"init:5-1":[1], "base:5-1":[2,3]}
+        def run():
+            return isa.handouts(self.root, self.root / "out.tsv", targets)
+        first, stats = run()
+        self.assertEqual(first, {"base:5-1":3})
+        self.assertEqual((stats["keys"],stats["observed"],stats["requests"]), (3,2,3))
+        order = (self.root / "request_order.tsv").read_text().splitlines()
+        self.assertEqual(len(order), 4)
+        self.assertTrue(order[2].startswith("2\ta\t2\tambiguous_stages"))
+        del targets["init:5-1"]
+        with self.assertRaisesRegex(ValueError, "invalid stage mapping"):
+            run()
+        live.write_text("b\ttrue\tcompute=x\t\n")
+        with self.assertRaisesRegex(ValueError, "mismatched handout"):
+            run()
+        inventory.write_text(inventory.read_text()+"b\tcompute=y\tshared_stages\tbase:5-1\n")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            run()
+
+    def test_preserve_opcode_and_multiple_missing_handlers(self):
+        self.assertEqual(isa.reasons(dict(status="unclaimed", detail="op1*2@0xf,op2*4@0xab")),
+                         ["op1","op2"])
+        self.assertEqual(isa.reasons(dict(status="cfg_error", detail="at 0x4: MIMG opcode 0x2a")),
+                         ["MIMG opcode 0x2a"])
 
     def test_refusals_and_unused_programs_survive(self):
         stages, passes, summary = self.verify()

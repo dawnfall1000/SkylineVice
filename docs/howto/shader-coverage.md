@@ -8,7 +8,7 @@ export SV_SCARLETT_CENSUS=E:/SkylineVice-Scarlett
 bash tools/boot/world-batch.sh <new-label> <previous-stage/skylinevice_arena.svsym> <prior.log.err>
 ```
 
-The runner compiles and tests the mounted catalog while staging. Follow the normal [boot procedure](boot-howto.md) including the staged PE boundary census. After boot, add the current log to the same batch without recompiling. For example, the following reproduces the world70zb audit.
+The runner compiles and tests the mounted catalog while staging. Follow the normal [boot procedure](boot-howto.md) including the staged PE boundary census. After boot, add the current log to the same batch without rebuilding the title host. Cargo checks the standalone ISA scanner on each run. For example, the following reproduces the world70zb audit.
 
 ```powershell
 py -3.12 -B tools/census/test_archive_coverage.py
@@ -30,6 +30,28 @@ py -3.12 -B tools/census/boundary_coverage.py target/ps5-boot-current/retail.exe
 - **Jobs** — Reconcile every declared enqueue row and stock body with every logged type and function pair. Keep disabled or unobserved routes unverified. Inspect `archive/jobs.tsv` for skips, stock routes, failed owners and missing rows. Log-once counts are reports, never dispatch totals. Check the first location per outcome against the relevant boot before prioritizing.
 - **Runtime** — Partition every supplied log line into joined pass evidence, unjoined markers in `archive/runtime_gaps.tsv`, or unclassified text. Marker matches include diagnostic counters and can be false positives. Check the original line using the log hash and line number. No supplied logs means no live evidence. Repeated observations of a pass do not increase the number of unique passes.
 - **Completion** — Require a common operation identity across selection, bindings, recording, submit, fence or timeline completion, downstream read or visible present, and retirement. Include frame, queue, pass, attachment formats, dynamic state, resource generation, ranges and producer dependencies. The current text logs lack a complete join across those phases. Leave these claims open until correlated receipts exist. Review new and disappearing failures per boot even when the offline totals improve.
+
+## How to read the expanded scan
+
+Use the reports together. Each one answers a separate question.
+
+| Question | Report | What stays open |
+|---|---|---|
+| Can an engine function address escape through a registration or table? | `addresses.tsv` enumerates RIP-relative 64-bit LEA byte candidates in .elf0 and aligned 64-bit ELF values and preferred PE pointers in file-backed .elf sections. | Decode the original instruction, relocation, table and caller with Zword. Data coincidences, unaligned entries, runtime writes, relative tables, indirect jumps and targets outside the reviewed inventory require independent analysis. |
+| Can the generic translator follow the program? | `archive/decode.tsv` has one result for every member and stage ordinal, even retail skips. The Rust scanner checks the raw SHA-256 before decoding, builds reachable blocks and checks every reachable instruction for a handler. | A handler can still refuse operands, memory access, wave semantics or a particular interface. A CFG error can hide further opcodes. Inspect the first stop and rescan after each shared fix. Code spans exclude trailers. Reachable bytes can exclude holes. |
+| Which passes inherit a gap? | `archive/stage_consumers.tsv` retains every stage reference with effect, technique, variation, ordinal and loader state. `archive/isa_gaps.tsv` counts distinct stages, stage sets and pass consumers per cause. | Counts overlap across causes. Check `coverage.tsv` for the pass-level adapter and probe results, including passes with no stage references. Specialized lowerers need separate verification. |
+| What arrived on Xbox? | `archive/request_order.tsv` keeps each request and occurrence. `all_handouts.tsv` retains every inventory key, including builders and clears. Only unique stage-set mappings contribute to the first arrival in `isa_gaps.tsv`. | A shared set may serve multiple passes. Ambiguous options stay separate. Arrival order is a prioritization aid. Missing Scarlett input leaves the ranking unknown. |
+| What did the boot show? | `archive/runtime_lines.tsv` indexes every input line by source, byte offset, length and digest. Marker offsets count decoded characters. A joined line retains independent failure and skip markers. | Inspect unclassified lines and markers against the original log. Treat log-once skips and recorded suboperations separately. An ocean dispatch can coexist with an unowned job remainder. |
+
+A batch is usable only with fresh `boundary.json` and `archive/verified.json` for the relevant inputs. Compare the report hashes before reusing outputs. Both scans invalidate their own previous receipt on entry. Changed boot or Scarlett input during an audit, duplicate keys, missing results, mismatched hashes, invalid ranges and new unrecognized mappings invalidate accounting. Known failures remain in the reports so independent work can continue.
+
+For future proof of execution, emit a stable operation ID at the producer and carry it through command recording, queue submission and retirement. Join by run, frame generation, job serial and operation index. Use submission IDs for multiple command buffers and queue timeline values for completion. Track resource identity, subresource range, generation, access and prior writer per dependency, including previous-frame and alias reads. Require a downstream reader or the matching presented image. Preserve refusal and cancellation as terminal outcomes. Missing links, repeated identities, overwritten generations or mixed runs leave the operation unverified. Keep evidence for each route distinct even when code bytes match.
+
+## world70zi scan
+
+The December 13 run used the mounted 246,563,760-byte archive, world70za, world70zg and world70zi logs, and the saved Scarlett trace. The two members contain 18,272 records with 17,549 distinct ISA hashes, 29,912 passes and 52,747 stage references. The scanner counted 34,141,078 reachable instructions in programs with a valid CFG. Of all stages, 17,133 had handlers for every reachable instruction, 851 had missing handlers and 288 failed CFG construction. Loader and ISA gaps together touch 2,717 distinct passes. This count excludes additional failures during lowering, binding or execution.
+
+The first mapped CFG gap was MIMG opcode 0xe5 at request 50,825. Missing handlers were s_setreg_b32 (45 stages, 113 passes), v_lshrrev_b64 (188 stages, 679 passes) and s_quadmask_b32 (618 stages, 1,172 passes). The trace has 84,239 requests for 83,549 keys, including 471 ambiguous keys, 52 builders and 20 clears. Across three logs 115 of 42,264 lines joined to pass events, including two refusals. The PE scan still has 2,414 unresolved reviewed sites. Address candidates touch 452 targets and require disassembly before classification.
 
 ## Accounting rules
 

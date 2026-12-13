@@ -44,6 +44,29 @@ class RuntimeGaps(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate boot log"):
             audit_runtime(self.root, [self.log, self.root / "prior/BOOT.err"], {})
 
+    def test_index_preserves_late_joined_failures_and_exact_source_locations(self):
+        prefix = "é recorded " + "x" * (EXCERPT * 3)
+        body = (prefix + " failed: error").encode("utf-8")
+        raw = [b"\xff", body, b"", b"submit " + b"x" * EXCERPT + b" trap"]
+        data = raw[0] + b"\r\n" + body + b"\r\n\n" + raw[-1] + b"\r"
+        self.log.write_bytes(data)
+        report = audit_runtime(self.root, [self.log], self.events)
+        self.assertEqual(report["joined_markers"], {"recording": 1, "failure": 1})
+        self.assertEqual(report["unjoined_markers"], {"submission": 1, "failure": 1})
+        with (self.root / "runtime_lines.tsv").open(encoding="utf-8", newline="") as src:
+            rows = list(csv.DictReader(src, delimiter="\t"))
+        self.assertEqual([r["status"] for r in rows], ["unclassified", "joined", "unclassified", "unmatched"])
+        for n, (r, expected) in enumerate(zip(rows, raw, strict=True), 1):
+            self.assertEqual((r["log"], r["line"]), ("boot.err", str(n)))
+            start, length = int(r["byte_offset"]), int(r["byte_length"])
+            self.assertEqual(data[start:start + length], expected)
+            self.assertEqual(r["sha256"], hashlib.sha256(expected).hexdigest())
+        self.assertEqual([rows[1][k] for k in ("kind", "effect", "pass")], ["model_recorded", "surface", "0"])
+        self.assertEqual(rows[1]["marker_char_offsets"],
+                         f"recording@2,failure@{len(prefix)+1},failure@{len(prefix)+9}")
+        self.assertEqual(rows[3]["marker_char_offsets"], f"submission@0,failure@{EXCERPT+8}")
+        self.assertEqual(rows[2]["marker_char_offsets"], "")
+
     def test_reject_missing_or_stale_lines(self):
         self.log.write_text("first\n")
         with self.assertRaisesRegex(ValueError, "missing pass"):

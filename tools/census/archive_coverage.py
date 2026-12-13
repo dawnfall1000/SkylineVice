@@ -11,10 +11,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from .isa_coverage import prioritize, inspect_isa
     from .job_coverage import audit_jobs
     from .runtime_gaps import audit_runtime
     from .archive_raw import MEMBERS, read_archive
 else:
+    from isa_coverage import prioritize, inspect_isa
     from job_coverage import audit_jobs
     from runtime_gaps import audit_runtime
     from archive_raw import MEMBERS, read_archive
@@ -234,6 +236,14 @@ def audit(batch, archive, logs, scarlett=None):
     receipt = root / "verified.json"
     receipt.unlink(missing_ok=True)
     (root / "handout_gaps.tsv").unlink(missing_ok=True)
+    (root / "all_handouts.tsv").unlink(missing_ok=True)
+    (root / "request_order.tsv").unlink(missing_ok=True)
+    inputs = list(logs)
+    if scarlett is not None:
+        inputs.extend([scarlett / "live.tsv", scarlett / "ps5-pipelines.tsv"])
+    def fingerprints():
+        return {p: hashlib.sha256(p.read_bytes()).digest() for p in inputs}
+    before = fingerprints()
     data = archive.read_bytes()
     raw = read_archive(data)
     summary = {"sha256": hashlib.sha256(data).hexdigest()}
@@ -245,6 +255,9 @@ def audit(batch, archive, logs, scarlett=None):
         catalogs[member] = stages, passes
         summary[member] = counts
         print(member, counts)
+    summary["isa"] = inspect_isa(root, data, catalogs)
+    summary["handouts"] = prioritize(root, catalogs, scarlett)
+    print("ISA", summary["isa"])
     stages, passes = catalogs["main"]
     tests = routes(batch, stages, passes)
     events = observations(logs, passes, stages)
@@ -284,13 +297,14 @@ def audit(batch, archive, logs, scarlett=None):
     if scarlett is not None:
         summary["scarlett_mesh_keys"] = scarlett_audit(batch, scarlett)
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("coverage", "jobs", "runtime_gaps", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("coverage", "jobs", "runtime_gaps", "runtime_lines", "decode", "isa_gaps", "stage_consumers", "techniques"))
     for member in catalogs:
         reports.extend(root / member / f"{name}.tsv" for name in ("isa", "passes", "stages", "references"))
     if scarlett is not None:
-        reports.append(root / "handout_gaps.tsv")
+        reports.extend([root / "handout_gaps.tsv", root / "all_handouts.tsv", root / "request_order.tsv"])
     summary["report_sha256"] = {p.relative_to(batch).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in reports}
+    check(before == fingerprints(), "boot or Scarlett input changed during audit")
     tmp = receipt.with_suffix(".tmp")
     tmp.write_text(json.dumps(summary, indent=2)+"\n", encoding="utf-8")
     tmp.replace(receipt)

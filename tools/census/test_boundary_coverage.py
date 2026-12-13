@@ -1,11 +1,13 @@
 """GPU-free checks for reviewed boundary coverage rules; no title execution."""
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import struct
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 SPEC = importlib.util.spec_from_file_location("boundary_coverage", Path(__file__).with_name("boundary_coverage.py"))
 assert SPEC is not None and SPEC.loader is not None
@@ -99,6 +101,47 @@ class EntryTests(unittest.TestCase):
         code = b"\xe8" + struct.pack("<i", 11) + b"\xe9" + struct.pack("<i", -10) + b"\xe8"
         self.assertEqual(list(bc.candidate_sites(code, 32, {32, 48})),
                          [(32, 48, "call"), (37, 32, "jmp")])
+
+    def test_frontier_rejects_another_known_target_at_reviewed_site(self):
+        code = b"\xe8" + struct.pack("<i", 11)
+        section = (b".elf0", bc.SHIFT + 32, len(code), 0, len(code))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bc, "ROOT", Path(tmp)), \
+                patch.object(bc, "sections", return_value=[section]):
+            path = Path(tmp) / "docs/engine/renderer-boundary/boundary.tsv"
+            path.parent.mkdir(parents=True)
+            path.write_text("va\tside\n30\tRENDERER\n", encoding="utf-8")
+            output = Path(tmp) / "frontier.tsv"
+            edge = dict(call_site="20", callee="31")
+            with self.assertRaisesRegex(ValueError, "00000020 targets 00000030, expected 00000031"):
+                bc.frontier(code, [edge], Mock(), output)
+            edge["callee"] = "30"
+            self.assertEqual(bc.frontier(code, [edge], Mock(), output)["additional_candidates"], 0)
+
+    def test_boundary_receipt_hashes_closed_reports_and_publishes_atomically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp)
+            receipt = report / "boundary.json"
+            tables = {"addresses.tsv": b"section\n", "edges.tsv": b"caller\tsite\r\n", "frontier.tsv": b"site\ttarget\n"}
+            for name, data in tables.items():
+                (report / name).write_bytes(data)
+            with patch.object(Path, "replace", side_effect=OSError("interrupted")):
+                with self.assertRaisesRegex(OSError, "interrupted"):
+                    bc.publish_receipt(report, {"targets": 1})
+            self.assertEqual({p.name for p in report.iterdir()}, set(tables))
+            bc.publish_receipt(report, {"targets": 1})
+            result = json.loads(receipt.read_text(encoding="utf-8"))
+            self.assertEqual(result["targets"], 1)
+            self.assertEqual(result["report_sha256"],
+                             {name: hashlib.sha256(data).hexdigest() for name, data in tables.items()})
+
+    def test_materialized_targets_remain_candidates(self):
+        code = b"\x4c\x8d\x0d"+struct.pack("<i", -0x17)+b"\x90"
+        preferred = 0x140000000
+        data = code+struct.pack("<QQ",preferred+bc.SHIFT+0x20,0x20)
+        self.assertEqual(list(bc.address_candidates(data,0x30,{0x20},preferred,True)),
+                         [(0,0x20,"rip_lea",7),(8,0x20,"preferred_pointer",8),(16,0x20,"elf_word",8)])
+        self.assertEqual(list(bc.address_candidates(code,0x30,{0x20},preferred,False)),[])
+        self.assertEqual(list(bc.address_candidates(code[:-1],0x30,{0x10},preferred,True)),[])
 
     def test_stock_edge_identity_and_duplicate(self):
         edge = dict(call_site="20", callee="30", kind="call")

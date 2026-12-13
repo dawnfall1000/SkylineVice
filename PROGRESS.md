@@ -24,6 +24,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-13 (world70zi coverage)
+- [Archive and boundary audit](docs/howto/shader-coverage.md#world70zi-scan) checked 18,272 stages and 84,239 Scarlett requests. Three missing handlers affect 851 stages. Another 288 fail CFG construction. The last boot remains world70zi at the water wait.
+
 ### 2026-12-13 (world70zi)
 - [world70zi](docs/engine/boundary-coverage/world62.md#world70zi-masked-ocean-recording) 501 focused tests, Vulkan probe, alias regression, 38 scan tests and 8 preflight checks passed. 2414 unresolved sites. IDA 6 entries verified on reopen, two pseudo-C refreshes, eight pool copies and Zword revision 42 synced.
 
