@@ -261,22 +261,24 @@ fn mounted_model_family_direct_materials() -> Result<()> {
             let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
             let _samplers = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
             let _material = super::model_material::claim(&mut plan, &mesh, kind)?;
+            let expected: &[u32] = match vertex.ordinal {
+                3335 | 3336 | 3382 | 3383 | 3427 | 3549 | 3550 | 3973 | 4577 => &[7],
+                2788 | 2789 | 4020 | 4021 => &[8, 12, 14],
+                _ => &[8],
+            };
             let pushes = super::proxy_primary::pack(&plan, 0, Some(0), |_, original| {
-                let expected = match vertex.ordinal {
-                    3335 | 3336 | 3382 | 3383 | 3427 | 3549 | 3550 | 3973 | 4577 => 7,
-                    _ => 8,
-                };
-                ensure!(ms.key.ordinal == vertex.ordinal && original == expected,
-                    "unexpected direct stride {original} on {name} MS{}", vertex.ordinal);
-                Ok(48)
+                let index = expected.iter().position(|&b| b == original)
+                    .with_context(|| format!("unexpected direct stride {original} on {name} MS{}", vertex.ordinal))?;
+                Ok(48 + 4 * index as u32)
             })?;
             let pushes = super::proxy_primary::finish_push(&mut plan, pushes)?;
-            ensure!(pushes.iter().any(|(_, _, bytes)| bytes.get(52..56) == Some(&48u32.to_le_bytes()[..])),
-                "direct stride missing");
+            let strides: Vec<_> = (0..expected.len()).flat_map(|i| (48 + 4 * i as u32).to_le_bytes()).collect();
+            ensure!(pushes.iter().any(|(_, _, bytes)| bytes.get(52..) == Some(strides.as_slice())),
+                "direct strides missing for {name} MS{}", vertex.ordinal);
             pairs.insert((vertex.ordinal, pixel.ordinal));
         }
     }
-    ensure!(pairs.len() == 66 && pairs.contains(&(2844, 3129)) && pairs.contains(&(2845, 3130)), "direct model pairs {pairs:?}");
+    ensure!(pairs.len() == 74 && pairs.contains(&(2844, 3129)) && pairs.contains(&(2845, 3130)), "direct model pairs {pairs:?}");
     Ok(())
 }
 
@@ -369,7 +371,9 @@ fn mounted_model_family() -> Result<()> {
     const INTERIORS: [&str; 3] = [
         "standard_2lyr_pxm_interior", "standard_2lyr_interior", "standard_2lyr_curved_interior",
     ];
-    const LAYERED: [&str; 46] = [
+    const LAYERED: [&str; 52] = [
+        "standard_doublesided", "standard_doublesided_secmo", "standard_doublesided_cutout",
+        "standard_doublesided_cutout_secmo", "standard_doublesided_dirt", "standard_doublesided_dirt_secmo",
         "standard_bumpoffset", "standard_dirt_secmo", "standard_dirt_cutout",
         "standard_dirt_cutout_ground", "standard_dirt_cutout_secmo", "standard_dirt_ground",
         "standard_dirt_pxm_ground", "standard_dpm", "standard_dynamictint",
@@ -505,7 +509,7 @@ fn mounted_model_family() -> Result<()> {
                             "standard_retroreflection" | "standard_emissive_layer" => (7, 3),
                             _ if TWO_LAYER.contains(&name.as_ref()) => (12, 3),
                             "standard_dirt" | "standard_dirt_pxm" | "standard_fabric_dirt"
-                            | "standard_fabric_pxm_dirt"
+                            | "standard_fabric_pxm_dirt" | "standard_doublesided_dirt" | "standard_doublesided_dirt_secmo"
                             | "standard_dirt_secmo" | "standard_dirt_cutout" | "standard_dirt_cutout_ground"
                             | "standard_dirt_cutout_secmo" | "standard_dirt_ground" | "standard_dirt_pxm_ground"
                             | "standard_glints_dirt" | "standard_window" | "standard_window_ground" => (7, 4),

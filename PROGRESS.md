@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world69m](docs/engine/boundary-coverage/world62.md#world69m-active-water-publications) stopped on standard_doublesided/20 before the new water publications.
-- **Next** - Lower the mounted fragment facing input and verify the resulting draw and active water path.
+- **Last boot** - [world69n](docs/engine/boundary-coverage/world62.md#world69n-fragment-facing-and-double-sided-draws) recorded standard_doublesided/20 and reached row 22 callback 02349700 in the active water path.
+- **Next** - Recover row 22 publications 02349940 and 02349720 and verify the selected zero-count water branch.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world69n)
+- [world69n](docs/engine/boundary-coverage/world62.md#world69n-fragment-facing-and-double-sided-draws) passed 304 shader and 342 integrated checks. Normal startup recorded 18 model and 12 proxy pairs and one active water declaration.
 
 ### 2026-12-13 (world69m)
 - [world69m](docs/engine/boundary-coverage/world62.md#world69m-active-water-publications) passed 342 checks. Normal startup recorded 18 model and 12 proxy pairs. Active water remains unverified.

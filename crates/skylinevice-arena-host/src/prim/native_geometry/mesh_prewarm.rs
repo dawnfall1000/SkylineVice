@@ -21,6 +21,7 @@ const FIRST_WORLD: &[(&str, usize, Selection)] = &[
     ("standard_anisotropy", 20, Model),
     ("standard_anisotropy_dirt", 20, Model),
     ("standard_dirt", 20, Model),
+    ("standard_doublesided", 20, Model),
     ("standard_emissive_layer", 20, Model),
     ("standard_emissive_layer_dirt", 20, Model),
     ("standard_ground", 20, Model),

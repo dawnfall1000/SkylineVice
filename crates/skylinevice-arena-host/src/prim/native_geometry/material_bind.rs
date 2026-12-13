@@ -346,6 +346,26 @@ const STANDARD: ModelLayout = ModelLayout::Layered { words: 6, layered: 3 };
 const DIRT: ModelLayout = ModelLayout::Layered { words: 7, layered: 4 };
 const EMISSIVE_DIRT: ModelLayout = ModelLayout::Layered { words: 8, layered: 4 };
 const MATERIAL_PAIRS: &[MaterialPair] = &[
+    // Two-sided family. MS4006 PCs 694/738 read word 2. PS4223
+    // PC358 reads array word 3, PC58C tests the facing input in v5.
+    // standard_doublesided_dirt
+    (20, (2772, 0xeb3f_e920_8936_6777), (3070, 0xfa05_2c3c_5e31_6670), 0x560, DIRT),
+    (21, (2773, 0x4574_3832_4f06_c05d), (3071, 0x85ca_95cb_896a_f94d), 0x560, DIRT),
+    // standard_doublesided_dirt
+    (26, (2776, 0x906f_6d2f_2d00_c641), (3070, 0xfa05_2c3c_5e31_6670), 0x560, DIRT),
+    (27, (2777, 0xf7f9_9536_4812_c542), (3071, 0x85ca_95cb_896a_f94d), 0x560, DIRT),
+    // standard_doublesided_dirt_secmo
+    (26, (2788, 0xbfbe_15c0_f926_3d81), (3081, 0xb9e0_2a88_0896_9300), 0x560, DIRT),
+    (27, (2789, 0x4e46_50bb_b72d_cf25), (3082, 0x2b7d_7ae7_60d9_f1ec), 0x560, DIRT),
+    // standard_doublesided
+    (20, (4006, 0xda44_7de0_0904_c02a), (4223, 0xd65b_6d4e_6db5_1c28), 0x560, STANDARD),
+    (21, (4007, 0xb175_3a76_2c73_ee6a), (4224, 0x7a61_39e2_5293_7d39), 0x560, STANDARD),
+    // standard_doublesided
+    (26, (4010, 0x83a5_c87c_f97b_b988), (4223, 0xd65b_6d4e_6db5_1c28), 0x560, STANDARD),
+    (27, (4011, 0x474f_7722_2a80_fb7d), (4224, 0x7a61_39e2_5293_7d39), 0x560, STANDARD),
+    // standard_doublesided_cutout_secmo
+    (26, (4020, 0x1324_3b79_2497_48f2), (4232, 0xf702_9f17_6549_8867), 0x560, STANDARD),
+    (27, (4021, 0xd155_ac0a_6003_0964), (4233, 0xfe4d_6481_599e_4931), 0x560, STANDARD),
     // Direct MS variants. Same pixel program as the corresponding
     // list pass, same USER2+560 record and mesh word 2. MS2844 loads
     // at 6D8/738. The meshlet base and stride stay direct-draw inputs.

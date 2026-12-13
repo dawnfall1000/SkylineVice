@@ -24,6 +24,7 @@ const ACCESS_CHAIN: u16 = 65;
 const EXTRACT: u16 = 81;
 const PS_INPUT_ENA: u32 = 0x1b3;
 const PS_INPUT_ADDR: u32 = 0x1b4;
+const SPI_BARYC_CNTL: u32 = 0x1b8;
 const PS_COL_FORMAT: u32 = 0x1c5;
 const CS_RSRC2: u32 = 0x213;
 
@@ -167,6 +168,10 @@ fn f16_slots(input: &StageInput, target: u32, remap: impl FnOnce(u32) -> Option<
 }
 
 pub(crate) fn pixel_enable(input: &StageInput) -> Result<u32> {
+    Ok(pixel_profile(input)?.0)
+}
+
+fn pixel_profile(input: &StageInput) -> Result<(u32, Option<[u32; 2]>)> {
     let ena = input
         .register(PS_INPUT_ENA)
         .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_PS_INPUT_ENA"))?;
@@ -174,10 +179,24 @@ pub(crate) fn pixel_enable(input: &StageInput) -> Result<u32> {
         .register(PS_INPUT_ADDR)
         .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_PS_INPUT_ADDR"))?;
     ensure!(
-        ena == addr && ena & !0x2f7f == 0,
+        ena == addr && ena & !0x3f7f == 0,
         "unsupported PS input VGPR address/enable layout {addr:#x}/{ena:#x}"
     );
-    Ok(ena)
+    let facing = if ena & (1 << 12) != 0 {
+        let baryc = input.register(SPI_BARYC_CNTL)
+            .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_BARYC_CNTL for FrontFacing"))?;
+        // PS4223 058C compares v5 with zero. FRONT_FACE_ALL_BITS establishes
+        // nonzero front and zero back. The exact all-ones value for front is
+        // inferred from AnyPS5's translation and has not been measured.
+        Some(if baryc & (1 << 24) != 0 {
+            [u32::MAX, 0]
+        } else {
+            [1.0f32.to_bits(), (-1.0f32).to_bits()]
+        })
+    } else {
+        None
+    };
+    Ok((ena, facing))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -538,10 +557,10 @@ fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
 }
 
 fn pixel_entry(cx: &mut Ctx) -> Result<()> {
-    let ena = pixel_enable(cx.input)?;
+    let (ena, facing) = pixel_profile(cx.input)?;
     let pos = (ena >> 8) & 15;
     let ancillary = ena >> 13 & 1 == 1;
-    if pos == 0 && !ancillary {
+    if pos == 0 && facing.is_none() && !ancillary {
         return Ok(());
     }
     // AMD allocates the enabled inputs in bit order. The line-stipple VGPR sits before position and is not provided.
@@ -564,6 +583,15 @@ fn pixel_entry(cx: &mut Ctx) -> Result<()> {
                 r += 1;
             }
         }
+    }
+    if let Some([front, back]) = facing {
+        let var = cx.builtin_var(17, INPUT, cx.b.t_bool);
+        cx.inputs.push(slot(0, 1, Some("FrontFacing")));
+        let cond = cx.b.emit(LOAD, cx.b.t_bool, &[var]);
+        let front = cx.b.ku(front);
+        let back = cx.b.ku(back);
+        let bits = cx.b.emit(crate::builder::op::SELECT, cx.b.t_u32, &[cond, front, back]);
+        cx.set_v_unmasked(ps_vgpr_base(ena, 12), bits);
     }
     if ancillary {
         let reg = ps_vgpr_base(ena, 13);
@@ -753,6 +781,48 @@ impl InstLower for Io {
 mod tests {
     use super::*;
     use crate::api::StageKey;
+
+    #[test]
+    fn front_facing_uses_the_baryc_encoding_and_hardware_vgpr_order() -> Result<()> {
+        use crate::builder::{Builder, op};
+        let code = 0xbf81_0000u32.to_le_bytes();
+        let prog = crate::decode::decode_program_general(&code)?;
+        for (ena, baryc, reg, front, back) in [
+            (0x1b02, 0x0100_0000, 5, u32::MAX, 0),
+            (0x1000, 0, 0, 0x3f80_0000, 0xbf80_0000),
+            (0x3b02, 0x0100_0000, 5, u32::MAX, 0),
+        ] {
+            let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &code);
+            input.shader_registers.extend([(PS_INPUT_ENA, ena), (PS_INPUT_ADDR, ena)]);
+            assert!(pixel_enable(&input).unwrap_err().to_string().contains("SPI_BARYC_CNTL"));
+            input.shader_registers.push((SPI_BARYC_CNTL, baryc));
+            let mut cx = Ctx::new(Builder::new(), &input, &prog, crate::api::WaveModel::Subgroup);
+            pixel_entry(&mut cx)?;
+            assert!(cx.inputs.iter().any(|s| s.builtin == Some("FrontFacing")));
+            let var = cx.builtin_var(17, INPUT, cx.b.t_bool);
+            let (front, back) = (cx.b.ku(front), cx.b.ku(back));
+            let read = cx.v(reg);
+            let mut body = cx.b.body.as_slice();
+            let (mut cond, mut bits, mut dst) = (None, None, None);
+            while !body.is_empty() {
+                let (i, rest) = body.split_at((body[0] >> 16) as usize);
+                match i[0] as u16 {
+                    LOAD if i[3] == var && i[1] == cx.b.t_bool => cond = Some(i[2]),
+                    op::SELECT if Some(i[3]) == cond && i[4..] == [front, back] => bits = Some(i[2]),
+                    STORE if Some(i[2]) == bits => dst = Some(i[1]),
+                    LOAD if i[2] == read => assert_eq!(dst, Some(i[3])),
+                    _ => {}
+                }
+                body = rest;
+            }
+            assert!(dst.is_some());
+            if ena & (1 << 13) != 0 {
+                assert_eq!(ps_vgpr_base(ena, 13), 6);
+                assert!(cx.inputs.iter().any(|s| s.builtin == Some("SampleId")));
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn vintrp_pair_checks_real_flat_operands() {
