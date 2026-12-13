@@ -2075,3 +2075,34 @@ if (entry && (row.bits & 3) == 0 && entry->kind == 0) {
 ```
 
 Source element 8 and destination 7 agree with the engine instructions. The mismatch precedes view creation, tag resolution and parameter placement. Compare the original mounted drawable reference and its relocation to the live tuple, and check whether an engine override changes a reference before consumption. PS3265 uses DIM 1 for both samples under the [RDNA 2 image instruction encoding](https://docs.amd.com/api/khub/documents/Et~wpu9g~Ffl7d9q0QZ~Og/content#page=77). That encoding supplies no evidence for a specific cube face. No substitute view has been introduced.
+
+## World68v-w dictionary input and relocation
+
+An opt-in [serialized word check](../../howto/scarlett-pipelines.md#trace-a-serialized-material-word) reads the mounted generation just before the stock store callback at 08AE5506. Both boots traced DWD stream ID 541F. They reached the phase 2 cube refusal after 12 proxy and 12 model pairs. The checks use the same serialized offsets across generations and compare live addresses only within a generation.
+
+- v, order 31337. The CPU region starts at 50000000, base 1085B200000, length F0000. At serialized 500EB7F8 the word was 7A1885882AC9748A and the previous word was 500EB7E5. The [first matching relocation region](world68w-names.tsv) selected 1085B2EB7F0 at 0854AB65, exactly eight bytes before the watched word. The handle set at refusal was 1085B2D72D0.
+- w, order 30798. The typed texture source pointer at 500C2DB0 was already 500EB7F0. Placement saw the parameter table at 10868A493B0 and the source array at 10868A6DC88, relative to dictionary root 10868A00000. An extra source semantic 9C362B2C at index 6 has no matching primary declaration in the mounted base catalog. Source 8 maps by semantic to destination 7.
+- The four named relocation instructions were verified on a fresh IDA reopen. The placement pseudo-C body, query pool and Zword working copy were refreshed.
+
+```c
+// Partial 0854A590, texture link traversal. Preserve the region order.
+while (serialized != 0) {
+    region = first_containing_region(serialized);
+    link = region.base + (serialized - region.start);
+    header = read64(link, 0);
+    if ((header & 7) == 5)
+        key = read64(link, 8);
+    // Other kinds omitted.
+    serialized = header & ~7ULL;
+}
+```
+
+## World68x low-half varying and image results
+
+The x boot found the full parameter tuple 000000206994EF3F at serialized address 500493F8 before the store callback, DWD 541F order 30526. Its immediate neighbors were 0000001CFA0446C7 and 0000002484C69350. The same row reached 0854AB65 at index 8. The source array at 1087536DC88 selected 108753C2D80 and link 108753EB7F0 for set 108753D72D0, which later failed at phase 2. Establish the remaining serialized source pointer before considering a material override.
+
+MS1144 PC904 packs v2 before exporting PARAM8.x at 974. MS1151 does the same for v1 at 496C and 49D8. The mounted output 100808 has a low binary16 value only. PS1134 and PS1142 declare 100008 without reading it. The shared vertex and mesh writer now exports the low component without occupying the paired high location. A declared consumer must link uniquely. Actual half reads must use the low source and a proven interpolation pair. Unconsumed outputs remain occupied. The first run exposed 273 undeclared consumers with no interpolant link. Those producers can keep their output without requesting a second location.
+
+PS1134 also reuses the ancillary VGPR as an image result. At 01F0 the sample writes v6 through v8, and at 049C a multiply reads v6. The lane proof now recognizes definite MIMG results from the register model. Partial, unknown and read-only footprints do not establish an overwrite. Widening EXEC still requires coverage for all readers.
+
+Relative to t, x added 181 direct pairs and 354 planned model rows with no losses on the same input lists. All 181 new direct pairs passed external Vulkan 1.3 validation. Only eight came from the 514 flagged export failures. The ordered union rose to 2,737 of 7,197 unambiguous stage sets and 13,645 of 24,346 handout keys. These are translation checks. PS5627 exposed a separate array channel-mask restriction at 1124.

@@ -7,6 +7,28 @@ use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 
+// Optional offline gate for the actual paired mesh/fragment output. Keep
+// title variants off disk. The driver-facing relocated modules and descriptor
+// plan are checked separately when a material owner claims a draw.
+fn validate_stages(tool: &std::ffi::OsStr, pass: &mesh_draw::MeshPass) -> Result<()> {
+    use std::process::{Command, Stdio};
+    for stage in &pass.stages {
+        let bytes = sv_shader::harness::spvcheck::bytes_from_words(&stage.lowered.spirv);
+        let mut child = Command::new(tool)
+            .args(["--target-env", "vulkan1.3", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let sent = child.stdin.take().expect("piped validator stdin").write_all(&bytes);
+        let result = child.wait_with_output()?;
+        ensure!(result.status.success(), "spirv-val {:?} {}: {}", stage.flags, result.status,
+            String::from_utf8_lossy(&result.stderr).trim());
+        sent?;
+    }
+    Ok(())
+}
+
 fn mounted_base() -> Result<EffectReadiness> {
     let mut file = sv_core::dump::open_shaders_rpf()?;
     file.seek(SeekFrom::Start(0x40000))?;
@@ -54,6 +76,7 @@ fn mounted_direct_family() -> Result<()> {
     let requested = std::env::var_os("SKYLINEVICE_DIRECT_STAGES")
         .map(std::fs::read_to_string)
         .transpose()?;
+    let validator = std::env::var_os("SV_DIRECT_SPIRV_VAL");
     let ready = mounted_base()?;
     let mut pairs = HashMap::new();
     let mut order = Vec::new();
@@ -111,6 +134,7 @@ fn mounted_direct_family() -> Result<()> {
     writeln!(report, "effect\tpass\tstage\tfragment\tcode_hash\tresult")?;
     let mut lowered = 0;
     let mut absent = 0;
+    let mut invalid = 0usize;
     for key in &order {
         let Some((name, pass, vertex, fragment)) = pairs.get(key) else {
             absent += 1;
@@ -136,6 +160,15 @@ fn mounted_direct_family() -> Result<()> {
                     mesh_draw::Selection::Direct,
                 )
             });
+        let result = result.and_then(|pass| {
+            if let Some(tool) = &validator {
+                if let Err(error) = validate_stages(tool, &pass) {
+                    invalid += 1;
+                    return Err(error.context("external stage validation"));
+                }
+            }
+            Ok(pass)
+        });
         let outcome = match result {
             Ok(_) => {
                 lowered += 1;
@@ -157,6 +190,7 @@ fn mounted_direct_family() -> Result<()> {
         "direct census: {lowered}/{} lowered, {absent} absent",
         order.len()
     );
+    ensure!(invalid == 0, "{invalid} lowered pairs failed external stage validation");
     ensure!(absent < order.len(), "no requested pair in mounted base");
     Ok(())
 }

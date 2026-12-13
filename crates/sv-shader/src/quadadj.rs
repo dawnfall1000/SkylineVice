@@ -411,10 +411,14 @@ pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32, wave32_banks: Opt
     Ok(())
 }
 
-/// `i` overwrites all 32 bits of VGPR `reg` in every enabled lane: a VALU result without SDWA or 16-bit
-/// destination forms (packed `v_pk_*` and `v_*_mix_f32` write full dwords).
+/// `i` overwrites all 32 bits of VGPR `reg` in every enabled lane with a full VALU or image result.
 fn full_vgpr_write(i: &Inst, reg: u32) -> bool {
     let Some(a) = regs::access(i) else { return false };
+    if i.enc == Enc::MIMG {
+        // mimg_vgprs reports definite writes only for modeled full-dword
+        // results. Stores, atomics, D16 and unknown layouts never qualify.
+        return a.writes_v(reg);
+    }
     if !a.writes_v(reg) || !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P) {
         return false;
     }
@@ -533,6 +537,32 @@ mod tests {
         code[7] = 0xbf80_0000;
         code[6] = 0x8686_04f0; // WORD_0 leaves the upper half intact
         assert!(check(&code).is_err());
+    }
+
+    #[test]
+    fn image_overwrite_covers_only_full_result_registers_and_enabled_lanes() {
+        let mut code = [
+            0xbe87_037e, 0xbefe_097e, 0x7d84_0081, 0x8a08_6a07, 0xbefe_0908,
+            0xf080_0b09, 0x0267_060d, // PS1134 01F0 image_sample_a dmask B -> v6..8
+            0xbf80_0000, 0x7e06_0306, // s_nop; v_mov_b32 v3, v6
+            0xbf81_0000,
+        ];
+        let p = words(&code);
+        for r in 5..=9 {
+            assert_eq!(full_vgpr_write(&p.ins[5], r), (6..=8).contains(&r));
+        }
+        let banks = BTreeSet::new();
+        ancillary_samples_only(&p, 6, Some(&banks)).unwrap();
+        code[7] = 0xbefe_0907; // widen to entry WQM before reading v6
+        assert!(ancillary_samples_only(&words(&code), 6, Some(&banks)).is_err());
+        for (a, b) in [
+            (0xf080_0b09, 0x8267_060d), // D16
+            (0xf020_0108, 0x0007_060d), // image_store
+            (0xf044_0108, 0x0007_060d), // image_atomic_add
+        ] {
+            let p = words(&[a, b, 0xbf81_0000]);
+            assert!(!full_vgpr_write(&p.ins[0], 6));
+        }
     }
 
     #[test]

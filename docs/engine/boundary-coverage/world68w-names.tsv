@@ -1,0 +1,5 @@
+va	name	kind	comment
+0854AB0F	ReadDrawableLinkRelocationRegion	code	Compare serialized address RAX with this region and its exclusive end. The relocation table starts at +10h and spans 18h bytes per region. The first matching region wins.
+0854AB38	LoadDrawableLinkRegionBase	code	R11 indexes the first region. Load the base from the selected region +8 and subtract its serialized start to compute the rebase delta.
+0854AB41	ResolveDrawableTextureLinkAddress	code	RCX = serialized address + rebase delta. World68v DWD stream ID 541F region 50000000 length F0000h, base 1085B200000h placed link 500EB7F0 at 1085B2EB7F0.
+0854AB45	ReadDrawableTextureLinkHeader	code	At the resolved link, low 3 bits are kind, upper bits are the serialized next link. World68v header 500EB7E5 and key 7A1885882AC9748A already matched the input at 08AE5506 before placement.

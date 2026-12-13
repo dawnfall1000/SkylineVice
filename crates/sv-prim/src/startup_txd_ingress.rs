@@ -42,6 +42,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::OnceLock;
 
 static BASE_FORMATS_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RenderConfigurationFormatMap") + 0x10000);
@@ -158,6 +159,50 @@ impl SerializedImage for PinReader<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct DrawableWord {
+    serialized: u64,
+    expected: u64,
+}
+
+impl DrawableWord {
+    fn parse(value: &str) -> Option<Self> {
+        let hex = |s: &str| u64::from_str_radix(s.strip_prefix("0x").unwrap_or(s), 16).ok();
+        let (address, value) = value.split_once('=')?;
+        let serialized = hex(address)?;
+        (serialized >> 28 == 5 && serialized & 7 == 0).then_some(Self { serialized, expected: hex(value)? })
+    }
+
+    fn lookup(self, image: &impl SerializedImage) -> Option<(usize, Option<u64>, Option<u64>)> {
+        let address = image.relocate(self.serialized)?;
+        if image.word(address).ok()? != self.expected {
+            return None;
+        }
+        // Adjacent serialized words can occupy distinct relocation rows.
+        let neighbor = |at: u64| {
+            if at >> 28 != 5 { return None; }
+            image.word(image.relocate(at)?).ok()
+        };
+        Some((address, neighbor(self.serialized - 8), neighbor(self.serialized + 8)))
+    }
+}
+
+/// Read the serialized generation before the stock placement callback at
+/// 08AE5506. A missing row or unreadable word has no effect on placement.
+fn trace_drawable_word(pins: &PinnedDictionary) {
+    static FILTER: OnceLock<Option<DrawableWord>> = OnceLock::new();
+    let Some(filter) = FILTER.get_or_init(|| {
+        DrawableWord::parse(&std::env::var("SKYLINEVICE_TRACE_DRAWABLE_WORD").ok()?)
+    }) else { return };
+    let Some((address, previous, next)) = filter.lookup(&PinReader(pins)) else { return };
+    let show = |word: Option<u64>| word.map_or_else(|| "-".to_owned(), |v| format!("{v:#018x}"));
+    sv_core::startup_guard_log::log_now(&format!(
+        "SkylineVice pre-placement drawable word stream ID {:#x} order {} kind {} object {:#x} relocated {address:#x} serialized {:#x} offset {:#x} previous {} word {:#018x} next {}",
+        pins.stream_id, pins.order, store_label(pins.kind), pins.object, filter.serialized,
+        filter.serialized - 0x5000_0000, show(previous), filter.expected, show(next)
+    ));
+}
+
 /// pgDictionary<T> (DwdStore root vtable 0A1DF960, TXD 0A2BB9C0): +0x30 entries, +0x38 u16 count.
 const DICTIONARY_ENTRIES: usize = 0x30;
 const DICTIONARY_COUNT: usize = 0x38;
@@ -263,6 +308,7 @@ unsafe fn open_dictionary(
     let Some(pins) = (unsafe { pin_dictionary(image, store, node, descriptor) })? else {
         return Ok(None);
     };
+    trace_drawable_word(&pins);
     let identity = TxdDictionaryIdentity {
         object: pins.object,
         stream_id: pins.stream_id,
@@ -995,6 +1041,30 @@ mod dwd_tests {
                 serialized,
             )
         }
+    }
+
+    #[test]
+    fn drawable_word_requires_an_aligned_class_five_exact_match() {
+        let mut image = Fake::default();
+        image.ptr(CPU + 0x10, 0x500e_b7e5);
+        image.ptr(CPU + 0x18, 0x7a18_8588_2ac9_748a);
+        image.ptr(CPU + 0x20, 0x42);
+        let filter = DrawableWord::parse("50000018=7a1885882ac9748a").unwrap();
+        assert_eq!(filter.lookup(&image), Some((CPU + 0x18, Some(0x500e_b7e5), Some(0x42))));
+        assert!(DrawableWord::parse("50000018=1").unwrap().lookup(&image).is_none());
+        assert!(DrawableWord::parse("50001000=0").unwrap().lookup(&image).is_none());
+        for invalid in ["50000019=0", "60000000=0", "150000000=0", "50000000=", "50000000"] {
+            assert!(DrawableWord::parse(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn drawable_word_neighbors_stay_inside_cpu_rows() {
+        let image = Fake::default();
+        let first = DrawableWord::parse("0x50000000=0x0").unwrap();
+        assert_eq!(first.lookup(&image), Some((CPU, None, Some(0))));
+        let last = DrawableWord::parse("50000ff8=0").unwrap();
+        assert_eq!(last.lookup(&image), Some((CPU + 0xff8, Some(0), None)));
     }
 
     /// Two drawables: the first has an embedded TXD with two members (one

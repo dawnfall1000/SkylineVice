@@ -15,22 +15,24 @@ pub(crate) static HANDLER: HalfParam = HalfParam;
 pub(crate) const F16_LOW_INPUT: u32 = 0x10;
 
 pub(crate) fn low_only(
-    prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, attr: usize,
+    prog: &crate::decode::Program, cfg: &crate::cfg::Cfg, attr: usize, allow_unread: bool,
 ) -> bool {
     let mut consumed = false;
+    let mut unread = true;
     for idx in cfg.blocks.iter().flat_map(|b| b.first..=b.last) {
         let i = &prog.ins[idx];
         if i.enc == Enc::VINTRP && crate::io::param(i).attr == attr {
             return false;
         }
         if let Some(p) = decode(i).filter(|p| p.attr as usize == attr) {
+            unread = false;
             if p.high || p.ij != 256 + u32::from(!p.phase1) || pair(prog, idx, &p).is_none() {
                 return false;
             }
             consumed |= !p.phase1;
         }
     }
-    consumed
+    consumed || (allow_unread && unread)
 }
 
 #[derive(Clone, Copy)]
@@ -103,15 +105,26 @@ impl InstLower for HalfParam {
         let Some((_, Some(vs))) = links.next() else {
             return Err(fail(cx, "no matched VS output (lower the VS/PS pair)"));
         };
-        if links.next().is_some() || *vs >> 16 != F16_PAIR_FLAG || location(*vs) != location(word) {
+        let low_producer = *vs >> 16 == F16_LOW_INPUT;
+        if links.next().is_some() || location(*vs) != location(word)
+            || !(*vs >> 16 == F16_PAIR_FLAG || (low && low_producer))
+        {
             return Err(fail(cx, "ambiguous interpolant or VS output is not the same is_f16 semantic"));
         }
-        let (lo, hi) = f16_locations(location(word)).map_err(|e| fail(cx, &e.to_string()))?;
-        let hi = crate::varying_link::half_location(cx, lo).unwrap_or(hi);
-        if cx.input.inputs.iter().any(|w| *w != word && location(*w) == hi) {
-            return Err(fail(cx, "the high-half varying location is used by another input"));
-        }
         let cfg = crate::cfg::build(cx.prog).map_err(|e| fail(cx, &e.to_string()))?;
+        let (lo, hi) = f16_locations(location(word)).map_err(|e| fail(cx, &e.to_string()))?;
+        let var_loc = if low_producer {
+            if !low_only(cx.prog, &cfg, p.attr as usize, false) {
+                return Err(fail(cx, "low-only output requires paired low-half reads"));
+            }
+            lo
+        } else {
+            let hi = crate::varying_link::half_location(cx, lo).unwrap_or(hi);
+            if cx.input.inputs.iter().any(|w| *w != word && location(*w) == hi) {
+                return Err(fail(cx, "the high-half varying location is used by another input"));
+            }
+            if p.high { hi } else { lo }
+        };
         let Some((p1_idx, p2_idx)) = pair(cx.prog, idx, &p) else {
             return Err(fail(cx, "P1/P2 phases are not a straight-line pair with an unobserved P1 result"));
         };
@@ -129,7 +142,6 @@ impl InstLower for HalfParam {
         // The native varying interpolates the exact half values in f32; the ISA rounds P0 + P10*i + P20*j to
         // binary16 at P2 (D.f16 = P20*J + S2). The result is that f32 rounded to nearest even; it is not
         // bit-exact with the SPI's half-coefficient evaluation (P10/P20 are themselves f16 there).
-        let var_loc = if p.high { hi } else { lo };
         let ty = cx.b.vec(cx.b.t_f32, 4);
         let ptr = location_var(cx, INPUT, slot(var_loc, 4, None), ty);
         let vec = cx.b.emit(LOAD, ty, &[ptr]);
@@ -309,6 +321,25 @@ mod tests {
         let p = program(&words);
         let cfg = crate::cfg::build(&p).unwrap();
         p1_dead_after(&p, &cfg, 1, 9)
+    }
+
+    #[test]
+    fn interp16_low_export_does_not_claim_an_occupied_high_location() -> anyhow::Result<()> {
+        let code = [0xd742_0007u32, 0x0002_0000, 0xd75a_404f, 0x041e_0200, 0xbf81_0000]
+            .into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut ps = crate::StageInput::new(crate::StageKey::default(), Stage::Pixel, &code);
+        ps.shader_registers.extend([(0x1b3, 2), (0x1b4, 2)]);
+        ps.inputs = vec![0x100008, 0];
+        ps.interpolants = vec![(0x100008, Some(0x100808))];
+        let result = crate::lower(&ps, &crate::Options::default())?;
+        assert!(result.inputs.iter().any(|s| s.builtin.is_none() && s.location == 8));
+        assert!(!result.inputs.iter().any(|s| s.builtin.is_none() && s.location == 0));
+        ps.interpolants[0].1 = Some(0x300808);
+        assert!(crate::lower(&ps, &crate::Options::default()).is_err());
+        ps.inputs[0] = 0x300008;
+        ps.interpolants[0] = (0x300008, Some(0x100808));
+        assert!(crate::lower(&ps, &crate::Options::default()).is_err());
+        Ok(())
     }
 
     #[test]

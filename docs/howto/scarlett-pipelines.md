@@ -57,3 +57,11 @@ py -3.12 -B tools/census/scarlett_arrival.py $b "$d/live.tsv" "$d/ps5-pipelines.
 ```
 
 The model and proxy overlap counts require a matching stage set and at least one successful offline route. Different passes can still have different links, resource claims and state. A paired shader can correspond to many pipeline keys. The direct report is separate.
+
+### Validate a shader family
+
+For a focused list, set `SKYLINEVICE_DIRECT_STAGES` to a text file containing one stage set per line such as `0-1144,1-1134`. Set `SV_DIRECT_CENSUS` to a separate output file. Setting `SV_DIRECT_SPIRV_VAL` to the local spirv-val executable checks each translated stage against Vulkan 1.3 through stdin. The test collects errors across the list and fails if any translated pair fails validation. A pair that could not be translated still appears with its lowering failure. Count the actual lowered rows. This checks stage modules before the live binder relocates them.
+
+### Trace a serialized material word
+
+For a focused normal boot set `SKYLINEVICE_TRACE_DRAWABLE_WORD` to `500eb7f8=7a1885882ac9748a` or another aligned class-5 address and expected 64-bit value in hexadecimal. The streaming callback logs matches before stock placement. Match stream ID, order, region and translated address to the same boot's placement probes. A negative result does not establish absence from the archive. Only pinned stores passing through this callback are inspected. Keep the variable unset on ordinary runs.

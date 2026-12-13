@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world68u](docs/engine/boundary-coverage/world62.md#world68u-incoming-drawable-parameter) recorded 12 model and 12 proxy pairs. A later standard_2lyr_interior/4 material supplied a cube for a D2 read. No completed world image yet.
-- **Next** - Compare the mounted drawable and relocated type-5 link for key 7A1885882AC9748A at semantic 6994EF3F and continue the [ordered mesh checks](docs/howto/scarlett-pipelines.md#working-in-handout-order).
+- **Last boot** - [world68x](docs/engine/boundary-coverage/world62.md#world68x-low-half-varying-and-image-results) recorded 12 model and 12 proxy pairs. A later standard_2lyr_interior/4 material supplied a cube for a D2 read. No completed world image yet.
+- **Next** - Verify source element 8 at 5006DCC8 in DWD 541F and continue the [ordered mesh checks](docs/howto/scarlett-pipelines.md#working-in-handout-order).
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-13 (world68v-x)
+- [Pinned dictionary](docs/engine/boundary-coverage/world62.md#world68v-w-dictionary-input-and-relocation) and placement agree on the key, type-5 link and parameter tuple. Four canonical sites and the placement pseudo-C body refreshed.
+- [Low-half outputs and image result coverage](docs/engine/boundary-coverage/world62.md#world68x-low-half-varying-and-image-results) added 181 validated direct pairs. 293 shader tests, 13 ingress tests and 332 integrated tests passed. Normal startup still stopped on the cube after 450 intro frames.
 
 ### 2026-12-13 (world68u)
 - [Incoming drawable parameter](docs/engine/boundary-coverage/world62.md#world68u-incoming-drawable-parameter) already selects the cube before lookup. 450 intro frames, 24 recorded pairs, no completed 3D frame.

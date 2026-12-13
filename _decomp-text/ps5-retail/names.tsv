@@ -233207,6 +233207,10 @@ va	name	kind
 0854AA25	MatchDrawableLayoutSemantic	code
 0854AAA7	SelectDrawableTextureSource	code
 0854AAB4	ClearDrawableLookupTagOutput	code
+0854AB0F	ReadDrawableLinkRelocationRegion	code
+0854AB38	LoadDrawableLinkRegionBase	code
+0854AB41	ResolveDrawableTextureLinkAddress	code
+0854AB45	ReadDrawableTextureLinkHeader	code
 0854AB65	LoadDrawableTextureKeyFromLink	code
 0854AD43	ShaderInstanceLegacyDefault1dViewGuard	code
 0854AE97	LookupDrawableTextureParameterByName	code

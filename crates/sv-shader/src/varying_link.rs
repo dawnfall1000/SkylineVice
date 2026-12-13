@@ -150,12 +150,25 @@ fn reserve_halves(
     // steal a later export's location. Keep unread producer outputs occupied.
     let mut collisions = BTreeSet::new();
     for &word in &vertex.outputs {
-        if word >> 16 != crate::io::F16_PAIR_FLAG {
+        let low_producer = word >> 16 == crate::interp16::F16_LOW_INPUT;
+        if word >> 16 != crate::io::F16_PAIR_FLAG && !low_producer {
             continue;
         }
         let semantic = location(word);
         ensure!(vertex.outputs.iter().filter(|w| location(**w) == semantic).count() == 1,
             "ambiguous is_f16 producer semantic {semantic}");
+        if low_producer {
+            // MS1144 and MS1151 export PARAM8.x as 100808. PS1134 and
+            // PS1142 declare 100008 without reading it. There is no high half.
+            // MS5623 also exports semantic 9 with no PS5627 declaration
+            // or link. Keep its low location occupied even in that case.
+            let declared = pixel.inputs.iter().any(|w| location(*w) == semantic);
+            let links = pixel.interpolants.iter().filter(|(ps, vs)| {
+                location(*ps) == semantic || vs.is_some_and(|output| location(output) == semantic)
+            }).count();
+            ensure!(links == usize::from(declared),
+                "low-only is_f16 linkage mismatch for semantic {semantic}: declared={declared} links={links}");
+        }
         for (attr, &input) in pixel.inputs.iter().enumerate().filter(|(_, w)| location(**w) == semantic) {
             let mut links = pixel.interpolants.iter().filter(|(ps, _)| *ps == input);
             ensure!(links.next().is_some_and(|(_, vs)| *vs == Some(word)) && links.next().is_none(),
@@ -163,14 +176,17 @@ fn reserve_halves(
             if input >> 16 == crate::interp16::F16_LOW_INPUT {
                 ensure!((input >> 8) & 255 == 0
                     && pixel.inputs.iter().filter(|w| location(**w) == semantic).count() == 1
-                    && crate::interp16::low_only(decoded, cfg, attr),
+                    && crate::interp16::low_only(decoded, cfg, attr, low_producer),
                     "unproven low-only is_f16 input for semantic {semantic}");
             } else {
-                ensure!(input >> 16 == crate::io::F16_PAIR_FLAG,
+                ensure!(!low_producer && input >> 16 == crate::io::F16_PAIR_FLAG,
                     "ambiguous is_f16 linkage for semantic {semantic}");
             }
         }
         let (_, high) = crate::io::f16_locations(semantic)?;
+        if low_producer {
+            continue;
+        }
         if !used.insert(high) {
             collisions.insert(semantic);
         }
@@ -322,6 +338,68 @@ mod tests {
         vs.code = &vertex;
         ps.code = &full;
         assert!(compact_mesh(&vs, &ps, &mut plan(&vs, &ps)?, 2).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn undeclared_low_only_export_keeps_its_location_and_refuses_dangling_links() -> Result<()> {
+        let code = 0xbf81_0000u32.to_le_bytes();
+        let mut vs = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
+        let mut ps = StageInput::new(StageKey::default(), Stage::Pixel, &code);
+        vs.outputs = (0..9).map(|i| i * 0x101).collect();
+        vs.outputs[8] = 0x300808;
+        vs.outputs.push(0x100909);
+        ps.inputs = vec![0];
+        ps.interpolants = vec![(0, Some(0))];
+        // PARAM8's high half collides at 0. Skip occupied 9 and take 10.
+        assert_eq!(plan(&vs, &ps)?.half, BTreeMap::from([(8, 10)]));
+        for dangling in [(0x100009, Some(0x100909)), (0x100009, None), (0, Some(0x100909))] {
+            ps.interpolants.push(dangling);
+            assert!(plan(&vs, &ps).is_err());
+            ps.interpolants.pop();
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn declared_low_only_export_requires_one_exact_link_and_never_reserves_a_high_half() -> Result<()> {
+        let code = |words: &[u32]| words.iter().copied().chain([0xbf81_0000])
+            .flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let unread = code(&[]);
+        let low = code(&[0xd742_0007, 0x0002_0000, 0xd75a_404f, 0x041e_0200]);
+        let high = code(&[0xd742_0007, 0x0002_0100, 0xd75a_404f, 0x041e_0300]);
+        let plain = code(&[0xc800_0000, 0xc801_0001]);
+        let partial = code(&[0xd742_0007, 0x0002_0000]);
+        let mut vs = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
+        vs.outputs = (0..16).map(|i| i * 0x101).collect();
+        vs.outputs[8] = 0x100808;
+        let mut ps = StageInput::new(StageKey::default(), Stage::Pixel, &unread);
+        ps.inputs = vec![0x100008, 0];
+        ps.interpolants = vec![(0x100008, Some(0x100808))];
+        assert!(plan(&vs, &ps)?.half.is_empty());
+        ps.code = &low;
+        assert!(plan(&vs, &ps)?.half.is_empty());
+        for invalid in [&high, &plain, &partial] {
+            ps.code = invalid;
+            assert!(plan(&vs, &ps).is_err());
+        }
+        ps.code = &unread;
+        for wrong in [0x300008, 0x200008, 8] {
+            ps.inputs[0] = wrong;
+            ps.interpolants[0].0 = wrong;
+            assert!(plan(&vs, &ps).is_err());
+        }
+        ps.inputs[0] = 0x100008;
+        ps.interpolants[0] = (0x100008, Some(0x100708));
+        assert!(plan(&vs, &ps).is_err());
+        ps.interpolants[0].1 = Some(0x100808);
+        ps.interpolants.push((0x100008, Some(0x100808)));
+        assert!(plan(&vs, &ps).is_err());
+        ps.interpolants.clear();
+        assert!(plan(&vs, &ps).is_err());
+        ps.interpolants.push((0x100008, Some(0x100808)));
+        vs.outputs.push(0x100708);
+        assert!(plan(&vs, &ps).is_err());
         Ok(())
     }
 

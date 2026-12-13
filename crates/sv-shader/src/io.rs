@@ -139,23 +139,31 @@ pub(crate) fn f16_locations(location: u32) -> Result<(u32, u32)> {
     Ok((location, location ^ 8))
 }
 
-pub(crate) fn f16_param(cx: &Ctx<'_>, target: u32) -> Result<Option<(IoSlot, IoSlot)>> {
+pub(crate) fn f16_param(cx: &Ctx<'_>, target: u32) -> Result<Option<(IoSlot, Option<IoSlot>)>> {
     f16_slots(cx.input, target, |lo| crate::varying_link::half_location(cx, lo))
 }
 
-fn f16_slots(input: &StageInput, target: u32, remap: impl FnOnce(u32) -> Option<u32>) -> Result<Option<(IoSlot, IoSlot)>> {
+fn f16_slots(input: &StageInput, target: u32, remap: impl FnOnce(u32) -> Option<u32>) -> Result<Option<(IoSlot, Option<IoSlot>)>> {
     let all: Vec<u32> = input.outputs.iter().copied().filter(|w| (*w >> 8) & 255 == target).collect();
     let [word] = all[..] else { return Ok(None) };
-    if word >> 16 != F16_PAIR_FLAG {
+    let low_only = word >> 16 == crate::interp16::F16_LOW_INPUT;
+    if !low_only && word >> 16 != F16_PAIR_FLAG {
         return Ok(None);
     }
     let (lo, hi) = f16_locations(location(word))?;
+    // MS1144 0904..0974 packs v2 for PARAM8.x (0x100808). Only the
+    // low binary16 is linked, so location 0 remains available to PARAM0.
+    if low_only {
+        ensure!(input.outputs.iter().filter(|w| location(**w) == lo).count() == 1,
+            "ambiguous low-only is_f16 PARAM{target} location {lo}");
+        return Ok(Some((slot(lo, 4, None), None)));
+    }
     let hi = remap(lo).unwrap_or(hi);
     ensure!(
         !input.outputs.iter().any(|w| *w != word && location(*w) == hi),
         "is_f16 PARAM{target} high-half location {hi} is already used by another output"
     );
-    Ok(Some((slot(lo, 4, None), slot(hi, 4, None))))
+    Ok(Some((slot(lo, 4, None), Some(slot(hi, 4, None)))))
 }
 
 pub(crate) fn pixel_enable(input: &StageInput) -> Result<u32> {
@@ -410,19 +418,19 @@ fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>, packi
 }
 
 /// Unpack an `is_f16` PARAM export: channel `c`'s low half goes to component `c` of `lo`, its high half to
-/// component `c` of `hi` (exact binary16 -> f32 conversions).
-fn output_vec_f16(cx: &mut Ctx, e: Export, lo: IoSlot, hi: IoSlot) -> Result<()> {
+/// component `c` of `hi` when present (exact binary16 -> f32 conversions).
+fn output_vec_f16(cx: &mut Ctx, e: Export, lo: IoSlot, hi: Option<IoSlot>) -> Result<()> {
     let f = cx.b.t_f32;
     let vec = cx.b.vec(f, 4);
     let lo_var = location_var(cx, OUTPUT, lo, vec);
-    let hi_var = location_var(cx, OUTPUT, hi, vec);
+    let hi_var = hi.map(|s| location_var(cx, OUTPUT, s, vec));
     store_f16_param(cx, e, lo_var, hi_var, None)
 }
 
 /// Mesh outputs add a vertex index before the component. Both producers
 /// use the same binary16 conversion, channel mask and active-lane guard.
 pub(crate) fn store_f16_param(
-    cx: &mut Ctx, e: Export, lo_var: u32, hi_var: u32, vertex: Option<u32>,
+    cx: &mut Ctx, e: Export, lo_var: u32, hi_var: Option<u32>, vertex: Option<u32>,
 ) -> Result<()> {
     let f = cx.b.t_f32;
     cx.if_active(|cx| {
@@ -431,10 +439,12 @@ pub(crate) fn store_f16_param(
                 continue;
             }
             let word = cx.v(e.src[c]);
-            let sixteen = cx.b.ku(16);
-            let high = crate::sem::Be::shr(&mut cx.b, word, sixteen);
+            let high = hi_var.map(|var| {
+                let sixteen = cx.b.ku(16);
+                (var, crate::sem::Be::shr(&mut cx.b, word, sixteen))
+            });
             let idx = cx.b.ku(c as u32);
-            for (var, half) in [(lo_var, word), (hi_var, high)] {
+            for (var, half) in std::iter::once((lo_var, word)).chain(high) {
                 let bits = crate::sem::f16_to_f32(&mut cx.b, half);
                 let v = cx.b.tf(bits);
                 let ptr = match vertex {
@@ -794,14 +804,29 @@ mod tests {
         let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
         input.outputs = vec![0x300404];
         let (lo, hi) = f16_slots(&input, 4, |_| None)?.unwrap();
-        assert_eq!((lo.location, hi.location), (4, 12));
+        assert_eq!((lo.location, hi.unwrap().location), (4, 12));
         input.outputs.push(0x050c);
         assert!(f16_slots(&input, 4, |_| None).is_err());
-        for word in [0x100404, 0x200404, 0x310404] {
+        for word in [0x200404, 0x310404] {
             input.outputs = vec![word];
             assert!(f16_slots(&input, 4, |_| None)?.is_none());
             assert!(param_slot(&input, 4).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn low_only_f16_param_leaves_the_other_location_free() -> Result<()> {
+        let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
+        input.outputs = vec![0, 0x100808];
+        let (lo, hi) = f16_slots(&input, 8, |_| panic!("unexpected high remap"))?.unwrap();
+        assert_eq!(lo.location, 8);
+        assert!(hi.is_none());
+        input.outputs.push(0x0908);
+        assert!(f16_slots(&input, 8, |_| None).is_err());
+        input.outputs = vec![0x100808, 0x100809];
+        assert!(f16_slots(&input, 8, |_| None)?.is_none());
+        assert!(param_slot(&input, 8).is_err());
         Ok(())
     }
 

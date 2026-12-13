@@ -609,7 +609,7 @@ pub(crate) fn export(cx: &mut Ctx<'_>, idx: usize, e: Export) -> Result<()> {
                     "PARAM{} is_f16 semantic is also read flat (P0)", e.target - 32
                 );
                 let lo_var = param_var(cx, &lo);
-                let hi_var = param_var(cx, &hi);
+                let hi_var = hi.as_ref().map(|s| param_var(cx, s));
                 let lane = lane_index(cx);
                 return crate::io::store_f16_param(cx, e, lo_var, hi_var, Some(lane));
             }
@@ -1092,6 +1092,42 @@ mod tests {
         cx.scratch.insert("flat_varying_mirrors", Box::new(crate::varying_link::plan(&input, &ps)?));
         export(&mut cx, 0, e)?;
         assert_eq!(state(&mut cx).params.iter().map(|p| p.0).collect::<Vec<_>>(), [4, 1]);
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_low_only_f16_param_stores_just_param8_x() -> Result<()> {
+        let prog = decode(&[0xf800_0281, 0x0000_0002, 0xbf81_0000]);
+        let mut input = input_with(0);
+        input.wave32 = true;
+        input.outputs = vec![0, 0x100808];
+        let mut cx = Ctx::new(Builder::new(), &input, &prog, WaveModel::Subgroup);
+        cx.init_entry()?;
+        cx.scratch.insert(KEY, Box::new(State {
+            export_block: 0, dims: 0, position: None, primitives: None, params: vec![],
+        }));
+        let start = cx.b.body.len();
+        export(&mut cx, 0, crate::io::export(&prog.ins[0]))?;
+        let params = state(&mut cx).params.clone();
+        assert_eq!(params.iter().map(|p| p.0).collect::<Vec<_>>(), [8]);
+        let x = cx.b.ku(0);
+        let mut body = &cx.b.body[start..];
+        let mut pointers = vec![];
+        let mut stores = vec![];
+        while !body.is_empty() {
+            let (inst, rest) = body.split_at((body[0] >> 16) as usize);
+            match inst[0] as u16 {
+                op::ACCESS_CHAIN if inst[3] == params[0].1 => {
+                    assert_eq!(inst[5], x);
+                    pointers.push(inst[2]);
+                }
+                op::STORE => stores.push(inst[1]),
+                _ => {}
+            }
+            body = rest;
+        }
+        assert_eq!(pointers.len(), 1);
+        assert_eq!(stores, pointers);
         Ok(())
     }
 
