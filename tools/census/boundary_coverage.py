@@ -309,13 +309,14 @@ def addresses(base, targets, rs, output):
     return dict(address_candidates=dict(counts), referenced_targets=len(reached))
 
 
-def frontier(base, edges, rs, output, address_output=None):
+def frontier(base, edges, rs, output, address_output=None, extra_targets=()):
     path = ROOT / "docs/engine/renderer-boundary/boundary.tsv"
     with path.open(encoding="utf-8", newline="") as src:
         targets = {int(row["va"], 16) for row in csv.DictReader(src, delimiter="\t")
                    if row["side"] in {"RENDERER", "MIXED"}}
     known = {int(row["call_site"], 16): int(row["callee"], 16) for row in edges}
     targets.update(known.values())
+    targets.update(extra_targets)
     _, va, _, raw, size = next(s for s in sections(base) if s[0] == b".elf0")
     code = memoryview(base)[raw:raw+size]
     counts = dict.fromkeys(BRANCH_LENGTH, 0)
@@ -526,7 +527,13 @@ def main():
             writer = csv.writer(out, delimiter="\t", lineterminator="\n")
             writer.writerow(["caller", "site", "target", "kind", "status"])
             writer.writerows(classified)
-        result = frontier(base, edges, rs, report / "frontier.tsv", report / "addresses.tsv")
+        if __package__:
+            from .job_coverage import job_entries
+        else:
+            from job_coverage import job_entries
+        jobs = job_entries(ROOT)
+        bodies = {body for _, _, body in jobs}
+        result = frontier(base, edges, rs, report / "frontier.tsv", report / "addresses.tsv", bodies)
         result.update(statuses=dict(by_status), inventory_sha256=digest,
                       baseline_sha256=hashlib.sha256(base).hexdigest(),
                       staged_sha256=hashlib.sha256(stage).hexdigest())
@@ -534,11 +541,13 @@ def main():
             roots = {int(r["va"], 16) for r in csv.DictReader(src, delimiter="\t")
                      if r["side"] in {"RENDERER", "MIXED"}}
         roots.update(int(e[field], 16) for e in edges for field in ("caller", "callee"))
-        if __package__:
-            from .job_coverage import job_entries
-        else:
-            from job_coverage import job_entries
-        jobs = job_entries(ROOT)
+        # A registered job may point to a tail thunk rather than its mapped body.
+        # These are speculative roots, including possible instruction interiors.
+        with (report / "frontier.tsv").open(encoding="utf-8") as src:
+            roots.update(int(r["site"], 16) for r in csv.DictReader(src, delimiter="\t")
+                         if r["kind"] in {"jmp", "jmp_short"} and int(r["target"], 16) in bodies)
+        roots.update(int(e["call_site"], 16) for e in edges
+                     if e["kind"] in {"jmp", "jmp_short"} and int(e["callee"], 16) in bodies)
         roots.update(addr for _, enqueue, body in jobs for addr in (enqueue, body))
         result["walk"] = walk_images(base, stage, roots, report / "walk.tsv")
         if __package__:

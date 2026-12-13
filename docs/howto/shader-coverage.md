@@ -1,5 +1,7 @@
 # Shader archive coverage
 
+See the [renderer coverage design](../design/renderer-coverage.md) for root reconciliation, shader identity checks, failure ranking and the remaining runtime evidence contract. Use a fresh boundary census and mounted probes for the expanded scan. Older receipts lack these reports.
+
 ## What the scan can certify
 
 The scan checks inventory completeness separately from execution. The denominator comes from each original input, including records that no native implementation recognizes. A successful audit means that every expected identity in the checked inventories has a result. It can succeed with thousands of unresolved operations. Read the failure counts and unknown fields even when the command succeeds.

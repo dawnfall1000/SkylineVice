@@ -70,6 +70,10 @@ for family in model proxy; do
 done
 tail -10 "$out/integrated.log"
 if [[ "$ret" == 0 ]]; then
+    py -3.12 -B tools/census/test_root_sources.py || ret=1
+    py -3.12 -B tools/census/test_closure_delta.py || ret=1
+    py -3.12 -B tools/census/test_refusal_impact.py || ret=1
+    py -3.12 -B tools/census/test_shader_integrity.py || ret=1
     py -3.12 -B tools/census/test_direct_closure.py || ret=1
     py -3.12 -B tools/census/test_boundary_coverage.py || ret=1
     py -3.12 -B tools/census/test_job_coverage.py || ret=1

@@ -24,6 +24,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-13 (world72i-rescan)
+- [Coverage design](docs/design/renderer-coverage.md). Fresh mounted probes and the existing world72i PE and logs reconciled 18,272 stages, 17,549 distinct payloads, 29,912 passes and 52,747 references. Seven Rust tests and 146 census tests passed. Receipt verified under `target/world72i-rescan`.
+- 1,971 roots now include the canonical main-view thunk 0369E580. No reported job entry fell outside the walk. 2,414 direct edges remain uncovered and 17,203 staged transfer sites unresolved. No new boot or GPU completion claim.
+- The largest generic reflection refusal affects 7,738 passes at USER[0]{0x20} +0, PC 0xB8. The proxy route lacks a proven mesh list selector for 19,338 passes. These overlap and do not count live failures.
+
 ### 2026-12-13 (world72i)
 - [world72i](docs/engine/boundary-coverage/world62.md#world72i-water-raster-resource-acquisition) World72g/h/i ran normal startup. Resource errors went from 18 to one to zero. No water draw submitted. Nine focused host tests passed.
 

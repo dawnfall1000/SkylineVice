@@ -98,6 +98,21 @@ def require_contracts(summary):
     _require(summary["families"]["passes"] == sum(summary[m]["passes"] for m in ("init", "main")),
              "technique family pass totals disagree")
     _require(0 < summary["families"]["families"] <= summary["families"]["passes"], "invalid family count")
+    for name in ("refusal_impact", "probe_failures", "stage_consumers"):
+        _require(f"archive/{name}.tsv" in reports, f"missing {name} report")
+    for field in ("stages", "references"):
+        _require(summary["shader_integrity"][field] == sum(summary[m][field] for m in ("init", "main")),
+                 f"shader consumer {field} disagree")
+    _require(summary["refusal_impact"]["references"] ==
+             sum(summary["bindings"][m].get("refused", 0) for m in ("init", "main")),
+             "refused reference counts disagree")
+    walk = summary.get("boundary", {}).get("walk") or {}
+    if walk:
+        _require("archive/root_sources.tsv" in reports and summary["root_sources"]["roots"] == walk["roots"],
+                 "missing or inconsistent renderer roots")
+    if walk.get("direct_closure"):
+        _require("archive/closure_delta.tsv" in reports and "closure_delta" in summary,
+                 "missing closure delta")
     expected = {Path(p).name for p in summary["manifest"]["logs"]} | set(summary["runtime"]["companions"])
     per_log = summary["operations"]["per_log"]
     _require(set(per_log) == expected, "operation log set mismatch")

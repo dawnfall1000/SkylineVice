@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 if __package__:
+    from . import closure_delta, refusal_impact, shader_integrity, root_sources
     from .binding_coverage import audit_bindings
     from .operation_gaps import audit_operations, audit_writers
     from . import coverage_matrix, coverage_receipt
@@ -23,6 +24,7 @@ if __package__:
     from .water_receipts import audit_water
     from .archive_raw import MEMBERS, partition_archive, read_archive
 else:
+    import closure_delta, refusal_impact, shader_integrity, root_sources
     from binding_coverage import audit_bindings
     from operation_gaps import audit_operations, audit_writers
     import coverage_matrix, coverage_receipt
@@ -266,6 +268,7 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         inputs.append(batch.with_name(batch.name + "-stage") / "retail.exe")
         inputs.extend(batch / f for f in ("uncovered.tsv", "edges.tsv", "frontier.tsv", "addresses.tsv", "boundary.json"))
     if boundary.get("walk"):
+        inputs.extend(repo / "docs/engine/renderer-boundary" / n for n in ("boundary.tsv", "boundary_edges.tsv"))
         inputs.append(batch / "walk.tsv")
         if "direct_closure" in boundary["walk"]:
             inputs.append(batch / "direct_closure.tsv.gz")
@@ -291,7 +294,10 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         catalogs[member] = stages, passes
         summary[member] = counts
         print(member, counts)
+    if (boundary.get("walk") or {}).get("direct_closure"):
+        summary["closure_delta"] = closure_delta.write_delta(batch, boundary["walk"]["direct_closure"])
     summary["bindings"] = audit_bindings(root, catalogs, rows)
+    summary["refusal_impact"] = refusal_impact.write_refusals(root, catalogs)
     print("Binding contracts", summary["bindings"])
     summary["operations"] = audit_operations(root, [*logs, *companion_logs])
     summary["writer_gaps"] = audit_writers(root, [*logs, *companion_logs], catalogs, rows)
@@ -303,12 +309,16 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     print("ISA", summary["isa"])
     stages, passes = catalogs["main"]
     tests = routes(batch, stages, passes)
+    summary["shader_integrity"] = shader_integrity.check_consumers(root, catalogs, rows, data, MEMBERS)
+    summary["probe_failures"] = shader_integrity.write_failures(root, catalogs, tests)
     events = observations(logs, passes, stages)
     warm = read_shallow(logs, stages, passes, require_shallow)
     summary['require_shallow'] = require_shallow
     summary["evidence"] = write_evidence(root, catalogs, rows(root / "decode.tsv"),
                                          tests, events, warm, logs)
     summary["jobs"] = audit_jobs(repo, root, logs)
+    if boundary.get("walk"):
+        summary["root_sources"] = root_sources.check_roots(batch, repo, rows)
     summary["patches"] = audit_patches(root, logs)
     summary["water"] = audit_water(root, logs)
     summary["runtime"] = audit_runtime(root, logs, {
@@ -353,7 +363,11 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
     summary["families"] = coverage_matrix.technique_families(root, catalogs, rows, logs)
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    if "root_sources" in summary:
+        reports.append(root / "root_sources.tsv")
+    if "closure_delta" in summary:
+        reports.append(root / "closure_delta.tsv")
+    reports.extend(root / f"{name}.tsv" for name in ("refusal_impact", "probe_failures", "technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:
