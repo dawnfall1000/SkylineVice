@@ -1407,6 +1407,14 @@ void MainViewRenderPhase_ExecuteJob_row10_partial(Context *ctx, Texture **cell)
 }
 ```
 
+### world72r Water grid draw recorded
+
+The optional caller clears R8D at 062DCA06. The callee saves it at 062CFCAF and publishes that one dword through 00920E20 at 062CFD83. The linked scalar window is USER6 length one. VS6779 adds s14 at +40h to the instance ID. Keep this push separate from the vertex stride at dword seven. The binder test uses a nonzero scalar to catch accidental defaulting, then checks that omitting it fails.
+
+The staged PE census still lists 011DE090 and 0260EEA0 as pending. The live path uses the engine pass link. The normal boot logged 450 Bink frames and 401 served effects. The first four recording markers in the selected frame are at target/ps5-kyty-world72r.log.err lines 11910, 11911, 11949 and 11956. Main effect 850 passes 12 and 27 recorded on command 0xff24efc8d0 in epoch 1254, slot 0, generation 419. Pass 27 drew four vertices per instance for 516 instances into a 256 × 256 R16_UNORM attachment. The strict archive receipt includes all four markers. No submission, completion or visible 3D result has been demonstrated.
+
+Line 11957 stops in MV-06 at 019850A0, legacy intensity 0.01. The positive-intensity prelude includes a dictionary texture lookup, then the +78h byte controls entry into the child body. Check the actual child count, latch and scalar gates before selecting draws. The generic refusal lists possible work, not the observed draw count. Reuse native_lighting/legacy.rs for the validated step sequence. PreparedLegacy requires real producer leases and refuses a selected tail fullscreen operation. The two water branches and temporal buffers need downstream verification as the frame advances. The guest fault after the native refusal remains separate from the initial stop.
+
 ### world66y Main-view water prefix
 
 The main-view job now distinguishes caller resource selection, the common water setup, the active target work and the later viewport operation. Row 10 stays on graphics range 64 for setup. The original disabled branch reaches the range 65 switch. The next plan row selects 66. The active branch requires native water subpasses before reaching that continuation.
@@ -2819,3 +2827,38 @@ Row 19 now binds rotating row 22 through 01208090, snaps the camera to the quart
 The 0195C05E and 0195C53D calls use A34E100 slot +90h to reach 062DC700. Mode 3 selects the camera-delta constants and both list branches. See [names](world72p-names.tsv) and [verification](world72p-verify.tsv). The world72p boot recorded pass 12 in epoch 1243, slot 1, generation 414. Lines 11276 and 11277 show three grid reads, a keyed color attachment, 516 optional items and zero queued items. The refusal precedes the optional draw. The callback has no submission or completion receipt.
 
 At 062DC9F3 the optional variation is 3 times mode, hence 9. The main catalog candidate is water_micro_geom_renderer technique 5 variation 9, pass 27 VS6779 PS6836. Verify B3D3964 and the runtime pass link. The generic pixel probe refuses mixed interpolation at +70h. The four rotating resources use 062CED50 before 062CFC70 draws four vertices per item. The mode 10 queued branch is empty on this boot. Neither the empty queue nor successful camera activation provides a valid color result.
+
+### world72q Orthographic water stage linkage
+
+Main-view range 68 selected the 516-item optional list again. The native route linked effect 850 technique 5 variation 9 to pass 27. VS6779 reads consecutive 0x54-byte rows, PS6836 follows the low 20 bits of +44h to a 0x20-byte neighbor group unless the index is FFFFFh. The third table uses 0x1F0-byte rows. Only the pixel stage reads the dynamic texture bank. VS and PS need separate smooth and flat locations for semantic zero. The normal boot got through acquisition and stopped at the binder's scalar restriction. The frame graph separately logged missing native access ownership for the backing. Check the actual attachment transition even if a keyed view exists.
+
+Of the 15 mounted orthographic variations, 11 linked pairs passed SPIR-V structure checks. Variation 0 still needs an aligned code-relative VMEM range. Variations 6 through 8 lack a Wave64 lane proof. The mounted regression retains these explicit failures and rejects new ones. The archive's generic single-stage score remains independent. See [names](world72q-names.tsv) and [verification](world72q-verify.tsv).
+
+#### Manual pseudo-C for the main-view caller
+
+The full 0369E590 function still has a Hex-Rays header-only fallback after a second export. This bounded reconstruction covers the ordinary branch at 0369F423..0369F558 and the list calls below it. Weak instrumentation branches and renderer context bookkeeping are omitted.
+
+```c
+SelectRange(ctx, 68);
+FlushRenderPhaseFrameConstants(ctx);
+origin = floor(4 * waterParameters->xy - 128) * 0.25f;
+config = copy40(0x0BF692D8);
+ActivateViewportForRender_195B800(1.0f / 64, &MainViewWaterGridColorView,
+    3, SelectWaterViewportMaterialThunk, &config, origin, -10, 100);
+if (mode == 1 && (flags & 1) && weight < 1 && registered(view->backing))
+    RecordResourceAccessBookkeeping(ctx, 0, view->backing, WHOLE, 0x83);
+
+// WaterGridTileSamplePass, called via WaterGridViewportDispatchSlot
+if (mode != 0) PublishRiverGridInputsOrDeclareRanges(1);
+PublishWaterGridCameraDeltaConstants(activeCamera, sourceCamera);
+if (optionalEnabled && receiver->optionalCount) {
+    PublishOptionalWaterRotatingInputs(&receiver->optionalList, shared);
+    BindWaterPass(WaterOptionalRasterTechniqueSelector, 3 * mode, config.override);
+    uint32_t firstRow = 0;
+    WaterScalarRangeWriter(ctx, &firstRow, 1, 0);
+    ApplyRetailRectanglePassAndDrawState(ctx, 4, receiver->optionalCount, 0);
+}
+if (queuedEnabled)
+    RenderQueuedWaterSceneItemsForMode(3 * mode + 1, &receiver->queue, callback);
+ReleaseGridConstants(ctx);
+```

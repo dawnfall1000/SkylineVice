@@ -82,6 +82,7 @@ pub(super) fn execute(
     ctx: &mut JobCtx<'_>,
     view: usize,
     active: usize,
+    frame: sv_frame::FrameGeneration,
 ) -> Result<()> {
     let root = m.u64_at(view + 8)? as usize;
     if registered(m, root)? {
@@ -126,11 +127,25 @@ pub(super) fn execute(
             attachment.is_some()
         )
     });
+    if optional != 0 {
+        super::water_ortho::record(
+            m,
+            env,
+            ctx,
+            frame,
+            receiver,
+            view,
+            optional,
+            attachment.context("missing orthographic water attachment")?,
+        )
+        .with_context(|| format!("mode 9 optional={optional} queued={queued}"))?;
+    }
     ensure!(
-        optional == 0 && queued == 0,
-        "row 19 water draws need native recording: mode 9 062CFC70 optional={optional}, mode 10 062DAE60 queued={queued}, material=062C8590 view={view:#x} keyed={}",
-        attachment.is_some()
+        queued == 0,
+        "mode 10 062DAE60 queued={queued}, material=062C8590"
     );
+    let (binds, _) = super::job::services(ctx).context("water viewport cleanup")?;
+    let tables = &mut binds.tables;
     // Empty queue still releases the per-item constant, then the pass block.
     for id in [m.u16_at(m.global(0x0B3D_3AE6))?, slot] {
         if id != 0 {

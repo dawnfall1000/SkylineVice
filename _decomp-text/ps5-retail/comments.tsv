@@ -233117,6 +233117,11 @@ va	kind	text
 062CFA85	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CFC5D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CFC85	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+062CFCBA	line_rpt	world72q [cc5c4362052d:2] | Count at list+14h guards all optional work. At 062DCA0F list is receiver+8, so the count is receiver+1Ch. World72p observed 516.
+062CFCD6	line_rpt	world72q [cc5c4362052d:3] | Calls 062CED50 with list and [C14EF98]+C158h pointer before selecting the raster technique. The four rotating inputs share the patch producer.
+062CFD09	line_rpt	world72q [cc5c4362052d:4] | 0197A7F0 receives the nonzero configuration from the list caller, effect selector and relative variation. Mode 3 uses the record pointer copied from BF692D8.
+062CFD36	line_rpt	world72q [cc5c4362052d:5] | Null configuration uses 011DE090 with the same effect, selector and variation. No stock renderer context in the native route.
+062CFE67	line_rpt	world72q [cc5c4362052d:6] | 00074A50 four vertices, instance count from sixth argument and first vertex zero. Topology 5 set at 062CFD45. Variation 9 is the water grid case.
 062CFEB1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 062CFF08	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 062CFF7A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -359718,6 +359723,7 @@ va	kind	text
 0B3D3958	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_micro_geom_renderer" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0299E240; 17 code readers)
 0B3D3960	line_rpt	world71g [cfa4173bdc59:3] | Set by 0299E278 and read at 062CDFB9 before the shared water patch reset.
 0B3D3961	line_rpt	world71f [6c888dc2e0f6:3] | Technique index read at 062CE5D1 and 062CE8F1. Main FXDB passes 1 through 6. Variations 4 and 5 share CS2907.
+0B3D3964	line_rpt	world72q [cc5c4362052d:9] | Byte passed at 062DC9E8 to 062CFC70. Relative variation is three times the caller mode. Mounted technique 5 variation 9 links VS6779 and PS6836.
 0B3D39B2	line_rpt	world71h [316a7974f3b7:4] | Selector for block+30h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 0. CS2902 writes 16 bytes at 0,20h,40h.
 0B3D39B4	line_rpt	world71h [316a7974f3b7:5] | Selector for block+40h in 062CDE90. Mounted CS2902 matches Table C and USER2 byte offset 10h. CS2902 writes 16 bytes at 0 and 20h.
 0B3D39D8	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_hierarchical_transmittance_occluders" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949CDD; 1 code readers)
@@ -360183,6 +360189,8 @@ va	kind	text
 0BF68FE0	line_rpt	world69u [982d6ecdd651:10] | Class zero BC851C9B from 0650DDAA, consumed by 0092F7E0 and CS2312.
 0BF69270	line_rpt	r66 [r62-w2-15] static: zero-fill BSS, single reader 0386E4A6, no writer -> key 0 (colour arm 0386A739)
 0BF69298	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_clip_fx" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0650D60A; 3 code readers)
+0BF692A4	line_rpt	world72q [cc5c4362052d:8] | Low word color, high word depth, following byte raster. Context offsets 12228h, 1221Eh and 1221Ch at 0195B889..0195B90E.
+0BF692D8	line_rpt	world72q [cc5c4362052d:7] | First qword of the 40-byte block copied for 0369F4D3. Optional configuration for 062CFC70. Remaining 32 bytes are separate queued-list parameters.
 0BF69330	line_rpt	world72p [cd95294084aa:13] | Pointer to selected color view for 0369F4D3. Provides camera extent and the backing declared at 0369F553.
 0BF69650	line_rpt	rmap r63: rmap[effects|verified] render.water: Effect object pointer for "water_combined_reflections" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 02998C8D; 2 code readers)
 0BF69B40	line_rpt	world69m [c57fbe022e03:19] | 06511EA0 tests for zero before the target declarations. Meaning of individual values unresolved.\nworld69o [ae2e5ba0b350:20] | Confirmed view count by 06513C49..63. World69n observed zero, followed by one active water declaration and callback 02349700.

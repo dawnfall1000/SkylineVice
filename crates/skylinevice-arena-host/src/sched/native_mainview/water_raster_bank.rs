@@ -9,6 +9,21 @@ const ROW: usize = 0x54;
 const GROUP: usize = 8 * 4;
 const NO_GROUP: u32 = 0x000f_ffff;
 
+// VS6779 +40/+68 selects rows by direct instance ID. PS6836 +50/+D8
+// reads the same group field and +224/+2E0/+324/+334 follows its links.
+// The words here are CPU seeds for remap, never a shader work-list binding.
+pub(super) fn ortho_seeds(records: &[u8], count: u32) -> Result<std::sync::Arc<[u8]>> {
+    ensure!(
+        count <= u32::from(u16::MAX) + 1 && count as usize <= records.len() / ROW,
+        "water ortho needs {count} addressable rows, got {}",
+        records.len() / ROW
+    );
+    Ok((0..count)
+        .flat_map(u32::to_le_bytes)
+        .collect::<Vec<_>>()
+        .into())
+}
+
 pub(super) fn remap(records: &[u8], neighbors: &[u8], work: &[u8], count: u32) -> Result<Bank> {
     ensure!(
         records.len() % ROW == 0 && neighbors.len() % GROUP == 0 && work.len() % 4 == 0,
@@ -76,6 +91,36 @@ mod tests {
 
     fn put(bytes: &mut [u8], at: usize, value: u32) {
         bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn ortho_seeds_only_live_instances_before_direct_neighbors() -> Result<()> {
+        let mut records = vec![0; ROW * 4];
+        for i in 0..4 {
+            put(&mut records, i * ROW + 4, 10 + i as u32);
+            put(&mut records, i * ROW + 0x44, NO_GROUP);
+        }
+        put(&mut records, ROW + 0x44, 0xabc0_0000);
+        let mut links = [0xff; GROUP];
+        put(&mut links, 4, 3);
+        let work = ortho_seeds(&records, 2)?;
+        assert_eq!(&*work, &[0, 0, 0, 0, 1, 0, 0, 0]);
+        let bank = remap(&records, &links, &work, 2)?;
+        assert_eq!(bank.indices, [10, 11, 13]);
+        assert_eq!(bank.rows, 3);
+        assert_eq!(&bank.records[2 * ROW..3 * ROW], &records[2 * ROW..3 * ROW]);
+        Ok(())
+    }
+
+    #[test]
+    fn ortho_seeds_cover_exactly_the_16_bit_row_domain() -> Result<()> {
+        assert!(ortho_seeds(&[], 0)?.is_empty());
+        assert!(ortho_seeds(&[0; ROW - 1], 1).is_err());
+        let records = vec![0; ROW * 65537];
+        let words = ortho_seeds(&records, 65536)?;
+        assert_eq!(&words[65535 * 4..], &65535u32.to_le_bytes());
+        assert!(ortho_seeds(&records, 65537).is_err());
+        Ok(())
     }
 
     #[test]

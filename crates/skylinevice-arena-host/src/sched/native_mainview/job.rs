@@ -751,7 +751,7 @@ impl MainViewJob {
                 let mut camera = water_patch_camera::viewport(&mem, view)?;
                 let active = camera.ptr();
                 let result = run.activate_camera(ctx, active)
-                    .and_then(|_| water_viewport::execute(&mem, env, ctx, view, active));
+                    .and_then(|_| water_viewport::execute(&mem, env, ctx, view, active, run.recording.context("viewport frame")?));
                 // Restore TLS before any fallible publication or scratch drop.
                 tls_write(env, TLS_ACTIVE_CAMERA, saved);
                 tls_write(env, TLS_AXIS, axis);

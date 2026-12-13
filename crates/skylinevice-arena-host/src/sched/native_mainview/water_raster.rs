@@ -256,8 +256,7 @@ pub(super) fn prepare(
         sets,
         pipeline,
         inputs,
-        args: args?,
-        targets,
+        draw: super::water_raster_draw::Draw::Scene { args: args?, targets },
     };
     packet.record(ctx, image, frame, &plan, &pushes, dimensions)
 }

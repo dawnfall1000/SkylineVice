@@ -1,0 +1,9 @@
+va	name	kind	comment
+062CFCBA	TestOptionalWaterRasterListCount	code	Count at list+14h guards all optional work. At 062DCA0F list is receiver+8, so the count is receiver+1Ch. World72p observed 516.
+062CFCD6	PublishOptionalWaterRotatingInputs	code	Calls 062CED50 with list and [C14EF98]+C158h pointer before selecting the raster technique. The four rotating inputs share the patch producer.
+062CFD09	BindOptionalWaterRasterOverride	code	0197A7F0 receives the nonzero configuration from the list caller, effect selector and relative variation. Mode 3 uses the record pointer copied from BF692D8.
+062CFD36	BindOptionalWaterRasterDefaults	code	Null configuration uses 011DE090 with the same effect, selector and variation. No stock renderer context in the native route.
+062CFE67	DrawOptionalWaterRasterStrip	code	00074A50 four vertices, instance count from sixth argument and first vertex zero. Topology 5 set at 062CFD45. Variation 9 is the water grid case.
+0BF692D8	WaterGridViewportRasterConfig	data	First qword of the 40-byte block copied for 0369F4D3. Optional configuration for 062CFC70. Remaining 32 bytes are separate queued-list parameters.
+0BF692A4	WaterGridViewportDefaultStateIds	data	Low word color, high word depth, following byte raster. Context offsets 12228h, 1221Eh and 1221Ch at 0195B889..0195B90E.
+0B3D3964	WaterOptionalRasterTechniqueSelector	data	Byte passed at 062DC9E8 to 062CFC70. Relative variation is three times the caller mode. Mounted technique 5 variation 9 links VS6779 and PS6836.

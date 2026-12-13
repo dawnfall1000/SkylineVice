@@ -170,7 +170,7 @@ pub(super) fn write(
         inputs.errors
     );
     ensure!(
-        plan.owner_claims.is_empty() && plan.value_dwords.is_empty(),
+        plan.owner_claims.is_empty() && (plan.value_dwords.is_empty() || plan.value_dwords == [(vk::ShaderStageFlags::VERTEX, 6)]),
         "unresolved water plan {:?} {:?}",
         plan.owner_claims,
         plan.value_dwords
@@ -230,7 +230,7 @@ pub(super) fn write(
         payloads.push((b, payload));
     }
     ensure!(
-        arrays == 2 && counts == 2,
+        arrays != 0 && arrays == plan.water_array_count() && counts == arrays,
         "water bank has {arrays} arrays and {counts} counts"
     );
     ensure!(

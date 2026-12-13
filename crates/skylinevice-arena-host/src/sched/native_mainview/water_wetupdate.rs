@@ -130,6 +130,41 @@ mod tests {
     }
 
     #[test]
+    fn mounted_water_ortho_pairs() -> Result<()> {
+        let Some(db) = mounted("water_micro_geom_renderer")? else { return Ok(()); };
+        let mut errors = Vec::new();
+        for variation in 0..15 {
+            match super::super::water_ortho::lower(&db, variation, EnabledShaderFeatures::default()) {
+                Ok((vs, ps)) => {
+                    for shader in [vs, ps] {
+                        let report = sv_shader::harness::spvcheck::check_module(&shader.spirv);
+                        if !report.ok() {
+                            errors.push(format!("variation {variation} {:?}: {:?}", shader.key, report.errors));
+                        }
+                        if variation == 9 {
+                            eprintln!("water ortho {:?} outputs {:?} descriptors {:?} push {:?}",
+                                shader.key, shader.outputs, shader.descriptors, shader.push);
+                        }
+                    }
+                }
+                Err(error) => {
+                    let reason = format!("{error:#}");
+                    // Preserve known generic lowering gaps independently of the live pair.
+                    let known = match variation {
+                        0 => reason.contains("VMEM byte address needs a proven aligned, in-object range"),
+                        6..=8 => reason.contains("needs exact Wave64 lane semantics (v_cmp_le_u32)"),
+                        _ => false,
+                    };
+                    if known { eprintln!("unresolved orthographic variation {variation}: {reason}"); }
+                    else { errors.push(format!("variation {variation}: {reason}")); }
+                }
+            }
+        }
+        ensure!(errors.is_empty(), "{}", errors.join("\n"));
+        Ok(())
+    }
+
+    #[test]
     fn mounted_water_raster_exports() -> Result<()> {
         let Some(db) = mounted("water_micro_geom_renderer")? else { return Ok(()); };
         let mut errors = Vec::new();

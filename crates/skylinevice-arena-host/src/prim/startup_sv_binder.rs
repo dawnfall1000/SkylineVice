@@ -749,8 +749,9 @@ fn stride_claim(name: &str, at: u32) -> String {
     format!("{STRIDE_CLAIM} {name} (1 dword at {at}): only its typed buffer owner supplies it")
 }
 
-/// WMG_RasterizeHW pass 12. Both stages index the same live image bank but
-/// each declares its own array and count. Keep the local count references for
+/// WMG_RasterizeHW pass 12 indexes the live image bank in both stages.
+/// WMG_RasterizeOrthographic pass 27 indexes it only in PS6836.
+/// Each consumer declares one array and count. Keep local count references for
 /// reflection and use only relocated binding numbers in the Vulkan layout.
 pub(crate) fn water_bank_plan(
     plan: &BindPlan,
@@ -762,8 +763,14 @@ pub(crate) fn water_bank_plan(
     use vk::ShaderStageFlags as Flags;
     ensure!(capacity >= 1, "WMG image bank needs a sentinel");
     ensure!(programs.len() == 2 && plan.stages.len() == 2 && plan.water_arrays.is_empty()
-        && !plan.has_inline_buffers() && plan.value_dwords.is_empty(),
-        "WMG needs a fresh VS/PS plan with no inline buffers or unserved values");
+        && !plan.has_inline_buffers(),
+        "WMG needs a fresh VS/PS plan without inline buffers");
+    let pair = (programs[0].lowered.key.ordinal, programs[1].lowered.key.ordinal);
+    ensure!(matches!(pair, (6764, 6826) | (6779, 6836)), "unverified WMG pair {pair:?}");
+    // VS6779 +40h adds s14 (USER6) to the instance ID. 062CFD83
+    // publishes this value, and BindPlan::push requires it from the caller.
+    let values: &[(Flags,u16)] = if pair.0 == 6779 { &[(Flags::VERTEX, 6)] } else { &[] };
+    ensure!(plan.value_dwords == values, "WMG {pair:?} unexpected scalar inputs {:?}", plan.value_dwords);
     let mut out = plan.clone();
     let mut remaining = strides.clone();
     let mut expected = Vec::new();
@@ -772,13 +779,16 @@ pub(crate) fn water_bank_plan(
         let flags = stage.flags;
         let l = program.lowered;
         let slots: &[u32] = match (flags, l.stage, l.key.family, l.key.ordinal) {
+            (Flags::VERTEX, Stage::Vertex, 0, 6779) => &[0],
+            (Flags::FRAGMENT, Stage::Pixel, 1, 6836) => &[0, 2, 5],
             (Flags::VERTEX, Stage::Vertex, 0, 6764) => &[0, 1, 4, 6, 40],
             (Flags::FRAGMENT, Stage::Pixel, 1, 6826) => &[4, 6],
             _ => bail!("unsupported WMG stage {flags:?} {}", l.key),
         };
         ensure!(flags == program.flags && visited.insert(flags.as_raw())
             && stage.remap.len() == l.descriptors.len() && stage.push_dwords == l.push.dwords
-            && stage.user.iter().all(Option::is_some), "WMG stage mismatch at {}", l.key);
+            && stage.user.iter().enumerate().all(|(i,source)| source.is_none() == values.contains(&(flags, i as u16))),
+            "WMG stage mismatch at {}", l.key);
         let mut array = None;
         let mut count_for = None;
         for (d, &(local, relocated)) in l.descriptors.iter().zip(&stage.remap) {
@@ -807,7 +817,7 @@ pub(crate) fn water_bank_plan(
             }
             expected.push((flags, format!("binding {local}: {what}")));
         }
-        ensure!(array.is_some() && array == count_for, "WMG missing or mismatched count at {}", l.key);
+        ensure!(array.is_some() == (l.key.ordinal != 6779) && array == count_for, "WMG missing or mismatched count at {}", l.key);
         ensure!(stage.strides.len() == slots.len(), "WMG stride count changed at {}", l.key);
         for slot in slots {
             let name = format!("buffer_stride_{slot}");
@@ -849,6 +859,9 @@ impl BindPlan {
 }
 
 impl BindPlan {
+    pub(crate) fn water_array_count(&self) -> usize {
+        self.water_arrays.len()
+    }
     pub(crate) fn descriptor_count(&self, b: &PlannedBinding) -> u32 {
         self.water_arrays.get(&b.binding).copied().unwrap_or_else(|| b.descriptor_count())
     }
@@ -2189,6 +2202,32 @@ mod tests {
         let mut bad = pixel();
         bad.key.ordinal += 1;
         assert!(build(&bad, 9, &strides).is_err());
+
+        // The orthographic VS uses one scalar and no bank. Its stride
+        // follows the scalar, while the fragment stage owns the only array.
+        let mut quad = stage(Stage::Vertex, 0, 6779, &[0]);
+        quad.descriptors.clear();
+        quad.push.dwords = 8;
+        quad.push.fields[0].at = 7;
+        quad.push.fields.insert(0, PushField { name: "user".into(), at: 0, dwords: 7 });
+        let height = stage(Stage::Pixel, 1, 6836, &[0, 2, 5]);
+        let programs = [
+            StageProgram { flags: Flags::VERTEX, lowered: &quad, vertex_tables: vec![], user_end: 7 },
+            StageProgram { flags: Flags::FRAGMENT, lowered: &height, vertex_tables: vec![], user_end: 6 },
+        ];
+        let grid = PassUserData { tables: [Some(2), Some(4), None, None],
+            global: Some(0), value_range: Some((6, 1)), ..Default::default() };
+        let generic = plan(&grid, &[], &programs)?;
+        let strides = BTreeMap::from([((1, 7), 84), ((16, 6), 84), ((16, 7), 496), ((16, 8), 32)]);
+        let grid = water_bank_plan(&generic, &programs, 9, &strides)?;
+        assert_eq!(grid.water_array_count(), 1);
+        let stride = |flags: Flags, word: u16| strides.get(&(flags.as_raw(), u32::from(word))).copied();
+        assert!(grid.push(stride).is_err());
+        let push = grid.push(|flags, word| if (flags, word) == (Flags::VERTEX, 6) {
+            Some(27)
+        } else { stride(flags, word) })?;
+        assert_eq!(&push[0].2[24..28], &27u32.to_le_bytes());
+        assert_eq!(&push[0].2[28..32], &84u32.to_le_bytes());
         Ok(())
     }
 

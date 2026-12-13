@@ -67,6 +67,7 @@ impl Owner<'_> {
         plan: &BindPlan,
         programs: &[StageProgram<'_>],
         out: &mut Inputs,
+        ortho_count: Option<u32>,
     ) -> Result<()> {
         let Some(k) = b.slot else { return Ok(()) };
         let class = match k.table {
@@ -81,6 +82,14 @@ impl Owner<'_> {
             .context("absent slot")?;
         let user = self.users[k.stage as usize];
         let offset = u32::from(k.dword) * 8;
+        // Both shaders consume the same three snapshots. Variation 9
+        // addresses instances directly and omits the indirect prefix.
+        let rows_base = match (self.variation, ortho_count) {
+            (1, None) => Some(0x20),
+            (9, Some(_)) => Some(0),
+            _ => None,
+        };
+        let row_offset = rows_base.and_then(|base| offset.checked_sub(base));
         let m = self.m;
         let image = self.image;
         let read = || binder::read_only_storage_buffer(plan, programs, k);
@@ -102,20 +111,28 @@ impl Owner<'_> {
             Bound::NativeSampledImage(f) | Bound::NativeBuffer(f) => f()?,
             Bound::Record(p) if k.table == Table::F => {
                 ensure!(
-                    self.variation == 1
-                        && read()
-                        && self.tables.gfx.pending_len(class, k.slot.into()) == Some(0),
+                    read() && self.tables.gfx.pending_len(class, k.slot.into()) == Some(0),
                     "unsupported F pointer or pending data"
                 );
                 // VS6764 s94 from +10C8 reads through +57. The shared s14/s12
                 // block at +10B8 reaches +28F in VS and +27F in PS6826.
-                match (user, offset) {
-                    (2, 0x10c8) => upload(
+                match (self.variation, ortho_count, user, offset) {
+                    (1, None, 2, 0x10c8) => upload(
                         &water_patch_record::address_prefix::<0x58>(m, p.get())?,
                         None,
                     )?,
-                    (2, 0x10b8) => upload(
+                    (1, None, 2, 0x10b8) => upload(
                         &water_patch_record::address_prefix::<0x290>(m, p.get())?,
+                        None,
+                    )?,
+                    // VS6779 +90/+98 and PS6836 +12C read the first
+                    // block. +A0/+A00/+A08 read through +3B in the second.
+                    (9, Some(_), 4, 0x30) => upload(
+                        &water_patch_record::address_prefix::<0x1a0>(m, p.get())?,
+                        None,
+                    )?,
+                    (9, Some(_), 4, 0x38) => upload(
+                        &water_patch_record::address_prefix::<0x3c>(m, p.get())?,
                         None,
                     )?,
                     _ => bail!("unknown F address {user}+{offset:x}"),
@@ -144,23 +161,23 @@ impl Owner<'_> {
                 return Ok(());
             }
             Bound::Record(p)
-                if self.variation == 1
-                    && user == 4
+                if user == 4
                     && k.table == Table::A
-                    && matches!(offset, 0x20 | 0x30 | 0x40) =>
+                    && matches!(row_offset, Some(0 | 0x10 | 0x20)) =>
             {
                 ensure!(read(), "mutable water rows");
-                let stride = match offset {
-                    0x20 => 0x54,
-                    0x30 => 0x20,
+                let stride = match row_offset {
+                    Some(0) => 0x54,
+                    Some(0x10) => 0x20,
                     _ => 0x1f0,
                 };
-                let data = if offset == 0x30 {
+                let data = if row_offset == Some(0x10) {
                     self.groups(out, p.get())?.to_vec()
                 } else {
                     water_patch_bank::snapshot(m, image, p.get(), stride)?
                 };
-                if offset == 0x20 {
+                if row_offset == Some(0) {
+                    let neighbor_word = if ortho_count.is_some() { 2 } else { 6 };
                     let neighbor = plan
                         .bindings
                         .iter()
@@ -168,7 +185,7 @@ impl Owner<'_> {
                         .find(|key| {
                             key.table == Table::A
                                 && self.users[key.stage as usize] == 4
-                                && key.dword == 6
+                                && key.dword == neighbor_word
                         })
                         .context("missing raster neighbor slot")?;
                     let Some(Bound::Record(record)) =
@@ -177,14 +194,20 @@ impl Owner<'_> {
                         bail!("no neighbor view")
                     };
                     let groups = self.groups(out, record.get())?;
-                    let root = m.u64_at(self.receiver + 0x50)? as usize;
-                    ensure!(root != 0, "missing raster work root");
-                    let view =
-                        m.u64_at(root.checked_add(0x28).context("work view overflow")?)? as usize;
-                    let count = m.u32_at(self.receiver + 0x4c)?;
-                    let work = sv_prim::startup_prim_misc::patch_work_words(
-                        image, view, self.frame, count,
-                    )?;
+                    let (count, work) = if let Some(count) = ortho_count {
+                        (count, super::water_raster_bank::ortho_seeds(&data, count)?)
+                    } else {
+                        let root = m.u64_at(self.receiver + 0x50)? as usize;
+                        ensure!(root != 0, "missing raster work root");
+                        let view = m
+                            .u64_at(root.checked_add(0x28).context("work view overflow")?)?
+                            as usize;
+                        let count = m.u32_at(self.receiver + 0x4c)?;
+                        let work = sv_prim::startup_prim_misc::patch_work_words(
+                            image, view, self.frame, count,
+                        )?;
+                        (count, work)
+                    };
                     let bank = super::water_raster_bank::remap(&data, groups, &work, count)?;
                     let inputs = water_patch_bank::resolve_samples(image, bank, work)?;
                     for sample in &inputs.samples {
@@ -295,6 +318,24 @@ impl Owner<'_> {
     }
 
     pub fn acquire(&self, plan: &BindPlan, programs: &[StageProgram<'_>]) -> Inputs {
+        self.acquire_route(plan, programs, None)
+    }
+
+    pub fn acquire_ortho(
+        &self,
+        plan: &BindPlan,
+        programs: &[StageProgram<'_>],
+        count: u32,
+    ) -> Inputs {
+        self.acquire_route(plan, programs, Some(count))
+    }
+
+    fn acquire_route(
+        &self,
+        plan: &BindPlan,
+        programs: &[StageProgram<'_>],
+        ortho_count: Option<u32>,
+    ) -> Inputs {
         let mut out = Inputs {
             native: BTreeMap::new(),
             pairs: None,
@@ -304,8 +345,15 @@ impl Owner<'_> {
             bank: None,
             groups: None,
         };
+        if ortho_count.is_some() && self.variation != 9 {
+            out.errors.push(format!(
+                "water ortho requires variation 9, got {}",
+                self.variation
+            ));
+            return out;
+        }
         for b in &plan.bindings {
-            if let Err(e) = self.resolve(b, plan, programs, &mut out) {
+            if let Err(e) = self.resolve(b, plan, programs, &mut out, ortho_count) {
                 out.errors
                     .push(format!("{} {:?}: {e:#}", b.binding, b.slot));
             }

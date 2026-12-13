@@ -196,8 +196,8 @@ pub(super) fn prepare(
     image: usize,
     inputs: &Inputs,
     plan: &BindPlan,
-    targets: &[NativeBinding; 3],
-    args: &BufferSlice,
+    targets: &[NativeBinding],
+    args: Option<&BufferSlice>,
 ) -> Result<()> {
     let descriptor = |id| {
         plan.bindings
@@ -211,13 +211,16 @@ pub(super) fn prepare(
         Ty::STORAGE_IMAGE => Ok(true),
         ty => bail!("invalid water image {id} descriptor {ty:?}"),
     };
-    let mut buffers = vec![dependency(
-        args.buffer,
-        args.offset,
-        args.range,
-        Stage::DRAW_INDIRECT,
-        Access::INDIRECT_COMMAND_READ,
-    )?];
+    let mut buffers = Vec::new();
+    if let Some(args) = args {
+        buffers.push(dependency(
+            args.buffer,
+            args.offset,
+            args.range,
+            Stage::DRAW_INDIRECT,
+            Access::INDIRECT_COMMAND_READ,
+        )?);
+    }
     let mut views = Vec::new();
     for (&id, n) in &inputs.native {
         match n {

@@ -167954,6 +167954,11 @@ va	name	kind
 062CFC5D	call___stack_chk_fail_62cfc5d	code
 062CFC70	ProcessOptionalWaterRasterList	function
 062CFC85	reference___stack_chk_guard_62cfc85	code
+062CFCBA	TestOptionalWaterRasterListCount	code
+062CFCD6	PublishOptionalWaterRotatingInputs	code
+062CFD09	BindOptionalWaterRasterOverride	code
+062CFD36	BindOptionalWaterRasterDefaults	code
+062CFE67	DrawOptionalWaterRasterStrip	code
 062CFEB1	reference___stack_chk_guard_62cfeb1	code
 062CFF08	call___stack_chk_fail_62cff08	code
 062CFF7A	reference___stack_chk_guard_62cff7a	code
@@ -269267,6 +269272,7 @@ va	name	kind
 0B3D3958	g_WaterMicroGeomRendererEffect	data
 0B3D3960	WaterClearPatchesSelector	data
 0B3D3961	WaterGeneratePatchesSelector	data
+0B3D3964	WaterOptionalRasterTechniqueSelector	data
 0B3D39B2	WaterPatchFirstStorageSemantic	data
 0B3D39B4	WaterPatchSecondStorageSemantic	data
 0B3D39D8	g_WaterHierarchicalTransmittanceOccludersEffect	data
@@ -269747,6 +269753,8 @@ va	name	kind
 0BF68FE0	WaterSurfaceTextureSemantic	data
 0BF69270	g_waterPassTargetKey	data
 0BF69298	g_WaterClipFxEffect	data
+0BF692A4	WaterGridViewportDefaultStateIds	data
+0BF692D8	WaterGridViewportRasterConfig	data
 0BF69330	MainViewWaterGridColorView	data
 0BF69650	g_WaterCombinedReflectionsEffect	data
 0BF69B40	WaterTargetBranchWord	data

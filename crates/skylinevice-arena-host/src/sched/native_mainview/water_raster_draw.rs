@@ -21,8 +21,19 @@ pub(super) struct Packet {
     pub sets: Sets,
     pub pipeline: SvPipeline,
     pub inputs: Inputs,
-    pub args: BufferSlice,
-    pub targets: [NativeBinding; 3],
+    pub draw: Draw,
+}
+
+pub(super) enum Draw {
+    Scene {
+        args: BufferSlice,
+        targets: [NativeBinding; 3],
+    },
+    Grid {
+        count: u32,
+        target: NativeBinding,
+        format: vk::Format,
+    },
 }
 
 impl Packet {
@@ -47,8 +58,14 @@ impl Packet {
             extent,
         )?;
         let mut attachments = [vk::RenderingAttachmentInfo::default(); 3];
+        let (targets, args, grid_format): (&[NativeBinding], _, _) = match &packet.draw {
+            Draw::Scene { args, targets } => (targets, Some(args), None),
+            Draw::Grid { target, format, .. } => {
+                (std::slice::from_ref(target), None, Some(*format))
+            }
+        };
         let mut handles = Vec::new();
-        for (i, t) in packet.targets.iter().enumerate() {
+        for (i, t) in targets.iter().enumerate() {
             let NativeBinding::Image {
                 image,
                 view,
@@ -72,7 +89,7 @@ impl Packet {
                 )
             } else {
                 (
-                    super::water_raster::COLORS[i],
+                    grid_format.unwrap_or(super::water_raster::COLORS[i]),
                     ImageRole::Color,
                     vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
                     vk::ImageUsageFlags::COLOR_ATTACHMENT,
@@ -106,15 +123,8 @@ impl Packet {
                 "raster segment changed"
             );
             (rec.retain)(packet.clone())?;
-            water_raster_access::prepare(
-                rec,
-                title,
-                &packet.inputs,
-                plan,
-                &packet.targets,
-                &packet.args,
-            )?;
-            for (i, t) in packet.targets.iter().enumerate() {
+            water_raster_access::prepare(rec, title, &packet.inputs, plan, targets, args)?;
+            for (i, t) in targets.iter().enumerate() {
                 let NativeBinding::Image {
                     image,
                     format,
@@ -150,8 +160,12 @@ impl Packet {
             let info = vk::RenderingInfo::default()
                 .render_area(scissor)
                 .layer_count(1)
-                .color_attachments(&attachments[..2])
-                .depth_attachment(&attachments[2]);
+                .color_attachments(&attachments[..if args.is_some() { 2 } else { 1 }]);
+            let info = if args.is_some() {
+                info.depth_attachment(&attachments[2])
+            } else {
+                info
+            };
             let d = rec.device;
             let layout = packet.pipeline.layouts.pipeline_layout;
             // The acquired aliases, pipeline, descriptor pool and count buffer share the segment lease.
@@ -175,15 +189,27 @@ impl Packet {
                 for (stage, offset, bytes) in pushes {
                     d.cmd_push_constants(command, layout, *stage, *offset, bytes);
                 }
-                d.cmd_draw_indirect(command, packet.args.buffer, packet.args.offset, 1, 16);
+                match &packet.draw {
+                    Draw::Scene { args, .. } => {
+                        d.cmd_draw_indirect(command, args.buffer, args.offset, 1, 16)
+                    }
+                    Draw::Grid { count, .. } => d.cmd_draw(command, 4, *count, 0, 0),
+                }
                 d.cmd_end_rendering(command);
             }
-            log_once("water-raster-recorded", || {
-                format!(
-                    "WMG_RasterizeHW pass 12 VS6764 PS6826 recorded frame={frame:?} command={command:?} extent={extent:?} args={:?}+{} targets={handles:?}",
-                    packet.args.buffer, packet.args.offset
-                )
-            });
+            match &packet.draw {
+                Draw::Grid { count, format, .. } => log_once("water-grid-recorded", || {
+                    format!(
+                        "WMG_RasterizeOrthographic pass 27 VS6779 PS6836 recorded frame={frame:?} command={command:?} extent={extent:?} target={handles:?} format={format:?} instances={count}"
+                    )
+                }),
+                Draw::Scene { args, .. } => log_once("water-raster-recorded", || {
+                    format!(
+                        "WMG_RasterizeHW pass 12 VS6764 PS6826 recorded frame={frame:?} command={command:?} extent={extent:?} args={:?}+{} targets={handles:?}",
+                        args.buffer, args.offset
+                    )
+                }),
+            }
             Ok(())
         })
     }
