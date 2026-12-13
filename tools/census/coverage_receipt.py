@@ -94,6 +94,10 @@ def require_contracts(summary):
             _require(counts.get(key) == summary[member][key], f"{member} {key} mismatch")
         _require(sum(counts.get(k, 0) for k in ("empty", "binding", "refused")) == counts["references"],
                  f"{member} reflection totals disagree")
+    _require("archive/technique_families.tsv" in reports, "missing technique families")
+    _require(summary["families"]["passes"] == sum(summary[m]["passes"] for m in ("init", "main")),
+             "technique family pass totals disagree")
+    _require(0 < summary["families"]["families"] <= summary["families"]["passes"], "invalid family count")
     expected = {Path(p).name for p in summary["manifest"]["logs"]} | set(summary["runtime"]["companions"])
     per_log = summary["operations"]["per_log"]
     _require(set(per_log) == expected, "operation log set mismatch")

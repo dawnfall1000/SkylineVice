@@ -24,6 +24,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-13 (world73scan)
+- Re-audited the world72c stage, archive probes and logs. [Coverage workflow](docs/howto/shader-coverage.md#finding-the-next-missing-operation) now follows direct callees recursively, ranks 25,148 technique families across 29,912 passes and surfaces reflection and native ownership gaps. 115 synthetic checks passed. No new boot.
+- Of 3,424 previously blank gap lists, 1,271 had reflection refusals and 2,127 more lacked descriptor ownership evidence. The 26 remaining blank lists still have unknown GPU lifecycle. Staged direct traversal retains 7,752 indirect calls and 999 indirect jumps.
+- Local world72d extracts match all 11 water program byte ranges. Seven fragment and five vertex outputs pass Vulkan 1.3 SPIR-V validation. VS6763/6764 still refuse Wave64 waterfall live-out in the development compiler. The water draw has no submission proof.
+
 ### 2026-12-13 (world72c)
 - [world72c](docs/engine/boundary-coverage/world62.md#world72c-water-scene-attachments-and-raster-selection) Normal boot reached 065143DD after the two attachment clears. Both queues were empty and 516 patches selected technique 4. No draw or completion claimed.
 

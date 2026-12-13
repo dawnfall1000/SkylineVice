@@ -450,6 +450,8 @@ def publish_receipt(report, result):
     tables = ["edges.tsv", "frontier.tsv", "addresses.tsv"]
     if "walk" in result:
         tables.extend(["walk.tsv", "patch_interiors.tsv"])
+    if "direct_closure" in result.get("walk", {}):
+        tables.append("direct_closure.tsv.gz")
     hashes = {name: hashlib.sha256((report / name).read_bytes()).hexdigest()
               for name in tables}
     payload = json.dumps({**result, "report_sha256": hashes}, indent=2) + "\n"
@@ -539,6 +541,15 @@ def main():
         jobs = job_entries(ROOT)
         roots.update(addr for _, enqueue, body in jobs for addr in (enqueue, body))
         result["walk"] = walk_images(base, stage, roots, report / "walk.tsv")
+        if __package__:
+            from .direct_closure import write_graph
+        else:
+            from direct_closure import write_graph
+        def images():
+            for label, image in (("stock", base), ("staged", stage)):
+                _, va, _, offset, size = next(s for s in sections(image) if s[0] == b".elf0")
+                yield label, image[offset:offset+size], va - SHIFT
+        result["walk"]["direct_closure"] = write_graph(report / "direct_closure.tsv.gz", images(), roots)
         publish_receipt(report, result)
     print(dict(by_status), file=sys.stderr)
     print(f"{len(uncovered_callees)} uncovered renderer entry points; top by game-side sites:", file=sys.stderr)

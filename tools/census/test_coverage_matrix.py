@@ -29,6 +29,38 @@ class Matrix(unittest.TestCase):
         p.write_text(data, encoding="utf-8")
         return p
 
+    def test_callback_before_pass_is_only_a_family_lead(self):
+        family = ("main", "850", "water_micro_geom_renderer", "4", "WMG_RasterizeHW")
+        old = self.write("old", "WMG_RasterizeHW\n")
+        last = self.write("last", "unrelated\nwater scene needs native draw at 065143DD slot88=0x9062d9fd0 queues=[0, 0] patches=516 technique=4 colors=[]")
+        self.assertEqual(matrix.producer_leads([old, last], {family}), {family: {2}})
+        with self.assertRaises(ValueError):
+            matrix.producer_leads([last], set())
+
+    def test_family_keeps_unseen_sibling_and_rejects_replaced_pass(self):
+        def selection(i):
+            return dict(effect_id="2", technique_id="3", technique="water",
+                        variation=str(i), stages=f"0-{i}")
+        catalogs = {"main": ({}, {("fx", i): selection(i) for i in range(2)})}
+        def rank(i):
+            return dict(member="main", effect="fx", technique="water", variation=str(i),
+                        stage_set=f"base:0-{i}", priority=str(i * 3), first_candidate="-",
+                        gaps="reflection_refused" if i else "-", submit="unknown",
+                        completion="unknown", consumer="unknown", retirement="unknown",
+                        **{"pass": str(i)})
+        def scan(*entries):
+            return matrix.technique_families(self.root, catalogs, lambda _: entries)
+        summary = scan(rank(1), rank(0))
+        self.assertEqual(summary["affected_families"]["reflection_refused"], 1)
+        family, = rows(self.root / "technique_families.tsv")
+        self.assertEqual(family["passes"], "0,1")
+        self.assertEqual(family["lead_passes"], "0")
+        self.assertIn("reflection_refused=1", family["affected_passes"])
+        self.assertIn("completion_unknown=0,1", family["affected_passes"])
+        for bad in [(rank(0),), (rank(1), rank(1)), (rank(0), dict(rank(1), variation="0"))]:
+            with self.assertRaises(ValueError):
+                scan(*bad)
+
     def test_tessellation_keeps_unpaired_variants_and_only_ranks_same_log_bins(self):
         def entry(name, stage, kind, variation="0"):
             return None, dict(technique=name, variation=variation, stages=stage, kind=kind)

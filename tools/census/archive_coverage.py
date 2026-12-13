@@ -267,6 +267,10 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         inputs.extend(batch / f for f in ("uncovered.tsv", "edges.tsv", "frontier.tsv", "addresses.tsv", "boundary.json"))
     if boundary.get("walk"):
         inputs.append(batch / "walk.tsv")
+        if "direct_closure" in boundary["walk"]:
+            inputs.append(batch / "direct_closure.tsv.gz")
+        elif require_boundary:
+            raise ValueError("missing transitive direct control flow")
         if "possible_patch_interiors" in boundary["walk"]:
             inputs.append(batch / "patch_interiors.tsv")
     for member in ("init", "main"):
@@ -346,9 +350,10 @@ def audit(batch, archive, logs, scarlett=None, require_shallow=False, require_bo
         summary["scarlett_mesh_keys"] = scarlett_audit(batch, scarlett)
     summary["boundary"] = boundary
     summary["matrix"] = coverage_matrix.reconcile(root, catalogs, rows, logs, summary["handouts"])
+    summary["families"] = coverage_matrix.technique_families(root, catalogs, rows, logs)
     print("Cross-check", summary["matrix"])
     reports = [batch / f"{route}.tsv" for route in ("model", "proxy")]
-    reports.extend(root / f"{name}.tsv" for name in ("binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
+    reports.extend(root / f"{name}.tsv" for name in ("technique_families", "binding_coverage", "writer_gaps", "operation_gaps", "priorities", "tessellation", "ui_draws", "shader_mentions", "isa_ranges", "pass_evidence", "stage_impact", "coverage", "jobs", "blockers", "runtime_gaps", "runtime_lines", "patch_receipts", "water_receipts", "wet_packets", "decode", "isa_gaps", "stage_consumers", "techniques"))
     if boundary["status"] == "inventoried":
         reports.append(batch / "uncovered.tsv")
     for member in catalogs:

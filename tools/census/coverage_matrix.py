@@ -26,6 +26,8 @@ def boundary(batch, rows):
     tables = ["edges.tsv", "addresses.tsv", "frontier.tsv"]
     if "walk" in data:
         tables.append("walk.tsv")
+        if "direct_closure" in data["walk"]:
+            tables.append("direct_closure.tsv.gz")
         if "possible_patch_interiors" in data["walk"]:
             tables.append("patch_interiors.tsv")
     for name in tables:
@@ -214,6 +216,76 @@ def tessellation(root, logs, passes):
                         ",".join(map(str, stops)), int(candidate), "unknown", "unknown", "unknown"])
     counts["tier12_stops"] = len(stops)
     return counts, leads
+
+
+def producer_leads(logs, families):
+    """Rank the family even if selection stopped before a pass was available."""
+    hits = defaultdict(set)
+    if not logs:
+        return hits
+    by_name = defaultdict(list)
+    for family in families:
+        if len(family[4]) >= 6:
+            by_name[family[4]].append(family)
+    water = re.compile(r"water scene needs native draw at 065143DD slot88=0x9062d9fd0 .*?technique=(\d+)\b")
+    token = re.compile(r"[A-Za-z_][A-Za-z_0-9]{5,}")
+    with logs[-1].open(encoding="utf-8", errors="replace") as stream:
+        for n, line in enumerate(stream, 1):
+            for name in set(token.findall(line)):
+                for family in by_name.get(name, ()):
+                    hits[family].add(n)
+            for match in water.finditer(line):
+                family = ("main", "850", "water_micro_geom_renderer", match[1], "WMG_RasterizeHW")
+                if family not in families:
+                    raise ValueError(f"unmatched water draw selector at {logs[-1]}:{n}")
+                hits[family].add(n)
+    return hits
+
+
+def technique_families(root, catalogs, rows, logs=()):
+    """Expand each lead to its complete technique, preserving sibling-specific gaps."""
+    families = defaultdict(list)
+    pending = {(m, effect, str(n)): p for m, (_, entries) in catalogs.items()
+               for (effect, n), p in entries.items()}
+    for row in rows(root / "priorities.tsv"):
+        key = row["member"], row["effect"], row["pass"]
+        p = pending.pop(key, None)
+        prefix = "init:" if key[0] == "init" else "base:"
+        if (p is None or row["stage_set"] != prefix + p["stages"]
+                or row["variation"] != p["variation"] or row["technique"] != p["technique"]):
+            raise ValueError(f"duplicate or mismatched ranked pass {key}")
+        family = key[0], p["effect_id"], key[1], p["technique_id"], p["technique"]
+        families[family].append(row)
+    if pending:
+        raise ValueError(f"missing ranked pass {min(pending)}")
+    hits = producer_leads(logs, families)
+    output, counts = [], Counter()
+    for family, siblings in families.items():
+        siblings.sort(key=lambda r: (int(r["variation"]), int(r["pass"])))
+        rank = min(int(r["priority"]) for r in siblings)
+        first = min((int(r["first_candidate"]) for r in siblings if r["first_candidate"] != "-"), default=None)
+        gaps = defaultdict(list)
+        for r in siblings:
+            for reason in r["gaps"].split(","):
+                if reason != "-":
+                    gaps[reason].append(r["pass"])
+            for field in ("submit", "completion", "consumer", "retirement"):
+                if r[field] == "unknown":
+                    gaps[field + "_unknown"].append(r["pass"])
+        counts.update(gaps.keys())
+        family_rank = min(rank, 1) if hits.get(family) else rank
+        output.append((family_rank, first or float("inf"), family,
+                       [family_rank, first or "-", *family, len(siblings),
+                        ",".join(map(str, sorted(hits.get(family, ())))) or "-",
+                        ",".join(r["pass"] for r in siblings),
+                        ",".join(r["variation"] for r in siblings),
+                        ",".join(r["pass"] for r in siblings if int(r["priority"]) == rank),
+                        ";".join(k + "=" + ",".join(v) for k, v in sorted(gaps.items())) or "-"]))
+    with (root / "technique_families.tsv").open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+        writer.writerow("priority first_candidate member effect_id effect technique_id technique count last_log_lines passes variations lead_passes affected_passes".split())
+        writer.writerows(r[-1] for r in sorted(output))
+    return dict(families=len(families), passes=sum(map(len, families.values())), affected_families=counts)
 
 
 def reconcile(root, catalogs, rows, logs, handouts):
