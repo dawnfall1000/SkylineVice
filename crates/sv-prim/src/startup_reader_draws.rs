@@ -900,7 +900,10 @@ pub unsafe fn prepare_draw_sets(rec: &mut Recording<'_>, draw: &NativeDraw) -> R
                             | ImageUse::ComputeSampledGeneral => vk::ImageLayout::GENERAL,
                         _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     };
-                    images.push((write, vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout }));
+                    // AA2: storage writes need an identity-swizzle view of the same image.
+                    let view = crate::startup_storage_views::descriptor_image_view(write.ty, *view)
+                        .with_context(|| format!("set {} binding {}", write.set, write.binding))?;
+                    images.push((write, vk::DescriptorImageInfo { sampler: write.sampler, image_view: view, image_layout: layout }));
                 }
                 DescriptorResource::Sampler(lease) => {
                     ensure!(write.ty == vk::DescriptorType::SAMPLER && write.sampler != vk::Sampler::null(),

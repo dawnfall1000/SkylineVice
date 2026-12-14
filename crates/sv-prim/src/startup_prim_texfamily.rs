@@ -506,6 +506,8 @@ impl Drop for NativeImage {
             // the tracker forgets this handle now, before Vulkan may reuse it.
             crate::startup_reader_chokes::release_lease_image(self.image);
         }
+        // AA2: identity storage views of this image die with it (its last lease retired).
+        crate::startup_storage_views::release_image(self.image);
         unsafe {
             for v in self.views.lock().unwrap().drain(..) {
                 self.dev.destroy_image_view(v, None);
@@ -2565,6 +2567,13 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
         );
     }
     img.views.lock().unwrap().push(view);
+    // AA2: a storage-image descriptor of this view must use an identity view of the same
+    // image/format/type/range; the shared write path creates it and `Drop` releases it.
+    if role == Role::Sampled && !is_identity(img.swizzle) {
+        crate::startup_storage_views::register_swizzled(&img.dev, view, crate::startup_storage_views::ViewKey {
+            image: img.image, format, view_type: r.view_type, range: range.into(),
+        });
+    }
     Ok(Some((view, r)))
 }
 
