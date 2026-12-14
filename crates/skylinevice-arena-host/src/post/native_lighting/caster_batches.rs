@@ -9,9 +9,9 @@ use crate::native_geometry::depth_lists::depth_transform;
 pub(crate) enum Step {
     /// 07D14890 -> 07D12840 -> 003324B0 with the child pair.
     Child(Batch),
-    /// 037492A0 member call: 07D1B230 runs first, even when 003324B0
+    /// 037492A0 member call: 07D1B230 (or, when `direct`, 07D15DC0) runs first, even when 003324B0
     /// then selects nothing (lane above 3 or a null list).
-    Member { item: usize, member: (u32, usize), batch: Option<Batch> },
+    Member { item: usize, member: (u32, usize), direct: bool, batch: Option<Batch> },
     /// A stock route that has no native owner yet.
     Pending(String),
 }
@@ -229,7 +229,7 @@ pub(super) fn candidates(
             // 037494xx: no resident drawable or a lane above 127 returns zero
             // before the predicate.
             (_, _, Some(route)) if route.predicate.is_none() => {}
-            (_, _, Some(route)) if route.predicate != Some(0x07d1b230) => {
+            (_, _, Some(route)) if !matches!(route.predicate, Some(0x07d1b230 | 0x07d15dc0)) => {
                 batches.push(Step::Pending(format!(
                     "item={:x} member predicate {:x?} unmapped",
                     child.item, route.predicate
@@ -260,7 +260,8 @@ pub(super) fn candidates(
                         }
                         other => other,
                     };
-                    batches.push(Step::Member { item: child.item, member, batch });
+                    let direct = route.predicate == Some(0x07d15dc0);
+                    batches.push(Step::Member { item: child.item, member, direct, batch });
                 }
             }
             _ => batches.push(Step::Pending(format!(
@@ -279,7 +280,7 @@ impl std::fmt::Display for Step {
             Self::Member { member, batch: Some(batch), .. } => {
                 write!(out, "member {member:x?} {batch}")
             }
-            Self::Member { item, member, batch: None } => {
+            Self::Member { item, member, batch: None, .. } => {
                 write!(out, "member item={item:x} {member:x?} no range")
             }
             Self::Pending(reason) => write!(out, "pending {reason}"),
@@ -351,9 +352,13 @@ mod tests {
         let steps = run(member_child(ordinary(), Some(0x07d1b230)))?;
         assert_eq!(steps.len(), 2);
         for (step, expected) in steps.iter().zip(&members) {
-            assert!(matches!(step, Step::Member { item: 0x10000, member, batch: None } if member == expected));
+            assert!(matches!(step, Step::Member { item: 0x10000, member, batch: None, .. } if member == expected));
         }
         assert!(run(member_child(ordinary(), None))?.is_empty());
+        // 07D15DC0 installed directly is accepted and flagged.
+        let steps = run(member_child(ordinary(), Some(0x07d15dc0)))?;
+        assert_eq!(steps.len(), 2);
+        assert!(steps.iter().all(|s| matches!(s, Step::Member { direct: true, .. })));
         let steps = run(member_child(ordinary(), Some(0x1234)))?;
         assert!(matches!(steps.as_slice(), [Step::Pending(_)]));
         let steps = run(member_child(caster_members::Selection::Special { count: 4 }, None))?;

@@ -104,6 +104,20 @@ pub(super) fn prepare(m: &mut dyn TitleMemory, tls: usize, item: usize) -> Resul
     if !eligible {
         return Ok(Member::Skip);
     }
+    match state_update(m, tls, item)? {
+        Member::Draw { .. } => {}
+        other => return Ok(other),
+    }
+    let id = m.u16_at(m.global(MEMBER_CONSTANT_ID))?;
+    let address = m.u64_at(item + 0x140)? as usize;
+    Ok(Member::Draw {
+        publish: (id != 0 && address != 0).then_some((id, address)),
+    })
+}
+
+/// 07D15DC0(item) on its own, as called through vtable slot +120h when the
+/// item class installs it directly: no 07D1B230 pre-checks and no F publish.
+pub(super) fn state_update(m: &mut dyn TitleMemory, tls: usize, item: usize) -> Result<Member> {
     let arm = arm(m.u8_at(item + 0x5d)?);
     let pending = if arm == Arm::Visibility {
         let index = m.u64_at(item + 0x78)?;
@@ -123,11 +137,7 @@ pub(super) fn prepare(m: &mut dyn TitleMemory, tls: usize, item: usize) -> Resul
     if let Some(reason) = pending {
         return Ok(Member::Pending(reason));
     }
-    let id = m.u16_at(m.global(MEMBER_CONSTANT_ID))?;
-    let address = m.u64_at(item + 0x140)? as usize;
-    Ok(Member::Draw {
-        publish: (id != 0 && address != 0).then_some((id, address)),
-    })
+    Ok(Member::Draw { publish: None })
 }
 
 #[cfg(test)]
@@ -229,6 +239,33 @@ mod tests {
         prepare(&mut m, TLS, ITEM)?;
         assert_eq!(m.u32_at(m.g(PHASE_MASKS) + 0x2c)?, 1);
         assert_eq!(m.u32_at(m.g(PHASE_MASKS) + 0x34)?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn direct_state_update_skips_wrapper_checks_and_never_publishes() -> Result<()> {
+        let mut m = fixture(5)?;
+        // Wrapper pre-checks would skip: item+18h null, +3Ch == 2, ineligible member.
+        m.put_u64(ITEM + 0x18, 0)?;
+        m.put_u8(ITEM + 0x3c, 2)?;
+        m.put_u8(MEMBER + 0x8c, 6)?;
+        m.write(m.g(MEMBER_CONSTANT_ID), &0x0e5u16.to_le_bytes())?;
+        m.put_u64(ITEM + 0x140, 0x40000)?;
+        assert_eq!(prepare(&mut m, TLS, ITEM)?, Member::Skip);
+        assert_eq!(state_update(&mut m, TLS, ITEM)?, Member::Draw { publish: None });
+        assert_eq!(m.u32_at(m.g(PHASE_MASKS))?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn direct_visibility_arm_needs_both_buffers() -> Result<()> {
+        let mut m = fixture(0x0a)?;
+        assert_eq!(state_update(&mut m, TLS, ITEM)?, Member::Skip);
+        m.put_u64(ITEM + 0x78, 0x50000)?;
+        assert_eq!(state_update(&mut m, TLS, ITEM)?, Member::Skip);
+        assert_eq!(m.u32_at(m.g(PHASE_MASKS))?, 0);
+        m.put_u32(ITEM + 0x90, 4)?;
+        assert!(matches!(state_update(&mut m, TLS, ITEM)?, Member::Pending(_)));
         Ok(())
     }
 }

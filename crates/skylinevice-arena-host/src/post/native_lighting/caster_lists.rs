@@ -185,8 +185,13 @@ impl Sink<'_, '_> {
                     continue;
                 }
                 Step::Child(batch) => Some(batch),
-                Step::Member { item, member, batch } => {
-                    match caster_member_state::prepare(&mut title, self.tls, item)? {
+                Step::Member { item, member, direct, batch } => {
+                    let state = if direct {
+                        caster_member_state::state_update(&mut title, self.tls, item)?
+                    } else {
+                        caster_member_state::prepare(&mut title, self.tls, item)?
+                    };
+                    match state {
                         Member::Skip => continue,
                         Member::Pending(reason) => {
                             sv_core::startup_guard_log::observe_once(
