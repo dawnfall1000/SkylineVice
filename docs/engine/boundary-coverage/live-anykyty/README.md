@@ -28,3 +28,7 @@ Reproduce: `py -3.12 -I tools/census/live_uncovered.py <run>.calls.stack <prefix
 ## Census follow-up
 
 [tools/census/console_callsites.py](../../../../tools/census/console_callsites.py) rescans the ELF for console calls including functions that reach a PLT entry by a tail jump anywhere in their body (transitively). Result [console-callsites.tsv](../console-callsites.tsv): 2,457 direct sites and 505 sites through 25 tail-jump wrappers (for example `RecordScheduledItemComputeDispatch 00920B80`, whose tail at `00920C94` jumps to `sceAgcCbDispatch`). Every live console site of run5 is now in the static census.
+
+## Full run5 (24 minutes)
+
+The game exited cleanly after 1,467 s. The full trace ([entries](run5final-uncovered-entries.tsv), [sites](run5final-uncovered-sites.tsv)) raises the counts (the import-site file was cut short by the exit, so [run5-console-sites.tsv](run5-console-sites.tsv) stays the console reference): 155 executing entries (880 uncovered sites), 55 on-stack only, 206 not seen. The 40-chunk backwalk was dispatched on the 10-minute snapshot; entries new in the full run get a second wave.

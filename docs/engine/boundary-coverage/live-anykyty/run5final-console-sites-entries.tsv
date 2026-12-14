@@ -1,0 +1,328 @@
+live_import_calls_below	uncovered_entry	name	uncovered_sites	live_functions_below
+17837580	02DA4F70	RecordRetailOrderedUiCompositePass_Phase30Job	1	60
+17089703	03256CB0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob	1	60
+16377097	07D12840	DrawAlternateShadowOwner	3	31
+16376245	003324B0	DispatchAlternateChildModels	2	30
+16376245	00331EB0		3	30
+16373502	06345080	DrawEmbeddedProxyState	1	30
+16373502	06344070	DrawCompoundProxyDefaultPath	2	30
+16287643	06345A20	SelectProxyDrawableDrawPath	1	29
+16270371	08C7B4F0	DrawRetailExteriorMapCandidates	1	31
+16129517	08167A30		1	31
+15879170	08C87730		1	26
+15879170	08C81580	DrawRetailInteriorMapCandidates	2	26
+15878006	0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	21	25
+15509780	0645D930	RenderPhaseType60_ExecuteJob	1	36
+15449414	02D73FC0	RecordRetailAmbientClassifierPass_Phase18Job	1	34
+15175254	00313920	DrawModelGeometryRanges	14	26
+15171659	038B07D0		2	25
+15128844	00301320	RunRetailPassDrawIndirectAndDispatch_301320	19	25
+15042985	002E0F30	DrawDrawableModelPassGeometries_2E0F30	4	24
+15042985	002D7A50	DrawDrawableModelPartsByLod	4	24
+15040229	002E2040	RunRetailPassDrawIndirectAndDispatch_2E2040	1	23
+15040229	002DD270	DrawVisibilityBufferScheduledPart	1	23
+14793809	002FC2C0	DrawRetailRenderListByPass	2	25
+14761282	084E0CC0		1	22
+14761282	002FBA00	DispatchMeshletGroupDrawByTier_2FBA00	3	22
+14575870	0315CB80	RenderFrameLightingAndWeatheringTail	1	40
+13849640	02E51B10	RenderPhaseType13_ParticleJob	1	30
+13535728	06333430	RecordRetailSrDenoiseAndUpscale	1	20
+13243236	0647AF00		1	20
+12831744	06335040	RecordRetailSrAttachmentAndComputePass	2	20
+12694677	002FBCF0	RetailVisibilityDrawStep	2	17
+12323028	053085E0		1	26
+12318157	062AAAC0	RecordLensFlares	1	23
+12146572	064AD440		2	18
+11976713	03180380	ProcessDecalHitDetectionPass_Candidate	1	33
+11915158	02588A20	ScaleformHalComplexEmitFilterPush	2	22
+11915158	01A1F0B0	DrawRetailScaleformRectGeometry	1	22
+11787716	0644C9C0	RenderCascadeShadowComposite	1	26
+11747767	0091B310		2	22
+11745804	06519FF0	RecordMainViewConditionalAuxiliaryPasses	1	23
+11733856	02003AA0		1	17
+11711300	064ABB60		30	17
+11511776	02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	1	26
+11155243	0629EFB0	RecordBloomPass	2	21
+11150275	064A5730	RecordPostFxBinkFootageRectangle	2	20
+11087119	062F6D30	DeferredTiled_FrameLighting	1	26
+11023416	06492830	RecordPostFxLutBake	11	19
+11020932	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	1	19
+10450609	0050E380	BeginRetailScaleformDisplayTarget	1	25
+10338856	01A1FFA0	DrawRetailUiPreparedPrimitiveBatches	7	24
+10334092	019850A0	RunDeferredLightingFramePass	2	20
+10241597	0633D990	BindWeatheringVariantRenderConfig	64	16
+10241597	0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	1	16
+10201133	018E4F80	CompositeRetailOrderedUiHdrOutput	1	21
+10201133	018E4600	DrawOrderedUiRecordBanks	1	21
+10159604	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	2	16
+10085272	01987310	SubmitDeferredLightingFullscreenHelper	2	16
+10085272	0008DF30	RendererDrawIndexed	9	16
+10055997	02609760	draw_row181_sphere_record0	1	20
+10055145	08C82C00		2	19
+10055145	06493D50	RecordPostFxComposite	5	19
+10055145	064939E0	RecordPostFxCompositeLayers	2	19
+10055145	051E4710	DrawRetailUiImLayerRecordW	1	19
+10055145	02D20AC0	DrawRetailBinkMovieToSelectedTarget	1	19
+9944244	02F5F0C0	CompositeRetailSelectedColorIntoOutput	1	19
+9943392	08C83F00	BuildRetailImTransientRectangle	11	18
+9943392	08C827E0		2	18
+9943392	08C10070	RetailFadeDraw	1	18
+9943392	0816D650		5	18
+9943392	064A9C80	RecordPostFxTechniqueRectangle	1	18
+9943392	0647EB10	RecordPostFxImRectangleLayer	5	18
+9943392	06463960	RecordPostFxTechniqueRectangleB	1	18
+9943392	062A90F0	DrawPostFxImRectangle	2	18
+9943392	05251F00		1	18
+9943385	01988680	SetupInitialFrameTargets	1	19
+9940634	011ED3A0	DrawRetailRectangleAndReleaseTransientVertices	7	16
+9940634	00074A50	ApplyRetailRectanglePassAndDrawState	6	16
+9930243	0644F760	RenderCascadeShadowPrepass	1	19
+9929323	06511AC0	RecordMainViewTargetSubpasses	1	18
+9921686	062B3420	RecordBlurFiltersPyramid	4	18
+9921686	062A1300	RecordBlurFiltersPass	8	18
+9920834	08D55630		1	17
+9920834	0647F440	DrawRetailQrCode	1	17
+9920834	0646CA00	RecordPostFxTechniqueFullscreenDraw	2	17
+9920834	062BADF0	RecordTurbulentDisplaceComposite	4	17
+9920834	062BA480	RecordTurbulentDisplacePass	2	17
+9920834	062B5900	RecordBlurFiltersSeparablePass	4	17
+9920834	062B1A20	RecordMotionBlurPass	4	17
+9920834	062B0FD0	RecordMosaicPass	2	17
+9920834	062A8B60	RecordPostFxFullscreenDrawWithConstants	2	17
+9920834	062A0350	RecordBloomMipPass	7	17
+9920834	0197AF70	BuildMenuPostfxConstantsAndBindings	1	17
+9920834	012DE850		3	17
+9920834	012DE6D0		5	17
+9918078	062EA5B0	RecordTaa2ResolveBlit	1	16
+9918078	062B6420	RecordTemporalReconstructionInputCopy	2	16
+9918078	062A8550	RecordPostFxFullscreenDraw	3	16
+9918078	053084E0	BindRetailRegularCallbackTargets	5	16
+9918078	024956A0		1	16
+9918078	022EDB90	ClearRetailBoundRenderTargets	4	16
+9918078	022ED9F0	BindRetailRenderTargetBacking	3	16
+9918078	01A1F3F0	SubmitRetailScaleformNonIndexedBatch	1	16
+9918078	01A1E140	EndScaleformMaskSubmissionAndRestoreState	1	16
+9918078	01989580	PrepareSelectedRenderTargets	20	16
+9918078	0006E830	RendererDrawAuto	38	16
+9809756	00300190	EmitRetailInstancedIndexedDraw	3	16
+9807981	002C73E0	DcbIfDrawIndirectCount_Candidate	1	16
+9806325	00129BB0	FlushRetailPendingDrawState	1	15
+9067029	063374A0	RecordRetailSrPostTraceCompute	1	19
+8819784	06308CA0	DispatchIndirectDiffuseScreenProbePasses	2	19
+8798001	063195A0	RecordLaserProbeSceneIndirectDispatch	2	19
+8758778	06335820	RecordRetailSrTraceComputeIfEnabled	1	21
+8754507	0643D350	DispatchShadowRevealTiles	1	19
+8747192	063129F0	DispatchRtSceneComputePrepAndAuxiliary	2	20
+8746501	06336160	RecordRetailSrSceneBoundCompute	1	20
+8746364	06335980	RecordRetailSrLightDependentCompute	1	20
+8746364	06318840	RecordProbeRtScenePrepAndDispatch	2	20
+8744571	0631E720	RecordIndirectProbeTiledComputeChain	1	19
+8742621	0631A4D0	RecordIndirectProbeComputeChain1E0	3	17
+8742619	063144E0	RecordIndirectProbeSetupComputeChain	1	17
+8742065	00921860	RecordRetailSrPrepassCompute	1	17
+8741791	06321EC0	RecordIndirectLightProbeComputeSequence	1	17
+8741259	0630C720	EmitIndirectDiffuseFinalGatherFromLists	2	19
+8740431	06313790	RecordIndirectProbeSceneDispatches	2	19
+8737655	064ACBD0		2	17
+8737655	064ABF40		2	17
+8736823	06319F50	RecordIndirectProbeDispatch2C0	2	17
+8736823	06318370	RecordIndirectProbeDispatch280	2	17
+8735995	0632EAF0	RecordRetailSrSingleComputePass	1	16
+8069428	06304050	DispatchIndirectDiffuseFrameSetup	2	19
+8020082	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	1	17
+8016238	00227D50		2	18
+8015805	06429F00	RecordPostFxComputeStageA	2	16
+8014800	01FED3A0	RecordExposureAdaptationCompute	2	18
+8012765	013397C0		2	17
+8012630	06413F30	RecordRetailRtSceneAuxiliaryCompute	2	16
+8012630	002273D0		2	16
+8012630	001FCD50		1	16
+8011937	0644AFF0	RunCascadeShadowTileClassification	1	18
+8011445	00312A10	PrepareGeometryMeshletDispatch	38	17
+8011133	028710B0	DrainRetailPostfxSplineBakeRequests	1	17
+8010282	08C82160	PrepareMapRenderTargetParameters	1	17
+8010281	062B17B0	RecordMotionBlurTilePass	2	16
+8010281	028A9160		1	16
+8010012	08542770	SelectAndDispatchComputeItem	2	16
+8010009	0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	2	16
+8009318	0632D750	RecordRetailSrComputeSequence	1	16
+8009181	0631D1A0	RecordLaserProbeGridCompute	2	16
+8008353	064241B0		2	16
+8007525	06445EB0		1	15
+8007525	06413A30	RecordRetailRtSceneComputePrep	2	15
+8007525	063EE530		1	15
+8007525	063D4560		2	15
+8007525	0633AA60	DispatchRetailWeatheringCompute_Candidate	2	15
+8007525	06339580	BeginRetailVisibilityPhaseOne	4	15
+8007525	062BB350	DispatchNestedTaa2Compute	1	15
+8007525	062A7CD0	DispatchPostFxComputeScheduled	1	15
+8007525	02D47B30		2	15
+7808051	00923CB0	DcbDispatchIndirectWithStateFlush	20	11
+7079581	00920B80	RecordScheduledItemComputeDispatch	68	10
+4738711	009210C0	PackAndPublishUiStageConstantsAndRegisterDrawState	1	12
+3969674	002EC680	BindRetailShaderResourceTables	1	5
+3349679	084E2CB0		3	12
+3349679	002EBB00	ApplyEffectTechniqueBindingsToContext	1	12
+3349679	002E8490		1	12
+3318005	08210420	RowPassBindBlockBuilder_08210420	1	20
+3283182	0634E710	AcbDispatchScheduledComputeBatch	2	14
+3267019	063EE7A0	DispatchScheduledComputeFollowup	1	12
+3014696	0632BC00	PrepareRetailSrCameraConstants	2	16
+3011940	04044160		2	15
+3011940	04016B60		2	15
+3011940	0026A900	RendererCopyRegion	21	15
+3011940	0026A7A0		1	15
+3011940	0026A4F0		2	15
+2959608	08521F70	FinalizeRetailPrimaryOutputFrame	1	12
+2951222	064137D0	PrepareRetailRtSceneResourceAccess	1	11
+2949185	06479FE0	RecordPostFxPhaseComputePass	2	14
+2946341	02601860	BeginScopedTechniqueProfileRemap	4	12
+2946341	011F3950		2	12
+2946341	0092EC40		2	12
+2946341	0091CF40	BindSelectedRaySceneResources	6	12
+2946341	0091CCA0		4	12
+2945509	063F4480	RecordRendererAccelerationStructureBuilds	2	12
+2945509	040094A0	EndScopedTechniqueProfileRemap	2	12
+2945509	01140C00	BindRegularFrameRotatingConstants	1	12
+2945489	06ABC670		1	11
+2945489	069966C0		1	11
+2945489	06720450		2	11
+2945489	064337A0		2	11
+2945489	064325E0		1	11
+2945489	0642FBE0		1	11
+2945489	06414250	BindRetailRtScenePassInputs	1	11
+2945489	062B79C0	RecordLegacyTemporalAaResolve	2	11
+2945489	0468DF30		1	11
+2945489	036640F0		1	11
+2945489	02F98FD0		2	11
+2945489	0198C9D0		1	11
+2945489	0197DD10		1	11
+2945489	0197B560		2	11
+2945489	0196DC80		2	11
+2945489	011EC970	SetRetailImDrawModeAndInputs	5	11
+2945489	011E6BB0	BindRenderPhaseDefaultState	8	11
+2945489	011DE310		14	11
+2945489	00C8C3A0		1	11
+2945489	003C10B0		25	11
+2945489	002EB080	UpdateDrawableTransformsAndLocalClipPlanes	23	11
+2945489	00139F20		1	11
+2945489	00136AE0	ActivateCameraForRendererWorker	30	11
+2945489	00090520	PublishTransientShaderConstantRecord	45	11
+2943700	01A22D20	BindRetailScaleformTexturePlanes	8	11
+2943653	000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	14	11
+2943585	06495C20	RecordPostFxCompositeCompute	2	11
+2943585	00090C10	UploadAndBindTransientBufferViewDcb	8	11
+2943561	00820AE0	BuildAndPublishParticlePrerenderLightViewBlock	1	11
+2942799	0638A060	ProxyDrawSharedAlternateScene	1	11
+2942733	085425C0	BindComputeItemTargets	2	10
+2942733	085277B0	BuildTargetBindingRecords	2	10
+2942733	084E1320		1	10
+2942733	06519E20		4	10
+2942733	064AAB50		1	10
+2942733	06491C80		2	10
+2942733	06491940		2	10
+2942733	06491530		1	10
+2942733	06458AE0		3	10
+2942733	06455FF0		9	10
+2942733	062FDC60	TrackWeatheringTileResourceAccess	1	10
+2942733	062BB670	RecordPostFxTonemapOverlay	5	10
+2942733	0616FA20	BindWaterRotatingRowInputs	1	10
+2942733	03CF16F0	RolloverRetailCommandContextAndWaitForReceipt	2	10
+2942733	03664810		1	10
+2942733	02E379D0		1	10
+2942733	02BDBEB0		7	10
+2942733	026044D0	BindRotatingGeometryForSceneHandle	1	10
+2942733	025FE830	PublishHairKeyBankBindingIfDirty	2	10
+2942733	0252AE50	update_optional_im_predecessor_context_binding	1	10
+2942733	024451E0		1	10
+2942733	023FD850		4	10
+2942733	02349940	PrepareRow22FrameAndWaterResources	2	10
+2942733	02080EC0		4	10
+2942733	02077E80		3	10
+2942733	01CD5860		1	10
+2942733	01888DB0		3	10
+2942733	016707F0	PatchLargeDrawSpanConditionalFlow	3	10
+2942733	01652EC0	BindExtendedSceneRdpGraphicsInputs	1	10
+2942733	0164DB80	BindRetailStandardRdpSharedResources	1	10
+2942733	0164B6B0		2	10
+2942733	01360850		2	10
+2942733	013363E0	PrepareFrameColorPickerGraphicsTable	2	10
+2942733	012DE5A0		1	10
+2942733	012DE4A0	BindClassedDictionaryTextureBacking	34	10
+2942733	012DDEE0		3	10
+2942733	01209740	SelectRetailFrameRotatingRootBindings	1	10
+2942733	01207AB0	UploadRetailRotatingFrameConstantRows	1	10
+2942733	011FE0F0	BeginRetailVisibilityPhaseTwo	5	10
+2942733	011FC9A0	DeclareConditionalPhaseSampledInputs	4	10
+2942733	011F7180	RolloverRendererCommandContext	184	10
+2942733	011F3D80		4	10
+2942733	011F3BF0		4	10
+2942733	011ED530		5	10
+2942733	010D8140		1	10
+2942733	00B85860	BindParticleEmitterSharedInputs	1	10
+2942733	0093F9B0	BindFrameResourcesIncludingStandardRdpTextures	1	10
+2942733	0093F120	BindTessellationCaptureResources	1	10
+2942733	0093C190	BindTopDownCascadeAndWeatheringInputs	2	10
+2942733	00938B10	BindRotatingRippleAndRelatedInputs	1	10
+2942733	00934900	UpdateRetailInstanceArrayBinding	1	10
+2942733	009339C0		2	10
+2942733	009335C0		4	10
+2942733	009327F0		1	10
+2942733	00931B10	PublishRenderPhaseSceneResources	6	10
+2942733	009318B0		2	10
+2942733	00930C20	BindSharedSceneViewThree	2	10
+2942733	009308D0	ReplaceLegacyConstantSlotRefAndRelease	27	10
+2942733	00930790	ReleaseAndSetSlotRecordGroupAcbBound	3	10
+2942733	0092F7E0	BindWaterSurfaceTextureAndState	1	10
+2942733	0092E5C0		2	10
+2942733	0092E340	PublishSharedOneTexturePair	1	10
+2942733	0092E220		2	10
+2942733	0092E0D0	ReplaceLegacyTextureSlotRefAndRelease	256	10
+2942733	0092CA40	PublishSelectedSceneTextureBanks	1	10
+2942733	0092C0E0		2	10
+2942733	0092B890		2	10
+2942733	0092A980	BindSharedSceneViewFour	3	10
+2942733	0092A540	BindIndexedFrameTexture	13	10
+2942733	0092A310	BindRetailTextureSampledSemanticFromAuxiliary	31	10
+2942733	0092A090		1	10
+2942733	00929D80	BindSharedSceneViewFive	3	10
+2942733	00929C60	BindRetailSampledRecordBySemantic	5	10
+2942733	009296F0		2	10
+2942733	009293E0	BindIndexedSceneArrayView	3	10
+2942733	00929050	BindRetailFrameArray12A7C75B	3	10
+2942733	009289C0	PublishDeferredTiledSceneBindings	2	10
+2942733	00928100	BindSharedSceneViewTriplet	3	10
+2942733	00927560	BindRetailFrameTexturePairAndRecord	3	10
+2942733	00927180	BindOptionalRotatingSceneView	1	10
+2942733	00926570		4	10
+2942733	0091F1A0	BindTerrainVirtualTexturePageBlocks	1	10
+2942733	0091E330	BindRetailExposureRingSemantics	3	10
+2942733	0091E060		1	10
+2942733	0091DCB0		3	10
+2942733	003ECF30	PublishComputeCameraTransformAndProjection	1	10
+2942733	00330780	BuildAlternateMemberTransformPair	5	10
+2942733	002F7270	CloseAndSubmitRetailTlsSharedBatch	1	10
+2942733	00265D70		2	10
+2942733	00256170		2	10
+2942733	0023F890	RecordResourceAccessBookkeeping	2	10
+2942733	0023E560		1	10
+2942733	0023CC20		2	10
+2942733	002299C0		2	10
+2942733	002292D0		1	10
+2942733	00228E70		2	10
+2942733	00228780		2	10
+2942733	002282F0		2	10
+2942733	00227890		1	10
+2942733	00208620		2	10
+2942733	00149DD0		1	10
+2159925	011F5120	SwitchRetailLegacyCommandRange	1	6
+2140686	002546E0	FinalizeRendererContextPendingWork	1	5
+2019893	00259DA0	FlushDeferredOpsAndSignalTicketLabel	1	5
+2014777	01984EA0	PrepareDeferredLightingContextWork	2	4
+1793222	00920E20	WaterScalarRangeWriter	3	1
+456967	00B76890	RetailAcbCondExecHelper_B76890	2	3
+148353	01316EF0	SubmitAcbSpanAndReserveTicket	7	2
+8489	011F3230	DcbWaitFrameEpochAndTicket	3	1
+5105	0853D5F0	WriteRetailRtComputeShaderRegisterBatch	2	1
+967	01A1AFD0	MaterializeRetailScaleformTextureBacking	2	1
+2	000FC310	ReserveRetailTransientVertexStream	11	1
