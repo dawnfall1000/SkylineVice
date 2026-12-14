@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "zword": {
+      "command": "C:/Users/n1ght/AppData/Local/zword/zword-v0.2.1-x86_64-pc-windows-msvc/zword-mcp.exe",
+      "args": ["--store", "C:/Users/n1ght/zword/store", "--import-root", "C:/Users/n1ght/zword/samples", "--tools", "compact"]
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "microsoft-learn": {
+      "type": "http",
+      "url": "https://learn.microsoft.com/api/mcp"
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# Kyty attach-plan TLS parity
+
+When an arena publication passes its own TLS checks but a retained title reader sees no publication, decode the installed paths in both the attached PE and the real SVKD dry-run dump. Stock ELF `fs:[0]` becomes `gs:[TcbGsOffset()]`; an installer cave in the ELF text may still use the AnyPS5 `gs:[58h] / [_tls_index]` sequence even if `.svtext` was lowered. A successful writer and reader that use the same host-static slot do not establish parity with the guest TCB. Check plan fixups in both regions, bind operands after the last text copy, and verify the full lowered instruction span plus the runtime operand. Then witness a publication and its stock consumer on the same thread next boot.

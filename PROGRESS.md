@@ -25,6 +25,18 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - First in-game MainView job completes natively (boot live1l)
+- integ/live1 (after d26fdae3f + billboard null-owner fix): 0369E590 runs to its end for the first time: MV-08 (CS131/121/132-134/136), MV-15 (gate fixed; horizon lights and 58 im records omitted by name pending O3), MV-16 (reveal omitted by name: classifier CS123-130 and ~30 reveal bindings not native, contracts N/Q/R). Billboard casters bind the null descriptor where stock stores a null V# (063487D0).
+- Stop: in-game frame end through RunRetailSchedulerFrameCallbackThird 06F705E0 -> skylinevice_set_regular_finish_mode refuses ("missing regular UI state": the menu's regular UI route did not run this frame). Contract S (in-game frame end / presentation) in progress. PO-01..PO-28 emitted nothing.
+
+### 2026-12-14 - MV-08 records end to end (boots live1b..live1i)
+- integ/live1 (be226e88a): range 54 slice 2 completes (instance rows A28/A38/A30, 002C7580 model pre-call as a frame-context store, 07D15DC0 member predicate, structural alpha casters, 0032B052 special member route); MV-08 records CS131 min/max (gather-extended enabled, partial-dmask stores as channel-preserving RMW), CS121 classifier init (inputs joined by hash, tail buffer from native SCENE_STORAGE), CS132/133/134 x4 and CS136; job 82 depth pyramid uses the CS316 layout.
+- live1i stop: MV-15 (range 81, row 235) DeferredLightingContextBlock diverted arm 036BAC12 not mapped (contract K in [batch-live1](docs/engine/boundary-coverage/batch-live1/)). Open: row 69 DefaultStateStackCamera skipped; reveal CPU payloads 0BE846A0/0BE7EF20 for MV-16.
+
+### 2026-12-14 - Live-reference batch live1 (boot live1a)
+- Stock reference: AnyKyty runs the title in the city with the user save ([setup](tools/anykyty/README.md), [live paths](docs/engine/boundary-coverage/live-anykyty/README.md), 16 producer-family specs, backwalk of 372 live functions).
+- live1a (integ/live1 88db3813d): job 82 depth pyramid wired (refused on CS316 descriptors), alternate proxies now selected but 6 slice-2 proxies pending on the TLS-A28 instance array, CS131 recorded path blocked by that receipt; classifier init and per-cascade processing (CS132..136) unowned. Next round: [batch-live1](docs/engine/boundary-coverage/batch-live1/) A4, B3, B4.
+
 ### 2026-12-14 - Paused renderer checkpoint and PS5 IDA closeout
 - [December 14 handoff](docs/engine/boundary-coverage/world62.md#december-14-closeout) records 54.65% static coverage and the incomplete slice 2 depth receipt. No new boot during closeout.
 - Verified 23 PS5 annotations after reopening, refreshed eight replicas and synced Zword revision 102. Hex-Rays regenerated 19 bodies and two header-only fallbacks.
