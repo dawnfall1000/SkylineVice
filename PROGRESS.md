@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zbx](docs/engine/boundary-coverage/world62.md#world72zbx-live-light-worklists) finished the CPU light worklists for 54 selected lights. The GPU frame stopped before submission. The window showed loading artwork.
-- **Next** - Resolve the light acceleration slot on scene 1 with its exact lifetime and consumer contract. Connect the selected tiled shaders, uploads and history commit, then check frame completion and presentation.
+- **Last boot** - [world72zcl](docs/engine/boundary-coverage/world62.md#world72zcl-reaches-cascade-tile-classification) recorded seven compute dispatches and three proxy draws for 52 lights. The next cascade classification step stopped the frame before submission. The window still showed loading art.
+- **Next** - Connect RunCascadeShadowTileClassification at 0644AFF0 to the selected min/max, classifier and processing paths. Join the pending light batch and scene resources to their actual shader readers. Verify submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — world72zby through world72zcl, engine tiled lighting
+- Renderer commit 0d37f3241 reached the end of the selected 062F6D30 recording. The new stop is 036A518B, cascade shadow tile classification.
+- Epoch 1311 recorded 945 depth draws, a 478-instance TLAS, seven tiled dispatches and three indexed light draws. No world frame submitted.
+- Four canonical batches added 34 names and refreshed pseudo-C and the Zword store through revision 82. The release tests passed 791 with 16 ignored. [Evidence and remaining work](docs/engine/boundary-coverage/world62.md#world72zcl-reaches-cascade-tile-classification).
 
 ### 2026-12-14 world72zbv through world72zbx
 
