@@ -1,0 +1,3 @@
+va	name	kind	comment
+0315CB70	RenderFrameLightingAndWeatheringTail_Thunk	function	Type 82 queued fn; native route run_job82 (depth_pyramid.rs) owns phase C pyramid
+03160113	Job82_BuildSceneDepthPyramid0_CallSite	instruction	Call of 01352640 with a1=0 gated by u16[phase+0x5E00]&0x28==0x28 (stock test (~u8 & 0x28)==0)
