@@ -77,7 +77,7 @@ fn upload_ordinals(source: &[u8]) -> Result<ParticleOrdinals> {
                 device,
                 &memory,
                 BYTES,
-                vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
+                vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
                 vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )?
         });

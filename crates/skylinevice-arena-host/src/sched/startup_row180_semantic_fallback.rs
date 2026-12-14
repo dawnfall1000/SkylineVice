@@ -152,7 +152,7 @@ pub extern "sysv64" fn skylinevice_prepare_row180_semantic_fallback(
                     device,
                     &memory,
                     BYTES as u64,
-                    vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                     vk::MemoryPropertyFlags::HOST_VISIBLE,
                 )
             }?;

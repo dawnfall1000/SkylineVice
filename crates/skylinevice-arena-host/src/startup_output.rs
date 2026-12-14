@@ -3218,7 +3218,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_dimensions(
                 device,
                 &memory,
                 SCENE_DIMENSION_BYTES as u64,
-                vk::BufferUsageFlags::UNIFORM_BUFFER,
+                vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                 vk::MemoryPropertyFlags::HOST_VISIBLE,
             )?;
             buffer.write_full(&bytes)?;

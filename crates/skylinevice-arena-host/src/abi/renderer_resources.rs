@@ -220,7 +220,7 @@ pub(crate) fn create_zero_camera_constants() -> Result<OwnedBuffer> {
             &pool.device,
             &memory,
             0x80,
-            vk::BufferUsageFlags::UNIFORM_BUFFER,
+            vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
             vk::MemoryPropertyFlags::HOST_VISIBLE,
         )?;
         constants.zero()?;

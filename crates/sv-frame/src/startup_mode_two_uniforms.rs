@@ -120,7 +120,7 @@ pub unsafe fn prepare_startup_mode_two_uniform(
                     device,
                     &memory,
                     BYTES as u64,
-                    vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                     vk::MemoryPropertyFlags::HOST_VISIBLE,
                 )
             };

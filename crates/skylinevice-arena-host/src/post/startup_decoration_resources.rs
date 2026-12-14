@@ -113,7 +113,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_constants(
                     device,
                     &memory,
                     CONSTANT_BYTES as u64,
-                    vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                     vk::MemoryPropertyFlags::HOST_VISIBLE,
                 )
             }?;
