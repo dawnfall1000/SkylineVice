@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 #[path = "depth_pyramid.rs"]
 mod depth_pyramid;
 pub(crate) use depth_pyramid::{
-    prepare_pending_depth, require_job65_pyramid, require_model_pyramid, require_shared_pyramid,
+    prepare_pending_depth, require_job65_pyramid, run_job82, require_model_pyramid, require_shared_pyramid,
 };
 
 const PE_SHIFT: usize = 0x10000;
