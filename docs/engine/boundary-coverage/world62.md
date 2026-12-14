@@ -4173,3 +4173,17 @@ These are lookup leads. Check the producer and lifetime for this
 cascade before reusing a frame row or texture. The 11 mode 0 draws
 recorded once. The three mode 4 draws and cascade depth receipt remain
 pending. MV-08 stopped at row 36 before CS131 and world submission.
+
+### VS5146 complete resource selection
+
+The fifth normal boot, r54rowse, selected list 7 in epoch 1295,
+generation 431. Each of three bins resolved all 24 writes, two
+immutable samplers and one push block. No input errors, link misses or
+owner claims remained. Bindings 1 and 5 use the cascade projection and
+ordinary proxy transform. 0091EAA4..0091EB6A publishes A1028 from the
+terrain item at +D08h. Binding 8 checks its current owner and copies
+the 174h bytes. Bindings 10 and 12 use the selected worker rows,
+13 uses the current pass's F162 material constant, and 16 retains the
+second rotating root. The four images resolve through the same
+graphics publications as ordinary cascades. This boot stopped before
+recording the indirect tail.

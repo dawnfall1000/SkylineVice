@@ -481,6 +481,12 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
         assert!(row.immutable.is_some());
     }
     let material_destinations = [7, 9, 25].map(relocated);
+    for original in [1, 5, 8, 10, 12, 13, 15, 16, 17, 18, 19] {
+        let (row, _) = super::super::depth_lists::shadow_destination(&plan, original, |class, hash| {
+            ids.get(&(class, hash)).copied().unwrap_or_default()
+        })?;
+        assert_eq!(row.binding, relocated(original));
+    }
     let bindings = plan.bindings.clone();
     let mut remaining = plan.owner_claims.clone();
     remaining.retain(|(flags, claim)| {

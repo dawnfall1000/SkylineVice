@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - All VS5146 cascade inputs resolved
+- [r54rowse](docs/engine/boundary-coverage/world62.md#vs5146-complete-resource-selection) selected list 7 after four boots without it. All three bins had 24 writes and two immutable samplers. Staging, 123 focused tests and two mounted tests passed. Each census retained 2,400 uncovered sites.
+- Recorded 185, 101, 512 and 239 draws. Loading artwork in target/r54rowse-frame.png. The indirect tail remained pending. MV-08 stopped before CS131 and world submission in target/ps5-kyty-r54rowse.log.err.
+
 ### 2026-12-14 - VS5146 material bank, selected geometry and bin pushes
 - [Range 54 list 7](docs/engine/boundary-coverage/world62.md#vs5146-material-and-geometry-inputs) reached all three bins in r54input. Each resolved 13 writes and one push payload. Eleven bindings remain open. Staging, 109 focused tests and two mounted tests passed. Census retained 2,400 uncovered sites.
 - Range 54 recorded 189, 105, 519 and 239 draws. Loading artwork in target/r54input-frame.png. MV-08 row 36 stopped before CS131 and world submission. See target/ps5-kyty-r54input.log.err.

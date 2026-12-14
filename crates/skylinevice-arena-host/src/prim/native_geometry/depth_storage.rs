@@ -15,6 +15,16 @@ use std::collections::BTreeMap;
 
 #[path = "ordinary_storage.rs"]
 pub(super) mod ordinary_storage;
+#[path = "shadow_camera.rs"]
+mod shadow_camera;
+#[path = "shadow_rows.rs"]
+mod shadow_rows;
+#[path = "shadow_slots.rs"]
+mod shadow_slots;
+#[cfg(test)]
+pub(in crate::native_geometry) use shadow_slots::destination as shadow_destination;
+#[path = "shadow_storage.rs"]
+pub(super) mod shadow_storage;
 #[path = "caster_alpha.rs"]
 mod caster_alpha;
 #[path = "caster_storage.rs"]

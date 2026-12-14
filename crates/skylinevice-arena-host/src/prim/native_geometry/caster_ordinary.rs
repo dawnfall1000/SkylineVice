@@ -490,7 +490,7 @@ pub(crate) fn record(
         return capture.prepare(m, image, profile, materials.capture_hits().context("capture inputs")?);
     }
     let tail = pending.map(|count| {
-        let plan = materials.execution_plan(
+        let mut plan = materials.execution_plan(
             m,
             &mut capture.execution,
             image,
@@ -509,6 +509,7 @@ pub(crate) fn record(
                 })
             },
         );
+        depth_storage::shadow_storage::prepare(ctx, m, image, projection, camera, &mut plan);
         (count, plan)
     });
     if !packets.is_empty() {

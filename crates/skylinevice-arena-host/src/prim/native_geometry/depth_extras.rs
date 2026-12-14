@@ -148,7 +148,7 @@ impl Rows {
 
 // PC 710 reads USER[6]+8; the later +1E8 access still belongs to this
 // same full material row. Reject ambiguous aliases rather than guessing.
-fn constant(ops: &[MaterialOp]) -> Result<[u8; 656]> {
+pub(super) fn constant(ops: &[MaterialOp]) -> Result<[u8; 656]> {
     let mut constants = ops.iter().filter_map(|op| match op {
         MaterialOp::Constant { slot, bytes } if *slot >> 2 == 162 => Some((*slot, bytes)),
         _ => None,

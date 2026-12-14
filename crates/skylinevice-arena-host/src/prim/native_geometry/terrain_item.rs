@@ -44,6 +44,21 @@ fn validate_owner(mem: &dyn TitleMemory, item: usize, source: InlineBuffer) -> R
     Ok(item)
 }
 
+/// 0091EAA4..0091EB6A publishes section 1 independently of the tile rows.
+/// VS5146 reads the page constants without the other two terrain sections.
+pub(super) fn shadow_constants(
+    mem: &dyn TitleMemory, ctx: usize, slot: u16,
+) -> Result<[u8; 0x174]> {
+    let word = section_word(mem, ctx, 1, slot)?;
+    let item = structured_owner(ctx, slot, word).context("missing shadow terrain item")?;
+    let source = structured_source(ctx, slot, word).context("missing shadow page constants")?;
+    validate_owner(mem, item, source)?;
+    let mut row = [0; 0x174];
+    source.ptr.checked_add(row.len()).context("shadow page range overflow")?;
+    mem.read_gpu_input(source.ptr, &mut row)?;
+    Ok(row)
+}
+
 /// PS5197/5198 consume section 1 constants at USER4+10h, section 0 rows
 /// at +70h and section 2 indices at +40h. Resolve all on the current worker.
 pub(super) fn page_blocks(mem: &dyn TitleMemory, ctx: usize, slots: [u16; 3]) -> Result<[Vec<u8>; 3]> {
