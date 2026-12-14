@@ -1,0 +1,9 @@
+va	name	kind	comment
+06348480	DrawTransientCascadeArrayModels	function	06351015 passes this callback to 001A8C70 with selector zero. Requires record+88h bit 1. Bind record+68h shared view or 16 byte rows from +78h and +80h. Cascade model loop advances by full geometry count.
+06351015	DispatchTransientProxyInstanceArray	code	Calls 001A8C70 on proxy, slice, selector zero, 0A398A38 adapter, 06348480 callback and draw params. Preserve optional scope close at 06351023.
+001A9E50	DrawTransientArrayModelWithBase	code	Inlined 06348480 calls 001AD5D0. 001A9E55 adds model+36h geometry count for the next non-null model.
+001A9EFF	PackTransientArrayStride16	code	For the CPU stream at record+78h encode a 16-byte stride. The 06348130 sibling uses 64 bytes.
+0653AA10	BindTransientProxyDwordVector	function	06350FE7 passes proxy+2D8h. For enabled 0BF71C1A and non-null data, publish signed count at +8 times four bytes with stride four through 00933580.
+0634FFD0	DrawCarriedProxyWithStateCallbacks	function	World72zeo slice two observed slot 30h with lane 3, input 1, kind 0 and mask 0201h. Preserve 028AC9A0 and 0634FAB0 around 06344070.
+0638A010	ProxyDrawSharedAlternateGate	function	0023CC20 current resource declarations precede the draw gate. Jobs 23 through 26 enter 0638A060. World72zeo observed kind 0 and 3 with proxy LOD disabled.
+063509E0	ProxyDrawScopedTransientModel	function	Return before scope when byte +2F4h bit 1 is set or dword +228h is zero. World72zeo selected the +290h local view with ID B7Dh on slice two.

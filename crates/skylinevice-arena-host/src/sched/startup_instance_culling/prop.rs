@@ -4,6 +4,7 @@
 
 #[path = "billboard_views.rs"]
 mod billboard_views;
+pub(crate) use billboard_views::grass_lod_frame;
 #[path = "geometry_views.rs"]
 mod geometry_views;
 pub(crate) use geometry_views::{caster_row, model_extra, model_geometry_row, proxy_geometry_row};

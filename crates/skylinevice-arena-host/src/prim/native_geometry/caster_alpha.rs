@@ -50,6 +50,16 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
             (1, 203, 0xf414_238a_fad0_fc79u64),
             8,
         ),
+        ("grass_batch_wind", 9) => (
+            (0, 484, 0x4ab8_a4fe_7fee_753eu64),
+            (1, 490, 0x8d48_a7c0_3915_b965u64),
+            10,
+        ),
+        ("standard_fur_ground", 33) => (
+            (0, 4643, 0xfb30_22de_6329_608au64),
+            (1, 177, 0xd2b3_1409_b953_7fe8u64),
+            8,
+        ),
         ("standard", 35) => (
             (0, 2679, 0x718c_64d0_e8ec_d9b3u64),
             (1, 2971, 0x98e3_25c3_d0d0_50aeu64),
@@ -153,7 +163,11 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
 
     let mut next = plan.clone();
     // PS2971 uses local bindings 4..6 after the extra F84 read.
-    let first = if packet.plan.name == "standard" && packet.plan.pass_ordinal == 35 { 4 } else { 3 };
+    let first = match (packet.plan.name, packet.plan.pass_ordinal) {
+        ("standard", 35) => 4,
+        ("grass_batch_wind", 9) => 2,
+        _ => 3,
+    };
     let (array, count) =
         model_material::claim_bank(&mut next, PIXEL, first, first + 2, sv_shader::ImageDim::D2, false)?;
     next.bindings

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Furthest boot** - [world72zen](docs/engine/boundary-coverage/world62.md#third-shadow-slice) cleared jobs 23 and 24. Job 25 stopped with 794 shadow commands recorded across three slices, before world submission. Loading art remained visible.
-- **Latest** - The ordinary, billboard and foliage refusals did not recur. Implement the 0638A010 alternate, 0634FFD0 carried and 063509E0 transient proxy owners with their own callbacks and cleanup.
+- **Furthest boot** - [world72zes](docs/engine/boundary-coverage/world62.md#transient-shadow-array-handoff) recorded a transient grass draw in job 25. The three shadow slices recorded 787 commands before the stop. World submission is pending and loading art is visible.
+- **Latest** - Four 0638A010 alternate proxies and four 0634FFD0 carried proxies remain on this run. Preserve child gates and pre/post state. Other runs selected the ordinary bit 19 path and a billboard with no +68h view.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 - Transient grass shadows
+- [world72zeo through zes](docs/engine/boundary-coverage/world62.md#transient-shadow-array-handoff) connected 063509E0 to Vulkan through 001A8C70. Resolved the grass stream, texel view, LOD frame and image bindings. Verified eight canonical sites, ten pseudo-C bodies and Zword revision 96. Staged checks passed, 1,063 focused tests passed and 17 were ignored.
 
 ### 2026-12-14 - Third shadow slice
 - [world72zem and zen](docs/engine/boundary-coverage/world62.md#third-shadow-slice) added billboard technique 22, ordinary kind 0, tree pass 26 and trunk pass 33. Staged checks passed, 1,055 focused tests passed and 17 were ignored. Nine proxy calls remain on the latest run.

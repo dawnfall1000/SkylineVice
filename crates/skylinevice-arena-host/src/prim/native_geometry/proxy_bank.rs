@@ -201,7 +201,7 @@ fn split_block(plan: &mut BindPlan, index: usize, original: u32, key: draws::Slo
 pub(in crate::native_geometry) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
     // The linked selection semantic moves in the 1846/1982 global block.
     let field = match (mesh.key.ordinal, pixel.key.ordinal) {
-        (1850, 1984) | (1852, 1986) | (6401 | 6471, 6423) | (6441, 6390) | (6442, 6391) => 0x3a0,
+        (1850, 1984) | (1852, 1986) | (6401 | 6471, 6423) | (6441, 6390) | (6442, 6391) | (484, 490) => 0x3a0,
         (1846, 1982) => 0x540,
         _ => 0x560,
     };

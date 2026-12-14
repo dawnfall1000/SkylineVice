@@ -10,6 +10,8 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use std::fmt::Write;
 
+pub(crate) use super::caster_sources::Layout;
+
 pub(crate) enum Outcome {
     Empty,
     Recorded(usize),
@@ -25,13 +27,14 @@ pub(crate) fn prepare(
     obj: usize,
     source: usize,
     view: u32,
+    layout: Layout,
     fixed: &mut FixedState,
     target: &(u64, NativeBinding),
 ) -> Result<Outcome> {
     let state = sv_frame::thread_render_state::current().context("caster state")?;
     let profile = m.u8_at(state + 0x125d2)?;
     let image = crate::native_mainview::services::job_env()?.image;
-    let items = caster_items::select(m, tls, obj, source, view)?;
+    let items = caster_items::select(m, tls, obj, source, view, layout)?;
     if items.is_empty() {
         return Ok(Outcome::Empty);
     }
@@ -49,7 +52,7 @@ pub(crate) fn prepare(
     write!(
         summary,
         " streams={:x?}",
-        super::caster_sources::read(m, source)
+        super::caster_sources::read_layout(m, source, layout)
     )?;
     list.describe(&mut summary);
     let complete = list.complete_caster();
@@ -89,6 +92,7 @@ pub(crate) fn prepare(
                 lane,
                 slice,
                 base,
+                layout,
                 packet,
                 camera.context("missing projection")?,
             )?;

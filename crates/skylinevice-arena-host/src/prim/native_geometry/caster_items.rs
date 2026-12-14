@@ -1,5 +1,6 @@
 //! Jobs 23..26 use the 06348130 callback of 001A8C70. Keep both the
 //! source lane and the geometry index through the 001AD5D0 material walk.
+use super::caster_sources::Layout;
 use super::{TitleMemory, depth_item::Item, depth_models::tail_count};
 use anyhow::{Context, Result, ensure};
 
@@ -50,6 +51,7 @@ pub(super) fn select(
     obj: usize,
     source: usize,
     view: u32,
+    layout: Layout,
 ) -> Result<Vec<(Item, u8, u32, u32)>> {
     ensure!(tls >= 0x12d0, "missing caster TLS");
     ensure!(
@@ -65,10 +67,16 @@ pub(super) fn select(
     }
     let drawable = ptr(m, obj, 8)?;
     let zero_selector = (bits >> 23) & 3 == 0;
-    let skin_enabled = u16::from_le_bytes(field(m, obj, 0x334)?) & 0x400 != 0;
+    let skin_enabled = match layout {
+        Layout::Array => u16::from_le_bytes(field(m, obj, 0x334)?) & 0x400 != 0,
+        // 06351004 clears EDX. 001A9205 and 001AB793 set the callback
+        // skin flag from +2B8h. The transient object has no +334h owner.
+        Layout::Transient => field::<1>(m, obj, 0x2b8)?[0] & 0x40 != 0,
+    };
     // 0634B544 can force TLS mode 6 for this draw without changing the source selector.
     let force_tail = m.u32_at(tls - 0x12d0)? == 6
-        || (view & 0xff == 1
+        || (layout == Layout::Array
+            && view & 0xff == 1
             && u32::from_le_bytes(field(m, obj, 0x123)?) & 0x44000 == 0x44000
             && m.u8_at(m.global(0x0c08_bb1d))? != 0);
     for lane in first..4 {
@@ -198,10 +206,26 @@ mod tests {
     }
 
     fn columns(m: &FakeMemory) -> Result<Vec<(u8, u32)>> {
-        Ok(select(m, TLS, OBJ, SRC, VIEW)?
+        Ok(select(m, TLS, OBJ, SRC, VIEW, Layout::Array)?
             .into_iter()
             .map(|(_, column, lane, _)| (column, lane))
             .collect())
+    }
+
+    #[test]
+    fn transient_skin_uses_callback_flag_instead_of_array_extension() -> Result<()> {
+        let mut m = setup()?;
+        for flag in [0, 0x40] {
+            m.put_u8(OBJ + 0x2b8, flag)?;
+            let items = select(&m, TLS, OBJ, SRC, VIEW, Layout::Transient)?;
+            assert!(!items.is_empty());
+            assert!(
+                items
+                    .iter()
+                    .all(|(_, column, _, _)| column & 1 == u8::from(flag != 0))
+            );
+        }
+        Ok(())
     }
 
     #[test]
@@ -211,7 +235,7 @@ mod tests {
         m.put_u64(0x71010, 0x81000)?;
         m.put_u8(0x81036, 5)?;
         m.put_u64(0x71018, MODEL as u64)?;
-        let actual: Vec<_> = select(&m, TLS, OBJ, SRC, VIEW)?
+        let actual: Vec<_> = select(&m, TLS, OBJ, SRC, VIEW, Layout::Array)?
             .into_iter()
             .map(|(item, _, lane, base)| (lane, base + u32::from(item.source_index)))
             .collect();
@@ -250,7 +274,7 @@ mod tests {
         m.put_u32(0x7903c, 0x200)?;
         m.put_u64(TLS - 0xe8, 0x80000)?;
         m.put_u32(0x8003c, u32::MAX)?;
-        let items = select(&m, TLS, OBJ, SRC, VIEW)?;
+        let items = select(&m, TLS, OBJ, SRC, VIEW, Layout::Array)?;
         let item = items[0].0;
         assert_eq!(
             (

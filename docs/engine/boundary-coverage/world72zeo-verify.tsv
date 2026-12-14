@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+001A9E50	DrawTransientArrayModelWithBase	001A9E50	ELF_BYTES_MATCH	PASS
+001A9EFF	PackTransientArrayStride16	001A9EFF	ELF_BYTES_MATCH	PASS
+06348480	DrawTransientCascadeArrayModels	06348480	ELF_BYTES_MATCH	PASS
+0634FFD0	DrawCarriedProxyWithStateCallbacks	0634FFD0	ELF_BYTES_MATCH	PASS
+063509E0	ProxyDrawScopedTransientModel	063509E0	ELF_BYTES_MATCH	PASS
+06351015	DispatchTransientProxyInstanceArray	06351015	ELF_BYTES_MATCH	PASS
+0638A010	ProxyDrawSharedAlternateGate	0638A010	ELF_BYTES_MATCH	PASS
+0653AA10	BindTransientProxyDwordVector	0653AA10	ELF_BYTES_MATCH	PASS

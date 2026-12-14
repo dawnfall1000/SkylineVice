@@ -96,6 +96,21 @@ pub(super) fn select(
         return Ok(None);
     }
     let selector = if array && worker { 2 } else { 0 };
+    let Some((source, bits)) = first_source(m, tls, obj, selector)? else {
+        return Ok(None);
+    };
+    let array = (array && m.u64_at(obj + 8)? != 0).then_some(source);
+    let alternate = (alternate && bits & (1 << 22) != 0).then_some(source);
+    Ok((array.is_some() || alternate.is_some()).then_some(Selection { array, alternate }))
+}
+
+// 001A8C70 uses the same lookup for the 06348130 and 06348480 callbacks.
+pub(super) fn first_source(
+    m: &dyn TitleMemory,
+    tls: usize,
+    obj: usize,
+    selector: u32,
+) -> Result<Option<(usize, u32)>> {
     let lane = m.u8_at(tls.checked_sub(tls::LANE).context("caster lane")?)?;
     let owner = m.u32_at(m.global(0x0e6b_4650) + 4 * usize::from(lane))?;
     for i in 0..m.u32_at(obj + 0x2b0)? {
@@ -114,11 +129,7 @@ pub(super) fn select(
         if m.u8_at(record.checked_add(0x88).context("caster record address")?)? & 2 == 0 {
             return Ok(None);
         }
-        let array = (array && m.u64_at(obj + 8)? != 0).then_some(source);
-        let alternate = (alternate && bits & (1 << 22) != 0).then_some(source);
-        return Ok(
-            (array.is_some() || alternate.is_some()).then_some(Selection { array, alternate })
-        );
+        return Ok(Some((source, bits)));
     }
     Ok(None)
 }

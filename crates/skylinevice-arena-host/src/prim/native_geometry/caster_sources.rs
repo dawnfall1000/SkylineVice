@@ -3,8 +3,23 @@ use super::TitleMemory;
 use anyhow::{Context, Result, ensure};
 
 const SEMANTICS: [u32; 2] = [0x0C08_BBA0, 0x0C08_BBA2];
-// 001A979F and 001A985D encode 0x00400000 for both streams.
-const STRIDE: usize = 64;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Layout {
+    Array,
+    Transient,
+}
+
+impl Layout {
+    pub(super) fn stride(self) -> u32 {
+        match self {
+            // 06348130 inlined at 001A979F and 001A985D encodes 0x00400000.
+            Self::Array => 64,
+            // 06348480 inlined at 001A9E95..001A9EFF encodes 0x00100000.
+            Self::Transient => 16,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Source {
@@ -28,6 +43,14 @@ fn ptr(m: &dyn TitleMemory, base: usize, offset: usize) -> Result<usize> {
 }
 
 pub(super) fn read(m: &dyn TitleMemory, source: usize) -> Result<[Option<(u16, Source)>; 2]> {
+    read_layout(m, source, Layout::Array)
+}
+
+pub(super) fn read_layout(
+    m: &dyn TitleMemory,
+    source: usize,
+    layout: Layout,
+) -> Result<[Option<(u16, Source)>; 2]> {
     let mut slots = [None; 2];
     for (slot, va) in slots.iter_mut().zip(SEMANTICS) {
         let id = m.u16_at(m.global(va))?;
@@ -50,7 +73,7 @@ pub(super) fn read(m: &dyn TitleMemory, source: usize) -> Result<[Option<(u16, S
 
     let count = u32::from_le_bytes(field(m, record, 8)?);
     let bytes = (count as usize)
-        .checked_mul(STRIDE)
+        .checked_mul(layout.stride() as usize)
         .context("caster stream size")?;
     let mut out = [None; 2];
     let mut first = None;
@@ -92,6 +115,24 @@ mod tests {
         m.put_u32(RECORD + 8, 2)?;
         m.put_u64(RECORD + 0x78, 0x40000)?;
         Ok(m)
+    }
+
+    #[test]
+    fn transient_checks_both_streams_with_sixteen_byte_records() -> Result<()> {
+        let mut m = setup()?;
+        assert_eq!(Layout::Array.stride(), 64);
+        assert_eq!(Layout::Transient.stride(), 16);
+        let base = usize::MAX - 32;
+        m.put_u64(RECORD + 0x78, base as u64)?;
+        let stream = Source::Cpu { base, count: 2 };
+        assert_eq!(
+            read_layout(&m, SOURCE, Layout::Transient)?,
+            [Some((0, stream)), Some((0x41, stream))]
+        );
+        assert!(read(&m, SOURCE).is_err());
+        m.put_u64(RECORD + 0x80, u64::MAX - 31)?;
+        assert!(read_layout(&m, SOURCE, Layout::Transient).is_err());
+        Ok(())
     }
 
     #[test]

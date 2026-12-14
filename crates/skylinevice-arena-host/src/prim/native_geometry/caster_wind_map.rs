@@ -10,6 +10,40 @@ pub(super) fn owner(mem: &dyn TitleMemory, key: u64, table: Table) -> Result<usi
         Table::B => (0x0CC6_5B38, 0x0CC6_5B40, 0x0CC6_5B20, 24usize),
         _ => bail!("unsupported wind map {table:?}"),
     };
+    lookup(
+        mem,
+        key,
+        table,
+        count_cell,
+        buckets_cell,
+        default_cell,
+        stride,
+    )
+}
+
+// 06350ECE..0F80 uses 110h buckets and 16-byte entries for the
+// transient image map. Its sibling B612 uses 24-byte entries.
+pub(super) fn transient(mem: &dyn TitleMemory, key: u64) -> Result<usize> {
+    lookup(
+        mem,
+        key,
+        Table::B,
+        0x0cc6_5b48,
+        0x0cc6_5b50,
+        0x0cc6_5b30,
+        16,
+    )
+}
+
+fn lookup(
+    mem: &dyn TitleMemory,
+    key: u64,
+    table: Table,
+    count_cell: u32,
+    buckets_cell: u32,
+    default_cell: u32,
+    stride: usize,
+) -> Result<usize> {
     let count = mem.u32_at(mem.global(count_cell))? as usize;
     if count == 0 {
         return mem.global_ptr(default_cell);
@@ -58,6 +92,20 @@ mod tests {
     use crate::native_geometry::title_mem::FakeMemory;
 
     const BASE: usize = 0x20000;
+
+    #[test]
+    fn transient_image_uses_compact_bucket_stride() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u32(m.g(0x0cc6_5b48), 2)?;
+        m.put_u64(m.g(0x0cc6_5b50), BASE as u64)?;
+        m.put_u64(m.g(0x0cc6_5b30), 0x31000)?;
+        m.write(BASE + 0x110, &[0x80, 0x42])?;
+        m.put_u64(BASE + 0x130, 0xc2)?;
+        m.put_u64(BASE + 0x138, 0x32000)?;
+        assert_eq!(transient(&m, 0xc2)?, 0x32000);
+        assert_eq!(transient(&m, 0xc3)?, 0x31000);
+        Ok(())
+    }
 
     #[test]
     fn buffer_collision_uses_full_key_and_first_matching_lane_even_when_null() -> Result<()> {

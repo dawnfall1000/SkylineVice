@@ -6,7 +6,8 @@ use sv_shader::{DescKind, ImageDim};
 
 pub(super) fn selected(packet: &Packet) -> Result<bool> {
     let plan = &packet.plan;
-    let Some(expected) = crate::native_geometry::mesh_route::wind_depth_stage(plan.pass_ordinal) else {
+    let Some(expected) = crate::native_geometry::mesh_route::wind_depth_stage(plan.pass_ordinal)
+    else {
         return Ok(false);
     };
     if plan.name != "trunk_wind" {
@@ -53,20 +54,30 @@ pub(super) fn samplers(
             claims == [(17, 64, false)]
         } else if mesh.lowered.key.ordinal == 6442 {
             claims == [(18, 64, false)]
+        } else if mesh.lowered.key.ordinal == 484 {
+            claims
+                == [
+                    (34, 66, false),
+                    (35, 64, false),
+                    (37, 65, false),
+                    (38, 67, false),
+                ]
         } else if mesh.lowered.key.ordinal == 6680 {
-            claims == [
-                (32, 65, false),
-                (33, 64, false),
-                (34, 66, false),
-                (36, 67, false)
-            ]
+            claims
+                == [
+                    (32, 65, false),
+                    (33, 64, false),
+                    (34, 66, false),
+                    (36, 67, false),
+                ]
         } else {
-            claims == [
-                (34, 65, false),
-                (35, 64, false),
-                (36, 66, false),
-                (38, 67, false)
-            ]
+            claims
+                == [
+                    (34, 65, false),
+                    (35, 64, false),
+                    (36, 66, false),
+                    (38, 67, false),
+                ]
         },
         "wind sampler claims {claims:?}"
     );

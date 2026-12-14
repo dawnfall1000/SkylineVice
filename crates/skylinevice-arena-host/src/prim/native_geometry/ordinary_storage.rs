@@ -149,11 +149,11 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         );
     }
     let required = &program.pass.required_zero_user_bits;
-    let (push, selector_dword) = if instanced {
+    let (push, selector_dword) = if instanced || (packet.plan.name == "standard_fur_ground" && packet.plan.pass_ordinal == 33) {
         // VS112 uses the direct meshlet/instance division when USER[8] bit 28 is clear.
         ensure!(
             required.iter().all(|&(i, bits)| i == 8 && bits == 1 << 28),
-            "particle selector {required:?}"
+            "direct USER8 selector {required:?}"
         );
         (caster_push::pack(&mut plan, 0, &strides)?, 8)
     } else if plan.value_dwords.is_empty() && required.is_empty() {

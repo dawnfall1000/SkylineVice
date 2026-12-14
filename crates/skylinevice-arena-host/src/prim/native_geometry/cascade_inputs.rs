@@ -348,28 +348,7 @@ pub(super) fn shared_bound(
                 let binding = crate::startup_reader_chokes::resolve_binding(image, view)?
                     .with_context(|| format!("unresolved ped texel view {view:#x}"))?;
                 if matches!(&binding, NativeBinding::Buffer { owner: "misc", .. }) {
-                    binder::check_native(b, &binding)?;
-                    // The retained alias pins the object. Validate both the
-                    // initialized range and actual owner usage before caching.
-                    let alias = sv_prim::startup_prim_misc::with_owner(image, |owner| {
-                        owner.initialized_texel_alias(view)
-                    })?
-                    .context("missing skin texel owner")?;
-                    ensure!(
-                        matches!(&binding,NativeBinding::Buffer {offset,range,shader_offset:0,..}
-                        if *offset==alias.plan.byte_offset && *range==alias.plan.byte_len),
-                        "skin texel window changed"
-                    );
-                    strides.insert(b.binding, alias.plan.stride);
-                    let texel =
-                        crate::startup_texel_views::provide_owned(&binding, b.ty, &alias.buffer)?;
-                    return Ok(DescriptorWrite {
-                        set: 0,
-                        binding: b.binding,
-                        ty: b.ty,
-                        sampler: vk::Sampler::null(),
-                        resource: DescriptorResource::Texel(texel),
-                    });
+                    return misc_texel(b, image, view, &binding, strides);
                 }
                 binding
             } else if let Some(native) = cascade_roots::resolve(mem, image, key)? {
@@ -423,6 +402,35 @@ pub(super) fn shared_bound(
         other => bail!("graphics table {other:?}"),
     };
     native_write(b, native, strides, limits)
+}
+
+pub(super) fn misc_texel(
+    b: &PlannedBinding,
+    image: usize,
+    view: usize,
+    binding: &NativeBinding,
+    strides: &mut BTreeMap<u32, u32>,
+) -> Result<DescriptorWrite> {
+    binder::check_native(b, binding)?;
+    // The retained alias pins the object. Validate both the
+    // initialized range and actual owner usage before caching.
+    let alias =
+        sv_prim::startup_prim_misc::with_owner(image, |owner| owner.initialized_texel_alias(view))?
+            .context("missing misc texel owner")?;
+    ensure!(
+        matches!(binding,NativeBinding::Buffer {offset,range,shader_offset:0,..}
+                        if *offset==alias.plan.byte_offset && *range==alias.plan.byte_len),
+        "misc texel window changed"
+    );
+    strides.insert(b.binding, alias.plan.stride);
+    let texel = crate::startup_texel_views::provide_owned(binding, b.ty, &alias.buffer)?;
+    Ok(DescriptorWrite {
+        set: 0,
+        binding: b.binding,
+        ty: b.ty,
+        sampler: vk::Sampler::null(),
+        resource: DescriptorResource::Texel(texel),
+    })
 }
 
 pub(super) fn native_write(

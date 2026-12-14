@@ -2,6 +2,10 @@
 //! object or camera pointer outlives the selected phase.
 #[path = "caster_billboard_constants.rs"]
 mod caster_billboard_constants;
+#[path = "caster_transient.rs"]
+mod caster_transient;
+#[path = "caster_proxy.rs"]
+mod caster_proxy;
 #[path = "caster_particle.rs"]
 mod caster_particle;
 use super::{
@@ -188,6 +192,7 @@ impl NativeListSink for Sink<'_, '_> {
                                 obj,
                                 source,
                                 p.view_kind,
+                                caster_mesh::Layout::Array,
                                 self.fixed,
                                 self.target,
                             ) {
@@ -322,6 +327,28 @@ impl NativeListSink for Sink<'_, '_> {
                     },
                 }
             }
+            0x063509e0 => {
+                use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
+                let prepared = caster_transient::select(m, self.tls, obj, p).and_then(|source| {
+                    let Some(source) = source else { return Ok(Outcome::Empty) };
+                    caster_mesh::prepare(
+                        self.ctx, self.camera, self.raw, self.slice, m, self.tls,
+                        obj, source, p.view_kind, caster_mesh::Layout::Transient, self.fixed, self.target,
+                    )
+                });
+                match prepared {
+                    Ok(Outcome::Empty) => None,
+                    Ok(Outcome::Recorded(n)) => {
+                        self.recorded += n;
+                        eprintln!("SkylineVice native lighting: transient caster obj={obj:x} draws={n} recorded");
+                        return Ok(ProxyOutcome::Recorded);
+                    }
+                    Ok(Outcome::Pending(detail)) => Some(format!("transient obj={obj:x} {detail}")),
+                    Err(e) => Some(format!("transient obj={obj:x} {e:#}")),
+                }
+            }
+            0x0638a010 => caster_proxy::alternate(m, obj, p)?,
+            0x0634ffd0 => Some(caster_proxy::carried(m, obj, p)?),
             0x0634fd60 => {
                 use crate::native_geometry::depth_lists::caster_ordinary;
                 match caster_ordinary::record(

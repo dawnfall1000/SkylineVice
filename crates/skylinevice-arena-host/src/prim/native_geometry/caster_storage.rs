@@ -6,7 +6,7 @@ mod caster_wind;
 mod caster_wind_map;
 use super::super::{
     caster_indices, caster_segment,
-    caster_sources::{self, Source as Stream},
+    caster_sources::{self, Layout, Source as Stream},
     depth_frame_rows,
 };
 use super::*;
@@ -150,6 +150,7 @@ fn stream(
     lane: u32,
     slice: i32,
     slot: u16,
+    layout: Layout,
 ) -> Result<Option<(NativeBinding, u32)>> {
     let id = m.u16_at(m.global(0xbf6ec40))?;
     if id != 0 && slot == id >> 2 {
@@ -162,13 +163,17 @@ fn stream(
     if id != 0 && slot == id >> 2 {
         return Ok(Some((optional(m, image, tls)?, 4)));
     }
-    for (id, s) in caster_sources::read(m, source)?.into_iter().flatten() {
+    let stride = layout.stride();
+    for (id, s) in caster_sources::read_layout(m, source, layout)?
+        .into_iter()
+        .flatten()
+    {
         if id == slot {
             let buffer = match s {
-                Stream::Cpu { base, count } => cpu(image, base, count, 64)?,
+                Stream::Cpu { base, count } => cpu(image, base, count, stride)?,
                 Stream::View(v) => view(image, v)?,
             };
-            return Ok(Some((buffer, 64)));
+            return Ok(Some((buffer, stride)));
         }
     }
     Ok(None)
@@ -248,6 +253,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     lane: u32,
     slice: i32,
     base: u32,
+    layout: Layout,
     packet: &Packet,
     camera: &DepthProjection,
 ) -> Result<Prepared> {
@@ -278,8 +284,12 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     // In particular b13 remains a live storage buffer.
     let tree_list = tree && lowered.key.ordinal == 6441;
     let tree_direct = tree && lowered.key.ordinal == 6442;
+    let grass = layout == Layout::Transient
+        && packet.plan.name == "grass_batch_wind"
+        && packet.plan.pass_ordinal == 9
+        && lowered.key.ordinal == 484;
     let wind = (tree && !tree_list && !tree_direct) || caster_wind::selected(packet)?;
-    let direct_list = wind || tree_direct;
+    let direct_list = grass || wind || tree_direct;
     let wide = direct_list || tree_list;
     let nested = program.bank_offsets.is_some();
     let offsets = if let Some(offsets) = program.bank_offsets {
@@ -310,6 +320,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     ) {
         ("prop_batch", 35, 1850) => Some(1984),
         ("prop_batch", 39, 1852) => Some(1986),
+        ("grass_batch_wind", 9, 484) if grass => Some(490),
         ("trees_standard", 22, 6441) => Some(6390),
         ("trees_standard", 26, 6442) => Some(6391),
         _ if tree => Some(6423),
@@ -406,17 +417,141 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     return common(packet, camera, role, b, &limits);
                 }
             }
-            if wind
+            if layout == Layout::Transient {
+                let matches = |va| -> Result<bool> {
+                    let id = m.u16_at(m.global(va))?;
+                    Ok(id != 0 && id >> 2 == key.slot)
+                };
+                // 00927E27 lazily resolves EEF0103B on first publication.
+                // Query the engine map as the native path can precede that store.
+                let semantic = |hash| {
+                    let id = crate::startup_native_pass_slots::engine_semantic_id(image, 0, hash);
+                    id != 0 && id >> 2 == key.slot
+                };
+                if key.table == Table::A && matches(0xbf71c1a)? {
+                    // 0653AAAB..AAE7 supplies dwords from the embedded vector.
+                    let base = m.u64_at(obj + 0x2d8)? as usize;
+                    let count = m.u32_at(obj + 0x2e0)?;
+                    ensure!(count <= i32::MAX as u32, "invalid transient vector count");
+                    return cascade_inputs::native_write(
+                        b,
+                        cpu(image, base, count, 4)?,
+                        &mut strides,
+                        &limits,
+                    );
+                }
+                if key.table == Table::A && matches(0xbf71c18)? {
+                    let local = m.u64_at(obj + 0x290)? as usize;
+                    let record = if local != 0 {
+                        local
+                    } else {
+                        let owner = m.global_ptr(0xc16b418)?;
+                        ensure!(owner != 0, "missing transient fallback");
+                        m.u64_at(owner + 0x28)? as usize
+                    };
+                    let native = view(image, record)?;
+                    if b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER
+                        && matches!(&native, NativeBinding::Buffer { owner: "misc", .. })
+                    {
+                        return cascade_inputs::misc_texel(b, image, record, &native, &mut strides);
+                    }
+                    return cascade_inputs::native_write(b, native, &mut strides, &limits);
+                }
+                if grass && key.table == Table::A && key.stage == 0 {
+                    match (key.slot, key.dword) {
+                        (106, 102) if matches(0xbf8f398)? => {
+                            // E836D48C, same rotating lane as CS629/639.
+                            return cascade_inputs::buffer(
+                                b,
+                                startup_instance_culling::grass_lod_frame(image)?,
+                                &limits,
+                            );
+                        }
+                        (71, 52) if matches(0xbf8f392)? => {
+                            // 00925A75..25AD0 encodes 200 records at stride 60.
+                            let base = m.global_ptr(0xbf8f370)?;
+                            return cascade_inputs::native_write(
+                                b,
+                                cpu(image, base, 200, 60)?,
+                                &mut strides,
+                                &limits,
+                            );
+                        }
+                        (37, 10) if semantic(0xeef0_103b) => {
+                            // 00927F35 publishes the 041574C0 structured view.
+                            let root = m.global_ptr(0xc08bb98)?;
+                            ensure!(root != 0, "missing EEF0103B root");
+                            let stride = u32::from(m.u16_at(root + 12)? & 0xfff);
+                            ensure!(stride != 0, "empty EEF0103B stride");
+                            let native = view(image, m.u64_at(root + 0x28)? as usize)?;
+                            let write =
+                                cascade_inputs::native_write(b, native, &mut strides, &limits)?;
+                            ensure!(
+                                strides
+                                    .insert(b.binding, stride)
+                                    .is_none_or(|s| s == stride),
+                                "EEF0103B stride changed"
+                            );
+                            return Ok(write);
+                        }
+                        _ => {}
+                    }
+                }
+                if key.table == Table::B {
+                    let owner =
+                        if grass && key.stage == 0 && key.dword == 208 && semantic(0x861c_93f6) {
+                            // 0654DEC9 registers 861C93F6. 0092E80B publishes
+                            // this root's primary view for VS484 PC1CC8.
+                            Some(m.global_ptr(0xc036b58)?)
+                        } else if matches(0xcc65b5a)? {
+                            let tag = crate::native_geometry::world_proxy::transient_key(m, obj)?;
+                            Some(caster_wind_map::transient(m, tag)?)
+                        } else if matches(0xbf8f39a)? && m.u8_at(obj + 0x2f4)? & 1 != 0 {
+                            Some(m.global_ptr(0xbf8f3a0)?)
+                        } else if matches(0xc14efa0)? {
+                            let table = m.global_ptr(0xcde6b10)?;
+                            ensure!(table != 0, "missing transient texture table");
+                            Some(m.u64_at(table + 8)? as usize)
+                        } else {
+                            None
+                        };
+                    if let Some(owner) = owner {
+                        ensure!(owner != 0, "missing transient texture {key:?}");
+                        let record = m.u64_at(owner + 0x28)? as usize;
+                        let ty = match b.kind {
+                            sv_shader::DescKind::SampledImage {
+                                dim: sv_shader::ImageDim::D1,
+                                arrayed: false,
+                                ms: false,
+                                ..
+                            } => vk::ImageViewType::TYPE_1D,
+                            sv_shader::DescKind::SampledImage {
+                                dim: sv_shader::ImageDim::D2,
+                                arrayed: false,
+                                ms: false,
+                                ..
+                            } => vk::ImageViewType::TYPE_2D,
+                            _ => anyhow::bail!("transient texture {:?}", b.kind),
+                        };
+                        let native = fixed_sampled_as(m, image, owner, record, ty)?;
+                        return cascade_inputs::native_write(b, native, &mut strides, &limits);
+                    }
+                }
+            }
+            if (wind || (grass && key.stage == 0))
                 && let Some(native) = caster_wind::input(m, image, obj, key, b, &plan, &programs)?
             {
                 return cascade_inputs::native_write(b, native, &mut strides, &limits);
             }
             if key.table == Table::A
-                && let Some((native, expected)) =
-                    match caster_indices::visibility(m, obj, key.slot)? {
-                        Some(indices) => Some((cpu(image, indices.base, indices.count, 4)?, 4)),
-                        None => stream(m, image, tls, source, lane, slice, key.slot)?,
-                    }
+                && let Some((native, expected)) = match if layout == Layout::Array {
+                    caster_indices::visibility(m, obj, key.slot)?
+                } else {
+                    None
+                } {
+                    Some(indices) => Some((cpu(image, indices.base, indices.count, 4)?, 4)),
+                    None => stream(m, image, tls, source, lane, slice, key.slot, layout)?,
+                }
             {
                 binder::check_native(b, &native)?;
                 let NativeBinding::Buffer {

@@ -43,6 +43,14 @@ const TREE_DIRECT: Layout = Layout {
     count: 19,
 };
 
+const GRASS: Layout = Layout {
+    constants: 14,
+    records: 25,
+    plane: 24,
+    array: 26,
+    count: 39,
+};
+
 const WIND_LIST: Layout = Layout {
     constants: 16,
     records: 28,
@@ -105,6 +113,7 @@ fn wind_layout(packet: &Packet) -> Layout {
         {
             TREE_DIRECT
         }
+        ("grass_batch_wind", 9) => GRASS,
         ("trunk_wind", 33) => WIND_LIST,
         _ => WIND,
     }
@@ -240,6 +249,7 @@ mod tests {
         for (layout, rows, plane, array, count) in [
             (COMPONENT, [12, 21], 20, 22, 31),
             (WIND, [18, 30], 29, 13, 39),
+            (GRASS, [14, 25], 24, 26, 39),
             (WIND_LIST, [16, 28], 27, 12, 38),
             (TREE_DIRECT, [10, 11], 8, 12, 19),
             (TREE_LIST, [6, 10], 8, 11, 19),

@@ -204,6 +204,16 @@ fn read(
     rec: &mut Recording<'_>,
     source: Read,
 ) -> Result<vk::Buffer> {
+    let slice = leased_read(mem, image, source)?;
+    (rec.retain)(slice.lease)?;
+    Ok(slice.buffer)
+}
+
+pub(crate) fn grass_lod_frame(image: usize) -> Result<crate::startup_reader_draws::BufferSlice> {
+    leased_read(&ImageMemory::live()?, image, Read::LodFrame)
+}
+
+fn leased_read(mem: &dyn TitleMemory, image: usize, source: Read) -> Result<crate::startup_reader_draws::BufferSlice> {
     let (site, records, stride) = source.layout();
     let bytes = u64::from(records) * u64::from(stride);
     let (lane, root, alias) = source.select(mem, guest_tls()).context(site)?;
@@ -229,14 +239,18 @@ fn read(
         "missing read buffer {}",
         context()
     );
-    (rec.retain)(buffer)?;
     observe_once(site, alias as u64, || {
         format!(
             "{} generation={generation} buffer={handle:?} offset=0 shader_offset=0 range={bytes} stride={stride} records={records}",
             context()
         )
     });
-    Ok(handle)
+    Ok(crate::startup_reader_draws::BufferSlice {
+        buffer: handle,
+        offset: 0,
+        range: bytes,
+        lease: buffer,
+    })
 }
 
 pub(super) fn buffers(image: usize, rec: &mut Recording<'_>) -> Result<[vk::Buffer; 2]> {

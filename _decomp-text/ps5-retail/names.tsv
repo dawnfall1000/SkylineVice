@@ -3567,8 +3567,10 @@ va	name	kind
 001A989C	LoadCasterArrayDrawableLod	code
 001A9C98	SelectProxyInstanceResource16	code
 001A9CF1	LoadProxyPrimaryResourceView16	code
+001A9E50	DrawTransientArrayModelWithBase	code
 001A9E9D	LoadProxyPrimaryArray16	code
 001A9ED9	PublishProxyPrimaryArray16	code
+001A9EFF	PackTransientArrayStride16	code
 001A9F91	PublishProxySecondaryArray16	code
 001AA111	reference___stack_chk_guard_1aa111	code
 001AADDE	call___stack_chk_fail_1aadde	code
@@ -168908,6 +168910,7 @@ va	name	kind
 06348141	reference___stack_chk_guard_6348141	code
 063483C0	reference___stack_chk_guard_63483c0	code
 06348470	call___stack_chk_fail_6348470	code
+06348480	DrawTransientCascadeArrayModels	function
 06348491	reference___stack_chk_guard_6348491	code
 06348710	reference___stack_chk_guard_6348710	code
 063487C0	call___stack_chk_fail_63487c0	code
@@ -168986,11 +168989,13 @@ va	name	kind
 0634FEFE	RestoreTransformPairDrawState	code
 0634FF1F	call___stack_chk_fail_634ff1f	code
 0634FF60	DecodeProxySecondTransform	function
+0634FFD0	DrawCarriedProxyWithStateCallbacks	function
 063500D4	reference___stack_chk_guard_63500d4	code
 06350602	reference___stack_chk_guard_6350602	code
 06350624	call___stack_chk_fail_6350624	code
 063509E0	ProxyDrawScopedTransientModel	function
 063509F1	reference___stack_chk_guard_63509f1	code
+06351015	DispatchTransientProxyInstanceArray	code
 06351215	reference___stack_chk_guard_6351215	code
 06351277	call___stack_chk_fail_6351277	code
 06351529	reference___stack_chk_guard_6351529	code
@@ -172147,6 +172152,7 @@ va	name	kind
 065386B4	reference___stack_chk_guard_65386b4	code
 0653A896	reference___stack_chk_guard_653a896	code
 0653A9E9	call___stack_chk_fail_653a9e9	code
+0653AA10	BindTransientProxyDwordVector	function
 0653AA63	LoadSynthesized256ViewForC0_0653AA63	code
 0653AB54	reference___stack_chk_guard_653ab54	code
 0653B716	reference___stack_chk_guard_653b716	code

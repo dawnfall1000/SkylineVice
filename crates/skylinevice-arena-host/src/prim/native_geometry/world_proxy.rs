@@ -74,6 +74,13 @@ pub(super) fn caster_key(mem: &dyn TitleMemory, proxy: usize) -> Result<Option<u
     }))
 }
 
+// 06350E56..0EAC reads the base key unconditionally, without the
+// 06348A0D resource flag and without the extension lookup.
+pub(super) fn transient_key(mem: &dyn TitleMemory, proxy: usize) -> Result<u64> {
+    let record = resource_record(mem, proxy)?;
+    if record == 0 { Ok(0) } else { mem.u64_at(at(record, 0x60)?) }
+}
+
 fn resource_record(mem: &dyn TitleMemory, proxy: usize) -> Result<usize> {
     let encoded = mem.u32_at(at(proxy, RESOURCE_HANDLE)?)? & 0x003F_FFFF;
     // Stock maps this sentinel to FFFFFFFF before its unchecked bitmap read.
