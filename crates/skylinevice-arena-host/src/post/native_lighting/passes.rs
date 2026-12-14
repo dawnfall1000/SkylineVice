@@ -44,6 +44,9 @@ pub enum NativeStep {
     /// Range-81 im records (036B7D81 loop) through K2's recorder; see
     /// [`IM_RECORDS_INTEGRATION_POINT`].
     ImRecords { records: u32 },
+    /// Range-82 `DispatchShadowRevealTiles` 0643D350 (036BABDB) through
+    /// `cascade_reveal_live`: 18 indirect dispatches CS137..CS154.
+    ShadowReveal { parity: u32, owner: u64 },
 }
 
 /// K2 integration point (`K2-mv15-decisions.md`): the im-record recorder lives in K2's
@@ -254,6 +257,10 @@ pub fn execute(
             }
             Action::Native(NativeStep::ImRecords { records }) => {
                 recorded += record_im_records(ctx, *records).context("MV-15 im records")?;
+            }
+            Action::Native(NativeStep::ShadowReveal { parity, owner }) => {
+                recorded += super::cascade_reveal_live::record(ctx, title, image, *parity, *owner)
+                    .context("MV-16 shadow reveal")?;
             }
             Action::Native(NativeStep::TileMaskReset) => match backend.tile_mask_reset(image)? {
                 NativeMaskReset::Recorded { groups } => {
@@ -499,6 +506,10 @@ impl LightingPass for CascadeShadowComposite {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).resolve {
+            ShadowResolve::Off => vec![off(
+                "composite",
+                "bank flag +0x61B0 bit 0 clear (036ABBAD je 036ABC96): 036ABC5A not reached",
+            )],
             ShadowResolve::Composite => vec![skip(
                 "composite",
                 "DrawTintedCascadeShadowVariant x2 + ApplyRetailRectanglePassAndDrawState x3 \
@@ -580,17 +591,26 @@ impl LightingPass for ShadowRevealTiles {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).resolve {
-            ShadowResolve::AsyncReveal => vec![skip(
+            ShadowResolve::Off => vec![off(
                 "reveal",
-                "Compute Shadow Reveal tiles (DcbDispatchIndirectWithStateFlush, [0BF1A4A0]): not native",
+                "bank flag +0x61B0 bit 0 clear (036ABBAD je 036ABC96): range-82 arm skipped",
             )],
-            ShadowResolve::AsyncOther => {
-                vec![skip(
-                    "reveal",
-                    "async classifier without scene flag 4: 036BA9B9 arm not mapped",
-                )]
-            }
-            ShadowResolve::Composite => vec![off("reveal", "composite path selected in range 71")],
+            ShadowResolve::AsyncReveal => vec![native(
+                "reveal",
+                NativeStep::ShadowReveal { parity: s.scene_parity, owner: s.classifier_owner },
+            )],
+            // Named refusal: contract N maps only the branch (036BA9B9 binds, pass record,
+            // then 06439800), not the finalizer's inputs; PreparedDirectional has no live caller.
+            ShadowResolve::AsyncOther => vec![skip(
+                "directional finalizer",
+                "owner+0x108 == 1, bank flag bit 2 clear: inline directional finalizer 036BA9B9 + \
+                 06439800 (PreparedDirectional) not mapped by contract N",
+            )],
+            ShadowResolve::Composite => vec![off(
+                "reveal",
+                "owner null or +0x108 != 1: 036ABC5A calls RenderCascadeShadowComposite 0644C9C0, \
+                 owned by MV-09",
+            )],
         }
     }
 }

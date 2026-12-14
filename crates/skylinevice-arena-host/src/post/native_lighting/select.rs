@@ -132,20 +132,27 @@ pub fn tile_classification(s: &LightingSnapshot) -> bool {
     s.aux_record_ready && s.scene_flags & 1 != 0
 }
 
-/// Range 71/82 shadow resolve (036ABBF0, 036BA937..9B3).
+/// Range 82 shadow resolve, 0369E590 036ABBAD..036BA9B3 in stock order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShadowResolve {
+    /// 036ABBAD `test byte [bank+0x61B0], 1; je 036ABC96`: cascade shadows off this frame;
+    /// neither the composite nor the reveal runs (only 00227890's declarations precede it).
+    Off,
+    /// Owner null or `owner+0x108 != 1` (036ABBF0..036ABC03): 036ABC5A calls
     /// `RenderCascadeShadowComposite` 0644C9C0 (MV-09).
     Composite,
-    /// Async classifier: label wait, then `DispatchShadowRevealTiles` 0643D350
-    /// in range 82 (MV-16).
+    /// Async classifier and bank flag bit 2 (036BA9AB): `DispatchShadowRevealTiles`
+    /// 0643D350 at 036BABDB (MV-16).
     AsyncReveal,
-    /// Async classifier without the reveal flag: 036BA9B9 arm (not mapped).
+    /// Async classifier, bit 2 clear: the inline directional finalizer 036BA9B9 + 06439800.
     AsyncOther,
 }
 
 pub fn shadow_resolve(s: &LightingSnapshot) -> ShadowResolve {
-    if s.classifier_owner == 0 || s.classifier_async != 1 {
+    // Both flag tests read the same bank `0BE85980 + 0x3360*(dword 0BED0A50 ^ 1)`.
+    if s.scene_flags & 1 == 0 {
+        ShadowResolve::Off
+    } else if s.classifier_owner == 0 || s.classifier_async != 1 {
         ShadowResolve::Composite
     } else if s.scene_flags & 4 != 0 {
         ShadowResolve::AsyncReveal

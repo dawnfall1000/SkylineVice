@@ -255,9 +255,12 @@ fn cascade_selection() {
             ..Default::default()
         })
     };
-    assert_eq!(r(0, 1, 4), ShadowResolve::Composite);
-    assert_eq!(r(OWNER, 0, 4), ShadowResolve::Composite);
-    assert_eq!(r(OWNER, 1, 4), ShadowResolve::AsyncReveal);
+    // 036ABBAD: bank flag bit 0 clear skips the whole arm, whatever the owner.
+    assert_eq!(r(OWNER, 1, 4), ShadowResolve::Off);
+    assert_eq!(r(0, 0, 0), ShadowResolve::Off);
+    assert_eq!(r(0, 1, 5), ShadowResolve::Composite);
+    assert_eq!(r(OWNER, 0, 5), ShadowResolve::Composite);
+    assert_eq!(r(OWNER, 1, 5), ShadowResolve::AsyncReveal);
     assert_eq!(r(OWNER, 1, 1), ShadowResolve::AsyncOther);
 }
 
@@ -351,7 +354,22 @@ fn pass_plans_follow_stock_order() {
         actions(&CascadeShadowComposite.plan(&g, &s)),
         [("composite", 'O')]
     );
-    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'S')]);
+    let reveal = ShadowRevealTiles.plan(&g, &s);
+    assert_eq!(actions(&reveal), [("reveal", 'N')]);
+    assert_eq!(
+        reveal[0].action,
+        Action::Native(NativeStep::ShadowReveal { parity: s.scene_parity, owner: OWNER })
+    );
+    // Bit 2 clear: the directional finalizer arm is refused by name, composite stays off.
+    async_title.put_u32(Addr::Global(scene_flags_va(0)), 0b001);
+    let s = LightingSnapshot::capture(&async_title).unwrap();
+    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("directional finalizer", 'S')]);
+    assert_eq!(actions(&CascadeShadowComposite.plan(&g, &s)), [("composite", 'O')]);
+    // Bit 0 clear (036ABBAD): neither the composite nor the reveal arm runs.
+    async_title.put_u32(Addr::Global(scene_flags_va(0)), 0b100);
+    let s = LightingSnapshot::capture(&async_title).unwrap();
+    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'O')]);
+    assert_eq!(actions(&CascadeShadowComposite.plan(&g, &s)), [("composite", 'O')]);
     // Legacy lighting off.
     let mut dark = world_title();
     dark.put_f32(Addr::Ptr(SETTINGS + LEGACY_INTENSITY), 0.0);
