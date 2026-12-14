@@ -1,10 +1,23 @@
 //! Candidate model ranges before alternate callbacks and material setup.
 //! Preserve the member index even when several entries share one drawable.
 use super::*;
-use crate::native_geometry::depth_lists::{AlternateSpan, alternate_spans};
+use crate::native_geometry::depth_lists::{AlternateSpan, alternate_spans, caster_alternate};
+use crate::native_geometry::depth_lists::depth_transform;
+
+/// One stock call in 0638B780 order.
+#[derive(Debug)]
+pub(crate) enum Step {
+    /// 07D14890 -> 07D12840 -> 003324B0 with the child pair.
+    Child(Batch),
+    /// 037492A0 member call: 07D1B230 runs first, even when 003324B0
+    /// then selects nothing (lane above 3 or a null list).
+    Member { item: usize, member: (u32, usize), batch: Option<Batch> },
+    /// A stock route that has no native owner yet.
+    Pending(String),
+}
 
 #[derive(Debug)]
-pub(super) struct Batch {
+pub(crate) struct Batch {
     item: usize,
     member: Option<(u32, usize)>,
     drawable: usize,
@@ -14,6 +27,7 @@ pub(super) struct Batch {
     mask: u32,
     flags: u8,
     transform: Option<[u8; 128]>,
+    planes: Option<[[f32; 4]; 4]>,
     models: Vec<(u16, Vec<AlternateSpan>)>,
 }
 
@@ -50,6 +64,7 @@ impl Batch {
             mask,
             flags,
             transform: None,
+            planes: None,
             models: Vec::new(),
         };
         // 00316860 and 00309B60 both require the two mask intersections.
@@ -82,6 +97,32 @@ impl Batch {
             }
         }
         Ok(Some(batch))
+    }
+
+    fn with_pair(mut self, (pair, planes): ([u8; 128], [[f32; 4]; 4])) -> Self {
+        self.transform = Some(pair);
+        self.planes = Some(planes);
+        self
+    }
+
+    /// The native 003324B0 request, or the reason it cannot be issued.
+    pub(crate) fn draw(&self) -> std::result::Result<Option<caster_alternate::Draw>, String> {
+        let spans: Vec<_> = self.models.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
+        if spans.is_empty() {
+            return Ok(None);
+        }
+        // 0033078F keeps the incoming pair for the flag 8 / member+38h sentinel.
+        let (Some(pair), Some(planes)) = (self.transform, self.planes) else {
+            return Err(format!("incoming 0032AF00 pair for sentinel member {self}"));
+        };
+        Ok(Some(caster_alternate::Draw {
+            item: self.item,
+            drawable: self.drawable,
+            view: self.view,
+            pair,
+            planes,
+            spans,
+        }))
     }
 }
 
@@ -118,6 +159,7 @@ impl std::fmt::Display for Batch {
     }
 }
 
+/// `camera` is [TLS-20h], the 002EB080 camera for both the pair and planes.
 pub(super) fn candidates(
     m: &dyn TitleMemory,
     obj: usize,
@@ -126,13 +168,22 @@ pub(super) fn candidates(
     methods: &[PendingChild],
     camera: usize,
     tls: usize,
-) -> Result<Vec<Batch>> {
+) -> Result<Vec<Step>> {
     let view = caster_view::selected(m, obj, view)?;
     let mut batches = Vec::new();
     for child in methods {
+        let known = matches!(child.gate, 0x07d12110 | 0x07d151e0)
+            && matches!(child.draw, 0x07d14890 | 0x0032af00);
+        if !known {
+            batches.push(Step::Pending(format!(
+                "item={:x} gate={:x} draw={:x} unmapped",
+                child.item, child.gate, child.draw
+            )));
+            continue;
+        }
         for draw in &child.draws {
             let mut add = |drawable, member| -> Result<()> {
-                if let Some(mut batch) = Batch::select(
+                if let Some(batch) = Batch::select(
                     m,
                     child.item,
                     member,
@@ -142,12 +193,9 @@ pub(super) fn candidates(
                     view,
                     selector,
                 )? {
-                    batch.transform = Some(
-                        crate::native_geometry::depth_lists::depth_transform::alternate_child_pair(
-                            m, camera, obj, tls, child.item,
-                        )?,
-                    );
-                    batches.push(batch);
+                    let pair =
+                        depth_transform::alternate_child_pair_planes(m, camera, obj, tls, child.item)?;
+                    batches.push(Step::Child(batch.with_pair(pair)));
                 }
                 Ok(())
             };
@@ -160,38 +208,87 @@ pub(super) fn candidates(
                 }
             }
         }
-        // 037496D1 uses FFFF after the member predicate and matrix callback.
-        // This is the pre-callback list only. A candidate is never a receipt.
-        if let (Some(route), Some(caster_members::Selection::Ordinary { members })) =
-            (&child.route, &child.selection)
-            && route.predicate == Some(0x07d1b230)
-        {
-            for &member in members {
-                if let Some(mut batch) = Batch::select(
-                    m,
-                    child.item,
-                    Some(member),
-                    route.drawable,
-                    route.lane,
-                    u16::MAX,
-                    view,
-                    selector,
-                )? {
+        if child.extra_pending {
+            batches.push(Step::Pending(format!(
+                "item={:x} 07D14E24 third child call unmapped",
+                child.item
+            )));
+        }
+        if child.draw != 0x0032af00 {
+            continue;
+        }
+        match (&child.selection, child.member_method, &child.route) {
+            (Some(caster_members::Selection::Special { count }), ..) => {
+                batches.push(Step::Pending(format!(
+                    "item={:x} 0032B052 special member route count={count}",
+                    child.item
+                )));
+            }
+            (_, Some(method), _) if method != 0x037492a0 => {
+                batches.push(Step::Pending(format!(
+                    "item={:x} member method {method:x} unmapped",
+                    child.item
+                )));
+            }
+            // 037494xx: no resident drawable or a lane above 127 returns zero
+            // before the predicate.
+            (_, _, Some(route)) if route.predicate.is_none() => {}
+            (_, _, Some(route)) if route.predicate != Some(0x07d1b230) => {
+                batches.push(Step::Pending(format!(
+                    "item={:x} member predicate {:x?} unmapped",
+                    child.item, route.predicate
+                )));
+            }
+            (Some(caster_members::Selection::Ordinary { members }), _, Some(route)) => {
+                // 037496D1 uses FFFF after the member predicate and matrix callback.
+                for &member in members {
+                    let batch = Batch::select(
+                        m,
+                        child.item,
+                        Some(member),
+                        route.drawable,
+                        route.lane,
+                        u16::MAX,
+                        view,
+                        selector,
+                    )?;
                     // 0033078F preserves the incoming pair for the sentinel.
                     // Only the ordinary callback reads the member's +58h pair.
-                    if batch.flags & 8 == 0 || m.u32_at(member.1 + 0x38)? != u32::MAX {
-                        batch.transform = Some(
-                            crate::native_geometry::depth_lists::depth_transform::ordinary_member_pair(
+                    let batch = match batch {
+                        Some(batch)
+                            if batch.flags & 8 == 0 || m.u32_at(member.1 + 0x38)? != u32::MAX =>
+                        {
+                            Some(batch.with_pair(depth_transform::ordinary_member_pair_planes(
                                 m, camera, member.1,
-                            )?,
-                        );
-                    }
-                    batches.push(batch);
+                            )?))
+                        }
+                        other => other,
+                    };
+                    batches.push(Step::Member { item: child.item, member, batch });
                 }
             }
+            _ => batches.push(Step::Pending(format!(
+                "item={:x} member route missing selection={:?} route={:?}",
+                child.item, child.selection, child.route
+            ))),
         }
     }
     Ok(batches)
+}
+
+impl std::fmt::Display for Step {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Child(batch) => write!(out, "child {batch}"),
+            Self::Member { member, batch: Some(batch), .. } => {
+                write!(out, "member {member:x?} {batch}")
+            }
+            Self::Member { item, member, batch: None } => {
+                write!(out, "member item={item:x} {member:x?} no range")
+            }
+            Self::Pending(reason) => write!(out, "pending {reason}"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -222,6 +319,74 @@ mod tests {
         for view in [0x101, 0x202] {
             assert!(read(0xffff, view)?.unwrap().models.is_empty());
         }
+        Ok(())
+    }
+
+    fn member_child(selection: caster_members::Selection, predicate: Option<usize>) -> PendingChild {
+        let initial = caster_resident::Choice { drawable: 0x20000, state: 3, lane: 0 };
+        PendingChild {
+            item: 0x10000,
+            route: Some(MemberRoute {
+                initial,
+                biased: false,
+                drawable: 0x20000,
+                lane: 0,
+                predicate,
+            }),
+            gate: 0x07d151e0,
+            draw: 0x0032af00,
+            draws: Vec::new(),
+            extra_pending: false,
+            selection: Some(selection),
+            member_method: Some(0x037492a0),
+            ptr18: None,
+            ptr60: None,
+            ptr70: None,
+        }
+    }
+
+    #[test]
+    fn member_steps_keep_predicate_calls_and_name_unmapped_routes() -> Result<()> {
+        let m = FakeMemory::default();
+        let members = vec![(0, 0x30000), (2, 0x30000)];
+        let run = |child: PendingChild| candidates(&m, 0x50000, 0x201, 3, &[child], 0x60000, 0x90000);
+        let ordinary = || caster_members::Selection::Ordinary { members: members.clone() };
+        // A null lane list still runs 07D1B230 for every member.
+        let steps = run(member_child(ordinary(), Some(0x07d1b230)))?;
+        assert_eq!(steps.len(), 2);
+        for (step, expected) in steps.iter().zip(&members) {
+            assert!(matches!(step, Step::Member { item: 0x10000, member, batch: None } if member == expected));
+        }
+        assert!(run(member_child(ordinary(), None))?.is_empty());
+        let steps = run(member_child(ordinary(), Some(0x1234)))?;
+        assert!(matches!(steps.as_slice(), [Step::Pending(_)]));
+        let steps = run(member_child(caster_members::Selection::Special { count: 4 }, None))?;
+        assert!(matches!(steps.as_slice(), [Step::Pending(reason)] if reason.contains("0032B052")));
+        let mut unknown = member_child(ordinary(), Some(0x07d1b230));
+        unknown.gate = 0x1234;
+        let steps = run(unknown)?;
+        assert!(matches!(steps.as_slice(), [Step::Pending(reason)] if reason.contains("unmapped")));
+        Ok(())
+    }
+
+    #[test]
+    fn sentinel_member_without_pair_is_named_pending() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u64(0x20050, 0x30000)?;
+        m.put_u32(0x20080, 0x201)?;
+        m.put_u64(0x30000, 0x40000)?;
+        m.write(0x30008, &1u16.to_le_bytes())?;
+        m.put_u64(0x40000, 0x50000)?;
+        m.write(0x50036, &2u16.to_le_bytes())?;
+        let batch = Batch::select(&m, 0x10000, Some((0, 0x70000)), 0x20000, 0, 0xffff, 0x201, 1)?
+            .unwrap();
+        assert!(batch.draw().unwrap_err().contains("sentinel"));
+        let draw = batch.with_pair(([7; 128], [[1.; 4]; 4])).draw().unwrap().unwrap();
+        assert_eq!(
+            (draw.item, draw.drawable, draw.view, draw.pair),
+            (0x10000, 0x20000, 0x201, [7; 128])
+        );
+        assert_eq!(draw.spans.len(), 1);
         Ok(())
     }
 }

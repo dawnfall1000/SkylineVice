@@ -290,13 +290,23 @@ fn alternate_methods(
     Ok(methods)
 }
 
+pub(crate) use caster_batches::Step;
+
+/// 0638A010 after its early returns.
+pub(super) enum Alternate {
+    Empty,
+    /// Stock calls in 0638B780 order, with the parent description for logs.
+    Steps(Vec<Step>, String),
+    Pending(String),
+}
+
 pub(super) fn alternate(
     m: &dyn TitleMemory,
     obj: usize,
     p: DrawParams,
     tls: usize,
     camera: usize,
-) -> Result<Option<String>> {
+) -> Result<Alternate> {
     // 0638A01D precedes even the early returns of 0638A060.
     let image = services::job_env()?.image;
     let state = thread_render_state::current().context("missing alternate render state")?;
@@ -311,29 +321,54 @@ pub(super) fn alternate(
     );
     ensure!((23..=26).contains(&p.job), "alternate outside cascade");
     if m.u8_at(obj + 0xb06)? & 8 == 0 || m.u32_at(obj + 0x844)? == 0 {
-        return Ok(None);
+        return Ok(Alternate::Empty);
     }
     let use_proxy = m.u8_at(obj + 0xb08)? & 1 != 0;
     let Some(lod) = alternate_lod(p.input, use_proxy, m.u8_at(obj + 0x121)?) else {
-        return Ok(None);
+        return Ok(Alternate::Empty);
     };
     let methods = alternate_methods(m, obj, p.job, tls)?;
     if methods.is_empty() {
-        return Ok(None);
+        return Ok(Alternate::Empty);
     }
-    if p.input == 1 {
-        let batches = m.u32_at(tls - 0x12d0).and_then(|selector| {
-            caster_batches::candidates(m, obj, p.view_kind, selector, &methods, camera, tls)
-        });
-        sv_core::startup_guard_log::observe_once("alternate model ranges", obj as u64, || {
-            match batches {
-                Ok(selected) => format!("obj={obj:x} before callbacks [{}]",
-                    selected.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")),
-                Err(error) => format!("obj={obj:x} pending {error:#}"),
-            }
+    let detail = describe(m, obj, p, lod, use_proxy, &methods)?;
+    if p.input != 1 {
+        return Ok(Alternate::Pending(format!("input {} route unmapped {detail}", p.input)));
+    }
+    // A3: every 002EB080 site in the walk uses [TLS-20h].
+    let active = m.u64_at(tls - 32)? as usize;
+    if active != camera {
+        sv_core::startup_guard_log::observe_once("alternate camera", obj as u64, || {
+            format!("obj={obj:x} active camera {active:x} differs from cascade camera {camera:x}")
         });
     }
-    Ok(Some(format!(
+    let steps = m.u32_at(tls - 0x12d0).and_then(|selector| {
+        caster_batches::candidates(m, obj, p.view_kind, selector, &methods, active, tls)
+    });
+    sv_core::startup_guard_log::observe_once("alternate model ranges", obj as u64, || {
+        match &steps {
+            Ok(selected) => format!(
+                "obj={obj:x} steps [{}]",
+                selected.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+            ),
+            Err(error) => format!("obj={obj:x} pending {error:#}"),
+        }
+    });
+    Ok(match steps {
+        Ok(steps) => Alternate::Steps(steps, detail),
+        Err(error) => Alternate::Pending(format!("{error:#} {detail}")),
+    })
+}
+
+fn describe(
+    m: &dyn TitleMemory,
+    obj: usize,
+    p: DrawParams,
+    lod: u8,
+    use_proxy: bool,
+    methods: &[PendingChild],
+) -> Result<String> {
+    Ok(format!(
         "alternate obj={obj:x} drawable={:x} input={:x} kind={} flags={:x} lane={:x} lod={lod} proxy_lod={use_proxy} count844={} bits={:x} parent374={:x} parentB07={:x} methods={methods:x?}",
         m.u64_at(obj + 8)?,
         p.input,
@@ -344,7 +379,7 @@ pub(super) fn alternate(
         m.u64_at(obj + 0x123)?,
         m.u8_at(obj + 0x374)?,
         m.u8_at(obj + 0xb07)?
-    )))
+    ))
 }
 
 pub(super) fn carried(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Result<String> {

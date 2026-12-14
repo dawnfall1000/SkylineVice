@@ -27,6 +27,11 @@ impl Batch {
         })
     }
 
+    /// One alternate range: every packet shares the pair its caller built.
+    pub(super) fn fixed(pair: [u8; 128], packets: &[Packet]) -> Self {
+        Self::collect(packets.iter().map(|p| p.item.proxy), |_| Ok(pair))
+    }
+
     // A carried draw owns one proxy, with potentially distinct poses per model.
     pub(super) fn capture_carried(
         mem: &dyn TitleMemory,
