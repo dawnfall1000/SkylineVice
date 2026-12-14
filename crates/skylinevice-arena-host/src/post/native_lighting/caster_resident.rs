@@ -10,15 +10,18 @@ pub(super) struct Choice {
     pub(super) lane: u8,
 }
 
+/// The drawable pointer at `item+slot` when its handle at `item+id` is resident.
+pub(super) fn resident(m: &dyn TitleMemory, item: usize, slot: usize, id: usize) -> Result<usize> {
+    let drawable = m.u64_at(item + slot)? as usize;
+    if drawable != 0 && resident_type_one(m, m.u32_at(item + id)?)? {
+        return Ok(drawable);
+    }
+    Ok(0)
+}
+
 pub(super) fn select(m: &dyn TitleMemory, parent: usize, item: usize) -> Result<Choice> {
     let lane = m.u8_at(item.checked_add(0x40).context("alternate child lane")?)?;
-    let resident = |slot: usize, id: usize| -> Result<usize> {
-        let drawable = m.u64_at(item + slot)? as usize;
-        if drawable != 0 && resident_type_one(m, m.u32_at(item + id)?)? {
-            return Ok(drawable);
-        }
-        Ok(0)
-    };
+    let resident = |slot: usize, id: usize| resident(m, item, slot, id);
     let primary = if m.u8_at(item + 0x3c)? == 1 {
         resident(0x18, 0x30)?
     } else {
