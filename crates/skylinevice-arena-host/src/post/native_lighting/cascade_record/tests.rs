@@ -234,16 +234,16 @@ fn shadow_binding_range_and_lease_join_catches_reused_native_address() {
             write: true,
         }],
     };
-    assert!(validate_packet(&packet, &[]).is_err());
+    assert!(validate_packet(&packet, &StorageWrites::default()).is_err());
     let mut good = packet;
     if let InputUse::Buffer { lease: actual, .. } = &mut good.uses[0] {
         *actual = lease;
     }
-    validate_packet(&good, &[]).unwrap();
+    validate_packet(&good, &StorageWrites::default()).unwrap();
     if let InputUse::Buffer { span, .. } = &mut good.uses[0] {
         span.bytes = 65;
     }
-    assert!(validate_packet(&good, &[]).is_err());
+    assert!(validate_packet(&good, &StorageWrites::default()).is_err());
 }
 
 #[test]
@@ -327,13 +327,13 @@ fn shadow_duplicate_resource_paths_require_each_actual_binding_range_and_lease()
             write: false,
         });
     }
-    validate_packet(&packet, &[]).unwrap();
+    validate_packet(&packet, &StorageWrites::default()).unwrap();
     let second = packet.uses.pop().unwrap();
-    assert!(validate_packet(&packet, &[]).is_err());
+    assert!(validate_packet(&packet, &StorageWrites::default()).is_err());
     packet.uses.push(second);
-    validate_packet(&packet, &[]).unwrap();
+    validate_packet(&packet, &StorageWrites::default()).unwrap();
     packet.bindings.pop();
-    assert!(validate_packet(&packet, &[]).is_err());
+    assert!(validate_packet(&packet, &StorageWrites::default()).is_err());
 }
 
 #[test]
@@ -525,6 +525,20 @@ fn shadow_write_only_storage_is_decided_from_lowered_spirv_uses() {
     assert!(!spirv_binding_write_only(&broken, 0, 4));
 }
 
+fn write_only(paths: &[ResourcePath]) -> StorageWrites {
+    StorageWrites {
+        write_only: paths.to_vec(),
+        preserving: Vec::new(),
+    }
+}
+
+fn preserving(paths: &[ResourcePath]) -> StorageWrites {
+    StorageWrites {
+        write_only: Vec::new(),
+        preserving: paths.to_vec(),
+    }
+}
+
 fn storage_output(lease: &Lease) -> ImageInput {
     ImageInput {
         engine_backing: 0x40,
@@ -580,12 +594,16 @@ fn storage_packet(write: bool) -> BindingPacket {
 fn shadow_write_only_output_needs_no_producer_but_read_storage_does() {
     let path = ResourcePath::user(2, 0x60);
     // Without reflection proof every image still needs a producer.
-    assert!(validate_packet(&storage_packet(true), &[]).is_err());
-    validate_packet(&storage_packet(true), std::slice::from_ref(&path)).unwrap();
+    assert!(validate_packet(&storage_packet(true), &write_only(&[])).is_err());
+    validate_packet(&storage_packet(true), &write_only(std::slice::from_ref(&path))).unwrap();
     // A use not marked as a write is never admitted without a producer.
-    assert!(validate_packet(&storage_packet(false), std::slice::from_ref(&path)).is_err());
+    assert!(
+        validate_packet(&storage_packet(false), &write_only(std::slice::from_ref(&path))).is_err()
+    );
     // Another reflected path's proof does not cover this one.
-    assert!(validate_packet(&storage_packet(true), &[ResourcePath::user(2, 0x40)]).is_err());
+    assert!(
+        validate_packet(&storage_packet(true), &write_only(&[ResourcePath::user(2, 0x40)])).is_err()
+    );
     assert!(overwrites_without_producer(&path, true, true, std::slice::from_ref(&path)));
     assert!(!overwrites_without_producer(&path, false, true, std::slice::from_ref(&path)));
     assert!(!overwrites_without_producer(&path, true, false, std::slice::from_ref(&path)));
@@ -611,4 +629,171 @@ fn shadow_overwrite_discards_only_untracked_ranges() {
         mip0,
         &[(0, 3, 0, 1, Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))]
     ));
+}
+
+// CS131 binding 0 shape (R16G16 image, dmask=1 stores): OpImageRead at the
+// store coordinate, OpCompositeExtract of the kept channels, OpCompositeConstruct
+// with the new R value, OpImageWrite at the same coordinate id.
+// Ids: 8 = loaded image, 10 = coordinate, 13 = read texel, 16 = new R value.
+const RMW_READ: &[u32] = &[98, 20, 13, 8, 10];
+const RMW_KEEP_G: &[u32] = &[81, 21, 14, 13, 1];
+const RMW_KEEP_B: &[u32] = &[81, 21, 18, 13, 2];
+const RMW_TEXEL: &[u32] = &[80, 20, 15, 16, 14, 18, 18];
+
+#[test]
+fn shadow_storage_access_separates_write_only_channel_preserving_and_reads() {
+    use StorageAccess::*;
+    let written = storage_module(&[&[99, 8, 10, 11], &[104, 12, 13, 8]]);
+    assert_eq!(spirv_storage_access(&written, 0, 4), WriteOnly);
+    let rmw = storage_module(&[
+        &[104, 12, 30, 8],
+        RMW_READ,
+        RMW_KEEP_G,
+        RMW_KEEP_B,
+        RMW_TEXEL,
+        &[99, 8, 10, 15],
+    ]);
+    assert_eq!(spirv_storage_access(&rmw, 0, 4), ChannelPreserving);
+    assert!(!spirv_binding_write_only(&rmw, 0, 4));
+    // A second load of the same variable is the same image.
+    let reloaded = storage_module(&[
+        RMW_READ,
+        RMW_KEEP_G,
+        RMW_TEXEL,
+        &[61, 5, 9, 7],
+        &[99, 9, 10, 15],
+    ]);
+    assert_eq!(spirv_storage_access(&reloaded, 0, 4), ChannelPreserving);
+    // Written back at another coordinate id: a real read of another texel.
+    let moved = storage_module(&[RMW_READ, RMW_KEEP_G, RMW_TEXEL, &[99, 8, 17, 15]]);
+    assert_eq!(spirv_storage_access(&moved, 0, 4), ReadsContents);
+    // A kept channel also feeds arithmetic (OpFAdd): the contents are read.
+    let computed = storage_module(&[
+        RMW_READ,
+        RMW_KEEP_G,
+        &[129, 21, 19, 14, 14],
+        RMW_TEXEL,
+        &[99, 8, 10, 15],
+    ]);
+    assert_eq!(spirv_storage_access(&computed, 0, 4), ReadsContents);
+    // The read value reaches another image's write.
+    let other = storage_module(&[RMW_READ, RMW_KEEP_G, RMW_TEXEL, &[99, 40, 10, 15]]);
+    assert_eq!(spirv_storage_access(&other, 0, 4), ReadsContents);
+    // A read never written back (dead or consumed elsewhere) is a read.
+    let dead = storage_module(&[&[99, 8, 10, 11], &[98, 12, 13, 8, 10]]);
+    assert_eq!(spirv_storage_access(&dead, 0, 4), ReadsContents);
+    // Image operands on the read (e.g. Sample) are not the plain dmask form.
+    let operands = storage_module(&[
+        &[98, 20, 13, 8, 10, 0x40, 22],
+        RMW_KEEP_G,
+        RMW_TEXEL,
+        &[99, 8, 10, 15],
+    ]);
+    assert_eq!(spirv_storage_access(&operands, 0, 4), ReadsContents);
+    // Channels of two different reads mixed into one texel.
+    let mixed = storage_module(&[
+        RMW_READ,
+        &[98, 20, 23, 8, 24],
+        RMW_KEEP_G,
+        &[81, 21, 25, 23, 2],
+        &[80, 20, 15, 16, 14, 25, 25],
+        &[99, 8, 10, 15],
+    ]);
+    assert_eq!(spirv_storage_access(&mixed, 0, 4), ReadsContents);
+    // The read value used as the coordinate of the write.
+    let indexed = storage_module(&[RMW_READ, RMW_KEEP_G, &[99, 8, 14, 11]]);
+    assert_eq!(spirv_storage_access(&indexed, 0, 4), ReadsContents);
+    // Read-modify-write without any OpImageWrite cannot exist; unwritten.
+    let unwritten = storage_module(&[RMW_READ, RMW_KEEP_G, RMW_TEXEL]);
+    assert_eq!(spirv_storage_access(&unwritten, 0, 4), ReadsContents);
+    // Another binding is not classified by this one's uses.
+    assert_eq!(spirv_storage_access(&rmw, 0, 3), ReadsContents);
+}
+
+#[test]
+fn shadow_channel_preserving_output_is_admitted_without_producer_but_true_read_is_not() {
+    let path = ResourcePath::user(2, 0x60);
+    // MV-08 CS131 USER[2]+0x60: preserved channels need previous contents only.
+    validate_packet(&storage_packet(true), &preserving(std::slice::from_ref(&path))).unwrap();
+    assert!(preserves_previous_contents(
+        &path,
+        true,
+        true,
+        &preserving(std::slice::from_ref(&path))
+    ));
+    // Not a storage write: never admitted without a producer.
+    assert!(
+        validate_packet(&storage_packet(false), &preserving(std::slice::from_ref(&path))).is_err()
+    );
+    assert!(!preserves_previous_contents(
+        &path,
+        false,
+        true,
+        &preserving(std::slice::from_ref(&path))
+    ));
+    // A true read (classified ReadsContents, so in neither list) still needs
+    // its producer; another path's proof does not cover it.
+    assert!(validate_packet(&storage_packet(true), &StorageWrites::default()).is_err());
+    assert!(
+        validate_packet(&storage_packet(true), &preserving(&[ResourcePath::user(2, 0x40)])).is_err()
+    );
+    // Preserving is not write-only: the discard path is not taken for it.
+    assert!(!overwrites_without_producer(
+        &path,
+        true,
+        true,
+        &preserving(std::slice::from_ref(&path)).write_only
+    ));
+}
+
+#[test]
+fn shadow_channel_preserving_contents_come_from_tracker_or_first_use_clear() {
+    let mip0 = vk::ImageSubresourceRange::default()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .level_count(1)
+        .layer_count(1);
+    // Tracked contents from any earlier frame or pass: keep their layout edge.
+    for layout in [
+        vk::ImageLayout::GENERAL,
+        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+    ] {
+        assert_eq!(
+            preserved_contents_plan(mip0, &[(0, 3, 0, 1, Some(layout))]).unwrap(),
+            PreservedPlan::Tracked
+        );
+    }
+    // Never had contents (absent, untracked or UNDEFINED): first-use clear.
+    assert_eq!(
+        preserved_contents_plan(mip0, &[]).unwrap(),
+        PreservedPlan::FirstUseClear
+    );
+    assert_eq!(
+        preserved_contents_plan(mip0, &[(0, 3, 0, 1, None)]).unwrap(),
+        PreservedPlan::FirstUseClear
+    );
+    assert_eq!(
+        preserved_contents_plan(mip0, &[(0, 1, 0, 1, Some(vk::ImageLayout::UNDEFINED))]).unwrap(),
+        PreservedPlan::FirstUseClear
+    );
+    // Other mips tracked do not cover mip0.
+    assert_eq!(
+        preserved_contents_plan(mip0, &[(1, 2, 0, 1, Some(vk::ImageLayout::GENERAL))]).unwrap(),
+        PreservedPlan::FirstUseClear
+    );
+    // Partly tracked: neither clear nor discard keeps the tracked cell.
+    let two = mip0.level_count(2);
+    assert!(preserved_contents_plan(two, &[(1, 1, 0, 1, Some(vk::ImageLayout::GENERAL))]).is_err());
+    assert_eq!(
+        preserved_contents_plan(two, &[(0, 2, 0, 1, Some(vk::ImageLayout::GENERAL))]).unwrap(),
+        PreservedPlan::Tracked
+    );
+    // vkCmdClearColorImage needs TRANSFER_DST usage on a color range.
+    let lease: Lease = Arc::new(6u8);
+    let mut image = storage_output(&lease);
+    assert!(ensure_first_use_clearable(&image).is_err());
+    image.usage |= vk::ImageUsageFlags::TRANSFER_DST;
+    ensure_first_use_clearable(&image).unwrap();
+    image.range.aspect_mask = vk::ImageAspectFlags::DEPTH;
+    assert!(ensure_first_use_clearable(&image).is_err());
 }

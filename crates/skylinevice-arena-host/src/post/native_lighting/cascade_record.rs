@@ -899,6 +899,146 @@ impl ImageInput {
         }
         Ok(())
     }
+    /// Channel-preserving storage write: the lowered stage reads each texel
+    /// only to write its unselected channels back (RDNA partial-dmask store),
+    /// so the bound range keeps its previous contents. Tracked contents
+    /// transition from their tracked layout (never UNDEFINED). A range that
+    /// never had contents is first offered to its creating owner's pending
+    /// first-init clear; otherwise it is cleared once to zero here (stock
+    /// preserves the allocation's contents there; a native allocation has
+    /// none), then used as GENERAL storage read/write.
+    fn preserve_on(
+        &self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        path: &ResourcePath,
+    ) -> Result<()> {
+        let runs = startup_reader_chokes::tracked_runs(image_base, self.image)?;
+        if preserved_contents_plan(self.range, &runs)? == PreservedPlan::FirstUseClear {
+            ensure_first_use_clearable(self)?;
+            let owner_cleared =
+                startup_reader_chokes::drain_first_init_of(rec, image_base, self.image)?;
+            let runs = startup_reader_chokes::tracked_runs(image_base, self.image)?;
+            let cleared_here = if owner_cleared
+                && preserved_contents_plan(self.range, &runs)? == PreservedPlan::Tracked
+            {
+                false
+            } else {
+                self.clear_first_use(rec, image_base)?;
+                true
+            };
+            let (image, format, range) = (self.image, self.format, self.range);
+            sv_core::startup_guard_log::observe_once(
+                "shadow channel-preserving storage first use",
+                image.as_raw(),
+                || {
+                    format!(
+                        "{path:?} image {image:?} {format:?} mip{}+{} layer{}+{}: no previous contents; \
+                         {} before the read-modify-write dispatch (stock preserves allocation contents)",
+                        range.base_mip_level,
+                        range.level_count,
+                        range.base_array_layer,
+                        range.layer_count,
+                        if cleared_here {
+                            "cleared to zero"
+                        } else {
+                            "initialised by its owner's pending first-init clear"
+                        }
+                    )
+                },
+            );
+        }
+        self.use_on(rec, image_base, true, true)
+    }
+    /// UNDEFINED -> TRANSFER_DST_OPTIMAL (discard: nothing to keep, after all
+    /// earlier memory writes), vkCmdClearColorImage of exactly the bound
+    /// range. The tracker then holds CLEAR/TRANSFER_WRITE, so the following
+    /// use_on emits the TRANSFER_DST -> GENERAL compute read/write barrier.
+    fn clear_first_use(&self, rec: &mut Recording<'_>, image_base: usize) -> Result<()> {
+        let state = AccessState {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        startup_reader_chokes::apply_image_discard(
+            rec,
+            image_base,
+            self.image,
+            self.format,
+            Some((self.total_mips, self.total_layers)),
+            SubRange {
+                mip0: self.range.base_mip_level,
+                mips: self.range.level_count,
+                layer0: self.range.base_array_layer,
+                layers: self.range.layer_count,
+                aspect: AspectClass::Color,
+            },
+            state,
+            &self.lease,
+        )?;
+        // All-zero bits are zero in every float, UNORM/SNORM and integer
+        // interpretation of the clear color union.
+        unsafe {
+            rec.device.cmd_clear_color_image(
+                rec.command,
+                self.image,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                &vk::ClearColorValue { uint32: [0; 4] },
+                &[self.range],
+            )
+        };
+        Ok(())
+    }
+}
+
+/// How a channel-preserving storage write gets its previous contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PreservedPlan {
+    /// Every bound cell has tracked contents (any earlier frame or pass).
+    Tracked,
+    /// No bound cell ever had contents: clear once before the dispatch.
+    FirstUseClear,
+}
+
+/// Partially tracked ranges are refused by name: a clear would destroy the
+/// tracked cells and an UNDEFINED transition would discard them.
+fn preserved_contents_plan(
+    range: vk::ImageSubresourceRange,
+    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+) -> Result<PreservedPlan> {
+    if require_tracked_image_range(range, runs).is_ok() {
+        return Ok(PreservedPlan::Tracked);
+    }
+    ensure!(
+        range.level_count != 0 && range.layer_count != 0,
+        "empty channel-preserving storage range"
+    );
+    ensure!(
+        range_untracked(range, runs),
+        "channel-preserving storage range mip{}+{} layer{}+{} is only partly tracked; \
+         neither a clear nor an UNDEFINED transition keeps the tracked cells",
+        range.base_mip_level,
+        range.level_count,
+        range.base_array_layer,
+        range.layer_count
+    );
+    Ok(PreservedPlan::FirstUseClear)
+}
+
+/// vkCmdClearColorImage needs a color image created with TRANSFER_DST.
+fn ensure_first_use_clearable(image: &ImageInput) -> Result<()> {
+    ensure!(
+        image.range.aspect_mask == vk::ImageAspectFlags::COLOR,
+        "first-use clear needs a color range, got {:?}",
+        image.range.aspect_mask
+    );
+    ensure!(
+        image.usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
+        "first-use clear of {:?} needs TRANSFER_DST usage, image has {:?}",
+        image.image,
+        image.usage
+    );
+    Ok(())
 }
 
 /// Immutable mounted texture publication. This preserves the existing upload
@@ -1058,9 +1198,10 @@ pub struct PreparedCompute {
     groups: [u32; 3],
     mounted_publication: NonZeroU64,
     writable_paths: Vec<ResourcePath>,
-    /// Reflected storage images the lowered SPIR-V only writes (never reads).
-    /// Only these may be admitted without an earlier content producer.
-    write_only_paths: Vec<ResourcePath>,
+    /// Reflected storage images the lowered SPIR-V only writes (never reads),
+    /// and those it rewrites while preserving unselected channels. Only these
+    /// may be admitted without an earlier content producer this frame.
+    storage_writes: StorageWrites,
     indirect_limits: [u32; 3],
     balance: Option<(Arc<super::interface::SelectedPass>, Arc<()>)>,
     frame: Option<super::interface::FrameIdentity>,
@@ -1236,7 +1377,7 @@ impl PreparedCompute {
             "selected shadow dispatch grid is empty; not a recorded output"
         );
         require_original_stage_without_arrays(&lowered)?;
-        let write_only_paths = write_only_storage_paths(&lowered);
+        let storage_writes = StorageWrites::of(&lowered);
         let mut packet = make(&lowered)?;
         ensure!(
             matches!(program, ShadowProgram::Processing(_))
@@ -1258,7 +1399,7 @@ impl PreparedCompute {
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }
-        validate_packet(&packet, &write_only_paths)?;
+        validate_packet(&packet, &storage_writes)?;
         let writable_paths = lowered
             .descriptors
             .iter()
@@ -1293,7 +1434,7 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             writable_paths,
-            write_only_paths,
+            storage_writes,
             indirect_limits,
             balance: None,
             frame: source.as_ref().map(|s| s.frame()),
@@ -1336,7 +1477,7 @@ impl PreparedCompute {
             "CS124 selected source differs from its immutable transformed identity"
         );
         // The balance stage keeps its producer requirement for every image.
-        validate_packet(&packet, &[])?;
+        validate_packet(&packet, &StorageWrites::default())?;
         let list = selected
             .descriptors(0)
             .iter()
@@ -1416,7 +1557,7 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             writable_paths,
-            write_only_paths: Vec::new(),
+            storage_writes: StorageWrites::default(),
             indirect_limits,
             balance: Some((selected.selection.clone(), classifier.identity.clone())),
             frame: Some(frame),
@@ -1535,14 +1676,14 @@ fn validate_balance_selection(
     Ok(())
 }
 
-fn validate_packet(packet: &BindingPacket, write_only: &[ResourcePath]) -> Result<()> {
+fn validate_packet(packet: &BindingPacket, writes: &StorageWrites) -> Result<()> {
     for binding in &packet.bindings {
         if matches!(binding.resource, Resource::Sampler(_)) {
             continue;
         }
         let mut why = Vec::new();
         let matched = packet.uses.iter().filter(|u| u.path() == &binding.source).any(|u| {
-            validate_one(binding, u, write_only)
+            validate_one(binding, u, writes)
                 .map_err(|e| why.push(format!("{e:#}")))
                 .is_ok()
         });
@@ -1557,14 +1698,14 @@ fn validate_packet(packet: &BindingPacket, write_only: &[ResourcePath]) -> Resul
             packet
                 .bindings
                 .iter()
-                .any(|b| usage.path() == &b.source && validate_one(b, usage, write_only).is_ok()),
+                .any(|b| usage.path() == &b.source && validate_one(b, usage, writes).is_ok()),
             "shadow dependency {:?} is not an actually bound resource",
             usage.path()
         );
     }
     Ok(())
 }
-fn validate_one(binding: &Binding, usage: &InputUse, write_only: &[ResourcePath]) -> Result<()> {
+fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> Result<()> {
     match (usage, binding.resource) {
         (
             InputUse::Buffer {
@@ -1638,7 +1779,9 @@ fn validate_one(binding: &Binding, usage: &InputUse, write_only: &[ResourcePath]
                 "shadow image view lacks effective usage"
             );
             ensure!(
-                dependency.is_some() || overwrites_without_producer(path, *storage, *write, write_only),
+                dependency.is_some()
+                    || overwrites_without_producer(path, *storage, *write, &writes.write_only)
+                    || preserves_previous_contents(path, *storage, *write, writes),
                 "shadow image input/output has no real initialization/producer dependency"
             );
         }
@@ -1946,14 +2089,14 @@ impl PreparedInitialization {
             rec,
             image_base,
             &self.pass.uses,
-            &self.pass.write_only_paths,
+            &self.pass.storage_writes,
             Some(&self.owner),
             queue_family,
         )?;
         (rec.retain)(self.owner.clone())?;
         retain_inputs(rec, &self.pass)?;
         self.owner.recording.claim(0, 1)?;
-        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.write_only_paths)?;
+        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.storage_writes)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
         self.owner.recording.publish(2);
         let dependency = unsafe {
@@ -2192,7 +2335,7 @@ impl PreparedClassification {
                 rec,
                 image_base,
                 &p.uses,
-                &p.write_only_paths,
+                &p.storage_writes,
                 Some(&self.owner),
                 queue_family,
             )?;
@@ -2205,7 +2348,7 @@ impl PreparedClassification {
         self.owner.recording.claim(2, 3)?;
         let mut commands = 0;
         for p in &self.passes {
-            transition_inputs(rec, image_base, &p.uses, &p.write_only_paths)?;
+            transition_inputs(rec, image_base, &p.uses, &p.storage_writes)?;
             unsafe { p.bound.dispatch(rec, p.groups) }?;
             commands += 1;
         }
@@ -2510,7 +2653,7 @@ impl PreparedReveal {
                 rec,
                 image_base,
                 &p.uses,
-                &p.write_only_paths,
+                &p.storage_writes,
                 Some(&self.owner),
                 queue_family,
             )?;
@@ -2524,7 +2667,7 @@ impl PreparedReveal {
         }
         self.owner.recording.claim(4, 5)?;
         for (i, p) in self.passes.iter().enumerate() {
-            transition_inputs(rec, image_base, &p.uses, &p.write_only_paths)?;
+            transition_inputs(rec, image_base, &p.uses, &p.storage_writes)?;
             let slot = RevealSlot::new(i as u32)?;
             // The shared prepared owner retains both descriptor and argument
             // leases and emits the precise COMPUTE storage-write -> DRAW_INDIRECT
@@ -2672,12 +2815,12 @@ impl PreparedDirectional {
             rec,
             image_base,
             &self.pass.uses,
-            &self.pass.write_only_paths,
+            &self.pass.storage_writes,
             None,
             queue_family,
         )?;
         retain_inputs(rec, &self.pass)?;
-        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.write_only_paths)?;
+        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.storage_writes)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
         let mut primary = self.destination;
         primary.publication = self.output_publication.0;
@@ -2804,7 +2947,7 @@ fn preflight_dependencies(
     rec: &Recording<'_>,
     image_base: usize,
     uses: &[InputUse],
-    write_only: &[ResourcePath],
+    writes: &StorageWrites,
     internal: Option<&Arc<ClassifierOwner>>,
     queue_family: u32,
 ) -> Result<()> {
@@ -2877,8 +3020,30 @@ fn preflight_dependencies(
                 dependency: None,
                 storage,
                 write,
-            } if overwrites_without_producer(path, *storage, *write, write_only) => {
+            } if overwrites_without_producer(path, *storage, *write, &writes.write_only) => {
                 image.validate()?;
+            }
+            // Channel-preserving storage write (partial-dmask store lowered as
+            // OpImageRead + OpImageWrite at one coordinate): it needs the
+            // image's previous contents, not a producer this frame. Tracked
+            // contents (any earlier frame or pass) keep their layout edge; a
+            // never-written range gets one zero clear in transition_inputs.
+            InputUse::Image {
+                path,
+                image,
+                dependency: None,
+                storage,
+                write,
+            } if preserves_previous_contents(path, *storage, *write, writes) => {
+                image.validate()?;
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                if preserved_contents_plan(image.range, &runs)
+                    .with_context(|| format!("{path:?} channel-preserving storage write"))?
+                    == PreservedPlan::FirstUseClear
+                {
+                    ensure_first_use_clearable(image)
+                        .with_context(|| format!("{path:?} channel-preserving first use"))?;
+                }
             }
             // Same backing written by an earlier dispatch of this frame: the
             // tracker must hold contents for every bound cell; never UNDEFINED.
@@ -2947,16 +3112,93 @@ fn range_untracked(
 /// loaded into OpImageWrite or a size query. Any other use (OpImageRead,
 /// texel pointers/atomics, access chains, copies, calls) counts as a read.
 pub(super) fn write_only_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
+    storage_paths_with(lowered, StorageAccess::WriteOnly)
+}
+
+/// Reflected writable storage images the lowered SPIR-V rewrites while
+/// preserving unselected channels (partial-dmask store lowered as
+/// OpImageRead + OpImageWrite of the same texel). They need the image's
+/// previous contents, not a producer this frame.
+pub(super) fn channel_preserving_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
+    storage_paths_with(lowered, StorageAccess::ChannelPreserving)
+}
+
+fn storage_paths_with(lowered: &Lowered, access: StorageAccess) -> Vec<ResourcePath> {
     lowered
         .descriptors
         .iter()
         .filter(|d| d.writable && matches!(d.kind, DescKind::StorageImage { .. }))
-        .filter(|d| spirv_binding_write_only(&lowered.spirv, d.set, d.binding))
+        .filter(|d| spirv_storage_access(&lowered.spirv, d.set, d.binding) == access)
         .map(|d| d.source.clone())
         .collect()
 }
 
+/// Storage outputs of one prepared dispatch that may lack an earlier
+/// content producer this frame, decided from the lowered SPIR-V.
+#[derive(Clone, Debug, Default)]
+pub(super) struct StorageWrites {
+    /// Overwritten, never read: an untracked range is discarded.
+    pub(super) write_only: Vec<ResourcePath>,
+    /// Read only to write unselected channels back: previous contents kept.
+    pub(super) preserving: Vec<ResourcePath>,
+}
+impl StorageWrites {
+    fn of(lowered: &Lowered) -> Self {
+        Self {
+            write_only: write_only_storage_paths(lowered),
+            preserving: channel_preserving_storage_paths(lowered),
+        }
+    }
+}
+
+/// A channel-preserving storage write has no producer this frame; its
+/// admission is the image's tracked previous contents (or a first-use clear).
+fn preserves_previous_contents(
+    path: &ResourcePath,
+    storage: bool,
+    write: bool,
+    writes: &StorageWrites,
+) -> bool {
+    storage && write && writes.preserving.contains(path)
+}
+
+/// How a lowered stage accesses one storage image binding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StorageAccess {
+    /// Only OpImageWrite (plus size queries): contents are overwritten.
+    WriteOnly,
+    /// Every OpImageRead feeds, through composite extract/construct/shuffle/
+    /// insert/copy only, the texel of an OpImageWrite to the same image at
+    /// the same coordinate id: an RDNA partial-dmask store that keeps the
+    /// unselected channels of each written texel.
+    ChannelPreserving,
+    /// Any other use, an unwritten or unparseable binding.
+    ReadsContents,
+}
+
+#[cfg(test)]
 fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
+    spirv_storage_access(words, set, binding) == StorageAccess::WriteOnly
+}
+
+/// Id operands of a value-forwarding composite instruction (literal indices
+/// excluded). Their result is derived from these operands only.
+fn forwarding_operands(i: &[u32]) -> Option<&[u32]> {
+    const OP_VECTOR_SHUFFLE: u32 = 79;
+    const OP_COMPOSITE_CONSTRUCT: u32 = 80;
+    const OP_COMPOSITE_EXTRACT: u32 = 81;
+    const OP_COMPOSITE_INSERT: u32 = 82;
+    const OP_COPY_OBJECT: u32 = 83;
+    match i[0] & 0xffff {
+        OP_VECTOR_SHUFFLE | OP_COMPOSITE_INSERT if i.len() >= 5 => Some(&i[3..5]),
+        OP_COMPOSITE_CONSTRUCT if i.len() >= 3 => Some(&i[3..]),
+        OP_COMPOSITE_EXTRACT | OP_COPY_OBJECT if i.len() >= 4 => Some(&i[3..4]),
+        _ => None,
+    }
+}
+
+pub(super) fn spirv_storage_access(words: &[u32], set: u32, binding: u32) -> StorageAccess {
+    use StorageAccess::*;
     const OP_NAME: u32 = 5;
     const OP_MEMBER_NAME: u32 = 6;
     const OP_ENTRY_POINT: u32 = 15;
@@ -2964,20 +3206,21 @@ fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
     const OP_MEMBER_DECORATE: u32 = 72;
     const OP_VARIABLE: u32 = 59;
     const OP_LOAD: u32 = 61;
+    const OP_IMAGE_READ: u32 = 98;
     const OP_IMAGE_WRITE: u32 = 99;
     const OP_IMAGE_QUERY_SIZE_LOD: u32 = 103;
     const OP_IMAGE_QUERY_SIZE: u32 = 104;
     const DESCRIPTOR_SET: u32 = 34;
     const BINDING: u32 = 33;
     let Some(body) = words.get(5..) else {
-        return false;
+        return ReadsContents;
     };
     let mut insts = Vec::new();
     let mut at = 0;
     while at < body.len() {
         let count = (body[at] >> 16) as usize;
         if count == 0 || at + count > body.len() {
-            return false;
+            return ReadsContents;
         }
         insts.push(&body[at..at + count]);
         at += count;
@@ -3003,7 +3246,7 @@ fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
         .map(|(id, _)| *id)
         .collect();
     let [var] = vars.as_slice() else {
-        return false;
+        return ReadsContents;
     };
     let var = *var;
     let mut images = std::collections::BTreeSet::new();
@@ -3012,7 +3255,44 @@ fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
             images.insert(i[2]);
         }
     }
+    // Plain reads of this image (no image operands): result id -> coordinate.
+    let mut reads = std::collections::BTreeMap::new();
+    for i in &insts {
+        if i[0] & 0xffff == OP_IMAGE_READ && i.len() == 5 && images.contains(&i[3]) {
+            reads.insert(i[2], i[4]);
+        }
+    }
+    // Values derived from a read only by forwarding: id -> originating read.
+    let mut derived: std::collections::BTreeMap<u32, u32> =
+        reads.keys().map(|r| (*r, *r)).collect();
+    loop {
+        let mut changed = false;
+        for i in &insts {
+            let Some(operands) = forwarding_operands(i) else {
+                continue;
+            };
+            let roots: std::collections::BTreeSet<u32> =
+                operands.iter().filter_map(|w| derived.get(w).copied()).collect();
+            match roots.len() {
+                0 => {}
+                1 => {
+                    let root = *roots.iter().next().expect("one root");
+                    match derived.insert(i[2], root) {
+                        None => changed = true,
+                        Some(old) if old != root => return ReadsContents,
+                        Some(_) => {}
+                    }
+                }
+                // Channels of two different texels mixed into one value.
+                _ => return ReadsContents,
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     let mut written = false;
+    let mut preserved = std::collections::BTreeSet::new();
     for i in &insts {
         let op = i[0] & 0xffff;
         // Debug/annotation records name ids without accessing them; type and
@@ -3032,6 +3312,7 @@ fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
                 written = true;
                 Some(1)
             }
+            OP_IMAGE_READ if reads.contains_key(&i.get(2).copied().unwrap_or(0)) => Some(3),
             OP_IMAGE_QUERY_SIZE | OP_IMAGE_QUERY_SIZE_LOD
                 if i.len() >= 4 && images.contains(&i[3]) =>
             {
@@ -3046,11 +3327,49 @@ fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
                 continue;
             }
             if *w == var || images.contains(w) {
-                return false;
+                return ReadsContents;
             }
         }
+        // Uses of read-derived values: forwarding operands, or the texel of
+        // the write back to the same image at the read's coordinate.
+        // (Forwarding operands were already followed by the derivation pass.)
+        if forwarding_operands(i).is_some() {
+            continue;
+        }
+        if op == OP_IMAGE_READ && reads.contains_key(&i[2]) {
+            if derived.contains_key(&i[4]) {
+                return ReadsContents;
+            }
+            continue;
+        }
+        if op == OP_IMAGE_WRITE && i.len() >= 4 && images.contains(&i[1]) {
+            if derived.contains_key(&i[1]) || derived.contains_key(&i[2]) {
+                return ReadsContents;
+            }
+            if let Some(root) = derived.get(&i[3]) {
+                if reads.get(root) != Some(&i[2]) {
+                    return ReadsContents;
+                }
+                preserved.insert(*root);
+            }
+            if i[4..].iter().any(|w| derived.contains_key(w)) {
+                return ReadsContents;
+            }
+            continue;
+        }
+        if i.iter().skip(1).any(|w| derived.contains_key(w)) {
+            return ReadsContents;
+        }
     }
-    written
+    if !written {
+        ReadsContents
+    } else if reads.is_empty() {
+        WriteOnly
+    } else if reads.keys().all(|r| preserved.contains(r)) {
+        ChannelPreserving
+    } else {
+        ReadsContents
+    }
 }
 
 fn require_tracked_image_range(
@@ -3111,7 +3430,7 @@ fn transition_inputs(
     rec: &mut Recording<'_>,
     image_base: usize,
     uses: &[InputUse],
-    write_only: &[ResourcePath],
+    writes: &StorageWrites,
 ) -> Result<()> {
     for u in uses {
         match u {
@@ -3121,7 +3440,14 @@ fn transition_inputs(
                 storage: true,
                 write: true,
                 ..
-            } if write_only.contains(path) => image.overwrite_on(rec, image_base)?,
+            } if writes.write_only.contains(path) => image.overwrite_on(rec, image_base)?,
+            InputUse::Image {
+                path,
+                image,
+                storage: true,
+                write: true,
+                dependency: None,
+            } if writes.preserving.contains(path) => image.preserve_on(rec, image_base, path)?,
             InputUse::Image {
                 image,
                 storage,
