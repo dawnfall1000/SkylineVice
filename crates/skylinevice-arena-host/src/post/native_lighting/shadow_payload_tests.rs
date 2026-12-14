@@ -29,6 +29,11 @@ fn put_x(t: &mut FakeTitle, at: Addr, v: [f32; 4]) {
     t.put(at, &b);
 }
 
+/// The bytes the fixture holds at S+0x3024 for `n` rows (count overlay in row 3).
+fn cascade_rows(n: usize) -> Vec<u8> {
+    (0..64 * n as u32).map(|i| (i as u8) ^ 0x5A).collect()
+}
+
 /// A complete fake frame: every pointer byte 064398F0 / 0298FF80 read.
 fn frame(cascades: i32) -> FakeTitle {
     let mut t = FakeTitle::default();
@@ -48,6 +53,11 @@ fn frame(cascades: i32) -> FakeTitle {
     t.put_f32(p(CAMERA + 0x6FC), 0.75);
     t.put_f32(p(CAMERA + 0x6F0), 3.0);
     t.put_f32(p(CAMERA + 0x6DC), 2.0);
+    // ActivateViewportCore inputs (+0x6D8 fov, +0x710 bias, +0x708/+0x70C offsets).
+    t.put_f32(p(CAMERA + 0x6D8), 90.0);
+    t.put_f32(p(CAMERA + 0x710), 0.0);
+    t.put_f32(p(CAMERA + 0x708), 0.5);
+    t.put_f32(p(CAMERA + 0x70C), 0.25);
     t.put(p(CAMERA + 0x400), &[0u8; 16]);
     // Aux: slot0 null, mode 0, +0x17 = 3.
     t.put_u64(g(title::AUX_ROOT_CELL), AUX);
@@ -68,9 +78,10 @@ fn frame(cascades: i32) -> FakeTitle {
     t.put_f32(s(0x322C), 0.6);
     t.put_f32(s(0x3230), 4.0);
     t.put_u32(s(0x3260), 0x0120);
+    // Rows first, then the count: S+0x30E4 is the first dword of row 3
+    // (S+0x3024 + 3*64), so a 4-row copy carries the count itself.
+    t.put(s(0x3024), &cascade_rows(cascades.clamp(0, 4) as usize));
     t.put_u32(s(0x30E4), cascades as u32);
-    let rows: Vec<u8> = (0..256u32).map(|i| (i as u8) ^ 0x5A).collect();
-    t.put(s(0x3024), &rows);
     // Globals.
     for (va, v) in [
         (0x0D79_AF38, 0.25),
@@ -227,8 +238,7 @@ fn shadow_payload_block_exact_fields() {
     assert_eq!(bits(&d, 0x128), 7);
     assert_eq!(&d[UNWRITTEN], &[0; 4]);
     assert_eq!(&d[0xA0..0xA8], &[0; 8]);
-    let rows: Vec<u8> = (0..128u32).map(|i| (i as u8) ^ 0x5A).collect();
-    assert_eq!(&d[0x130..0x1B0], &rows[..]);
+    assert_eq!(&d[0x130..0x1B0], &cascade_rows(2)[..]);
     assert!(d[0x1B0..0x1F0].iter().all(|b| *b == 0));
     // View x projection (identity view, rebuilt projection).
     let m: Vec<u32> = (0..16).map(|i| bits(&d, 0x1F0 + 4 * i)).collect();
@@ -250,8 +260,10 @@ fn shadow_payload_block_exact_fields() {
 #[test]
 fn shadow_payload_four_cascades_overwrite_matrix_and_five_refuse() {
     let d = block(&frame(4));
-    let rows: Vec<u8> = (0..256u32).map(|i| (i as u8) ^ 0x5A).collect();
+    let mut rows = cascade_rows(4);
+    rows[0xC0..0xC4].copy_from_slice(&4u32.to_le_bytes());
     assert_eq!(&d[0x130..0x230], &rows[..]);
+    assert_eq!(bits(&d, 0x120), 4);
     let t = frame(5);
     assert!(read_reveal_inputs(&t, CAMERA, AUX).is_err());
 }
@@ -321,7 +333,8 @@ fn shadow_payload_end_to_end_and_camera_stores() {
     }
     t.put(g(REVEAL_CONSTANT_SLOT_CELL), &0x0123u16.to_le_bytes());
     let sincos = |_: f32| (0.0f32, 1.0f32);
-    let out = payloads_at(&t, OWNER, AUX, TLS, &sincos).unwrap();
+    let tan = |_: f32| 1.0f32;
+    let out = payloads_at(&t, OWNER, AUX, TLS, &sincos, &tan).unwrap();
     assert_eq!(out.quad_count, 1);
     assert_eq!(out.quads.len(), 1);
     assert_eq!(out.plane_bytes.len(), 64);
@@ -338,9 +351,14 @@ fn shadow_payload_end_to_end_and_camera_stores() {
     assert_eq!(m.f32_at(CAMERA as usize + 0xA8).unwrap(), 0.5);
     assert_eq!(m.f32_at(CAMERA as usize + 0x2E8).unwrap(), 0.5);
     assert_eq!(m.u32_at(CAMERA as usize + 0x2FC).unwrap(), 1.0f32.to_bits());
-    // ActivateViewportCore path: projection from the camera, no rebuild stores.
+    // ActivateViewportCore path: tan = 1 -> y = 1, x = 1/2, near 0 -> z = w = 0.
     t.put_u8(p(CAMERA + 0x714), 1);
-    let out = payloads_at(&t, OWNER, AUX, TLS, &sincos).unwrap();
+    let out = payloads_at(&t, OWNER, AUX, TLS, &sincos, &tan).unwrap();
     assert_eq!(out.camera.source, ProjectionSource::ActivateViewportCore);
-    assert!(out.camera.rebuilt.is_none());
+    let rows = out.camera.rebuilt.unwrap();
+    let r: Vec<f32> = (0..16).map(|i| fl(&rows, 4 * i)).collect();
+    assert_eq!(r, [0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.75, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0]);
+    let i = read_reveal_inputs(&t, CAMERA, AUX).unwrap();
+    let expected = reveal_constants(&i, viewport_core_projection(&i.camera, &tan)).unwrap();
+    assert_eq!(out.reveal_constants, expected);
 }
