@@ -339,6 +339,9 @@ fn packet(
     produced: &[Produced],
 ) -> Result<BindingPacket> {
     let write_only = shadow::write_only_storage_paths(lowered);
+    // Partial-dmask stores lowered as read-modify-write (H2): they preserve the
+    // image's earlier contents, so no producer in this frame is required.
+    let preserving = shadow::channel_preserving_storage_paths(lowered);
     let mut bindings = Vec::new();
     let mut uses = Vec::new();
     let mut errors = Vec::new();
@@ -414,6 +417,17 @@ fn packet(
                             write: false,
                         }
                     } else if d.writable && write_only.contains(&d.source) {
+                        InputUse::Image {
+                            path: d.source.clone(),
+                            image: input.clone(),
+                            dependency: None,
+                            storage: true,
+                            write: true,
+                        }
+                    } else if d.writable
+                        && preserving.contains(&d.source)
+                        && !produced.iter().any(|p| p.image == input.image)
+                    {
                         InputUse::Image {
                             path: d.source.clone(),
                             image: input.clone(),
