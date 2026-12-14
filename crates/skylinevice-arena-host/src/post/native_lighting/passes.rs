@@ -209,8 +209,16 @@ pub fn execute(
                     .context("DeferredTiled_FrameLighting")?;
             }
             Action::Native(NativeStep::CascadeTiles { parity, flags, owner, asynchronous }) => {
-                recorded += super::cascade_live::record(ctx, title, image, *parity, *flags, *owner, *asynchronous)
-                    .context("MV-08 cascade tiles")?;
+                // cascade_live records every ready step and publishes per-output receipts; a
+                // refused step (e.g. CS131 without a complete range-54 atlas receipt when a caster
+                // was skipped by name) is omitted by name and its consumers see no receipt. The
+                // frame continues in stock order; nothing partial is published as complete.
+                match super::cascade_live::record(ctx, title, image, *parity, *flags, *owner, *asynchronous) {
+                    Ok(n) => recorded += n,
+                    Err(error) => log_once("mv08-cascade-omitted", || {
+                        format!("MV-08 cascade tiles: refused steps OMITTED (not recorded): {error:#}")
+                    }),
+                }
             }
             Action::Native(NativeStep::CascadeWait) => super::cascade_access::record(title)?,
             Action::Native(NativeStep::CascadeFrame { view, cascades, alternate, wait }) => {
