@@ -760,21 +760,25 @@ fn water_record(t: &dyn TitleRead, pick: WaterPick) -> Result<(u64, u64)> {
     Ok((object, record))
 }
 
-/// Guest range of the tail buffer through its record's V# (`[record+0x18]`),
-/// the descriptor sub_92A090 binds: (record, base, bytes, words).
+/// Byte stride field of a buffer V# (word 1 bits 16..29).
+fn vsharp_stride(w1: u32) -> u32 {
+    (w1 >> 16) & 0x3FFF
+}
+
+/// Guest range of the tail buffer through the V# sub_92A090 binds: it stores
+/// `a1 = *(buffer+0x28)` itself into the A slot, so that pointer names the
+/// four V# words directly: (V# address, base, bytes, words).
 fn tail_buffer(t: &dyn TitleRead) -> Result<(u64, u64, u64, [u32; 4])> {
     let buffer = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
     ensure!(buffer != 0, "[0BF1A460] scene tail buffer not created");
-    let record = t.u64(Addr::Ptr(buffer + 0x28))?;
-    ensure!(record != 0, "scene tail buffer {buffer:#x} has no +0x28 record");
-    let vsharp = t.u64(Addr::Ptr(record + 0x18))?;
-    ensure!(vsharp != 0, "scene tail record {record:#x} has no V#");
+    let vsharp = t.u64(Addr::Ptr(buffer + 0x28))?;
+    ensure!(vsharp != 0, "scene tail buffer {buffer:#x} has no +0x28 V#");
     let mut w = [0u32; 4];
     for (i, word) in w.iter_mut().enumerate() {
         *word = t.u32(Addr::Ptr(vsharp + 4 * i as u64))?;
     }
     let base = u64::from(w[0]) | (u64::from(w[1] & 0xFFFF) << 32);
-    let stride = (w[1] >> 16) & 0x3FFF;
+    let stride = vsharp_stride(w[1]);
     let bytes = if stride == 0 {
         u64::from(w[2])
     } else {
@@ -787,31 +791,202 @@ fn tail_buffer(t: &dyn TitleRead) -> Result<(u64, u64, u64, [u32; 4])> {
     Ok((record, base, bytes, w))
 }
 
-/// Native image of one view record: texfamily/keyed record first, then the
-/// row-252 placement of a storage wrapper (`backing = [record+8]`).
+/// V# stride of the stock raw buffer view a ClassifierOwner field replaces:
+/// 02996430 stores CreateOrReplaceRetailRawBufferView (0135DB40) results at
+/// owner+0x18/+0x28/+0x40/+0x58, and BuildDisplayGridViewDescriptor
+/// (0135E150:72) publishes the view's packed V# pointer at view+0x18.
+fn owner_stride(t: &dyn TitleRead, owner: u64, field: u32) -> Result<u32> {
+    let view = t.u64(Addr::Ptr(owner + u64::from(field)))?;
+    ensure!(view != 0, "owner+{field:#x} raw view null");
+    let vsharp = t.u64(Addr::Ptr(view + 0x18))?;
+    ensure!(
+        vsharp != 0,
+        "owner+{field:#x} raw view {view:#x} has no +0x18 V# (not materialized)"
+    );
+    let w1 = t.u32(Addr::Ptr(vsharp + 4))?;
+    let stride = vsharp_stride(w1);
+    if stride == 0 {
+        // Report the root's element stride (root+0xC & 0xFFF) with the refusal.
+        let root = t.u64(Addr::Ptr(view + 8)).unwrap_or(0);
+        let element = (root != 0)
+            .then(|| t.u32(Addr::Ptr(root + 0xC)).ok())
+            .flatten()
+            .map(|v| v & 0xFFF);
+        bail!(
+            "owner+{field:#x} raw view {view:#x} V# {vsharp:#x} w1={w1:#010x} has stride 0 (root={root:#x} element stride={element:?})"
+        );
+    }
+    Ok(stride)
+}
+
+/// Byte stride of every buffer semantic the classifier binds with a
+/// `buffer_stride_N` push field: the four owned buffers (from the stock
+/// owner V#s) and the 668CBC76 tail buffer (its V#).
+fn buffer_strides(t: &dyn TitleRead, owner: u64) -> std::collections::BTreeMap<u32, Result<u32, String>> {
+    let mut out = std::collections::BTreeMap::new();
+    for (hash, role, _) in ROLES {
+        let stride = match role {
+            Role::Owned(field) => owner_stride(t, owner, field),
+            Role::Tail => tail_buffer(t).map(|(.., w)| vsharp_stride(w[1])),
+            _ => continue,
+        };
+        out.insert(hash, stride.map_err(|e| format!("{e:#}")));
+    }
+    out
+}
+
+/// Fill each `buffer_stride_<local>` push dword with the byte stride of the
+/// buffer bound at that local descriptor. PreparedCompute binds the lowered
+/// bindings unchanged (no planner remap), so the local index is `d.binding`
+/// (the identity case of `startup_compute_items::stride_binding`). `bound`
+/// maps binding -> joined semantic hash. Returns every failure by name.
+fn fill_strides(
+    push: &mut [u32],
+    layout: &sv_shader::PushLayout,
+    bound: &std::collections::BTreeMap<u32, u32>,
+    strides: &std::collections::BTreeMap<u32, Result<u32, String>>,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for f in &layout.fields {
+        if f.name == "user" {
+            continue;
+        }
+        let result = (|| -> Result<u32> {
+            let local: u32 = f
+                .name
+                .strip_prefix("buffer_stride_")
+                .and_then(|v| v.parse().ok())
+                .context("unsupported push field")?;
+            ensure!(
+                f.dwords == 1 && (f.at as usize) < push.len(),
+                "stride field outside the push block"
+            );
+            let hash = bound
+                .get(&local)
+                .with_context(|| format!("local descriptor {local} has no joined semantic"))?;
+            let stride = strides
+                .get(hash)
+                .with_context(|| format!("{hash:08x} has no buffer stride source"))?
+                .as_ref()
+                .map_err(|e| anyhow::anyhow!("{hash:08x} stride: {e}"))?;
+            ensure!(*stride != 0, "{hash:08x} buffer stride is 0");
+            Ok(*stride)
+        })();
+        match result {
+            Ok(stride) => push[f.at as usize] = stride,
+            Err(e) => errors.push(format!("{f:?}: {e:#}")),
+        }
+    }
+    errors
+}
+
+/// One resolution route of a view record: `Ok(None)` = not owned there.
+type Route<'a, T> = (&'static str, Box<dyn FnOnce() -> Result<Option<T>> + 'a>);
+
+/// First route that owns the record; a route's error only means "not
+/// resolved there" (its message is kept). All messages when every route fails.
+fn first_route<T>(routes: Vec<Route<'_, T>>) -> Result<T> {
+    let mut why = Vec::new();
+    for (name, route) in routes {
+        match route() {
+            Ok(Some(v)) => return Ok(v),
+            Ok(None) => why.push(format!("{name}: no native owner")),
+            Err(e) => why.push(format!("{name}: {e:#}")),
+        }
+    }
+    bail!("no route resolved {why:?}")
+}
+
+/// Native image of one view record: the record registry
+/// (`resolve_binding`, which errs for a lazily resolved record), then for
+/// the water depth the keyed wrapper's sampled view, then for storage the
+/// row-252 placement of the wrapper (`backing = [record+8]`).
 fn view_input(
     t: &dyn TitleRead,
     image: usize,
     record: u64,
     storage: bool,
+    water_wrapper: Option<u64>,
     device: &ash::Device,
     publication: NonZeroU64,
 ) -> Result<(ImageInput, &'static str)> {
-    if let Some(binding) = crate::startup_reader_chokes::resolve_binding(image, record as usize)? {
-        let backing = t.u64(Addr::Ptr(record + 8)).unwrap_or(record);
-        return Ok((
-            native_input(&binding, if backing != 0 { backing } else { record }, publication)?,
-            match &binding {
-                NativeBinding::Image { owner, .. } => owner,
-                NativeBinding::Buffer { owner, .. } => owner,
-            },
+    let mut routes: Vec<Route<'_, (ImageInput, &'static str)>> = vec![(
+        "registry",
+        Box::new(move || -> Result<Option<(ImageInput, &'static str)>> {
+            let Some(binding) = crate::startup_reader_chokes::resolve_binding(image, record as usize)?
+            else {
+                return Ok(None);
+            };
+            let backing = t.u64(Addr::Ptr(record + 8)).unwrap_or(record);
+            let owner = match &binding {
+                NativeBinding::Image { owner, .. } => *owner,
+                NativeBinding::Buffer { owner, .. } => *owner,
+            };
+            Ok(Some((
+                native_input(&binding, if backing != 0 { backing } else { record }, publication)?,
+                owner,
+            )))
+        }),
+    )];
+    if let Some(wrapper) = water_wrapper {
+        routes.push((
+            "keyed water depth",
+            Box::new(move || water_depth_sampled(t, image, wrapper, record, publication).map(Some)),
         ));
     }
-    ensure!(storage, "record {record:#x} has no native sampled image");
-    let backing = t.u64(Addr::Ptr(record + 8))?;
-    let input = super::cascade_storage::acquire(image, record as usize, backing as usize, device)
-        .with_context(|| format!("record {record:#x} has no native image"))?;
-    Ok((input, "row252"))
+    if storage {
+        routes.push((
+            "row252",
+            Box::new(move || -> Result<Option<(ImageInput, &'static str)>> {
+                let backing = t.u64(Addr::Ptr(record + 8))?;
+                super::cascade_storage::acquire(image, record as usize, backing as usize, device)
+                    .map(|input| Some((input, "row252")))
+            }),
+        ));
+    }
+    first_route(routes).with_context(|| format!("record {record:#x} storage={storage}"))
+}
+
+/// C3B7B49C with water on: the D32 scene target `[0BF63DB8]` as the native
+/// water owner resolves it (`root = [wrapper+8]`, water_raster.rs), bound
+/// through the keyed target's SAMPLED view of the same image (the
+/// attachment view is DEPTH_ATTACHMENT-only and must not be sampled).
+fn water_depth_sampled(
+    t: &dyn TitleRead,
+    image: usize,
+    wrapper: u64,
+    record: u64,
+    publication: NonZeroU64,
+) -> Result<(ImageInput, &'static str)> {
+    ensure!(wrapper != 0, "[0BF63DB8] water depth wrapper null");
+    let root = t.u64(Addr::Ptr(wrapper + 8))?;
+    let (attachment, info) =
+        keyed::water_scene_depth_attachment(image, root as usize, wrapper as usize)?.with_context(
+            || format!("no keyed D32 scene depth wrapper={wrapper:#x} root={root:#x}"),
+        )?;
+    let sampled = keyed::sampled_wrapper(image, root as usize, wrapper as usize, record as usize)?
+        .with_context(|| {
+            format!(
+                "keyed scene depth wrapper={wrapper:#x} root={root:#x} key={:#x}: record {record:#x} is not its inline sampled record (root+0x60={:#x})",
+                info.key,
+                root + 0x60
+            )
+        })?;
+    match (&attachment, &sampled) {
+        (
+            NativeBinding::Image { image: a, .. },
+            NativeBinding::Image {
+                image: s,
+                usage,
+                ..
+            },
+        ) => ensure!(
+            a == s && usage.contains(vk::ImageUsageFlags::SAMPLED),
+            "keyed scene depth sampled view {s:?} is not the attachment image {a:?}"
+        ),
+        _ => bail!("keyed scene depth resolved to a buffer"),
+    }
+    Ok((native_input(&sampled, root, publication)?, "keyedtarget-sampled"))
 }
 
 fn native_input(b: &NativeBinding, backing: u64, publication: NonZeroU64) -> Result<ImageInput> {
@@ -862,10 +1037,13 @@ fn init_packet(
     links: &std::collections::BTreeMap<String, (Table, u16, Option<u32>)>,
     words: &std::collections::BTreeMap<u32, Result<u16, String>>,
     sources: &std::collections::BTreeMap<u32, Source>,
+    strides: &std::collections::BTreeMap<u32, Result<u32, String>>,
     owner: &shadow::ClassifierOwner,
     outputs: &mut Vec<shadow::InitializationOutput>,
 ) -> Result<BindingPacket> {
     let write_only = shadow::write_only_storage_paths(lowered);
+    // Local descriptor (binding) -> joined semantic, for buffer_stride_N.
+    let mut bound = std::collections::BTreeMap::new();
     let mut bindings = Vec::new();
     let mut uses = Vec::new();
     let mut errors = Vec::new();
@@ -885,6 +1063,7 @@ fn init_packet(
             let (_, slot, hash) = link.context("unlinked descriptor")?;
             let hash = hash.context("descriptor semantic has no engine id")?;
             let (role, _) = role(hash).with_context(|| format!("unexpected semantic {hash:08x}"))?;
+            bound.insert(d.binding, hash);
             if let Some(word) = words.get(&hash) {
                 let word = word.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
                 ensure!(
@@ -1002,12 +1181,8 @@ fn init_packet(
             errors.push(format!("{key} {link:?}: {e:#}"));
         }
     }
-    let push = vec![0; lowered.push.dwords as usize];
-    for f in &lowered.push.fields {
-        if f.name != "user" {
-            errors.push(format!("unsupported push field {f:?}"));
-        }
-    }
+    let mut push = vec![0; lowered.push.dwords as usize];
+    errors.extend(fill_strides(&mut push, &lowered.push, &bound, strides));
     let ordinal = kernel.stage();
     super::log_once(&format!("cascade-classifier-cs{ordinal}-joins"), || {
         format!(
@@ -1177,12 +1352,16 @@ fn classifier(
         ensure!(object != 0, "[0BF1A428]+8 null: stock binds a null descriptor");
         Ok((object, t.u64(Addr::Ptr(object + 0x28))?))
     })();
-    let mut images: Vec<(u32, Result<(u64, u64), String>, bool)> =
-        vec![(0x4CE9_4B63, depth.map_err(|e| format!("{e:#}")), false)];
+    // (hash, (object, record), storage, keyed water depth wrapper)
+    let mut images: Vec<(u32, Result<(u64, u64), String>, bool, Option<u64>)> =
+        vec![(0x4CE9_4B63, depth.map_err(|e| format!("{e:#}")), false, None)];
     for (hash, pick) in water_picks(t)? {
         let r = water_record(t, pick).map_err(|e| format!("{pick:x?}: {e:#}"));
         resolved.push(format!("{hash:08x} pick={pick:x?}"));
-        images.push((hash, r, false));
+        let wrapper = (pick == WaterPick::Target(WATER_DEPTH))
+            .then(|| t.u64(Addr::Global(WATER_DEPTH)).ok())
+            .flatten();
+        images.push((hash, r, false, wrapper));
     }
     // 3.3: BE85BF0 storage companion.
     let companion = t.u64(Addr::Global(COMPOSITE_COMPANION));
@@ -1194,15 +1373,16 @@ fn classifier(
             Err(e) => Err(format!("{e:#}")),
         },
         true,
+        None,
     ));
     // 3.6: aux views after the gate and the 1.d selection.
     for (hash, record) in aux_records(t, &s)? {
-        images.push((hash, record.map(|r| (r, r)), true));
+        images.push((hash, record.map(|r| (r, r)), true, None));
     }
-    for (hash, record, storage) in images {
+    for (hash, record, storage, water) in images {
         let source = match record {
             Err(why) => Source::Refused(why),
-            Ok((object, record)) => match view_input(t, image, record, storage, &device, publication) {
+            Ok((object, record)) => match view_input(t, image, record, storage, water, &device, publication) {
                 Ok((input, owner_name)) => {
                     resolved.push(format!(
                         "{hash:08x} object={object:#x} record={record:#x} {owner_name} {:?} {:?} mips={}+{}",
@@ -1240,6 +1420,8 @@ fn classifier(
         },
     );
     let words = semantic_words(t, owner, s.aux);
+    let strides = buffer_strides(t, owner);
+    resolved.push(format!("strides {strides:x?}"));
     let arm = t.u64(Addr::Global(BINDER_ARM)).unwrap_or(0);
     let missing: Vec<String> = sources
         .iter()
@@ -1293,7 +1475,7 @@ fn classifier(
             u16::from(s.selector),
             groups,
             &Default::default(),
-            |lowered| init_packet(s.kernel, lowered, &links, &words, &sources, &classifier, &mut outputs),
+            |lowered| init_packet(s.kernel, lowered, &links, &words, &sources, &strides, &classifier, &mut outputs),
         )
         .with_context(|| format!("CS{} selector={} groups={groups:?}", s.kernel.stage(), s.selector))?;
         (
@@ -1631,13 +1813,14 @@ mod tests {
     }
 
     #[test]
-    fn tail_buffer_range_comes_from_its_record_vsharp() -> Result<()> {
+    fn tail_buffer_vsharp_is_read_at_buffer_plus_28() -> Result<()> {
         let mut t = FakeTitle::default();
         assert!(tail_buffer(&t).is_err());
-        let (buffer, record, vsharp) = (0x60000, 0x61000, 0x62000);
+        let (buffer, vsharp) = (0x60000, 0x62000);
         t.put_u64(Addr::Global(SCENE_TAIL_BUFFER), buffer);
-        t.put_u64(Addr::Ptr(buffer + 0x28), record);
-        t.put_u64(Addr::Ptr(record + 0x18), vsharp);
+        t.put_u64(Addr::Ptr(buffer + 0x28), vsharp);
+        // sub_92A090 binds *(buffer+0x28) itself; nothing is read at +0x18.
+        t.put_u64(Addr::Ptr(vsharp + 0x18), 0x2454_894c_c244_0f49);
         // 04238A8A: 0x7080 four-byte elements.
         for (i, w) in [0x3456_7000u32, 0x0004_0012, 0x7080, 0x5204]
             .into_iter()
@@ -1645,9 +1828,136 @@ mod tests {
         {
             t.put_u32(Addr::Ptr(vsharp + 4 * i as u64), w);
         }
-        let (r, base, bytes, _) = tail_buffer(&t)?;
-        assert_eq!((r, base, bytes), (record, 0x12_3456_7000, 115_200));
+        let (r, base, bytes, w) = tail_buffer(&t)?;
+        assert_eq!((r, base, bytes), (vsharp, 0x12_3456_7000, 115_200));
+        assert_eq!(vsharp_stride(w[1]), 4);
+        assert_eq!(buffer_strides(&t, OWNER)[&0x668C_BC76], Ok(4));
         Ok(())
+    }
+
+    #[test]
+    fn registry_error_falls_through_to_later_routes() -> Result<()> {
+        let calls = std::cell::Cell::new(0);
+        let routes: Vec<Route<'_, &'static str>> = vec![
+            (
+                "registry",
+                Box::new(|| -> Result<Option<&'static str>> {
+                    bail!("view record has null +18 and no native owner")
+                }),
+            ),
+            (
+                "row252",
+                Box::new(|| -> Result<Option<&'static str>> {
+                    calls.set(calls.get() + 1);
+                    Ok(Some("row252"))
+                }),
+            ),
+        ];
+        assert_eq!(first_route(routes)?, "row252");
+        assert_eq!(calls.get(), 1);
+        // Ok(None) also falls through; every message is kept when all fail.
+        let routes: Vec<Route<'_, ()>> = vec![
+            ("registry", Box::new(|| -> Result<Option<()>> { bail!("deferred record") })),
+            ("keyed water depth", Box::new(|| -> Result<Option<()>> { Ok(None) })),
+            ("row252", Box::new(|| -> Result<Option<()>> { bail!("no placement") })),
+        ];
+        let e = format!("{:#}", first_route(routes).unwrap_err());
+        for part in [
+            "registry: deferred record",
+            "keyed water depth: no native owner",
+            "row252: no placement",
+        ] {
+            assert!(e.contains(part), "{e}");
+        }
+        // The first owning route wins; later routes do not run.
+        let routes: Vec<Route<'_, u8>> = vec![
+            ("registry", Box::new(|| -> Result<Option<u8>> { Ok(Some(1)) })),
+            ("row252", Box::new(|| -> Result<Option<u8>> { panic!("ran after a resolved route") })),
+        ];
+        assert_eq!(first_route(routes)?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn owned_strides_come_from_the_stock_raw_view_vsharp() -> Result<()> {
+        let mut t = FakeTitle::default();
+        // owner+0x18/0x28/0x40/0x58 -> raw view -> +0x18 V# -> w1 stride.
+        for (i, (field, stride)) in [(0x18u64, 4u32), (0x28, 4), (0x40, 8), (0x58, 100)]
+            .into_iter()
+            .enumerate()
+        {
+            let view = 0x70000 + 0x1000 * i as u64;
+            t.put_u64(Addr::Ptr(OWNER + field), view);
+            t.put_u64(Addr::Ptr(view + 0x18), view + 0x800);
+            t.put_u32(Addr::Ptr(view + 0x800 + 4), (stride << 16) | 0x12);
+        }
+        let s = buffer_strides(&t, OWNER);
+        assert_eq!(s[&0xD539_CE53], Ok(4));
+        assert_eq!(s[&0x7BBD_A276], Ok(4));
+        assert_eq!(s[&0xDBF6_3774], Ok(8));
+        assert_eq!(s[&0xC60D_A90E], Ok(100));
+        assert!(s[&0x668C_BC76].is_err());
+        // A zero V# stride is refused by name.
+        t.put_u32(Addr::Ptr(0x72000 + 0x800 + 4), 0x12);
+        let e = owner_stride(&t, OWNER, 0x40).unwrap_err();
+        assert!(format!("{e:#}").contains("owner+0x40"), "{e:#}");
+        Ok(())
+    }
+
+    #[test]
+    fn stride_push_values_follow_each_local_descriptor() {
+        use sv_shader::{PushField, PushLayout};
+        let field = |name: &str, at| PushField {
+            name: name.into(),
+            at,
+            dwords: 1,
+        };
+        // CS121: locals 2, 3 (owned), 14 (tail), 15 (owned texel).
+        let layout = PushLayout {
+            dwords: 6,
+            fields: vec![
+                PushField {
+                    name: "user".into(),
+                    at: 0,
+                    dwords: 2,
+                },
+                field("buffer_stride_2", 2),
+                field("buffer_stride_3", 3),
+                field("buffer_stride_14", 4),
+                field("buffer_stride_15", 5),
+            ],
+        };
+        let bound = [
+            (2, 0xDBF6_3774),
+            (3, 0xC60D_A90E),
+            (14, 0x668C_BC76),
+            (15, 0x7BBD_A276),
+        ]
+        .into_iter()
+        .collect();
+        let mut strides: std::collections::BTreeMap<u32, Result<u32, String>> = [
+            (0xDBF6_3774, Ok(8)),
+            (0xC60D_A90E, Ok(100)),
+            (0x668C_BC76, Ok(4)),
+            (0x7BBD_A276, Ok(4)),
+        ]
+        .into_iter()
+        .collect();
+        let mut push = vec![0; 6];
+        assert!(fill_strides(&mut push, &layout, &bound, &strides).is_empty());
+        assert_eq!(push, [0, 0, 8, 100, 4, 4]);
+        // Zero, failed and unknown strides are reported by name; others still fill.
+        strides.insert(0xC60D_A90E, Ok(0));
+        strides.insert(0x668C_BC76, Err("tail V# null".into()));
+        let mut layout = layout;
+        layout.fields.push(field("buffer_stride_9", 1));
+        let mut push = vec![0; 6];
+        let errors = fill_strides(&mut push, &layout, &bound, &strides);
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert!(errors[0].contains("c60da90e buffer stride is 0"), "{errors:?}");
+        assert!(errors[1].contains("tail V# null"), "{errors:?}");
+        assert!(errors[2].contains("local descriptor 9"), "{errors:?}");
+        assert_eq!(push, [0, 0, 8, 0, 0, 4]);
     }
 
     #[test]
