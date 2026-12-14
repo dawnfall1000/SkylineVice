@@ -137,7 +137,7 @@ pub trait NativeJob: Send + Sync {
 /// body already runs on native primitive owners (it ran that way with native jobs off, and the native
 /// prologue/tail now keep the null console context out of the worker loop). A native owner replaces
 /// the second group by moving the row to an owner registration.
-pub static STOCK_JOBS: [(u32, &str); 4] = [
+pub static STOCK_JOBS: [(u32, &str); 3] = [
     (
         0x06F684C0,
         "type 62 RunHairKeyBankTransferCallback (queued by 0627DFA0, arg 0): Mixed; the FIRST job of every world frame: its RunInitialFrameSetup call 06F684EA begins the world frame (the shared 0318C870 body cut serves it as a non-admitted begin, skylinevice_begin_startup_frame) and type 64 06F705E0 ends it. CPU transfer/key-bank work runs stock; its renderer-context sites are lowered by attach_ps5_hair_region_cuts.py (null-ctx declaration arms before 0023F890, stage selection into the scope shadow, dispatch tail 06F6EDC6, ctx+125D8 clears) and the item entries of attach_ps5_hair_compute_items.py (t_4d7717fa)",
@@ -150,12 +150,13 @@ pub static STOCK_JOBS: [(u32, &str); 4] = [
         0x011F5060,
         "type 33 RunTerrainCallbackGatedByEnableByte: GAME-CORE (boundary.tsv); runs stock, only its Begin/End/Switch entries are native (S5 D1)",
     ),
-    (
-        0x03180380,
-        "type 36 ProcessDecalHitDetectionPass_Candidate: CPU hit results; its 000B55E0 call is the native C25 owner and its primitives are owned (runs stock)",
-    ),
 ];
 
+/// Type 36 `ProcessDecalHitDetectionPass_Candidate` (03180380, record VA is the E9 thunk 03180370)
+/// is not stock-runnable: boot live1p, the first time the thunk resolved, faulted at its inline
+/// C-table bind 031805C6 (`cmp [ctx+8*slot+0x39C0]`, null context). It is skipped as unowned until
+/// every context site of the body has a native owner (contract Y).
+///
 /// Job bodies refused by name. Empty: S5 spec line 26 (renderer-context rule 3) skips an unowned
 /// job body and completes its record instead of trapping. The former entries (type 65 meshlet
 /// cull/composite 02E33470, first-person weapon 11/13/14) are RENDERER jobs without an owner
@@ -699,7 +700,7 @@ mod tests {
         let mut registry = JobRegistry::new();
         registry.register(0x02BB3B70, Arc::new(NoopJob::new())).unwrap();
         assert!(matches!(registry.route(0x02BB3B70), Route::Owned(_)));
-        assert!(matches!(registry.route(0x03180380), Route::Stock(_)));
+        assert!(matches!(registry.route(0x03180380), Route::Unowned));
     }
 
     #[test]
