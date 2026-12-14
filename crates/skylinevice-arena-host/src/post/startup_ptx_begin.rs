@@ -27,10 +27,11 @@ type Endpoint = (Resource, Lease, vk::DescriptorBufferInfo, u32);
 fn texel(
     info: vk::DescriptorBufferInfo,
     lease: Lease,
+    storage: bool,
     allocation: Option<&sv_vkcore::vk_buffers::OwnedBuffer>,
 ) -> Result<Endpoint> {
     let format = vk::Format::R32_UINT;
-    let storage = allocation.is_none();
+
     let binding = NativeBinding::Buffer {
         owner: "ptx-prerender",
         buffer: info.buffer,
@@ -44,7 +45,14 @@ fn texel(
     let v = if let Some(a) = allocation {
         tex::provide_owned(&binding, vk::DescriptorType::UNIFORM_TEXEL_BUFFER, a)?
     } else {
-        tex::provide(&binding, vk::DescriptorType::STORAGE_TEXEL_BUFFER)?
+        tex::provide(
+            &binding,
+            if storage {
+                vk::DescriptorType::STORAGE_TEXEL_BUFFER
+            } else {
+                vk::DescriptorType::UNIFORM_TEXEL_BUFFER
+            },
+        )?
     };
     Ok((
         Resource::Texel {
@@ -79,7 +87,7 @@ fn emitter_mask(words: [u32; 16]) -> Result<Endpoint> {
     let info = vk::DescriptorBufferInfo::default()
         .buffer(allocation.handle())
         .range(64);
-    texel(info, allocation.clone(), Some(&allocation))
+    texel(info, allocation.clone(), false, Some(&allocation))
 }
 
 fn endpoint(
@@ -88,7 +96,7 @@ fn endpoint(
     cell: u32,
     bytes: u64,
     stride: u32,
-    typed: bool,
+    typed: Option<bool>,
 ) -> Result<Endpoint> {
     let v = output(m, image, cell)?;
     ensure!(
@@ -98,13 +106,17 @@ fn endpoint(
         v.range
     );
     let info = v.descriptor();
-    if typed {
+    if let Some(storage) = typed {
         let (root, usage) = crate::startup_prim_grid_roots::dedicated_root(image, v.root)
             .context("missing typed particle root")?;
         ensure!(
             root.buffer == v.buffer
                 && root.generation == v.backing_generation
-                && usage.contains(vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER)
+                && usage.contains(if storage {
+                    vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
+                } else {
+                    vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
+                })
                 && matches!(
                     v.shape.class,
                     crate::startup_prim_rawview::ViewClass::Typed {
@@ -113,10 +125,10 @@ fn endpoint(
                         ..
                     }
                 ),
-            "CS1124 typed root changed"
+            "particle typed root changed at {cell:08X}"
         );
         tex::mark_texel_capable(v.buffer, Arc::downgrade(&root.lease));
-        return texel(info, v, None);
+        return texel(info, v, storage, None);
     }
     Ok((Resource::Buffer(info), v, info, stride))
 }
@@ -134,6 +146,14 @@ fn paths(db: &crate::startup_effect_readiness::EffectReadiness) -> Result<[u32; 
         (1, S[12]),
         (1, S[13]),
     ];
+    linked_paths(db, 1124, names)
+}
+
+fn linked_paths<const N: usize>(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    ordinal: u32,
+    names: [(u8, u32); N],
+) -> Result<[u32; N]> {
     let e = db
         .effect(super::EFFECT_NAME)
         .context("missing particle declarations")?;
@@ -141,10 +161,7 @@ fn paths(db: &crate::startup_effect_readiness::EffectReadiness) -> Result<[u32; 
         db,
         e,
         super::EFFECT_NAME,
-        crate::startup_effect_readiness::StageId {
-            family: 5,
-            ordinal: 1124,
-        },
+        crate::startup_effect_readiness::StageId { family: 5, ordinal },
         &mut |class, hash| {
             names
                 .iter()
@@ -152,19 +169,19 @@ fn paths(db: &crate::startup_effect_readiness::EffectReadiness) -> Result<[u32; 
                 .map_or(0, |i| ((i + 1) as u16) << 2)
         },
     )?;
-    let mut paths = [u32::MAX; 7];
+    let mut paths = [u32::MAX; N];
     for key in link.keys() {
         ensure!(
-            link.user[usize::from(key.stage)] == 0 && (1..=7).contains(&key.slot),
-            "unresolved CS1124 slot {key:?}"
+            link.user[usize::from(key.stage)] == 0 && (1..=N).contains(&usize::from(key.slot)),
+            "unresolved CS{ordinal} slot {key:?}"
         );
         let at = &mut paths[usize::from(key.slot) - 1];
-        ensure!(*at == u32::MAX, "duplicate CS1124 slot {key:?}");
+        ensure!(*at == u32::MAX, "duplicate CS{ordinal} slot {key:?}");
         *at = u32::from(key.dword) * 8;
     }
     ensure!(
         !paths.contains(&u32::MAX),
-        "incomplete CS1124 links {paths:x?}"
+        "incomplete CS{ordinal} links {paths:x?}"
     );
     Ok(paths)
 }
@@ -190,7 +207,7 @@ pub(crate) fn record(image: usize, tls: usize) -> Result<()> {
         (5, 0x0CDC_6A28, 6144, 4),
         (6, 0x0CDC_6A38, 12288, 8),
     ] {
-        match endpoint(&m, image, cell, bytes, stride, i == 5) {
+        match endpoint(&m, image, cell, bytes, stride, (i == 5).then_some(true)) {
             Ok(v) => {
                 resources.insert(i, v);
             }
@@ -222,11 +239,166 @@ pub(crate) fn record(image: usize, tls: usize) -> Result<()> {
         .into_iter()
         .map(|(i, v)| (sv_shader::ResourcePath::user(0, paths[i]).key(), v))
         .collect();
-    super::startup_ptx_dispatch::record(code, resources)
+    super::startup_ptx_dispatch::record(super::startup_ptx_dispatch::Pass::Begin, code, resources)
         .context("CS1136 recorded, CS1124 dispatch")?;
+    let count = startup_ptx_mask::loop_count(&m)?;
+    crate::native_mainview::ptx_tint::record(&m, image, tls)
+        .context("CS1136 and CS1124 recorded, CS1123 water tint")?;
+    if count > 0 {
+        let plan = startup_ptx_mask::dispatches(&m, tls, count)
+            .context("CS1123 recorded, particle selection")?;
+        let owner = super::ptx_prerender(m.global(0))?.context("missing particle selectors")?;
+        let mut primary = BTreeMap::new();
+        for (_, emitter) in startup_ptx_mask::pairs(&m, tls, count)? {
+            let def = m.u64_at(
+                emitter
+                    .checked_add(0x80)
+                    .context("particle definition address")?,
+            )? as usize;
+            ensure!(def != 0, "missing particle definition");
+            // 00B7E4D1 uses the carry from cmp byte [definition+411],1.
+            let slot = if m.u8_at(def.checked_add(0x411).context("particle kind")?)? == 0 {
+                1
+            } else {
+                2
+            };
+            let pass = owner.pass(slot, 0).context("missing particle selector")?;
+            let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
+                bail!("particle selector not compute")
+            };
+            ensure!(
+                (id.family, id.ordinal) == (5, 1124 + slot as u32),
+                "unexpected primary particle selector"
+            );
+            *primary.entry(id.ordinal).or_insert(0usize) += 1;
+        }
+        let mut stages = BTreeMap::new();
+        for dispatch in &plan {
+            let pass = owner
+                .pass(usize::from(dispatch.selector), 0)
+                .context("missing selected viewport")?;
+            let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
+                bail!("particle viewport not compute")
+            };
+            *stages
+                .entry((id.ordinal, dispatch.viewport))
+                .or_insert(0usize) += 1;
+        }
+        let mut warmed = Vec::new();
+        let mut failures = Vec::new();
+        let ids: std::collections::BTreeSet<u32> = primary
+            .keys()
+            .copied()
+            .chain(stages.keys().map(|(id, _)| *id))
+            .collect();
+        for ordinal in ids {
+            match prewarm(owner.readiness(), ordinal) {
+                Ok(()) => warmed.push(ordinal),
+                Err(e) => failures.push(format!("CS{ordinal}: {e:#}")),
+            }
+        }
+        bail!(
+            "08210420 CS1136, CS1124 and CS1123 recorded, {count} entries pending emitter bindings 00B7DE20, primary={primary:?} viewport={stages:?} Vulkan pipelines built={warmed:?} errors={failures:?}"
+        )
+    }
+    finish(&m, image).context("CS1123 recorded, empty emitter loop")?;
     bail!(
-        "08210420 CS1136 and CS1124 recorded, pending rotating water tint input and frame rows at 08210F05"
+        "08210420 CS1136, CS1124, CS1123, CS1137 and CS1138 recorded, pending completion at 08212210"
     )
+}
+
+// Use the renderer device cache. Never retain a descriptor or a view from a
+// different emitter. This step builds the pipeline without recording commands.
+fn prewarm(db: &crate::startup_effect_readiness::EffectReadiness, ordinal: u32) -> Result<()> {
+    use crate::{startup_deferred_tiled_vk::TiledPipeline, vk_device};
+    let (_, enabled) = vk_device::try_shader_device().context("missing emitter device")?;
+    let code = lower_emitter(db, enabled, ordinal)?;
+    let guard = vk_device::lock_renderer_pool()?;
+    let pool = guard.as_ref().context("missing emitter pool")?;
+    let _pipeline = TiledPipeline::build_with_features(
+        &pool.owner.instance,
+        pool.physical,
+        &pool.device,
+        &pool.core_features,
+        enabled,
+        &[code],
+        None,
+    )?;
+    Ok(())
+}
+
+fn lower_emitter(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    ordinal: u32,
+) -> Result<sv_shader::Lowered> {
+    use sv_shader::ResourcePath as Path;
+    let key = match ordinal {
+        1125 => 0xf673771cd03879dd,
+        1126 => 0xe900b137ae7fc188,
+        1127 => 0x5374bf25f9298d63,
+        1128 => 0x6d80dff40115bd7a,
+        1129 => 0x3b9576f6f52bc966,
+        _ => bail!("unknown emitter CS{ordinal}"),
+    };
+    // Mounted table A 8338771C uses the same R8_UINT temporal grid as
+    // CS280. Both local counter writes use storage-buffer addressing.
+    let mut hints = Vec::new();
+    if matches!(ordinal, 1125 | 1126) {
+        hints.push(Path::user(0, 0x17b0));
+    }
+    lower_typed(db, enabled, ordinal, key, &hints)
+}
+
+// 08211F08..08212188. The first dispatch consumes the eight reset counters
+// and produces both the second bank and the counts used by the final pass.
+fn finish(m: &dyn TitleMemory, image: usize) -> Result<()> {
+    use super::{
+        MAIN_RESOURCES as R, MAIN_SAMPLERS as S,
+        startup_ptx_dispatch::{Pass, record},
+    };
+    let owner = super::ptx_prerender(m.global(0))?.context("missing ptx_prerender")?;
+    let db = owner.readiness();
+    let enabled = crate::vk_device::try_shader_device()
+        .context("missing particle device")?
+        .1;
+    let end = linked_paths(db, 1137, [(0, R[3]), (1, S[6]), (1, S[7])])?;
+    let finalize = linked_paths(db, 1138, [(0, R[5]), (0, R[8]), (1, S[13]), (1, S[9])])?;
+    let mut errors = Vec::new();
+    let mut gather = |inputs: &[(u32, u32, u64, u32, Option<bool>)]| {
+        let mut map = BTreeMap::new();
+        for &(at, cell, size, stride, typed) in inputs {
+            match endpoint(m, image, cell, size, stride, typed) {
+                Ok(v) => {
+                    map.insert(sv_shader::ResourcePath::user(0, at).key(), v);
+                }
+                Err(e) => errors.push(format!("{cell:08X}: {e:#}")),
+            }
+        }
+        map
+    };
+    let a = gather(&[
+        (end[0], 0x0cdc69f8, 32, 4, Some(false)),
+        (end[1], 0x0cdc6a08, 32, 4, Some(true)),
+        (end[2], 0x0cdc6a18, 32, 4, Some(true)),
+    ]);
+    let b = gather(&[
+        (finalize[0], 0x0cdc6a18, 32, 4, Some(false)),
+        (finalize[1], 0x0cdc6a28, 6144, 4, Some(false)),
+        (finalize[2], 0x0cdc6a38, 12288, 8, None),
+        (finalize[3], 0x0cdc6a58, 49152, 4, None),
+    ]);
+    ensure!(errors.is_empty(), "particle end inputs {errors:?}");
+    for (selector, ordinal) in [(13, 1137), (14, 1138)] {
+        ensure!(
+            matches!(owner.pass(selector,0).map(|p|&p.stages), Some(crate::startup_effect_readiness::PassStages::Compute(id)) if (id.family,id.ordinal)==(5,ordinal)),
+            "unexpected CS{ordinal} selector"
+        );
+    }
+    let first = lower_buffer_pass(db, enabled, 1137, 0xebfa4bf933ac2340, &end)?;
+    let last = lower_buffer_pass(db, enabled, 1138, 0xd5d2f068fe5cf64c, &finalize[..2])?;
+    record(Pass::End, first, a)?;
+    record(Pass::Finalize, last, b).context("CS1137 recorded")
 }
 
 fn lower_begin(
@@ -234,31 +406,52 @@ fn lower_begin(
     enabled: crate::vk_device::EnabledShaderFeatures,
     offsets: &[u32; 7],
 ) -> Result<sv_shader::Lowered> {
+    lower_buffer_pass(
+        db,
+        enabled,
+        1124,
+        0x3f72_9027_35ae_299b,
+        &[offsets[2], offsets[5]],
+    )
+}
+
+fn lower_buffer_pass(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    ordinal: u32,
+    key: u64,
+    typed: &[u32],
+) -> Result<sv_shader::Lowered> {
+    let hints: Vec<_> = typed
+        .iter()
+        .map(|&at| sv_shader::ResourcePath::user(0, at))
+        .collect();
+    lower_typed(db, enabled, ordinal, key, &hints)
+}
+
+fn lower_typed(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    enabled: crate::vk_device::EnabledShaderFeatures,
+    ordinal: u32,
+    key: u64,
+    typed: &[sv_shader::ResourcePath],
+) -> Result<sv_shader::Lowered> {
     use crate::startup_effect_readiness::{PassStages, StageId};
     let e = db
         .effect(super::EFFECT_NAME)
         .context("missing ptx_prerender")?;
-    let id = StageId {
-        family: 5,
-        ordinal: 1124,
-    };
+    let id = StageId { family: 5, ordinal };
     let pass = e
         .passes
         .iter()
         .find(|p| matches!(p.stages,PassStages::Compute(s) if s==id))
-        .context("missing PreRenderBegin")?;
-    let stage = db.stage(id).context("missing CS1124")?;
-    anyhow::ensure!(
-        stage.key == 0x3f72_9027_35ae_299b,
-        "CS1124 identity changed"
-    );
+        .context("missing particle pass")?;
+    let stage = db.stage(id).context("missing particle stage")?;
+    anyhow::ensure!(stage.key == key, "CS{ordinal} identity changed");
     let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
     let mut hints = sv_shader::reflect::ReflectOptions::default();
-    for offset in [offsets[2], offsets[5]] {
-        hints.comp_hints.insert(
-            sv_shader::ResourcePath::user(0, offset).key(),
-            sv_shader::Comp::Uint,
-        );
+    for path in typed {
+        hints.comp_hints.insert(path.key(), sv_shader::Comp::Uint);
     }
     crate::startup_sv_pixel_binding::lower_stage_with_reflection(
         &input,
@@ -293,6 +486,51 @@ fn mounted_begin() -> Result<()> {
     )?;
     let db = EffectReadiness::build_for_effect(Arc::new(catalog), false, super::EFFECT_NAME)?;
 
+    for (ordinal, count) in [(1125, 21), (1126, 18), (1127, 8), (1128, 8), (1129, 8)] {
+        let cs = lower_emitter(&db, Default::default(), ordinal)?;
+        assert_eq!(cs.descriptors.len(), count);
+        let mut typed = 0;
+        for d in &cs.descriptors {
+            if let sv_shader::DescKind::TexelBuffer { storage, comp } = d.kind {
+                assert!(storage && d.writable && comp == sv_shader::Comp::Uint);
+                typed += 1;
+            }
+        }
+        assert_eq!(typed, if ordinal <= 1126 { 1 } else { 0 });
+    }
+    let tint = crate::native_mainview::ptx_tint::lower(
+        &db,
+        crate::vk_device::EnabledShaderFeatures::default(),
+    )?;
+    assert_eq!(tint.descriptors.len(), 9);
+    assert_eq!(
+        tint.descriptors
+            .iter()
+            .filter(|d| d.writable)
+            .map(|d| d.source.key())
+            .collect::<Vec<_>>(),
+        [sv_shader::ResourcePath::user(2, 0x10).key()]
+    );
+    use super::{MAIN_RESOURCES as R, MAIN_SAMPLERS as S};
+    let end = linked_paths(&db, 1137, [(0, R[3]), (1, S[6]), (1, S[7])])?;
+    let finalize = linked_paths(&db, 1138, [(0, R[5]), (0, R[8]), (1, S[13]), (1, S[9])])?;
+    assert_eq!(end, [0, 16, 32]);
+    assert_eq!(finalize, [0, 16, 32, 48]);
+    for (ordinal, key, typed, outputs) in [
+        (1137, 0xebfa4bf933ac2340, &end[..], [16, 32]),
+        (1138, 0xd5d2f068fe5cf64c, &finalize[..2], [32, 48]),
+    ] {
+        let cs = lower_buffer_pass(&db, Default::default(), ordinal, key, typed)?;
+        assert_eq!(cs.descriptors.len(), if ordinal == 1137 { 3 } else { 4 });
+        for d in &cs.descriptors {
+            assert_eq!(d.writable, outputs.contains(&d.source.byte));
+            if typed.contains(&d.source.byte) {
+                assert!(
+                    matches!(d.kind, sv_shader::DescKind::TexelBuffer {comp: sv_shader::Comp::Uint,storage} if storage == d.writable)
+                );
+            }
+        }
+    }
     let paths = paths(&db)?;
     assert_eq!(paths, [0, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60]);
     let cs = lower_begin(

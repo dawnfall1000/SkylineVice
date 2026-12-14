@@ -1,0 +1,6 @@
+va	name	kind	comment
+00B85860	BindParticleEmitterSharedInputs	function	00B7E4E3 and 0821160E pass command wrapper and emitter. Publishes shared constants and resources, including the tint root at 00B8628C. Prior to the sprite or trail and viewport dispatches.
+00B7E4D1	SelectParticleSpriteOrTrail	code	Compare definition byte 411h with one and subtract carry to select CDC6A81 for sprite or CDC6A82 for trail. Mounted shaders CS1125 and CS1126.
+00B7FF70	BindParticleTintForEmitter	code	Bind the root CDC6A70 written through alias CDC6A78 by CS1123. Class zero hash 22ED414C in the mounted emitter shaders.
+00B8016D	SelectParticleIndirectDispatch	code	Load wrapper slot 170h. CDC6A40 is the CS1124 result and offset is lane slot times 32 bytes. FFFFh skips this dispatch.
+00B8035A	SelectParticleDirectDispatch	code	Load wrapper slot 168h. Count comes from emitter plus 380h indexed by signed ABC77F8 and rounds up in groups of 64.

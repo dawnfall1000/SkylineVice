@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zap](docs/engine/boundary-coverage/world62.md#world72zao-particle-compute) reached the queued job 82 producer and recorded CS1136 reset fills and the CS1124 Vulkan dispatch. The first unfinished operation is 08210F05. Loading art remained visible.
-- **Next** - Bind the rotating tint input and frame rows for CS1123, then run the remaining selected emitter work. Connect the native completion to the cascade wait. The earlier [range 41 result](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait) remains unverified with this producer enabled.
+- **Last boot** - [world72zat](docs/engine/boundary-coverage/world62.md#world72zaq-particle-tint-and-emitter-selection) recorded CS1136 reset fills, CS1124 and CS1123. All 17 primary emitter pairs selected CS1125. Vulkan built that pipeline. Job 82 stopped before its bindings and dispatch.
+- **Next** - Carry the two distinct constant rows and resource views from 00B7DE20 into CS1125. Preserve direct and GPU-generated counts. Finish the particle passes and connect their native completion to the cascade wait. The earlier [range 41 result](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait) remains unverified with this producer enabled.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zaq through world72zat
+- Normal boots moved through water tint after binding the four actual scene views, two rows and both banks. CS1123 recorded eight groups. [Renderer evidence](docs/engine/boundary-coverage/world62.md#world72zaq-particle-tint-and-emitter-selection)
+- Added emitter selection, device cache prewarm and CS1137/1138 recording for the empty list branch. The observed positive list still needs CS1125 bindings. No new GPU completion or gameplay frame.
+- Build, attach, staged coverage and depth/mip checks ran before each boot. The timed world72zat capture shows intro stars. The preceding two show loading artwork.
+- Focused mounted and renderer tests passed 287 with one ignored. The final hint cleanup produced identical SPIR-V and descriptors for CS1125 through CS1129.
 
 ### 2026-12-14 world72zan–zap
 - Connected the job 82 tail, fixed particle selector publication and bound the mounted CS1124 shader, including its 512-bit emitter mask and seven buffers. [Producer evidence](docs/engine/boundary-coverage/world62.md#world72zan-queued-particle-prerender)

@@ -43,6 +43,8 @@ mod rt_placements;
 mod rt_pose;
 mod rt_transform;
 mod water_inputs;
+pub(crate) mod ptx_tint;
+mod ptx_tint_dispatch;
 mod water_queue;
 mod water_frame;
 mod water_frame_array;

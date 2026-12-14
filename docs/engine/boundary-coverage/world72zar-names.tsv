@@ -1,0 +1,7 @@
+va	name	kind	comment
+08210F30	ReadParticlePrerenderLaneCount	code	Reload count at CDC6934 plus 16 times the byte at [E791228]+1. Signed nonpositive skips the emitter loop but still reaches 08211F08.
+08211376	ResolveParticlePrerenderHandlePair	code	First handle selects a 10A0h system at E77DFB8. Second selects an emitter without the mask pass state-one filter.
+08211559	SelectParticlePrerenderVariation	code	Definition bytes 411h and 413h and emitter byte 374h select skip or selector 3. The other arm selects 4 or 5 using bit 28 and component field 54h.
+08211AF3	DispatchParticleEmitterGroups	code	Dispatch active variation with ceil(count / 64) groups or one for selector 5. Zero groups skip this dispatch.
+0821201C	DispatchParticleCounterReduction	code	Selector 13 mounted CS1137 reads eight R32_UINT counters at CDC69F0 and writes CDC6A00 and CDC6A10. Dispatch one group.
+08212150	DispatchParticlePrerenderFinalize	code	Selector 14 mounted CS1138 reads CDC6A10 and CDC6A20 then writes CDC6A30 and CDC6A50 in 24 groups before optional emitter cleanup.

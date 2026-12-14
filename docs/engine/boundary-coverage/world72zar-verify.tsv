@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+08210F30	ReadParticlePrerenderLaneCount	08210F30	ELF_BYTES_MATCH	PASS
+08211376	ResolveParticlePrerenderHandlePair	08211376	ELF_BYTES_MATCH	PASS
+08211559	SelectParticlePrerenderVariation	08211559	ELF_BYTES_MATCH	PASS
+08211AF3	DispatchParticleEmitterGroups	08211AF3	ELF_BYTES_MATCH	PASS
+0821201C	DispatchParticleCounterReduction	0821201C	ELF_BYTES_MATCH	PASS
+08212150	DispatchParticlePrerenderFinalize	08212150	ELF_BYTES_MATCH	PASS

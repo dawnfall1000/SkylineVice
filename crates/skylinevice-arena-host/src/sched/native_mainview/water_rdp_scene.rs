@@ -26,15 +26,26 @@ fn field(mem: &dyn TitleMemory, base: usize, offset: usize) -> Result<usize> {
     Ok(mem.u64_at(address)? as usize)
 }
 
+pub(super) fn texture(mem: &dyn TitleMemory, active: bool, semantic: u32) -> Result<usize> {
+    let &(_, root, offset) = TEXTURES
+        .iter()
+        .find(|r| r.0 == semantic)
+        .context("unknown water scene semantic")?;
+    if active {
+        field(mem, mem.global_ptr(root)?, offset)
+    } else {
+        mem.global_ptr(DEFAULT)
+    }
+}
+
+pub(super) fn active(mem: &dyn TitleMemory, tls: usize) -> Result<bool> {
+    Ok(mem.u8_at(mem.global(ENABLED) + water_inputs::parity(mem, tls)?)? != 0)
+}
+
 pub(super) fn publish(mem: &dyn TitleMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
-    let active = mem.u8_at(mem.global(ENABLED) + water_inputs::parity(mem, tls)?)? != 0;
-    let default = if active { 0 } else { mem.global_ptr(DEFAULT)? };
-    for (semantic, root, offset) in TEXTURES {
-        let texture = if active {
-            field(mem, mem.global_ptr(root)?, offset)?
-        } else {
-            default
-        };
+    let active = active(mem, tls)?;
+    for (semantic, _, _) in TEXTURES {
+        let texture = texture(mem, active, semantic)?;
         let record = if texture == 0 {
             0
         } else {

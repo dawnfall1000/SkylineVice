@@ -18940,11 +18940,15 @@ va	name	kind
 00B7DCBF	call___cxa_guard_release_b7dcbf	code
 00B7DE20	RecordPtxPrerenderEmitterAcbBindAndDispatchInlined_B7DE20	function
 00B7DE38	reference___stack_chk_guard_b7de38	code
+00B7E4D1	SelectParticleSpriteOrTrail	code
 00B7E741	def_B81719	code
 00B7F87A	call_memcpy_b7f87a	code
 00B7FB9C	call_sceKernelWaitSema_b7fb9c	code
+00B7FF70	BindParticleTintForEmitter	code
+00B8016D	SelectParticleIndirectDispatch	code
 00B8023B	call_sceAgcAcbDispatchIndirect_b8023b	code
 00B80308	reference___stack_chk_guard_b80308	code
+00B8035A	SelectParticleDirectDispatch	code
 00B80421	call_sceAgcCbDispatch_b80421	code
 00B804D7	call_sceKernelWaitSema_b804d7	code
 00B805E3	call_sceKernelUsleep_b805e3	code
@@ -18985,6 +18989,7 @@ va	name	kind
 00B84E27	call_sceAgcSetNop_b84e27	code
 00B8576C	call_sceKernelWaitSema_b8576c	code
 00B8582D	call_sceKernelWaitSema_b8582d	code
+00B85860	BindParticleEmitterSharedInputs	function
 00B85871	reference___stack_chk_guard_b85871	code
 00B8613C	LoadDefaultGeometrySlotForReader	code
 00B8613F	LoadGeometryReaderVtable	code
@@ -78650,6 +78655,7 @@ va	name	kind
 02F3894A	call_memcpy_2f3894a	code
 02F38970	InitPtfxFlagTable	function
 02F389C0	InitPtfxSystemByMode	function
+02F38ABC	PublishParticleWaterTintInputBank	code
 02F38C10	InitPtfxDrawableTable	function
 02F38C40	ResetPtfxCounters	function
 02F38C90	AllocatePtfxScratch	function
@@ -93253,6 +93259,7 @@ va	name	kind
 03867338	call_scePthreadSelf_3867338	code
 038674C0	call_scePthreadSelf_38674c0	code
 03867548	call_scePthreadSelf_3867548	code
+03867913	PublishWaterHeightmapConstantBank	code
 03867A00	InitWaterSystemHeightmapRecipe	function
 03867AE7	call___cxa_guard_acquire_3867ae7	code
 03867AFD	tail_jump___cxa_guard_release_3867afd	code
@@ -225584,7 +225591,16 @@ va	name	kind
 08210D01	CheckParticleBeginEmitterSlot	code
 08210D3B	SetParticleBeginEmitterBit	code
 08210E40	SelectParticlePrerenderBegin	code
+08210F30	ReadParticlePrerenderLaneCount	code
+08210F3A	BindParticleTintFrameRows	code
+08211032	SelectParticleWaterTintInputLane	code
+082110A7	DispatchParticleWaterTint	code
+08211376	ResolveParticlePrerenderHandlePair	code
+08211559	SelectParticlePrerenderVariation	code
+08211AF3	DispatchParticleEmitterGroups	code
 08211DD3	call_sceKernelWaitSema_8211dd3	code
+0821201C	DispatchParticleCounterReduction	code
+08212150	DispatchParticlePrerenderFinalize	code
 08212225	LoadParticlePrerenderTicketOwner	code
 08212311	reference___stack_chk_guard_8212311	code
 08212461	call___stack_chk_fail_8212461	code

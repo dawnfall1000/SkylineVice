@@ -1,0 +1,6 @@
+va	name	kind	comment
+02F38ABC	PublishParticleWaterTintInputBank	code	Store CDE5C88 before the 0394FF90 factory creates the rotating 512 by 16 input selected at 08211032.
+03867913	PublishWaterHeightmapConstantBank	code	Store BF69608 before constructing 48-byte rotating rows. Class 3 ADEDFF3F at BF69600 feeds mounted CS1123 USER0 pointer 1928h.
+08210F3A	BindParticleTintFrameRows	code	Pass selector 26 to 01209E40 after the particle begin dispatch and before the water tint inputs.
+08211032	SelectParticleWaterTintInputLane	code	Choose the lane of CDE5C88 via 0021EC00. Bind selected root through CDC6ABE. The output alias is CDC6A78.
+082110A7	DispatchParticleWaterTint	code	Wrapper slot 360 dispatches eight groups of mounted ptx_prerender FetchWaterTintData CS1123 before the per-emitter loop. Original arguments 8 by 1 by 1.
