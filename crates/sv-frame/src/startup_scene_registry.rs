@@ -577,7 +577,9 @@ pub fn lookup_packed(address: usize) -> anyhow::Result<PackedLookup> {
 pub struct PublishedSceneColor {
     pub output_generation: u64,
     pub inputs: ([u8; 14], u32, [u32; 4]),
-    targets: SceneColorTarget,
+    /// Shared with recordings that retained a binding (range-81 colour); the image and views
+    /// live until the last lease drops.
+    targets: Arc<SceneColorTarget>,
     pub backing: Box<PackedSceneBacking>,
     pub primary: Box<PackedSceneRecord>,
     pub companion: Box<PackedSceneRecord>,
@@ -603,7 +605,7 @@ impl PublishedSceneColor {
         // count and 0x1A8 usage of the description passed to this producer.
         let (backing, primary, companion) =
             scene_records(vtables, &inputs.0, inputs.1 as u16, Self::BYTES_PER_TEXEL);
-        Box::new(Self { output_generation, inputs, targets, backing, primary, companion })
+        Box::new(Self { output_generation, inputs, targets: Arc::new(targets), backing, primary, companion })
     }
 
     pub fn color(&self) -> AttachmentBinding<'_> {
@@ -620,6 +622,46 @@ impl PublishedSceneColor {
             companion: self.companion().title,
         }
     }
+    /// The lease a recording retains to keep the image and both views alive.
+    pub fn lease(&self) -> Arc<SceneColorTarget> {
+        self.targets.clone()
+    }
+
+    pub fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.targets.image_usage()
+    }
+}
+
+/// The scene colour primary resolved by identity, with the lease a recording retains.
+pub struct SceneColorLease {
+    pub image: vk::Image,
+    pub view: vk::ImageView,
+    pub format: vk::Format,
+    pub extent: vk::Extent2D,
+    pub range: vk::ImageSubresourceRange,
+    pub usage: vk::ImageUsageFlags,
+    pub target: Arc<SceneColorTarget>,
+}
+
+/// Resolve the scene colour primary record address by identity only (no guest memory is read).
+/// `None` for any other address, including the writable companion.
+pub fn lookup_scene_color(address: usize) -> anyhow::Result<Option<SceneColorLease>> {
+    let owner = SCENE_COLOR.lock().map_err(|_| anyhow::anyhow!("scene color owner lock poisoned"))?;
+    Ok(owner.as_ref().and_then(|owner| {
+        let publication = owner.publication();
+        (address != 0 && address == publication.attachment).then(|| {
+            let color = owner.color();
+            SceneColorLease {
+                image: *color.image,
+                view: *color.view,
+                format: color.format,
+                extent: color.extent,
+                range: color.range,
+                usage: owner.image_usage(),
+                target: owner.lease(),
+            }
+        })
+    }))
 }
 
 pub fn scene_extent(fields: &[u8; 14]) -> vk::Extent2D {

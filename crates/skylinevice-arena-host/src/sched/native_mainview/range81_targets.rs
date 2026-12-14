@@ -111,7 +111,28 @@ pub(crate) fn inset_rect(w: i32, h: i32, f: f32, k: &InsetConstants) -> [i32; 4]
 pub(crate) fn targets(ctx: &JobCtx<'_>, image: usize) -> Result<Range81Targets> {
     let _ = ctx;
     let m = ImageMemory::live()?;
-    resolve(&m, &mut |record| chokes::resolve_attachment(image, record))
+    resolve(&m, &mut |record| scene_color_binding(record).or_else(|| chokes::resolve_attachment(image, record)))
+}
+
+/// Colour0 `[0BF1A3A0]` holds the address of the native `SCENE_COLOR` primary record (a host
+/// object). Resolve it by identity with the lease that keeps the image alive through the
+/// recording; any other record (and the companion) falls through to the reader choke.
+/// The creation clear is not carried: range 81 draws over existing scene colour.
+fn scene_color_binding(record: usize) -> Option<NativeBinding> {
+    let lease = sv_frame::startup_scene_registry::lookup_scene_color(record).ok().flatten()?;
+    Some(NativeBinding::Image {
+        owner: "scene-color",
+        role: chokes::ImageRole::Color,
+        image: lease.image,
+        view: lease.view,
+        format: lease.format,
+        extent: vk::Extent3D { width: lease.extent.width, height: lease.extent.height, depth: 1 },
+        usage: lease.usage,
+        range: lease.range,
+        dimensions: (lease.range.level_count, lease.range.layer_count),
+        clear: None,
+        lease: lease.target,
+    })
 }
 
 fn resolve(
@@ -265,5 +286,79 @@ mod tests {
         // An all-ones mask keeps float(w): x = trunc(w + 0.5) = w, width = w - 2w.
         let k = InsetConstants { mask: u32::MAX, ..RETAIL };
         assert_eq!(inset_rect(10, 1024, 0.265625, &k), [10, 256, -10, 512]);
+    }
+
+    #[test]
+    fn range81_scene_color_mismatch_falls_through() {
+        // Nothing published (or a different address, or the companion slot): not the scene colour.
+        assert!(scene_color_binding(0).is_none());
+        assert!(scene_color_binding(0xffdd_36d9_90).is_none());
+    }
+
+    /// Match: a published `SCENE_COLOR` is resolved by the identity of its primary record, with
+    /// a lease that outlives the registry entry; the companion is not range 81's colour.
+    #[test]
+    fn range81_scene_color_match_resolves_by_identity_rtx() -> Result<()> {
+        use sv_frame::startup_scene_registry::{PackedVtables, PublishedSceneColor, SCENE_COLOR};
+        use sv_vkcore::startup_targets::{SceneColorTarget, TitleAttachmentDesc};
+        use sv_vkcore::vk_targets::StartupClear;
+        let entry = unsafe { ash::Entry::load()? };
+        let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
+        let instance =
+            unsafe { entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)? };
+        let physical = *unsafe { instance.enumerate_physical_devices()? }
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("no Vulkan device"))?;
+        let family = unsafe { instance.get_physical_device_queue_family_properties(physical) }
+            .iter()
+            .position(|q| q.queue_count != 0 && q.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+            .ok_or_else(|| anyhow::anyhow!("no graphics queue"))? as u32;
+        let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
+        let device = unsafe {
+            instance.create_device(physical, &vk::DeviceCreateInfo::default().queue_create_infos(&queues), None)?
+        };
+        let mut fields = [0u8; 14];
+        fields[0..2].copy_from_slice(&256u16.to_le_bytes());
+        fields[2..4].copy_from_slice(&128u16.to_le_bytes());
+        fields[4..6].copy_from_slice(&1u16.to_le_bytes());
+        fields[6..10].copy_from_slice(&0x00ff_0a01u32.to_le_bytes());
+        fields[10] = 1;
+        fields[13] = 0x10;
+        let desc = TitleAttachmentDesc {
+            extent: vk::Extent2D { width: 256, height: 128 },
+            layers: 1,
+            kind: 1,
+            format: 0x0a,
+            layout_request: 0xff,
+            sample_mode: 0,
+            mip_levels: 1,
+            options: 0,
+            option_byte: 0x10,
+            usage_flags: 0x1a8,
+            clear: StartupClear::Color([0.0; 4]),
+        };
+        let target = unsafe { SceneColorTarget::create(&instance, physical, &device, desc)? };
+        let owner = PublishedSceneColor::new(
+            1,
+            (fields, 0x1a8, [0; 4]),
+            target,
+            &PackedVtables { backing: 0x1000_0000, color_view: 0x1000_0100, sampled_view: 0x1000_0200, companion_view: 0x1000_0300 },
+        );
+        let publication = owner.publication();
+        *SCENE_COLOR.lock().unwrap() = Some(owner);
+        let binding = scene_color_binding(publication.attachment).expect("primary resolves");
+        let NativeBinding::Image { role, format, extent, usage, lease, .. } = &binding else { panic!() };
+        assert_eq!(*role, chokes::ImageRole::Color);
+        assert_eq!(*format, vk::Format::R16G16B16A16_SFLOAT);
+        assert_eq!((extent.width, extent.height), (256, 128));
+        assert!(usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT));
+        assert!(scene_color_binding(publication.companion).is_none());
+        assert!(scene_color_binding(publication.attachment + 1).is_none());
+        // The lease keeps the image alive after the registry entry is dropped.
+        let keep = lease.clone();
+        drop(SCENE_COLOR.lock().unwrap().take());
+        drop(binding);
+        drop(keep);
+        Ok(())
     }
 }

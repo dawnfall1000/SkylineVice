@@ -221,6 +221,11 @@ impl SceneColorTarget {
         self.color.spec.binding(&self.color.image, &self.color.view)
     }
 
+    /// Usage of the shared image (colour attachment, sampled, storage).
+    pub fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.color.spec.usage
+    }
+
     /// The pass owns the layout and synchronization for this shared subresource.
     pub fn companion(&self) -> AttachmentBinding<'_> {
         self.color.spec.binding(&self.color.image, &self.companion)
