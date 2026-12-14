@@ -168,6 +168,7 @@ fn validate_plan(selection: &Selection, actual: &[(Site, Kind)]) -> Result<()> {
         "mainview seq86 tiled producer is source-unconditional"
     );
     let source_shadow = match plan.resolve {
+        super::select::ShadowResolve::Off => ShadowPath::OffByTitle,
         super::select::ShadowResolve::Composite => ShadowPath::RasterComposite,
         super::select::ShadowResolve::AsyncReveal => ShadowPath::AsyncReveal,
         super::select::ShadowResolve::AsyncOther => ShadowPath::AsyncOther,

@@ -30,6 +30,7 @@ mod legacy_vertices;
 mod cascade_access;
 mod cascade_processing;
 mod cascade_live;
+mod cascade_reveal_live;
 mod cascade_body;
 mod caster_rows;
 mod caster_array;

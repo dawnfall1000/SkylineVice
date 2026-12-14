@@ -1,0 +1,6 @@
+va	name	kind	comment
+00227890	DeclareShadowRevealAccesses	function	Range-82 access declarations only (RecordResourceAccessBookkeeping 133 owner+0x28/BE85BF0/packed companion, 131 BE85BA8+0x10, 129 TemporalReconstructionInputReference08, 134 owner+0x18); no GPU work. Contract N section 1. Called at 036ABB35.
+036ABBAD	MainViewRange82_CascadeShadowEnableTest	code	test byte [CascadeShadowSceneState+0x3360*(parity^1)+0x61B0], 1; je 036ABC96 skips composite and reveal. Verified bytes (capstone).
+036ABC5A	MainViewRange82_CompositeCall	code	call RenderCascadeShadowComposite 0644C9C0 when owner null or owner+0x108 != 1 (MV-09 arm).
+036BA9AB	MainViewRange82_RevealFlagTest	code	test byte [bank+0x61B0], 4; jne 036BABB5 (reveal) else 036BA9B9 directional finalizer.
+036BABDB	MainViewRange82_RevealCall	code	call DispatchShadowRevealTiles 0643D350 (rdi=[0BE846A8], rsi=fs:-0x28 ctx).
