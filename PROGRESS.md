@@ -25,6 +25,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - MV-08 records end to end (boots live1b..live1i)
+- integ/live1 (be226e88a): range 54 slice 2 completes (instance rows A28/A38/A30, 002C7580 model pre-call as a frame-context store, 07D15DC0 member predicate, structural alpha casters, 0032B052 special member route); MV-08 records CS131 min/max (gather-extended enabled, partial-dmask stores as channel-preserving RMW), CS121 classifier init (inputs joined by hash, tail buffer from native SCENE_STORAGE), CS132/133/134 x4 and CS136; job 82 depth pyramid uses the CS316 layout.
+- live1i stop: MV-15 (range 81, row 235) DeferredLightingContextBlock diverted arm 036BAC12 not mapped (contract K in [batch-live1](docs/engine/boundary-coverage/batch-live1/)). Open: row 69 DefaultStateStackCamera skipped; reveal CPU payloads 0BE846A0/0BE7EF20 for MV-16.
+
 ### 2026-12-14 - Live-reference batch live1 (boot live1a)
 - Stock reference: AnyKyty runs the title in the city with the user save ([setup](tools/anykyty/README.md), [live paths](docs/engine/boundary-coverage/live-anykyty/README.md), 16 producer-family specs, backwalk of 372 live functions).
 - live1a (integ/live1 88db3813d): job 82 depth pyramid wired (refused on CS316 descriptors), alternate proxies now selected but 6 slice-2 proxies pending on the TLS-A28 instance array, CS131 recorded path blocked by that receipt; classifier init and per-cascade processing (CS132..136) unowned. Next round: [batch-live1](docs/engine/boundary-coverage/batch-live1/) A4, B3, B4.
