@@ -2169,6 +2169,7 @@ va	kind	text
 02638D20	func_rpt	rmap r63: rmap[sweep-20|inferred] render.ui: Contains indirect call 02638E1E qword ptr [rax+18h]; dynamic receiver and target not proved. Inventory label, not a canonical rename. (evidence: Convergent module edges: to 0263A270 @ 02638D62, to 021FBD60 @ 02638D6F, to 026383C0 @ 02638DAC, to 026390A0 @ 02638DD3. 02638D55 -> 02639F40; 02638D62 -> 0263A270; 02638D6F -> 021FBD60; incoming 021F0B42 from 021F0B20)
 026390A0	func_rpt	rmap r63: rmap[ui|verified] render.ui: Shared Scaleform font library loader (evidence: String gfxfontlib.swf and companion 03402B80, see r55 main-menu content)\nrmap[sweep-20|inferred] render.ui: References 'gfxfontlib.swf' at 09EC0274. (evidence: 026390ED -> literal 09EC0274 'gfxfontlib.swf'; 026390CD -> 0050D8B0; 02639109 -> 0050D6B0; incoming 02638DD3 from 02638D20; incoming 02639034 from 02638D20)
 0263A270	func_rpt	rmap r63: rmap[scarlett-match|inferred] render.ui: references 'efigs' (+1 more); role unassigned (evidence: Scarlett RVA 5A7E7B0 match seed(w=2.0); callgraph agree/disagree 0/0; shared strings: efigs | gfxfontlib_%s%s)\nrmap[sweep-20|inferred] render.ui: Uses 'gfxfontlib_%s%s' and 'efigs'; separate from 026390A0 shared fallback font library. (evidence: 0263A297 -> literal 09C5B152 'gfxfontlib_%s%s'; 0263A2B5 -> literal 09C5A723 'efigs'; 0263A285 -> 0263A2D0; 0263A2B0 -> 01C839C0; incoming 02638D62 from 02638D20; incoming 02638FC3 from 02638D20)
+02644860	func_rpt	world72zdv [a1b3ecf724b9:3] | 0637BE10 supplies one live 10A0h system record and the list draw parameters. Tests the particle phase predicate and lane flags before walking emitters. Not the 063487D0 billboard array.
 026A4070	func_rpt	r340 [renderer-decomp/names-queue.tsv] | top-phase walk: layer=pass; Render job type 80 (0x50): camera reset + visibility compute helpers (no direct AGC) [rdecomp top-phase]
 0274E2A0	func_rpt	rmap r63: rmap[sweep-20|inferred] render.post: Direct child of 0449DBB0 and 0449E940, mode two post-FX and mode one startup streaming workers. (evidence: 0274E2B0 -> 0006B700; 0274E2C0 -> 0274DF30; 0274E2DA -> 0274E320; incoming 0449DBC3 from 0449DBB0 RunRetailModeTwoPostFxStreamingAssetsWorker; incoming 0449EB04 from 0449E940 RunRetailModeOneStartupStreamingAssetsWorker)
 0274E430	func_rpt	rmap r63: rmap[sweep-20|inferred] render.post: Builds motion-field attachment 0386AA00; LUT owner 029A0700, bake context 03F70B80, configuration warmup 025253E0. (evidence: 0274E68C -> 029A0700 InitializeRetailPostFxLutEffectOwner; 0274E69C -> 03F70B80 InitializeRetailPostFxLutBakeContext; 0274E6A4 -> 025253E0 WarmRetailPostFxLutGraphicsConfigurations; incoming 0274E302 from 0274E2A0)
@@ -106211,7 +106212,12 @@ va	kind	text
 02644787	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 026447A6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02644878	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0264495A	line_rpt	world72zdv [a1b3ecf724b9:2] | Shadow jobs write low byte of 1 shifted by TLS slice at -1304h plus one. The system predicate consumes this mask at TLS -1308h.
+02644B15	line_rpt	world72zdv [a1b3ecf724b9:6] | Inlined 081D36A0 reads TLS phase bits and intersects the union of system lane bytes E38h and E39h. Zero goes to cleanup.
 02644C42	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02644D04	line_rpt	world72zdv [a1b3ecf724b9:7] | Require an intersection between system lane byte E3Ah and TLS byte -1324h before emitter selection.
+02644D24	line_rpt	world72zdv [a1b3ecf724b9:8] | A nonzero byte at system + 1E0h times current lane + E37h excludes this system. This test also applies with no registered predicate.
+02644FC1	line_rpt	world72zdv [a1b3ecf724b9:9] | Phase 6 or 7 uses the signed update index E6B6FEC to test CDC7280 plus index. When set to one the system flag 2000h excludes it.
 0264551A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02645DF1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02646864	line_rpt	call libc/libc memmove, NID +P6FRGH4LfA, target ELF VA 0x8f689d0
@@ -234364,6 +234370,8 @@ va	kind	text
 0637BE24	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0637BFAF	line_rpt	world72zcp [afd32259d337:11] | For jobs 23..26 require input one with kind 0,1,3 or input 32 with kind 0,3. Validate generation from proxy +13C before pool access.
 0637C051	line_rpt	world72zcp [afd32259d337:12] | Pool 0E77DFB8 needs a live bit in the +440 table and either worker TLS or a clear bit in +480. Stride 10A0 per low-16 index.
+0637C1B6	line_rpt	world72zdv [a1b3ecf724b9:4] | Call 02644860 on the system selected by the +13Ch handle with saved graphics state.
+0637C219	line_rpt	world72zdv [a1b3ecf724b9:5] | Alternate call to 02644860 saves graphics state directly from TLS context without weak cell calls.
 0637C270	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0637C46B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0637C588	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -361621,5 +361629,4 @@ va	kind	text
 0E376C00	line_rpt	world68r [865a9d38449e:13] | Pointer array read at 00C81CDB using byte 4 of a tagged texture object. Bank fields 0 and 10h select parallel arrays.
 0E3D1BE0	line_rpt	close_20261211 [4e19a5b41478:4] | bc-constants CN-D: rows of 6 dwords (5 lane dwords + lane count), row count dword 0E3D1C28; -1 = invalidate; tester 00925A50.
 0E3F2090	line_rpt	r29: 0x50-byte rows: 20 mixed technique-name hashes per group; row[0] = mixed group hash. [ida-queue-r29-v1.json]\nrmap r63: rmap[globals|verified] grcore.shader: Technique group row storage root (evidence: 00329E60 R/alias in 00329E30; 00329E56 A/rip in 00329E30; 0032AC0A A/rip in 00329E30; 0851FD01 A/rip in 0851E830; full map: writers.tsv (0 write edges))\nrmap[sweep-90|inferred] grcore.shader: Retail Technique Group Rows (existing analyst label) (evidence: IDA prior comment: r29: 0x50-byte rows: 20 mixed technique-name hashes per group; row[0] = mixed group hash. [ida-queue-r29-v1.json]; IDA refs 00329E56 (LookupOrRegisterRetailTechniqueGroup), 0032AC0A (LookupOrRegisterRe)\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Existing name. 0x50-byte profile rows, 20 finalized name hashes keyed by slot 0. Row IDs are not effect selectors.
-0E5607F0	line_rpt	world72zdn [2f36a5fc54e7:8] | Bank pointer indexed by handle bits 15 through 22. Low 15 bits select an eight-byte item with u16 MaterialTextureReferenceTable index at +6.
 0E75A810	line_rpt	world68r [865a9d38449e:14] | 38h stride, indexed by object dword zero masked to FFFh in 00C81BD0. Inferred backing template role from descriptor field reads. No claim of per-material view type.

@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02644860	RenderProxyParticleSystemForPhase	02644860	ELF_BYTES_MATCH	PASS
+0264495A	SelectParticleCascadePhaseBit	0264495A	ELF_BYTES_MATCH	PASS
+02644B15	LoadProxyParticlePhaseMask	02644B15	ELF_BYTES_MATCH	PASS
+02644D04	TestProxyParticleViewMask	02644D04	ELF_BYTES_MATCH	PASS
+02644D24	TestProxyParticleLaneDisabled	02644D24	ELF_BYTES_MATCH	PASS
+02644FC1	SelectParticleShadowUpdateBank	02644FC1	ELF_BYTES_MATCH	PASS
+0637C1B6	RenderProxyParticleWithSavedState	0637C1B6	ELF_BYTES_MATCH	PASS
+0637C219	RenderProxyParticleWithDirectStateRead	0637C219	ELF_BYTES_MATCH	PASS

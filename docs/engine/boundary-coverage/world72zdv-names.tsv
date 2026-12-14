@@ -1,0 +1,9 @@
+va	name	kind	comment
+0264495A	SelectParticleCascadePhaseBit	code	Shadow jobs write low byte of 1 shifted by TLS slice at -1304h plus one. The system predicate consumes this mask at TLS -1308h.
+02644860	RenderProxyParticleSystemForPhase	function	0637BE10 supplies one live 10A0h system record and the list draw parameters. Tests the particle phase predicate and lane flags before walking emitters. Not the 063487D0 billboard array.
+0637C1B6	RenderProxyParticleWithSavedState	code	Call 02644860 on the system selected by the +13Ch handle with saved graphics state.
+0637C219	RenderProxyParticleWithDirectStateRead	code	Alternate call to 02644860 saves graphics state directly from TLS context without weak cell calls.
+02644B15	LoadProxyParticlePhaseMask	code	Inlined 081D36A0 reads TLS phase bits and intersects the union of system lane bytes E38h and E39h. Zero goes to cleanup.
+02644D04	TestProxyParticleViewMask	code	Require an intersection between system lane byte E3Ah and TLS byte -1324h before emitter selection.
+02644D24	TestProxyParticleLaneDisabled	code	A nonzero byte at system + 1E0h times current lane + E37h excludes this system. This test also applies with no registered predicate.
+02644FC1	SelectParticleShadowUpdateBank	code	Phase 6 or 7 uses the signed update index E6B6FEC to test CDC7280 plus index. When set to one the system flag 2000h excludes it.

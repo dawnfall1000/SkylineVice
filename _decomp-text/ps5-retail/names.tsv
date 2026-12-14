@@ -64073,8 +64073,14 @@ va	name	kind
 0264471D	call_memmove_264471d	code
 02644787	reference___stack_chk_guard_2644787	code
 026447A6	call___stack_chk_fail_26447a6	code
+02644860	RenderProxyParticleSystemForPhase	function
 02644878	reference___stack_chk_guard_2644878	code
+0264495A	SelectParticleCascadePhaseBit	code
+02644B15	LoadProxyParticlePhaseMask	code
 02644C42	reference___stack_chk_guard_2644c42	code
+02644D04	TestProxyParticleViewMask	code
+02644D24	TestProxyParticleLaneDisabled	code
+02644FC1	SelectParticleShadowUpdateBank	code
 0264551A	call___stack_chk_fail_264551a	code
 02645DF1	reference___stack_chk_guard_2645df1	code
 02646864	call_memmove_2646864	code
@@ -169135,6 +169141,8 @@ va	name	kind
 0637BE24	reference___stack_chk_guard_637be24	code
 0637BFAF	TestCasterBillboardList	code
 0637C051	TestCasterBillboardVisibility	code
+0637C1B6	RenderProxyParticleWithSavedState	code
+0637C219	RenderProxyParticleWithDirectStateRead	code
 0637C270	reference___stack_chk_guard_637c270	code
 0637C46B	call___stack_chk_fail_637c46b	code
 0637C588	reference___stack_chk_guard_637c588	code
