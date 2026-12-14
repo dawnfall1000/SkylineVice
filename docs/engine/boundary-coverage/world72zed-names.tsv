@@ -1,0 +1,5 @@
+va	name	kind	comment
+08D37E60	RenderParticleModuleBit29	function	World72zed confirmed CPU predicate acceptance and the +20h dispatcher 08D22370. Bit 29 resolves to this +80h model module after the disabled mask. GPU command execution remains unverified.
+08D38F3C	DrawParticleModelWithOverride	code	Active phase marker and nonzero TLS -E8h select 002E0F30. Drawable from local +8 and transforms from +1E0h and +150h.
+08D38F64	DrawParticleModelWithMaterials	code	Without a phase override, 00322D80 uses the same drawable and transforms and normal model materials.
+08D38555	CaptureParticleModuleDrawable	code	Store the resolved drawable at local +8. Null and failed callback at 08D3856D branch to 08D3904D before drawing.

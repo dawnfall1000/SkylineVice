@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+08D37E60	RenderParticleModuleBit29	08D37E60	ELF_BYTES_MATCH	PASS
+08D38555	CaptureParticleModuleDrawable	08D38555	ELF_BYTES_MATCH	PASS
+08D38F3C	DrawParticleModelWithOverride	08D38F3C	ELF_BYTES_MATCH	PASS
+08D38F64	DrawParticleModelWithMaterials	08D38F64	ELF_BYTES_MATCH	PASS

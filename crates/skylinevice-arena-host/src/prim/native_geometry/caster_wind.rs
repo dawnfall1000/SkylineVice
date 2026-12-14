@@ -47,13 +47,16 @@ pub(super) fn samplers(
     let mut claims = mesh_samplers::claim(user, &mut next, std::slice::from_ref(mesh))?;
     claims.sort_unstable();
     ensure!(
-        claims
-            == [
+        if mesh.lowered.key.ordinal == 6441 {
+            claims == [(17, 64, false)]
+        } else {
+            claims == [
                 (34, 65, false),
                 (35, 64, false),
                 (36, 66, false),
                 (38, 67, false)
-            ],
+            ]
+        },
         "wind sampler claims {claims:?}"
     );
     let device = crate::vk_device::lock_renderer_pool()?

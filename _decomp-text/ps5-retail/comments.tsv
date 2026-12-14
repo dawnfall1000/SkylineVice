@@ -7129,7 +7129,7 @@ va	kind	text
 08D34460	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D2C4B0(grcore.context); opposite anchor 08D37CC0(NR:system); [08D34460,08D3446B) 3 insns)
 08D34470	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D2C4B0(grcore.context); opposite anchor 08D37CC0(NR:system); [08D34470,08D349D9) 354 insns)
 08D349E0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D2C4B0(grcore.context); opposite anchor 08D37CC0(NR:system); [08D349E0,08D349EB) 3 insns)
-08D37E60	func_rpt	world72zec [a62d79542bf2:2] Role/alias: RenderParticleModuleBit29. | World72zea and world72zeb resolved the emitter rule bit 29 module slot +80h to this address. Candidate only. First checks emitter+370h and module+14h.
+08D37E60	func_rpt	world72zec [a62d79542bf2:2] Role/alias: RenderParticleModuleBit29. | World72zea and world72zeb resolved the emitter rule bit 29 module slot +80h to this address. Candidate only. First checks emitter+370h and module+14h.\nworld72zed [62893b4d514b:2] | World72zed confirmed CPU predicate acceptance and the +20h dispatcher 08D22370. Bit 29 resolves to this +80h model module after the disabled mask. GPU command execution remains unverified.
 08D39390	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D39F90(grcore.context); opposite anchor 08D37CC0(NR:system); [08D39390,08D39ACE) 343 insns)
 08D39AD0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D39F90(grcore.context); opposite anchor 08D37CC0(NR:system); [08D39AD0,08D39F43) 261 insns)
 08D39F50	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D39F90(grcore.context); opposite anchor 08D37CC0(NR:system); [08D39F50,08D39F84) 12 insns)
@@ -342331,6 +342331,9 @@ va	kind	text
 08D37F0A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D37F3E	line_rpt	world72zec [a62d79542bf2:3] | In the active phase established by 02644912, byte emitter+374h must be one before the signed count check. Otherwise returns via 08D390CF.
 08D37F50	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08D38555	line_rpt	world72zed [62893b4d514b:5] | Store the resolved drawable at local +8. Null and failed callback at 08D3856D branch to 08D3904D before drawing.
+08D38F3C	line_rpt	world72zed [62893b4d514b:3] | Active phase marker and nonzero TLS -E8h select 002E0F30. Drawable from local +8 and transforms from +1E0h and +150h.
+08D38F64	line_rpt	world72zed [62893b4d514b:4] | Without a phase override, 00322D80 uses the same drawable and transforms and normal model materials.
 08D390C8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D390F7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D39FA1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

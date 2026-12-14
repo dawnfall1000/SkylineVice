@@ -460,7 +460,12 @@ pub(crate) fn depth_program(
         // bit 28 skips both, while bit 27 selects a list, never a direct ID.
         let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, *vertex)?;
         if let Some(sel) = sv_shader::ngg::mesh_list_selector(&input)?
-            && sel.user_dword == 8 && sel.mask == 1 << 28
+            && sel.mask == 1 << 28
+            // VS6441 tests USER[10] at PC138 and reads the indexed
+            // queue through USER[0]+20h at PC1F4 and PC22C.
+            && (sel.user_dword == 8 || (sel.user_dword == 10
+                && vertex.ordinal == 6441 && plan.name == "trees_standard"
+                && pass.ordinal == 22 && sv_shader::fnv1a64(input.code) == 0x2fd6_8b68_42dc_074b))
         {
             selection = mesh_draw::Selection::CasterList;
         }

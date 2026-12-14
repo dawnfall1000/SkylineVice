@@ -1,6 +1,8 @@
 //! 02644860 filters a live system before enumerating its emitters. For
 //! cascade jobs the two possible phases (6 and 7) use the same tests.
 use crate::native_geometry::title_mem::TitleMemory;
+#[path = "caster_particle_models.rs"]
+mod models;
 use anyhow::{Context, Result, ensure};
 
 const PREDICATE: u32 = 0x0E79_0680;
@@ -291,7 +293,16 @@ pub(super) fn emitters(
                     if render == 0x08d37e60 && !module_active(m, emitter, module)? {
                         continue;
                     }
-                    modules.push((bit, render));
+                    if render == 0x08d37e60 {
+                        let batches = models::select(m, tls, emitter, definition)?;
+                        let spans: Vec<_> = batches
+                            .iter()
+                            .map(|b| (b.drawable, b.rows.len(), b.instanced))
+                            .collect();
+                        modules.push((bit, render, spans));
+                    } else {
+                        modules.push((bit, render, Vec::new()));
+                    }
                 }
             }
             if modules.is_empty() {

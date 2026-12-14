@@ -251993,10 +251993,14 @@ va	name	kind
 08D3521E	reference___stack_chk_guard_8d3521e	code
 08D3523D	call___stack_chk_fail_8d3523d	code
 08D36A74	call_memmove_8d36a74	code
+08D37E60	RenderParticleModuleBit29	function
 08D37E7B	reference___stack_chk_guard_8d37e7b	code
 08D37F0A	reference___stack_chk_guard_8d37f0a	code
 08D37F3E	CheckParticleModulePhaseEnable	code
 08D37F50	reference___stack_chk_guard_8d37f50	code
+08D38555	CaptureParticleModuleDrawable	code
+08D38F3C	DrawParticleModelWithOverride	code
+08D38F64	DrawParticleModelWithMaterials	code
 08D390C8	reference___stack_chk_guard_8d390c8	code
 08D390F7	call___stack_chk_fail_8d390f7	code
 08D39F90	DrawRetailMeshBatchWithCameraFlush	function

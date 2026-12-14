@@ -274,7 +274,11 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         lowered.key.ordinal,
         fragment.map(|s| s.lowered.key.ordinal),
     );
-    let wind = tree || caster_wind::selected(packet)?;
+    // VS6441 uses the wide selector and typed queue, but has no wind
+    // ripple bank. In particular b13 is a live storage buffer.
+    let tree_list = tree && lowered.key.ordinal == 6441;
+    let wind = (tree && !tree_list) || caster_wind::selected(packet)?;
+    let wide = wind || tree_list;
     let nested = program.bank_offsets.is_some();
     let offsets = if let Some(offsets) = program.bank_offsets {
         offsets
@@ -303,6 +307,8 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         lowered.key.ordinal,
     ) {
         ("prop_batch", 35, 1850) => Some(1984),
+        ("prop_batch", 39, 1852) => Some(1986),
+        ("trees_standard", 22, 6441) => Some(6390),
         _ if tree => Some(6423),
         _ => None,
     };
@@ -338,7 +344,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         )?);
     }
     let mut errors = Vec::new();
-    if wind {
+    if wide {
         match caster_wind::samplers(image, &user, &mut plan, &programs) {
             Ok(w) => writes.extend(w),
             Err(e) => errors.push(format!("wind samplers {e:#}")),
@@ -481,12 +487,14 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             Err(e) => errors.push(format!("binding {} {:?}: {e:#}", b.binding, b.slot)),
         }
     }
-    let push = if wind {
+    if wind {
         if let Err(e) =
             cascade_inputs::cascade_ripple::wind(m, packet, &mut plan, &mut writes, &limits)
         {
             errors.push(format!("wind ripple {e:#}"));
         }
+    }
+    let push = if wide {
         caster_push::wind(&mut plan, word, &strides)
     } else {
         caster_push::pack(&mut plan, word, &strides)
@@ -513,7 +521,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             plan,
             writes,
             push,
-            selector_dword: if wind { 10 } else { 8 },
+            selector_dword: if wide { 10 } else { 8 },
         },
         command,
     })
