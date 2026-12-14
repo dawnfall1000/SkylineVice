@@ -4087,3 +4087,41 @@ leaves the draw pending. In particular, the dynamic image array at
 stage-local binding 9 and its count at 25 must agree. Bindings 20, 21
 and 24 need global samplers. A valid indirect range alone cannot publish
 a cascade depth writer receipt.
+
+### Alternate cascade child selection
+
+The 0638A010 snapshot can contain several children with identical
+virtual methods. Keep each occurrence, including repeated member
+pointers. This is snapshot order. The optional group sort and the
+per-child render scopes still precede actual recording.
+
+* 07D14890 passes parent+1A8h to both regular owner calls. For positive
+  root radius, 07D12DBD combines child bit 10 at +29Ch with parent+1CCh.
+  Exactly one selects owner+D8h, with FFFF mapped to index zero.
+  The possible third call at 07D14E24 uses parent+1D0h and a different
+  packed argument. Track it separately.
+* For nonpositive or unordered radius, 07D12EC7 walks a signed count.
+  Parent+298h excludes members unless +B06h bit 5 is set. Parent+218h
+  chooses a word from each pair at member+22h. Here FFFF skips the
+  member. Both routes use a 110h drawable stride. At 003324E7 a valid
+  lane selects a model list pointer at drawable+50h+8*lane.
+* 0032AF00 splits at 0032B052. Keep both special cases pending.
+  In the ordinary list, 0032B311 selects low bits 2 at member+8Ch.
+  The observed virtual target 037492A0 has an inline specialization.
+  A missing primary can still continue through 0032E55D in state 3.
+
+The [canonical reopen](r54alt-verify.tsv) verified seven names and
+comments. The first boot hit the frame watchdog at 08BD3A40. The
+same build on r54altb selected positive-radius list 10842DB7700 and
+ordinary member zero 114EF38880 through virtual target 037492A0.
+Indexed selection has fixture coverage only. The alternate draws
+remain pending. Range 54 recorded 190, 106, 518 and 241 draws.
+
+Slice 2 list 7 prepared and flushed three bins in frame epoch 996.
+The VS5146 handoff resolved bindings 0, 2, 14, 11, 6 and 3 for each
+of (word, byte offset) = (0, 16), (6, 48), (12, 80). The 11 mode 0
+draws recorded once. Bindings 20, 21 and 24 asked for global sampler
+slots 64, 67 and 66. The dynamic image array includes further fetches
+at PCs 1858h and 1A74h through 1AC0h in addition to the one at 75Ch.
+Do not substitute the single CS2319 capture image for the whole bank.
+MV-08 row 36 stopped before CS131 and world submission.

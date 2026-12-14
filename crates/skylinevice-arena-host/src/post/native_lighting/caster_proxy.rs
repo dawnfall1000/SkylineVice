@@ -1,4 +1,9 @@
 //! Range 54 slot 30h selections. Preserve each proxy's own draw scope.
+#[path = "caster_members.rs"]
+mod caster_members;
+#[path = "caster_models.rs"]
+mod caster_models;
+
 use super::*;
 use crate::native_geometry::resource_access_entry;
 
@@ -60,15 +65,27 @@ fn child_block(m: &dyn TitleMemory, obj: usize, job: u32, tls: usize) -> Result<
 }
 
 #[derive(Debug, PartialEq, Eq)]
+enum ChildModels {
+    Indexed(Vec<caster_models::Model>),
+    PositiveRoot { list: usize },
+}
+
+#[derive(Debug, PartialEq, Eq)]
 struct ChildDraw {
     owner: usize,
     lane: u8,
     packed: u16,
     drawable: usize,
     members: u16,
+    models: ChildModels,
 }
 
-fn child_draws(m: &dyn TitleMemory, item: usize, block: usize) -> Result<Vec<ChildDraw>> {
+fn child_draws(
+    m: &dyn TitleMemory,
+    obj: usize,
+    item: usize,
+    block: usize,
+) -> Result<Vec<ChildDraw>> {
     let mut draws = Vec::new();
     if m.u32_at(item + 0x58)? > 0xfffe {
         return Ok(draws);
@@ -82,7 +99,40 @@ fn child_draws(m: &dyn TitleMemory, item: usize, block: usize) -> Result<Vec<Chi
         if lane > 3 {
             continue;
         } // 003324DA, including signed -1
-        let drawable = m.u64_at(owner + 0x18)? as usize;
+        let root = m.u64_at(owner + 0x18)? as usize;
+        if root == 0 {
+            continue;
+        }
+        // 07D12D96..07D12DB7 sends unordered values to the indexed path.
+        let (drawable, models) = if m.f32_at(root.checked_add(0x2c).context("child radius")?)? > 0.
+        {
+            // Both regular calls (07D14A77 / 07D14C4E) pass obj+1A8h.
+            // 07D12DBD..DFA compares the combined byte to exactly one.
+            let bit = ((m.u16_at(item + 0x29c)? >> 10) & 1) as u8;
+            let index = if (bit | m.u8_at(obj + 0x1cc)?) == 1 {
+                match m.u16_at(owner + 0xd8)? {
+                    u16::MAX => 0,
+                    n => usize::from(n),
+                }
+            } else {
+                0
+            };
+            let drawable = root.checked_add(index * 0x110).context("child drawable")?;
+            let slot = drawable
+                .checked_add(0x50 + 8 * usize::from(lane))
+                .context("child list")?;
+            let list = m.u64_at(slot)? as usize;
+            if list == 0 {
+                continue;
+            }
+            (drawable, ChildModels::PositiveRoot { list })
+        } else {
+            let selected = caster_models::indexed(m, obj, owner, lane)?;
+            if selected.is_empty() {
+                continue;
+            }
+            (root, ChildModels::Indexed(selected))
+        };
         let members = m.u16_at(owner + 0x34)?;
         let packed = m.u16_at(item + block + 0x40 + 2 * i)?;
         draws.push(ChildDraw {
@@ -91,16 +141,20 @@ fn child_draws(m: &dyn TitleMemory, item: usize, block: usize) -> Result<Vec<Chi
             packed,
             drawable,
             members,
+            models,
         });
     }
     Ok(draws)
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct PendingChildren {
-    count: usize,
-    first: usize,
+struct PendingChild {
+    item: usize,
+    gate: usize,
+    draw: usize,
     draws: Vec<ChildDraw>,
+    extra_pending: bool,
+    selection: Option<caster_members::Selection>,
     member_method: Option<usize>,
     ptr18: Option<u64>,
     ptr60: Option<u64>,
@@ -108,17 +162,17 @@ struct PendingChildren {
 }
 
 // 0638B82F snapshots the group pointer list before optional sorting.
-// The first item here is in snapshot order, independent of draw order.
+// Retain the snapshot order, including repeated virtual methods and items.
 fn alternate_methods(
     m: &dyn TitleMemory,
     obj: usize,
     job: u32,
     tls: usize,
-) -> Result<BTreeMap<(usize, usize), PendingChildren>> {
+) -> Result<Vec<PendingChild>> {
     let count = m.u32_at(obj + 0x844)? as usize;
     let groups = m.u64_at(obj + 0x848)? as usize;
     ensure!(groups != 0 || count == 0, "missing alternate group vector");
-    let mut methods = BTreeMap::new();
+    let mut methods = Vec::new();
     for index in 0..count {
         let group = m.u64_at(groups.checked_add(index * 8).context("group vector")?)? as usize;
         ensure!(group != 0, "null alternate group {index}");
@@ -137,6 +191,8 @@ fn alternate_methods(
             let gate = (m.u64_at(vt + 0xd8)? as usize).wrapping_sub(m.global(0));
             let draw = (m.u64_at(vt + 0x40)? as usize).wrapping_sub(m.global(0));
             let mut draws = Vec::new();
+            let mut extra_pending = false;
+            let mut selection = None;
             let mut member_method = None;
             match enabled(m, item, gate)? {
                 Some(false) => continue,
@@ -144,12 +200,20 @@ fn alternate_methods(
                 Some(true) if draw == 0x07d14890 && m.u8_at(obj + 0x374)? & 0x40 == 0 => continue,
                 Some(true) if draw == 0x0032af00 && m.u8_at(item + 0x11c)? & 1 == 0 => continue,
                 Some(true) if draw == 0x07d14890 => {
-                    draws = child_draws(m, item, child_block(m, obj, job, tls)?)?;
-                    if draws.is_empty() {
+                    draws = child_draws(m, obj, item, child_block(m, obj, job, tls)?)?;
+                    // 07D14E24 can issue a third call with different parameters.
+                    extra_pending =
+                        m.u8_at(obj + 0x374)? & 0x20 != 0 && m.u32_at(item + 0x58)? == 0;
+                    if draws.is_empty() && !extra_pending {
                         continue;
                     }
                 }
                 Some(true) if draw == 0x0032af00 => {
+                    let selected = caster_members::selected(m, item)?;
+                    if selected.empty() {
+                        continue;
+                    }
+                    selection = Some(selected);
                     member_method =
                         Some((m.u64_at(vt + 0x130)? as usize).wrapping_sub(m.global(0)));
                 }
@@ -164,18 +228,18 @@ fn alternate_methods(
                     None
                 }
             };
-            let pending = methods
-                .entry((gate, draw))
-                .or_insert_with(|| PendingChildren {
-                    count: 0,
-                    first: item,
-                    draws,
-                    member_method,
-                    ptr18: field(0x18),
-                    ptr60: field(0x60),
-                    ptr70: field(0x70),
-                });
-            pending.count += 1;
+            methods.push(PendingChild {
+                item,
+                gate,
+                draw,
+                draws,
+                extra_pending,
+                selection,
+                member_method,
+                ptr18: field(0x18),
+                ptr60: field(0x60),
+                ptr70: field(0x70),
+            });
         }
     }
     Ok(methods)
@@ -271,12 +335,23 @@ mod tests {
         m.put_u64(0x500d8, m.g(0x1234) as u64)?;
         m.put_u64(0x50040, m.g(0x5678) as u64)?;
         let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
-        assert_eq!(methods.len(), 1);
-        assert_eq!(methods[&(0x1234, 0x5678)].count, 2);
-        assert_eq!(methods[&(0x1234, 0x5678)].first, 0x40000);
+        assert_eq!(
+            methods
+                .iter()
+                .map(|m| (m.item, m.gate, m.draw))
+                .collect::<Vec<_>>(),
+            [(0x40000, 0x1234, 0x5678); 2]
+        );
+        m.put_u8(0x4105e, 0x10)?;
+        m.put_u64(0x41000, 0x50000)?;
+        let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+        assert_eq!(
+            methods.iter().map(|m| m.item).collect::<Vec<_>>(),
+            [0x40000, 0x41000, 0x40000]
+        );
         // An unknown gate must stay pending even with a known draw method.
         m.put_u64(0x50040, m.g(0x07d14890) as u64)?;
-        assert_eq!(alternate_methods(&m, 0x10000, 25, 0x90000)?.len(), 1);
+        assert_eq!(alternate_methods(&m, 0x10000, 25, 0x90000)?.len(), 3);
         Ok(())
     }
 
@@ -304,17 +379,73 @@ mod tests {
         assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
         m.put_u8(0x10374, 0x40)?;
         assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
+        m.put_u8(0x10374, 0x60)?;
+        let pending = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+        assert_eq!(pending.len(), 1);
+        assert!(pending[0].extra_pending && pending[0].draws.is_empty());
+        m.put_u32(0x40058, 1)?;
+        assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
+        m.put_u32(0x40058, 0)?;
+        m.put_u8(0x10374, 0x40)?;
         m.put_u64(0x40090, 0x80000)?;
+        m.put_u64(0x80018, 0x82000)?;
+        m.put_f32(0x8202c, 1.)?;
+        m.put_u64(0x82068, 0x85000)?;
         m.put_u8(0x400a4, 0xff)?;
         assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
         m.put_u8(0x400a4, 3)?;
         let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
         assert_eq!(methods.len(), 1);
-        assert_eq!(methods[&(0x07d12110, 0x07d14890)].first, 0x40000);
+        assert_eq!(methods[0].item, 0x40000);
+        assert_eq!(
+            methods[0].draws[0].models,
+            ChildModels::PositiveRoot { list: 0x85000 }
+        );
+        m.put_u64(0x51130, m.g(0x037492a0) as u64)?;
         m.put_u8(0x4111c, 1)?;
         let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
         assert_eq!(methods.len(), 2);
-        assert_eq!(methods[&(0x07d151e0, 0x0032af00)].ptr70, Some(0x60000));
+        assert_eq!(methods[1].ptr70, Some(0x60000));
+        assert_eq!(methods[1].member_method, Some(0x037492a0));
+        assert_eq!(
+            methods[1].selection,
+            Some(caster_members::Selection::Ordinary {
+                members: vec![(0, 0x70000)]
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn positive_radius_selects_both_regular_lanes() -> Result<()> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        m.put_u64(0x40090, 0x80000)?;
+        m.put_u64(0x40098, 0x80000)?;
+        m.put_u8(0x400a5, 3)?;
+        assert!(child_draws(&m, 0x10000, 0x40000, 0x60)?.is_empty());
+        m.put_u64(0x80018, 0x82000)?;
+        m.put_f32(0x8202c, 1.)?;
+        m.put_u64(0x82270, 0x85000)?;
+        m.put_u64(0x82288, 0x86000)?;
+        m.put_u32(0x800d8, 2)?;
+        for (flag, byte) in [(0x400, 0), (0, 1)] {
+            m.put_u32(0x4029c, flag)?;
+            m.put_u8(0x101cc, byte)?;
+            let draws = child_draws(&m, 0x10000, 0x40000, 0x60)?;
+            assert_eq!(draws.len(), 2);
+            assert!(draws.iter().all(|d| d.drawable == 0x82220));
+            assert_eq!(draws[0].models, ChildModels::PositiveRoot { list: 0x85000 });
+            assert_eq!(draws[1].models, ChildModels::PositiveRoot { list: 0x86000 });
+        }
+        m.put_u32(0x4029c, 0x400)?;
+        m.put_u8(0x101cc, 2)?;
+        assert!(child_draws(&m, 0x10000, 0x40000, 0x60)?.is_empty());
+        m.put_u8(0x101cc, 0)?;
+        m.put_u32(0x800d8, 0xffff)?;
+        m.put_u64(0x82050, 0x87000)?;
+        let draws = child_draws(&m, 0x10000, 0x40000, 0x60)?;
+        assert_eq!(draws.len(), 1);
+        assert_eq!(draws[0].drawable, 0x82000);
         Ok(())
     }
 

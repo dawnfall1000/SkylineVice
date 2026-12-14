@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0032B052	ChooseAlternateMemberDispatch	0032B052	ELF_BYTES_MATCH	PASS
+0032E55D	ContinueAlternateMemberWithoutPrimary	0032E55D	ELF_BYTES_MATCH	PASS
+003324E7	CheckAlternateDrawableModelList	003324E7	ELF_BYTES_MATCH	PASS
+037492A0	DrawAlternateMemberWithPrimaryFallback	037492A0	ELF_BYTES_MATCH	PASS
+07D12DBD	SelectAlternatePositiveRadiusDrawable	07D12DBD	ELF_BYTES_MATCH	PASS
+07D12EC7	BeginAlternateIndexedDrawables	07D12EC7	ELF_BYTES_MATCH	PASS
+07D12F22	SelectAlternateIndexedDrawable	07D12F22	ELF_BYTES_MATCH	PASS

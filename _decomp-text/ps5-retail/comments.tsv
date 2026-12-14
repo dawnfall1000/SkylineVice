@@ -2957,6 +2957,7 @@ va	kind	text
 03718D40	func_rpt	rmap r63: rmap[sweep-34|inferred] render.present: BuildRetailBinkDecoderFrameLayout (evidence: ELF FDE 0918F3B4; analyst label BuildRetailBinkDecoderFrameLayout at function entry 03718D40)
 03745390	func_rpt	rmap r63: rmap[agc-device|verified] render.scene: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 0026A900 RendererCopyRegion, 01989580 PrepareSelectedRenderTargets; 1 callers)\nrmap[sweep-34|verified] render.streaming-gpu: Prepares terrain warmup and invokes the mip-zero compression compute path (evidence: ELF FDE 0967074C; 0354A300 calls 03745390; 03745536 calls 03745CE0 RunTextureCompressionMipComputeJob; immediate adjacency before the compute body)
 03745CE0	func_rpt	rmap r63: rmap[agc-device|verified] grcore.texture: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00090520 PublishTransientShaderConstantRecord, 0026A900 RendererCopyRegion, 00920B80 RecordScheduledItemComputeDispatch; 3 callers)\nrmap[sweep-34|inferred] render.streaming-gpu: RunTextureCompressionMipComputeJob (evidence: ELF FDE 09A67640; analyst label RunTextureCompressionMipComputeJob at function entry 03745CE0)
+037492A0	func_rpt	r54alt [b591b65e3d80:4] | Observed child virtual +130h in range 54. Compared by 0032B2E3 and inlined at 0032B346. Primary validation failure is not proof of no work.
 0374D1C0	func_rpt	rmap r63: rmap[sweep-34|inferred] grcore.texture: PopulateTextureAndSamplerCpuBlock (evidence: ELF FDE 0966A640; analyst label PopulateTextureAndSamplerCpuBlock at function entry 0374D1C0)
 037C9790	func_rpt	world72zdc [164099541526:3] | Place the free list at the aligned cursor from BF8F5D8 plus BF6EC18. Store record size at owner+28. Related allocation at 037C9857.
 037D4110	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Compares drawable/material shader-effect name hashes: decoration(8AEC7A02) (evidence: imm hash at 037D4F32)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09192B28; call 037D5130 at 037D4131 (RegisterRetailKeyedShutdownEntry))
@@ -22136,11 +22137,13 @@ va	kind	text
 0032AEEC	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0032AF14	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0032AF5A	line_rpt	world72zet [2a48a0078b71:10] | Child +11Ch bit zero precedes TLS setup and publication of +60h.
+0032B052	line_rpt	r54alt [b591b65e3d80:2] | Child+5Dh bit 1 selects the +90h special branch. Only the clear branch walks the +70h member vector at 0032B2C3.
 0032B311	line_rpt	world72zey [462e639bf11d:10] | Member eligibility before virtual slot 130h. Keep both specializations 037492A0 and 00330B90 distinct.
 0032BD34	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0032D8CC	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Save prior current as fallback; enable=1 and set new current from 00329E30. Exit 0032D96B clears enable and restores prior current.
 0032DFA7	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
 0032E52C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0032E55D	line_rpt	r54alt [b591b65e3d80:3] | Null or stale primary at 0032B363..3D7 still continues to 0032B4F0 with state 3 and a null primary. Preserve member eligibility.
 0032F64F	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
 00330634	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00330BAB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -22152,6 +22155,7 @@ va	kind	text
 00331AFF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00331D72	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 003324C4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+003324E7	line_rpt	r54alt [b591b65e3d80:8] | Lanes zero through three select drawable+50h+8*lane. Null list exits before the material walk.
 0033260F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0033263C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00332746	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -300524,6 +300528,9 @@ va	kind	text
 07D11E49	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 07D11FC0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 07D12854	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+07D12DBD	line_rpt	r54alt [b591b65e3d80:5] | Positive root radius. Child+29Ch bit 10 OR stack record byte +24h equals one selects owner+D8h index with FFFF mapped to zero. Drawable stride 110h.
+07D12EC7	line_rpt	r54alt [b591b65e3d80:6] | Signed count owner+34h. Unless parent+B06h bit 5, set bits at parent+298h skip individual members.
+07D12F22	line_rpt	r54alt [b591b65e3d80:7] | Parent+218h bit i chooses one of two u16 indices at owner member table+22h+i*70h. FFFF skips. Root+index*110h reaches 003324B0 with signed lane.
 07D130C0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 07D13437	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 07D13494	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

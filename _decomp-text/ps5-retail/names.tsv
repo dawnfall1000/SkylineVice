@@ -6005,11 +6005,13 @@ va	name	kind
 0032AF00	DrawAlternateChildMembers	function
 0032AF14	reference___stack_chk_guard_32af14	code
 0032AF5A	TestAlternateMemberDrawEnable	code
+0032B052	ChooseAlternateMemberDispatch	code
 0032B311	SelectAlternateChildMember	code
 0032BD34	reference___stack_chk_guard_32bd34	code
 0032D8CC	PublishWorldBatchTechniqueProfileOverride	code
 0032DFA7	PublishWorldBatchTechniqueProfileOverrideSecond	code
 0032E52C	call___stack_chk_fail_32e52c	code
+0032E55D	ContinueAlternateMemberWithoutPrimary	code
 0032F64F	PublishWorldBatchTechniqueProfileOverrideThird	code
 00330634	call_sceKernelWaitSema_330634	code
 00330BAB	reference___stack_chk_guard_330bab	code
@@ -6022,6 +6024,7 @@ va	name	kind
 00331D72	call___stack_chk_fail_331d72	code
 003324B0	DispatchAlternateChildModels	function
 003324C4	reference___stack_chk_guard_3324c4	code
+003324E7	CheckAlternateDrawableModelList	code
 0033260F	reference___stack_chk_guard_33260f	code
 0033263C	reference___stack_chk_guard_33263c	code
 00332746	reference___stack_chk_guard_332746	code
@@ -91389,6 +91392,7 @@ va	name	kind
 03748A83	call___stack_chk_fail_3748a83	code
 03748A9D	reference___stack_chk_guard_3748a9d	code
 03748BF5	call___stack_chk_fail_3748bf5	code
+037492A0	DrawAlternateMemberWithPrimaryFallback	function
 037492BB	reference___stack_chk_guard_37492bb	code
 037497B0	reference___stack_chk_guard_37497b0	code
 037499C2	reference___stack_chk_guard_37499c2	code
@@ -219655,6 +219659,9 @@ va	name	kind
 07D12110	IsPrimaryDeferredProxyChildEligible	function
 07D12840	DrawAlternateShadowOwner	function
 07D12854	reference___stack_chk_guard_7d12854	code
+07D12DBD	SelectAlternatePositiveRadiusDrawable	code
+07D12EC7	BeginAlternateIndexedDrawables	code
+07D12F22	SelectAlternateIndexedDrawable	code
 07D130C0	reference___stack_chk_guard_7d130c0	code
 07D13437	call___stack_chk_fail_7d13437	code
 07D13494	reference___stack_chk_guard_7d13494	code

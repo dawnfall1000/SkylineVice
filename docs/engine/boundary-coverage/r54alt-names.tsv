@@ -1,0 +1,8 @@
+va	name	kind	comment
+0032B052	ChooseAlternateMemberDispatch	code	Child+5Dh bit 1 selects the +90h special branch. Only the clear branch walks the +70h member vector at 0032B2C3.
+0032E55D	ContinueAlternateMemberWithoutPrimary	code	Null or stale primary at 0032B363..3D7 still continues to 0032B4F0 with state 3 and a null primary. Preserve member eligibility.
+037492A0	DrawAlternateMemberWithPrimaryFallback	function	Observed child virtual +130h in range 54. Compared by 0032B2E3 and inlined at 0032B346. Primary validation failure is not proof of no work.
+07D12DBD	SelectAlternatePositiveRadiusDrawable	code	Positive root radius. Child+29Ch bit 10 OR stack record byte +24h equals one selects owner+D8h index with FFFF mapped to zero. Drawable stride 110h.
+07D12EC7	BeginAlternateIndexedDrawables	code	Signed count owner+34h. Unless parent+B06h bit 5, set bits at parent+298h skip individual members.
+07D12F22	SelectAlternateIndexedDrawable	code	Parent+218h bit i chooses one of two u16 indices at owner member table+22h+i*70h. FFFF skips. Root+index*110h reaches 003324B0 with signed lane.
+003324E7	CheckAlternateDrawableModelList	code	Lanes zero through three select drawable+50h+8*lane. Null list exits before the material walk.
