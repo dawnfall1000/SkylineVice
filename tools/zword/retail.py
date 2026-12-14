@@ -126,6 +126,13 @@ def lookup(query):
     for address, name, kind in rows("names.tsv"):
         if (va is not None and address == va) or name == query:
             return address, name, kind
+    funcs = ROOT / "target/rmap/modules/dump/funcs.tsv"
+    if va is not None and funcs.is_file():
+        with funcs.open(encoding="utf-8", errors="replace") as f:
+            for line in f:
+                start = line.split("\t", 1)[0]
+                if start and int(start, 16) == va:
+                    return va, f"sub_{va:X}", "function"
     raise ValueError("unknown PS5 name or VA, use an exact entry from names.tsv")
 
 
@@ -145,7 +152,8 @@ def decompile(va, name, kind):
         if pin is not None and current != pin:
             raise ValueError("analysis or annotation revision changed, retry")
         pin = current
-        if len(name.encode()) <= 128 and page.get("annotations", {}).get("function", {}).get("name") != name:
+        if (len(name.encode()) <= 128 and not name.startswith("sub_")
+                and page.get("annotations", {}).get("function", {}).get("name") != name):
             raise ValueError("canonical name missing or stale, run sync")
         pages.append(page["pseudocode"].rstrip("\r\n"))
         if page.get("next_offset") is None:
