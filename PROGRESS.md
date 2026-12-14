@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zax](docs/engine/boundary-coverage/world62.md#world72zau-particle-sprite-handoff) recorded the primary sprite path, CS1137 and CS1138. MV-07 accepted the particle receipt and prepared the cascade targets. Loading art remained visible.
-- **Next** - Publish the 0164DB80 shared graphics rows and run the three selected 0644F760 cascade lists. Check submission, completion and the displayed world frame separately.
+- **Last boot** - [world72zba](docs/engine/boundary-coverage/world62.md#world72zba-cascade-model-selection) recorded particle compute and the primary TLAS. MV-07 published its shared graphics bindings, selected all three lists and leased the 80-byte C3 uniform. The window still showed fading loading art.
+- **Next** - Carry slice 0 components 14 and 21 and the independent range selection through their engine material and geometry consumers. Record the cascade work with two color targets and depth, then verify the alternate particle arm and actual GPU completion.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zay through world72zba
+
+* The first boot found three lists with 1, 2 and 2 entries and hit the console constant guard in the composite proxy. The second resolved the matching row 180 uniform through the native owner and collected all five proxy requests.
+* World72zba selected two LOD 0 drawables from 22 components, with a separate range mask of 00038000h. The remaining four entries had no selected instance array. The list stopped before the outstanding Vulkan draws. The primary TLAS recorded 459 instances and 389 BLAS builds.
+* Build, attach, staged census and depth checks passed. Focused tests passed 320 with one ignored. Twelve IDA sites were verified across three batches. See [the cascade handoff](docs/engine/boundary-coverage/world62.md#world72zay-cascade-prepass-and-shared-bindings).
 
 ### 2026-12-14 world72zau through world72zax
 

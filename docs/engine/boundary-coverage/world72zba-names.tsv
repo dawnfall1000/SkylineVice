@@ -1,0 +1,5 @@
+va	name	kind	comment
+05C4D420	SelectCompositeDrawableComponent	function	0637A187 single component or 0637A2EF loop. Selects 60h record at source +48h array, LOD and material after visibility and mask checks. 05C4D875..8A7 tests the drawable list and view bits before the 00329180 or 003235F0 routes.
+02607970	VisitCompositeDrawableRanges	function	0637A20D or 0637A33B. 02607992..79BF requires pass 1, source +54h bit zero clear, and nonempty +384h or +388h masks. 02608702 resolves a technique. Static branch before live draw.
+06348F7A	SelectProxyInstanceArrayForSlice	code	Job 1 kind 1 uses the 001A8C70 instance array selector on the +29h path. Lane owner at E6B4650 and selector bits 23..24 of source +A0h select a row. Do not infer the later billboard pass from this proxy alone.
+06349232	TestBillboardPassKindThree	code	The 06349DF5 billboard lookup needs params +10h equal to 3. Observed world72zaz slots 0A34D958 +30h used kind 1 on cascade slices 1 and 2. That route cannot use the kind 3 pass lookup.

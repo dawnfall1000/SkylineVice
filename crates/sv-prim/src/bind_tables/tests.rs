@@ -1031,3 +1031,21 @@ fn context_keys_never_collide_and_registry_is_opt_in() {
     retire(title);
     assert!(authoritative_entry(title, k, false).is_none());
 }
+
+#[test]
+fn leased_graphics_c3_matches_companion_and_releases_storage() -> Result<()> {
+    use ash::vk::Handle;
+    use crate::startup_reader_draws::BufferSlice;
+    let mut t = BindTables::new(true);
+    let lease = Arc::new(());
+    let slice = BufferSlice { buffer: vk::Buffer::from_raw(1), offset: 0, range: 80, lease: lease.clone() };
+    let generation = next_recording_generation();
+    publish_recording_c3_to(&mut t, Route::Graphics, 0x205, Some((slice, 80, generation)))?;
+    for domain in [&t.gfx, t.compute.as_ref().unwrap()] {
+        let Some(Bound::Transient(c)) = domain.get(SlotClass::C3, 0x81) else { panic!() };
+        assert_eq!((c.vec4, c.bytes, c.generation), (5, 80, generation));
+    }
+    publish_recording_c3_to(&mut t, Route::Graphics, 0x205, None)?;
+    assert_eq!(Arc::strong_count(&lease), 1);
+    Ok(())
+}

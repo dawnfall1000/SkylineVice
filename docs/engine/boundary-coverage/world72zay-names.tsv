@@ -1,0 +1,5 @@
+va	name	kind	comment
+06452660	MarkAcceptedCascadePrepassProxy	function	0644FE69 installs this predicate for 06450010 and 0645006C. ORs 40h into the opposite buffered scene flags and returns true for each admitted proxy.
+0645006C	RunSelectedCascadePrepassList	code	AF2A0 kind 1 view 2 pass 1. D4B61A8 + 548h times signed E6B6FEC + 24 times view id + 210h supplies the array. Forty byte records 20,43,66 advance with cameras at view + ED0h + 760h times slice.
+011E66E0	SelectCascadeSliceRenderState	function	0644FCFC passes the view and slice. Publishes lane tag 12h + 4 times low two slice bits, mirrors three packed state fields and stores view +49D0h contents in TLS -E8h.
+0644F8D1	BindCascadeSharedRenderResources	code	Calls 0164DB80 after cascade attachment selection. The same shared graphics records are consumed on the active water route. Camera activation at 0644F96D follows on the primary arm.

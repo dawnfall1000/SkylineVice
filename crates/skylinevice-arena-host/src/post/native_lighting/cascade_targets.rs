@@ -194,9 +194,7 @@ pub(super) fn record(
         }
         Ok(())
     })?;
-    bail!(
-        "MV-07 prepared {targets:?} view={view:#x} cascades={cascades} alternate={alternate}, missing 0164DB80 shared resources before cascade lists"
-    )
+    super::cascade_lists::record(ctx, title, view, cascades, alternate)
 }
 
 #[cfg(test)]

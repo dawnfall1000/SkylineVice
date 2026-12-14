@@ -54,7 +54,7 @@ fn update_constants(mem: &ImageMemory, tables: &mut BindTables) {
     tables.mark_frame_dirty();
 }
 
-fn publish_rdp(mem: &mut ImageMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
+pub(super) fn publish_rdp(mem: &mut ImageMemory, tls: usize, tables: &mut BindTables) -> Result<()> {
     super::water_rdp::prefix(mem, tls, tables)?;
     super::water_rdp_constants::publish(mem, tls, tables)?;
     super::water_rdp_wrapper::publish(mem, tls, tables)?;

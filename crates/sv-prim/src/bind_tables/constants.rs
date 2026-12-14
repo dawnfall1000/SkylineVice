@@ -72,7 +72,19 @@ pub fn validate_recording_c3_slice(slice: &BufferSlice, bytes: u32) -> Result<()
 /// CN-A publication into exactly the compute domain, backed by an immutable upload already
 /// retained on the producer's recording. No ring pages, CPU pointers or pending lengths.
 pub fn publish_recording_c3(tables: &mut BindTables, id: u16, upload: Option<(BufferSlice, u32, u64)>) -> Result<()> {
-    let domains = tables.domains_mut(Route::ComputeOnly)?;
+    publish_recording_c3_to(tables, Route::ComputeOnly, id, upload)
+}
+
+/// Shared token space for compute uploads and leased graphics uniforms.
+pub fn next_recording_generation() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1 << 62);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Publish an existing recording lease to the domains selected by the engine.
+pub fn publish_recording_c3_to(tables: &mut BindTables, route: Route, id: u16, upload: Option<(BufferSlice, u32, u64)>) -> Result<()> {
+    let domains = tables.domains_mut(route)?;
     for domain in domains {
         match &upload {
             None => { domain.unpublish_c3(id)?; }

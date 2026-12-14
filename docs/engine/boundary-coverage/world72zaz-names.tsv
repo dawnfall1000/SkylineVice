@@ -1,0 +1,5 @@
+va	name	kind	comment
+003E85D0	VisitCascadeSceneProxy	function	Observed world72zay from 0645006C via 0A34D1F0 slot 30h. Uses proxy and AF2A0 params. Stock route enters the constant fallback at 003E967D and later invokes slot 1A8h at 003E9C0D. Also accepts other job types.
+003E967D	BindSceneProxySemanticFallback	code	Loads E676050 for E676048. World72zay native fallback guard fired for semantic 0205h. Context cache at 5540h is console state. Resolve using native semantic owner upstream.
+063798F0	SelectCascadeSceneProxyLod	function	Slot 1A8h of 0A34D1F0. Statically reachable after 003E967D. For job 1 checks proxy +158h and selects the greater of the low-five lane bit index and proxy +2ECh low byte. Null +158h returns at 06379ABC.
+0260D3F0	VisitAlternateCascadeParticleSystems	function	06451D3E passes E7996F8 manager after 0023F890 access bookkeeping. Worker lane E791228 byte 1 selects count at +2974Ch, handles at +29750h, stride 10h. Generation check against E77DFA0 before system +10A0h times id. Static alternate branch.

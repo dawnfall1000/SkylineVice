@@ -1,4 +1,4 @@
-//! Native render-list runner `000AF2A0` for opaque world jobs (E1 §§1–4).
+//! Native render-list runner `000AF2A0` for opaque world jobs and cascade prepasses.
 
 use anyhow::Result;
 
@@ -13,7 +13,7 @@ const TLS_CAPTURE: usize = 4307;
 const TLS_DEFERRED: usize = 4304;
 const TLS_DEFERRED_ACTIVE: usize = 4296;
 const REQUIRED_PASS: usize = 0x48;
-pub(super) const RECORD_BYTES: usize = 0x50;
+pub(crate) const RECORD_BYTES: usize = 0x50;
 
 #[derive(Clone, Copy)]
 struct Args {
@@ -36,11 +36,22 @@ impl Args {
             extra: 0,
         }
     }
+
+    fn cascade(index: u32, slice: u32) -> Self {
+        Self {
+            kind: 1,
+            view: 2,
+            index,
+            pass: 1,
+            slice,
+            extra: 0,
+        }
+    }
 }
 
 /// The stock caller's local record image; `+0x19` has no source for its two uninitialized
 /// stack bits, so those bits start at zero. The runner preserves them on subsequent entries.
-pub(super) fn init_record(
+pub(crate) fn init_record(
     mem: &mut dyn TitleMemory,
     rec: usize,
     batch: usize,
@@ -183,7 +194,9 @@ fn run_entries(
     a: Args,
     calls: &mut impl Calls,
 ) -> Result<()> {
-    let required = mem.u32_at(rec + 0x40)? | 4; // kind 0, E1 §2
+    // Both AF4AD and AF54D select the kind-one class from the current job type.
+    let required = mem.u32_at(rec + 0x40)?
+        | super::world_list::kind_bit(a.kind, mem.u32_at(rec + 0x10)?);
     let predicate = mem.u64_at(rec)? as usize;
     let lod_gate = mem.u8_at(rec + 0x4C)? != 0;
     let mut first = true;
@@ -222,6 +235,12 @@ fn run_entries(
             mem.u64_at(vtable + 0x30)? as usize
         };
         if draw == 0 {
+            if a.kind == 1 {
+                if key != 0 {
+                    batch(mem, rec, a, key, 0, calls)?;
+                }
+                anyhow::bail!("AF2A0 cascade missing proxy slot-6 callback for {:#x}", entry.obj);
+            }
             calls.note("AF2A0: missing proxy slot-6 callback");
             // The batch already changed; still pair it with the terminal reset.
         } else {
@@ -283,15 +302,81 @@ fn run_opaque_with(
     view_index: u32,
     calls: &mut impl Calls,
 ) -> Result<()> {
+    let selector = mem.u32_at(tls_base - TLS_SELECTOR)?;
+    run_list(
+        mem,
+        tls_base,
+        list,
+        record,
+        job_type,
+        Args::opaque(view_index),
+        selector,
+        calls,
+    )
+}
+
+// The predicate is CPU-only. Proxy slot 6 reaches console state, so hand
+// each selected request to the native producer while its parameters are live.
+struct CascadeCalls<F>(F);
+
+impl<F: FnMut(&mut dyn TitleMemory, usize, usize, usize) -> Result<()>> Calls for CascadeCalls<F> {
+    fn predicate(&mut self, func: usize, a: Args, e: Entry) -> bool {
+        StockCalls(|_: &'static str| {}).predicate(func, a, e)
+    }
+
+    fn batch(&mut self, _: usize, _: Args, _: u16, _: u16) {
+        unreachable!("cascade record has no batch callback")
+    }
+
+    fn draw(&mut self, m: &mut dyn TitleMemory, func: usize, obj: usize, params: usize) -> Result<()> {
+        (self.0)(m, func, obj, params)
+    }
+
+    fn note(&mut self, _: &'static str) {}
+}
+
+/// 0644FD31 selects the list mode before 0645006C. The caller owns the
+/// live title record, its predicate and the scoped proxy draw state.
+pub(crate) fn run_cascade(
+    mem: &mut dyn TitleMemory,
+    tls_base: usize,
+    list: usize,
+    record: usize,
+    job_type: u32,
+    index: u32,
+    slice: u32,
+    draw: impl FnMut(&mut dyn TitleMemory, usize, usize, usize) -> Result<()>,
+) -> Result<()> {
+    let selector = mem.u32_at(tls_base - TLS_SELECTOR)?;
+    run_list(
+        mem,
+        tls_base,
+        list,
+        record,
+        job_type,
+        Args::cascade(index, slice),
+        selector,
+        &mut CascadeCalls(draw),
+    )
+}
+
+fn run_list(
+    mem: &mut dyn TitleMemory,
+    tls_base: usize,
+    list: usize,
+    record: usize,
+    job_type: u32,
+    a: Args,
+    selector: u32,
+    calls: &mut impl Calls,
+) -> Result<()> {
     let mem_image = mem.global(0) - super::title_mem::PE_BIAS;
     let flags = tls_base - TLS_FLAGS;
-    let selector = mem.u32_at(tls_base - TLS_SELECTOR)?;
     let inside = mem.u8_at(flags)? & 2;
     if mem.u8_at(tls_base - TLS_INIT)? == 0 {
         mem.put_u8(flags, mem.u8_at(flags)? & !1)?;
         mem.put_u8(tls_base - TLS_INIT, 1)?;
     }
-    let a = Args::opaque(view_index);
     let gate = tls_base - tls::MAIN_VIEW;
     let mut pass = |mem: &mut dyn TitleMemory| -> Result<()> {
         mem.or_u8(flags, 2)?;
@@ -307,6 +392,9 @@ fn run_opaque_with(
             mem.put_u32(record + 0x2C, a.index)?;
             let count = mem.u32_at(list + 28)? as i32;
             let entries = mem.u64_at(list + 32)? as usize;
+            if a.kind == 1 && count > 0 && entries == 0 {
+                anyhow::bail!("AF2A0 cascade list {list:#x} missing storage for {count} entries");
+            }
             if count <= 0 || entries == 0 {
                 calls.note("AF2A0: empty list or missing entry storage");
                 return Ok(());
@@ -615,6 +703,52 @@ mod tests {
             }
             assert_restored(&m, 0x90);
         }
+    }
+
+    #[test]
+    fn cascade_splits_by_pass_and_filters_by_job_class() -> Result<()> {
+        let mut m = split_fixture(0);
+        m.put_u32(R + 0x40, 0x40)?;
+        m.put_u32(E + 20, 0x48)?;
+        m.put_u32(E + 32 + 20, 0x48)?;
+        let mut probe = Probe::default();
+        run_list(&mut m, T, L, R, 69, Args::cascade(31, 2), 6, &mut probe)?;
+        assert_eq!(probe.draws, [(0x608, 1, 0), (0x600, 0, 1), (0x608, 0, 1)]);
+        assert_eq!(m.u32_at(R + 0x14)?, 2);
+        assert_eq!(m.u32_at(R + 0x1C)?, 1);
+        assert_eq!(m.u32_at(R + 0x20)?, 1);
+        assert_eq!(m.u32_at(R + 0x24)?, 2);
+        assert_eq!(m.u32_at(R + 0x28)?, 0x202);
+        assert_eq!(m.u32_at(R + 0x2C)?, 31);
+        assert_restored(&m, 0x90);
+        Ok(())
+    }
+
+    #[test]
+    fn cascade_rejects_missing_storage_and_selected_proxy_with_tls_restored() -> Result<()> {
+        for job in [1, 20, 21, 28, 29, 48, 84, 85, 86] {
+            let mut m = split_fixture(0);
+            m.put_u64(L + 32, 0)?;
+            let err = run_cascade(&mut m, T, L, R, job, 31, 2, |_, _, _, _| unreachable!()).unwrap_err();
+            assert!(err.to_string().contains("missing storage"));
+            assert_restored(&m, 0x90);
+            m.put_u64(L + 32, E as u64)?;
+            m.put_u64(0x730, 0)?;
+            let bit = if matches!(job, 21..=28 | 48 | 84 | 85) {
+                0x8000_0000
+            } else {
+                8
+            };
+            m.put_u32(R + 0x40, 0x40)?;
+            m.put_u32(E + 32 + 20, bit)?;
+            run_cascade(&mut m, T, L, R, job, 31, 2, |_, _, _, _| unreachable!())?;
+            assert_restored(&m, 0x90);
+            m.put_u32(E + 32 + 20, bit | 0x40)?;
+            let err = run_cascade(&mut m, T, L, R, job, 31, 2, |_, _, _, _| unreachable!()).unwrap_err();
+            assert!(err.to_string().contains("missing proxy"));
+            assert_restored(&m, 0x90);
+        }
+        Ok(())
     }
 
     #[test]

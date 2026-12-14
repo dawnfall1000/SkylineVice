@@ -105,13 +105,34 @@ impl MainViewJob {
 }
 
 /// The job context's S3 services (disjoint borrows of `ctx.services`).
-pub(super) fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c mut ArenaConstantRing)> {
+pub(crate) fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c mut ArenaConstantRing)> {
     // Publications queued by title functions the job's stock calls reached come first.
     ctx.sync_deferred();
     let sv_frame::frame_graph::JobServices { binds, constants, .. } = &mut ctx.services;
     let binds = binds.as_deref_mut()?.as_any_mut().downcast_mut::<ArenaBindTables>()?;
     let ring = constants.as_deref_mut()?.as_any_mut().downcast_mut::<ArenaConstantRing>()?;
     Some((binds, ring))
+}
+
+/// Shared 0164DB80 publication at 023499xx and 0644F8D1.
+pub(crate) fn cascade_resources(ctx: &mut JobCtx<'_>) -> Result<()> {
+    let env = job_env()?;
+    let mut mem = crate::native_geometry::title_mem::ImageMemory::live()?;
+    let (binds, _) = services(ctx).context("cascade graphics tables")?;
+    super::water_row::publish_rdp(&mut mem, env.tls, &mut binds.tables)
+}
+
+pub(crate) fn cascade_camera(ctx: &mut JobCtx<'_>, view: usize, camera: usize) -> Result<()> {
+    let env = job_env()?;
+    // The parent MainView job has already opened this frame and entered the ring.
+    let recording = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?;
+    let mut run = Run {
+        env, phase: view, ids: crate::native_renderer_context::camera_ids()?,
+        publish: true, recording: recording.map(|r| r.key()), saved_camera: 0,
+    };
+    run.activate_camera(ctx, camera)?;
+    run.frame_dirty(ctx);
+    services(ctx).context("cascade camera ring")?.1.flush()
 }
 
 struct CameraActivation {

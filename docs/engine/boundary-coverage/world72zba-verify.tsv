@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02607970	VisitCompositeDrawableRanges	02607970	ELF_BYTES_MATCH	PASS
+05C4D420	SelectCompositeDrawableComponent	05C4D420	ELF_BYTES_MATCH	PASS
+06348F7A	SelectProxyInstanceArrayForSlice	06348F7A	ELF_BYTES_MATCH	PASS
+06349232	TestBillboardPassKindThree	06349232	ELF_BYTES_MATCH	PASS

@@ -3410,3 +3410,22 @@ The first emitter walk selects CS1125 from the mounted ptx_prerender effect. The
 World72zaw resolved all twenty mutable bindings on fourteen pairs. The barrier planner rejected the shared bank. 025D5650 constructs a stride-eight root with a full alias at +18h and 029A2F91..FA3 selects the bank. CS1125 samples USER2[20] and writes USER2[80] over the same window. Require the selected root, zero offset and identical ranges. Keep both descriptor leases and issue one read/write dependency. Other overlaps remain errors.
 
 World72zax selected twelve primary pairs, recorded CS1137 and CS1138, and published the particle marker for epoch 1295, slot 2, generation 432. MV-07 accepted the receipt and prepared both color targets and depth. It stopped before 0164DB80. The pair count includes eligible zero-work branches. The loading image remained on screen.
+
+### world72zay Cascade prepass and shared bindings
+
+The native job calls the same 0164DB80 graphics publication used by the water pass and enters the job camera publisher for each primary slice. The [verified call sites](world72zay-verify.tsv) select three separate lists. The signed bank comes from E6B6FEC. Each view has a 24-byte entry at D4B61A8 + 548h times bank + 208h. The pointer at +8 addresses 40-byte lists. The primary loop visits indices 20, 43 and 66 with cameras at view + ED0h, +1630h and +1D90h. Each camera receives its own viewport from +750h.
+
+The job calls 000AF2A0 with kind 1, view 2, queue index 3 on this boot, pass 1 and the current slice. The mode comes from TLS -12D0h. The 6 passed to 01208090 selects a rotating row. For job type 1 the list requires class bit 8. The predicate 06452660 writes the opposite scene marker. The selected proxy still determines what GPU operation is required. This supersedes the older description of kind 1 as a compute pass.
+
+* World72zay published the shared tables, found 1, 2 and 2 entries and reached the original composite proxy. Its console publication triggered the native fallback guard at 003E967D. The original guard remains installed.
+* World72zaz kept the list filter, CPU predicate and record lifetime. The native proxy resolved the five-vector uniform through the matching row 180 shell. It published semantic 0205h to C3 with an 80-byte recording lease. The shared generation allocator covers both compute uploads and leased graphics constants. [Verified proxy sites](world72zaz-verify.tsv) include the original slot and its nested LOD selector.
+* The first slice selected 0A34D1F0 slot 30h and a composite with LOD 3, 22 components, flags 6 and mode 0661h. The later slices each selected the same two 0A34D958 instances. That vtable dispatches to 063487D0. Its billboard technique lookup at 06349DF5 requires kind 3. Check the kind 1 instance array path before attributing any billboard shader to these draws.
+* The alternate arm first tests the signed minimum of view +49D8h, +49DCh, +49E0h and four. At 06451D36 the engine declares access. The subsequent 06451D3E call visits particle systems through the manager's lane array. Neither the access declaration nor a prepared primary list proves the alternate work ran.
+
+### world72zba Cascade model selection
+
+The [component and instance selectors](world72zba-verify.tsv) split the two proxy families at the native list callback. The first slice used the multi-component path. Its 22 records yielded items 14 and 21 at drawable LOD 0 with view mask 0202h. The selected material pointers came from the corresponding component pairs. The separate range input masks were 00038000h and zero. These masks precede the per-component filters. The four later entries yielded no instance array work under the kind 1 selection. The alternate particle batch has yet to run.
+
+The next consumer must preserve the camera and material with each request. At 05C4DE69..E0A8 check the worker selection and TLS -D47h to distinguish 003235F0 from 00329180. The range arm has independent flags and masks at source +384h and +394h. Check 02607CAA and 02607CFD..D4A before interpreting any mask bit as a draw. The depth-only packet path cannot substitute for the two color targets plus depth of this pass.
+
+Normal boot recorded nine primary sprite selections, CS1137, CS1138 and a primary TLAS with 459 instances and 389 BLAS builds. The native list currently reports unrecorded components and ranges together and refuses the incomplete frame. The final captured window shows fading loading art. No completed world frame was observed.

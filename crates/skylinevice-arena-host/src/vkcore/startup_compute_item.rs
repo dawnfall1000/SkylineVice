@@ -674,10 +674,7 @@ pub(crate) fn publish_recording_c3(
     image: usize, va: u32, id: u16, payload: &[u8],
     upload: impl FnOnce(FrameGeneration, &[u8]) -> Result<crate::startup_reader_draws::BufferSlice>,
 ) -> Result<(crate::startup_slot_ref_release::ReceiptOwner, Option<u64>)> {
-    use std::sync::atomic::{AtomicU64, Ordering};
     use crate::startup_slot_ref_release::ReceiptOwner;
-
-    static NEXT: AtomicU64 = AtomicU64::new(1 << 62);
     ensure!(usize::from(id >> 2) < SlotClass::C3.slots(), "constant semantic id {id:#x} is outside class 3");
     let active = active_frame().context("compute C3 has no active native recording")?;
     if let Some(recorded) = scope::current_native_recording().and_then(|s| s.frame) {
@@ -706,7 +703,7 @@ pub(crate) fn publish_recording_c3(
             let bytes = u32::try_from(payload.len()).context("C3 byte count")?;
             let slice = upload(frame, payload)?;
             bind_tables::constants::validate_recording_c3_slice(&slice, bytes)?;
-            Some((slice, bytes, NEXT.fetch_add(1, Ordering::Relaxed)))
+            Some((slice, bytes, bind_tables::constants::next_recording_generation()))
         };
         let generation = binding.as_ref().map(|(_, _, generation)| *generation);
         match cx.tables {

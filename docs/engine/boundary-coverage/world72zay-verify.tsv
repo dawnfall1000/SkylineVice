@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+011E66E0	SelectCascadeSliceRenderState	011E66E0	ELF_BYTES_MATCH	PASS
+0644F8D1	BindCascadeSharedRenderResources	0644F8D1	ELF_BYTES_MATCH	PASS
+0645006C	RunSelectedCascadePrepassList	0645006C	ELF_BYTES_MATCH	PASS
+06452660	MarkAcceptedCascadePrepassProxy	06452660	ELF_BYTES_MATCH	PASS

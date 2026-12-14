@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+003E85D0	ProxyDrawCompositeScopedResources	003E85D0	ELF_BYTES_MATCH	PASS
+003E967D	BindSceneProxySemanticFallback	003E967D	ELF_BYTES_MATCH	PASS
+0260D3F0	VisitAlternateCascadeParticleSystems	0260D3F0	ELF_BYTES_MATCH	PASS
+063798F0	SelectCascadeSceneProxyLod	063798F0	ELF_BYTES_MATCH	PASS

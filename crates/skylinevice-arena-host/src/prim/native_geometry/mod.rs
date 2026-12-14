@@ -33,7 +33,7 @@ pub(crate) mod gbuffer_fill_job;
 pub(crate) mod lift;
 pub(crate) mod item_entry;
 pub(crate) mod inline_vertex;
-mod list_run;
+pub(crate) mod list_run;
 pub(crate) mod material_bind;
 pub(crate) mod md5;
 mod meshlet_capture;
