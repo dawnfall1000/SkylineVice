@@ -1,0 +1,8 @@
+va	name	kind	comment
+02DA4F70	RecordRetailOrderedUiCompositePass_Phase30Job	function	U3 W0: native job owner native_post::job30 registered under this body VA (record thunk 02DA4F60 resolved by the dispatcher). Steps without a native owner are omitted by name.
+02DA50E4	call_RenderFrameWithTemporalReconstruction_job30	code	Job 30 post chain call, edi = *(u32*)(phase+8), return 02DA50E9; gated by [phase+15D4] & 3 == 3 (02DA5086, 02DA50D6). Native: entry::run_native_post_call in the job scope.
+02DA50CE	Job30PhaseInputTableStore	code	CDC68D0[fs:-0x144 lane + 547] = [0BF1A428] TemporalReconstructionInputReference08 under [phase+15D4] & 1. Replayed natively when the guest TLS is known.
+0CDC68D0	RenderPhaseLaneInputTable	data	Inferred name: qword table indexed by render lane + 547 at 02DA50CE (job 30 stores the temporal input reference). Role of the other slots not established.
+02DA5231	Job30OutputSelectionBegin	code	Job 30 step 4 colour/depth output selection 02DA5231..02DA5390 (+ arms 02DA7CBB, 02DA812F). Native decision: native_post::output_select::select.
+02DA815B	Job30SceneModeColorTlsTest	code	cmp qword fs:[-0x418], 0: the g_retailSceneModeSelectedColorTarget arm needs a non-null thread cell (HDR enable 0E7BBBB4 == 1 and RetailTransientRendererMode == 1).
+02DA73FC	Job30UiCompositePostRange183	code	SwitchRetailLegacyCommandRange(183) (second arm at 02DA744C) when v509 (ordered-UI source) and UiCompositePostBank[73296*hi(E6B6FFC)] has work (+34992 byte or +34996 i32 > 0).

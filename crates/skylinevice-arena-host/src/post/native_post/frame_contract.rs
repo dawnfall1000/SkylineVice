@@ -1,6 +1,11 @@
 //! Shared native post contract. This is not a guest context or a target registry.
 //! All resource snapshots come from the existing allocation/view owners in one acquisition.
-//! Chain integration replaces `chain::PostFrame` with this non-Copy record.
+//! W0 (U3 section 6): this non-Copy record is the frame record `PostChain` hands every
+//! `PostRecorder` (the former `chain::PostFrame { view, temporal }` is gone). The chain builds it
+//! once per `03837D00` call from the existing owners: the selected output is the primary lease of
+//! the current frame (`TargetRef` minted by `RendererOutput::primary_image_facts`); fields whose
+//! owner is not established yet (post working target, camera publication, scene tuple) start
+//! empty and a recorder that needs one refuses by name.
 #![allow(dead_code)]
 
 use super::compute::{
@@ -16,6 +21,7 @@ use std::sync::Arc;
 use sv_frame::FrameGeneration;
 use sv_prim::startup_reader_chokes::{Lease, NativeBinding, Recording};
 use sv_prim::startup_reader_draws::SlotKey;
+use sv_frame::startup_regular_finish::RegularPrimaryWrite;
 use sv_shader::ResourcePath;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -399,7 +405,9 @@ impl<const N: usize> ConstantPublication<N> {
 pub(crate) struct PostState {
     pub scene: PostTuple,
     pub staging: Option<PostTuple>,
-    pub working: TargetRef,
+    /// Post working target. No owner publishes it yet (U3 section 7 question 1: which PO
+    /// targets are working targets vs the selected output); `None` until one does.
+    pub working: Option<TargetRef>,
     pub selected_primary: TargetRef,
     pub selected_companion: Option<TargetRef>,
     pub selected_secondary: Option<TargetRef>,
@@ -426,22 +434,99 @@ pub(crate) struct EventReceipt {
     pub retained: Vec<Lease>,
 }
 
+impl PostState {
+    /// Empty state around the selected output lease (the only target W0 resolves).
+    pub fn new(selected_primary: TargetRef) -> Self {
+        Self {
+            scene: PostTuple::default(),
+            staging: None,
+            working: None,
+            selected_primary,
+            selected_companion: None,
+            selected_secondary: None,
+            hdr_context_target: None,
+            temporal_state: None,
+            exposure: None,
+            scratch_banks: Vec::new(),
+            constants: Vec::new(),
+            inherited_blur_bindings: BTreeMap::new(),
+            committed_events: Vec::new(),
+        }
+    }
+}
+
 pub(crate) struct PostFrame {
     pub frame: FrameKey,
+    /// Argument of 03837D00: -1 main view, else the secondary / job-30 view index.
     pub view: i32,
     pub gates: SelectedPostGates,
-    pub temporal: Selection,
-    pub camera: CameraPublication,
+    /// Latest temporal selection (after PSML -> TAA2U forcing); `None` until the chain reaches the
+    /// first inlined `GetSelectedTemporalReconstructionMode` copy (PO-12).
+    pub temporal: Option<Selection>,
+    /// Camera publication of the view. No owner hands it to the post record yet.
+    pub camera: Option<CameraPublication>,
     pub resources: Vec<Lease>,
     pub state: PostState,
+    /// Latest native write onto `state.selected_primary` (the caller of the chain hands it to the
+    /// frame's terminal-write owner); earlier writes are kept with their backing until then.
+    output_write: Option<RegularPrimaryWrite>,
+    superseded_writes: Vec<RegularPrimaryWrite>,
 }
 impl PostFrame {
+    pub fn new(frame: FrameKey, view: i32, selected_primary: TargetRef) -> Self {
+        Self {
+            frame,
+            view,
+            gates: SelectedPostGates::default(),
+            temporal: None,
+            camera: None,
+            resources: Vec::new(),
+            state: PostState::new(selected_primary),
+            output_write: None,
+            superseded_writes: Vec::new(),
+        }
+    }
+
+    /// The temporal selection a recorder needs, or a named refusal before PO-12 evaluated it.
+    pub fn temporal(&self) -> Result<Selection> {
+        self.temporal
+            .context("SelectedShaderUnavailable: no temporal selection evaluated before this pass")
+    }
+
+    /// A recorder wrote the selected output (`state.selected_primary`) on this frame's recording.
+    /// The latest write is the terminal candidate; the replaced one keeps its backing here.
+    pub fn note_output_write(&mut self, write: RegularPrimaryWrite) -> Result<()> {
+        ensure!(
+            write.frame == self.frame.segment.recording,
+            "GenerationChanged: post output write of {:?} on recording {:?}",
+            write.frame,
+            self.frame.segment.recording
+        );
+        ensure!(
+            write.destination == self.state.selected_primary.facts.fact().image,
+            "post output write targets {:?}, not the selected output {:?}",
+            write.destination,
+            self.state.selected_primary.facts.fact().image
+        );
+        if let Some(replaced) = self.output_write.replace(write) {
+            self.superseded_writes.push(replaced);
+        }
+        Ok(())
+    }
+
+    /// The latest output write and the superseded ones (whose backings the caller retains).
+    pub fn take_output_writes(&mut self) -> (Option<RegularPrimaryWrite>, Vec<RegularPrimaryWrite>) {
+        (self.output_write.take(), std::mem::take(&mut self.superseded_writes))
+    }
+
     pub fn check_recording(&self, rec: &Recording<'_>) -> Result<()> {
         ensure!(
             rec.key == Some(self.frame.segment.recording),
             "GenerationChanged: post recording"
         );
-        self.state.working.validate(self.frame.device_epoch)?;
+        if let Some(working) = &self.state.working {
+            working.validate(self.frame.device_epoch)?;
+        }
         self.state
             .selected_primary
             .validate(self.frame.device_epoch)?;
@@ -449,7 +534,11 @@ impl PostFrame {
     }
     pub fn retain(&self, rec: &mut Recording<'_>) -> Result<()> {
         self.check_recording(rec)?;
-        for lease in self.resources.iter().chain(self.camera.t_p_k.iter()) {
+        for lease in self
+            .resources
+            .iter()
+            .chain(self.camera.iter().flat_map(|camera| camera.t_p_k.iter()))
+        {
             (rec.retain)(lease.clone())?;
         }
         for lease in self.state.scene.leases() {
@@ -460,7 +549,10 @@ impl PostFrame {
                 (rec.retain)(lease)?;
             }
         }
-        for target in std::iter::once(&self.state.working)
+        for target in self
+            .state
+            .working
+            .iter()
             .chain(std::iter::once(&self.state.selected_primary))
             .chain(self.state.selected_companion.iter())
             .chain(self.state.selected_secondary.iter())

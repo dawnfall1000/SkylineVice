@@ -13,9 +13,15 @@
 //!   would run and the temporal mode it would record. Read-only: no title
 //!   writes, no title calls;
 //! - `1`: the main-view call from the regular callback (view -1, return
-//!   address 0113D6E6) runs the native chain; the secondary job (011F5D7D)
-//!   and UI composite job (02DA50E9) calls replay stock until their owners
-//!   exist (unclaimed callers replay stock).
+//!   address 0113D6E6) and the job-30 call (`RecordRetailOrderedUiCompositePass_Phase30Job`
+//!   `02DA50E4`, return address 02DA50E9, view `*(u32*)(phase+8)`) run the native chain; the
+//!   secondary job (011F5D7D) replays stock until its owner exists (unclaimed callers replay
+//!   stock). When job 30 itself is native (`job30.rs`) it calls [`run_native_post_call`] directly
+//!   and this thunk is not reached from 02DA50E9.
+//!
+//! W0 (U3, director decision): inside job 30 a `RefuseOutput` pass is an omission by name of the
+//! whole chain (the job and the frame continue, nothing is counted as recorded) until the output
+//! recorders (W5/W7) exist; the regular-callback call keeps the named refusal (status 2).
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -24,7 +30,7 @@ use std::sync::{LazyLock, Mutex};
 use sv_frame::frame_graph::gates::PE_BIAS;
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, JobKey, JobRef, RangeRecorder};
 
-use super::chain::{OutputRefusal, PostChain};
+use super::chain::{FrameRecord, OutputRefusal, PostChain, PostRunReport};
 use super::table::{PASSES, segments};
 use super::temporal::{self, TemporalTitle};
 
@@ -47,9 +53,13 @@ pub(crate) fn parse_mode(value: Option<&str>) -> u8 {
     }
 }
 
-/// Which callers the native owner claims (v1: the main view of the regular callback).
+/// Which calls the native owner claims: the main view (-1) of the regular callback, and the
+/// job-30 call whose view argument is `*(u32*)(phase+8)` (U3 section 2). The job-30 claim is by
+/// its argument, not by a value check: whatever view the phase carries is the record's view. The
+/// return address only separates it from the secondary temporal job (011F5D7D, same entry and
+/// argument shape, still stock).
 pub(crate) fn claims(view: i32, caller: u32) -> bool {
-    view == -1 && caller == CALLER_REGULAR
+    (view == -1 && caller == CALLER_REGULAR) || caller == CALLER_UI_COMPOSITE
 }
 
 pub(crate) fn caller_name(caller: u32) -> &'static str {
@@ -63,6 +73,11 @@ pub(crate) fn caller_name(caller: u32) -> &'static str {
 
 static MODE: AtomicU8 = AtomicU8::new(MODE_STOCK);
 
+/// The armed `SKYLINEVICE_NATIVE_POST` mode (job 30 follows it for its 02DA50E4 call).
+pub(crate) fn mode() -> u8 {
+    MODE.load(Ordering::Acquire)
+}
+
 #[used]
 #[unsafe(link_section = ".CRT$XCU")]
 static ARM: extern "C" fn() = arm;
@@ -73,7 +88,8 @@ extern "C" fn arm() {
     match mode {
         MODE_NATIVE => eprintln!(
             "SkylineVice native post: SKYLINEVICE_NATIVE_POST=1, RenderFrameWithTemporalReconstruction 03837D00 \
-             (view -1 from the regular callback) runs the native PO-01..PO-28 chain; other callers replay stock"
+             (view -1 from the regular callback, and job 30's call from 02DA50E9) runs the native PO-01..PO-28 \
+             chain; other callers replay stock"
         ),
         MODE_OBSERVE => eprintln!(
             "SkylineVice native post: SKYLINEVICE_NATIVE_POST=observe, 03837D00 runs stock; gates and temporal mode are logged"
@@ -83,8 +99,14 @@ extern "C" fn arm() {
 }
 
 /// Live title memory and the stock CPU helpers the chain calls.
-struct LiveTitle {
+pub(crate) struct LiveTitle {
     image: *const u8,
+}
+
+impl LiveTitle {
+    pub(crate) fn new(image: *const u8) -> Self {
+        Self { image }
+    }
 }
 
 /// `QueryTemporalReconstructionCapabilityFlags` 02AFC290 and its prologue [R ELF].
@@ -163,7 +185,7 @@ pub(crate) fn gate_vector(globals: &EngineGlobals) -> Vec<bool> {
     PASSES.iter().map(|def| def.gate(globals) == Gate::Run).collect()
 }
 
-fn observe(image: *const u8, view: i32, caller: u32) {
+pub(crate) fn observe(image: *const u8, view: i32, caller: u32) {
     // SAFETY: `image` is the mapped title image; every gate cell is in its data.
     let globals = unsafe { EngineGlobals::sample_image(image) };
     let title = LiveTitle { image };
@@ -211,7 +233,7 @@ pub unsafe extern "sysv64" fn skylinevice_native_post_frame(image: *const u8, vi
         if UNCLAIMED.lock().is_ok_and(|mut seen| seen.insert((caller, view))) {
             eprintln!(
                 "SkylineVice native post: 03837D00 from {} ({caller:08X}) view {view} is not claimed by the native \
-                 post owner (v1 owns view -1 of the regular callback); stock replays",
+                 post owner (it owns view -1 of the regular callback and the job-30 call); stock replays",
                 caller_name(caller)
             );
         }
@@ -227,10 +249,9 @@ pub unsafe extern "sysv64" fn skylinevice_native_post_frame(image: *const u8, vi
         flags: 0,
         serial: 0,
     };
-    let mut title = LiveTitle { image };
     let result = {
         let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, &globals, &mut ranges);
-        let result = PostChain::run(image as usize, view, &mut ctx, &mut title);
+        let result = run_native_post_call(image, view, caller, &mut ctx, false);
         ctx.end_job();
         result
     };
@@ -244,6 +265,66 @@ pub unsafe extern "sysv64" fn skylinevice_native_post_frame(image: *const u8, vi
             2
         }
     }
+}
+
+/// Result of one claimed native 03837D00 call.
+#[derive(Debug)]
+pub(crate) enum PostCall {
+    /// The chain ran; `report.recorded` names the passes a recorder recorded.
+    Ran(PostRunReport),
+    /// Job 30 only: an output pass without a recorder; the whole chain is omitted by name.
+    Omitted(OutputRefusal),
+}
+
+static OMITTED: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+
+/// One claimed 03837D00 call: lease the post frame record (selected output = the active
+/// recording's primary lease), run the chain on `ctx` (`in_job`: as a child of the running job's
+/// scope), then hand the last native write onto the selected output to the frame's
+/// terminal-write owner (job 30 in a world frame: `record_world_terminal_write`).
+pub(crate) fn run_native_post_call(
+    image: *const u8,
+    view: i32,
+    caller: u32,
+    ctx: &mut JobCtx<'_>,
+    in_job: bool,
+) -> anyhow::Result<PostCall> {
+    let mut record: FrameRecord = super::output_select::frame_record(view, None);
+    let mut title = LiveTitle::new(image);
+    let result = if in_job {
+        PostChain::run_in_job(view, &mut record, ctx, &mut title)
+    } else {
+        PostChain::run(image as usize, view, &mut record, ctx, &mut title)
+    };
+    let call = match result {
+        Ok(report) => PostCall::Ran(report),
+        Err(error) if caller == CALLER_UI_COMPOSITE && error.downcast_ref::<OutputRefusal>().is_some() => {
+            let refusal = error.downcast::<OutputRefusal>().expect("checked above");
+            if OMITTED.lock().is_ok_and(|mut seen| seen.insert(refusal.pass)) {
+                eprintln!(
+                    "SkylineVice native post: job 30 (02DA50E4) view {view}: RenderFrameWithTemporalReconstruction \
+                     03837D00 omitted by name (logged once per first refusing pass, not recorded): {refusal}"
+                );
+            }
+            PostCall::Omitted(refusal)
+        }
+        Err(error) => return Err(error),
+    };
+    if let Ok(frame) = &mut record {
+        let (last, superseded) = frame.take_output_writes();
+        if let Some(write) = last {
+            anyhow::ensure!(
+                caller == CALLER_UI_COMPOSITE,
+                "native post wrote the selected output from {} ({caller:08X}); only job 30 hands a terminal \
+                 write to the world frame (the regular frame composites through startup_composition)",
+                caller_name(caller)
+            );
+            crate::startup_output::startup_regular_finish::world_frame_end::hand_off_world_output_write(
+                write, superseded,
+            )?;
+        }
+    }
+    Ok(call)
 }
 
 /// Segment count, for the installer/handoff self-check.

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use anyhow::Result;
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, JobKey, JobRef, RangeRecorder};
 
-use super::chain::{OutputRefusal, PostChain, PostFrame, PostRecorder};
+use super::chain::{FrameRecord, OutputRefusal, PostChain, PostFrame, PostRecorder};
 use super::entry::{self, CALLER_REGULAR, CALLER_SECONDARY, CALLER_UI_COMPOSITE};
 use super::table::{Missing, PASSES, SR_ATTACHMENT_ENABLE, TEMPORAL_POINTS, pass_index, segments};
 use super::temporal::{self, *};
@@ -238,16 +238,30 @@ fn settings_override_is_read_not_written_and_psml_is_forced() {
     assert_eq!(temporal::predict(|_| 0, |_| 0), None);
 }
 
+/// A leased post frame record over a mock selected output (never handed to Vulkan).
+pub(super) fn test_record(view: i32) -> FrameRecord {
+    Ok(super::job30_tests::mock_frame(view))
+}
+
 fn run_chain(
     globals: &EngineGlobals,
     title: &mut FakeTitle,
+    lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
+) -> (Result<super::chain::PostRunReport>, u64) {
+    run_chain_with(globals, title, &mut test_record(-1), lookup)
+}
+
+fn run_chain_with(
+    globals: &EngineGlobals,
+    title: &mut FakeTitle,
+    record: &mut FrameRecord,
     lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
 ) -> (Result<super::chain::PostRunReport>, u64) {
     let job = JobRef { fn_va: 0x03837D00, job_type: 0, argument: u64::MAX, flags: 0, serial: 0 };
     let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
     let result = {
         let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, globals, &mut ranges);
-        let result = PostChain::run_with(-1, &mut ctx, title, lookup);
+        let result = PostChain::run_with(-1, record, &mut ctx, title, lookup);
         ctx.end_job();
         result
     };
@@ -267,9 +281,11 @@ fn missing_output_recorders_refuse_before_any_title_write() {
 
 struct Count(AtomicU32);
 impl PostRecorder for Count {
-    fn record(&self, ctx: &mut JobCtx<'_>, frame: &PostFrame, first: u16, last: u16) -> Result<()> {
+    fn record(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, first: u16, last: u16) -> Result<()> {
         assert!(first <= last);
         assert_eq!(frame.view, -1);
+        // Every output pass (PO-16/20/25/27) follows PO-12's first temporal point.
+        assert!(frame.temporal.is_some());
         assert!(ctx.current_range().is_some());
         self.0.fetch_add(1, Ordering::Relaxed);
         Ok(())
@@ -311,7 +327,7 @@ fn chain_runs_in_code_order_with_the_18_store_worst_case() {
 }
 
 #[test]
-fn entry_claims_only_the_regular_main_view() {
+fn entry_claims_the_regular_main_view_and_the_job30_call() {
     assert_eq!(entry::parse_mode(None), entry::MODE_STOCK);
     assert_eq!(entry::parse_mode(Some("0")), entry::MODE_STOCK);
     assert_eq!(entry::parse_mode(Some(" 1 ")), entry::MODE_NATIVE);
@@ -319,7 +335,11 @@ fn entry_claims_only_the_regular_main_view() {
     assert!(entry::claims(-1, CALLER_REGULAR));
     assert!(!entry::claims(0, CALLER_REGULAR));
     assert!(!entry::claims(-1, CALLER_SECONDARY));
-    assert!(!entry::claims(1, CALLER_UI_COMPOSITE));
+    // Job 30 (02DA50E9): claimed by its view argument, whatever *(u32*)(phase+8) holds.
+    assert!(entry::claims(1, CALLER_UI_COMPOSITE));
+    assert!(entry::claims(0, CALLER_UI_COMPOSITE));
+    assert!(entry::claims(-1, CALLER_UI_COMPOSITE));
+    assert!(!entry::claims(3, CALLER_SECONDARY));
     // Default (stock) mode never touches the image.
     let status = unsafe { entry::skylinevice_native_post_frame(std::ptr::null(), -1, 0) };
     assert_eq!(status, 0);
@@ -342,7 +362,7 @@ fn every_post_pass_declares_a_domain_and_compute_only_spans_are_compute() {
 /// Records the scope a segment sees (t_47b44aa2 finding 5).
 struct ScopeSeen(std::sync::Mutex<Vec<(&'static str, sv_frame::recording_scope::RecordingScope)>>, &'static str);
 impl PostRecorder for ScopeSeen {
-    fn record(&self, _ctx: &mut JobCtx<'_>, _frame: &PostFrame, _first: u16, _last: u16) -> Result<()> {
+    fn record(&self, _ctx: &mut JobCtx<'_>, _frame: &mut PostFrame, _first: u16, _last: u16) -> Result<()> {
         let seen = sv_frame::recording_scope::current_native_recording().expect("segment records inside a scope");
         self.0.lock().unwrap().push((self.1, seen));
         Ok(())
@@ -366,7 +386,7 @@ fn post_segments_record_in_their_pass_scope_with_its_po_domain() {
         assert!(scope::current_native_recording().is_none());
         let result = {
             let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, &globals, &mut ranges);
-            let result = PostChain::run_scoped(0x4000_0000, -1, &mut ctx, &mut title, &lookup);
+            let result = PostChain::run_scoped(0x4000_0000, -1, &mut test_record(-1), &mut ctx, &mut title, &lookup);
             ctx.end_job();
             result
         };
@@ -389,4 +409,25 @@ fn post_segments_record_in_their_pass_scope_with_its_po_domain() {
     })
     .join()
     .unwrap();
+}
+
+#[test]
+fn without_a_leased_frame_record_recorders_are_masked_and_output_passes_refuse() {
+    let recorder = Arc::new(Count(AtomicU32::new(0)));
+    let lookup = |_: usize| Some(recorder.clone() as Arc<dyn PostRecorder>);
+    let mut title = FakeTitle { query_results: vec![0x20], ..Default::default() };
+    let mut record: FrameRecord = Err("no primary lease yet".into());
+    let (result, _) = run_chain_with(&r350a(7), &mut title, &mut record, &lookup);
+    let error = result.unwrap_err();
+    let refusal = error.downcast_ref::<OutputRefusal>().expect("named refusal");
+    assert!(refusal.why.contains("[PO-16 PO-20 PO-25 PO-27]"), "{}", refusal.why);
+    assert_eq!(recorder.0.load(Ordering::Relaxed), 0, "no recorder runs without its leases");
+    assert_eq!((title.queries, title.flag_stores, title.trinity_inits), (0, 0, 0));
+}
+
+#[test]
+fn a_frame_record_of_another_view_is_refused() {
+    let mut title = FakeTitle::default();
+    let (result, _) = run_chain_with(&r350a(7), &mut title, &mut test_record(4), &|_| None);
+    assert!(format!("{:#}", result.unwrap_err()).contains("view 4"));
 }

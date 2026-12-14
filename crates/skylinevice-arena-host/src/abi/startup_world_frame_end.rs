@@ -122,12 +122,83 @@ pub(crate) unsafe fn begin_world_frame_primary(_image: *mut u8) -> Result<bool> 
     })
 }
 
+/// The primary lease of the active recording as the native post frame record sees it (U3 section
+/// 4: the native identity of `RendererOutputColorTargetArray[RendererSelectedOutputIndex]`).
+pub(crate) struct PrimaryOutputSnapshot {
+    pub frame: sv_frame::FrameGeneration,
+    /// The recording is a world frame begun by job 62 (`06F684EA`).
+    pub world_frame: bool,
+    pub facts: crate::native_post::compute::Attested<crate::native_post::compute::ImageFacts>,
+    pub device_epoch: u64,
+    pub owner_instance: u64,
+    pub output_generation: u64,
+    /// Keeps the shared output (and so the image and view) alive.
+    pub lease: Arc<dyn Send + Sync>,
+}
+
+/// Snapshot of the active recording's primary lease, attested by its output owner. Error (named)
+/// when the frame has no recording or no primary lease yet, or the context is borrowed.
+pub(crate) fn current_primary_output() -> Result<PrimaryOutputSnapshot> {
+    WORKER_CONTEXT.with(|cell| {
+        let context = cell.try_borrow().ok().context("worker frame context is borrowed")?;
+        let frame = context.first_frame.as_ref().context("no frame recording owner")?;
+        let key = frame.commands.active().context("no active frame recording")?.key();
+        let (output, primary) = frame
+            .primary
+            .as_ref()
+            .with_context(|| format!("recording {key:?} has no primary lease yet"))?;
+        ensure!(primary.frame == key, "primary lease belongs to {:?}, not the active {key:?}", primary.frame);
+        let world_frame = frame.world_frame.as_ref().is_some_and(|world| world.frame == key);
+        let guard = output.lock().ok().context("primary output lock poisoned")?;
+        let facts = guard.primary_image_facts(primary)?;
+        Ok(PrimaryOutputSnapshot {
+            frame: key,
+            world_frame,
+            facts,
+            device_epoch: guard.device_identity(),
+            owner_instance: Arc::as_ptr(output) as usize as u64,
+            output_generation: primary.lease.generation(),
+            lease: Arc::clone(output) as Arc<dyn Send + Sync>,
+        })
+    })
+}
+
+/// Hand job 30's last native write onto the selected output to the world frame (U3 W0): the
+/// terminal write candidate goes to [`record_world_terminal_write`]; the replaced write and the
+/// writes the post frame record superseded keep their sampled backing on the recording until
+/// its fence.
+pub(crate) fn hand_off_world_output_write(
+    write: RegularPrimaryWrite,
+    superseded: Vec<RegularPrimaryWrite>,
+) -> Result<()> {
+    let replaced = record_world_terminal_write(write)?;
+    let backings: Vec<Arc<dyn Send + Sync>> = replaced
+        .into_iter()
+        .chain(superseded)
+        .filter_map(|write| match write.source {
+            super::RegularPrimarySource::Sampled { backing, .. } => Some(backing),
+            super::RegularPrimarySource::Direct => None,
+        })
+        .collect();
+    if backings.is_empty() {
+        return Ok(());
+    }
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let frame = context.first_frame.as_mut().context("missing world frame")?;
+        let key = frame.commands.active().context("missing world frame recording")?.key();
+        for backing in backings {
+            frame.commands.retain(key, backing)?;
+        }
+        Ok(())
+    })
+}
+
 /// A native pass wrote the selected output target of the current world frame (PO-28 chain output,
 /// ordered-UI composite `02F5F0C0`, a Scaleform draw on that target). The latest write is the
 /// terminal write; the replaced one is returned so the caller retains its backing.
-// No caller yet: job 30 (02DA4F70, post chain + ordered UI) has no native owner (U3). Until it
-// does, every world frame presents the job-62 clear and is logged by name at the finish.
-#[allow(dead_code)]
+/// Caller: the job-30 owner (`native_post::job30`, U3 W0) through [`hand_off_world_output_write`].
+/// Until a job-30 recorder writes the lease, every world frame presents the job-62 clear and is
+/// logged by name at the finish.
 pub(crate) fn record_world_terminal_write(write: RegularPrimaryWrite) -> Result<Option<RegularPrimaryWrite>> {
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let frame = context.first_frame.as_mut().context("missing world frame")?;

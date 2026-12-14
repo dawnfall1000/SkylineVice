@@ -48,9 +48,10 @@ pub(crate) unsafe fn record_exposure(
         !phase36 || view_210 > 0.0,
         "MissingPublication: phase36 explicit exposure predicate"
     );
-    let branch = exposure_branch(view_210, frame.temporal.native_mode, phase36);
+    let native_mode = frame.temporal()?.native_mode;
+    let branch = exposure_branch(view_210, native_mode, phase36);
     ensure!(
-        !matches!(branch, ExposureBranch::Automatic { .. }) || frame.temporal.native_mode != 5,
+        !matches!(branch, ExposureBranch::Automatic { .. }) || native_mode != 5,
         "SelectedShaderUnavailable: automatic native mode5 must be mapped to engine mode6"
     );
     let expected = match branch {

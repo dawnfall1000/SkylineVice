@@ -8,7 +8,9 @@
 //!   PSML -> TAA2U forcing;
 //! - `chain`: `PostChain::run(view)`, the `NativePass` objects and the
 //!   per-pass recorder registry;
-//! - `entry`: the 03837D00 entry export (`SKYLINEVICE_NATIVE_POST`).
+//! - `entry`: the 03837D00 entry export (`SKYLINEVICE_NATIVE_POST`);
+//! - `output_select`: job 30 body step 4 output selection and the post frame record lease;
+//! - `job30`: the native owner of job 30 `02DA4F70` (U3 W0 scaffolding).
 //!
 //! Interface contract (wave 2-B): `native_passes()` returns one
 //! `NativePass` per PO id; the MainView owner's registry looks them up by
@@ -20,6 +22,8 @@ pub(crate) mod entry;
 pub(crate) mod exposure_owner;
 pub(crate) mod exposure_record;
 pub(crate) mod frame_contract;
+pub(crate) mod job30;
+pub(crate) mod output_select;
 pub(crate) mod producer_state;
 pub(crate) mod table;
 pub(crate) mod temporal;
@@ -32,6 +36,9 @@ mod producer_regressions;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod job30_tests;
 
 /// The post passes PO-01..PO-28 in code order (one per `PassId`).
 #[allow(dead_code)] // Consumed by the wave 2-B MainView pass registry (B1).
