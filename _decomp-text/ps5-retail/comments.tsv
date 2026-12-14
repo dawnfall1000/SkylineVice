@@ -5111,8 +5111,8 @@ va	kind	text
 081D2D80	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D2D80,081D2DEA) 22 insns)
 081D2DF0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D2DF0,081D33DA) 356 insns)
 081D33E0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D33E0,081D3699) 167 insns)
-081D36A0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D36A0,081D37DC) 73 insns)
-081D37E0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D37E0,081D3930) 79 insns)
+081D36A0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D36A0,081D37DC) 73 insns)\nworld72zbs [17a028596fb3:2] | Check active lane masks at +E38h and +E39h, system flags +3BCh and phase-specific conditions. Phase five also needs +E38h intersecting TLS -1308h. Final test intersects +E3Ah with TLS -1324h.
+081D37E0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D37E0,081D3930) 79 insns)\nworld72zbs [17a028596fb3:3] | Registered at 02F39577. Inline the 081D36A0 predicate when the first qword matches. Otherwise tail-call that pointer on RSI at 081D38FE.
 081D3930	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D3930,081D3940) 4 insns)
 081D3940	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D3940,081D3AE2) 103 insns)
 081D3AF0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D3AF0,081D42A4) 418 insns)
@@ -105763,6 +105763,7 @@ va	kind	text
 0260C090	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0260D404	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0260D412	line_rpt	world72zbr [ef26ea252c95:6] | Select byte +1 from 0E791228. Index manager +2974Ch count and +29750h handle pointer by lane times 16. Zero returns via 0260DADB. Walk u32 handles, generation and presence before the optional filter.
+0260D512	line_rpt	world72zbs [17a028596fb3:5] | Pass the copied callable and live system to the registered adapter before the per-lane +E37h and +E36h tests. A false result continues to the next handle.
 0260DADB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0260DAFD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0260DB24	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -125910,6 +125911,7 @@ va	kind	text
 02F38FE5	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02F39000	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F39079	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+02F39577	line_rpt	world72zbs [17a028596fb3:4] | Publish 081D37E0 at 0E790698, the invocation field of the callable at 0E790680. The cascade system visitor calls a stack copy.
 02F39812	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02F39902	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02F3991D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235679,6 +235681,7 @@ va	kind	text
 06451702	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0645173F	line_rpt	world72zbr [ef26ea252c95:3] | Pass view +ED0h to 011E6BB0 after copying the selected 730h camera prefixes and 10h rectangles from the 760h stride array.
 06451B46	line_rpt	world72zbr [ef26ea252c95:4] | Load the manager from 0E7996F8 for the call to 0260D3F0 at 06451D3E. A nonzero camera count does not establish a draw.
+06451B4D	line_rpt	world72zbs [17a028596fb3:6] | Select phase five at TLS -D44h and mask 1Eh at TLS -1308h. Restore phase zero and mask one at 06451E8D..197.
 06451D36	line_rpt	world72zbr [ef26ea252c95:5] | Lane zero kind 83h. Resolve wrapper 0E77CC00 through +28h then +8. Require unsigned resource ID minus one below word 0E7BBC50. For class 980h select the low 48 bits from the view at +12h, else whole.
 06451F36	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06451FCD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

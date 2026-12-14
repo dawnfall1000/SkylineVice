@@ -3511,3 +3511,19 @@ The [six new sites](world72zbr-names.tsv) passed [canonical reopen verification]
 The partial Zword graph for 0260C740 was `8d9dca80b980a9e6f5752ce516e22886bac3093b03e8bd1697388ee26fa5f076`. ELF 0260C79F..7C8 selects 0.0 or 1.0 at 0C032430 with 44h stride. Invoke the original CPU setter under the renderer state scope. The native frame context float owner handles 0260E610 at offset Ch. The read declaration at 06451D36 uses range FFFFFFFFFFFFh unless resource class 980h selects the low 48 bits at SRV +12h.
 
 The observed predicate pointer was 9081D36A0. Zword graph `9faa28ee04d98a738bc3a1a8542a0856366a4e278dcec15d4541521050782b92` was partial. ELF 02F3954B..577 registers the adapter 081D37E0, which checks for 081D36A0 and otherwise tail calls its target. The original visitor copies the 32-byte callable and invokes its +18h field. Keep the title predicate, including phase 5 and mask 1Eh, then check lane +E37h and +E36h bit 3 on the camera packet branch. Any accepted system still needs the pre/post callbacks and emitter draw path. A fully rejected list has no camera packet consumer.
+
+### World72zbs placement culling before the cascade pass
+
+The [phase and filter sites](world72zbs-names.tsv) passed [canonical reopen verification](world72zbs-verify.tsv). Database SHA-256 after verification was `cb1f012edf8794f732fe2b76697cc72356e6920af3c0010e9ce85fd07e83265f`.
+
+World72zbs reached epoch 1284 and recorded 959 depth draws. The first scene prepared 439 BLAS. The second queue contained one kind 27 group with four geometry candidates, no selected placements, no expanded work and no build failures. The model owner correctly culled the group. Instance selection then treated the empty list as an error because only the missing LOD case was represented. Preserve every dependency pair. Allow the empty result when the queue consists entirely of resolved placement groups and all their distance selections are empty. Require a completed cull, no nested or entity work, no initial instances and no outstanding builds, bindings or errors. A missing group, nonempty distance selection, expanded work or two buildable scenes still requires resolution.
+
+### World72zbu deferred lighting entry
+
+World72zbt recorded 959 depth draws and a primary TLAS with 499 instances and 430 BLAS. The job stopped before its final diagnostic cleared the stderr relay. Write terminal owner failures synchronously in the dispatch facade before returning status 2. A later successful single-scene visit does not exercise the earlier two-scene culling case. The placement regression test checks missing groups, partial culls and incomplete input.
+
+World72zbu reached epoch 1242 via normal startup and 450 Bink uploads. The capture showed loading artwork. The frame recorded 959 depth draws (18,647 groups), a 486-instance primary TLAS with 418 BLAS and two skinned cascade mesh draws (two groups). The alternate batch selected four cameras, lane zero and 33 handles. The title predicate and lane flags selected zero systems and the declaration was absent. The path for accepted particle systems still requires callbacks and draw recording. MainView advanced to row 36, MV-08 DeferredTiled_FrameLighting, before submission. No completed world frame or playable input has been demonstrated.
+
+Start at the inline gather in 062F6D30. Follow the [CPU contract](../../../crates/skylinevice-arena-host/src/post/native_lighting/contracts/cpu.md) for reverse traversal, two source masks, engine slot assignment, texture leases and unstable tie order. 062FBA30 only sorts. The existing native worklist code starts with sorted inputs and its history needs the successful frame result before commit.
+
+The final focused release suite passed 546 tests with 11 ignored. Both canonical batches passed the eight-copy refresh. Pseudo-C refresh verified 21 and six functions respectively. Zword revision 77 verified 16,200 names.

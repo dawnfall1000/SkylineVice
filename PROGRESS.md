@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zbq](docs/engine/boundary-coverage/world62.md#world72zbq-primary-cascade-draws) recorded two skinned mesh draws in the cascade prepass and 845 depth draws. The window showed loading art. The alternate particle batch stopped MV-07 before frame submission.
-- **Next** - Resolve the particle systems selected by the alternate camera batch, preserve its frame state and verify submission, GPU completion and display.
+- **Last boot** - [world72zbu](docs/engine/boundary-coverage/world62.md#world72zbu-deferred-lighting-entry) finished MV-07 with 959 depth draws and two skinned cascade draws recorded. MV-08 stopped at the deferred light worklists before submission. The window showed loading artwork.
+- **Next** - Connect the inline 062F6D30 light gather to the existing native worklists, resources and tiled lighting kernels. Verify the actual frame submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zbr through world72zbu
+
+* The alternate cascade now calls the registered phase predicate and checks the selected lane. The last boot reached MV-08 after all 33 particle handles were filtered. Live particle draws remain open. [Evidence](docs/engine/boundary-coverage/world62.md#world72zbu-deferred-lighting-entry).
+* Handle fully culled RT groups independently from missing inputs. Preserve terminal owner errors across guest stops. Build, attach, staged census, depth and mip checks passed. Focused release tests passed 546 with 11 ignored.
+* Eleven canonical sites verified across two batches. Pseudo-C, text exports, all eight query copies and Zword refreshed.
 
 ### 2026-12-14 world72zbf through world72zbq
 

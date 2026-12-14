@@ -374,7 +374,19 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         consumer.ranges.reset();
         consumer.seq = 0;
     }
-    print(consumer.dispatcher.take_log());
+    // Status 2 enters the guest stop immediately. The asynchronous stderr
+    // relay may still be draining earlier job diagnostics at that point.
+    let mut lines = consumer.dispatcher.take_log();
+    let terminal = match &outcome {
+        sv_frame::frame_graph::Outcome::OwnerFailed(reason) => Some(reason.as_str()),
+        sv_frame::frame_graph::Outcome::Refused(reason) => Some(*reason),
+        _ => None,
+    };
+    if let Some(reason) = terminal {
+        sv_core::startup_guard_log::log_now(&format!("SkylineVice frame graph: {reason}"));
+        lines.retain(|line| line != reason);
+    }
+    print(lines);
     outcome.status()
 }
 

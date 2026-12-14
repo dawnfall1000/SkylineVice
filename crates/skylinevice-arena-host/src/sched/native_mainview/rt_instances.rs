@@ -51,6 +51,7 @@ impl Models {
         batch: &Batch,
         layers: &mut Layers,
         components_without_draws: bool,
+        complete_groups: Option<usize>,
     ) -> Result<Primary> {
         ensure!(
             batch.errors.is_empty(),
@@ -138,13 +139,15 @@ impl Models {
                 )?;
             }
         }
-        // A completed component walk can legitimately select no LOD sets.
-        // Keep capacity failures, filtered instances and pending builds distinct.
-        let empty = components_without_draws
+        // Model geometry can be present without any selected placements.
+        // Every queue ordinal must have completed its group walk. Missing
+        // groups, expanded work, capacity failures and rejected models fail.
+        let no_lods = components_without_draws && batch.draws.is_empty()
+            && batch.primary.is_empty() && batch.placements.is_empty();
+        let culled = all_groups_culled(complete_groups, self.culled,
+            batch.placements.values().map(|g| g.distance_layers.len()));
+        let empty = (no_lods || culled)
             && current == 0
-            && batch.draws.is_empty()
-            && batch.primary.is_empty()
-            && batch.placements.is_empty()
             && batch.failed.is_empty()
             && self.builds.is_empty()
             && self.bindings.is_empty()
@@ -158,6 +161,20 @@ impl Models {
             hits: Arc::new(hits),
         })
     }
+}
+
+fn all_groups_culled(expected: Option<usize>, culled: usize, mut selections: impl ExactSizeIterator<Item = usize>) -> bool {
+    culled != 0 && expected == Some(selections.len()) && selections.len() != 0
+        && selections.all(|count| count == 0)
+}
+
+#[test]
+fn rt_frame_fully_culled_groups_require_all_placements() {
+    assert!(all_groups_culled(Some(1), 1, [0].into_iter()));
+    assert!(!all_groups_culled(Some(2), 1, [0].into_iter()));
+    assert!(!all_groups_culled(Some(2), 1, [0, 1].into_iter()));
+    assert!(!all_groups_culled(None, 1, [0].into_iter()));
+    assert!(!all_groups_culled(Some(1), 0, [0].into_iter()));
 }
 
 impl Primary {

@@ -332,6 +332,11 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                         }
                     }
                     let prepared = raster.prepare_models();
+                    let complete_groups = scene.components_without_draws(items.len())
+                        && items.iter().all(|item| matches!(item.kind, 6 | 27))
+                        && level_batches.is_empty()
+                        && unresolved.is_empty()
+                        && errors.is_empty();
                     let components_without_draws = scene.components_without_draws(empty_components)
                         && sets == 0
                         && level_batches.is_empty()
@@ -339,7 +344,7 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                         && errors.is_empty();
                     let primary = layers.as_mut().and_then(|layers| {
                         prepared
-                            .select_primary(&mem, record, &raster, layers, components_without_draws)
+                            .select_primary(&mem, record, &raster, layers, components_without_draws, complete_groups.then_some(items.len()))
                             .map_err(|e| errors.push(format!("primary: {e:#}")))
                             .ok()
                     });

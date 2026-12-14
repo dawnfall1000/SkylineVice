@@ -9,7 +9,7 @@ use crate::native_geometry::{
 };
 use crate::native_mainview::{job, services};
 use crate::native_rotating_rows::{Code, skylinevice_rotating_rows_bind_1208090};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use sv_frame::{frame_graph::JobCtx, renderer_context, thread_render_state};
 
 // 0644F972 loads the slice rectangle before the full-target setup. The
@@ -163,9 +163,10 @@ pub(super) fn record(
                                 };
                                 models.iter().all(|(_, result)| {
                                     result.as_ref().is_ok_and(|draws| {
-                                        draws.packets.iter().all(|p| {
-                                            p.pipeline.is_some() && p.storage.is_some()
-                                        })
+                                        draws
+                                            .packets
+                                            .iter()
+                                            .all(|p| p.pipeline.is_some() && p.storage.is_some())
                                     })
                                 })
                             });
@@ -215,7 +216,7 @@ pub(super) fn record(
     if m.u8_at(state + 0x1222c)? == 1 {
         m.put_u8(state + 0x1222c, 0)?;
     }
-    drop(scope);
+
     if !pending.is_empty() {
         let reason = format!("cascade proxy operations require native recording {pending:?}");
         // The guest exits immediately on this refusal. Bypass the buffered relay.
@@ -228,11 +229,149 @@ pub(super) fn record(
             count = count.min(t.u32(Addr::Ptr(view + off))? as i32);
         }
         if count != 0 {
-            bail!(
-                "MV-07 primary lists {rows:?} processed, 064504CB alternate camera batch count={count} requires 0260D3F0 at 06451D3E"
-            );
+            alternate_batch(ctx, &mut m, view as usize, count, state)?;
         }
     }
+    drop(scope);
+    Ok(())
+}
+
+// 06451CDD..1D36 and 06452180..2197. The view supplies a packed
+// 48-bit range only for the subresource class.
+fn particle_read(m: &dyn TitleMemory) -> Result<Option<(u64, u64)>> {
+    let wrapper = m.u64_at(m.global(0xe77cc00))? as usize;
+    ensure!(wrapper != 0, "missing particle wrapper");
+    let srv = m.u64_at(wrapper + 0x28)? as usize;
+    ensure!(srv != 0, "missing particle SRV");
+    let key = m.u64_at(srv + 8)? as usize;
+    ensure!(key != 0, "missing particle resource");
+    if m.u16_at(key + 0x12)?.wrapping_sub(1) >= m.u16_at(m.global(0xe7bbc50))? {
+        return Ok(None);
+    }
+    let range = if m.u16_at(key + 0x10)? & 0x1f80 == 0x980 {
+        u64::from(m.u32_at(srv + 0x12)?) | (u64::from(m.u16_at(srv + 0x16)?) << 32)
+    } else {
+        0xffff_ffff_ffff
+    };
+    Ok(Some((key as u64, range)))
+}
+
+fn alternate_batch(
+    ctx: &mut JobCtx<'_>,
+    m: &mut dyn TitleMemory,
+    view: usize,
+    count: i32,
+    state: usize,
+) -> Result<()> {
+    use crate::native_renderer_context::{CameraCells, set_frame_context_float};
+    use crate::startup_output::startup_ptx_prerender::startup_ptx_mask;
+    let env = services::job_env()?;
+    let tls = env.tls;
+    let declaration = particle_read(m);
+    let (lane, handles, systems) = startup_ptx_mask::cascade_systems(m, tls)
+        .with_context(|| format!("0260D3F0 alternate cameras={count} SRV={declaration:?}"))?;
+    let declaration = declaration?;
+    let camera = view + 0xed0;
+    job::cascade_camera(ctx, view, camera)?;
+    viewport(m, camera)?;
+    let saved = m.u32_at(tls - 0xa3c)?;
+    let tid = m.u8_at(tls - 0x144)? as usize;
+    let cells = CameraCells::from_image(env.image);
+    let result = (|| -> Result<()> {
+        m.put_u32(tls - 0xa3c, 1)?;
+        let mut out = 0;
+        // SAFETY: the render-state scope and job segment remain active.
+        let code = unsafe {
+            skylinevice_rotating_rows_bind_1208090(env.image, state, 6, saved as usize, &mut out)
+        };
+        ensure!(
+            code == Code::Return as u64,
+            "alternate rotating row status {code}"
+        );
+        ctx.sync_deferred();
+        m.put_u32(tls - 0xd44, 5)?;
+        m.put_u8(tls - 0x1308, 0x1e)?;
+        m.put_u8(tls - 0x148, m.u8_at(tls - 0x148)? | 1)?;
+        m.put_u8(tls - 0x158, 1)?;
+        m.put_u8(m.global(0xe7908a0) + tid, 1)?;
+        m.put_u8(m.global(0xcdc7a0c), 0)?;
+        let scale = m.f32_at(m.global(0x9c7e4ac))?;
+        for i in (0..16).step_by(4) {
+            let v = m
+                .f32_at(m.global(0xd51ba60) + i)?
+                .mul_add(scale, m.f32_at(camera + 0xf0 + i)?);
+            m.put_f32(m.global(0xe7908b0) + tid * 16 + i, v)?;
+        }
+        let flag = m.f32_at(m.global(0x9c7c28c))? > m.f32_at(m.global(0xc16087c))?;
+        let value = m.f32_at(m.global(0xd79bf04))?;
+        // SAFETY: 0260C740 updates A284 and dirty masks using the title TLS.
+        // No driver call or particle callback is reached by this setter.
+        unsafe {
+            let set: extern "sysv64" fn(u32, u32) = std::mem::transmute(m.global(0x260c740));
+            set(u32::from(flag), 0x1fff);
+            set_frame_context_float(&cells, tls, 0xc, value, "0260E610");
+        }
+        if let Some((key, range)) = declaration {
+            ctx.declare()?.declare_title(0, key, range, 0x83)?;
+        }
+        let mut selected = Vec::new();
+        for system in &systems {
+            // 0260D4E5..D51A passes a stack copy of the title predicate.
+            // 081D37E0 reads the phase, mask and system lane before the
+            // camera packet is needed by the first particle producer.
+            let mut predicate = [0usize; 4];
+            for (i, slot) in predicate.iter_mut().enumerate() {
+                *slot = m.u64_at(m.global(0xe790680) + i * 8)? as usize;
+            }
+            if predicate[0] | predicate[2] != 0 {
+                ensure!(predicate[3] != 0, "missing particle predicate adapter");
+                // SAFETY: the title registers a sysv64 predicate adapter at
+                // +18h, invoked synchronously on the current system record.
+                let accept: extern "sysv64" fn(*mut usize, usize) -> u8 =
+                    unsafe { std::mem::transmute(predicate[3]) };
+                if accept(predicate.as_mut_ptr(), *system) == 0 {
+                    continue;
+                }
+            }
+            let current = m.u64_at(m.global(0xe791228))? as usize;
+            let row = *system + usize::from(m.u8_at(current + 1)?) * 0x1e0;
+            // 06451C07 selects the non-null camera-packet arm at 0260D552.
+            if m.u8_at(row + 0xe37)? == 0 && m.u8_at(row + 0xe36)? & 8 == 0 {
+                selected.push(*system);
+            }
+        }
+        ensure!(
+            selected.is_empty(),
+            "0260D584 particle producers cameras={count} lane={lane} handles={handles} selected={selected:x?} pre={:x?} SRV={declaration:?}",
+            m.u64_at(m.global(0xe7905a0))
+        );
+        Ok(())
+    })();
+    // The empty and fully filtered visits share the 06451E11 cleanup.
+    unsafe { set_frame_context_float(&cells, tls, 0xc, 1., "0260E610") };
+    m.put_u8(m.global(0xe7908a0) + tid, 0)?;
+    m.put_u8(tls - 0x158, 0)?;
+    m.put_u8(tls - 0x148, m.u8_at(tls - 0x148)? & !1)?;
+    m.put_u32(tls - 0xd44, 0)?;
+    m.put_u8(tls - 0x1308, 1)?;
+    m.put_u64(tls - 0x150, 0)?;
+    m.put_u32(tls - 0xa3c, saved)?;
+    m.put_u64(tls - 0x20, 0)?;
+    ctx.sync_deferred();
+    if let Some(binds) = ctx
+        .services
+        .binds
+        .as_deref_mut()
+        .and_then(|b| b.as_any_mut().downcast_mut::<services::ArenaBindTables>())
+    {
+        binds.tables.mark_frame_dirty();
+    }
+    result?;
+    super::log_once("cascade-particles", || {
+        format!(
+            "MV-07 alternate cameras={count} lane={lane} handles={handles} selected=0 SRV={declaration:?}"
+        )
+    });
     Ok(())
 }
 
@@ -240,6 +379,25 @@ pub(super) fn record(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn alternate_resource_checks_capacity_before_selecting_range() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u64(m.g(0xe77cc00), 0x10000)?;
+        m.put_u64(0x10028, 0x20000)?;
+        m.put_u64(0x20008, 0x30000)?;
+        m.put_u32(m.g(0xe7bbc50), 2)?;
+        m.put_u64(0x20012, 0xabcd_1234_5678_90ab)?;
+        for id in [0u32, 3] {
+            m.put_u32(0x30010, (id << 16) | 0x980)?;
+            assert_eq!(particle_read(&m)?, None);
+        }
+        m.put_u32(0x30010, 0x20000)?;
+        assert_eq!(particle_read(&m)?, Some((0x30000, 0xffff_ffff_ffff)));
+        m.put_u32(0x30010, 0x20980)?;
+        assert_eq!(particle_read(&m)?, Some((0x30000, 0x1234_5678_90ab)));
+        Ok(())
+    }
 
     #[test]
     fn slice_rectangle_replaces_whole_view_and_preserves_input() -> Result<()> {

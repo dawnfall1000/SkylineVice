@@ -63636,6 +63636,7 @@ va	name	kind
 0260D3F0	VisitAlternateCascadeParticleSystems	function
 0260D404	reference___stack_chk_guard_260d404	code
 0260D412	SelectCascadeParticleSystemLane	code
+0260D512	FilterAlternateCascadeParticleSystem	code
 0260DADB	reference___stack_chk_guard_260dadb	code
 0260DAFD	call___stack_chk_fail_260dafd	code
 0260DB24	reference___stack_chk_guard_260db24	code
@@ -78713,6 +78714,7 @@ va	name	kind
 02F39100	BuildPtfxKeyframeTableA	function
 02F39240	BuildPtfxKeyframeTableB	function
 02F39430	InitPtfxPrerenderBuffers	function
+02F39577	RegisterParticleSystemPhasePredicateAdapter	code
 02F39800	BuildPtfxPrerenderBufferRecord	function
 02F39812	reference___stack_chk_guard_2f39812	code
 02F39902	call___stack_chk_fail_2f39902	code
@@ -170361,6 +170363,7 @@ va	name	kind
 06451702	call_memcpy_6451702	code
 0645173F	ActivateAlternateCascadeCamera	code
 06451B46	LoadAlternateCascadeParticleManager	code
+06451B4D	SelectAlternateParticlePhase	code
 06451D36	DeclareAlternateCascadeParticleRead	code
 06451F36	reference___stack_chk_guard_6451f36	code
 06451FCD	call___stack_chk_fail_6451fcd	code
@@ -225225,6 +225228,8 @@ va	name	kind
 081D2E04	reference___stack_chk_guard_81d2e04	code
 081D30D8	reference___stack_chk_guard_81d30d8	code
 081D33D3	call___stack_chk_fail_81d33d3	code
+081D36A0	AcceptParticleSystemForRenderPhase	function
+081D37E0	InvokeParticleSystemPhasePredicate	function
 081D3D70	def_81D4091	code
 081D4543	def_81D4864	code
 081D6AA1	call___cxa_guard_acquire_81d6aa1	code

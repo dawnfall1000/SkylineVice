@@ -1,0 +1,6 @@
+va	name	kind	comment
+081D36A0	AcceptParticleSystemForRenderPhase	function	Check active lane masks at +E38h and +E39h, system flags +3BCh and phase-specific conditions. Phase five also needs +E38h intersecting TLS -1308h. Final test intersects +E3Ah with TLS -1324h.
+081D37E0	InvokeParticleSystemPhasePredicate	function	Registered at 02F39577. Inline the 081D36A0 predicate when the first qword matches. Otherwise tail-call that pointer on RSI at 081D38FE.
+02F39577	RegisterParticleSystemPhasePredicateAdapter	code	Publish 081D37E0 at 0E790698, the invocation field of the callable at 0E790680. The cascade system visitor calls a stack copy.
+0260D512	FilterAlternateCascadeParticleSystem	code	Pass the copied callable and live system to the registered adapter before the per-lane +E37h and +E36h tests. A false result continues to the next handle.
+06451B4D	SelectAlternateParticlePhase	code	Select phase five at TLS -D44h and mask 1Eh at TLS -1308h. Restore phase zero and mask one at 06451E8D..197.
