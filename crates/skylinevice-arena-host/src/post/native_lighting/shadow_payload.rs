@@ -10,14 +10,15 @@
 //!   existing `shadow_quads` port.
 //!
 //! Callee boundary (not ported here, see the handoff): `064398F0` calls
-//! `ActivateViewportCore 0196C4A0` (camera `+0x714 == 1`) or
+//! `ActivateViewportCore 0196C4A0` (camera `+0x714 == 1`; its projection
+//! rebuild IS ported, [`viewport_core_projection`]) or
 //! `ComputeDerivedCameraMatrices 01959C50` + `UpdateRendererForActiveCamera
 //! 0195A3D0` (rebuild path), then `ActivateRetailCameraConstants 01969FC0` on a
 //! 0x730-byte camera copy. The block reads the copy's `+0x40..+0x7F` (written
 //! by `01969FC0` from camera `+0xC0..+0xEF`; that straight-line transform,
 //! `01969FF2..0196A098`, IS ported in [`view_rows`]) and `+0x80..+0xBF` (the
-//! projection: rebuilt here on the `+0x714 != 1` path, taken from the live
-//! camera on the `ActivateViewportCore` path, see [`ProjectionSource`]).
+//! projection: rebuilt here on both paths, see [`ProjectionSource`]). The
+//! remaining callee side effects are not replayed (logged once).
 //!
 //! Numerics: every FMA is `f32::mul_add` in the operand order of the
 //! instruction form (132/213/231); `vrsqrtss`/`vrcpps` use the host SSE
@@ -72,9 +73,10 @@ pub(crate) mod k {
     pub const MINUS_EIGHT: u32 = 0xC100_0000; // 09C7C06C
     pub const MINUS_36: u32 = 0xC210_0000; // 09C7B1A8
     pub const DEGREES: u32 = 0x3C0E_FA35; // 09C7E2AC (pi/180)
+    pub const MINUS_ONE: u32 = 0xBF80_0000; // 09C7B0AC
 
     /// (VA, bits) of every scalar above, for the ELF check.
-    pub const SCALARS: [(u32, u32); 26] = [
+    pub const SCALARS: [(u32, u32); 27] = [
         (0x09C7_A2DC, ONE),
         (0x09C7_B9A8, TWO),
         (0x09C7_B784, HALF),
@@ -101,6 +103,7 @@ pub(crate) mod k {
         (0x09C7_C06C, MINUS_EIGHT),
         (0x09C7_B1A8, MINUS_36),
         (0x09C7_E2AC, DEGREES),
+        (0x09C7_B0AC, MINUS_ONE),
     ];
 }
 
@@ -177,6 +180,9 @@ pub struct CameraFields {
     pub offset: [f32; 2],
     /// `+0x6F0`, `+0x6DC` (`vdivss xmm11, [+6F0], [+6DC]`).
     pub ratio: [f32; 2],
+    /// ActivateViewportCore inputs: `+0x6D8` (vertical FOV, degrees), `+0x710`,
+    /// `+0x708`, `+0x70C`.
+    pub viewport: [f32; 4],
 }
 
 /// Where the block's projection rows come from.
@@ -184,10 +190,10 @@ pub struct CameraFields {
 pub enum ProjectionSource {
     /// `+0x714 != 1`: rebuilt by 064398F0 itself (0643A4D9..0643A5A9), exact.
     Rebuilt,
-    /// `+0x714 == 1`: stock calls `ActivateViewportCore 0196C4A0`, which rewrites
-    /// `+0x80..+0xBF` (tanf path, 0196C4D5..0196C5CC). Not ported: the camera's
-    /// current rows are used, which equal the stock rows only when the camera's
-    /// last activation already ran 0196C4A0 on unchanged inputs.
+    /// `+0x714 == 1`: stock calls `ActivateViewportCore 0196C4A0`; its projection
+    /// rebuild (`+0x6CC == 1` arm, 0196C4D5..0196C5E9 via 0196D31B) is ported in
+    /// [`viewport_core_projection`] with the title's own `tanf`. The rest of
+    /// 0196C4A0 (second matrix from `+0x6E0`, context publication) is not replayed.
     ActivateViewportCore,
 }
 
@@ -197,8 +203,8 @@ pub struct CameraStores {
     /// `[fs:0]-0x20` at entry.
     pub camera: u64,
     pub source: ProjectionSource,
-    /// `+0x80..+0xBF` after the rebuild (also mirrored to `+0x2C0..+0x2FF`); `None`
-    /// on the ActivateViewportCore path.
+    /// `+0x80..+0xBF` after the rebuild (064398F0's own or 0196C4A0's), also
+    /// mirrored to `+0x2C0..+0x2FF` by both.
     pub rebuilt: Option<[u8; 0x40]>,
 }
 
@@ -240,6 +246,29 @@ pub fn rebuilt_projection(c: &CameraFields) -> [X; 4] {
         [0.0, m11, 0.0, 0.0],
         [c.offset[0], c.offset[1], a, 0.0],
         [tx, ty, row3_z, f(k::ONE)],
+    ]
+}
+
+/// The executing base's `tanf` (PLT 08F689B0).
+pub type Tan<'a> = &'a dyn Fn(f32) -> f32;
+
+/// 0196C4A0 with `+0x6CC == 1` (064398F0 stored it just before the call):
+/// 0196C4D5..0196C501, 0196D31B..0196D339, 0196C521..0196C5CC.
+pub fn viewport_core_projection(c: &CameraFields, tan: Tan<'_>) -> [X; 4] {
+    let [fov, bias, add_x, add_y] = c.viewport;
+    let aspect = c.ratio[1]; // [rsp+8] = +0x6DC
+    let far = c.depth[1] - bias; // [rsp+0x30]
+    let near = c.depth[0] - bias; // [rsp+0x28]
+    let t = tan(fov * f(k::DEGREES));
+    let y = f(k::ONE) / t;
+    let z = near / (far - near);
+    let x = y / aspect;
+    let w = z * far;
+    [
+        [x, 0.0, 0.0, 0.0],
+        [0.0, y, 0.0, 0.0],
+        [c.offset[0] + add_x, c.offset[1] + add_y, z, f(k::MINUS_ONE)],
+        [0.0, 0.0, w, 0.0],
     ]
 }
 
@@ -585,6 +614,7 @@ pub fn read_camera(t: &dyn TitleRead, camera: u64) -> Result<CameraFields> {
         depth: [fl(0x6D0)?, fl(0x6D4)?],
         offset: [fl(0x6F8)?, fl(0x6FC)?],
         ratio: [fl(0x6F0)?, fl(0x6DC)?],
+        viewport: [fl(0x6D8)?, fl(0x710)?, fl(0x708)?, fl(0x70C)?],
     })
 }
 
@@ -796,6 +826,7 @@ pub fn payloads_at(
     aux: u64,
     tls: u64,
     sincos: SinCos<'_>,
+    tan: Tan<'_>,
 ) -> Result<ShadowPayloads> {
     ensure!(owner != 0, "0298FF80 classifier owner [BE846A8] is null");
     let camera = t.u64(Addr::Ptr(tls.checked_sub(0x20).context("064398F0 TLS")?))?;
@@ -810,15 +841,18 @@ pub fn payloads_at(
         }
     }
     let inputs = read_reveal_inputs(t, camera, aux)?;
-    let (source, projection, rebuilt) = if inputs.camera.viewport_core == 1 {
-        sv_core::startup_guard_log::observe_once("064398F0 ActivateViewportCore projection", camera, || {
-            format!("camera {camera:#x} +0x714 == 1: block uses the camera's current +0x80 rows (0196C4A0 not ported)")
-        });
-        (ProjectionSource::ActivateViewportCore, inputs.camera.projection, None)
+    let (source, projection) = if inputs.camera.viewport_core == 1 {
+        (ProjectionSource::ActivateViewportCore, viewport_core_projection(&inputs.camera, tan))
     } else {
-        let rows = rebuilt_projection(&inputs.camera);
-        (ProjectionSource::Rebuilt, rows, Some(row_bytes(&rows)))
+        (ProjectionSource::Rebuilt, rebuilt_projection(&inputs.camera))
     };
+    sv_core::startup_guard_log::observe_once("064398F0 camera callees not replayed", camera, || {
+        format!(
+            "camera {camera:#x} {source:?}: projection ported; 0196C4A0 remainder / 01959C50 / 0195A3D0 / \
+             01969FC0 side effects not replayed"
+        )
+    });
+    let rebuilt = Some(row_bytes(&projection));
     let reveal_constants = reveal_constants(&inputs, projection)?;
     let mut slot = [0u8; 2];
     t.bytes(Addr::Global(REVEAL_CONSTANT_SLOT_CELL), &mut slot)?;
@@ -842,7 +876,7 @@ pub fn payloads_at(
 }
 
 /// Per-frame payloads for the running native job (TLS from the job env;
-/// `sincosf` is the executing base's PLT import at 08F68980 in `image`).
+/// `sincosf` / `tanf` are the title's PLT imports 08F68980 / 08F689B0 in `image`).
 /// `aux` is `[C167830]`, `owner` is `[BE846A8]`.
 pub fn payloads(title: &dyn TitleRead, image: usize, owner: u64, aux: u64) -> Result<ShadowPayloads> {
     ensure!(image != 0, "shadow payloads: no title image bound");
@@ -863,7 +897,12 @@ pub fn payloads(title: &dyn TitleRead, image: usize, owner: u64, aux: u64) -> Re
         unsafe { base(angle, &mut sine, &mut cosine) };
         (sine, cosine)
     };
-    payloads_at(title, owner, aux, tls, &sincos)
+    type BaseTan = unsafe extern "sysv64" fn(f32) -> f32;
+    // SAFETY: 08F689B0 is the title's tanf PLT entry (called by 0196C4A0); pure.
+    let base_tan: BaseTan = unsafe { std::mem::transmute(image + title::PE_BIAS + 0x08F6_89B0) };
+    // SAFETY: as above.
+    let tan = |x: f32| unsafe { base_tan(x) };
+    payloads_at(title, owner, aux, tls, &sincos, &tan)
 }
 
 fn t_aux(t: &dyn TitleRead) -> Result<u64> {
