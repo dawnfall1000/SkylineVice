@@ -317,6 +317,7 @@ pub(super) fn phase_pipeline(
     limits: &vk::PhysicalDeviceLimits,
     count: u32,
     image_count: u32,
+    mode: WorkRecords,
     lower: impl FnOnce() -> Result<Lowered>,
 ) -> Result<Arc<Pipeline>> {
     let pass = match ordinal {
@@ -327,7 +328,9 @@ pub(super) fn phase_pipeline(
         639 => Pass::Cs639 { images: image_count },
         _ => anyhow::bail!("unexpected phase stage CS{ordinal}"),
     };
-    cached(device, limits, pass, count, WorkRecords::Bound, lower)
+    ensure!(mode == WorkRecords::Bound || pass.work_binding().is_some(),
+        "CS{ordinal} has no optional work records");
+    cached(device, limits, pass, count, mode, lower)
 }
 
 fn cached(
@@ -439,7 +442,7 @@ mod tests {
         let live = vk::Buffer::from_raw(1);
         let null = vk::Buffer::null();
         let image = vk::ImageView::from_raw(2);
-        for pass in [Pass::Cs621, Pass::Cs619 { images: 2 }] {
+        for pass in [Pass::Cs621, Pass::Cs619 { images: 2 }, Pass::Cs624 { images: 2 }, Pass::Cs625 { images: 2 }] {
             let mut buffers = vec![live; pass.len()];
             let views = vec![image; pass.image_count() as usize];
             buffers[pass.sources()] = null;

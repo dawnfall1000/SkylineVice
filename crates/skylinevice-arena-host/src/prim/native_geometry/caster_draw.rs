@@ -1,0 +1,182 @@
+//! 001AE1E2 selects the proxy argument row for each caster draw.
+//! Keep GPU-produced counts indirect and retain direct private counts, including zero.
+use super::{depth_reads, depth_techniques::Packet};
+use crate::native_geometry::{mesh_route, world_scissor::ScissorRect};
+use crate::sched::startup_instance_culling::ProxyCommand;
+use crate::startup_reader_chokes::{self as chokes, NativeBinding};
+use crate::startup_reader_draws::{self as draws, DescriptorResource, DrawCall, NativeDraw};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+
+struct Rendering<'a>(&'a ash::Device, vk::CommandBuffer);
+impl Drop for Rendering<'_> {
+    fn drop(&mut self) {
+        // SAFETY: created only after begin on the same live job segment.
+        unsafe { self.0.cmd_end_rendering(self.1) };
+    }
+}
+
+pub(super) fn record(
+    image: usize,
+    packets: &mut [Packet],
+    views: &[(u64, NativeBinding)],
+    raw: [f32; 6],
+    commands: &[ProxyCommand],
+) -> Result<usize> {
+    ensure!(
+        !packets.is_empty() && packets.len() == commands.len(),
+        "caster packet/command count mismatch {}/{}",
+        packets.len(),
+        commands.len()
+    );
+    ensure!(views.len() == 1, "caster requires only the D16 depth atlas");
+    let targets = mesh_route::cascade_targets(views)?;
+    let size = mesh_route::cascade_extent(&targets)?;
+    let [x, y, width, height] = [raw[0], raw[1], raw[2], raw[3]].map(|f| f as i32);
+    let (viewport, scissor) =
+        crate::startup_reader_pipelines::rectangles(raw, [x, y, width, height], size)?;
+    ensure!(
+        scissor.extent.width > 0 && scissor.extent.height > 0,
+        "empty caster viewport"
+    );
+    let (device, enabled, instance) = {
+        let pool = crate::vk_device::lock_renderer_pool()?;
+        let pool = pool.as_ref().context("missing caster renderer")?;
+        (
+            pool.device.handle(),
+            pool.enabled_shader_features,
+            pool.owner.instance.clone(),
+        )
+    };
+    let caps = enabled.mesh_shader()?;
+    for &command in commands {
+        match command {
+            ProxyCommand::Direct(x) => ensure!(
+                x <= caps.max_work_group_count[0] && x <= caps.max_work_group_total_count,
+                "caster direct group count {x} exceeds device limits"
+            ),
+            ProxyCommand::Indirect { buffer, offset } => ensure!(
+                buffer != vk::Buffer::null() && offset % 4 == 0 && offset.checked_add(12).is_some(),
+                "invalid caster argument row {buffer:?}+{offset}"
+            ),
+        }
+    }
+    crate::native_mainview::services::with_job_recording(&mut |rec| {
+        let command = rec.command;
+        ensure!(
+            rec.device.handle() == device
+                && rec.dynamic_rendering
+                && command != vk::CommandBuffer::null(),
+            "caster segment changed"
+        );
+        let mut plans = Vec::with_capacity(packets.len());
+        let attached = |binding: &NativeBinding| {
+            let NativeBinding::Image { image, .. } = binding else {
+                return false;
+            };
+            views.iter().any(
+                |(_, b)| matches!(b, NativeBinding::Image { image: other, .. } if image == other),
+            )
+        };
+        for packet in packets.iter_mut() {
+            packet.scissor = Some(ScissorRect {
+                x,
+                y,
+                width,
+                height,
+            });
+            let pipeline = packet
+                .pipeline
+                .as_ref()
+                .context("incomplete caster pipeline")?;
+            let storage = packet
+                .storage
+                .as_ref()
+                .context("incomplete caster bindings")?;
+            ensure!(
+                packet.plan.image == image && rec.key == Some(storage.frame),
+                "caster frame changed"
+            );
+            for w in &storage.writes {
+                let conflict = match &w.resource {
+                    DescriptorResource::Image { binding, .. } => attached(binding),
+                    DescriptorResource::ImageArray(bank) => bank.iter().any(attached),
+                    _ => false,
+                };
+                ensure!(!conflict, "caster attachment feedback at {}", w.binding);
+            }
+            let mesh = packet.mesh.as_ref().context("missing caster mesh")?;
+            let draw = NativeDraw {
+                pipeline: pipeline.pipeline,
+                layout: pipeline.layouts.pipeline_layout,
+                set_layouts: pipeline.set_layouts(),
+                immutable_samplers: u32::try_from(pipeline.layouts.samplers.len())?,
+                descriptors: storage.writes.clone(),
+                vertex: vec![],
+                index: None,
+                call: DrawCall::Auto {
+                    vertex_count: mesh.blocks,
+                    first_vertex: 0,
+                    instances: 1,
+                },
+                viewport,
+                scissor,
+                push: storage.push.clone(),
+                leases: vec![pipeline.clone()],
+            };
+            // SAFETY: the set layout and every resource are from this pipeline
+            // and active frame. The recording retains the pool and all leases.
+            let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }?;
+            let [set] = sets.as_slice() else {
+                bail!("caster requires one set")
+            };
+            plans.push((draw, *set));
+        }
+        depth_reads::prepare_roots(image, rec, packets, 0..packets.len())?;
+        for (draw, _) in &plans {
+            // SAFETY: execute barriers before opening dynamic rendering.
+            unsafe { draws::prepare_mesh_reads(rec, image, draw)? };
+        }
+        let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
+        // SAFETY: the same targets supplied the pipeline formats and extent.
+        // No other scope is open on this job segment.
+        let extent = unsafe { chokes::begin_selected_mesh_rendering(rec, image, &targets)? };
+        let _scope = Rendering(rec.device, command);
+        ensure!(extent == size, "caster extent changed");
+        // SAFETY: all commands use the live proxy rows, retained descriptor
+        // sets and compatible D16 pipelines validated before begin rendering.
+        unsafe {
+            rec.device.cmd_set_viewport(command, 0, &[viewport]);
+            rec.device.cmd_set_scissor(command, 0, &[scissor]);
+            for ((draw, set), &row) in plans.into_iter().zip(commands) {
+                rec.device.cmd_bind_pipeline(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    draw.pipeline,
+                );
+                rec.device.cmd_bind_descriptor_sets(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    draw.layout,
+                    0,
+                    &[set],
+                    &[],
+                );
+                for (flags, offset, bytes) in &draw.push {
+                    rec.device
+                        .cmd_push_constants(command, draw.layout, *flags, *offset, bytes);
+                }
+                match row {
+                    ProxyCommand::Indirect { buffer, offset } => {
+                        loader.cmd_draw_mesh_tasks_indirect(command, buffer, offset, 1, 12)
+                    }
+                    ProxyCommand::Direct(groups) => {
+                        loader.cmd_draw_mesh_tasks(command, groups, 1, 1)
+                    }
+                }
+            }
+        }
+        Ok(())
+    })?;
+    Ok(packets.len())
+}

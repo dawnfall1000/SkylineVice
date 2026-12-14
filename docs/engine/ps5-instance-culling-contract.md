@@ -50,7 +50,11 @@ The static walk follows both edges of conditional branches, except in the simple
 | CS624 | d1e36b9885a22bad | 4289 | 3177 | 32 / 0 |
 | CS625 | c1cb9815439f90d2 | 2008 | 1869 | 4 / 0 |
 
-Only CS621 has a live descriptor implementation here. With zero capacity, no work buffer, a validated native mesh list consisting entirely of [0,count,0] triples and descriptorBindingPartiallyBound enabled, it marks binding 6 partially bound and omits that descriptor write. All other bindings remain populated. The pipeline cache separates the two layouts. A real work buffer uses the full layout. The GPU test compares simple output with and without the descriptor and checks detailed output with the full layout.
+CS619, CS621, CS624 and CS625 use this proof at their mounted code hashes. With zero capacity, no work buffer, only [0,count,0] triples and descriptorBindingPartiallyBound enabled, omit the work descriptor at 9, 6, 12 and 12 respectively. Keep the remaining descriptors populated. Cache the two layouts separately. CS629, CS634 and CS639 have no optional work slot. The CS621 GPU test compares simple output with and without the descriptor and checks detailed output with the full layout.
+
+Phase 22 uses the worker depth view and the shared pyramid pair from the same frame and image generation. Phase 35 still requires its matching work receipt. Record in scheduler order and finalize mapped rows with CS671 after the last scheduled dispatch. On world72zcv phase 22 ran CS619, CS624, CS625, CS629 and CS621 without a charged split. The absence of CS664 and CS665 is expected for those simple lists. Phase 35 used two charged flushes in that boot.
+
+The phase 22 table on world72zcw selected bank 2 with neither a root nor an alias. Represent this as an empty runtime UINT bank only for the verified zero-capacity simple list. The shader count is zero. The lowered select_image still loads descriptor zero for OpImageQuerySize, so the Vulkan layout has one addressable R32_UINT element. The slot < count predicate prevents any texel fetch. Keep this allocation with the frame receipt and recheck the bank at consumption. Charged work still requires the retained reset, flush and live output identities.
 
 ### Depth pyramid parameters
 

@@ -3,7 +3,11 @@
 use super::{TitleMemory, depth_item::Item, depth_models::tail_count};
 use anyhow::{Context, Result, ensure};
 
-fn field<const N: usize>(m: &dyn TitleMemory, base: usize, offset: usize) -> Result<[u8; N]> {
+pub(super) fn field<const N: usize>(
+    m: &dyn TitleMemory,
+    base: usize,
+    offset: usize,
+) -> Result<[u8; N]> {
     ensure!(base != 0, "missing caster base for +{offset:#x}");
     let address = base.checked_add(offset).context("caster field overflow")?;
     address.checked_add(N).context("caster span overflow")?;
@@ -12,7 +16,7 @@ fn field<const N: usize>(m: &dyn TitleMemory, base: usize, offset: usize) -> Res
     Ok(bytes)
 }
 
-fn ptr(m: &dyn TitleMemory, base: usize, offset: usize) -> Result<usize> {
+pub(super) fn ptr(m: &dyn TitleMemory, base: usize, offset: usize) -> Result<usize> {
     Ok(usize::from_le_bytes(field(m, base, offset)?))
 }
 
@@ -46,7 +50,7 @@ pub(super) fn select(
     obj: usize,
     source: usize,
     view: u32,
-) -> Result<Vec<(Item, u8, u32)>> {
+) -> Result<Vec<(Item, u8, u32, u32)>> {
     ensure!(tls >= 0x12d0, "missing caster TLS");
     ensure!(
         m.u8_at(tls - 0x10be)? == 0,
@@ -80,13 +84,18 @@ pub(super) fn select(
         }
         let count = u16::from_le_bytes(field(m, list, 8)?);
         let models = ptr(m, list, 0)?;
+        // 001A993B resets the index per lane. 001A94F3 advances by every
+        // non-null model's full geometry count, including hidden models.
+        let mut next_base = 0u32;
         for i in 0..usize::from(count) {
             let model = ptr(m, models, 8 * i)?;
-            if model == 0 || u32::from(field::<1>(m, model, 0x34)?[0]) & (view >> 8) == 0 {
+            if model == 0 {
                 continue;
             }
             let total = u16::from_le_bytes(field(m, model, 0x36)?);
-            if total == 0 {
+            let model_base = next_base;
+            next_base += u32::from(total); // u16 model count times u16 geometry count fits.
+            if total == 0 || u32::from(field::<1>(m, model, 0x34)?[0]) & (view >> 8) == 0 {
                 continue;
             }
             let skinned = skin_enabled
@@ -138,6 +147,7 @@ pub(super) fn select(
                     },
                     column,
                     lane as u32,
+                    model_base,
                 ));
             }
         }
@@ -190,8 +200,35 @@ mod tests {
     fn columns(m: &FakeMemory) -> Result<Vec<(u8, u32)>> {
         Ok(select(m, TLS, OBJ, SRC, VIEW)?
             .into_iter()
-            .map(|(_, column, lane)| (column, lane))
+            .map(|(_, column, lane, _)| (column, lane))
             .collect())
+    }
+
+    #[test]
+    fn hidden_models_advance_duplicate_draw_offsets_per_lane() -> Result<()> {
+        let mut m = setup()?;
+        m.put_u8(0x70008, 4)?;
+        m.put_u64(0x71010, 0x81000)?;
+        m.put_u8(0x81036, 5)?;
+        m.put_u64(0x71018, MODEL as u64)?;
+        let actual: Vec<_> = select(&m, TLS, OBJ, SRC, VIEW)?
+            .into_iter()
+            .map(|(item, _, lane, base)| (lane, base + u32::from(item.source_index)))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                (1, 0),
+                (1, 1),
+                (1, 7),
+                (1, 8),
+                (3, 0),
+                (3, 1),
+                (3, 7),
+                (3, 8)
+            ]
+        );
+        Ok(())
     }
 
     #[test]

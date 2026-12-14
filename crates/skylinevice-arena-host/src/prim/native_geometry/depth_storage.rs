@@ -13,6 +13,10 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
 
+#[path = "caster_alpha.rs"]
+mod caster_alpha;
+#[path = "caster_storage.rs"]
+pub(super) mod caster_storage;
 #[path = "cascade_samplers.rs"]
 mod cascade_samplers;
 #[path = "cascade_scalar.rs"]

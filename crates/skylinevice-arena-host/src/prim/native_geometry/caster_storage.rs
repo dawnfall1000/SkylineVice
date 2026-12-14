@@ -1,0 +1,333 @@
+//! 001AD5D0. Keep queue selection, instance streams and per-slice indices
+//! separate from the direct model transform path.
+use super::super::{
+    caster_indices, caster_segment,
+    caster_sources::{self, Source as Stream},
+    depth_frame_rows,
+};
+use super::*;
+use crate::{
+    native_geometry::mesh_route::{caster_push, proxy_bank, proxy_contract, proxy_primary},
+    native_mainview::services,
+    sched::startup_instance_culling::{self, ProxyCommand},
+    startup_reader_chokes as chokes,
+    startup_sv_pixel_binding::binder,
+};
+use sv_frame::frame_graph::JobCtx;
+use sv_prim::startup_ctx_inline_buffer::InlineBuffer;
+
+fn cpu(image: usize, base: usize, count: u32, stride: u32) -> Result<NativeBinding> {
+    let bytes = count.checked_mul(stride).context("caster byte count")?;
+    ensure!(base != 0 && bytes != 0, "empty caster stream");
+    base.checked_add(bytes as usize).context("caster address")?;
+    chokes::resolve_inline(image, &InlineBuffer::from_engine(base, bytes, stride, 0)?)
+}
+
+fn view(image: usize, record: usize) -> Result<NativeBinding> {
+    ensure!(record != 0, "null caster record");
+    chokes::resolve_binding(image, record)?
+        .with_context(|| format!("unresolved caster view {record:x}"))
+}
+
+fn optional(m: &dyn TitleMemory, image: usize, tls: usize) -> Result<NativeBinding> {
+    // 06540230 uses the synthesized dword view only when no bitset exists.
+    let bits = m.u64_at(tls - 0x1098)? as usize;
+    if bits == 0 {
+        let record = m.global_ptr(0xc08bb08)?;
+        if record != 0 {
+            return view(image, record);
+        }
+        let lease = crate::startup_row180_synthesized_buffers::acquire(
+            image,
+            sv_core::sym!("Row180SynthesizedBuffersCells40C08BB08"),
+        )?
+        .context("missing row180 bitset")?;
+        let info = lease.storage();
+        ensure!(
+            info.range == 256 * 4,
+            "unexpected fallback bitset range {}",
+            info.range
+        );
+        return Ok(NativeBinding::Buffer {
+            owner: "row180-synthesized",
+            buffer: info.buffer,
+            offset: info.offset,
+            range: info.range,
+            element_stride: Some(4),
+            shader_offset: 0,
+            format: None,
+            lease,
+        });
+    }
+    let n = m.u32_at(bits.checked_add(12).context("bitset")?)?;
+    ensure!(n <= i32::MAX as u32, "negative caster bit count");
+    cpu(image, m.u64_at(bits)? as usize, n.div_ceil(32), 4)
+}
+
+fn stream(
+    m: &dyn TitleMemory,
+    image: usize,
+    tls: usize,
+    source: usize,
+    lane: u32,
+    slice: i32,
+    slot: u16,
+) -> Result<Option<(NativeBinding, u32)>> {
+    let id = m.u16_at(m.global(0xbf6ec40))?;
+    if id != 0 && slot == id >> 2 {
+        let i =
+            caster_indices::select(m, source, lane, slice)?.context("missing active index lane")?;
+        ensure!(slot == i.slot, "caster slot changed");
+        return Ok(Some((cpu(image, i.base, i.count, 4)?, 4)));
+    }
+    let id = m.u16_at(m.global(0xbf6ec42))?;
+    if id != 0 && slot == id >> 2 {
+        return Ok(Some((optional(m, image, tls)?, 4)));
+    }
+    for (id, s) in caster_sources::read(m, source)?.into_iter().flatten() {
+        if id == slot {
+            let buffer = match s {
+                Stream::Cpu { base, count } => cpu(image, base, count, 64)?,
+                Stream::View(v) => view(image, v)?,
+            };
+            return Ok(Some((buffer, 64)));
+        }
+    }
+    Ok(None)
+}
+
+pub(in crate::native_geometry::depth_lists) struct Prepared {
+    pub(in crate::native_geometry::depth_lists) storage: Storage,
+    pub(in crate::native_geometry::depth_lists) command: Result<ProxyCommand>,
+}
+
+pub(in crate::native_geometry::depth_lists) fn prepare(
+    ctx: &mut JobCtx<'_>,
+    m: &dyn TitleMemory,
+    tls: usize,
+    obj: usize,
+    source: usize,
+    lane: u32,
+    slice: i32,
+    base: u32,
+    packet: &Packet,
+    camera: &DepthProjection,
+) -> Result<Prepared> {
+    let image = packet.plan.image;
+    let linked = packet.linked.as_ref().context("missing link")?;
+    let program = packet.program.as_ref().context("missing shader")?;
+    let mesh = packet.mesh.as_ref().context("missing caster mesh")?;
+    ensure!(
+        mesh.geometry == packet.item.source_geometry && linked.link.misses.is_empty(),
+        "caster geometry or link mismatch"
+    );
+    let (table, segment, shift) =
+        caster_segment::select(m, source, lane, slice, base, packet.item)?;
+    let (args, word) =
+        proxy_primary::arguments(m, source, segment, shift)?.context("absent private arguments")?;
+    let nested = program.bank_offsets.is_some();
+    let offsets = if let Some(offsets) = program.bank_offsets {
+        offsets
+    } else {
+        ensure!(word == 0, "list word {word:x} requires a queue variant");
+        let entry = packet
+            .plan
+            .readiness
+            .effect(packet.plan.name)
+            .context("caster effect")?;
+        let pass = entry
+            .pass(packet.selector as usize, packet.relative as usize)
+            .context("caster pass")?;
+        proxy_contract::offsets(&packet.plan.readiness, entry, pass)?
+    };
+    let programs: Vec<_> = program.pass.stages.iter().map(|s| s.program()).collect();
+    let lowered = &program.pass.mesh().lowered;
+    let mut template = linked.plan.clone();
+    let alpha = if packet.plan.name == "prop_batch"
+        && packet.plan.pass_ordinal == 35
+        && lowered.key.ordinal == 1850
+    {
+        let pixel = program
+            .pass
+            .stages
+            .iter()
+            .find(|s| s.flags == vk::ShaderStageFlags::FRAGMENT)
+            .context("missing alpha test")?;
+        ensure!(
+            pixel.lowered.key.ordinal == 1984 && offsets.0 == 0x3a0,
+            "caster pixel or shared field changed"
+        );
+        Some(proxy_bank::split_lod_record(
+            &mut template,
+            lowered,
+            &pixel.lowered,
+        )?)
+    } else {
+        None
+    };
+    let (mut plan, private) = if nested {
+        let (p, b) = proxy_bank::claim(&template, &programs, lowered, offsets)?;
+        (p, b.to_vec())
+    } else {
+        let (p, b) = proxy_bank::claim_cleared(&template, lowered, offsets.0)?;
+        (p, vec![b])
+    };
+    let limits = crate::vk_device::with_startup_device(|instance, physical, _| {
+        Ok(unsafe { instance.get_physical_device_properties(physical) }.limits)
+    })?;
+    let user = PassUserData::from_link_bytes(linked.link.user)?;
+    let mut writes = inline(packet, &mut plan, &user, &limits)?;
+    if let Some(record) = alpha {
+        writes.extend(super::caster_alpha::prepare(
+            m, packet, &mut plan, record, &limits,
+        )?);
+    }
+    let mut errors = Vec::new();
+    let mut strides = BTreeMap::new();
+    let mut command = None;
+    let (_, enabled) = super::super::depth_pipeline::renderer()?;
+    let queue = services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(camera.frame), "caster frame changed");
+        let rows = startup_instance_culling::proxy_rows(image, rec, table, args)?;
+        let mut owner = template.clone();
+        let extra = if nested {
+            proxy_bank::bind(
+                image, rec, &rows, &mut owner, &programs, lowered, enabled, offsets,
+            )?
+        } else {
+            proxy_bank::bind_cleared(rec, &rows, &mut owner, lowered, offsets.0)?
+        };
+        ensure!(
+            extra.iter().map(|w| w.binding).eq(private.iter().copied()),
+            "queue binding mismatch"
+        );
+        writes.extend(extra);
+        command = Some(rows.command);
+        Ok(())
+    });
+    if let Err(e) = queue {
+        errors.push(format!(
+            "table={table:x} segment={segment} word={word:x} queue {e:#}"
+        ));
+    }
+    let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
+    for b in &plan.bindings {
+        if private.contains(&b.binding) || writes.iter().any(|w| w.binding == b.binding) {
+            continue;
+        }
+        let result = (|| -> Result<_> {
+            let key = b.slot.context("missing slot")?;
+            if let Ok(role) = slots.role(&user, &b.source, key) {
+                if role != Role::Transform {
+                    return common(packet, camera, role, b, &limits);
+                }
+            }
+            if key.table == Table::A
+                && let Some((native, expected)) =
+                    match caster_indices::visibility(m, obj, key.slot)? {
+                        Some(indices) => Some((cpu(image, indices.base, indices.count, 4)?, 4)),
+                        None => stream(m, image, tls, source, lane, slice, key.slot)?,
+                    }
+            {
+                binder::check_native(b, &native)?;
+                let NativeBinding::Buffer {
+                    buffer,
+                    offset,
+                    range,
+                    lease,
+                    element_stride,
+                    shader_offset,
+                    ..
+                } = native
+                else {
+                    bail!("caster stream image")
+                };
+                ensure!(
+                    shader_offset == 0
+                        && range % u64::from(expected) == 0
+                        && element_stride.is_none_or(|v| v == expected),
+                    "stream size {range} stride {element_stride:?} bias {shader_offset}"
+                );
+                strides.insert(b.binding, expected);
+                return cascade_inputs::buffer(
+                    b,
+                    BufferSlice {
+                        buffer,
+                        offset,
+                        range,
+                        lease,
+                    },
+                    &limits,
+                );
+            }
+            if key.table == Table::A && matches!(key.slot, 283 | 144) {
+                let rows = depth_frame_rows::Snapshot::capture(m)?.upload(ctx, camera.frame)?;
+                let (_, row) = rows
+                    .into_iter()
+                    .find(|(s, _)| *s == key.slot)
+                    .context("frame row")?;
+                return cascade_inputs::buffer(b, row, &limits);
+            }
+            if key.table == Table::A && !matches!(key.slot, 143 | 284) {
+                let mut row = None;
+                services::with_job_recording(&mut |rec| {
+                    ensure!(rec.key == Some(camera.frame), "caster geometry frame");
+                    row = startup_instance_culling::caster_row(image, rec, key.slot)?;
+                    Ok(())
+                })?;
+                if let Some((slice, stride)) = row {
+                    strides.insert(b.binding, stride);
+                    return cascade_inputs::buffer(b, slice, &limits);
+                }
+            }
+            ensure!(
+                (key.table == Table::F && key.slot == 17)
+                    || (key.table == Table::A && matches!(key.slot, 143 | 284)),
+                "unhandled caster slot {key:?}"
+            );
+            cascade_inputs::bound(
+                m,
+                camera.frame,
+                ctx,
+                packet,
+                packet.item.proxy,
+                0,
+                b,
+                key,
+                &mut strides,
+                &limits,
+            )
+        })();
+        match result {
+            Ok(w) => writes.push(w),
+            Err(e) => errors.push(format!("binding {} {:?}: {e:#}", b.binding, b.slot)),
+        }
+    }
+    let push = caster_push::pack(&mut plan, word, &strides)
+        .with_context(|| format!("strides={strides:?} inputs={errors:?}"))?;
+    let command = (|| -> Result<_> {
+        ensure!(errors.is_empty(), "caster inputs {errors:?}");
+        for b in &plan.bindings {
+            ensure!(
+                writes
+                    .iter()
+                    .filter(|w| w.binding == b.binding && w.ty == b.ty && w.set == 0)
+                    .count()
+                    == usize::from(b.immutable.is_none()),
+                "caster binding {}",
+                b.binding
+            );
+        }
+        command.context("missing caster command")
+    })();
+    Ok(Prepared {
+        storage: Storage {
+            frame: camera.frame,
+            plan,
+            writes,
+            push,
+            selector_dword: 8,
+        },
+        command,
+    })
+}

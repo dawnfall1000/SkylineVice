@@ -198,9 +198,10 @@ fn split_block(plan: &mut BindPlan, index: usize, original: u32, key: draws::Slo
     Ok(fresh)
 }
 
-pub(super) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
+pub(in crate::native_geometry) fn split_lod_record(plan: &mut BindPlan, mesh: &Lowered, pixel: &Lowered) -> Result<u32> {
     // The linked selection semantic moves in the 1846/1982 global block.
     let field = match (mesh.key.ordinal, pixel.key.ordinal) {
+        (1850, 1984) => 0x3a0,
         (1846, 1982) => 0x540,
         _ => 0x560,
     };
@@ -322,7 +323,7 @@ fn storage(info: vk::DescriptorBufferInfo, limits: &vk::PhysicalDeviceLimits) ->
     Ok(())
 }
 
-pub(super) fn claim(
+pub(in crate::native_geometry) fn claim(
     plan: &BindPlan,
     programs: &[binder::StageProgram<'_>],
     lowered: &Lowered,
@@ -359,7 +360,7 @@ pub(super) fn claim(
     Ok((next, ids))
 }
 
-pub(super) fn claim_cleared(
+pub(in crate::native_geometry) fn claim_cleared(
     plan: &BindPlan,
     lowered: &Lowered,
     offset: u32,
@@ -418,7 +419,7 @@ fn recording_limits(rec: &chokes::Recording<'_>) -> Result<vk::PhysicalDeviceLim
     })
 }
 
-pub(super) fn metadata(
+pub(in crate::native_geometry) fn metadata(
     image: usize,
     bytes: &[u8],
     limits: &vk::PhysicalDeviceLimits,
@@ -466,11 +467,12 @@ fn queue_resources(
     image: usize,
     rec: &mut chokes::Recording<'_>,
     output: &chokes::NativeBinding,
+    bank_count: u32,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<[(vk::DescriptorType, DescriptorResource); 2]> {
     validate_queue(output)?;
     let texel = draws::texel_binding(output, TEXEL).context("mesh list queue view")?;
-    let count = metadata(image, &1u32.to_le_bytes(), limits).context("mesh list queue count")?;
+    let count = metadata(image, &bank_count.to_le_bytes(), limits).context("mesh list queue count")?;
     (rec.retain)(texel.lease.clone())?;
     Ok([
         (TEXEL, DescriptorResource::Texel(texel)),
@@ -505,7 +507,7 @@ pub(super) fn bind_model(
 ) -> Result<Vec<DescriptorWrite>> {
     let limits = queue_limits(rec, enabled)?;
     let (next, ids) = claim_model(plan, lowered)?;
-    let resources = queue_resources(image, rec, output, &limits).context("model mesh list")?;
+    let resources = queue_resources(image, rec, output, 1, &limits).context("model mesh list")?;
     *plan = next;
     Ok(writes(ids, resources))
 }
@@ -521,7 +523,7 @@ fn selection_slice(rows: &ProxyRows, limits: &vk::PhysicalDeviceLimits) -> Resul
 }
 
 /// Mesh 2305/2306 consume the retained selection without a private texel queue.
-pub(super) fn bind_cleared(
+pub(in crate::native_geometry) fn bind_cleared(
     rec: &chokes::Recording<'_>,
     rows: &ProxyRows,
     plan: &mut BindPlan,
@@ -535,7 +537,7 @@ pub(super) fn bind_cleared(
     Ok(writes([binding], [(STORAGE, DescriptorResource::Buffer(selection))]))
 }
 
-pub(super) fn bind(
+pub(in crate::native_geometry) fn bind(
     image: usize,
     rec: &mut chokes::Recording<'_>,
     rows: &ProxyRows,
@@ -550,7 +552,7 @@ pub(super) fn bind(
     let selection = selection_slice(rows, &limits).context("primary mesh list PC164 selection")?;
     let output = rows.output;
     ensure!(
-        output.buffer != vk::Buffer::null() && output.offset == 0 && output.range == 0x40000 * 4,
+        output.buffer != vk::Buffer::null() && output.offset == 0 && matches!((rows.bank_count, output.range), (1, 0x100000) | (0, 4)),
         "primary mesh list invalid meshlet queue {output:?}"
     );
     // The grid registry marks dedicated queue buffers texel-capable.
@@ -566,11 +568,11 @@ pub(super) fn bind(
         lease: rows.output_lease.clone(),
     };
     // PC1B8 reads only the dword at +7F8. Queue index zero is the
-    // sole element of this private bank. No title metadata is patched.
+    // descriptor used for size queries even when the bank is empty. No title metadata is patched.
     let table =
         metadata(image, &[0; 2048], &limits).context("primary mesh list queue index table")?;
     let [texel, count] =
-        queue_resources(image, rec, &native, &limits).context("primary mesh list PC1E8")?;
+        queue_resources(image, rec, &native, rows.bank_count, &limits).context("primary mesh list PC1E8")?;
     let resources = [
         (STORAGE, DescriptorResource::Buffer(selection)),
         (STORAGE, DescriptorResource::Buffer(table)),

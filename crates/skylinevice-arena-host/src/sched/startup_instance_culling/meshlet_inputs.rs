@@ -216,9 +216,10 @@ pub(super) fn capture(
             .read_layout
             .as_ref()
             .context("CS665 missing image layout")?;
+        // The extra phase-22 worker view precedes the shared pair.
+        // Match the live producer and verify the full pair below.
         let companion = layout
-            .views
-            .get(1)
+            .views.iter().find(|view| view.backing_key()==backing)
             .context("CS665 missing captured pyramid companion")?;
         let live = acquire_sampled_view(image, record, Some(backing))
             .context("CS665 F022B4A5 whole view")?;
@@ -233,7 +234,7 @@ pub(super) fn capture(
         let (sources, strides) = descriptors(storage, limits)?;
         // Storage owns the prefix and every exact mesh allocation.
         (rec.retain)(storage.clone())?;
-        super::prop_images::prepare(image, rec, batch.work, &layout.views)
+        super::prop_images::prepare(image, rec, batch.phase, batch.work, &layout.views)
             .context("CS665 current job65 depth receipt")?;
         let depth = companion.view();
         observe_once("CS665 descriptor inputs", u64::from(batch.phase), || {

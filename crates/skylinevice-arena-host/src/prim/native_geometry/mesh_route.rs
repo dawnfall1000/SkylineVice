@@ -47,10 +47,12 @@ mod four_layer_terrain;
 mod terrain_feedback_view;
 #[path = "model_material.rs"]
 pub(crate) mod model_material;
+#[path = "caster_push.rs"]
+pub(super) mod caster_push;
 #[path = "proxy_bank.rs"]
-mod proxy_bank;
+pub(super) mod proxy_bank;
 #[path = "proxy_primary.rs"]
-mod proxy_primary;
+pub(super) mod proxy_primary;
 #[path = "proxy_contract.rs"]
 pub(super) mod proxy_contract;
 #[cfg(test)]
@@ -380,7 +382,7 @@ pub(crate) struct Program {
     // Keeps the readiness address in ProgramKey from being recycled.
     _ready: Arc<EffectReadiness>,
     pub(crate) pass: MeshPass,
-    bank_offsets: Option<(u32, u32)>,
+    pub(super) bank_offsets: Option<(u32, u32)>,
     model_cull: Option<Arc<sv_shader::Lowered>>,
 }
 
@@ -414,7 +416,7 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
                 let pass = lower()?;
                 ensure!(pass.required_zero_user_bits.is_empty(), "cleared mesh was specialized for another selector");
                 (pass, Some(offsets))
-            } else if key.selection == mesh_draw::Selection::Proxy {
+            } else if matches!(key.selection,mesh_draw::Selection::Proxy | mesh_draw::Selection::CasterList) {
                 let offsets = proxy_contract::offsets(ready, entry, selected)?;
                 let pass = lower()?;
                 proxy_bank::indices(&pass.mesh().lowered, offsets)?;

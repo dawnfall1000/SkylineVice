@@ -227,6 +227,23 @@ pub(crate) fn reset(image: usize, phase: usize) {
     }
 }
 
+pub(super) fn absent_output(image: usize, index: usize) -> Result<bool> {
+    let mem = memory(image)?;
+    Ok(cell(&mem, OUTPUT_ROOTS, index)? == 0 && cell(&mem, OUTPUTS, index)? == 0)
+}
+
+fn output_view(image: usize, index: usize) -> Result<Arc<NativeRawView>> {
+    let mem = memory(image)?;
+    let output = view(
+        image,
+        cell(&mem, OUTPUT_ROOTS, index)?,
+        cell(&mem, OUTPUTS, index)?,
+        u64::from(MAX_RECORDS) * 4,
+    )
+    .with_context(|| format!("queue {index} output"))?;
+    Ok(output)
+}
+
 pub(crate) fn acquire(
     image: usize,
     rec: &mut Recording<'_>,
@@ -257,13 +274,7 @@ pub(crate) fn acquire(
             && reset.view.ptr_eq(&Arc::downgrade(&counter)),
         "queue {index} counter replaced after reset"
     );
-    let output = view(
-        image,
-        cell(&mem, OUTPUT_ROOTS, index)?,
-        cell(&mem, OUTPUTS, index)?,
-        u64::from(MAX_RECORDS) * 4,
-    )
-    .with_context(|| format!("queue {index} output"))?;
+    let output = output_view(image, index)?;
     let capacity = mem.u32_at(mem.global(CAPACITY + 4 * index as u32))?;
     ensure!(
         capacity <= MAX_RECORDS,

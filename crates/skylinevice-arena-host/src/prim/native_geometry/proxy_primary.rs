@@ -67,7 +67,7 @@ fn row_and_word(base: u32, segment: u32, shift: Option<u32>) -> Result<(u32, u32
     }
 }
 
-fn arguments(
+pub(in crate::native_geometry) fn arguments(
     mem: &dyn TitleMemory,
     owner: usize,
     segment: u32,

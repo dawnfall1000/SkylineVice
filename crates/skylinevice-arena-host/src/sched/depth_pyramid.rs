@@ -321,17 +321,31 @@ fn begin(slots: &mut BTreeMap<usize, Slot>, image: usize) -> Slot {
     slot
 }
 
+fn frame_receipt(
+    slots: &BTreeMap<usize, Slot>,
+    image: usize,
+    frame: FrameGeneration,
+) -> Result<&Receipt> {
+    let receipt = slots
+        .get(&image)
+        .and_then(|s| s.get())
+        .with_context(|| format!("no recorded job65 pyramid image={image:#x} frame={frame:?}"))?;
+    ensure!(
+        receipt.frame == frame,
+        "job65 pyramid mismatch image={image:#x} frame={frame:?} recorded={receipt:?}"
+    );
+    Ok(receipt)
+}
+
 fn lookup(
     slots: &BTreeMap<usize, Slot>,
     image: usize,
     frame: FrameGeneration,
     work: usize,
 ) -> Result<[PyramidImage; 2]> {
-    let receipt = slots.get(&image).and_then(|s| s.get()).with_context(|| {
-        format!("no recorded job65 pyramid image={image:#x} frame={frame:?} work={work:#x}")
-    })?;
+    let receipt = frame_receipt(slots, image, frame)?;
     ensure!(
-        work != 0 && receipt.work == work && receipt.frame == frame,
+        work != 0 && receipt.work == work,
         "job65 pyramid mismatch image={image:#x} frame={frame:?} work={work:#x} recorded={receipt:?}"
     );
     Ok(receipt.pair)
@@ -374,6 +388,22 @@ pub(crate) fn require_job65_pyramid(
 ) -> Result<()> {
     let slots = RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
     let pair = lookup(&slots, image, frame, work)?;
+    require_pair(pair, views)
+}
+
+/// Phase 22 has a separate work key but samples the same two image generations.
+/// The caller checks its worker view independently of this ordered pair.
+pub(crate) fn require_shared_pyramid(
+    image: usize,
+    frame: FrameGeneration,
+    views: &[OwnedSampledView],
+) -> Result<()> {
+    let slots = RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
+    let pair = frame_receipt(&slots, image, frame)?.pair;
+    require_pair(pair, views)
+}
+
+fn require_pair(pair: [PyramidImage; 2], views: &[OwnedSampledView]) -> Result<()> {
     ensure!(
         views.len() == pair.len(),
         "CS619 expected rotating and target views, got {}",
@@ -570,6 +600,38 @@ mod tests {
         assert!(lookup(&slots, 1, frame, 4).is_ok());
         begin(&mut slots, 1);
         assert!(lookup(&slots, 1, frame, 4).is_err());
+    }
+
+    #[test]
+    fn shared_pyramid_requires_current_image_and_frame_without_reusing_work() {
+        let frame = FrameGeneration::synthetic(1, 2);
+        let mut slots = BTreeMap::new();
+        let source = PyramidImage {
+            backing: 3,
+            handle: vk::Image::null(),
+            dimensions: (1, 1),
+        };
+        let target = PyramidImage {
+            backing: 5,
+            dimensions: (9, 1),
+            ..source
+        };
+        let pair = [source, target];
+        begin(&mut slots, 1)
+            .set(Receipt {
+                frame,
+                work: 4,
+                pair,
+            })
+            .unwrap();
+        assert_eq!(frame_receipt(&slots, 1, frame).unwrap().pair, pair);
+        assert!(require_pair(pair, &[]).is_err());
+        assert!(lookup(&slots, 1, frame, 6).is_err());
+        assert!(lookup(&slots, 1, frame, 0).is_err());
+        assert!(frame_receipt(&slots, 2, frame).is_err());
+        assert!(frame_receipt(&slots, 1, FrameGeneration::synthetic(1, 3)).is_err());
+        begin(&mut slots, 1);
+        assert!(frame_receipt(&slots, 1, frame).is_err());
     }
 
     #[test]

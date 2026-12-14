@@ -33,7 +33,7 @@ fn mapped(plan: &BindPlan, flags: vk::ShaderStageFlags, original: u32) -> Result
     Ok(id)
 }
 
-fn claim_bank(
+pub(in crate::native_geometry) fn claim_bank(
     plan: &mut BindPlan,
     flags: vk::ShaderStageFlags,
     array: u32,

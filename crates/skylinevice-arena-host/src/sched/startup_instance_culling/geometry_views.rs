@@ -212,6 +212,16 @@ pub(crate) fn model_geometry_row(
     draw_row(image, rec, slot, &mem, &source, memory, limits).map(Some)
 }
 
+pub(crate) fn caster_row(image:usize, rec:&Recording<'_>, slot:u16)->Result<Option<(BufferSlice,u32)>> {
+    if let Some(extra)=model_extra(image,rec,slot)? {
+        return Ok(Some((extra,48)))
+    }
+    let mem=title(image)?;
+    let Some(source)=geometry_row(&mem,slot)? else{return Ok(None)};
+    let stride=source.layout.stride;
+    Ok(proxy_geometry_row(image,rec,slot)?.map(|row|(row,stride)))
+}
+
 pub(crate) fn proxy_geometry_row(
     image: usize,
     rec: &Recording<'_>,

@@ -10,7 +10,16 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use std::fmt::Write;
 
+pub(crate) enum Outcome {
+    Empty,
+    Recorded(usize),
+    Pending(String),
+}
 pub(crate) fn prepare(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    camera: Option<&crate::native_mainview::job::DepthProjection>,
+    raw: [f32; 6],
+    slice: i32,
     m: &dyn TitleMemory,
     tls: usize,
     obj: usize,
@@ -18,13 +27,13 @@ pub(crate) fn prepare(
     view: u32,
     fixed: &mut FixedState,
     target: &(u64, NativeBinding),
-) -> Result<Option<String>> {
+) -> Result<Outcome> {
     let state = sv_frame::thread_render_state::current().context("caster state")?;
     let profile = m.u8_at(state + 0x125d2)?;
     let image = crate::native_mainview::services::job_env()?.image;
     let items = caster_items::select(m, tls, obj, source, view)?;
     if items.is_empty() {
-        return Ok(None);
+        return Ok(Outcome::Empty);
     }
     let mut list = depth_techniques::List::cascade(image, profile);
     let mut summary = format!(
@@ -32,8 +41,10 @@ pub(crate) fn prepare(
         m.u32_at(source + 0xa0)?,
         items.len()
     );
-    for (item, column, _) in items {
+    let mut lanes = Vec::new();
+    for (item, column, lane, base) in items {
         list.capture_kind(m, item, column);
+        lanes.resize(list.packets().len(), (lane, base));
     }
     write!(
         summary,
@@ -45,16 +56,16 @@ pub(crate) fn prepare(
     let mut packets = Vec::new();
     list.append_packets(&mut packets);
     if packets.is_empty() && complete {
-        return Ok(None);
+        return Ok(Outcome::Empty);
     }
     summary.push_str(&depth_programs::prepare_casters(&mut packets).describe());
     summary.push_str(&depth_bindings::prepare(m, &mut packets).describe());
     let (device, enabled) = depth_pipeline::renderer()?;
     let mut built = 0;
-    for packet in &mut packets {
+    let mut commands = Vec::new();
+    for (packet, (lane, base)) in packets.iter_mut().zip(lanes) {
         depth_fixed::advance(fixed, &packet.plan.fixed);
         let result = (|| -> Result<_> {
-            let linked = packet.linked.as_ref().context("caster link")?;
             let program = packet.program.as_ref().context("caster shader")?;
             ensure!(m.u64_at(state + 0x121e0)? == 0, "caster fixed override");
             // SAFETY: active image and indices from the title pass and 011EF579.
@@ -69,17 +80,35 @@ pub(crate) fn prepare(
                     [1f32.to_bits(); 4],
                 )?
             };
-            mesh_route::cascade_pipeline(
+            let prepared = super::depth_storage::caster_storage::prepare(
+                ctx,
+                m,
+                tls,
+                obj,
+                source,
+                lane,
+                slice,
+                base,
+                packet,
+                camera.context("missing projection")?,
+            )?;
+            let pipeline = mesh_route::cascade_pipeline(
                 &device,
                 enabled,
                 program,
-                &linked.plan,
+                &prepared.storage.plan,
                 interned,
                 std::slice::from_ref(target),
-            )
+            )?;
+            Ok((pipeline, prepared))
         })();
         match result {
-            Ok(pipeline) => {
+            Ok((pipeline, prepared)) => {
+                match prepared.command {
+                    Ok(cmd) => commands.push(cmd),
+                    Err(e) => write!(summary, " inputs={e:#}")?,
+                }
+                packet.storage = Some(prepared.storage);
                 if built == 0 {
                     write!(
                         summary,
@@ -101,5 +130,15 @@ pub(crate) fn prepare(
         " built={built}/{} complete={complete}",
         packets.len()
     )?;
-    Ok(Some(summary))
+    if complete && !packets.is_empty() && commands.len() == packets.len() {
+        let n = super::caster_draw::record(
+            image,
+            &mut packets,
+            std::slice::from_ref(target),
+            raw,
+            &commands,
+        )?;
+        return Ok(Outcome::Recorded(n));
+    }
+    Ok(Outcome::Pending(summary))
 }

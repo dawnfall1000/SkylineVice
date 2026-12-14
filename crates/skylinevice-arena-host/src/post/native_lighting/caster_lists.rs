@@ -41,7 +41,12 @@ fn call(row: List, job: u32, index: u32, slice: u32, selector: u32) -> WorldList
     }
 }
 
-struct Sink<'a> {
+struct Sink<'a, 'ctx> {
+    ctx: &'a mut JobCtx<'ctx>,
+    camera: Option<&'a job::DepthProjection>,
+    raw: [f32; 6],
+    slice: i32,
+    recorded: usize,
     mem: &'a dyn TitleMemory,
     tls: usize,
     offset: u32,
@@ -50,7 +55,7 @@ struct Sink<'a> {
     pending: BTreeMap<(u32, usize), (usize, String)>,
     empty: usize,
 }
-impl NativeListSink for Sink<'_> {
+impl NativeListSink for Sink<'_, '_> {
     fn begin_stage(&mut self, _: &WorldListCall, _: StageContext) -> Result<()> {
         Ok(())
     }
@@ -83,8 +88,13 @@ impl NativeListSink for Sink<'_> {
             0x063487d0 => match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
                 None => None,
                 Some(s) => {
-                    let array = s.array.and_then(|source| {
-                        crate::native_geometry::depth_lists::caster_mesh::prepare(
+                    use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
+                    let array = if let Some(source) = s.array {
+                        match caster_mesh::prepare(
+                            self.ctx,
+                            self.camera,
+                            self.raw,
+                            self.slice,
                             m,
                             self.tls,
                             obj,
@@ -92,9 +102,21 @@ impl NativeListSink for Sink<'_> {
                             p.view_kind,
                             self.fixed,
                             self.target,
-                        )
-                        .unwrap_or_else(|e| Some(format!("{e:#}")))
-                    });
+                        ) {
+                            Ok(Outcome::Recorded(n)) => {
+                                self.recorded += n;
+                                if s.alternate.is_none() {
+                                    return Ok(ProxyOutcome::Recorded);
+                                }
+                                None
+                            }
+                            Ok(Outcome::Pending(detail)) => Some(detail),
+                            Ok(Outcome::Empty) => None,
+                            Err(e) => Some(format!("{e:#}")),
+                        }
+                    } else {
+                        None
+                    };
                     match s.alternate {
                         Some(a) => Some(format!("alternate={a:x} array={array:?}")),
                         None => array,
@@ -172,6 +194,11 @@ pub(super) fn record(
             m.put_u32(tls - 0x12d0, 1)?;
         }
         m.put_u32(tls - 0xa3c, 1)?;
+        let mut raw = [0f32; 6];
+        for (i, d) in raw.iter_mut().enumerate() {
+            *d = m.f32_at(camera + 0x718 + 4 * i)?;
+        }
+        let mut recorded = 0;
         let mut pending = BTreeMap::new();
         let mut empty = 0;
         let mut errors = Vec::new();
@@ -208,6 +235,11 @@ pub(super) fn record(
             modes.push((row.offset, selector));
             let call = call(row, ctx.key.job_type, rows.index, slice, selector);
             let mut sink = Sink {
+                ctx,
+                camera: projection.as_ref(),
+                raw,
+                slice: slice as i32,
+                recorded,
                 mem: m,
                 tls,
                 offset: row.offset,
@@ -222,12 +254,13 @@ pub(super) fn record(
                     row.offset, row.entries
                 ));
             }
+            recorded = sink.recorded;
             pending = sink.pending;
             empty = sink.empty;
         }
         super::log_once(&format!("caster-{slice}"), || {
             format!(
-                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} empty={empty} pending={pending:x?} errors={errors:?}",
+                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} recorded={recorded} empty={empty} pending={pending:x?} errors={errors:?}",
                 rows.all,
                 projection.is_some(),
                 target.0

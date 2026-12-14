@@ -1,12 +1,12 @@
 //! Prepare the mounted InstanceCulling bindings at the job callback.
-//! Phase 35 records the ready prefix in scheduler order.
+//! Main and shadow phases record the ready prefix in scheduler order.
 //! Capacity flushes consume the selection before the dispatch count resets.
 
 #[path = "billboard_views.rs"]
 mod billboard_views;
 #[path = "geometry_views.rs"]
 mod geometry_views;
-pub(crate) use geometry_views::{model_extra, model_geometry_row, proxy_geometry_row};
+pub(crate) use geometry_views::{caster_row, model_extra, model_geometry_row, proxy_geometry_row};
 #[path = "meshlet_finalize.rs"]
 mod meshlet_finalize;
 #[path = "meshlet_inputs.rs"]
@@ -109,7 +109,7 @@ impl Pass {
     }
 }
 
-// Both verified shaders bypass every work-record store on the ID-zero path
+// CS619, CS621, CS624 and CS625 bypass every work-record store on the ID-zero path
 // (CS621 PCs 614/620/624 -> 6D0). Only simple triples prove that path.
 fn work_mode(
     present: bool,
@@ -278,8 +278,7 @@ fn mounted_pipeline(
         Pass::Cs619 => prop_pipeline::pipeline619(device, limits, count, image_count, mode, lower),
         Pass::Cs621 => prop_pipeline::pipeline(device, limits, count, mode, lower),
         Pass::Cs624 | Pass::Cs625 | Pass::Cs629 | Pass::Cs634 | Pass::Cs639 => {
-            ensure!(mode == WorkRecords::Bound, "phase culling requires fully populated descriptors");
-            prop_pipeline::phase_pipeline(pass.ordinal(), device, limits, count, image_count, lower)
+            prop_pipeline::phase_pipeline(pass.ordinal(), device, limits, count, image_count, mode, lower)
         }
     }
 }
@@ -322,7 +321,7 @@ impl Shared {
     fn images(&self, image: usize, rec: &mut Recording<'_>, storage: &Storage) -> Result<()> {
         self.images.get_or_init(|| {
             let layout = storage.read_layout.as_ref().context("missing sampled read layout")?;
-            prop_images::prepare(image, rec, storage.prepared.work, &layout.views)
+            prop_images::prepare(image, rec, storage.prepared.phase, storage.prepared.work, &layout.views)
         }).as_ref().copied().map_err(|e| anyhow::anyhow!("job 65 pyramid receipt and sampled views: {e:#}"))
     }
 
@@ -594,7 +593,7 @@ fn record_prefix(
     mut record: impl FnMut(usize, Operation) -> Result<()>,
 ) -> Result<(usize, usize)> {
     let (mut dispatches, mut flushes) = (0, 0);
-    if phase != 35 {
+    if !matches!(phase,22|35) {
         return Ok((0, 0));
     }
     for (index, current) in schedule.segments.iter().enumerate() {
@@ -623,7 +622,7 @@ fn record_prefix(
 // Each split retains its own list and push words, including the resumed lane.
 fn segment_indices(phase: u32, schedule: &Schedule, pass: Pass) -> Vec<usize> {
     let mut indices = Vec::new();
-    if pass.phase_only() && phase != 35 {
+    if pass.phase_only() && !matches!(phase,22|35) {
         return indices;
     }
     for (i, segment) in schedule.segments.iter().enumerate() {
@@ -646,7 +645,12 @@ fn record_segment(
     shared: &Shared,
 ) -> Result<()> {
     let key = rec.key.context("missing recording generation")?;
-    ensure!(mode == WorkRecords::Bound, "requires bound work records");
+    // work_mode validated the full mesh list before the pipeline was created.
+    // These four mounted code hashes bypass every work store for zero IDs.
+    if mode == WorkRecords::Unused {
+        ensure!(!pass.lod() && prepared.storage.prepared.capacity == 0
+            && prepared.storage.work_records.is_none(), "unexpected optional work layout");
+    }
     let segment = prepared.segments.iter().find(|s| s.schedule_index == index)
         .context("missing prepared segment")?;
     let current = &schedule.segments[index];
@@ -856,7 +860,7 @@ pub(super) fn prepare(
         record_segment(image, rec, limits, schedule, index, pass, *mode, prepared, &shared)
     });
     match result {
-        Err(error) => sv_core::startup_guard_log::observe_once("instance culling prefix stopped", current_segment as u64, || {
+        Err(error) => sv_core::startup_guard_log::observe_once("instance culling prefix stopped", ((batch.phase as u64) << 32) | current_segment as u64, || {
             format!("phase={} table={:#x} key={:?} {error:#}", batch.phase, batch.table, rec.key)
         }),
         Ok((0, 0)) => {}
@@ -948,8 +952,10 @@ mod tests {
         assert_eq!(run(35, &full, Some((6, 621))), (expected[..6].to_vec(), None));
         assert_eq!(run(35, &full, Some((6, 0))), (expected[..7].to_vec(), None));
         assert_eq!(run(35, &full, Some((7, 0))), (expected[..9].to_vec(), None));
-        assert_eq!(run(22, &full, None), (vec![], Some((0, 0))));
-        assert!(segment_indices(22, &full, Pass::Cs624).is_empty());
+        assert_eq!(run(22, &full, None), (expected.clone(), Some((8, 2))));
+        assert_eq!(run(22, &full, Some((6, 0))), (expected[..7].to_vec(), None));
+        assert_eq!(segment_indices(22, &full, Pass::Cs624), [2]);
+        assert_eq!(run(21, &full, None), (vec![], Some((0, 0))));
         full.segments.clear();
         assert_eq!(run(35, &full, None), (vec![], Some((0, 0))));
         full.segments = vec![entry(624, true, false), entry(625, false, true), entry(619, true, true)];

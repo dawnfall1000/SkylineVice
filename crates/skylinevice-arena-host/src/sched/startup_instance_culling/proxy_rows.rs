@@ -29,6 +29,7 @@ pub(crate) struct ProxyRows {
     pub selection: vk::DescriptorBufferInfo,
     pub lease: crate::startup_reader_chokes::Lease,
     pub output: vk::DescriptorBufferInfo,
+    pub bank_count: u32,
     pub output_lease: crate::startup_reader_chokes::Lease,
     pub command: ProxyCommand,
     pub mapped: bool,
@@ -56,9 +57,19 @@ struct Scope {
     table: usize,
 }
 
+enum Source {
+    Flushed(QueueKey),
+    Simple { pipeline: usize, output: Arc<OwnedBuffer> },
+}
+
+fn simple(capacity: u32, records: bool, triples: Option<&[u32]>) -> bool {
+    capacity == 0 && !records && triples.is_some_and(|words|
+        words.chunks(3).all(|row| matches!(row, [0, _, 0])))
+}
+
 pub(super) struct Receipt {
     scope: Scope,
-    queue: QueueKey,
+    queue: Source,
     indirect: OwnedBuffer,
     private: Result<private_rows::PrivateRows>,
     max_groups: u32,
@@ -118,7 +129,6 @@ pub(super) fn publish(
     enabled: EnabledShaderFeatures,
     queue: Option<Result<QueueKey>>,
 ) -> Result<vk::Buffer> {
-    let queue = queue.context("no successful meshlet queue flush")??;
     let batch = &storage.prepared;
     let frame = rec.key.context("missing proxy frame")?;
     let scope = Scope { image, frame, device: rec.device.handle(), table: batch.table };
@@ -129,10 +139,37 @@ pub(super) fn publish(
         && args.bytes <= storage.writable_layout.bytes, "invalid proxy argument range {args:?}");
     let src = storage.writable.as_ref().context("missing proxy arguments")?.handle();
     let selection = storage.selection.as_ref().context("missing proxy selection")?.handle();
-    let live = meshlet_queue::acquire(image, rec, batch.work, queue.pipeline)?;
-    ensure!(QueueKey::new(queue.pipeline, &live) == queue, "proxy queue changed after flush");
-    ensure!(selection != vk::Buffer::null() && live.output.offset == 0
-        && live.output.range.max(u64::from(count) * 4) <= u64::from(limits.max_storage_buffer_range),
+    let (queue, output) = match queue.transpose()? {
+        Some(key) => {
+            let live = meshlet_queue::acquire(image, rec, batch.work, key.pipeline)?;
+            ensure!(QueueKey::new(key.pipeline, &live) == key, "proxy queue changed after flush");
+            (Source::Flushed(key), live.output)
+        }
+        None => {
+            ensure!(simple(batch.capacity, storage.work_records.is_some(),
+                batch.mesh_lists.as_ref().map(|m| m.triples.as_slice())),
+                "missing required meshlet queue flush");
+            let pipeline = pipeline(batch.table)?;
+            ensure!(meshlet_queue::absent_output(image, pipeline)?,
+                "simple list bank {pipeline} has a live or partial output");
+            // select_image loads descriptor zero to query its size even for
+            // an empty runtime array. Count zero predicates off all fetches.
+            // Vulkan requires a positive view range, one R32_UINT element.
+            // SAFETY: fresh, exclusively owned until retained by the receipt.
+            let output = unsafe {
+                let mut allocation = OwnedBuffer::allocate(rec.device, memory, 4,
+                    vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER,
+                    vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT)?;
+                allocation.zero()?;
+                Arc::new(allocation)
+            };
+            crate::startup_texel_views::mark_texel_capable(output.handle(), Arc::downgrade(&output) as std::sync::Weak<dyn Send + Sync>);
+            let info = vk::DescriptorBufferInfo::default().buffer(output.handle()).range(4);
+            (Source::Simple { pipeline, output }, info)
+        }
+    };
+    ensure!(selection != vk::Buffer::null() && output.offset == 0
+        && output.range.max(u64::from(count) * 4) <= u64::from(limits.max_storage_buffer_range),
         "proxy storage descriptor exceeds available range");
     let caps = enabled.mesh_shader()?;
     // Pass 19 clamps counts to 17 bits before applying the packed row shift.
@@ -215,16 +252,26 @@ pub(crate) fn proxy_rows(
             (ProxyCommand::Direct(groups), false)
         }
     };
-    let pipeline = receipt.queue.pipeline;
-    let queue = meshlet_queue::acquire(image, rec, batch.work, pipeline)?;
-    ensure!(QueueKey::new(pipeline, &queue) == receipt.queue, "proxy queue replaced before draw");
+    let (pipeline, output, output_lease, bank_count) = match &receipt.queue {
+        Source::Flushed(key) => {
+            let queue = meshlet_queue::acquire(image, rec, batch.work, key.pipeline)?;
+            ensure!(QueueKey::new(key.pipeline, &queue) == *key, "proxy queue replaced before draw");
+            (key.pipeline, queue.output, queue.output_lease, 1)
+        }
+        Source::Simple { pipeline: index, output } => {
+            ensure!(pipeline(table)? == *index, "simple list bank changed");
+            ensure!(meshlet_queue::absent_output(image, *index)?, "empty bank acquired a live queue");
+            let lease: crate::startup_reader_chokes::Lease = output.clone();
+            (*index, vk::DescriptorBufferInfo::default().buffer(output.handle()).range(4), lease, 0)
+        }
+    };
     let selection = vk::DescriptorBufferInfo::default()
         .buffer(storage.selection.as_ref().context("missing proxy selection")?.handle())
         .offset(0).range(u64::from(batch.argument_rows) * 4);
     let lease = storage.clone();
     (rec.retain)(storage)?;
     Ok(ProxyRows {
-        selection, lease, output: queue.output, output_lease: queue.output_lease,
+        selection, lease, output, output_lease, bank_count,
         command, mapped, pipeline,
     })
 }
@@ -254,6 +301,18 @@ mod tests {
         assert_eq!(address(2517, 6238, &[]).unwrap(), (30204, false));
         assert_eq!(region(6237).dst_offset + 12, 6238 * 12);
         assert!(address(6238, 6238, &[]).is_err());
+    }
+
+    #[test]
+    fn only_complete_zero_id_lists_can_publish_without_a_flush() {
+        let rows = Some(&[0, 7, 0, 0, 8, 0][..]);
+        assert!(simple(0, false, rows));
+        assert!(!simple(1, false, rows));
+        assert!(!simple(0, true, rows));
+        assert!(!simple(0, false, None));
+        for bad in [&[0, 1][..], &[0, 1, 3], &[1, 2, 0]] {
+            assert!(!simple(0, false, Some(bad)));
+        }
     }
 
     #[test]

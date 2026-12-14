@@ -75,17 +75,24 @@ fn all_sampled(mips: u32, runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)]
 pub(super) fn prepare(
     image: usize,
     rec: &mut Recording<'_>,
+    phase: u32,
     work: usize,
     views: &[OwnedSampledView],
 ) -> Result<()> {
     let frame = rec
         .key
         .context("CS619 requires an active recording generation")?;
-    require_job65_pyramid(image, frame, work, views)?;
-    let [a, b] = views else {
-        anyhow::bail!("CS619 requires two sampled views, got {}", views.len())
-    };
-    let mut writes = [descriptor(a)?, descriptor(b)?];
+    // phase_images::table packs the worker first. Shadow work has a
+    // separate worker depth, then the main rotating view and pyramid.
+    if phase == 22 {
+        let [worker, shared @ ..] = views else { anyhow::bail!("no shadow worker depth") };
+        ensure!(shared.len()==2 && worker.backing_key()!=shared[0].backing_key()
+            && worker.backing_key()!=shared[1].backing_key(), "invalid shadow depth partition");
+        crate::startup_output::startup_row180_effects::require_shared_pyramid(image,frame,shared)?;
+    } else {
+        require_job65_pyramid(image, frame, work, views)?;
+    }
+    let mut writes = views.iter().map(descriptor).collect::<Result<Vec<_>>>()?;
     prepare_compute_images(rec, image, &mut writes)
         .context("CS619 binding 4 sampled transitions")?;
     for (view, write) in views.iter().zip(&writes) {
@@ -114,7 +121,7 @@ pub(super) fn prepare(
     sv_core::startup_guard_log::observe_once("CS619 job65 sampled images", work as u64, || {
         format!(
             "frame={frame:?} work={work:#x} binding=4 layout={READ_ONLY:?} backing/image/mips={:?}",
-            [a, b].map(|v| (v.backing_key(), v.image().image, v.image().mips))
+            views.iter().map(|v| (v.backing_key(), v.image().image, v.image().mips)).collect::<Vec<_>>()
         )
     });
     Ok(())

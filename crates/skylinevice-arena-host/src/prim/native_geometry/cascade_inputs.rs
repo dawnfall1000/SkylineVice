@@ -133,7 +133,7 @@ fn verify(packet: &Packet) -> Result<()> {
     Ok(())
 }
 
-fn buffer(
+pub(super) fn buffer(
     b: &PlannedBinding,
     slice: BufferSlice,
     limits: &vk::PhysicalDeviceLimits,
@@ -153,7 +153,7 @@ fn buffer(
     })
 }
 
-fn bound(
+pub(super) fn bound(
     mem: &dyn TitleMemory,
     frame: sv_frame::FrameGeneration,
     ctx: &mut JobCtx<'_>,

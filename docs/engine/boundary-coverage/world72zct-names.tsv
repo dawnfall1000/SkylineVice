@@ -1,0 +1,10 @@
+va	name	kind	comment
+06348F54	LoadCasterListSliceArgument	code	Range 54 DrawParams+4 selects the slice for 001A8C70. Same source at 06348FC1.
+001A8C9F	SaveCasterArraySlice	code	Save esi from the list invocation. 001A9495 forwards this value at packet +10.
+001A94F3	AdvanceCasterLaneModelBase	code	Add the prior non-null model geometry count at +36 even when the material did not draw. 001A993B starts each lane at zero.
+001AD9E5	LocateCasterSliceIndices	code	001AD9CB..E5 selects source +28 + 8 times lane relative to the first enabled lane, then adds slice times count times four bytes.
+001ADD28	AddCasterLaneModelBase	code	Packet +14 offsets the group row by all preceding models. Add geometry ordinal +18 next. The result indexes the indirect argument table.
+001AE911	AdvanceCasterGeometryOrdinal	code	Advance +18 even for material mask rejection and selector FF. Multiple passes share one geometry row.
+06540245	LoadCasterThreadBitset	code	Per-thread bitset at TLS minus 1098. Null selects the synthesized 256-dword view at 0C08BB08.
+065402C4	ReadCasterBitCount	code	Bit count at +C rounds up to whole 32-bit words. 06540300 loads data from the first qword.
+06540324	PublishCasterThreadBitset	code	Tail call 00933580 with stride four and byte count four times the number of words. 001ADAB5 selects semantic 0BF6EC42.
