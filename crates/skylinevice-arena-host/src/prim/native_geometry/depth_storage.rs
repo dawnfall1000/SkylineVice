@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 mod caster_alpha;
 #[path = "caster_storage.rs"]
 pub(super) mod caster_storage;
+pub(in crate::native_geometry) use caster_storage::{billboard_inputs, billboard_stride};
 #[path = "cascade_samplers.rs"]
 mod cascade_samplers;
 #[path = "cascade_scalar.rs"]

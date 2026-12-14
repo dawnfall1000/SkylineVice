@@ -74,6 +74,7 @@ mod depth_sets;
 mod depth_storage;
 pub(crate) use depth_storage::dictionary_image;
 pub(super) use depth_storage::{fixed_sampled_as, material_image, material_gradient_image, TerrainTextures, shared_fixed_texture};
+pub(super) use depth_storage::{billboard_inputs, billboard_stride};
 #[path = "depth_target.rs"]
 mod depth_target;
 #[path = "depth_techniques.rs"]

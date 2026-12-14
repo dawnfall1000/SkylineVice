@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zdj](docs/engine/boundary-coverage/world62.md#world72zdg-wind-caster-resources) recorded 137 Vulkan shadow draws. Offsets 14 and 18 had no pending callbacks. Job 23 stopped before submission of the first atlas slice. The window showed loading art.
-- **Next** - Resolve the offset 19 billboard selection and the 0634FD60 ordinary models alongside head views A833 and A832 at 06037580 and the 0637BE10 billboard pool. Verify atlas consumption, submission, completion and presentation.
+- **Last boot** - [world72zdu](docs/engine/boundary-coverage/world62.md#billboard-pipeline-and-resource-evidence) recorded 158 Vulkan shadow draws including 18 indexed indirect billboards and 15 components. Offset 19 cleared. Job 23 stopped before submission of the first atlas slice. The window showed loading art.
+- **Next** - Resolve nine ordinary model callbacks at 0634FD60 across offsets 0 and 16 and seven billboard pool callbacks at 0637BE10 on offset 16. Verify atlas consumption, submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Component and billboard shadow draws
+- [world72zdk through world72zdu](docs/engine/boundary-coverage/world62.md#world72zdk-component-and-billboard-shadow-casters) resolved the missing head component and linked VS17 with PS20. Verified four mounted shader pairs and the live 28 descriptor writes.
+- Job 23 recorded 18 billboard draws from native culling rows. Two callback families remain on slice zero. No world submission or visible gameplay yet.
+- Verified 24 canonical IDA sites across three batches and refreshed 331 pseudo-C bodies. 06DF5100 retains a header only. Zword revision 88.
+- Focused release tests across five crates passed 1,010 with 17 ignored.
 
 ### 2026-12-14 — Wind shadow casters
 - [world72zdg through world72zdj](docs/engine/boundary-coverage/world62.md#world72zdg-wind-caster-resources) connected trunk and paired tree passes to the wind maps, ripple bank and GPU selection. Fixed first-use clears before rendering.

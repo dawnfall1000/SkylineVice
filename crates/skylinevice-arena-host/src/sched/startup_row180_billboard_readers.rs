@@ -145,6 +145,11 @@ pub(crate) fn decide(
     }
 }
 
+pub(crate) fn caster_effect(image: usize) -> Result<Arc<EffectReadiness>> {
+    let mut state = STATE.lock().ok().context("billboard reader lock poisoned")?;
+    retained(image as *mut u8, &mut state)
+}
+
 fn retained(image: *mut u8, state: &mut State) -> Result<Arc<EffectReadiness>> {
     if let Some(readiness) = &state.readiness {
         ensure!(state.image == image.addr(), "{EFFECT} image changed");

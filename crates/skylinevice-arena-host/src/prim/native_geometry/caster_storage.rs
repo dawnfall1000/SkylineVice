@@ -68,6 +68,80 @@ fn optional(m: &dyn TitleMemory, image: usize, tls: usize) -> Result<NativeBindi
     cpu(image, m.u64_at(bits)? as usize, n.div_ceil(32), 4)
 }
 
+/// 06349CAE, 0634A044, 0634A0E9 and 0634A17D. Resolve the actual
+/// storage before accepting a stride from the vertex program.
+pub(in crate::native_geometry) fn billboard_stride(
+    m: &dyn TitleMemory,
+    image: usize,
+    tls: usize,
+    source: usize,
+    slice: i32,
+    b: &PlannedBinding,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<(DescriptorWrite, u32)> {
+    let key = b.slot.context("missing billboard stream slot")?;
+    ensure!(key.table == Table::A, "billboard stream {key:?}");
+    let matches = |va| -> Result<bool> {
+        let id = m.u16_at(m.global(va))?;
+        Ok(id != 0 && id >> 2 == key.slot)
+    };
+    let record = m.u64_at(source)? as usize;
+    ensure!(record != 0, "missing billboard source record");
+    let (native, expected) = if matches(0x0bf2_b140)? {
+        let base = m.u64_at(source + 0x48)? as usize;
+        let count = m.u32_at(record + 8)?;
+        if base != 0 {
+            let table = m.u64_at(source + 0x80)? as usize;
+            let memory = crate::vk_device::with_startup_device(|instance, physical, _| {
+                // SAFETY: this is the live physical device of the recording pool.
+                Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
+            })?;
+            let mut lanes = None;
+            services::with_job_recording(&mut |rec| {
+                lanes = Some(startup_instance_culling::billboard_lanes(
+                    image,
+                    rec,
+                    table,
+                    source,
+                    u32::try_from(slice)?,
+                    count,
+                    limits.min_storage_buffer_offset_alignment,
+                    &memory,
+                )?);
+                Ok(())
+            })?;
+            let write =
+                cascade_inputs::buffer(b, lanes.context("missing billboard lanes")?, limits)?;
+            return Ok((write, 4));
+        }
+        (view(image, m.global_ptr(0x0c08_baf8)?)?, Some(4))
+    } else if matches(0x0bf2_b144)? {
+        (optional(m, image, tls)?, Some(4))
+    } else {
+        let owner = if matches(0x0bf2_b142)? {
+            m.u64_at(record + 0x68)? as usize
+        } else if matches(0x0bf2_0ede)? {
+            m.global_ptr(0x0bf2_b158)?
+        } else {
+            bail!("unknown billboard stream {key:?}")
+        };
+        ensure!(owner != 0, "missing billboard owner {key:?}");
+        let at = owner.checked_add(0x28).context("billboard view overflow")?;
+        (view(image, m.u64_at(at)? as usize)?, None)
+    };
+    let mut strides = BTreeMap::new();
+    let write = cascade_inputs::native_write(b, native, &mut strides, limits)?;
+    let actual = strides.get(&b.binding).copied();
+    ensure!(
+        actual.is_none() || expected.is_none() || actual == expected,
+        "billboard stride {actual:?} expected {expected:?}"
+    );
+    Ok((
+        write,
+        actual.or(expected).context("untyped billboard stream")?,
+    ))
+}
+
 fn stream(
     m: &dyn TitleMemory,
     image: usize,
@@ -98,6 +172,66 @@ fn stream(
         }
     }
     Ok(None)
+}
+
+pub(in crate::native_geometry) fn billboard_inputs(
+    ctx: &mut JobCtx<'_>,
+    frame: sv_frame::FrameGeneration,
+    m: &dyn TitleMemory,
+    image: usize,
+    wind_key: u64,
+    plan: &BindPlan,
+    programs: &[binder::StageProgram<'_>],
+    writes: &mut Vec<DescriptorWrite>,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut pair = None;
+    let mut strides = BTreeMap::new();
+    let mut rows = None;
+    for b in &plan.bindings {
+        if b.immutable.is_some() || writes.iter().any(|w| w.binding == b.binding) {
+            continue;
+        }
+        let result = (|| -> Result<_> {
+            let key = b.slot.context("missing billboard slot")?;
+            if let Some(native) =
+                caster_wind::billboard(m, image, wind_key, key, b, plan, programs)?
+            {
+                return cascade_inputs::native_write(b, native, &mut strides, limits);
+            }
+            if key.table == Table::A && matches!(key.slot, 283 | 286 | 144) {
+                if rows.is_none() {
+                    rows = Some(depth_frame_rows::Snapshot::capture(m)?.upload(ctx, frame)?);
+                }
+                let (_, row) = rows
+                    .as_ref()
+                    .context("frame rows")?
+                    .iter()
+                    .find(|(s, _)| *s == key.slot)
+                    .context("frame row")?;
+                return cascade_inputs::buffer(b, row.clone(), limits);
+            }
+            cascade_inputs::shared_bound(
+                m,
+                frame,
+                ctx,
+                image,
+                b,
+                key,
+                &mut pair,
+                &mut strides,
+                limits,
+                None,
+                || Ok(binder::read_only_storage_buffer(plan, programs, key)),
+            )
+        })();
+        match result {
+            Ok(w) => writes.push(w),
+            Err(e) => errors.push(format!("binding {} {e:#}", b.binding)),
+        }
+    }
+    errors
 }
 
 pub(in crate::native_geometry::depth_lists) struct Prepared {

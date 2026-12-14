@@ -221,19 +221,18 @@ pub(super) fn bound(
     strides: &mut BTreeMap<u32, u32>,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<DescriptorWrite> {
-    let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
-    let entry = binds.tables.gfx.entry(key);
-    let native = match bind_tables::resolve(
-        &NativeSlots {
-            image: packet.plan.image,
-        },
+    shared_bound(
+        mem,
+        frame,
+        ctx,
+        packet.plan.image,
+        b,
         key,
-        entry.as_ref(),
-    ) {
-        Resolution::Native(n) => n,
-        empty @ (Resolution::Null | Resolution::DefaultAddress)
-            if matches!(key.table, Table::A | Table::F | Table::B) =>
-        {
+        pair,
+        strides,
+        limits,
+        Some((proxy, component, packet.plan.pass_ordinal == 67)),
+        || {
             let program = packet.program.as_ref().context("missing cascade program")?;
             let programs: Vec<_> = program
                 .pass
@@ -242,7 +241,35 @@ pub(super) fn bound(
                 .map(|stage| stage.program())
                 .collect();
             let linked = packet.linked.as_ref().context("missing cascade link")?;
-            let image = packet.plan.image;
+            Ok(binder::read_only_storage_buffer(
+                &linked.plan,
+                &programs,
+                key,
+            ))
+        },
+    )
+}
+
+pub(super) fn shared_bound(
+    mem: &dyn TitleMemory,
+    frame: sv_frame::FrameGeneration,
+    ctx: &mut JobCtx<'_>,
+    image: usize,
+    b: &PlannedBinding,
+    key: SlotKey,
+    pair: &mut Option<crate::native_geometry::mesh_route::ShadowPair>,
+    strides: &mut BTreeMap<u32, u32>,
+    limits: &vk::PhysicalDeviceLimits,
+    ped: Option<(usize, u32, bool)>,
+    read_only: impl FnOnce() -> Result<bool>,
+) -> Result<DescriptorWrite> {
+    let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
+    let entry = binds.tables.gfx.entry(key);
+    let native = match bind_tables::resolve(&NativeSlots { image }, key, entry.as_ref()) {
+        Resolution::Native(n) => n,
+        empty @ (Resolution::Null | Resolution::DefaultAddress)
+            if matches!(key.table, Table::A | Table::F | Table::B) =>
+        {
             // PS 1-1418 +11E4 loads the D2 image at USER2+7C0h.
             // 038E731E publishes the result of texture lookup 778EFFD4.
             // The common check_native below validates the actual view.
@@ -258,19 +285,15 @@ pub(super) fn bound(
                     "missing skinned texel semantic"
                 );
             } else {
-                ensure!(
-                    binder::read_only_storage_buffer(&linked.plan, &programs, key),
-                    "no read-only storage contract for {empty:?}"
-                );
+                ensure!(read_only()?, "no read-only storage contract for {empty:?}");
             }
-            if key.table == Table::A && b.ty == vk::DescriptorType::STORAGE_BUFFER
+            if key.table == Table::A
+                && b.ty == vk::DescriptorType::STORAGE_BUFFER
                 && let Some(slice) = cascade_frame_root::resolve(mem, key)?
             {
                 return buffer(b, slice, limits);
             }
-            if key.table == Table::F
-                && matches!(empty, Resolution::DefaultAddress)
-            {
+            if key.table == Table::F && matches!(empty, Resolution::DefaultAddress) {
                 // 0008EB28..49 selects [0E3BF158] for an unbound class-3
                 // record. 0851C939..96A allocates 4000h and clears it.
                 // Native startup can omit that console allocation. Preserve
@@ -295,6 +318,7 @@ pub(super) fn bound(
                     mem.u16_at(mem.global(0x0BF6_DD30))? >> 2 == key.slot,
                     "ped semantic changed"
                 );
+                let (proxy, component, _) = ped.context("missing ped row owner")?;
                 let row = cascade_ped::capture(mem, proxy, component)?;
                 let uploads = job::upload_depth_material_rows(ctx, frame, &[row])?;
                 let [receipt] = uploads.as_slice() else {
@@ -309,12 +333,12 @@ pub(super) fn bound(
             if key.table == Table::A && key.slot == 1347 {
                 // 06379A37/0637A02E selects the state passed to 02601C90.
                 // Pass 67 is the shadow route. Job 1 uses the first state.
-                let state =
-                    if packet.plan.pass_ordinal == 67 && mem.u16_at(proxy + 0xac0)? & 10 == 10 {
-                        0x8f8
-                    } else {
-                        0x220
-                    };
+                let (proxy, _, shadow) = ped.context("missing ped texel owner")?;
+                let state = if shadow && mem.u16_at(proxy + 0xac0)? & 10 == 10 {
+                    0x8f8
+                } else {
+                    0x220
+                };
                 let view = mem.u64_at(
                     proxy
                         .checked_add(state + 0x20)
@@ -540,8 +564,19 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         }
     }
     let rows = depth_frame_rows::Snapshot::capture(mem).and_then(|s| s.upload(ctx, camera.frame));
-    let ripple = mesh_only && matches!(packet.program.as_ref().context("cascade program")?
-        .pass.mesh().lowered.key.ordinal, 1631 | 1228);
+    let ripple = mesh_only
+        && matches!(
+            packet
+                .program
+                .as_ref()
+                .context("cascade program")?
+                .pass
+                .mesh()
+                .lowered
+                .key
+                .ordinal,
+            1631 | 1228
+        );
     let mut pair = None;
     for b in &out.plan.bindings {
         let Some(key) = b.slot else { continue };
@@ -587,16 +622,35 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     return buffer(b, slice, &limits);
                 }
             }
-            if mesh_only && matches!((key.table, key.slot), (Table::A, 832 | 833) | (Table::F, 130)) {
-                let (binds, _) = job::services(ctx).context("missing component graphics services")?;
+            if mesh_only
+                && matches!(
+                    (key.table, key.slot),
+                    (Table::A, 832 | 833) | (Table::F, 130)
+                )
+            {
+                let (binds, _) =
+                    job::services(ctx).context("missing component graphics services")?;
                 let entry = binds.tables.gfx.entry(key);
-                let slots = NativeSlots { image: packet.plan.image };
+                let slots = NativeSlots {
+                    image: packet.plan.image,
+                };
                 let inherited_null = matches!(
-                    bind_tables::resolve(&slots, key, entry.as_ref()), Resolution::Null
+                    bind_tables::resolve(&slots, key, entry.as_ref()),
+                    Resolution::Null
                 );
                 if let Some(write) = cascade_aux::write(
-                    ctx, camera.frame, &mut out.strides, &limits, inherited_null,
-                    mem, proxy, component, requested_lod, packet, b, key,
+                    ctx,
+                    camera.frame,
+                    &mut out.strides,
+                    &limits,
+                    inherited_null,
+                    mem,
+                    proxy,
+                    component,
+                    requested_lod,
+                    packet,
+                    b,
+                    key,
                 )? {
                     return Ok(write);
                 }

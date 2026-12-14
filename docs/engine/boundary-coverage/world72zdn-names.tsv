@@ -1,0 +1,9 @@
+va	name	kind	comment
+06349693	TestBillboardFirstTexture	code	Skip both billboard emitters when result zero is null. The two other material texture references do not gate this branch.
+06509C70	ResolveBillboardTextureReferences	function	Refines prior geometry label. The three outputs are texture objects from MaterialTextureReferenceTable E76F230. The 38h row has three ordered u64 keys then a tree handle at +18h.
+0BF2AFA8	BillboardTextureKeyRows	data	Refines geometry row alias. Each 38h row supplies three texture keys to 06509C70 before the draw, not vertex data.
+0E556F70	MaterialTextureKeyTrees	data	One-based array of 10h entries. Low 18 bits at +8 select root. Byte +D bit zero bypasses full residency walk at 06509CCF.
+0E556F78	MaterialTextureKeySlots	data	One-based 10h records. Handle at +4 selects bank and item for the material reference index.
+0E556F80	MaterialTextureKeyNodes	data	One-based 30h nodes. Up to four u64 keys, left and right 18-bit children, last index at +25h, and u16 slots at +26h.
+0E5607F0	MaterialTextureReferenceBanks	data	Bank pointer indexed by handle bits 15 through 22. Low 15 bits select an eight-byte item with u16 MaterialTextureReferenceTable index at +6.
+0650A191	ResolveBillboardSecondTextureSlot	code	Zero slot ends the lookup. A present bank and nonresident reference yield null at result +8 but still allow the third key.

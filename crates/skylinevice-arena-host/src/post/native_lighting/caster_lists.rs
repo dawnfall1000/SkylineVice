@@ -1,5 +1,7 @@
 //! Range 54. Re-read the job's lists at each AF2A0 stage. No title
 //! object or camera pointer outlives the selected phase.
+#[path = "caster_billboard_constants.rs"]
+mod caster_billboard_constants;
 use super::{
     caster_array, caster_billboard,
     caster_rows::{List, Rows},
@@ -47,6 +49,7 @@ struct Sink<'a, 'ctx> {
     raw: [f32; 6],
     slice: i32,
     recorded: usize,
+    billboards: usize,
     mem: &'a dyn TitleMemory,
     tls: usize,
     offset: u32,
@@ -165,56 +168,119 @@ impl NativeListSink for Sink<'_, '_> {
                 Ok(_) => return Ok(ProxyOutcome::Recorded),
                 Err(error) => Some(format!("{error:#}")),
             },
-            0x063487d0 => match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
-                None => None,
-                Some(s) => {
-                    use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
-                    let before = self.recorded;
-                    let array = if let Some(source) = s.array {
-                        match caster_mesh::prepare(
-                            self.ctx,
-                            self.camera,
-                            self.raw,
-                            self.slice,
-                            m,
-                            self.tls,
-                            obj,
-                            source,
-                            p.view_kind,
-                            self.fixed,
-                            self.target,
-                        ) {
-                            Ok(Outcome::Recorded(n)) => {
-                                self.recorded += n;
-                                if s.alternate.is_none() {
-                                    return Ok(ProxyOutcome::Recorded);
+            0x063487d0 => {
+                match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
+                    None => None,
+                    Some(s) => {
+                        use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
+                        let before = self.recorded;
+                        let array = if let Some(source) = s.array {
+                            match caster_mesh::prepare(
+                                self.ctx,
+                                self.camera,
+                                self.raw,
+                                self.slice,
+                                m,
+                                self.tls,
+                                obj,
+                                source,
+                                p.view_kind,
+                                self.fixed,
+                                self.target,
+                            ) {
+                                Ok(Outcome::Recorded(n)) => {
+                                    self.recorded += n;
+                                    if s.alternate.is_none() {
+                                        return Ok(ProxyOutcome::Recorded);
+                                    }
+                                    None
                                 }
-                                None
+                                Ok(Outcome::Pending(detail)) => Some(detail),
+                                Ok(Outcome::Empty) => None,
+                                Err(e) => Some(format!("{e:#}")),
                             }
-                            Ok(Outcome::Pending(detail)) => Some(detail),
-                            Ok(Outcome::Empty) => None,
-                            Err(e) => Some(format!("{e:#}")),
+                        } else {
+                            None
+                        };
+                        let alternate = s
+                            .alternate
+                            .map(|source| caster_array::billboard(m, obj, source))
+                            .transpose();
+                        match alternate {
+                            Ok(Some(Some(b))) => {
+                                let constants =
+                                    caster_billboard_constants::capture(m, b.record, b.textures);
+                                let prepared =
+                                    crate::native_geometry::mesh_route::billboard_cascade::prepare(
+                                        self.ctx,
+                                        self.camera,
+                                        b.wind_key,
+                                        services::job_env()?.image,
+                                        b.technique,
+                                        *self.fixed,
+                                        self.target,
+                                        m,
+                                        self.tls,
+                                        b.source,
+                                        b.variant,
+                                        self.slice,
+                                        b.textures[0],
+                                        constants.as_ref().ok().copied(),
+                                    );
+                                let prepared=prepared.and_then(|draw|{
+                                if draw.errors.is_empty() && b.indirect {
+                                    crate::native_geometry::mesh_route::billboard_cascade::record(
+                                       services::job_env()?.image,m,b.source,b.variant,p.job,p.slice,self.target,self.raw,&draw)?;
+                                    Ok(None)
+                                } else {Ok(Some(draw))}
+                            });
+                                let status = match prepared {
+                                    Ok(None) => {
+                                        self.recorded += 1;
+                                        self.billboards += 1;
+                                        if array.is_none() {
+                                            return Ok(ProxyOutcome::Recorded);
+                                        }
+                                        "recorded".to_owned()
+                                    }
+                                    Ok(Some(draw)) => format!(
+                                        "pipeline={:?} pushes={} writes={} errors={:?} remaining={:?}",
+                                        draw.pipeline.pipeline,
+                                        draw.push.len(),
+                                        draw.writes.len(),
+                                        draw.errors,
+                                        draw.plan
+                                            .bindings
+                                            .iter()
+                                            .filter(|v| v.immutable.is_none()
+                                                && !draw
+                                                    .writes
+                                                    .iter()
+                                                    .any(|w| w.binding == v.binding))
+                                            .map(|v| (v.binding, v.slot))
+                                            .collect::<Vec<_>>(),
+                                    ),
+                                    Err(e) => format!("prepare={e:#}"),
+                                };
+                                Some(format!(
+                                    "billboard technique={} textures={:x?} wind={:x} indirect={} instances={} constants={:?} {status} array={array:?}",
+                                    b.technique,
+                                    b.textures,
+                                    b.wind_key,
+                                    b.indirect,
+                                    b.instances,
+                                    constants.as_ref().map(|row| row.len())
+                                ))
+                            }
+                            Err(e) => Some(format!("billboard={e:#} array={array:?}")),
+                            _ if array.is_none() && self.recorded > before => {
+                                return Ok(ProxyOutcome::Recorded);
+                            }
+                            _ => array,
                         }
-                    } else {
-                        None
-                    };
-                    let alternate = s
-                        .alternate
-                        .map(|source| caster_array::billboard(m, obj, source))
-                        .transpose();
-                    match alternate {
-                        Ok(Some(Some(b))) => Some(format!(
-                            "billboard technique={} geometry={:x} wind={:x} indirect={} instances={} array={array:?}",
-                            b.technique, b.geometry, b.wind_key, b.indirect, b.instances
-                        )),
-                        Err(e) => Some(format!("billboard={e:#} array={array:?}")),
-                        _ if array.is_none() && self.recorded > before => {
-                            return Ok(ProxyOutcome::Recorded);
-                        }
-                        _ => array,
                     }
                 }
-            },
+            }
             0x0637be10 => caster_billboard::select(m, self.tls, obj, p.kind, p.input)?
                 .map(|entry| format!("pool={entry:x}")),
             _ => Some(format!(
@@ -291,6 +357,7 @@ pub(super) fn record(
             *d = m.f32_at(camera + 0x718 + 4 * i)?;
         }
         let mut recorded = 0;
+        let mut billboards = 0;
         let mut pending = BTreeMap::new();
         let mut empty = 0;
         let mut errors = Vec::new();
@@ -332,6 +399,7 @@ pub(super) fn record(
                 raw,
                 slice: slice as i32,
                 recorded,
+                billboards,
                 mem: m,
                 tls,
                 offset: row.offset,
@@ -347,12 +415,13 @@ pub(super) fn record(
                 ));
             }
             recorded = sink.recorded;
+            billboards = sink.billboards;
             pending = sink.pending;
             empty = sink.empty;
         }
         super::log_once(&format!("caster-{slice}"), || {
             format!(
-                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} recorded={recorded} empty={empty} pending={pending:x?} errors={errors:?}",
+                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} recorded={recorded} empty={empty} billboards={billboards} pending={pending:x?} errors={errors:?}",
                 rows.all,
                 projection.is_some(),
                 target.0

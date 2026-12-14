@@ -13,7 +13,7 @@ mod prop;
 pub(crate) use prop::{caster_row, model_extra, model_geometry_row, proxy_geometry_row};
 mod prop_pipeline;
 mod proxy_rows;
-pub(crate) use proxy_rows::{ProxyArguments, ProxyCommand, ProxyRows, proxy_rows};
+pub(crate) use proxy_rows::{billboard_lanes, billboard_row, ProxyArguments, ProxyCommand, ProxyRows, proxy_rows};
 mod read_items;
 mod read_only;
 #[cfg(test)]

@@ -5,11 +5,16 @@ use anyhow::{Context, Result, ensure};
 
 #[path = "caster_billboard_table.rs"]
 mod caster_billboard_table;
+#[path = "caster_billboard_textures.rs"]
+mod caster_billboard_textures;
 
 #[derive(Debug)]
 pub(super) struct Billboard {
+    pub(super) source: usize,
+    pub(super) variant: bool,
+    pub(super) record: usize,
     pub(super) technique: u8,
-    pub(super) geometry: usize,
+    pub(super) textures: [usize; 3],
     pub(super) wind_key: u64,
     pub(super) indirect: bool,
     pub(super) instances: u32,
@@ -24,7 +29,7 @@ pub(super) fn billboard(
     let Some(record) = caster_billboard_table::lookup(m, m.u32_at(obj + 0x100)?)? else {
         return Ok(None);
     };
-    // 06349650..6B precedes both emitters. No geometry lookup on either exit.
+    // 06349650..6B precedes both emitters. No texture lookup on either exit.
     if m.u8_at(record + 0xcd)? == 0 {
         return Ok(None);
     }
@@ -33,18 +38,26 @@ pub(super) fn billboard(
         return Ok(None);
     }
     let base = m.global_ptr(0x0bf2_afa8)?;
-    ensure!(base != 0, "missing billboard geometry pool index={index}");
-    let geometry = base
+    ensure!(base != 0, "missing billboard texture row pool index={index}");
+    let texture_row = base
         .checked_add(index as usize * 0x38)
-        .context("billboard geometry overflow")?;
-    geometry
+        .context("billboard texture row overflow")?;
+    texture_row
         .checked_add(0x38)
-        .context("billboard geometry span")?;
+        .context("billboard texture row span")?;
+    let textures = caster_billboard_textures::select(m, texture_row)?;
+    // 06349693 requires only the first returned object.
+    if textures[0] == 0 {
+        return Ok(None);
+    }
     let variant =
         m.u16_at(obj + 0x334)? & 0x100 != 0 && mode != 0 && m.u8_at(record + 0xd0)? & 4 != 0;
     Ok(Some(Billboard {
+        source,
+        variant,
+        record,
         technique: m.u8_at(m.global(0x0bf2_0ed3) + 2 * usize::from(variant))?,
-        geometry,
+        textures,
         wind_key: m.u64_at(record + 0x10)?,
         indirect: m.u64_at(source + 0x58)? != 0,
         instances: m.u32_at(obj + 0x228)?,
@@ -139,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn billboard_checks_residency_before_selecting_geometry() -> Result<()> {
+    fn billboard_checks_residency_before_selecting_texture_row() -> Result<()> {
         let mut m = setup()?;
         m.put_u32(m.g(0x0bf2_af70), 1)?;
         m.put_u64(m.g(0x0bf2_af78), 0x60000)?;
@@ -154,6 +167,25 @@ mod tests {
         m.put_u32(0x7008c, 2)?;
         assert!(billboard(&m, OBJ, SRC).is_err());
         m.put_u64(m.g(0x0bf2_afa8), 0x80000)?;
+        assert!(billboard(&m, OBJ, SRC)?.is_none());
+        let row = 0x80070;
+        m.put_u32(row + 0x18, 1)?;
+        m.put_u64(row, 23)?;
+        m.put_u64(m.g(0x0e55_6f70), 0x90000)?;
+        m.put_u32(0x90008, 1)?;
+        m.put_u8(0x9000d, 1)?;
+        m.put_u64(m.g(0x0e55_6f80), 0xa0000)?;
+        m.put_u64(0xa0000, 23)?;
+        m.put_u8(0xa0026, 1)?;
+        m.put_u64(m.g(0x0e55_6f78), 0xb0000)?;
+        m.put_u32(0xb0004, 0x20000001)?;
+        m.put_u64(m.g(0x0e56_07f0), 0xc0000)?;
+        m.put_u8(0xc000e, 1)?;
+        m.put_u64(m.g(0x0e76_f230), 0xd0000)?;
+        m.put_u64(0xd0010, 0xe0000)?;
+        m.put_u8(0xd001c, 1)?;
+        assert!(billboard(&m, OBJ, SRC)?.is_none());
+        m.put_u8(0xd001e, 1)?;
         m.put_u8(m.g(0x0bf2_0ed3), 21)?;
         m.put_u8(m.g(0x0bf2_0ed5), 22)?;
         m.put_u8(OBJ + 0x335, 1)?;
@@ -161,7 +193,7 @@ mod tests {
         assert_eq!(billboard(&m, OBJ, SRC)?.unwrap().technique, 21);
         m.put_u8(m.g(0x0a92_00c8), 1)?;
         let b = billboard(&m, OBJ, SRC)?.unwrap();
-        assert_eq!((b.technique, b.geometry), (22, 0x80070));
+        assert_eq!((b.technique, b.textures[0]), (22, 0xe0000));
         Ok(())
     }
 

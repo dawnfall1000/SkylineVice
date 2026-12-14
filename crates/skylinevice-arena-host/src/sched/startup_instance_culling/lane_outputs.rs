@@ -12,6 +12,7 @@ const SLOTS: [usize; 5] = [0x28, 0x30, 0x38, 0x40, 0x48];
 pub(super) struct Layout {
     pub(super) offsets: Vec<u32>,
     pub(super) bytes: u32,
+    pub(super) counts: Vec<u32>,
 }
 
 pub(super) fn build(mem: &dyn TitleMemory, batch: &Prepared) -> Result<Layout> {
@@ -25,11 +26,13 @@ fn layout(mem: &dyn TitleMemory, records: &[Record]) -> Result<Layout> {
     // Only the CPU layout builder sees the original ranges. Store exclusive end
     // and packed offset by start address, with one entry per nonempty allocation.
     let mut ranges = BTreeMap::<usize, (usize, u32)>::new();
+    output.counts.try_reserve_exact(records.len())?;
     for record in records {
         // 028C7032..7058 scales the source count by repetitions. 028C7B30
         // publishes that count, so no additional phase multiplier is needed.
         record.engine_record.checked_add(0x23).context("lane count address overflow")?;
         let lanes = mem.u32_at(record.engine_record + 0x20)?;
+        output.counts.push(lanes);
         record.owner.checked_add(0x4f).context("lane slot address overflow")?;
         for slot in SLOTS {
             let start = usize::try_from(mem.u64_at(record.owner + slot)?)?;

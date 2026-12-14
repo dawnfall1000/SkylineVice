@@ -168906,6 +168906,7 @@ va	name	kind
 06349232	TestBillboardPassKindThree	code
 06349362	SelectBillboardCascadeTechnique	code
 06349650	CheckBillboardGeometryReady	code
+06349693	TestBillboardFirstTexture	code
 0634A102	LoadSynthesized8192ViewForC0_0634A102	code
 0634A1DB	LoadSynthesized256ViewForC0_0634A1DB	code
 0634A296	EmitBillboardMaterialModePacket	code
@@ -171856,6 +171857,7 @@ va	name	kind
 06509C70	ResolveBillboardGeometryViews	function
 06509C81	reference___stack_chk_guard_6509c81	code
 0650A15A	reference___stack_chk_guard_650a15a	code
+0650A191	ResolveBillboardSecondTextureSlot	code
 0650A334	call___stack_chk_fail_650a334	code
 0650A346	reference___stack_chk_guard_650a346	code
 0650A360	BindWindResourceBufferByKey	function
@@ -270823,8 +270825,12 @@ va	name	kind
 0E546060	RendererAmprRangeQueryFlag	data
 0E555D58	RetailAlternateStreamingRequestBank	data
 0E5565A8	RetailStreamingDrainOwner	data
+0E556F70	MaterialTextureKeyTrees	data
+0E556F78	MaterialTextureKeySlots	data
+0E556F80	MaterialTextureKeyNodes	data
 0E55D398	RendererCpuDefaultsFlag	data
 0E55D3C0	RendererCpuDefaultsBlock	data
+0E5607F0	MaterialTextureReferenceBanks	data
 0E639D00	RetailModeTwoGeometryClassSlots	data
 0E639D48	RetailGeometryInstanceArrayBase	data
 0E639D90	RetailModeTwoGeometryClassCapacities	data

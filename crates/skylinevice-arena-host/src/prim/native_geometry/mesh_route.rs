@@ -389,6 +389,7 @@ pub(crate) struct Program {
 
 #[derive(Default)]
 struct Cache {
+    billboard: HashMap<ProgramKey, Arc<billboard_cascade::Pair>>,
     prepared: HashMap<ProgramKey, (Arc<EffectReadiness>, MeshPass)>,
     // Negative results must pin the readiness identity just as successful programs do.
     programs: HashMap<ProgramKey, Result<Arc<Program>, (Arc<EffectReadiness>, String)>>,
@@ -434,6 +435,9 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
     });
     program.as_ref().map(Arc::clone).map_err(|(_, why)| anyhow::anyhow!("{why}"))
 }
+
+#[path = "billboard_cascade.rs"]
+pub(crate) mod billboard_cascade;
 
 /// Resolve the same mounted variation and cache entry as a direct mesh draw.
 /// No pass globals, renderer lock or active command buffer are needed here.
@@ -582,6 +586,16 @@ fn mesh_raster(device: &Device, key: [u8; 16]) -> Result<vk::PipelineRasterizati
 }
 
 fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, pass: &MeshPass, plan: &BindPlan) -> Result<Arc<SvPipeline>> {
+    build_cached(device, key, |fixed| {
+        // SAFETY: the live device owns this mesh program and descriptor plan.
+        unsafe { mesh_draw::build_pipeline(device, plan, pass, fixed, enabled) }
+    })
+}
+
+fn build_cached(
+    device: &Device, key: PipelineKey,
+    build: impl FnOnce(&FixedGraphics<'_>) -> Result<SvPipeline>,
+) -> Result<Arc<SvPipeline>> {
     {
         let cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
         if let Some(pipeline) = cache.pipelines.get(&key) {
@@ -609,7 +623,7 @@ fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, p
         samples: vk::SampleCountFlags::TYPE_1,
     };
     // Build without holding the route lock: the global sampler count can acquire the renderer pool.
-    let built = Arc::new(unsafe { mesh_draw::build_pipeline(device, plan, pass, &fixed, enabled) }?);
+    let built = Arc::new(build(&fixed)?);
     let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
     Ok(cache.pipelines.entry(key).or_insert(built).clone())
 }

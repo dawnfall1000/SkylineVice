@@ -224,18 +224,115 @@ pub(super) fn publish(
     Ok(dst)
 }
 
+fn finalized(image: usize, rec: &Recording<'_>, table: usize) -> Result<(Arc<Storage>, Arc<Receipt>)> {
+    let frame = rec.key.context("missing proxy draw frame")?;
+    let storage = storage::lookup(frame, table)
+        .with_context(|| format!("no culling storage for {frame:?} table={table:#x}"))?;
+    let receipt = storage.proxy.get().context("proxy rows not finalized")?.clone();
+    let scope = Scope { image, frame, table, device: rec.device.handle() };
+    ensure!(receipt.scope == scope, "proxy receipt scope mismatch");
+    Ok((storage, receipt))
+}
+
+fn billboard_index(batch: &Prepared, owner: usize, table: usize) -> Result<usize> {
+    let mut matches = batch.records.iter().enumerate().filter(|(_, row)| row.owner == owner);
+    let (index, _) = matches.next().with_context(|| format!("no billboard owner {owner:#x} in {table:#x}"))?;
+    ensure!(matches.next().is_none(), "ambiguous billboard owner {owner:#x} in {table:#x}");
+    Ok(index)
+}
+
+// The fifth output is source+48. Its guest address identifies a GPU
+// destination, so consume the native batch's rebased dwords instead.
+pub(crate) fn billboard_lanes(
+    image: usize, rec: &mut Recording<'_>, table: usize, owner: usize,
+    slice: u32, count: u32, alignment: u64, memory: &vk::PhysicalDeviceMemoryProperties,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    use crate::startup_reader_draws::BufferSlice;
+    use vk::{AccessFlags2 as A, PipelineStageFlags2 as S};
+    let (storage, _) = finalized(image, rec, table)?;
+    let batch = &storage.prepared;
+    let index = billboard_index(batch, owner, table)?;
+    let lanes = batch.inputs.as_ref().and_then(|i| i.lane_outputs.as_ref())
+        .context("missing billboard culling outputs")?;
+    let relative = *lanes.offsets.chunks_exact(5).nth(index).and_then(|a| a.last())
+        .context("missing billboard lane slot")?;
+    let total = *lanes.counts.get(index).context("missing billboard lane count")?;
+    let region = storage.writable_layout.lanes;
+    let range = u64::from(count) * 4;
+    let first = u64::from(slice) * u64::from(count);
+    ensure!(count > 0 && first + u64::from(count) <= u64::from(total)
+        && u64::from(relative) + u64::from(total) * 4 <= u64::from(region.bytes),
+        "billboard lane slice={slice} count={count} total={total} slot={relative}");
+    let offset = u64::from(region.offset) + u64::from(relative) + first * 4;
+    let buffer = storage.writable.as_ref().context("missing billboard lanes")?.handle();
+    if offset % alignment.max(1) == 0 {
+        return Ok(BufferSlice { buffer, offset, range, lease: storage });
+    }
+    // A subrange can start on a dword that is not a storage descriptor
+    // boundary. Copy on the recording queue and keep the original layout.
+    // SAFETY: the batch and destination are retained through frame retirement.
+    unsafe {
+        let copy = Arc::new(OwnedBuffer::allocate(rec.device, memory, range,
+            vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::STORAGE_BUFFER,
+            vk::MemoryPropertyFlags::DEVICE_LOCAL)?);
+        (rec.retain)(storage)?;
+        (rec.retain)(copy.clone())?;
+        let barrier = [vk::MemoryBarrier2::default()
+            .src_stage_mask(S::COMPUTE_SHADER | S::ALL_TRANSFER)
+            .src_access_mask(A::SHADER_STORAGE_WRITE | A::TRANSFER_WRITE)
+            .dst_stage_mask(S::COPY).dst_access_mask(A::TRANSFER_READ)];
+        rec.device.cmd_pipeline_barrier2(rec.command,
+            &vk::DependencyInfo::default().memory_barriers(&barrier));
+        rec.device.cmd_copy_buffer(rec.command, buffer, copy.handle(),
+            &[vk::BufferCopy { src_offset: offset, dst_offset: 0, size: range }]);
+        // prepare_reads supplies the transfer to vertex dependency.
+        Ok(BufferSlice { buffer: copy.handle(), offset: 0, range, lease: copy })
+    }
+}
+
+fn billboard_offset(base: u32, bytes: u32, relative: u32, count: u32, segment: u32) -> Result<u64> {
+    // 028C7274 copies 24-byte rows, including a final sentinel at count - 1.
+    const STRIDE: u32 = 24;
+    ensure!(segment < count.saturating_sub(1), "billboard segment {segment} outside {count} rows");
+    let length = count.checked_mul(STRIDE).context("billboard span overflow")?;
+    ensure!(base % 4 == 0 && relative % STRIDE == 0
+        && relative.checked_add(length).is_some_and(|end| end <= bytes)
+        && base.checked_add(bytes).is_some(), "invalid billboard span {relative}+{length} in {base}+{bytes}");
+    // The full span fits including the sentinel, so every selected row fits.
+    Ok(u64::from(base + relative + segment * STRIDE))
+}
+
+/// 0650A540 mode 1 consumes the first five dwords of the owner+58h row.
+/// Use the same device-local copy that culling updated in this frame.
+pub(crate) fn billboard_row(
+    image: usize,
+    rec: &mut Recording<'_>,
+    table: usize,
+    owner: usize,
+    segment: u32,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    let (storage, _) = finalized(image, rec, table)?;
+    let batch = &storage.prepared;
+    let index = billboard_index(batch, owner, table)?;
+    let inputs = batch.inputs.as_ref().context("missing billboard culling inputs")?;
+    let span = inputs.item_row_spans.chunks_exact(2).nth(index).context("missing billboard span")?;
+    let rows = storage.writable_layout.item_rows;
+    let offset = billboard_offset(rows.offset, rows.bytes, span[0], span[1], segment)?;
+    let buffer = storage.writable.as_ref().context("missing billboard writable rows")?.handle();
+    Ok(crate::startup_reader_draws::BufferSlice {
+        buffer, offset, range: std::mem::size_of::<vk::DrawIndexedIndirectCommand>() as u64,
+        lease: storage,
+    })
+}
+
 pub(crate) fn proxy_rows(
     image: usize,
     rec: &mut Recording<'_>,
     table: usize,
     arguments: ProxyArguments,
 ) -> Result<ProxyRows> {
-    let frame = rec.key.context("missing proxy draw frame")?;
-    let storage = storage::lookup(frame, table)
-        .with_context(|| format!("no culling storage for {frame:?} table={table:#x}"))?;
-    let receipt = storage.proxy.get().context("proxy rows not finalized")?;
-    let scope = Scope { image, frame, table, device: rec.device.handle() };
-    ensure!(receipt.scope == scope, "proxy receipt scope mismatch");
+    let (storage, receipt) = finalized(image, rec, table)?;
+    let frame = receipt.scope.frame;
     let batch = &storage.prepared;
     let (command, mapped) = match arguments {
         ProxyArguments::Shared(row) => {
@@ -280,6 +377,25 @@ pub(crate) fn proxy_rows(
 mod tests {
     use super::*;
     use ash::vk::Handle;
+
+    #[test]
+    fn billboard_row_uses_relative_span_and_excludes_sentinel() {
+        assert_eq!(billboard_offset(32, 96, 24, 3, 0).unwrap(), 56);
+        assert_eq!(billboard_offset(32, 96, 24, 3, 1).unwrap(), 80);
+        assert!(billboard_offset(32, 96, 24, 3, 2).is_err());
+        assert!(billboard_offset(32, 96, 24, 1, 0).is_err());
+        assert!(billboard_offset(32, 96, u32::MAX, 0, 0).is_err());
+        assert!(billboard_offset(32, 95, 24, 3, 0).is_err());
+    }
+
+    #[test]
+    fn billboard_row_rejects_misalignment_and_overflow() {
+        assert!(billboard_offset(2, 96, 24, 3, 0).is_err());
+        assert!(billboard_offset(32, 96, 4, 3, 0).is_err());
+        assert!(billboard_offset(0, u32::MAX, 0, u32::MAX, 0).is_err());
+        assert!(billboard_offset(0, u32::MAX, u32::MAX - 15, 2, 0).is_err());
+        assert!(billboard_offset(u32::MAX - 3, 96, 24, 3, 0).is_err());
+    }
 
     #[test]
     fn proxy_draw_barrier_covers_indirect_storage_and_uniform_texel_reads() {

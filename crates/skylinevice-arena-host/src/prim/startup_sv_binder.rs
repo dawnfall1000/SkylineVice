@@ -1392,7 +1392,7 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
         let dim = match (&b.source, b.stages) {
             (Source::CaptureImageBank, vk::ShaderStageFlags::COMPUTE) => ImageDim::D2,
             (Source::MaterialImageBank | Source::CascadeMeshImage, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
-            (Source::CascadeRippleImages(count), vk::ShaderStageFlags::MESH_EXT) => {
+            (Source::CascadeRippleImages(count), vk::ShaderStageFlags::MESH_EXT | vk::ShaderStageFlags::VERTEX) => {
                 ensure!(*count != 0, "empty cascade ripple image bank at binding {}", b.binding);
                 ImageDim::D2
             }

@@ -75,6 +75,39 @@ pub(super) fn input(
     plan: &BindPlan,
     programs: &[binder::StageProgram<'_>],
 ) -> Result<Option<NativeBinding>> {
+    resolve(m, image, key, b, plan, programs, || {
+        world_proxy::caster_key(m, obj)
+    })
+}
+
+pub(super) fn billboard(
+    m: &dyn TitleMemory,
+    image: usize,
+    wind_key: u64,
+    key: SlotKey,
+    b: &PlannedBinding,
+    plan: &BindPlan,
+    programs: &[binder::StageProgram<'_>],
+) -> Result<Option<NativeBinding>> {
+    if !matches!(
+        (key.table, key.stage, key.dword),
+        (Table::A, 1, 0) | (Table::B, 0, 184)
+    ) {
+        return Ok(None);
+    }
+    // VS17 takes its key from the selected billboard record at +10h.
+    resolve(m, image, key, b, plan, programs, || Ok(Some(wind_key)))
+}
+
+fn resolve(
+    m: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+    b: &PlannedBinding,
+    plan: &BindPlan,
+    programs: &[binder::StageProgram<'_>],
+    resource_key: impl FnOnce() -> Result<Option<u64>>,
+) -> Result<Option<NativeBinding>> {
     let semantic = match (key.table, key.stage, key.dword) {
         (Table::A, 0, 96) => 0x0C2F_CF58,
         (Table::A, 1, 0) => 0x0D6F_F2D0,
@@ -102,7 +135,7 @@ pub(super) fn input(
         // 00924BDB and 0648EDA6 pass this texture into 009316C0.
         m.global_ptr(0x0C02_F0E8)?
     } else {
-        let Some(resource) = world_proxy::caster_key(m, obj)? else {
+        let Some(resource) = resource_key()? else {
             return Ok(None);
         };
         caster_wind_map::owner(m, resource, key.table)?
