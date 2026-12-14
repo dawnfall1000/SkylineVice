@@ -82,6 +82,8 @@ pub(crate) struct StartupFirstFrame {
     pub(crate) roots: Option<StartupFrameRoots>,
     pub(crate) primary: Option<(SharedOutput, RecordedPrimary)>,
     pub(crate) regular_pass: Option<RecordedRegularPass>,
+    /// U2: the world frame begun by job 62 (`06F684EA`) and its terminal output write.
+    pub(crate) world_frame: Option<sv_frame::startup_regular_finish::WorldFrame>,
     pub(crate) regular_snapshot: Option<Viewport>,
     pub(crate) regular_ui: Option<startup_regular_ui::RegularUiState>,
     pub(crate) regular_inherited_defaults: Option<StartupWorkerDefaults>,

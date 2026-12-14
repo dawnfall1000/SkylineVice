@@ -78,6 +78,23 @@ def main(path):
                                patch, read_pe)
     assert n == 5 and len(patches) == 5 and set(iats) == {
         m.EXPORT_WRAPPER, m.EXPORT_CLEANUP, m.EXPORT_MODE, m.EXPORT_FINISH}
+    # U2: the third copy calls its own world-frame owners, never the regular 01A1E520 owners,
+    # and both are new arena exports.
+    assert m.EXPORT_MODE == b"skylinevice_set_world_frame_end_range"
+    assert m.EXPORT_FINISH == b"skylinevice_finish_and_present_world_frame"
+    assert m.REGULAR_EXPORT_MODE not in iats and m.REGULAR_EXPORT_FINISH not in iats
+    assert m.EXPORTS == (m.EXPORT_MODE, m.EXPORT_FINISH)
+    arena = (_SV_START / "installers/abi/attach_ps5_arena.py").read_text(encoding="utf-8")
+    assert "+ THIRD_FINISH_EXPORTS" in arena, "world-frame exports are not in the arena import list"
+    rust = (_SV_START.parents[1] / "crates/skylinevice-arena-host/src/abi/startup_world_frame_end.rs").read_text(encoding="utf-8")
+    for name in m.EXPORTS:
+        assert f'pub unsafe extern "sysv64" fn {name.decode()}(' in rust, name
+    # each native thunk calls through the IAT slot of its world owner
+    for (elf, _), export in ((m.MODE, m.EXPORT_MODE), (m.FINISH, m.EXPORT_FINISH)):
+        base = patches[elf + 0x10000]
+        code = scene[base - SCENE:]
+        at = code.find(b"\xff\x15")
+        assert at >= 0 and base + at + 6 + struct.unpack_from("<i", code, at + 2)[0] == iats[export], export
     # mode/finish thunks: every e8/e9 rel32 lands on stock callee or site+5
     for (elf, _), stock in ((m.MODE, m.MODE_STOCK), (m.FINISH, m.FINISH_STOCK)):
         site = elf + 0x10000

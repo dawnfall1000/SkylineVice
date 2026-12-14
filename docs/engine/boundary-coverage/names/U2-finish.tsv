@@ -1,0 +1,4 @@
+va	name	kind	comment
+0x06f684ea	HairWorldFrameBeginCall	site	U2 role (existing name): job 62 world-frame begin; native begin skylinevice_begin_startup_frame (non-admitted) then begin_world_frame_primary acquires and clears the primary lease of (output generation, frame.output_slot); identified by the innermost stock-job scope fn 06F684C0
+0x06f70af5	call_SetRegularFinishMode_third_copy	site	U2 role (existing name): SwitchRetailLegacyCommandRange(ctx,192) of job 64 = world frame end range; native owner skylinevice_set_world_frame_end_range (range 192 outside a native job: no-op, frame.mode = C0)
+0x06f70b41	call_FinishRetailFrameEnd_third_copy	site	U2 role (existing name): FinishRetailFrameEnd(RendererStartupOwner) of job 64 = world frame finish and present; native owner skylinevice_finish_and_present_world_frame (presents the primary lease; logs "world frame presented without a terminal write (job 30 not native)" when no pass wrote it)
