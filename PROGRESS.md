@@ -25,6 +25,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - First in-game world frame presented (boot live1s)
+- integ/live1: U1 (job thunks -> body VA), U2 (world-frame finish/present owners on 06F705E0, primary lease at job 62), O3/V (60 MV-15 im draws recorded into native SCENE_COLOR), MV-08 refused steps omitted by name. Job 36 (03180380) moved from stock to unowned-skip (null-context C bind 031805C6, contract Y pending); post-primary camera activation takes the stock arm on world frames.
+- live1s: world frame epoch 1225 presented (clear colour: job 30 post chain/HUD not native yet, logged by name). Next frame stops at the geometry replica rotation (brief Z). Post chain fan-out starts with W0 (contract U3).
+
 ### 2026-12-14 - First in-game MainView job completes natively (boot live1l)
 - integ/live1 (after d26fdae3f + billboard null-owner fix): 0369E590 runs to its end for the first time: MV-08 (CS131/121/132-134/136), MV-15 (gate fixed; horizon lights and 58 im records omitted by name pending O3), MV-16 (reveal omitted by name: classifier CS123-130 and ~30 reveal bindings not native, contracts N/Q/R). Billboard casters bind the null descriptor where stock stores a null V# (063487D0).
 - Stop: in-game frame end through RunRetailSchedulerFrameCallbackThird 06F705E0 -> skylinevice_set_regular_finish_mode refuses ("missing regular UI state": the menu's regular UI route did not run this frame). Contract S (in-game frame end / presentation) in progress. PO-01..PO-28 emitted nothing.

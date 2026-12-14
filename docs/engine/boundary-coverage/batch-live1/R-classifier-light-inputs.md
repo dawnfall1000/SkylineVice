@@ -1,0 +1,229 @@
+# R: classifier light inputs (CS123 light arrays, CS124 N1, row 88 aux state)
+
+Static design, no code changed. Worktree `G:/sv-wt/integ` (integ/live1, HEAD d26fdae3f). Paths below are relative to `crates/skylinevice-arena-host/src/post/native_lighting/` unless noted. ELF = `_decomp/ps5-retail/eboot.elf`, VAs are ELF VAs. Tags: [ELF] checked against bytes/pseudo-C/disassembly in this session, [WT] read in the worktree, [INF] inference, [OPEN] unverified.
+Parent contract: `docs/engine/boundary-coverage/batch-live1/N-mv16-reveal.md` (sections 4.1, 4.2, 5.4, 6, 8).
+
+## 0. Corrections to contract N (from this pass)
+
+1. `0643B3A0` light records are at `ptr + 80*k` (the `+64` is the loop register bias). Fields: float4 at `+0x00`, float4 at `+0x10`, axis rows `+0x20/+0x24/+0x28`, `+0x30/+0x34/+0x38`, `+0x40/+0x44/+0x48`, mask byte at `+0x0C`. N 4.1 step 2 (`+0x20/+0x2C/+0x38/+0x44`) is wrong. [ELF 0643B3A0 loop, `[rax-0x40..rax+8]`, `[rax-52]` with rax = base+64]
+2. The mask array is **one u32 per light** (`1 << byte`), uploaded as `2n` R16_UINT texels (`2*v169` bytes = `4n`). It is fully written for all `n` lights; there is **no uninitialized tail**. N 4.1 step 2 ("u16 mask, tail is uninitialized stack") is wrong. [ELF `v175[v28/2] = 1 << v84`, `v28 += 2`, `v175` is `_DWORD[704]`]
+3. `ymmword_BE770E0` bank index `idx` is the **high dword of the qword at 0E6B6FE8** (`RetailUpdateThreadBufferIndex`), the same `packed >> 32` that `light_live::record` already reads (`light_live.rs:388-389`). [WT, ELF]
+4. `0643AA30`'s `aux` is `*(u64*)0CC360C0` (`CascadeShadowAuxStateRecordRoot` is a pointer slot, loaded `mov r13,[rip+..]` at `643AB97`). [ELF]
+5. Existing `ClassifierN1::upload` rejects the Access that `light_live` already produces (stage mismatch, section A.5). [WT]
+
+## A. N1 / numeric upload for CS124 (design)
+
+### A.1 What exists [WT]
+
+- `light_live::record` (`light_live.rs:375`, MV-08 seq 86, `passes.rs:193-194` via `NativeStep::TiledFrame{parity,laser}` planned at `passes.rs:458-463`) builds the sorted `batch`, freezes `batch.consumer_manifest = proxy readers + infiniteRR` (`:526-550`), then `record::uploads::upload(&mut ring.ring, &batch, &batch.consumer_manifest, RecorderPrivate)` (`:563-568`), `ring.flush()` at `:566`, and parks `PendingLights{key,batch,_uploads}` in `LiveLighting.pending` (`:29-34, :917-927`, via `startup_output::with_lighting`, `startup_output.rs:4202`).
+- `uploads::upload` checks `consumer_manifest == actual_bound_readers` and calls `preflight_numeric_readers` (`record_uploads.rs:81-107`). That preflight **already admits** `cascadeshadows_classify`, selector 2, variation 1, stages `[(5,124)]` (`stage_transform.rs:327-335`) and its PINS.
+- `batch.resources[i].texture0` is `Option<ResourceLease<CpuSource>>`, aligned with sorted `batch.numeric[i]` (`record_uploads.rs:87-91` asserts equal lengths). Sampled ones carry `Access::Image{stage: COMPUTE_SHADER|FRAGMENT_SHADER, access: SHADER_SAMPLED_READ, layout: SHADER_READ_ONLY_OPTIMAL, reads_old: true}` (`light_live.rs:131-141`).
+- `ClassifierN1::upload(ring, &LightUploads, &[Option<Access>])` (`record_n1.rs:21`): needs `uploads.numeric` (`:29-32`), `numeric.range == len*512` (`:34-38`), dedups textures by (generation,image,view,range) (`:67-90`), writes remap (12 B/row) and count (4 B) to the ring (`:104-108`). `prepare_balance` (`cascade_record.rs:1460`) consumes it. `prepare_cpu_with_existing` shows the intended call (`integration_cpu.rs:136-151`) but has no live caller.
+
+### A.2 Problem and fix summary
+
+CS124 is not in the reader set when `light_live` uploads, and the N1 slices are never made. Required changes, all in the producer, no stock CPU guarded:
+
+1. **Decide CS124 membership at seq 86, before the upload.** CS124 is recorded iff the range-70 row 99 arm runs: `0643BEE0` at `036A7BC9`, only if `owner+0x108 == 1` (`036A7BA2`) [ELF per N §2]. That is the same predicate `select::shadow_resolve(s) == AsyncReveal || AsyncOther` for "async classifier" (`select.rs:150-163`: `scene_flags&1`, `classifier_owner != 0`, `classifier_async == 1`); note bank bit 2 only picks reveal vs directional finalizer, it does not gate CS124. Add `classifier: bool` to `NativeStep::TiledFrame` (`passes.rs:458-463`, `plan()` has `LightingSnapshot s`; compute `s.scene_flags&1 != 0 && s.classifier_owner != 0 && s.classifier_async == 1`) and thread it through `passes.rs:194` into `light_live::record(..., classifier)`. Do **not** reuse `title::LightingSnapshot{..Default::default()}` (`light_live.rs:524-527` area builds a default snapshot for `laser_arm`; it carries no classifier state).
+2. **Add the CS124 reader to `batch.consumer_manifest`** right after the infiniteRR push (`light_live.rs:537-550`), when `classifier && count != 0`:
+   ```rust
+   // stage_transform.rs, new, next to proxy_readers (:127)
+   pub(crate) fn classifier_reader(db: &EffectReadiness, publication: u64, selector: u16) -> Result<SelectedPass>
+   //  effect "cascadeshadows_classify", selector, variation = ShadowProgram::Classifier(BalanceCost).spec()?.variation,
+   //  stages = vec![checked_stage(db, StageId{family:5, ordinal:124})?]   (pass id from effect.pass(selector, variation) PassStages::Compute(id))
+   //  then checked_pass(db, &reader)? and preflight_numeric_readers(RecorderPrivate, &[reader.clone()])?
+   ```
+   `db = startup_post_services::effect_readiness("cascadeshadows_classify")?` (same helper as `light_live.rs:521-525`); `mounted_publication = Arc::as_ptr(&db) as u64` (same convention as `:524, :543`). `selector` must be the live technique index that `validate_balance_selection` (`cascade_record.rs:1660-1677`) and `prepare_inner` (`:1308-1318`, technique name == `spec.technique`) check; the preflight pins selector 2 (`stage_transform.rs:329-331`). If the live selector differs, refuse by name here (log once, no CS124 reader) rather than edit the pin blindly [OPEN: confirm selector 2 in a boot log line; the preflight pin is the only evidence].
+   `upload()` then accepts the longer manifest unchanged (visibility stays `RecorderPrivate`; CS124 is a private reader of `738C9838`, never published through D6FF2F0).
+3. **Build the N1 in the same ring epoch, after `upload` and before `ring.flush()`** (`light_live.rs:563-566`; `ClassifierN1::upload` writes ring bytes, so it must precede the flush, and the ring must not be rewound after commands reference it, `record_uploads.rs:78-79`):
+   ```rust
+   let upload = uploads::upload(&mut ring.ring, &batch, &batch.consumer_manifest, RecorderPrivate);   // existing
+   let n1 = match (&upload, classifier && count != 0) {
+       (Ok(u), true) => {
+           let tex = batch.resources.iter().map(|r| match r.texture0.as_ref().map(|t| &t.native) {
+               None => Ok(None),
+               Some(CpuSource::Sampled(a)) => Ok(Some(a.clone())),
+               Some(CpuSource::PendingAcceleration) => bail!("CS124 texture0 is an unresolved acceleration selection"),
+           }).collect::<Result<Vec<_>>>()?;
+           Some(Arc::new(ClassifierN1::upload(&mut ring.ring, u, &tex)?))
+       }
+       _ => None,
+   };
+   ring.flush()?;                                     // existing
+   ```
+   Same `epoch`/`FrameIdentity` as `light_live.rs:~395` (`frame.publication = epoch.epoch()`), so `uploads.frame == classifier.frame`; row 99 must build every CS124 `ImageInput`/`BindingPacket` with `classifier.frame` (`prepare_balance` passes `frame` to `prepare_bindings`).
+4. **Retain and publish in `PendingLights`** (`light_live.rs:29-34`): add `classifier: Option<Arc<ClassifierN1>>`; set at `:917-927`. Add
+   ```rust
+   impl LiveLighting { pub(crate) fn classifier(&self, key: FrameGeneration) -> Result<Arc<ClassifierN1>> }  // ensure pending.key == key; Err("CS124 N1 not produced this frame")
+   ```
+   Row 99 (cascade step in `cascade_live.rs`) fetches it with `startup_output::with_lighting(epoch, |o| o.classifier(epoch))`. Do not use `accept()` (`light_live.rs:43-53`): it runs at final submission, after row 99 is recorded. Also keep `pending` alive until `accept`; `_uploads` already pins the numeric `RingSlice` leases, `ClassifierN1.numeric` clones the same lease (`record_n1.rs:109`), which `validate` checks by `Arc::ptr_eq` (`:141-169`).
+5. **Fix the stage check** `record_n1.rs:63`: `*stage == COMPUTE_SHADER` rejects every light texture (`light_live.rs:134-135` sets `COMPUTE|FRAGMENT`). Change to `stage.contains(COMPUTE_SHADER)`, matching `Access::covers` (`record.rs:394`). The dedup key (`:78-86`) already excludes stage.
+6. **PendingAcceleration** can only occur on `resource2` (`light_live.rs:225`), never on texture0; the `bail!` above is defensive.
+7. **Empty-light frames** (`count == 0`): `numeric` is `None` (`record_uploads.rs:110`) so `ClassifierN1::upload` fails at `record_n1.rs:29-32`. Stock CS124 still runs with the last published `738C9838`. Use `prepare_cpu_with_existing`'s `ExistingNumeric` path (`integration_cpu.rs:124-128`, `record_uploads.rs:14-31`): keep the previous frame's retained numeric slice in `LiveLighting` (`last_numeric`), and only if it is the same frame identity (`existing.frame == frame`); otherwise skip CS124 by named refusal (`record_n1.rs` precondition) and let the frame continue. [OPEN: the first frame of a world has no previous numeric; decide skip vs 1-light zero record after a boot log of `count`.]
+
+### A.3 Lifetimes and order
+
+| Step | Where | Order constraint |
+|---|---|---|
+| reader set frozen incl. CS124 | `light_live.rs:~537-551` | before `uploads::upload` (`record_uploads.rs:92-100` checks manifest equality) |
+| numeric upload | `light_live.rs:563` | `ring.enter_frame(epoch)` first (`:562`) |
+| N1 remap + count upload | after `:563`, before `ring.flush()` (`:566`) | in the same ring epoch; never after commands reference earlier pages |
+| N1 retained | `PendingLights.classifier` | until `accept` at final submit (`light_live.rs:43-53`) or `discard` |
+| CS124 recorded | row 99 `036A7BC9`, after CS123 (row 89) and clear | `LiveLighting::classifier(key)`; texture `Access` generations already validated (`record_n1.rs:55`) |
+
+Each unique texture in `classifier.textures` needs a sampled `InputUse` with its real `WrittenDependency`, bound as separate array elements of the `RuntimeSampledImageArray` descriptor (`cascade_record.rs:1431-1451`, `classifier_texture_matches` `:1591`). Binding/`BindingPacket` maker for CS124 goes in `cascade_live.rs` next to the CS131 maker (`:309`) and the generic makers (`:1095, :1246`).
+
+## B. `0643B3A0` light-array build (7DB0A16B @ owner+0xAC, 8360B569 @ owner+0xAE)
+
+New module `shadow_light_arrays.rs` (suggested), pure function, golden-tested against a boot dump of one record (N §9.4). Called from the row-89 CS123 step before the CS123 `BindingPacket` is built.
+
+### B.1 Inputs [ELF 0643B3A0 `0643B3A0.c:129-293`]
+
+| Input | Read |
+|---|---|
+| `idx` | `hi32(*(u64*)0E6B6FE8)` |
+| `count` | `u32 @ 0BE770E0 + 16*idx + 4` |
+| `ptr` | `u64 @ 0BE770E0 + 16*idx + 8` (array of 80-byte records at `ptr + 80*k`) |
+| view matrix rows `m0,m1,m2` (float4 each) | `0BE85980 + 13152*bank + {0x5E10, 0x5E20, 0x5E30}`, `bank = (u32)g_CascadeCameraBankParity(0BED0A50) ^ ((u32@(tls-0xF0) & 6) != 0)`. Use the job's `env.tls` (`light_live.rs:~382`). [INF: parity is a 32-bit int; `select.rs` writes the same bank as `parity ^ 1` for the render thread; use the TLS formula, log the value once] |
+| camera origin | `cam = *(u64*)(tls-0x20)`; 16 bytes at `cam+0x400`; decode with existing `shadow_quads::camera_origin(packed)` (`shadow_quads.rs:65-75`): `o.x = fma(i16@12, 32, f32@0)`, `o.y = fma(i16@14, 32, f32@4)`, `o.z = f32@8`, `o.w = f32@12-lane`. Shuffle table `09AAAED0 = 00 00 0C 0D 00 00 0E 0F` x2, scale `09AABB80 = (32,32,0,0)`. [ELF bytes read] |
+| constants | `0.5f = 09C7B784 (3F000000)`, abs mask `09C7DDC0 = 7FFFFFFF`. [ELF bytes read] |
+
+### B.2 Sizes
+
+`v18 = 2*count` (u32 wrap); `v169 = v18 < 0x578 ? v18 : 1400` (texel count, `= 2n`, `n = min(count,700)` since count ≤ 700 gives `2count ≤ 1400`; count > 700 clamps to 1400 texels = 700 lights, **loop count is `ceil(v169/2)`**, not `count`). If `v18 == 0`: no loop, `v169 = 0`.
+Outputs:
+- `A` (word `+0xAC`, id 7DB0A16B): `12 * v169` bytes = `24*n`, pre-zeroed to `12*v169` (only when `v18 != 0`), typed-buffer format **6** (R32G32B32, float per the arithmetic), stride 0, upload via `UploadAndBindTransientBufferViewDcb` then `ReplaceLegacyTextureSlotRefAndRelease` (`0643B3A0.c:279-282`).
+- `B` (word `+0xAE`, id 8360B569): `2 * v169` bytes = `4n`, format **42** (R16_UINT), stride 0 (`:289-292`).
+- `owner+0x100 = v169` (`:293`). This value must also be the `+0x100` field of the 0x50 constants (`shadow_quads::classifier_constants`, N 5.4); CS121/122 used 0.
+- Words are guarded by `owner[0xAC]!=0` / `owner[0xAE]!=0` (u16 at `a1+86*2`, `a1+87*2`), i.e. native does the same only if the reflected CS123 descriptors exist.
+
+### B.3 Loop (per light `k = 0..ceil(v169/2)`, `R = ptr + 80*k`) [ELF `0643B3A0.c:196-268`]
+
+All lane arithmetic is binary32; **`mulps` rounds, `vfmadd*` is fused (single rounding)**. Use `f32::mul_add` for fused ops and keep order.
+
+```text
+// prologue (once)
+C0 = (m0.x, m1.x, m2.x, 0)   C1 = (m0.y, m1.y, m2.y, 0)   C2 = (m0.z, m1.z, m2.z, 0)      // unpcklps/unpckhps transposes, w lanes zero
+xf(v)  = lane-wise: fma(C2, v.z, fma(C1, v.y, C0 * v.x))                                 // mulps, then two vfmadd231ps
+o      = shadow_quads::camera_origin(cam+0x400)
+T      = -fma(C2, o.z, fma(C1, o.y, C0 * o.x))                                           // vfnmsub231ps: -(C2*o.z) - t, single rounding
+
+// per light
+a0 = f32x3 @ R+0x20/+0x24/+0x28;  a1 = @ R+0x30/+0x34/+0x38;  a2 = @ R+0x40/+0x44/+0x48
+A0 = xf(a0)  A1 = xf(a1)  A2 = xf(a2)                                                      // 4-lane vectors
+P0 = f32x4 @ R+0x00;  P1 = f32x4 @ R+0x10
+c  = (P1 + P0) * 0.5          // vaddps then vmulps
+h  = (P1 - P0) * 0.5          // vsubps then vmulps
+Cv = fma(A2, c.z, fma(A1, c.y, c.x * A0))                                                 // xmm12
+E  = fma(|A2|, h.z, fma(|A1|, h.y, h.x * |A0|))                                           // |.| = and 0x7FFFFFFF
+V  = Cv + T
+mn = (Cv - E) + T            // vsubps then vaddps
+mx = V + E
+// outputs
+out[24k + 0..16]  = (mn.x, mn.y, mn.z, mx.x)       // vinsertps imm 0x30: lane3 <- mx lane0
+out[24k + 16..24] = (mx.y, mx.z)                   // vshufps 0xE9 then vmovlps
+mask32[k]         = 1u32 << (byte @ R+0x0C & 31)   // shl by cl, 5-bit masked [INF on masking]
+```
+Texel reading: array `A` texel `2k` = `mn.xyz`, texel `2k+1` = `(mx.x, mx.y, mx.z)`; array `B` u16 texel `2k` = low half of `mask32[k]`, `2k+1` = high half (mask bit position ≥16 appears in the odd texel). When `v169` is odd-clamped never occurs (always even).
+
+### B.4 Native wiring
+
+- Reads: `TitleRead` (`title.rs:64-110`) for globals/TLS/records (`Addr::Global(0xBE770E0)`, `Addr::Ptr(ptr)`; read `80*n` bytes in one call). A failed read is a named error, never zeros.
+- Uploads: write both to the frame ring (`FrameRing::write`) as texel-buffer views; formats R32G32B32_SFLOAT (6) and R16_UINT (42). [OPEN: R32G32B32 uniform texel buffer is not a mandatory Vulkan format feature; check the device. If absent, lower the descriptor as a raw `StorageBuffer` with stride 12 through the shader hints rather than repacking to RGBA.] Barriers: host/transfer write to compute read.
+- `count == 0`: `v169 = 0`; stock uploads 0 bytes. Native binds a 16-byte zero dummy slice (no read happens: CS123 indexes `< owner+0x100`). [OPEN: confirm with `owner+0x100` boot log]
+- Capture at row 89 (`036A51D5`), not at reveal (N §8 step 2); per-frame, keyed by `FrameGeneration`, stored beside `Arc<QuadUpload>` in the CS123 prerequisites.
+- Stock side effects of `0643B3A0` outside this contract: `0298FF80`, `064398F0`, the `0x50` constants publish at word `+0xA2`, the typed binds (N 4.1 steps 4-5).
+
+## C. `0643AA30` (row 88, `036A51C6`) port spec
+
+Signature `(owner = a1, ctx = rsi)`; CPU only. [ELF disassembly `643AA30..643AC8E`]
+
+```text
+if owner[0x124] != 1 { v24 = 4; v23 = true }                                  // LABEL_14, 643AB8E
+else {
+  S = *(u64*)(owner+0xB0)                         // typed-buffer shell state
+  v9 = *(i32*)(S+80); e = 16 * RendererFrameEpoch (0E7BB964)
+  if v9 < 0 && ((v9 ^ e) & 0x7FFFFFF0) != 0 {
+      d = if (*(u32*)(S+84) & 8) == 0 { 3 } else { 1 }
+      n = (((v9 + 1) & 0xF) as u8) % d        // 643AC0A..643AC21: d = 2*((flags&8)==0)+1
+      CAS(S+80, expected v9, new n); v9 = n   // result ignored
+  }
+  s = v9 & 0xF
+  *(u32*)(S+80) = s | e | 0x80000000
+  serial = if (u32@(tls-0xF0) & 6) != 0 { *(i32*)g_retailApplicationRootSerialPointer } else { RetailApplicationFrameSerial }
+  *(u32*)(S + 4*s + 64) = 2*serial + 1
+  if *(u8*)(S+84) & 8 { *(u8*)(ctx+74020)=1; WaitRendererStampOrContextArm(ctx) }
+  req = zeroed 0x3D bytes, req[0x3C] = 1
+  if LockRetailDynamicRingSlotForCpu(S, &req) {                                // 0133CA50
+      f = *(f32*)req.ptr
+      aux = *(u64*)0CC360C0
+      owner+0x12C = f
+      d = f - *(f32*)(aux + 0x1B4 + 4*aux[0x18F])
+      m = min(1.0 /*InitialAuxiliaryClearOne*/, d)                             // vminss(1.0, d)
+      cond = !((d < 0) || (m == 0))
+      v24 = 3*cond + 1                                                         // 1 or 4
+      v23 = 0.25 /*09C7B2D8*/ > f                                              // seta
+  } else { v24 = 4; v23 = true }
+}
+aux = *(u64*)0CC360C0
+aux[0x18C] = 0
+s = dword 0ADB07DC
+ok = if s != 0 { if sub_C1CD10(s) {  h = sub_16675A0(s, 0); if h != 0 { true } else { sub_143690(dword 0ADB07E4) } } else { sub_143690(dword 0ADB07E4) } }
+     else { sub_143690(dword 0ADB07E4) }                                       // 643AB97..643AC5F, ok is the "al" tested at 643ABBF
+if !ok || *(u32*)(aux + 0x188) == 5 {
+    *(u32*)(aux + 0x180) = v24
+    aux[0x18C] = aux[0x1C1] & v23 as u8
+}
+```
+(Pseudo-C's `v23 = !(v15|v16)` is a decompiler artifact; the instruction is `seta r14b` after `vucomiss xmm1(0.25), xmm3(f)` at `643AB7C`.)
+
+### C.1 Port decision
+
+- `sub_C1CD10`, `sub_16675A0`, `sub_143690` are large engine handle/state queries (callers across the whole title). **Do not port them.** Call the original `0643AA30` through the ELF image from the native step exactly as `light_live` calls `062FBA30` (`light_live.rs:~460`: `transmute(m.global(0x62fba30))` through `ProducerBorrow`). Arguments: `rdi = owner` (`[0BE846A8]`), `rsi = ctx`. It is CPU only on the raster arm (`owner[0x124] != 1`), which needs no renderer context at all.
+- **Live arm is raster** (N §9.2): the only values written are `aux+0x180 = 4` and `aux+0x18C = aux[0x1C1] & 1`, guarded by the handle predicate above. A native-only fallback if the stock call cannot be hosted: perform exactly that raster-arm write only after reading the same three predicates through the stock functions; do not guess the predicate.
+- **Ray arm (`owner[0x124] == 1`)** reads a GPU-written float via `LockRetailDynamicRingSlotForCpu` and rotates the `owner+0xB0` shell with `WaitRendererStampOrContextArm`. This needs the `CreateRetailTypedBufferTripleShell` owner and a timeline wait, neither of which exists natively. Refuse by name (log once: `0643AA30 ray arm owner[0x124]==1 has no native typed-buffer shell`), do not run the stock call on that arm, and let the frame continue with aux unchanged.
+- Place the step before row 89 (`036A51D5`) and after the range-70 classification step (seq 87, `036A518B`), as `NativeStep::ClassifierAuxState` in `passes.rs` (after `CascadeTiles`, `passes.rs:197`). Log once the pair `(owner[0x124], aux+0x188, aux+0x180 before/after, aux+0x18C)`.
+- `aux+0x180 / +0x18C` readers: the `owner[0x124]` consumers (`0643BEE0` ray flag `aux+8 >= 5` uses `+0x248`, not these) [OPEN: first reader of `+0x180` not located in this pass].
+
+## D. Where the CS124 `SelectedPipeline` is built
+
+Not at seq 86 (the texture count is known there, but the pipeline is only needed at row 99, and the reflection binding is needed first). Build it in the row-99 cascade step in `cascade_live.rs`, lazily, from the N1 retained by section A:
+
+```text
+fn balance_pipeline(image, db: &Arc<EffectReadiness>, n1: &ClassifierN1, sel: &Arc<SelectedPass>) -> Result<Arc<SelectedPipeline>>
+ 1. hints = ReflectOptions::default(); hints.comp_hints.insert(ResourcePath::user(2,0x620).key(), Comp::Uint)   // cascade_record.rs:1352-1357, required by prepare_balance :1479-1491
+ 2. arrays = BTreeMap::new();
+    if !n1.textures.is_empty() {
+        let probe = stage_transform::lower_selected_variant(db, sel, &hints, features, false /*textureless*/, false)?;   // stage_transform.rs:434
+        let binding = probe[0].descriptors.iter().find(RuntimeSampledImageArray).binding;
+        arrays.insert((0, binding), n1.textures.len() as u32);                                                         // record.rs:35, :86-100
+    }                                                                              // empty textures: arrays stays empty -> textureless variant (record.rs:64-68)
+ 3. SelectedPipeline::build(db, sel.clone(), &hints, &arrays, None, false)                                            // record.rs:31
+```
+- `sel` is the same `SelectedPass` that was added to `consumer_manifest` in A.2.2, taken from `LiveLighting.pending.batch.consumer_manifest` (or returned with the N1) so `prepare_balance` sees an identical selection (`cascade_record.rs:1469, :1660-1677`) and `numeric_identity[0].source == selection.stages[0]` (`:1473-1476`).
+- Cache by `(mounted_publication, selector, variation, textures.len(), hints digest)` in a `static Mutex<HashMap<..>>` next to `FRAME` (`cascade_live.rs:1634`). `SelectedPipeline::build` embeds the capacity in `numeric_identity` (`record.rs:86-114`) and `ClassifierN1::validate` requires `sampled_array_capacity == textures.len()` (`record_n1.rs:233-241`), so there is one pipeline per distinct unique-texture count (≤ 384). [OPEN: first-frame compile hitch per new count; a prewarm in `mesh_prewarm.rs` style or capacity padding would need `validate` and the remap domain (`cs124_n1.rs:141-147`) changed; keep exact-capacity until measured.]
+- Failure policy: if the pipeline cannot be built (shader transform pin mismatch, device feature missing), log once with the pass identity and skip CS124..130 by named refusal; independent CS125..CS130 inputs and the reveal prerequisites are still checked and reported together (AGENTS.md "collect independent failures").
+- `groups` for `prepare_balance` = `classifier_groups(owner.layout, BalanceCost)` (`cascade_record.rs:2402-2404`); the `BindingPacket` supplies `packet.uses` for every array element plus numeric/remap/count slices and all other reflected inputs.
+- `PreparedClassification::prepare` takes `passes: Vec<PreparedCompute>` in sequence order and uses `passes[1].frame` (`cascade_record.rs:2208-2210`), which comes from `prepare_balance` (it sets `frame`). Build CS123 (row 89 inputs, section B) with `PreparedCompute::prepare`, CS124 with `prepare_balance`, and so on, then `PreparedClassification::prepare(owner, passes, selection, quads)`. Split record at row 89 / row 99 as N §8 step 1 (needs a CS123-only prefix with the same `ArgumentsProduced` generation).
+
+## E. Files that change
+
+| File | Change |
+|---|---|
+| `passes.rs` | `NativeStep::TiledFrame` gains `classifier: bool` (`:458-463`, `:193-194`); new `NativeStep::ClassifierAuxState` (row 88) and `ClassifierLightArrays` (row 89 prefix) |
+| `light_live.rs` | pass `classifier`; push CS124 reader (`:537-550`); N1 upload before flush (`:563-566`); `PendingLights.classifier` (`:29-34`, `:917-927`); `LiveLighting::classifier` |
+| `stage_transform.rs` | `classifier_reader(db, publication, selector)` |
+| `record_n1.rs` | `:63` stage check -> `contains(COMPUTE_SHADER)` |
+| `shadow_light_arrays.rs` (new) + `mod.rs` | section B + golden test |
+| `cascade_live.rs` | `balance_pipeline`, CS124 `BindingPacket` maker, CS123 light-array bindings, rows 88/89/99 steps |
+| `shadow_quads.rs` | `classifier_constants` caller must set `+0x100 = v169` for CS123/CS124 |
+| `cascade_record.rs` | none required (`prepare_balance` is complete); optionally expose a CS123-only prefix |
+
+## F. Open items
+
+1. Confirm live technique selector (2) and `owner[0x124]` / `owner+0x108` in one boot log line each; both choose between the designs above.
+2. Dump one `BE770E0` record (80 B) and compare the golden output of B.3; confirm the mask byte range and `bank` value.
+3. R32G32B32 typed-buffer feature on the device (B.4).
+4. Empty-light first frame for CS124 (A.2.7).
+5. Rows 90-98 may write CS123 inputs (N §8 step 1 risk); B's capture at row 89 stays as stock.
+6. First reader of `aux+0x180/+0x18C`.
