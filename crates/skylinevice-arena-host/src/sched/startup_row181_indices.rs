@@ -121,9 +121,88 @@ struct ReaderEntry {
     selector: u32,
     buffer: Weak<OwnedBuffer>,
     byte_len: u64,
+    max_vertex: u16,
     retired: bool,
 }
 static READERS: Mutex<Vec<ReaderEntry>> = Mutex::new(Vec::new());
+
+fn maximum_index(bytes: &[u8]) -> Result<u16> {
+    let words = bytes.chunks_exact(2);
+    ensure!(words.remainder().is_empty(), "partial row 181 UINT16 index");
+    words
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .max()
+        .context("empty row 181 index source")
+}
+
+impl ReaderEntry {
+    fn matches_proxy(&self, image: usize, object: usize, count: u32) -> bool {
+        !self.retired
+            && self.image == image
+            && self.object == object
+            && matches!((self.selector, count), (0, 36) | (1, 42))
+            && self.byte_len == u64::from(count) * u64::from(STRIDE)
+    }
+}
+
+/// 062FA395 and 062FA412 select distinct immutable index roots. Acquire the
+/// index bounds and their lease under one registry lock before retirement.
+pub(crate) fn proxy_index(
+    image: usize,
+    object: usize,
+    count: u32,
+) -> Result<(crate::startup_reader_draws::BufferSlice, u32)> {
+    let readers = READERS.lock().ok().context("row 181 index registry poisoned")?;
+    let entry = readers
+        .iter()
+        .find(|e| e.matches_proxy(image, object, count))
+        .with_context(|| format!("no live row 181 proxy indices for {object:#x}, count {count}"))?;
+    let buffer = entry.buffer.upgrade().context("expired row 181 proxy indices")?;
+    ensure!(buffer.size() == entry.byte_len, "row 181 proxy index size changed");
+    let slice = crate::startup_reader_draws::BufferSlice {
+        buffer: buffer.handle(),
+        offset: 0,
+        range: entry.byte_len,
+        lease: buffer,
+    };
+    Ok((slice, u32::from(entry.max_vertex)))
+}
+
+#[cfg(test)]
+mod proxy_index_tests {
+    use super::*;
+
+    #[test]
+    fn maximum_uses_little_endian_words() -> Result<()> {
+        assert_eq!(maximum_index(&[0xff, 0, 1, 1, 0, 1])?, 257);
+        assert!(maximum_index(&[]).is_err());
+        assert!(maximum_index(&[1, 0, 2]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_indices_require_exact_live_publication() {
+        let mut entry = ReaderEntry {
+            image: 1,
+            object: 2,
+            selector: 0,
+            buffer: Weak::new(),
+            byte_len: 72,
+            max_vertex: 7,
+            retired: false,
+        };
+        assert!(entry.matches_proxy(1, 2, 36));
+        assert!(!entry.matches_proxy(3, 2, 36));
+        assert!(!entry.matches_proxy(1, 3, 36));
+        entry.byte_len = 84;
+        assert!(!entry.matches_proxy(1, 2, 36));
+        assert!(!entry.matches_proxy(1, 2, 42));
+        entry.selector = 1;
+        assert!(entry.matches_proxy(1, 2, 42));
+        entry.retired = true;
+        assert!(!entry.matches_proxy(1, 2, 42));
+    }
+}
 
 /// `startup_reader_chokes` resolver for the native CPU index objects. A
 /// retired root resolves to nothing; the generic probe then reports its null
@@ -334,6 +413,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_indices(
                 "row 181 index input {selector} fingerprint {hash:016x} != {:016x}",
                 recipe.fingerprint
             );
+            let max_vertex = maximum_index(bytes)?;
             let key = (image, kind);
             ensure!(
                 owners.roots.get(&key).is_none_or(|root| root.retired),
@@ -389,6 +469,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_indices(
                     selector,
                     buffer: Arc::downgrade(&buffer),
                     byte_len: u64::from(byte_len),
+                    max_vertex,
                     retired: false,
                 });
             }

@@ -310,26 +310,10 @@ fn pass_plans_follow_stock_order() {
         [("cascade frame", 'N')]
     );
     let tiled = DeferredTiledFrameLighting.plan(&g, &s);
-    assert_eq!(
-        tiled.iter().map(|s| s.step).collect::<Vec<_>>(),
-        [
-            "worklists",
-            "copies",
-            "laser",
-            "mask reset",
-            "bounds reset",
-            "clusters",
-            "shadow mask",
-            "portal draw",
-            "proxy draws"
-        ]
-    );
-    let natives: Vec<_> = tiled
-        .iter()
-        .filter(|s| matches!(s.action, Action::Native(_)))
-        .collect();
-    assert_eq!(natives.len(), 1);
-    assert_eq!(natives[0].action, Action::Native(NativeStep::TileMaskReset));
+    assert_eq!(tiled.len(), 1);
+    assert_eq!(tiled[0].action, Action::Native(NativeStep::TiledFrame {
+        parity: s.scene_parity, laser: s.laser,
+    }));
     assert_eq!(
         actions(&CascadeShadowTileClassification.plan(&g, &s)),
         [("classify/minmax/dilate", 'S')]

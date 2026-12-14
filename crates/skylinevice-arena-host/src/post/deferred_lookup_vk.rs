@@ -106,6 +106,7 @@ fn prepare(
 
     // StartupRasterPreset2, StartupColorMaskAll and ClearDisabledDepthStencil.
     let raster = ProxyRaster {
+        overestimate: false,
         formats: &[format],
         depth_format: vk::Format::UNDEFINED,
         stencil_format: vk::Format::UNDEFINED,

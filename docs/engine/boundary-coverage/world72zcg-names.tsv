@@ -1,0 +1,10 @@
+va	name	kind	comment
+062F9E73	LoadTiledProxyViewportWrapper	code	Read 0D6FF300 and its backing at +8. Width and height at backing +38h and +3Ah shift by (wrapper[12h] >> 1) & 15, with minimum 1. Supplies the attachmentless proxy viewport.
+0D6FF300	TiledProxyViewportWrapper	data	Published by 041FD4B4. Selected backing supplies sampled view at +28h and viewport dimensions at 062F9E73. PS344 USER[0]+C0, semantic 411D8E36.
+041FD4B4	PublishTiledProxyViewportWrapper	code	Store r14 to 0D6FF300. The next allocation uses the separate 0BF03178 root.
+041FD568	PublishTiledProxyAtomicImageAlias	code	Publish 01BC9780 alias of wrapper backing to 0B9AAB18. Job+F8, PS344 USER[2]+90 image_atomic_umax at shader PC 1458.
+041FD56F	PublishTiledProxyAtomicImageRoot	code	Store the 01BC6540 wrapper to 0BF03178 after publishing the storage alias.
+0BF03178	TiledProxyAtomicImageRoot	data	041FD56F wrapper for 0B9AAB18 storage alias. 0325AC17 and 06428F69 load backing+28h and bind through semantic 0BE45492.
+041FD3AA	PublishTiledProxyFloatImageAlias	code	Store alias at 0B9AAB78 for job+F0. PS344 USER[2]+70 image_store at shader PC 14D4.
+062F92FA	TestTiledPortalDrawEnabled	code	Check 0BED56F3 indexed by 0E6B6FEC. Nonzero job count and positive portal count at 0BED5700 + bank * 10690h + 10680h select 062FAD51.
+0BED56F3	TiledPortalDrawEnabledByBank	data	062F92EC..9324 tests per-bank byte before selecting the optional volume draw.

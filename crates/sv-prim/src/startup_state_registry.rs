@@ -504,9 +504,10 @@ pub struct RasterState {
     pub bias_clamp_bits: u32,
     /// Key `+12 == 0` clears the near/far clip-disable bits (inferred: depth clamp on).
     pub depth_clamp: bool,
-    /// Key `+15` bit 2 sets the conservative-rasterization register bits (inferred).
+    /// Key `+15` bit 2 controls the separate state+54/+5C pair at 02F35BB1.
     pub conservative: bool,
-    /// Key `+15` bit 1: copied to a record bit with no recovered role.
+    /// 02F35B7E..91 copies key +15 bit 1 to context 0313 bit 0.
+    pub overestimate: bool,
     pub opaque_flags: u8,
 }
 
@@ -536,7 +537,8 @@ impl RasterState {
             bias_clamp_bits: clamp.to_bits(),
             depth_clamp: key[12] == 0,
             conservative: key[15] & 4 != 0,
-            opaque_flags: key[15] & 3,
+            overestimate: key[15] & 2 != 0,
+            opaque_flags: key[15] & 1,
         })
     }
 

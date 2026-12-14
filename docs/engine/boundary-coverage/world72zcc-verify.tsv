@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+02F35B7E	ReadRasterCoverageFlags	02F35B7E	ELF_BYTES_MATCH	PASS
+02F35B91	StoreRasterOverestimateEnable	02F35B91	ELF_BYTES_MATCH	PASS
+0394C2BD	SelectTiledProxyOverestimate	0394C2BD	ELF_BYTES_MATCH	PASS
+0394C2F9	PublishTiledProxyRasterId	0394C2F9	ELF_BYTES_MATCH	PASS
+085186D0	FindConservativeRasterDefault	085186D0	ELF_BYTES_MATCH	PASS
+0851870F	PublishConservativeRasterDefault	0851870F	ELF_BYTES_MATCH	PASS
+0ABD5B50	ConservativeRasterRegisterDefault	0ABD5B50	ELF_BYTES_MATCH	PASS

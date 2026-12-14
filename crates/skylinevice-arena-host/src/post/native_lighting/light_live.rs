@@ -24,6 +24,40 @@ enum CpuSource {
     PendingAcceleration,
 }
 
+/// Scoped to the actual frame owner. Keep unresolved resource provenance
+/// separate from the numeric upload. An untyped common slot cannot convey it.
+struct PendingLights {
+    key: sv_frame::FrameGeneration,
+    batch:
+        super::interface::PreparedLightBatch<ResourceLease<CpuSource>, worklists::PreparedWorklist>,
+    _uploads: super::record::uploads::LightUploads,
+}
+
+#[derive(Default)]
+pub(crate) struct LiveLighting {
+    history: LightHistory,
+    infinite_count: Option<u32>,
+    pending: Option<PendingLights>,
+}
+
+impl LiveLighting {
+    pub(crate) fn discard(&mut self) {
+        self.pending = None;
+    }
+
+    pub(crate) fn accept(&mut self, key: sv_frame::FrameGeneration) -> Result<()> {
+        if let Some(p) = self.pending.take() {
+            ensure!(p.key == key, "lighting submission changed");
+            let count = u32::try_from(p.batch.numeric.len())?;
+            self.history
+                .commit(p.batch.history)
+                .map_err(|e| anyhow::anyhow!("lighting commit {e:?}"))?;
+            self.infinite_count = Some(count);
+        }
+        Ok(())
+    }
+}
+
 struct Sources<'a> {
     m: &'a dyn TitleMemory,
     image: usize,
@@ -221,7 +255,140 @@ fn selected_indices(m: &dyn TitleMemory, bank: usize) -> Result<Vec<u16>> {
     (0..n).map(|i| m.u16_at(base + 2 * i)).collect()
 }
 
-pub(super) fn prepare(image: usize, parity: u32) -> Result<()> {
+// Base tables shared by VS154/156/158/160 and PS344. Frame-local
+// bindings carry the owner lease through descriptor creation and retirement.
+fn proxy_buffers(
+    pipeline: &super::record::SelectedPipeline,
+    stage: usize,
+    instances: &crate::startup_reader_draws::BufferSlice,
+    numeric: &crate::startup_reader_draws::BufferSlice,
+    root: &crate::startup_reader_draws::BufferSlice,
+    projection: &crate::startup_reader_draws::BufferSlice,
+    camera: &crate::startup_reader_draws::BufferSlice,
+) -> Result<Vec<crate::startup_deferred_tiled_vk::Binding>> {
+    use crate::startup_deferred_tiled_vk::{Binding, Resource};
+    let mut result = Vec::new();
+    for d in pipeline.descriptors(stage) {
+        let path = &d.source;
+        let slice = match (path.user_sgpr, path.chain.as_slice(), path.byte) {
+            (2, [], 0) => instances,                // CFF11CA5, stride 88h
+            (0, [], 0x40) => root,                  // 6E8725E4
+            (2, [], 0x30) => projection,            // 314B8C17
+            (2, [(0xb0, false)], 0) => camera,      // 07487391
+            (0, [], 0x50) if stage == 1 => numeric, // 738C9838
+            _ => continue,
+        };
+        ensure!(
+            !path.dynamic && d.kind == sv_shader::DescKind::StorageBuffer && !d.writable,
+            "light proxy input contract changed {d:?}"
+        );
+        result.push(Binding {
+            source: path.clone(),
+            binding: d.binding,
+            resource: Resource::Buffer(vk::DescriptorBufferInfo {
+                buffer: slice.buffer,
+                offset: slice.offset,
+                range: slice.range,
+            }),
+            lease: slice.lease.clone(),
+        });
+    }
+    Ok(result)
+}
+
+fn build_proxy(
+    image: usize,
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    pass: &super::interface::SelectedPass,
+    without_volumes: bool,
+) -> Result<std::sync::Arc<super::record::SelectedPipeline>> {
+    use crate::{
+        startup_deferred_cpu_recipes::FixedDescriptor, startup_deferred_tiled_cpu,
+        startup_deferred_tiled_vk::ProxyRaster,
+    };
+    use sv_prim::startup_state_registry::{DepthStencilState, RasterState};
+    // 062FA3B4..A424 supply the one-based PSO slot to 062FCF77.
+    let slot = match pass.variation {
+        1 => 1,
+        5 => 2,
+        7 => 3,
+        3 => 4,
+        v => anyhow::bail!("unknown light proxy variation {v}"),
+    };
+    let recipe = startup_deferred_tiled_cpu::tiled_recipe(image, 0xb3efc60 + 8 * slot)?
+        .context("missing mounted proxy recipe")?;
+    let fixed = &recipe.startup.fixed;
+    ensure!(
+        u16::from(recipe.selector) == pass.selector
+            && u16::from(recipe.variation) == pass.variation
+            && recipe.state.layout == 0
+            && recipe.state.depth_stencil == fixed[0].id
+            && recipe.state.rasterizer == fixed[2].id as u8,
+        "proxy recipe selection changed"
+    );
+    let FixedDescriptor::DepthStencil(d) = &fixed[0].descriptor else {
+        anyhow::bail!("proxy depth key")
+    };
+    let FixedDescriptor::Rasterizer(r) = &fixed[2].descriptor else {
+        anyhow::bail!("proxy raster key")
+    };
+    let mut depth = DepthStencilState::from_key(d)?;
+    // Depth compare ALWAYS with no writes has no observable depth effect.
+    if depth.depth_compare == vk::CompareOp::ALWAYS && !depth.depth_write {
+        depth.depth_test = false;
+    }
+    let raster = RasterState::from_key(r)?;
+    ensure!(
+        !depth.depth_test && !depth.depth_write && !depth.stencil_test && !depth.depth_bounds,
+        "attachmentless light proxy depth {d:x?}"
+    );
+    ensure!(
+        !raster.conservative
+            && !raster.bias_enabled()
+            && raster.polygon_mode == vk::PolygonMode::FILL
+            && raster.overestimate
+            && raster.opaque_flags == 0,
+        "unsupported light proxy raster {r:x?}"
+    );
+    let state = ProxyRaster {
+        formats: &[],
+        depth_format: vk::Format::UNDEFINED,
+        stencil_format: vk::Format::UNDEFINED,
+        vertex_bindings: &[],
+        vertex_attributes: &[],
+        overestimate: raster.overestimate,
+        raster: raster.to_vk(),
+        depth: depth.to_vk()?,
+        blend: &[],
+        sample_mask: u32::MAX,
+    };
+    super::record::SelectedPipeline::build(
+        db,
+        std::sync::Arc::new(pass.clone()),
+        &Default::default(),
+        &Default::default(),
+        Some(&state),
+        without_volumes,
+    )
+}
+
+pub(super) fn record(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    image: usize,
+    parity: u32,
+    manager: title::LaserManager,
+    backend: &mut dyn super::passes::LightingBackend,
+    live: &dyn title::TitleRead,
+) -> Result<u32> {
+    use super::{
+        select::{LaserArm, laser_arm},
+        stage_transform,
+    };
+    use crate::{
+        startup_deferred_tiled_bounds as bounds, startup_deferred_tiled_laser_fallback as laser,
+        startup_deferred_tiled_masks as masks,
+    };
+
     let env = services::job_env()?;
     let m = &ImageMemory::live()?;
     let packed = m.u64_at(m.global(0xe6b6fe8))? as i64;
@@ -318,11 +485,16 @@ pub(super) fn prepare(image: usize, parity: u32) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let sorted=worklists::gather_and_sort(&mut borrow,&mut sources,&mut helpers)
         .map_err(|e|anyhow::anyhow!("bank={bank} lights={} gate={gate} mode={mode} override={override_mode} gather {e:?}",indices.len()))?;
-    let history = LightHistory::new();
-    let batch = worklists::prepare_batch(sorted, &history, vec![])
-        .map_err(|e| anyhow::anyhow!("numeric light records: {e:?}"))?;
-    // The first pass has no previously submitted history. Keep it pending
-    // through consumer preflight. Dropping the attempt must never advance it.
+    let (mut batch, previous) = crate::startup_output::with_lighting(epoch, |owner| {
+        ensure!(owner.pending.is_none(), "unretired lighting producer");
+        let batch = worklists::prepare_batch(sorted, &owner.history, vec![])
+            .map_err(|e| anyhow::anyhow!("numeric light records: {e:?}"))?;
+        Ok((batch, owner.infinite_count))
+    })?;
+    let previous = match previous {
+        Some(n) => n,
+        None => m.u32_at(m.global(0xcc56940))?,
+    };
     sv_core::startup_guard_log::log_now(&format!(
         "MV-08 camera={active:#x} bank={bank} source={} sorted={} proxies={:?} bins={} max={:?}",
         indices.len(),
@@ -348,18 +520,442 @@ pub(super) fn prepare(image: usize, parity: u32) -> Result<()> {
             }
         }
     }
-    history.abort(batch.history);
-    ensure!(
-        pending.is_empty(),
-        "light acceleration slots awaiting native scene leases {pending:x?}"
+    // PS344 has no heap read of the resource2 word. Keep the unresolved
+    // selections with this batch, never in the shared light table.
+    let db = crate::startup_post_services::effect_readiness("deferred_tiled")?;
+    let counts = batch.proxies.each_ref().map(Vec::len);
+    let readers = stage_transform::proxy_readers(&db, std::sync::Arc::as_ptr(&db) as u64, counts)?;
+    let count = u32::try_from(batch.numeric.len())?;
+    let proxy_count = readers.len();
+    batch.consumer_manifest = readers;
+    if count != 0 {
+        let lighting = crate::startup_post_services::effect_readiness("deferred_lighting")?;
+        let pass = lighting
+            .effect("deferred_lighting")
+            .context("missing lighting")?
+            .pass(11, 1)
+            .context("infiniteRR shade")?;
+        let crate::startup_effect_readiness::PassStages::Compute(id) = pass.stages else {
+            anyhow::bail!("missing infiniteRR compute")
+        };
+        batch
+            .consumer_manifest
+            .push(super::interface::SelectedPass {
+                effect: "deferred_lighting".into(),
+                mounted_publication: std::sync::Arc::as_ptr(&lighting) as u64,
+                selector: 11,
+                variation: 1,
+                stages: vec![stage_transform::checked_stage(&lighting, id)?],
+            });
+    }
+    let readers = &batch.consumer_manifest[..proxy_count];
+    // 062F7A7F..7AC7 publishes job+28, used at 062F9B54 independently of job+0.
+    let slots = u32::try_from(batch.history.next_count())?;
+    let arm = laser_arm(
+        count,
+        &title::LightingSnapshot {
+            laser: manager,
+            ..Default::default()
+        },
     );
-    Ok(())
+    let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-08 frame ring")?;
+    ring.enter_frame(epoch);
+    let upload = super::record::uploads::upload(
+        &mut ring.ring,
+        &batch,
+        &batch.consumer_manifest,
+        stage_transform::NumericVisibility::RecorderPrivate,
+    );
+    ring.flush()?;
+    let upload = upload.context("MV-08 private proxy upload")?;
+    sv_core::startup_guard_log::log_now(&format!(
+        "MV-08 private N1 bytes={} variations={:?} slots={slots} laser={arm:?} {:?} pending AS={pending:x?}",
+        upload.numeric.as_ref().map_or(0, |slice| slice.range),
+        readers.iter().map(|r| r.variation).collect::<Vec<_>>(),
+        manager
+    ));
+    let mut failures = Vec::new();
+    let mut dependencies = Vec::new();
+    let extent = super::proxy_extent::extent(m)?;
+    if let Err(e) = crate::native_mainview::tiled_clusters::record(m, image, extent) {
+        dependencies.push(format!("062F822A {e:#}"));
+    }
+    let infinite = super::infinite_rr::record(ctx, m, image, active, count, previous, &upload);
+    match arm {
+        LaserArm::NoLights => (),
+        LaserArm::RtLaser => {
+            let extended = m.u8_at(m.global(0xe7c2180))?;
+            let code = stage_transform::inactive_laser(&db, extended, &batch.flags_b)?;
+            match laser::record_empty_laser_wavefronts(image, count, &batch.flags_b, code)? {
+                laser::NativeLaserFallback::Recorded { groups } if groups > 0 => {
+                    sv_core::startup_guard_log::log_now(&format!(
+                        "MV-08 laser CS{} AB28 empty recorded groups={groups}",
+                        283u32 + 2 * u32::from(extended)
+                    ))
+                }
+                status => anyhow::bail!("MV-08 laser inactive lanes {status:?}"),
+            }
+        }
+        LaserArm::Fallback => match laser::record_native_laser_fallback(image, count)? {
+            laser::NativeLaserFallback::Recorded { groups } if groups > 0 => {
+                sv_core::startup_guard_log::log_now(&format!(
+                    "MV-08 laser CS282 recorded groups={groups}"
+                ))
+            }
+            status => anyhow::bail!("MV-08 laser fallback {status:?}"),
+        },
+    }
+    match backend.tile_mask_reset(image)? {
+        masks::NativeMaskReset::Recorded { groups } if groups > 0 => {
+            super::passes::emit_declarations(ctx, live, image, super::decl::Step::TiledMaskReset);
+            sv_core::startup_guard_log::log_now(&format!(
+                "MV-08 mask reset recorded groups={groups}"
+            ))
+        }
+        status => anyhow::bail!("MV-08 mask reset {status:?}"),
+    }
+    // 062F92EC..9324 precedes the bounds reset and the four bucket draws.
+    let candidates = super::proxy_portals::candidates(m, bank, count)?;
+    let mut selected = Vec::new();
+    for &base in &candidates {
+        if super::portal_selection::selected(
+            m,
+            base,
+            camera.origin,
+            &batch.title_light_ids,
+            &lights,
+        )? {
+            selected.push(base);
+        }
+    }
+    sv_core::startup_guard_log::log_now(&format!(
+        "MV-08 enabled portal candidates={} selected={}",
+        candidates.len(),
+        selected.len()
+    ));
+    if !selected.is_empty() {
+        let streams = selected
+            .iter()
+            .map(|&base| super::portal_stream::vertices(m, active, base))
+            .collect::<Result<Vec<_>>>()?;
+        dependencies.push(format!(
+            "062FB0A8 requires {} portal transforms and draws ({} vertices)",
+            selected.len(),
+            streams.len() * 60
+        ));
+    }
+    match bounds::record_native_bounds_reset(image, slots)? {
+        bounds::NativeBoundsReset::Recorded { groups } if groups > 0 => {
+            sv_core::startup_guard_log::log_now(&format!(
+                "MV-08 bounds CS278 recorded groups={groups}"
+            ))
+        }
+        bounds::NativeBoundsReset::NoWork if slots == 0 => (),
+        status => anyhow::bail!("MV-08 bounds reset {status:?}"),
+    }
+    let mut programs = Vec::new();
+
+    let mut streams = Vec::new();
+    for pass in readers {
+        let (bucket, root, size) = match pass.variation {
+            1 => (0, 0xbe45c58, 36),
+            5 => (1, 0xbe45c58, 36),
+            7 => (2, 0xbe45c58, 36),
+            3 => (3, 0xb3efc88, 42),
+            v => anyhow::bail!("unexpected variation {v}"),
+        };
+        let index = m
+            .global_ptr(root)
+            .and_then(|object| crate::startup_row181_indices::proxy_index(image, object, size));
+        match index {
+            Ok((indices, max)) => {
+                let instances = upload.proxies[bucket]
+                    .as_ref()
+                    .context("missing proxy stream")?;
+                ensure!(
+                    instances.range == 136 * counts[bucket] as u64,
+                    "proxy stream stride"
+                );
+                streams.push((bucket, indices, max, instances));
+            }
+            Err(e) => failures.push(format!("root {root:x}: {e:#}")),
+        }
+        let flags = batch.proxies[bucket]
+            .iter()
+            .fold(0u32, |acc, p| acc | p.words[11]);
+        sv_core::startup_guard_log::log_now(&format!(
+            "MV-08 proxy bucket={bucket} flags={flags:#x}"
+        ));
+        match build_proxy(image, &db, pass, flags & 0x0ffc_0000 == 0) {
+            Ok(pipeline) => programs.push(pipeline),
+            Err(e) => failures.push(format!("variation {}: {e:#}", pass.variation)),
+        }
+    }
+    sv_core::startup_guard_log::log_now(&format!(
+        "MV-08 Vulkan proxy pipelines built={:?} errors={failures:?}",
+        programs
+            .iter()
+            .map(|p| (
+                p.selection.variation,
+                p.descriptors(0).len(),
+                p.descriptors(1).len()
+            ))
+            .collect::<Vec<_>>()
+    ));
+    sv_core::startup_guard_log::log_now(&format!(
+        "MV-08 proxy streams bucket/index count/max/instance bytes={:?}",
+        streams
+            .iter()
+            .map(|(b, i, m, s)| (*b, i.range / 2, *m, s.range))
+            .collect::<Vec<_>>()
+    ));
+    if !programs.is_empty() {
+        use crate::native_geometry::depth_lists;
+        use crate::native_mainview::camera as view;
+        let root = depth_lists::acquire_first_root(m);
+        let row = depth_lists::projection_row(m, env.tls);
+        let mut bytes = [0; view::SNAPSHOT_BYTES];
+        let camera = m
+            .read(active, &mut bytes)
+            .and_then(|_| view::CameraSnapshot::from_bytes(&bytes));
+        if let Err(e) = &root {
+            failures.push(format!("A146 {e:#}"));
+        }
+        if let Err(e) = &row {
+            failures.push(format!("A286 {e:#}"));
+        }
+        if let Err(e) = &camera {
+            failures.push(format!("07487391 {e:#}"));
+        }
+        if let (Ok(root), Ok(row), Ok(camera)) = (root, row, camera) {
+            let (binds, ring) =
+                crate::native_mainview::job::services(ctx).context("proxy frame ring")?;
+            let projection = ring.ring.write(&row, row.len() as u64)?.buffer_slice();
+            let (_, p) = view::transform_and_projection(&camera);
+            let cam = ring.ring.write(&p, p.len() as u64)?.buffer_slice();
+            let rows = super::proxy_rows::capture(m, bank)?
+                .map(|(vectors, constants)| -> Result<_> {
+                    Ok(super::proxy_pixel::LightRows {
+                        vectors: ring.ring.write(&vectors, vectors.len() as u64)?,
+                        constants: ring.ring.write(&constants, 128)?,
+                    })
+                })
+                .transpose()?;
+            ring.flush()?;
+            let device = crate::vk_device::lock_renderer_pool()?
+                .as_ref()
+                .context("proxy renderer")?
+                .device
+                .clone();
+            let pixel = super::proxy_pixel::PixelInputs {
+                image,
+                m,
+                device: &device,
+                uploads: &upload,
+                tables: &binds.tables,
+                rows: rows.as_ref(),
+            };
+            let numeric = upload
+                .numeric
+                .as_ref()
+                .context("missing proxy N1")?
+                .buffer_slice();
+            use super::record::{PreparedProxy, ProxyKind};
+            use crate::startup_deferred_tiled_vk::StageBindings;
+
+            let mut draws = Vec::new();
+            for pipeline in &programs {
+                let Some((bucket, indices, max, instances)) = streams
+                    .iter()
+                    .find(|(b, _, _, _)| [1, 5, 7, 3][*b] == pipeline.selection.variation)
+                else {
+                    continue;
+                };
+                let mut accesses = Vec::new();
+                let mut stages = Vec::new();
+                for stage in 0..2 {
+                    let mut bindings = proxy_buffers(
+                        pipeline,
+                        stage,
+                        &instances.buffer_slice(),
+                        &numeric,
+                        &root,
+                        &projection,
+                        &cam,
+                    )?;
+                    let layout = pipeline.push_layout(stage);
+                    let mut push = vec![0; layout.dwords as usize];
+                    let mut strides = std::collections::BTreeMap::new();
+                    for d in pipeline.descriptors(stage) {
+                        let mut resolve = || -> Result<_> {
+                            let (bound, native, stride) =
+                                if let Some(b) = bindings.iter().find(|b| b.binding == d.binding) {
+                                    let stride = match (d.source.user_sgpr, d.source.byte) {
+                                        (2, 0) if d.source.chain.is_empty() => Some(136),
+                                        (0, 0x50) => Some(512),
+                                        _ => None,
+                                    };
+                                    (b, None, stride)
+                                } else {
+                                    ensure!(stage == 1, "unknown vertex input");
+                                    let (b, native, stride) = pixel.resolve(d)?;
+                                    bindings.push(b);
+                                    (bindings.last().unwrap(), native, stride)
+                                };
+                            let publication = Publication {
+                                frame,
+                                generation: frame.publication,
+                            };
+                            let access = super::proxy_access::access(
+                                publication,
+                                stage,
+                                d,
+                                bound,
+                                &pixel,
+                                native,
+                            )?;
+                            accesses.push(access);
+                            if let Some(stride) = stride {
+                                strides.insert(d.binding, stride);
+                            }
+                            Ok(())
+                        };
+                        if let Err(e) = resolve() {
+                            let why = format!("{}: {e:#}", d.source.key());
+                            if !failures.contains(&why) {
+                                failures.push(why);
+                            }
+                        }
+                    }
+                    // USER table pointers are consumed by descriptor resolution.
+                    for field in &layout.fields {
+                        if field.name == "user" {
+                            continue;
+                        }
+                        let id = field
+                            .name
+                            .strip_prefix("buffer_stride_")
+                            .and_then(|v| v.parse::<u32>().ok());
+                        if let Some(&stride) = id
+                            .and_then(|i| strides.get(&i))
+                            .filter(|&&s| s != 0 && field.dwords == 1)
+                        {
+                            push[field.at as usize] = stride;
+                        } else {
+                            let d = pipeline
+                                .descriptors(stage)
+                                .iter()
+                                .find(|d| Some(d.binding) == id);
+                            failures.push(format!(
+                                "missing scalar {field:?} source={:?}",
+                                d.map(|d| d.source.key())
+                            ));
+                        }
+                    }
+                    sv_core::startup_guard_log::log_now(&format!(
+                        "MV-08 proxy variation={} stage={stage} resolved={} push={push:?} strides={strides:?}",
+                        pipeline.selection.variation,
+                        bindings.len()
+                    ));
+                    stages.push((bindings, push));
+                }
+                if !failures.is_empty() {
+                    continue;
+                }
+                let sets = [0, 1].map(|i| StageBindings {
+                    bindings: &stages[i].0,
+                    push: &stages[i].1,
+                });
+                // Row181 validates every immutable index. VS154 reads the 136-byte
+                // records by instance ID from the same bucket used for specialization.
+                let prepared = unsafe {
+                    PreparedProxy::prepare(
+                        frame,
+                        ProxyKind::Bucket(*bucket as u8),
+                        pipeline.clone(),
+                        &sets,
+                        &[],
+                        accesses,
+                        Vec::new(),
+                        Some(indices.clone()),
+                        *max,
+                        u32::try_from(counts[*bucket])?,
+                        extent,
+                    )
+                };
+                match prepared {
+                    Ok(draw) => draws.push(draw),
+                    Err(e) => {
+                        failures.push(format!("proxy {}: {e:#}", pipeline.selection.variation))
+                    }
+                }
+            }
+            if failures.is_empty() && dependencies.is_empty() {
+                ensure!(draws.len() == readers.len(), "incomplete proxy batch");
+                services::with_job_recording(&mut |rec| {
+                    ensure!(rec.key == Some(epoch), "stale proxy frame");
+                    PreparedProxy::record_buckets(&draws, rec, image)
+                })?;
+                sv_core::startup_guard_log::log_now(&format!(
+                    "MV-08 proxy draws recorded={} instances={counts:?} extent={extent:?}",
+                    draws.len()
+                ));
+            }
+        }
+    }
+    failures.extend(dependencies);
+    ensure!(failures.is_empty(), "proxy input preparation {failures:?}");
+    super::derived_clusters::record(m, image, &upload).context("062FA67D derived masks")?;
+    let offsets = super::shadow_offsets::record(m, image, slots);
+    if let Err(e) = infinite {
+        failures.push(format!("infiniteRR {e:#}"));
+    }
+    if let Err(e) = offsets {
+        failures.push(format!("shadow offsets {e:#}"));
+    }
+    ensure!(failures.is_empty(), "tiled publications {failures:?}");
+    crate::startup_output::with_lighting(epoch, |owner| {
+        owner
+            .history
+            .validate_pending(&batch.history)
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        owner.pending = Some(PendingLights {
+            key: epoch,
+            batch,
+            _uploads: upload,
+        });
+        Ok(())
+    })?;
+    // Clustering, tile reset, derived masks, shadow offsets, and selected work.
+    let commands = 4
+        + u32::from(count != 0 || previous != 0)
+        + u32::from(arm != LaserArm::NoLights)
+        + u32::from(slots != 0)
+        + u32::try_from(proxy_count)?;
+    sv_core::startup_guard_log::log_now(&format!(
+        "MV-08 lighting recorded commands={commands} key={epoch:?}"
+    ));
+    Ok(commands)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn proxy_raster_selects_overestimate_independently_of_secondary_state() -> Result<()> {
+        use sv_prim::startup_state_registry::RasterState;
+        // 0394C276..2D1 builds both keys from the same scratch block.
+        let mut key = [3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2];
+        let proxy = RasterState::from_key(&key)?;
+        assert!(proxy.overestimate && proxy.depth_clamp && !proxy.conservative);
+        assert_eq!(proxy.cull_mode, vk::CullModeFlags::FRONT);
+        key[15] = 4;
+        let other = RasterState::from_key(&key)?;
+        assert!(!other.overestimate && other.conservative);
+        Ok(())
+    }
 
     #[test]
     fn scene_slots_follow_the_published_table_and_keep_missing_entries() -> Result<()> {

@@ -15,8 +15,8 @@ use sv_frame::recording_scope::Domain;
 
 use super::decl::{self, Step as DeclStep};
 use super::select::{
-    CascadePrepass, ContextBlock, LaserArm, LegacyLighting, LightingPlan, ShadowResolve,
-    TiledVariation, context_block_gate,
+    CascadePrepass, ContextBlock, LegacyLighting, LightingPlan, ShadowResolve,
+    context_block_gate,
 };
 use super::title::{LightingSnapshot, LiveTitle, TitleRead};
 use super::{bound_image, log_once};
@@ -27,6 +27,7 @@ use crate::startup_deferred_tiled_masks::NativeMaskReset;
 pub enum NativeStep {
     /// 019850A0 resolves the remaining list gates from its live child.
     LegacyFrame,
+    TiledFrame { parity: u32, laser: super::title::LaserManager },
     CascadeFrame { view: u64, cascades: u32, alternate: bool, wait: bool },
     CascadeWait,
     /// `deferred_tiled` variation 2 through `startup_deferred_tiled_masks`.
@@ -94,9 +95,6 @@ pub trait LightingPass: Send + Sync {
     fn gate(&self, _globals: &EngineGlobals) -> Gate {
         Gate::Run
     }
-    fn prepare_inputs(&self, _image: usize, _s: &LightingSnapshot) -> Result<()> {
-        Ok(())
-    }
     fn plan(&self, globals: &EngineGlobals, snapshot: &LightingSnapshot) -> Vec<StepPlan>;
     /// Renderer domain of the stock work the pass replaces (recording scope, t_9035cb1c).
     /// `Unspecified` only for a genuinely mixed pass, with the mixed branches named at the impl.
@@ -146,6 +144,10 @@ pub fn execute(
                 "required lighting step {} has no native owner: {why}",
                 step.step
             ),
+            Action::Native(NativeStep::TiledFrame { parity, laser }) => {
+                recorded += super::light_live::record(ctx, image, *parity, *laser, backend, title)
+                    .context("DeferredTiled_FrameLighting")?;
+            }
             Action::Native(NativeStep::CascadeWait) => super::cascade_access::record(title)?,
             Action::Native(NativeStep::CascadeFrame { view, cascades, alternate, wait }) => {
                 super::cascade_targets::record(ctx, title, image, *view, *cascades, *alternate, *wait)
@@ -192,7 +194,7 @@ pub fn execute(
 
 /// S1 declarations of a native sub-step; a missing S1 service is reported,
 /// not fatal (the native owner records its own barriers).
-fn emit_declarations(
+pub(super) fn emit_declarations(
     ctx: &mut JobCtx<'_>,
     title: &dyn TitleRead,
     image: usize,
@@ -226,7 +228,6 @@ impl<P: LightingPass> NativePass for Native<P> {
         let snapshot = LightingSnapshot::capture(&title)
             .with_context(|| format!("{}: required lighting snapshot unreadable", self.0.name()))?;
         let plan = self.0.plan(ctx.gates, &snapshot);
-        self.0.prepare_inputs(image, &snapshot).with_context(|| format!("{} inputs", self.0.name()))?;
         if self.0.id() == PassId("MV-06") {
             log_once("weathering-inputs", || {
                 format!("MV-06 weathering preflight {}", super::weathering_inputs::inspect(&title))
@@ -337,9 +338,6 @@ impl LightingPass for CascadeShadowPrepass {
 pub struct DeferredTiledFrameLighting;
 
 impl LightingPass for DeferredTiledFrameLighting {
-    fn prepare_inputs(&self, image: usize, s: &LightingSnapshot) -> Result<()> {
-        super::light_live::prepare(image, s.scene_parity)
-    }
     fn id(&self) -> PassId {
         PassId("MV-08")
     }
@@ -354,55 +352,10 @@ impl LightingPass for DeferredTiledFrameLighting {
     fn domain(&self) -> Domain {
         Domain::Unspecified
     }
-    fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
-        let plan = LightingPlan::select(g, s);
-        let laser = match plan.laser_if_lit {
-            LaserArm::RtLaser => skip(
-                "laser",
-                "RT laser light shadows (062F8BC2, manager 0BED1BF8 active): T3, needs the RT scene owner",
-            ),
-            LaserArm::Fallback | LaserArm::NoLights => skip(
-                "laser",
-                format!(
-                    "fallback variation {} (pass +{:#x}, startup_deferred_tiled_laser_fallback) needs the \
-                     worklist light count [job]",
-                    TiledVariation::LaserFallback as u32,
-                    TiledVariation::LaserFallback.pass_offset()
-                ),
-            ),
-        };
-        vec![
-            skip(
-                "worklists",
-                "pending native light record uploads and selected tiled shader bindings",
-            ),
-            skip(
-                "copies",
-                "D6FF2F0 count*512 mapped light records; separate D6FF2E8 0x1002-byte bins/footer and two 0x30-byte masks",
-            ),
-            laser,
-            native("mask reset", NativeStep::TileMaskReset),
-            skip(
-                "bounds reset",
-                format!(
-                    "variation {} (startup_deferred_tiled_bounds) needs the light count",
-                    TiledVariation::ResetScreenBounds as u32
-                ),
-            ),
-            skip(
-                "clusters",
-                "SelectRetailTiledDerivedLightClusters 062FA67D over the G-buffer: not native",
-            ),
-            skip("shadow mask", "shadow-mask records: not native"),
-            skip(
-                "portal draw",
-                "062FB4BA: TiledPipeline::draw_portal exists, portal stream producer not native",
-            ),
-            skip(
-                "proxy draws",
-                "4 proxy draws: TiledPipeline::draw_proxy exists, proxy instance records not native",
-            ),
-        ]
+    fn plan(&self, _: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
+        vec![native("tiled frame", NativeStep::TiledFrame {
+            parity: s.scene_parity, laser: s.laser,
+        })]
     }
 }
 

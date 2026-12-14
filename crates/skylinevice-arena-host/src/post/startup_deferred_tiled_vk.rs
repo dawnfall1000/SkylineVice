@@ -131,6 +131,12 @@ pub(crate) fn lower_pass_with_features(
                         .insert(ResourcePath::user(0, offset).key(), Comp::Uint);
                 }
             }
+            if (id.family, id.ordinal) == (5, 281) {
+                // Raw 32-bit tile masks, per-light flags and the derived output.
+                for (user, offset) in [(0, 0x70), (2, 0), (2, 0x10)] {
+                    hints.comp_hints.insert(ResourcePath::user(user, offset).key(), Comp::Uint);
+                }
+            }
             if id.family == 5 && id.ordinal == 280 {
                 // Job 82: 04249875..A8 supplies C15 (R8_UINT). The secondary
                 // bindings at 0315F380/432 select D159 (R8_UINT) and D162
@@ -313,6 +319,7 @@ pub(crate) struct ProxyRaster<'a> {
     pub stencil_format: vk::Format,
     pub vertex_bindings: &'a [vk::VertexInputBindingDescription],
     pub vertex_attributes: &'a [vk::VertexInputAttributeDescription],
+    pub overestimate: bool,
     pub raster: vk::PipelineRasterizationStateCreateInfo<'a>,
     pub depth: vk::PipelineDepthStencilStateCreateInfo<'a>,
     pub blend: &'a [vk::PipelineColorBlendAttachmentState],
@@ -808,6 +815,14 @@ impl TiledPipeline {
                 .color_attachment_formats(p.formats)
                 .depth_attachment_format(p.depth_format)
                 .stencil_attachment_format(p.stencil_format);
+            let mut coverage = vk::PipelineRasterizationConservativeStateCreateInfoEXT::default()
+                .conservative_rasterization_mode(vk::ConservativeRasterizationModeEXT::OVERESTIMATE);
+            let mut raster = p.raster;
+            if p.overestimate {
+                ensure!(enabled_shader_features.conservative_rasterization,
+                    "proxy requires VK_EXT_conservative_rasterization");
+                raster = raster.push_next(&mut coverage);
+            }
             let info = vk::GraphicsPipelineCreateInfo::default()
                 .stages(&stage_infos)
                 .layout(this.layout)
@@ -815,7 +830,7 @@ impl TiledPipeline {
                 .input_assembly_state(&assembly)
                 .viewport_state(&viewport)
                 .dynamic_state(&dynamic)
-                .rasterization_state(&p.raster)
+                .rasterization_state(&raster)
                 .multisample_state(&ms)
                 .depth_stencil_state(&p.depth)
                 .color_blend_state(&blend)

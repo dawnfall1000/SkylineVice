@@ -22,7 +22,9 @@ mod depth_commands;
 mod depth_extras;
 #[path = "depth_first_root.rs"]
 pub(super) mod depth_first_root;
-pub(super) use depth_first_root::{acquire as acquire_first_root, acquire_second as acquire_second_root};
+pub(crate) use depth_first_root::acquire as acquire_first_root;
+pub(super) use depth_first_root::acquire_second as acquire_second_root;
+pub(crate) use depth_frame_rows::projection_row;
 #[path = "depth_frame_rows.rs"]
 mod depth_frame_rows;
 #[path = "depth_fixed.rs"]

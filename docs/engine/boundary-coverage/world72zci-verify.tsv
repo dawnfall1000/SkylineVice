@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+041FD489	PublishTiledClusterDepthAlias	041FD489	ELF_BYTES_MATCH	PASS
+062F80AB	SelectTiledLightingClustering	062F80AB	ELF_BYTES_MATCH	PASS
+062F822A	DispatchTiledLightingClustering	062F822A	ELF_BYTES_MATCH	PASS
+062FADD9		062FADD9	ELF_BYTES_MATCH	PASS
+062FAE57	ReadSortedLightForPortal	062FAE57	ELF_BYTES_MATCH	PASS
+062FAF17	TestTiledPortalCameraOverlap	062FAF17	ELF_BYTES_MATCH	PASS
+062FB0A8	PublishSelectedTiledPortalTransform	062FB0A8	ELF_BYTES_MATCH	PASS
+0B9AAB80	TiledClusterDepthStorageAlias	0B9AAB80	PT_LOAD_BSS_ZERO_OR_UNLOADED	PASS

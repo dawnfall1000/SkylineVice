@@ -90,6 +90,7 @@ pub struct EnabledShaderFeatures {
     quad_control: bool,
     fragment_pixel_interlock: bool,
     explicit_gather_lod: bool,
+    pub conservative_rasterization: bool,
     maximal_reconvergence: bool,
     runtime_descriptor_array: bool,
     null_descriptor: bool,
@@ -1315,6 +1316,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             && interlock.fragment_shader_pixel_interlock == vk::TRUE
             && core_features.fragment_stores_and_atomics == vk::TRUE;
         enabled_shader_features.explicit_gather_lod = supports(gather_ext);
+        enabled_shader_features.conservative_rasterization = supports(ext::conservative_rasterization::NAME);
         // Meshlet geometry (fast-launch NGG stages as MeshEXT): only `meshShader` is enabled; task shaders,
         // multiview and primitive shading rate are not used. Absent support is a named refusal, not a failure.
         enabled_shader_features.mesh_shader = MeshShaderSupport::negotiate(mesh_candidate, mesh.mesh_shader, mesh_caps);
@@ -1374,6 +1376,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         }
         if enabled_shader_features.fragment_pixel_interlock {
             device_extensions.push(interlock_ext.as_ptr());
+        }
+        if enabled_shader_features.conservative_rasterization {
+            device_extensions.push(ext::conservative_rasterization::NAME.as_ptr());
         }
         if enabled_shader_features.explicit_gather_lod {
             device_extensions.push(gather_ext.as_ptr());

@@ -83,12 +83,16 @@ fn source() -> ResourcePath {
 fn build() -> Result<Arc<TiledPipeline>> {
     let db = effect_readiness("deferred_tiled")?;
     let code = lower_pass(&db, TiledPass::Classification(7))?;
-    let [cs] = code.as_slice() else {
-        bail!("laser fallback is not one compute stage");
+    build_laser_pipeline(&code)
+}
+
+fn build_laser_pipeline(code: &[sv_shader::Lowered]) -> Result<Arc<TiledPipeline>> {
+    let [cs] = code else {
+        bail!("laser output requires one compute stage");
     };
     ensure!(
-        cs.workgroup == Some([WORKGROUP, 1, 1]),
-        "laser fallback workgroup changed"
+        cs.stage == sv_shader::Stage::Compute && cs.workgroup == Some([WORKGROUP, 1, 1]),
+        "laser output workgroup changed"
     );
     ensure!(
         cs.descriptors.len() == 1
@@ -96,18 +100,18 @@ fn build() -> Result<Arc<TiledPipeline>> {
             && cs.descriptors[0].source == source()
             && cs.descriptors[0].detail == BindingDetail::Single
             && cs.descriptors[0].writable,
-        "laser fallback descriptor changed"
+        "laser output descriptor changed"
     );
     // USER[0..3] are the two table pointer pairs (no host scalar). The only
     // other reflected word is the idxen store stride of the single binding.
     let user = cs
         .push
         .field("user")
-        .context("laser fallback missing user field")?;
+        .context("laser output missing user field")?;
     let stride = cs
         .push
         .field(&format!("buffer_stride_{}", cs.descriptors[0].binding))
-        .context("laser fallback missing stride field")?;
+        .context("laser output missing stride field")?;
     ensure!(
         (
             user.at,
@@ -117,19 +121,19 @@ fn build() -> Result<Arc<TiledPipeline>> {
             cs.push.dwords,
             cs.push.fields.len()
         ) == (0, 4, 4, 1, 5, 2),
-        "laser fallback push reflection changed: {:?}",
+        "laser output push reflection changed: {:?}",
         cs.push
     );
     let pool = lock_renderer_pool()?;
     let pool = pool
         .as_ref()
-        .context("missing renderer for deferred laser fallback")?;
+        .context("missing renderer for deferred laser output")?;
     TiledPipeline::build(
         &pool.owner.instance,
         pool.physical,
         &pool.device,
         &pool.core_features,
-        &code,
+        code,
         None,
     )
 }
@@ -328,7 +332,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_laser_fallback(
             unsafe { read::<u32>(ctx, 0x1E6A0) } & 1 != 0,
             "laser fallback compute emission is disabled; legacy barrier-only path not admitted"
         );
-        let (_, mut work) = fallback_work(image, count, owner)?;
+        let (_, mut work) = laser_work(count, owner, pipeline(image)?)?;
         ensure!(
             startup_reader_deferred::record(image, ctx, &mut work)?,
             "laser fallback has no owning recorder"
@@ -344,30 +348,29 @@ fn laser_groups(count: u32, capacity: u32, stride: u32) -> Result<u32> {
     let groups = count.div_ceil(WORKGROUP);
     ensure!(
         stride == STRIDE && u64::from(groups) * u64::from(WORKGROUP) <= u64::from(capacity),
-        "laser fallback grid {groups}x{WORKGROUP} exceeds the native {capacity}x{stride} alias"
+        "laser grid {groups}x{WORKGROUP} exceeds the native {capacity}x{stride} alias"
     );
     Ok(groups)
 }
 
-/// Prepare the same CS 5-282 recording for the guest cut and native pass.
-fn fallback_work(
-    image: usize,
+/// Both laser paths write the same AB88 range through their own program.
+fn laser_work(
     count: u32,
     owner: Arc<Row180Mode2Buffer>,
+    pipeline: Arc<TiledPipeline>,
 ) -> Result<(u32, impl FnMut(&mut Recording<'_>) -> Result<()>)> {
     let (capacity, stride) = owner.geometry();
     let groups = laser_groups(count, capacity, stride)?;
-    let pipeline = pipeline(image)?;
     let binding = pipeline
         .descriptors(0)
         .iter()
         .find(|d| d.source == source())
         .map(|d| d.binding)
-        .context("laser fallback binding vanished")?;
+        .context("laser output binding vanished")?;
     let layout = pipeline.push_layout(0);
     let word = layout
         .field(&format!("buffer_stride_{binding}"))
-        .context("laser fallback stride word vanished")?;
+        .context("laser output stride word vanished")?;
     // Table pointer words stay zero; the stride comes from the typed owner.
     let mut push = vec![0u32; layout.dwords as usize];
     push[word.at as usize] = stride;
@@ -388,7 +391,9 @@ fn fallback_work(
         // refusal may leave only that harmless dependency in the recording.
         (rec.retain)(bindings[0].lease.clone())?;
         barrier(rec, info, Dependency::BeforeWrite);
-        // SAFETY: the frame owner has closed rendering at both entry points;
+        // dispatch retains the bound sets and their Arc<TiledPipeline> until
+        // retirement, including the uncached CS283 specialization.
+        // SAFETY: the frame owner has closed rendering at all entry points;
         // the prior dependency and retained binding cover the exact owner range.
         unsafe {
             pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
@@ -417,6 +422,39 @@ pub(crate) fn record_native_laser_fallback(
     image: usize,
     count: u32,
 ) -> Result<NativeLaserFallback> {
+    record_laser(image, count, || pipeline(image))
+}
+
+fn check_inactive_mask(count: u32, mask: &[u32; 12]) -> Result<()> {
+    ensure!(mask.iter().all(|&word| word == 0), "laser shader has active laser lanes");
+    ensure!(count <= mask.len() as u32 * WORKGROUP, "laser light count exceeds mask");
+    Ok(())
+}
+
+/// CS283 PC 34..48 branches to E00 when every lane is inactive. E04 still
+/// stores the result. CS285 takes the equivalent branch to 468, so even this case needs the full rounded dispatch.
+pub(crate) fn record_empty_laser_wavefronts(
+    image: usize,
+    count: u32,
+    mask: &[u32; 12],
+    code: sv_shader::Lowered,
+) -> Result<NativeLaserFallback> {
+    check_inactive_mask(count, mask)?;
+    record_laser(image, count, || {
+        ensure!(
+            matches!((code.key.family, code.key.ordinal), (5, 283 | 285)),
+            "inactive laser dispatch requires CS283/285, got {}",
+            code.key
+        );
+        build_laser_pipeline(std::slice::from_ref(&code))
+    })
+}
+
+fn record_laser(
+    image: usize,
+    count: u32,
+    build_pipeline: impl FnOnce() -> Result<Arc<TiledPipeline>>,
+) -> Result<NativeLaserFallback> {
     if count == 0 {
         return Ok(NativeLaserFallback::NoWork);
     }
@@ -429,9 +467,9 @@ pub(crate) fn record_native_laser_fallback(
     };
     ensure!(
         unsafe { read::<usize>(image, PE_SHIFT + cell) } == 0,
-        "mixed native and guest laser fallback alias"
+        "mixed native and guest laser output alias"
     );
-    let (groups, mut work) = fallback_work(image, count, owner)?;
+    let (groups, mut work) = laser_work(count, owner, build_pipeline()?)?;
     Ok(if try_with_recording(image, &mut work)? {
         NativeLaserFallback::Recorded { groups }
     } else {
@@ -442,6 +480,24 @@ pub(crate) fn record_native_laser_fallback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_laser_wavefronts_check_all_words_and_rounded_output() -> Result<()> {
+        let mut mask = [0; 12];
+        check_inactive_mask(384, &mask)?;
+        assert_eq!(laser_groups(54, 384, STRIDE)?, 2);
+        assert_eq!(laser_groups(384, 384, STRIDE)?, 12);
+        assert!(check_inactive_mask(385, &mask).is_err());
+        for i in 0..mask.len() {
+            mask[i] = 1 << 31;
+            assert!(check_inactive_mask(1, &mask).is_err());
+            assert!(check_inactive_mask(0, &mask).is_err());
+            mask[i] = 0;
+        }
+        check_inactive_mask(0, &mask)?;
+        assert_eq!(record_laser(0, 0, || unreachable!())?, NativeLaserFallback::NoWork);
+        Ok(())
+    }
 
     #[test]
     fn laser_fallback_rounds_selected_lights_up() -> Result<()> {

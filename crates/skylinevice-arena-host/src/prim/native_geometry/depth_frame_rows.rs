@@ -30,6 +30,18 @@ fn row<const N: usize>(
     Ok(bytes)
 }
 
+pub(crate) fn projection_row(mem: &dyn TitleMemory, base: usize) -> Result<[u8; 0x120]> {
+    ensure!(base >= tls::STACK, "invalid projection TLS base");
+    let index = LaneSlot::read(mem, base)?.slot();
+    ensure!(index < 5, "invalid projection lane {index}");
+    projection_at(mem, index)
+}
+
+fn projection_at(mem: &dyn TitleMemory, index: usize) -> Result<[u8; 0x120]> {
+    row(mem, index, sv_core::sym!("RetailCameraProjectionParameterRows"),
+        sv_core::sym!("StandardRdpGlobal0C036A9E"), PROJECTION)
+}
+
 impl Snapshot {
     pub(super) fn capture(mem: &dyn TitleMemory) -> Result<Self> {
         Self::at(mem, guest_tls().context("missing title TLS for depth frame rows")?)
@@ -46,10 +58,7 @@ impl Snapshot {
                 sv_core::sym!("StandardRdpGlobal0C036A98"), BIT_ZERO,
             )?,
             // 00136D07/15/27, 314B8C17
-            projection: row(
-                mem, index, sv_core::sym!("RetailCameraProjectionParameterRows"),
-                sv_core::sym!("StandardRdpGlobal0C036A9E"), PROJECTION,
-            )?,
+            projection: projection_at(mem, index)?,
             // 01207B18..01207C37, 0048742C
             ambient: row(
                 mem, index, sv_core::sym!("RetailFrameEarlySemanticConstants"),

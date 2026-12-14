@@ -87,7 +87,7 @@ pub(crate) fn color_and_raster(
         raster.polygon_mode == vk::PolygonMode::FILL
             && !raster.bias_enabled()
             && !raster.depth_clamp
-            && !raster.conservative
+            && !raster.conservative && !raster.overestimate
             && raster.opaque_flags == 0,
         "WMG unsupported raster state {raster_id}: {raster:?}"
     );

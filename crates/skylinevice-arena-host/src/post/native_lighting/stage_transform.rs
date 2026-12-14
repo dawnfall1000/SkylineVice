@@ -117,6 +117,181 @@ pub(crate) fn checked_pass<'a>(
     Ok(&pass.stages)
 }
 
+fn proxy_variations(counts: [usize; 4]) -> impl Iterator<Item = u16> {
+    // contracts/lighting.md, in light_numeric::PROXY_TYPES order (1, 4, 32, 2).
+    [1, 5, 7, 3]
+        .into_iter()
+        .zip(counts)
+        .filter_map(|(variation, count)| (count != 0).then_some(variation))
+}
+
+pub(crate) fn proxy_readers(
+    db: &EffectReadiness,
+    publication: u64,
+    counts: [usize; 4],
+) -> Result<Vec<SelectedPass>> {
+    const EFFECT: &str = "deferred_tiled";
+    let mut readers = Vec::new();
+    for variation in proxy_variations(counts) {
+        let pass = db
+            .effect(EFFECT)
+            .context("deferred_tiled proxy effect is not mounted")?
+            .pass(0, usize::from(variation))
+            .with_context(|| format!("missing deferred_tiled proxy variation {variation}"))?;
+        let PassStages::Graphics {
+            vertex,
+            fragment: Some(pixel),
+            ..
+        } = &pass.stages
+        else {
+            bail!("incomplete deferred_tiled proxy linkage for variation {variation}");
+        };
+        let reader = SelectedPass {
+            effect: EFFECT.into(),
+            mounted_publication: publication,
+            selector: 0,
+            variation,
+            stages: vec![checked_stage(db, *vertex)?, checked_stage(db, *pixel)?],
+        };
+        checked_pass(db, &reader)?;
+        readers.push(reader);
+    }
+    preflight_numeric_readers(NumericVisibility::RecorderPrivate, &readers)?;
+    Ok(readers)
+}
+
+/// Specialize the mounted laser shader on a proven empty AB28 bitset.
+/// Both variants initialize FLT_MAX before testing the bit, then jump
+/// directly to the full-wave store. Retain the original index, value,
+/// descriptor, wait, store and terminator. Initial EXEC is already full.
+/// The complete code and header pins guard every instruction boundary.
+pub(crate) fn inactive_laser(
+    db: &EffectReadiness,
+    extended: u8,
+    flags: &[u32; 12],
+) -> Result<sv_shader::Lowered> {
+    let (variation, spans) = match extended {
+        0 => (
+            8,
+            [(0x04, 0x0c), (0x14, 0x24), (0x30, 0x34), (0xe04, 0xe10)],
+        ),
+        1 => (
+            10,
+            [(0x0c, 0x14), (0x1c, 0x24), (0x46c, 0x478), (0x478, 0x484)],
+        ),
+        _ => bail!("unknown laser stage selector {extended}"),
+    };
+    let pass = db
+        .effect("deferred_tiled")
+        .and_then(|e| e.pass(1, variation))
+        .context("missing mounted laser compute pass")?;
+    let id = match &pass.stages {
+        PassStages::Compute(id) => *id,
+        PassStages::Unlowered(why) => bail!("laser variation {variation}: {why}"),
+        _ => bail!("laser pass is not compute"),
+    };
+    ensure!(
+        (id.family, id.ordinal) == (5, 275 + variation as u32),
+        "laser pass changed"
+    );
+    checked_stage(db, id)?;
+    ensure!(
+        flags.iter().all(|&x| x == 0),
+        "CS{} needs live ray queries for AB28={flags:x?}",
+        id.ordinal
+    );
+    let mut input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
+    let mut code = Vec::new();
+    for (a, b) in spans {
+        code.extend_from_slice(input.code.get(a..b).context("laser instruction span")?);
+    }
+    input.code = &code;
+    crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+        &input,
+        &Options::default(),
+        &Default::default(),
+        EnabledShaderFeatures::default(),
+    )
+}
+
+#[test]
+fn proxy_readers_follow_nonempty_buckets_in_producer_order() {
+    assert_eq!(super::light_numeric::PROXY_TYPES, [1, 4, 32, 2]);
+    assert!(proxy_variations([0; 4]).next().is_none());
+    assert!(proxy_variations([6, 2, 0, 46]).eq([1, 5, 3]));
+    assert!(proxy_variations([1; 4]).eq([1, 5, 7, 3]));
+}
+
+#[test]
+fn mounted_proxy_readers_validate_selected_stage_pairs() -> Result<()> {
+    use crate::startup_effect_db::{MountedMember, decode_mode_one};
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::Arc;
+
+    let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+        return Ok(());
+    };
+    file.seek(SeekFrom::Start(0x40000))?;
+    let mut bytes = vec![0; 0x0E90_0DBF];
+    file.read_exact(&mut bytes)?;
+    let member = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+    let catalog = decode_mode_one(
+        MountedMember {
+            expected_path: member,
+            opened_path: member,
+            logical_len: bytes.len(),
+            extended_stages: true,
+        },
+        bytes,
+    )?;
+    let db = EffectReadiness::build_for_effect(Arc::new(catalog), true, "deferred_tiled")?;
+    // Mounted readiness still excludes target 15. Never substitute CS283 for CS285.
+    assert!(matches!(
+        db.effect("deferred_tiled")
+            .unwrap()
+            .pass(1, 10)
+            .unwrap()
+            .stages,
+        PassStages::Unlowered(_)
+    ));
+    assert!(inactive_laser(&db, 1, &[0; 12]).is_err());
+    {
+        let extended = 0;
+        let cs = inactive_laser(&db, extended, &[0; 12])?;
+        assert_eq!(cs.workgroup, Some([32, 1, 1]));
+        assert_eq!(cs.descriptors.len(), 1);
+        assert!(cs.descriptors[0].writable);
+        assert_eq!(cs.descriptors[0].source, ResourcePath::user(2, 0x20));
+        let mut flags = [0; 12];
+        flags[11] = 1 << 31;
+        assert!(inactive_laser(&db, extended, &flags).is_err());
+    }
+    let readers = proxy_readers(&db, 23, [6, 2, 0, 46])?;
+    assert_eq!(readers.len(), 3);
+    let pass = checked_pass(&db, &readers[0])?;
+    let ps = sv_shader::fxdb::pass_stage_input(&db, pass, StageId { family: 1, ordinal: 344 })?;
+    let no_volumes = super::proxy_specialize::without_volumes(ps.code)?;
+    assert_eq!(ps.code.len() - no_volumes.len(),
+        8 + (0x42c - 0x210) + (0x11f4 - 0x10a8) + (0x1374 - 0x1224));
+    for (reader, (variation, vertex)) in readers.iter().zip([(1, 154), (5, 158), (3, 156)]) {
+        assert_eq!(reader.mounted_publication, 23);
+        assert_eq!((reader.selector, reader.variation), (0, variation));
+        assert!(
+            reader
+                .stages
+                .iter()
+                .map(|s| (s.family, s.ordinal))
+                .eq([(0, vertex), (1, 344)])
+        );
+    }
+    assert_eq!(
+        proxy_readers(&db, 23, [0, 0, 1, 0])?[0].stages[0].ordinal,
+        160
+    );
+    assert!(proxy_readers(&db, 0, [1; 4]).is_err());
+    Ok(())
+}
+
 fn numeric_reader_supported(stage: &StageIdentity) -> bool {
     // These are the exact load contracts in light-loads.tsv. PS343 reads only
     // bins and must not be used to approve an unknown records consumer.
@@ -254,7 +429,7 @@ pub(crate) fn lower_selected(
     owner_hints: &sv_shader::reflect::ReflectOptions,
     enabled: EnabledShaderFeatures,
 ) -> Result<Vec<Lowered>> {
-    lower_selected_variant(db, selected, owner_hints, enabled, false)
+    lower_selected_variant(db, selected, owner_hints, enabled, false, false)
 }
 pub(crate) fn lower_selected_variant(
     db: &EffectReadiness,
@@ -262,6 +437,7 @@ pub(crate) fn lower_selected_variant(
     owner_hints: &sv_shader::reflect::ReflectOptions,
     enabled: EnabledShaderFeatures,
     textureless: bool,
+    without_volumes: bool,
 ) -> Result<Vec<Lowered>> {
     let pass = checked_pass(db, selected)?;
     selected
@@ -274,18 +450,26 @@ pub(crate) fn lower_selected_variant(
             };
             let mut input = sv_shader::fxdb::pass_stage_input(db, pass, id)?;
             let transformed = if (identity.family, identity.ordinal) == (5, 124) {
-                Some(cs124_n1::transform_variant(input.code, textureless)?)
+                Some(cs124_n1::transform_variant(input.code, textureless)?.code)
+            } else if without_volumes && (identity.family, identity.ordinal) == (1, 344) {
+                Some(super::proxy_specialize::without_volumes(input.code)?)
             } else {
                 None
             };
             if let Some(native) = &transformed {
-                input.code = &native.code;
+                input.code = native;
             }
             let mut hints = owner_hints.clone();
             if identity.family == 1 && matches!(identity.ordinal, 343 | 344) {
                 hints
                     .comp_hints
                     .insert(ResourcePath::user(0, 0x20).key(), Comp::Uint);
+            }
+            if (identity.family, identity.ordinal) == (1, 344) {
+                // 062FCE7C binds AB20. PS344 140C..141C masks the uint load.
+                hints
+                    .comp_hints
+                    .insert(ResourcePath::user(2, 0x20).key(), Comp::Uint);
             }
             let decoded = sv_shader::decode::decode_program_general(input.code)?;
             let reflected = sv_shader::reflect::reflect(&decoded, &input, &hints)?;

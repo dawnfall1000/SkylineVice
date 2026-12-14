@@ -197,6 +197,7 @@ pub struct StageIdentity {
     pub family: u8, pub ordinal: u32,
     pub header_sha256: [u8; 32], pub code_sha256: [u8; 32],
 }
+#[derive(Clone)]
 pub struct SelectedPass {
     pub effect: String,
     pub mounted_publication: u64,

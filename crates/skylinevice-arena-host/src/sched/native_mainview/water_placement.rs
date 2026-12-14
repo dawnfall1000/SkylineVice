@@ -233,6 +233,40 @@ pub(super) fn resolve(
     mip: Option<u32>,
     pass: u32,
 ) -> Result<WaterView> {
+    resolve_plane(image, backing, record, role, mip, pass).map(|p| p.0)
+}
+
+pub(crate) fn placed_binding(image: usize, backing: usize, record: usize, role: ViewRole, pass: u32)
+    -> Result<crate::startup_reader_chokes::NativeBinding>
+{
+    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+    let (plane, handle) = resolve_plane(image, backing, record, role, None, pass)?;
+    let PlacedHandle::Image { depth, layers, mip_levels, usage, .. } = handle else {
+        bail!("expected a placed 2D image")
+    };
+    Ok(NativeBinding::Image {
+        owner: "row252 placed plane",
+        role: ImageRole::Sampled,
+        image: plane.image,
+        view: plane.view,
+        format: plane.format,
+        extent: vk::Extent3D { width: plane.extent.width, height: plane.extent.height, depth },
+        usage,
+        range: plane.range,
+        dimensions: (mip_levels, layers),
+        clear: None,
+        lease: plane.lease,
+    })
+}
+
+fn resolve_plane(
+    image: usize,
+    backing: usize,
+    record: usize,
+    role: ViewRole,
+    mip: Option<u32>,
+    pass: u32,
+) -> Result<(WaterView, PlacedHandle)> {
     ensure!(
         image != 0 && backing != 0 && record != 0,
         "missing water placement identity"
@@ -312,7 +346,8 @@ pub(super) fn resolve(
         (view, format, range, Arc::new(placed))
     };
     let (image, extent) = validate(root.handle, role, mip, view, format, range)?;
-    Ok(WaterView {
+    let handle = root.handle;
+    Ok((WaterView {
         image,
         view,
         format,
@@ -321,7 +356,7 @@ pub(super) fn resolve(
         generation: root.generation,
         alias: root.must_discard(),
         lease: Arc::new((view_lease, root)),
-    })
+    }, handle))
 }
 
 #[cfg(test)]

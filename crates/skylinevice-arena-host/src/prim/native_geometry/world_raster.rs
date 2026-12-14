@@ -1046,7 +1046,7 @@ fn decode_fixed(
     ensure!(
         r.polygon_mode == vk::PolygonMode::FILL
             && !r.depth_clamp
-            && !r.conservative
+            && !r.conservative && !r.overestimate
             && r.opaque_flags == 0,
         "world raster: unsupported raster key state"
     );

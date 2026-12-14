@@ -1,0 +1,8 @@
+va	name	kind	comment
+0394C2BD	SelectTiledProxyOverestimate	code	Write raster key byte 15 = 2 before InternRasterState. Byte 12 = 0 enables depth clamp, cull selector 2 is front. Used for conservative light proxies 1/5/7/3.
+0394C2F9	PublishTiledProxyRasterId	code	Publish interner result to 0B3EFACD. 062F9DD1 reads this ID before the proxy calls.
+02F35B7E	ReadRasterCoverageFlags	code	Key byte 15 bit 1 selects hardware conservative overestimate. Bit 2 gates separate registers at 02F35BB1.
+02F35B91	StoreRasterOverestimateEnable	code	After clearing bits 0 and 5, write extracted key bit 1 to bit 0 of state+4C. Context 0313 from 0ABD5B50, PA_SC_CONSERVATIVE_RASTERIZATION_CNTL OVER_RAST_ENABLE.
+085186D0	FindConservativeRasterDefault	code	Lookup F6AE26BA in the register default types. KytyPS5 agcRegisterDefaults.inc maps it to context 0313 and reset 6000h.
+0851870F	PublishConservativeRasterDefault	code	Store the register/value pair to 0ABD5B50, used by 02F35B6F in InternRasterState.
+0ABD5B50	ConservativeRasterRegisterDefault	data	Default context register 0313 and value 6000h. Key byte 15 bit 1 controls the OVER_RAST_ENABLE bit in the per-state copy.

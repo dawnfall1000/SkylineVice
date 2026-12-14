@@ -27,7 +27,7 @@ fn record(mem: &dyn TitleMemory, texture: usize) -> Result<usize> {
 
 // The title sees the primary token, which is an address of a native
 // VkImageView. Neither it nor the adjacent fields are a guest wrapper.
-fn scene(index: usize, token: usize) -> Result<Bound> {
+pub(super) fn scene(index: usize, token: usize) -> Result<Bound> {
     use crate::startup_reader_chokes::{ImageRole, NativeBinding};
     use ash::vk;
     use std::sync::Arc;
@@ -71,6 +71,12 @@ fn scene(index: usize, token: usize) -> Result<Bound> {
                 vk::ImageAspectFlags::COLOR,
                 0x88,
             ),
+            19 => (
+                target.primary(),
+                vk::Format::R32G32_SFLOAT,
+                vk::ImageAspectFlags::COLOR,
+                0x88,
+            ),
             15 => (
                 target.companion(),
                 vk::Format::D32_SFLOAT,
@@ -94,7 +100,7 @@ fn scene(index: usize, token: usize) -> Result<Bound> {
             "water scene {index} sampled view mismatch"
         );
         Ok(NativeBinding::Image {
-            owner: "water frame scene",
+            owner: if index == 19 { "scene tile depth" } else { "water frame scene" },
             role: ImageRole::Sampled,
             image: *view.image,
             view: *view.view,
@@ -107,7 +113,7 @@ fn scene(index: usize, token: usize) -> Result<Bound> {
             },
             usage: vk::ImageUsageFlags::SAMPLED,
             dimensions: (1, 1),
-            clear: Some([0.0; 4]),
+            clear: if index == 19 { None } else { Some([0.0; 4]) },
             lease: owner.target.clone(),
         })
     })))

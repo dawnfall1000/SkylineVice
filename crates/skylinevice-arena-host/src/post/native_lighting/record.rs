@@ -34,6 +34,7 @@ impl SelectedPipeline {
         hints: &sv_shader::reflect::ReflectOptions,
         arrays: &BTreeMap<(usize, u32), u32>,
         proxy: Option<&ProxyRaster<'_>>,
+        without_volumes: bool,
     ) -> Result<Arc<Self>> {
         let pool = crate::vk_device::lock_renderer_pool()?;
         let pool = pool
@@ -45,6 +46,8 @@ impl SelectedPipeline {
             .any(|s| s.family == 1 && matches!(s.ordinal, 344 | 345))
         {
             let state = proxy.context("proxy/portal selection requires actual raster recipe")?;
+            ensure!(state.raster.depth_clamp_enable == 0 || pool.core_features.depth_clamp != 0,
+                "light proxy requires enabled depth clamp");
             ensure!(
                 state.formats.is_empty()
                     && state.depth_format == vk::Format::UNDEFINED
@@ -62,6 +65,7 @@ impl SelectedPipeline {
                 .iter()
                 .any(|s| (s.family, s.ordinal) == (5, 124))
                 && arrays.is_empty(),
+            without_volumes,
         )?;
         let native = TiledPipeline::build_with_arrays(
             &pool.owner.instance,
@@ -106,6 +110,8 @@ impl SelectedPipeline {
                     } else {
                         stage_transform::cs124_n1::VERSION
                     }
+                } else if without_volumes && (s.family, s.ordinal) == (1, 344) {
+                    1
                 } else {
                     0
                 },
@@ -1514,6 +1520,30 @@ pub(crate) struct PreparedProxy {
     extent: vk::Extent2D,
 }
 impl PreparedProxy {
+    /// Check every bucket before starting the first attachmentless scope.
+    pub(super) fn record_buckets(draws: &[Self], rec: &mut Recording<'_>, image: usize) -> Result<()> {
+        let mut earlier = Vec::new();
+        for draw in draws {
+            draw.bindings.validate_recording(rec, true)?;
+            for input in &draw.accesses {
+                input.preflight_read(image, &earlier).with_context(|| match input {
+                    Access::Image { binding, .. } => format!("proxy {:?} image {binding:?}", draw.kind),
+                    _ => "proxy buffer".into(),
+                })?;
+            }
+            earlier.extend(&draw.accesses);
+        }
+        for draw in draws {
+            for input in &draw.accesses {
+                (rec.retain)(input.lease().clone())?;
+                input.apply(rec, image)?;
+            }
+            // The same recording and validated bindings remain live throughout this call.
+            unsafe { draw.encode(rec)? };
+        }
+        Ok(())
+    }
+
     /// # Safety
     /// Source-selected vertex arithmetic and all stream data are supplied by
     /// their real producer. `max_vertex` is verified against the actual immutable

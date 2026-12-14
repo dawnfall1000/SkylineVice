@@ -7,6 +7,9 @@ use ash::vk;
 use std::sync::Arc;
 use sv_prim::bind_tables::table::{TexelView, TransientConst};
 use sv_prim::bind_tables::{BindTables, Bound, FrameRing, RingSlice, Route, SlotClass};
+use sv_prim::bind_tables::ring::VkRingMemory;
+use sv_shader::{BindingDetail, Comp, DescKind, Descriptor, ResourcePath};
+use crate::startup_deferred_tiled_vk::{Binding, Resource};
 
 /// Real retained native numeric allocation, not an empty-source substitute.
 /// The acquisition boundary proves its exposed prefix is initialized and immutable.
@@ -177,7 +180,95 @@ fn bound(slice: &RingSlice, stride: u32, format: Option<vk::Format>) -> Bound {
         view: Some(TexelView { stride, format }),
     }))
 }
+struct ProxyView {
+    device: ash::Device,
+    view: vk::BufferView,
+    _slice: RingSlice,
+}
+
+impl Drop for ProxyView {
+    fn drop(&mut self) {
+        // SAFETY: the last binding lease owns this view, and its ring page
+        // remains pinned by _slice until after view destruction.
+        unsafe { self.device.destroy_buffer_view(self.view, None) };
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ProxyInput {
+    Bins,
+    FlagsA,
+}
+
+impl ProxyInput {
+    fn select(d: &Descriptor) -> Result<Self> {
+        ensure!(
+            !d.writable && d.detail == BindingDetail::Single
+                && matches!(d.kind, DescKind::TexelBuffer { storage: false, comp: Comp::Uint }),
+            "PS344 expected a single read-only uint texel buffer"
+        );
+        if d.source == ResourcePath::user(0, 0x20) {
+            Ok(Self::Bins)
+        } else if d.source == ResourcePath::user(2, 0x20) {
+            Ok(Self::FlagsA)
+        } else {
+            anyhow::bail!("unknown PS344 texel source {:?}", d.source)
+        }
+    }
+
+    fn shape(self, range: u64) -> Result<(vk::Format, u8)> {
+        match (self, range) {
+            // The final bin texel carries the footer in X and private padding in Y.
+            (Self::Bins, 0x1004) => Ok((vk::Format::R16G16_UINT, 2)),
+            // 062FCE7C binds AB20. PS344 1400/140C/1418 read a 12-word mask.
+            (Self::FlagsA, 0x30) => Ok((vk::Format::R32_UINT, 1)),
+            _ => anyhow::bail!("PS344 {self:?} has unexpected range {range:#x}"),
+        }
+    }
+}
+
 impl LightUploads {
+    pub(crate) fn proxy_texel(&self, device: &ash::Device, descriptor: &Descriptor) -> Result<Binding> {
+        let input = ProxyInput::select(descriptor)?;
+        self.read_texel(device, descriptor, input)
+    }
+
+    pub(crate) fn cluster_flags(&self, device: &ash::Device, descriptor: &Descriptor) -> Result<Binding> {
+        ensure!(!descriptor.writable && descriptor.source == ResourcePath::user(2, 0)
+            && matches!(descriptor.kind, DescKind::TexelBuffer { storage: false, comp: Comp::Uint }),
+            "expected CS281 light flags");
+        self.read_texel(device, descriptor, ProxyInput::FlagsA)
+    }
+
+    fn read_texel(&self, device: &ash::Device, descriptor: &Descriptor, input: ProxyInput) -> Result<Binding> {
+        let slice = match input {
+            ProxyInput::Bins => &self.bins,
+            ProxyInput::FlagsA => &self.flags_a,
+        };
+        let (format, components) = input.shape(slice.range)?;
+        ensure!(
+            VkRingMemory::USAGE.contains(vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER)
+                && slice.buffer != vk::Buffer::null()
+                && slice.offset % 4 == 0
+                && slice.offset.checked_add(slice.range).is_some(),
+            "invalid PS344 {input:?} ring slice"
+        );
+        let info = vk::BufferViewCreateInfo::default()
+            .buffer(slice.buffer)
+            .offset(slice.offset)
+            .range(slice.range)
+            .format(format);
+        // SAFETY: the frame ring supplies aligned uploads on the recording
+        // device. Both typed views cover exactly their initialized bytes.
+        let view = unsafe { device.create_buffer_view(&info, None) }?;
+        Ok(Binding {
+            source: descriptor.source.clone(),
+            binding: descriptor.binding,
+            resource: Resource::Texel { view, format, comp: Comp::Uint, components, storage: false },
+            lease: Arc::new(ProxyView { device: device.clone(), view, _slice: slice.clone() }),
+        })
+    }
+
     pub(crate) fn retain_empty_numeric(&mut self, source_count: usize, existing: ExistingNumeric) -> Result<()> {
         ensure!(source_count == 0 && self.numeric.is_none(), "existing numeric owner is only for empty source");
         ensure!(existing.frame == self.frame, "foreign existing numeric source frame");
@@ -263,6 +354,34 @@ impl LightUploads {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn proxy_texel_requires_exact_unsigned_readers_and_ranges() -> Result<()> {
+        let mut d = Descriptor {
+            set: 0,
+            binding: 1,
+            source: ResourcePath::user(0, 0x20),
+            kind: DescKind::TexelBuffer { storage: false, comp: Comp::Uint },
+            writable: false,
+            detail: BindingDetail::Single,
+        };
+        let bins = ProxyInput::select(&d)?;
+        assert_eq!(bins.shape(0x1004)?, (vk::Format::R16G16_UINT, 2));
+        assert!(bins.shape(0x1002).is_err());
+        d.source = ResourcePath::user(2, 0x20);
+        let flags = ProxyInput::select(&d)?;
+        assert_eq!(flags.shape(48)?, (vk::Format::R32_UINT, 1));
+        assert!(flags.shape(52).is_err());
+        d.source.dynamic = true;
+        assert!(ProxyInput::select(&d).is_err());
+        d.source.dynamic = false;
+        d.writable = true;
+        assert!(ProxyInput::select(&d).is_err());
+        d.writable = false;
+        d.kind = DescKind::TexelBuffer { storage: true, comp: Comp::Uint };
+        assert!(ProxyInput::select(&d).is_err());
+        Ok(())
+    }
+
     #[test]
     fn serialize_n1_keeps_numeric34_and_independent_scalar30() {
         let mut r = NumericLightN1 {

@@ -1,0 +1,11 @@
+va	name	kind	comment
+0091CF40	BindSelectedRaySceneResources	function	Load manager+8 table at EDX index, return if absent or no active AC/9C or D8+114. Bind selected object at semantic 0BDB05F0 and additional scene resources. 062F8BD1 passes index zero. Binding alone does not dispatch rays.
+062F7AC7	PublishTiledBoundsSlotCount	code	Publish low 32 bits of job+28 to 0B3EFB14. Distinct from selected light count used for laser groups.
+062F8B7C	TestTiledLaserLightCount	code	Zero job+0 bypasses both laser arms to 062F8E55. Job+0 later becomes the point bucket count at 062F96DB.
+062F8BD1	BindTiledLaserSceneZero	code	Call 0091CF40 with manager 0BED1BF8, scene table index zero, ECX zero and byte 0BED1C32. Distinguish from resource2 in per-light records.
+062F8C04	SelectTiledLaserComputeVariation	code	Compute technique base plus 8 plus twice byte 0E7C2180. Mounted CS283 or CS285, separate from CS282 fallback.
+062F9B54	TestTiledBoundsSlotCount	code	Zero skips bounds dispatch to 062F9D8D. Job+28 is the slot count published to 0B3EFB14 before the proxy buckets replaced job+0.
+062FA3B4	DrawTiledPointProxyBucket	code	Call 062FCD80 with job+0 count, +C0 stream and variation 1. Zero instances return before binding.
+062FA3D8	DrawTiledType4ProxyBucket	code	Use job+60 count, +B0 stream and variation 5.
+062FA3FC	DrawTiledType32ProxyBucket	code	Use job+18 count, +B8 stream and variation 7.
+062FA424	DrawTiledSpotProxyBucket	code	Use job+50 count, +C8 stream, variation 3 and distinct index root 0B3EFC88.

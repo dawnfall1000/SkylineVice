@@ -1547,6 +1547,7 @@ fn adopt_timed_recording(
     if let Err(timing_error) = timer.begin_frame(frame_start) {
         // The job segments are discarded with the recording (no prefix was submitted).
         frame.rt_inputs = None;
+        frame.lighting.discard();
         unsafe { frame.commands.abort(early) }
             .with_context(|| format!("abort adopted job recording after rejected timer start: {timing_error}"))?;
         return Err(timing_error.into());
@@ -1634,6 +1635,7 @@ impl StartupFirstFrame {
         self.frame_capture.take();
         if self.primary.is_some() || self.commands.active().is_none() {
             self.rt_inputs = None;
+            self.lighting.discard();
         }
         if let Some((output, primary)) = self.primary.take() {
             if let Err(error) = output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1650,6 +1652,7 @@ impl StartupFirstFrame {
             "rollback requires the matching frame recording");
         self.frame_capture.take();
         self.rt_inputs = None;
+        self.lighting.discard();
         let had_prefix = self.commands.has_accepted_prefix(recording);
         let result = if let Some((_, primary)) = &self.primary {
             ensure!(primary.lease.frame() == recording, "primary lease belongs to another frame");
@@ -1745,6 +1748,7 @@ impl StartupFirstFrame {
         // Any GPU uses have their own recording leases. Unconsumed CPU inputs
         // must not cross a submit, including an abandoned primary.
         self.rt_inputs = None;
+        if result.is_err() { self.lighting.discard(); }
         let result = result?;
         // An accepted title queue submit consumes the retry token even if
         // the WSI present failed. Only a genuine successful flip advances it.
@@ -1759,6 +1763,7 @@ impl StartupFirstFrame {
                 submitted, result.present());
         }
         self.submission = Some((output, result));
+        self.lighting.accept(submitted.key())?;
         if let Some(pass) = &self.regular_pass {
             pass.commit_submission(submitted)?;
         }
@@ -4194,6 +4199,14 @@ pub(crate) fn active_frame_generation() -> Result<FrameGeneration> {
     })
 }
 
+pub(crate) fn with_lighting<T>(key: FrameGeneration, work: impl FnOnce(&mut crate::native_lighting::LiveLighting) -> Result<T>) -> Result<T> {
+    with_job_rt_frame(|frame| {
+        let active = frame.commands.active().context("lighting requires a recording")?;
+        ensure!(active.key() == key, "lighting recording changed");
+        work(&mut frame.lighting)
+    })
+}
+
 fn with_job_rt_frame<T>(work: impl FnOnce(&mut StartupFirstFrame) -> Result<T>) -> Result<T> {
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing RT renderer owner")?;
@@ -5326,6 +5339,7 @@ unsafe fn begin_owned_frame_with(
                 deferred_identity: None,
                 commands: create_startup_frame_commands()?,
                 rt_scene: None,
+                lighting: Default::default(),
                 rt_inputs: None,
                 owner,
                 timing_owner,

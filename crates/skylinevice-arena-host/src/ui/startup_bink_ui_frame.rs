@@ -728,7 +728,7 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
             .read_unaligned()
     };
     ensure!(raster.polygon_mode == vk::PolygonMode::FILL && raster.cull_mode == vk::CullModeFlags::NONE
-        && !raster.bias_enabled() && !raster.conservative,
+        && !raster.bias_enabled() && !raster.conservative && !raster.overestimate,
         "raster state {} is outside the audited fill/no-cull/no-bias shape: {raster:?}", state.raster);
     ensure!(!color.dual_source, "blend state {} uses dual-source factors", state.blend);
     let mut blend = color.attachment(0);

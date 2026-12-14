@@ -75,7 +75,7 @@ fn selected(
     Ok((child, aux))
 }
 
-pub(in crate::native_geometry) fn acquire(mem: &dyn TitleMemory) -> Result<BufferSlice> {
+pub(crate) fn acquire(mem: &dyn TitleMemory) -> Result<BufferSlice> {
     acquire_root(mem, PostDefaultRoot::First).context("A146 first rotating root")
 }
 

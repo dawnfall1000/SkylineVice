@@ -115,7 +115,7 @@ impl TiledBuffer {
         self.view
     }
 
-    /// Raw backing handle for buffer barriers; use `texel` for descriptors.
+    /// CS277 uses the texel view. PS344 atomics use the same bytes as storage.
     pub(crate) fn buffer(&self) -> vk::Buffer {
         self.backing.buffer.handle()
     }
@@ -294,7 +294,7 @@ fn allocate(
         count <= limits.max_texel_buffer_elements
             && features
                 .buffer_features
-                .contains(vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER),
+                .contains(vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER | vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER),
         "row 180 tiled storage texel format or range unsupported ({count:#x} elements)"
     );
     let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
@@ -304,7 +304,8 @@ fn allocate(
             device,
             &memory,
             range,
-            vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER,
+            vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER
+                | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
             vk::MemoryPropertyFlags::DEVICE_LOCAL,
         )
     }?;

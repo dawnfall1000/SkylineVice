@@ -1,0 +1,9 @@
+va	name	kind	comment
+062F822A	DispatchTiledLightingClustering	code	Dispatch ceil(width/8) by ceil(height/8) over 0D6FF300 selected mip. Mounted tiled_lighting Clustering variation 0 is CS2712, different from job 82 CS280. Reads 0BF1A470 and writes 0B9AAB80, 0B9AAB78, 0B9AAB18.
+062F80AB	SelectTiledLightingClustering	code	Load 0B9AAA10 and selector byte 0B9AAAF3. Pass table at +C70 uses variation zero. See mounted effect 785 technique 2 pass 10.
+041FD489	PublishTiledClusterDepthAlias	code	Storage view returned by 01BC9780 from the backing of the wrapper published at 041FD4B4.
+0B9AAB80	TiledClusterDepthStorageAlias	data	041FD489 writes this storage record. 062F8027..80AB binds it through 0B9AAAA0 for CS2712. 0D6FF300 supplies the sampled side of the same backing.
+062FADD9	TestTiledPortalRecordFlags	code	Require bytes +9F and +9E both equal 1 on each C0-byte candidate in the current bank before camera or light tests.
+062FAE57	ReadSortedLightForPortal	code	Read title light index at job+3240 plus 32 times sorted ordinal. Keyed lights require matching portal+90 and light+348. Further bounds and side tests precede the portal transform.
+062FAF17	TestTiledPortalCameraOverlap	code	After sphere overlap, project the camera onto portal rows at +40,+50,+60 and compare absolute distances minus 12 with +70 half extents.
+062FB0A8	PublishSelectedTiledPortalTransform	code	Call 06557440 on the selected portal branch with scaled axes and parameters. Recheck byte +9F before transient vertex reservation at 062FB1F6.

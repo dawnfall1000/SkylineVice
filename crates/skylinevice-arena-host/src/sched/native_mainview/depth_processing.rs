@@ -33,7 +33,7 @@ const OUTPUTS: [(u32, u32); 9] = [
     (0x0B3F_53B0, 0x0B3F_53A8),
 ];
 
-pub(super) fn storage(image: usize, token: usize) -> Result<NativeBinding> {
+pub(crate) fn storage(image: usize, token: usize) -> Result<NativeBinding> {
     ensure!(token != 0, "absent storage publication");
     if let Some(view) = depth_processing_outputs::acquire(token)? {
         return Ok(view);
@@ -66,7 +66,7 @@ pub(super) fn storage(image: usize, token: usize) -> Result<NativeBinding> {
     chokes::resolve_binding(image, token)?.context("missing storage owner")
 }
 
-fn image_resource(n: &NativeBinding, kind: &DescKind) -> Result<Resource> {
+pub(crate) fn image_resource(n: &NativeBinding, kind: &DescKind) -> Result<Resource> {
     let NativeBinding::Image {
         usage,
         format,
