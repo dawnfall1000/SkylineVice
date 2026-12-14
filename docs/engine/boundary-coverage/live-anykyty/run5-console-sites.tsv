@@ -1,0 +1,951 @@
+calls	import	nid	call_site_elf	function_entry	function_name	module	patched_today	r54_uncovered_callers
+1432541	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00129898	00129840	EmitShUserDataRangeFromShadow	unknown-renderer		
+465507	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00920F40	00920E20	WaterScalarRangeWriter	grcore.context		002FF2ED,036B4DAF,036B77E6
+277046	sceAgcDcbDrawIndirect	1q1titRBL6o	00011722	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+277046	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	00011705	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+271705	sceAgcDcbDrawIndirect	1q1titRBL6o	0001478D	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+271705	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	00014774	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+267151	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00920F81	00920E20	WaterScalarRangeWriter	grcore.context		002FF2ED,036B4DAF,036B77E6
+227219	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	0012AEF8	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+219128	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	0012AF76	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+203309	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	063EF17B	063EF070	SetTlsContextShUserDataWord	unknown-renderer		
+201448	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0009B64E	0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	grcore.context		0030DB67,0030DD69,0030DF6B,0030E16D
+181772	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0009B616	0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	grcore.context		0030DB67,0030DD69,0030DF6B,0030E16D
+159876	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	002EBD3A	002EBB00	ApplyEffectTechniqueBindingsToContext	grcore.context		002E9897
+154607	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	002E0A09	002E08E0	EmitRetailComputeDispatchStateFlush_2E08E0	grcore.context		
+134897	sceAgcDcbDrawIndexAuto	Yw0jKSqop+E	0001F3E7	0001F280	DrawRetailDirectIndexAuto	grcore.context		
+129989	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012AF56	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+122427	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012AED8	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+112092	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	063EF1AA	063EF070	SetTlsContextShUserDataWord	unknown-renderer		
+108257	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	002EBD07	002EBB00	ApplyEffectTechniqueBindingsToContext	grcore.context		002E9897
+104901	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012ADD3	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+102492	sceAgcDcbAcquireMem	57labkp+rSQ	00023127	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+96404	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00153891	001537B0	WriteComputeScalarArguments	grcore.context		
+92827	sceAgcCreatePrimState	D9sr1xGUriE	0851604F	08515FC0	BuildRetailLinkedPassInterpolantAndPrimitiveState	unknown-renderer	yes	
+92827	sceAgcCreateInterpolantMapping_10000	dbOlWdppb4o	08516025	08515FC0	BuildRetailLinkedPassInterpolantAndPrimitiveState	unknown-renderer	yes	
+88958	sceAgcCbReleaseMem	wr23dPKyWc0	0002331B	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+88956	sceAgcDcbWaitRegMem	VmW0Tdpy420	00023343	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+88059	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012AD10	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+87571	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	00923D92	00923CB0	DcbDispatchIndirectWithStateFlush	grcore.context		036A2D5D,036A3E63,036A5F03,036A862C
+84555	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00012F5E	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+76910	sceAgcDcbDrawIndex	q88lQ+GP5Yk	0008E0CD	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+71828	mQ16-QdKv7k	mQ16-QdKv7k	043877BF	043877A0	AmprAprCommandBufferReadFileThunk	render.streaming-gpu	not-in-static-map	
+68396	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	063EF35A	063EF260	ClearTlsContextShUserDataWord	unknown-renderer		
+67369	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	001298DA	00129840	EmitShUserDataRangeFromShadow	unknown-renderer		
+67366	sceAgcGetDataPacketPayloadAddress_0090	V++UgBtQhn0	001298EB	00129840	EmitShUserDataRangeFromShadow	unknown-renderer		
+63040	sceAgcDcbSetIndexBuffer	l4fM9K-Lyks	00071AF4	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+63040	sceAgcDcbSetIndexCount	8N2tmT3jmC8	00071AFF	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+63040	sceAgcDcbDrawIndexIndirect	t1vNu082-jM	00071B18	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+63040	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	00071AE1	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+59883	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00015FDD	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+56260	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000161D5	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+56160	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012A077	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+54595	sceAgcCbDispatch	k3GhuSNmBLU	00226EE2	00226E30	RetailGfxContextDispatch	grcore.context		
+44041	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	063EF389	063EF260	ClearTlsContextShUserDataWord	unknown-renderer		
+41954	sceAgcDcbDrawIndexAuto	Yw0jKSqop+E	0006E9BB	0006E830	RendererDrawAuto	grcore.context		036A3C3D,036B9D6E,036BC89B,036BCC74
+41225	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00301742	00301320	RunRetailPassDrawIndirectAndDispatch_301320	grcore.context		0030E4B6,0030E63A,0030E7BE,0030E942
+40602	CtB+A9-VxO0	CtB+A9-VxO0	06337D7B	063374A0	RecordRetailSrPostTraceCompute	grcore.context	not-in-static-map	036B1FB1
+39334	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012A4E5	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+33625	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0195D511	0195D440	RetailGfxContextWrapper_SetShUserData4_Graphics	render.scene		
+33205	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	000B4841	000B44E0	SubmitRendererCommandSpan	grcore.context		
+33196	sceAgcRewindPatchSetRewindState	ziVA3whp3p4	000B484E	000B44E0	SubmitRendererCommandSpan	grcore.context		
+32300	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	0006B933	0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	grcore.context		0369F29F
+32300	sceAgcDcbDrawIndirect	1q1titRBL6o	0006B950	0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	grcore.context		0369F29F
+31301	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	01A20FEC	01A1FFA0	DrawRetailUiPreparedPrimitiveBatches	render.ui		005128DD,00513FC3,01A1FE91,08ED782A
+28734	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	00129F30	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+27926	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00B77A56	00B76890	RetailAcbCondExecHelper_B76890	grcore.context		024A0E40,024A2C67
+26334	sceAgcDcbWaitRegMem	VmW0Tdpy420	00022FFD	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+26332	sceAgcCbReleaseMem	wr23dPKyWc0	00022FD5	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+26107	sceAgcCbDispatch	k3GhuSNmBLU	08F30EB1	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+26052	k3GhuSNmBLU	k3GhuSNmBLU	002272F9	002272E0	RetailComputeContextDispatch	grcore.context	not-in-static-map	
+25570	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F30B9C	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+23319	sceAgcDcbSetUcRegistersIndirect	hvUfkUIQcOE	0012AE03	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+23002	sceAgcDcbEventWrite	aJf+j5yntiU	00022F50	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+22408	sceAgcDcbDrawIndexAuto	Yw0jKSqop+E	00074C00	00074A50	ApplyRetailRectanglePassAndDrawState	grcore.context		035ACC88,035AD00A,036A0379,03855316
+21606	sceAgcAcbAcquireMem	KT-hTp-Ch14	00253BC0	00253390	FlushScheduledComputeDeferredRecords_Acb	grcore.context	yes	
+21578	aJf+j5yntiU	aJf+j5yntiU	036B7DB3	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+21578	sceAgcDcbEventWrite	aJf+j5yntiU	036B899C	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+21457	sceAgcGetDataPacketPayloadAddress_0090	V++UgBtQhn0	0008FD0C	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+21457	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0008FCFB	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+21377	sceAgcAcbEventWrite	cFazmnXpJOE	00253BA5	00253390	FlushScheduledComputeDeferredRecords_Acb	grcore.context	yes	
+18893	sceAgcQueueEndOfPipeActionPatchData	MlEw1feXcjg	000B4764	000B44E0	SubmitRendererCommandSpan	grcore.context	yes	
+18891	sceAgcQueueEndOfPipeActionPatchAddress	0fWWK5uG9rQ	000B4759	000B44E0	SubmitRendererCommandSpan	grcore.context	yes	
+18501	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	00B76937	00B76890	RetailAcbCondExecHelper_B76890	grcore.context		024A0E40,024A2C67
+17766	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00013155	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+17466	sceAgcDcbRewind	zfcxg-ewMK8	011F52AE	011F5120	SwitchRetailLegacyCommandRange	unknown-renderer		06F65207
+17457	sceAgcDcbJump	xSAR0LTcRKM	011F52C9	011F5120	SwitchRetailLegacyCommandRange	unknown-renderer		06F65207
+15726	sceAgcDcbJump	xSAR0LTcRKM	0025568E	002546E0	FinalizeRendererContextPendingWork	grcore.context		08BC1BC9
+15726	sceAgcDcbJump	xSAR0LTcRKM	00255436	002546E0	FinalizeRendererContextPendingWork	grcore.context		08BC1BC9
+15726	sceAgcCbReleaseMem	wr23dPKyWc0	00255621	002546E0	FinalizeRendererContextPendingWork	grcore.context		08BC1BC9
+15726	sceAgcDcbRewind	zfcxg-ewMK8	0025566C	002546E0	FinalizeRendererContextPendingWork	grcore.context		08BC1BC9
+14393	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0030170F	00301320	RunRetailPassDrawIndirectAndDispatch_301320	grcore.context		0030E4B6,0030E63A,0030E7BE,0030E942
+14085	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012A551	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+14047	sceAgcDcbAcquireMem	57labkp+rSQ	0002358A	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+13731	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012AB56	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+13246	k3GhuSNmBLU	k3GhuSNmBLU	02871761	028710B0	DrainRetailPostfxSplineBakeRequests	not-renderer	not-in-static-map	0113CA4C
+11384	sceAgcAcquireMemSetEngine	W0WEyog0f74	00023739	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+10699	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012A5C7	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+10221	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	08535AE1	08535A00	RecordContextIndirectComputeDispatch	unknown-renderer		
+9317	sceAgcCbNopGetSize	t7PlZ9nt5Lc	00139D15	001399A0	DcbOutOfSpaceCallback	unknown-renderer		
+9274	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00020C4D	0001F280	DrawRetailDirectIndexAuto	grcore.context		
+9081	cQb8Zr8Q0Y0	cQb8Zr8Q0Y0	043876F7	043876E0	AmprCommandBufferWaitOnCounterThunk	render.streaming-gpu	not-in-static-map	
+8445	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00020E35	0001F280	DrawRetailDirectIndexAuto	grcore.context		
+8232	sceAgcDcbSetNumInstances	tSBxhAPyytQ	00074BB5	00074A50	ApplyRetailRectanglePassAndDrawState	grcore.context		035ACC88,035AD00A,036A0379,03855316
+8228	CtB+A9-VxO0	CtB+A9-VxO0	08551F49	08551F30	DcbIf_DispatchIndirect	unknown-renderer	not-in-static-map	
+7816	jK+yuYCI7MA	jK+yuYCI7MA	083FA6EF	083FA6B0	RecordAppAprLaneInternalDependency	not-renderer	not-in-static-map	
+7734	d3lKWPM6odc	d3lKWPM6odc	08480CFD	08480C50	RecordStreamingRangeResidency	not-renderer	not-in-static-map	
+7680	sceAgcCreateShader	f3dg2CSgRKY	0850F595	0850EF30	LoadEffectStageFamily1PixelProgram	unknown-renderer		
+7352	sceAgcCreateShader	f3dg2CSgRKY	08506180	085058A0	LoadEffectStageFamily0VertexProgram	unknown-renderer		
+7127	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	031DDC3E	031DD2E0	DispatchToolkitComputeWithBufferView	grcore.context		
+7127	sceAgcCbDispatch	k3GhuSNmBLU	031DDC66	031DD2E0	DispatchToolkitComputeWithBufferView	grcore.context		
+7127	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	031DDC27	031DD2E0	DispatchToolkitComputeWithBufferView	grcore.context		
+6957	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000764E3	00074A50	ApplyRetailRectanglePassAndDrawState	grcore.context		035ACC88,035AD00A,036A0379,03855316
+6957	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000766DF	00074A50	ApplyRetailRectanglePassAndDrawState	grcore.context		035ACC88,035AD00A,036A0379,03855316
+6795	CtB+A9-VxO0	CtB+A9-VxO0	063095BA	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+6553	d3lKWPM6odc	d3lKWPM6odc	084814F5	08480D40	PrepareStreamingRequestRanges	not-renderer	not-in-static-map	
+6321	sceAgcDcbSetNumInstances	tSBxhAPyytQ	0006EB50	0006E830	RendererDrawAuto	grcore.context		036A3C3D,036B9D6E,036BC89B,036BCC74
+6050	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F30D51	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+6050	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	08F30EE7	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt	yes	
+6030	sceAgcDcbSetNumInstances	tSBxhAPyytQ	0001F57B	0001F280	DrawRetailDirectIndexAuto	grcore.context		
+5765	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	002FC9B0	002FC2C0	DrawRetailRenderListByPass	grcore.context		063BFEF5,063C01BE
+5765	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	002FC981	002FC2C0	DrawRetailRenderListByPass	grcore.context		063BFEF5,063C01BE
+5759	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0855145E	085513A0	DcbIf_SetShUserDataDwordPair	unknown-renderer		
+5649	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	0006EB7B	0006E830	RendererDrawAuto	grcore.context		036A3C3D,036B9D6E,036BC89B,036BCC74
+5603	sceAgcDcbSetIndexSize_0600	-KRzWekV120	00129ED5	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+5531	CtB+A9-VxO0	CtB+A9-VxO0	06319DE4	063195A0	RecordLaserProbeSceneIndirectDispatch	grcore.context	not-in-static-map	036AC92E,036AC995
+5531	CtB+A9-VxO0	CtB+A9-VxO0	036B25C3	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+5531	CtB+A9-VxO0	CtB+A9-VxO0	06314066	06313790	RecordIndirectProbeSceneDispatches	grcore.context	not-in-static-map	036AC929,036AC990
+5515	sceAgcCbNop	LtTouSCZjHM	011F52A4	011F5120	SwitchRetailLegacyCommandRange	unknown-renderer		06F65207
+5440	d3lKWPM6odc	d3lKWPM6odc	08481375	08480D40	PrepareStreamingRequestRanges	not-renderer	not-in-static-map	
+5240	sceAgcCbDispatch	k3GhuSNmBLU	08F581D0	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+5240	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F5810F	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+5087	sceAgcDcbDmaData	WmAc2MEj6Io	0026AF83	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+5000	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0854F863	0854F7D0	AcbIf_SetShUserDataDword	unknown-renderer		
+4270	sceAgcDcbEventWrite	aJf+j5yntiU	00022F93	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+3886	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	011F52F7	011F5120	SwitchRetailLegacyCommandRange	unknown-renderer		06F65207
+3659	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F31595	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt	yes	
+3659	sceAgcAcbEventWrite	cFazmnXpJOE	08F3156B	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt	yes	
+3639	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00053A4E	000500F0	EmitRetailComputeDispatchStateFlush_500F0	grcore.context		
+3639	sceAgcCbDispatch	k3GhuSNmBLU	00053AA9	000500F0	EmitRetailComputeDispatchStateFlush_500F0	grcore.context		
+3531	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F30BCB	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+3407	CtB+A9-VxO0	CtB+A9-VxO0	0131AFBC	01319F00	RecordDoubleBufferedAggregateComputeBatch	unknown-renderer	not-in-static-map	
+3407	CtB+A9-VxO0	CtB+A9-VxO0	0131ACFC	01319F00	RecordDoubleBufferedAggregateComputeBatch	unknown-renderer	not-in-static-map	
+3407	CtB+A9-VxO0	CtB+A9-VxO0	0131B268	01319F00	RecordDoubleBufferedAggregateComputeBatch	unknown-renderer	not-in-static-map	
+3402	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	008551E1	00855100	SetAcbShUserDataRangeShadowed	grcore.context		
+3297	sceAgcCreateShader	f3dg2CSgRKY	085133A0	08512C90	LoadEffectStageFamily5ComputeProgram	unknown-renderer		
+3237	sceAgcCbDispatch	k3GhuSNmBLU	08F55D67	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+3237	sceAgcAcbWriteData	eZ4+17OQz4Q	08F534B4	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+3237	sceAgcCbDispatch	k3GhuSNmBLU	08F54282	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+3172	sceAgcCbReleaseMem	wr23dPKyWc0	00254F79	002546E0	FinalizeRendererContextPendingWork	grcore.context	yes	08BC1BC9
+3168	sceAgcDcbAcquireMem	57labkp+rSQ	00031959	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+3167	sceAgcDcbJump	xSAR0LTcRKM	019891D6	019889D0	BeginRendererFrameRecording	render.phase		
+3166	sceVideoOutGetFlipStatus	SbU3dwp80lQ	0851E287	0851E1F0	RunRetailFlipEventPacingThread	unknown-renderer		
+3165	sceAgcDcbWaitUntilSafeForRendering	MWiElSNE8j8	00022F2F	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+3164	sceAgcCbReleaseMem	wr23dPKyWc0	08521D23	08521C10	RecordPacingTimestampRelease	unknown-renderer	yes	
+3163	sceAgcSuspendPoint	h9z6+0hEydk	08522362	08521F70	FinalizeRetailPrimaryOutputFrame	unknown-renderer		01A1DD47
+3161	sceAgcCbReleaseMem	wr23dPKyWc0	0318CA69	0318C870	RunInitialFrameSetup	render.phase		
+3161	sceAgcDcbSetFlip	YUeqkyT7mEQ	0852213B	08521F70	FinalizeRetailPrimaryOutputFrame	unknown-renderer		01A1DD47
+3159	sceAgcCbReleaseMem	wr23dPKyWc0	019892A0	019889D0	BeginRendererFrameRecording	render.phase	yes	
+3159	sceAgcDcbAcquireMem	57labkp+rSQ	019893AD	019889D0	BeginRendererFrameRecording	render.phase	yes	
+3158	sceAgcCbReleaseMem	wr23dPKyWc0	01A1DAB9	01A1D7F0	FinishRetailFrameEnd	render.ui		
+3157	sceAgcCbReleaseMem	wr23dPKyWc0	08521DD3	08521C10	RecordPacingTimestampRelease	unknown-renderer	yes	
+3157	sceAgcDriverSubmitDcb	UglJIZjGssM	000B4911	000B44E0	SubmitRendererCommandSpan	grcore.context		
+3155	sceAgcCbReleaseMem	wr23dPKyWc0	0198896F	01988680	SetupInitialFrameTargets	render.phase		0318C899
+3043	sceAgcCbReleaseMem	wr23dPKyWc0	02BB3C82	02BB3BA0	ProcessRetailDecorationSceneLists	render.ui	yes	
+3038	j0+3uJMxYJY	j0+3uJMxYJY	083F97D0	083F96F0	ReadLegacyAppAprRangeFallback	not-renderer	not-in-static-map	
+3038	N-FSPA4S3nI	N-FSPA4S3nI	083F974D	083F96F0	ReadLegacyAppAprRangeFallback	not-renderer	not-in-static-map	
+3038	baQO9ez2gL4	baQO9ez2gL4	083F9755	083F96F0	ReadLegacyAppAprRangeFallback	not-renderer	not-in-static-map	
+2960	k3GhuSNmBLU	k3GhuSNmBLU	01FEDB2D	01FED3A0	RecordExposureAdaptationCompute	not-renderer	not-in-static-map	0113CA3B,0384814C
+2859	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F55C89	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+2859	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F541B3	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+2709	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	0026B7BF	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+2709	sceAgcCbDispatch	k3GhuSNmBLU	0026BE6D	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+2709	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0026BE3E	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+2499	3A2X6OCHtnA	3A2X6OCHtnA	002ECF22	002ECBF0	ReleaseStreamingResidencyAndRanges	grcore.context	not-in-static-map	
+2428	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	085504CB	08550420	AcbIf_DispatchIndirect	unknown-renderer	yes	
+2178	CtB+A9-VxO0	CtB+A9-VxO0	0643D656	0643D350	DispatchShadowRevealTiles	unknown-renderer	not-in-static-map	036BABDB
+2178	k3GhuSNmBLU	k3GhuSNmBLU	062A7E41	062A7CD0	DispatchPostFxComputeScheduled	render.post	not-in-static-map	062A6DEF
+2083	sceAgcAcbEventWrite	cFazmnXpJOE	08F31414	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt	yes	
+2083	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F31472	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt	yes	
+1923	sceAgcDcbJump	xSAR0LTcRKM	00139BD8	001399A0	DcbOutOfSpaceCallback	unknown-renderer		
+1806	sceAgcDcbSetNumInstances	tSBxhAPyytQ	003002B1	00300190	EmitRetailInstancedIndexedDraw	grcore.context		002FF58D,036B4E59,036B7871
+1741	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F2F93B	08F2F7D0	RecordPsrAcbCaptureMemory	render.rt		
+1741	sceAgcCbDispatch	k3GhuSNmBLU	08F2F9C6	08F2F7D0	RecordPsrAcbCaptureMemory	render.rt		
+1658	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	000381BB	000227E0	ProcessDeferredRendererOperations	grcore.context		
+1658	sceAgcCbDispatch	k3GhuSNmBLU	00038443	000227E0	ProcessDeferredRendererOperations	grcore.context		
+1658	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00038414	000227E0	ProcessDeferredRendererOperations	grcore.context		
+1566	k3GhuSNmBLU	k3GhuSNmBLU	0131A217	01319F00	RecordDoubleBufferedAggregateComputeBatch	unknown-renderer	not-in-static-map	
+1483	sceAgcDcbSetIndexCount	8N2tmT3jmC8	00127B21	001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	unknown-renderer		
+1483	sceAgcDcbSetIndexBuffer	l4fM9K-Lyks	00127B16	001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	unknown-renderer		
+1483	sceAgcDcbDrawIndexIndirect	t1vNu082-jM	00127B3E	001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	unknown-renderer		
+1483	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	00127B03	001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	unknown-renderer		
+1399	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00073575	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+1399	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0007337D	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+1388	sceAgcDcbWaitRegMem	VmW0Tdpy420	011F3307	011F3230	DcbWaitFrameEpochAndTicket	unknown-renderer		036B463D,0820EC89,082125A9
+1378	GnxKOHEawhk	GnxKOHEawhk	083FA5BF	083FA550	SubmitStreamingResidencyAndReads	not-renderer	not-in-static-map	
+1378	GnxKOHEawhk	GnxKOHEawhk	083FA564	083FA550	SubmitStreamingResidencyAndReads	not-renderer	not-in-static-map	
+1378	j0+3uJMxYJY	j0+3uJMxYJY	083FA5B1	083FA550	SubmitStreamingResidencyAndReads	not-renderer	not-in-static-map	
+1362	baQO9ez2gL4	baQO9ez2gL4	083FA745	083FA720	WaitAndRecycleAppAprLane	not-renderer	not-in-static-map	
+1362	baQO9ez2gL4	baQO9ez2gL4	083FA74E	083FA720	WaitAndRecycleAppAprLane	not-renderer	not-in-static-map	
+1326	sceAgcDcbStallCommandBufferParser	u2T2DiA5hRI	00023FDF	000227E0	ProcessDeferredRendererOperations	grcore.context	yes	
+1318	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00B733FF	00B724D0	RecordSceneReconstructionRowPassAcbDispatchInlined_B724D0	grcore.context		
+1318	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	00B734F1	00B724D0	RecordSceneReconstructionRowPassAcbDispatchInlined_B724D0	grcore.context	yes	
+1313	q88lQ+GP5Yk	q88lQ+GP5Yk	063C7B34	063C7780	sub_63C7780	unknown-renderer	not-in-static-map	
+1282	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00313E2D	00313920	DrawModelGeometryRanges	grcore.context		0030A076,0030A6C8,0030A9CB,0030B92C
+1257	sceAgcAcbWriteData	eZ4+17OQz4Q	08F52C06	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+1257	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F560A2	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+1257	sceAgcAcbWriteData	eZ4+17OQz4Q	08F53465	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+1257	sceAgcAcbWriteData	eZ4+17OQz4Q	08F539D5	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+1257	sceAgcCbDispatch	k3GhuSNmBLU	08F5615F	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+1257	sceAgcAcbWriteData	eZ4+17OQz4Q	08F53A0E	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+1222	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	00255507	002546E0	FinalizeRendererContextPendingWork	grcore.context		08BC1BC9
+1170	RPCAhx-aabE	RPCAhx-aabE	043879A4	04387990	AmprAmmSubmitCommandBufferThunk	render.streaming-gpu	not-in-static-map	
+1170	jK+yuYCI7MA	jK+yuYCI7MA	083FA57C	083FA550	SubmitStreamingResidencyAndReads	not-renderer	not-in-static-map	
+1170	lwS-7y3jcBI	lwS-7y3jcBI	083FA5CE	083FA550	SubmitStreamingResidencyAndReads	not-renderer	not-in-static-map	
+1170	GnxKOHEawhk	GnxKOHEawhk	043879AF	04387990	AmprAmmSubmitCommandBufferThunk	render.streaming-gpu	not-in-static-map	
+1089	k3GhuSNmBLU	k3GhuSNmBLU	06493827	06492830	RecordPostFxLutBake	unknown-renderer	not-in-static-map	03848176,03848194,038481B2,038481D0
+1089	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F30D80	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+1034	3A2X6OCHtnA	3A2X6OCHtnA	002ED1B3	002ECBF0	ReleaseStreamingResidencyAndRanges	grcore.context	not-in-static-map	
+973	3A2X6OCHtnA	3A2X6OCHtnA	08480D0D	08480C50	RecordStreamingRangeResidency	not-renderer	not-in-static-map	
+957	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	0012AF90	00129BB0	FlushRetailPendingDrawState	unknown-renderer		002FF3EF
+934	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000AE9DD	0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	grcore.context		0030DB67,0030DD69,0030DF6B,0030E16D
+934	k3GhuSNmBLU	k3GhuSNmBLU	003133A2	00312A10	PrepareGeometryMeshletDispatch	grcore.context	not-in-static-map	0030DB00,0030DD02,0030DF04,0030E106
+924	sceAgcCbNopGetSize	t7PlZ9nt5Lc	08524719	08524480	AcbOutOfSpaceCallback	unknown-renderer		
+906	sceAgcCbReleaseMem	wr23dPKyWc0	08BC1F28	08BBCF30	RunRetailModeZeroWorkerChild	unknown-renderer		
+846	k3GhuSNmBLU	k3GhuSNmBLU	001FD070	001FCD50	sub_1FCD50	grcore.context	not-in-static-map	036A272E
+846	k3GhuSNmBLU	k3GhuSNmBLU	0641418E	06413F30	RecordRetailRtSceneAuxiliaryCompute	unknown-renderer	not-in-static-map	036B0F79,036B19EB
+846	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0853D6EF	0853D5F0	WriteRetailRtComputeShaderRegisterBatch	unknown-renderer		036A2BE5,036A3DBA
+846	k3GhuSNmBLU	k3GhuSNmBLU	06413E7B	06413A30	RecordRetailRtSceneComputePrep	unknown-renderer	not-in-static-map	036B0EF8,036B1965
+846	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	0853D665	0853D5F0	WriteRetailRtComputeShaderRegisterBatch	unknown-renderer		036A2BE5,036A3DBA
+843	sceAgcCbReleaseMem	wr23dPKyWc0	00259F55	00259DA0	FlushDeferredOpsAndSignalTicketLabel	grcore.context		036BECC6
+756	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F57A83	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+756	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	08F57EB4	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt	yes	
+735	sceAgcDcbAcquireMem	57labkp+rSQ	0002326B	000227E0	ProcessDeferredRendererOperations	grcore.context		
+726	k3GhuSNmBLU	k3GhuSNmBLU	013530E0	01352640	BuildSceneDepthPyramid	unknown-renderer	not-in-static-map	
+726	k3GhuSNmBLU	k3GhuSNmBLU	0629FAAB	0629F530	RecordBloomDownsampleChain	render.post	not-in-static-map	
+720	CtB+A9-VxO0	CtB+A9-VxO0	062D2F71	062D2C90	sub_62D2C90	render.post	not-in-static-map	
+687	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F30C30	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+686	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	00071CB7	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+685	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	00074DAB	00074A50	ApplyRetailRectanglePassAndDrawState	grcore.context		035ACC88,035AD00A,036A0379,03855316
+683	sceAgcQueueEndOfPipeActionPatchData	MlEw1feXcjg	08524E37	08524CC0	SubmitAggregateAcbWithEndOfPipeAction	unknown-renderer		
+683	sceAgcQueueEndOfPipeActionPatchAddress	0fWWK5uG9rQ	08524E2C	08524CC0	SubmitAggregateAcbWithEndOfPipeAction	unknown-renderer		
+683	sceAgcDriverSubmitAcb	gSRnr79F8tQ	08524E7B	08524CC0	SubmitAggregateAcbWithEndOfPipeAction	unknown-renderer	yes	
+676	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	02B915B0	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+676	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	02B91B6E	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+676	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B91301	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+676	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	02B917A9	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+676	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	02B919A2	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+676	sceAgcCbDispatch	k3GhuSNmBLU	02B913B7	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+676	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B91506	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+676	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	02B91D64	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+676	sceAgcCbDispatch	k3GhuSNmBLU	02B91F6B	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+665	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B918F8	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+665	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B91CBD	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+665	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B91AC4	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+665	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B916FF	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+665	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02B91EBD	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+662	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	00B8023B	00B7DE20	RecordPtxPrerenderEmitterAcbBindAndDispatchInlined_B7DE20	grcore.context	yes	
+652	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0854F998	0854F8E0	AcbIf_SetShUserDataDwordPair	unknown-renderer		
+641	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	00139D3B	001399A0	DcbOutOfSpaceCallback	unknown-renderer		
+640	sceAgcDcbJump	xSAR0LTcRKM	08526E67	08526AE0	EmitDcbCondExecJumpPatch	unknown-renderer		
+640	sceAgcCbNopGetSize	t7PlZ9nt5Lc	08526D7E	08526AE0	EmitDcbCondExecJumpPatch	unknown-renderer		
+625	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	00313DFA	00313920	DrawModelGeometryRanges	grcore.context		0030A076,0030A6C8,0030A9CB,0030B92C
+617	sceAgcAcbWriteData	eZ4+17OQz4Q	08F52FF1	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+617	sceAgcCbDispatch	k3GhuSNmBLU	08F54A3E	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+611	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	0006BAF1	0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	grcore.context		0369F29F
+605	k3GhuSNmBLU	k3GhuSNmBLU	0642A2E3	06429F00	RecordPostFxComputeStageA	unknown-renderer	not-in-static-map	0383BE23,0383BE71
+605	k3GhuSNmBLU	k3GhuSNmBLU	0642A799	06429F00	RecordPostFxComputeStageA	unknown-renderer	not-in-static-map	0383BE23,0383BE71
+605	CtB+A9-VxO0	CtB+A9-VxO0	062A9DAB	062A9C40	DispatchLensFlaresCompute	render.post	not-in-static-map	
+605	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F30DE5	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt		
+588	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	08F57185	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+560	k3GhuSNmBLU	k3GhuSNmBLU	03074A13	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+560	k3GhuSNmBLU	k3GhuSNmBLU	03075E86	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+560	k3GhuSNmBLU	k3GhuSNmBLU	03075678	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+560	k3GhuSNmBLU	k3GhuSNmBLU	03076518	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+560	k3GhuSNmBLU	k3GhuSNmBLU	03075A18	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+515	sceAgcCreateShader	f3dg2CSgRKY	0851C9FA	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+487	sceAgcDcbEventWrite	aJf+j5yntiU	000232A0	000227E0	ProcessDeferredRendererOperations	grcore.context		
+484	CtB+A9-VxO0	CtB+A9-VxO0	036AA608	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+484	sceAgcAcbWriteData	eZ4+17OQz4Q	08F3D6EF	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+484	sceAgcCbReleaseMem	wr23dPKyWc0	011EF0FF	011EEE70	RenderPhaseType22_ExecuteJob	unknown-renderer		
+484	sceAgcAcbWriteData	eZ4+17OQz4Q	08F3DA14	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+484	k3GhuSNmBLU	k3GhuSNmBLU	0644BB71	0644AFF0	RunCascadeShadowTileClassification	unknown-renderer	not-in-static-map	036A518B
+484	sceAgcAcbWriteData	eZ4+17OQz4Q	08F3D799	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+480	CtB+A9-VxO0	CtB+A9-VxO0	03142F90	03141710	sub_3141710	unknown-renderer	not-in-static-map	
+478	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	08F58452	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt	yes	
+478	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F58391	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+471	sceAgcCbDispatch	k3GhuSNmBLU	063EE9FE	063EE7A0	DispatchScheduledComputeFollowup	unknown-renderer		024A0F78
+443	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	0287015C	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+443	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02870088	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+439	q88lQ+GP5Yk	q88lQ+GP5Yk	0012BFA9	0012B530	EmitRetailDrawIndexedWithCameraStateFlush	unknown-renderer	not-in-static-map	
+416	sceAgcCbNopGetSize	t7PlZ9nt5Lc	00090804	00090520	PublishTransientShaderConstantRecord	grcore.context		002EA918,002EC62C,02BDAC30,0354D375
+378	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F545CB	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+378	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F53CDA	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+378	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F55810	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+378	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F56B86	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+363	k3GhuSNmBLU	k3GhuSNmBLU	01352B80	01352640	BuildSceneDepthPyramid	unknown-renderer	not-in-static-map	
+363	k3GhuSNmBLU	k3GhuSNmBLU	063C5052	063C4670	sub_63C4670	unknown-renderer	not-in-static-map	
+363	sceAgcAcbWaitRegMem	htn36gPnBk4	00265D2C	00265CF0	EmitScheduledComputeJobWait_Acb	grcore.context	yes	
+363	sceAgcCbReleaseMem	wr23dPKyWc0	0249FF86	0249FEF0	AcbIf_ReleaseFrameEpochLabel	unknown-renderer		
+363	k3GhuSNmBLU	k3GhuSNmBLU	0854290B	08542770	SelectAndDispatchComputeItem	unknown-renderer	not-in-static-map	06F6D5E8,06F6EBE6
+363	sceAgcCbReleaseMem	wr23dPKyWc0	0855352B	085534D0	DcbIf_WriteFrameRecordingLabel	unknown-renderer		
+362	k3GhuSNmBLU	k3GhuSNmBLU	06331989	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	CtB+A9-VxO0	CtB+A9-VxO0	06331E00	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	CtB+A9-VxO0	CtB+A9-VxO0	063383B6	063374A0	RecordRetailSrPostTraceCompute	grcore.context	not-in-static-map	036B1FB1
+362	CtB+A9-VxO0	CtB+A9-VxO0	0633715E	06336160	RecordRetailSrSceneBoundCompute	grcore.context	not-in-static-map	036B151C
+362	sceAgcCbReleaseMem	wr23dPKyWc0	06332717	0632F110	RecordRetailSrTraceComputeSequence	grcore.context		
+362	CtB+A9-VxO0	CtB+A9-VxO0	06338AC7	063374A0	RecordRetailSrPostTraceCompute	grcore.context	not-in-static-map	036B1FB1
+362	sceAgcCbReleaseMem	wr23dPKyWc0	009219BB	00921860	RecordRetailSrPrepassCompute	grcore.context		036B3959
+362	CtB+A9-VxO0	CtB+A9-VxO0	0633089E	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	k3GhuSNmBLU	k3GhuSNmBLU	0632FB3D	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	k3GhuSNmBLU	k3GhuSNmBLU	06330BD8	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	CtB+A9-VxO0	CtB+A9-VxO0	0633127A	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	k3GhuSNmBLU	k3GhuSNmBLU	0632EA09	0632D750	RecordRetailSrComputeSequence	grcore.context	not-in-static-map	036A2797
+362	CtB+A9-VxO0	CtB+A9-VxO0	06332D11	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+362	k3GhuSNmBLU	k3GhuSNmBLU	06331703	0632F110	RecordRetailSrTraceComputeSequence	grcore.context	not-in-static-map	
+361	q88lQ+GP5Yk	q88lQ+GP5Yk	062FD152	062FCD80	DeferredTiled_DrawLightProxies	render.lighting	not-in-static-map	
+351	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	000520F6	000500F0	EmitRetailComputeDispatchStateFlush_500F0	grcore.context		
+342	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	00127CB8	001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	unknown-renderer		
+277	sceAgcAcbWriteData	eZ4+17OQz4Q	08F530B8	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+254	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	031DD8C8	031DD2E0	DispatchToolkitComputeWithBufferView	grcore.context		
+254	sceAgcCbDispatch	k3GhuSNmBLU	031DD930	031DD2E0	DispatchToolkitComputeWithBufferView	grcore.context		
+254	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	031DD8FB	031DD2E0	DispatchToolkitComputeWithBufferView	grcore.context		
+242	CtB+A9-VxO0	CtB+A9-VxO0	00922B63	00921860	RecordRetailSrPrepassCompute	grcore.context	not-in-static-map	036B3959
+242	sceAgcCbDispatch	k3GhuSNmBLU	024A0E6E	024A0420	BuildScheduledComputeItemBatches	unknown-renderer		
+242	sceAgcCbReleaseMem	wr23dPKyWc0	020844EB	02083D80	RenderDrawListJobsEpilogueRegistered	not-renderer		
+242	CtB+A9-VxO0	CtB+A9-VxO0	062A7C3F	062A7AD0	DispatchDepthOfFieldIndirect	render.post	not-in-static-map	
+242	sceAgcCbDispatch	k3GhuSNmBLU	024A2C95	024A0420	BuildScheduledComputeItemBatches	unknown-renderer		
+242	k3GhuSNmBLU	k3GhuSNmBLU	0120FAFC	0120F290	sub_120F290	unknown-renderer	not-in-static-map	
+242	CtB+A9-VxO0	CtB+A9-VxO0	0633602E	06335980	RecordRetailSrLightDependentCompute	grcore.context	not-in-static-map	036A8D86
+242	sceAgcCbReleaseMem	wr23dPKyWc0	024A037D	024A0070	RunScheduledComputeItemJob	unknown-renderer		
+242	sceAgcCbDispatch	k3GhuSNmBLU	02E356B5	02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	grcore.context		02E33460
+242	CtB+A9-VxO0	CtB+A9-VxO0	06333E95	06333430	RecordRetailSrDenoiseAndUpscale	grcore.context	not-in-static-map	036B3954
+242	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02E35657	02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	grcore.context		02E33460
+242	sceAgcAcbWriteData	eZ4+17OQz4Q	08F3D73C	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+242	sceAgcAcbWaitRegMem	htn36gPnBk4	024A01BA	024A0070	RunScheduledComputeItemJob	unknown-renderer	yes	
+241	k3GhuSNmBLU	k3GhuSNmBLU	0632DD8B	0632D750	RecordRetailSrComputeSequence	grcore.context	not-in-static-map	036A2797
+241	CtB+A9-VxO0	CtB+A9-VxO0	06333390	06332F60	RecordRetailSrConditionalComputePass	grcore.context	not-in-static-map	
+241	CtB+A9-VxO0	CtB+A9-VxO0	0632F078	0632EAF0	RecordRetailSrSingleComputePass	grcore.context	not-in-static-map	036B394A
+241	k3GhuSNmBLU	k3GhuSNmBLU	02D48028	02D47B30	sub_2D47B30	not-renderer	not-in-static-map	036ABCC6,036ABCF3
+240	k3GhuSNmBLU	k3GhuSNmBLU	062CE124	062CDE90	RecordWaterPatchBufferReset	render.post	not-in-static-map	
+239	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F5492C	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+230	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000AFCA6	000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	grcore.context		036B3D80,036B9459,036BC204,036BC27F
+230	sceAgcCbDispatch	k3GhuSNmBLU	000B16EF	000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	grcore.context		036B3D80,036B9459,036BC204,036BC27F
+230	k3GhuSNmBLU	k3GhuSNmBLU	00312FB1	00312A10	PrepareGeometryMeshletDispatch	grcore.context	not-in-static-map	0030DB00,0030DD02,0030DF04,0030E106
+230	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000B169B	000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	grcore.context		036B3D80,036B9459,036BC204,036BC27F
+230	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	000AFECB	000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	grcore.context		036B3D80,036B9459,036BC204,036BC27F
+229	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	0634EF6D	0634E710	AcbDispatchScheduledComputeBatch	unknown-renderer		024A2409,024A287C
+229	sceAgcCbDispatch	k3GhuSNmBLU	0634EB5A	0634E710	AcbDispatchScheduledComputeBatch	unknown-renderer		024A2409,024A287C
+226	sceAgcDcbSetNumInstances	tSBxhAPyytQ	0008E277	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+223	sceAgcQueueEndOfPipeActionPatchAddress	0fWWK5uG9rQ	08BC0FA2	08BBCF30	RunRetailModeZeroWorkerChild	unknown-renderer		
+223	sceAgcQueueEndOfPipeActionPatchData	MlEw1feXcjg	08BC0FB5	08BBCF30	RunRetailModeZeroWorkerChild	unknown-renderer		
+223	sceAgcDriverSubmitAcb	gSRnr79F8tQ	08BC0FF7	08BBCF30	RunRetailModeZeroWorkerChild	unknown-renderer	yes	
+220	sceAgcCbDispatch	k3GhuSNmBLU	08F59CC1	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+220	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F59DB0	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+220	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	08F59E55	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt	yes	
+220	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F59C15	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+210	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F57015	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+209	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000AEA16	0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	grcore.context		0030DB67,0030DD69,0030DF6B,0030E16D
+208	sceAgcFuseShaderHalves_0200	fd5Bp5tGTgo	085155CE	08514DC0	InternShaderStageCombination	unknown-renderer		
+208	sceAgcGetFusedShaderSize_0080	dolOmWH+huQ	0851556F	08514DC0	InternShaderStageCombination	unknown-renderer		
+197	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F2F958	08F2F7D0	RecordPsrAcbCaptureMemory	render.rt		
+194	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	08526EF0	08526AE0	EmitDcbCondExecJumpPatch	unknown-renderer		
+184	sceAgcCbDispatch	k3GhuSNmBLU	02870374	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+184	sceAgcCbDispatch	k3GhuSNmBLU	0286FC4A	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+184	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	02870516	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+184	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0286FB97	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+184	sceAgcAcbDispatchIndirect	j3EtxFkSIhQ	028705C5	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+184	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	028702C0	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+169	k3GhuSNmBLU	k3GhuSNmBLU	03746167	03745CE0	RunTextureCompressionMipComputeJob	grcore.texture	not-in-static-map	
+151	sceAgcCbDispatch	k3GhuSNmBLU	00B80421	00B7DE20	RecordPtxPrerenderEmitterAcbBindAndDispatchInlined_B7DE20	grcore.context		
+149	sceAgcDcbAcquireMem	57labkp+rSQ	01A1B2B7	01A1AFD0	MaterializeRetailScaleformTextureBacking	render.ui	yes	01A1ABCF,01A1AEDC
+131	sceAgcCbNopGetSize	t7PlZ9nt5Lc	00090F59	00090C10	UploadAndBindTransientBufferViewDcb	grcore.context		02BDAC79,0354D43F,0354D7CD,0354E17F
+125	k3GhuSNmBLU	k3GhuSNmBLU	02D7536B	02D73FC0	RecordRetailAmbientClassifierPass_Phase18Job	grcore.texture	not-in-static-map	02D73FB0
+124	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	00300368	00300190	EmitRetailInstancedIndexedDraw	grcore.context		002FF58D,036B4E59,036B7871
+123	CtB+A9-VxO0	CtB+A9-VxO0	064AD364	064ACBD0	sub_64ACBD0	unknown-renderer	not-in-static-map	036B6994,036BBB66
+123	k3GhuSNmBLU	k3GhuSNmBLU	064ACF3B	064ACBD0	sub_64ACBD0	unknown-renderer	not-in-static-map	036B6994,036BBB66
+123	k3GhuSNmBLU	k3GhuSNmBLU	064AC2A5	064ABF40	sub_64ABF40	unknown-renderer	not-in-static-map	036B698A,036BBB55
+123	CtB+A9-VxO0	CtB+A9-VxO0	064ACAFF	064ABF40	sub_64ABF40	unknown-renderer	not-in-static-map	036B698A,036BBB55
+123	k3GhuSNmBLU	k3GhuSNmBLU	064ABAD1	064AB6C0	sub_64AB6C0	unknown-renderer	not-in-static-map	
+123	k3GhuSNmBLU	k3GhuSNmBLU	064AB63B	064AB0F0	sub_64AB0F0	unknown-renderer	not-in-static-map	
+122	k3GhuSNmBLU	k3GhuSNmBLU	06321DF8	06321410	PrepareTemporalGridBankResources	grcore.context	not-in-static-map	
+122	sceAgcCbNopGetSize	t7PlZ9nt5Lc	000B513D	000B4DF0	DcbIf_PublishTransientConstantRecord	grcore.context		
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0633B2D1	0633B210	RunRetailWeatheringFramePass_Candidate	render.sky		
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630BCC6	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+121	k3GhuSNmBLU	k3GhuSNmBLU	06307AF6	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	063167A4	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	CtB+A9-VxO0	CtB+A9-VxO0	036A96A3	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	02F93914	02F921C0	RenderProjDecalVbuffer_Candidate	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036A285B	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	k3GhuSNmBLU	k3GhuSNmBLU	0133A594	013397C0	sub_13397C0	unknown-renderer	not-in-static-map	0383992A,03843055
+121	k3GhuSNmBLU	k3GhuSNmBLU	01339E45	013397C0	sub_13397C0	unknown-renderer	not-in-static-map	0383992A,03843055
+121	CtB+A9-VxO0	CtB+A9-VxO0	036A92B6	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	02F93C29	02F921C0	RenderProjDecalVbuffer_Candidate	unknown-renderer	not-in-static-map	
+121	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F3E2CE	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0315EEC3	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky		0315CB70
+121	k3GhuSNmBLU	k3GhuSNmBLU	062EBA61	062EAE60	RecordTaa2Reconstruction	render.post	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	06324DDD	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	06316358	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	k3GhuSNmBLU	k3GhuSNmBLU	00150275	0014D220	EmitRetailComputeDispatchStateFlush_14D220	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	02D757A1	02D73FC0	RecordRetailAmbientClassifierPass_Phase18Job	grcore.texture	not-in-static-map	02D73FB0
+121	q88lQ+GP5Yk	q88lQ+GP5Yk	06424C25	06424640	ScatteringTransmittance_DrawBoxes	unknown-renderer	not-in-static-map	
+121	sceAgcAcbWaitRegMem	htn36gPnBk4	0249A9C1	0249A640	RenderPhaseType17_ExecuteJob	unknown-renderer	yes	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036AEFAF	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	036A3E63	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631755A	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	k3GhuSNmBLU	k3GhuSNmBLU	062FA7FC	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631876F	06318370	RecordIndirectProbeDispatch280	grcore.context	not-in-static-map	036ABB8F,036ABD21
+121	k3GhuSNmBLU	k3GhuSNmBLU	06314CD6	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0633358F	06333430	RecordRetailSrDenoiseAndUpscale	grcore.context		036B3954
+121	k3GhuSNmBLU	k3GhuSNmBLU	06317F11	06317AD0	sub_6317AD0	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	012063B0	012059F0	RunDeferredGbufferFillComputeJob_74	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0092306F	00921860	RecordRetailSrPrepassCompute	grcore.context		036B3959
+121	k3GhuSNmBLU	k3GhuSNmBLU	011F2E8D	011F2AD0	sub_11F2AD0	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630A23F	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+121	sceAgcDcbSetCxRegisterDirect	LHFXRrlTPD8	036B8F6E	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	CtB+A9-VxO0	CtB+A9-VxO0	036A2D5D	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A7605	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	01205D0D	012059F0	RunDeferredGbufferFillComputeJob_74	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	00150676	0014D220	EmitRetailComputeDispatchStateFlush_14D220	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B1DBB	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631E2C8	0631DBA0	sub_631DBA0	grcore.context	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036B2070	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	k3GhuSNmBLU	k3GhuSNmBLU	06315042	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	sceAgcCbReleaseMem	wr23dPKyWc0	06306841	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context		036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	06308055	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631A42D	06319F50	RecordIndirectProbeDispatch2C0	grcore.context	not-in-static-map	036AC924,036AC98B
+121	k3GhuSNmBLU	k3GhuSNmBLU	06439866	06439800	sub_6439800	unknown-renderer	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	009233D2	00921860	RecordRetailSrPrepassCompute	grcore.context	not-in-static-map	036B3959
+121	sceAgcAcbEventWrite	cFazmnXpJOE	08F3E2B7	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630E7FB	0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	grcore.context	not-in-static-map	036B38FB,036B392B
+121	CtB+A9-VxO0	CtB+A9-VxO0	063200BC	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	sceAgcCbReleaseMem	wr23dPKyWc0	063052C8	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context		036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	063168B1	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	k3GhuSNmBLU	k3GhuSNmBLU	0644C3C4	0644AFF0	RunCascadeShadowTileClassification	unknown-renderer	not-in-static-map	036A518B
+121	CtB+A9-VxO0	CtB+A9-VxO0	06314405	06313790	RecordIndirectProbeSceneDispatches	grcore.context	not-in-static-map	036AC929,036AC990
+121	CtB+A9-VxO0	CtB+A9-VxO0	06319240	06318840	RecordProbeRtScenePrepAndDispatch	grcore.context	not-in-static-map	036AC915,036AC97C
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630D6FC	0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	grcore.context	not-in-static-map	036B38FB,036B392B
+121	sceAgcDcbEventWrite	aJf+j5yntiU	036B8F56	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036BA99B	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631E665	0631DBA0	sub_631DBA0	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	062F822A	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+121	k3GhuSNmBLU	k3GhuSNmBLU	06324158	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643BDF2	0643B3A0	sub_643B3A0	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	06314A09	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	sceAgcCbDispatch	k3GhuSNmBLU	0315F798	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky		0315CB70
+121	k3GhuSNmBLU	k3GhuSNmBLU	036BB129	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	036A9D3B	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631353D	063129F0	DispatchRtSceneComputePrepAndAuxiliary	grcore.context	not-in-static-map	036AC91F,036AC986
+121	k3GhuSNmBLU	k3GhuSNmBLU	03848B30	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	038391C1	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	031823E0	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+121	sceAgcCbReleaseMem	wr23dPKyWc0	02DA5052	02DA4F70	RecordRetailOrderedUiCompositePass_Phase30Job	unknown-renderer		02DA4F60
+121	sceAgcDcbSetBaseIndirectArgs	RmaJwLtc8rY	002C74F2	002C73E0	DcbIfDrawIndirectCount_Candidate	grcore.context		036BB481
+121	aJf+j5yntiU	aJf+j5yntiU	036B7D29	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	06316079	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0315F99E	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky		0315CB70
+121	k3GhuSNmBLU	k3GhuSNmBLU	0383AA50	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0632070A	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0384AB89	03837D00	RenderFrameWithTemporalReconstruction	render.post		
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B2F9B	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	06323BFF	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	063073D9	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	03839817	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	000F7881	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	CtB+A9-VxO0	CtB+A9-VxO0	0630CF02	0630C720	EmitIndirectDiffuseFinalGatherFromLists	grcore.context	not-in-static-map	036B38F6,036B3926
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036B1912	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	k3GhuSNmBLU	k3GhuSNmBLU	036AD4B7	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0026B0C8	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B4578	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	032368AB	032325E0	RunRetailRendererFrameWithRtUpdate	grcore.context		
+121	sceAgcDcbDrawIndirect	1q1titRBL6o	002C750B	002C73E0	DcbIfDrawIndirectCount_Candidate	grcore.context		036BB481
+121	sceAgcCbReleaseMem	wr23dPKyWc0	06318CCB	06318840	RecordProbeRtScenePrepAndDispatch	grcore.context		036AC915,036AC97C
+121	CtB+A9-VxO0	CtB+A9-VxO0	06320AF1	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036B1C37	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	k3GhuSNmBLU	k3GhuSNmBLU	06427FB9	06427780	sub_6427780	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	06312FCC	063129F0	DispatchRtSceneComputePrepAndAuxiliary	grcore.context		036AC91F,036AC986
+121	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000FA81E	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context		038477C8
+121	CtB+A9-VxO0	CtB+A9-VxO0	02F93E6E	02F921C0	RenderProjDecalVbuffer_Candidate	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	000F8430	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A7AA6	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0318202B	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+121	k3GhuSNmBLU	k3GhuSNmBLU	064279EE	06427780	sub_6427780	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A4296	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0631D905	0631D1A0	RecordLaserProbeGridCompute	grcore.context	not-in-static-map	036A7F83,036A8014
+121	k3GhuSNmBLU	k3GhuSNmBLU	06424558	064241B0	sub_64241B0	unknown-renderer	not-in-static-map	036A8A8C,036A8AA8
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631B066	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036AF2CE	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	sceAgcCbReleaseMem	wr23dPKyWc0	038565E4	03837D00	RenderFrameWithTemporalReconstruction	render.post		
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0630D7D9	0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	grcore.context		036B38FB,036B392B
+121	CtB+A9-VxO0	CtB+A9-VxO0	063211AF	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	k3GhuSNmBLU	k3GhuSNmBLU	0383A776	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	036ADEE9	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063085C5	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	CtB+A9-VxO0	CtB+A9-VxO0	0642B6AA	0642A860	RecordPostFxComputeStageB	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	011FDB10	011FDA10	RunVisibilityComputePhaseJob_76	unknown-renderer		
+121	k3GhuSNmBLU	k3GhuSNmBLU	062F9083	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+121	sceAgcCbReleaseMem	wr23dPKyWc0	03256EC8	03256CB0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob	render.post		03256CA0
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0631D295	0631D1A0	RecordLaserProbeGridCompute	grcore.context		036A7F83,036A8014
+121	CtB+A9-VxO0	CtB+A9-VxO0	06309884	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+121	k3GhuSNmBLU	k3GhuSNmBLU	06306763	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	06305F61	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	000F72F0	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	CtB+A9-VxO0	CtB+A9-VxO0	036ADD2B	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A2074	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	000F45CC	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context		038477C8
+121	CtB+A9-VxO0	CtB+A9-VxO0	03258D2E	03256CB0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob	render.post	not-in-static-map	03256CA0
+121	k3GhuSNmBLU	k3GhuSNmBLU	031825F4	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A699A	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcAcbWaitRegMem	htn36gPnBk4	032366E1	032325E0	RunRetailRendererFrameWithRtUpdate	grcore.context	yes	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063250B5	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643B1C4	0643AC90	DispatchCascadeShadowClassifierWork	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	03180DDF	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer		03180370
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A305F	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0315DED9	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky	not-in-static-map	0315CB70
+121	k3GhuSNmBLU	k3GhuSNmBLU	0325F64F	03256CB0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob	render.post	not-in-static-map	03256CA0
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643CAEF	0643BEE0	sub_643BEE0	unknown-renderer	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	08543148	08542C60	RunComputeItemWithIndirectPass	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643C7F7	0643BEE0	sub_643BEE0	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	03857016	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	062EC649	062EAE60	RecordTaa2Reconstruction	render.post	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063059D0	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0315D971	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky		0315CB70
+121	k3GhuSNmBLU	k3GhuSNmBLU	0632DE46	0632D750	RecordRetailSrComputeSequence	grcore.context	not-in-static-map	036A2797
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0630C85E	0630C720	EmitIndirectDiffuseFinalGatherFromLists	grcore.context		036B38F6,036B3926
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643C552	0643BEE0	sub_643BEE0	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	062F8DE5	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0631FCE2	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context		036AF095
+121	sceAgcCbReleaseMem	wr23dPKyWc0	011FA00E	011F9F10	RunVisibilityComputePhaseA_Job	unknown-renderer		
+121	sceAgcCbDispatch	k3GhuSNmBLU	0026B0F6	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+121	k3GhuSNmBLU	k3GhuSNmBLU	036AC76D	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	036AFD72	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631AC90	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+121	k3GhuSNmBLU	k3GhuSNmBLU	062F87B1	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+121	CtB+A9-VxO0	CtB+A9-VxO0	02F946EF	02F921C0	RenderProjDecalVbuffer_Candidate	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	03181B5B	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0369ED2C	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	k3GhuSNmBLU	k3GhuSNmBLU	082171E3	08216ED0	sub_8216ED0	mixed	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0197A2A3	019784F0	sub_19784F0	render.scene	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631AEA4	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631FEAC	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	k3GhuSNmBLU	k3GhuSNmBLU	02D74D84	02D73FC0	RecordRetailAmbientClassifierPass_Phase18Job	grcore.texture	not-in-static-map	02D73FB0
+121	sceAgcCbReleaseMem	wr23dPKyWc0	06309A00	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context		036B2719,036B273F
+121	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	02E33938	02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	grcore.context		02E33460
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A70FE	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063226BA	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	00921BEC	00921860	RecordRetailSrPrepassCompute	grcore.context	not-in-static-map	036B3959
+121	CtB+A9-VxO0	CtB+A9-VxO0	063249C3	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	CtB+A9-VxO0	CtB+A9-VxO0	036A862C	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0383A412	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	063133C4	063129F0	DispatchRtSceneComputePrepAndAuxiliary	grcore.context		036AC91F,036AC986
+121	k3GhuSNmBLU	k3GhuSNmBLU	06322A26	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	0133A152	013397C0	sub_13397C0	unknown-renderer	not-in-static-map	0383992A,03843055
+121	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	000F5D37	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context		038477C8
+121	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F3C610	08F3AC10	BuildPsrClassicTopLevel	render.rt		
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B33AE	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0642564E	064252B0	RunParticleAmbientShellCompute	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	032365AE	032325E0	RunRetailRendererFrameWithRtUpdate	grcore.context		
+121	CtB+A9-VxO0	CtB+A9-VxO0	036AFE29	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	000F37EF	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	k3GhuSNmBLU	k3GhuSNmBLU	000FB068	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F3E6F1	08F3AC10	BuildPsrClassicTopLevel	render.rt		
+121	sceAgcCbDispatch	k3GhuSNmBLU	000FA886	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context		038477C8
+121	k3GhuSNmBLU	k3GhuSNmBLU	06317832	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F3E094	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+121	CtB+A9-VxO0	CtB+A9-VxO0	06317132	063144E0	RecordIndirectProbeSetupComputeChain	grcore.context	not-in-static-map	036A7F3D
+121	sceAgcCbReleaseMem	wr23dPKyWc0	03837EA9	03837D00	RenderFrameWithTemporalReconstruction	render.post		
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630BE8E	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+121	sceAgcCbReleaseMem	wr23dPKyWc0	011FD4C0	011FD3C0	RunVisibilityComputePhaseJob_69	unknown-renderer		
+121	k3GhuSNmBLU	k3GhuSNmBLU	063D342E	063D2C30	sub_63D2C30	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063D478C	063D4560	sub_63D4560	unknown-renderer	not-in-static-map	036A7AF7,036A7B13
+121	k3GhuSNmBLU	k3GhuSNmBLU	0631FBC9	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	sceAgcAcbWaitRegMem	htn36gPnBk4	0315F053	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky	yes	0315CB70
+121	k3GhuSNmBLU	k3GhuSNmBLU	06446126	06445EB0	sub_6445EB0	unknown-renderer	not-in-static-map	0354B0D2
+121	sceAgcCbReleaseMem	wr23dPKyWc0	06511B94	06511AC0	RecordMainViewTargetSubpasses	unknown-renderer		0369EA14
+121	CtB+A9-VxO0	CtB+A9-VxO0	036AEBF1	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	000F9138	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context		038477C8
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B37BD	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	000F89EA	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A8D2F	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0633B0F3	0633AA60	DispatchRetailWeatheringCompute_Candidate	render.sky	not-in-static-map	0369F586,0369F5B6
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643CE25	0643BEE0	sub_643BEE0	unknown-renderer	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	0630D0B7	0630C720	EmitIndirectDiffuseFinalGatherFromLists	grcore.context	not-in-static-map	036B38F6,036B3926
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630C4BA	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036B663F	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036BEFD4	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	k3GhuSNmBLU	k3GhuSNmBLU	0643D13E	0643BEE0	sub_643BEE0	unknown-renderer	not-in-static-map	
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036A80EA	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	CtB+A9-VxO0	CtB+A9-VxO0	036AE0A9	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	02F935FE	02F921C0	RenderProjDecalVbuffer_Candidate	unknown-renderer	not-in-static-map	
+121	sceAgcDcbSetCxRegisterDirect	LHFXRrlTPD8	01985048	01984EA0	PrepareDeferredLightingContextWork	render.phase		036B7D29,036B7DB3
+121	k3GhuSNmBLU	k3GhuSNmBLU	036AD1E3	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcAcbEventWrite	cFazmnXpJOE	08F3E07D	08F3AC10	BuildPsrClassicTopLevel	render.rt	yes	
+121	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	0026B09D	0026A900	RendererCopyRegion	grcore.context		0026A743,0133D1CD,02547E9D,0318D882
+121	sceAgcCbReleaseMem	wr23dPKyWc0	06307CBA	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context		036A2790
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0630758B	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context		036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630506E	06304050	DispatchIndirectDiffuseFrameSetup	grcore.context	not-in-static-map	0369E902,0369E943
+121	CtB+A9-VxO0	CtB+A9-VxO0	0631B31B	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630B853	06308CA0	DispatchIndirectDiffuseScreenProbePasses	grcore.context	not-in-static-map	036B2719,036B273F
+121	CtB+A9-VxO0	CtB+A9-VxO0	036AF779	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	082176B7	08216ED0	sub_8216ED0	mixed	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	06426FD6	06426CB0	sub_6426CB0	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	000F7E62	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context	not-in-static-map	038477C8
+121	sceAgcCbReleaseMem	wr23dPKyWc0	01205AC2	012059F0	RunDeferredGbufferFillComputeJob_74	unknown-renderer		
+121	sceAgcCbReleaseMem	wr23dPKyWc0	0249AFB2	0249A640	RenderPhaseType17_ExecuteJob	unknown-renderer		
+121	k3GhuSNmBLU	k3GhuSNmBLU	06427D75	06427780	sub_6427780	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063223F0	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	0633CA6A	0633B760	RunRetailWeatheringFrameDriver_Candidate	render.sky	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0642834B	06427780	sub_6427780	unknown-renderer	not-in-static-map	
+121	sceAgcAcbWaitRegMem	htn36gPnBk4	036BEDB5	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	yes	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036A8A16	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0642BCA3	0642B830	sub_642B830	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0630D566	0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	grcore.context	not-in-static-map	036B38FB,036B392B
+121	sceAgcCbReleaseMem	wr23dPKyWc0	036B2A8F	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context		
+121	CtB+A9-VxO0	CtB+A9-VxO0	06323920	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+121	k3GhuSNmBLU	k3GhuSNmBLU	062FABC6	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+121	CtB+A9-VxO0	CtB+A9-VxO0	036AF6C2	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	03838647	03837D00	RenderFrameWithTemporalReconstruction	render.post	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	009236C2	00921860	RecordRetailSrPrepassCompute	grcore.context	not-in-static-map	036B3959
+121	k3GhuSNmBLU	k3GhuSNmBLU	0631EA2F	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	k3GhuSNmBLU	k3GhuSNmBLU	0631D63F	0631D1A0	RecordLaserProbeGridCompute	grcore.context	not-in-static-map	036A7F83,036A8014
+121	CtB+A9-VxO0	CtB+A9-VxO0	02F94943	02F921C0	RenderProjDecalVbuffer_Candidate	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	063181D4	06317AD0	sub_6317AD0	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0644C939	0644C660	DispatchCascadeShadowMinMax	unknown-renderer	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B4234	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	0633C15A	0633B760	RunRetailWeatheringFrameDriver_Candidate	render.sky	not-in-static-map	
+121	k3GhuSNmBLU	k3GhuSNmBLU	036B13C3	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+121	sceAgcCbDispatch	k3GhuSNmBLU	000F5D9D	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	grcore.context		038477C8
+121	k3GhuSNmBLU	k3GhuSNmBLU	0134FBBE	0134EF90	RenderBillboardBatchesFrameJob	unknown-renderer	not-in-static-map	
+121	CtB+A9-VxO0	CtB+A9-VxO0	063203ED	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	k3GhuSNmBLU	k3GhuSNmBLU	06320DC1	0631E720	RecordIndirectProbeTiledComputeChain	grcore.context	not-in-static-map	036AF095
+121	k3GhuSNmBLU	k3GhuSNmBLU	063082A4	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	grcore.context	not-in-static-map	036A2790
+121	k3GhuSNmBLU	k3GhuSNmBLU	0632404B	06321EC0	RecordIndirectLightProbeComputeSequence	grcore.context	not-in-static-map	036A198E
+120	k3GhuSNmBLU	k3GhuSNmBLU	0631BCCE	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+120	CtB+A9-VxO0	CtB+A9-VxO0	0631C32C	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+120	k3GhuSNmBLU	k3GhuSNmBLU	0651C993	06519FF0	RecordMainViewConditionalAuxiliaryPasses	unknown-renderer	not-in-static-map	0369EA7D
+120	k3GhuSNmBLU	k3GhuSNmBLU	0354AE19	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+120	k3GhuSNmBLU	k3GhuSNmBLU	0631B646	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+120	sceAgcCbReleaseMem	wr23dPKyWc0	053C42A8	053C3D40	RenderPhaseContextEndAndPublishTicket	unclassified		
+120	k3GhuSNmBLU	k3GhuSNmBLU	02E3AB95	02E39BA0	sub_2E39BA0	not-renderer	not-in-static-map	
+120	sceAgcAcbWaitRegMem	htn36gPnBk4	06517FB9	065153B0	RecordAlternateViewWaterAndSrPasses	unknown-renderer	yes	
+120	k3GhuSNmBLU	k3GhuSNmBLU	0354A781	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+120	sceAgcAcbWaitRegMem	htn36gPnBk4	053C3EFF	053C3D40	RenderPhaseContextEndAndPublishTicket	unclassified	yes	
+120	CtB+A9-VxO0	CtB+A9-VxO0	00923BAF	00921860	RecordRetailSrPrepassCompute	grcore.context	not-in-static-map	036B3959
+120	k3GhuSNmBLU	k3GhuSNmBLU	062D166E	062D1250	sub_62D1250	render.post	not-in-static-map	
+120	CtB+A9-VxO0	CtB+A9-VxO0	0631C0D0	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+120	sceAgcCbReleaseMem	wr23dPKyWc0	011FCBF3	011FCAF0	RunVisibilityPhaseTwoComputeB_Job	unknown-renderer		
+120	k3GhuSNmBLU	k3GhuSNmBLU	06321B19	06321410	PrepareTemporalGridBankResources	grcore.context	not-in-static-map	
+120	k3GhuSNmBLU	k3GhuSNmBLU	02E3AD5C	02E39BA0	sub_2E39BA0	not-renderer	not-in-static-map	
+120	sceAgcDcbDrawIndex	q88lQ+GP5Yk	00074DDB	00074A50	ApplyRetailRectanglePassAndDrawState	grcore.context		035ACC88,035AD00A,036A0379,03855316
+120	k3GhuSNmBLU	k3GhuSNmBLU	062F9D39	062F6D30	DeferredTiled_FrameLighting	render.lighting	not-in-static-map	036A512C
+120	CtB+A9-VxO0	CtB+A9-VxO0	0631B9FA	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+120	k3GhuSNmBLU	k3GhuSNmBLU	0354AB6F	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+120	k3GhuSNmBLU	k3GhuSNmBLU	036A18BF	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+120	k3GhuSNmBLU	k3GhuSNmBLU	0315D802	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky	not-in-static-map	0315CB70
+120	sceAgcCbReleaseMem	wr23dPKyWc0	031637DF	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky		0315CB70
+120	sceAgcAcbWaitRegMem	htn36gPnBk4	031621CA	0315CB80	RenderFrameLightingAndWeatheringTail	render.sky	yes	0315CB70
+120	k3GhuSNmBLU	k3GhuSNmBLU	0091CB2D	0091B310	sub_91B310	grcore.context	not-in-static-map	036B50F0,036B5142
+120	CtB+A9-VxO0	CtB+A9-VxO0	062CEA4D	062CE1B0	RenderWaterSceneMainPasses	render.post	not-in-static-map	
+120	k3GhuSNmBLU	k3GhuSNmBLU	062CE751	062CE1B0	RenderWaterSceneMainPasses	render.post	not-in-static-map	
+120	k3GhuSNmBLU	k3GhuSNmBLU	0651B96F	06519FF0	RecordMainViewConditionalAuxiliaryPasses	unknown-renderer	not-in-static-map	0369EA7D
+120	k3GhuSNmBLU	k3GhuSNmBLU	062D23C1	062D1EC0	sub_62D1EC0	render.post	not-in-static-map	
+120	CtB+A9-VxO0	CtB+A9-VxO0	062CF9AA	062CF3B0	RenderWaterSceneAdditionalPass	render.post	not-in-static-map	
+120	sceAgcCbReleaseMem	wr23dPKyWc0	06519757	065153B0	RecordAlternateViewWaterAndSrPasses	unknown-renderer		
+120	CtB+A9-VxO0	CtB+A9-VxO0	02F9193D	02F902E0	sub_2F902E0	unknown-renderer	not-in-static-map	
+119	k3GhuSNmBLU	k3GhuSNmBLU	036AC24D	0369E590	MainViewRenderPhase_ExecuteJob	grcore.context	not-in-static-map	
+113	sceAgcCbReleaseMem	wr23dPKyWc0	012010F0	01200FF0	RunVisibilityComputePhaseJob_70	unknown-renderer		
+112	k3GhuSNmBLU	k3GhuSNmBLU	02E54D38	02E51B10	RenderPhaseType13_ParticleJob	unclassified	not-in-static-map	02E51B00
+112	k3GhuSNmBLU	k3GhuSNmBLU	0307468C	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+112	k3GhuSNmBLU	k3GhuSNmBLU	03075311	03073BE0	sub_3073BE0	grcore.context	not-in-static-map	
+109	sceAgcCbReleaseMem	wr23dPKyWc0	011FE5A3	011FE4A0	RunVisibilityComputePhaseJob_77	unknown-renderer		
+105	sceAgcDcbSetUcRegisterDirect	w4-d0n60hdo	0008E2A1	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+104	sceAgcCbReleaseMem	wr23dPKyWc0	011FC450	011FC350	RunVisibilityComputePhaseJob_71	unknown-renderer		
+100	sceAgcDcbJump	xSAR0LTcRKM	0013ADA5	0013AA30	RolloverDcbCommandSegment	unknown-renderer		
+100	sceAgcCbNopGetSize	t7PlZ9nt5Lc	0013AC74	0013AA30	RolloverDcbCommandSegment	unknown-renderer		
+95	jK+yuYCI7MA	jK+yuYCI7MA	083FA6CD	083FA6B0	RecordAppAprLaneInternalDependency	not-renderer	not-in-static-map	
+88	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F5819A	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+88	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F5813D	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+83	sceAgcAcbEventWrite	cFazmnXpJOE	028705EC	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+83	sceAgcAcbAcquireMem	KT-hTp-Ch14	02870603	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	0286FBBE	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcAcbAcquireMem	KT-hTp-Ch14	028703BE	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	0286FC1C	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	0286EF0E	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	028702E7	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02870643	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcAcbEventWrite	cFazmnXpJOE	0286FC75	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	028700B3	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	0287053D	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context		
+83	sceAgcAcbEventWrite	cFazmnXpJOE	028703A7	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+83	sceAgcAcbAcquireMem	KT-hTp-Ch14	0286FC8C	0286E940	RecordPsrAcbBuildAndRefitBatch	grcore.context	yes	
+76	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F562A8	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbEventWrite	cFazmnXpJOE	08F5722F	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F57246	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbEventWrite	cFazmnXpJOE	08F55EA9	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbEventWrite	cFazmnXpJOE	08F56291	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbEventWrite	cFazmnXpJOE	08F5632E	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F572EB	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+76	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F55EC0	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F55DBD	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F560CB	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+76	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F56345	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F54BE8	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbEventWrite	cFazmnXpJOE	08F55DA6	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcAcbEventWrite	cFazmnXpJOE	08F54BD1	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt	yes	
+76	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F51681	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+74	k3GhuSNmBLU	k3GhuSNmBLU	0325E24D	03256CB0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob	render.post	not-in-static-map	03256CA0
+72	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F26B58	08F26700	DispatchAgcToolkitComputeKernel	grcore.texture		
+72	sceAgcCbDispatch	k3GhuSNmBLU	08F26D43	08F26700	DispatchAgcToolkitComputeKernel	grcore.texture		
+72	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	08F26D04	08F26700	DispatchAgcToolkitComputeKernel	grcore.texture		
+67	sceAgcCbNopGetSize	t7PlZ9nt5Lc	0001591F	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+67	sceAgcDcbJump	xSAR0LTcRKM	00015A55	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+65	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F541E4	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+65	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F55CC3	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+60	sceAgcCbReleaseMem	wr23dPKyWc0	030F5ED2	030F2970	HairComputePhase58_DispatchStrandAndSkinPasses	grcore.context		
+60	sceAgcAcbWaitRegMem	htn36gPnBk4	030F2AEC	030F2970	HairComputePhase58_DispatchStrandAndSkinPasses	grcore.context	yes	
+60	k3GhuSNmBLU	k3GhuSNmBLU	031428AE	03141710	sub_3141710	unknown-renderer	not-in-static-map	
+60	k3GhuSNmBLU	k3GhuSNmBLU	03142D02	03141710	sub_3141710	unknown-renderer	not-in-static-map	
+60	k3GhuSNmBLU	k3GhuSNmBLU	0647BC39	0647AF00	sub_647AF00	unknown-renderer	not-in-static-map	036BDCE0
+60	k3GhuSNmBLU	k3GhuSNmBLU	03142AC4	03141710	sub_3141710	unknown-renderer	not-in-static-map	
+60	sceAgcAcbWaitRegMem	htn36gPnBk4	030F2BC3	030F2970	HairComputePhase58_DispatchStrandAndSkinPasses	grcore.context	yes	
+60	k3GhuSNmBLU	k3GhuSNmBLU	0647BA1B	0647AF00	sub_647AF00	unknown-renderer	not-in-static-map	036BDCE0
+54	k3GhuSNmBLU	k3GhuSNmBLU	0249A3D9	02499A20	UpdateVolumeAtlasTiles	unknown-renderer	not-in-static-map	
+53	sceAgcCbNopGetSize	t7PlZ9nt5Lc	0005119F	000500F0	EmitRetailComputeDispatchStateFlush_500F0	grcore.context		
+52	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	0013AE4B	0013AA30	RolloverDcbCommandSegment	unknown-renderer		
+47	sceAgcCbNopGetSize	t7PlZ9nt5Lc	08535E8F	08535B30	UploadAndBindTransientTypedBufferViewDcb	unknown-renderer		
+46	sceAgcDcbJump	xSAR0LTcRKM	0009091D	00090520	PublishTransientShaderConstantRecord	grcore.context		002EA918,002EC62C,02BDAC30,0354D375
+44	sceAgcDcbJump	xSAR0LTcRKM	00072DF5	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+44	sceAgcCbNopGetSize	t7PlZ9nt5Lc	00072CBF	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	grcore.context		036B4DC1,036B77F7
+42	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F583BF	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+42	sceAgcAcbWriteData	eZ4+17OQz4Q	08F30E77	08F30930	ReplayPsrAcbPreparedBuildCommands	render.rt	yes	
+40	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F5841C	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+39	sceAgcDcbJump	xSAR0LTcRKM	08535FA3	08535B30	UploadAndBindTransientTypedBufferViewDcb	unknown-renderer		
+35	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	000169C2	00014620	EmitRetailDrawIndirectStateFlush_14620	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91328	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcAcbAcquireMem	KT-hTp-Ch14	02B91FA5	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbEventWrite	cFazmnXpJOE	02B91D8A	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbAcquireMem	KT-hTp-Ch14	02B917E6	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbEventWrite	cFazmnXpJOE	02B917CF	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbEventWrite	cFazmnXpJOE	02B91B94	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbEventWrite	cFazmnXpJOE	02B913DD	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbEventWrite	cFazmnXpJOE	02B91F8E	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B9152D	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91AEB	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcAcbAcquireMem	KT-hTp-Ch14	02B913F4	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91F3B	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91587	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcAcbEventWrite	cFazmnXpJOE	02B915D6	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcAcbAcquireMem	KT-hTp-Ch14	02B91DA1	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91726	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91B45	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91CE4	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcAcbAcquireMem	KT-hTp-Ch14	02B915ED	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B9191F	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcAcbAcquireMem	KT-hTp-Ch14	02B91BAB	02B90380	FinalizePsrAcbBuildHeaders	grcore.context	yes	
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91D3E	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91EE4	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B91979	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+31	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	02B904C7	02B90380	FinalizePsrAcbBuildHeaders	grcore.context		
+30	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F59A8E	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+30	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F59C93	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+30	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F59EE7	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+30	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F59C38	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+30	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F59D00	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt	yes	
+30	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F59DD3	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt		
+30	sceAgcAcbEventWrite	cFazmnXpJOE	08F59E81	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt	yes	
+30	sceAgcAcbEventWrite	cFazmnXpJOE	08F59CE9	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt	yes	
+30	sceAgcAcbAcquireMem	KT-hTp-Ch14	08F59E98	08F59A10	RecordPsrAcbBvhCompactCopy	render.rt	yes	
+26	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F57AAD	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+24	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F57B23	08F573A0	RecordPsrAcbClassicAabbNodes	render.rt		
+23	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F570D8	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+21	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F54968	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+20	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	000909C5	00090520	PublishTransientShaderConstantRecord	grcore.context		002EA918,002EC62C,02BDAC30,0354D375
+20	sceAgcDcbJump	xSAR0LTcRKM	0009109F	00090C10	UploadAndBindTransientBufferViewDcb	grcore.context		02BDAC79,0354D43F,0354D7CD,0354E17F
+18	sceAgcAcbJump	e1DFTg+Sd8U	08524762	08524480	AcbOutOfSpaceCallback	unknown-renderer	yes	
+17	8aI7R7WaOlc	8aI7R7WaOlc	04387749	04387740	AmprCommandBufferConstructorThunk	render.streaming-gpu	not-in-static-map	
+16	8aI7R7WaOlc	8aI7R7WaOlc	04387919	04387910	AmprAmmCommandBufferConstructorThunk	render.streaming-gpu	not-in-static-map	
+16	N-FSPA4S3nI	N-FSPA4S3nI	083FA207	083FA0A0	ConstructAppAprLane	not-renderer	not-in-static-map	
+16	k3GhuSNmBLU	k3GhuSNmBLU	0354DE05	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+16	a8uLzYY--tM	a8uLzYY--tM	083FA1AF	083FA0A0	ConstructAppAprLane	not-renderer	not-in-static-map	
+16	EDq5bqCqYpA	EDq5bqCqYpA	083FA1BE	083FA0A0	ConstructAppAprLane	not-renderer	not-in-static-map	
+16	N-FSPA4S3nI	N-FSPA4S3nI	083FA1F8	083FA0A0	ConstructAppAprLane	not-renderer	not-in-static-map	
+13	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F53D0B	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+13	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F5460B	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+13	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F56BC5	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+13	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F55852	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+12	sceAgcCbSetShRegistersDirect	UZbQjYAwwXM	08F5705E	08F515B0	BuildPsrClassicBottomLevelVariantB	render.rt		
+11	sceAgcSetCxRegIndirectPatchAddRegisters	d-6uF9sZDIU	000288A0	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	00028948	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbSetUcRegistersIndirect	hvUfkUIQcOE	00028AD1	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcCbNopGetSize	t7PlZ9nt5Lc	000AF115	000AF000	AcquireDcbCommandSegment	grcore.context		
+11	sceAgcSetCxRegIndirectPatchSetAddress	vcmNN+AAXnY	0002857F	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbEventWrite	aJf+j5yntiU	00027628	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetCxRegIndirectPatchAddRegisters	d-6uF9sZDIU	00028AAB	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcCreatePrimState	D9sr1xGUriE	00028902	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbSetNumInstances	tSBxhAPyytQ	00028214	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetUcRegIndirectPatchAddRegisters	vRoArM9zaIk	00028BE6	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbSetNumInstances	tSBxhAPyytQ	00028CFF	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetUcRegIndirectPatchAddRegisters	vRoArM9zaIk	00028CA7	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbContextStateOp_0100	qj7QZpgr9Uw	0002739F	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbDrawIndexAuto	Yw0jKSqop+E	00028D28	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetCxRegIndirectPatchAddRegisters	d-6uF9sZDIU	00028A5E	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcCreateInterpolantMapping_10000	dbOlWdppb4o	000288D9	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbContextStateOp_0100	qj7QZpgr9Uw	00027619	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetCxRegIndirectPatchAddRegisters	d-6uF9sZDIU	00028A0E	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbSetCxRegistersIndirect	ZvwO9euwYzc	000284C2	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetUcRegIndirectPatchSetAddress	6lNcCp+fxi4	00028B8F	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcDcbSetShRegistersIndirect	-HOOCn0JY48	00028928	000227E0	ProcessDeferredRendererOperations	grcore.context		
+11	sceAgcSetUcRegIndirectPatchAddRegisters	vRoArM9zaIk	00028CF0	000227E0	ProcessDeferredRendererOperations	grcore.context		
+10	sceAgcDcbJump	xSAR0LTcRKM	085274D4	08527130	EmitDcbCondExecJumpPatchVariant	unknown-renderer		
+10	sceAgcCbNopGetSize	t7PlZ9nt5Lc	085273D2	08527130	EmitDcbCondExecJumpPatchVariant	unknown-renderer		
+10	sceAgcCreateShader	f3dg2CSgRKY	085105C4	0850FEF0	LoadEffectStageFamily2Program	unknown-renderer		
+9	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	08524915	08524480	AcbOutOfSpaceCallback	unknown-renderer		
+9	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	08BC1FBD	08BBCF30	RunRetailModeZeroWorkerChild	unknown-renderer		
+8	k3GhuSNmBLU	k3GhuSNmBLU	02BB71F7	02BB3BA0	ProcessRetailDecorationSceneLists	render.ui	not-in-static-map	
+8	sceAgcCbSetShRegisterRangeDirect	n2fD4A+pb+g	0195D3C3	0195D300	ComputeLaneSetFourShaderUserWords	render.scene		
+7	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	0009116A	00090C10	UploadAndBindTransientBufferViewDcb	grcore.context		02BDAC79,0354D43F,0354D7CD,0354E17F
+4	k3GhuSNmBLU	k3GhuSNmBLU	03183670	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+4	k3GhuSNmBLU	k3GhuSNmBLU	06383057	06382980	sub_6382980	unknown-renderer	not-in-static-map	
+3	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	000138F9	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+3	sceAgcCbNopGetSize	t7PlZ9nt5Lc	000128C5	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+3	sceAgcDcbJump	xSAR0LTcRKM	000129FC	000115B0	EmitRetailDrawIndirectStateFlush_115B0	grcore.context		
+3	k3GhuSNmBLU	k3GhuSNmBLU	03187188	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+2	CtB+A9-VxO0	CtB+A9-VxO0	0631C718	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+2	sceAgcCbNopGetSize	t7PlZ9nt5Lc	0008E7F2	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+2	sceVideoOutSetFlipRate	CBiu4mCE1DA	0852232E	08521F70	FinalizeRetailPrimaryOutputFrame	unknown-renderer	yes	01A1DD47
+2	CtB+A9-VxO0	CtB+A9-VxO0	0631CE96	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+2	sceAgcCbNopGetSize	t7PlZ9nt5Lc	000FC666	000FC310	ReserveRetailTransientVertexStream	grcore.context		0113D097,0354C6ED,035AC42B,035ACA9D
+2	k3GhuSNmBLU	k3GhuSNmBLU	062D8FD2	062D79C0	RenderWaterViewTilesAndScene	render.post	not-in-static-map	
+2	k3GhuSNmBLU	k3GhuSNmBLU	0354DB7B	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+2	k3GhuSNmBLU	k3GhuSNmBLU	062D8A22	062D79C0	RenderWaterViewTilesAndScene	render.post	not-in-static-map	
+2	CtB+A9-VxO0	CtB+A9-VxO0	0631CA82	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+2	k3GhuSNmBLU	k3GhuSNmBLU	063219CF	06321410	PrepareTemporalGridBankResources	grcore.context	not-in-static-map	
+2	k3GhuSNmBLU	k3GhuSNmBLU	0650859C	065082A0	sub_65082A0	unknown-renderer	not-in-static-map	
+2	k3GhuSNmBLU	k3GhuSNmBLU	031851C1	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+2	k3GhuSNmBLU	k3GhuSNmBLU	062D8D0E	062D79C0	RenderWaterViewTilesAndScene	render.post	not-in-static-map	
+2	sceAgcDcbJump	xSAR0LTcRKM	000B52F1	000B4DF0	DcbIf_PublishTransientConstantRecord	grcore.context		
+2	CtB+A9-VxO0	CtB+A9-VxO0	0631C8CD	0631A4D0	RecordIndirectProbeComputeChain1E0	grcore.context	not-in-static-map	036ACFB2,036ACFCE,036AD6D0
+2	sceAgcDcbJump	xSAR0LTcRKM	0008E94B	0008DF30	RendererDrawIndexed	grcore.context		035AE5E5,036B83D9,0383D762,0383D899
+2	sceAgcDcbJump	xSAR0LTcRKM	000FC7A3	000FC310	ReserveRetailTransientVertexStream	grcore.context		0113D097,0354C6ED,035AC42B,035ACA9D
+2	sceAgcCbNopGetSize	t7PlZ9nt5Lc	001482DF	00147360	ApplyRetailDrawSlotStateRecords_147360	unknown-renderer		
+2	k3GhuSNmBLU	k3GhuSNmBLU	06383746	06382980	sub_6382980	unknown-renderer	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	000019B7	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCbReleaseMem	wr23dPKyWc0	011F75DC	011F7180	RolloverRendererCommandContext	unknown-renderer		0023B202,00252594,00252688,00252DB7
+1	sceAgcCbNop	LtTouSCZjHM	0851DD0A	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001645	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcAcbEventWriteGetSize	Y-5vneiBtzk	0851987F	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcDcbStallCommandBufferParser	u2T2DiA5hRI	0851DD85	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001A19	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000013C4	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbAcquireMem	57labkp+rSQ	0851DDA6	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcDriverRegisterOwner	X-Nm5KLREeg	0851C9A1	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001C03	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcGetRegisterDefaults2	2JtWUUiYBXs	08517D5C	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcAcbCondExecGetSize	ozKzBP4aki4	0851D9C5	0851D9B0	CacheAcbPacketSizes	unknown-renderer		
+1	sceAgcCbNopGetSize	t7PlZ9nt5Lc	0851DBFE	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	000014BD	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001ADD	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbJump	xSAR0LTcRKM	0014887B	00147360	ApplyRetailDrawSlotStateRecords_147360	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001891	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001EB1	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000151F	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001B3F	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000018F3	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	0ZOG0jc9nRg	0ZOG0jc9nRg	0851987A	08517CA0	InitializeAgcDeviceState	unknown-renderer	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	00001A7B	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001405	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000019E8	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcGetRegisterDefaults2Internal	wRbq6ZjNop4	085195F9	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001955	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001A4A	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceVideoOutClose	uquVH4-Du78	0417C785	0417C020	PopulateDisplayCapabilities	render.present		
+1	ZJCgt+aPHAU	ZJCgt+aPHAU	084814CE	08480D40	PrepareStreamingRequestRanges	not-renderer	not-in-static-map	
+1	sceAgcDcbRewind	zfcxg-ewMK8	011F7624	011F7180	RolloverRendererCommandContext	unknown-renderer		0023B202,00252594,00252688,00252DB7
+1	sceVideoOutOpen	Up36PTk687E	0851C681	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001F49	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001986	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001F13	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDriverRegisterOwner	X-Nm5KLREeg	00001F76	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	wkQR9+xTFKY	wkQR9+xTFKY	08544382	085434B0	RendererInitialize_Candidate	unknown-renderer	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	00001DED	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbAtomicMemGetSize	oz6zQq1JwCE	03E47C64	03E47C60	CacheDcbPacketSizes	grcore.context		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000142E	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcAcbAcquireMem	KT-hTp-Ch14	0851DCE3	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000145B	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceVideoOutSetFlipRate	CBiu4mCE1DA	0851C8B4	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	000018C2	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbEventWrite	aJf+j5yntiU	0851DD5F	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000182F	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	k3GhuSNmBLU	k3GhuSNmBLU	0354DFAD	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	00001EE2	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001E4F	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000017CD	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001394	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbEventWriteGetSize	C4l9fB17t8w	03E47C1E	03E47C10	CacheDcbEventPacketSizes	grcore.context		
+1	sceVideoOutSetBufferAttribute2	PjS5uASwcV8	0851E0AA	0851DEB0	BuildAndRegisterOutputSlotBanks	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001D8B	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001CF8	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcAcbEventWrite	cFazmnXpJOE	0851DCC9	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcDcbEventWrite	aJf+j5yntiU	0851DD7D	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001E80	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001D5A	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000016D8	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcGetIsTrinityMode	BfBDZGbti7A	08519860	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000173A	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	k3GhuSNmBLU	k3GhuSNmBLU	0014DEF4	0014D220	EmitRetailComputeDispatchStateFlush_14D220	grcore.context	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	00001C96	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbJumpGetSize	VEGu4dixjUg	03E47C81	03E47C60	CacheDcbPacketSizes	grcore.context		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001924	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcAcbJumpGetSize	b-oySn+G2tE	0851D9D1	0851D9B0	CacheAcbPacketSizes	unknown-renderer		
+1	sceAgcCbQueueEndOfPipeActionGetSize	hL7C0IRpWZI	03E47C8D	03E47C60	CacheDcbPacketSizes	grcore.context		
+1	k3GhuSNmBLU	k3GhuSNmBLU	03185083	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+1	sceAgcCbQueueEndOfPipeActionGetSize	hL7C0IRpWZI	0851D9DD	0851D9B0	CacheAcbPacketSizes	unknown-renderer		
+1	sceAgcDcbJump	xSAR0LTcRKM	011F73E8	011F7180	RolloverRendererCommandContext	unknown-renderer		0023B202,00252594,00252688,00252DB7
+1	sceAgcCreateShader	f3dg2CSgRKY	00001860	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	a8uLzYY--tM	a8uLzYY--tM	083F98B2	083F96F0	ReadLegacyAppAprRangeFallback	not-renderer	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	0000176B	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbCondExecGetSize	ou16V5hh5sg	03E47C75	03E47C60	CacheDcbPacketSizes	grcore.context		
+1	sceAgcCreateShader	f3dg2CSgRKY	000015B2	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001BD2	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcInit_0090	23LRUSvYu1M	08517D4A	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	k3GhuSNmBLU	k3GhuSNmBLU	0014D5D8	0014D220	EmitRetailComputeDispatchStateFlush_14D220	grcore.context	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	00001DBC	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000017FE	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001E1E	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000179C	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001676	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbAcquireMemGetSize	-vnlTPPXPrw	03E47C69	03E47C60	CacheDcbPacketSizes	grcore.context		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001CC7	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001C34	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceVideoOutAddFlipEvent	HXzjK9yI30k	0851CB11	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcDcbEventWriteGetSize	C4l9fB17t8w	03E47C40	03E47C10	CacheDcbEventPacketSizes	grcore.context		
+1	k3GhuSNmBLU	k3GhuSNmBLU	0318079D	03180380	ProcessDecalHitDetectionPass_Candidate	not-renderer	not-in-static-map	03180370
+1	sceAgcCreateShader	f3dg2CSgRKY	00001D29	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	k3GhuSNmBLU	k3GhuSNmBLU	0354D615	0354A0F0	UpdateTerrainVirtualTextureState	unknown-renderer	not-in-static-map	
+1	sceAgcCreateShader	f3dg2CSgRKY	000016A7	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001614	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcAcbAtomicMemGetSize	da1Sm8-QDoU	0851D9B4	0851D9B0	CacheAcbPacketSizes	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	000014EE	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbEventWriteGetSize	C4l9fB17t8w	03E47C2F	03E47C10	CacheDcbEventPacketSizes	grcore.context		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001709	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceVideoOutSetGlobalBlendSpace	pA8xxaySl7A	0851C6D8	08517CA0	InitializeAgcDeviceState	unknown-renderer		
+1	sceAgcAcbAcquireMemGetSize	ewobAQeMo5k	0851D9B9	0851D9B0	CacheAcbPacketSizes	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001550	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001B70	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceVideoOutOpen	Up36PTk687E	0417C050	0417C020	PopulateDisplayCapabilities	render.present		
+1	Q07J7XpvhrU	Q07J7XpvhrU	085443C3	085434B0	RendererInitialize_Candidate	unknown-renderer	not-in-static-map	
+1	sceAgcJumpPatchSetTarget_0300	Ikfdt-rIqCE	011F7BA7	011F7180	RolloverRendererCommandContext	unknown-renderer		0023B202,00252594,00252688,00252DB7
+1	sceAgcCbNopGetSize	t7PlZ9nt5Lc	0851DC54	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	0000148C	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001AAC	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbJump	xSAR0LTcRKM	011F7646	011F7180	RolloverRendererCommandContext	unknown-renderer		0023B202,00252594,00252688,00252DB7
+1	sceAgcCreateShader	f3dg2CSgRKY	00001581	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001BA1	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001B0E	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcDcbEventWrite	aJf+j5yntiU	0851DD6E	0851D9F0	InitializeCommandSegmentPool	unknown-renderer		
+1	sceVideoOutGetOutputStatus	utPrVdxio-8	0417C090	0417C020	PopulateDisplayCapabilities	render.present		
+1	sceAgcDcbStallCommandBufferParserGetSize	+u6dKSLWM2o	03E47C4C	03E47C10	CacheDcbEventPacketSizes	grcore.context		
+1	sceAgcDcbRewindGetSize	QIXCsbipds0	03E47C99	03E47C60	CacheDcbPacketSizes	grcore.context		
+1	sceVideoOutRegisterBuffers2	rKBUtgRrtbk	0851E0D5	0851DEB0	BuildAndRegisterOutputSlotBanks	unknown-renderer		
+1	sceAgcCreateShader	f3dg2CSgRKY	00001C65	00001340	InitAgcToolkitProgramBank	grcore.shader		
+1	sceAgcCreateShader	f3dg2CSgRKY	000015E3	00001340	InitAgcToolkitProgramBank	grcore.shader		

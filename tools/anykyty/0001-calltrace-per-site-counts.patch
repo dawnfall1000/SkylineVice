@@ -1,8 +1,16 @@
 diff --git a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
-index c6013bb4db..e88310005f 100644
+index c6013bb4db..56e8656101 100644
 --- a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
 +++ b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
-@@ -76,6 +76,59 @@ std::atomic<std::uint64_t> g_sequence{0};
+@@ -1,6 +1,7 @@
+ #if defined(_WIN32) || defined(__linux__) || (defined(__APPLE__) && defined(__x86_64__))
+ #ifdef _WIN32
+ #include <windows.h>
++#include <tlhelp32.h>
+ #elif defined(__APPLE__)
+ #include <cerrno>
+ #include <dlfcn.h>
+@@ -76,6 +77,59 @@ std::atomic<std::uint64_t> g_sequence{0};
  std::uint8_t* g_writable = nullptr;
  std::uint8_t* g_executable = nullptr;
  
@@ -62,7 +70,137 @@ index c6013bb4db..e88310005f 100644
  bool Selected(std::string_view library) {
      const char* value = std::getenv("APS5_TRACE_CALLS");
      if (value == nullptr || *value == '\0') return false;
-@@ -137,6 +190,9 @@ void StartCallCountWriter() {
+@@ -123,11 +177,129 @@ bool WriteCallCounts(const std::filesystem::path& path) {
+     return static_cast<bool>(file);
+ }
+ 
++#ifdef _WIN32
++SiteSlot* g_stack = new SiteSlot[SiteCapacity];
++
++void CountStack(std::uint64_t address) {
++    std::uint64_t hash = address * 0x9e3779b97f4a7c15ull;
++    for (std::size_t probe = 0; probe < 64; ++probe) {
++        SiteSlot& slot = g_stack[(hash >> 40) + probe & (SiteCapacity - 1)];
++        std::uint64_t key = slot.returnAddress.load(std::memory_order_relaxed);
++        if (key == 0) {
++            std::uint64_t expected = 0;
++            if (slot.returnAddress.compare_exchange_strong(expected, address)) key = address;
++            else key = expected;
++        }
++        if (key != address) continue;
++        slot.calls.fetch_add(1, std::memory_order_relaxed);
++        return;
++    }
++}
++
++void StartStackSampler(std::filesystem::path path) {
++    const wchar_t* every = _wgetenv(L"APS5_STACK_SAMPLE_MS");
++    if (every == nullptr || *every == L'\0') return;
++    const DWORD periodMs = static_cast<DWORD>(_wtoi(every) > 0 ? _wtoi(every) : 2);
++    path += ".stack";
++    std::thread([path = std::move(path), periodMs] {
++        const auto image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
++        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
++        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + dos->e_lfanew);
++        const std::uintptr_t imageEnd = image + nt->OptionalHeader.SizeOfImage;
++        std::uintptr_t codeLow = imageEnd, codeHigh = image;
++        {
++            const auto* section = IMAGE_FIRST_SECTION(nt);
++            for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
++                if (!(section->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
++                codeLow = std::min<std::uintptr_t>(codeLow, image + section->VirtualAddress);
++                codeHigh = std::max<std::uintptr_t>(codeHigh, image + section->VirtualAddress + section->Misc.VirtualSize);
++            }
++        }
++        const DWORD self = GetCurrentThreadId();
++        const DWORD process = GetCurrentProcessId();
++        constexpr std::size_t MaxThreads = 512;
++        constexpr std::size_t MaxDepth = 512;
++        constexpr std::uint64_t ScanBytes = 256 * 1024;
++        static DWORD ids[MaxThreads];
++        static std::uint64_t frames[MaxDepth];
++        auto inImage = [&](std::uint64_t a) { return a >= codeLow + 8 && a < codeHigh; };
++        std::unordered_map<std::uint64_t, bool> pages;
++        auto readable = [&](std::uint64_t a) {
++            const std::uint64_t page = a >> 12;
++            const auto found = pages.find(page);
++            if (found != pages.end()) return found->second;
++            MEMORY_BASIC_INFORMATION info{};
++            bool ok = VirtualQuery(reinterpret_cast<const void*>(a), &info, sizeof(info)) == sizeof(info) && info.State == MEM_COMMIT &&
++                      !(info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
++                      (info.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
++            pages.emplace(page, ok);
++            return ok;
++        };
++        auto last = std::chrono::steady_clock::now();
++        for (;;) {
++            Sleep(periodMs);
++            if (pages.size() > 65536) pages.clear();
++            std::size_t count = 0;
++            const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
++            if (snapshot != INVALID_HANDLE_VALUE) {
++                THREADENTRY32 entry{};
++                entry.dwSize = sizeof(entry);
++                for (BOOL ok = Thread32First(snapshot, &entry); ok && count < MaxThreads; ok = Thread32Next(snapshot, &entry))
++                    if (entry.th32OwnerProcessID == process && entry.th32ThreadID != self) ids[count++] = entry.th32ThreadID;
++                CloseHandle(snapshot);
++            }
++            for (std::size_t t = 0; t < count; ++t) {
++                const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, ids[t]);
++                if (thread == nullptr) continue;
++                std::size_t depth = 0;
++                if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
++                    CONTEXT context{};
++                    context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
++                    if (GetThreadContext(thread, &context)) {
++                        if (inImage(context.Rip)) frames[depth++] = context.Rip | 1;
++                        const std::uint64_t low = context.Rsp & ~std::uint64_t{7};
++                        MEMORY_BASIC_INFORMATION memory{};
++                        std::uint64_t regionEnd = low;
++                        if (VirtualQuery(reinterpret_cast<const void*>(low), &memory, sizeof(memory)) == sizeof(memory) && memory.State == MEM_COMMIT && !(memory.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && (memory.Protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY)))
++                            regionEnd = reinterpret_cast<std::uint64_t>(memory.BaseAddress) + memory.RegionSize;
++                        const std::uint64_t high = std::min(regionEnd, low + ScanBytes);
++                        for (std::uint64_t at = low; at + 8 <= high && depth < MaxDepth; at += 8) {
++                            const std::uint64_t ret = *reinterpret_cast<const std::uint64_t*>(at);
++                            if (!inImage(ret)) continue;
++                            if (!readable(ret - 8) || !readable(ret - 1)) continue;
++                            const auto* code = reinterpret_cast<const std::uint8_t*>(ret);
++                            const bool call = code[-5] == 0xE8 || (code[-6] == 0xFF && (code[-5] & 0x38) == 0x10) ||
++                                              (code[-2] == 0xFF && (code[-1] & 0xF8) == 0xD0) || (code[-3] == 0xFF && (code[-2] & 0x38) == 0x10) ||
++                                              (code[-3] == 0x41 && code[-2] == 0xFF && (code[-1] & 0xF8) == 0xD0) ||
++                                              (code[-7] == 0xFF && (code[-6] & 0x38) == 0x10);
++                            if (call) frames[depth++] = ret;
++                        }
++                    }
++                    ResumeThread(thread);
++                }
++                CloseHandle(thread);
++                for (std::size_t d = 0; d < depth; ++d) CountStack(frames[d] - image);
++            }
++            const auto now = std::chrono::steady_clock::now();
++            if (now - last >= std::chrono::seconds(10)) {
++                last = now;
++                std::ofstream file(path, std::ios::binary | std::ios::trunc);
++                for (std::size_t index = 0; index < SiteCapacity; ++index) {
++                    const std::uint64_t calls = g_stack[index].calls.load(std::memory_order_relaxed);
++                    if (calls != 0) file << calls << " 0x" << std::hex << g_stack[index].returnAddress.load(std::memory_order_relaxed) << std::dec << '\n';
++                }
++            }
++        }
++    }).detach();
++}
++#endif
++
+ void StartCallCountWriter() {
+ #ifdef _WIN32
+     const wchar_t* value = _wgetenv(L"APS5_TRACE_CALLS_FILE");
+     if (value == nullptr || *value == L'\0') return;
+     std::filesystem::path path(value);
++    StartStackSampler(path);
+ #else
+     const char* value = std::getenv("APS5_TRACE_CALLS_FILE");
+     if (value == nullptr || *value == '\0') return;
+@@ -137,6 +309,9 @@ void StartCallCountWriter() {
          for (;;) {
              std::this_thread::sleep_for(std::chrono::seconds(10));
              WriteCallCounts(path);
@@ -72,7 +210,7 @@ index c6013bb4db..e88310005f 100644
          }
      }).detach();
  }
-@@ -438,6 +494,7 @@ extern "C" {
+@@ -438,6 +613,7 @@ extern "C" {
  
  void APS5_VABI CallTraceRecord_nid_no_patch(const void* record, std::uint64_t returnAddress) {
      static_cast<const ImportRecord*>(record)->calls.fetch_add(1, std::memory_order_relaxed);
