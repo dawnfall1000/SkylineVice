@@ -439,6 +439,14 @@ fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, entry: &crate::startu
 #[path = "billboard_cascade.rs"]
 pub(crate) mod billboard_cascade;
 
+pub(super) fn wind_depth_stage(pass: usize) -> Option<(u32, u64)> {
+    match pass {
+        33 => Some((6680, 0x5169_2d65_7d10_28aa)),
+        37 => Some((6682, 0xbfb6_5255_3ec2_3787)),
+        _ => None,
+    }
+}
+
 /// Resolve the same mounted variation and cache entry as a direct mesh draw.
 /// No pass globals, renderer lock or active command buffer are needed here.
 pub(crate) fn depth_program(
@@ -455,7 +463,7 @@ pub(crate) fn depth_program(
     let pass = entry.pass(usize::from(selector), relative as usize).context("missing selected depth variation")?;
     ensure!(pass.ordinal == plan.pass_ordinal, "depth pass {} differs from selected {}", plan.pass_ordinal, pass.ordinal);
     let mut selection = mesh_draw::Selection::Direct;
-    if caster && let PassStages::Graphics { vertex, .. } = &pass.stages {
+    if caster && let PassStages::Graphics { vertex, fragment, .. } = &pass.stages {
         // 001AD5D0 array draws can select either integer list. The outer
         // bit 28 skips both, while bit 27 selects a list, never a direct ID.
         let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, *vertex)?;
@@ -463,9 +471,15 @@ pub(crate) fn depth_program(
             && sel.mask == 1 << 28
             // VS6441 tests USER[10] at PC138 and reads the indexed
             // queue through USER[0]+20h at PC1F4 and PC22C.
+            // VS6680 tests USER[10] at PC128 and loads the queue at PC1D4/20C.
             && (sel.user_dword == 8 || (sel.user_dword == 10
-                && vertex.ordinal == 6441 && plan.name == "trees_standard"
-                && pass.ordinal == 22 && sv_shader::fnv1a64(input.code) == 0x2fd6_8b68_42dc_074b))
+                && match (plan.name, pass.ordinal) {
+                    ("trees_standard", 22) => vertex.ordinal == 6441
+                        && sv_shader::fnv1a64(input.code) == 0x2fd6_8b68_42dc_074b,
+                    ("trunk_wind", 33) => fragment.is_none() && vertex.family == 0
+                        && wind_depth_stage(pass.ordinal) == Some((vertex.ordinal, sv_shader::fnv1a64(input.code))),
+                    _ => false,
+                }))
         {
             selection = mesh_draw::Selection::CasterList;
         }
@@ -1083,6 +1097,13 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn wind_shadow_queue_and_direct_stages_are_distinct() {
+        assert_eq!(wind_depth_stage(33), Some((6680, 0x5169_2d65_7d10_28aa)));
+        assert_eq!(wind_depth_stage(37), Some((6682, 0xbfb6_5255_3ec2_3787)));
+        assert_eq!(wind_depth_stage(34), None);
+    }
+
     fn caster_atlas() -> NativeBinding {
         use ash::vk::Handle;
         NativeBinding::Image {

@@ -160,7 +160,7 @@ pub(crate) fn prepare(
         link.misses
     );
     ensure!(
-        matches!(pass.stages,PassStages::Graphics {vertex,fragment:Some(pixel),..} if (vertex.family,vertex.ordinal,pixel.family,pixel.ordinal)==(0,17,1,20)),
+        matches!(pass.stages,PassStages::Graphics {vertex,fragment:Some(pixel),..} if matches!((vertex.family,vertex.ordinal,pixel.family,pixel.ordinal), (0,17,1,20) | (0,15,1,19))),
         "unsupported billboard resources"
     );
     let limits = vk_device::with_startup_device(|instance, physical, _| {

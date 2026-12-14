@@ -6,7 +6,10 @@ use sv_shader::{DescKind, ImageDim};
 
 pub(super) fn selected(packet: &Packet) -> Result<bool> {
     let plan = &packet.plan;
-    if plan.name != "trunk_wind" || plan.pass_ordinal != 37 {
+    let Some(expected) = crate::native_geometry::mesh_route::wind_depth_stage(plan.pass_ordinal) else {
+        return Ok(false);
+    };
+    if plan.name != "trunk_wind" {
         return Ok(false);
     }
     let entry = plan.readiness.effect(plan.name).context("wind effect")?;
@@ -24,10 +27,9 @@ pub(super) fn selected(packet: &Packet) -> Result<bool> {
     let input = sv_shader::fxdb::pass_stage_input(&plan.readiness, &pass.stages, *vertex)?;
     ensure!(
         entry.ordinal == plan.effect_ordinal
-            && pass.ordinal == 37
+            && pass.ordinal == plan.pass_ordinal
             && vertex.family == 0
-            && vertex.ordinal == 6682
-            && sv_shader::fnv1a64(input.code) == 0xbfb6_5255_3ec2_3787,
+            && (vertex.ordinal, sv_shader::fnv1a64(input.code)) == expected,
         "wind mesh publication changed"
     );
     Ok(true)
@@ -49,6 +51,15 @@ pub(super) fn samplers(
     ensure!(
         if mesh.lowered.key.ordinal == 6441 {
             claims == [(17, 64, false)]
+        } else if mesh.lowered.key.ordinal == 6442 {
+            claims == [(18, 64, false)]
+        } else if mesh.lowered.key.ordinal == 6680 {
+            claims == [
+                (32, 65, false),
+                (33, 64, false),
+                (34, 66, false),
+                (36, 67, false)
+            ]
         } else {
             claims == [
                 (34, 65, false),
@@ -114,7 +125,7 @@ fn resolve(
     let semantic = match (key.table, key.stage, key.dword) {
         (Table::A, 0, 96) => 0x0C2F_CF58,
         (Table::A, 1, 0) => 0x0D6F_F2D0,
-        (Table::B, 1, 18) => 0x0CC6_5B58,
+        (Table::B, 1, 14 | 18) => 0x0CC6_5B58,
         (Table::B, 0, 184) => 0x0C03_6B2C,
         _ => return Ok(None),
     };

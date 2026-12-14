@@ -174,7 +174,7 @@ pub(crate) fn record(
     ];
     ensure!(
         complete
-            && (override_pass || (p.input == 1 && p.kind == 3 && pass == 0))
+            && (override_pass || (p.input == 1 && matches!(p.kind, 0 | 3) && pass == 0))
             && (23..=26).contains(&p.job)
             && (callback == 0 || callback == m.global(0x002e1f30) as u64)
             && overrides == [u32::MAX; 2]

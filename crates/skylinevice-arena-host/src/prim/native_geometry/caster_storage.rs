@@ -277,8 +277,10 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     // VS6441 uses a compact ripple layout alongside the typed queue.
     // In particular b13 remains a live storage buffer.
     let tree_list = tree && lowered.key.ordinal == 6441;
-    let wind = (tree && !tree_list) || caster_wind::selected(packet)?;
-    let wide = wind || tree_list;
+    let tree_direct = tree && lowered.key.ordinal == 6442;
+    let wind = (tree && !tree_list && !tree_direct) || caster_wind::selected(packet)?;
+    let direct_list = wind || tree_direct;
+    let wide = direct_list || tree_list;
     let nested = program.bank_offsets.is_some();
     let offsets = if let Some(offsets) = program.bank_offsets {
         offsets
@@ -286,7 +288,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         // VS6471 and VS6682 PC0130/01E4..0208 index A150 directly by the
         // low 27 bits when bit 27 selects the list. No typed queue load.
         ensure!(
-            word == 0 || (wind && word & 0x1800_0000 == 0x1800_0000),
+            word == 0 || (direct_list && word & 0x1800_0000 == 0x1800_0000),
             "list word {word:x} requires a queue variant"
         );
         let entry = packet
@@ -309,6 +311,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         ("prop_batch", 35, 1850) => Some(1984),
         ("prop_batch", 39, 1852) => Some(1986),
         ("trees_standard", 22, 6441) => Some(6390),
+        ("trees_standard", 26, 6442) => Some(6391),
         _ if tree => Some(6423),
         _ => None,
     };
@@ -356,7 +359,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     let queue = services::with_job_recording(&mut |rec| {
         ensure!(rec.key == Some(camera.frame), "caster frame changed");
         let rows = startup_instance_culling::proxy_rows(image, rec, table, args)?;
-        if wind && word != 0 {
+        if direct_list && !nested && word != 0 {
             let index = u64::from(word & 0x07ff_ffff);
             ensure!(
                 (index + 1) * 4 <= rows.selection.range,
@@ -389,8 +392,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     let mut pair = None;
     for b in &plan.bindings {
         if b.immutable.is_some()
-            || (wind && matches!(b.binding, 13 | 18 | 30 | 39))
-            || (tree_list && matches!(b.binding, 6 | 10 | 11 | 19))
+            || (wide && cascade_inputs::cascade_ripple::wind_private(packet, b.binding))
         {
             continue;
         }

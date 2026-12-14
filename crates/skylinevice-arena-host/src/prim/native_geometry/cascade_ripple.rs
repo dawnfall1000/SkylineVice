@@ -34,6 +34,23 @@ const TREE_LIST: Layout = Layout {
     count: 19,
 };
 
+// VS6442 PC08B4..0ABC uses the same ripple rows with a direct list.
+const TREE_DIRECT: Layout = Layout {
+    constants: 10,
+    records: 11,
+    plane: 8,
+    array: 12,
+    count: 19,
+};
+
+const WIND_LIST: Layout = Layout {
+    constants: 16,
+    records: 28,
+    plane: 27,
+    array: 12,
+    count: 38,
+};
+
 const WIND: Layout = Layout {
     constants: 18,
     records: 30,
@@ -80,6 +97,25 @@ pub(super) fn prepare(
     )
 }
 
+fn wind_layout(packet: &Packet) -> Layout {
+    match (packet.plan.name, packet.plan.pass_ordinal) {
+        ("trees_standard", 22) => TREE_LIST,
+        ("trees_standard", 26)
+            if packet.mesh.as_ref().is_some_and(|mesh| mesh.vertex_stage.ordinal == 6442) =>
+        {
+            TREE_DIRECT
+        }
+        ("trunk_wind", 33) => WIND_LIST,
+        _ => WIND,
+    }
+}
+
+// The shared plane is resolved by the normal image owner before bind().
+pub(in crate::native_geometry::depth_lists) fn wind_private(packet: &Packet, binding: u32) -> bool {
+    let l = wind_layout(packet);
+    [l.constants, l.records, l.array, l.count].contains(&binding)
+}
+
 pub(in crate::native_geometry::depth_lists) fn wind(
     mem: &dyn TitleMemory,
     packet: &Packet,
@@ -87,11 +123,7 @@ pub(in crate::native_geometry::depth_lists) fn wind(
     writes: &mut Vec<DescriptorWrite>,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<()> {
-    let layout = if packet.plan.name == "trees_standard" && packet.plan.pass_ordinal == 22 {
-        TREE_LIST
-    } else {
-        WIND
-    };
+    let layout = wind_layout(packet);
     bind(mem, packet, plan, writes, limits, layout)
 }
 
@@ -208,6 +240,8 @@ mod tests {
         for (layout, rows, plane, array, count) in [
             (COMPONENT, [12, 21], 20, 22, 31),
             (WIND, [18, 30], 29, 13, 39),
+            (WIND_LIST, [16, 28], 27, 12, 38),
+            (TREE_DIRECT, [10, 11], 8, 12, 19),
             (TREE_LIST, [6, 10], 8, 11, 19),
         ] {
             assert_eq!([layout.constants, layout.records], rows);

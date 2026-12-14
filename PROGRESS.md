@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Furthest boot** - [world72zel2](docs/engine/boundary-coverage/world62.md#instanced-shadow-recording) cleared jobs 23 and 24, recording 775 commands through slice two. Job 25 stopped before world submission. Loading art remained visible.
-- **Latest** - The particle emitter now records an instanced mesh draw. Continue slice two ordinary and foliage variants and the remaining callbacks.
+- **Furthest boot** - [world72zen](docs/engine/boundary-coverage/world62.md#third-shadow-slice) cleared jobs 23 and 24. Job 25 stopped with 794 shadow commands recorded across three slices, before world submission. Loading art remained visible.
+- **Latest** - The ordinary, billboard and foliage refusals did not recur. Implement the 0638A010 alternate, 0634FFD0 carried and 063509E0 transient proxy owners with their own callbacks and cleanup.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 - Third shadow slice
+- [world72zem and zen](docs/engine/boundary-coverage/world62.md#third-shadow-slice) added billboard technique 22, ordinary kind 0, tree pass 26 and trunk pass 33. Staged checks passed, 1,055 focused tests passed and 17 were ignored. Nine proxy calls remain on the latest run.
 
 ### 2026-12-14 - Instanced shadow models
 - [world72zek through zel2](docs/engine/boundary-coverage/world62.md#instanced-shadow-recording) applied seven canonical findings and recorded four semantic 1009h rows in one draw. Staged checks passed, 1,054 tests passed and 17 were ignored. The first boot hit billboard technique 22, replay reached job 25.

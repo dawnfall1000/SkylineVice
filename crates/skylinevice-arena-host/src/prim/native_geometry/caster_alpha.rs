@@ -18,7 +18,7 @@ const PIXEL: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
 // The same pass is shared by standard, vehicle-clip and camera-facing
 // effects. Their material publication and fixed state remain effect-local.
 pub(super) fn tree_pair(pass: usize, mesh: u32, pixel: Option<u32>) -> bool {
-    matches!((pass, mesh, pixel), (26, 6401 | 6471, Some(6423)) | (22, 6441, Some(6390)))
+    matches!((pass, mesh, pixel), (26, 6401 | 6471, Some(6423)) | (22, 6441, Some(6390)) | (26, 6442, Some(6391)))
 }
 
 fn verify(packet: &Packet) -> Result<PassUserData> {
@@ -59,6 +59,11 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
             (0, 1852, 0xa318_95d4_7815_6bfbu64),
             (1, 1986, 0xea4f_44a7_e67f_76cau64),
             8,
+        ),
+        ("trees_standard", 26) if vertex.ordinal == 6442 => (
+            (0, 6442, 0xe75e_86e8_2edf_2a76u64),
+            (1, 6391, 0x5cc0_c16e_4a9a_a6dcu64),
+            10,
         ),
         ("trees_standard", 22) => (
             (0, 6441, 0x2fd6_8b68_42dc_074bu64),
@@ -209,6 +214,8 @@ mod tests {
         assert!(!tree_pair(22, 6441, Some(6423)));
         assert!(!tree_pair(26, 6441, Some(6390)));
         assert!(tree_pair(26, 6401, Some(6423)));
+        assert!(tree_pair(26, 6442, Some(6391)));
+        assert!(!tree_pair(26, 6442, Some(6423)));
         assert!(tree_pair(26, 6471, Some(6423)));
         assert!(!tree_pair(25, 6401, Some(6423)));
         assert!(!tree_pair(26, 6471, None));
