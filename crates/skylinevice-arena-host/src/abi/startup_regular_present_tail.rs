@@ -19,6 +19,8 @@ pub(super) struct RegularPresentTail {
     lease: AcquiredOutput,
     primary_image: u64,
     sampled_title_view: Option<usize>,
+    /// World frame presented its job-62 clear: no pass wrote the lease (U2, S 3.2 item 7).
+    cleared: bool,
 }
 
 impl RegularPresentTail {
@@ -27,7 +29,13 @@ impl RegularPresentTail {
             RegularPrimarySource::Direct => None,
             RegularPrimarySource::Sampled { sample, .. } => Some(sample.title_view),
         };
-        Self { lease, primary_image: write.destination.as_raw(), sampled_title_view }
+        Self { lease, primary_image: write.destination.as_raw(), sampled_title_view, cleared: false }
+    }
+
+    /// A world frame whose lease no native pass wrote: the presented image is the clear recorded
+    /// at the job-62 begin (a named omission, see `startup_world_frame_end.rs`).
+    pub(super) fn cleared(lease: AcquiredOutput, primary_image: ash::vk::Image) -> Self {
+        Self { lease, primary_image: primary_image.as_raw(), sampled_title_view: None, cleared: true }
     }
 
     /// Run only after `advance_presented_frame` has committed the successor
@@ -46,7 +54,7 @@ impl RegularPresentTail {
             let frame = self.lease.frame();
             // PE RVAs of ELF 0E7BB964 (title epoch) and 0E7BB968 (logical slot).
             let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-            let route = if self.sampled_title_view.is_some() { "sampled" } else { "direct" };
+            let route = if self.cleared { "cleared" } else if self.sampled_title_view.is_some() { "sampled" } else { "direct" };
             crate::startup_witness_trace::emit("u5", sv_core::sym!("FinalizeAndSubmitRetailFrameCommandStream") as u32, "regular_terminal_present", format_args!(
                 "frame={frame:?} route={route} sampled_title_view={:#x} primary_image={:#x} title_slot={} output_generation={} image_index={} presented=1 next_epoch={} next_title_slot={} released={released} promoted={promoted}",
                 self.sampled_title_view.unwrap_or(0),

@@ -1713,6 +1713,7 @@ impl StartupFirstFrame {
         self.roots = None;
         self.primary_prepare_pending = false;
         self.regular_pass = None;
+        self.world_frame = None;
         self.regular_snapshot = None;
         self.regular_ui = None;
         if self.worker_defaults.is_some() {
@@ -5112,7 +5113,15 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_frame(
     let later = WORKER_CONTEXT.with_borrow(|context| context.first_frame.is_some());
     if later {
         return effect_bridge_result("non-admitted frame begin", || unsafe {
-            begin_owned_frame_with(image, timing_owner, tick, true, false)
+            let began = begin_owned_frame_with(image, timing_owner, tick, true, false)?;
+            // U2 (S 3.2 item 3): job 62's world-frame begin (06F684EA) also acquires and clears the
+            // primary lease of (output generation, frame.output_slot), so every world frame has one.
+            if began && let Err(error) = startup_regular_finish::world_frame_end::begin_world_frame_primary(image) {
+                crate::startup_frame_admission::finished();
+                abort_unsubmitted_frame_end();
+                return Err(error.context("world frame primary lease at the job-62 begin 06F684EA"));
+            }
+            Ok(began)
         })
         .unwrap_or(false);
     }
@@ -5351,6 +5360,7 @@ unsafe fn begin_owned_frame_with(
                 roots: None,
                 primary: None,
                 regular_pass: None,
+                world_frame: None,
                 regular_snapshot: None,
                 regular_ui: None,
                 regular_inherited_defaults: None,

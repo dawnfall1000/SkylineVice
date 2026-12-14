@@ -208,7 +208,7 @@ from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, insta
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
 from installers.frame.attach_ps5_render_state_imports import EXPORTS as RENDER_STATE_IMPORTS, install_render_state_imports
-from installers.frame.attach_ps5_third_finish import install_third_finish
+from installers.frame.attach_ps5_third_finish import EXPORTS as THIRD_FINISH_EXPORTS, install_third_finish
 from installers.frame.attach_ps5_third_head import install_third_head
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
 from installers.rt.attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
@@ -749,6 +749,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + MESHLET_CAPTURE
         + TOP_DOWN_PAIR
         + (MODE7_PACK_EXPORT,)
+        + THIRD_FINISH_EXPORTS  # U2 world-frame end owners at 06F70AF5 / 06F70B41; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")

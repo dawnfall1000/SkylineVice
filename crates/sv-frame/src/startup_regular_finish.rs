@@ -127,6 +127,127 @@ impl FinishTarget<'_> {
     }
 }
 
+/// The world frame of the scheduler job chain (S-ingame-frame-end sections 2-3): begun by job
+/// 62's `RunInitialFrameSetup` call `06F684EA` (non-admitted begin, which also acquires and
+/// clears the primary lease of `(output generation, title_slot)`) and ended by the third copy of
+/// the frame-end tail in job 64 (`06F70AF5` range 192, `06F70B41` finish and present).
+///
+/// Every native pass that writes the selected output target (PO-28 chain output, the ordered-UI
+/// composite `02F5F0C0`, a Scaleform draw onto that target) hands its write here with
+/// [`WorldFrame::record_terminal_write`]; the last call is the terminal write that is presented.
+#[must_use = "the world frame keeps the terminal write backing until finish or abort"]
+pub struct WorldFrame {
+    pub frame: FrameGeneration,
+    pub title_slot: u32,
+    terminal: Option<RegularPrimaryWrite>,
+}
+
+impl WorldFrame {
+    pub fn new(frame: FrameGeneration, title_slot: u32) -> Self {
+        Self { frame, title_slot, terminal: None }
+    }
+
+    /// A native write to the selected output target of this world frame. The latest write is the
+    /// terminal one (the last native write to the target); the replaced one is returned so its
+    /// caller keeps any sampled backing alive until the frame's fence.
+    pub fn record_terminal_write(&mut self, write: RegularPrimaryWrite) -> Result<Option<RegularPrimaryWrite>> {
+        ensure!(
+            write.frame == self.frame,
+            "output target write of {:?} belongs to another world frame ({:?})",
+            write.frame,
+            self.frame
+        );
+        Ok(self.terminal.replace(write))
+    }
+
+    pub fn has_terminal_write(&self) -> bool {
+        self.terminal.is_some()
+    }
+
+    pub fn take_terminal_write(&mut self) -> Option<RegularPrimaryWrite> {
+        self.terminal.take()
+    }
+}
+
+/// What the world-frame finish presents (S 3.2 item 7: always the primary lease image).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WorldPresentRoute {
+    /// The terminal write drew the primary directly.
+    Direct,
+    /// The terminal pass sampled an offscreen colour into the primary.
+    Sampled,
+    /// No native pass wrote the lease this frame: the presented image is the primary clear
+    /// recorded at the job-62 begin. A named omission, never reported as a written frame.
+    ClearedOnly,
+}
+
+/// World-frame counterpart of [`FinishTarget`]: the same lease checks, without the regular
+/// attachment record (a world frame has no `0113CB41` pass; its selected output target is the
+/// primary lease acquired at the job-62 begin).
+pub struct WorldFinishTarget<'a> {
+    pub frame: WorkerRecording,
+    pub world_frame: FrameGeneration,
+    pub world_slot: u32,
+    pub timing_owner: usize,
+    pub output_count: u32,
+    pub primary: &'a RecordedPrimary,
+    pub is_bound_output: bool,
+    pub has_output_backing: bool,
+}
+
+impl WorldFinishTarget<'_> {
+    pub fn validate(self, terminal: Option<RegularPrimaryWrite>, observed_owner: u64,
+        observed_slot: (u32, u32), observed_counts: [u32; 2])
+        -> Result<(u32, Option<Arc<dyn Send + Sync>>, WorldPresentRoute)> {
+        let Self { frame, world_frame, world_slot, timing_owner, output_count, primary,
+            is_bound_output, has_output_backing } = self;
+        ensure!(frame.is_selected() && timing_owner as u64 == observed_owner
+            && frame.key == world_frame && frame.output_slot == world_slot
+            && observed_slot == (world_frame.epoch(), frame.output_slot)
+            && observed_counts == [output_count; 2]
+            && primary.frame == world_frame
+            && primary.lease.frame() == world_frame
+            && primary.lease.title_slot() == frame.output_slot,
+            "world finish does not match the primary lease of the job-62 begin");
+        let (backing, route) = lease_terminal(primary, world_frame, terminal)?;
+        ensure!(is_bound_output && !has_output_backing,
+            "world finish primary output owner changed or a terminal backing is still retained");
+        Ok((primary.lease.image_index(), backing, route))
+    }
+}
+
+/// The lease-state part of the world finish (GPU-free; unit tested).
+fn lease_terminal(primary_state: &RecordedPrimary, frame: FrameGeneration, terminal: Option<RegularPrimaryWrite>)
+    -> Result<(Option<Arc<dyn Send + Sync>>, WorldPresentRoute)> {
+    terminal_route(primary_state.image, primary_state.layout, primary_state.access, frame, terminal)
+}
+
+fn terminal_route(primary: vk::Image, layout: vk::ImageLayout, access: vk::AccessFlags2,
+    frame: FrameGeneration, terminal: Option<RegularPrimaryWrite>)
+    -> Result<(Option<Arc<dyn Send + Sync>>, WorldPresentRoute)> {
+    ensure!(layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL
+        && access == vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+        "world primary lease is not in its written colour attachment state ({layout:?}, {access:?})");
+    let Some(write) = terminal else {
+        return Ok((None, WorldPresentRoute::ClearedOnly));
+    };
+    ensure!(write.frame == frame && write.destination == primary,
+        "terminal write {:?} -> {:?} is not the world frame's primary lease {primary:?}",
+        write.frame, write.destination);
+    Ok(match write.source {
+        RegularPrimarySource::Direct => (None, WorldPresentRoute::Direct),
+        RegularPrimarySource::Sampled { sample, backing } => {
+            ensure!(sample.frame() == frame
+                    && sample.image != primary
+                    && sample.access.layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                    && sample.access.stage == vk::PipelineStageFlags2::FRAGMENT_SHADER
+                    && sample.access.access == vk::AccessFlags2::SHADER_SAMPLED_READ,
+                "terminal world pass did not sample an offscreen colour of this frame");
+            (Some(backing), WorldPresentRoute::Sampled)
+        }
+    })
+}
+
 #[derive(Debug)]
 pub struct RegularPresentReceipt {
     submitted: SubmittedFrame,
@@ -158,6 +279,47 @@ impl RegularPresentReceipt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn image(raw: u64) -> vk::Image {
+        <vk::Image as vk::Handle>::from_raw(raw)
+    }
+
+    fn direct(frame: FrameGeneration, destination: vk::Image) -> RegularPrimaryWrite {
+        RegularPrimaryWrite { frame, destination, source: RegularPrimarySource::Direct }
+    }
+
+    #[test]
+    fn world_frame_keeps_the_last_output_write_of_its_own_frame() {
+        let frame = FrameGeneration::synthetic(7, 3);
+        let other = FrameGeneration::synthetic(7, 4);
+        let mut world = WorldFrame::new(frame, 1);
+        assert!(!world.has_terminal_write());
+        assert!(world.record_terminal_write(direct(other, image(9))).is_err(), "foreign frame write");
+        assert!(!world.has_terminal_write());
+        assert!(world.record_terminal_write(direct(frame, image(9))).unwrap().is_none());
+        let replaced = world.record_terminal_write(direct(frame, image(10))).unwrap();
+        assert_eq!(replaced.map(|write| write.destination), Some(image(9)), "earlier write is handed back");
+        assert_eq!(world.take_terminal_write().map(|write| write.destination), Some(image(10)));
+        assert!(world.take_terminal_write().is_none());
+    }
+
+    #[test]
+    fn world_terminal_route_presents_only_the_primary_lease() {
+        let frame = FrameGeneration::synthetic(7, 3);
+        let primary = image(5);
+        let written = (vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::AccessFlags2::COLOR_ATTACHMENT_WRITE);
+        let route = |terminal| terminal_route(primary, written.0, written.1, frame, terminal)
+            .map(|(backing, route)| (backing.is_some(), route));
+        // No pass wrote the lease: the job-62 clear is presented as a named omission.
+        assert_eq!(route(None).unwrap(), (false, WorldPresentRoute::ClearedOnly));
+        assert_eq!(route(Some(direct(frame, primary))).unwrap(), (false, WorldPresentRoute::Direct));
+        // A write to another image (the scene colour) is never presented directly.
+        assert!(route(Some(direct(frame, image(6)))).is_err());
+        assert!(route(Some(direct(FrameGeneration::synthetic(7, 4), primary))).is_err());
+        // The lease must be in its written colour-attachment state (the begin's clear sets it).
+        assert!(terminal_route(primary, written.0, vk::AccessFlags2::NONE, frame, None).is_err());
+        assert!(terminal_route(primary, vk::ImageLayout::UNDEFINED, written.1, frame, None).is_err());
+    }
 
     #[test]
     fn regular_finish_only_requests_abort_after_owning_recording() {
