@@ -113,7 +113,8 @@ mod tests {
     #[test]
     fn gate_cells_cover_both_pass_tables_and_the_r350a_probe() {
         check_gate_cells().unwrap();
-        assert_eq!(GATE_CELL_COUNT, 119);
+        // 119 scanned cells + `0B423420`, the MV-15 horizon-prelude record count (036B7B54).
+        assert_eq!(GATE_CELL_COUNT, 120);
         assert_eq!(std::mem::size_of::<EngineGlobals>(), 4 * GATE_CELL_COUNT);
         for row in &PASS_GATE_ROWS {
             for &(va, _) in row.compares {

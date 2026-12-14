@@ -19,7 +19,7 @@ use sv_prim::bind_tables::ring::RingSlice;
 use sv_prim::bind_tables::{Bound, FrameRing, Route, SlotClass};
 
 use super::camera::{self, CameraIds, CameraSnapshot, KBlock};
-use super::passlist::MV_ROWS;
+use super::passlist::mv_row;
 use super::plan::{Step, T0Op, plan};
 use super::registry::PassRegistry;
 use super::services::{ArenaBindTables, ArenaConstantRing, JobEnv, job_env};
@@ -546,7 +546,7 @@ impl MainViewJob {
                     }
                 }
                 Step::Unowned { seq } => {
-                    let row = &MV_ROWS[usize::from(seq) - 1];
+                    let row = mv_row(seq);
                     unowned.entry(row.pass).or_default().push(seq);
                 }
                 Step::Gated { .. } | Step::NotMainLine { .. } => {}
@@ -554,7 +554,7 @@ impl MainViewJob {
         }
         for (id, seqs) in unowned {
             log_once(format!("unowned-{}", id.0), || {
-                let names: Vec<String> = seqs.iter().map(|s| format!("{s}:{}", MV_ROWS[usize::from(*s) - 1].callee)).collect();
+                let names: Vec<String> = seqs.iter().map(|s| format!("{s}:{}", mv_row(*s).callee)).collect();
                 format!("{}: {} rows without a native owner skipped (logged once): {}", id.0, seqs.len(), names.join(" "))
             });
         }

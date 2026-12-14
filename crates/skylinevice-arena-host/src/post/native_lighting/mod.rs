@@ -13,7 +13,7 @@
 //! | MV-08 | 70 | `DeferredTiled_FrameLighting` 062F6D30 | 86 |
 //! | MV-08 | 70 | `RunCascadeShadowTileClassification` 0644AFF0 | 87 |
 //! | MV-09 | 71 | `RenderCascadeShadowComposite` 0644C9C0 | 147 |
-//! | MV-15 | 81 | `PrepareDeferredLightingContextWork` x2, im records, `SubmitDeferredLightingFullscreenHelper` x2 | 252-257 |
+//! | MV-15 | 81 | horizon prelude 036BAC12 (`horizon_lights`), then `PrepareDeferredLightingContextWork` x2, im records, `SubmitDeferredLightingFullscreenHelper` x2 | 276-283, 252-257 |
 //! | MV-16 | 82 | `DispatchShadowRevealTiles` 0643D350 | 275 |
 //!
 //! [`native_jobs`] adds the type-21 shadow-map job, whose depth draws go
@@ -77,6 +77,7 @@ pub(crate) mod integration_cpu;
 pub(crate) use integration::{SelectedFrameHooks, native_passes_for};
 
 pub mod decl;
+pub mod horizon_lights;
 pub mod passes;
 
 pub mod select;

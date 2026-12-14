@@ -185,8 +185,8 @@ fn validate_plan(selection: &Selection, actual: &[(Site, Kind)]) -> Result<()> {
         "required cascade view unavailable"
     );
     ensure!(
-        matches!(plan.context, super::select::ContextBlock::Off),
-        "selected context im/fullscreen/diverted native owner not delivered"
+        matches!(plan.context, super::select::ContextBlock::Off) && !plan.horizon_prelude,
+        "selected context im/fullscreen or horizon prelude native owner not delivered"
     );
     let count = |kind| actual.iter().filter(|(_, k)| *k == kind).count();
     ensure!(
@@ -580,7 +580,9 @@ impl PreparedFrame {
             Hook::Prepass => matches!(plan.prepass, super::select::CascadePrepass::Disabled),
             Hook::Classification => !plan.classification,
             Hook::Composite => self.selection.shadow != ShadowPath::RasterComposite,
-            Hook::Context => matches!(plan.context, super::select::ContextBlock::Off),
+            Hook::Context => {
+                matches!(plan.context, super::select::ContextBlock::Off) && !plan.horizon_prelude
+            }
             Hook::Tiled | Hook::Reveal => false,
         }
     }

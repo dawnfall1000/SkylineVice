@@ -10,6 +10,12 @@
 //! cmov/set or jumps inside the window select arguments and are not listed.
 //! `placement`: rows after the main-line `ret` at 036BF102 are out-of-line blocks reached from an
 //! earlier site (their scanned range 83 is positional only); row 321 is the weak-hook copy of 289.
+//!
+//! Order: rows are in **execution order**, and `seq` keeps the S5 identity. The only exception to
+//! VA order is the MV-15 horizon prelude (seq 276-283, VAs 036BAC3D..036BB481), which stock runs
+//! between seq 251 and seq 252 (`jne 036BAC12` at 036B7B66, back to 036B7B6C) and which is filed
+//! there, in range 81, with its three-cell gate (K1, contract `K-mv15-context-block.md`). Look rows
+//! up with [`mv_row`], never by `seq - 1`.
 
 use super::gates::{Jump, RowCompare, Test, Width};
 use sv_frame::frame_graph::PassId;
@@ -34,6 +40,15 @@ pub struct MvRow {
 }
 
 pub const MV_ROW_COUNT: usize = 323;
+
+/// Seq of the rows re-homed to MV-15 (the horizon prelude) and the row they follow.
+pub const HORIZON_PRELUDE_SEQS: std::ops::RangeInclusive<u16> = 276..=283;
+pub const HORIZON_PRELUDE_AFTER: u16 = 251;
+
+/// The row with S5 sequence number `seq` (rows are in execution order, see the module header).
+pub fn mv_row(seq: u16) -> &'static MvRow {
+    MV_ROWS.iter().find(|row| row.seq == seq).unwrap_or_else(|| panic!("main-view pass list has no row {seq}"))
+}
 
 /// S5 section 5 range groups: (range, pass id).
 pub static MV_GROUPS: [(u16, PassId); 20] = [
@@ -312,6 +327,22 @@ pub static MV_ROWS: [MvRow; MV_ROW_COUNT] = [
     MvRow { seq: 249, first_call_va: 0x036B7871, last_call_va: 0x036B7871, callee: "EmitRetailInstancedIndexedDraw", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 250, first_call_va: 0x036B7A49, last_call_va: 0x036B7A49, callee: "ActivateViewportCameraConstants", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 251, first_call_va: 0x036B7A6E, last_call_va: 0x036B7A6E, callee: "BindRetailCpuStructuredBuffer", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
+    // Seq 276-283: the MV-15 horizon prelude 036BAC12..036BB601 (LOD horizon lights cull + indirect
+    // draw, `native_lighting::horizon_lights`). Stock reaches it from 036B7B66 between seq 251 and
+    // seq 252, in command range 81, and rejoins at 036B7B6C; its VAs sit after seq 275 only because
+    // the compiler placed the block there. Every row carries the three-cell prelude gate
+    // (036B7B3C `cmp [BF0BFC0],1; je`, 036B7B5A `test [B423420]; je`, 036B7B5F `cmp [B423424],0`),
+    // rows 280/281 their own P7 gates after it. Row 283 includes the P11 unbind 036BB5AD..036BB5F6
+    // (`ReplaceLegacyTextureSlotRefAndRelease` 0092E0D0 at 036BB5F1, listed in the S5 TSV as a
+    // bookkeeping call of row 284).
+    MvRow { seq: 276, first_call_va: 0x036BAC3D, last_call_va: 0x036BAC3D, callee: "BindRetailCpuStructuredBuffer", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
+    MvRow { seq: 277, first_call_va: 0x036BAC6D, last_call_va: 0x036BAC6D, callee: "UploadAndBindTransientBufferViewDcb", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
+    MvRow { seq: 278, first_call_va: 0x036BAF8D, last_call_va: 0x036BAF8D, callee: "sub_6439800", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
+    MvRow { seq: 279, first_call_va: 0x036BB129, last_call_va: 0x036BB129, callee: "RecordScheduledItemComputeDispatch", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[0x0E3F5374] },
+    MvRow { seq: 280, first_call_va: 0x036BB19C, last_call_va: 0x036BB19C, callee: "sub_27E91A0", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }, RowCompare { cell: 0x0B423498, test: Test::Cmp, width: Width::Qword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
+    MvRow { seq: 281, first_call_va: 0x036BB1CE, last_call_va: 0x036BB1CE, callee: "sub_27E91A0", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }, RowCompare { cell: 0x0B4234A0, test: Test::Cmp, width: Width::Qword, imm: 0x0, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
+    MvRow { seq: 282, first_call_va: 0x036BB355, last_call_va: 0x036BB355, callee: "BindRetailCpuStructuredBuffer", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
+    MvRow { seq: 283, first_call_va: 0x036BB481, last_call_va: 0x036BB481, callee: "DcbIfDrawIndirectCount_Candidate", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0BF0BFC0, test: Test::Cmp, width: Width::Dword, imm: 0x1, jump: Jump::Je }, RowCompare { cell: 0x0B423420, test: Test::Test, width: Width::Dword, imm: 0xFFFFFFFF, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
     MvRow { seq: 252, first_call_va: 0x036B7D29, last_call_va: 0x036B7DB3, callee: "PrepareDeferredLightingContextWork", repeat: 2, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[], unresolved: &[0x0B423424, 0x0BDAF814] },
     MvRow { seq: 253, first_call_va: 0x036B83D9, last_call_va: 0x036B83D9, callee: "RendererDrawIndexed", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 254, first_call_va: 0x036B8564, last_call_va: 0x036B8564, callee: "sub_11DE310", repeat: 1, range: Some(81), pass: PassId("MV-15"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
@@ -336,14 +367,6 @@ pub static MV_ROWS: [MvRow; MV_ROW_COUNT] = [
     MvRow { seq: 273, first_call_va: 0x036BA75F, last_call_va: 0x036BA75F, callee: "sub_64AB6C0", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 274, first_call_va: 0x036BA8AD, last_call_va: 0x036BA8F1, callee: "ActivateViewportCameraConstants", repeat: 2, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 275, first_call_va: 0x036BABDB, last_call_va: 0x036BABDB, callee: "DispatchShadowRevealTiles", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
-    MvRow { seq: 276, first_call_va: 0x036BAC3D, last_call_va: 0x036BAC3D, callee: "BindRetailCpuStructuredBuffer", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
-    MvRow { seq: 277, first_call_va: 0x036BAC6D, last_call_va: 0x036BAC6D, callee: "UploadAndBindTransientBufferViewDcb", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
-    MvRow { seq: 278, first_call_va: 0x036BAF8D, last_call_va: 0x036BAF8D, callee: "sub_6439800", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
-    MvRow { seq: 279, first_call_va: 0x036BB129, last_call_va: 0x036BB129, callee: "RecordScheduledItemComputeDispatch", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[0x0E3F5374] },
-    MvRow { seq: 280, first_call_va: 0x036BB19C, last_call_va: 0x036BB19C, callee: "sub_27E91A0", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0B423498, test: Test::Cmp, width: Width::Qword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
-    MvRow { seq: 281, first_call_va: 0x036BB1CE, last_call_va: 0x036BB1CE, callee: "sub_27E91A0", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[RowCompare { cell: 0x0B4234A0, test: Test::Cmp, width: Width::Qword, imm: 0x0, jump: Jump::Je }, RowCompare { cell: 0x0B423424, test: Test::Cmp, width: Width::Dword, imm: 0x0, jump: Jump::Je }], unresolved: &[] },
-    MvRow { seq: 282, first_call_va: 0x036BB355, last_call_va: 0x036BB355, callee: "BindRetailCpuStructuredBuffer", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
-    MvRow { seq: 283, first_call_va: 0x036BB481, last_call_va: 0x036BB481, callee: "DcbIfDrawIndirectCount_Candidate", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 284, first_call_va: 0x036BB930, last_call_va: 0x036BB930, callee: "sub_16478C0", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 285, first_call_va: 0x036BB937, last_call_va: 0x036BBA59, callee: "sub_64ABB60", repeat: 30, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },
     MvRow { seq: 286, first_call_va: 0x036BBB55, last_call_va: 0x036BBB55, callee: "sub_64ABF40", repeat: 1, range: Some(82), pass: PassId("MV-16"), placement: Placement::MainLine, gate: &[], unresolved: &[] },

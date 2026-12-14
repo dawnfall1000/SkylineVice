@@ -14,6 +14,7 @@ use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, Ran
 use sv_frame::recording_scope::Domain;
 
 use super::decl::{self, Step as DeclStep};
+use super::horizon_lights::{self, HorizonOutcome, HorizonRecorder, HorizonRequest};
 use super::select::{
     CascadePrepass, ContextBlock, LegacyLighting, LightingPlan, ShadowResolve,
     context_block_gate,
@@ -37,6 +38,28 @@ pub enum NativeStep {
     /// (`SetCxRegisterDirect(GpuTimerBeginRegisterList)` + `EventWrite(57)`).
     /// Profiling only; nothing to record natively.
     GpuTimerBegin,
+    /// Range-81 horizon prelude 036BAC12..036BB601 (`horizon_lights`): DistantObjects cull
+    /// compute + indirect draw, in front of the im block.
+    HorizonPrelude,
+    /// Range-81 im records (036B7D81 loop) through K2's recorder; see
+    /// [`IM_RECORDS_INTEGRATION_POINT`].
+    ImRecords { records: u32 },
+}
+
+/// K2 integration point (`K2-mv15-decisions.md`): the im-record recorder lives in K2's
+/// `post/native_lighting` module and is not on this branch. To integrate, implement
+/// [`record_im_records`] as a call to K2's `record_im_records(ctx, records)` and replace the
+/// `skip("im records", ..)` in `DeferredLightingContextBlock::plan` by
+/// `native("im records", NativeStep::ImRecords { records })`.
+pub const IM_RECORDS_INTEGRATION_POINT: &str =
+    "im records: K2 recorder `record_im_records(ctx, records)` not integrated on this branch \
+     (passes.rs IM_RECORDS_INTEGRATION_POINT)";
+
+/// The K2 entry, called once per frame for the whole `[0BDAF818]` array in stock order
+/// (per-record query begin, pass-93 select, shape switch 09D2F714, draw, camera restore, query
+/// end). Returns the number of draws recorded.
+pub(super) fn record_im_records(_ctx: &mut JobCtx<'_>, records: u32) -> Result<u32> {
+    bail!("{records} {IM_RECORDS_INTEGRATION_POINT}")
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,6 +100,14 @@ fn off(step: &'static str, why: impl Into<String>) -> StepPlan {
 /// Executes native sub-steps (Vulkan owners live, fakes in tests).
 pub trait LightingBackend {
     fn tile_mask_reset(&mut self, image: usize) -> Result<NativeMaskReset>;
+    /// MV-15 horizon prelude recorder (`horizon_lights::LiveRecorder` live).
+    fn horizon_lights(
+        &mut self,
+        request: &HorizonRequest,
+        ops: &[horizon_lights::HorizonOp],
+    ) -> Result<HorizonOutcome> {
+        horizon_lights::LiveRecorder.record(request, ops)
+    }
 }
 
 /// The live backend: existing native owners in `post/`.
@@ -170,6 +201,48 @@ pub fn execute(
                         step.step
                     )
                 });
+            }
+            Action::Native(NativeStep::HorizonPrelude) => {
+                let request = HorizonRequest::capture(title).context("MV-15 horizon prelude")?;
+                let ops = horizon_lights::sequence(&request);
+                log_once(&format!("{}:{}:request", pass.name(), step.step), || {
+                    format!(
+                        "{} {} [{}]: gate BF0BFC0 != 1, B423420 {}, B423424 {}: {}",
+                        pass.id().0,
+                        pass.name(),
+                        step.step,
+                        request.lights,
+                        request.capacity,
+                        horizon_lights::describe(&request)
+                    )
+                });
+                match backend.horizon_lights(&request, &ops)? {
+                    HorizonOutcome::Recorded { dispatches, draws } => {
+                        anyhow::ensure!(
+                            dispatches == 1 && draws == 1,
+                            "horizon prelude recorded {dispatches} dispatches / {draws} draws, stock records 1/1"
+                        );
+                        recorded += 1;
+                    }
+                    // Independent world draws that only blend into the main colour target; no CPU
+                    // consumer reads their outputs. Logged as omitted (never as recorded) and the
+                    // im block continues, as stock rejoins it at 036B7B6C.
+                    HorizonOutcome::Omitted { reasons } => {
+                        log_once(&format!("{}:{}:omitted", pass.name(), step.step), || {
+                            format!(
+                                "{} {} [{}]: OMITTED, not recorded ({} ops): {}",
+                                pass.id().0,
+                                pass.name(),
+                                step.step,
+                                ops.len(),
+                                reasons.join("; ")
+                            )
+                        })
+                    }
+                }
+            }
+            Action::Native(NativeStep::ImRecords { records }) => {
+                recorded += record_im_records(ctx, *records).context("MV-15 im records")?;
             }
             Action::Native(NativeStep::TileMaskReset) => match backend.tile_mask_reset(image)? {
                 NativeMaskReset::Recorded { groups } => {
@@ -428,9 +501,9 @@ impl LightingPass for CascadeShadowComposite {
     }
 }
 
-/// MV-15 (range 81): `PrepareDeferredLightingContextWork` x2 (036B7D29,
-/// 036B7DB3), the `im` records, `SubmitDeferredLightingFullscreenHelper` x2
-/// (036B858D, 036B8771).
+/// MV-15 (range 81): the horizon prelude (036BAC12, `horizon_lights`), then the im block
+/// (`PrepareDeferredLightingContextWork` 036B7D29, the `im` records with their per-record timer
+/// 036B7DB3 and `SubmitDeferredLightingFullscreenHelper` meshes 036B858D / 036B8771).
 pub struct DeferredLightingContextBlock;
 
 impl LightingPass for DeferredLightingContextBlock {
@@ -443,12 +516,12 @@ impl LightingPass for DeferredLightingContextBlock {
     fn range(&self) -> RangeId {
         81
     }
-    /// im records + SubmitDeferredLightingFullscreenHelper x2 (DW-2 indexed draws); the GPU
-    /// timer writes record nothing natively.
+    /// Mixed: the horizon prelude is a compute cull + indirect draw; the im records are indexed
+    /// draws; the GPU timer writes record nothing natively.
     fn domain(&self) -> Domain {
-        Domain::Graphics
+        Domain::Unspecified
     }
-    /// [R 036B7B6C] `cmp dword [0BDAF814], 0; je 036B9071`.
+    /// [R 036B7B3C..036B7B6C] prelude gate, then `cmp dword [0BDAF814], 0; je 036B9071`.
     fn gate(&self, globals: &EngineGlobals) -> Gate {
         if context_block_gate(globals) {
             Gate::Run
@@ -457,27 +530,26 @@ impl LightingPass for DeferredLightingContextBlock {
         }
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
-        match LightingPlan::select(g, s).context {
-            ContextBlock::Off => vec![off("block", "dword [0BDAF814] == 0 (036B7B73)")],
-            ContextBlock::Diverted => vec![skip(
-                "block",
-                "BF0BFC0 != 1 && [0B423420] != 0 && [0B423424] != 0: 036BAC12 arm not mapped",
-            )],
-            ContextBlock::On { records } => vec![
-                native("timer begin", NativeStep::GpuTimerBegin),
-                skip(
+        let plan = LightingPlan::select(g, s);
+        let mut steps = vec![if plan.horizon_prelude {
+            native("horizon lights", NativeStep::HorizonPrelude)
+        } else {
+            off(
+                "horizon lights",
+                "BF0BFC0 == 1, [0B423420] == 0 or [0B423424] == 0 (036B7B3C..036B7B66)",
+            )
+        }];
+        match plan.context {
+            ContextBlock::Off => steps.push(off("block", "dword [0BDAF814] == 0 (036B7B73)")),
+            ContextBlock::On { records } => {
+                steps.push(native("timer begin", NativeStep::GpuTimerBegin));
+                steps.push(skip(
                     "im records",
-                    format!(
-                        "{records} im records at [0BDAF818] (stride 0x60, im effect 0BDAF828): not native"
-                    ),
-                ),
-                native("timer begin 2", NativeStep::GpuTimerBegin),
-                skip(
-                    "fullscreen helpers",
-                    "SubmitDeferredLightingFullscreenHelper([0BF00F40]) and ([0BF00F38]): DW-2 indexed draws not native",
-                ),
-            ],
+                    format!("{records} records at [0BDAF818]: {IM_RECORDS_INTEGRATION_POINT}"),
+                ));
+            }
         }
+        steps
     }
 }
 

@@ -12,7 +12,7 @@ use sv_prim::bind_tables::{BindTables, Bound, FrameRing, RingLimits, SlotClass};
 
 use super::camera::{self, CameraIds, CameraPublisher, CameraSnapshot, KBlock};
 use super::gates::{Jump, RowCompare, RowGate, Test, Width, check_gate_cells, eval_row};
-use super::passlist::{MV_GROUPS, MV_ROWS, Placement, R350A};
+use super::passlist::{HORIZON_PRELUDE_AFTER, HORIZON_PRELUDE_SEQS, MV_GROUPS, MV_ROWS, Placement, R350A, mv_row};
 use super::plan::{Step, T0Op, anchor_seq, plan};
 use super::registry::{PassRegistry, Source, id_ranges};
 
@@ -47,16 +47,31 @@ fn stock_mainview_queue_record_routes_to_the_existing_owner() {
 // ------------------------------------------------------------------ pass list
 
 #[test]
-fn passlist_rows_are_the_s5_table_in_code_order() {
+fn passlist_rows_are_the_s5_table_in_execution_order() {
     assert_eq!(MV_ROWS.len(), 323);
+    // Execution order = S5 seq order, except the MV-15 horizon prelude (seq 276-283), which stock
+    // reaches from 036B7B66 between seq 251 and 252 (K1).
+    let mut expected: Vec<u16> = (1..=323).filter(|s| !HORIZON_PRELUDE_SEQS.contains(s)).collect();
+    let at = expected.iter().position(|&s| s == HORIZON_PRELUDE_AFTER).unwrap() + 1;
+    expected.splice(at..at, HORIZON_PRELUDE_SEQS);
+    assert_eq!(MV_ROWS.iter().map(|r| r.seq).collect::<Vec<_>>(), expected);
     for (index, row) in MV_ROWS.iter().enumerate() {
-        assert_eq!(usize::from(row.seq), index + 1);
-        if index > 0 {
+        assert_eq!(mv_row(row.seq).first_call_va, row.first_call_va);
+        if index > 0 && !HORIZON_PRELUDE_SEQS.contains(&row.seq) && !HORIZON_PRELUDE_SEQS.contains(&MV_ROWS[index - 1].seq) {
             assert!(row.first_call_va > MV_ROWS[index - 1].first_call_va, "row {} not after its predecessor", row.seq);
         }
         let group = row.range.map(|r| MV_GROUPS.iter().find(|(g, _)| *g == r).expect("range has a group").1);
         assert_eq!(row.pass, group.unwrap_or(PassId("MV-01")), "row {}", row.seq);
     }
+    // The prelude rows run in range 81 under MV-15, each behind the three-cell gate.
+    for seq in HORIZON_PRELUDE_SEQS {
+        let row = mv_row(seq);
+        assert_eq!((row.range, row.pass), (Some(81), PassId("MV-15")), "row {seq}");
+        let cells: Vec<u32> = row.gate.iter().take(3).map(|c| c.cell).collect();
+        assert_eq!(cells, [0x0BF0_BFC0, 0x0B42_3420, 0x0B42_3424], "row {seq}");
+    }
+    assert_eq!(mv_row(280).gate.len(), 4);
+    assert_eq!(mv_row(281).gate.len(), 5);
     assert_eq!((MV_ROWS[0].callee, MV_ROWS[0].range), ("BeginRenderPhaseJob", None));
     assert_eq!(MV_ROWS[314].callee, "EndRenderPhaseJob");
     // Out-of-line blocks after the main-line `ret` at 036BF102; 321 is the weak-hook copy of 289.
@@ -105,8 +120,10 @@ fn gate_eval_with_r350a_values() {
         MV_ROWS.iter().filter(|r| matches!(eval_row(r, &g).unwrap(), RowGate::Skip { .. })).map(|r| r.seq).collect()
     };
     // Loading (sample 0) and world (sample 7), golden from the derived branch gates.
-    assert_eq!(skipped(0), [57, 65, 76, 98, 167, 171, 172, 173, 176, 177, 196, 211, 264, 280, 281, 304]);
-    assert_eq!(skipped(7), [57, 65, 98, 167, 171, 172, 173, 176, 177, 196, 211, 280, 281, 304]);
+    // r350a: B423424 == 0 (and B423420 unsampled, 0) in every sample, so the re-homed horizon
+    // prelude rows 276-283 are skipped where stock runs them, between 251 and 252.
+    assert_eq!(skipped(0), [57, 65, 76, 98, 167, 171, 172, 173, 176, 177, 196, 211, 276, 277, 278, 279, 280, 281, 282, 283, 264, 304]);
+    assert_eq!(skipped(7), [57, 65, 98, 167, 171, 172, 173, 176, 177, 196, 211, 276, 277, 278, 279, 280, 281, 282, 283, 304]);
     let world = r350a(7);
     // Probes off in every sample: the probe-enabled dispatches (172, 176, 177) are skipped and the
     // probe-disabled chain (167 `cmp [B3F2F53],0; je`) too, since it runs only when enabled.
@@ -120,6 +137,26 @@ fn gate_eval_with_r350a_values() {
         assert!(row.gate.is_empty(), "T0 row {} has a branch gate", row.seq);
     }
     assert_eq!(eval_row(&MV_ROWS[320], &world).unwrap(), RowGate::NotMainLine);
+    // Horizon prelude gate (036B7B3C..036B7B66): the first deciding compare in stock order.
+    let mut lit = world;
+    let mut set = |va: u32, v: u32| lit.cells[EngineGlobals::slot(va).unwrap()] = v;
+    set(0x0B42_3420, 9);
+    set(0x0B42_3424, 64);
+    set(0x0B42_3498, 0x1000);
+    set(0x0B42_34A0, 0x2000);
+    for seq in HORIZON_PRELUDE_SEQS {
+        assert_eq!(eval_row(mv_row(seq), &lit).unwrap(), RowGate::Run, "row {seq}");
+    }
+    let mut disabled = lit;
+    disabled.cells[EngineGlobals::slot(0x0BF0_BFC0).unwrap()] = 1;
+    assert_eq!(eval_row(mv_row(276), &disabled).unwrap(), RowGate::Skip { cell: 0x0BF0_BFC0 });
+    let mut no_lights = lit;
+    no_lights.cells[EngineGlobals::slot(0x0B42_3420).unwrap()] = 0;
+    assert_eq!(eval_row(mv_row(283), &no_lights).unwrap(), RowGate::Skip { cell: 0x0B42_3420 });
+    let mut no_args = lit;
+    no_args.cells[EngineGlobals::slot(0x0B42_3498).unwrap()] = 0;
+    assert_eq!(eval_row(mv_row(280), &no_args).unwrap(), RowGate::Skip { cell: 0x0B42_3498 });
+    assert_eq!(eval_row(mv_row(281), &no_args).unwrap(), RowGate::Run);
     assert_eq!(RowGate::Run.gate(), Gate::Run);
 }
 
@@ -176,7 +213,7 @@ fn plan_places_group_passes_at_their_anchor() {
     let group8 = position(Step::Group { id: PassId("MV-08"), seq: 36 });
     assert!(group8 < position(Step::T0 { seq: 69, op: T0Op::DefaultStateStackCamera }));
     // Rows of a registered group are covered by its passes, not logged unowned.
-    assert!(!steps.iter().any(|s| matches!(s, Step::Unowned { seq } if MV_ROWS[usize::from(*seq) - 1].pass == PassId("MV-08"))));
+    assert!(!steps.iter().any(|s| matches!(s, Step::Unowned { seq } if mv_row(*seq).pass == PassId("MV-08"))));
 }
 
 // ------------------------------------------------------------------ registry

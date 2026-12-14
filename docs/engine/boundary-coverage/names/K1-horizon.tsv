@@ -1,0 +1,17 @@
+va	name	kind	comment
+036BAC12	MainView_HorizonLightsPrelude	label	MV-15 range-81 prelude (LOD horizon lights cull + DrawIndirect); entered only by jne at 036B7B66, every exit jumps to 036B7B6C (im-block gate). Runs between seq 251 and 252. [R mv_dis]
+036B7B3C	MainView_HorizonPreludeGate	label	cmp [0BF0BFC0],1 je; test [0B423420] je; cmp [0B423424],0 jne 036BAC12. [R]
+036BB5AD	MainView_HorizonPreludeUnbind	label	P11: if u16[0B4234E2] && ctx slot: ReplaceLegacyTextureSlotRefAndRelease(ctx, id>>2, 0) at 036BB5F1, then jmp 036B7B6C. [R]
+0B423420	g_LodHorizonLightRecordCount	global	dword: 32-byte light records this frame (sub_626FA40). Prelude gate and cull scalar 0 / group count ceil(n/64). Added to EngineGlobals.
+0B423424	g_LodHorizonVisibleIndexCapacity	global	dword: capacity (u32 entries) of the visible-index list 0B4234A0. Prelude gate. [R]
+0B423438	g_LodHorizonLightRecords	global	qword: 32*count bytes of light records, bound P1 (BindRetailCpuStructuredBuffer stride 0x20). [R]
+0B423440	g_LodHorizonCullConstants	global	0x54-byte cull constants, uploaded P2 (UploadAndBindTransientBufferViewDcb). [R]
+0B423498	g_LodHorizonIndirectArgs	global	qword: 16-byte DrawIndirect args {4,0,0,0} initial; cull raises the instance count [I word 1]; P10 DcbIfDrawIndirectCount_Candidate reads it (no count buffer). [R]
+0B4234A0	g_LodHorizonVisibleIndices	global	qword: visible-index list (4*capacity B), RW in the cull (P3), read in the draw (P8). [R]
+0B4234D8	g_LodHorizonDrawRecipe	global	qword: retained horizon draw recipe (HORIZON_RASTER) passed to BindRenderConfigurationToContext at 036BB37D. [R]
+0B4234E0	g_LodHorizonSlotIds	global	u16[5]: semantic ids records(7a194e72), constants(70470473), visible read(6592029d), args RW(c7a20374), visible RW(4083c57a). [R]
+0A9123B7	g_LodHorizonDrawSelector	global	byte: DistantObjects draw selector (hash 75eaa6fe, retail 5). [R]
+0A9123B8	g_LodHorizonCullSelector	global	byte: DistantObjects cull selector (hash e5724681, retail 6). [R]
+036BAC8B	MainView_HorizonFrameScalar	label	frameScalar = (u32)([[[0D65C1D0]+0x760]+0x150] or [0BF04578]) - dword [0E3BED90]; scalar 1 of WriteComputeScalarArguments at 036BB0F2. [R]
+036BB19C	MainView_HorizonArgsSync	callsite	sub_27E91A0(ctx+0x12610, 5, 6, 0) if [0B423498] != 0. [R args]; [I] post-cull sync of the args buffer for the indirect read.
+036BB1CE	MainView_HorizonIndicesSync	callsite	sub_27E91A0(ctx+0x12610, 5, 1, 0) if [0B4234A0] && [0B423424]. [R args]; [I] post-cull sync of the visible list for the draw.
