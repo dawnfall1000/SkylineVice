@@ -264,6 +264,8 @@ use crate::startup_sv_pixel_binding::binder::{self, BindPlan, FixedGraphics, Low
 pub(crate) struct MeshPass {
     pub stages: Vec<LoweredStage>,
     pub required_zero_user_bits: Vec<(u32, u32)>,
+    // The full mounted hash includes the trailer, unlike Lowered::fingerprint.
+    pub(super) shadow_banks: bool,
 }
 
 impl MeshPass {
@@ -345,7 +347,17 @@ pub(crate) fn lower_mesh_variant(
     // either program enters the cache. Keep the chosen list route intact.
     let pixel = fragment.map(|id| sv_shader::fxdb::pass_stage_input(readiness, pass, id)).transpose()?;
     let mut pixel_reflection = sv_shader::reflect::ReflectOptions::default();
-    if selection == Selection::ModelBaseCube {
+    let shadow_banks = selection == Selection::Direct
+        && pixel.is_none()
+        && input.stage == sv_shader::Stage::Vertex
+        && (input.key.family, input.key.ordinal) == (0, 5146)
+        && sv_shader::fnv1a64(input.code) == 0xe2e0_84eb_a232_af10;
+    if shadow_banks {
+        // Effect 684 pass 23 relocates the CS674 metadata and pool inputs.
+        for path in ["USER[2]+0x100", "USER[2]+0xb20"] {
+            reflection.comp_hints.insert(path.into(), sv_shader::Comp::Uint);
+        }
+    } else if selection == Selection::ModelBaseCube {
         let ps = pixel.as_ref().context("missing base cube fragment")?;
         ensure!(vertex.family == 0 && ps.key.family == 1, "unexpected base cube stages");
         let sites = super::material_bind::interior_gradient_sites(
@@ -417,7 +429,7 @@ pub(crate) fn lower_mesh_variant(
         stages.push(LoweredStage { flags: vk::ShaderStageFlags::FRAGMENT, lowered: std::sync::Arc::new(lowered), vertex_tables: vec![], user_end: user_end(*fragment)? });
     }
     check_interface(&stages)?;
-    Ok(MeshPass { stages, required_zero_user_bits: mesh.required_zero_user_bits })
+    Ok(MeshPass { stages, required_zero_user_bits: mesh.required_zero_user_bits, shadow_banks })
 }
 
 /// Every non-builtin fragment input location is written by the mesh stage.

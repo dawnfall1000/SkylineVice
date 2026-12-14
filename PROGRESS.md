@@ -24,6 +24,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - Shadow indirect bin packing and pass 23 inputs
+- [VS5146 shadow bins](docs/engine/boundary-coverage/world62.md#vs5146-shadow-bins) correct the local index shift to 21 and link retained material visits to the CS674 bank. Four canonical sites verified on reopen. Zword synced at revision 98.
+- r54vs1 passed staging, 88 focused tests and two mounted tests. All three censuses retained 2,400 uncovered sites. Normal boots r54vs1, r54vs1b and r54vs1c recorded 504, 502 and 506 slice 2 draws. None exercised the new list 7 handoff.
+- Loading artwork in target/r54vs1-frame.png. All three stopped at MV-08 row 36 before CS131 and world submission. See target/ps5-kyty-r54vs1c.log.err. Alternate children at 0638A010 remain pending.
+
 ### 2026-12-14 - Ordinary shadow meshlet capture
 - [r54bins through r54binsc](docs/engine/boundary-coverage/world62.md#range-54-split-meshlet-lists) separated Prepare from Execute. The third boot recorded CS2319 and flushed three bins. The 11 mode 0 draws recorded once. VS5146 pass 23 indirect draws still need their per-material handoff.
 - Stage checks, 70 focused release tests and the mounted tessellation family passed. Each census retained 2,400 uncovered sites. Six IDA sites verified, two pseudo-C bodies and eight query slots refreshed, Zword synced.

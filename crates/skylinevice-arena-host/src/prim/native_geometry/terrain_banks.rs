@@ -43,8 +43,15 @@ const BANKS: [Bank; 2] = [
     },
 ];
 
-struct Destination {
-    binding: u32,
+// Pass 23 has no pixel stage. The two bank semantics and descriptor
+// numbers are shared with the paired path, but the SRT offsets differ.
+const SHADOW_BANKS: [Bank; 2] = [
+    Bank { byte: 0x100, ..BANKS[0] },
+    Bank { byte: 0xB20, ..BANKS[1] },
+];
+
+pub(super) struct Destination {
+    pub(super) binding: u32,
     row: usize,
     slot: usize,
 }
@@ -186,6 +193,45 @@ pub(super) fn claim(
         )
     };
     let destinations = [resolve(&BANKS[0])?, resolve(&BANKS[1])?];
+    attach_live(image, plan, destinations)
+}
+
+pub(super) fn shadow_destinations(
+    plan: &BindPlan,
+    pass: &MeshPass,
+    semantic: impl Fn(u8, u32) -> u16,
+) -> Result<[Destination; 2]> {
+    let [stage] = pass.stages.as_slice() else {
+        anyhow::bail!("shadow tessellation requires a mesh-only pass");
+    };
+    let mesh = &stage.lowered;
+    ensure!(
+        pass.shadow_banks && stage.flags == MESH && mesh.stage == Stage::Mesh
+            && (mesh.key.family, mesh.key.ordinal) == (0, 5146),
+        "unsupported shadow tessellation mesh {:?}", mesh.key
+    );
+    let resolve = |bank: &Bank| {
+        destination(plan, &mesh.descriptors, bank, semantic(bank.class, bank.hash))
+    };
+    Ok([resolve(&SHADOW_BANKS[0])?, resolve(&SHADOW_BANKS[1])?])
+}
+
+pub(crate) fn claim_shadow(
+    image: usize,
+    plan: &mut BindPlan,
+    pass: &MeshPass,
+) -> Result<Vec<DescriptorWrite>> {
+    let destinations = shadow_destinations(plan, pass, |class, hash| {
+        engine_semantic_id(image, class, hash)
+    })?;
+    attach_live(image, plan, destinations)
+}
+
+fn attach_live(
+    image: usize,
+    plan: &mut BindPlan,
+    destinations: [Destination; 2],
+) -> Result<Vec<DescriptorWrite>> {
     let [_, metadata, pool, _] = tessellation_buffers(image)?;
     let [metadata, pool] = [metadata, pool].map(|buffer| -> Result<TexelBinding> {
         let view = buffer

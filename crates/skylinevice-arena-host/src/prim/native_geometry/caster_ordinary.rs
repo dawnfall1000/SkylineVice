@@ -4,7 +4,10 @@
 pub(super) mod caster_spatial;
 use super::*;
 use crate::{
-    native_geometry::{mesh_route, meshlet_capture, world_material::FixedState},
+    native_geometry::{
+        mesh_route, meshlet_capture, world_material::FixedState,
+        world_select::{AdmittedProfileKeys, OwnedEffect},
+    },
     native_mainview::{job, services},
     startup_output::startup_row180_passtables::owned_world_profiles,
     startup_reader_chokes::NativeBinding,
@@ -143,19 +146,87 @@ pub(crate) enum Outcome {
     Partial { draws: usize, reason: String },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CaptureSpan {
+    item: depth_item::Item,
+    wrapper: usize,
+    meshlets: u32,
+    profile: u8,
+    selector: u8,
+    first: u32,
+    blocks: u32,
+}
+
+impl CaptureSpan {
+    fn read(
+        m: &dyn TitleMemory,
+        item: depth_item::Item,
+        keys: &AdmittedProfileKeys,
+        profile: u8,
+        first: u32,
+        blocks: u32,
+    ) -> Result<Self> {
+        let field = item.source_geometry.checked_add(0x40).context("meshlet wrapper field")?;
+        let wrapper = m.u64_at(field)? as usize;
+        ensure!(wrapper != 0, "missing meshlet wrapper");
+        let count = m.u32_at(wrapper.checked_add(8).context("meshlet count field")?)? & 0x7fff;
+        ensure!(count.div_ceil(32) == blocks, "meshlet count changed for {wrapper:x}");
+        let table = keys.selector_bytes()?;
+        let selector = table.get(usize::from(profile)).context("capture profile")?[16];
+        ensure!(selector != 0xff, "missing column 16 selector");
+        Ok(Self { item, wrapper, meshlets: count, profile, selector, first, blocks })
+    }
+
+    fn input(self) -> meshlet_capture::CaptureItem {
+        meshlet_capture::CaptureItem {
+            material: self.item.material,
+            geometry: self.item.source_geometry,
+            wrapper: self.wrapper,
+            selector: usize::from(self.selector),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Captured {
+    failed: bool,
+    flushed: bool,
+    hits: Vec<(CaptureSpan, OwnedEffect)>,
+}
+
+impl Captured {
+    fn require_flushed(&self) -> Result<()> {
+        ensure!(self.flushed && !self.failed, "no complete capture for this list");
+        Ok(())
+    }
+
+    fn matching_effect<T>(hits: &[(CaptureSpan, T)], current: CaptureSpan) -> Result<&T> {
+        let (_, original) = hits.iter().find(|(span, _)| *span == current)
+            .with_context(|| format!("no exact Prepare hit for {current:x?}"))?;
+        Ok(original)
+    }
+
+    fn verify(&self, current: CaptureSpan, effect: &OwnedEffect) -> Result<()> {
+        self.require_flushed()?;
+        let original = Self::matching_effect(&self.hits, current)?;
+        ensure!(original.same_publication(effect), "capture effect publication changed");
+        Ok(())
+    }
+}
+
 // 000AF328/332 start a fresh capture for this list. The corresponding
 // Execute cursor starts at zero (000B18CD/1904), independently of capture.
 #[derive(Default)]
 pub(crate) struct ListCapture {
     initialized: bool,
-    failed: bool,
+    captured: Captured,
     prepared: u32,
     execution: depth_materials::Cursor,
 }
 
 impl ListCapture {
     pub(crate) fn fail(&mut self) {
-        self.failed = true;
+        self.captured.failed = true;
     }
 
     fn admit(&self, blocks: u32) -> Option<u32> {
@@ -172,22 +243,16 @@ impl ListCapture {
         let before = (self.initialized, self.prepared);
         for &(item, blocks) in hits {
             let Some(end) = self.admit(blocks) else { continue };
-            if self.failed {
+            if self.captured.failed {
                 return Err(cascade_draw::MissingDraw("incomplete caster capture".into()).into());
             }
             let geometry = item.source_geometry;
             let material = item.material;
-            let input = (|| -> Result<_> {
-                let wrapper = m.u64_at(geometry.checked_add(0x40).context("meshlet wrapper field")?)? as usize;
-                ensure!(wrapper != 0, "missing meshlet wrapper");
+            let (span, effect) = (|| -> Result<_> {
                 let effect = m.u64_at(material)? as usize;
                 let keys = owned_world_profiles(image, effect)?;
-                let table = keys.selector_bytes()?;
-                let selector = table.get(usize::from(profile)).context("capture profile")?[16];
-                ensure!(selector != 0xff, "missing column 16 selector");
-                Ok(meshlet_capture::CaptureItem {
-                    material, geometry, wrapper, selector: usize::from(selector),
-                })
+                let span = CaptureSpan::read(m, item, &keys, profile, self.prepared, blocks)?;
+                Ok((span, keys.effect().clone()))
             })().map_err(|e| cascade_draw::MissingDraw(format!(
                 "capture material={material:x} geometry={geometry:x} profile={profile} {e:#}"
             )))?;
@@ -196,7 +261,8 @@ impl ListCapture {
                 meshlet_capture::initialize(image)?;
                 self.initialized = true;
             }
-            meshlet_capture::record_item(image, input, self.prepared, blocks)?;
+            meshlet_capture::record_item(image, span.input(), self.prepared, blocks)?;
+            self.captured.hits.push((span, effect));
             self.prepared = end;
         }
         Ok(if (self.initialized, self.prepared) != before {
@@ -206,10 +272,11 @@ impl ListCapture {
         })
     }
 
-    pub(crate) fn barrier(&self, image: usize, slice: i32, offset: u32) -> Result<()> {
-        if self.initialized && !self.failed {
+    pub(crate) fn barrier(&mut self, image: usize, slice: i32, offset: u32) -> Result<()> {
+        if self.initialized && !self.captured.failed {
             // 000AF89D sees only the remainder. Full groups flushed in record_item.
             crate::startup_compute_items::CaptureFlush::list_tail(image, self.prepared)?;
+            self.captured.flushed = true;
             eprintln!(
                 "SkylineVice range54 slice={slice} list={offset:x} capture prepared={} flushed={} tail={}",
                 self.prepared, self.prepared, self.prepared & 15
@@ -423,16 +490,25 @@ pub(crate) fn record(
         return capture.prepare(m, image, profile, materials.capture_hits().context("capture inputs")?);
     }
     let tail = pending.map(|count| {
-        let plan = materials.execution_plan(m, &mut capture.execution, image, profile, |first, blocks| {
-            ensure!(!capture.failed && capture.initialized, "no complete capture for this list");
-            services::with_job_recording(&mut |rec| {
-                let frame = rec.key.context("missing caster execution frame")?;
-                crate::startup_compute_items::tessellation_indirect(
-                    image, frame, rec.command, first, blocks,
-                )
-                .map(drop)
-            })
-        });
+        let plan = materials.execution_plan(
+            m,
+            &mut capture.execution,
+            image,
+            profile,
+            |item, keys, first, blocks| {
+                let span = CaptureSpan::read(m, item, keys, profile, first, blocks)?;
+                capture.captured.verify(span, keys.effect())
+            },
+            |first, blocks| {
+                services::with_job_recording(&mut |rec| {
+                    let frame = rec.key.context("missing caster execution frame")?;
+                    crate::startup_compute_items::tessellation_indirect(
+                        image, frame, rec.command, first, blocks,
+                    )
+                    .map(drop)
+                })
+            },
+        );
         (count, plan)
     });
     if !packets.is_empty() {
@@ -572,6 +648,41 @@ pub(super) fn record_prepared(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+    #[test]
+    fn execution_requires_a_flushed_nonfailed_list() {
+        let mut list = ListCapture::default();
+        list.initialized = true;
+        assert!(list.captured.require_flushed().is_err());
+        list.captured.flushed = true;
+        assert!(list.captured.require_flushed().is_ok());
+        list.fail();
+        assert!(list.captured.require_flushed().is_err());
+    }
+
+    #[test]
+    fn only_exact_capture_identity_and_bin_range_resolve() {
+        let item = depth_item::Item {
+            proxy: 1, drawable: 2, model: 3, material: 4, source_geometry: 5,
+            source_index: 54, output_index: 54,
+        };
+        let span = CaptureSpan {
+            item, wrapper: 6, meshlets: 40, profile: 10, selector: 17, first: 3, blocks: 2,
+        };
+        let hits = [(span, 684)];
+        assert_eq!(*Captured::matching_effect(&hits, span).unwrap(), 684);
+        for other in [
+            CaptureSpan { item: depth_item::Item { source_index: 56, ..item }, ..span },
+            CaptureSpan { item: depth_item::Item { material: 7, ..item }, ..span },
+            CaptureSpan { wrapper: 7, ..span },
+            CaptureSpan { meshlets: 41, ..span },
+            CaptureSpan { profile: 9, ..span },
+            CaptureSpan { selector: 18, ..span },
+            CaptureSpan { first: 4, ..span },
+            CaptureSpan { blocks: 1, ..span },
+        ] {
+            assert!(Captured::matching_effect(&hits, other).is_err());
+        }
+    }
     #[test]
     fn preparation_can_fill_the_last_bin_without_overflow() {
         let list = ListCapture { prepared: 4095, ..Default::default() };

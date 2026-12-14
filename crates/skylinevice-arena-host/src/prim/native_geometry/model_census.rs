@@ -392,12 +392,74 @@ fn mounted_model_family_direct_materials() -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[ignore = "requires local retail shader archive"]
-fn mounted_model_family_base_cube_gradients() -> Result<()> {
+fn validate_stage(code: &[u32]) -> Result<()> {
     use std::process::{Command, Stdio};
     use sv_shader::harness::spvcheck;
 
+    let report = spvcheck::check_module(code);
+    ensure!(report.ok(), "SPIR-V structure: {:?}", report.errors);
+    if let Some(tool) = std::env::var_os("SV_DIRECT_SPIRV_VAL") {
+        let mut child = Command::new(tool).args(["--target-env", "vulkan1.3", "-"])
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+        let sent = child.stdin.take().context("missing validator stdin")?
+            .write_all(&spvcheck::bytes_from_words(code));
+        let result = child.wait_with_output()?;
+        ensure!(result.status.success(), "spirv-val: {}", String::from_utf8_lossy(&result.stderr).trim());
+        sent?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
+fn mounted_shadow_tessellation_5146() -> Result<()> {
+    use super::super::terrain_banks;
+    use crate::startup_reader_draws::Table;
+    let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let name = "standard_uber_4lyr_dpm_dfm_dm_hbb";
+    let effect = ready.effect(name).context("missing four-layer effect")?;
+    let pass = effect.passes.get(23).context("missing shadow pass")?;
+    assert_eq!((effect.ordinal, pass.ordinal), (684, 23));
+    let PassStages::Graphics { vertex, fragment: None, .. } = &pass.stages else {
+        anyhow::bail!("expected a mesh-only shadow pass");
+    };
+    assert_eq!((vertex.family, vertex.ordinal), (0, 5146));
+    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+    assert_eq!(sv_shader::fnv1a64(input.code), 0xe2e0_84eb_a232_af10);
+    let mesh = mesh_draw::lower_pass_mesh(&ready, &pass.stages, EnabledShaderFeatures::default())?;
+    let [stage] = mesh.stages.as_slice() else { anyhow::bail!("unexpected shadow stage count") };
+    validate_stage(&stage.lowered.spirv).context("VS5146 direct")?;
+    let mut ids = std::collections::BTreeMap::new();
+    let link = link_graphics_pass(&ready, effect, name, pass.ordinal, &mut |class, hash| {
+        let next = (ids.len() + 1) as u16;
+        *ids.entry((class, hash)).or_insert(next << 2)
+    })?;
+    let user = PassUserData::from_link_bytes(link.user)?;
+    let plan = binder::plan_with_inline(&user, &link.keys(), &[stage.program()])?;
+    let linked = plan.stage(stage.flags)?;
+    let code = binder::relocate(&stage.lowered.spirv, &linked.remap, linked.push_offset)?;
+    validate_stage(&code).context("VS5146 linked")?;
+    for row in &plan.bindings {
+        eprintln!("VS5146 b{} {:?} {:?} {:?}", row.binding, row.slot, row.source, row.kind);
+    }
+    let banks = terrain_banks::shadow_destinations(&plan, &mesh, |class, hash| {
+        ids.get(&(class, hash)).copied().unwrap_or(0)
+    })?;
+    for (dst, table, byte, id) in [
+        (&banks[0], Table::A, 0x100u16, ids[&(0, 0x4dc1_bccc)]),
+        (&banks[1], Table::C, 0xb20u16, ids[&(1, 0xe75c_234d)]),
+    ] {
+        let row = plan.bindings.iter().find(|b| b.binding == dst.binding).context("missing bank")?;
+        let slot = row.slot.context("missing bank semantic")?;
+        assert_eq!((slot.stage, slot.table, slot.dword, slot.slot), (0, table, byte / 8, id >> 2));
+    }
+    assert!(terrain_banks::shadow_destinations(&plan, &mesh, |_, _| 0).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
+fn mounted_model_family_base_cube_gradients() -> Result<()> {
     let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let name = "standard_2lyr_interior";
     let effect = ready.effect(name).context("missing interior effect")?;
@@ -416,7 +478,6 @@ fn mounted_model_family_base_cube_gradients() -> Result<()> {
         *slots.entry((class, hash)).or_insert(next << 2)
     })?;
     let user = PassUserData::from_link_bytes(link.user)?;
-    let validator = std::env::var_os("SV_DIRECT_SPIRV_VAL");
     let lower = |selection| -> Result<mesh_draw::MeshPass> {
         let mesh = mesh_draw::lower_mesh_variant(
             &ready, &pass.stages, EnabledShaderFeatures::default(), selection,
@@ -427,19 +488,7 @@ fn mounted_model_family_base_cube_gradients() -> Result<()> {
         let (mut joined, _) = super::proxy_bank::claim_model(&plan, &mesh.mesh().lowered)?;
         let _layout = super::model_material::claim(&mut joined, &mesh, kind)?;
         for stage in &mesh.stages {
-            let code = &stage.lowered.spirv;
-            let report = spvcheck::check_module(code);
-            ensure!(report.ok(), "{selection:?} {:?}: {:?}", stage.flags, report.errors);
-            if let Some(tool) = &validator {
-                let mut child = Command::new(tool).args(["--target-env", "vulkan1.3", "-"])
-                    .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
-                let sent = child.stdin.take().context("missing validator stdin")?
-                    .write_all(&spvcheck::bytes_from_words(code));
-                let result = child.wait_with_output()?;
-                ensure!(result.status.success(), "spirv-val {selection:?} {:?}: {}", stage.flags,
-                    String::from_utf8_lossy(&result.stderr).trim());
-                sent?;
-            }
+            validate_stage(&stage.lowered.spirv).with_context(|| format!("{selection:?} {:?}", stage.flags))?;
         }
         Ok(mesh)
     };

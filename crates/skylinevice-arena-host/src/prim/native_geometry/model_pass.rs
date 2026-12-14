@@ -81,7 +81,8 @@ enum MeshPath {
 }
 
 // 000AE8E1 and 00307320 advance one six-word metadata record and one
-// 32-byte command per bin. The high field is local to this material.
+// 32-byte command per bin. The local index shift at 000AE95C and 00307386
+// is encoded C1 E0 15 (SHL EAX, 0x15), so the low bit of the field is bit 21.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bins {
     pub first: u32,
@@ -89,7 +90,7 @@ pub(super) struct Bins {
 }
 
 impl Bins {
-    fn new(first: u32, count: u32) -> Result<Self> {
+    pub(super) fn new(first: u32, count: u32) -> Result<Self> {
         ensure!(count != 0 && first.checked_add(count).is_some_and(|end| end <= 4096),
             "tessellation bank range {first}+{count}");
         Ok(Self { first, count })
@@ -98,7 +99,7 @@ impl Bins {
     pub fn commands(self) -> impl Iterator<Item = (u32, u64)> {
         (0..self.count).map(move |local| {
             let bin = self.first + local;
-            (6 * bin | (local << 15), u64::from(bin) * 32 + 16)
+            (6 * bin | (local << 21), u64::from(bin) * 32 + 16)
         })
     }
 
@@ -355,7 +356,13 @@ mod tests {
     #[test]
     fn tessellation_bins_preserve_global_and_local_indices() -> Result<()> {
         let span = Bins::new(15, 2)?;
-        assert_eq!(span.commands().collect::<Vec<_>>(), [(90, 496), (0x8060, 528)]);
+        assert_eq!(span.commands().collect::<Vec<_>>(), [(90, 496), (0x20_0060, 528)]);
+        assert_eq!(
+            Bins::new(0, 3)?.commands().collect::<Vec<_>>(),
+            [(0, 16), (0x20_0006, 48), (0x40_000c, 80)]
+        );
+        // A new material restarts the local index even in the middle of the bank.
+        assert_eq!(Bins::new(2, 1)?.commands().next(), Some((12, 80)));
         assert_eq!(Bins::new(4095, 1)?.commands().next(), Some((24570, 131056)));
         assert!(Bins::new(4095, 2).is_err());
         assert!(Bins::new(0, 0).is_err());

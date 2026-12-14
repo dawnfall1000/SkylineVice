@@ -10,11 +10,15 @@ mod depth_setup;
 use super::depth_item::Item;
 use super::depth_models::Span;
 use crate::native_geometry::title_mem::TitleMemory;
-use crate::native_geometry::world_select::{ProfileId, TechniqueProfiles, kind_0009b250};
+use crate::native_geometry::world_material::{MaterialPlan, Skip};
+use crate::native_geometry::world_select::{
+    AdmittedProfileKeys, ProfileId, SelectedTechnique, TechniqueProfiles, kind_0009b250,
+};
+use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_output::startup_row180_passtables::owned_world_profiles;
 use anyhow::{Context, Result, ensure};
 use std::fmt::Write;
-use std::ops::Range;
+use std::sync::Arc;
 
 #[derive(Debug)]
 struct Candidate {
@@ -54,23 +58,67 @@ impl Cursor {
     }
 }
 
-struct Execution {
-    effect_ordinal: Option<usize>,
-    selection: Result<Option<(u8, Range<usize>)>>,
-    // CS674 recording coverage alone cannot establish material identity.
-    bank: Option<Result<()>>,
+struct StageCode {
+    id: StageId,
+    hash: u64,
 }
 
-struct TailHit {
-    item: Item,
-    first: u32,
-    blocks: u32,
-    execution: Option<Execution>,
+struct MountedPass {
+    ordinal: usize,
+    vertex: StageCode,
+    pixel: Option<StageCode>,
+}
+
+fn mounted_pass(technique: &SelectedTechnique, relative: u32) -> Result<MountedPass> {
+    let effect = technique.effect();
+    let ready = effect.readiness();
+    let entry = ready.effects().iter().find(|e| e.ordinal == effect.effect_ordinal())
+        .context("missing mounted tail effect")?;
+    let pass = entry.pass(usize::from(technique.selector()), relative as usize)
+        .context("missing mounted tail pass")?;
+    let expected = technique.absolute_passes().nth(relative as usize).context("tail pass range")?;
+    ensure!(pass.ordinal == expected, "mounted pass {} expected {expected}", pass.ordinal);
+    let PassStages::Graphics { vertex, fragment, .. } = &pass.stages else {
+        anyhow::bail!("tail pass {expected} is not graphics");
+    };
+    let code = |id: StageId, family: u8| -> Result<StageCode> {
+        ensure!(id.family == family, "tail pass {expected} stage {id:?} expected family {family}");
+        let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, id)?;
+        Ok(StageCode { id, hash: sv_shader::fnv1a64(input.code) })
+    };
+    Ok(MountedPass {
+        ordinal: pass.ordinal,
+        vertex: code(*vertex, 0)?,
+        pixel: fragment.map(|id| code(id, 1)).transpose()?,
+    })
+}
+
+pub(super) struct TailPass {
+    pub(super) relative: u32,
+    pub(super) material: Result<(MaterialPlan<Arc<EffectReadiness>>, Option<[u8; 80]>), Skip>,
+    mounted: Result<MountedPass>,
+    pub(super) bins: Option<Result<super::depth_bindings::ShadowBins>>,
+}
+
+pub(super) struct Execution {
+    effect_ordinal: Option<usize>,
+    pub(super) selection: Result<Option<SelectedTechnique>>,
+    identity: Result<()>,
+    // CS674 recording coverage alone cannot establish material identity.
+    bank: Option<Result<()>>,
+    pub(super) passes: Vec<TailPass>,
+}
+
+pub(super) struct TailHit {
+    pub(super) item: Item,
+    pub(super) first: u32,
+    pub(super) blocks: u32,
+    pub(super) execution: Option<Execution>,
 }
 
 pub(super) struct ExecutionPlan {
     profile: u8,
-    hits: Vec<TailHit>,
+    pub(super) hits: Vec<TailHit>,
 }
 
 impl std::fmt::Display for ExecutionPlan {
@@ -88,14 +136,40 @@ impl std::fmt::Display for ExecutionPlan {
                     write!(out, " effect={ordinal}")?;
                 }
                 match &exec.selection {
-                    Ok(Some((selector, passes))) => write!(out, " selector={selector} passes={passes:?}")?,
+                    Ok(Some(t)) => write!(out, " selector={} passes={:?}", t.selector(), t.absolute_passes())?,
                     Ok(None) => out.write_str(" selector=miss")?,
                     Err(e) => write!(out, " selection_error={e:#}")?,
+                }
+                match &exec.identity {
+                    Ok(()) => out.write_str(" capture=matched")?,
+                    Err(e) => write!(out, " capture_error={e:#}")?,
                 }
                 match &exec.bank {
                     Some(Ok(())) => out.write_str(" CS674=recorded")?,
                     Some(Err(e)) => write!(out, " CS674_error={e:#}")?,
                     None => out.write_str(" CS674=empty")?,
+                }
+                for pass in &exec.passes {
+                    write!(out, " relative={}", pass.relative)?;
+                    match &pass.material {
+                        Ok((plan, _)) => write!(out, " plan={} ops={}", plan.name, plan.ops.len())?,
+                        Err(e) => write!(out, " material_error={} {}", e.reason.name(), e.detail)?,
+                    }
+                    match &pass.mounted {
+                        Ok(stages) => {
+                            let v = &stages.vertex;
+                            write!(out, " pass={} VS={}-{}:{:016x}", stages.ordinal, v.id.family, v.id.ordinal, v.hash)?;
+                            if let Some(p) = &stages.pixel {
+                                write!(out, " PS={}-{}:{:016x}", p.id.family, p.id.ordinal, p.hash)?;
+                            }
+                        }
+                        Err(e) => write!(out, " mounted_error={e:#}")?,
+                    }
+                    match &pass.bins {
+                        Some(Ok(bins)) => write!(out, " {}", bins.describe())?,
+                        Some(Err(e)) => write!(out, " bins_error={e:#}")?,
+                        None => {}
+                    }
                 }
             } else {
                 out.write_str(" suppressed=16")?;
@@ -253,6 +327,7 @@ impl Summary {
         cursor: &mut Cursor,
         image: usize,
         profile: u8,
+        mut verify: impl FnMut(Item, &AdmittedProfileKeys, u32, u32) -> Result<()>,
         mut check_bank: impl FnMut(u32, u32) -> Result<()>,
     ) -> ExecutionPlan {
         let mut hits = Vec::with_capacity(self.tail_setup.execution.len());
@@ -262,15 +337,39 @@ impl Summary {
                 let keys = pointer(mem, item.material, 0)
                     .and_then(|effect| owned_world_profiles(image, effect));
                 let effect_ordinal = keys.as_ref().ok().map(|k| k.effect().effect_ordinal());
+                let identity = match &keys {
+                    Ok(k) => verify(item, k, cursor.first, blocks),
+                    Err(_) => Err(anyhow::anyhow!("no current effect publication")),
+                };
                 let selection = keys.and_then(|k| {
                     Ok(k.select(
                         k.effect(),
                         TechniqueProfiles::current_only(ProfileId(profile)),
                         kind_0009b250(4),
-                    )?.map(|s| (s.selector(), s.absolute_passes())))
+                    )?)
                 });
                 let bank = (blocks != 0).then(|| check_bank(cursor.first, blocks));
-                Execution { effect_ordinal, selection, bank }
+                let mut passes = Vec::new();
+                if let (Ok(()), Some(Ok(())), Ok(Some(technique))) = (&identity, &bank, &selection) {
+                    for relative in 0..u32::from(technique.pass_count()) {
+                        let material = super::depth_techniques::validated_plan(
+                            true, mem, item.material, technique, relative,
+                        );
+                        let bins = material.as_ref().ok().map(|(plan, _)| {
+                            super::depth_bindings::shadow_bins(
+                                plan, technique.selector(), relative, cursor.first, blocks,
+                                item.source_geometry,
+                            )
+                        });
+                        passes.push(TailPass {
+                            relative,
+                            material,
+                            mounted: mounted_pass(technique, relative),
+                            bins,
+                        });
+                    }
+                }
+                Execution { effect_ordinal, selection, identity, bank, passes }
             });
             hits.push(TailHit { item, first: cursor.first, blocks, execution });
         }
@@ -601,7 +700,7 @@ mod tests {
             summary.tail_setup.observe(expected_item(i, i.into()), &depth_setup::Decision::ExecutionRequired(blocks));
         }
         let mut checked = Vec::new();
-        let plan = summary.execution_plan(&mem, &mut cursor, 0, 10, |first, blocks| {
+        let plan = summary.execution_plan(&mem, &mut cursor, 0, 10, |_, _, _, _| Ok(()), |first, blocks| {
             checked.push((first, blocks));
             ensure!(first != 4091, "missing receipt");
             Ok(())
@@ -625,7 +724,9 @@ mod tests {
         let mut cursor = Cursor::default();
         let mut summary = Summary::default();
         summary.tail_setup.observe(expected_item(1, 1), &depth_setup::Decision::ExecutionRequired(3));
-        let plan = |cursor: &mut Cursor| summary.execution_plan(&mem, cursor, 0, 10, |_, _| Ok(()));
+        let plan = |cursor: &mut Cursor| summary.execution_plan(
+            &mem, cursor, 0, 10, |_, _, _, _| Ok(()), |_, _| Ok(())
+        );
         assert_eq!(plan(&mut cursor).hits[0].first, 0);
         assert_eq!(plan(&mut cursor).hits[0].first, 3);
         assert_eq!(plan(&mut Cursor::default()).hits[0].first, 0);

@@ -2524,7 +2524,7 @@ The strict archive check reconciled 29,912 passes and 52,747 references. Model l
 
 ### world70zt Tier 12 GPU command export
 
-The 0009B250 and 00301320 mesh branches use TLS -10D0 as first bin and -10CC as count. AEA35 shifts the bin by five for the AEA6B call to 115B0 with [BDB04F8]. AE970 publishes six words per global bin plus the local index shifted 15. AEAF6 and 307508 consume the range. Zword's 115B0 result was partial. The [seven instruction sites](world70zt-names.tsv) were checked against ELF bytes and verified in reopened IDA. Three pseudo-C entries refreshed, one header-only. Zword sync verified 16,135 names.
+The 0009B250 and 00301320 mesh branches use TLS -10D0 as first bin and -10CC as count. AEA35 shifts the bin by five for the AEA6B call to 115B0 with [BDB04F8]. AE970 publishes six words per global bin plus the local index shifted **21 decimal**. The [r54vs correction](r54vs-names.tsv) supersedes the earlier interpretation of 15h. AEAF6 and 307508 consume the range. Zword's 115B0 result was partial. The [seven instruction sites](world70zt-names.tsv) were checked against ELF bytes and verified in reopened IDA. Three pseudo-C entries refreshed, one header-only. Zword sync verified 16,135 names.
 
 CS674 hash a9abd58844e07f16 emits its original four words at +0 and the native mesh command [computed X,1,1] at +16 using the same active predicate. This preserves zero work. CS673 resets the receipt and CS674 publishes only recorded intervals for the exact image, frame, command and bank allocations. MS5142 and MS5160 use R32_UINT views for metadata and pool. The draw path precomputes the per-bin pushes, retains all three buffers and records one indirect mesh call per bin. Ordering across different command buffers remains unsupported.
 
@@ -4061,3 +4061,29 @@ visits were Prepare and Execute, so those counts cannot be added as two
 independent batches. Slice totals were 188, 104, 518 and 238. The PNG
 shows loading artwork. MV-08 stopped at CS131 with four views resolved.
 No world submission, completion or visible gameplay was verified.
+
+### VS5146 shadow bins
+
+The original ELF contains `C1 E0 15` at both 000AE95C and 00307386.
+The immediate is 21 decimal. At absolute bin 16 and local index 1,
+USER10 is 00200060h. The indirect XYZ byte offset is 528 relative to
+the native bank. This distinction matters for materials with multiple
+bins. Each of the three visits to the same material in r54binsc used a single bin,
+so those observations alone cannot verify the high field. See the
+[reopened canonical database checks](r54vs-verify.tsv).
+
+Main effect 684 pass 23 has one mesh stage and no pixel stage. The
+mounted side record maps USER[2]+100h to A hash 4DC1BCCC and +B20h
+to C hash E75C234D. The shader loads their descriptors at PCs 38h
+and 1B4h. Both need the unsigned views of the CS674 metadata and pool.
+The paired pass 9 uses different field offsets. Preserve its own link.
+
+Execute checks the retained geometry and material publication against
+Prepare, then checks the CS674 range in the recording frame and command
+buffer. The mounted pass test verifies the bank mapping after binding
+relocation. The other four candidate inputs come from the scene pair,
+first root and placed geometry. The plan reports missing inputs and
+leaves the draw pending. In particular, the dynamic image array at
+stage-local binding 9 and its count at 25 must agree. Bindings 20, 21
+and 24 need global samplers. A valid indirect range alone cannot publish
+a cascade depth writer receipt.

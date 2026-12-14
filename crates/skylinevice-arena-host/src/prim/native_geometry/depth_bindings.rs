@@ -1,10 +1,18 @@
 //! Join each prepared job 65 shader to its placed meshlet view. The remaining
 //! descriptors and user values are dependencies, not implied null bindings.
+#[path = "shadow_inputs.rs"]
+mod shadow_inputs;
+
 use super::depth_techniques::Packet;
-use crate::native_geometry::{mesh_route, title_mem::TitleMemory};
+use crate::native_geometry::{
+    mesh_route, model_pass::Bins, terrain_banks, title_mem::TitleMemory,
+    world_material::MaterialPlan,
+};
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_meshlet_resources::StartupMeshletBuffer;
 use crate::startup_native_pass_slots::{NativePassLink, native_pass_link};
 use crate::startup_reader_chokes::NativeBinding;
-use crate::startup_reader_draws::{SlotKey, SlotTarget, Table};
+use crate::startup_reader_draws::{DescriptorWrite, SlotKey, SlotTarget, Table};
 use crate::startup_sv_pixel_binding::binder::{self, BindPlan, PassUserData};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
@@ -48,8 +56,10 @@ fn select(
     Ok(matched)
 }
 
-fn link(packet: &Packet, program: &mesh_route::Program, slot: u16) -> Result<Arc<Linked>> {
-    let pass = &packet.plan;
+fn linked_plan(
+    pass: &MaterialPlan<Arc<EffectReadiness>>,
+    program: &mesh_route::Program,
+) -> Result<(Arc<NativePassLink>, BindPlan)> {
     let link = native_pass_link(pass.image, pass.pass)?.context("missing depth FXDB link")?;
     ensure!(
         link.effect == pass.name && link.ordinal == pass.pass_ordinal,
@@ -65,15 +75,9 @@ fn link(packet: &Packet, program: &mesh_route::Program, slot: u16) -> Result<Arc
         .iter()
         .map(|stage| stage.program())
         .collect();
-    let (plan, meshlet_bindings) = (|| -> Result<_> {
+    let plan = (|| -> Result<_> {
         let user = PassUserData::from_link_bytes(link.user)?;
-        let plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
-        let matched = select(
-            slot,
-            &plan.slots,
-            plan.bindings.iter().map(|b| (b.binding, b.stages, b.slot)),
-        )?;
-        Ok((plan, matched))
+        binder::plan_with_inline(&user, &link.keys(), &programs)
     })()
     .with_context(|| {
         format!(
@@ -81,12 +85,125 @@ fn link(packet: &Packet, program: &mesh_route::Program, slot: u16) -> Result<Arc
             link.effect, link.ordinal, link.misses
         )
     })?;
+    Ok((link, plan))
+}
+
+fn link(packet: &Packet, program: &mesh_route::Program, slot: u16) -> Result<Arc<Linked>> {
+    let (link, plan) = linked_plan(&packet.plan, program)?;
+    let meshlet_bindings = select(
+        slot,
+        &plan.slots,
+        plan.bindings.iter().map(|b| (b.binding, b.stages, b.slot)),
+    )
+    .with_context(|| format!("{} pass {} link_misses={:?}", link.effect, link.ordinal, link.misses))?;
     Ok(Arc::new(Linked {
         link,
         plan,
         slot,
         meshlet_bindings,
     }))
+}
+
+/// VS5146 consumes two UINT bank views plus CS674's indirect records.
+/// The remaining slots and push fields still belong to the material owner.
+pub(super) struct ShadowBins {
+    pub(super) program: Arc<mesh_route::Program>,
+    pub(super) link: Arc<NativePassLink>,
+    pub(super) plan: BindPlan,
+    pub(super) writes: Vec<DescriptorWrite>,
+    pub(super) input_errors: Vec<String>,
+    pub(super) frame: sv_frame::FrameGeneration,
+    pub(super) command: vk::CommandBuffer,
+    pub(super) indirect: Arc<StartupMeshletBuffer>,
+    pub(super) commands: Vec<(u32, u64)>,
+}
+
+impl ShadowBins {
+    pub(super) fn describe(&self) -> String {
+        let mut line = format!(
+            "VS5146 frame={:?} command={:?} indirect={:?} words/offsets={:?} resolved={:?} remaining=[",
+            self.frame, self.command, self.indirect.binding().buffer, self.commands,
+            self.writes.iter().map(|w| w.binding).collect::<Vec<_>>(),
+        );
+        for b in &self.plan.bindings {
+            if b.immutable.is_some() || self.writes.iter().any(|w| w.binding == b.binding) {
+                continue;
+            }
+            let _ = write!(line, " {}:{:?}={:?}", b.binding, b.ty, b.slot);
+        }
+        let _ = write!(
+            line, " ] values={:?} zero={:?} claims={:?} misses={:?} errors={:?}",
+            self.plan.value_dwords, self.program.pass.required_zero_user_bits,
+            self.plan.owner_claims, self.link.misses, self.input_errors
+        );
+        line
+    }
+}
+
+// 000AEA35 addresses 32-byte records. The native mesh indirect command
+// occupies the three dwords at +16, relative to the leased bank's base.
+fn shadow_commands(bins: Bins, base: u64, range: u64) -> Result<Vec<(u32, u64)>> {
+    ensure!(base % 4 == 0, "unaligned indirect bank base {base}");
+    bins.commands().map(|(word, offset)| {
+        let end = offset.checked_add(12).context("mesh command end")?;
+        ensure!(end <= range, "mesh command {offset}..{end} exceeds {range}");
+        base.checked_add(end).context("mesh command address overflow")?;
+        Ok((word, base + offset))
+    }).collect()
+}
+
+pub(super) fn shadow_bins(
+    pass: &MaterialPlan<Arc<EffectReadiness>>,
+    selector: u8,
+    relative: u32,
+    first: u32,
+    blocks: u32,
+    geometry: usize,
+) -> Result<ShadowBins> {
+    let bins = Bins::new(first, blocks)?;
+    let effect = pass.readiness.effect(pass.name).context("missing shadow effect")?;
+    let selected = effect.pass(usize::from(selector), relative as usize)
+        .context("missing shadow variation")?;
+    ensure!(
+        pass.name == "standard_uber_4lyr_dpm_dfm_dm_hbb"
+            && effect.ordinal == 684 && pass.effect_ordinal == effect.ordinal
+            && selected.ordinal == 23 && pass.pass_ordinal == selected.ordinal,
+        "unverified shadow tessellation {} pass {}", pass.name, pass.pass_ordinal
+    );
+    let PassStages::Graphics { vertex, fragment: None, .. } = &selected.stages else {
+        anyhow::bail!("expected mesh-only shadow pass");
+    };
+    let input = sv_shader::fxdb::pass_stage_input(&pass.readiness, &selected.stages, *vertex)?;
+    ensure!(
+        (vertex.family, vertex.ordinal) == (0, 5146)
+            && sv_shader::fnv1a64(input.code) == 0xe2e0_84eb_a232_af10,
+        "unverified shadow mesh stage {vertex:?}"
+    );
+    let (device, enabled) = super::depth_pipeline::renderer()?;
+    let program = mesh_route::depth_program(device.handle(), enabled, pass, selector, relative, false)?;
+    let (link, mut plan) = linked_plan(pass, &program)?;
+    let mut writes = terrain_banks::claim_shadow(pass.image, &mut plan, &program.pass)?;
+    let inputs = shadow_inputs::resolve(pass.image, geometry, &plan);
+    writes.extend(inputs.writes);
+    let mut lease = None;
+    crate::native_mainview::services::with_job_recording(&mut |rec| {
+        let frame = rec.key.context("missing shadow frame generation")?;
+        ensure!(rec.device.handle() == device.handle() && rec.command != vk::CommandBuffer::null(),
+            "shadow recording changed");
+        let bank = crate::startup_compute_items::tessellation_indirect(
+            pass.image, frame, rec.command, first, blocks,
+        )?;
+        lease = Some((frame, rec.command, bank));
+        Ok(())
+    })?;
+    let (frame, command, indirect) = lease.context("missing shadow indirect lease")?;
+    let binding = indirect.binding();
+    ensure!(binding.buffer != vk::Buffer::null(), "null shadow indirect buffer");
+    let commands = shadow_commands(bins, binding.offset, binding.range)?;
+    Ok(ShadowBins {
+        program, link, plan, writes, input_errors: inputs.errors,
+        frame, command, indirect, commands,
+    })
 }
 
 #[derive(Default)]
@@ -221,6 +338,16 @@ impl Summary {
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn shadow_commands_respect_relative_ranges_and_global_offsets() -> Result<()> {
+        let bins = Bins::new(1, 2)?;
+        assert_eq!(shadow_commands(bins, 256, 92)?, [(6, 304), (0x20_000c, 336)]);
+        assert!(shadow_commands(bins, 256, 91).is_err());
+        assert!(shadow_commands(bins, 1, 96).is_err());
+        assert!(shadow_commands(bins, u64::MAX - 83, 96).is_err());
+        Ok(())
+    }
 
     #[test]
     fn exact_mesh_slot_uses_active_table_a_and_relocated_numbers() -> Result<()> {

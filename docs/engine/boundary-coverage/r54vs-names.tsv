@@ -1,0 +1,5 @@
+va	name	kind	comment
+000AE95C	ShiftTessellatedLocalBinIndex	code	C1 E0 15 shifts the local R13D index left by 0x15 (21 decimal). OR with six times absolute bin R15D at 000AE96C. Same encoding at 00307386.
+000AE970	PublishModelTessellatedBinScalar	code	Correction to world70zt. The shift at 000AE95C is hexadecimal 15h. The published scalar is 6*absoluteBin | (localIndex<<21), e.g. 00200060h for absolute 16 and local 1.
+00307386	ShiftAlternateTessellatedLocalBinIndex	code	C1 E0 15 shifts the local EDI index left by 21 decimal before combination with the metadata word offset. Same encoding at 000AE95C.
+003073A0	PublishAlternateTessellatedBinScalar	code	Linked user scalar from pass+56h and row+Bh receives 6*absoluteBin | (localIndex<<21). Separate indirect argument byte stride is 32.

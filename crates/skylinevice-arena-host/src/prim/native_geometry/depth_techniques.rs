@@ -3,7 +3,7 @@
 
 #[path = "depth_passes.rs"]
 mod depth_passes;
-pub(crate) use depth_passes::{Packet, upload};
+pub(crate) use depth_passes::{Packet, upload, validated_plan};
 
 use super::{TitleMemory, depth_item::Item};
 use crate::native_geometry::world_select::{

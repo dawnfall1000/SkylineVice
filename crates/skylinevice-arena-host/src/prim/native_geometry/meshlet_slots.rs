@@ -83,30 +83,35 @@ fn scene_semantic(table: Table) -> Option<u32> {
     }
 }
 
-impl Inputs<'_> {
-    fn meshlets(&self) -> Result<crate::startup_reader_chokes::NativeBinding> {
-        let head = self.mem.u64_at(self.wrapper)? as usize;
-        ensure!(head != 0, "missing capture meshlet root");
-        let record = self.mem.u64_at(head + 0x28)? as usize;
-        ensure!(record != 0, "missing meshlet record");
-        let view = sv_prim::startup_rawview_pool::placed_view_snapshot(self.image, record)?
-            .context("unplaced meshlet record")?;
-        let header = MeshletHeader::decode(&view.bytes)?;
-        ensure!(
-            self.count != 0
-                && self
-                    .first
-                    .checked_add(self.count)
-                    .is_some_and(|end| end <= header.count)
-                && header.data_base() <= view.range,
-            "capture meshlet span {}+{} outside {:?}",
-            self.first,
-            self.count,
-            header
-        );
-        Ok(view.binding)
-    }
+fn validate_meshlets(header: MeshletHeader, range: u64, first: u32, count: u32) -> Result<()> {
+    ensure!(
+        count != 0
+            && first.checked_add(count).is_some_and(|end| end <= header.count)
+            && header.data_base() <= range,
+        "meshlet span {first}+{count} outside {header:?} range={range}"
+    );
+    Ok(())
+}
 
+pub(super) fn meshlet_view(
+    mem: &dyn TitleMemory,
+    image: usize,
+    wrapper: usize,
+    first: u32,
+    count: u32,
+) -> Result<crate::startup_reader_chokes::NativeBinding> {
+    ensure!(wrapper != 0, "missing meshlet wrapper");
+    let head = mem.u64_at(wrapper)? as usize;
+    ensure!(head != 0, "missing meshlet root");
+    let record = mem.u64_at(head.checked_add(0x28).context("meshlet record overflow")?)? as usize;
+    ensure!(record != 0, "missing meshlet record");
+    let view = sv_prim::startup_rawview_pool::placed_view_snapshot(image, record)?
+        .context("unplaced meshlet record")?;
+    validate_meshlets(MeshletHeader::decode(&view.bytes)?, view.range, first, count)?;
+    Ok(view.binding)
+}
+
+impl Inputs<'_> {
     fn one(
         &self,
         key: SlotKey,
@@ -150,7 +155,7 @@ impl Inputs<'_> {
                 return unsafe { draws::compute_descriptor_view(image, key, &plan.slots, view) };
             }
             Table::A if matches(0, 0xe0bf_99e7) => {
-                let native = self.meshlets()?;
+                let native = meshlet_view(self.mem, image, self.wrapper, self.first, self.count)?;
                 return unsafe {
                     draws::compute_descriptor_view(
                         image,
@@ -248,6 +253,18 @@ impl Inputs<'_> {
 mod tests {
     use super::*;
     use super::super::title_mem::FakeMemory;
+
+    #[test]
+    fn shadow_full_range_and_capture_blocks_require_the_placed_header() {
+        let header = MeshletHeader { count: 33, vertex_index_dwords: 0 };
+        let size = header.data_base();
+        assert!(validate_meshlets(header, size, 0, 33).is_ok());
+        assert!(validate_meshlets(header, size, 32, 1).is_ok());
+        for (range, first, count) in [(size - 1, 0, 33), (size, 0, 34), (size, 32, 2),
+                                     (size, 0, 0), (size, u32::MAX, 1)] {
+            assert!(validate_meshlets(header, range, first, count).is_err());
+        }
+    }
 
     #[test]
     fn scene_selection_matches_phase_and_unordered_float_branch() -> Result<()> {

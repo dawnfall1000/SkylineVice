@@ -1425,6 +1425,7 @@ va	name	kind
 000AE701	call_sceKernelWaitSema_ae701	code
 000AE7DB	call_sceKernelWaitSema_ae7db	code
 000AE8AF	call_sceKernelWaitSema_ae8af	code
+000AE95C	ShiftTessellatedLocalBinIndex	code
 000AE970	PublishModelTessellatedBinScalar	code
 000AE9DD	call_sceAgcCbSetShRegisterRangeDirect_ae9dd	code
 000AEA16	call_sceAgcCbSetShRegisterRangeDirect_aea16	code
@@ -5765,6 +5766,8 @@ va	name	kind
 003070DB	call_sceAgcDcbSetShRegistersIndirect_3070db	code
 0030723D	CallRetailModelMeshTierFallback	code
 00307320	BeginSiblingTessellatedBinDraw	code
+00307386	ShiftAlternateTessellatedLocalBinIndex	code
+003073A0	PublishAlternateTessellatedBinScalar	code
 003073F3	call_sceAgcCbSetShRegisterRangeDirect_3073f3	code
 00307423	call_sceAgcCbSetShRegisterRangeDirect_307423	code
 00307508	ConsumeSiblingTessellatedBinRange	code

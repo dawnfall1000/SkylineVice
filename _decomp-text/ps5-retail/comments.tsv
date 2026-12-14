@@ -14127,7 +14127,8 @@ va	kind	text
 000AE701	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AE7DB	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 000AE8AF	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
-000AE970	line_rpt	world70zt [b81fc4228075:3] | Linked user dword [pass+56]+[row+B] receives 6*absoluteBin | (localIndex<<15). Both cursors advance at AE8E1.
+000AE95C	line_rpt	r54vs [8c64caf21bcd:2] | C1 E0 15 shifts the local R13D index left by 0x15 (21 decimal). OR with six times absolute bin R15D at 000AE96C. Same encoding at 00307386.
+000AE970	line_rpt	world70zt [b81fc4228075:3] | Linked user dword [pass+56]+[row+B] receives 6*absoluteBin | (localIndex<<15). Both cursors advance at AE8E1.\nr54vs [8c64caf21bcd:3] | Correction to world70zt. The shift at 000AE95C is hexadecimal 15h. The published scalar is 6*absoluteBin | (localIndex<<21), e.g. 00200060h for absolute 16 and local 1.
 000AE9DD	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000AEA16	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000AEA6B	line_rpt	world70zt [b81fc4228075:4] | Calls 115B0 with [BDB04F8] and byte offset absoluteBin<<5 from AEA35. The native Vulkan projection is separate from the original command words.
@@ -21759,6 +21760,8 @@ va	kind	text
 003070DB	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetShRegistersIndirect, NID -HOOCn0JY48, target ELF VA 0x8f690d0
 0030723D	line_rpt	world66u [2968a7fcd692:18] | Tier below twelve and empty pass +20h and +28h call 00300380 on the selected wrapper with zero list argument.
 00307320	line_rpt	world70zt [b81fc4228075:6] | 00301320 family loads the linked pass and row for each bin after 305ACE count and 305AD4 first. Local index begins at zero.
+00307386	line_rpt	r54vs [8c64caf21bcd:4] | C1 E0 15 shifts the local EDI index left by 21 decimal before combination with the metadata word offset. Same encoding at 000AE95C.
+003073A0	line_rpt	r54vs [8c64caf21bcd:5] | Linked user scalar from pass+56h and row+Bh receives 6*absoluteBin | (localIndex<<21). Separate indirect argument byte stride is 32.
 003073F3	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00307423	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00307508	line_rpt	world70zt [b81fc4228075:7] | Update TLS -10D0 and clear -10CC as in AEAF6. The 305AA9 skip bypasses consumption.
