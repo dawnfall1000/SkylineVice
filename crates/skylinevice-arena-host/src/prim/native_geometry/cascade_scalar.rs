@@ -53,7 +53,7 @@ fn validate(user: [u8; 12], binding: &PlannedBinding) -> Result<()> {
     Ok(())
 }
 
-fn parameters(ops: &[MaterialOp]) -> Result<&[u8; 16]> {
+pub(super) fn parameters(ops: &[MaterialOp]) -> Result<&[u8; 16]> {
     let mut records = ops.iter().filter_map(|op| match op {
         MaterialOp::PendingScalar { id, record, bytes } => Some((*id, *record, bytes.as_slice())),
         _ => None,

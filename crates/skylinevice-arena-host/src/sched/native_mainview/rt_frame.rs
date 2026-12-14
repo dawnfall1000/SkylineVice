@@ -51,6 +51,13 @@ impl Scene {
     fn selected(&self) -> bool {
         self.lists != [0, 0] || self.nested != 0
     }
+
+    fn components_without_draws(&self, completed: usize) -> bool {
+        completed != 0
+            && completed == self.lists[0] as usize + self.lists[1] as usize
+            && self.nested == 0
+            && self.entities == 0
+    }
 }
 
 // 03232D1F short-circuits the nested producer read when either list is active.
@@ -92,6 +99,43 @@ pub(crate) struct Staged {
     scenes: Vec<SceneInputs>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum PrimaryWork {
+    Empty,
+    Build,
+    Unresolved,
+}
+
+impl SceneInputs {
+    fn work(&self) -> PrimaryWork {
+        if !self.errors.is_empty()
+            || !self.unresolved.is_empty()
+            || !self.models.rejected.is_empty()
+        {
+            return PrimaryWork::Unresolved;
+        }
+        match &self.primary {
+            None => PrimaryWork::Unresolved,
+            Some(p) if p.is_empty() => PrimaryWork::Empty,
+            Some(_) => PrimaryWork::Build,
+        }
+    }
+}
+
+// The build lease represents one primary. Empty queues still contribute
+// their registered dependency pairs to the range 41 consumer.
+fn sole_primary(work: impl Iterator<Item = (usize, PrimaryWork)>) -> Option<usize> {
+    let mut selected = None;
+    for (index, scene) in work {
+        match scene {
+            PrimaryWork::Empty => {}
+            PrimaryWork::Build if selected.is_none() => selected = Some(index),
+            PrimaryWork::Build | PrimaryWork::Unresolved => return None,
+        }
+    }
+    selected
+}
+
 impl Staged {
     fn summary(&self) -> String {
         self.scenes.iter().map(|s| {
@@ -103,14 +147,14 @@ impl Staged {
                 }
             }
             let available = s.layers.as_ref().map(super::rt_layers::Layers::available);
-            format!("scene {} remaining={available:?} culled={} reversed_rows={} level_bindings={} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
-                s.index, s.models.culled, s.models.reversed_rows, s.models.level_bindings(&s.raster), s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
+            format!("scene {} primary={:?} remaining={available:?} culled={} reversed_rows={} level_bindings={} builds/bindings/triangles/rejected={counts:?} first={:?} level_batches={} level_methods={methods:x?} unhandled={:?} errors={:?}",
+                s.index, s.work(), s.models.culled, s.models.reversed_rows, s.models.level_bindings(&s.raster), s.models.rejected.first(), s.level_batches.len(), s.unresolved, s.errors.first())
         }).collect::<Vec<_>>().join(", ")
     }
 
     fn record_models(&self, mem: &dyn TitleMemory) -> Result<(u32, usize, usize)> {
         let mut totals = (0, 0, 0);
-        let single = self.scenes.len() == 1;
+        let primary = sole_primary(self.scenes.iter().map(|s| (s.index, s.work())));
         use sv_rt::startup_rt_scene::{GeometryKey, SceneKey};
         let generation = crate::startup_output::active_frame_generation()?;
         for s in &self.scenes {
@@ -139,12 +183,7 @@ impl Staged {
             });
             totals.0 += recorded.stats().blas_built;
             totals.1 += recorded.deferred().geometries.len();
-            if single
-                && totals.1 == 0
-                && s.models.rejected.is_empty()
-                && s.errors.is_empty()
-                && s.unresolved.is_empty()
-            {
+            if primary == Some(s.index) && totals.1 == 0 {
                 totals.2 = s
                     .primary
                     .as_ref()
@@ -177,7 +216,7 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
         s.iter()
             .enumerate()
             .filter(|(_, v)| flags != 0 && v.selected())
-            .map(|(i, _)| {
+            .map(|(i, scene)| {
                 let record = mem.global(0x0BDB_4720) + 0x460 * i;
                 super::rt_queue::selected(&mem, record).map(|items| {
                     let mut raster = super::rt_raster::Batch::default();
@@ -185,6 +224,7 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                     let mut level_batches = Vec::new();
                     let mut unresolved = std::collections::BTreeMap::new();
                     let mut models = 0usize;
+                    let mut empty_components = 0usize;
                     let mut sets = 0usize;
                     let mut errors = Vec::new();
                     let mut layers = super::rt_layers::Layers::read(&mem, record)
@@ -267,15 +307,20 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                                     return Ok(());
                                 };
                                 models += 1;
+                                let mut selected_draw = false;
                                 for part in
                                     super::rt_parts::candidates(&mem, model.owner, model.lod)?
                                 {
                                     if let Some(set) =
                                         super::rt_parts::draw_set(&mem, &part, model.lod)?
                                     {
+                                        selected_draw |= set.count != 0;
                                         sets += usize::from(set.count);
                                         raster.collect(&mem, image, record, item, &set)?;
                                     }
+                                }
+                                if !selected_draw {
+                                    empty_components += 1;
                                 }
                                 Ok(())
                             })();
@@ -287,9 +332,14 @@ fn stage_selected(image: usize, tls: usize, flags: u32) -> Result<()> {
                         }
                     }
                     let prepared = raster.prepare_models();
+                    let components_without_draws = scene.components_without_draws(empty_components)
+                        && sets == 0
+                        && level_batches.is_empty()
+                        && unresolved.is_empty()
+                        && errors.is_empty();
                     let primary = layers.as_mut().and_then(|layers| {
                         prepared
-                            .select_primary(&mem, record, &raster, layers)
+                            .select_primary(&mem, record, &raster, layers, components_without_draws)
                             .map_err(|e| errors.push(format!("primary: {e:#}")))
                             .ok()
                     });
@@ -405,4 +455,42 @@ pub(crate) fn consume(ctx: &mut JobCtx<'_>) -> Result<()> {
             .declare_title(1, scratch as u64, 0xffff_ffff_ffff, 0x83)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PrimaryWork::*, Scene, sole_primary};
+
+    #[test]
+    fn rt_frame_preserves_only_emitting_scene_index() {
+        assert_eq!(sole_primary([(0, Build), (1, Empty)].into_iter()), Some(0));
+        assert_eq!(sole_primary([(2, Empty), (5, Build)].into_iter()), Some(5));
+        assert_eq!(sole_primary([(0, Empty), (1, Empty)].into_iter()), None);
+        assert_eq!(
+            sole_primary([(0, Build), (1, Unresolved)].into_iter()),
+            None
+        );
+        assert_eq!(sole_primary([(0, Build), (1, Build)].into_iter()), None);
+    }
+
+    #[test]
+    fn rt_frame_empty_requires_completed_component_walk() {
+        let mut scene = Scene {
+            lists: [1, 0],
+            nested: 0,
+            entities: 0,
+            layers: 1,
+        };
+        assert!(scene.components_without_draws(1));
+        assert!(!scene.components_without_draws(0));
+        scene.lists[1] = 1;
+        assert!(!scene.components_without_draws(1));
+        assert!(scene.components_without_draws(2));
+        scene.entities = 1;
+        assert!(!scene.components_without_draws(2));
+        scene.lists = [0, 0];
+        scene.entities = 0;
+        scene.nested = 1;
+        assert!(!scene.components_without_draws(0));
+    }
 }

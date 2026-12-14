@@ -15926,6 +15926,7 @@ va	kind	text
 00146DAF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00146E7A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00147378	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0014774E	line_rpt	world72zbi [0c55540d0d48:2] | 00147613 reads component +74h. This stores it at +1Ch in the 48-byte F249 row. Pixel 1-1418 +30h loads it for A49 indexing. Slots +24h,+28h,+2Ch are T32 indices.
 00147B80	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00147BBF	line_rpt	ReadRetailRow180StructuredDefaultBufferForLaterConsumer. Static stock consumer guarded for the native generation; no matching GPU or CPU consumer receipt in this batch.
 00147F08	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -35944,6 +35945,9 @@ va	kind	text
 0093343E	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 00933482	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 00933917	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+0093422F	line_rpt	world72zbi [0c55540d0d48:4] | Load slot semantic 0B9AD9D8 and object 0B9AD9E0. Publish object +28h view or null at context +40h indexed by ID shifted right two. Pass 57 uses A49.
+00934323	line_rpt	world72zbi [0c55540d0d48:5] | Load slot semantic 0B9AD750 and object 0B9AD758. Publish object +28h view or null at context +40h indexed by ID shifted right two. Pass 57 uses A35.
+0093439D	line_rpt	world72zbi [0c55540d0d48:6] | When semantic 0BF6E8A4 is active load object 0BF6E8B0 and publish +28h view at context +40h. Check mounted shader descriptor type independently.
 009349A4	line_rpt	world67g [23deaddba3b3:6] | Reads 0E63A808. 009349B3..00934A05 publishes floor(aggregateBytes / 48) records, stride 30h and descriptor tail 5204h.
 00935E06	line_rpt	world72n [645d0a1cd33f:2] | Class 1 semantic id B3F2CEA, shifted by two, indexes context +39C0. Selects B3F2600 by B3F0700. CS280 binding 9 has matching hash 8338771C.
 00936571	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -105730,6 +105734,7 @@ va	kind	text
 026004A3	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02601871	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02601C08	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+02601CC5	line_rpt	world72zbi [0c55540d0d48:7] | 02601CA8 selects the nonzero view at incoming object +20h. Index context +40h with 0B9C274A shifted right two. This does not identify a live cascade object.
 0260586B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02605E81	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0260619A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -220095,6 +220100,7 @@ va	kind	text
 05C4D434	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4D4F3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4DB81	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sets fallback=current and current=byte_A919BE0 on gated prior byte_A8822F2 profile. Exits disable fallback and restore current.
+05C4DE3F	line_rpt	world72zbi [0c55540d0d48:3] | Call 00147360 with object, drawable, saved RDX, component index and source flags bit 3. Component row is object +5C0h pointer indexed at stride 80h.
 05C4E0A8	line_rpt	world72zbb [51f2abe0260c:2] | 05C4D420 ordinary component arm calls 003235F0 with drawable, transform, view bits, selected LOD, zero and material group override. Worker and alternate flags also permit 00329180.
 05C4E30D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 05C4E521	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

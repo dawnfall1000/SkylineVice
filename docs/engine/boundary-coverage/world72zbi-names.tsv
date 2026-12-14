@@ -1,0 +1,7 @@
+va	name	kind	comment
+0014774E	StorePedSkinWorkspaceOffset	code	00147613 reads component +74h. This stores it at +1Ch in the 48-byte F249 row. Pixel 1-1418 +30h loads it for A49 indexing. Slots +24h,+28h,+2Ch are T32 indices.
+05C4DE3F	ApplyCompositeComponentDrawSlots	code	Call 00147360 with object, drawable, saved RDX, component index and source flags bit 3. Component row is object +5C0h pointer indexed at stride 80h.
+0093422F	BindSkinWorkspaceOneView	code	Load slot semantic 0B9AD9D8 and object 0B9AD9E0. Publish object +28h view or null at context +40h indexed by ID shifted right two. Pass 57 uses A49.
+00934323	BindSkinWorkspaceThreeView	code	Load slot semantic 0B9AD750 and object 0B9AD758. Publish object +28h view or null at context +40h indexed by ID shifted right two. Pass 57 uses A35.
+0093439D	BindStructuredSlot66View	code	When semantic 0BF6E8A4 is active load object 0BF6E8B0 and publish +28h view at context +40h. Check mounted shader descriptor type independently.
+02601CC5	BindTexelSlot1347View	code	02601CA8 selects the nonzero view at incoming object +20h. Index context +40h with 0B9C274A shifted right two. This does not identify a live cascade object.

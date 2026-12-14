@@ -2778,6 +2778,7 @@ va	name	kind
 00146E7A	call___stack_chk_fail_146e7a	code
 00147360	ApplyRetailDrawSlotStateRecords_147360	function
 00147378	reference___stack_chk_guard_147378	code
+0014774E	StorePedSkinWorkspaceOffset	code
 00147B80	call_sceKernelWaitSema_147b80	code
 00147BBF	ReadRetailRow180StructuredDefaultBufferForLaterConsumer	code
 00147F08	reference___stack_chk_guard_147f08	code
@@ -15462,6 +15463,9 @@ va	name	kind
 00933482	call___cxa_guard_release_933482	code
 00933580	BindRetailCpuStructuredBuffer	function
 00933917	call_sceKernelWaitSema_933917	code
+0093422F	BindSkinWorkspaceOneView	code
+00934323	BindSkinWorkspaceThreeView	code
+0093439D	BindStructuredSlot66View	code
 00934900	UpdateRetailInstanceArrayBinding	function
 009349A4	ReadGeometryInstanceSemanticForDirectBind	code
 00935220	BindTemporalSceneParityBanks	function
@@ -63602,6 +63606,7 @@ va	name	kind
 02601860	BeginScopedTechniqueProfileRemap	function
 02601871	reference___stack_chk_guard_2601871	code
 02601C08	call___stack_chk_fail_2601c08	code
+02601CC5	BindTexelSlot1347View	code
 0260586B	reference___stack_chk_guard_260586b	code
 02605E81	reference___stack_chk_guard_2605e81	code
 0260619A	call___stack_chk_fail_260619a	code
@@ -157096,6 +157101,7 @@ va	name	kind
 05C4D434	reference___stack_chk_guard_5c4d434	code
 05C4D4F3	reference___stack_chk_guard_5c4d4f3	code
 05C4DB81	PublishPhaseTechniqueProfileOverride	code
+05C4DE3F	ApplyCompositeComponentDrawSlots	code
 05C4E0A8	BindCascadeComponentLodRange	code
 05C4E30D	call___stack_chk_fail_5c4e30d	code
 05C4E521	reference___stack_chk_guard_5c4e521	code

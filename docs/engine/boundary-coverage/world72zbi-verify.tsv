@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0014774E	StorePedSkinWorkspaceOffset	0014774E	ELF_BYTES_MATCH	PASS
+0093422F	BindSkinWorkspaceOneView	0093422F	ELF_BYTES_MATCH	PASS
+00934323	BindSkinWorkspaceThreeView	00934323	ELF_BYTES_MATCH	PASS
+0093439D	BindStructuredSlot66View	0093439D	ELF_BYTES_MATCH	PASS
+02601CC5	BindTexelSlot1347View	02601CC5	ELF_BYTES_MATCH	PASS
+05C4DE3F	ApplyCompositeComponentDrawSlots	05C4DE3F	ELF_BYTES_MATCH	PASS

@@ -282,6 +282,8 @@ pub(crate) enum Source {
     MaterialImageBank,
     /// Single 2D view selected by the skinned cascade mesh stage.
     CascadeMeshImage,
+    CascadePixelImages(u32),
+    CascadePixelSamplers(u32),
     /// One mesh 1D view or four fragment 2D views (PS5996, PS2007/2008).
     ModelImageBank,
     /// Two or three fragment cube views, paired with twelve or eleven flat views.
@@ -425,7 +427,7 @@ impl PlannedBinding {
     }
 
     fn explicit_image_bank(&self) -> bool {
-        matches!(self.source, Source::CascadeMeshImage | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
+        matches!(self.source, Source::CascadePixelImages(_) | Source::CascadeMeshImage | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
             | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_)
             | Source::FourLayerImageBank { .. } | Source::CaptureImageBank
             | Source::TerrainIndirection | Source::TerrainFeedback)
@@ -434,6 +436,7 @@ impl PlannedBinding {
     fn descriptor_count(&self) -> u32 {
         match self.source {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
+            Source::CascadePixelImages(count) | Source::CascadePixelSamplers(count) => count,
             Source::MaterialImageBank => 5,
             Source::ModelCubeImageBank(count) => count,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
@@ -653,7 +656,7 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::CascadeMeshImage | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
+                Source::CascadePixelImages(_) | Source::CascadePixelSamplers(_) | Source::CascadeMeshImage | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
                 | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_)
                 | Source::FourLayerImageBank { .. } | Source::CaptureImageBank
                 | Source::TerrainIndirection | Source::TerrainFeedback =>
@@ -1385,6 +1388,10 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
         let dim = match (&b.source, b.stages) {
             (Source::CaptureImageBank, vk::ShaderStageFlags::COMPUTE) => ImageDim::D2,
             (Source::MaterialImageBank | Source::CascadeMeshImage, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
+            (Source::CascadePixelImages(count), vk::ShaderStageFlags::FRAGMENT) => {
+                ensure!((1..=44).contains(count), "cascade image count {count}");
+                ImageDim::D2
+            }
             (Source::ModelCubeImageBank(count), vk::ShaderStageFlags::FRAGMENT) => {
                 ensure!(matches!(*count, 2 | 3), "unsupported model cube image count {count} at binding {}", b.binding);
                 ImageDim::Cube

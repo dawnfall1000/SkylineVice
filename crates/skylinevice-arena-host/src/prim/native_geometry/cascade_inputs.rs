@@ -2,6 +2,8 @@
 //! are active. A partial set remains private and cannot become a recorded draw.
 #[path = "cascade_ped.rs"]
 mod cascade_ped;
+#[path = "cascade_pixel.rs"]
+mod cascade_pixel;
 #[path = "cascade_roots.rs"]
 mod cascade_roots;
 use super::super::depth_frame_rows;
@@ -131,10 +133,51 @@ fn bound(
                 .collect();
             let linked = packet.linked.as_ref().context("missing cascade link")?;
             let image = packet.plan.image;
-            ensure!(
-                binder::read_only_storage_buffer(&linked.plan, &programs, key),
-                "no read-only storage contract for {empty:?}"
-            );
+            // PS 1-1418 +11E4 loads the D2 image at USER2+7C0h.
+            // 038E731E publishes the result of texture lookup 778EFFD4.
+            // The common check_native below validates the actual view.
+            if key.table == Table::B {
+                ensure!(
+                    key.slot == 66
+                        && b.ty == vk::DescriptorType::SAMPLED_IMAGE
+                        && b.stages == vk::ShaderStageFlags::FRAGMENT,
+                    "no sampled image contract for {empty:?}"
+                );
+            } else if key.table == Table::A && key.slot == 1347 {
+                ensure!(
+                    b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER
+                        && mem.u16_at(mem.global(0x0B9C_274A))? >> 2 == key.slot,
+                    "missing skinned texel semantic"
+                );
+            } else {
+                ensure!(
+                    binder::read_only_storage_buffer(&linked.plan, &programs, key),
+                    "no read-only storage contract for {empty:?}"
+                );
+            }
+            if key.table == Table::F
+                && key.slot == 84
+                && matches!(empty, Resolution::DefaultAddress)
+            {
+                // 0008EB28..49 selects [0E3BF158] for an unbound class-3
+                // record. 0851C939..96A allocates 4000h and clears it.
+                // Native startup can omit that console allocation. Preserve
+                // its initialized contents, or copy the actual live block.
+                let address = mem.global_ptr(0x0E3B_F158)?;
+                let mut bytes = [0u8; 0x4000];
+                if address != 0 {
+                    mem.read_gpu_input(address, &mut bytes)?;
+                }
+                let uploads = job::upload_depth_material_rows(ctx, frame, &[bytes])?;
+                let [receipt] = uploads.as_slice() else {
+                    bail!("missing class-3 default address")
+                };
+                ensure!(
+                    receipt.generation != 0 && receipt.range == 0x4000,
+                    "invalid class-3 default address"
+                );
+                return buffer(b, receipt.buffer_slice(), limits);
+            }
             if key.table == Table::F && key.slot == 249 {
                 ensure!(
                     mem.u16_at(mem.global(0x0BF6_DD30))? >> 2 == key.slot,
@@ -151,7 +194,18 @@ fn bound(
                 );
                 return buffer(b, receipt.buffer_slice(), limits);
             }
-            if let Some(native) = cascade_roots::resolve(mem, image, key)? {
+            if key.table == Table::A && key.slot == 1347 {
+                // 06379A37/54 saves object+220h. Both 05C4DBF0 and
+                // 05C4DC13 pass it to 02601C90, which loads the +20h view.
+                let view = mem.u64_at(
+                    proxy
+                        .checked_add(0x240)
+                        .context("ped texel offset overflow")?,
+                )? as usize;
+                ensure!(view != 0, "missing ped texel view");
+                crate::startup_reader_chokes::resolve_binding(image, view)?
+                    .with_context(|| format!("unresolved ped texel view {view:#x}"))?
+            } else if let Some(native) = cascade_roots::resolve(mem, image, key)? {
                 native
             } else if key.table == Table::A
                 && key.slot == 143
@@ -200,6 +254,17 @@ fn bound(
         other => bail!("graphics table {other:?}"),
     };
     binder::check_native(b, &native)?;
+    if b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER {
+        let view = crate::startup_reader_draws::texel_binding(&native, b.ty)
+            .with_context(|| format!("cascade texel source {native:?}"))?;
+        return Ok(DescriptorWrite {
+            set: 0,
+            binding: b.binding,
+            ty: b.ty,
+            sampler: vk::Sampler::null(),
+            resource: DescriptorResource::Texel(view),
+        });
+    }
     match native {
         NativeBinding::Buffer {
             buffer: handle,
@@ -342,6 +407,9 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 .errors
                 .push(format!("b{} {:?}{}: {e:#}", b.binding, key.table, key.slot)),
         }
+    }
+    if let Err(e) = cascade_pixel::prepare(ctx, mem, proxy, component, packet, &mut out, &limits) {
+        out.errors.push(format!("pixel bank: {e:#}"));
     }
     Ok(out)
 }

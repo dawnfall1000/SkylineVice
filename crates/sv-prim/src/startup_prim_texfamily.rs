@@ -1103,6 +1103,8 @@ struct Placeholder {
 struct StreamedView {
     backing: usize,
     desc: Desc,
+    /// Exact live descriptor address published with this embedded view.
+    descriptor: Option<usize>,
     /// Why the native owner holds no texels for this texture (`None`: served).
     unserved: Option<Arc<str>>,
 }
@@ -1116,19 +1118,68 @@ pub fn placeholder_counts() -> (u64, u64, u64) {
     (PLACEHOLDER_ASSETS.load(Ordering::Relaxed), PLACEHOLDER_BINDS.load(Ordering::Relaxed), STREAMED_BINDS.load(Ordering::Relaxed))
 }
 
+fn embedded_descriptor(view: usize) -> Option<usize> {
+    let mut bytes = [0; 8];
+    sv_core::startup_title_memory::read_title_memory(view.checked_add(0x18)? as *const u8, &mut bytes).ok()?;
+    Some(usize::from_le_bytes(bytes)).filter(|&token| token != 0)
+}
+
+/// Recover unique, exact streamed T32 owners for one material bank.
+/// Never search by the truncated ID of a dictionary handle.
+pub fn streamed_descriptors(image: usize, tokens: &[usize]) -> HashMap<usize, Option<(usize, usize)>> {
+    let wanted: std::collections::HashSet<_> = tokens.iter().copied().collect();
+    with_bank(image, |bank| {
+        let mut found = HashMap::new();
+        for (&view, entry) in &bank.streamed_views {
+            let Some(token) = entry.descriptor else { continue };
+            if wanted.contains(&token) {
+                found.entry(token).and_modify(|v| *v = None).or_insert(Some((entry.backing, view)));
+            }
+        }
+        found
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn streamed_descriptors_require_unique_exact_publications() {
+    let image = 0x5701_9209;
+    let desc = PlaceholderShape::D2.desc();
+    let mut records = [[0usize; 4]; 3];
+    let token = 0x2400usize;
+    records[0][3] = token;
+    records[1][3] = token;
+    records[2][3] = token + 32;
+    let [a, b, c] = records.each_ref().map(|record| record.as_ptr() as usize);
+    streamed_register_view(image, 0x1000, a, &desc, None);
+    assert_eq!(streamed_descriptors(image, &[token])[&token], Some((0x1000, a)));
+    streamed_register_view(image, 0x2000, b, &desc, None);
+    assert_eq!(streamed_descriptors(image, &[token])[&token], None);
+    streamed_register_view(image, 0x2000, c, &desc, None);
+    let found = streamed_descriptors(image, &[token, token+32]);
+    assert_eq!(found[&token], Some((0x1000, a)));
+    assert_eq!(found[&(token+32)], Some((0x2000, c)));
+    assert!(streamed_descriptors(image, &[token+1]).is_empty());
+    with_bank(image, |bank| {
+        bank.streamed_views.clear();
+        bank.streamed_view_of.clear();
+    });
+}
+
 /// Register (or refresh) the embedded sampled view `view` of streamed backing `backing`.
 /// `unserved` names why its texels are not in a native image; `None` after a served call.
 pub(crate) fn streamed_register_view(image: usize, backing: usize, view: usize, desc: &Desc, unserved: Option<String>) {
     if view == 0 {
         return;
     }
+    let descriptor = embedded_descriptor(view);
     with_bank(image, |b| {
         if let Some(old) = b.streamed_view_of.insert(backing, view) {
             if old != view {
                 b.streamed_views.remove(&old);
             }
         }
-        b.streamed_views.insert(view, StreamedView { backing, desc: *desc, unserved: unserved.map(Arc::from) });
+        b.streamed_views.insert(view, StreamedView { backing, descriptor, desc: *desc, unserved: unserved.map(Arc::from) });
     });
 }
 

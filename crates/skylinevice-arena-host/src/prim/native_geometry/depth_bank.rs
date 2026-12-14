@@ -170,6 +170,38 @@ pub(in crate::native_geometry) fn material_gradient_image(
 mod terrain_textures;
 pub(in crate::native_geometry) use terrain_textures::TerrainTextures;
 
+pub(super) fn workspace_images<'a>(
+    mem: &'a dyn TitleMemory, image: usize, ids: &[u32],
+) -> Result<impl Fn(u32) -> Result<NativeBinding> + 'a> {
+    let base = mem.global_ptr(HEAP_BASE as u32)?;
+    let count = mem.u32_at(mem.global(HEAP_COUNT as u32))?;
+    let token = move |id| descriptor_address(base, count, id, HEAP_BASE, 5);
+    let tokens: Vec<_> = ids.iter().copied().filter_map(token).collect();
+    let streamed = sv_prim::startup_prim_texfamily::streamed_descriptors(image, &tokens);
+    Ok(move |id| {
+        let ty = ash::vk::ImageViewType::TYPE_2D;
+        let address = token(id).context("T32 outside active heap")?;
+        let owner = streamed.get(&address);
+        if let Some(target) = resolve_heap_index(image, id) {
+            ensure!(owner.is_none() && target.token == address, "ambiguous workspace T32");
+            return terrain_image(image, id, ty, target);
+        }
+        let (backing, record) = owner.copied().context("unpublished workspace T32")?
+            .context("ambiguous streamed T32")?;
+        let check = || -> Result<()> {
+            ensure!(mem.global_ptr(HEAP_BASE as u32)? == base
+                && mem.u64_at(field(backing, 0x28)?)? as usize == record
+                && mem.u64_at(field(record, 0x18)?)? as usize == address,
+                "streamed workspace T32 changed");
+            Ok(())
+        };
+        check()?;
+        let (binding, _) = depth_images::sample_material(image, record, MaterialView::Exact(ty))?;
+        check()?;
+        Ok(binding)
+    })
+}
+
 fn terrain_image(image: usize, id: u32, ty: ash::vk::ImageViewType,
     target: sv_prim::startup_default_cells::HeapIndexTarget) -> Result<NativeBinding> {
     let (binding, _) = depth_images::sample_material(image, target.record, MaterialView::Exact(ty))?;

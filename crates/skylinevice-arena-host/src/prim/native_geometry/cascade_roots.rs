@@ -49,6 +49,11 @@ pub(super) fn resolve(
             lease: root.lease,
         }));
     }
+    if key.table == Table::B {
+        return fixed_sampled_as(mem, image, object, record, vk::ImageViewType::TYPE_2D)
+            .map(Some)
+            .with_context(|| format!("B66 object {object:#x} view {record:#x}"));
+    }
     if record == 0 {
         return Ok(None);
     }

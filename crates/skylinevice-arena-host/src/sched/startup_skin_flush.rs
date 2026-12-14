@@ -5,6 +5,10 @@ use sv_core::{startup_guard_log::effect_bridge_result, sym};
 use sv_prim::startup_reader_chokes as chokes;
 use sv_prim::startup_reader_draws::copy_transfer::{buffer_root, record_cpu_buffer_copy};
 
+#[path = "skin_workspace_rows.rs"]
+mod skin_workspace_rows;
+pub(crate) use skin_workspace_rows::skin_row;
+
 #[derive(Clone, Copy)]
 struct Queue {
     lock: usize,
@@ -36,7 +40,7 @@ fn retail_queues() -> [Queue; 4] {
             "SkinWorkspace1Count",
             "SkinWorkspace1List",
             0xf10,
-            0xf00
+            skin_workspace_rows::ROW_BYTES
         ),
         queue!(
             "SkinWorkspace2Lock",
@@ -194,6 +198,9 @@ pub unsafe extern "sysv64" fn skylinevice_flush_skin_workspace_uploads(image: us
                     for copy in copies {
                         let bytes = std::slice::from_raw_parts(copy.source as *const u8, copy.size);
                         record_cpu_buffer_copy(image, root, copy.offset, bytes, rec)?;
+                        // Only queue one has the F00h payload. All queues can
+                        // invalidate previous selections on overlapping writes.
+                        skin_workspace_rows::recorded(image, root, copy.offset, bytes);
                     }
                     Ok(())
                 })

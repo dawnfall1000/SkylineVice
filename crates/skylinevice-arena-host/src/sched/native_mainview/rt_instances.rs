@@ -50,6 +50,7 @@ impl Models {
         scene: usize,
         batch: &Batch,
         layers: &mut Layers,
+        components_without_draws: bool,
     ) -> Result<Primary> {
         ensure!(
             batch.errors.is_empty(),
@@ -137,8 +138,19 @@ impl Models {
                 )?;
             }
         }
+        // A completed component walk can legitimately select no LOD sets.
+        // Keep capacity failures, filtered instances and pending builds distinct.
+        let empty = components_without_draws
+            && current == 0
+            && batch.draws.is_empty()
+            && batch.primary.is_empty()
+            && batch.placements.is_empty()
+            && batch.failed.is_empty()
+            && self.builds.is_empty()
+            && self.bindings.is_empty()
+            && self.rejected.is_empty();
         ensure!(
-            !instances.is_empty(),
+            !instances.is_empty() || empty,
             "RT primary list empty at {current}/{capacity} object_ids={object_ids}"
         );
         Ok(Primary {
@@ -149,12 +161,17 @@ impl Models {
 }
 
 impl Primary {
+    pub(in super::super::super) fn is_empty(&self) -> bool {
+        self.instances.is_empty()
+    }
+
     pub(in super::super::super) fn record(
         &self,
         generation: FrameGeneration,
         bottoms: Bottoms,
     ) -> Result<usize> {
         let count = self.instances.len();
+        ensure!(count != 0, "cannot record an empty RT primary");
         let lease = crate::startup_output::finish_job_rt_models(
             generation,
             bottoms,
