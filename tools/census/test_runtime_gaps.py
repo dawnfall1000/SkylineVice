@@ -149,6 +149,18 @@ class RuntimeGaps(unittest.TestCase):
         self.assertEqual(report["joined_markers"], dict(prewarm=1, failure=1))
         self.assertEqual(report["unjoined_markers"], dict(submission=1, failure=1, skip=1))
 
+    def test_movie_suffix_keeps_recording_separate_from_prewarm(self):
+        prefix = ("SkylineVice shallow-coverage v1 variation=1 stage=5-1397 "
+                  "hash=0e4937765c8e582e state=builtbink_frame_draw movie=0x1 ")
+        self.log.write_text(prefix + "hbink=0x2 decode_generation=1 decoded_frame=1 recording=3\n")
+        events = {("surface", 0): [("prewarm_built", self.log.name, 1)]}
+        report = audit_runtime(self.root, [self.log], events)
+        self.assertEqual(report["joined_markers"], dict(prewarm=1))
+        self.assertEqual(report["unjoined_markers"], dict(recording=1))
+        self.log.write_text(prefix + "recording=3\n")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            audit_runtime(self.root, [self.log], events)
+
     def test_reject_missing_or_stale_lines(self):
         self.log.write_text("first\n")
         with self.assertRaisesRegex(ValueError, "missing pass"):

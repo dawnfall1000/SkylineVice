@@ -7,6 +7,12 @@ _ROW = re.compile(
     r" v1 variation=([0-9]+) stage=(5-[0-9]+|-) hash=([0-9a-f]{16}|-) state=(built|indexed|failed)"
 )
 _SUMMARY = "SkylineVice ShallowWaterSim prewarm:"
+BINK_HEADER = re.compile(
+    r"bink_frame_(?:draw|upload) movie=0x[0-9a-fA-F]+ hbink=0x[0-9a-fA-F]+ "
+    r"decode_generation=[0-9]+ decoded_frame=[0-9]+(?= |$)"
+)
+_DRAW = re.compile(r" SkylineVice sf-hal draw #[0-9]+: scaleform_shaders_base2 .+")
+_TOTALS = re.compile(r"([0-9]+)/([0-9]+) Vulkan compute pipelines built")
 
 
 def read_shallow(logs, stages, passes, require_current=False):
@@ -33,11 +39,18 @@ def read_shallow(logs, stages, passes, require_current=False):
         seen = set()
         built = 0
         with log.open(encoding="utf-8", errors="replace") as src:
-            for n, line in enumerate(src, 1):
+            lines = enumerate(src, 1)
+            for n, line in lines:
                 if _MARKER not in line:
                     if (seen or strict) and _SUMMARY in line:
-                        totals = re.fullmatch(r" ([0-9]+)/([0-9]+) Vulkan compute pipelines built",
-                                              line.partition(_SUMMARY)[2].rstrip())
+                        tail = line.partition(_SUMMARY)[2].rstrip()
+                        # The draw writer can insert a full diagnostic after
+                        # the prewarm prefix and before the first total digit.
+                        if line.count(_SUMMARY) == 1 and _DRAW.fullmatch(tail):
+                            n, continuation = next(lines, (n, ""))
+                            totals = _TOTALS.fullmatch(continuation.rstrip())
+                        else:
+                            totals = _TOTALS.fullmatch(tail, 1) if tail.startswith(" ") else None
                         if (seen != expected.keys() or not totals
                                 or (int(totals[1]), int(totals[2])) != (built, len(expected))):
                             raise ValueError(f"inconsistent shallow prewarm at {log}:{n}")
@@ -50,6 +63,7 @@ def read_shallow(logs, stages, passes, require_current=False):
                 if line.count(_MARKER) != 1 or _SUMMARY in line:
                     raise ValueError(f"multiple shallow events at {log}:{n}")
                 event = line.partition(_MARKER)[2].partition("SkylineVice ")[0]
+                event = BINK_HEADER.split(event, maxsplit=1)[0]
                 match = _ROW.fullmatch(event.rstrip())
                 if not match:
                     raise ValueError(f"malformed shallow receipt at {log}:{n}")

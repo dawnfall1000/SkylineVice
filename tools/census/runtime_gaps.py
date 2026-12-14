@@ -6,6 +6,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
+if __package__:
+    from .shallow_coverage import BINK_HEADER
+else:
+    from shallow_coverage import BINK_HEADER
+
 
 # Deliberately broad. A counter, a negative message or a stock completion can
 # match a marker. Only the pass parser can promote a line to pass evidence.
@@ -31,7 +36,10 @@ _EVENT = {
     "meshlet_recorded": re.compile(r"observed meshlet material (recorded):"),
     "model_refused": re.compile(r"native model phase \d+ (refused):"),
 }
-_WARM = re.compile(r"SkylineVice shallow-coverage v1 variation=\d+ stage=\S+ hash=\S+ state=(built|indexed|failed)(?=\b|SkylineVice )")
+_WARM = re.compile(
+    r"SkylineVice shallow-coverage v1 variation=\d+ stage=\S+ hash=\S+ "
+    rf"state=(built|indexed|failed)(?=\b|SkylineVice |{BINK_HEADER.pattern})"
+)
 
 
 def _attributed(kind, line):

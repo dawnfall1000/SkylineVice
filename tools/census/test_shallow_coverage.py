@@ -45,6 +45,34 @@ class ShallowCoverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.read(bad + self.summary)
 
+    def test_bink_header_requires_all_fields_and_a_complete_receipt(self):
+        header = " movie=0x101426bda0 hbink=0x1014bb9d00 decode_generation=6 decoded_frame=6"
+        for kind in ("draw", "upload"):
+            suffix = "bink_frame_" + kind + header + " set=0\n"
+            joined = self.a.rstrip() + suffix + self.b + self.summary
+            self.assertEqual(self.read(joined)["shallowWaterSim", 7], [("built", "boot.err", 1)])
+            for bad in (joined.replace(kind, "reset"), joined.replace("movie=0x", "movie="),
+                        joined.replace(" hbink=", " handle="), joined.replace("generation=6", "generation="),
+                        joined.replace("decoded_frame=6", "decoded_frame=6x"),
+                        joined.replace("builtbink", "built!bink")):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    self.read(bad)
+
+    def test_split_prewarm_consumes_exactly_one_totals_line(self):
+        draw = "SkylineVice sf-hal draw #40: scaleform_shaders_base2 technique 32.0\n"
+        split = self.summary.replace("1/2", draw + "1/2")
+        self.log.write_text(self.a + self.b + split + self.b + self.a + self.summary, encoding="utf-8")
+        evidence = read_shallow([self.log], self.stages, self.passes, require_current=True)
+        self.assertEqual(evidence["shallowWaterSim", 8], [("indexed", "boot.err", 2),
+                                                        ("indexed", "boot.err", 5)])
+        for bad in (split.replace("#40", "#x"), split.replace("sf-hal draw", "unrelated"),
+                    split.replace("1/2", "2/2"), split.replace("1/2", "1/3"),
+                    split.replace("1/2", "\n1/2"), split.replace("1/2", self.a + "1/2"),
+                    split.replace("1/2", self.summary + "1/2"), split.rstrip() + " extra\n",
+                    split.partition("\n")[0]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.read(self.a + self.b + bad)
+
     def test_missing_identity_only_for_failure(self):
         row = self.b.replace("5-1427", "-").replace("fedcba9876543210", "-")
         with self.assertRaises(ValueError):
