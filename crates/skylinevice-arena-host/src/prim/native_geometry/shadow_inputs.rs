@@ -3,8 +3,9 @@
 //! independent of the two tessellation bank descriptors.
 use crate::native_geometry::{
     depth_lists::{acquire_first_root, depth_storage},
+    inline_vertex,
     mesh_draw::GEOMETRY_MESHLET_WRAPPER,
-    meshlet_slots,
+    meshlet_inputs, meshlet_slots,
     title_mem::{ImageMemory, PE_BIAS, TitleMemory},
 };
 use crate::startup_native_pass_slots::engine_semantic_id;
@@ -12,7 +13,9 @@ use crate::startup_reader_chokes::{ImageUse, NativeBinding};
 use crate::startup_reader_draws::{
     BufferSlice, DescriptorResource, DescriptorWrite, SlotKey, SlotTarget, SlotView, Table,
 };
-use crate::startup_sv_pixel_binding::binder::{self, BindPlan, Class, PlannedBinding, Source};
+use crate::startup_sv_pixel_binding::binder::{
+    self, BindPlan, Class, PassUserData, PlannedBinding, Source,
+};
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim};
@@ -90,17 +93,8 @@ impl Input {
     }
 
     fn destination(self, plan: &BindPlan, id: u16) -> Result<(&PlannedBinding, SlotKey)> {
-        let (original, ..) = self.location();
-        let stage = plan.stage(vk::ShaderStageFlags::MESH_EXT)?;
-        let mut remaps = stage.remap.iter().filter(|(src, _)| *src == original);
-        let &(_, binding) = remaps.next().context("missing shadow remap")?;
-        ensure!(
-            remaps.next().is_none()
-                && stage.remap.iter().filter(|(_, b)| *b == binding).count() == 1,
-            "ambiguous shadow remap {original} -> {binding}"
-        );
-        let mut rows = plan.bindings.iter().filter(|row| row.binding == binding);
-        let row = rows.next().context("missing shadow destination")?;
+        let row = mapped(plan, self.location().0)?;
+        let binding = row.binding;
         let key = self.validate(row, id)?;
         let mut targets = plan.slots.iter().filter(|(slot, _)| *slot == key);
         let expected = SlotTarget::Descriptor {
@@ -111,13 +105,69 @@ impl Input {
             shader_offset_ok: false,
         };
         ensure!(
-            rows.next().is_none()
-                && targets.next().map(|(_, t)| *t) == Some(expected)
-                && targets.next().is_none(),
+            targets.next().map(|(_, t)| *t) == Some(expected) && targets.next().is_none(),
             "ambiguous or stale shadow target {key:?} binding={binding}"
         );
         Ok((row, key))
     }
+}
+
+fn mapped(plan: &BindPlan, original: u32) -> Result<&PlannedBinding> {
+    let stage = plan.stage(vk::ShaderStageFlags::MESH_EXT)?;
+    let mut remaps = stage.remap.iter().filter(|(src, _)| *src == original);
+    let &(_, binding) = remaps.next().context("missing shadow remap")?;
+    let mut rows = plan.bindings.iter().filter(|row| row.binding == binding);
+    let row = rows.next().context("missing shadow destination")?;
+    ensure!(
+        remaps.next().is_none()
+            && stage.remap.iter().filter(|(_, b)| *b == binding).count() == 1
+            && rows.next().is_none(),
+        "ambiguous shadow remap {original} -> {binding}"
+    );
+    Ok(row)
+}
+
+fn validate_vertex(row: &PlannedBinding, user: &PassUserData) -> Result<()> {
+    ensure!(
+        row.source == (Source::InlineBuffer { dword: 8 })
+            && row.stages == vk::ShaderStageFlags::MESH_EXT
+            && row.ty == vk::DescriptorType::STORAGE_BUFFER
+            && row.kind == DescKind::StorageBuffer
+            && row.detail == BindingDetail::Single
+            && row.immutable.is_none()
+            && row.slot.is_none()
+            && user.inline_element(8) == Some((0, 0)),
+        "expected the VS5146 USER[8] vertex buffer, got {row:?} inline={:?}",
+        user.inline
+    );
+    Ok(())
+}
+
+// 0009BB22..34 resolves the Execute geometry. Its VB may differ from
+// the geometry used to select the material during Prepare.
+fn inline(
+    mem: &ImageMemory,
+    image: usize,
+    geometry: usize,
+    plan: &mut BindPlan,
+    user: &PassUserData,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<Vec<DescriptorWrite>> {
+    validate_vertex(mapped(plan, 4)?, user)?;
+    ensure!(
+        plan.bindings
+            .iter()
+            .filter(|row| matches!(row.source, Source::InlineBuffer { .. }))
+            .count()
+            == 1,
+        "ambiguous VS5146 inline buffers"
+    );
+    plan.bind_inline_buffers(|row, _| {
+        let (root, bytes) = meshlet_inputs::vertex(mem, geometry)?;
+        let slice = inline_vertex::acquire(image, root, bytes)?;
+        inline_vertex::check_descriptor(&slice, row.ty, limits)?;
+        Ok(slice)
+    })
 }
 
 fn meshlet_span(mem: &dyn TitleMemory, geometry: usize) -> Result<(usize, u32)> {
@@ -137,7 +187,7 @@ fn resource(
     input: Input,
     mem: &ImageMemory,
     image: usize,
-    geometry: usize,
+    geometry: &Result<usize>,
     row: &PlannedBinding,
     key: SlotKey,
 ) -> Result<DescriptorResource> {
@@ -152,6 +202,7 @@ fn resource(
             native
         }
         Input::Meshlets => {
+            let geometry = *geometry.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
             let (wrapper, count) = meshlet_span(mem, geometry)?;
             meshlet_slots::meshlet_view(mem, image, wrapper, 0, count)?
         }
@@ -195,7 +246,12 @@ fn resource(
     }
 }
 
-pub(super) fn resolve(image: usize, geometry: usize, plan: &BindPlan) -> Resolved {
+pub(super) fn resolve(
+    image: usize,
+    geometry: Result<usize>,
+    plan: &mut BindPlan,
+    user: &PassUserData,
+) -> Resolved {
     let mut out = Resolved::default();
     let mem = ImageMemory::live().and_then(|mem| {
         ensure!(
@@ -218,7 +274,7 @@ pub(super) fn resolve(image: usize, geometry: usize, plan: &BindPlan) -> Resolve
             let mem = mem.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
             let id = engine_semantic_id(image, 0, input.location().3);
             let (row, key) = input.destination(plan, id)?;
-            let resource = resource(input, mem, image, geometry, row, key)?;
+            let resource = resource(input, mem, image, &geometry, row, key)?;
             if let DescriptorResource::Buffer(slice) = &resource {
                 depth_storage::check(
                     slice,
@@ -238,6 +294,11 @@ pub(super) fn resolve(image: usize, geometry: usize, plan: &BindPlan) -> Resolve
             Err(error) => out.errors.push(format!("VS5146 {input:?}: {error:#}")),
         }
     }
+    let vertex = (|| inline(&mem?, image, geometry?, plan, user, &limits?))();
+    match vertex {
+        Ok(writes) => out.writes.extend(writes),
+        Err(error) => out.errors.push(format!("VS5146 USER[8] vertex: {error:#}")),
+    }
     out
 }
 
@@ -245,6 +306,38 @@ pub(super) fn resolve(image: usize, geometry: usize, plan: &BindPlan) -> Resolve
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn shadow_vertex_requires_first_inline_pointer_at_user_eight() {
+        let mut user = PassUserData {
+            inline: [Some((8, 1)), None],
+            ..Default::default()
+        };
+        let mut row = PlannedBinding {
+            binding: 17,
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            stages: vk::ShaderStageFlags::MESH_EXT,
+            slot: None,
+            immutable: None,
+            source: Source::InlineBuffer { dword: 8 },
+            detail: BindingDetail::Single,
+            kind: DescKind::StorageBuffer,
+        };
+        assert!(validate_vertex(&row, &user).is_ok());
+        user.inline = [Some((6, 2)), None];
+        assert!(validate_vertex(&row, &user).is_err());
+        user.inline = [None, Some((8, 1))];
+        assert!(validate_vertex(&row, &user).is_err());
+        user.inline = [Some((8, 1)), None];
+        row.source = Source::InlineBuffer { dword: 6 };
+        assert!(validate_vertex(&row, &user).is_err());
+        row.source = Source::InlineBuffer { dword: 8 };
+        row.ty = vk::DescriptorType::UNIFORM_BUFFER;
+        assert!(validate_vertex(&row, &user).is_err());
+        row.ty = vk::DescriptorType::STORAGE_BUFFER;
+        row.stages = vk::ShaderStageFlags::FRAGMENT;
+        assert!(validate_vertex(&row, &user).is_err());
+    }
 
     #[test]
     fn shadow_meshlet_span_uses_the_live_wrapper_and_masks_flags() -> Result<()> {

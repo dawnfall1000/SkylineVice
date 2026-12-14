@@ -426,6 +426,16 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
     assert_eq!((vertex.family, vertex.ordinal), (0, 5146));
     let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
     assert_eq!(sv_shader::fnv1a64(input.code), 0xe2e0_84eb_a232_af10);
+    // The four scalar buffer loads cover material words 3, 2, 0..=1 and 4..=5.
+    for (pc, opcode, operand) in [
+        (0x071c, 0xf420_1ac2u32, 0x2600_000cu32),
+        (0x180c, 0xf420_1a82, 0x2600_0008),
+        (0x1924, 0xf424_0b02, 0x2600_0000),
+        (0x1a40, 0xf424_1a82, 0x2600_0010),
+    ] {
+        assert_eq!(&input.code[pc..pc + 4], &opcode.to_le_bytes(), "VS5146 PC {pc:#x}");
+        assert_eq!(&input.code[pc + 4..pc + 8], &operand.to_le_bytes(), "VS5146 PC {pc:#x}");
+    }
     let mesh = mesh_draw::lower_pass_mesh(&ready, &pass.stages, EnabledShaderFeatures::default())?;
     let [stage] = mesh.stages.as_slice() else { anyhow::bail!("unexpected shadow stage count") };
     validate_stage(&stage.lowered.spirv).context("VS5146 direct")?;
@@ -457,6 +467,7 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
     assert!(terrain_banks::shadow_destinations(&plan, &mesh, |_, _| 0).is_err());
     // The global sampler owner consumes three fixed slots. The runtime
     // image array, its count and both immutable samplers keep their owners.
+    assert_eq!(user.value_range, Some((10, 2)));
     let relocated = |original| {
         linked.remap.iter().find(|(src, _)| *src == original).unwrap().1
     };
@@ -469,6 +480,7 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
         let row = plan.bindings.iter().find(|b| b.binding == binding).unwrap();
         assert!(row.immutable.is_some());
     }
+    let material_destinations = [7, 9, 25].map(relocated);
     let bindings = plan.bindings.clone();
     let mut remaining = plan.owner_claims.clone();
     remaining.retain(|(flags, claim)| {
@@ -485,6 +497,25 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
             *flags == stage.flags && claim.starts_with(&format!("binding {src}: ")) && claim.contains(kind)
         }), "missing VS5146 {kind} claim");
     }
+    // PC 015C reads the stage 0 A+3A0 record. The D2 array and its count
+    // must join the same material after stage relocation.
+    use super::model_material::shadow_material;
+    let semantic = ids[&(0, 0x7b09_bd38)];
+    let material = shadow_material::claim(&mut plan, &programs[0], semantic)?;
+    assert_eq!(material.destinations(), material_destinations);
+    assert_eq!(user.inline_element(8), Some((0, 0)));
+    let mesh = plan.stage(stage.flags)?;
+    assert_eq!(mesh.meshlet_base, Some(12));
+    assert_eq!(mesh.push_dwords, 15);
+    assert_eq!(mesh.strides, vec![("buffer_stride_0".into(), 13), ("buffer_stride_2".into(), 14)]);
+    let pushes = terrain_banks::shadow_push(&plan, 0x20_0060, 0, [4, 4])?;
+    let [(flags, offset, bytes)] = pushes.as_slice() else { anyhow::bail!("unexpected shadow pushes") };
+    assert_eq!((*flags, *offset), (stage.flags, 0));
+    let words: Vec<_> = bytes.chunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().unwrap())).collect();
+    assert_eq!(&words[10..], &[0x20_0060, 0, 0, 4, 4]);
+    let mut wrong = binder::plan_with_inline(&user, &link.keys(), &programs)?;
+    super::mesh_samplers::claim(&user, &mut wrong, &programs)?;
+    assert!(shadow_material::claim(&mut wrong, &programs[0], ids[&(0, 0x4dc1_bccc)]).is_err());
     Ok(())
 }
 

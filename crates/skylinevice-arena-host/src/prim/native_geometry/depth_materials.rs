@@ -358,7 +358,10 @@ impl Summary {
                         let bins = material.as_ref().ok().map(|(plan, _)| {
                             super::depth_bindings::shadow_bins(
                                 plan, technique.selector(), relative, cursor.first, blocks,
-                                item.source_geometry,
+                                super::depth_mesh::shadow_geometry(
+                                    mem, item, crate::native_geometry::title_mem::guest_tls(),
+                                ),
+                                item.material,
                             )
                         });
                         passes.push(TailPass {

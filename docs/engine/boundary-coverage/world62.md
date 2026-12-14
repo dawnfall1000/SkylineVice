@@ -4125,3 +4125,51 @@ slots 64, 67 and 66. The dynamic image array includes further fetches
 at PCs 1858h and 1A74h through 1AC0h in addition to the one at 75Ch.
 Do not substitute the single CS2319 capture image for the whole bank.
 MV-08 row 36 stopped before CS131 and world submission.
+
+### VS5146 material and geometry inputs
+
+The mounted mesh-only shader at effect 684 pass 23 reads six flat
+T32 IDs. PC 015Ch loads the class 0 7B09BD38 record at USER[2]+3A0h.
+PCs 071Ch, 180Ch, 1924h and 1A40h read words 3, 2, 0–1 and 4–5
+relative to USER11. The linked scalar range starts at USER10.
+002EBC47 masks the binding ID, 002EBC58 separates compute and
+002EBC65..6A adds graphics ID 1 to the scalar base. Use the existing
+depth plan's prebuilt snapshot. Preserve the title's record and its
+tail while rebasing the six private indices in destination order.
+The remapped record, array and count correspond to original bindings
+7, 9 and 25. Resolve every image before publishing any of the three.
+
+0009BB22..34 loads the output geometry after the callback decision.
+Use that geometry for both the inline USER8 vertex span and the
+placed meshlet view. Keep the source identity for Prepare. A callback
+or Path A still needs its own continuation. Mesh push words 10–14
+carry the bin scalar, private material offset zero, direct meshlet base
+zero and the metadata and pool strides from the two leased UINT views.
+The mounted test verifies this layout and the four ISA loads.
+
+The r54mat and r54matb boots did not select list 7. On r54input,
+slice 2 list 7 selected indices 54, 56 and 58 in epoch 1290,
+generation 429. Each bin resolved 13 writes, including the vertex at
+4, samplers at 20/21/24 and the record, six-view array and count at
+7/9/25. Each had one push payload, material offset zero and no pending
+owner claims. Two immutable samplers require no writes. Eleven regular
+slot bindings still need resources before the draw can record.
+
+| Binding | Live slot | Mounted semantic | Next producer check |
+|---|---|---|---|
+| 1 | F17 | 07487391 | Linked inline data |
+| 5 | A282 | 1D970B17 | Selected item |
+| 8 | A1028 | 5CA7CB60 | Selected item |
+| 10 | A286 | 314B8C17 | Cascade projection |
+| 12 | A144 | 0048742C | Current lane frame row |
+| 13 | F162 | 9DBD8609 | Compare the CS2319 item publication |
+| 15 | B21 | BBD20F53 | Shared texture |
+| 16 | A147 | 291C28EC | Second rotating root |
+| 17 | B248 | 92B1B5AE | Shared texture |
+| 18 | B250 | 7CC91648 | Shared texture |
+| 19 | B249 | 0D0390FD | Shared texture |
+
+These are lookup leads. Check the producer and lifetime for this
+cascade before reusing a frame row or texture. The 11 mode 0 draws
+recorded once. The three mode 4 draws and cascade depth receipt remain
+pending. MV-08 stopped at row 36 before CS131 and world submission.

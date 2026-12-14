@@ -2,6 +2,8 @@
 //! descriptors and user values are dependencies, not implied null bindings.
 #[path = "shadow_inputs.rs"]
 mod shadow_inputs;
+#[path = "shadow_record.rs"]
+mod shadow_record;
 
 use super::depth_techniques::Packet;
 use crate::native_geometry::{
@@ -116,6 +118,10 @@ pub(super) struct ShadowBins {
     pub(super) command: vk::CommandBuffer,
     pub(super) indirect: Arc<StartupMeshletBuffer>,
     pub(super) commands: Vec<(u32, u64)>,
+    /// USER11 is relative to the private material upload.
+    pub(super) material_offset: Option<u32>,
+    /// One push payload for each indirect command in the same order.
+    pub(super) pushes: Vec<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>>,
 }
 
 impl ShadowBins {
@@ -132,7 +138,8 @@ impl ShadowBins {
             let _ = write!(line, " {}:{:?}={:?}", b.binding, b.ty, b.slot);
         }
         let _ = write!(
-            line, " ] values={:?} zero={:?} claims={:?} misses={:?} errors={:?}",
+            line, " ] material_offset={:?} pushes={} values={:?} zero={:?} claims={:?} misses={:?} errors={:?}",
+            self.material_offset, self.pushes.len(),
             self.plan.value_dwords, self.program.pass.required_zero_user_bits,
             self.plan.owner_claims, self.link.misses, self.input_errors
         );
@@ -152,13 +159,42 @@ fn shadow_commands(bins: Bins, base: u64, range: u64) -> Result<Vec<(u32, u64)>>
     }).collect()
 }
 
+fn material_writes(
+    pass: &MaterialPlan<Arc<EffectReadiness>>,
+    material: usize,
+    program: &mesh_route::Program,
+    plan: &mut BindPlan,
+) -> Result<Vec<DescriptorWrite>> {
+    use crate::native_geometry::title_mem::{ImageMemory, PE_BIAS};
+    use crate::startup_native_pass_slots::engine_semantic_id;
+    let mem = ImageMemory::live()?;
+    ensure!(pass.image.checked_add(PE_BIAS) == Some(mem.global(0))
+        && material != 0 && mem.u64_at(material)? as usize == pass.effect,
+        "shadow material publication changed");
+    let stage = program.pass.mesh().program();
+    ensure!(plan.value_dwords == [(stage.flags, 10), (stage.flags, 11)],
+        "shadow bin and material scalar window changed");
+    let layout = mesh_route::model_material::shadow_material::claim(
+        plan, &stage, engine_semantic_id(pass.image, 0, 0x7b09_bd38),
+    )?;
+    let (record, images) = shadow_record::prepare(&pass.ops, |dest, id| {
+        super::material_image(&mem, pass.image, material, pass.effect, dest, id, vk::ImageViewType::TYPE_2D)
+    })?;
+    let limits = crate::vk_device::with_startup_device(|instance, physical, _| {
+        // SAFETY: the live device owner supplies the matching physical handle.
+        Ok(unsafe { instance.get_physical_device_properties(physical) }.limits)
+    })?;
+    layout.writes(pass.image, plan, &limits, &record, images)
+}
+
 pub(super) fn shadow_bins(
     pass: &MaterialPlan<Arc<EffectReadiness>>,
     selector: u8,
     relative: u32,
     first: u32,
     blocks: u32,
-    geometry: usize,
+    geometry: Result<usize>,
+    material: usize,
 ) -> Result<ShadowBins> {
     let bins = Bins::new(first, blocks)?;
     let effect = pass.readiness.effect(pass.name).context("missing shadow effect")?;
@@ -182,14 +218,14 @@ pub(super) fn shadow_bins(
     let (device, enabled) = super::depth_pipeline::renderer()?;
     let program = mesh_route::depth_program(device.handle(), enabled, pass, selector, relative, false)?;
     let (link, mut plan) = linked_plan(pass, &program)?;
-    let mut writes = terrain_banks::claim_shadow(pass.image, &mut plan, &program.pass)?;
-    let mut inputs = shadow_inputs::resolve(pass.image, geometry, &plan);
+    let user = PassUserData::from_link_bytes(link.user)?;
+    let (mut writes, strides) = terrain_banks::claim_shadow(pass.image, &mut plan, &program.pass)?;
+    let mut inputs = shadow_inputs::resolve(pass.image, geometry, &mut plan, &user);
     writes.extend(inputs.writes);
     // Claim removes the owner entries before registry publication is checked.
     // Commit those removals only with the complete set of sampler writes.
     let original_claims = plan.owner_claims.clone();
     let samplers = (|| -> Result<_> {
-        let user = PassUserData::from_link_bytes(link.user)?;
         let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
         let fixed = mesh_route::mesh_samplers::claim(&user, &mut plan, &programs)?;
         mesh_route::mesh_samplers::writes(pass.image, &device, &fixed)
@@ -201,6 +237,19 @@ pub(super) fn shadow_bins(
             inputs.errors.push(format!("shadow fixed global samplers: {error:#}"));
         }
     }
+    // Keep the original slot targets and owner claims on any partial failure.
+    let mut candidate = plan.clone();
+    let material_offset = match material_writes(pass, material, &program, &mut candidate) {
+        Ok(material_writes) => {
+            writes.extend(material_writes);
+            plan = candidate;
+            Some(0)
+        }
+        Err(error) => {
+            inputs.errors.push(format!("shadow material: {error:#}"));
+            None
+        }
+    };
     let mut lease = None;
     crate::native_mainview::services::with_job_recording(&mut |rec| {
         let frame = rec.key.context("missing shadow frame generation")?;
@@ -216,9 +265,15 @@ pub(super) fn shadow_bins(
     let binding = indirect.binding();
     ensure!(binding.buffer != vk::Buffer::null(), "null shadow indirect buffer");
     let commands = shadow_commands(bins, binding.offset, binding.range)?;
+    let pushes = match material_offset {
+        Some(offset) => commands.iter()
+            .map(|&(word, _)| terrain_banks::shadow_push(&plan, word, offset, strides))
+            .collect::<Result<Vec<_>>>()?,
+        None => Vec::new(),
+    };
     Ok(ShadowBins {
         program, link, plan, writes, input_errors: inputs.errors,
-        frame, command, indirect, commands,
+        frame, command, indirect, commands, material_offset, pushes,
     })
 }
 

@@ -3,6 +3,8 @@
 //! Job 69 uses one mesh image for SLOD, five words for LOD, and six to eight
 //! or twelve words for layered prop materials.
 use super::super::{depth_lists, material_bind::{ModelPayload, ProxyImage, ProxyRecord, ModelLayout, batch_mesh_word}};
+#[path = "shadow_material.rs"]
+pub(in crate::native_geometry) mod shadow_material;
 use super::*;
 use binder::{Class, Source};
 use draws::{DescriptorResource, DescriptorWrite};

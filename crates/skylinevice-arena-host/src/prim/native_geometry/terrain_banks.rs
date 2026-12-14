@@ -193,7 +193,7 @@ pub(super) fn claim(
         )
     };
     let destinations = [resolve(&BANKS[0])?, resolve(&BANKS[1])?];
-    attach_live(image, plan, destinations)
+    Ok(attach_live(image, plan, destinations)?.0)
 }
 
 pub(super) fn shadow_destinations(
@@ -216,23 +216,82 @@ pub(super) fn shadow_destinations(
     Ok([resolve(&SHADOW_BANKS[0])?, resolve(&SHADOW_BANKS[1])?])
 }
 
+const SHADOW_STRIDES: [(&str, u32); 2] = [("buffer_stride_0", 13), ("buffer_stride_2", 14)];
+
+fn shadow_layout(plan: &BindPlan) -> Result<()> {
+    let stage = plan.stage(MESH)?;
+    ensure!(
+        plan.stages.len() == 1
+            && stage.push_offset == 0
+            && stage.push_dwords == 15
+            && stage.meshlet_base == Some(12)
+            && stage.user_at == 0
+            && stage.user.len() == 12
+            && stage.user[..10].iter().all(Option::is_some)
+            && stage.user[10..] == [None, None]
+            && plan.value_dwords == [(MESH, 10), (MESH, 11)]
+            && stage.strides.iter().map(|(name, at)| (name.as_str(), *at)).eq(SHADOW_STRIDES),
+        "unexpected VS5146 push layout {stage:?} values {:?}", plan.value_dwords
+    );
+    Ok(())
+}
+
+fn shadow_claim_indices(plan: &BindPlan) -> Result<[usize; 2]> {
+    shadow_layout(plan)?;
+    let mut indices = [0; 2];
+    for (index, (name, at)) in indices.iter_mut().zip(SHADOW_STRIDES) {
+        let expected = format!("push stride {name} (1 dword at {at}): only its typed buffer owner supplies it");
+        let mut matches = plan.owner_claims.iter().enumerate()
+            .filter(|(_, (flags, claim))| *flags == MESH && *claim == expected);
+        *index = matches.next().with_context(|| format!("missing VS5146 claim {name}"))?.0;
+        ensure!(matches.next().is_none(), "duplicate VS5146 claim {name}");
+    }
+    indices.sort_unstable();
+    Ok(indices)
+}
+
+pub(super) fn shadow_push(
+    plan: &BindPlan,
+    word: u32,
+    material_offset: u32,
+    strides: [u32; 2],
+) -> Result<Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>> {
+    shadow_layout(plan)?;
+    ensure!(material_offset == 0, "VS5146 requires a private material at offset zero");
+    ensure!(!strides.contains(&0), "zero VS5146 bank stride");
+    // The direct draw starts at meshlet zero. BindPlan leaves dword 12 clear.
+    plan.push(|_, dword| match dword {
+        10 => Some(word),
+        11 => Some(material_offset),
+        13 => Some(strides[0]),
+        14 => Some(strides[1]),
+        _ => None,
+    })
+}
+
 pub(crate) fn claim_shadow(
     image: usize,
     plan: &mut BindPlan,
     pass: &MeshPass,
-) -> Result<Vec<DescriptorWrite>> {
+) -> Result<(Vec<DescriptorWrite>, [u32; 2])> {
     let destinations = shadow_destinations(plan, pass, |class, hash| {
         engine_semantic_id(image, class, hash)
     })?;
-    attach_live(image, plan, destinations)
+    let [first, second] = shadow_claim_indices(plan)?;
+    let attached = attach_live(image, plan, destinations)?;
+    plan.owner_claims.remove(second);
+    plan.owner_claims.remove(first);
+    Ok(attached)
 }
 
 fn attach_live(
     image: usize,
     plan: &mut BindPlan,
     destinations: [Destination; 2],
-) -> Result<Vec<DescriptorWrite>> {
+) -> Result<(Vec<DescriptorWrite>, [u32; 2])> {
     let [_, metadata, pool, _] = tessellation_buffers(image)?;
+    let strides = [metadata.uint_stride()?, pool.uint_stride()?];
+    ensure!(!strides.contains(&0), "zero terrain bank stride");
     let [metadata, pool] = [metadata, pool].map(|buffer| -> Result<TexelBinding> {
         let view = buffer
             .uint_view()
@@ -242,7 +301,7 @@ fn attach_live(
             lease: buffer,
         })
     });
-    attach(plan, destinations, [metadata?, pool?])
+    Ok((attach(plan, destinations, [metadata?, pool?])?, strides))
 }
 
 #[cfg(test)]
@@ -309,6 +368,62 @@ mod tests {
             BindPlan::fixture(bindings, slots, vec![stage], vec![], vec![]),
             descriptors,
         )
+    }
+
+    fn shadow_fixture() -> BindPlan {
+        let (mut plan, _) = fixture();
+        let stage = &mut plan.stages[0];
+        stage.user = vec![Some("pointer"); 10];
+        stage.user.extend([None, None]);
+        stage.push_dwords = 15;
+        stage.meshlet_base = Some(12);
+        stage.strides = vec![("buffer_stride_0".into(), 13), ("buffer_stride_2".into(), 14)];
+        plan.value_dwords = vec![(MESH, 10), (MESH, 11)];
+        plan.owner_claims = vec![
+            (MESH, "push stride buffer_stride_2 (1 dword at 14): only its typed buffer owner supplies it".into()),
+            (MESH, "binding 9: runtime image array".into()),
+            (MESH, "push stride buffer_stride_0 (1 dword at 13): only its typed buffer owner supplies it".into()),
+        ];
+        plan
+    }
+
+    #[test]
+    fn shadow_claims_require_both_unique_mesh_strides() -> Result<()> {
+        let mut plan = shadow_fixture();
+        assert_eq!(shadow_claim_indices(&plan)?, [0, 2]);
+        plan.owner_claims.push(plan.owner_claims[0].clone());
+        assert!(shadow_claim_indices(&plan).is_err());
+        plan.owner_claims.pop();
+        plan.owner_claims[0].0 = vk::ShaderStageFlags::FRAGMENT;
+        assert!(shadow_claim_indices(&plan).is_err());
+        plan.owner_claims.remove(0);
+        assert!(shadow_claim_indices(&plan).is_err());
+        assert_eq!(plan.owner_claims.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn shadow_push_keeps_zero_meshlet_base_and_orders_bank_strides() -> Result<()> {
+        let mut plan = shadow_fixture();
+        plan.owner_claims.clear();
+        let push = shadow_push(&plan, 0x200060, 0, [4, 8])?;
+        let mut words = [0u32; 15];
+        words[10] = 0x200060;
+        words[13] = 4;
+        words[14] = 8;
+        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        assert_eq!(push, [(MESH, 0, bytes)]);
+        assert!(shadow_push(&plan, 1, 4, [4, 4]).is_err());
+        assert!(shadow_push(&plan, 1, 0, [4, 0]).is_err());
+        plan.stages[0].strides[1].1 = 13;
+        assert!(shadow_push(&plan, 1, 0, [4, 4]).is_err());
+        plan.stages[0].strides[1].1 = 14;
+        plan.stages[0].meshlet_base = Some(11);
+        assert!(shadow_push(&plan, 1, 0, [4, 4]).is_err());
+        plan.stages[0].meshlet_base = Some(12);
+        plan.value_dwords.pop();
+        assert!(shadow_push(&plan, 1, 0, [4, 4]).is_err());
+        Ok(())
     }
 
     #[test]

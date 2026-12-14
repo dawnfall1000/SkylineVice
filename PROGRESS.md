@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - VS5146 material bank, selected geometry and bin pushes
+- [Range 54 list 7](docs/engine/boundary-coverage/world62.md#vs5146-material-and-geometry-inputs) reached all three bins in r54input. Each resolved 13 writes and one push payload. Eleven bindings remain open. Staging, 109 focused tests and two mounted tests passed. Census retained 2,400 uncovered sites.
+- Range 54 recorded 189, 105, 519 and 239 draws. Loading artwork in target/r54input-frame.png. MV-08 row 36 stopped before CS131 and world submission. See target/ps5-kyty-r54input.log.err.
+
 ### 2026-12-14 - VS5146 fixed samplers
 - Linked the [pass 23 sampler requests](docs/engine/boundary-coverage/world62.md#alternate-cascade-child-selection) to the mesh registry. Restore all claims on publication failure. Staging, 99 focused tests and both mounted tessellation tests passed. Zword revision 99 follows six regenerated functions and eight refreshed query slots.
 - r54sam through r54samd retained 2,400 uncovered sites. Slice 2 recorded 508, 508, 509 and 505 draws. No list 7 selection, so live sampler writes remain unverified. Loading artwork in target/r54samd-frame.png. MV-08 stopped before CS131 and world submission in target/ps5-kyty-r54samd.log.err.

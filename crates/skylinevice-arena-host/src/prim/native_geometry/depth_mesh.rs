@@ -71,6 +71,21 @@ fn route(mem: &dyn TitleMemory, model: usize, index: u32, tls: Option<usize>) ->
     Ok(Route::Geometry(geometry))
 }
 
+/// 0009BB00..76 selects the draw geometry after the material's source lookup.
+pub(super) fn shadow_geometry(
+    mem: &dyn TitleMemory,
+    item: Item,
+    tls: Option<usize>,
+) -> Result<usize> {
+    match route(mem, item.model, item.output_index, tls)? {
+        Route::Geometry(geometry) => Ok(geometry),
+        Route::Callback(callback) => {
+            bail!("shadow model {:#x} requires callback {callback:#x}", item.model)
+        }
+        Route::PathA(geometry) => bail!("shadow geometry {geometry:#x} requires Path A"),
+    }
+}
+
 fn visibility(mem: &dyn TitleMemory, tls: Option<usize>) -> Result<(u8, u32)> {
     let cell = tls
         .and_then(|t| t.checked_sub(tls::LANE))
@@ -360,13 +375,26 @@ mod tests {
         let mut mem = FakeMemory::default();
         let model = 0x10000;
         let tls = 0x50000;
+        let item = Item {
+            proxy: 0x70000,
+            drawable: 0x80000,
+            model,
+            material: 0x90000,
+            source_geometry: 0x31000,
+            source_index: 0,
+            output_index: 1,
+        };
         mem.put_u8(model + 0x31, 0x80)?;
         mem.put_u64(mem.g(0x0E38_1C58), 123)?;
         assert_eq!(route(&mem, model, 1, None)?, Route::Callback(123));
+        assert!(shadow_geometry(&mem, item, None).unwrap_err().to_string().contains("callback"));
         mem.put_u8(model + 0x31, 0)?;
         mem.write(model + 0x36, &2u16.to_le_bytes())?;
         mem.put_u64(model + 8, 0x20000)?;
+        mem.put_u64(0x20000, item.source_geometry as u64)?;
         mem.put_u64(0x20008, 0x30000)?;
+        assert_eq!(shadow_geometry(&mem, item, None)?, 0x30000);
+        assert!(shadow_geometry(&mem, Item { output_index: 2, ..item }, None).is_err());
         assert!(route(&mem, model, 2, None).is_err());
         assert_eq!(route(&mem, model, 1, None)?, Route::Geometry(0x30000));
         mem.put_u64(0x30038, 0x40000)?;
@@ -375,6 +403,7 @@ mod tests {
         assert_eq!(route(&mem, model, 1, Some(tls))?, Route::Geometry(0x30000));
         mem.put_u8(mem.g(0x0E38_3C98), 1)?;
         assert_eq!(route(&mem, model, 1, Some(tls))?, Route::PathA(0x30000));
+        assert!(shadow_geometry(&mem, item, Some(tls)).unwrap_err().to_string().contains("Path A"));
         Ok(())
     }
 
