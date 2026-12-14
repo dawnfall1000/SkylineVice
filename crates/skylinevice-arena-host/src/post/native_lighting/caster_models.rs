@@ -14,6 +14,32 @@ fn field(base: usize, offset: usize, bytes: usize) -> Result<usize> {
     Ok(at)
 }
 
+/// 003324B0 sends negative selectors to 00309B60. Otherwise each of
+/// the three 00316860 calls independently selects one model in order.
+pub(super) fn packed_models(
+    m: &dyn TitleMemory,
+    list: usize,
+    packed: u16,
+) -> Result<Option<Vec<(u8, usize)>>> {
+    if packed & 0x8000 != 0 {
+        return Ok(None);
+    }
+    let mut models = Vec::with_capacity(3);
+    for shift in [0, 3, 6] {
+        let index = ((packed >> shift) & 7) as u8;
+        if index == 7 || u16::from(index) >= m.u16_at(field(list, 8, 2)?)? {
+            continue;
+        }
+        let entries = m.u64_at(field(list, 0, 8)?)? as usize;
+        ensure!(entries != 0, "missing packed model array at {list:#x}");
+        let model = m.u64_at(field(entries, usize::from(index) * 8, 8)?)? as usize;
+        if model != 0 {
+            models.push((index, model));
+        }
+    }
+    Ok(Some(models))
+}
+
 pub(super) fn indexed(
     m: &dyn TitleMemory,
     obj: usize,
@@ -68,6 +94,32 @@ mod tests {
     const OWNER: usize = 0x20000;
     const ROOT: usize = 0x30000;
     const RECORDS: usize = 0x40000;
+
+    #[test]
+    fn packed_models_preserve_call_order_and_repeated_indices() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u64(ROOT, RECORDS as u64)?;
+        m.write(ROOT + 8, &3u16.to_le_bytes())?;
+        m.put_u64(RECORDS, 0x50000)?;
+        m.put_u64(RECORDS + 16, 0x60000)?;
+        assert_eq!(packed_models(&m, ROOT, 0x7ff8)?, Some(vec![(0, 0x50000)]));
+        assert_eq!(
+            packed_models(&m, ROOT, 2 | (2 << 6))?,
+            Some(vec![(2, 0x60000), (0, 0x50000), (2, 0x60000)])
+        );
+        m.put_u64(RECORDS + 24, 0x70000)?;
+        assert_eq!(packed_models(&m, ROOT, 1 | (3 << 3) | (7 << 6))?, Some(vec![]));
+        Ok(())
+    }
+
+    #[test]
+    fn all_models_and_absent_indices_skip_list_reads() -> Result<()> {
+        let m = FakeMemory::default();
+        assert_eq!(packed_models(&m, usize::MAX, 0x8000)?, None);
+        assert_eq!(packed_models(&m, usize::MAX, 0x7fff)?, Some(vec![]));
+        assert!(packed_models(&m, usize::MAX, 0x7ff8).is_err());
+        Ok(())
+    }
 
     fn fixture(count: i16) -> Result<FakeMemory> {
         let mut m = FakeMemory::default();

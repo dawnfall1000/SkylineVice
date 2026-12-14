@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - Alternate shadow model ranges
+- [world72zaltmodel](docs/engine/boundary-coverage/world62.md#alternate-shadow-model-ranges) selected 18 ranges and 32 candidate geometries across five slice 2 proxies. Member transforms and callback state remain pending. MV-08 row 36 still requires complete cascade depth.
+- 197 focused tests passed. The staged census covered 2,716 of 5,116 sites. Strict archive accounting and the contract receipt passed across 245 logs under %TEMP%/sv-world72zaltmodel-1214.
+
 ### 2026-12-14 - Seven carried shadow draws recorded
 - [world72ztagb](docs/engine/boundary-coverage/world62.md#vs30-carried-draws-recorded) recorded 189/103/508/247, including all seven list 5 carried casters. Five alternate proxies at 0638A010 on list D still blocked MV-08 row 36 before CS131 and world submission. Loading art in target/world72ztagb-frame.png.
 - 185 focused host, ten range and vertex, one offscreen Vulkan and three mounted checks passed. Verified 244-log receipt under %TEMP%/sv-world72ztag-1214 with prior mounted catalogs. Static coverage 2,716/5,116. Tagged VS30 reads remain unverified.

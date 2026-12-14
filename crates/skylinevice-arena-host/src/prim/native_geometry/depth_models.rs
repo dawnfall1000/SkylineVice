@@ -1,17 +1,17 @@
-//! Job 65 diagnostic candidates under the selector-3 (all models) assumption.
+//! Alternate model selections and job 65 selector-3 diagnostic candidates.
 //! These spans precede material selection. They do not establish that a draw ran.
 
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Result, ensure};
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Span {
-    pub(super) model: usize,
-    pub(super) start: u16,
-    pub(super) end: u16,
+pub(crate) struct Span {
+    pub(crate) model: usize,
+    pub(crate) start: u16,
+    pub(crate) end: u16,
     /// 00322D80 uses 0 for the prefix and 4 for the tail. The unsplit
     /// 002E0F30 candidate uses 0 without inferring any material override.
-    pub(super) mode: u32,
+    pub(crate) mode: u32,
 }
 
 #[derive(Debug, Default)]
@@ -46,6 +46,47 @@ pub(super) fn tail_count(mem: &dyn TitleMemory, model: usize) -> Result<u16> {
         tail |= u16::from(mem.u8_at(model + 0x30)?) << 7;
     }
     Ok(tail)
+}
+
+fn split_model(mem: &dyn TitleMemory, model: usize) -> Result<(u16, u16)> {
+    let total = mem.u16_at(model + 0x36)?;
+    let tail = tail_count(mem, model)?;
+    ensure!(
+        tail <= total,
+        "depth model {model:#x} tail {tail} exceeds total {total}"
+    );
+    Ok((total - tail, total))
+}
+
+/// 00316860 dispatches the prefix and tail separately even when modes agree.
+pub(crate) fn alternate_spans(
+    mem: &dyn TitleMemory,
+    model: usize,
+    selector: u32,
+) -> Result<Vec<Span>> {
+    let (prefix, tail) = match selector {
+        1 => (Some(0), None),
+        2 => (None, Some(4)),
+        3 => (Some(0), Some(4)),
+        4 => (Some(0), Some(0)),
+        5 => (None, Some(0)),
+        6 => (Some(4), Some(4)),
+        _ => return Ok(Vec::new()),
+    };
+    check_range(model, 0x38)?;
+    let (split, total) = split_model(mem, model)?;
+    let mut spans = Vec::new();
+    for (start, end, mode) in [(0, split, prefix), (split, total, tail)] {
+        if let Some(mode) = mode.filter(|_| start < end) {
+            spans.push(Span {
+                model,
+                start,
+                end,
+                mode,
+            });
+        }
+    }
+    Ok(spans)
 }
 
 pub(super) fn capture(
@@ -101,13 +142,7 @@ pub(super) fn capture(
             if model == 0 {
                 continue;
             }
-            let total = mem.u16_at(model + 0x36)?;
-            let tail = tail_count(mem, model)?;
-            ensure!(
-                tail <= total,
-                "depth model {model:#x} tail {tail} exceeds total {total}"
-            );
-            let split = total - tail;
+            let (split, total) = split_model(mem, model)?;
             if split != 0 {
                 models.lod.push(Span {
                     model,
@@ -116,7 +151,7 @@ pub(super) fn capture(
                     mode: 0,
                 });
             }
-            if tail != 0 {
+            if split != total {
                 models.lod.push(Span {
                     model,
                     start: split,
@@ -170,6 +205,54 @@ mod tests {
             m.write(model + 0x36, &140u16.to_le_bytes())?;
         }
         Ok(m)
+    }
+
+    #[test]
+    fn alternate_selectors_keep_distinct_ordered_calls() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u8(A + 0x35, 7)?;
+        let prefix = |mode| Span {
+            model: A,
+            start: 0,
+            end: 137,
+            mode,
+        };
+        let tail = |mode| Span {
+            model: A,
+            start: 137,
+            end: 140,
+            mode,
+        };
+        assert_eq!(alternate_spans(&m, A, 1)?, [prefix(0)]);
+        assert_eq!(alternate_spans(&m, A, 2)?, [tail(4)]);
+        assert_eq!(alternate_spans(&m, A, 3)?, [prefix(0), tail(4)]);
+        assert_eq!(alternate_spans(&m, A, 4)?, [prefix(0), tail(0)]);
+        assert_eq!(alternate_spans(&m, A, 5)?, [tail(0)]);
+        assert_eq!(alternate_spans(&m, A, 6)?, [prefix(4), tail(4)]);
+        Ok(())
+    }
+
+    #[test]
+    fn alternate_omits_empty_ranges_and_checks_tail_extent() -> Result<()> {
+        let mut m = fixture()?;
+        assert!(alternate_spans(&m, A, 2)?.is_empty());
+        m.write(A + 0x16, &140u16.to_le_bytes())?;
+        assert!(alternate_spans(&m, A, 1)?.is_empty());
+        assert_eq!(
+            alternate_spans(&m, A, 3)?,
+            [Span {
+                model: A,
+                start: 0,
+                end: 140,
+                mode: 4
+            }]
+        );
+        m.write(A + 0x16, &141u16.to_le_bytes())?;
+        assert!(alternate_spans(&m, A, 3).is_err());
+        for selector in [0, 7, u32::MAX] {
+            assert!(alternate_spans(&m, A, selector)?.is_empty());
+        }
+        Ok(())
     }
 
     #[test]

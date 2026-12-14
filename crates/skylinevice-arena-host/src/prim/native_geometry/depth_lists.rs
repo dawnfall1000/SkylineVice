@@ -59,6 +59,7 @@ mod depth_mesh;
 mod depth_materials;
 #[path = "depth_models.rs"]
 mod depth_models;
+pub(crate) use depth_models::{Span as AlternateSpan, alternate_spans};
 #[path = "depth_pipeline.rs"]
 mod depth_pipeline;
 #[path = "depth_programs.rs"]

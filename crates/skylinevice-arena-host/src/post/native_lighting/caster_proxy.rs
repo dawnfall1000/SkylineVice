@@ -1,4 +1,8 @@
 //! Range 54 slot 30h selections. Preserve each proxy's own draw scope.
+#[path = "caster_batches.rs"]
+mod caster_batches;
+#[path = "caster_view.rs"]
+mod caster_view;
 #[path = "caster_members.rs"]
 mod caster_members;
 #[path = "caster_models.rs"]
@@ -315,6 +319,18 @@ pub(super) fn alternate(
     let methods = alternate_methods(m, obj, p.job, tls)?;
     if methods.is_empty() {
         return Ok(None);
+    }
+    if p.input == 1 {
+        let batches = m.u32_at(tls - 0x12d0).and_then(|selector| {
+            caster_batches::candidates(m, obj, p.view_kind, selector, &methods)
+        });
+        sv_core::startup_guard_log::observe_once("alternate model ranges", obj as u64, || {
+            match batches {
+                Ok(selected) => format!("obj={obj:x} before callbacks [{}]",
+                    selected.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")),
+                Err(error) => format!("obj={obj:x} pending {error:#}"),
+            }
+        });
     }
     Ok(Some(format!(
         "alternate obj={obj:x} drawable={:x} input={:x} kind={} flags={:x} lane={:x} lod={lod} proxy_lod={use_proxy} count844={} bits={:x} parent374={:x} parentB07={:x} methods={methods:x?}",
