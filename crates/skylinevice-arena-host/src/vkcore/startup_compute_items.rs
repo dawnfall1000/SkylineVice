@@ -58,7 +58,7 @@ use sv_frame::renderer_context::{DispatchItem, SelectedProgram};
 use crate::startup_native_pass_slots::{engine_semantic_id, link_compute_stage};
 use crate::startup_output::startup_row180_passtables::native_compute_stage;
 use crate::startup_reader_chokes::{ImageUse, Lease, Recording};
-use crate::startup_reader_draws::{ComputeBinds, DescriptorResource, DescriptorWrite, SlotKey};
+use crate::startup_reader_draws::{ComputeBinds, DescriptorResource, DescriptorWrite, SlotKey, StorageUse};
 use crate::startup_sv_pixel_binding::binder::{self, BindPlan, Layouts, LoweredStage, PassUserData, Source};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -770,7 +770,7 @@ pub(crate) fn record_depth_pyramid(
         for (route, writes, push, groups) in &mut prepared {
             // SAFETY: the recorder supplies the live matching command buffer and
             // device. The validated writes retain their resources through record.
-            unsafe { record(rec, image, route, writes, push, groups) }
+            unsafe { record(rec, image, route, writes, &[], push, groups) }
                 .with_context(|| format!("record depth pyramid CS {}", route.id.ordinal))?;
         }
         Ok(())
@@ -853,13 +853,14 @@ fn record_route(
         .with_context(|| format!("{} CS {} push values", route.name, route.id.ordinal))?;
     let mut writes = binds.writes;
     let leases = binds.leases;
+    let storage = binds.storage;
     run(&mut |rec| {
         // Owned constant copies the dispatch read stay alive until this recording retires
         // (t_47b44aa2 finding 1).
         for lease in &leases {
             (rec.retain)(lease.clone())?;
         }
-        unsafe { record(rec, image, route, &mut writes, &push, &groups)? };
+        unsafe { record(rec, image, route, &mut writes, &storage, &push, &groups)? };
         match &groups {
             DispatchGroups::Indirect { root, backing } => {
                 sv_core::startup_guard_log::observe_once("compute item indirect recorded", log_key(route.name, route.id), || {
@@ -871,6 +872,13 @@ fn record_route(
                 sv_core::startup_guard_log::observe_once("volume atlas mip recorded", log_key(route.name, route.id), || {
                     format!("{} CS {} groups {counts:?} recorded on {:?} bindings {:?}",
                         route.name, route.id.ordinal, rec.key, binds.natives)
+                });
+            }
+            _ if !storage.is_empty() => {
+                sv_core::startup_guard_log::observe_once("compute item native storage recorded", log_key(route.name, route.id), || {
+                    format!("{} CS {} groups {groups:?} native storage {:?} recorded on {:?}",
+                        route.name, route.id.ordinal,
+                        storage.iter().map(|u| (u.binding, u.storage.access)).collect::<Vec<_>>(), rec.key)
                 });
             }
             DispatchGroups::Direct(counts) if route.name == "vfx_triangleClip" => {
@@ -902,11 +910,53 @@ fn stride_values(fields: &[(u32, u32)], live: &[(u32, u32)]) -> Result<Vec<(u32,
         .collect()
 }
 
+/// Per-range dependencies of the class-1 native storage ranges, by declared access: before the
+/// dispatch, any prior write (or read, for a written range) to this compute's storage access.
+fn storage_barriers_before(uses: &[StorageUse]) -> Vec<vk::BufferMemoryBarrier2<'static>> {
+    uses.iter()
+        .map(|u| {
+            let s = &u.storage;
+            vk::BufferMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                .dst_access_mask(s.access.shader_access())
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(s.buffer)
+                .offset(s.offset)
+                .size(s.range)
+        })
+        .collect()
+}
+
+/// After the dispatch: each written range made visible to its declared consumer.
+fn storage_barriers_after(uses: &[StorageUse]) -> Vec<vk::BufferMemoryBarrier2<'static>> {
+    uses.iter()
+        .filter(|u| u.storage.access.writes())
+        .map(|u| {
+            let s = &u.storage;
+            vk::BufferMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                .dst_stage_mask(s.consumer.0)
+                .dst_access_mask(s.consumer.1)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(s.buffer)
+                .offset(s.offset)
+                .size(s.range)
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
 unsafe fn record(
     rec: &mut Recording<'_>,
     image: usize,
     route: &Arc<Route>,
     writes: &mut [DescriptorWrite],
+    storage: &[StorageUse],
     push: &[(vk::ShaderStageFlags, u32, Vec<u8>)],
     groups: &DispatchGroups,
 ) -> Result<()> {
@@ -1051,7 +1101,12 @@ unsafe fn record(
         .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE);
     unsafe {
         let cb = rec.command;
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[before]));
+        let storage_before = storage_barriers_before(storage);
+        let storage_after = storage_barriers_after(storage);
+        device.cmd_pipeline_barrier2(
+            cb,
+            &vk::DependencyInfo::default().memory_barriers(&[before]).buffer_memory_barriers(&storage_before),
+        );
         device.cmd_bind_pipeline(cb, vk::PipelineBindPoint::COMPUTE, gpu.pipeline);
         if !sets.is_empty() {
             device.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::COMPUTE, gpu.layouts.pipeline_layout, 0, &sets, &[]);
@@ -1067,7 +1122,10 @@ unsafe fn record(
                 device.cmd_dispatch_indirect(cb, backing.buffer, backing.base);
             }
         }
-        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[after]));
+        device.cmd_pipeline_barrier2(
+            cb,
+            &vk::DependencyInfo::default().memory_barriers(&[after]).buffer_memory_barriers(&storage_after),
+        );
     }
     Ok(())
 }
@@ -1161,6 +1219,46 @@ mod tests {
         assert_eq!(b.dst_access_mask, vk::AccessFlags2::INDIRECT_COMMAND_READ);
         drop(groups);
         assert_eq!(Arc::strong_count(&lease), 1);
+    }
+
+    #[test]
+    fn native_storage_barriers_follow_the_declared_access() {
+        use ash::vk::Handle;
+        use crate::startup_reader_draws::Table;
+        use sv_prim::bind_tables::{NativeStorage, StorageAccess};
+        let indirect = (vk::PipelineStageFlags2::DRAW_INDIRECT, vk::AccessFlags2::INDIRECT_COMMAND_READ);
+        let storage = |handle, access, consumer| {
+            Arc::new(NativeStorage::new("test", vk::Buffer::from_raw(handle), 16, 64, Some(4), access, consumer, Arc::new(())).unwrap())
+        };
+        let use_of = |binding: u32, storage| StorageUse {
+            key: SlotKey { stage: 5, table: Table::C, slot: binding as u16, dword: 0 },
+            binding,
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            storage,
+        };
+        let none = (vk::PipelineStageFlags2::empty(), vk::AccessFlags2::empty());
+        let uses = [
+            use_of(0, storage(1, StorageAccess::Read, none)),
+            use_of(1, storage(2, StorageAccess::Write, indirect)),
+            use_of(2, storage(3, StorageAccess::ReadWrite, (vk::PipelineStageFlags2::VERTEX_SHADER, vk::AccessFlags2::SHADER_STORAGE_READ))),
+        ];
+        let before = storage_barriers_before(&uses);
+        assert_eq!(before.len(), 3);
+        assert_eq!(before[0].dst_access_mask, vk::AccessFlags2::SHADER_STORAGE_READ);
+        assert_eq!(before[1].dst_access_mask, vk::AccessFlags2::SHADER_STORAGE_WRITE);
+        assert_eq!(before[2].dst_access_mask, vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE);
+        assert!(before.iter().all(|b| b.dst_stage_mask == vk::PipelineStageFlags2::COMPUTE_SHADER && (b.offset, b.size) == (16, 64)));
+        let after = storage_barriers_after(&uses);
+        assert_eq!(after.len(), 2, "read-only ranges need no release");
+        assert_eq!((after[0].buffer, after[0].dst_stage_mask, after[0].dst_access_mask),
+            (vk::Buffer::from_raw(2), indirect.0, indirect.1));
+        assert_eq!(after[1].dst_stage_mask, vk::PipelineStageFlags2::VERTEX_SHADER);
+        assert!(after.iter().all(|b| b.src_stage_mask == vk::PipelineStageFlags2::COMPUTE_SHADER
+            && b.src_access_mask == vk::AccessFlags2::SHADER_STORAGE_WRITE));
+        // Construction refusals: null buffer, empty range, written range without a consumer.
+        assert!(NativeStorage::new("t", vk::Buffer::null(), 0, 4, None, StorageAccess::Read, none, Arc::new(())).is_err());
+        assert!(NativeStorage::new("t", vk::Buffer::from_raw(1), 0, 0, None, StorageAccess::Read, none, Arc::new(())).is_err());
+        assert!(NativeStorage::new("t", vk::Buffer::from_raw(1), 0, 4, None, StorageAccess::Write, none, Arc::new(())).is_err());
     }
 
     #[test]

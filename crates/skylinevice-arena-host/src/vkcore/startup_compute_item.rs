@@ -560,6 +560,22 @@ impl ItemCx {
         })
     }
 
+    /// Class-1 native storage range (pass table C, the `ctx+0x39C0` V# table, dirty `0x10 << lane`)
+    /// at semantic `id`: a native owner's `vk::Buffer` range with its lease and declared access
+    /// (MV-15 horizon P3: the args and visible-index RW V#s 036BACBE..036BAD82). The dispatch
+    /// binds it as a storage descriptor and barriers the range by that access. `id == 0` is
+    /// absent (stock binds nothing).
+    #[allow(dead_code)] // Consumed by the MV-15 horizon prelude P3 recorder (O3).
+    pub fn bind_native_storage(&self, id: u16, storage: bind_tables::NativeStorage) -> Result<()> {
+        if id == 0 {
+            return Ok(());
+        }
+        let storage = Arc::new(storage);
+        self.mutate(SlotClass::C12, id, move |tables| {
+            tables.bind(Route::ComputeOnly, SlotClass::C12, id, Bound::NativeStorage(storage)).map(drop)
+        })
+    }
+
     /// CPU array bind (`00933580(ctx, id, ptr, bytes, stride)`, `00936560` with `fmt`); the bytes are
     /// snapshotted when the dispatch resolves the slot.
     pub fn bind_inline(&self, id: u16, ptr: usize, bytes: u32, stride: u32, fmt: u8) -> Result<()> {
