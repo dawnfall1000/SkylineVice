@@ -550,7 +550,7 @@ pub(crate) fn publish_cs280(
 
 /// One resolved input, or the named reason it is not.
 #[derive(Clone)]
-enum Source {
+pub(super) enum Source {
     Image {
         input: ImageInput,
         dependency: Option<Arc<WrittenDependency>>,
@@ -587,7 +587,7 @@ fn active_frame() -> Result<FrameGeneration> {
     key.context("MV-16 reveal frame owner")
 }
 
-fn native_image(b: &NativeBinding, backing: u64, publication: NonZeroU64) -> Result<ImageInput> {
+pub(super) fn native_image(b: &NativeBinding, backing: u64, publication: NonZeroU64) -> Result<ImageInput> {
     let NativeBinding::Image {
         image,
         view,
@@ -633,7 +633,86 @@ fn cell_view(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64
 /// frame binder of contract Q 2.1 uses), resolved through the record registry and then
 /// the keyed target factory's inline sampled view of the same wrapper. A null wrapper is
 /// refused by name: stock then binds a default slot that has no joined native owner here.
-fn wrapper_view(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
+///
+/// A wrapper that is a native scene-target publication (`SCENE_TARGETS[i].publication[0]`,
+/// startup_output) but not owned by the first two routes resolves by that identity
+/// ([`scene_target_view`]); its primary is the sampled view.
+pub(super) fn wrapper_view(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
+    let resolved = wrapper_view_records(t, image, cell, publication);
+    let Err(error) = resolved else { return resolved };
+    let wrapper = t.u64(Addr::Global(cell)).unwrap_or(0);
+    match scene_target_view(wrapper, publication) {
+        Ok(Some(hit)) if !hit.companion => Ok(hit.input),
+        Ok(Some(hit)) => Err(error.context(format!(
+            "[{cell:08X}] = {wrapper:#x} is SCENE_TARGETS[{}] companion, not a sampled primary",
+            hit.index
+        ))),
+        Ok(None) => Err(error),
+        Err(e) => Err(error.context(format!("scene target identity: {e:#}"))),
+    }
+}
+
+/// One native scene-target publication a title value names.
+pub(super) struct SceneTargetHit {
+    pub index: usize,
+    /// `publication[1]` (storage companion) rather than `publication[0]` (sampled primary).
+    pub companion: bool,
+    pub input: ImageInput,
+}
+
+/// Identity lookup of `value` in the native scene-target registry: `startup_output`
+/// publishes `SCENE_TARGETS[i].publication = [primary.title, companion.title, sampled]` and
+/// the engine cell holds one of those addresses (same join as `lookup_scene_color` and the
+/// depth-processing storage owner). `Ok(None)`: `value` is not a native publication. The
+/// primary is bound as its sampled view, the companion as its storage view.
+pub(super) fn scene_target_view(value: u64, publication: NonZeroU64) -> Result<Option<SceneTargetHit>> {
+    if value == 0 {
+        return Ok(None);
+    }
+    let owners = sv_frame::startup_scene_registry::SCENE_TARGETS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("scene owners poisoned"))?;
+    let mut hits = owners.iter().enumerate().filter_map(|(i, o)| {
+        let o = o.as_ref()?;
+        let at = o.publication[..2].iter().position(|&p| p != 0 && p as u64 == value)?;
+        Some((i, at == 1, o))
+    });
+    let Some((index, companion, owner)) = hits.next() else {
+        return Ok(None);
+    };
+    ensure!(hits.next().is_none(), "scene target publication {value:#x} is ambiguous");
+    let [target] = owner.target.targets() else {
+        bail!("SCENE_TARGETS[{index}] publication {value:#x} is not one published target")
+    };
+    let view = if companion { target.companion() } else { target.primary() };
+    ensure!(
+        view.title as u64 == value,
+        "SCENE_TARGETS[{index}] publication {value:#x} is stale (view title {:#x})",
+        view.title
+    );
+    let lease: crate::startup_reader_chokes::Lease = owner.target.clone();
+    let input = ImageInput {
+        engine_backing: value,
+        publication,
+        image: *view.image,
+        view: *view.view,
+        format: view.format,
+        usage: if companion {
+            vk::ImageUsageFlags::STORAGE
+        } else {
+            vk::ImageUsageFlags::SAMPLED
+        },
+        range: view.range,
+        total_mips: view.range.base_mip_level + view.range.level_count,
+        total_layers: view.range.base_array_layer + view.range.layer_count,
+        backing_extent: [view.extent.width, view.extent.height],
+        lease,
+    };
+    input.validate()?;
+    Ok(Some(SceneTargetHit { index, companion, input }))
+}
+
+fn wrapper_view_records(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZeroU64) -> Result<ImageInput> {
     let wrapper = t.u64(Addr::Global(cell))?;
     ensure!(
         wrapper != 0,
@@ -659,7 +738,7 @@ fn wrapper_view(t: &dyn TitleRead, image: usize, cell: u32, publication: NonZero
 }
 
 /// A4A0 (`*(*(*cell+8)+0x28)`) sampled, carrying the CS280 content receipt of this frame.
-fn tail_a4a0(
+pub(super) fn tail_a4a0(
     t: &dyn TitleRead,
     image: usize,
     key: FrameGeneration,
@@ -820,7 +899,7 @@ fn mounted(
 }
 
 /// Stock semantic word (u16) of every role with an engine id cell.
-fn semantic_words(t: &dyn TitleRead) -> BTreeMap<u32, Result<u16, String>> {
+pub(super) fn semantic_words(t: &dyn TitleRead) -> BTreeMap<u32, Result<u16, String>> {
     ROLES
         .iter()
         .filter_map(|(hash, role)| {
@@ -837,7 +916,7 @@ fn semantic_words(t: &dyn TitleRead) -> BTreeMap<u32, Result<u16, String>> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn sources(
+pub(super) fn sources(
     ctx: &mut JobCtx<'_>,
     t: &dyn TitleRead,
     image: usize,
@@ -1096,7 +1175,7 @@ fn unresolved(
 // ------------------------------------------------------------------ packet
 
 /// A sampled image descriptor of a mounted sample (2D or 2D array, never storage).
-fn mounted_resource(binding: &NativeBinding, kind: &DescKind) -> Result<Resource> {
+pub(super) fn mounted_resource(binding: &NativeBinding, kind: &DescKind) -> Result<Resource> {
     let NativeBinding::Image { view, format, range, .. } = binding else {
         bail!("mounted sample is a buffer")
     };
@@ -1327,7 +1406,7 @@ fn ring_binding(
 
 /// Byte strides of the owned buffers (native raw view shapes of owner+0x28 / +0x48, as
 /// `cascade_live` reads them) and the 4-byte scalar row.
-fn strides(t: &dyn TitleRead, image: usize, owner: u64) -> BTreeMap<u32, Result<u32, String>> {
+pub(super) fn strides(t: &dyn TitleRead, image: usize, owner: u64) -> BTreeMap<u32, Result<u32, String>> {
     let mut out = BTreeMap::new();
     // 668CBC76: native SCENE_STORAGE words (cascade_live SCENE_STORAGE_STRIDE);
     // E9DA8713: the mode-two geometry extra span stride (geometry_views `extra`).

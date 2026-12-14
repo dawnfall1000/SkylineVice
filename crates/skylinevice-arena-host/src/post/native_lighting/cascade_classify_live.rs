@@ -1,0 +1,1262 @@
+//! Range 70 rows 88 / 89 / 99 of `MainViewRenderPhase_ExecuteJob` (036A51C6 `0643AA30`,
+//! 036A51D5 `0643B3A0`, 036A7BC9 `0643BEE0`), run from `cascade_live::record` after the
+//! CS121/CS122 clear (briefs P2b section 2, P2c; contracts N sections 4-5, R).
+//!
+//! * Row 88: the stock `0643AA30` CPU call (`classifier_lights::prepare_row88`).
+//! * Row 89: the `0298FF80` / `064398F0` payloads (`shadow_payload::payloads`), then the
+//!   `0643B3A0` light arrays and its `owner+0x100 = v169` store
+//!   (`classifier_lights::capture_row89`), captured at their stock positions.
+//! * Row 99: CS123 (`0643B3A0`'s dispatch) and CS124..CS130 (`0643BEE0`) recorded back to back
+//!   through one `PreparedClassification::record` (one `ArgumentsProduced` generation), then
+//!   published to the MV-16 reveal (`cascade_reveal_live::publish_classified`).
+//!
+//! The six scene views contract N left unmapped (`164D0223 D9865C25 84DC94B9 CCDE6F6C
+//! 7FE58838 E34DD70E`) follow brief P2c's table ([`picks`]); conditions are the stock ones
+//! (0643B3A0:305/359-369, 0643BEE0:244/322-335). Every failure is collected and reported
+//! together; no partial classification is recorded or published.
+use super::cascade_record::{
+    self as shadow, ArgumentsInitialized, BindingPacket, ClassificationSelection, ClassifierOwner,
+    DeviceInputs, ImageInput, InitializedImage, InputUse, MountedSample, PreparedClassification,
+    PreparedCompute, QuadUpload, RingTexelView, ShadowProgram, WrittenDependency,
+};
+use super::cascade_reveal_live::{self as reveal, Source as RevealSource};
+use super::classifier_lights::{self as lights, ClassifierLights, Row88};
+use super::interface::FrameIdentity;
+use super::shadow_arguments::ClassifierKernel;
+use super::shadow_payload::ShadowPayloads;
+use super::title::{self, Addr, TitleRead};
+use crate::{
+    native_mainview::services,
+    startup_deferred_tiled_vk::{Binding, Resource},
+    startup_native_pass_slots as slots,
+    startup_reader_chokes::NativeBinding,
+    startup_reader_draws::Table,
+};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk::{self, Handle};
+use std::collections::BTreeMap;
+use std::num::NonZeroU64;
+use std::sync::Arc;
+use sv_frame::FrameGeneration;
+use sv_frame::frame_graph::JobCtx;
+use sv_prim::bind_tables::RingSlice;
+use sv_prim::startup_default_cells::DefaultKind;
+use sv_shader::{Comp, DescKind, ResourcePath};
+
+const CLASSIFY_EFFECT: &str = "cascadeshadows_classify";
+/// `0643B3A0` / `0643BEE0` technique byte (`movzx [rdi+0x84]`, pass record `B + k`).
+const TECHNIQUE_SELECTOR: u64 = 0x84;
+/// `owner[270]`: with `g_retailSceneTailTextureA4C0 != 0` gates CCDE6F6C / 7FE58838.
+const OWNER_A4C0_ENABLE: u64 = 270;
+pub(super) const ROW88_SITE: u32 = 0x036A_51C6;
+pub(super) const ROW89_SITE: u32 = 0x036A_51D5;
+pub(super) const ROW99_SITE: u32 = 0x036A_7BC9;
+
+/// `ymmword_BF00008.m256_f32[4]`: the wrapper qword `0643B3A0:361` reads (`+8` object,
+/// `+0x28` view record).
+const BF00008_WRAPPER: u32 = 0x0BF0_0018;
+/// `byte_BF032F6`, `xmmword_E676600` (low qword) and `qword_C2FD0A0` (0643B3A0:359-365).
+const BF032F6_FLAG: u32 = 0x0BF0_32F6;
+const E676600_MASK: u32 = 0x0E67_6600;
+const C2FD0A0_MASK: u32 = 0x0C2F_D0A0;
+/// `xmmword_BF0E628` (low qword: wrapper, 0643BEE0:322).
+const BF0E628_WRAPPER: u32 = 0x0BF0_E628;
+
+fn second_tile_cell() -> u32 {
+    sv_core::sym!("g_retailSceneSecondTileTarget") as u32
+}
+fn a4c0_cell() -> u32 {
+    sv_core::sym!("g_retailSceneTailTextureA4C0") as u32
+}
+fn a4d0_companion_cell() -> u32 {
+    sv_core::sym!("g_retailSceneTailTextureA4D0Companion") as u32
+}
+fn motion0_cell() -> u32 {
+    sv_core::sym!("TemporalReconstructionInputReference28") as u32
+}
+
+pub(super) const H_CONSTANTS: u32 = 0x482B_FEAF;
+pub(super) const H_CASCADE_BLOCK: u32 = 0x37F2_F968;
+pub(super) const H_PLANES: u32 = 0x277A_0A74;
+pub(super) const H_TAIL_A4A0: u32 = 0xF807_710A;
+pub(super) const H_SECOND_TILE: u32 = 0x164D_0223;
+pub(super) const H_BF00008: u32 = 0xD986_5C25;
+pub(super) const H_MOTION0: u32 = 0x84DC_94B9;
+pub(super) const H_A4C0: u32 = 0xCCDE_6F6C;
+pub(super) const H_A4D0_COMPANION: u32 = 0x7FE5_8838;
+pub(super) const H_BF0E628: u32 = 0xE34D_D70E;
+pub(super) const H_STORE_F937: u32 = 0xF937_ECB3;
+pub(super) const H_DIRECTIONAL: u32 = 0x1165_4DA0;
+pub(super) const H_LIGHT_RECORDS: u32 = 0x738C_9838;
+/// No engine semantic: the cs124_n1 remap binding (only for its `buffer_stride_N`).
+const REMAP_KEY: u32 = 0;
+
+/// Owner semantic words (u16 at owner+offset) of contract N section 3 that 0643B3A0 /
+/// 0643BEE0 read; stock binds a slot only when its word is nonzero.
+const OWNER_WORDS: [(u32, u64); 18] = [
+    (0x7BBD_A276, 0x6A),
+    (0xD539_CE53, 0x6E),
+    (0xDBF6_3774, 0x70),
+    (0xC60D_A90E, 0x72),
+    (H_DIRECTIONAL, 0x74),
+    (H_SECOND_TILE, 0x8C),
+    (H_BF00008, 0x94),
+    (H_MOTION0, 0x96),
+    (H_TAIL_A4A0, 0x98),
+    (H_A4C0, 0x9A),
+    (H_A4D0_COMPANION, 0x9C),
+    (H_CASCADE_BLOCK, 0x9E),
+    (H_CONSTANTS, 0xA2),
+    (H_PLANES, 0xA4),
+    (H_BF0E628, 0xA8),
+    (0x5D60_8F34, 0xAA),
+    (lights::BOUNDS_ID, lights::OWNER_BOUNDS_WORD),
+    (lights::MASK_ID, lights::OWNER_MASK_WORD),
+];
+
+/// ClassifierOwner fields bound by semantic (contract N section 3 owner words).
+const OWNED: [(u32, u32); 5] = [
+    (0x7BBD_A276, 0x28),
+    (0xD539_CE53, 0x18),
+    (0xDBF6_3774, 0x40),
+    (0xC60D_A90E, 0x58),
+    (0x5D60_8F34, 0x48),
+];
+
+fn owned(hash: u32) -> Option<u32> {
+    OWNED.iter().find(|(h, _)| *h == hash).map(|(_, f)| *f)
+}
+
+// ------------------------------------------------------------------ stock rows
+
+/// What rows 88 and 89 captured, in stock order, for row 99.
+pub(super) struct Captured<A, B, C> {
+    pub row88: Result<A>,
+    pub payloads: Result<B>,
+    pub lights: Result<C>,
+}
+
+/// Stock order of 036A51C6 / 036A51D5 / 036A7BC9: row 88, then row 89's `0298FF80` /
+/// `064398F0` payloads before its light arrays and `owner+0x100` store, then row 99. A CPU
+/// row failure is carried to row 99 (which reports it with every other missing input); the
+/// next row still runs, as stock does.
+pub(super) fn run_rows<A, B, C>(
+    row88: impl FnOnce() -> Result<A>,
+    payloads: impl FnOnce() -> Result<B>,
+    lights: impl FnOnce() -> Result<C>,
+    row99: impl FnOnce(Captured<A, B, C>) -> Result<u32>,
+) -> Result<u32> {
+    let row88 = row88();
+    let payloads = payloads();
+    let lights = lights();
+    row99(Captured {
+        row88,
+        payloads,
+        lights,
+    })
+}
+
+/// Rows 88/89/99 for the selected async classifier owner (`owner+0x108 == 1`).
+pub(super) fn record(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    parity: u32,
+    base: u32,
+    owner: u64,
+) -> Result<u32> {
+    run_rows(
+        || lights::prepare_row88(image, owner),
+        || {
+            let aux = t.u64(Addr::Global(title::AUX_ROOT_CELL))?;
+            super::shadow_payload::payloads(t, image, owner, aux)
+        },
+        || lights::capture_row89(image, owner),
+        |captured| row99(ctx, t, image, parity, base, owner, captured),
+    )
+}
+
+// ------------------------------------------------------------------ the six views
+
+/// How stock selects one of the six scene views (brief P2c table).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ViewPick {
+    /// `*(*(*cell + 8) + 0x28)`; `scene` = the native `SCENE_TARGETS` owner whose primary
+    /// the cell publishes (identity join), `None` = record registry / keyed wrapper only.
+    Wrapper { cell: u32, scene: Option<usize> },
+    /// The engine default slot (`*(*cell + 0x28)`), a native default cell.
+    Default(DefaultKind),
+    /// `[cell]` itself is the storage view object: `SCENE_TARGETS[scene]` companion.
+    Storage { cell: u32, scene: usize },
+    /// Stock binds nothing this frame (the slot keeps its previous value).
+    Unbound(&'static str),
+}
+
+const A4C0_GATE_FALSE: &str = "owner[270] && g_retailSceneTailTextureA4C0 is false: stock does not \
+     bind this slot (keeps the previous slot value)";
+
+/// 0643B3A0:305 / 0643BEE0:244 `v97 = owner[270] & (A4C0 != 0)`.
+pub(super) fn a4c0_enabled(t: &dyn TitleRead, owner: u64) -> Result<bool> {
+    Ok(t.u8(Addr::Ptr(owner + OWNER_A4C0_ENABLE))? & 1 != 0 && t.u64(Addr::Global(a4c0_cell()))? != 0)
+}
+
+/// 0643B3A0:359-369 (both copies): `(lo64(E676600) & [C2FD0A0]) != 0`, then
+/// `byte BF032F6 & 1` and `lo64(E676600) != 0`, else the transparent-black default.
+pub(super) fn d9865c25_pick(t: &dyn TitleRead) -> Result<ViewPick> {
+    let mask = t.u64(Addr::Global(E676600_MASK))?;
+    let image = mask & t.u64(Addr::Global(C2FD0A0_MASK))? != 0
+        && t.u8(Addr::Global(BF032F6_FLAG))? & 1 != 0
+        && mask != 0;
+    Ok(if image {
+        ViewPick::Wrapper {
+            cell: BF00008_WRAPPER,
+            scene: None,
+        }
+    } else {
+        ViewPick::Default(DefaultKind::TransparentBlack2d)
+    })
+}
+
+/// 0643BEE0:322-335: `[BF0E628] && [[BF0E628]+8]`, else the black-opaque default.
+pub(super) fn e34dd70e_pick(t: &dyn TitleRead) -> Result<ViewPick> {
+    let wrapper = t.u64(Addr::Global(BF0E628_WRAPPER))?;
+    Ok(if wrapper != 0 && t.u64(Addr::Ptr(wrapper + 8))? != 0 {
+        ViewPick::Wrapper {
+            cell: BF0E628_WRAPPER,
+            scene: None,
+        }
+    } else {
+        ViewPick::Default(DefaultKind::BlackOpaque2d)
+    })
+}
+
+/// The six semantics of brief P2c in table order.
+pub(super) fn picks(t: &dyn TitleRead, owner: u64) -> Result<[(u32, ViewPick); 6]> {
+    let gate = a4c0_enabled(t, owner)?;
+    Ok([
+        (
+            H_SECOND_TILE,
+            ViewPick::Wrapper {
+                cell: second_tile_cell(),
+                scene: Some(20),
+            },
+        ),
+        (H_BF00008, d9865c25_pick(t)?),
+        (
+            H_MOTION0,
+            ViewPick::Wrapper {
+                cell: motion0_cell(),
+                scene: None,
+            },
+        ),
+        (
+            H_A4C0,
+            if gate {
+                ViewPick::Wrapper {
+                    cell: a4c0_cell(),
+                    scene: Some(24),
+                }
+            } else {
+                ViewPick::Unbound(A4C0_GATE_FALSE)
+            },
+        ),
+        (
+            H_A4D0_COMPANION,
+            if gate {
+                ViewPick::Storage {
+                    cell: a4d0_companion_cell(),
+                    scene: 25,
+                }
+            } else {
+                ViewPick::Unbound(A4C0_GATE_FALSE)
+            },
+        ),
+        (H_BF0E628, e34dd70e_pick(t)?),
+    ])
+}
+
+/// One resolved classifier input, or the named reason it is not.
+#[derive(Clone)]
+enum Src {
+    /// Read-only sampled scene input (image tracker admission).
+    Scene(ImageInput),
+    /// Image with a producer receipt (A4A0), or a written storage view (7FE58838, F937ECB3)
+    /// whose admission the lowered SPIR-V decides (write-only needs no producer).
+    Image {
+        input: ImageInput,
+        dependency: Option<Arc<WrittenDependency>>,
+    },
+    Buffer(crate::startup_reader_draws::BufferSlice),
+    Mounted {
+        sample: MountedSample,
+        binding: NativeBinding,
+    },
+    Ring(RingSlice),
+    /// A CS123 light array: raw ring bytes and, if the device supports the format as a
+    /// uniform texel buffer, its typed view.
+    Lights {
+        slice: RingSlice,
+        texel: Result<Arc<RingTexelView>, String>,
+        comp: Comp,
+        components: u8,
+    },
+    Refused(String),
+}
+
+impl From<RevealSource> for Src {
+    fn from(s: RevealSource) -> Self {
+        match s {
+            RevealSource::Image { input, dependency } => Src::Image { input, dependency },
+            RevealSource::Scene(input) => Src::Scene(input),
+            RevealSource::Buffer(b) => Src::Buffer(b),
+            RevealSource::Mounted { sample, binding } => Src::Mounted { sample, binding },
+            RevealSource::Ring(r) => Src::Ring(r),
+            RevealSource::Refused(why) => Src::Refused(why),
+        }
+    }
+}
+
+/// Resolve one pick. Scene-target cells join by identity first (the cell holds the native
+/// publication); otherwise the shared reveal resolver (record registry, keyed wrapper, then
+/// scene-target identity).
+fn resolve_pick(t: &dyn TitleRead, image: usize, pick: ViewPick, publication: NonZeroU64) -> Src {
+    let resolved = (|| -> Result<Src> {
+        Ok(match pick {
+            ViewPick::Unbound(why) => Src::Refused(why.to_owned()),
+            ViewPick::Wrapper { cell, scene } => {
+                if let Some(index) = scene {
+                    let value = t.u64(Addr::Global(cell))?;
+                    ensure!(value != 0, "[{cell:08X}] null");
+                    match reveal::scene_target_view(value, publication)? {
+                        Some(hit) if hit.index == index && !hit.companion => return Ok(Src::Scene(hit.input)),
+                        Some(hit) => bail!(
+                            "[{cell:08X}] = {value:#x} is SCENE_TARGETS[{}] {}, expected SCENE_TARGETS[{index}] primary",
+                            hit.index,
+                            if hit.companion { "companion" } else { "primary" }
+                        ),
+                        None => {}
+                    }
+                }
+                Src::Scene(
+                    reveal::wrapper_view(t, image, cell, publication)
+                        .with_context(|| format!("[{cell:08X}] has no native image"))?,
+                )
+            }
+            ViewPick::Default(kind) => {
+                let d = sv_prim::startup_default_cells::resolve_default(image, kind)
+                    .with_context(|| format!("{kind:?} default cell has no native image"))?;
+                let lease: crate::startup_reader_chokes::Lease = d.image.clone();
+                let input = ImageInput {
+                    engine_backing: d.backing as u64,
+                    publication,
+                    image: d.image.image,
+                    view: d.view,
+                    format: d.format,
+                    usage: d.image.usage,
+                    range: d.range,
+                    total_mips: d.image.mips,
+                    total_layers: d.image.layers,
+                    backing_extent: [d.image.extent.width, d.image.extent.height],
+                    lease,
+                };
+                input.validate()?;
+                Src::Scene(input)
+            }
+            ViewPick::Storage { cell, scene } => {
+                let value = t.u64(Addr::Global(cell))?;
+                ensure!(value != 0, "[{cell:08X}] storage view null");
+                let hit = reveal::scene_target_view(value, publication)?
+                    .with_context(|| format!("[{cell:08X}] = {value:#x} is not a native scene-target publication"))?;
+                ensure!(
+                    hit.index == scene && hit.companion,
+                    "[{cell:08X}] = {value:#x} is SCENE_TARGETS[{}] companion={}, expected SCENE_TARGETS[{scene}] companion",
+                    hit.index,
+                    hit.companion
+                );
+                Src::Image {
+                    input: hit.input,
+                    dependency: None,
+                }
+            }
+        })
+    })();
+    resolved.unwrap_or_else(|e| Src::Refused(format!("{pick:x?}: {e:#}")))
+}
+
+/// F937ECB3 (CS123 `USER[2]+0xF0`, write-only `image_store`): the D-table slot of its engine
+/// id through the native bind tables (brief P); no binder -> named refusal, no scratch image.
+fn f937_store(ctx: &mut JobCtx<'_>, image: usize, publication: NonZeroU64) -> Src {
+    let id = slots::engine_semantic_id(image, slots::semantic_class(Table::D), H_STORE_F937);
+    let key = crate::startup_reader_draws::SlotKey {
+        stage: 0,
+        table: Table::D,
+        slot: id >> 2,
+        dword: 0,
+    };
+    let state = (|| -> Result<sv_prim::bind_tables::Resolution> {
+        ensure!(id != 0, "F937ECB3 has no engine semantic id");
+        let (binds, _) = crate::native_mainview::job::services(ctx).context("MV-08 bind tables")?;
+        let entry = binds.tables.gfx.entry(key);
+        Ok(sv_prim::bind_tables::resolve(
+            &crate::native_geometry::world_raster::NativeSlots { image },
+            key,
+            entry.as_ref(),
+        ))
+    })();
+    super::log_once("cascade-cs123-f937ecb3", || {
+        format!("MV-08 CS123 F937ECB3 id={id:#x} D[{}] binder {state:?}", id >> 2)
+    });
+    match state {
+        Ok(sv_prim::bind_tables::Resolution::Native(b @ NativeBinding::Image { .. })) => {
+            let NativeBinding::Image { image: handle, .. } = &b else { unreachable!() };
+            // No engine record is carried by the bind table: the image handle is the
+            // resource identity of this write-only storage view.
+            match reveal::native_image(&b, handle.as_raw(), publication) {
+                Ok(input) => Src::Image {
+                    input,
+                    dependency: None,
+                },
+                Err(e) => Src::Refused(format!("F937ECB3 binder: {e:#}")),
+            }
+        }
+        Ok(other) => Src::Refused(format!("F937ECB3 has no binder this frame ({other:?})")),
+        Err(e) => Src::Refused(format!("F937ECB3 has no binder: {e:#}")),
+    }
+}
+
+// ------------------------------------------------------------------ packets
+
+type Links = BTreeMap<String, (Table, u16, Option<u32>)>;
+
+/// Joins reflected descriptors to their sources by engine semantic hash (as
+/// `cascade_live::init_packet`), collecting every failure.
+struct Packer<'a> {
+    ordinal: u32,
+    links: &'a Links,
+    words: &'a BTreeMap<u32, Result<u16, String>>,
+    sources: &'a BTreeMap<u32, Src>,
+    owner: &'a Arc<ClassifierOwner>,
+    quads: &'a Arc<QuadUpload>,
+    write_only: Vec<ResourcePath>,
+    bound: BTreeMap<u32, u32>,
+    bindings: Vec<Binding>,
+    uses: Vec<InputUse>,
+    errors: Vec<String>,
+    joined: Vec<String>,
+}
+
+impl<'a> Packer<'a> {
+    fn descriptor(&mut self, d: &sv_shader::Descriptor) {
+        if matches!(d.kind, DescKind::Sampler { static_words: Some(_) }) {
+            return;
+        }
+        let key = d.source.key();
+        let link = self.links.get(&key).copied();
+        if let Err(e) = self.join(d, link) {
+            self.errors.push(format!("{key} {link:?}: {e:#}"));
+        }
+    }
+
+    fn join(&mut self, d: &sv_shader::Descriptor, link: Option<(Table, u16, Option<u32>)>) -> Result<()> {
+        let (_, slot, hash) = link.context("unlinked descriptor")?;
+        let hash = hash.context("descriptor semantic has no engine id")?;
+        self.bound.insert(d.binding, hash);
+        if let Some(word) = self.words.get(&hash) {
+            let word = word.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+            ensure!(*word != 0, "{hash:08x} stock word is zero: stock keeps the previous slot value");
+            ensure!(word >> 2 == slot, "{hash:08x} stock word {word:#x} is not linked slot {slot}");
+        }
+        self.joined.push(format!("{}={hash:08x}", d.source.key()));
+        if let Some(field) = owned(hash) {
+            let buffer = self.owner.field(field)?;
+            self.bindings.push(buffer.binding(d.source.clone(), d.binding, &d.kind)?);
+            self.uses.push(buffer.input(d.source.clone(), d.writable, None));
+            return Ok(());
+        }
+        if hash == H_PLANES {
+            ensure!(!d.writable, "{hash:08x} planes reflected writable");
+            self.bindings.push(self.quads.binding(d.source.clone(), d.binding, &d.kind)?);
+            self.uses.push(InputUse::Planes {
+                path: d.source.clone(),
+                upload: self.quads.clone(),
+            });
+            return Ok(());
+        }
+        let source = self
+            .sources
+            .get(&hash)
+            .with_context(|| format!("{hash:08x} has no native binder"))?;
+        self.bind(d, hash, source)
+    }
+
+    fn ring(&mut self, d: &sv_shader::Descriptor, hash: u32, slice: &RingSlice) -> Result<()> {
+        ensure!(
+            d.kind == DescKind::StorageBuffer && !d.writable,
+            "{hash:08x} CPU row bound as {:?} writable={}",
+            d.kind,
+            d.writable
+        );
+        self.bindings.push(Binding {
+            resource: Resource::Buffer(
+                vk::DescriptorBufferInfo::default()
+                    .buffer(slice.buffer)
+                    .offset(slice.offset)
+                    .range(slice.range),
+            ),
+            lease: slice.lease.clone(),
+            binding: d.binding,
+            source: d.source.clone(),
+        });
+        self.uses.push(InputUse::Ring {
+            path: d.source.clone(),
+            slice: slice.clone(),
+        });
+        Ok(())
+    }
+
+    fn bind(&mut self, d: &sv_shader::Descriptor, hash: u32, source: &Src) -> Result<()> {
+        match source {
+            Src::Refused(why) => bail!("{hash:08x}: {why}"),
+            Src::Ring(slice) => self.ring(d, hash, slice)?,
+            Src::Lights {
+                slice,
+                texel,
+                comp,
+                components,
+            } => match d.kind {
+                DescKind::TexelBuffer { storage: false, comp: c } => {
+                    ensure!(!d.writable, "{hash:08x} light array reflected writable");
+                    ensure!(c == *comp, "{hash:08x} light array reflected {c:?}, typed view is {comp:?}");
+                    let texel = texel
+                        .as_ref()
+                        .map_err(|why| anyhow::anyhow!("{hash:08x} CS123 light array refused: {why}"))?;
+                    self.bindings.push(Binding {
+                        resource: Resource::Texel {
+                            view: texel.view,
+                            format: texel.format,
+                            comp: *comp,
+                            components: *components,
+                            storage: false,
+                        },
+                        lease: texel.clone(),
+                        binding: d.binding,
+                        source: d.source.clone(),
+                    });
+                    self.uses.push(InputUse::RingTexel {
+                        path: d.source.clone(),
+                        texel: texel.clone(),
+                    });
+                }
+                DescKind::StorageBuffer => self.ring(d, hash, slice)?,
+                _ => bail!("{hash:08x} light array reflected as {:?}", d.kind),
+            },
+            Src::Scene(input) => {
+                let (resource, storage) = super::cascade_live::image_resource(input, &d.kind)?;
+                ensure!(
+                    !storage && !d.writable,
+                    "{hash:08x} scene input reflected as {:?} writable={}",
+                    d.kind,
+                    d.writable
+                );
+                self.bindings.push(Binding {
+                    resource,
+                    lease: input.lease.clone(),
+                    binding: d.binding,
+                    source: d.source.clone(),
+                });
+                self.uses.push(InputUse::SceneImage {
+                    path: d.source.clone(),
+                    image: input.clone(),
+                    hash,
+                    storage: false,
+                    write: false,
+                });
+            }
+            Src::Image { input, dependency } => {
+                let (resource, storage) = super::cascade_live::image_resource(input, &d.kind)?;
+                ensure!(storage || !d.writable, "{hash:08x} sampled image reflected writable");
+                let usage = if storage && d.writable && !self.write_only.contains(&d.source) {
+                    // Read-write storage keeps old contents: admission refuses it by name
+                    // for CS123..CS130 (no producer of this frame is known).
+                    InputUse::SceneImage {
+                        path: d.source.clone(),
+                        image: input.clone(),
+                        hash,
+                        storage: true,
+                        write: true,
+                    }
+                } else {
+                    ensure!(
+                        storage || dependency.is_some(),
+                        "{hash:08x} sampled image without its producer receipt"
+                    );
+                    InputUse::Image {
+                        path: d.source.clone(),
+                        image: input.clone(),
+                        dependency: dependency.clone(),
+                        storage,
+                        write: d.writable,
+                    }
+                };
+                self.bindings.push(Binding {
+                    resource,
+                    lease: input.lease.clone(),
+                    binding: d.binding,
+                    source: d.source.clone(),
+                });
+                self.uses.push(usage);
+            }
+            Src::Buffer(buffer) => {
+                ensure!(
+                    d.kind == DescKind::StorageBuffer && !d.writable,
+                    "{hash:08x} scene buffer bound as {:?} writable={}",
+                    d.kind,
+                    d.writable
+                );
+                self.bindings.push(Binding {
+                    resource: Resource::Buffer(
+                        vk::DescriptorBufferInfo::default()
+                            .buffer(buffer.buffer)
+                            .offset(buffer.offset)
+                            .range(buffer.range),
+                    ),
+                    lease: buffer.lease.clone(),
+                    binding: d.binding,
+                    source: d.source.clone(),
+                });
+                self.uses.push(InputUse::SceneBuffer {
+                    path: d.source.clone(),
+                    buffer: buffer.clone(),
+                    hash,
+                });
+            }
+            Src::Mounted { sample, binding } => {
+                ensure!(!d.writable, "{hash:08x} mounted texture reflected writable");
+                let NativeBinding::Image { lease, .. } = binding else {
+                    bail!("{hash:08x} mounted texture is a buffer")
+                };
+                self.bindings.push(Binding {
+                    resource: reveal::mounted_resource(binding, &d.kind)?,
+                    lease: lease.clone(),
+                    binding: d.binding,
+                    source: d.source.clone(),
+                });
+                self.uses.push(InputUse::MountedSample {
+                    path: d.source.clone(),
+                    sample: sample.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(
+        mut self,
+        push: &sv_shader::PushLayout,
+        strides: &BTreeMap<u32, Result<u32, String>>,
+    ) -> Result<BindingPacket> {
+        let mut words = vec![0; push.dwords as usize];
+        self.errors
+            .extend(super::cascade_live::fill_strides(&mut words, push, &self.bound, strides));
+        let ordinal = self.ordinal;
+        let joined = std::mem::take(&mut self.joined);
+        super::log_once(&format!("cascade-classifier-cs{ordinal}-joins"), || {
+            format!("MV-08 CS{ordinal} joins {joined:?}")
+        });
+        ensure!(self.errors.is_empty(), "CS{ordinal} bindings {:?}", self.errors);
+        Ok(BindingPacket {
+            bindings: self.bindings,
+            push: words,
+            uses: self.uses,
+        })
+    }
+}
+
+/// CS124's mounted light textures as array elements (one use per element). Only immutable
+/// mounted-TXD textures have an admissible read without a producer receipt.
+fn texture_element(
+    frame: FrameIdentity,
+    d: &sv_shader::Descriptor,
+    texture: &super::record::Access,
+) -> Result<(Binding, InputUse)> {
+    let mut access = texture.clone();
+    let super::record::Access::Image {
+        binding,
+        stage,
+        ..
+    } = &mut access
+    else {
+        bail!("CS124 light texture is a buffer access")
+    };
+    let NativeBinding::Image { owner, lease, .. } = &*binding else {
+        bail!("CS124 light texture is a buffer binding")
+    };
+    ensure!(
+        *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER,
+        "CS124 light texture owner {owner:?} is not an immutable mounted TXD sample: no producer \
+         receipt for its contents"
+    );
+    let lease = lease.clone();
+    let resource = reveal::mounted_resource(binding, &d.kind)?;
+    // The shared PS344 / CS124 access names COMPUTE|FRAGMENT; this use is the compute read.
+    *stage = vk::PipelineStageFlags2::COMPUTE_SHADER;
+    let sample = MountedSample::from_classifier_access(frame, &access)?;
+    Ok((
+        Binding {
+            resource,
+            lease,
+            binding: d.binding,
+            source: d.source.clone(),
+        },
+        InputUse::MountedSample {
+            path: d.source.clone(),
+            sample,
+        },
+    ))
+}
+
+// ------------------------------------------------------------------ row 99
+
+fn device_limits() -> Result<(u64, bool)> {
+    let guard = crate::vk_device::lock_renderer_pool()?;
+    let pool = guard.as_ref().context("classifier renderer")?;
+    let props = unsafe { pool.owner.instance.get_physical_device_properties(pool.physical) };
+    let format = unsafe {
+        pool.owner
+            .instance
+            .get_physical_device_format_properties(pool.physical, lights::BOUNDS_FORMAT)
+    };
+    Ok((
+        u64::from(props.limits.max_storage_buffer_range),
+        format
+            .buffer_features
+            .contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER),
+    ))
+}
+
+/// The 0x50-byte owner+0xB8 block CS123..CS130 read: 0298FF80's stores with the 0643B3A0
+/// `owner+0x100 = v169` store (block offset 0x48); `+0x104` (0x4C) is the quad count.
+pub(super) fn classifier_block(payload: &[u8; 0x50], texel_count: u32) -> [u8; 0x50] {
+    let mut block = *payload;
+    block[0x48..0x4C].copy_from_slice(&texel_count.to_le_bytes());
+    block
+}
+
+/// Light-array bytes bound for `v169 == 0` (stock uploads nothing; CS123 reads
+/// `< owner+0x100`): two zero texels, a multiple of each typed view's texel size.
+fn light_bytes(bytes: &[u8], texel: usize) -> Vec<u8> {
+    if bytes.is_empty() { vec![0; 2 * texel] } else { bytes.to_vec() }
+}
+
+fn active_parts(key: FrameGeneration, frame: FrameIdentity) -> Result<(Arc<ClassifierOwner>, ClassifierKernel, InitializedImage)> {
+    super::cascade_live::with_initialized(key, frame, |init: &ArgumentsInitialized| {
+        let primary = init
+            .written()
+            .iter()
+            .find(|w| w.hash == 0xD21D_C24E)
+            .cloned()
+            .context("the CS121/CS122 clear wrote no D21DC24E (BE85BF0) primary")?;
+        Ok((init.owner().clone(), init.kernel(), primary))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn row99(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    parity: u32,
+    base: u32,
+    owner_va: u64,
+    captured: Captured<Row88, ShadowPayloads, ClassifierLights>,
+) -> Result<u32> {
+    let key = super::cascade_live::active_frame()?;
+    let frame = super::cascade_live::frame_identity(parity, key)?;
+    let publication = NonZeroU64::new(frame.publication).context("zero frame publication")?;
+    let selector = t.u8(Addr::Ptr(owner_va + TECHNIQUE_SELECTOR))?;
+    let (max_range, bounds_texel) = device_limits()?;
+    let mut missing = Vec::new();
+    let mut log = Vec::new();
+    // Prerequisites, all collected (AGENTS: report missing slots together).
+    let clear = active_parts(key, frame).map_err(|e| missing.push(format!("clear receipt: {e:#}"))).ok();
+    match &captured.row88 {
+        Ok(Row88::RayRefused) => missing.push(format!(
+            "row 88 ({ROW88_SITE:08X}): {}; CS130 SetDirectionalVisible (owner[0x124]==1) has no \
+             native owner+0xB0 typed-buffer triple",
+            lights::RAY_ARM_REFUSAL
+        )),
+        Ok(r) => log.push(format!("row88 {r:?}")),
+        Err(e) => missing.push(format!("row 88 ({ROW88_SITE:08X}) 0643AA30: {e:#}")),
+    }
+    if let Some((_, kernel, _)) = &clear
+        && *kernel == ClassifierKernel::UnifiedClearRay
+    {
+        missing.push(
+            "ray classification (CS122 clear): 063D3C80 ray-only pre-dispatch hook and CS126/CS129 \
+             inputs have no native owner"
+                .to_owned(),
+        );
+    }
+    let payloads = captured
+        .payloads
+        .map_err(|e| missing.push(format!("row 89 ({ROW89_SITE:08X}) 0298FF80/064398F0 payloads: {e:#}")))
+        .ok();
+    let light = captured
+        .lights
+        .map_err(|e| missing.push(format!("row 89 ({ROW89_SITE:08X}) 0643B3A0 light arrays: {e:#}")))
+        .ok();
+    if let Some(p) = &payloads {
+        log.push(format!("quads={} 37F2F968 slot={:#x}", p.quad_count, p.reveal_slot));
+        if p.reveal_slot == 0 {
+            missing.push("word_BE85DC4 is 0: stock does not publish 37F2F968 (CS123 keeps the previous record)".into());
+        }
+        if p.quads.is_empty() {
+            missing.push(
+                "BE846A0 quad count 0: QuadUpload needs nonempty source planes (no existing plane owner)"
+                    .into(),
+            );
+        }
+    }
+    if let Some(l) = &light {
+        log.push(format!(
+            "lights={} texels={} bank={} words={:#x}/{:#x}",
+            l.lights(),
+            l.texel_count,
+            l.camera_bank,
+            l.bounds_word,
+            l.mask_word
+        ));
+    }
+    // CS124 N1 + selection from the seq-86 light upload of this frame.
+    let cs124 = crate::startup_output::with_lighting(key, |o| Ok((o.classifier(key)?, o.classifier_selection(key)?)))
+        .map_err(|e| missing.push(format!("CS124: {e:#}")))
+        .ok();
+    // Scene and CPU sources: the reveal's shared resolver, then the classifier's own.
+    let words: BTreeMap<u32, Result<u16, String>> = OWNER_WORDS
+        .iter()
+        .map(|&(hash, off)| {
+            let mut b = [0; 2];
+            (
+                hash,
+                t.bytes(Addr::Ptr(owner_va + off), &mut b)
+                    .map(|_| u16::from_le_bytes(b))
+                    .map_err(|e| format!("owner+{off:#x}: {e:#}")),
+            )
+        })
+        .collect();
+    let reveal_words = reveal::semantic_words(t);
+    let (shared, _) = reveal::sources(
+        ctx,
+        t,
+        image,
+        key,
+        frame,
+        parity,
+        base,
+        owner_va,
+        None,
+        None,
+        &reveal_words,
+        max_range,
+    )?;
+    let mut sources: BTreeMap<u32, Src> = shared.into_iter().map(|(h, s)| (h, Src::from(s))).collect();
+    // Owner-word roles are bound from the classifier owner, never from reveal sources.
+    for (hash, _) in OWNED {
+        sources.remove(&hash);
+    }
+    sources.insert(H_TAIL_A4A0, reveal::tail_a4a0(t, image, key, publication).into());
+    for (hash, pick) in picks(t, owner_va)? {
+        log.push(format!("{hash:08x} {pick:x?}"));
+        sources.insert(hash, resolve_pick(t, image, pick, publication));
+    }
+    sources.insert(H_STORE_F937, f937_store(ctx, image, publication));
+    sources.insert(
+        H_DIRECTIONAL,
+        Src::Refused("11654DA0 CS130 owner+0xB0 typed-buffer triple has no native owner".into()),
+    );
+    // CPU rings: the 0x50 constants, the 560-byte block, the light arrays and the planes.
+    let device = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("classifier renderer")?
+        .device
+        .clone();
+    let mut quads = None;
+    if let (Some(p), Some(l)) = (&payloads, &light) {
+        let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-08 classifier ring")?;
+        ring.enter_frame(key);
+        let constants = classifier_block(&p.classifier_constants, l.texel_count);
+        sources.insert(H_CONSTANTS, Src::Ring(ring.ring.write(&constants, constants.len() as u64)?));
+        sources.insert(
+            H_CASCADE_BLOCK,
+            Src::Ring(ring.ring.write(&p.reveal_constants, p.reveal_constants.len() as u64)?),
+        );
+        for (hash, bytes, format, texel, comp, components) in [
+            (lights::BOUNDS_ID, &l.bounds, lights::BOUNDS_FORMAT, 12usize, Comp::Float, 3u8),
+            (lights::MASK_ID, &l.masks, lights::MASK_FORMAT, 2, Comp::Uint, 1),
+        ] {
+            let bytes = light_bytes(bytes, texel);
+            let slice = ring.ring.write(&bytes, bytes.len() as u64)?;
+            let supported = hash != lights::BOUNDS_ID || bounds_texel;
+            let view = if supported {
+                // SAFETY: the renderer ring of this device (UNIFORM_TEXEL_BUFFER usage), bytes
+                // immutable after this write; the format feature was checked above
+                // (R16_UINT uniform texel buffers are mandatory).
+                unsafe { RingTexelView::create(&device, slice.clone(), format, texel as u64) }
+                    .map_err(|e| format!("{e:#}"))
+            } else {
+                Err(format!(
+                    "{format:?} has no UNIFORM_TEXEL_BUFFER buffer feature on this device"
+                ))
+            };
+            sources.insert(
+                hash,
+                Src::Lights {
+                    slice,
+                    texel: view,
+                    comp,
+                    components,
+                },
+            );
+        }
+        match QuadUpload::prepare(&device, &mut ring.ring, &p.quads) {
+            Ok(q) => quads = q,
+            Err(e) => missing.push(format!("277A0A74 planes: {e:#}")),
+        }
+        ring.flush()?;
+    }
+    super::log_once("cascade-classify-rows", || {
+        format!(
+            "MV-08 rows 88/89/99 selector={selector} owner={owner_va:#x} key={key:?} {log:?} missing={missing:?}"
+        )
+    });
+    ensure!(
+        missing.is_empty(),
+        "MV-08 CS123..CS130 ({ROW89_SITE:08X}/{ROW99_SITE:08X}) not recorded: {missing:?}"
+    );
+    let (owner, _, primary) = clear.context("checked above")?;
+    let quads = quads.context("checked above")?;
+    let (n1, selection) = cs124.context("checked above")?;
+    let mut strides = super::cascade_live::buffer_strides_of(t, image, owner_va);
+    strides.extend(reveal::strides(t, image, owner_va));
+    strides.insert(lights::BOUNDS_ID, Ok(12));
+    strides.insert(lights::MASK_ID, Ok(2));
+    strides.insert(H_LIGHT_RECORDS, Ok(512));
+    strides.insert(REMAP_KEY, Ok(12));
+    let db = crate::startup_post_services::effect_readiness(CLASSIFY_EFFECT)?;
+    let mounted = NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?;
+    let selection_kind = ClassificationSelection {
+        ray_counts: false,
+        directional_visible: false,
+    };
+    let kernels = shadow::classification_sequence(selection_kind);
+    let mut passes = Vec::with_capacity(kernels.len());
+    let mut failed = Vec::new();
+    for kernel in kernels.iter().copied() {
+        let variation = (kernel.stage() - 123) as usize;
+        let groups = shadow::classifier_groups(owner.layout, kernel);
+        let result = (|| -> Result<PreparedCompute> {
+            let links = super::cascade_live::linked_stage_paths(&db, image, CLASSIFY_EFFECT, u16::from(selector), variation)?;
+            let packer = |write_only: Vec<ResourcePath>| Packer {
+                ordinal: kernel.stage(),
+                links: &links,
+                words: &words,
+                sources: &sources,
+                owner: &owner,
+                quads: &quads,
+                write_only,
+                bound: BTreeMap::new(),
+                bindings: Vec::new(),
+                uses: Vec::new(),
+                errors: Vec::new(),
+                joined: Vec::new(),
+            };
+            if kernel == ClassifierKernel::BalanceCost {
+                let selected = super::light_live::balance_pipeline(&db, &n1, &selection)?;
+                let mut p = packer(Vec::new());
+                let remap = super::stage_transform::cs124_n1::remap_path();
+                for d in selected.descriptors(0) {
+                    match d.detail {
+                        sv_shader::BindingDetail::RuntimeSampledImageArray { .. } => {
+                            for texture in &n1.textures {
+                                match texture_element(n1.frame, d, texture) {
+                                    Ok((b, u)) => {
+                                        p.bindings.push(b);
+                                        p.uses.push(u);
+                                    }
+                                    Err(e) => p.errors.push(format!("{}: {e:#}", d.source.key())),
+                                }
+                            }
+                        }
+                        sv_shader::BindingDetail::RuntimeSampledImageCount { .. } => {
+                            p.bound.insert(d.binding, REMAP_KEY);
+                            let count = n1.count.clone();
+                            if let Err(e) = p.ring(d, 0, &count) {
+                                p.errors.push(format!("{}: {e:#}", d.source.key()));
+                            }
+                        }
+                        _ if d.source == ResourcePath::user(2, 0xb0) => {
+                            p.bound.insert(d.binding, H_LIGHT_RECORDS);
+                            let numeric = n1.numeric().clone();
+                            if let Err(e) = p.ring(d, H_LIGHT_RECORDS, &numeric) {
+                                p.errors.push(format!("{}: {e:#}", d.source.key()));
+                            }
+                        }
+                        _ if d.source == remap => {
+                            p.bound.insert(d.binding, REMAP_KEY);
+                            match n1.remap.clone() {
+                                Some(slice) => {
+                                    if let Err(e) = p.ring(d, REMAP_KEY, &slice) {
+                                        p.errors.push(format!("{}: {e:#}", d.source.key()));
+                                    }
+                                }
+                                None => p.errors.push("CS124 remap reflected without N1 textures".into()),
+                            }
+                        }
+                        _ => p.descriptor(d),
+                    }
+                }
+                let packet = p.finish(selected.push_layout(0), &strides)?;
+                // SAFETY: the selected pipeline, N1 and ring publications are this frame's
+                // seq-86 upload (same epoch); ring bytes stay frozen through completion.
+                unsafe {
+                    PreparedCompute::prepare_balance(
+                        n1.frame,
+                        mounted,
+                        u16::from(selector),
+                        &selected,
+                        &n1,
+                        groups,
+                        packet,
+                    )
+                }
+            } else {
+                let guard = crate::vk_device::lock_renderer_pool()?;
+                let pool = guard.as_ref().context("classifier renderer")?;
+                let inputs = DeviceInputs {
+                    instance: &pool.owner.instance,
+                    physical: pool.physical,
+                    device: &pool.device,
+                    features: &pool.core_features,
+                    shader_features: pool.enabled_shader_features,
+                };
+                PreparedCompute::prepare(
+                    inputs,
+                    &db,
+                    mounted,
+                    ShadowProgram::Classifier(kernel),
+                    u16::from(selector),
+                    groups,
+                    &Default::default(),
+                    |lowered| {
+                        let mut p = packer(shadow::write_only_storage_paths(lowered));
+                        for d in &lowered.descriptors {
+                            p.descriptor(d);
+                        }
+                        p.finish(&lowered.push, &strides)
+                    },
+                )
+            }
+        })();
+        match result {
+            Ok(pass) => passes.push(pass),
+            Err(e) => failed.push(format!("CS{} selector={selector} groups={groups:?}: {e:#}", kernel.stage())),
+        }
+    }
+    super::log_once("cascade-classify-prepared", || {
+        format!("MV-08 CS123..CS130 prepared={} failed={failed:?}", passes.len())
+    });
+    // CS124 is mandatory and every later kernel consumes it: no partial classification.
+    ensure!(
+        failed.is_empty(),
+        "MV-08 CS123..CS130 not recorded (a classification is one sequence): {failed:?}"
+    );
+    let prepared = PreparedClassification::prepare(owner.clone(), passes, selection_kind, quads.clone())?;
+    ensure!(
+        prepared.frame() == frame,
+        "CS124 light frame {:?} differs from the cascade frame {frame:?}",
+        prepared.frame()
+    );
+    let family = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("classifier renderer")?
+        .family;
+    let mut prepared = Some(prepared);
+    let mut produced = None;
+    services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(key), "MV-08 recording changed before CS123..CS130");
+        let classification = prepared.take().context("classification recorded twice")?;
+        let initialized = super::cascade_live::take_initialized(key, frame)?;
+        // SAFETY: frame-owned range 70 primary outside rendering on the renderer family;
+        // every input was resolved above and the clear receipt is this frame's.
+        produced = Some(unsafe { classification.record(rec, image, family, initialized) }?);
+        Ok(())
+    })?;
+    let produced = produced.context("classification not recorded")?;
+    let commands = produced.commands.get();
+    super::log_once("cascade-classify-recorded", || {
+        format!(
+            "MV-08 CS123..CS130 recorded {commands} dispatches quads={} key={key:?} (row 89 {ROW89_SITE:08X}, row 99 {ROW99_SITE:08X})",
+            quads.count()
+        )
+    });
+    reveal::publish_classified(reveal::Classified {
+        key,
+        frame,
+        owner,
+        quads,
+        produced,
+        primary,
+    })?;
+    Ok(commands)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::title::fake::FakeTitle;
+    use super::*;
+
+    const OWNER: u64 = 0x10000;
+
+    #[test]
+    fn rows_capture_in_stock_order_then_record() {
+        let order = std::cell::RefCell::new(Vec::new());
+        let n = run_rows(
+            || {
+                order.borrow_mut().push("row88");
+                Ok(1u8)
+            },
+            || {
+                order.borrow_mut().push("row89 payloads");
+                Err::<u8, _>(anyhow::anyhow!("payload failed"))
+            },
+            || {
+                order.borrow_mut().push("row89 lights");
+                Ok(3u8)
+            },
+            |c| {
+                order.borrow_mut().push("row99");
+                // A failed CPU row reaches row 99 (reported there), later rows still ran.
+                assert_eq!(*c.row88.as_ref().unwrap(), 1);
+                assert!(c.payloads.is_err());
+                assert_eq!(*c.lights.as_ref().unwrap(), 3);
+                Ok(7)
+            },
+        )
+        .unwrap();
+        assert_eq!(n, 7);
+        assert_eq!(*order.borrow(), ["row88", "row89 payloads", "row89 lights", "row99"]);
+    }
+
+    #[test]
+    fn classifier_block_stores_v169_at_owner_0x100() {
+        let mut payload = [0u8; 0x50];
+        payload[0x4C..0x50].copy_from_slice(&9u32.to_le_bytes());
+        let b = classifier_block(&payload, 1400);
+        assert_eq!(&b[0x48..0x4C], &1400u32.to_le_bytes());
+        // +0x104 quad count untouched (PreparedClassification joins it to the planes).
+        assert_eq!(&b[0x4C..0x50], &9u32.to_le_bytes());
+        assert_eq!(&b[..0x48], &payload[..0x48]);
+    }
+
+    #[test]
+    fn empty_light_arrays_bind_whole_texels() {
+        assert_eq!(light_bytes(&[], 12).len(), 24);
+        assert_eq!(light_bytes(&[], 2).len(), 4);
+        assert_eq!(light_bytes(&[1; 36], 12).len(), 36);
+    }
+
+    #[test]
+    fn d9865c25_takes_bf00008_only_under_the_stock_masks() -> Result<()> {
+        let default = ViewPick::Default(DefaultKind::TransparentBlack2d);
+        let image = ViewPick::Wrapper { cell: BF00008_WRAPPER, scene: None };
+        let mut t = FakeTitle::default();
+        assert_eq!(d9865c25_pick(&t)?, default);
+        t.put_u64(Addr::Global(E676600_MASK), 0b0110);
+        t.put_u64(Addr::Global(C2FD0A0_MASK), 0b0100);
+        // Masks intersect but byte BF032F6 bit 0 is clear.
+        t.put_u8(Addr::Global(BF032F6_FLAG), 2);
+        assert_eq!(d9865c25_pick(&t)?, default);
+        t.put_u8(Addr::Global(BF032F6_FLAG), 3);
+        assert_eq!(d9865c25_pick(&t)?, image);
+        // Disjoint masks: the default even with the flag set.
+        t.put_u64(Addr::Global(C2FD0A0_MASK), 0b1000);
+        assert_eq!(d9865c25_pick(&t)?, default);
+        Ok(())
+    }
+
+    #[test]
+    fn e34dd70e_takes_bf0e628_when_wrapper_and_object_exist() -> Result<()> {
+        let mut t = FakeTitle::default();
+        assert_eq!(e34dd70e_pick(&t)?, ViewPick::Default(DefaultKind::BlackOpaque2d));
+        t.put_u64(Addr::Global(BF0E628_WRAPPER), 0x5000);
+        assert_eq!(e34dd70e_pick(&t)?, ViewPick::Default(DefaultKind::BlackOpaque2d));
+        t.put_u64(Addr::Ptr(0x5008), 0x6000);
+        assert_eq!(
+            e34dd70e_pick(&t)?,
+            ViewPick::Wrapper { cell: BF0E628_WRAPPER, scene: None }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn six_semantics_follow_the_p2c_owner_table() -> Result<()> {
+        let mut t = FakeTitle::default();
+        // Gate false: A4C0 / A4D0 companion are not bound by stock.
+        let p = picks(&t, OWNER)?;
+        let hashes: Vec<u32> = p.iter().map(|(h, _)| *h).collect();
+        assert_eq!(hashes, [H_SECOND_TILE, H_BF00008, H_MOTION0, H_A4C0, H_A4D0_COMPANION, H_BF0E628]);
+        assert_eq!(p[0].1, ViewPick::Wrapper { cell: second_tile_cell(), scene: Some(20) });
+        assert_eq!(p[2].1, ViewPick::Wrapper { cell: motion0_cell(), scene: None });
+        assert_eq!(p[3].1, ViewPick::Unbound(A4C0_GATE_FALSE));
+        assert_eq!(p[4].1, ViewPick::Unbound(A4C0_GATE_FALSE));
+        // owner[270] set but A4C0 null: still unbound.
+        t.put_u8(Addr::Ptr(OWNER + OWNER_A4C0_ENABLE), 1);
+        assert!(!a4c0_enabled(&t, OWNER)?);
+        t.put_u64(Addr::Global(a4c0_cell()), 0x7000);
+        assert!(a4c0_enabled(&t, OWNER)?);
+        let p = picks(&t, OWNER)?;
+        assert_eq!(p[3].1, ViewPick::Wrapper { cell: a4c0_cell(), scene: Some(24) });
+        assert_eq!(p[4].1, ViewPick::Storage { cell: a4d0_companion_cell(), scene: 25 });
+        // Only bit 0 of owner[270] counts (u8 & bool).
+        t.put_u8(Addr::Ptr(OWNER + OWNER_A4C0_ENABLE), 2);
+        assert_eq!(picks(&t, OWNER)?[3].1, ViewPick::Unbound(A4C0_GATE_FALSE));
+        Ok(())
+    }
+
+    #[test]
+    fn unbound_and_unresolved_picks_are_named_refusals() {
+        let t = FakeTitle::default();
+        let publication = NonZeroU64::new(1).unwrap();
+        match resolve_pick(&t, 0, ViewPick::Unbound(A4C0_GATE_FALSE), publication) {
+            Src::Refused(why) => assert!(why.contains("keeps the previous slot value"), "{why}"),
+            _ => panic!("unbound slot resolved"),
+        }
+        // Null storage cell / null wrapper / non-native default: refused, never substituted.
+        for pick in [
+            ViewPick::Storage { cell: a4d0_companion_cell(), scene: 25 },
+            ViewPick::Wrapper { cell: second_tile_cell(), scene: Some(20) },
+            ViewPick::Default(DefaultKind::BlackOpaque2d),
+        ] {
+            assert!(matches!(resolve_pick(&t, 0, pick, publication), Src::Refused(_)), "{pick:?}");
+        }
+    }
+
+    #[test]
+    fn owner_words_and_owned_fields_follow_contract_n() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (h, _) in OWNER_WORDS {
+            assert!(seen.insert(h), "{h:08x} twice");
+        }
+        assert_eq!(owned(0x7BBD_A276), Some(0x28));
+        assert_eq!(owned(0xDBF6_3774), Some(0x40));
+        assert_eq!(owned(0x5D60_8F34), Some(0x48));
+        assert_eq!(owned(H_CONSTANTS), None);
+        let word = |h| OWNER_WORDS.iter().find(|(x, _)| *x == h).map(|(_, o)| *o);
+        assert_eq!(word(H_SECOND_TILE), Some(0x8C));
+        assert_eq!(word(H_BF00008), Some(0x94));
+        assert_eq!(word(H_MOTION0), Some(0x96));
+        assert_eq!(word(H_A4C0), Some(0x9A));
+        assert_eq!(word(H_A4D0_COMPANION), Some(0x9C));
+        assert_eq!(word(H_BF0E628), Some(0xA8));
+    }
+}
