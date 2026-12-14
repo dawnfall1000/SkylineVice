@@ -31167,6 +31167,7 @@ va	name	kind
 011EF0FF	call_sceAgcCbReleaseMem_11ef0ff	code
 011EF116	SelectCascadeCasterCamera	code
 011EF4D1	LoadCascadeCasterViewNumber	code
+011EF6C6	BindFirstCascadeGeometryOverride	code
 011EF7F3	RunFirstCascadeCasterList	code
 011EFF16	RunCascadeCasterListThirteen	code
 011EFF82	EnableCasterProxyLodGate	code
@@ -168885,10 +168886,15 @@ va	name	kind
 06345C09	SelectProxyDrawableLane	code
 06345CD5	LoadProxyVisibilityWeightFlags	code
 06345D2D	EvaluateProxyDrawSuppression	code
+06345D97	SelectCascadeProxyBoundsCallback	code
 06345F39	TestProxyPassGeometryRoute	code
 063460C5	SubmitProxyPassGeometry	code
 063461AB	reference___stack_chk_guard_63461ab	code
+06346C76	SubmitRemappedProxyPassGeometry	code
 06346E13	call___stack_chk_fail_6346e13	code
+06347B00	ClassifyCascadeProxyBounds	function
+06347BE2	LoadCascadeAdditionalPlaneGroupCount	code
+06347C11	LocateCascadeAdditionalPlaneGroups	code
 06348141	reference___stack_chk_guard_6348141	code
 063483C0	reference___stack_chk_guard_63483c0	code
 06348470	call___stack_chk_fail_6348470	code
@@ -269915,6 +269921,7 @@ va	name	kind
 0BE85DB0	g_CascadeshadowsRenderingEffect	data
 0BE85DDC	RetailPackedSceneColorPassEnabled	data
 0BE869C1	RetailCascadeDepthBankIndex	data
+0BE86ED0	CascadeAdditionalPlaneGroupCount	data
 0BE87798	CascadeFrameAddressSemanticId	data
 0BED0A50	g_CascadeCameraBankParity	data
 0BED1A00	g_ColorPickerEffect	data

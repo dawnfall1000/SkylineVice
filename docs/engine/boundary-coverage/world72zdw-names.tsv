@@ -1,0 +1,9 @@
+va	name	kind	comment
+06345D97	SelectCascadeProxyBoundsCallback	code	When the job has a bounds callback the shadow branch replaces it with 06347B00 until proxy cleanup and publishes the decoded proxy transform to TLS -11E0h.
+06347B00	ClassifyCascadeProxyBounds	function	Returns zero outside, one partial and two for accepted bounds that need no child checks. Uses local camera planes then the optional BE86ED0 shadow groups on transformed bounds.
+06347BE2	LoadCascadeAdditionalPlaneGroupCount	code	Signed count at BE86ED0. Nonpositive accepts the surviving local box with result two. Each additional group consumes 40h bytes.
+06347C11	LocateCascadeAdditionalPlaneGroups	code	BE85980 plus 1450h supplies the first four-plane group. Positive or unordered minimum distances reject the transformed bounds.
+0BE86ED0	CascadeAdditionalPlaneGroupCount	data	06347BE2 reads this signed count after camera classification. First group begins at CascadeShadowSceneState +1450h.
+011EF6C6	BindFirstCascadeGeometryOverride	code	011F1A40 arguments zero, zero, one select profile zero column eight from the TLS -E8h material published by 011E66E0. Precedes range 54 input 32 lists.
+063460C5	SubmitProxyPassGeometry	code	Ordinary pass geometry path uses 002E0F30 and the original lane. Material masks gate geometry before 002E2040 uses the bound override.
+06346C76	SubmitRemappedProxyPassGeometry	code	Calls 002E0F30 inside the conditional technique profile remap branch. Preserve the matching end call when the remap is active.
