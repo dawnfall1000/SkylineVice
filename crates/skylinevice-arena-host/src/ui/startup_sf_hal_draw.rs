@@ -807,6 +807,7 @@ pub(super) fn native_draw(
         depth_format: batch.depth_format,
         stencil_format,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     let key = DrawKey {
         colour,

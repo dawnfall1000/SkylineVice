@@ -444,6 +444,7 @@ fn build_pipeline(
         depth_format,
         stencil_format: if raster::has_stencil(depth_format) { depth_format } else { vk::Format::UNDEFINED },
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     let (_, enabled) = crate::vk_device::try_shader_device().context("im draw device")?;
     let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;

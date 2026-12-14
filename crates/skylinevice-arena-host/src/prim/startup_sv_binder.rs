@@ -1597,6 +1597,8 @@ pub(crate) struct FixedGraphics<'a> {
     pub depth_format: vk::Format,
     pub stencil_format: vk::Format,
     pub samples: vk::SampleCountFlags,
+    /// Conservative rasterization, overestimate mode (PA_SC_CONSERVATIVE_RASTERIZATION_CNTL.OVER_RAST_ENABLE).
+    pub overestimate: bool,
 }
 
 /// A graphics pipeline built from sv-shader modules through a [`BindPlan`]; owns its layouts.
@@ -1739,7 +1741,14 @@ unsafe fn build_graphics_with_limit(
         .vertex_attribute_descriptions(fixed.vertex_attributes);
     let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(fixed.topology);
     let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
-    let raster = fixed.raster;
+    let mut coverage = vk::PipelineRasterizationConservativeStateCreateInfoEXT::default()
+        .conservative_rasterization_mode(vk::ConservativeRasterizationModeEXT::OVERESTIMATE)
+        .extra_primitive_overestimation_size(0.0);
+    let mut raster = fixed.raster;
+    if fixed.overestimate {
+        ensure!(enabled.conservative_rasterization, "overestimate raster state requires VK_EXT_conservative_rasterization, which the device did not enable");
+        raster = raster.push_next(&mut coverage);
+    }
     let sample_mask = [u32::MAX];
     let multisample = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(fixed.samples).sample_mask(&sample_mask);
     let color_blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(fixed.blend).blend_constants(fixed.blend_constants);

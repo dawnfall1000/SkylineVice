@@ -640,6 +640,7 @@ fn build_cached(
         blend: &blends, blend_constants: state.blend_constants.map(f32::from_bits), depth: &ds,
         color_formats: &attach.colors, depth_format: attach.depth, stencil_format: attach.stencil,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     // Build without holding the route lock: the global sampler count can acquire the renderer pool.
     let built = Arc::new(build(&fixed)?);
