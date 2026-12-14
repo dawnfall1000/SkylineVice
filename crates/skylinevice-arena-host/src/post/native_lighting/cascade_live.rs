@@ -765,30 +765,62 @@ fn vsharp_stride(w1: u32) -> u32 {
     (w1 >> 16) & 0x3FFF
 }
 
-/// Guest range of the tail buffer through the V# sub_92A090 binds: it stores
-/// `a1 = *(buffer+0x28)` itself into the A slot, so that pointer names the
-/// four V# words directly: (V# address, base, bytes, words).
-fn tail_buffer(t: &dyn TitleRead) -> Result<(u64, u64, u64, [u32; 4])> {
+/// Record stride of the scene tail buffer: `u16[buffer+0xC] & 0xFFF`, the
+/// field the native `CreateRetailTypedDisplayGridBuffer` (025D58D0) constructor
+/// stores (4 for 0BF1A460). `*(buffer+0x28)` is an embedded view, not a V#.
+fn tail_stride(t: &dyn TitleRead) -> Result<u32> {
     let buffer = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
     ensure!(buffer != 0, "[0BF1A460] scene tail buffer not created");
-    let vsharp = t.u64(Addr::Ptr(buffer + 0x28))?;
-    ensure!(vsharp != 0, "scene tail buffer {buffer:#x} has no +0x28 V#");
-    let mut w = [0u32; 4];
-    for (i, word) in w.iter_mut().enumerate() {
-        *word = t.u32(Addr::Ptr(vsharp + 4 * i as u64))?;
-    }
-    let base = u64::from(w[0]) | (u64::from(w[1] & 0xFFFF) << 32);
-    let stride = vsharp_stride(w[1]);
-    let bytes = if stride == 0 {
-        u64::from(w[2])
-    } else {
-        u64::from(w[2]) * u64::from(stride)
-    };
+    let mut b = [0; 2];
+    t.bytes(Addr::Ptr(buffer + 0xC), &mut b)?;
+    let stride = u32::from(u16::from_le_bytes(b) & 0xFFF);
+    ensure!(stride != 0, "scene tail buffer {buffer:#x} record stride is 0");
+    Ok(stride)
+}
+
+/// The scene tail buffer (668CBC76) is a native grid root: the whole
+/// `count * stride` range of its dedicated allocation. G5 pooled or missing
+/// roots are refused by name. `resolve` is `dedicated_root` in production.
+fn tail_slice(
+    t: &dyn TitleRead,
+    image: usize,
+    max_range: u64,
+    resolve: &dyn Fn(usize, usize) -> Option<(sv_prim::startup_prim_rawview::RootBacking, vk::BufferUsageFlags)>,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    let buffer = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
+    ensure!(buffer != 0, "[0BF1A460] scene tail buffer not created");
+    let (root, usage) = resolve(image, buffer as usize).with_context(|| {
+        format!("scene tail buffer {buffer:#x} has no dedicated native grid root (G5 pooled or not native)")
+    })?;
     ensure!(
-        base != 0 && bytes != 0,
-        "scene tail V# {w:08x?} names no bytes"
+        usage.contains(vk::BufferUsageFlags::STORAGE_BUFFER),
+        "scene tail root {buffer:#x} lacks storage usage"
     );
-    Ok((vsharp, base, bytes, w))
+    ensure!(
+        root.buffer != vk::Buffer::null() && root.size != 0 && root.base % 4 == 0,
+        "scene tail root {buffer:#x} backing is empty or misaligned"
+    );
+    ensure!(
+        root.size <= max_range,
+        "scene tail root {buffer:#x} is {:#x} bytes, above maxStorageBufferRange {max_range:#x}",
+        root.size
+    );
+    Ok(crate::startup_reader_draws::BufferSlice {
+        buffer: root.buffer,
+        offset: root.base,
+        range: root.size,
+        lease: root.lease,
+    })
+}
+
+/// A CPU row sized from title data must fit one storage range; checked before
+/// any allocation.
+fn checked_row_bytes(name: &str, bytes: u64, max_range: u64) -> Result<usize> {
+    ensure!(
+        bytes != 0 && bytes <= max_range,
+        "CPU row {name} of {bytes:#x} bytes is outside maxStorageBufferRange {max_range:#x}"
+    );
+    Ok(usize::try_from(bytes)?)
 }
 
 /// V# stride of the stock raw buffer view a ClassifierOwner field replaces:
@@ -821,13 +853,13 @@ fn owner_stride(t: &dyn TitleRead, owner: u64, field: u32) -> Result<u32> {
 
 /// Byte stride of every buffer semantic the classifier binds with a
 /// `buffer_stride_N` push field: the four owned buffers (from the stock
-/// owner V#s) and the 668CBC76 tail buffer (its V#).
+/// owner V#s) and the 668CBC76 tail buffer (its record stride).
 fn buffer_strides(t: &dyn TitleRead, owner: u64) -> std::collections::BTreeMap<u32, Result<u32, String>> {
     let mut out = std::collections::BTreeMap::new();
     for (hash, role, _) in ROLES {
         let stride = match role {
             Role::Owned(field) => owner_stride(t, owner, field),
-            Role::Tail => tail_buffer(t).map(|(.., w)| vsharp_stride(w[1])),
+            Role::Tail => tail_stride(t),
             _ => continue,
         };
         out.insert(hash, stride.map_err(|e| format!("{e:#}")));
@@ -1235,6 +1267,7 @@ fn cpu_sources(
     owner: u64,
     s: &ClassifierSelect,
     tls: u64,
+    max_range: u64,
     sources: &mut std::collections::BTreeMap<u32, Source>,
     resolved: &mut Vec<String>,
 ) -> Result<()> {
@@ -1262,7 +1295,7 @@ fn cpu_sources(
         0x3BA9_CBF7,
         (|| -> Result<Vec<u8>> {
             ensure!(s.aux != 0, "aux root null");
-            let mut b = vec![0; AUX_ROW_BYTES];
+            let mut b = vec![0; checked_row_bytes("aux+0x370", AUX_ROW_BYTES as u64, max_range)?];
             t.bytes(Addr::Ptr(s.aux + AUX_ROW), &mut b)?;
             let head: [u8; 16] = b[..16].try_into().expect("fixed head");
             sv_core::startup_guard_log::observe_once("cascade-aux-row-370", s.aux, || {
@@ -1271,27 +1304,7 @@ fn cpu_sources(
             Ok(b)
         })(),
     ));
-    // 668CBC76: CPU contents of the 04238A8A buffer (decision 2).
-    rows.push((
-        0x668C_BC76,
-        (|| -> Result<Vec<u8>> {
-            let (record, base, bytes, w) = tail_buffer(t)?;
-            let mut b = vec![0; usize::try_from(bytes)?];
-            t.bytes(Addr::Ptr(base), &mut b)?;
-            super::log_once("cascade-tail-buffer", || {
-                // Contract 3.5 probe: whether 04238A8A went through a native factory.
-                let native = match crate::startup_reader_chokes::resolve_binding(image, record as usize) {
-                    Ok(Some(n)) => format!("native {n:?}"),
-                    Ok(None) => "stock".to_owned(),
-                    Err(e) => format!("unresolved {e:#}"),
-                };
-                format!(
-                    "MV-08 668CBC76 CPU-content binding record={record:#x} V#={w:08x?} base={base:#x} bytes={bytes:#x} probe={native} (no native SR/RT bin writer)"
-                )
-            });
-            Ok(b)
-        })(),
-    ));
+    // 668CBC76 is a native grid root, bound in `classifier` (no CPU row).
     // 07487391: camera P of the active game camera (TLS -0x20).
     rows.push((
         0x0748_7391,
@@ -1312,7 +1325,10 @@ fn cpu_sources(
     ring.enter_frame(key);
     for (hash, bytes) in rows {
         let source = match bytes {
-            Ok(b) => Source::Ring(ring.ring.write(&b, b.len() as u64)?),
+            Ok(b) => match checked_row_bytes(&format!("{hash:08x}"), b.len() as u64, max_range) {
+                Ok(_) => Source::Ring(ring.ring.write(&b, b.len() as u64)?),
+                Err(e) => Source::Refused(format!("{e:#}")),
+            },
             Err(e) => Source::Refused(format!("{e:#}")),
         };
         sources.insert(hash, source);
@@ -1342,6 +1358,15 @@ fn classifier(
         .context("cascade renderer")?
         .device
         .clone();
+    let max_range = {
+        let guard = crate::vk_device::lock_renderer_pool()?;
+        let pool = guard.as_ref().context("cascade renderer")?;
+        u64::from(
+            unsafe { pool.owner.instance.get_physical_device_properties(pool.physical) }
+                .limits
+                .max_storage_buffer_range,
+        )
+    };
     let mut sources = std::collections::BTreeMap::new();
     let mut resolved = Vec::new();
     // Read-only scene images (3.1, 3.2), in the stock binder order.
@@ -1404,7 +1429,19 @@ fn classifier(
         },
     );
     // 3.4, 3.5 tail, 3.7, 3.8 CPU rows; A6D779F9 shared with processing.
-    cpu_sources(ctx, t, image, key, owner, &s, tls, &mut sources, &mut resolved)?;
+    cpu_sources(ctx, t, image, key, owner, &s, tls, max_range, &mut sources, &mut resolved)?;
+    sources.insert(
+        0x668C_BC76,
+        match tail_slice(t, image, max_range, &|i, r| crate::startup_prim_grid_roots::dedicated_root(i, r)) {
+            Ok(b) => {
+                super::log_once("cascade-tail-buffer", || {
+                    format!("MV-08 668CBC76 native grid root range={:#x} offset={:#x}", b.range, b.offset)
+                });
+                Source::Root(b)
+            }
+            Err(e) => Source::Refused(format!("{e:#}")),
+        },
+    );
     let e = body::Env {
         t,
         image,
@@ -1813,26 +1850,49 @@ mod tests {
     }
 
     #[test]
-    fn tail_buffer_vsharp_is_read_at_buffer_plus_28() -> Result<()> {
+    fn tail_buffer_binds_the_native_grid_root_with_the_record_stride() -> Result<()> {
+        use ash::vk::Handle;
+        use sv_prim::startup_prim_rawview::RootBacking;
         let mut t = FakeTitle::default();
-        assert!(tail_buffer(&t).is_err());
-        let (buffer, vsharp) = (0x60000, 0x62000);
+        assert!(tail_stride(&t).is_err());
+        let buffer = 0x60000;
         t.put_u64(Addr::Global(SCENE_TAIL_BUFFER), buffer);
-        t.put_u64(Addr::Ptr(buffer + 0x28), vsharp);
-        // sub_92A090 binds *(buffer+0x28) itself; nothing is read at +0x18.
-        t.put_u64(Addr::Ptr(vsharp + 0x18), 0x2454_894c_c244_0f49);
-        // 04238A8A: 0x7080 four-byte elements.
-        for (i, w) in [0x3456_7000u32, 0x0004_0012, 0x7080, 0x5204]
-            .into_iter()
-            .enumerate()
-        {
-            t.put_u32(Addr::Ptr(vsharp + 4 * i as u64), w);
-        }
-        let (r, base, bytes, w) = tail_buffer(&t)?;
-        assert_eq!((r, base, bytes), (vsharp, 0x12_3456_7000, 115_200));
-        assert_eq!(vsharp_stride(w[1]), 4);
+        // *(buffer+0x28) is an embedded view, never read as a V#.
+        t.put_u64(Addr::Ptr(buffer + 0x28), 0x62000);
+        t.put(Addr::Ptr(buffer + 0xC), &0xF004u16.to_le_bytes());
+        assert_eq!(tail_stride(&t)?, 4);
         assert_eq!(buffer_strides(&t, OWNER)[&0x668C_BC76], Ok(4));
+        let root = |size| {
+            move |_: usize, r: usize| {
+                assert_eq!(r as u64, buffer);
+                Some((
+                    RootBacking {
+                        buffer: vk::Buffer::from_raw(7),
+                        base: 0x100,
+                        size,
+                        generation: 1,
+                        lease: Arc::new(()),
+                    },
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                ))
+            }
+        };
+        let slice = tail_slice(&t, 1, 1 << 27, &root(115_200))?;
+        assert_eq!((slice.offset, slice.range), (0x100, 115_200));
+        // Above the device range, or no dedicated root: named refusals.
+        let e = tail_slice(&t, 1, 1 << 10, &root(115_200)).err().unwrap();
+        assert!(format!("{e:#}").contains("maxStorageBufferRange"), "{e:#}");
+        let e = tail_slice(&t, 1, 1 << 27, &|_, _| None).err().unwrap();
+        assert!(format!("{e:#}").contains("no dedicated native grid root"), "{e:#}");
         Ok(())
+    }
+
+    #[test]
+    fn oversized_cpu_row_is_refused_before_allocation() {
+        assert_eq!(checked_row_bytes("x", 0xF0, 1 << 27).unwrap(), 0xF0);
+        let e = checked_row_bytes("668cbc76", 2_753_655_090_602, 1 << 27).unwrap_err();
+        assert!(format!("{e:#}").contains("668cbc76"), "{e:#}");
+        assert!(checked_row_bytes("x", 0, 1 << 27).is_err());
     }
 
     #[test]
