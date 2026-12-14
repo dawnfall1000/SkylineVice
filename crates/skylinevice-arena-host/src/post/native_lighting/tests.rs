@@ -315,9 +315,28 @@ fn pass_plans_follow_stock_order() {
         [("cascade frame", 'N')]
     );
     let tiled = DeferredTiledFrameLighting.plan(&g, &s);
+    {
+        // Row 99 (CS124) follows owner+0x108 == 1 on an enabled scene, not bank bit 2.
+        let mut c = s;
+        c.scene_flags = 1;
+        c.classifier_owner = 0x1000;
+        c.classifier_async = 1;
+        assert!(super::passes::classifier_arm(&c));
+        c.scene_flags = 5;
+        assert!(super::passes::classifier_arm(&c));
+        c.classifier_async = 0;
+        assert!(!super::passes::classifier_arm(&c));
+        c.classifier_async = 1;
+        c.classifier_owner = 0;
+        assert!(!super::passes::classifier_arm(&c));
+        c.classifier_owner = 0x1000;
+        c.scene_flags = 4;
+        assert!(!super::passes::classifier_arm(&c));
+    }
     assert_eq!(tiled.len(), 1);
     assert_eq!(tiled[0].action, Action::Native(NativeStep::TiledFrame {
         parity: s.scene_parity, laser: s.laser,
+        classifier: s.scene_flags & 1 != 0 && s.classifier_owner != 0 && s.classifier_async == 1,
     }));
     assert_eq!(
         actions(&CascadeShadowTileClassification.plan(&g, &s)),

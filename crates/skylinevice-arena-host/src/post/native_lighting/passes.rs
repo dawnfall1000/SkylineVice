@@ -28,7 +28,9 @@ use crate::startup_deferred_tiled_masks::NativeMaskReset;
 pub enum NativeStep {
     /// 019850A0 resolves the remaining list gates from its live child.
     LegacyFrame,
-    TiledFrame { parity: u32, laser: super::title::LaserManager },
+    /// `classifier`: the range-70 row 99 arm (`0643BEE0` at 036A7BC9, CS124) runs this
+    /// frame, so CS124 is a private reader of the sorted 738C9838 upload.
+    TiledFrame { parity: u32, laser: super::title::LaserManager, classifier: bool },
     CascadeFrame { view: u64, cascades: u32, alternate: bool, wait: bool },
     CascadeWait,
     CascadeTiles { parity: u32, flags: u32, owner: u64, asynchronous: u8 },
@@ -204,8 +206,10 @@ pub fn execute(
                 "required lighting step {} has no native owner: {why}",
                 step.step
             ),
-            Action::Native(NativeStep::TiledFrame { parity, laser }) => {
-                recorded += super::light_live::record(ctx, image, *parity, *laser, backend, title)
+            Action::Native(NativeStep::TiledFrame { parity, laser, classifier }) => {
+                recorded += super::light_live::record(
+                    ctx, image, *parity, *laser, *classifier, backend, title,
+                )
                     .context("DeferredTiled_FrameLighting")?;
             }
             Action::Native(NativeStep::CascadeTiles { parity, flags, owner, asynchronous }) => {
@@ -480,9 +484,17 @@ impl LightingPass for DeferredTiledFrameLighting {
     }
     fn plan(&self, _: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         vec![native("tiled frame", NativeStep::TiledFrame {
-            parity: s.scene_parity, laser: s.laser,
+            parity: s.scene_parity, laser: s.laser, classifier: classifier_arm(s),
         })]
     }
+}
+
+/// Row 99 (`0643BEE0` at 036A7BC9, CS124) runs only when `owner+0x108 == 1`
+/// (036A7BA2) on an enabled scene with a classifier owner: the async arms of
+/// [`super::select::shadow_resolve`]. Bank bit 2 only picks reveal versus the
+/// directional finalizer; it does not gate CS124.
+pub(super) fn classifier_arm(s: &LightingSnapshot) -> bool {
+    s.scene_flags & 1 != 0 && s.classifier_owner != 0 && s.classifier_async == 1
 }
 
 /// MV-08 (range 70, seq 87): `RunCascadeShadowTileClassification` 0644AFF0.
