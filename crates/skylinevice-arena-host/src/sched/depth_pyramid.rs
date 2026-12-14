@@ -4,6 +4,7 @@
 //! `u16[phase+0x5E00] & 0x28 == 0x28` gate; see `run_job82`.
 #[path = "depth_pyramid_images.rs"]
 mod depth_pyramid_images;
+use depth_pyramid_images::FirstBlock;
 
 use super::{DECLARATIONS, DEPTH_PYRAMID, PassStages, full_effects};
 use crate::native_geometry::title_mem::{ImageMemory, TitleMemory};
@@ -236,6 +237,22 @@ fn plan(mem: &dyn TitleMemory, image: usize, job: u32) -> Result<Plan> {
     })
 }
 
+/// CS316 (default technique, jobs 66 and 82) binds scene depth at 0 and the
+/// outputs at 1..4 only. Every other first stage is the job 65 CS325..CS337
+/// layout, which needs the rotating input and the CA14DCC1 words.
+fn needs_rotating(first_ordinal: u32) -> bool {
+    first_ordinal != 316
+}
+
+fn first_layout(first_ordinal: u32, rotating: Option<usize>) -> Result<FirstBlock> {
+    if !needs_rotating(first_ordinal) {
+        return Ok(FirstBlock::Cs316);
+    }
+    Ok(FirstBlock::Cs329 {
+        rotating: rotating.context("009331C0 rotating depth inputs missing")?,
+    })
+}
+
 fn push(src: [u32; 2], dst: [u32; 2], first: u8) -> Vec<u32> {
     // Relocated descriptor pointers occupy four dwords and carry no GPU address.
     let mut words = vec![0; 4];
@@ -442,13 +459,25 @@ fn record(
 ) -> Result<String> {
     let plan = plan(mem, image, job)?;
     let (src, dst) = (plan.source.extent, plan.target.extent);
-    let (rotating, words) = crate::sched::startup_instance_culling::capture_depth_inputs()
-        .context("009331C0 rotating depth inputs")?;
+    let first_ordinal = plan
+        .stages
+        .iter()
+        .find_map(|(block, id)| (block.first == 0).then_some(id.ordinal))
+        .context("missing initial depth pyramid block")?;
+    let inputs = if needs_rotating(first_ordinal) {
+        Some(
+            crate::sched::startup_instance_culling::capture_depth_inputs()
+                .context("009331C0 rotating depth inputs")?,
+        )
+    } else {
+        None
+    };
+    let layout = first_layout(first_ordinal, inputs.map(|(entry, _)| entry))?;
     let dimensions = [dst[0], dst[1], src[0], src[1]];
     let mut passes = Vec::with_capacity(plan.stages.len());
     for (block, id) in plan.stages {
         let mut writes = Vec::new();
-        if block.first == 0 {
+        if let (0, Some((_, words))) = (block.first, inputs) {
             let ca: [u8; 20] = words.map(u32::to_le_bytes).as_flattened().try_into()?;
             let cad: [u8; 16] = dimensions.map(u32::to_le_bytes).as_flattened().try_into()?;
             writes.push(constant(ctx, frame, 0, ca).context("depth pyramid CA14DCC1")?);
@@ -458,25 +487,24 @@ fn record(
             depth_pyramid_images::images(
                 mem,
                 image,
-                rotating,
+                layout,
                 plan.source,
                 plan.target,
                 block.first,
                 block.outputs,
             )
-            .with_context(|| {
-                format!(
-                    "CS{} images for {block:?} rotating={rotating:#x}",
-                    id.ordinal
-                )
-            })?,
+            .with_context(|| format!("CS{} images for {block:?} {layout:?}", id.ordinal))?,
         );
         passes.push((id, writes, push(src, dst, block.first), block.groups));
     }
     // Take the identities from the same validated descriptor writes that
     // are moved into the command recorder. A missing work key only prevents
-    // consumer admission and does not change the depth producer.
+    // consumer admission and does not change the depth producer. The CS316
+    // layout has no rotating image and publishes no receipt.
     let pending = (|| -> Result<Receipt> {
+        let FirstBlock::Cs329 { rotating } = layout else {
+            bail!("CS316 first block has no rotating input");
+        };
         let work = mem.u64_at(phase.checked_add(0x760).context("phase work overflow")?)? as usize;
         ensure!(work != 0, "missing job65 work");
         let writes = &passes
@@ -492,10 +520,13 @@ fn record(
             ],
         })
     })();
-    let details = format!(
-        "rotating={rotating:#x} CA14DCC1={words:x?} {}",
-        plan.details
-    );
+    let details = match inputs {
+        Some((rotating, words)) => format!(
+            "rotating={rotating:#x} CA14DCC1={words:x?} {}",
+            plan.details
+        ),
+        None => format!("layout=CS316 {}", plan.details),
+    };
     crate::startup_compute_items::record_depth_pyramid(image, frame, &plan.ready, passes)
         .with_context(|| details.clone())?;
     match pending {
@@ -605,6 +636,22 @@ pub(crate) fn prepare_pending_depth(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn first_layout_follows_the_selected_stage() {
+        // Job 82's default technique selects CS316: no rotating capture.
+        assert!(!needs_rotating(316));
+        assert_eq!(first_layout(316, None).unwrap(), FirstBlock::Cs316);
+        assert_eq!(first_layout(316, Some(5)).unwrap(), FirstBlock::Cs316);
+        for ordinal in 325..=337 {
+            assert!(needs_rotating(ordinal));
+            assert_eq!(
+                first_layout(ordinal, Some(5)).unwrap(),
+                FirstBlock::Cs329 { rotating: 5 }
+            );
+            assert!(first_layout(ordinal, None).is_err());
+        }
+    }
 
     #[test]
     fn pyramid_receipt_expires_on_entry_and_rejects_late_publication() {

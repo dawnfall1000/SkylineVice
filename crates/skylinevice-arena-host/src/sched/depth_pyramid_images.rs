@@ -28,9 +28,21 @@ struct Request {
     input: Input,
 }
 
+/// Binding layout of the first block's stage. Later blocks (CS308..CS311)
+/// ignore it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FirstBlock {
+    /// CS325..CS337 (job 65): rotating sampled image at 2, scene depth at 3,
+    /// outputs at 4..7 (0 and 1 are the CA14DCC1 / CAD86F76 buffers).
+    Cs329 { rotating: usize },
+    /// CS316 (default technique, job 66 / job 82): scene depth at 0, outputs
+    /// at 1..4. No buffers and no rotating input.
+    Cs316,
+}
+
 fn select(
     mem: &dyn TitleMemory,
-    rotating: usize,
+    layout: FirstBlock,
     source: usize,
     target: usize,
     first: u8,
@@ -46,8 +58,19 @@ fn select(
     );
     let array = |va, mip: u8| mem.global_ptr(va + 8 * u32::from(mip));
     let start = if first == 0 {
-        for (binding, backing, input) in [(2, rotating, Input::Rotating), (3, source, Input::Depth)]
-        {
+        let mut inputs = Vec::with_capacity(2);
+        let start = match layout {
+            FirstBlock::Cs329 { rotating } => {
+                inputs.push((2, rotating, Input::Rotating));
+                inputs.push((3, source, Input::Depth));
+                4
+            }
+            FirstBlock::Cs316 => {
+                inputs.push((0, source, Input::Depth));
+                1
+            }
+        };
+        for (binding, backing, input) in inputs {
             ensure!(backing != 0, "missing pyramid {input:?} backing");
             let record = mem.u64_at(
                 backing
@@ -62,7 +85,7 @@ fn select(
                 input,
             })?;
         }
-        4
+        start
     } else {
         let mip = first - 1;
         emit(Request {
@@ -223,7 +246,7 @@ fn write(
 pub(super) fn images(
     mem: &dyn TitleMemory,
     image: usize,
-    rotating: usize,
+    layout: FirstBlock,
     source: Backing,
     target: Backing,
     first: u8,
@@ -232,7 +255,7 @@ pub(super) fn images(
     let mut result = Vec::with_capacity(6);
     select(
         mem,
-        rotating,
+        layout,
         source.key,
         target.key,
         first,
@@ -268,7 +291,7 @@ mod tests {
         }
         let block = |first, outputs| -> Result<Vec<_>> {
             let mut list = Vec::new();
-            select(&mem, 0x10000, 0x20000, 0x30000, first, outputs, |r| {
+            select(&mem, FirstBlock::Cs329 { rotating: 0x10000 }, 0x20000, 0x30000, first, outputs, |r| {
                 list.push((r.binding, r.record, r.mip));
                 Ok(())
             })?;
@@ -285,6 +308,27 @@ mod tests {
                 (7, 0x32003, 3)
             ]
         );
+        let mut cs316 = Vec::new();
+        select(&mem, FirstBlock::Cs316, 0x20000, 0x30000, 0, 4, |r| {
+            cs316.push((r.binding, r.record, r.mip, r.input));
+            Ok(())
+        })?;
+        assert_eq!(
+            cs316,
+            [
+                (0, 0x21000, 0, Input::Depth),
+                (1, 0x32000, 0, Input::Output),
+                (2, 0x32001, 1, Input::Output),
+                (3, 0x32002, 2, Input::Output),
+                (4, 0x32003, 3, Input::Output)
+            ]
+        );
+        let mut later = Vec::new();
+        select(&mem, FirstBlock::Cs316, 0x20000, 0x30000, 4, 4, |r| {
+            later.push((r.binding, r.mip));
+            Ok(())
+        })?;
+        assert_eq!(later, [(0, 3), (1, 4), (2, 5), (3, 6), (4, 7)]);
         assert_eq!(
             block(4, 4)?,
             [
