@@ -1,29 +1,23 @@
-# Boundary-coverage batch: common worker rules (director: orchestrator session)
+# Renderer batch: common worker rules (director: orchestrator session)
 
-- Base: branch `integ/r267` (pushed to kpc; contains main up to 2026-12-11). Create your worktree:
-  `git -C D:/SkylineVice worktree add D:/SkylineVice-wt/<card-id> -b k/<card-id> integ/r267`; work only there.
-  Never touch D:/SkylineVice's working tree (another session has uncommitted edits there). Never `git stash`.
-- Your diagnosis is the census row(s) named in your card: `docs/engine/boundary-coverage/chunks/<chunk>.tsv`
-  (callee, covered_inside, reached, stock_effect, title_stores, native_action, cut, files_to_touch,
-  evidence) and the matching worker task in `<chunk>.md`. Read AGENTS.md and docs/design/renderer-context.md.
-  Implement exactly that. If a row is wrong or incomplete (cut site has a TLS shim, a store is missing,
-  the owner it names does not exist), STOP and `kanban_block` with the exact fact; do not investigate further.
-- Build cache: `CARGO_TARGET_DIR=D:/SkylineVice-wt/r197-u16lanes/target` (touch changed crates; wait on lock).
+- Base: branch `main`. Create your worktree on G: (D: is full):
+  `git -C D:/SkylineVice worktree add G:/sv-wt/<task> -b w/<task> main`; work only there.
+  Never touch D:/SkylineVice's working tree. Never `git stash`. Commit named files only, on your branch.
+- Your diagnosis is the brief you were given plus the documents it names (`docs/engine/boundary-coverage/live-anykyty/specs/*.md`,
+  `docs/engine/boundary-coverage/world62.md` sections). Read AGENTS.md and docs/design/renderer-context.md.
+  Implement exactly that. If the diagnosis is wrong or incomplete (an owner it names does not exist, a stated
+  value contradicts the code, a needed fact is missing), STOP and report the exact fact; do not investigate further.
+- Static reads: `py -3.12 -B tools/zword/retail.py decompile|lookup|site <VA>` (repo root), Hex-Rays `D:/SkylineVice/target/pseudoc/<AA>/<ADDR>.c`.
+- Build cache: `CARGO_TARGET_DIR=G:/sv-target-workers` (shared by workers: wait on the cargo lock; touch the crates you changed).
   Never build into D:/SkylineVice/target/wk-r57.
 - Allowed: `cargo check --release -p <crate> [--tests]`, GPU-free Python installer tests
-  (`unset PYTHONPATH PYTHONHOME`; `py -3.12`; ELF D:/SkylineVice/_decomp/ps5-retail/eboot.elf;
-  baseline PE D:/SkylineVice/target/ps5-boot-current/retail.exe), unicorn thunk emulation, and the stage audit:
-  `py -3.12 -B tools/title-startup/installers/abi/attach_ps5_arena.py D:/SkylineVice/target/ps5-boot-current/retail.exe <out> --arm-c11-aliases --arm-p2-c11-cont`
-  then `py -3.12 -B tools/boot/stage_audit.py <out> <card> armed` (0 ELF stock-byte mismatches; never cut on a
-  converter TLS shim `mov reg, fs:[0]`).
+  (`unset PYTHONPATH PYTHONHOME`; `py -3.12`; ELF D:/SkylineVice/_decomp/ps5-retail/eboot.elf).
   NOT allowed: cargo test, GPU/window fixtures, booting the title. The director runs tests, builds and boots once per batch.
+- Vulkan code: follow the Vulkan spec and best practice (`.Vulkan-Encyclopedia`, skill vulkan-encyclopedia): correct
+  synchronization2 barriers for the actual consumer, no implicit layout assumptions, validation-clean usage.
 - No guards on stock CPU code (AGENTS.md "Let the game's code run"); replay title-visible stores in stock order;
   log once (`sv_core::startup_guard_log::observe_once`) instead of refusing, unless native would draw/bind/free the
   wrong thing or stock would touch the absent renderer context.
-- New exports: append to the export list in `attach_ps5_arena.py`; new symbols go into `retail-1.0-symbols.tsv`.
-  Keep to your files; overlapping list lines are merged by the director.
-- New engine names you establish: add a queue file `docs/engine/boundary-coverage/names/<card-id>.tsv`
-  (`va	name	kind	comment`) for the next canonical IDA batch.
-- Hand off with `kanban_request_review` (summary: branch + commit, files, which census edges are now owned,
-  cargo check / installer test / stage audit output, test commands the director must run, contradictions).
-  Commit named files only.
+- New engine names you establish: add `docs/engine/boundary-coverage/names/<task>.tsv` (`va	name	kind	comment`).
+- Hand off in your final message: branch + commit, files changed, what is now owned, cargo check output, the exact
+  test commands the director must run, and every contradiction with the brief.
