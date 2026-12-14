@@ -28,6 +28,9 @@ mod legacy_prelude;
 mod legacy_items;
 mod legacy_vertices;
 mod cascade_access;
+/// CS123 light arrays (0643B3A0) and row-88 aux state (0643AA30), brief X2.
+#[allow(dead_code)]
+pub(crate) mod classifier_lights;
 mod cascade_processing;
 mod cascade_live;
 mod cascade_reveal_live;
