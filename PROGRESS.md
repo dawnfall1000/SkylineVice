@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zde](docs/engine/boundary-coverage/world62.md#world72zde-component-ripple-rendering) recorded 88 Vulkan shadow draws including 14 of 15 component models. Job 23 stopped on the incomplete first atlas slice. The capture showed loading art.
-- **Next** - Resolve head views A833 and A832 at 06037580. Reuse the ripple bank for the two wind passes with their own selector and material layouts. Ordinary models, billboards and the alternate list also remain before atlas consumption and world presentation.
+- **Last boot** - [world72zdj](docs/engine/boundary-coverage/world62.md#world72zdg-wind-caster-resources) recorded 137 Vulkan shadow draws. Offsets 14 and 18 had no pending callbacks. Job 23 stopped before submission of the first atlas slice. The window showed loading art.
+- **Next** - Resolve the offset 19 billboard selection and the 0634FD60 ordinary models alongside head views A833 and A832 at 06037580 and the 0637BE10 billboard pool. Verify atlas consumption, submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Wind shadow casters
+- [world72zdg through world72zdj](docs/engine/boundary-coverage/world62.md#world72zdg-wind-caster-resources) connected trunk and paired tree passes to the wind maps, ripple bank and GPU selection. Fixed first-use clears before rendering.
+- Epoch 1293 recorded 137 draws. The remaining queue includes 18 alternate arrays, 11 ordinary model callbacks, 3 billboard pool callbacks and one head component. No world submission verified.
+- Focused release tests passed 989 with 17 ignored. Reopened canonical IDA to verify eight named sites and regenerated 16 pseudo-C bodies.
 
 ### 2026-12-14 — Component ripple rendering
 - [world72zdd and world72zde](docs/engine/boundary-coverage/world62.md#world72zde-component-ripple-rendering) connected the shared water surfaces, volume views and rotating ripple rows to pass 67. The three detailed component models now record.

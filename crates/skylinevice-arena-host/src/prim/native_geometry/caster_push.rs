@@ -1,5 +1,6 @@
 //! Array shadow passes place the selector in USER[8] and the base at word 9.
 //! Direct components reserve words 8 and 9 for vertex data and use base 10.
+//! VS6682 keeps that vertex pair, then consumes the list selector at USER[10].
 use super::{BindPlan, proxy_primary};
 use anyhow::{Context, Result, ensure};
 use ash::vk::ShaderStageFlags;
@@ -45,6 +46,50 @@ pub(in crate::native_geometry) fn pack(
             };
         }
         (flags == MESH && dword == 8).then_some(word)
+    })
+}
+
+pub(in crate::native_geometry) fn wind(
+    plan: &mut BindPlan,
+    word: u32,
+    strides: &BTreeMap<u32, u32>,
+) -> Result<Vec<(ShaderStageFlags, u32, Vec<u8>)>> {
+    let stage = plan.stage(MESH)?;
+    const PIXEL: ShaderStageFlags = ShaderStageFlags::FRAGMENT;
+    let paired = plan.value_dwords == [(MESH, 10), (PIXEL, 10), (PIXEL, 11)];
+    if paired {
+        let ps = plan.stage(PIXEL)?;
+        ensure!(
+            ps.push_dwords == 12
+                && ps.user_at == 0
+                && ps.user.len() == 12
+                && ps.user[..10].iter().all(Option::is_some)
+                && ps.user[10..].iter().all(Option::is_none)
+                && ps.strides.is_empty(),
+            "unexpected wind pixel push {ps:?}"
+        );
+    }
+    ensure!(
+        plan.stages.len() == 1 + usize::from(paired)
+            && (paired || plan.value_dwords == [(MESH, 10)])
+            && stage.user_at == 0
+            && stage.user.len() == 11
+            && stage.user[..10].iter().all(Option::is_some)
+            && stage.user[10].is_none()
+            && stage.meshlet_base == Some(11),
+        "unexpected wind caster push {stage:?} values {:?}",
+        plan.value_dwords
+    );
+    pack_fields(plan, strides, 12, |flags, dword| {
+        if paired && flags == PIXEL {
+            return match dword {
+                10 => Some(word),
+                // PS6423 PC10 addresses the first word of the private material row.
+                11 => Some(0),
+                _ => None,
+            };
+        }
+        (flags == MESH && dword == 10).then_some(word)
     })
 }
 
@@ -141,7 +186,7 @@ mod tests {
             user[8] = None;
             values.push((MESH, 8));
         }
-        let stage = StagePlan {
+        let mut stage = StagePlan {
             flags: MESH,
             remap: vec![(5, 15), (7, 17), (8, 18)],
             push_offset: 0,
@@ -155,6 +200,18 @@ mod tests {
             ],
             meshlet_base: Some(base),
         };
+        if base == 11 {
+            stage.user[10] = None;
+            values.push((MESH, 10));
+            let slots = [4, 6, 7, 8, 17, 33];
+            stage.remap = slots.iter().map(|&i| (i, i)).collect();
+            stage.push_dwords = 18;
+            stage.strides = slots
+                .iter()
+                .enumerate()
+                .map(|(i, slot)| (format!("buffer_stride_{slot}"), 12 + i as u32))
+                .collect();
+        }
         let claims = stage.strides.iter().map(|(name, at)| {
             (MESH, format!("push stride {name} (1 dword at {at}): only its typed buffer owner supplies it"))
         }).collect();
@@ -163,6 +220,97 @@ mod tests {
 
     fn fixture() -> BindPlan {
         layout(9)
+    }
+
+    fn paired_wind() -> BindPlan {
+        let mut plan = layout(11);
+        let pixel = ShaderStageFlags::FRAGMENT;
+        let mut user = vec![Some("pointer"); 10];
+        user.extend([None, None]);
+        plan.stages.push(StagePlan {
+            flags: pixel,
+            remap: vec![],
+            push_offset: 72,
+            push_dwords: 12,
+            user,
+            user_at: 0,
+            strides: vec![],
+            meshlet_base: None,
+        });
+        plan.value_dwords.extend([(pixel, 10), (pixel, 11)]);
+        plan
+    }
+
+    #[test]
+    fn wind_shares_selector_with_pixel_and_selects_private_material_start() -> Result<()> {
+        let mut plan = paired_wind();
+        let strides = BTreeMap::from([(4, 4), (6, 4), (7, 64), (8, 48), (17, 24), (33, 4)]);
+        let selector = 0x380016c0;
+        let push = wind(&mut plan, selector, &strides)?;
+        assert!(plan.owner_claims.is_empty());
+        assert_eq!(push.len(), 2);
+        assert_eq!(push[1].0, ShaderStageFlags::FRAGMENT);
+        assert_eq!(push[1].1, 72);
+        assert_eq!(&push[0].2[40..44], &selector.to_le_bytes());
+        assert_eq!(&push[1].2[40..44], &selector.to_le_bytes());
+        assert_eq!(&push[1].2[44..], &[0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn wind_refuses_incomplete_pixel_contract_before_consuming_mesh_claims() {
+        let strides = BTreeMap::from([(4, 4), (6, 4), (7, 64), (8, 48), (17, 24), (33, 4)]);
+        for change in 0..7 {
+            let mut plan = paired_wind();
+            match change {
+                0 => plan.stages[1].user[10] = Some("pointer"),
+                1 => plan.stages[1].user[11] = Some("pointer"),
+                2 => plan.stages[1].user_at = 1,
+                3 => plan.stages[1].push_dwords = 11,
+                4 => plan.stages[1].strides.push(("buffer_stride_0".into(), 12)),
+                5 => plan.value_dwords.truncate(1),
+                _ => plan.stages.truncate(1),
+            }
+            let before = plan.clone();
+            assert!(wind(&mut plan, 0, &strides).is_err(), "case {change}");
+            assert_eq!(plan, before, "case {change}");
+        }
+    }
+
+    #[test]
+    fn wind_keeps_vertex_pair_selector_base_and_six_strides_separate() -> Result<()> {
+        let mut plan = layout(11);
+        let strides = BTreeMap::from([(4, 4), (6, 4), (7, 64), (8, 48), (17, 24), (33, 4)]);
+        let push = wind(&mut plan, 0x380016c0, &strides)?;
+        assert!(plan.owner_claims.is_empty());
+        assert_eq!(push.len(), 1);
+        let words: Vec<_> = push[0]
+            .2
+            .chunks_exact(4)
+            .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+            .collect();
+        assert_eq!(&words[8..], &[0, 0, 0x380016c0, 0, 4, 4, 64, 48, 24, 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn wind_rejects_bad_selector_layout_or_stride_without_consuming_claims() {
+        let strides = BTreeMap::from([(4, 4), (6, 4), (7, 64), (8, 48), (17, 24), (33, 4)]);
+        for change in 0..7 {
+            let mut plan = layout(11);
+            match change {
+                0 => plan.stages[0].user[9] = None,
+                1 => plan.stages[0].user[10] = Some("pointer"),
+                2 => plan.value_dwords[0].1 = 8,
+                3 => plan.stages[0].meshlet_base = Some(10),
+                4 => plan.stages[0].strides[0].1 = 11,
+                5 => plan.stages[0].remap[4].1 = 99,
+                _ => plan.value_dwords.push((ShaderStageFlags::FRAGMENT, 10)),
+            }
+            let before = plan.clone();
+            assert!(wind(&mut plan, 0, &strides).is_err(), "case {change}");
+            assert_eq!(plan, before, "case {change}");
+        }
     }
 
     #[test]

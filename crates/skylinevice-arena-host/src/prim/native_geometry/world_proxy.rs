@@ -56,6 +56,25 @@ pub(crate) fn resource_identity(
     if flags & 0x0280_0000 == 0 {
         return Ok(None);
     }
+    let record = resource_record(mem, proxy)?;
+    resource_with_extension(mem, record, flags)
+}
+
+// 06348A0D..6D uses the same occupied table and the base key, even
+// when 028AC9A0 would subsequently choose a resource extension.
+pub(super) fn caster_key(mem: &dyn TitleMemory, proxy: usize) -> Result<Option<u64>> {
+    if mem.u32_at(at(proxy, RESOURCE_FLAGS)?)? & 0x0080_0000 == 0 {
+        return Ok(None);
+    }
+    let record = resource_record(mem, proxy)?;
+    Ok(Some(if record == 0 {
+        0
+    } else {
+        mem.u64_at(at(record, 0x60)?)?
+    }))
+}
+
+fn resource_record(mem: &dyn TitleMemory, proxy: usize) -> Result<usize> {
     let encoded = mem.u32_at(at(proxy, RESOURCE_HANDLE)?)? & 0x003F_FFFF;
     // Stock maps this sentinel to FFFFFFFF before its unchecked bitmap read.
     // It is not a valid native registry entry and cannot be treated as a miss.
@@ -82,6 +101,14 @@ pub(crate) fn resource_identity(
     } else {
         0
     };
+    Ok(record)
+}
+
+fn resource_with_extension(
+    mem: &dyn TitleMemory,
+    record: usize,
+    flags: u32,
+) -> Result<Option<ResourceIdentity>> {
     let mut result = ResourceIdentity {
         record,
         key: if record != 0 {
@@ -196,6 +223,17 @@ mod tests {
                 override_payload: None,
             }
         );
+    }
+
+    #[test]
+    fn caster_key_distinguishes_unselected_from_zero_and_ignores_extensions() {
+        let mut m = fixture(0x0200_0000);
+        assert_eq!(caster_key(&m, PROXY).unwrap(), None);
+        m.put_u32(PROXY + RESOURCE_FLAGS, 0x0280_0000).unwrap();
+        m.put_u64(PAYLOAD + 8, 0).unwrap();
+        assert_eq!(caster_key(&m, PROXY).unwrap(), Some(0x1122_3344_5566_7788));
+        m.put_u8(BITMAP + 1, 0).unwrap();
+        assert_eq!(caster_key(&m, PROXY).unwrap(), Some(0));
     }
 
     #[test]

@@ -15407,6 +15407,7 @@ va	name	kind
 00926719	ReadBillboardSupplementalRoot	code
 00927180	BindOptionalRotatingSceneView	function
 00927560	BindRetailFrameTexturePairAndRecord	function
+00927FE2	LoadFrameRow922C726E	code
 00928100	BindSharedSceneViewTriplet	function
 009289C0	PublishDeferredTiledSceneBindings	function
 00928D20	BindTemporalSceneAndHistoryInputs	function
@@ -15460,6 +15461,7 @@ va	name	kind
 00931162	ReadRetailCascadeComparisonSemantic	code
 009311AD	PublishRetailCascadeComparisonRecord	code
 00931475	SelectRetailDefaultCascadeTextures	code
+009316C0	BindStandardRdpTexture9970316D	function
 00931B10	PublishRenderPhaseSceneResources	function
 00931DBF	ReadRetailPackedColorForSampleBinding	code
 00932074	SelectWaterGridSampleFor759CFE6F	code
@@ -35414,6 +35416,7 @@ va	name	kind
 0149E878	call_memcpy_149e878	code
 0149E8C2	call_memcpy_149e8c2	code
 0149E9CD	call_memcpy_149e9cd	code
+0149ECD7	PublishFrameRow922C726E	code
 0149ED89	call_memcpy_149ed89	code
 0149EDFA	PublishTerrainItemConstantPointer	code
 0149EE15	CopyTerrainItemFiveViewTail	code
@@ -168884,6 +168887,10 @@ va	name	kind
 063487E4	reference___stack_chk_guard_63487e4	code
 063487F2	CheckCasterArrayProxyEnabled	code
 06348889	reference___stack_chk_guard_6348889	code
+06348A6D	LoadCasterWindResourceKey	code
+06348AE2	BindCasterWindBuffer	code
+06348AF6	SelectCasterWindImageByKey	code
+06348BAC	BindCasterWindImage	code
 06348E40	TestCasterVisibilityStreams	code
 06348ECB	TestCasterPrimaryArrayMask	code
 06348F54	LoadCasterListSliceArgument	code
@@ -171841,6 +171848,7 @@ va	name	kind
 0650A15A	reference___stack_chk_guard_650a15a	code
 0650A334	call___stack_chk_fail_650a334	code
 0650A346	reference___stack_chk_guard_650a346	code
+0650A360	BindWindResourceBufferByKey	function
 0650A540	DrawRetailBillboardIndirectByItemMode	function
 0650AC8E	reference___stack_chk_guard_650ac8e	code
 0650ACFA	call___stack_chk_fail_650acfa	code

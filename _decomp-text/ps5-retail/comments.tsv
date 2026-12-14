@@ -413,6 +413,7 @@ va	kind	text
 00930A20	func_rpt	world70h [c97fc599395b:13] | Direct record BEFBC58 or texture E3D1C88 view at +28 to BED22CC, called by 02349E25.
 00930C20	func_rpt	world70l [8879b900bfd1:16] | 0234A11E publishes BF1A530 wrapper+8 texture+28 at C0369E2 to both domains.
 00930E30	func_rpt	world66q [1fa8eb87cdc1:6] | Select opposite parity scene row and bind shared sampled views. Includes 78262FB4 at 00931162. Both low scene flags and wrapper identity matter.
+009316C0	func_rpt	world72zdg [388d99a1e16d:7] | Publish the supplied texture +28 under C036B2C. Callers 00924BDB and 0648EDA6 select C02F0E8. VS6682 reads USER2+5C0h at PC17F8.
 00931B10	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.texture: renderer grcore.texture function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; refs RetailPackedSceneColorPassEnabled@0BE85DDC; refs TemporalReconstructionInputReference28@0D6FABE0 | graph-neighbour renderer seeds 0)\nworld70a [8b4b05d2a26f:2] | MainView callbacks 0648E8A0 and 0648E8D0 pass BF04DF8. Phase discriminator at +8 controls the BC851C9B texture selection at 00931FB3.
 00932BB0	func_rpt	world70h [c97fc599395b:10] | 02349DD8 passes C167830. Graphics C3 object+370 and C0 texture selected through lane E6B6FEC. Active branch also publishes ID at +31E.
 00933190	func_rpt	world63z [98d89302c144:2] | Loads context from TLS -28h and calls 009331C0. Static route only.
@@ -4377,6 +4378,7 @@ va	kind	text
 06506980	func_rpt	rmap r63: rmap[globals|inferred] grcore.context: Writes or atomically updates ActiveCamera (evidence: 065072BA W/tls -0x20)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 06506A07>0023F890 RecordResourceAccessBookkeeping, 06506FF8>08F66580 plt_strlen_8f66580, 06507039>08F67840 plt_memcpy_8f67840; literal 06507023>09C6291D '_draw'; interior 06506991 reference___stack_chk_guard_65069)
 065086E0	func_rpt	rmap r63: rmap[sweep-60|inferred] render.scene: Run weathering 3D alias access (evidence: 0650872B loads tracked alias view; existing name and weathering context; direct 0650879F>0023F890 RecordResourceAccessBookkeeping, 06508995>0633B760 RunRetailWeatheringFrameDriver_Candidate, 06508718>0120ACB0; data 06508)
 06509020	func_rpt	rmap r63: rmap[globals|inferred] grcore.context: Writes or atomically updates ActiveCamera (evidence: 065094AA W/tls -0x20)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 065094F6>0023F890 RecordResourceAccessBookkeeping, 065095DE>08F68A00 plt___stack_chk_fail_8f68a00, 0650906F>011E6BB0; data 06509031>0A3E9FA8, 06509038>0A3E9CC0; interior 06509031 reference___stack_chk_guard_650903)
+0650A360	func_rpt	world72zdg [388d99a1e16d:2] | Full 64-bit key in RDI. Probe D6FF2E0 with D6FF2D8 buckets of 110h bytes and 16-byte entries. Select entry+8 or D6FF2C8 on miss. Feed the owner +28 view to 1948E9AA.
 0650A540	func_rpt	rmap r63: rmap[agc-device|verified] render.scene: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00014620 EmitRetailDrawIndirectStateFlush_146, 00071980 EmitRetailDrawIndexIndirectStateFlus, 011F7180 RolloverRendererCommandContext; 1 callers)\nrmap[sweep-60|inferred] render.drawlist: Draw billboard indirect by item mode (evidence: Existing exact analyst name; direct 0650A662>00014620 EmitRetailDrawIndirectStateFlush_14620, 0650A7CC>00071980 EmitRetailDrawIndexIndirectStateFlush_71980, 0650A948>011F7180 RolloverRendererCommandContext; callers 06348)
 0650BE50	func_rpt	rmap r63: rmap[environment|inferred] render.water: shared release helper (evidence: callers 0650BFB0,0650FED0)\nrmap[sweep-60|inferred] unknown-renderer: Unresolved function; no supported semantic rename (evidence: direct 0650BE60>039CED50; callers 0650FED0@0650FEE8, 0650BFB0@0650BFC0; data 0650BE54>0BF63DA0, 0650BE70>0BF63DA8; ELF FDE 09680CA8, IDA end 0650BFA6; [0650BE50,0650BFA6); 64 decoded instructions)
 0650BFB0	func_rpt	rmap r63: rmap[environment|inferred] render.water: water system (re)init: releases views, WaterSystem_InitResources, water_combined_reflections (02998C80), shallow water recreate (evidence: callees WaterSystem_InitResources,02998C80,06157B40,062C8AA0,062C7DE0; caller 041E2DC0)\nrmap[sweep-60|inferred] render.water: Unresolved function; no supported semantic rename (evidence: Inferred local ownership: same writable storage 0650BFCA>0BF68288, 0650C028>0BF68280, 0650C044>0BF68C60, 0650C04F>0BF68C58, 0650C0AD>0BF68C50 as anchors 0650C910, 0650FED0; not a canonical class identity; direct 0650C00B)\nr66 [r62-w2-03] Role/alias: WaterRecreateRegularCallback_0650BFB0. Inferred.
@@ -35908,6 +35910,7 @@ va	kind	text
 00926442	line_rpt	world70k [17f3cd0c5c50:7] | EDI zero takes 025EA148 graphics branch. The nonzero resource declarations belong to a different operation.
 0092645A	line_rpt	world70k [17f3cd0c5c50:9] | Receiver [BF68970], dispatch through [BF63EE0]+80. Constructor 062D5F02 installs A34E100. ELF relocation A34E180 adds 062D9EB0.
 00926719	line_rpt	world65v [308903cea18a:20] | 0BF2AF00 with embedded view selected at 00926725.
+00927FE2	line_rpt	world72zdg [388d99a1e16d:8] | Use C2FCF50 as a single 18h stride record under the semantic at C2FCF58. VS6682 reads USER2+300h at PC096C.
 00929083	line_rpt	world66p [3666175b4de1:3] | Load texture selected by 36529973 lookup. Its +28h record feeds access bookkeeping and the frame texture slot.
 009290BE	line_rpt	world66p [3666175b4de1:4] | Class 0 12A7C75B word. Zero skips the context store.
 009290FC	line_rpt	world66p [3666175b4de1:5] | Texture record to context+40h+8*(semantic>>2). Equal record skips replacement. Low semantic bits select dirty flag.
@@ -64652,6 +64655,7 @@ va	kind	text
 0149E878	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149E8C2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149E9CD	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
+0149ECD7	line_rpt	world72zdg [388d99a1e16d:9] | Publish allocation to C2FCF50 then copy 16 plus 8 bytes. Consumer 00927FE2 selects this frame row.
 0149ED89	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0149EDFA	line_rpt	world66z [def0c202e681:17] | Stores the returned buffer pointer to 0C36F598 before copying the first 16 bytes.\nworld70i [60b941b42696:5] | 0149EDAE requests 1Ch bytes. Two overlapping 16-byte copies from F560 and F56C cover all 28 bytes including readiness at +18h.
 0149EE15	line_rpt	world70i [60b941b42696:6] | Second store at allocation+C copies the indirection ID, feedback ID and trailing control words through +1Bh.
@@ -234121,6 +234125,10 @@ va	kind	text
 063487E4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063487F2	line_rpt	world72zcp [afd32259d337:2] | Range 54 slot 6. Skip on +335 bit 1 or zero count at +228. Flags +2D0 and list kind gate the primary and alternate arrays separately.
 06348889	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+06348A6D	line_rpt	world72zdg [388d99a1e16d:3] | Use the occupied proxy+100 registry record +60. Key zero for absent record. Flag bit 23 of proxy+123 gates both wind publications.
+06348AE2	line_rpt	world72zdg [388d99a1e16d:4] | Pass R15 to 0650A360 before the image lookup. Observed VS6682 buffer semantic 1948E9AA at USER4 field zero.
+06348AF6	line_rpt	world72zdg [388d99a1e16d:5] | Probe CC65B40 using CC65B38 buckets of 190h bytes and 24-byte entries. Match 7-bit tag and full R15 key. Fall back to CC65B20 only on miss.
+06348BAC	line_rpt	world72zdg [388d99a1e16d:6] | Load 569D8396 semantic at CC65B58 and selected texture +28. VS6682 reads USER4+90h at PC0AB4 and samples a 1D view at PC0AFC.
 06348E40	line_rpt	world72zcx [0b3617f516ac:2] | 063487D0 tests bit 10 of object+334 before the list at 06348F7A. Set branches to 0634B1AE and rejoins at 06348E4A.
 06348ECB	line_rpt	world72zcp [afd32259d337:3] | Parameters +29 must equal one. On the job 23..26 path choose selector zero or worker two before the 001A8C70 call at 06348F7A.
 06348F54	line_rpt	world72zct [d7d1161e3ed6:2] | Range 54 DrawParams+4 selects the slice for 001A8C70. Same source at 06348FC1.

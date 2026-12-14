@@ -1,4 +1,4 @@
-//! PS1984 reads its material at USER[9] from A150. The caller has separated
+//! PS1984 and PS6423 read A150 at USER[9] and USER[11] respectively. The caller has separated
 //! this pixel record from the mesh queue that shares the original slot.
 use super::{
     BindPlan, DescriptorResource, DescriptorWrite, NativeBinding, Packet, PassUserData, Source,
@@ -15,6 +15,12 @@ use ash::vk;
 
 const PIXEL: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
 
+// The same pass is shared by standard, vehicle-clip and camera-facing
+// effects. Their material publication and fixed state remain effect-local.
+pub(super) fn tree_pair(pass: usize, mesh: u32, pixel: Option<u32>) -> bool {
+    matches!((pass, mesh, pixel), (26, 6401 | 6471, Some(6423)))
+}
+
 fn verify(packet: &Packet) -> Result<PassUserData> {
     let plan = &packet.plan;
     let linked = &packet
@@ -29,10 +35,29 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
     let pass = entry
         .pass(packet.selector as usize, packet.relative as usize)
         .context("missing mounted alpha pass")?;
+    let PassStages::Graphics {
+        vertex,
+        fragment: Some(pixel),
+        ..
+    } = &pass.stages
+    else {
+        bail!("missing caster alpha mesh or pixel stage")
+    };
+    let (mesh_key, pixel_key, scalar) = match (plan.name, plan.pass_ordinal) {
+        ("prop_batch", 35) => (
+            (0, 1850, 0x758f_5572_d4d6_10e1u64),
+            (1, 1984, 0x6548_1def_4090_dcf1u64),
+            8,
+        ),
+        (_, pass) if tree_pair(pass, vertex.ordinal, Some(pixel.ordinal)) => (
+            (0, vertex.ordinal, 0x44de_197f_8e4e_c60c),
+            (1, 6423, 0xbf92_e745_4832_86c0),
+            10,
+        ),
+        _ => bail!("unknown alpha pair"),
+    };
     ensure!(
-        plan.name == "prop_batch"
-            && plan.pass_ordinal == 35
-            && entry.ordinal == plan.effect_ordinal
+        entry.ordinal == plan.effect_ordinal
             && pass.ordinal == plan.pass_ordinal
             && linked.effect == plan.name
             && linked.ordinal == plan.pass_ordinal,
@@ -40,18 +65,7 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
         plan.name,
         plan.pass_ordinal
     );
-    let PassStages::Graphics {
-        vertex,
-        fragment: Some(pixel),
-        ..
-    } = &pass.stages
-    else {
-        bail!("missing prop alpha mesh or pixel stage")
-    };
-    for (stage, expected) in [
-        (*vertex, (0, 1850, 0x758f_5572_d4d6_10e1u64)),
-        (*pixel, (1, 1984, 0x6548_1def_4090_dcf1)),
-    ] {
+    for (stage, expected) in [(*vertex, mesh_key), (*pixel, pixel_key)] {
         let input = sv_shader::fxdb::pass_stage_input(&plan.readiness, &pass.stages, stage)?;
         let actual = (stage.family, stage.ordinal, sv_shader::fnv1a64(input.code));
         ensure!(
@@ -61,7 +75,7 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
     }
     let user = PassUserData::from_link_bytes(linked.user)?;
     ensure!(
-        linked_scalar_window(&linked.user) == Some((8, 2)) && user.block_owner(2) == Some(0),
+        linked_scalar_window(&linked.user) == Some((scalar, 2)) && user.block_owner(2) == Some(0),
         "unexpected alpha caster scalar window {:?}",
         linked.user
     );
@@ -165,6 +179,16 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tree_aliases_require_pass_and_paired_pixel() {
+        assert!(tree_pair(26, 6401, Some(6423)));
+        assert!(tree_pair(26, 6471, Some(6423)));
+        assert!(!tree_pair(25, 6401, Some(6423)));
+        assert!(!tree_pair(26, 6471, None));
+        assert!(!tree_pair(26, 6471, Some(1984)));
+        assert!(!tree_pair(26, 6682, Some(6423)));
+    }
 
     fn scalar(id: u8, bytes: &[u8]) -> MaterialOp {
         MaterialOp::PendingScalar {

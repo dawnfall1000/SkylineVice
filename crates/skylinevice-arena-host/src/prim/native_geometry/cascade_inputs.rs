@@ -7,7 +7,7 @@ mod cascade_ped;
 #[path = "cascade_pixel.rs"]
 mod cascade_pixel;
 #[path = "cascade_ripple.rs"]
-mod cascade_ripple;
+pub(in crate::native_geometry::depth_lists) mod cascade_ripple;
 #[path = "cascade_roots.rs"]
 mod cascade_roots;
 use super::super::depth_frame_rows;
@@ -396,6 +396,15 @@ pub(super) fn bound(
         }
         other => bail!("graphics table {other:?}"),
     };
+    native_write(b, native, strides, limits)
+}
+
+pub(super) fn native_write(
+    b: &PlannedBinding,
+    native: NativeBinding,
+    strides: &mut BTreeMap<u32, u32>,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<DescriptorWrite> {
     binder::check_native(b, &native)?;
     if let NativeBinding::Buffer { element_stride, .. } = &native {
         if let Some(stride) =

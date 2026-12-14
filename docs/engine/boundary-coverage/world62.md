@@ -3692,3 +3692,32 @@ The water publisher and shadow reader share the 00938B10 selection logic. Shadow
 ### Remaining wind work
 
 The mounted VS6682 and VS6471 wind loops also read 90h rows at +8Ch. Check both sample sites at PC14A8/2CB8 and PC16F8/2EA4 respectively. These passes use a different mesh relocation and USER10 selector. VS6682 still needs A101, A611, B612, B24, the ripple array and sampler handling. Keep the paired tree material and queue word distinct from the mesh-only trunk. Resolve the 06037580 head branch separately.
+
+## world72zdg wind caster resources
+
+The 063487D0 array path selects a wind key before 06348F7A calls 001A8C70. At 06348A0D..6D the occupied proxy+100 record supplies the full key at +60. Missing records select key zero. Bit 23 at proxy+123 gates the two publications. This path uses the base key even when 028AC9A0 would select a resource extension.
+
+| Consumer | Engine selection | Vulkan input |
+|---|---|---|
+| A611, hash 1948E9AA | 0650A360 probes D6FF2E0 with 110h buckets and 16-byte entries. D6FF2C8 is the miss owner. | Retain the selected buffer window and its element stride. |
+| B612, hash 569D8396 | 06348AF6 probes CC65B40 with 190h buckets and 24-byte entries. CC65B20 is the miss owner. | VS6682 PC0AB4 and PC0AFC require the selected one-dimensional view. |
+| A101, hash 922C726E | 0149ECD7 publishes 24 bytes to C2FCF50. 00927FE2 selects this record. | Read one element at stride 24. |
+| B24, hash 9970316D | 00924BDB and 0648EDA6 pass C02F0E8 to 009316C0. | Retain the 2D sampled view at owner+28. |
+
+Both maps compare all matching tags against the 64-bit key in ascending lane order before testing for the 80h empty marker. A matched null owner remains null. [Eight named sites](world72zdg-names.tsv) passed [ELF and IDA reopen verification](world72zdg-verify.tsv). All 16 affected pseudo-C bodies regenerated. The eight query copies and the Zword name store were refreshed.
+
+The mounted trunk_wind pass 37 VS6682 and trees_standard_wind pass 26 VS6471 use USER10 for the selector and push word 11 for the meshlet base. PC0130 tests bit 27. PC01E4..0208 indexes A150 with the low 27 bits and extracts the group limit. The row stays on the GPU. The ripple constants, records, plane, image bank and count relocate to mesh bindings 18, 30, 29, 13 and 39. The four global sampler slots are 65, 64, 66 and 67.
+
+Normal boot world72zdg recorded 87 shadow draws. The first trunk pipeline reached descriptor preparation. Binding 22 selected an R8_UNORM surface without a tracked writer. The first-read path interpreted device support for dynamic rendering as an open render scope. In caster_draw the descriptor barriers run before begin_selected_mesh_rendering. Graphics preparation now identifies that pre-pass point explicitly, preserves feedback checks and consumes the pending owner clear or the existing first-read initialization. Generic callers retain their conservative scope check.
+
+For the paired tree pass, PS6423 PC0004..0038 reads its own A150 material word at USER11 and uses the resulting T32 index with sampler 67. The binder separates the fragment record from the mesh selection, rewrites the private texture index and supplies byte offset zero without modifying the shared engine row.
+
+Normal boot world72zdh recorded the R8_UNORM 64×64 first-use clear before sampling, then 115 shadow draws. The offset 14 queue had no pending callbacks. One offset 18 batch built one of two pipelines. The second program was trees_camera_facing_wind pass 26. The mounted VS6401 and VS6471 binaries both hash to SHA-256 `91a0a1d6616aeb6200b16037fd15c8e3d1058ec33e8aa02004a150bd232a776c` and both use PS6423. Normal boot world72zdi recorded 131 draws and exposed a third alias, trees_standard_vehicle_clip_wind, in the one remaining offset 18 callback. The archive confirms VS6471 with PS6423 again. The binder now selects the contract by pass and stage pair and verifies both mounted hashes, the original linked effect and the scalar window before recording. The exact material and fixed state remain local to the selected effect.
+
+The final normal boot world72zdj passed the staged boundary and alias checks and recorded 137 shadow draws at epoch 1293. The offset 14 and 18 queues had no pending callbacks. The first sampled R8_UNORM surface was initialized before rendering. Job 23 at 011EEE70 still refused the incomplete slice. The pending map contained 18 alternate array calls at offset 19, 11 ordinary calls at offsets 0 and 16, 3 billboard pool calls at offset 16 and the head component missing A833 and A832. List populations vary between boots. The capture showed loading art. World submission, GPU completion and presentation remain unverified.
+
+### Alternate billboard path
+
+For offset 19, follow 06349000 through 06349184 before selecting a draw. The retry gate at 06348E8F..8EAD excludes job 23, so the first matching owner and selector zero is decisive here. The table at BF2AF78 uses 90h buckets. After matching the low 22 bits, read the index at bucket +14h + 8 times the selected lane. The record starts at BF2AF68's pointer plus E0h times that index. Check the special path at 0634AD5E before interpreting an absent table. The two draw sites and shell ownership are described in [the row 180 owner](../../../crates/skylinevice-arena-host/src/sched/startup_row180_ph_g2.rs).
+
+The local billboard_nobump archive entry is effect 6. Techniques 21 through 24 select wdcascade_draw, wdcascadeWind_draw, wdcascadeVsplit_draw and wdcascadeVsplitWind_draw respectively. The mesh ordinals are 14 through 17, paired with PS19 for the first two and PS20 for the latter two. Verify the live choice separately. The shared side contains 1948E9AA at field zero and 314B8C17 at field 12. Do not copy the trunk pass field offsets.

@@ -1,5 +1,9 @@
 //! 001AD5D0. Keep queue selection, instance streams and per-slice indices
 //! separate from the direct model transform path.
+#[path = "caster_wind.rs"]
+mod caster_wind;
+#[path = "caster_wind_map.rs"]
+mod caster_wind_map;
 use super::super::{
     caster_indices, caster_segment,
     caster_sources::{self, Source as Stream},
@@ -125,11 +129,28 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         caster_segment::select(m, source, lane, slice, base, packet.item)?;
     let (args, word) =
         proxy_primary::arguments(m, source, segment, shift)?.context("absent private arguments")?;
+    let lowered = &program.pass.mesh().lowered;
+    let fragment = program
+        .pass
+        .stages
+        .iter()
+        .find(|s| s.flags == vk::ShaderStageFlags::FRAGMENT);
+    let tree = super::caster_alpha::tree_pair(
+        packet.plan.pass_ordinal,
+        lowered.key.ordinal,
+        fragment.map(|s| s.lowered.key.ordinal),
+    );
+    let wind = tree || caster_wind::selected(packet)?;
     let nested = program.bank_offsets.is_some();
     let offsets = if let Some(offsets) = program.bank_offsets {
         offsets
     } else {
-        ensure!(word == 0, "list word {word:x} requires a queue variant");
+        // VS6471 and VS6682 PC0130/01E4..0208 index A150 directly by the
+        // low 27 bits when bit 27 selects the list. No typed queue load.
+        ensure!(
+            word == 0 || (wind && word & 0x1800_0000 == 0x1800_0000),
+            "list word {word:x} requires a queue variant"
+        );
         let entry = packet
             .plan
             .readiness
@@ -141,20 +162,20 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         proxy_contract::offsets(&packet.plan.readiness, entry, pass)?
     };
     let programs: Vec<_> = program.pass.stages.iter().map(|s| s.program()).collect();
-    let lowered = &program.pass.mesh().lowered;
     let mut template = linked.plan.clone();
-    let alpha = if packet.plan.name == "prop_batch"
-        && packet.plan.pass_ordinal == 35
-        && lowered.key.ordinal == 1850
-    {
-        let pixel = program
-            .pass
-            .stages
-            .iter()
-            .find(|s| s.flags == vk::ShaderStageFlags::FRAGMENT)
-            .context("missing alpha test")?;
+    let alpha_stage = match (
+        packet.plan.name,
+        packet.plan.pass_ordinal,
+        lowered.key.ordinal,
+    ) {
+        ("prop_batch", 35, 1850) => Some(1984),
+        _ if tree => Some(6423),
+        _ => None,
+    };
+    let alpha = if let Some(expected) = alpha_stage {
+        let pixel = fragment.context("missing alpha test")?;
         ensure!(
-            pixel.lowered.key.ordinal == 1984 && offsets.0 == 0x3a0,
+            pixel.lowered.key.ordinal == expected && offsets.0 == 0x3a0,
             "caster pixel or shared field changed"
         );
         Some(proxy_bank::split_lod_record(
@@ -183,12 +204,26 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         )?);
     }
     let mut errors = Vec::new();
+    if wind {
+        match caster_wind::samplers(image, &user, &mut plan, &programs) {
+            Ok(w) => writes.extend(w),
+            Err(e) => errors.push(format!("wind samplers {e:#}")),
+        }
+    }
     let mut strides = BTreeMap::new();
     let mut command = None;
     let (_, enabled) = super::super::depth_pipeline::renderer()?;
     let queue = services::with_job_recording(&mut |rec| {
         ensure!(rec.key == Some(camera.frame), "caster frame changed");
         let rows = startup_instance_culling::proxy_rows(image, rec, table, args)?;
+        if wind && word != 0 {
+            let index = u64::from(word & 0x07ff_ffff);
+            ensure!(
+                (index + 1) * 4 <= rows.selection.range,
+                "wind selection row {index} exceeds {} bytes",
+                rows.selection.range
+            );
+        }
         let mut owner = template.clone();
         let extra = if nested {
             proxy_bank::bind(
@@ -213,6 +248,9 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
     let mut pair = None;
     for b in &plan.bindings {
+        if b.immutable.is_some() || (wind && matches!(b.binding, 13 | 18 | 30 | 39)) {
+            continue;
+        }
         if private.contains(&b.binding) || writes.iter().any(|w| w.binding == b.binding) {
             continue;
         }
@@ -222,6 +260,11 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 if role != Role::Transform {
                     return common(packet, camera, role, b, &limits);
                 }
+            }
+            if wind
+                && let Some(native) = caster_wind::input(m, image, obj, key, b, &plan, &programs)?
+            {
+                return cascade_inputs::native_write(b, native, &mut strides, &limits);
             }
             if key.table == Table::A
                 && let Some((native, expected)) =
@@ -304,8 +347,17 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             Err(e) => errors.push(format!("binding {} {:?}: {e:#}", b.binding, b.slot)),
         }
     }
-    let push = caster_push::pack(&mut plan, word, &strides)
-        .with_context(|| format!("strides={strides:?} inputs={errors:?}"))?;
+    let push = if wind {
+        if let Err(e) =
+            cascade_inputs::cascade_ripple::wind(m, packet, &mut plan, &mut writes, &limits)
+        {
+            errors.push(format!("wind ripple {e:#}"));
+        }
+        caster_push::wind(&mut plan, word, &strides)
+    } else {
+        caster_push::pack(&mut plan, word, &strides)
+    }
+    .with_context(|| format!("strides={strides:?} inputs={errors:?}"))?;
     let command = (|| -> Result<_> {
         ensure!(errors.is_empty(), "caster inputs {errors:?}");
         for b in &plan.bindings {
@@ -327,7 +379,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             plan,
             writes,
             push,
-            selector_dword: 8,
+            selector_dword: if wind { 10 } else { 8 },
         },
         command,
     })

@@ -1478,7 +1478,9 @@ fn initialise_unwritten(rec: &mut Recording<'_>, image_base: usize, binding: &Na
     let NativeBinding::Image { image, format, extent, usage, clear, lease, .. } = binding else {
         bail!("native buffer used as an image");
     };
-    ensure!(!rec.dynamic_rendering, "{}", scope_open_message(image));
+    // The calling read decision has established that transfers are legal.
+    // dynamic_rendering is a device capability and stays set between passes.
+    ensure!(!in_open_scope(image_base, *image)?, "{}", feedback_message(image));
     ensure!(
         usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
         "native image {image:?} ({format:?}) was read before any tracked producer wrote it and lacks TRANSFER_DST for its first-use clear"
@@ -1648,9 +1650,33 @@ pub(crate) fn use_streamed_suffix(rec: &mut Recording<'_>, image_base: usize, bi
     Ok(())
 }
 
-pub(crate) fn use_graphics_image(
+fn use_graphics_image(
     rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse,
     pre_raster: vk::PipelineStageFlags2,
+) -> Result<()> {
+    // Generic users do not supply a guaranteed pre-pass point. Preserve
+    // their existing conservative treatment of a possible active scope.
+    let scope = if rec.dynamic_rendering { ReadPoint::Unknown } else { ReadPoint::BeforeRendering };
+    use_graphics_image_at(rec, image_base, binding, usage, pre_raster, scope)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ReadPoint {
+    BeforeRendering,
+    Unknown,
+}
+
+impl ReadPoint {
+    fn first_sample(self, attached: bool) -> FirstRead {
+        first_read_decision(false, true, attached || matches!(self, Self::Unknown), attached)
+    }
+}
+
+/// BeforeRendering requires that the caller has not begun dynamic rendering
+/// on this command buffer. The graphics draw preparer owns that ordering.
+pub(crate) fn use_graphics_image_at(
+    rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse,
+    pre_raster: vk::PipelineStageFlags2, point: ReadPoint,
 ) -> Result<()> {
     let NativeBinding::Image { role, image, format, lease, .. } = binding else {
         bail!("native buffer used as an image");
@@ -1667,7 +1693,7 @@ pub(crate) fn use_graphics_image(
         if *role != ImageRole::Sampled {
             prepare_attachment(rec, image_base, binding)?;
         } else if read {
-            match first_read_decision(false, true, rec.dynamic_rendering, in_open_scope(image_base, *image)?) {
+            match point.first_sample(in_open_scope(image_base, *image)?) {
                 // r306: a registered fresh target is initialised from its queue entry (owner's
                 // clear); anything else keeps r304's binding-clear initialisation.
                 FirstRead::Initialise => {
@@ -2384,6 +2410,15 @@ mod first_read_tests {
     fn attachment_of_open_scope_is_a_feedback_loop() {
         assert_eq!(first_read_decision(true, true, true, true), FirstRead::FeedbackLoop);
         assert_eq!(first_read_decision(false, true, true, true), FirstRead::FeedbackLoop);
+    }
+
+    #[test]
+    fn pre_pass_images_can_initialize_without_masking_attachment_feedback() {
+        assert_eq!(ReadPoint::BeforeRendering.first_sample(false), FirstRead::Initialise);
+        assert_eq!(ReadPoint::Unknown.first_sample(false), FirstRead::ScopeOpen);
+        for point in [ReadPoint::BeforeRendering, ReadPoint::Unknown] {
+            assert_eq!(point.first_sample(true), FirstRead::FeedbackLoop);
+        }
     }
 
     #[test]

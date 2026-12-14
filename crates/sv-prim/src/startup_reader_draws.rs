@@ -767,7 +767,8 @@ fn prepare_graphics_images(
                 return Ok(());
             }
         }
-        chokes::use_graphics_image(rec, image, binding, layout_use, pre_raster)
+        chokes::use_graphics_image_at(rec, image, binding, layout_use, pre_raster,
+            chokes::ReadPoint::BeforeRendering)
     };
     for write in writes {
         match &write.resource {

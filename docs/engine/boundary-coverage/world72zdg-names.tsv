@@ -1,0 +1,9 @@
+va	name	kind	comment
+0650A360	BindWindResourceBufferByKey	function	Full 64-bit key in RDI. Probe D6FF2E0 with D6FF2D8 buckets of 110h bytes and 16-byte entries. Select entry+8 or D6FF2C8 on miss. Feed the owner +28 view to 1948E9AA.
+06348A6D	LoadCasterWindResourceKey	code	Use the occupied proxy+100 registry record +60. Key zero for absent record. Flag bit 23 of proxy+123 gates both wind publications.
+06348AE2	BindCasterWindBuffer	code	Pass R15 to 0650A360 before the image lookup. Observed VS6682 buffer semantic 1948E9AA at USER4 field zero.
+06348AF6	SelectCasterWindImageByKey	code	Probe CC65B40 using CC65B38 buckets of 190h bytes and 24-byte entries. Match 7-bit tag and full R15 key. Fall back to CC65B20 only on miss.
+06348BAC	BindCasterWindImage	code	Load 569D8396 semantic at CC65B58 and selected texture +28. VS6682 reads USER4+90h at PC0AB4 and samples a 1D view at PC0AFC.
+009316C0	BindStandardRdpTexture9970316D	function	Publish the supplied texture +28 under C036B2C. Callers 00924BDB and 0648EDA6 select C02F0E8. VS6682 reads USER2+5C0h at PC17F8.
+00927FE2	LoadFrameRow922C726E	code	Use C2FCF50 as a single 18h stride record under the semantic at C2FCF58. VS6682 reads USER2+300h at PC096C.
+0149ECD7	PublishFrameRow922C726E	code	Publish allocation to C2FCF50 then copy 16 plus 8 bytes. Consumer 00927FE2 selects this frame row.

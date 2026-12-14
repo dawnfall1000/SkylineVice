@@ -1,9 +1,57 @@
 //! VS1631 and VS1228 have identical ripple loops. PC12F0 reads the constants,
 //! PC1868 the records. PC19CC..1A38 selects the 90h row, loads +8C and
-//! indexes its T32 image. Keep the engine rows private to the draw.
+//! indexes its T32 image. VS6682 repeats this at PC1434..14A8 and
+//! PC2C44..2CB8. Keep the engine rows private to the draw.
 use super::*;
 use crate::native_geometry::mesh_route::{model_material, proxy_bank};
 use sv_shader::{BindingDetail, ImageDim};
+
+#[derive(Clone, Copy)]
+struct Layout {
+    constants: u32,
+    records: u32,
+    plane: u32,
+    array: u32,
+    count: u32,
+}
+
+const COMPONENT: Layout = Layout {
+    constants: 12,
+    records: 21,
+    plane: 20,
+    array: 22,
+    count: 31,
+};
+
+const WIND: Layout = Layout {
+    constants: 18,
+    records: 30,
+    plane: 29,
+    array: 13,
+    count: 39,
+};
+
+impl Layout {
+    fn bank(self) -> [(u32, vk::DescriptorType, BindingDetail); 2] {
+        [
+            (
+                self.array,
+                vk::DescriptorType::SAMPLED_IMAGE,
+                BindingDetail::RuntimeSampledImageArray {
+                    entry_bytes: 32,
+                    dim: ImageDim::D2,
+                },
+            ),
+            (
+                self.count,
+                vk::DescriptorType::STORAGE_BUFFER,
+                BindingDetail::RuntimeSampledImageCount {
+                    array_binding: self.array,
+                },
+            ),
+        ]
+    }
+}
 
 pub(super) fn prepare(
     mem: &dyn TitleMemory,
@@ -11,9 +59,36 @@ pub(super) fn prepare(
     out: &mut Inputs,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<()> {
+    bind(
+        mem,
+        packet,
+        &mut out.plan,
+        &mut out.writes,
+        limits,
+        COMPONENT,
+    )
+}
+
+pub(in crate::native_geometry::depth_lists) fn wind(
+    mem: &dyn TitleMemory,
+    packet: &Packet,
+    plan: &mut BindPlan,
+    writes: &mut Vec<DescriptorWrite>,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<()> {
+    bind(mem, packet, plan, writes, limits, WIND)
+}
+
+fn bind(
+    mem: &dyn TitleMemory,
+    packet: &Packet,
+    plan: &mut BindPlan,
+    output: &mut Vec<DescriptorWrite>,
+    limits: &vk::PhysicalDeviceLimits,
+    layout: Layout,
+) -> Result<()> {
     let image = packet.plan.image;
     let flags = vk::ShaderStageFlags::MESH_EXT;
-    let plan = &mut out.plan;
     let stage = plan.stage(flags)?;
     let binding = |i: u32| -> Result<&PlannedBinding> {
         plan.bindings
@@ -29,7 +104,7 @@ pub(super) fn prepare(
     let programs: Vec<_> = packet
         .program
         .as_ref()
-        .context("component program")?
+        .context("cascade ripple program")?
         .pass
         .stages
         .iter()
@@ -46,23 +121,9 @@ pub(super) fn prepare(
         );
         Ok((i, key))
     };
-    let fields = [row(12, 34)?, row(21, 110)?];
+    let fields = [row(layout.constants, 34)?, row(layout.records, 110)?];
     let mut claims = Vec::new();
-    for (i, ty, detail) in [
-        (
-            22,
-            vk::DescriptorType::SAMPLED_IMAGE,
-            BindingDetail::RuntimeSampledImageArray {
-                entry_bytes: 32,
-                dim: ImageDim::D2,
-            },
-        ),
-        (
-            31,
-            vk::DescriptorType::STORAGE_BUFFER,
-            BindingDetail::RuntimeSampledImageCount { array_binding: 22 },
-        ),
-    ] {
+    for (i, ty, detail) in layout.bank() {
         let b = binding(i)?;
         ensure!(
             b.ty == ty && b.detail == detail && b.slot.is_none(),
@@ -80,7 +141,9 @@ pub(super) fn prepare(
     }
     // Keep the shared ripple plane first, as in the material bank. Even
     // when the current count is zero the Vulkan descriptor remains valid.
-    let plane = binding(20)?.slot.context("missing ripple plane")?;
+    let plane = binding(layout.plane)?
+        .slot
+        .context("missing ripple plane")?;
     ensure!(
         plane.table == Table::B
             && plane.stage == 0
@@ -89,10 +152,10 @@ pub(super) fn prepare(
         "ripple plane changed"
     );
     let mut bank = vec![
-        out.writes
+        output
             .iter()
             .find_map(|w| match &w.resource {
-                DescriptorResource::Image { binding, .. } if w.binding == 20 => {
+                DescriptorResource::Image { binding, .. } if w.binding == layout.plane => {
                     Some(binding.clone())
                 }
                 _ => None,
@@ -103,8 +166,8 @@ pub(super) fn prepare(
     let count = u32::try_from(bank.len())?;
     let size = proxy_bank::metadata(image, &count.to_le_bytes(), limits)?;
     for (i, resource) in [
-        (22, DescriptorResource::ImageArray(bank.into())),
-        (31, DescriptorResource::Buffer(size)),
+        (layout.array, DescriptorResource::ImageArray(bank.into())),
+        (layout.count, DescriptorResource::Buffer(size)),
     ] {
         writes.push(DescriptorWrite {
             set: 0,
@@ -115,7 +178,41 @@ pub(super) fn prepare(
         });
     }
     plan.owner_claims.retain(|v| !claims.contains(v));
-    plan.bindings[22].source = Source::CascadeRippleImages(count);
-    out.writes.extend(writes);
+    plan.bindings[layout.array as usize].source = Source::CascadeRippleImages(count);
+    output.extend(writes);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cascade_ripple_count_tracks_the_stage_local_image_array() {
+        for (layout, rows, plane, array, count) in [
+            (COMPONENT, [12, 21], 20, 22, 31),
+            (WIND, [18, 30], 29, 13, 39),
+        ] {
+            assert_eq!([layout.constants, layout.records], rows);
+            assert_eq!(layout.plane, plane);
+            let [images, size] = layout.bank();
+            assert_eq!(images.0, array);
+            assert_eq!(images.1, vk::DescriptorType::SAMPLED_IMAGE);
+            assert_eq!(
+                images.2,
+                BindingDetail::RuntimeSampledImageArray {
+                    entry_bytes: 32,
+                    dim: ImageDim::D2,
+                }
+            );
+            assert_eq!(size.0, count);
+            assert_eq!(size.1, vk::DescriptorType::STORAGE_BUFFER);
+            assert_eq!(
+                size.2,
+                BindingDetail::RuntimeSampledImageCount {
+                    array_binding: array
+                }
+            );
+        }
+    }
 }
