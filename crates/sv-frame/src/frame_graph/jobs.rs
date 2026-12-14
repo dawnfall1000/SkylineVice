@@ -110,6 +110,16 @@ impl JobRef {
     }
 }
 
+/// Target of a `jmp rel32` (`E9`) thunk at `va`, if the title bytes there are one.
+pub fn thunk_body_va(va: u32, read5: &dyn Fn(u32) -> Option<[u8; 5]>) -> Option<u32> {
+    let bytes = read5(va)?;
+    if bytes[0] != 0xE9 {
+        return None;
+    }
+    let rel = i32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]);
+    u32::try_from(i64::from(va) + 5 + i64::from(rel)).ok()
+}
+
 /// Native owner of one job function (a whole job body, D1).
 pub trait NativeJob: Send + Sync {
     fn name(&self) -> &'static str;
@@ -256,6 +266,7 @@ pub struct JobDispatcher {
     seen_unowned: BTreeSet<u32>,
     seen_refused: BTreeSet<u32>,
     seen_stock: BTreeSet<u32>,
+    seen_thunks: BTreeSet<u32>,
     stats: DispatchStats,
     batch: Vec<(u32, u32)>,
     log: Vec<String>,
@@ -268,6 +279,7 @@ impl JobDispatcher {
             seen_unowned: BTreeSet::new(),
             seen_refused: BTreeSet::new(),
             seen_stock: BTreeSet::new(),
+            seen_thunks: BTreeSet::new(),
             stats: DispatchStats::default(),
             batch: Vec::new(),
             log: Vec::new(),
@@ -308,13 +320,31 @@ impl JobDispatcher {
         text
     }
 
-    /// Routes one popped job. The context carries the job record.
+    /// Routes one popped job by its record VA, with no title bytes to resolve thunks against.
     pub fn dispatch(&mut self, ctx: &mut JobCtx<'_>) -> Outcome {
-        let job = ctx.job;
+        self.dispatch_with(ctx, &|_| None)
+    }
+
+    /// Routes one popped job. The context carries the job record. `read5(va)` returns the five
+    /// title bytes at an ELF VA. A record whose function starts with `E9 rel32` (a `jmp` thunk)
+    /// is looked up (job table, owners, stock/refused lists, once-logs) by the jump target's
+    /// body VA; the record (`ctx.job.fn_va`) keeps the thunk VA for every stock continuation.
+    pub fn dispatch_with(&mut self, ctx: &mut JobCtx<'_>, read5: &dyn Fn(u32) -> Option<[u8; 5]>) -> Outcome {
+        let mut job = ctx.job;
+        let thunk = job.fn_va;
+        let body = thunk_body_va(thunk, read5).unwrap_or(thunk);
+        if body != thunk && self.seen_thunks.insert(thunk) {
+            self.log.push(format!(
+                "render job thunk resolved (logged once): {thunk:08X} -> {body:08X} (type {})",
+                job.job_type
+            ));
+        }
         self.stats.dispatched += 1;
-        self.batch.push((job.job_type, job.fn_va));
-        let row = job_row(job.fn_va);
-        match self.registry.route(job.fn_va) {
+        self.batch.push((job.job_type, body));
+        let looked_up = body;
+        job.fn_va = looked_up;
+        let row = job_row(looked_up);
+        match self.registry.route(looked_up) {
             // The owner runs in a child scope of the job's recording scope that declares the
             // job's domain (a no-op without a scope; an inadmissible domain is the owner's error).
             Route::Owned(owner) => match crate::recording_scope::with_child(
@@ -705,6 +735,38 @@ mod tests {
         let log = dispatcher.take_log();
         assert!(log[0].contains("ranges [19, 20]") && log[0].contains("336 B"), "{log:?}");
         assert_eq!(dispatcher.stats().skipped, 3);
+    }
+
+    #[test]
+    fn e9_thunk_resolves_to_body_once() {
+        // 02DA4F60: E9 rel32 -> 02DA4F70 (job type 30); 011F4F10 has no thunk byte.
+        let title = |va: u32| -> Option<[u8; 5]> {
+            (va == 0x02DA4F60).then(|| {
+                let rel = 0x02DA4F70i32 - 0x02DA4F65;
+                let r = rel.to_le_bytes();
+                [0xE9, r[0], r[1], r[2], r[3]]
+            })
+        };
+        assert_eq!(thunk_body_va(0x02DA4F60, &title), Some(0x02DA4F70));
+        assert_eq!(thunk_body_va(0x02DA4F70, &title), None);
+        let gates = EngineGlobals::default();
+        let mut ranges = RangeRecorder::new();
+        let mut dispatcher = JobDispatcher::new(JobRegistry::new());
+        for _ in 0..2 {
+            let j = job(0x02DA4F60, 30);
+            let mut ctx = JobCtx::new(j, JobKey { seq: 0, job_type: 30 }, &gates, &mut ranges);
+            dispatcher.dispatch_with(&mut ctx, &title);
+            assert_eq!(ctx.job.fn_va, 0x02DA4F60, "record keeps the thunk VA");
+        }
+        let log = dispatcher.take_log();
+        assert_eq!(log.iter().filter(|l| l.contains("02DA4F60 -> 02DA4F70")).count(), 1, "{log:?}");
+        assert!(log.iter().any(|l| l.contains("fn 02DA4F70") && l.contains("sub_2DA4F70")), "{log:?}");
+        // Direct entry: unchanged, no thunk line.
+        let mut dispatcher = JobDispatcher::new(JobRegistry::new());
+        let j = job(0x02DA4F70, 30);
+        let mut ctx = JobCtx::new(j, JobKey { seq: 0, job_type: 30 }, &gates, &mut ranges);
+        dispatcher.dispatch_with(&mut ctx, &title);
+        assert!(!dispatcher.take_log().iter().any(|l| l.contains("thunk")));
     }
 
     #[test]

@@ -295,7 +295,16 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
                     crate::native_mainview::rt_frame::stage(env.image, tls, job.flags);
                 }
                 crate::native_mainview::water_jobs::observe(image as usize, tls, &job);
-                let mut outcome = consumer.dispatcher.dispatch(&mut ctx);
+                let read5 = |va: u32| -> Option<[u8; 5]> {
+                    // Mapped title image: ELF VA + PE_BIAS (the record's function is inside it).
+                    Some(unsafe {
+                        image
+                            .add(va as usize + sv_frame::frame_graph::gates::PE_BIAS)
+                            .cast::<[u8; 5]>()
+                            .read_unaligned()
+                    })
+                };
+                let mut outcome = consumer.dispatcher.dispatch_with(&mut ctx, &read5);
                 if matches!(outcome, sv_frame::frame_graph::Outcome::SkippedUnowned) {
                     match job.fn_va {
                         0x0315CB70 => {
