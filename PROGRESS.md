@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zcl](docs/engine/boundary-coverage/world62.md#world72zcl-reaches-cascade-tile-classification) recorded seven compute dispatches and three proxy draws for 52 lights. The next cascade classification step stopped the frame before submission. The window still showed loading art.
-- **Next** - Connect RunCascadeShadowTileClassification at 0644AFF0 to the selected min/max, classifier and processing paths. Join the pending light batch and scene resources to their actual shader readers. Verify submission, completion and presentation.
+- **Last boot** - [world72zcs](docs/engine/boundary-coverage/world62.md#world72zcs-live-prop-linkage) recorded 902 depth draws and the main shadow atlas clear. The first shadow slice stopped on outstanding caster resources and callbacks. The window showed loading art.
+- **Next** - Bind the job 23 prop list and count, per-slice indices, instance streams, camera and typed strides. Complete the other selected casters before handing the written atlas to CS131. Verify world submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Main shadow atlas and prop shaders
+- 9b2449745 installed the 011EEE70 writer, depth-only D16 target, range 54 selection and prop shader lowering. [Evidence and remaining work](docs/engine/boundary-coverage/world62.md#world72zcm-main-cascade-depth).
+- world72zcs reached epoch 1241. All ten sampled array packets linked, zero completed pipelines. No world submission.
+- Staged PE checks passed. Focused release tests passed 815 with 16 ignored. Four shader tests passed including mounted ISA. Canonical IDA, exports, pseudo-C and Zword refreshed.
 
 ### 2026-12-14 — world72zby through world72zcl, engine tiled lighting
 - Renderer commit 0d37f3241 reached the end of the selected 062F6D30 recording. The new stop is 036A518B, cascade shadow tile classification.
