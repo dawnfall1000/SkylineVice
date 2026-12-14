@@ -229,7 +229,7 @@ from installers.sched.attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_PO
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from installers.prim.attach_ps5_prim_misc import (
     COUNT_STORE_EXPORT, ROW189_SHELL_WRITE_EXPORT, REFRESH_BACKING_EXPORT, EXPORTS as PRIM_MISC,
-    install_prim_misc,
+    MODE7_PACK_EXPORT, install_prim_misc,
 )
 from installers.prim.attach_ps5_seeded_uniform import EXPORTS as SEEDED_UNIFORM, install_seeded_uniform
 from installers.prim.attach_ps5_seeded_uniform_guards import install_seeded_uniform_guards
@@ -748,6 +748,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + TERRAIN_ITEM
         + MESHLET_CAPTURE
         + TOP_DOWN_PAIR
+        + (MODE7_PACK_EXPORT,)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")

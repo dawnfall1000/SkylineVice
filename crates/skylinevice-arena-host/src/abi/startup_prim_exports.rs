@@ -389,6 +389,11 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_row189_shell_write(image: us
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_mode7_pack(image: usize, instance: usize, request: usize) {
+    unsafe { sv_prim::startup_prim_misc::mode7::publish(image, instance, request) }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_refresh_backing(image: usize, object: usize, written: usize) -> u32 {
     unsafe { sv_prim::startup_prim_misc::backing_refresh::skylinevice_prim_misc_refresh_backing(image, object, written) }
 }

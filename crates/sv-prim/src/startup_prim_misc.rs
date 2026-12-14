@@ -396,6 +396,7 @@ pub fn patch_work_words(
 }
 
 struct Root {
+    mode7: Option<mode7::Lane>,
     patch_words: Option<PatchWords>,
     generation: u64,
     buffer: Arc<OwnedBuffer>,
@@ -631,7 +632,7 @@ impl ViewOwner {
                 }
                 self.roots.insert(
                     obj_addr,
-                    Root { patch_words: None, generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
+                    Root { mode7: None, patch_words: None, generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
                 );
             }
             self.roots.get_mut(&obj_addr).context("root")?.aliases += 1;
@@ -691,10 +692,11 @@ impl ViewOwner {
              initialized_bytes={:#x} unbacked={} count_store={} rotating_prefix={}; \
              expected layout=Structured stride={stride} offset=0x0 len={bytes:#x} \
              root_size={bytes:#x} initialized_bytes={bytes:#x} unbacked=false \
-             count_store=false rotating_prefix=false",
+             count_store=false rotating_prefix=false mode7={:?}",
             view.plan.layout, view.plan.stride, view.plan.byte_offset, view.plan.byte_len,
             root.size, root.initialized_bytes, view.plan.unbacked,
-            root.count_store.is_some(), root.rotating_prefix.is_some());
+            root.count_store.is_some(), root.rotating_prefix.is_some(),
+            root.mode7.as_ref().map(mode7::Lane::summary));
         Ok(root.buffer.clone())
     }
 
@@ -1257,6 +1259,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, fr
             ensure!(owner.image == image && !owner.roots.contains_key(&object), "count/stride root already owned");
             let generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
             owner.roots.insert(object, Root {
+                mode7: None,
                 patch_words: None,
                 generation, buffer: Arc::new(buffer), size: bytes, initialized_bytes: bytes, content_revision: generation, aliases: 0,
                 count_store: Some(CountStore { host, index }), rotating_prefix: None,
@@ -1359,6 +1362,9 @@ pub use row189_shell::rotating_shell_binding;
 
 #[path = "startup_prim_misc_backing_refresh.rs"]
 pub mod backing_refresh;
+
+pub mod mode7;
+mod mode7_ranges;
 
 fn structured_view(
     image: *const u8,

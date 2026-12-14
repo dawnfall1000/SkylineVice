@@ -48,6 +48,22 @@ EXPORTS = tuple(_SYMBOLS.values())
 COUNT_STORE_EXPORT = b"skylinevice_prim_misc_count_store"  # s686: append in the composed IAT
 ROW189_SHELL_WRITE_EXPORT = b"skylinevice_prim_misc_row189_shell_write"
 REFRESH_BACKING_EXPORT = b"skylinevice_prim_misc_refresh_backing"  # r199: append in the composed IAT
+MODE7_PACK_EXPORT = b"skylinevice_prim_misc_mode7_pack"
+_MODE7_PACK_CALL = (sym("Row180PostDepthMode7AnchorsAnchor41"), "e88b69e5ff")
+_MODE7_MAP_CALLS = (
+    (sym("Row180PostDepthMode7MapsAnchor7"), "e8d2d011fb"),
+    (sym("Row180PostDepthMode7MapsAnchor9"), "e8431489fa"),
+)
+_MODE7_MAP_ANCHORS = (
+    (0x06221518, "488b1da9da4108488d35aada41084889df"),
+    (0x0622152E, "84c0746a488b030fb7480c81e1ff0f00000faf4808890d93da4108890d89da4108"),
+    (0x06AAD1A7, "488b1d1a1eb907488d351b1eb9074889df"),
+    (0x06AAD1BD, "84c0741d488b030fb7480c81e1ff0f00000faf4808890d041eb907890dfa1db907"),
+)
+_MODE7_PACK_ANCHORS = (
+    (0x08B48B66, "4c89e7488db5f0feffff"),  # rdi = instance, rsi = request
+    (0x08B48B75, "8a8500ffffff8885e0feffff84c0750941808c24c001000020"),
+)
 _SHELL_WRITES = ((sym("PrimMiscShellWritesAnchor7"), "e840055f07"), (sym("PrimMiscShellWritesAnchor8"), "e8a0035f07"))
 
 # (ELF VA, stock bytes). The call/window start the detour replaces.
@@ -210,11 +226,38 @@ def _read_view(t):
     t.resume(sym("PublishColdRetailImReadView"))  # stock `[r14+28h] = r15`
 
 
-def _slot_refresh(t):
-    # Stock copy first, with the original registers and stack.
+def _after_stock_call(t):
+    # Execute stock with the original registers and stack, then save its results.
     t.restore()
     t.rel("e8", t.site + 5 + struct.unpack_from("<i", t.original, 1)[0])
     t.emit(_SAVE)
+
+
+def _mode7_map(t):
+    _after_stock_call(t)
+    # _SAVE preserves AL. Only a successful map starts a new set of ranges.
+    t.emit("84c0")
+    t.rel("0f84", "resume")
+    t.emit("31f631d2")  # (image, 0, 0)
+    t.image()
+    t.call("mode7_pack")
+    t.at("resume")
+    t.restore()
+    t.resume()
+
+
+def _mode7_pack(t):
+    _after_stock_call(t)
+    t.emit("4c89e6")  # rsi = r12 (instance)
+    t.emit("488d95f0feffff")  # rdx = rbp - 110h (request)
+    t.image()
+    t.call("mode7_pack")
+    t.restore()
+    t.resume()  # Stock reads request+10h and handles both outcomes.
+
+
+def _slot_refresh(t):
+    _after_stock_call(t)
     t.emit("488b75e0")  # rsi = [rbp-20h] = map cell +0x30 (lane)
     t.emit("488b55b0")  # rdx = [rbp-50h] = map cell +0x00 (copy destination)
     t.image()
@@ -289,6 +332,8 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
         (*_RETIRE, _retire),
         *((elf, raw, _shell_write) for elf, raw in _SHELL_WRITES),
         (*_SLOT_REFRESH_COPY, _slot_refresh),
+        (*_MODE7_PACK_CALL, _mode7_pack),
+        *((elf, raw, _mode7_map) for elf, raw in _MODE7_MAP_CALLS),
         *((elf, _POST_DEFAULT_CHECK, _post_default_close(cell)) for elf, cell in _POST_DEFAULT_CLOSES),
     )
     for elf, raw, _ in specs:
@@ -312,13 +357,15 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
         (sym("PrimMiscPrimMiscAnchor52"), "c7042400000000498900e8f4782800"),  # mov [rsp],0; mov [r8],rax; call
     ):
         check(elf, raw)
-    for elf, raw in _COUNT_STORE_W2_20 + _TABLES + _SLOT_REFRESH_ANCHORS:
+    for elf, raw in (_COUNT_STORE_W2_20 + _TABLES + _SLOT_REFRESH_ANCHORS
+                     + _MODE7_PACK_ANCHORS + _MODE7_MAP_ANCHORS):
         check(elf, raw)
 
     iats = {key: export_iat_rva(symbol) for key, symbol in _SYMBOLS.items()}
     iats["count_store"] = export_iat_rva(COUNT_STORE_EXPORT)
     iats["shell_write"] = export_iat_rva(ROW189_SHELL_WRITE_EXPORT)
     iats["slot_refresh"] = export_iat_rva(REFRESH_BACKING_EXPORT)
+    iats["mode7_pack"] = export_iat_rva(MODE7_PACK_EXPORT)
     base, fragment, patches = scene_code_rva + len(scene_code), bytearray(), []
     for elf, raw, emit in specs:
         addr = base + len(fragment)

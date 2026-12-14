@@ -33,6 +33,40 @@ fn sdwa_src(i: &Inst, k: usize) -> String {
     if scalar { s(raw, None) } else { format!("v{raw}") }
 }
 
+fn compare_dst(i: &Inst) -> String {
+    // Match regs::access. CMPX writes EXEC even with an explicit SDWA destination.
+    if i.name.starts_with("v_cmpx") {
+        return "exec".into();
+    }
+    let raw = match (i.enc, i.dpp_sdwa()) {
+        (Enc::VOP3, _) => i.w[0] & 0xff,
+        (Enc::VOPC, Some((249, control))) if control & (1 << 15) != 0 => (control >> 8) & 0x7f,
+        _ => 106,
+    };
+    if raw == 106 { "vcc".into() } else { s(raw, None) }
+}
+
+fn modifiers(i: &Inst) -> String {
+    match i.dpp_sdwa() {
+        Some((249, control)) => {
+            let sel = |shift: u32| {
+                ["byte0", "byte1", "byte2", "byte3", "word0", "word1", "dword", "reserved"]
+                    [((control >> shift) & 7) as usize]
+            };
+            let mut out = format!(" sdwa:{control:08x} src0_sel:{}", sel(16));
+            if i.enc != Enc::VOP1 {
+                out.push_str(&format!(" src1_sel:{}", sel(24)));
+            }
+            if i.enc != Enc::VOPC {
+                out.push_str(&format!(" dst_sel:{}", sel(8)));
+            }
+            out
+        }
+        Some((tag, control)) => format!(" dpp{tag}:{control:08x}"),
+        None => String::new(),
+    }
+}
+
 fn ops(i: &Inst) -> String {
     let w0 = i.w[0];
     let lit = i.lit();
@@ -50,7 +84,7 @@ fn ops(i: &Inst) -> String {
         }
         Enc::SMEM => format!("s{}, s[{}], off {:#x} soff {}", (w0 >> 6) & 0x7f, (w0 & 0x3f) * 2, i.w[1] & 0x1f_ffff, i.w[1] >> 25),
         Enc::VOP1 => {
-            let d = i.dpp_sdwa().map_or(String::new(), |(t, c)| format!(" dpp{t}:{c:08x}"));
+            let d = modifiers(i);
             let src = if i.dpp_sdwa().is_some() { sdwa_src(i, 0) } else { s(w0 & 0x1ff, lit) };
             if i.name == "v_readfirstlane_b32" {
                 format!("s{}, {src}{d}", (w0 >> 17) & 0xff)
@@ -59,14 +93,14 @@ fn ops(i: &Inst) -> String {
             }
         }
         Enc::VOP2 => {
-            let d = i.dpp_sdwa().map_or(String::new(), |(t, c)| format!(" dpp{t}:{c:08x}"));
+            let d = modifiers(i);
             let src = if i.dpp_sdwa().is_some() { sdwa_src(i, 0) } else { s(w0 & 0x1ff, lit) };
             let k = if matches!(i.op, 0x20 | 0x21 | 0x2c | 0x2d) { format!(", {:#x}", i.w[i.nw as usize - 1]) } else { String::new() };
             format!("v{}, {src}, {}{k}{d}", (w0 >> 17) & 0xff, sdwa_src(i, 1))
         }
         Enc::VOPC => {
             let src = if i.dpp_sdwa().is_some() { sdwa_src(i, 0) } else { s(w0 & 0x1ff, lit) };
-            format!("{}, {src}, {}", if i.name.starts_with("v_cmpx") { "exec" } else { "vcc" }, sdwa_src(i, 1))
+            format!("{}, {src}, {}{}", compare_dst(i), sdwa_src(i, 1), modifiers(i))
         }
         Enc::VOP3 | Enc::VOP3P => {
             let n = (0..3).map(|k| {
@@ -78,8 +112,8 @@ fn ops(i: &Inst) -> String {
             });
             let srcs: Vec<String> = n.collect();
             let vop3b = matches!(i.name, "v_add_co_u32" | "v_sub_co_u32" | "v_subrev_co_u32" | "v_addc_co_u32" | "v_subb_co_u32" | "v_subbrev_co_u32" | "v_div_scale_f32" | "v_div_scale_f64" | "v_mad_u64_u32" | "v_mad_i64_i32");
-            let dst = if i.op < 0x100 {
-                s((w0) & 0xff, None) // VOPC in VOP3: sdst
+            let dst = if i.enc == Enc::VOP3 && i.op < 0x100 {
+                compare_dst(i)
             } else if matches!(i.name, "v_readlane_b32" | "v_readfirstlane_b32") {
                 s(w0 & 0xff, None)
             } else {
@@ -115,4 +149,30 @@ fn main() -> anyhow::Result<()> {
         println!("{k:4} {:05x} {:<24} {}{}", i.pc, i.name, ops(i), acc.unwrap_or_default());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listing(body: u32, control: u32) -> String {
+        let code: Vec<_> = [body, control, 0xbf81_0000].into_iter().flat_map(u32::to_le_bytes).collect();
+        let program = decode_program_general(&code).unwrap();
+        let i = &program.ins[0];
+        format!("{} {}", i.name, ops(i))
+    }
+
+    #[test]
+    fn sdwa_compare_uses_authored_mask_unless_cmpx() {
+        let line = listing(0x7d8a_08f9, 0x0686_966a);
+        assert_eq!(line, "v_cmp_ne_u32 s22, vcc_lo, v4 sdwa:0686966a src0_sel:dword src1_sel:dword");
+        assert!(listing(0x7d8a_08f9, 0x0686_166a).starts_with("v_cmp_ne_u32 vcc,"));
+        assert!(listing(0x7daa_08f9, 0x0686_966a).starts_with("v_cmpx_ne_u32 exec,"));
+    }
+
+    #[test]
+    fn sdwa_mov_extracts_byte_three_from_v3() {
+        assert_eq!(listing(0x7e00_02f9, 0x0003_0603),
+            "v_mov_b32 v0, v3 sdwa:00030603 src0_sel:byte3 dst_sel:dword");
+    }
 }

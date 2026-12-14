@@ -3,6 +3,15 @@ use ash::{Device, vk};
 
 use crate::vk_memory::{self, MemoryAllocation};
 
+fn check_write_range(size: u64, offset: u64, len: usize) -> Result<()> {
+    let end = offset
+        .checked_add(u64::try_from(len)?)
+        .context("renderer buffer write overflow")?;
+    anyhow::ensure!(end <= size, "renderer buffer input exceeds allocation");
+    anyhow::ensure!(end <= isize::MAX as u64, "renderer buffer write exceeds host address range");
+    Ok(())
+}
+
 /// A buffer bound to a range of the device's shared sub-allocator
 /// (`vk_memory`). Host-visible buffers use the block's persistent mapping.
 pub struct OwnedBuffer {
@@ -87,7 +96,7 @@ impl OwnedBuffer {
     /// The buffer must have no in-flight device reads or writes.
     pub unsafe fn zero(&mut self) -> Result<()> {
         let len = usize::try_from(self.size).context("renderer buffer is too large to zero")?;
-        unsafe { self.initialize(len, |mapped| std::ptr::write_bytes(mapped, 0, len)) }
+        unsafe { self.initialize(0, len, |mapped| std::ptr::write_bytes(mapped, 0, len)) }
     }
 
     /// # Safety
@@ -103,24 +112,32 @@ impl OwnedBuffer {
     /// # Safety
     /// The buffer must have no in-flight device reads or writes.
     pub unsafe fn write_prefix(&mut self, bytes: &[u8]) -> Result<()> {
-        anyhow::ensure!(
-            bytes.len() as u64 <= self.size,
-            "renderer buffer input exceeds allocation"
-        );
-        if bytes.is_empty() {
-            return Ok(());
-        }
+        unsafe { self.write_range(0, bytes) }
+    }
+
+    /// Write only the supplied bytes at a buffer-relative offset. Gaps between
+    /// writes retain their previous contents and may remain uninitialized.
+    ///
+    /// # Safety
+    /// The buffer must have no in-flight device reads or writes. The source
+    /// must not overlap the destination. Exclude concurrent host accesses to
+    /// the affected range, including any non-coherent atoms being flushed.
+    pub unsafe fn write_range(&mut self, offset: u64, bytes: &[u8]) -> Result<()> {
         unsafe {
-            self.initialize(bytes.len(), |mapped| {
+            self.initialize(offset, bytes.len(), |mapped| {
                 std::ptr::copy_nonoverlapping(bytes.as_ptr(), mapped, bytes.len())
             })
         }
     }
 
-    unsafe fn initialize(&mut self, len: usize, write: impl FnOnce(*mut u8)) -> Result<()> {
+    unsafe fn initialize(&mut self, offset: u64, len: usize, write: impl FnOnce(*mut u8)) -> Result<()> {
+        check_write_range(self.size, offset, len)?;
+        if len == 0 {
+            return Ok(());
+        }
         let mapped = self.mapped().context("map renderer buffer for initialization")?;
-        write(mapped);
-        unsafe { self.allocation().flush(&self.device, 0, len as u64) }
+        write(unsafe { mapped.add(offset as usize) });
+        unsafe { self.allocation().flush(&self.device, offset, len as u64) }
             .context("flush renderer buffer initialization")
     }
 
@@ -212,4 +229,24 @@ pub fn memory_type(
         })
         .map(|(index, ty)| (index as u32, ty.property_flags))
         .context("no compatible Vulkan resource memory type")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_write_range;
+
+    #[test]
+    fn sparse_write_accepts_exact_end_and_empty_tail() {
+        assert!(check_write_range(64, 0, 64).is_ok());
+        assert!(check_write_range(64, 48, 16).is_ok());
+        assert!(check_write_range(64, 64, 0).is_ok());
+        assert!(check_write_range(64, 65, 0).is_err());
+        assert!(check_write_range(64, 48, 17).is_err());
+    }
+
+    #[test]
+    fn sparse_write_rejects_wrapping_or_unaddressable_ranges() {
+        assert!(check_write_range(u64::MAX, u64::MAX - 1, 2).is_err());
+        assert!(check_write_range(u64::MAX, isize::MAX as u64, 1).is_err());
+    }
 }
