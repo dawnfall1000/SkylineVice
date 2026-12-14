@@ -4,7 +4,7 @@
 use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Result, ensure};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Span {
     pub(crate) model: usize,
     pub(crate) start: u16,

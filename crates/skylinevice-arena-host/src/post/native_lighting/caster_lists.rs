@@ -2,6 +2,8 @@
 //! object or camera pointer outlives the selected phase.
 #[path = "caster_billboard_constants.rs"]
 mod caster_billboard_constants;
+#[path = "caster_member_state.rs"]
+mod caster_member_state;
 #[path = "caster_particle.rs"]
 mod caster_particle;
 #[path = "caster_proxy.rs"]
@@ -160,6 +162,115 @@ impl Sink<'_, '_> {
             );
         }
         Ok(draws)
+    }
+
+    /// 0638B780 steps in stock order. Returns the recorded draw count and the
+    /// named reason for every call that could not be issued.
+    fn alternate(
+        &mut self,
+        p: DrawParams,
+        stage: ListStage,
+        steps: Vec<caster_proxy::Step>,
+    ) -> Result<(usize, Vec<String>)> {
+        use caster_member_state::Member;
+        use caster_proxy::Step;
+        // Stores of 07D15DC0 go through their own handle on the same image.
+        let mut title = crate::native_geometry::title_mem::ImageMemory::live()?;
+        let mut draws = 0;
+        let mut pending = Vec::new();
+        for step in steps {
+            let batch = match step {
+                Step::Pending(reason) => {
+                    pending.push(reason);
+                    continue;
+                }
+                Step::Child(batch) => Some(batch),
+                Step::Member { item, member, batch } => {
+                    match caster_member_state::prepare(&mut title, self.tls, item)? {
+                        Member::Skip => continue,
+                        Member::Pending(reason) => {
+                            sv_core::startup_guard_log::observe_once(
+                                "alternate visibility member",
+                                item as u64,
+                                || reason.clone(),
+                            );
+                            pending.push(format!("member {member:x?} {reason}"));
+                            continue;
+                        }
+                        Member::Draw { publish } => {
+                            self.member_publication(publish)?;
+                            batch
+                        }
+                    }
+                }
+            };
+            let Some(batch) = batch else { continue };
+            let draw = match batch.draw() {
+                Ok(Some(draw)) => draw,
+                Ok(None) => continue,
+                Err(reason) => {
+                    pending.push(reason);
+                    continue;
+                }
+            };
+            // 00322D80-style Prepare traversal captures only mode 4 tails.
+            if stage == ListStage::Prepare {
+                if draw.spans.iter().any(|s| s.mode != 0) {
+                    pending.push(format!("alternate prepare capture item={:x}", draw.item));
+                }
+                continue;
+            }
+            use crate::native_geometry::depth_lists::caster_alternate::{self, Outcome};
+            match caster_alternate::record(
+                self.ctx,
+                self.camera,
+                self.raw,
+                self.mem,
+                self.tls,
+                p,
+                &draw,
+                self.fixed,
+                self.target,
+            ) {
+                Ok(Outcome::Empty) => {}
+                Ok(Outcome::Recorded(n)) => draws += n,
+                Ok(Outcome::Partial { draws: n, reason }) => {
+                    draws += n;
+                    pending.push(reason);
+                }
+                Err(e) if e.is::<MissingDraw>() => pending.push(format!("{e:#}")),
+                Err(e) => return Err(e),
+            }
+        }
+        self.recorded += draws;
+        Ok((draws, pending))
+    }
+
+    /// 07D15DC0 sets dirty bit 40 on both contexts; 07D1B2D9 publishes the
+    /// member's three-vec4 F record before its draws.
+    fn member_publication(&mut self, publish: Option<(u16, usize)>) -> Result<()> {
+        let constants = publish
+            .map(|(id, address)| -> Result<_> {
+                let mut bytes = [0u8; 48];
+                self.mem.read_gpu_input(address, &mut bytes)?;
+                Ok((id, bytes))
+            })
+            .transpose()?;
+        let (binds, ring) = job::services(self.ctx).context("alternate member services")?;
+        binds.tables.gfx.mark_worker_dirty();
+        if let Some(compute) = binds.tables.compute.as_mut() {
+            compute.mark_worker_dirty();
+        }
+        if let Some((id, bytes)) = constants {
+            sv_prim::bind_tables::publish_transient(
+                &mut binds.tables,
+                sv_prim::bind_tables::Route::Graphics,
+                &mut ring.ring,
+                id,
+                &bytes,
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -393,7 +504,34 @@ impl NativeListSink for Sink<'_, '_> {
                     Err(e) => return Err(e),
                 }
             }
-            0x0638a010 => caster_proxy::alternate(m, obj, p, self.tls, self.camera_address)?,
+            0x0638a010 => {
+                use caster_proxy::Alternate;
+                match caster_proxy::alternate(m, obj, p, self.tls, self.camera_address)? {
+                    Alternate::Empty => None,
+                    Alternate::Pending(detail) => Some(detail),
+                    Alternate::Steps(steps, detail) => {
+                        let (draws, pending) = self.alternate(p, inv.stage, steps)?;
+                        super::log_once(&format!("caster-alternate-{}", self.slice), || {
+                            format!(
+                                "slice={} obj={obj:x} alternate_draws={draws} pending={} recorded",
+                                self.slice,
+                                pending.len()
+                            )
+                        });
+                        if pending.is_empty() {
+                            if draws != 0 {
+                                return Ok(ProxyOutcome::Recorded);
+                            }
+                            None
+                        } else {
+                            if draws != 0 {
+                                pending_outcome = ProxyOutcome::Recorded;
+                            }
+                            Some(format!("{} first={} {detail}", pending.len(), pending[0]))
+                        }
+                    }
+                }
+            }
             0x0634ffd0 | 0x0634fd60 => {
                 use caster_ordinary::Outcome;
                 match caster_ordinary::record(

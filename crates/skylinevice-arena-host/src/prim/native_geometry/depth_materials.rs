@@ -187,6 +187,7 @@ pub(super) struct Summary {
     forwarded_mode4: usize,
     pub(super) carried: Option<std::collections::HashMap<usize, usize>>,
     shadow: bool,
+    planes: Option<[[f32; 4]; 4]>,
 }
 
 // 003129B7..003129C0 and 0031CD86..0031CD8E pass the returned mode on
@@ -242,6 +243,11 @@ impl Summary {
         Self { shadow: true, ..Default::default() }
     }
 
+    /// Classifier planes supplied by the caller instead of the proxy matrix.
+    pub(super) fn set_planes(&mut self, planes: [[f32; 4]; 4]) {
+        self.planes = Some(planes);
+    }
+
     pub(super) fn capture_with(
         &mut self,
         mem: &dyn TitleMemory,
@@ -255,12 +261,14 @@ impl Summary {
         let tls = crate::native_geometry::title_mem::guest_tls();
         let mut local = depth_bounds::ProxyPlanes::new(proxy);
         local.shadow = self.shadow;
+        local.fixed = self.planes;
         for span in spans {
             if let Some(records) = &self.carried {
                 let record = records[&span.model];
                 if local.carried != Some(record) {
                     local = depth_bounds::ProxyPlanes::new(proxy);
                     local.shadow = self.shadow;
+                    local.fixed = self.planes;
                     local.carried = Some(record);
                 }
             }

@@ -70,6 +70,17 @@ pub(crate) fn ordinary_member_pair(
     relative_alternate_pair(mem, camera, pair)
 }
 
+/// The member pair after 00330780 together with the classifier planes that
+/// 002EB080 derives from its current matrix inside 00316860 / 00309B60 (A3).
+pub(crate) fn ordinary_member_pair_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    member: usize,
+) -> Result<([u8; 128], Matrix)> {
+    let pair = member_transform::ordinary(mem, member)?;
+    Ok((relative_alternate_pair(mem, camera, pair)?, pair_planes(mem, camera, &pair)?))
+}
+
 /// 0638B474/517 pass the parent pair through 0638B780 to +40h.
 /// 07D129A9 substitutes both matrices only for the inline child override.
 pub(crate) fn alternate_child_pair(
@@ -79,13 +90,39 @@ pub(crate) fn alternate_child_pair(
     tls: usize,
     item: usize,
 ) -> Result<[u8; 128]> {
+    relative_alternate_pair(mem, camera, alternate_child_matrices(mem, obj, tls, item)?)
+}
+
+/// 07D12840 pair and the planes 002EB080 derives from its current matrix (A3 route A).
+pub(crate) fn alternate_child_pair_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    obj: usize,
+    tls: usize,
+    item: usize,
+) -> Result<([u8; 128], Matrix)> {
+    let pair = alternate_child_matrices(mem, obj, tls, item)?;
+    Ok((relative_alternate_pair(mem, camera, pair)?, pair_planes(mem, camera, &pair)?))
+}
+
+fn alternate_child_matrices(
+    mem: &dyn TitleMemory,
+    obj: usize,
+    tls: usize,
+    item: usize,
+) -> Result<[Matrix; 2]> {
     let flags = item.checked_add(0x29c).ok_or_else(|| anyhow::anyhow!("child flags overflow"))?;
-    let pair = if mem.u8_at(flags)? & 1 != 0 {
-        alternate_override::pair(mem, item)?
+    if mem.u8_at(flags)? & 1 != 0 {
+        alternate_override::pair(mem, item)
     } else {
-        alternate_parent::pair(mem, obj, tls)?
-    };
-    relative_alternate_pair(mem, camera, pair)
+        alternate_parent::pair(mem, obj, tls)
+    }
+}
+
+/// 002EB080 re-decodes the current matrix of the pair it receives. The
+/// previous matrix only travels to the draw.
+fn pair_planes(mem: &dyn TitleMemory, camera: usize, pair: &[Matrix; 2]) -> Result<Matrix> {
+    local_planes(mem, camera, decode(pair[0]))
 }
 
 fn relative_alternate_pair(
