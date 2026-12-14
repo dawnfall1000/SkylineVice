@@ -1,0 +1,13 @@
+$$ Graph-wide scheduler read at a frame-end stall: every pending or in-flight row of the shared
+$$ selection graph C, with its gates. Run: cdb -pv -p <pid> -cf stall-graph-pending.cdb
+$$ Blocked rows: pending=1 gateA=1 (conflict counters) or gateRsv=1 (reservations).
+$$ Holders: state=4 rows on the same lane. Graph IDs are per boot; never reuse one.
+.expr /s masm
+r @$t0=poi(0x90c354748)
+r @$t1=poi(@$t0+0xb8)
+r @$t5=poi(@$t1+0x1ab0)
+.printf "S=%p outer=%08x remaining=%u C=%p lock=%x head=%x tail=%x extent=%u mlen=%u resCount=%u dirty=%u useRes=%u\n", @$t0, dwo(@$t0+0x48), dwo(@$t0+0xb0), @$t1, dwo(@$t1+0x308), dwo(@$t1+4), dwo(@$t1), wo(@$t1+0x1ab8), wo(@$t1+0x1aa8), dwo(@$t1+0x1864), by(@$t1+0x1850), by(@$t1+0x1851)
+.for (r @$t9=0; (@$t9<wo(@$t1+0x1aa8)) & (@$t9<wo(@$t1+0x1ab8)) & (@$t9<0x1100); r @$t9=@$t9+1) { r @$t3=8*(@$t9>>6); r @$t4=0x8000000000000000>>(@$t9&0x3f); r @$t11=poi(@$t5+8*@$t9); r @$t13=((poi(@$t1+0x1870+@$t3)&@$t4)!=0); .if ((@$t11!=0) & ((@$t13!=0) | (dwo(@$t11+0xf0)>=3))) { .printf "G j=%u row=%p invoke=%p owner=%p lane=%u state=%x pending=%u gateA=%u gateRsv=%u F8=%u CB=%u\n", @$t9, @$t11, poi(@$t11+0x50), poi(@$t11+0x80), by(@$t11+0x73), dwo(@$t11+0xf0), @$t13, ((poi(@$t1+0x11f0+@$t3)&@$t4)!=0), ((poi(@$t1+0x1630+@$t3)&@$t4)!=0), by(@$t11+0xf8), by(@$t11+0xcb) } }
+~3s
+k 10
+q
