@@ -6,6 +6,7 @@ use anyhow::{Context, Result, ensure};
 
 #[path = "rt_level_drawable.rs"]
 mod drawable;
+pub(crate) use drawable::resident_type_one;
 
 // Direct 063F868E call (r8d = 0). The alternate branch at 0640AF35
 // consumes the child through a different owner. Do not feed it twice.

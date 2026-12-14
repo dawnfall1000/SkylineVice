@@ -3,6 +3,10 @@
 mod caster_members;
 #[path = "caster_models.rs"]
 mod caster_models;
+#[path = "caster_resident.rs"]
+mod caster_resident;
+#[path = "caster_bias.rs"]
+mod caster_bias;
 
 use super::*;
 use crate::native_geometry::resource_access_entry;
@@ -150,6 +154,7 @@ fn child_draws(
 #[derive(Debug, PartialEq, Eq)]
 struct PendingChild {
     item: usize,
+    route: Option<MemberRoute>,
     gate: usize,
     draw: usize,
     draws: Vec<ChildDraw>,
@@ -159,6 +164,35 @@ struct PendingChild {
     ptr18: Option<u64>,
     ptr60: Option<u64>,
     ptr70: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct MemberRoute {
+    initial: caster_resident::Choice,
+    biased: bool,
+    drawable: usize,
+    lane: u8,
+    predicate: Option<usize>,
+}
+
+// 0032B4F0..B891 uses the same cascade threshold as 07D11FD0.
+// Keep the virtual predicate pending until its body is known.
+fn member_route(
+    m: &dyn TitleMemory, obj: usize, item: usize, vt: usize, job: u32, tls: usize,
+) -> Result<MemberRoute> {
+    let initial = caster_resident::select(m, obj, item)?;
+    let biased = child_block(m, obj, job, tls)? == 0xa8;
+    let (drawable, lane) = if biased {
+        caster_bias::adjusted(m, item, initial.state)?
+    } else {
+        (initial.drawable, initial.lane)
+    };
+    let predicate = if drawable != 0 && lane < 128 {
+        Some((m.u64_at(vt + 0x120)? as usize).wrapping_sub(m.global(0)))
+    } else {
+        None
+    };
+    Ok(MemberRoute { initial, biased, drawable, lane, predicate })
 }
 
 // 0638B82F snapshots the group pointer list before optional sorting.
@@ -194,6 +228,7 @@ fn alternate_methods(
             let mut extra_pending = false;
             let mut selection = None;
             let mut member_method = None;
+            let mut route = None;
             match enabled(m, item, gate)? {
                 Some(false) => continue,
                 // 07D148ED tests the parent, 0032AF5A tests the child.
@@ -216,6 +251,11 @@ fn alternate_methods(
                     selection = Some(selected);
                     member_method =
                         Some((m.u64_at(vt + 0x130)? as usize).wrapping_sub(m.global(0)));
+                    if member_method == Some(0x037492a0)
+                        && matches!(selection, Some(caster_members::Selection::Ordinary { .. }))
+                    {
+                        route = Some(member_route(m, obj, item, vt, job, tls)?);
+                    }
                 }
                 _ => {}
             }
@@ -230,6 +270,7 @@ fn alternate_methods(
             };
             methods.push(PendingChild {
                 item,
+                route,
                 gate,
                 draw,
                 draws,
@@ -407,12 +448,37 @@ mod tests {
         assert_eq!(methods.len(), 2);
         assert_eq!(methods[1].ptr70, Some(0x60000));
         assert_eq!(methods[1].member_method, Some(0x037492a0));
+        let route = methods[1].route.as_ref().unwrap();
+        assert_eq!((route.initial.state, route.drawable, route.predicate), (3, 0, None));
         assert_eq!(
             methods[1].selection,
             Some(caster_members::Selection::Ordinary {
                 members: vec![(0, 0x70000)]
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn cascade_bias_uses_job_bank_before_member_predicate() -> Result<()> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        m.put_u64(m.g(0x0e55_65a8), 0x60000)?;
+        m.put_u64(0x60068, 0x70000)?;
+        m.put_u32(0x70000, 1)?;
+        m.put_u8(0x4103c, 1)?;
+        m.put_u64(0x41018, 0x80000)?;
+        m.put_u64(0x41020, 0x82000)?;
+        m.put_u64(0x51120, m.g(0x1234) as u64)?;
+        m.put_u32(m.g(0xc62c498), 2)?;
+        m.put_f32(0x1082c, 1.)?;
+        m.put_f32(m.g(0xbe85980 + 0x5df0 + 8), 1.)?;
+        let selected = member_route(&m, 0x10000, 0x41000, 0x51000, 25, 0x90000)?;
+        assert!(selected.biased);
+        assert_eq!((selected.drawable, selected.lane, selected.predicate), (0x82000, 1, Some(0x1234)));
+        m.put_u8(0x41040, 0xff)?;
+        let other = member_route(&m, 0x10000, 0x41000, 0x51000, 24, 0x90000)?;
+        assert!(!other.biased);
+        assert_eq!((other.drawable, other.predicate), (0x80000, None));
         Ok(())
     }
 

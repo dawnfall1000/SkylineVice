@@ -5,6 +5,7 @@ use crate::native_geometry::title_mem::TitleMemory;
 use anyhow::{Result, ensure};
 
 const ROTATION: u32 = 0x0e79_9638;
+const TYPE_ONE_ROTATION: u32 = 0x0e79_25a0;
 const OWNER: u32 = 0x0e55_65a8;
 const ID_MASK: u32 = 0x003f_ffff;
 const INDEX_MASK: u32 = 0x0fff_ffff;
@@ -26,6 +27,17 @@ fn resident(m: &dyn TitleMemory, rotation: u32, id: u32) -> Result<bool> {
     let words = pointer(m, owner, (160 * slot + 0x68) as usize)?;
     let word = m.u32_at(field(words, (4 * (q / 32)) as usize, 4)?)?;
     Ok(word & (1 << (q % 32)) != 0)
+}
+
+// Shared by RT level selection and 0032B369..0032B3D7 / 0032E5C2.
+// The invalid 22-bit ID exits before rotation. The rotated 28-bit
+// sentinel instead selects the owner's special residency flag.
+pub(crate) fn resident_type_one(m: &dyn TitleMemory, raw: u32) -> Result<bool> {
+    let id = raw & ID_MASK;
+    if id == ID_MASK {
+        return Ok(false);
+    }
+    resident(m, TYPE_ONE_ROTATION, id)
 }
 
 pub(in super::super) fn type_zero(m: &dyn TitleMemory, child: usize) -> Result<Option<DrawSet>> {
@@ -99,8 +111,7 @@ pub(in super::super) fn type_one(m: &dyn TitleMemory, child: usize) -> Result<Op
         if drawable == 0 {
             continue;
         }
-        let id = m.u32_at(field(child, word, 4)?)? & ID_MASK;
-        if id != ID_MASK && resident(m, 0x0e79_25a0, id)? {
+        if resident_type_one(m, m.u32_at(field(child, word, 4)?)?)? {
             return level_zero(m, drawable);
         }
     }
@@ -132,6 +143,34 @@ mod tests {
         m.put_u64(DRAWABLE + 0x10, 0x8888)?;
         m.put_u32(SET + 8, 0xffff_0003)?;
         Ok(m)
+    }
+
+    #[test]
+    fn type_one_masks_flags_before_using_its_own_rotation() -> Result<()> {
+        let mut m = fixture()?;
+        m.put_u32(m.g(ROTATION), 0)?;
+        m.put_u32(m.g(TYPE_ONE_ROTATION), 1)?;
+        let id = 503 * 35 + 6;
+        assert!(resident_type_one(&m, id)?);
+        assert!(resident_type_one(&m, id | !ID_MASK)?);
+        m.put_u32(WORDS + 4, 0)?;
+        assert!(!resident_type_one(&m, id)?);
+        Ok(())
+    }
+
+    #[test]
+    fn type_one_distinguishes_invalid_id_from_rotated_sentinel() -> Result<()> {
+        let empty = FakeMemory::default();
+        assert!(!resident_type_one(&empty, ID_MASK)?);
+        assert!(!resident_type_one(&empty, u32::MAX)?);
+        let mut m = fixture()?;
+        m.put_u32(m.g(TYPE_ONE_ROTATION), u32::MAX - 2)?;
+        m.put_u64(TABLE + 0x7688, WORDS as u64)?;
+        m.put_u32(WORDS + 0x104948, 0x4000)?;
+        assert!(resident_type_one(&m, 2)?);
+        m.put_u32(WORDS + 0x104948, !0x4000)?;
+        assert!(!resident_type_one(&m, 2)?);
+        Ok(())
     }
 
     #[test]

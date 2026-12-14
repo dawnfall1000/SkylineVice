@@ -4211,3 +4211,21 @@ r54rowse input evidence predates this recorder. Live recording, GPU
 submission and completion of these indirect draws remain unverified.
 The alternate caster at 0x0638A010 remained pending and some runs also
 reported the carried caster at 0x0634FFD0. All stopped at MV-08 row 36.
+
+### Alternate member residency and cascade bias
+
+The ordinary +130h specialization at 0032B346 uses the existing type-one
+residency bitmap. It tests the primary before comparing resident aliases,
+unlike the level-zero RT walk. Parent+B07h bit 6 can force the secondary.
+When the cascade threshold passes, 0032B7E7 adds the signed global bias
+and checks residency again. A missing primary can therefore still select
+a drawable. The [canonical reopen](r54member-verify.tsv) verified five
+sites. All eight query copies and the pseudo-C were refreshed.
+
+Normal boot r54member selected state 3, biased lane zero, drawable
+108FCA1E000 and predicate 07D1B230 at +120h. The predicate and actual
+member draw remain pending. Slice totals were 189, 105, 521 and 241.
+List 7 selected VS5146 in epoch 1153 and recorded 11/11 ordinary draws.
+The three indirect bins all reached descriptor layout validation. Binding
+9 incorrectly inherited the 17-view minimum for MS5142 and MS5160.
+MV-08 row 36 stopped before CS131 and world submission.

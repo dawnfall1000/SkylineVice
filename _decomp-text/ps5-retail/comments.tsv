@@ -22139,7 +22139,12 @@ va	kind	text
 0032AF5A	line_rpt	world72zet [2a48a0078b71:10] | Child +11Ch bit zero precedes TLS setup and publication of +60h.
 0032B052	line_rpt	r54alt [b591b65e3d80:2] | Child+5Dh bit 1 selects the +90h special branch. Only the clear branch walks the +70h member vector at 0032B2C3.
 0032B311	line_rpt	world72zey [462e639bf11d:10] | Member eligibility before virtual slot 130h. Keep both specializations 037492A0 and 00330B90 distinct.
+0032B346	line_rpt	r54member [e349a84ce249:2] | Inline 037492A0 after the ordinary +8Ch member test. Item+3Ch must be one for a resident primary at +18h. Use rotation 0E7925A0 and the 503-slot bitmap via 0E5565A8. A resident +28h alias selects state 3 before checking +20h.
+0032B61B	line_rpt	r54member [e349a84ce249:6] | Non-null selection and nonnegative signed lane reach component slot +120h with original member index. False resumes at 0032B638. True continues to 0032C0C3.
+0032B71F	line_rpt	r54member [e349a84ce249:3] | Resident +20h alias of primary chooses state 2 for lane one, otherwise 1. Keep original lane before cascade bias.
+0032B7E7	line_rpt	r54member [e349a84ce249:5] | For jobs 23 through 26 above the active cascade threshold add signed 0C62C498 to state. Values at least 3 select +28h, positive lower values +20h with lane one only at 2, others +18h. Recheck residency.
 0032BD34	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0032C02C	line_rpt	r54member [e349a84ce249:4] | Parent+B07h bit 6 in the nonalias case selects resident +20h or null with state 1 and lane zero.
 0032D8CC	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Save prior current as fallback; enable=1 and set new current from 00329E30. Exit 0032D96B clears enable and restores prior current.
 0032DFA7	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
 0032E52C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

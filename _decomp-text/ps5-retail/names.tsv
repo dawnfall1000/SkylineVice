@@ -6007,7 +6007,12 @@ va	name	kind
 0032AF5A	TestAlternateMemberDrawEnable	code
 0032B052	ChooseAlternateMemberDispatch	code
 0032B311	SelectAlternateChildMember	code
+0032B346	ChooseOrdinaryAlternateMemberDrawable	code
+0032B61B	TestAlternateMemberIndex	code
+0032B71F	SelectAlternateSecondaryAliasState	code
+0032B7E7	ApplyAlternateCascadeDrawableBias	code
 0032BD34	reference___stack_chk_guard_32bd34	code
+0032C02C	ForceAlternateSecondaryDrawable	code
 0032D8CC	PublishWorldBatchTechniqueProfileOverride	code
 0032DFA7	PublishWorldBatchTechniqueProfileOverrideSecond	code
 0032E52C	call___stack_chk_fail_32e52c	code

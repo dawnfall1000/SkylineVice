@@ -38,6 +38,7 @@ mod rt_material;
 mod rt_mask;
 mod rt_layers;
 mod rt_level;
+pub(crate) use rt_level::resident_type_one;
 mod rt_instance_mask;
 mod rt_placements;
 mod rt_pose;

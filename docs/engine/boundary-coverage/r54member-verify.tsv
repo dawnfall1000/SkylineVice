@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0032B346	ChooseOrdinaryAlternateMemberDrawable	0032B346	ELF_BYTES_MATCH	PASS
+0032B61B	TestAlternateMemberIndex	0032B61B	ELF_BYTES_MATCH	PASS
+0032B71F	SelectAlternateSecondaryAliasState	0032B71F	ELF_BYTES_MATCH	PASS
+0032B7E7	ApplyAlternateCascadeDrawableBias	0032B7E7	ELF_BYTES_MATCH	PASS
+0032C02C	ForceAlternateSecondaryDrawable	0032C02C	ELF_BYTES_MATCH	PASS

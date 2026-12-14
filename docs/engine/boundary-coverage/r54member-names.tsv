@@ -1,0 +1,6 @@
+va	name	kind	comment
+0032B346	ChooseOrdinaryAlternateMemberDrawable	code	Inline 037492A0 after the ordinary +8Ch member test. Item+3Ch must be one for a resident primary at +18h. Use rotation 0E7925A0 and the 503-slot bitmap via 0E5565A8. A resident +28h alias selects state 3 before checking +20h.
+0032B71F	SelectAlternateSecondaryAliasState	code	Resident +20h alias of primary chooses state 2 for lane one, otherwise 1. Keep original lane before cascade bias.
+0032C02C	ForceAlternateSecondaryDrawable	code	Parent+B07h bit 6 in the nonalias case selects resident +20h or null with state 1 and lane zero.
+0032B7E7	ApplyAlternateCascadeDrawableBias	code	For jobs 23 through 26 above the active cascade threshold add signed 0C62C498 to state. Values at least 3 select +28h, positive lower values +20h with lane one only at 2, others +18h. Recheck residency.
+0032B61B	TestAlternateMemberIndex	code	Non-null selection and nonnegative signed lane reach component slot +120h with original member index. False resumes at 0032B638. True continues to 0032C0C3.
