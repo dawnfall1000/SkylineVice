@@ -44,6 +44,12 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
         bail!("missing caster alpha mesh or pixel stage")
     };
     let (mesh_key, pixel_key, scalar) = match (plan.name, plan.pass_ordinal) {
+        // PS203 PC10 reads USER[9]. PC30 selects the +430h sampler.
+        ("standard_inst_dynamictint", 19) => (
+            (0, 112, 0x9777_d55c_899a_8548u64),
+            (1, 203, 0xf414_238a_fad0_fc79u64),
+            8,
+        ),
         ("standard", 35) => (
             (0, 2679, 0x718c_64d0_e8ec_d9b3u64),
             (1, 2971, 0x98e3_25c3_d0d0_50aeu64),

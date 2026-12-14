@@ -1,0 +1,8 @@
+va	name	kind	comment
+081D4A90	FilterParticleDrawableForPhase	function	Calls drawable slot +48h with lane zero. Phase six tests bit zero and phase seven tests bit three of the returned mask.
+081D4AF0	InvokeParticleDrawablePhaseFilter	function	Adapter at 08D3856D inlines 081D4A90 for method 0197CD80. Tests first nonzero lane at +80h through +8Ch.
+08D38448	LoadParticleDrawableFilter	code	Loads E790720. Empty callback uses always true target 01914620 with 081D4AF0 adapter.
+08D3856D	TestParticleDrawableBeforeBatch	code	The drawable must pass before matching sorted particles and generating instance records. A false result continues to 08D3904D.
+00313AE8	SelectInstancedGeometryPrefix	code	Bound each prefix index by model+10h. Skip null geometry, then resolve the material through model+20h and group+10h.
+00313BD7	TestInstancedMaterialEnable	code	After intersecting both mask portions require bit seven at material+39h to enter the instanced setup.
+00315D7F	SelectInstancedMaterialTechnique	code	00316600 receives column eight when both mode arguments were zero and no geometry bias applies. Profile comes from render state+125D2h.

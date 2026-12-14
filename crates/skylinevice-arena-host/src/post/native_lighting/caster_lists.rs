@@ -284,15 +284,44 @@ impl NativeListSink for Sink<'_, '_> {
                     }
                 }
             }
-            0x0637be10 => match caster_billboard::select(m, self.tls, obj, p.kind, p.input)? {
-                None => None,
-                Some(entry) => match caster_particle::selected(m, self.tls, entry, p.job) {
-                    Ok(false) => None,
-                    Ok(true) => caster_particle::emitters(m, self.tls, entry, p.kind, p.view_kind)
-                        .unwrap_or_else(|e| Some(format!("particle system={entry:x} {e:#}"))),
-                    Err(e) => Some(format!("particle system={entry:x} {e:#}")),
-                },
-            },
+            0x0637be10 => {
+                match caster_billboard::select(m, self.tls, obj, p.kind, p.input)? {
+                    None => None,
+                    Some(entry) => match caster_particle::selected(m, self.tls, entry, p.job) {
+                        Ok(false) => None,
+                        Ok(true) => {
+                            let before = self.recorded;
+                            let result = caster_particle::draw_emitters(
+                                m,
+                                self.tls,
+                                entry,
+                                p.kind,
+                                p.view_kind,
+                                |drawable, semantic, records| {
+                                    let n=crate::native_geometry::depth_lists::particle_models::record(
+                                self.ctx,self.camera,self.raw,self.fixed,self.target,m,self.tls,drawable,p.view_kind,semantic,records)?;
+                                    self.recorded += n;
+                                    super::log_once("particle-shadow-draw", || {
+                                        format!(
+                                            "particle shadow records={} semantic={semantic:x} draws={n} recorded",
+                                            records.len()
+                                        )
+                                    });
+                                    Ok(())
+                                },
+                            );
+                            match result {
+                                Ok(None) if self.recorded > before => {
+                                    return Ok(ProxyOutcome::Recorded);
+                                }
+                                Ok(value) => value,
+                                Err(e) => Some(format!("particle system={entry:x} {e:#}")),
+                            }
+                        }
+                        Err(e) => Some(format!("particle system={entry:x} {e:#}")),
+                    },
+                }
+            }
             0x0634fd60 => {
                 use crate::native_geometry::depth_lists::caster_ordinary;
                 match caster_ordinary::record(

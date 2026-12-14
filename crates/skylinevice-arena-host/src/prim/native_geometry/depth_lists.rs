@@ -20,6 +20,8 @@ mod caster_bounds;
 mod caster_pass;
 #[path = "caster_ordinary.rs"]
 pub(crate) mod caster_ordinary;
+#[path = "particle_models.rs"]
+pub(crate) mod particle_models;
 #[path = "caster_mesh.rs"]
 pub(crate) mod caster_mesh;
 #[path = "cascade_draw.rs"]

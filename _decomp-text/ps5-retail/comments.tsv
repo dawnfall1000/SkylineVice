@@ -5128,8 +5128,8 @@ va	kind	text
 081D3940	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D3940,081D3AE2) 103 insns)
 081D3AF0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D3AF0,081D42A4) 418 insns)
 081D42B0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D42B0,081D4A81) 426 insns)
-081D4A90	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D4A90,081D4AEA) 34 insns)
-081D4AF0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D4AF0,081D4B9C) 57 insns)
+081D4A90	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D4A90,081D4AEA) 34 insns)\nworld72zek [03a0ca6c555d:2] | Calls drawable slot +48h with lane zero. Phase six tests bit zero and phase seven tests bit three of the returned mask.
+081D4AF0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D4AF0,081D4B9C) 57 insns)\nworld72zek [03a0ca6c555d:3] | Adapter at 08D3856D inlines 081D4A90 for method 0197CD80. Tests first nonzero lane at +80h through +8Ch.
 081D4BA0	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D4BA0,081D6571) 1113 insns)
 081D6580	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D6580,081D6603) 29 insns)
 081D6610	func_rpt	rmap r63: rmap[sweep-70|inferred] render.particles: ptx particle system (ptxu behaviours/draw) (evidence: called by InitPtfxPrerenderBuffers@02F39430 (environment map); [081D6610,081D66AB) 35 insns)
@@ -21900,12 +21900,15 @@ va	kind	text
 003138CE	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0031390A	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00313938	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00313AE8	line_rpt	world72zek [03a0ca6c555d:6] | Bound each prefix index by model+10h. Skip null geometry, then resolve the material through model+20h and group+10h.
+00313BD7	line_rpt	world72zek [03a0ca6c555d:7] | After intersecting both mask portions require bit seven at material+39h to enter the instanced setup.
 00313DFA	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00313E2D	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 00314BBE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 00314F92	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 00315249	line_rpt	call libSceAgc/libSceAgc sceAgcDcbSetBaseIndirectArgs, NID RmaJwLtc8rY, target ELF VA 0x8f69180
 00315268	line_rpt	call libSceAgc/libSceAgc sceAgcDcbDrawIndirect, NID 1q1titRBL6o, target ELF VA 0x8f69150
+00315D7F	line_rpt	world72zek [03a0ca6c555d:8] | 00316600 receives column eight when both mode arguments were zero and no geometry bias applies. Profile comes from render state+125D2h.
 003161BA	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 0031620F	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00316272	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -342336,7 +342339,9 @@ va	kind	text
 08D37F0A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D37F3E	line_rpt	world72zec [a62d79542bf2:3] | In the active phase established by 02644912, byte emitter+374h must be one before the signed count check. Otherwise returns via 08D390CF.
 08D37F50	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08D38448	line_rpt	world72zek [03a0ca6c555d:4] | Loads E790720. Empty callback uses always true target 01914620 with 081D4AF0 adapter.
 08D38555	line_rpt	world72zed [62893b4d514b:5] | Store the resolved drawable at local +8. Null and failed callback at 08D3856D branch to 08D3904D before drawing.
+08D3856D	line_rpt	world72zek [03a0ca6c555d:5] | The drawable must pass before matching sorted particles and generating instance records. A false result continues to 08D3904D.
 08D386CC	line_rpt	world72zeg [fa281d354c39:5] | Clamp row+7Ch to count minus one and match drawable pointer for the current model group. Bit 26 may provide an alternate array.
 08D38704	line_rpt	world72zeg [fa281d354c39:6] | Up to 256 matching pointers per group. Emit count at offset 800h following the pointer list.
 08D387CD	line_rpt	world72zeg [fa281d354c39:7] | Instanced arm selects 08D39390 with 80h bytes per model instance. E383E9E provides the binding key.

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Furthest boot** - [world72zeh](docs/engine/boundary-coverage/world62.md#second-shadow-slice) cleared job 23 and recorded 189 + 103 commands across slices zero and one. Job 24 stopped on trees_standard pass 22 before world submission. Loading art remained visible.
-- **Latest** - [world72zej](docs/engine/boundary-coverage/world62.md#instanced-model-draw-contract) recorded 189 commands on slice zero. The emitter passed the corrected manager predicate and produced four rows for C0 semantic 1009h. The next consumer is 003292E0 through 08D3887C. Preserve the material callbacks and camera state, then verify slice one and GPU completion.
+- **Furthest boot** - [world72zel2](docs/engine/boundary-coverage/world62.md#instanced-shadow-recording) cleared jobs 23 and 24, recording 775 commands through slice two. Job 25 stopped before world submission. Loading art remained visible.
+- **Latest** - The particle emitter now records an instanced mesh draw. Continue slice two ordinary and foliage variants and the remaining callbacks.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 - Instanced shadow models
+- [world72zek through zel2](docs/engine/boundary-coverage/world62.md#instanced-shadow-recording) applied seven canonical findings and recorded four semantic 1009h rows in one draw. Staged checks passed, 1,054 tests passed and 17 were ignored. The first boot hit billboard technique 22, replay reached job 25.
 
 ### 2026-12-14 — Instanced particle manager state
 - [world72zej](docs/engine/boundary-coverage/world62.md#instanced-model-draw-contract) published the thread's list kind and view mask during the original predicate. Staged checks passed, 1,049 tests passed and 17 were ignored.

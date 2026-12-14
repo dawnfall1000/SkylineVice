@@ -61,6 +61,7 @@ pub(super) fn select(
     emitter: usize,
     rule: usize,
     module: usize,
+    kind: u32,
 ) -> Result<Vec<Batch>> {
     let mut image = ImageMemory::live()?;
     ensure!(
@@ -85,7 +86,12 @@ pub(super) fn select(
         sort(emitter, ordered.as_mut_ptr());
     }
     let result = (|| -> Result<Vec<Batch>> {
-        let mut batches = group(m, rule, &ordered)?;
+        let mut batches = Vec::new();
+        for batch in group(m, rule, &ordered)? {
+            if super::filter::accepts(m, batch.drawable, kind)? {
+                batches.push(batch);
+            }
+        }
         let semantic = image.u16_at(image.global(0xe383e9e))?;
         if semantic != 0 {
             let position = image.global(0xe7908b0) + 16 * (marker - image.global(0xe7908a0));

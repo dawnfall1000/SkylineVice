@@ -43,13 +43,28 @@ pub(super) fn plan(
     caps: &MeshShaderCaps,
     extent: vk::Extent2D,
 ) -> Result<Commands> {
+    plan_instances(packet, set, caps, extent, 1)
+}
+
+fn instance_groups(meshlets: u32, instances: u32) -> Result<u32> {
+    ensure!(meshlets != 0 && instances != 0, "empty instanced mesh dispatch");
+    meshlets.checked_mul(instances).context("instanced mesh group count overflow")
+}
+
+pub(super) fn plan_instances(
+    packet: &Packet,
+    set: vk::DescriptorSet,
+    caps: &MeshShaderCaps,
+    extent: vk::Extent2D,
+    instances: u32,
+) -> Result<Commands> {
     let scissor = clip(packet.scissor.context("missing depth scissor")?, extent)?;
     let pipeline = packet.pipeline.as_ref().context("missing depth pipeline")?;
     let storage = packet.storage.as_ref().context("missing depth storage")?;
     let program = packet.program.as_ref().context("missing depth program")?;
     let mesh = packet.mesh.as_ref().context("missing depth mesh")?;
     ensure!(set != vk::DescriptorSet::null(), "missing depth descriptor set");
-    let inputs = mesh_draw::draw_inputs(
+    let mut inputs = mesh_draw::draw_inputs(
         &storage.plan,
         pipeline,
         Some(set),
@@ -58,8 +73,23 @@ pub(super) fn plan(
         &mesh.header,
         caps,
     )?;
+    // VS112 PC60..70 reads M from the unchanged header. PCD4..144
+    // divides the flattened workgroup ID by M for instance and meshlet.
+    inputs.meshlets = instance_groups(inputs.meshlets, instances)?;
+    let count = if instances == 1 {
+        mesh.blocks
+    } else {
+        ensure!(
+            packet.plan.name == "standard_inst_dynamictint"
+                && packet.plan.pass_ordinal == 19
+                && mesh.vertex_stage.family == 0 && mesh.vertex_stage.ordinal == 112
+                && mesh.fragment_stage.is_some_and(|s| s.family == 1 && s.ordinal == 203),
+            "unverified instanced shader pair {:?} {:?}", mesh.vertex_stage, mesh.fragment_stage
+        );
+        inputs.meshlets.div_ceil(32)
+    };
     let calls = vk_record::plan(
-        &GeomOp::DirectIndexAuto { count: mesh.blocks },
+        &GeomOp::DirectIndexAuto { count },
         pipeline.pipeline,
         &OpResources { mesh: Some(inputs), ..Default::default() },
     )?;
@@ -73,6 +103,17 @@ pub(super) fn plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn depth_commands_flatten_instances_before_group_splitting() -> Result<()> {
+        assert_eq!(instance_groups(33, 1)?, 33);
+        assert_eq!(instance_groups(1, 6)?, 6);
+        assert_eq!(instance_groups(33, 6)?, 198);
+        assert!(instance_groups(0, 6).is_err());
+        assert!(instance_groups(33, 0).is_err());
+        assert!(instance_groups(u32::MAX, 2).is_err());
+        Ok(())
+    }
 
     #[test]
     fn depth_scissor_clips_wide_endpoints_and_preserves_empty_intersections() -> Result<()> {

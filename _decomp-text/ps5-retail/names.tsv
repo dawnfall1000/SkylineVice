@@ -5865,10 +5865,13 @@ va	name	kind
 0031390A	call___stack_chk_fail_31390a	code
 00313920	DrawModelGeometryRanges	function
 00313938	reference___stack_chk_guard_313938	code
+00313AE8	SelectInstancedGeometryPrefix	code
+00313BD7	TestInstancedMaterialEnable	code
 00313DFA	call_sceAgcCbSetShRegisterRangeDirect_313dfa	code
 00313E2D	call_sceAgcCbSetShRegisterRangeDirect_313e2d	code
 00315249	call_sceAgcDcbSetBaseIndirectArgs_315249	code
 00315268	call_sceAgcDcbDrawIndirect_315268	code
+00315D7F	SelectInstancedMaterialTechnique	code
 003161BA	call_sceKernelWaitSema_3161ba	code
 0031620F	call_sceKernelWaitSema_31620f	code
 00316272	call_sceKernelWaitSema_316272	code
@@ -225374,6 +225377,8 @@ va	name	kind
 081D37E0	InvokeParticleSystemPhasePredicate	function
 081D3D70	def_81D4091	code
 081D4543	def_81D4864	code
+081D4A90	FilterParticleDrawableForPhase	function
+081D4AF0	InvokeParticleDrawablePhaseFilter	function
 081D6AA1	call___cxa_guard_acquire_81d6aa1	code
 081D6ADA	call___cxa_guard_release_81d6ada	code
 081D6AF5	call___cxa_guard_acquire_81d6af5	code
@@ -252006,7 +252011,9 @@ va	name	kind
 08D37F0A	reference___stack_chk_guard_8d37f0a	code
 08D37F3E	CheckParticleModulePhaseEnable	code
 08D37F50	reference___stack_chk_guard_8d37f50	code
+08D38448	LoadParticleDrawableFilter	code
 08D38555	CaptureParticleModuleDrawable	code
+08D3856D	TestParticleDrawableBeforeBatch	code
 08D386CC	SelectParticleRowDrawable	code
 08D38704	LimitParticleModelBatch	code
 08D387CD	SelectParticleInstanceWriter	code

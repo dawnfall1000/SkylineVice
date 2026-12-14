@@ -22,6 +22,18 @@ pub(crate) fn record(
     views: &[(u64, NativeBinding)],
     raw: [f32; 6],
 ) -> Result<(usize, u64)> {
+    record_instances(image, command, packets, views, raw, 1)
+}
+
+pub(crate) fn record_instances(
+    image: usize,
+    command: vk::CommandBuffer,
+    packets: &mut [Packet],
+    views: &[(u64, NativeBinding)],
+    raw: [f32; 6],
+    instances: u32,
+) -> Result<(usize, u64)> {
+    ensure!(instances != 0, "empty cascade instance batch");
     ensure!(!packets.is_empty(), "no cascade packets");
     let targets = mesh_route::cascade_targets(views)?;
     let size = mesh_route::cascade_extent(&targets)?;
@@ -98,7 +110,7 @@ pub(crate) fn record(
                 call: DrawCall::Auto {
                     vertex_count: mesh.blocks,
                     first_vertex: 0,
-                    instances: 1,
+                    instances,
                 },
                 viewport,
                 scissor,
@@ -111,7 +123,7 @@ pub(crate) fn record(
             let [set] = sets.as_slice() else {
                 bail!("cascade requires one set")
             };
-            let plan = depth_commands::plan(packet, *set, &caps, size)?;
+            let plan = depth_commands::plan_instances(packet, *set, &caps, size, instances)?;
             ensure!(
                 plan.scissor == scissor && plan.groups != 0,
                 "invalid cascade mesh rectangle or group count"

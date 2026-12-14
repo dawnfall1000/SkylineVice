@@ -1,6 +1,8 @@
 //! 02644860 filters a live system before enumerating its emitters. For
 //! cascade jobs the two possible phases (6 and 7) use the same tests.
 use crate::native_geometry::title_mem::TitleMemory;
+#[path = "caster_particle_filter.rs"]
+mod filter;
 #[path = "caster_particle_models.rs"]
 mod models;
 use anyhow::{Context, Result, ensure};
@@ -241,12 +243,26 @@ fn with_predicate_state(
 // Pool membership alone does not imply a draw. Both the ordered and
 // distance-sorted loops reject disabled definitions and expired handles
 // before invoking emitter+48h. Never call an unowned draw slot here.
-pub(super) fn emitters(
+#[cfg(test)]
+fn emitters(
+    m: &dyn TitleMemory,
+    tls: usize,
+    system: usize,
+    kind: u32,
+    view: u32,
+) -> Result<Option<String>> {
+    draw_emitters(m, tls, system, kind, view, |_, _, _| {
+        anyhow::bail!("unexpected particle draw")
+    })
+}
+
+pub(super) fn draw_emitters(
     m: &dyn TitleMemory,
     tls: usize,
     system: usize,
     kind: u32,
     view_kind: u32,
+    mut draw_batch: impl FnMut(usize, u16, &[[u8; 128]]) -> Result<()>,
 ) -> Result<Option<String>> {
     use crate::startup_output::startup_ptx_prerender::startup_ptx_mask::cascade_emitter;
     let ptr = |base: usize, off: usize| -> Result<usize> {
@@ -332,23 +348,22 @@ pub(super) fn emitters(
                         continue;
                     }
                     if render == 0x08d37e60 {
-                        let batches = models::select(m, tls, emitter, definition, module)?;
-                        let spans: Vec<_> = batches
-                            .iter()
-                            .map(|b| {
-                                (
-                                    b.drawable,
-                                    b.rows.len(),
-                                    b.instanced,
-                                    b.instances
-                                        .as_ref()
-                                        .map(|v| (v.semantic, v.records.len() * 128)),
-                                )
-                            })
-                            .collect();
-                        modules.push((bit, render, spans));
+                        let batches = models::select(m, tls, emitter, definition, module, kind)?;
+                        if batches.is_empty() {
+                            continue;
+                        }
+                        ensure!(
+                            callbacks.is_empty() && (!sorted || count == 1),
+                            "unresolved particle callbacks or order {callbacks:x?}"
+                        );
+                        for batch in batches {
+                            let instances = batch
+                                .instances
+                                .context("particle model requires individual transforms")?;
+                            draw_batch(batch.drawable, instances.semantic, &instances.records)?;
+                        }
                     } else {
-                        modules.push((bit, render, Vec::new()));
+                        modules.push((bit, render));
                     }
                 }
             }

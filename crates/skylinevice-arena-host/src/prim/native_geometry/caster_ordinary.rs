@@ -155,6 +155,7 @@ pub(crate) fn record(
                 m,
                 projection.context("missing projection")?,
                 packet,
+                None,
             ) {
                 Ok(storage) => packet.storage = Some(storage),
                 Err(e) => detail.push_str(&format!(
@@ -190,9 +191,22 @@ pub(crate) fn record(
     if packets.is_empty() {
         return Ok(0);
     }
+    record_prepared(ctx, image, raw, fixed, target, &mut packets, 1, &detail)
+}
+
+pub(super) fn record_prepared(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    image: usize,
+    raw: [f32; 6],
+    fixed: &mut FixedState,
+    target: &(u64, NativeBinding),
+    packets: &mut [depth_techniques::Packet],
+    instances: u32,
+    detail: &str,
+) -> Result<usize> {
     let targets = std::slice::from_ref(target);
     let (device, enabled) = depth_pipeline::renderer()?;
-    for packet in &mut packets {
+    for packet in packets.iter_mut() {
         depth_fixed::advance(fixed, &packet.plan.fixed);
         let program = packet
             .program
@@ -225,7 +239,7 @@ pub(crate) fn record(
         )?);
     }
     let command = *ctx.segment().context("missing model segment")?;
-    cascade_draw::record(image, command, &mut packets, targets, raw).map(|p| p.0)
+    cascade_draw::record_instances(image, command, packets, targets, raw, instances).map(|p| p.0)
 }
 
 #[cfg(test)]

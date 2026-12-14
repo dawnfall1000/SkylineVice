@@ -1,7 +1,7 @@
 //! Direct model shadows share the meshlet, transform and projection slots
 //! with job 65. PS2971 additionally reads the material row and alpha atlas.
 use super::*;
-use crate::native_geometry::mesh_route::caster_push;
+use crate::native_geometry::mesh_route::{caster_push, proxy_bank};
 use sv_frame::frame_graph::JobCtx;
 
 pub(in crate::native_geometry::depth_lists) fn prepare(
@@ -9,6 +9,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     m: &dyn TitleMemory,
     camera: &DepthProjection,
     packet: &Packet,
+    instances: Option<(u16, &[[u8; 128]])>,
 ) -> Result<Storage> {
     let program = packet.program.as_ref().context("missing shadow program")?;
     let mesh = packet.mesh.as_ref().context("missing model mesh")?;
@@ -22,6 +23,13 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     })?;
     let mut writes = inline(packet, &mut plan, &user, &limits)?;
     let alpha = mesh.fragment_stage.is_some();
+    let instanced = packet.plan.name == "standard_inst_dynamictint" && packet.plan.pass_ordinal == 19;
+    ensure!(
+        instances.is_some() == instanced && (!instanced || alpha),
+        "particle instance input mismatch for {} pass {}",
+        packet.plan.name,
+        packet.plan.pass_ordinal
+    );
     if alpha {
         let b = plan
             .bindings
@@ -49,6 +57,31 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             )),
             "unclaimed model scalar"
         );
+    }
+    if let Some((semantic, records)) = instances {
+        // VS112 PC3C8 reads USER[4]+30h. PC414 consumes the instance
+        // range in one descriptor, so upload all rows without page gaps.
+        ensure!(semantic != 0 && !records.is_empty(), "missing particle rows");
+        let key = SlotKey {
+            stage: 1,
+            table: Table::A,
+            slot: semantic >> 2,
+            dword: 6,
+        };
+        let mut matches = plan.bindings.iter().filter(|b| b.slot == Some(key));
+        let b = matches.next().with_context(|| format!("missing particle slot {key:?}"))?;
+        ensure!(
+            matches.next().is_none()
+                && b.stages == vk::ShaderStageFlags::MESH_EXT
+                && b.ty == vk::DescriptorType::STORAGE_BUFFER
+                && b.immutable.is_none()
+                && matches!(b.source, Source::Block { dword: 4, field: 6, class: Class::Buffer16 })
+                && user.block_owner(4) == Some(1)
+                && !writes.iter().any(|w| w.binding == b.binding),
+            "unexpected particle instance binding {b:?}"
+        );
+        let rows = proxy_bank::metadata(packet.plan.image, records.as_flattened(), &limits)?;
+        writes.push(cascade_inputs::buffer(b, rows, &limits)?);
     }
     let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
     let mut strides = BTreeMap::new();
@@ -116,7 +149,14 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         );
     }
     let required = &program.pass.required_zero_user_bits;
-    let (push, selector_dword) = if plan.value_dwords.is_empty() && required.is_empty() {
+    let (push, selector_dword) = if instanced {
+        // VS112 uses the direct meshlet/instance division when USER[8] bit 28 is clear.
+        ensure!(
+            required.iter().all(|&(i, bits)| i == 8 && bits == 1 << 28),
+            "particle selector {required:?}"
+        );
+        (caster_push::pack(&mut plan, 0, &strides)?, 8)
+    } else if plan.value_dwords.is_empty() && required.is_empty() {
         (caster_push::component(&mut plan, &strides)?, 0)
     } else if !alpha && required.as_slice() == [(8, 1 << 28)] {
         // The prebound cascadeshadows VS28 reads USER[8] bit 28.

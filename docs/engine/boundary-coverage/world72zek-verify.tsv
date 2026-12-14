@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00313AE8	SelectInstancedGeometryPrefix	00313AE8	ELF_BYTES_MATCH	PASS
+00313BD7	TestInstancedMaterialEnable	00313BD7	ELF_BYTES_MATCH	PASS
+00315D7F	SelectInstancedMaterialTechnique	00315D7F	ELF_BYTES_MATCH	PASS
+081D4A90	FilterParticleDrawableForPhase	081D4A90	ELF_BYTES_MATCH	PASS
+081D4AF0	InvokeParticleDrawablePhaseFilter	081D4AF0	ELF_BYTES_MATCH	PASS
+08D38448	LoadParticleDrawableFilter	08D38448	ELF_BYTES_MATCH	PASS
+08D3856D	TestParticleDrawableBeforeBatch	08D3856D	ELF_BYTES_MATCH	PASS
