@@ -71,6 +71,7 @@ pub(crate) mod record;
 pub(crate) mod im_records;
 pub mod shadow_arguments;
 pub mod shadow_quads;
+pub mod shadow_payload;
 pub(crate) mod stage_transform;
 pub mod worklists;
 
