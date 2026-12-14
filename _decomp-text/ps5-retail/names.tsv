@@ -64076,6 +64076,7 @@ va	name	kind
 026447A6	call___stack_chk_fail_26447a6	code
 02644860	RenderProxyParticleSystemForPhase	function
 02644878	reference___stack_chk_guard_2644878	code
+02644912	MarkCascadeParticleThreadActive	code
 0264495A	SelectParticleCascadePhaseBit	code
 02644B15	LoadProxyParticlePhaseMask	code
 02644C42	reference___stack_chk_guard_2644c42	code
@@ -251849,7 +251850,11 @@ va	name	kind
 08D1A764	reference___stack_chk_guard_8d1a764	code
 08D1A7A6	CheckParticleEmitterRenderFlags	code
 08D1A7CF	CheckParticleEmitterPhaseCallback	code
+08D1AA35	TestNonModelParticlePhaseMask	code
 08D1AA85	def_8D1AE07	code
+08D1ADF1	SelectParticleLanePhaseTest	code
+08D1AE9A	TestParticleLanePhaseSix	code
+08D1AEAD	TestParticleLanePhaseSeven	code
 08D1AF41	call___stack_chk_fail_8d1af41	code
 08D1B060	ReadParticleEmitterBankCount	function
 08D1B070	ReadParticleEmitterLaneCount	function
@@ -251911,6 +251916,7 @@ va	name	kind
 08D28769	call___stack_chk_fail_8d28769	code
 08D28770	call_sceKernelGetTscFrequency_8d28770	code
 08D28980	DispatchParticleRuleRenderModules	function
+08D28B47	SelectParticleRenderModuleBits	code
 08D28B8D	InvokeParticleRenderModule	code
 08D28BF6	InvokeFilteredParticleRenderModule	code
 08D28C78	reference___stack_chk_guard_8d28c78	code
@@ -251989,6 +251995,7 @@ va	name	kind
 08D36A74	call_memmove_8d36a74	code
 08D37E7B	reference___stack_chk_guard_8d37e7b	code
 08D37F0A	reference___stack_chk_guard_8d37f0a	code
+08D37F3E	CheckParticleModulePhaseEnable	code
 08D37F50	reference___stack_chk_guard_8d37f50	code
 08D390C8	reference___stack_chk_guard_8d390c8	code
 08D390F7	call___stack_chk_fail_8d390f7	code

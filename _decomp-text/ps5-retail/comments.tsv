@@ -7129,6 +7129,7 @@ va	kind	text
 08D34460	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D2C4B0(grcore.context); opposite anchor 08D37CC0(NR:system); [08D34460,08D3446B) 3 insns)
 08D34470	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D2C4B0(grcore.context); opposite anchor 08D37CC0(NR:system); [08D34470,08D349D9) 354 insns)
 08D349E0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D2C4B0(grcore.context); opposite anchor 08D37CC0(NR:system); [08D349E0,08D349EB) 3 insns)
+08D37E60	func_rpt	world72zec [a62d79542bf2:2] Role/alias: RenderParticleModuleBit29. | World72zea and world72zeb resolved the emitter rule bit 29 module slot +80h to this address. Candidate only. First checks emitter+370h and module+14h.
 08D39390	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D39F90(grcore.context); opposite anchor 08D37CC0(NR:system); [08D39390,08D39ACE) 343 insns)
 08D39AD0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D39F90(grcore.context); opposite anchor 08D37CC0(NR:system); [08D39AD0,08D39F43) 261 insns)
 08D39F50	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D39F90(grcore.context); opposite anchor 08D37CC0(NR:system); [08D39F50,08D39F84) 12 insns)
@@ -106217,6 +106218,7 @@ va	kind	text
 02644787	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 026447A6	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02644878	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02644912	line_rpt	world72zec [a62d79542bf2:4] | For the cascade branch of 02644860 writes one to E7908A0 indexed by the thread byte at TLS -144h. Read by particle module 08D37E60.
 0264495A	line_rpt	world72zdv [a1b3ecf724b9:2] | Shadow jobs write low byte of 1 shifted by TLS slice at -1304h plus one. The system predicate consumes this mask at TLS -1308h.
 02644B15	line_rpt	world72zdv [a1b3ecf724b9:6] | Inlined 081D36A0 reads TLS phase bits and intersects the union of system lane bytes E38h and E39h. Zero goes to cleanup.
 02644C42	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -342103,13 +342105,15 @@ va	kind	text
 08D1A764	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D1A7A6	line_rpt	world72zdy [0eea7f55a6cf:5] | Require at least one of bits 27 through 29 at rule+180h before testing the disabled byte at emitter+2E2h+80h*lane.
 08D1A7CF	line_rpt	world72zdy [0eea7f55a6cf:6] | Optional callback E790700. Inlined path checks adapter 081D42B0 and target 081D3AF0.
+08D1AA35	line_rpt	world72zec [a62d79542bf2:6] | When rule+411h differs from one the 0xC6 mask excludes phases 6 and 7 before the final view check.
 08D1AA85	line_rpt	jumptable 0000000008D1AE07 default case, cases 3,4,8-11
 08D1AAE9	line_rpt	jumptable 0000000008D1AE07 case 5
 08D1ADE6	line	switch 14 cases
+08D1ADF1	line_rpt	world72zec [a62d79542bf2:7] | Table 09D5FCEC entries 6 and 7 select 08D1AE9A and 08D1AEAD respectively. Both require slice bit at emitter+2E1h+80h*lane.
 08D1AE07	line	switch jump
 08D1AE09	line_rpt	jumptable 0000000008D1AE07 cases 0,12,13
-08D1AE9A	line_rpt	jumptable 0000000008D1AE07 cases 1,6
-08D1AEAD	line_rpt	jumptable 0000000008D1AE07 cases 2,7
+08D1AE9A	line_rpt	jumptable 0000000008D1AE07 cases 1,6\nworld72zec [a62d79542bf2:8] | Phase 6 requires bit 4 at emitter+2E0h+80h*lane then proceeds to 08D1AA85.
+08D1AEAD	line_rpt	jumptable 0000000008D1AE07 cases 2,7\nworld72zec [a62d79542bf2:9] | Phase 7 requires bit 5 at emitter+2E0h+80h*lane then proceeds to 08D1AA85.
 08D1AF41	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D1B0A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D1B218	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -342175,6 +342179,7 @@ va	kind	text
 08D28738	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D28769	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D28770	line_rpt	call libkernel/libkernel sceKernelGetTscFrequency, NID 1j3S3n-tTW4, target ELF VA 0x8f67540
+08D28B47	line_rpt	world72zec [a62d79542bf2:5] | Remove disabled flags at rule+1B0h from rule+180h and keep bits 27 to 29. Rank uses original unmasked flags.
 08D28B8D	line_rpt	world72zdy [0eea7f55a6cf:8] | Rank from popcount below selected bit in rule+180h indexes the packed pointer array at +188h. Calls module slot +80h with system and emitter.
 08D28BF6	line_rpt	world72zdy [0eea7f55a6cf:9] | Second module walk selects bits 27 through 29 after removing the +1B0h mask. Calls module slot +80h.
 08D28C78	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -342324,6 +342329,7 @@ va	kind	text
 08D36A74	line_rpt	call libc/libc memmove, NID +P6FRGH4LfA, target ELF VA 0x8f689d0
 08D37E7B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D37F0A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08D37F3E	line_rpt	world72zec [a62d79542bf2:3] | In the active phase established by 02644912, byte emitter+374h must be one before the signed count check. Otherwise returns via 08D390CF.
 08D37F50	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D390C8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D390F7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00

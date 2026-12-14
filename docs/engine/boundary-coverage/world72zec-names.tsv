@@ -1,0 +1,9 @@
+va	name	kind	comment
+08D37E60	RenderParticleModuleBit29	function	World72zea and world72zeb resolved the emitter rule bit 29 module slot +80h to this address. Candidate only. First checks emitter+370h and module+14h.
+08D37F3E	CheckParticleModulePhaseEnable	code	In the active phase established by 02644912, byte emitter+374h must be one before the signed count check. Otherwise returns via 08D390CF.
+02644912	MarkCascadeParticleThreadActive	code	For the cascade branch of 02644860 writes one to E7908A0 indexed by the thread byte at TLS -144h. Read by particle module 08D37E60.
+08D28B47	SelectParticleRenderModuleBits	code	Remove disabled flags at rule+1B0h from rule+180h and keep bits 27 to 29. Rank uses original unmasked flags.
+08D1AA35	TestNonModelParticlePhaseMask	code	When rule+411h differs from one the 0xC6 mask excludes phases 6 and 7 before the final view check.
+08D1ADF1	SelectParticleLanePhaseTest	code	Table 09D5FCEC entries 6 and 7 select 08D1AE9A and 08D1AEAD respectively. Both require slice bit at emitter+2E1h+80h*lane.
+08D1AE9A	TestParticleLanePhaseSix	code	Phase 6 requires bit 4 at emitter+2E0h+80h*lane then proceeds to 08D1AA85.
+08D1AEAD	TestParticleLanePhaseSeven	code	Phase 7 requires bit 5 at emitter+2E0h+80h*lane then proceeds to 08D1AA85.

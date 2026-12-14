@@ -149,6 +149,56 @@ fn shadow_phase_possible(
     Ok(m.u8_at(def + 0x41d)? != 0 || m.u8_at(def + 0x41c)? & m.u8_at(tls - 0x1324)? != 0)
 }
 
+// 02644912 sets the phase marker for the current thread. Under that
+// marker 08D37F3E requires emitter+374h == 1 before allocating draw data.
+fn module_active(m: &dyn TitleMemory, emitter: usize, module: usize) -> Result<bool> {
+    ensure!(
+        module != 0 && module.checked_add(0x14).is_some(),
+        "missing particle module"
+    );
+    if m.u32_at(emitter + 0x370)? == 1
+        || m.u8_at(module + 0x14)? != 0
+        || m.u8_at(emitter + 0x374)? != 1
+    {
+        return Ok(false);
+    }
+    let bank = m.u32_at(m.global(0x0abc77f8))? as i32;
+    let at = emitter
+        .checked_add_signed(0x380 + 4 * bank as isize)
+        .context("module count")?;
+    Ok(m.u32_at(at)? as i32 > 0)
+}
+
+// The remaining camera, optional module and alternate view tests are
+// CPU-only. Keep the title implementation for the installed callback.
+// Only the phase and slice are read from the temporary TLS published by
+// 02644860. The stock predicate never invokes the render slot.
+fn live_predicate(m: &dyn TitleMemory, tls: usize, emitter: usize, kind: u32) -> Result<bool> {
+    use crate::native_geometry::title_mem::ImageMemory;
+    let mut image = ImageMemory::live()?;
+    ensure!(m.global(0) == image.global(0), "particle image mismatch");
+    let phase = tls.checked_sub(0xd44).context("particle phase")?;
+    let mask = tls.checked_sub(0x1308).context("particle slice")?;
+    let saved = (image.u32_at(phase)?, image.u8_at(mask)?);
+    let shift = image.u8_at(tls - 0x1304)?.wrapping_add(1);
+    image.put_u32(phase, 6 + u32::from(kind == 3))?;
+    let result = (|| -> Result<bool> {
+        image.put_u8(mask, 1u32.wrapping_shl(u32::from(shift)) as u8)?;
+        // SAFETY: 026450DF and 026452C1 both call the validated live
+        // emitter slot +48h with ESI zero and consume AL. The emitter
+        // belongs to this job and has passed the pool generation test.
+        let test: unsafe extern "sysv64" fn(usize, u32) -> u8 =
+            unsafe { std::mem::transmute(image.global(0x08d1a750)) };
+        Ok(unsafe { test(emitter, 0) } != 0)
+    })();
+    let restored = [image.put_u8(mask, saved.1), image.put_u32(phase, saved.0)];
+    let accepted = result?;
+    for field in restored {
+        field?;
+    }
+    Ok(accepted)
+}
+
 // Pool membership alone does not imply a draw. Both the ordered and
 // distance-sorted loops reject disabled definitions and expired handles
 // before invoking emitter+48h. Never call an unowned draw slot here.
@@ -198,17 +248,21 @@ pub(super) fn emitters(
         };
         let table = ptr(emitter, 0)?;
         let test = ptr(table, 0x48)?.wrapping_sub(m.global(0));
+        let mut known_phase = false;
         if !pre_callback && test == 0x08d1a750 {
             match emitter_gate(m, emitter, ptr(table, 0x30)?)? {
                 EmitterGate::Reject => continue,
                 EmitterGate::Unknown => (),
                 EmitterGate::Callback => {
                     let at = m.global(0x0e790700);
-                    if ptr(at, 0)? == m.global(0x081d3af0)
-                        && ptr(at, 24)? == m.global(0x081d42b0)
-                        && !shadow_phase_possible(m, tls, emitter, kind)?
-                    {
-                        continue;
+                    if ptr(at, 0)? == m.global(0x081d3af0) && ptr(at, 24)? == m.global(0x081d42b0) {
+                        if !shadow_phase_possible(m, tls, emitter, kind)? {
+                            continue;
+                        }
+                        if !live_predicate(m, tls, emitter, kind)? {
+                            continue;
+                        }
+                        known_phase = true;
                     }
                     let relative = |p: usize| {
                         if p == 0 {
@@ -223,20 +277,28 @@ pub(super) fn emitters(
         }
         let draw = ptr(ptr(rule, 0)?, 0x50)?.wrapping_sub(m.global(0));
         let mut modules = Vec::new();
-        if test == 0x08d1a750 && draw == 0x08d28980 {
+        let dispatch = ptr(table, 0x20)?.wrapping_sub(m.global(0));
+        if known_phase && draw == 0x08d28980 && matches!(dispatch, 0x08d22370 | 0x08d231b0) {
             let definition = ptr(emitter, 0x80)?;
             let flags = ptr(definition, 0x180)?;
+            let disabled = m.u32_at(definition + 0x1b0)? as usize;
             for bit in 27..=29 {
                 let mask = 1usize << bit;
-                if flags & mask != 0 {
+                if flags & !disabled & mask != 0 {
                     let rank = (flags & (mask - 1)).count_ones() as usize;
                     let module = ptr(ptr(definition, 0x188)?, 8 * rank)?;
                     let render = ptr(ptr(module, 0)?, 0x80)?.wrapping_sub(m.global(0));
+                    if render == 0x08d37e60 && !module_active(m, emitter, module)? {
+                        continue;
+                    }
                     modules.push((bit, render));
                 }
             }
+            if modules.is_empty() {
+                continue;
+            }
         }
-        candidates.push((i, emitter, test, draw, modules));
+        candidates.push((i, emitter, test, draw, dispatch, modules));
     }
     Ok((!candidates.is_empty() || !callbacks.is_empty()).then(||format!(
         "system={system:x} count={count} sorted={sorted} callbacks={callbacks:x?} emitters={candidates:x?} emitter_callback={emitter_callback:x?}")))
@@ -400,6 +462,28 @@ mod tests {
         assert!(shadow_phase_possible(&m, TLS, e, 0)?);
         m.put_u8(e + 0x361, 4)?;
         assert!(!shadow_phase_possible(&m, TLS, e, 0)?);
+        Ok(())
+    }
+
+    #[test]
+    fn module_requires_phase_enable_and_positive_bank_count() -> Result<()> {
+        let mut m = fixture()?;
+        let e = 0x60000;
+        let module = 0x70000;
+        m.put_u32(e + 0x370, 1)?;
+        assert!(!module_active(&m, e, module)?);
+        m.put_u32(e + 0x370, 0)?;
+        m.put_u8(module + 0x14, 1)?;
+        assert!(!module_active(&m, e, module)?);
+        m.put_u8(module + 0x14, 0)?;
+        m.put_u8(e + 0x374, 2)?;
+        assert!(!module_active(&m, e, module)?);
+        m.put_u8(e + 0x374, 1)?;
+        m.put_u32(m.g(0x0abc77f8), 1)?;
+        for (count, expected) in [(0, false), (u32::MAX, false), (1, true)] {
+            m.put_u32(e + 0x384, count)?;
+            assert_eq!(module_active(&m, e, module)?, expected);
+        }
         Ok(())
     }
 

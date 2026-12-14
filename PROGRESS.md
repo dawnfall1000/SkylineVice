@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zdu](docs/engine/boundary-coverage/world62.md#billboard-pipeline-and-resource-evidence) recorded 158 Vulkan shadow draws including 18 indexed indirect billboards and 15 components. Offset 19 cleared. Job 23 stopped before submission of the first atlas slice. The window showed loading art.
-- **Next** - Resolve nine ordinary model callbacks at 0634FD60 across offsets 0 and 16 and seven billboard pool callbacks at 0637BE10 on offset 16. Verify atlas consumption, submission, completion and presentation.
+- **Last boot** - [world72zed](docs/engine/boundary-coverage/world62.md#particle-emitter-selection) recorded 190 shadow draws, including 31 override models, two regular model draws and 18 indexed indirect billboards. Job 23 stopped on one particle model before submission of slice zero. The window showed loading art.
+- **Next** - Preserve 08D37E60 model selection, transforms and callbacks. Route its 002E0F30 and 00322D80 operations into the native model recorder. Confirm the first atlas submission, completion and consumer. Check intermittent carried models at 0634FFD0 separately.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Ordinary model shadows and particle selection
+- [world72zdv through world72zed](docs/engine/boundary-coverage/world62.md#model-selection-and-recording) recorded both model routes with the mounted PS5 programs and native transforms, resources and pipelines.
+- The original 08D1A750 predicate accepted one emitter in world72zed. Its bit 29 module is pending at 08D37E60. No world submission or gameplay verified.
+- Staged checks passed and 1,046 focused tests passed with 17 ignored. Updated canonical IDA, named pseudo-C and Zword.
 
 ### 2026-12-14 — Component and billboard shadow draws
 - [world72zdk through world72zdu](docs/engine/boundary-coverage/world62.md#world72zdk-component-and-billboard-shadow-casters) resolved the missing head component and linked VS17 with PS20. Verified four mounted shader pairs and the live 28 descriptor writes.
