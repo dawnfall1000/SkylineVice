@@ -1,0 +1,82 @@
+diff --git a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
+index c6013bb4db..e88310005f 100644
+--- a/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
++++ b/core/libs/prx/libc/src/specifics/x86_64/CallTrace.cpp
+@@ -76,6 +76,59 @@ std::atomic<std::uint64_t> g_sequence{0};
+ std::uint8_t* g_writable = nullptr;
+ std::uint8_t* g_executable = nullptr;
+ 
++struct SiteSlot {
++    std::atomic<std::uint64_t> returnAddress{0};
++    std::atomic<const ImportRecord*> record{nullptr};
++    std::atomic<std::uint64_t> calls{0};
++};
++
++constexpr std::size_t SiteCapacity = std::size_t{1} << 18;
++SiteSlot* g_sites = new SiteSlot[SiteCapacity];
++std::string DefiningLibrary(const void* target);
++
++void CountSite(const ImportRecord* record, std::uint64_t returnAddress) {
++    std::uint64_t hash = (returnAddress ^ reinterpret_cast<std::uintptr_t>(record)) * 0x9e3779b97f4a7c15ull;
++    for (std::size_t probe = 0; probe < 64; ++probe) {
++        SiteSlot& slot = g_sites[(hash >> 40) + probe & (SiteCapacity - 1)];
++        std::uint64_t key = slot.returnAddress.load(std::memory_order_acquire);
++        if (key == 0) {
++            std::uint64_t expected = 0;
++            if (slot.returnAddress.compare_exchange_strong(expected, returnAddress, std::memory_order_acq_rel)) {
++                slot.record.store(record, std::memory_order_release);
++                key = returnAddress;
++            } else {
++                key = expected;
++            }
++        }
++        if (key != returnAddress) continue;
++        const ImportRecord* owner = slot.record.load(std::memory_order_acquire);
++        if (owner != nullptr && owner != record) continue;
++        slot.calls.fetch_add(1, std::memory_order_relaxed);
++        return;
++    }
++}
++
++void WriteSiteCounts(const std::filesystem::path& path) {
++    std::ofstream file(path, std::ios::binary | std::ios::trunc);
++    for (std::size_t index = 0; index < SiteCapacity; ++index) {
++        const SiteSlot& slot = g_sites[index];
++        const std::uint64_t calls = slot.calls.load(std::memory_order_relaxed);
++        const ImportRecord* record = slot.record.load(std::memory_order_acquire);
++        if (calls == 0 || record == nullptr) continue;
++        const std::uint64_t address = slot.returnAddress.load(std::memory_order_relaxed);
++        std::string module = "?";
++        std::uint64_t base = 0;
++#ifdef _WIN32
++        MEMORY_BASIC_INFORMATION memory{};
++        if (VirtualQuery(reinterpret_cast<const void*>(address), &memory, sizeof(memory)) == sizeof(memory)) {
++            base = reinterpret_cast<std::uintptr_t>(memory.AllocationBase);
++            module = DefiningLibrary(reinterpret_cast<const void*>(address));
++        }
++#endif
++        file << calls << ' ' << record->library << ' ' << record->name << ' ' << module << " 0x" << std::hex << (address - base) << " 0x" << address << std::dec << '\n';
++    }
++}
++
+ bool Selected(std::string_view library) {
+     const char* value = std::getenv("APS5_TRACE_CALLS");
+     if (value == nullptr || *value == '\0') return false;
+@@ -137,6 +190,9 @@ void StartCallCountWriter() {
+         for (;;) {
+             std::this_thread::sleep_for(std::chrono::seconds(10));
+             WriteCallCounts(path);
++            auto sites = path;
++            sites += ".sites";
++            WriteSiteCounts(sites);
+         }
+     }).detach();
+ }
+@@ -438,6 +494,7 @@ extern "C" {
+ 
+ void APS5_VABI CallTraceRecord_nid_no_patch(const void* record, std::uint64_t returnAddress) {
+     static_cast<const ImportRecord*>(record)->calls.fetch_add(1, std::memory_order_relaxed);
++    CountSite(static_cast<const ImportRecord*>(record), returnAddress);
+     const std::uint64_t sequence = g_sequence.fetch_add(1, std::memory_order_relaxed) + 1;
+     RingSlot& slot = g_ring.load(std::memory_order_relaxed)[sequence % RingCapacity];
+     slot.sequence.store(0, std::memory_order_release);

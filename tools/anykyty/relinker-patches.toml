@@ -1,0 +1,9 @@
+format = 1
+
+[[patch]]
+name        = "frame_watchdog_off"
+target      = "eboot.elf"
+va          = 0x0847C54C
+expected    = "488b058db0c605"
+value       = "eb199090909090"
+description = "RunRetailFrameEndHeartbeatWatchdog: skip the fatal handler call, the null store and int 41 after 30 s without a frame end (jmp 0847C567)"
