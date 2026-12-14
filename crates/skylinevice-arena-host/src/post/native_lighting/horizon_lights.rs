@@ -43,22 +43,30 @@
 //! # What is native here
 //!
 //! The complete stock request ([`HorizonRequest`]) is captured from title memory and the ordered
-//! GPU sequence ([`sequence`]) is built with every stock condition. Recording goes through a
-//! [`HorizonRecorder`]. The live recorder ([`LiveRecorder`]) records nothing yet and returns
-//! [`HorizonOutcome::Omitted`] with the named missing owners, because two inputs the draw needs
-//! are not established (see the hand-off):
+//! GPU sequence ([`sequence`]) is built with every stock condition. The live recorder
+//! ([`LiveRecorder`]) records it on the job:
 //!
-//! * the colour/depth attachments MV-15 has bound on entry (the contract says "whatever MV-15
-//!   had bound"; no native owner records the range-81 target selection), and
-//! * a class-1 native storage-buffer bind for the two RW buffers in the compute-item route
-//!   (`ItemCx` binds title view records, inline CPU arrays, constants and native samples only).
-//!
-//! The draws only blend into the main colour target and nothing on the CPU reads their outputs,
-//! so the omission is logged with the full request and the independent im block still runs.
+//! * P1/P2/P3/P4/P5/P6 as one scheduled compute item (`vkcore::startup_compute_item`): the light
+//!   records and the cull constants as owned typed views, the per-frame args buffer (uploaded
+//!   `{4,0,0,0}` first) and the visible-index list as class-1 native storage
+//!   (`ItemCx::bind_native_storage`, write -> `DRAW_INDIRECT` read / shader storage read), the
+//!   DistantObjects cull pass of selector `[0A9123B8]`, the two scalar dwords and the dispatch.
+//! * P7 (`sub_27E91A0`) is not mapped by contract K (inferred from its gates only): it stays a
+//!   named, logged omission of that step; the dependency it stands for is the native storage
+//!   consumer barrier the dispatch records plus the draw's own input barriers.
+//! * P8 binds the visible list (read) and P1/P2 the records/constants in the graphics tables,
+//!   P9/P10 draw `vkCmdDrawIndirect(args, 0, 1, 16)` with the DistantObjects pass of selector
+//!   `[0A9123B7]` and the retained recipe `[0B4234D8]` (`startup_lod_lights_configs`) into the
+//!   range-81 attachments (`range81_targets`), P11 releases the constants slot.
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+use std::sync::Arc;
+use sv_frame::frame_graph::JobCtx;
 
+use super::range81_raster::{self as raster, Kind};
 use super::title::{Addr, TitleRead};
+use crate::native_mainview::job::{log_once, services};
 
 /// `dword 0BF0BFC0 == 1` disables the prelude (036B7B3C).
 pub const DISABLE_CELL: u32 = 0x0BF0_BFC0;
@@ -95,10 +103,8 @@ pub const UNBIND_VA: u32 = 0x036B_B5AD;
 
 pub const RECORD_BYTES: usize = 0x20;
 pub const CONSTANT_BYTES: usize = 0x54;
-#[allow(dead_code)] // Contract value for the Vulkan recorder (see the module header).
 pub const ARGS_BYTES: usize = 16;
 /// Stock initial args: `vertexCount = dword 9C7A330 = 4`, instance count raised by the cull.
-#[allow(dead_code)] // Contract value for the Vulkan recorder (see the module header).
 pub const INITIAL_ARGS: [u32; 4] = [4, 0, 0, 0];
 /// Threads per cull group (`vmulss` by dword 9C7D530 = 1/64).
 pub const CULL_GROUP_LANES: u32 = 64;
@@ -318,8 +324,7 @@ pub fn sequence(r: &HorizonRequest) -> Vec<HorizonOp> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HorizonOutcome {
-    /// The cull dispatch and the indirect draw were recorded (no live recorder yet).
-    #[allow(dead_code)]
+    /// The cull dispatch and the indirect draw were recorded.
     Recorded { dispatches: u32, draws: u32 },
     /// Selected but not recorded; named missing owners. Not a success.
     Omitted { reasons: Vec<String> },
@@ -328,22 +333,294 @@ pub enum HorizonOutcome {
 /// Records the prelude sequence. Implementations record in [`sequence`] order and never report
 /// a partial sequence as `Recorded`.
 pub trait HorizonRecorder {
-    fn record(&mut self, request: &HorizonRequest, ops: &[HorizonOp]) -> Result<HorizonOutcome>;
+    fn record(
+        &mut self,
+        ctx: &mut JobCtx<'_>,
+        image: usize,
+        request: &HorizonRequest,
+        ops: &[HorizonOp],
+    ) -> Result<HorizonOutcome>;
 }
 
-/// Named missing owners of the live recorder (see the module header).
-pub const MISSING_TARGETS: &str = "P9/P10: the colour/depth attachments MV-15 has bound on entry \
-     to range 81 are not identified (contract K section 2 'Targets'); no native owner records the \
-     range-81 target selection";
-pub const MISSING_RW_BIND: &str = "P3: the compute-item route has no class-1 native storage-buffer \
-     bind for the per-frame args and visible-index buffers";
+/// The DistantObjects effect the native readiness carries (`startup_distant_objects`).
+const EFFECT_NAME: &str = "DistantObjects";
+/// Prelude entry (036BAC12): the compute item's producer region.
+const PRELUDE_VA: u32 = 0x036B_AC12;
+/// P7 (`sub_27E91A0` x2) is only inferred by contract K (its gates); named omission of that step.
+pub const P7_UNMAPPED: &str = "P7 sub_27E91A0 (036BB19C/036BB1CE): identity inferred from its gates only \
+     (contract K section 2); not reproduced, the cull->draw dependency is the native storage consumer \
+     barrier and the draw's input barriers";
 
-/// The live recorder. Records nothing until the two owners above exist.
+/// The per-frame native buffers of P3 (stock `0B423498` / `0B4234A0` are geometry-class memory the
+/// GPU writes; natively they are frame uploads retired with the recording).
+struct FrameBuffers {
+    args: crate::startup_reader_draws::BufferSlice,
+    visible: crate::startup_reader_draws::BufferSlice,
+}
+
+fn frame_buffers(image: usize, capacity: u32) -> Result<FrameBuffers> {
+    use vk::BufferUsageFlags as U;
+    let init: Vec<u8> = INITIAL_ARGS.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let args = crate::startup_reader_draws::upload(image, &init, U::STORAGE_BUFFER | U::INDIRECT_BUFFER)
+        .context("P3 args buffer {4,0,0,0}")?;
+    let bytes = usize::try_from(capacity)?.checked_mul(4).context("visible list size")?;
+    ensure!(bytes != 0, "P3 visible list with zero capacity (the gate requires [0B423424] != 0)");
+    let visible = crate::startup_reader_draws::upload(image, &vec![0u8; bytes], U::STORAGE_BUFFER)
+        .context("P3 visible-index list")?;
+    Ok(FrameBuffers { args, visible })
+}
+
+fn buffer_binding(owner: &'static str, slice: &crate::startup_reader_draws::BufferSlice, stride: u32) -> crate::startup_reader_chokes::NativeBinding {
+    crate::startup_reader_chokes::NativeBinding::Buffer {
+        owner,
+        buffer: slice.buffer,
+        offset: slice.offset,
+        range: slice.range,
+        shader_offset: 0,
+        element_stride: Some(stride),
+        format: None,
+        lease: slice.lease.clone(),
+    }
+}
+
+/// P3 args: read-modify-write by the cull (the instance count is raised from `{4,0,0,0}`), first
+/// consumer the indirect draw (`COMPUTE_SHADER` write -> `DRAW_INDIRECT` / `INDIRECT_COMMAND_READ`).
+fn args_storage(args: &crate::startup_reader_draws::BufferSlice) -> Result<sv_prim::bind_tables::NativeStorage> {
+    sv_prim::bind_tables::NativeStorage::new(
+        "MV-15 horizon args",
+        args.buffer,
+        args.offset,
+        ARGS_BYTES as u64,
+        Some(ARGS_BYTES as u32),
+        sv_prim::bind_tables::StorageAccess::ReadWrite,
+        (vk::PipelineStageFlags2::DRAW_INDIRECT, vk::AccessFlags2::INDIRECT_COMMAND_READ),
+        args.lease.clone(),
+    )
+}
+
+/// P3 visible list: written by the cull, read by the draw's shader stages (P8 storage read).
+fn visible_storage(visible: &crate::startup_reader_draws::BufferSlice, capacity: u32) -> Result<sv_prim::bind_tables::NativeStorage> {
+    sv_prim::bind_tables::NativeStorage::new(
+        "MV-15 horizon visible list",
+        visible.buffer,
+        visible.offset,
+        u64::from(capacity) * 4,
+        Some(4),
+        sv_prim::bind_tables::StorageAccess::Write,
+        (vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_STORAGE_READ),
+        visible.lease.clone(),
+    )
+}
+
+/// P1..P6 on the scheduled compute item of the job's recording scope.
+fn record_cull(image: usize, request: &HorizonRequest, ops: &[HorizonOp], buffers: &FrameBuffers) -> Result<()> {
+    let inputs = crate::startup_output::startup_distant_objects::distant_objects_inputs(image)?;
+    let ready = Arc::clone(&inputs.readiness);
+    let effect = ready.effect(EFFECT_NAME).context("DistantObjects left the mounted readiness")?;
+    let pass = effect
+        .pass(usize::from(request.cull_selector), 0)
+        .with_context(|| format!("DistantObjects has no pass for cull selector {}", request.cull_selector))?;
+    let crate::startup_effect_readiness::PassStages::Compute(stage) = pass.stages else {
+        bail!("DistantObjects cull selector {} pass {} is not a compute pass", request.cull_selector, pass.ordinal)
+    };
+    let program = sv_frame::renderer_context::SelectedProgram {
+        name: EFFECT_NAME,
+        ready: Arc::clone(&ready),
+        stage,
+        pass: pass.ordinal,
+        source: sv_frame::renderer_context::ProgramSource {
+            effect: request.effect as usize,
+            technique: usize::from(request.cull_selector),
+            variation: 0,
+        },
+    };
+    let layout = crate::startup_native_pass_slots::compute_stage_layout(image, &ready, EFFECT_NAME, stage)?;
+    crate::startup_compute_item::run_entry(image, PRELUDE_VA, crate::startup_compute_item::Admission::Consume, |cx| {
+        for op in ops {
+            match *op {
+                // P1: BindRetailCpuStructuredBuffer(ctx, id, [0B423438], n << 5, 0x20): the bytes
+                // were captured with the request.
+                HorizonOp::BindRecords { slot, bytes } => {
+                    ensure!(bytes as usize == request.records.len(), "P1 record bytes changed");
+                    if slot != 0 && bytes != 0 {
+                        cx.publish_typed_view(slot, &request.records, RECORD_BYTES as u32, 0)?;
+                    }
+                }
+                // P2: UploadAndBindTransientBufferViewDcb(ctx, id >> 2, 0B423440, 0x54, 0x54, 0).
+                HorizonOp::BindConstants { slot } => cx.publish_typed_view(slot, &request.constants, CONSTANT_BYTES as u32, 0)?,
+                // P3: the two RW V#s, as native storage with their first consumers.
+                HorizonOp::BindArgs { slot } => cx.bind_native_storage(slot, args_storage(&buffers.args)?)?,
+                HorizonOp::BindVisibleRw { slot, capacity } => {
+                    cx.bind_native_storage(slot, visible_storage(&buffers.visible, capacity)?)?
+                }
+                // P4: the cull pass of selector [0A9123B8].
+                HorizonOp::SelectCull { .. } => cx.select(program.clone()),
+                // P5: WriteComputeScalarArguments(ctx, {n, frameScalar}, 2, 0): base 0 + the linked
+                // value window of the selected stage.
+                HorizonOp::ScalarArgs { values } => {
+                    let (first, count) = crate::startup_native_pass_slots::linked_scalar_window(&layout)
+                        .context("P5: the cull stage links no value dwords")?;
+                    let fit = usize::from(count).min(values.len());
+                    if fit < values.len() {
+                        log_once("mv15-horizon-scalars-clamped", || {
+                            format!("MV-15 horizon P5: {} scalars, the cull stage links {count} at {first}", values.len())
+                        });
+                    }
+                    cx.set_user_dwords(usize::from(first), &values[..fit])?;
+                }
+                HorizonOp::Dispatch { groups } => cx.dispatch(groups)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    })
+}
+
+/// The horizon draw pipeline (P9): DistantObjects pass of the draw selector, recipe `[0B4234D8]`.
+fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Format, depth_format: vk::Format) -> Result<(Arc<binder::SvPipeline>, binder::BindPlan)> {
+    use crate::startup_sv_pixel_binding::binder::FixedGraphics;
+    let recipe = crate::startup_output::startup_lod_lights_configs::horizon_recipe(image, DRAW_RECIPE_CELL as usize)?;
+    if request.draw_recipe != 0 {
+        log_once("mv15-horizon-guest-recipe", || {
+            format!("MV-15 horizon P9: guest recipe cell [0B4234D8]={:#x}; the retained native configuration is used", request.draw_recipe)
+        });
+    }
+    let effect = recipe.readiness.effect(EFFECT_NAME).context("DistantObjects left the mounted readiness")?;
+    let pass = effect
+        .pass(usize::from(request.draw_selector), 0)
+        .with_context(|| format!("DistantObjects has no pass for draw selector {}", request.draw_selector))?;
+    ensure!(
+        pass.ordinal == recipe.ordinal,
+        "P9 selector {} selects pass {} but the [0B4234D8] recipe was built for pass {}",
+        request.draw_selector,
+        pass.ordinal,
+        recipe.ordinal
+    );
+    ensure!(
+        matches!(pass.stages, crate::startup_effect_readiness::PassStages::Graphics { vertex, fragment: Some(f), .. }
+            if vertex == recipe.vertex && f == recipe.fragment),
+        "P9 pass {} stages differ from the [0B4234D8] recipe pair {:?}/{:?}",
+        pass.ordinal,
+        recipe.vertex,
+        recipe.fragment
+    );
+    log_once("mv15-horizon-topology", || {
+        format!("MV-15 horizon P9: recipe topology {} overridden by the stock primitive byte 5 (+0x1222D, strip)", recipe.topology)
+    });
+    let expect = |code: u8| sv_vkcore::vk_formats::engine_format_to_vk(code, 0).map(|m| m.format);
+    let recipe_color = recipe.color_format.context("horizon recipe has no color format")?;
+    ensure!(
+        expect(recipe_color) == Some(color_format) && expect(recipe.depth_format) == Some(depth_format),
+        "horizon recipe formats {recipe_color:#x}/{:#x} do not match the range-81 targets {color_format:?}/{depth_format:?}",
+        recipe.depth_format
+    );
+    let blend = recipe.color.attachment(0).context("horizon color key [1,2,2,1,2,2,1,15]: no blend decoder for its codes")?;
+    raster::check_blend(&blend, "horizon recipe")?;
+    let key = recipe.raster_key.context("horizon recipe [0B4234D8] carries a default raster preset, not the registered key")?;
+    let state = sv_prim::startup_state_registry::RasterState::from_key(&key)?;
+    ensure!(
+        state.polygon_mode == vk::PolygonMode::FILL && !state.bias_enabled() && !state.depth_clamp && !state.conservative && !state.overestimate,
+        "horizon raster key {key:?} needs state the native pipeline does not carry: {state:?}"
+    );
+    if recipe.depth.write {
+        log_once("mv15-horizon-depth-write", || "MV-15 horizon: recipe depth write disabled by the read-only range-81 depth".into());
+    }
+    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(recipe.depth.test)
+        .depth_write_enable(false)
+        .depth_compare_op(recipe.depth.compare);
+    let (_, enabled) = crate::vk_device::try_shader_device().context("horizon draw device")?;
+    let program = raster::program(image, &recipe.readiness, EFFECT_NAME, pass.ordinal, enabled)?;
+    // P9 stores primitive byte 5 (`+0x1222D`): the AGC strip; no vertex layout (`+0x121D0 = 0`).
+    let fixed = FixedGraphics {
+        vertex_bindings: &[],
+        vertex_attributes: &[],
+        topology: vk::PrimitiveTopology::TRIANGLE_STRIP,
+        raster: FixedGraphics::fill(state.cull_mode, state.front_face),
+        blend: &[blend],
+        blend_constants: [0.0; 4],
+        depth: &depth,
+        color_formats: &[color_format],
+        depth_format,
+        stencil_format: if raster::has_stencil(depth_format) { depth_format } else { vk::Format::UNDEFINED },
+        samples: vk::SampleCountFlags::TYPE_1,
+    };
+    binder::check_vertex_inputs(&program.stages, &[])?;
+    let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
+    // SAFETY: the active renderer device and its enabled features; the packet retains the pipeline.
+    let pipeline = unsafe { binder::build_graphics(&device, &program.plan, &program.stages, &fixed, enabled) }?;
+    Ok((Arc::new(pipeline), program.plan))
+}
+
+use crate::startup_sv_pixel_binding::binder;
+
+/// The live recorder: the compute item cull, then the indirect draw on the range-81 targets.
 pub struct LiveRecorder;
 
 impl HorizonRecorder for LiveRecorder {
-    fn record(&mut self, _request: &HorizonRequest, _ops: &[HorizonOp]) -> Result<HorizonOutcome> {
-        Ok(HorizonOutcome::Omitted { reasons: vec![MISSING_TARGETS.into(), MISSING_RW_BIND.into()] })
+    fn record(&mut self, ctx: &mut JobCtx<'_>, image: usize, request: &HorizonRequest, ops: &[HorizonOp]) -> Result<HorizonOutcome> {
+        // Everything the draw needs is prepared before the first command, so a refusal leaves no
+        // cull without its draw.
+        let mut missing = Vec::new();
+        let targets = crate::native_mainview::range81_targets::targets(ctx, image).map_err(|e| missing.push(format!("P9/P10 targets: {e:#}"))).ok();
+        let pipeline = targets.as_ref().and_then(|t| {
+            raster::target_formats(t)
+                .and_then(|(color, depth)| draw_pipeline(image, request, color, depth))
+                .map_err(|e| missing.push(format!("P9 pipeline: {e:#}")))
+                .ok()
+        });
+        let buffers = frame_buffers(image, request.capacity).map_err(|e| missing.push(format!("P3 buffers: {e:#}"))).ok();
+        let (Some(targets), Some((pipeline, plan)), Some(buffers)) = (targets, pipeline, buffers) else {
+            return Ok(HorizonOutcome::Omitted { reasons: missing });
+        };
+        let s = request.slots;
+        // P1..P6: one compute item; its table writes and dispatch drain on the job's FIFO queue.
+        if let Err(e) = record_cull(image, request, ops, &buffers) {
+            return Ok(HorizonOutcome::Omitted { reasons: vec![format!("P1-P6 cull: {e:#}")] });
+        }
+        ctx.sync_deferred();
+        if ops.iter().any(|op| matches!(op, HorizonOp::SyncArgs | HorizonOp::SyncVisible)) {
+            log_once("mv15-horizon-p7", || format!("MV-15 horizon: {P7_UNMAPPED}"));
+        }
+        // P8 and the P1/P2 graphics view of the same context: bind the native buffers.
+        let records = (!request.records.is_empty())
+            .then(|| crate::startup_reader_draws::upload(image, &request.records, vk::BufferUsageFlags::STORAGE_BUFFER))
+            .transpose()
+            .context("P1 records for the draw")?;
+        let constants = crate::startup_reader_draws::upload(image, &request.constants, vk::BufferUsageFlags::STORAGE_BUFFER)
+            .context("P2 constants for the draw")?;
+        {
+            use sv_prim::bind_tables::{Bound, Route, SlotClass};
+            let (binds, _) = services(ctx).context("MV-15 horizon: no job bind tables")?;
+            let mut bind = |id: u16, binding: crate::startup_reader_chokes::NativeBinding| -> Result<()> {
+                if id == 0 {
+                    return Ok(());
+                }
+                binds.tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::NativeBuffer(Arc::new(move || Ok(binding.clone()))))?;
+                Ok(())
+            };
+            if let Some(records) = &records {
+                bind(s.records, buffer_binding("MV-15 horizon records", records, RECORD_BYTES as u32))?;
+            }
+            bind(s.constants, buffer_binding("MV-15 horizon constants", &constants, CONSTANT_BYTES as u32))?;
+            bind(s.visible_read, buffer_binding("MV-15 horizon visible list", &buffers.visible, 4))?;
+        }
+        // P9/P10.
+        let drawn = raster::acquire(ctx, image, &plan)
+            .and_then(|inputs| raster::packet(image, pipeline, &plan, inputs, Vec::new()))
+            .and_then(|packet| {
+                raster::record(ctx, image, &targets, packet, &plan, Kind::Indirect { args: buffers.args.clone() }, "MV-15 horizon lights P10")
+            });
+        // P11: ReplaceLegacyTextureSlotRefAndRelease(ctx, [0B4234E2] >> 2, 0), on both paths.
+        if s.constants != 0 {
+            if let Some((binds, _)) = services(ctx) {
+                binds.tables.bind_null(sv_prim::bind_tables::Route::GraphicsOnly, sv_prim::bind_tables::SlotClass::C0, s.constants)?;
+            }
+        }
+        match drawn {
+            Ok(()) => Ok(HorizonOutcome::Recorded { dispatches: 1, draws: 1 }),
+            Err(e) => Ok(HorizonOutcome::Omitted { reasons: vec![format!("P9/P10 draw (cull recorded): {e:#}")] }),
+        }
     }
 }
 
@@ -493,11 +770,27 @@ mod tests {
     }
 
     #[test]
-    fn live_recorder_names_its_missing_owners() {
-        let r = HorizonRequest::capture(&title(1, 1)).unwrap();
-        let HorizonOutcome::Omitted { reasons } = LiveRecorder.record(&r, &sequence(&r)).unwrap() else {
-            panic!("live recorder must not report a recording");
+    fn cull_outputs_barrier_to_the_indirect_draw_and_its_shaders() {
+        use sv_prim::bind_tables::StorageAccess;
+        let slice = |raw, range| crate::startup_reader_draws::BufferSlice {
+            buffer: <vk::Buffer as vk::Handle>::from_raw(raw),
+            offset: 0,
+            range,
+            lease: std::sync::Arc::new(()),
         };
-        assert_eq!(reasons, [MISSING_TARGETS, MISSING_RW_BIND]);
+        let args = args_storage(&slice(1, 16)).unwrap();
+        assert_eq!((args.range, args.access), (16, StorageAccess::ReadWrite));
+        assert_eq!(args.consumer, (vk::PipelineStageFlags2::DRAW_INDIRECT, vk::AccessFlags2::INDIRECT_COMMAND_READ));
+        let visible = visible_storage(&slice(2, 64), 16).unwrap();
+        assert_eq!((visible.range, visible.element_stride, visible.access), (64, Some(4), StorageAccess::Write));
+        assert!(visible.consumer.0.contains(vk::PipelineStageFlags2::VERTEX_SHADER));
+        assert_eq!(visible.consumer.1, vk::AccessFlags2::SHADER_STORAGE_READ);
+    }
+
+    #[test]
+    fn args_start_as_the_stock_four_vertex_quad() {
+        // dword 9C7A330 = 4 vertices, the cull raises word 1 (instance count) on the GPU.
+        assert_eq!(INITIAL_ARGS, [4, 0, 0, 0]);
+        assert_eq!(ARGS_BYTES, 16);
     }
 }

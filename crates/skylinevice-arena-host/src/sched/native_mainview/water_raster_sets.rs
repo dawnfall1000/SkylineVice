@@ -16,7 +16,7 @@ use sv_shader::{BindingDetail, ImageDim};
 pub(crate) struct Sets {
     device: ash::Device,
     pool: vk::DescriptorPool,
-    pub(super) set: vk::DescriptorSet,
+    pub(crate) set: vk::DescriptorSet,
     _count: Option<draws::BufferSlice>,
 }
 

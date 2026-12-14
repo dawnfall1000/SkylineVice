@@ -5,6 +5,9 @@
 //! `(0,0,W,H,0,1)` from the color view's mip extent and the scissor rewrite at 036B6C2A..036B6D54.
 //! Depth flag 1 is read-only depth ([I] from the `Depth11Alias` view options (1,1)): depth test
 //! without writes, `DEPTH_STENCIL_READ_ONLY_OPTIMAL`.
+//!
+//! Scissor inset (036B6C7B..036B6D18, `[0BF6DF1D] == 1` under the gate): ported in operand order
+//! by [`inset_rect`]; the constants are read from the image ([`InsetConstants`]).
 use super::job::log_once;
 use crate::{
     native_geometry::title_mem::{ImageMemory, TitleMemory},
@@ -20,6 +23,14 @@ const GATE_A: u32 = 0x0BF6_DF00; // must be 0
 const GATE_B: u32 = 0x0BF6_DF11; // must be 1
 const GATE_C: u32 = 0x0BF6_DF10; // must be 0xFF
 const GATE_INSET: u32 = 0x0BF6_DF1D; // 1: margins derived from [0BF6DF14]
+/// `float [0BF6DF14]`: inset fraction (036B6C87).
+const INSET_FRACTION: u32 = 0x0BF6_DF14;
+/// ELF constants of the inset (036B6C7B..036B6CE0, and 036A65ED for `[rsp+0xD0]`).
+const K_C534: u32 = 0x09C7_C534; // -16.0
+const K_B784: u32 = 0x09C7_B784; // 0.5
+const K_BC04: u32 = 0x09C7_BC04; // -0.5
+const K_ONE: u32 = 0x09C7_A2DC; // 1.0
+const K_BE20: u32 = 0x09C7_BE20; // 0x80000000, broadcast into [rsp+0xD0] at 036A65ED/036A65FE
 
 pub(crate) struct Range81Targets {
     pub color: NativeBinding,
@@ -28,11 +39,73 @@ pub(crate) struct Range81Targets {
     pub depth_read_only: bool,
     /// `(0, 0, W, H, 0, 1)` from the color view's mip extent.
     pub viewport: vk::Viewport,
-    /// `Some` only when the 036B6C2A gate holds; `None` inherits the native job's scissor.
+    /// `Some` only when the 036B6C2A gate holds (inset by [`inset_rect`] when `[0BF6DF1D]==1`);
+    /// `None` inherits the native job's scissor.
     pub scissor: Option<vk::Rect2D>,
-    /// The gate held with `[0BF6DF1D]==1`: stock insets the rect by float-derived margins
-    /// (036B6C7B..036B6D18) that are not ported; `scissor` is then the un-inset full rect.
-    pub scissor_inset_unported: bool,
+}
+
+/// The ELF constants the inset reads (bit patterns, read from the image).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct InsetConstants {
+    /// `dword 09C7C534` (retail -16.0).
+    pub k534: f32,
+    /// `dword 09C7B784` (retail 0.5).
+    pub k784: f32,
+    /// `dword 09C7BC04` (retail -0.5).
+    pub kc04: f32,
+    /// `dword 09C7A2DC` (retail 1.0).
+    pub one: f32,
+    /// `dword 09C7BE20` (retail 0x80000000): the `[rsp+0xD0]` mask.
+    pub mask: u32,
+}
+
+impl InsetConstants {
+    fn read(m: &dyn TitleMemory) -> Result<Self> {
+        let dword = |va: u32| m.u32_at(m.global(va));
+        Ok(Self {
+            k534: f32::from_bits(dword(K_C534)?),
+            k784: f32::from_bits(dword(K_B784)?),
+            kc04: f32::from_bits(dword(K_BC04)?),
+            one: f32::from_bits(dword(K_ONE)?),
+            mask: dword(K_BE20)?,
+        })
+    }
+}
+
+/// `vcvttss2si r32`: NaN and out-of-range give the integer indefinite `0x80000000`.
+fn cvttss2si(v: f32) -> i32 {
+    if v.is_nan() || v >= 2_147_483_648.0 || v < -2_147_483_648.0 { i32::MIN } else { v as i32 }
+}
+
+/// `vminss d, a, b`: `a < b ? a : b` (the second operand on NaN).
+fn minss(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+/// 036B6C7B..036B6D18 in operand order: `[rsp+0x160..0x16C] = (x, y, w - 2x, h - 2y)` with
+/// `w = ebx`, `h = ecx`, `f = [0BF6DF14]`:
+///
+/// ```text
+/// q = k534 / float(h); s = f + q
+/// t = (s < 0) ? 0 : minss(one, s); t = (f == one) ? 0 : t        (vcmpeqss/vandnps)
+/// x = cvtt((float(w) & mask) + k784)
+/// p = t * float(h); y = cvtt(((p < 0) ? kc04 : k784) + p)          (vblendvps)
+/// ```
+/// Integer arithmetic wraps as the 32-bit `add`/`sub` do.
+pub(crate) fn inset_rect(w: i32, h: i32, f: f32, k: &InsetConstants) -> [i32; 4] {
+    let hf = h as f32; // vcvtsi2ss xmm0, ecx
+    let s = f + k.k534 / hf; // vdivss, vaddss xmm2, xmm1, xmm2
+    let eq_one = f == k.one; // vcmpeqss xmm1, xmm1, xmm5
+    let min = minss(k.one, s); // vminss xmm3, xmm5, xmm2
+    let t = if s < 0.0 { f32::from_bits(0) } else { min }; // vcmpltss + vandnps
+    let t = if eq_one { f32::from_bits(0) } else { t }; // vandnps xmm1, xmm1, xmm2
+    let wf = f32::from_bits((w as f32).to_bits() & k.mask); // vcvtsi2ss, vandps [rsp+0xD0]
+    let p = t * hf; // vmulss xmm0, xmm1, xmm0
+    let xr = wf + k.k784; // vaddss xmm2, xmm2, [09C7B784]
+    let round = if p < 0.0 { k.kc04 } else { k.k784 }; // vcmpltss, vblendvps
+    let x = cvttss2si(xr);
+    let y = cvttss2si(round + p); // vaddss xmm0, xmm1, xmm0
+    [x, y, w.wrapping_sub(x.wrapping_add(x)), h.wrapping_sub(y.wrapping_add(y))]
 }
 
 pub(crate) fn targets(ctx: &JobCtx<'_>, image: usize) -> Result<Range81Targets> {
@@ -108,30 +181,89 @@ fn resolve(
     };
     let byte = |va: u32| m.u8_at(m.global(va));
     let gate = (byte(GATE_A), byte(GATE_B), byte(GATE_C), byte(GATE_INSET));
-    let (scissor, inset) = match gate {
-        (Ok(0), Ok(1), Ok(0xFF), Ok(i)) => (
-            Some(vk::Rect2D {
-                offset: vk::Offset2D { x: 0, y: 0 },
-                extent: vk::Extent2D { width, height },
-            }),
-            i == 1,
-        ),
-        (Ok(_), Ok(_), Ok(_), Ok(_)) => (None, false),
+    let (scissor, raw) = match gate {
+        (Ok(0), Ok(1), Ok(0xFF), Ok(inset)) => {
+            // 036B6C51..036B6C6C: rect = (0, 0, W, H); 036B6C75 skips the inset unless [0BF6DF1D]==1.
+            let (w, h) = (i32::try_from(width)?, i32::try_from(height)?);
+            let rect = if inset == 1 {
+                let f = m.f32_at(m.global(INSET_FRACTION))?;
+                inset_rect(w, h, f, &InsetConstants::read(m)?)
+            } else {
+                [0, 0, w, h]
+            };
+            (Some(scissor_rect(rect)?), Some(rect))
+        }
+        (Ok(_), Ok(_), Ok(_), Ok(_)) => (None, None),
         _ => bail!("range-81 targets: scissor gate cells [0BF6DF00/10/11/1D] unreadable"),
     };
     log_once("range81-targets", || {
         format!(
             "range-81 targets color {color:?} depth {depth:?} (read-only) viewport {width}x{height} \
-             gate {:?} scissor {scissor:?} inset_unported {inset}",
+             gate {:?} stock rect {raw:?} scissor {scissor:?}",
             [gate.0.ok(), gate.1.ok(), gate.2.ok(), gate.3.ok()]
         )
     });
-    Ok(Range81Targets {
-        color,
-        depth,
-        depth_read_only: true,
-        viewport,
-        scissor,
-        scissor_inset_unported: inset,
+    Ok(Range81Targets { color, depth, depth_read_only: true, viewport, scissor })
+}
+
+/// The stock `(x, y, w, h)` rect as a Vulkan scissor. A negative extent (stock `w - 2x` below
+/// zero) is the empty rect the hardware would apply; a negative offset (NaN fraction:
+/// `cvttss2si` indefinite) has no Vulkan scissor and is refused by name.
+fn scissor_rect([x, y, w, h]: [i32; 4]) -> Result<vk::Rect2D> {
+    anyhow::ensure!(x >= 0 && y >= 0, "range-81 scissor inset produced a negative offset ({x}, {y}); no Vulkan scissor");
+    Ok(vk::Rect2D {
+        offset: vk::Offset2D { x, y },
+        extent: vk::Extent2D { width: w.max(0) as u32, height: h.max(0) as u32 },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RETAIL: InsetConstants = InsetConstants { k534: -16.0, k784: 0.5, kc04: -0.5, one: 1.0, mask: 0x8000_0000 };
+
+    #[test]
+    fn inset_matches_hand_computed_values() {
+        // h = 1024: q = -16/1024 = -0.015625 exactly; f = 0.265625 -> s = 0.25, p = 256, y = 256.
+        assert_eq!(inset_rect(1920, 1024, 0.265625, &RETAIL), [0, 256, 1920, 512]);
+        // The x margin is trunc((float(w) & sign) + 0.5) = 0 for any w >= 0.
+        assert_eq!(inset_rect(1280, 1024, 0.265625, &RETAIL)[0], 0);
+        // f == 1.0 clears the fraction (vcmpeqss/vandnps): full rect.
+        assert_eq!(inset_rect(1920, 1080, 1.0, &RETAIL), [0, 0, 1920, 1080]);
+        // s < 0 clamps to +0: f = 0 -> full rect.
+        assert_eq!(inset_rect(1920, 1024, 0.0, &RETAIL), [0, 0, 1920, 1024]);
+        // s > 1 clamps to 1 (minss): y = h, height = h - 2h (stock wraps negative).
+        assert_eq!(inset_rect(1920, 1024, 2.0, &RETAIL), [0, 1024, 1920, -1024]);
+        // h = 512, f = 0.53125: s = 0.5, p = 256, y = 256 -> height 0.
+        assert_eq!(inset_rect(800, 512, 0.53125, &RETAIL), [0, 256, 800, 0]);
+        // Round half away from zero through the +0.5 constant: h = 64, f = 0.2890625:
+        // s = 0.2890625 - 0.25 = 0.0390625, p = 2.5, y = trunc(3.0) = 3.
+        assert_eq!(inset_rect(64, 64, 0.2890625, &RETAIL), [0, 3, 64, 58]);
+    }
+
+    #[test]
+    fn inset_nan_fraction_is_the_integer_indefinite_and_refused_as_a_scissor() {
+        let rect = inset_rect(1920, 1080, f32::NAN, &RETAIL);
+        assert_eq!(rect[1], i32::MIN);
+        // 2 * i32::MIN wraps to 0: the stock height is h.
+        assert_eq!(rect[3], 1080);
+        assert!(scissor_rect(rect).is_err());
+    }
+
+    #[test]
+    fn negative_stock_extent_is_the_empty_scissor() {
+        let r = scissor_rect([0, 1024, 1920, -1024]).unwrap();
+        assert_eq!((r.offset.y, r.extent.width, r.extent.height), (1024, 1920, 0));
+    }
+
+    #[test]
+    fn constants_follow_the_image_bits() {
+        let k = InsetConstants { k534: -8.0, ..RETAIL };
+        // h = 1024: q = -1/128; f = 0.2578125 -> s = 0.25 -> y = 256.
+        assert_eq!(inset_rect(100, 1024, 0.2578125, &k)[1], 256);
+        // An all-ones mask keeps float(w): x = trunc(w + 0.5) = w, width = w - 2w.
+        let k = InsetConstants { mask: u32::MAX, ..RETAIL };
+        assert_eq!(inset_rect(10, 1024, 0.265625, &k), [10, 256, -10, 512]);
+    }
 }
