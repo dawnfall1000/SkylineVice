@@ -140,7 +140,7 @@ pub(crate) fn prepare(
     let state = sv_frame::thread_render_state::current().context("cascade render state")?;
     let profile = m.u8_at(state + 0x125d2)?;
     prepare_component(
-        ctx, projection, m, tls, proxy, component, drawable, lod, group, view, 0x160, profile,
+        ctx, projection, m, tls, proxy, component, drawable, lod, group, view, 0x160, profile, lod,
     )
 }
 
@@ -160,6 +160,7 @@ pub(crate) fn prepare_component(
     view: u32,
     first_offset: usize,
     profile: u8,
+    requested_lod: u8,
 ) -> Result<Draws> {
     let worker = m.u32_at(tls - 0xd74)?;
     ensure!(
@@ -195,7 +196,7 @@ pub(crate) fn prepare_component(
     summary.push_str(&depth_bindings::prepare(m, &mut packets).describe());
     let inputs = packets
         .iter()
-        .map(|packet| cascade_inputs::prepare(ctx, m, projection, packet, proxy, component))
+        .map(|packet| cascade_inputs::prepare(ctx, m, projection, packet, proxy, component, requested_lod))
         .collect();
     Ok(Draws {
         packets,

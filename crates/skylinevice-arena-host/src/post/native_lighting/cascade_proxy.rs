@@ -157,6 +157,7 @@ fn components(
                             view,
                             first_offset,
                             profile,
+                            b.lod,
                         )
                     } else {
                         cascade_material::prepare(

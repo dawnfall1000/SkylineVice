@@ -1,5 +1,7 @@
 //! Resolve the skinned cascade draw while the slice camera and graphics table
 //! are active. A partial set remains private and cannot become a recorded draw.
+#[path = "cascade_aux.rs"]
+mod cascade_aux;
 #[path = "cascade_frame_root.rs"]
 mod cascade_frame_root;
 #[path = "cascade_ped.rs"]
@@ -474,6 +476,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     packet: &Packet,
     proxy: usize,
     component: u32,
+    requested_lod: u8,
 ) -> Result<Inputs> {
     let mesh_only = verify(packet)?;
     let camera = projection.context("missing cascade projection")?;
@@ -582,6 +585,20 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 if let Some((slice, stride)) = row {
                     out.strides.insert(b.binding, stride);
                     return buffer(b, slice, &limits);
+                }
+            }
+            if mesh_only && matches!((key.table, key.slot), (Table::A, 832 | 833) | (Table::F, 130)) {
+                let (binds, _) = job::services(ctx).context("missing component graphics services")?;
+                let entry = binds.tables.gfx.entry(key);
+                let slots = NativeSlots { image: packet.plan.image };
+                let inherited_null = matches!(
+                    bind_tables::resolve(&slots, key, entry.as_ref()), Resolution::Null
+                );
+                if let Some(write) = cascade_aux::write(
+                    ctx, camera.frame, &mut out.strides, &limits, inherited_null,
+                    mem, proxy, component, requested_lod, packet, b, key,
+                )? {
+                    return Ok(write);
                 }
             }
             bound(

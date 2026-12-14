@@ -157167,6 +157167,9 @@ va	name	kind
 05C4DB81	PublishPhaseTechniqueProfileOverride	code
 05C4DBF0	BindComponentSkinViewWithFlag	code
 05C4DC13	BindComponentSkinViewWithoutFlag	code
+05C4DC41	TestComponentAuxiliaryMask	code
+05C4DC4F	SelectComponentAuxiliaryLod	code
+05C4DDEC	LoadComponentAuxiliaryHandle	code
 05C4DE11	BindSelectedComponentAuxiliaryViews	code
 05C4DE3F	ApplyCompositeComponentDrawSlots	code
 05C4E0A8	BindCascadeComponentLodRange	code
@@ -162865,6 +162868,9 @@ va	name	kind
 06037478	call___stack_chk_fail_6037478	code
 060374F8	call_memcpy_60374f8	code
 06037580	SelectComponentAuxiliaryViews	function
+060376B3	SelectFallbackComponentView	code
+060377CF	CheckActiveComponentViewOwner	code
+06037816	SelectActiveComponentBank	code
 06037B92	reference___stack_chk_guard_6037b92	code
 06037C8F	call___stack_chk_fail_6037c8f	code
 06037CC4	reference___stack_chk_guard_6037cc4	code
@@ -248450,11 +248456,13 @@ va	name	kind
 08BD39BA	call_sceKernelDeleteSema_8bd39ba	code
 08BD39C9	call_sceKernelDeleteSema_8bd39c9	code
 08BD3A10	call_memset_8bd3a10	code
+08BD3A40	RaiseRetailFrameWatchdogFatal	function
 08BD3B05	call_sceKernelSignalSema_8bd3b05	code
 08BD3B2F	call_sceKernelSignalSema_8bd3b2f	code
 08BD3B45	call_sceKernelReadTsc_8bd3b45	code
 08BD3B5A	call_sceKernelReadTsc_8bd3b5a	code
 08BD3B6D	call_sceKernelReadTsc_8bd3b6d	code
+08BD3B9D	InstallRenderWaitWatchdog	code
 08BD3BB5	call_sceKernelWaitSema_8bd3bb5	code
 08BD3BDA	call_sceKernelReadTsc_8bd3bda	code
 08BD3C13	call_sceKernelReadTsc_8bd3c13	code

@@ -1,0 +1,9 @@
+va	name	kind	comment
+08BD3A40	RaiseRetailFrameWatchdogFatal	function	Write 4D8BD421 to address zero. Installed at 08BD3B9D into RetailFrameWatchdogFatalHandler. Hit during world72zdk before shadow recording. Delay source unresolved.
+08BD3B9D	InstallRenderWaitWatchdog	code	Publish 08BD3A40 into E0E75E0 after saving prior handler. TLS -F0 bit zero gates this path.
+05C4DC41	TestComponentAuxiliaryMask	code	Source +378 bitset indexed by component. If clear, skip 06037580 and inherit bindings.
+05C4DC4F	SelectComponentAuxiliaryLod	code	Signed source+380 chooses the separate 96-byte row. Negative selects handle zero slot. Compare drawable identity after LOD search, use slot three for a primary match.
+05C4DDEC	LoadComponentAuxiliaryHandle	code	Source+C8 plus slot times four. Low 22 bits all ones produce null second argument. Otherwise dereference E63DC10 plus E63DC18 times handle.
+060376B3	SelectFallbackComponentView	code	Rejected owner selects default constant at B170730 and class-zero B170714 from second argument +10 then +28 or null. VS1423 A832.
+060377CF	CheckActiveComponentViewOwner	code	Status one, sentinel virtual or metadata zero, nonzero +48 and +38, matching +98 unless DL is FF. DL is auxiliary slot from caller.
+06037816	SelectActiveComponentBank	code	Current index E63D94C selects pointer at E63D928 plus eight times index. Publish +28 view via B170710 and owner+48 constants via B170716. VS1423 consumes A833 and F130.

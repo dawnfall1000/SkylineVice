@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+05C4DC41	TestComponentAuxiliaryMask	05C4DC41	ELF_BYTES_MATCH	PASS
+05C4DC4F	SelectComponentAuxiliaryLod	05C4DC4F	ELF_BYTES_MATCH	PASS
+05C4DDEC	LoadComponentAuxiliaryHandle	05C4DDEC	ELF_BYTES_MATCH	PASS
+060376B3	SelectFallbackComponentView	060376B3	ELF_BYTES_MATCH	PASS
+060377CF	CheckActiveComponentViewOwner	060377CF	ELF_BYTES_MATCH	PASS
+06037816	SelectActiveComponentBank	06037816	ELF_BYTES_MATCH	PASS
+08BD3A40	RaiseRetailFrameWatchdogFatal	08BD3A40	ELF_BYTES_MATCH	PASS
+08BD3B9D	InstallRenderWaitWatchdog	08BD3B9D	ELF_BYTES_MATCH	PASS
