@@ -61,8 +61,10 @@ pub const SHADOW_PAYLOAD_INTEGRATION_POINT: &str =
     "37F2F968 560-byte block: P1 `shadow_payload::payloads(title, image, owner, aux)` not \
      integrated on this branch (cascade_reveal_live.rs SHADOW_PAYLOAD_INTEGRATION_POINT)";
 
-fn cascade_constants(_t: &dyn TitleRead, _image: usize, _owner: u64, _aux: u64) -> Result<Vec<u8>> {
-    bail!("{SHADOW_PAYLOAD_INTEGRATION_POINT}")
+fn cascade_constants(t: &dyn TitleRead, image: usize, owner: u64, aux: u64) -> Result<Vec<u8>> {
+    let p = super::shadow_payload::payloads(t, image, owner, aux)?;
+    ensure!(p.reveal_slot != 0, "word_BE85DC4 is 0: stock does not publish 37F2F968");
+    Ok(p.reveal_constants.to_vec())
 }
 
 /// Bytes of the 064398F0 record (`PublishTransientShaderConstantRecord(.., 560)`).

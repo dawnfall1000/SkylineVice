@@ -259,8 +259,16 @@ pub fn execute(
                 recorded += record_im_records(ctx, *records).context("MV-15 im records")?;
             }
             Action::Native(NativeStep::ShadowReveal { parity, owner }) => {
-                recorded += super::cascade_reveal_live::record(ctx, title, image, *parity, *owner)
-                    .context("MV-16 shadow reveal")?;
+                // The reveal's inputs are not all native yet (classifier CS123..130, ~30 reveal
+                // bindings, scene13 / A4A0 receipts). Omit it by name and continue with the stock
+                // order: the resolve target keeps only the CS121 unified clear this frame. Never
+                // counted as recorded.
+                match super::cascade_reveal_live::record(ctx, title, image, *parity, *owner) {
+                    Ok(n) => recorded += n,
+                    Err(error) => log_once("mv16-reveal-omitted", || {
+                        format!("MV-16 shadow reveal OMITTED (not recorded; resolve target holds the CS121 clear): {error:#}")
+                    }),
+                }
             }
             Action::Native(NativeStep::TileMaskReset) => match backend.tile_mask_reset(image)? {
                 NativeMaskReset::Recorded { groups } => {
