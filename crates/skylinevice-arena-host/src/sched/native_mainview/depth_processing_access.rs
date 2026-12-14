@@ -103,6 +103,18 @@ pub(super) fn prepare(
     image: usize,
     endpoints: &[(NativeBinding, bool)],
 ) -> Result<()> {
+    prepare_access(rec, image, endpoints, None)
+}
+
+// The caller must identify the two views of one in-place operation.
+// Keep all other overlap checks, including third-party aliases.
+pub(super) fn prepare_access(
+    rec: &mut Recording<'_>,
+    image: usize,
+    endpoints: &[(NativeBinding, bool)],
+    in_place: Option<vk::DescriptorBufferInfo>,
+) -> Result<()> {
+    let mut combined = [false; 2];
     let mut planes: Vec<Plane<'_>> = Vec::new();
     let mut buffers: Vec<vk::BufferMemoryBarrier2<'static>> = Vec::new();
     let mut leases = Vec::new();
@@ -187,6 +199,18 @@ pub(super) fn prepare(
                     *buffer != vk::Buffer::null() && *range != 0,
                     "invalid CS280 buffer {n:?}"
                 );
+                let shared = in_place.is_some_and(|b| {
+                    b.buffer == *buffer && b.offset == *offset && b.range == *range
+                });
+                if shared {
+                    let seen = &mut combined[usize::from(writable)];
+                    ensure!(!*seen, "duplicate in-place access {buffer:?}");
+                    *seen = true;
+                    if !writable {
+                        leases.push(lease);
+                        continue;
+                    }
+                }
                 for old in buffers.iter().filter(|b| b.buffer == *buffer) {
                     ensure!(
                         !(writable || old.dst_access_mask.contains(Access::SHADER_STORAGE_WRITE))
@@ -195,7 +219,9 @@ pub(super) fn prepare(
                         "CS280 overlapping buffer {buffer:?} at {offset}+{range}"
                     );
                 }
-                let access = if writable {
+                let access = if shared {
+                    Access::SHADER_STORAGE_READ | Access::SHADER_STORAGE_WRITE
+                } else if writable {
                     Access::SHADER_STORAGE_WRITE
                 } else {
                     Access::SHADER_STORAGE_READ
@@ -217,6 +243,10 @@ pub(super) fn prepare(
         }
     }
 
+    ensure!(
+        in_place.is_none() || combined == [true, true],
+        "incomplete in-place buffer binding"
+    );
     // Drain queued creation clears before first use, including writes, so
     // an outstanding initialization cannot later overwrite the dispatch.
     let mut errors = Vec::new();

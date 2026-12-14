@@ -1,4 +1,4 @@
-//! Recover only inherited CS280 slots, before the hardware tables are packed.
+//! Job 82 lane camera and inherited CS280 slots before hardware table packing.
 use super::{camera, water_row_resources, water_row_temporal};
 use crate::native_geometry::title_mem::{TitleMemory, tls};
 use anyhow::{Context, Result, ensure};
@@ -10,20 +10,32 @@ pub(super) fn projection(
     phase: usize,
     tls: usize,
 ) -> Result<[u8; camera::P_BYTES]> {
-    let lane = m.u8_at(tls.checked_sub(tls::LANE).context("missing depth lane")?)?;
-    let at = phase
-        .checked_add(0x7c0 + 0x730 * usize::from(lane))
-        .context("depth camera overflow")?;
-    at.checked_add(camera::SNAPSHOT_BYTES)
-        .context("depth camera end")?;
+    Ok(camera_blocks(m, phase, tls)?.1)
+}
+
+pub(super) fn camera_blocks(
+    m: &dyn TitleMemory,
+    phase: usize,
+    tls: usize,
+) -> Result<([u8; camera::T_BYTES], [u8; camera::P_BYTES])> {
+    let at = camera_address(m, phase, tls)?;
     let mut bytes = [0; camera::SNAPSHOT_BYTES];
     m.read(at, &mut bytes)?;
-    ensure!(
-        bytes[0x716] == 1,
-        "depth camera mode {} lane {lane}",
-        bytes[0x716]
-    );
-    Ok(camera::transform_and_projection(&camera::CameraSnapshot::from_bytes(&bytes)?).1)
+    ensure!(bytes[0x716] == 1, "job 82 camera mode {}", bytes[0x716]);
+    Ok(camera::transform_and_projection(
+        &camera::CameraSnapshot::from_bytes(&bytes)?,
+    ))
+}
+
+pub(super) fn camera_address(m: &dyn TitleMemory, phase: usize, tls: usize) -> Result<usize> {
+    ensure!(phase != 0, "missing job 82 camera phase");
+    let lane = m.u8_at(tls.checked_sub(tls::LANE).context("missing camera lane")?)?;
+    let at = phase
+        .checked_add(0x7c0 + 0x730 * usize::from(lane))
+        .context("job 82 camera overflow")?;
+    at.checked_add(camera::SNAPSHOT_BYTES)
+        .context("job 82 camera end")?;
+    Ok(at)
 }
 
 pub(super) fn inherited(m: &dyn TitleMemory, hash: u32) -> Result<Option<usize>> {

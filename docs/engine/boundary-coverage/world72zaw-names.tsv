@@ -1,0 +1,5 @@
+va	name	kind	comment
+00B7F07F	ReadParticleEmitterLaneCamera	code	00B7F086 reads near at camera +6D0h and far at +6D4h. Native producer passes the phase lane camera directly because TLS-20h lacks the original publication in job 82. First observed world72zav.
+031602C4	SelectJob82RenderCamera	code	03160285..C4 selects phase +7C0h plus 730h times TLS lane byte -144h for 011E6BB0. Publication at 011E6BF1 feeds 00B7F07F.
+082122D8	SignalQueuedParticlePrerender	code	Wrapper +220h receives label from [CDC79D0]+8 after the three resource walks. Native owner retains marker D91C3CB8 for the matching recording.
+082125A9	ConsumeQueuedParticlePrerender	code	Queued branch passes the second marker and callback 08212660 to 011F3230. Native consumer needs producer order and memory visibility on its primary.

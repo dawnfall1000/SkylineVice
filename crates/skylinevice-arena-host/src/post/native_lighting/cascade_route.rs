@@ -76,10 +76,10 @@ pub(crate) fn record_queued(ctx: &mut JobCtx<'_>) -> Result<()> {
         return Ok(());
     }
     ctx.select_range(52)?;
-    record_particles(ctx)
+    record_particles(ctx, true)
 }
 
-fn record_particles(ctx: &mut JobCtx<'_>) -> Result<()> {
+fn record_particles(ctx: &mut JobCtx<'_>, queued: bool) -> Result<()> {
     let env = services::job_env()?;
     let command = *ctx.segment().context("particle prerender segment")?;
     services::with_job_recording(&mut |rec| {
@@ -89,7 +89,11 @@ fn record_particles(ctx: &mut JobCtx<'_>) -> Result<()> {
         );
         Ok(())
     })?;
-    particles::startup_ptx_begin::record(env.image, env.tls)
+    particles::startup_ptx_begin::record(env.image, env.tls, usize::try_from(ctx.job.argument)?)?;
+    if queued {
+        super::cascade_access::publish(&LiveTitle { image: env.image })?;
+    }
+    Ok(())
 }
 
 pub(crate) fn begin(ctx: &mut JobCtx<'_>) -> Result<bool> {
@@ -133,7 +137,7 @@ pub(crate) fn begin(ctx: &mut JobCtx<'_>) -> Result<bool> {
         crate::native_mainview::rt_frame::consume(ctx)?;
     }
     if p.build_particles {
-        record_particles(ctx)?;
+        record_particles(ctx, false)?;
     }
     if p.visit_early {
         super::cascade_access::record(&title).context("0369F90C early row-pass dependencies")?;

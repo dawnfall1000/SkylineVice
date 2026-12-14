@@ -1,0 +1,6 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00B7E074	BindParticlePrimaryWriteView	00B7E074	ELF_BYTES_MATCH	PASS
+00B7F852	CopyParticleEmitterConstants	00B7F852	ELF_BYTES_MATCH	PASS
+00B7FD43	BeginParticleSpriteViewRow	00B7FD43	ELF_BYTES_MATCH	PASS
+00B7FE83	LoadParticleSpriteViewRow	00B7FE83	ELF_BYTES_MATCH	PASS
+00B7FF15	SelectParticleSpriteOutputBank	00B7FF15	ELF_BYTES_MATCH	PASS

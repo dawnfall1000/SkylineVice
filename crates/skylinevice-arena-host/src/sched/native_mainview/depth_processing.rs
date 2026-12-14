@@ -33,7 +33,7 @@ const OUTPUTS: [(u32, u32); 9] = [
     (0x0B3F_53B0, 0x0B3F_53A8),
 ];
 
-fn storage(image: usize, token: usize) -> Result<NativeBinding> {
+pub(super) fn storage(image: usize, token: usize) -> Result<NativeBinding> {
     ensure!(token != 0, "absent storage publication");
     if let Some(view) = depth_processing_outputs::acquire(token)? {
         return Ok(view);

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[path = "startup_ptx_mask.rs"]
-mod startup_ptx_mask;
+pub(crate) mod startup_ptx_mask;
 #[path = "startup_ptx_dispatch.rs"]
 mod startup_ptx_dispatch;
 #[path = "startup_ptx_begin.rs"]
@@ -103,7 +103,11 @@ const EXTRA_RESOURCES: [u32; 10] = [
 ];
 const OPTIONAL_CONSTANT: u32 = 0xc8d4_d241;
 
+// Installer-owned CPU-only entry. SysV(out, system, emitter, TLS, component, technique, camera).
+pub(crate) type ParticleRow = unsafe extern "sysv64" fn(*mut u8, usize, usize, usize, usize, usize, usize);
+
 pub(crate) struct PtxPrerender {
+    pub(crate) build_row: ParticleRow,
     readiness: Arc<EffectReadiness>,
     selectors: [u8; SELECTORS.len()],
     constants: [u16; MAIN_CONSTANTS.len()],
@@ -116,7 +120,7 @@ pub(crate) struct PtxPrerender {
 }
 
 impl PtxPrerender {
-    fn prepare(readiness: Arc<EffectReadiness>, semantics: &EffectSemantics) -> Result<Self> {
+    fn prepare(readiness: Arc<EffectReadiness>, semantics: &EffectSemantics, build_row:ParticleRow) -> Result<Self> {
         let effect = readiness
             .effect(EFFECT_NAME)
             .context("missing mounted ptx_prerender")?;
@@ -156,6 +160,7 @@ impl PtxPrerender {
         });
         let lookup = |class, hash| semantics.lookup(class, hash).map_or(0, |id| id.value());
         Ok(Self {
+            build_row,
             readiness,
             selectors,
             constants: MAIN_CONSTANTS.map(|hash| lookup(3, hash)),
@@ -232,7 +237,7 @@ unsafe fn write_words(image: *mut u8, offset: usize, ids: &[u16]) {
 /// image is the pinned mapped PE base from the byte-checked mode-2
 /// startup site. The selector and semantic blocks must be writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *mut u8) -> u32 {
+pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *mut u8, build_row: ParticleRow) -> u32 {
     effect_bridge_result("startup ptx_prerender", || {
         ensure!(!image.is_null(), "missing ptx_prerender title image");
         // _Thunk.image supplies PE RVA 0. The selector cells and owner
@@ -271,7 +276,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *
             );
             *active = Some(PrerenderOwner {
                 image: image.addr(),
-                prepared: Arc::new(PtxPrerender::prepare(readiness, full.semantics())?),
+                prepared: Arc::new(PtxPrerender::prepare(readiness, full.semantics(), build_row)?),
             });
         }
         let prepared = &active.as_ref().expect("published ptx_prerender").prepared;

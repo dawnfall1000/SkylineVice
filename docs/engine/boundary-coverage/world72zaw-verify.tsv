@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00B7F07F	ReadParticleEmitterLaneCamera	00B7F07F	ELF_BYTES_MATCH	PASS
+031602C4	SelectJob82RenderCamera	031602C4	ELF_BYTES_MATCH	PASS
+082122D8	SignalQueuedParticlePrerender	082122D8	ELF_BYTES_MATCH	PASS
+082125A9	ConsumeQueuedParticlePrerender	082125A9	ELF_BYTES_MATCH	PASS

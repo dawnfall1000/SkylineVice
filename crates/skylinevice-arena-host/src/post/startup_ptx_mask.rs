@@ -131,7 +131,7 @@ pub(super) fn selected(
 
 // 08210BA8..08210D49 builds the 64-byte CS1124 emitter mask.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Groups {
+pub(crate) enum Groups {
     Direct(u32),
     // Byte offset in the CS1124-produced CDC6A40 argument buffer.
     Indirect(u32),
@@ -144,6 +144,45 @@ pub(super) struct Dispatch {
     pub selector: u8,
     pub viewport: u8,
     pub groups: Groups,
+}
+
+// 00B80126 and 08211A6E share the same count and slot sources.
+// Only the viewport branch can force a single direct workgroup.
+pub(crate) fn groups(
+    m: &dyn TitleMemory,
+    emitter: usize,
+    indirect: bool,
+    force: bool,
+) -> Result<Option<Groups>> {
+    let groups = if indirect {
+        let lane = usize::from(read::<1>(m, pointer(m, LANE_OWNER)?, 1)?[0]);
+        let slot = u32::from_le_bytes(read(m, emitter, 0x2dc + lane * 128)?);
+        if slot == 0xffff {
+            return Ok(None);
+        }
+        ensure!(
+            slot < 512,
+            "particle indirect slot {slot} outside CS1124 argument bank"
+        );
+        Groups::Indirect(slot * 32)
+    } else {
+        let index = i32::from_le_bytes(read(m, m.global(0x0ABC_77F8), 0)?);
+        let address = emitter
+            .checked_add(0x380)
+            .and_then(|a| a.checked_add_signed(index as isize * 4))
+            .context("particle count overflow")?;
+        let particles = u32::from_le_bytes(read(m, address, 0)?);
+        let x = if force {
+            1
+        } else {
+            particles.wrapping_add(63) >> 6
+        };
+        if x == 0 {
+            return Ok(None);
+        }
+        Groups::Direct(x)
+    };
+    Ok(Some(groups))
 }
 
 // 082118B6..08211B06. The two optional views share the dispatch shape,
@@ -162,33 +201,8 @@ pub(super) fn dispatches(m: &dyn TitleMemory, tls: usize, count: i32) -> Result<
             if !enabled {
                 continue;
             }
-            let groups = if indirect {
-                let lane = usize::from(read::<1>(m, pointer(m, LANE_OWNER)?, 1)?[0]);
-                let slot = u32::from_le_bytes(read(m, emitter, 0x2dc + lane * 128)?);
-                if slot == 0xffff {
-                    continue;
-                }
-                ensure!(
-                    slot < 512,
-                    "particle indirect slot {slot} outside CS1124 argument bank"
-                );
-                Groups::Indirect(slot * 32)
-            } else {
-                let index = i32::from_le_bytes(read(m, m.global(0x0ABC_77F8), 0)?);
-                let address = emitter
-                    .checked_add(0x380)
-                    .and_then(|a| a.checked_add_signed(index as isize * 4))
-                    .context("particle count overflow")?;
-                let particles = u32::from_le_bytes(read(m, address, 0)?);
-                let x = if force {
-                    1
-                } else {
-                    particles.wrapping_add(63) >> 6
-                };
-                if x == 0 {
-                    continue;
-                }
-                Groups::Direct(x)
+            let Some(groups) = groups(m, emitter, indirect, force)? else {
+                continue;
             };
             out.push(Dispatch {
                 system,

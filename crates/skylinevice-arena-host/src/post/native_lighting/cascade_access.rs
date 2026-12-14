@@ -90,6 +90,30 @@ fn enumerate(image: usize) -> (Vec<Input>, Vec<Input>) {
     (inputs, pairs)
 }
 
+// 08212225..22D8 publishes the queued pair only after both final
+// dispatches. Native leases track all bound inputs and outputs. Preserve
+// the title enumeration for any additional paired resources.
+pub(super) fn publish(title: &dyn TitleRead) -> Result<()> {
+    let env = services::job_env()?;
+    let owner = usize::try_from(title.u64(Addr::Global(0x0CDC_79D0))?)?;
+    let (inputs, pairs) = enumerate(env.image);
+    ensure!(
+        pairs.is_empty(),
+        "unresolved particle producer pairs {pairs:x?}"
+    );
+    services::with_job_recording(&mut |rec| {
+        crate::startup_mode_two_particles::publish(env.image, owner, rec)?;
+        super::log_once("particle-signal", || {
+            format!(
+                "job82 recorded particle marker {:?} inputs={}",
+                rec.key,
+                inputs.len()
+            )
+        });
+        Ok(())
+    })
+}
+
 pub(super) fn record(title: &dyn TitleRead) -> Result<()> {
     let env = services::job_env()?;
     let route = select(title, env.tls)?;
@@ -154,8 +178,39 @@ pub(super) fn record(title: &dyn TitleRead) -> Result<()> {
             "08212500 {route:#x?} inputs={counts:?} accepted={accepted} filtered={filtered} pairs={pairs:x?} failures={failures:?}"
         )
     };
+    if let Route::Ticket(ticket) = route {
+        ensure!(
+            ticket == 0 && pairs.is_empty(),
+            "unresolved particle dependencies {}",
+            status()
+        );
+        let owner = usize::try_from(title.u64(Addr::Global(0x0CDC_79D0))?)?;
+        services::with_job_recording(&mut |rec| {
+            crate::startup_mode_two_particles::require(env.image, owner, rec)?;
+            use ash::vk;
+            // FrameSegments records both jobs on one primary. The marker
+            // proves ordering, this barrier makes their writes visible.
+            let barrier = [vk::MemoryBarrier2::default()
+                .src_stage_mask(
+                    vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::TRANSFER,
+                )
+                .src_access_mask(
+                    vk::AccessFlags2::SHADER_STORAGE_WRITE | vk::AccessFlags2::TRANSFER_WRITE,
+                )
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+            // SAFETY: require matched this active primary before rendering.
+            unsafe {
+                rec.device.cmd_pipeline_barrier2(
+                    rec.command,
+                    &vk::DependencyInfo::default().memory_barriers(&barrier),
+                )
+            };
+            Ok(())
+        })?;
+    }
     ensure!(
-        route == Route::Direct && pairs.is_empty() && failures.is_empty(),
+        pairs.is_empty() && failures.is_empty(),
         "{} requires remaining cascade dependencies",
         status()
     );

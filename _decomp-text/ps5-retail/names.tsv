@@ -18940,10 +18940,18 @@ va	name	kind
 00B7DCBF	call___cxa_guard_release_b7dcbf	code
 00B7DE20	RecordPtxPrerenderEmitterAcbBindAndDispatchInlined_B7DE20	function
 00B7DE38	reference___stack_chk_guard_b7de38	code
+00B7E074	BindParticlePrimaryWriteView	code
 00B7E4D1	SelectParticleSpriteOrTrail	code
+00B7E4E8	BeginParticleEmitterCpuConstants	code
 00B7E741	def_B81719	code
+00B7F07F	ReadParticleEmitterLaneCamera	code
+00B7F7D1	BindParticleEmitterCpuConstants	code
+00B7F852	CopyParticleEmitterConstants	code
 00B7F87A	call_memcpy_b7f87a	code
 00B7FB9C	call_sceKernelWaitSema_b7fb9c	code
+00B7FD43	BeginParticleSpriteViewRow	code
+00B7FE83	LoadParticleSpriteViewRow	code
+00B7FF15	SelectParticleSpriteOutputBank	code
 00B7FF70	BindParticleTintForEmitter	code
 00B8016D	SelectParticleIndirectDispatch	code
 00B8023B	call_sceAgcAcbDispatchIndirect_b8023b	code
@@ -18957,6 +18965,7 @@ va	name	kind
 00B80D33	call_sceKernelUsleep_b80d33	code
 00B80E25	call_sceAgcCbNopGetSize_b80e25	code
 00B80EFB	call_sceAgcAcbCondExec_b80efb	code
+00B81719	SelectParticleOrientationTransform	code
 00B81E5F	call_sceAgcAcbJump_b81e5f	code
 00B8216E	call_sceAgcAcbJump_b8216e	code
 00B8271A	call_sceKernelWaitSema_b8271a	code
@@ -18991,6 +19000,7 @@ va	name	kind
 00B8582D	call_sceKernelWaitSema_b8582d	code
 00B85860	BindParticleEmitterSharedInputs	function
 00B85871	reference___stack_chk_guard_b85871	code
+00B85938	PublishParticleEmitterLaneAddress	code
 00B8613C	LoadDefaultGeometrySlotForReader	code
 00B8613F	LoadGeometryReaderVtable	code
 00B874A5	JoinGeometryReaderWithExistingRdx	code
@@ -82081,6 +82091,7 @@ va	name	kind
 0315F5FB	ReadDepthProcessingWeatheringTexture	code
 0315F798	call_sceAgcCbDispatch_315f798	code
 0315F99E	call_sceAgcCbReleaseMem_315f99e	code
+031602C4	SelectJob82RenderCamera	code
 03160561	call_modff_3160561	code
 031605A4	call_modff_31605a4	code
 031606B2	call_modff_31606b2	code
@@ -225602,10 +225613,12 @@ va	name	kind
 0821201C	DispatchParticleCounterReduction	code
 08212150	DispatchParticlePrerenderFinalize	code
 08212225	LoadParticlePrerenderTicketOwner	code
+082122D8	SignalQueuedParticlePrerender	code
 08212311	reference___stack_chk_guard_8212311	code
 08212461	call___stack_chk_fail_8212461	code
 08212500	DeclareRowPassInputsOrWaitForTicket	function
 0821250D	reference___stack_chk_guard_821250d	code
+082125A9	ConsumeQueuedParticlePrerender	code
 0821264F	call___stack_chk_fail_821264f	code
 08212660	VisitRowPassTicketInputs	function
 082129B4	reference___stack_chk_guard_82129b4	code
@@ -251678,6 +251691,7 @@ va	name	kind
 08D21BC0	reference___stack_chk_guard_8d21bc0	code
 08D21D2F	reference___stack_chk_guard_8d21d2f	code
 08D21E39	call___stack_chk_fail_8d21e39	code
+08D22400	SelectRotatingParticleEmitterViews	function
 08D22C0B	reference___stack_chk_guard_8d22c0b	code
 08D22D5C	call_memset_8d22d5c	code
 08D2303F	reference___stack_chk_guard_8d2303f	code

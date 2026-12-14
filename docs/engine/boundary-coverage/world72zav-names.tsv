@@ -1,0 +1,6 @@
+va	name	kind	comment
+00B7E4E8	BeginParticleEmitterCpuConstants	code	CPU-only calculation after 00B85860. Uses the system and emitter pair, selected component and lane. Reaches the wrapper boundary 00B7F7D1 with a 180h-byte row at stack +180h.
+00B7F7D1	BindParticleEmitterCpuConstants	code	End of the CPU producer. Load wrapper method B8h for optional constant C8D4D241 before descending to console packing.
+00B81719	SelectParticleOrientationTransform	code	Bounded orientation switch via six signed relative entries at 09D42A84. The CPU adapter preserves all destinations.
+00B85938	PublishParticleEmitterLaneAddress	code	The C1BC91C0 source is a direct pointer, stored as record +18h with 2Eh blocks. CS1125 reads through offset 2CFh.
+08D22400	SelectRotatingParticleEmitterViews	function	Observed emitter vtable +58h in world72zau. The second returned view uses E7996F8 manager +29550h with the current rotation at +40h. Inlined at 00B7E8C1.

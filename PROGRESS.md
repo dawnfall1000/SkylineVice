@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zat](docs/engine/boundary-coverage/world62.md#world72zaq-particle-tint-and-emitter-selection) recorded CS1136 reset fills, CS1124 and CS1123. All 17 primary emitter pairs selected CS1125. Vulkan built that pipeline. Job 82 stopped before its bindings and dispatch.
-- **Next** - Carry the two distinct constant rows and resource views from 00B7DE20 into CS1125. Preserve direct and GPU-generated counts. Finish the particle passes and connect their native completion to the cascade wait. The earlier [range 41 result](docs/engine/boundary-coverage/world62.md#world72zam-range-41-and-the-cascade-wait) remains unverified with this producer enabled.
+- **Last boot** - [world72zax](docs/engine/boundary-coverage/world62.md#world72zau-particle-sprite-handoff) recorded the primary sprite path, CS1137 and CS1138. MV-07 accepted the particle receipt and prepared the cascade targets. Loading art remained visible.
+- **Next** - Publish the 0164DB80 shared graphics rows and run the three selected 0644F760 cascade lists. Check submission, completion and the displayed world frame separately.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zau through world72zax
+
+* Job 82 now uses the engine camera and both sprite constant rows. The mounted CS1125 bindings include the same eight-byte particle bank for reads and writes. The native recorder combines access only for the verified matching windows.
+* Normal startup world72zax selected 12 primary CS1125 pairs and recorded the update and indirect argument passes. The generation 432 particle receipt reached range 69. The first failure moved to shared resources before three cascade lists. No world submission or presentation proven.
+* Build, attach, staged census, depth checks and 8,672-byte relocated helper comparison passed. Focused Rust tests passed 294 with one ignored. Four Python tests passed. Fourteen IDA sites verified across three batches with refreshed pseudo-C and Zword.
 
 ### 2026-12-14 world72zaq through world72zat
 - Normal boots moved through water tint after binding the four actual scene views, two rows and both banks. CS1123 recorded eight groups. [Renderer evidence](docs/engine/boundary-coverage/world62.md#world72zaq-particle-tint-and-emitter-selection)

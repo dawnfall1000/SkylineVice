@@ -7022,7 +7022,7 @@ va	kind	text
 08D21F20	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08D21E60(grcore.context) and 08D22400(grcore.context); [08D21F20,08D22163) 126 insns)
 08D22170	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08D21E60(grcore.context) and 08D22400(grcore.context); [08D22170,08D2236A) 103 insns)
 08D22370	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08D21E60(grcore.context) and 08D22400(grcore.context); [08D22370,08D223FF) 39 insns)
-08D22400	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: called by EmitAgcAcbDispatchIndirectCbDispatch_B7DE20@00B7DE20 (sweep-00 map); [08D22400,08D22725) 211 insns)
+08D22400	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: called by EmitAgcAcbDispatchIndirectCbDispatch_B7DE20@00B7DE20 (sweep-00 map); [08D22400,08D22725) 211 insns)\nworld72zav [81068f5abda1:6] | Observed emitter vtable +58h in world72zau. The second returned view uses E7996F8 manager +29550h with the current rotation at +40h. Inlined at 00B7E8C1.
 08D22730	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08D22400(grcore.context) and 08D22890(grcore.context); [08D22730,08D227CB) 31 insns)
 08D227D0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: linker run: between 08D22400(grcore.context) and 08D22890(grcore.context); [08D227D0,08D22887) 38 insns)
 08D22890	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: called by EmitAgcAcbDispatchIndirectCbSetShRegisterRangeDirect_B724D0@00B724D0 (sweep-00 map); [08D22890,08D229B0) 78 insns)
@@ -41831,10 +41831,18 @@ va	kind	text
 00B7DCA1	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
 00B7DCBF	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 00B7DE38	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00B7E074	line_rpt	world72zau [551ee56caca9:6] | Definition kind zero uses CDC6A92 and kind two uses CDC6A94. Default emitter method provides E774B20 for the write view. Other kinds take a separate branch.
 00B7E4D1	line_rpt	world72zat [136b23e99344:3] | Compare definition byte 411h with one and subtract carry to select CDC6A81 for sprite or CDC6A82 for trail. Mounted shaders CS1125 and CS1126.
+00B7E4E8	line_rpt	world72zav [81068f5abda1:2] | CPU-only calculation after 00B85860. Uses the system and emitter pair, selected component and lane. Reaches the wrapper boundary 00B7F7D1 with a 180h-byte row at stack +180h.
 00B7E741	line_rpt	jumptable 0000000000B81719 default case, cases 4,5
+00B7F07F	line_rpt	world72zaw [d45205145ba3:2] | 00B7F086 reads near at camera +6D0h and far at +6D4h. Native producer passes the phase lane camera directly because TLS-20h lacks the original publication in job 82. First observed world72zav.
+00B7F7D1	line_rpt	world72zav [81068f5abda1:3] | End of the CPU producer. Load wrapper method B8h for optional constant C8D4D241 before descending to console packing.
+00B7F852	line_rpt	world72zau [551ee56caca9:2] | Source RSP+180h spans 180h bytes. Selector CDC6AF0 from 00B7E4E8 maps to C8D4D241 at USER2[D0] on CS1125. Save before the later 16-byte overwrite.
 00B7F87A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 00B7FB9C	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+00B7FD43	line_rpt	world72zau [551ee56caca9:3] | Overwrite dword zero at RSP+180h with zero for primary view. Lookup E77D2E8 in the sorted definition pairs and map the value via E77D330 and ABC70E8.
+00B7FE83	line_rpt	world72zau [551ee56caca9:4] | Load the 16 bytes at RSP+180h for 5DA02933. Dwords two and three retain the earlier C8D4D241 row data.
+00B7FF15	line_rpt	world72zau [551ee56caca9:5] | Emitter state at +370h selects CDC6910 or CDC6940. The output alias at +78h is CD73A168. See also 00B7FC75 for the read root at +60h.
 00B7FF70	line_rpt	world72zat [136b23e99344:4] | Bind the root CDC6A70 written through alias CDC6A78 by CS1123. Class zero hash 22ED414C in the mounted emitter shaders.
 00B8016D	line_rpt	world72zat [136b23e99344:5] | Load wrapper slot 170h. CDC6A40 is the CS1124 result and offset is lane slot times 32 bytes. FFFFh skips this dispatch.
 00B8023B	line_rpt	call libSceAgc/libSceAgc sceAgcAcbDispatchIndirect, NID j3EtxFkSIhQ, target ELF VA 0x8f68fc0
@@ -41850,6 +41858,7 @@ va	kind	text
 00B80EFB	line_rpt	call libSceAgc/libSceAgc sceAgcAcbCondExec, NID qyM2bxYFPAk, target ELF VA 0x8f68fb0
 00B8157C	line	switch 6 cases
 00B81719	line	switch jump
+00B81719	line_rpt	world72zav [81068f5abda1:4] | Bounded orientation switch via six signed relative entries at 09D42A84. The CPU adapter preserves all destinations.
 00B8171B	line_rpt	jumptable 0000000000B81719 cases 2,6
 00B81E5F	line_rpt	call libSceAgc/libSceAgc sceAgcAcbJump, NID e1DFTg+Sd8U, target ELF VA 0x8f68fe0
 00B8216E	line_rpt	call libSceAgc/libSceAgc sceAgcAcbJump, NID e1DFTg+Sd8U, target ELF VA 0x8f68fe0
@@ -41885,6 +41894,7 @@ va	kind	text
 00B8576C	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00B8582D	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 00B85871	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00B85938	line_rpt	world72zav [81068f5abda1:5] | The C1BC91C0 source is a direct pointer, stored as record +18h with 2Eh blocks. CS1125 reads through offset 2CFh.
 00B8613C	line_rpt	world70zr [6251afeb8c1f:2] | Primary entry loads RDX from RCX. Anchor97 checks native geometry slots. Alternate edge 00B874A5 must enter at +3 with RDX preserved.
 00B8613F	line_rpt	world70zr [6251afeb8c1f:3] | Shared suffix mov rcx,[rdi] before 00B86142 and virtual method comparison at +D0. Alternate caller skips the RDX load. Do not overwrite this entry without relocating the incoming edge.
 00B874A5	line_rpt	world70zr [6251afeb8c1f:4] | Stock E995ECFFFF jumps to 00B8613F inside the Anchor97 detour window. Preserve RDX and flags and replay only mov rcx,[rdi] before 00B86142. Static edge, live branch unverified.
@@ -130116,6 +130126,7 @@ va	kind	text
 0315F5FB	line_rpt	world72m [2ff84cfcb4fe:6] | After flags publication at 0315F596. Uses texture root from 0252F66B and conditional default at 0252F766. View record alone does not prove a sampled Vulkan image.
 0315F798	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30
 0315F99E	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+031602C4	line_rpt	world72zaw [d45205145ba3:3] | 03160285..C4 selects phase +7C0h plus 730h times TLS lane byte -144h for 011E6BB0. Publication at 011E6BF1 feeds 00B7F07F.
 03160561	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 031605A4	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 031606B2	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
@@ -308263,11 +308274,13 @@ va	kind	text
 0821201C	line_rpt	world72zar [eb14de5afc1e:6] | Selector 13 mounted CS1137 reads eight R32_UINT counters at CDC69F0 and writes CDC6A00 and CDC6A10. Dispatch one group.
 08212150	line_rpt	world72zar [eb14de5afc1e:7] | Selector 14 mounted CS1138 reads CDC6A10 and CDC6A20 then writes CDC6A30 and CDC6A50 in 24 groups before optional emitter cleanup.
 08212225	line_rpt	world72zb [b50425963003:8] | Loads 0CDC79D0. +8 at 08212251 feeds the resource projection over the same three enumerators as 08212660. Does not itself allocate the ticket.
+082122D8	line_rpt	world72zaw [d45205145ba3:4] | Wrapper +220h receives label from [CDC79D0]+8 after the three resource walks. Native owner retains marker D91C3CB8 for the matching recording.
 08212311	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08212461	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 082124CE	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 082124E3	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0821250D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+082125A9	line_rpt	world72zaw [d45205145ba3:5] | Queued branch passes the second marker and callback 08212660 to 011F3230. Native consumer needs producer order and memory visibility on its primary.
 0821264F	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 082129B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08212A3F	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840

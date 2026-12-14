@@ -5,11 +5,14 @@
 //! (`startup_bank_ring` -> `startup_prim_misc`), and the 0133E600 maps and
 //! readers run stock over them.
 
-use crate::startup_lod_resources::LodMarkerRecipe as CompletionRecipe;
 use crate::startup_guard_log::effect_bridge_result;
-use anyhow::{Context, ensure};
+use crate::startup_lod_resources::LodMarkerRecipe as CompletionRecipe;
+use crate::startup_reader_chokes::{Lease, Recording};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+use sv_frame::FrameGeneration;
 
 const PAIR_RVAS: [usize; 2] = [0x0cdd_79d0, 0x0cdd_79d8];
 const MARKERS: [(u32, u32, u32); 4] = [
@@ -19,10 +22,32 @@ const MARKERS: [(u32, u32, u32); 4] = [
     (0x510b_174e, 2, 1),
 ];
 
+// 08212225 publishes the second marker in the first pair. It establishes
+// command order for 0821259A within one primary, before queue submission.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Receipt {
+    key: FrameGeneration,
+    command: vk::CommandBuffer,
+}
+
+impl Receipt {
+    fn new(key: Option<FrameGeneration>, command: vk::CommandBuffer) -> Result<Self> {
+        ensure!(
+            command != vk::CommandBuffer::null(),
+            "missing particle primary"
+        );
+        Ok(Self {
+            key: key.context("missing particle frame generation")?,
+            command,
+        })
+    }
+}
+
 struct Particles {
     image: usize,
     pairs: [Option<usize>; 2],
     markers: [Option<Arc<CompletionRecipe>>; MARKERS.len()],
+    prerender: Option<Receipt>,
 }
 
 impl Particles {
@@ -31,11 +56,75 @@ impl Particles {
             image,
             pairs: [None, None],
             markers: std::array::from_fn(|_| None),
+            prerender: None,
         }
+    }
+
+    fn marker(&self, image: usize, pair: usize) -> Result<&Arc<CompletionRecipe>> {
+        ensure!(
+            self.image == image && self.pairs[0] == Some(pair),
+            "particle prerender marker owner changed for {image:#x} pair {pair:#x}"
+        );
+        let marker = self.markers[1]
+            .as_ref()
+            .context("missing particle prerender marker")?;
+        ensure!(
+            (
+                marker.name_hash,
+                u32::from(marker.kind),
+                u32::from(marker.policy)
+            ) == MARKERS[1],
+            "unexpected particle prerender marker recipe"
+        );
+        Ok(marker)
+    }
+
+    fn publish(
+        &mut self,
+        image: usize,
+        pair: usize,
+        receipt: Receipt,
+        retain: &mut dyn FnMut(Lease) -> Result<()>,
+    ) -> Result<()> {
+        retain(self.marker(image, pair)?.clone())?;
+        self.prerender = Some(receipt);
+        Ok(())
+    }
+
+    fn require(&self, image: usize, pair: usize, receipt: Receipt) -> Result<()> {
+        self.marker(image, pair)?;
+        ensure!(
+            self.prerender == Some(receipt),
+            "particle prerender dependency D91C3CB8 expected {receipt:?}, recorded {:?}",
+            self.prerender
+        );
+        Ok(())
     }
 }
 
 static PARTICLES: Mutex<Option<Particles>> = Mutex::new(None);
+
+pub(crate) fn publish(image: usize, pair: usize, rec: &mut Recording<'_>) -> Result<()> {
+    let receipt = Receipt::new(rec.key, rec.command)?;
+    PARTICLES
+        .lock()
+        .ok()
+        .context("particle resource lock poisoned")?
+        .as_mut()
+        .context("missing particle marker owner")?
+        .publish(image, pair, receipt, rec.retain)
+}
+
+pub(crate) fn require(image: usize, pair: usize, rec: &mut Recording<'_>) -> Result<()> {
+    let receipt = Receipt::new(rec.key, rec.command)?;
+    PARTICLES
+        .lock()
+        .ok()
+        .context("particle resource lock poisoned")?
+        .as_ref()
+        .context("missing particle marker owner")?
+        .require(image, pair, receipt)
+}
 
 /// Bits 0 through 3 identify the four independently registered labels.
 #[unsafe(no_mangle)]
@@ -150,4 +239,96 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_mode_two_particles(
         Ok(1)
     })
     .unwrap_or(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    const IMAGE: usize = 0x900000000;
+    const PAIR: usize = 0x12340000;
+
+    fn owner() -> Particles {
+        let mut owner = Particles::new(IMAGE);
+        owner.pairs = [Some(PAIR), Some(PAIR + 16)];
+        owner.markers[1] = Some(Arc::new(CompletionRecipe {
+            name_hash: 0xd91c_3cb8,
+            kind: 2,
+            policy: 1,
+        }));
+        owner
+    }
+
+    #[test]
+    fn prerender_receipt_matches_full_generation_primary_and_pair() -> Result<()> {
+        let mut owner = owner();
+        let command = vk::CommandBuffer::from_raw(1);
+        let key = FrameGeneration::synthetic(2, 3);
+        assert!(Receipt::new(None, command).is_err());
+        assert!(Receipt::new(Some(key), vk::CommandBuffer::null()).is_err());
+        let receipt = Receipt::new(Some(key), command)?;
+        assert!(owner.require(IMAGE, PAIR, receipt).is_err());
+        let marker = Arc::downgrade(owner.markers[1].as_ref().unwrap());
+        let mut leases = Vec::new();
+        owner.publish(IMAGE, PAIR, receipt, &mut |lease| {
+            leases.push(lease);
+            Ok(())
+        })?;
+        owner.require(IMAGE, PAIR, receipt)?;
+        owner.require(IMAGE, PAIR, receipt)?;
+        assert!(owner.require(IMAGE + 1, PAIR, receipt).is_err());
+        assert!(owner.require(IMAGE, PAIR + 16, receipt).is_err());
+        for other in [
+            Receipt {
+                key: FrameGeneration::synthetic(1, 3),
+                command,
+            },
+            Receipt {
+                key: FrameGeneration::synthetic(2, 4),
+                command,
+            },
+            Receipt {
+                key,
+                command: vk::CommandBuffer::from_raw(2),
+            },
+        ] {
+            assert!(owner.require(IMAGE, PAIR, other).is_err());
+        }
+        drop(owner);
+        assert!(marker.upgrade().is_some());
+        drop(leases);
+        assert!(marker.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn prerender_publication_requires_registered_marker_and_retention() -> Result<()> {
+        let mut owner = owner();
+        let receipt = Receipt::new(
+            Some(FrameGeneration::synthetic(1, 1)),
+            vk::CommandBuffer::from_raw(1),
+        )?;
+        assert!(
+            owner
+                .publish(IMAGE, PAIR, receipt, &mut |_| anyhow::bail!(
+                    "retention failed"
+                ))
+                .is_err()
+        );
+        assert!(owner.require(IMAGE, PAIR, receipt).is_err());
+        let mut retain = |_: Lease| Ok(());
+        owner.publish(IMAGE, PAIR, receipt, &mut retain)?;
+        let next = Receipt {
+            key: FrameGeneration::synthetic(1, 2),
+            ..receipt
+        };
+        owner.publish(IMAGE, PAIR, next, &mut retain)?;
+        assert!(owner.require(IMAGE, PAIR, receipt).is_err());
+        owner.require(IMAGE, PAIR, next)?;
+        owner.markers[1] = None;
+        assert!(owner.require(IMAGE, PAIR, next).is_err());
+        assert!(owner.publish(IMAGE, PAIR, next, &mut retain).is_err());
+        Ok(())
+    }
 }

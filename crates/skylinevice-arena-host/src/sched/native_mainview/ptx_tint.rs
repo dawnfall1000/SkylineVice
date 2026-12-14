@@ -27,7 +27,7 @@ const IMAGES: [(u32, u32, u32); 4] = [
     (0xf80, 0x47ec835d, 0x0BF6_95FC),
 ];
 
-fn constant(offset: u32) -> ResourcePath {
+pub(super) fn constant(offset: u32) -> ResourcePath {
     ResourcePath {
         user_sgpr: 0,
         chain: vec![(offset, false)],
@@ -97,6 +97,14 @@ fn sampled(
     semantic: u32,
 ) -> Result<NativeBinding> {
     let texture = scene::texture(m, active, semantic)?;
+    texture_view(m, image, texture)
+}
+
+pub(super) fn texture_view(
+    m: &dyn TitleMemory,
+    image: usize,
+    texture: usize,
+) -> Result<NativeBinding> {
     ensure!(texture != 0, "no scene texture");
     let record = m.u64_at(texture.checked_add(0x28).context("texture overflow")?)? as usize;
     ensure!(record != 0, "no sample view for {texture:#x}");

@@ -186,7 +186,7 @@ fn linked_paths<const N: usize>(
     Ok(paths)
 }
 
-pub(crate) fn record(image: usize, tls: usize) -> Result<()> {
+pub(crate) fn record(image: usize, tls: usize, phase: usize) -> Result<()> {
     let m = ImageMemory::live()?;
     let mut resources = BTreeMap::new();
     let mut errors = Vec::new();
@@ -249,7 +249,8 @@ pub(crate) fn record(image: usize, tls: usize) -> Result<()> {
             .context("CS1123 recorded, particle selection")?;
         let owner = super::ptx_prerender(m.global(0))?.context("missing particle selectors")?;
         let mut primary = BTreeMap::new();
-        for (_, emitter) in startup_ptx_mask::pairs(&m, tls, count)? {
+        let mut sprites = Vec::new();
+        for (system, emitter) in startup_ptx_mask::pairs(&m, tls, count)? {
             let def = m.u64_at(
                 emitter
                     .checked_add(0x80)
@@ -270,6 +271,9 @@ pub(crate) fn record(image: usize, tls: usize) -> Result<()> {
                 (id.family, id.ordinal) == (5, 1124 + slot as u32),
                 "unexpected primary particle selector"
             );
+            if slot == 1 {
+                sprites.push((system, emitter, def));
+            }
             *primary.entry(id.ordinal).or_insert(0usize) += 1;
         }
         let mut stages = BTreeMap::new();
@@ -293,38 +297,80 @@ pub(crate) fn record(image: usize, tls: usize) -> Result<()> {
             .collect();
         for ordinal in ids {
             match prewarm(owner.readiness(), ordinal) {
-                Ok(()) => warmed.push(ordinal),
+                Ok((code, pipeline)) => {
+                    warmed.push(ordinal);
+                    if ordinal == 1125 {
+                        let sprite = crate::native_mainview::ptx_sprite::Sprite {
+                            m: &m,
+                            image,
+                            tls,
+                            phase,
+                            code: &code,
+                            pipeline: &pipeline,
+                        };
+                        let mut unique = std::collections::BTreeMap::new();
+                        for &(system, emitter, def) in &sprites {
+                            let bytes = crate::native_mainview::ptx_sprite::build_row(
+                                phase,
+                                &m,
+                                tls,
+                                system,
+                                emitter,
+                                def,
+                                owner.build_row,
+                            );
+                            let row = bytes.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"));
+                            if let Err(e) = sprite.record(emitter, def, row) {
+                                *unique.entry(format!("{e:#}")).or_insert(0usize) += 1;
+                            }
+                        }
+                        if !unique.is_empty() {
+                            failures.push(format!("CS1125 {unique:?}"))
+                        }
+                    }
+                }
                 Err(e) => failures.push(format!("CS{ordinal}: {e:#}")),
             }
         }
-        bail!(
-            "08210420 CS1136, CS1124 and CS1123 recorded, {count} entries pending emitter bindings 00B7DE20, primary={primary:?} viewport={stages:?} Vulkan pipelines built={warmed:?} errors={failures:?}"
-        )
+        ensure!(
+            failures.is_empty() && !primary.contains_key(&1126) && stages.is_empty(),
+            "08210420 CS1136, CS1124 and CS1123 recorded, {count} entries pending emitter work 00B7DE20, primary={primary:?} viewport={stages:?} Vulkan pipelines built={warmed:?} errors={failures:?}"
+        );
+        crate::native_mainview::job::log_once("particle-primary", || {
+            format!("job82 particle primary recorded {primary:?} viewport={stages:?}")
+        });
     }
-    finish(&m, image).context("CS1123 recorded, empty emitter loop")?;
-    bail!(
-        "08210420 CS1136, CS1124, CS1123, CS1137 and CS1138 recorded, pending completion at 08212210"
-    )
+    finish(&m, image).context("particle emitter loop complete")?;
+    crate::native_mainview::job::log_once("particle-finish", || {
+        "particle CS1137 and CS1138 recorded".into()
+    });
+    Ok(())
 }
 
 // Use the renderer device cache. Never retain a descriptor or a view from a
 // different emitter. This step builds the pipeline without recording commands.
-fn prewarm(db: &crate::startup_effect_readiness::EffectReadiness, ordinal: u32) -> Result<()> {
+fn prewarm(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    ordinal: u32,
+) -> Result<(
+    sv_shader::Lowered,
+    Arc<crate::startup_deferred_tiled_vk::TiledPipeline>,
+)> {
     use crate::{startup_deferred_tiled_vk::TiledPipeline, vk_device};
     let (_, enabled) = vk_device::try_shader_device().context("missing emitter device")?;
     let code = lower_emitter(db, enabled, ordinal)?;
     let guard = vk_device::lock_renderer_pool()?;
     let pool = guard.as_ref().context("missing emitter pool")?;
-    let _pipeline = TiledPipeline::build_with_features(
+    let pipeline = TiledPipeline::build_with_features(
         &pool.owner.instance,
         pool.physical,
         &pool.device,
         &pool.core_features,
         enabled,
-        &[code],
+        std::slice::from_ref(&code),
         None,
     )?;
-    Ok(())
+    Ok((code, pipeline))
 }
 
 fn lower_emitter(

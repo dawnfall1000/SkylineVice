@@ -1,0 +1,6 @@
+va	name	kind	comment
+00B7F852	CopyParticleEmitterConstants	code	Source RSP+180h spans 180h bytes. Selector CDC6AF0 from 00B7E4E8 maps to C8D4D241 at USER2[D0] on CS1125. Save before the later 16-byte overwrite.
+00B7FD43	BeginParticleSpriteViewRow	code	Overwrite dword zero at RSP+180h with zero for primary view. Lookup E77D2E8 in the sorted definition pairs and map the value via E77D330 and ABC70E8.
+00B7FE83	LoadParticleSpriteViewRow	code	Load the 16 bytes at RSP+180h for 5DA02933. Dwords two and three retain the earlier C8D4D241 row data.
+00B7FF15	SelectParticleSpriteOutputBank	code	Emitter state at +370h selects CDC6910 or CDC6940. The output alias at +78h is CD73A168. See also 00B7FC75 for the read root at +60h.
+00B7E074	BindParticlePrimaryWriteView	code	Definition kind zero uses CDC6A92 and kind two uses CDC6A94. Default emitter method provides E774B20 for the write view. Other kinds take a separate branch.
