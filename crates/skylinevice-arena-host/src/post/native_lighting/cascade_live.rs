@@ -6,6 +6,7 @@ use super::cascade_record::{
     PreparedProcessing, ProcessingResult, ProcessingSite, ShadowProgram, WrittenDependency,
 };
 use super::interface::FrameIdentity;
+use super::shadow_arguments::ClassifierKernel;
 use super::title::{self, Addr, TitleRead, scene_flags_va};
 use crate::{
     native_geometry::title_mem::{ImageMemory, TitleMemory},
@@ -252,17 +253,28 @@ pub(super) fn linked_paths(
     image: usize,
     selector: u16,
 ) -> Result<std::collections::BTreeMap<String, (Table, u16, Option<u32>)>> {
+    linked_stage_paths(db, image, PROCESSING_EFFECT, selector, 0)
+}
+
+/// `linked_paths` for any compute pass `(selector, variation)` of `effect`.
+pub(super) fn linked_stage_paths(
+    db: &crate::startup_effect_readiness::EffectReadiness,
+    image: usize,
+    effect_name: &'static str,
+    selector: u16,
+    variation: usize,
+) -> Result<std::collections::BTreeMap<String, (Table, u16, Option<u32>)>> {
     let effect = db
-        .effect(PROCESSING_EFFECT)
-        .context("cascade processing effect not mounted")?;
+        .effect(effect_name)
+        .with_context(|| format!("{effect_name} effect not mounted"))?;
     let pass = effect
-        .pass(usize::from(selector), 0)
-        .with_context(|| format!("processing selector {selector} pass missing"))?;
+        .pass(usize::from(selector), variation)
+        .with_context(|| format!("{effect_name} selector {selector}/{variation} pass missing"))?;
     let PassStages::Compute(id) = pass.stages else {
-        bail!("processing selector {selector} pass is not compute")
+        bail!("{effect_name} selector {selector}/{variation} pass is not compute")
     };
     let mut semantics = std::collections::BTreeMap::new();
-    let link = slots::link_compute_stage(db, effect, PROCESSING_EFFECT, id, &mut |class, hash| {
+    let link = slots::link_compute_stage(db, effect, effect_name, id, &mut |class, hash| {
         let id = slots::engine_semantic_id(image, class, hash);
         if id != 0 {
             semantics.insert((class, id >> 2), hash);
@@ -512,14 +524,124 @@ fn minmax(t: &dyn TitleRead, image: usize, base: u32, parity: u32) -> Result<u32
     Ok(1)
 }
 
-/// 0643AC90 with owner+0x108 == 1: unified-clear initialization (CS121
-/// raster / CS122 ray). Its owner buffers come from ClassifierOwner, but the
-/// selected stage also binds scene and aux-record resources whose native
-/// producers are not joined yet. Refuse by name; never record a partial init.
-fn classifier(t: &dyn TitleRead, owner: u64) -> Result<u32> {
-    let active = t.u8(Addr::Ptr(owner + 0x108))?;
-    let pass_byte = t.u8(Addr::Ptr(owner + 0x86))?;
-    let order = t.u8(Addr::Ptr(owner + 0x122))?;
+// ---------------------------------------------------------------------------
+// 0643AC90 with owner+0x108 == 1: unified-clear initialization (CS121 raster
+// / CS122 ray), contract B4 section 4.2. Every reflected descriptor is joined
+// to its stock semantic by hash; inputs are resolved from the same cells the
+// stock CPU binders read, and all failures are reported together.
+
+const CLASSIFY_EFFECT: &str = "cascadeshadows_classify";
+/// g_e6b6fec: aux slot parity (0643AC90 `v23`).
+const AUX_SLOT_PARITY: u32 = 0x0E6B_6FEC;
+/// TemporalReconstructionInputReference08 (00927560 / 0092FF96).
+const FRAME_DEPTH_SOURCE: u32 = 0x0BF1_A428;
+/// MainViewWaterModeByte / MainViewWaterEnableFlags (0092F80C, 0092FFE7).
+const WATER_MODE: u32 = 0x0BF5_F4DC;
+const WATER_ENABLE: u32 = 0x0BF5_F4DE;
+/// 0092F826 `vucomiss 1.0, [BF5F4F0]`.
+const WATER_THRESHOLD: u32 = 0x0BF5_F4F0;
+/// 0092F8C1 water surface child, 0092FFE0 water D32 scene target.
+const WATER_CHILD: u32 = 0x0BF6_9210;
+const WATER_DEPTH: u32 = 0x0BF6_3DB8;
+/// RetailDefaultBlackOpaque2dSlot / RetailDefaultBlackOpaqueUint2dSlot.
+const DEFAULT_BLACK_2D: u32 = 0x0E76_9EF0;
+const DEFAULT_BLACK_UINT_2D: u32 = 0x0E3D_1C40;
+/// g_retailSceneTailBuffer (CreateRetailSceneTailBuffer 04238A8A).
+const SCENE_TAIL_BUFFER: u32 = 0x0BF1_A460;
+/// CascadeShadowCompositeColorCompanionView (0092F9B0 owner+0x78 arm).
+const COMPOSITE_COMPANION: u32 = 0x0BE8_5BF0;
+/// 0092FD94: the 0092F9B0 owner arm runs only when this qword is nonzero.
+const BINDER_ARM: u32 = 0x0BED_0A60;
+/// The CPU count-stride buffer at aux+0x370 (15 x 16 bytes, 02F2DB00:875).
+const AUX_ROW: u64 = 0x370;
+const AUX_ROW_BYTES: usize = 0xF0;
+
+/// What feeds one semantic of the selected clear.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Role {
+    /// ClassifierOwner field (owner+0x18/0x28/0x40/0x58).
+    Owned(u32),
+    /// 482BFEAF: the ported 0298FF80 owner+0xB8 block.
+    Constants,
+    /// 3BA9CBF7: aux+0x370 CPU bytes.
+    AuxRow,
+    /// A6D779F9 lane frame row.
+    FrameRow,
+    /// 07487391 camera projection P.
+    Camera,
+    /// 314B8C17 A286 projection row.
+    Projection,
+    /// 6E8725E4 A146 first rotating root.
+    Root,
+    /// 668CBC76 scene tail buffer (CPU contents, no native GPU writer).
+    Tail,
+    /// 4CE94B63 reconstruction depth.
+    Depth,
+    /// 0F0A6594 water surface texture.
+    Water,
+    /// C3B7B49C water depth or default black.
+    WaterDepth,
+    /// D21DC24E BE85BF0 primary resolve view.
+    Composite,
+    /// Aux record storage view.
+    Aux,
+}
+
+/// Where stock reads the semantic id it binds (cross-checked against the link).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Word {
+    Owner(u64),
+    Global(u32),
+    Aux(u64),
+    /// Not bound by 0643AC90/0092F9B0 through a word we can read here.
+    Linked,
+}
+
+const ROLES: [(u32, Role, Word); 20] = [
+    (0x482B_FEAF, Role::Constants, Word::Owner(0xA2)),
+    (0xD539_CE53, Role::Owned(0x18), Word::Owner(0x6E)),
+    (0xDBF6_3774, Role::Owned(0x40), Word::Owner(0x70)),
+    (0xC60D_A90E, Role::Owned(0x58), Word::Owner(0x72)),
+    (0x7BBD_A276, Role::Owned(0x28), Word::Owner(0x6A)),
+    (0xD21D_C24E, Role::Composite, Word::Owner(0x78)),
+    (0x58CD_9863, Role::Aux, Word::Owner(0x7C)),
+    (0x0022_633C, Role::Aux, Word::Owner(0x68)),
+    (0xB6B5_539D, Role::Aux, Word::Owner(0x7E)),
+    (0x8B20_5622, Role::Aux, Word::Owner(0x80)),
+    (0xF1B1_F44E, Role::Aux, Word::Owner(0x82)),
+    (0xC3B7_B49C, Role::WaterDepth, Word::Owner(0x92)),
+    (0x4CE9_4B63, Role::Depth, Word::Global(0x0C03_69D0)),
+    (0x0F0A_6594, Role::Water, Word::Global(0x0BF6_8FE2)),
+    (0x668C_BC76, Role::Tail, Word::Global(0x0C03_69DA)),
+    (0x3BA9_CBF7, Role::AuxRow, Word::Aux(0x33C)),
+    (0x314B_8C17, Role::Projection, Word::Linked),
+    (0x6E87_25E4, Role::Root, Word::Linked),
+    (0xA6D7_79F9, Role::FrameRow, Word::Linked),
+    (0x0748_7391, Role::Camera, Word::Linked),
+];
+
+fn role(hash: u32) -> Option<(Role, Word)> {
+    ROLES
+        .iter()
+        .find(|(h, ..)| *h == hash)
+        .map(|(_, r, w)| (*r, *w))
+}
+
+const AUX_GATE_FALSE: &str = "aux gate false: stock keeps previous slot values";
+
+/// 0643AC90 selection: kernel (`+1` = CS122 at 0643AFxx) and aux gate (1.b).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ClassifierSelect {
+    kernel: ClassifierKernel,
+    aux: u64,
+    count: i32,
+    record: u64,
+    /// `aux+0x248 != 0 && aux+8 != 0`: only then 0643AC90 binds aux views.
+    gate: bool,
+    selector: u8,
+}
+
+fn select_classifier(t: &dyn TitleRead, owner: u64) -> Result<ClassifierSelect> {
     let aux = t.u64(Addr::Global(AUX_RESOURCE_ROOT))?;
     let (count, record) = if aux != 0 {
         (
@@ -529,11 +651,680 @@ fn classifier(t: &dyn TitleRead, owner: u64) -> Result<u32> {
     } else {
         (0, 0)
     };
-    let ray = count >= 5 && record != 0;
-    let kernel = if ray { 122 } else { 121 };
-    bail!(
-        "0643AC90 CS{kernel} unified-clear init (owner+0x108={active} +0x86={pass_byte} +0x122={order} aux={aux:#x} count={count} record={record:#x}) has no native producers for its non-owner bindings (scene images USER0+0x340/0x420/0x440, storage USER0+0x660 and USER2+0x30/0x50, buffers USER0+0xa0/0x110/[0x6c8], USER2+0x0/[0x70]/[0x78]/[0x80])"
-    )
+    Ok(ClassifierSelect {
+        kernel: if count >= 5 && record != 0 {
+            ClassifierKernel::UnifiedClearRay
+        } else {
+            ClassifierKernel::UnifiedClearRaster
+        },
+        aux,
+        count,
+        record,
+        gate: aux != 0 && record != 0 && count != 0,
+        selector: t.u8(Addr::Ptr(owner + 0x86))?,
+    })
+}
+
+/// 0643AC90:163-222: the aux view records bound for each aux semantic, or the
+/// named reason none is (gate false: stock binds nothing and keeps old slots).
+fn aux_records(t: &dyn TitleRead, s: &ClassifierSelect) -> Result<Vec<(u32, Result<u64, String>)>> {
+    const HASHES: [u32; 5] = [0x58CD_9863, 0x0022_633C, 0xB6B5_539D, 0x8B20_5622, 0xF1B1_F44E];
+    if !s.gate {
+        return Ok(HASHES
+            .into_iter()
+            .map(|h| (h, Err(AUX_GATE_FALSE.to_owned())))
+            .collect());
+    }
+    let aux = s.aux;
+    let g = i64::from(t.u32(Addr::Global(AUX_SLOT_PARITY))? as i32);
+    let slot = |base: u64| (aux as i64).wrapping_add(base as i64 + 8 * g) as u64;
+    // 0643AC90:166-172: aux+0x2a8 only for the selected ray/half-res state.
+    let wide = t.u8(Addr::Ptr(aux + 0xF))? == 1
+        && t.u8(Addr::Ptr(aux + 0x10))? & 1 != 0
+        && (t.u8(Addr::Ptr(aux + 0x11))? != 1 || {
+            let state = t.u64(Addr::Global(super::shadow_quads::AUX_STATE_ROOT))?;
+            t.u32(Addr::Ptr(state + 0x184))? == 1
+        });
+    let first = if wide && s.count >= 5 && s.record != 0 {
+        aux + 0x2A8
+    } else {
+        slot(0x258)
+    };
+    let sources = [
+        (HASHES[0], first),
+        (HASHES[1], aux + 0x2E0),
+        (HASHES[2], aux + 0x270),
+        (HASHES[3], aux + 0x290),
+        (HASHES[4], slot(0x2B8)),
+    ];
+    sources
+        .into_iter()
+        .map(|(h, at)| {
+            let record = t.u64(Addr::Ptr(at))?;
+            Ok((
+                h,
+                if record == 0 {
+                    Err(format!("aux+{:#x} record null", at.wrapping_sub(aux)))
+                } else {
+                    Ok(record)
+                },
+            ))
+        })
+        .collect()
+}
+
+/// The engine object whose `+0x28` record a water binder publishes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum WaterPick {
+    /// The default black 2D / uint 2D slot (legitimate engine default).
+    Default(u32),
+    /// `[BF69210]+8` water surface child or `[BF63DB8]+8` water depth target.
+    Target(u32),
+}
+
+/// 0092F7E0 (arg 0, as both 0092F9B0 calls pass it) for 0F0A6594 and
+/// 0092F9B0:398-416 for C3B7B49C.
+fn water_picks(t: &dyn TitleRead) -> Result<[(u32, WaterPick); 2]> {
+    let mode = t.u8(Addr::Global(WATER_MODE))?;
+    let enable = t.u8(Addr::Global(WATER_ENABLE))?;
+    // 0092F80C..0092F835: ordered `1.0 > [BF5F4F0]` (jbe skips).
+    let surface_on = mode != 0 && enable & 1 != 0 && 1.0 > t.f32(Addr::Global(WATER_THRESHOLD))?;
+    let surface = if !surface_on {
+        WaterPick::Default(DEFAULT_BLACK_UINT_2D)
+    } else if t.u64(Addr::Global(WATER_CHILD))? != 0 {
+        WaterPick::Target(WATER_CHILD)
+    } else {
+        WaterPick::Default(DEFAULT_BLACK_2D)
+    };
+    // 0092FFF9: `test [BF5F4DC], [BF5F4DE]` (whole bytes).
+    let depth = if mode & enable != 0 {
+        WaterPick::Target(WATER_DEPTH)
+    } else {
+        WaterPick::Default(DEFAULT_BLACK_2D)
+    };
+    Ok([(0x0F0A_6594, surface), (0xC3B7_B49C, depth)])
+}
+
+/// `*(*sel + 0x28)` for a pick: (engine object, view record).
+fn water_record(t: &dyn TitleRead, pick: WaterPick) -> Result<(u64, u64)> {
+    let object = match pick {
+        WaterPick::Default(cell) => t.u64(Addr::Global(cell))?,
+        WaterPick::Target(cell) => {
+            let target = t.u64(Addr::Global(cell))?;
+            t.u64(Addr::Ptr(target + 8))?
+        }
+    };
+    ensure!(object != 0, "{pick:x?} object null");
+    let record = t.u64(Addr::Ptr(object + 0x28))?;
+    ensure!(record != 0, "{pick:x?} object {object:#x} has no +0x28 record");
+    Ok((object, record))
+}
+
+/// Guest range of the tail buffer through its record's V# (`[record+0x18]`),
+/// the descriptor sub_92A090 binds: (record, base, bytes, words).
+fn tail_buffer(t: &dyn TitleRead) -> Result<(u64, u64, u64, [u32; 4])> {
+    let buffer = t.u64(Addr::Global(SCENE_TAIL_BUFFER))?;
+    ensure!(buffer != 0, "[0BF1A460] scene tail buffer not created");
+    let record = t.u64(Addr::Ptr(buffer + 0x28))?;
+    ensure!(record != 0, "scene tail buffer {buffer:#x} has no +0x28 record");
+    let vsharp = t.u64(Addr::Ptr(record + 0x18))?;
+    ensure!(vsharp != 0, "scene tail record {record:#x} has no V#");
+    let mut w = [0u32; 4];
+    for (i, word) in w.iter_mut().enumerate() {
+        *word = t.u32(Addr::Ptr(vsharp + 4 * i as u64))?;
+    }
+    let base = u64::from(w[0]) | (u64::from(w[1] & 0xFFFF) << 32);
+    let stride = (w[1] >> 16) & 0x3FFF;
+    let bytes = if stride == 0 {
+        u64::from(w[2])
+    } else {
+        u64::from(w[2]) * u64::from(stride)
+    };
+    ensure!(
+        base != 0 && bytes != 0,
+        "scene tail V# {w:08x?} names no bytes"
+    );
+    Ok((record, base, bytes, w))
+}
+
+/// Native image of one view record: texfamily/keyed record first, then the
+/// row-252 placement of a storage wrapper (`backing = [record+8]`).
+fn view_input(
+    t: &dyn TitleRead,
+    image: usize,
+    record: u64,
+    storage: bool,
+    device: &ash::Device,
+    publication: NonZeroU64,
+) -> Result<(ImageInput, &'static str)> {
+    if let Some(binding) = crate::startup_reader_chokes::resolve_binding(image, record as usize)? {
+        let backing = t.u64(Addr::Ptr(record + 8)).unwrap_or(record);
+        return Ok((
+            native_input(&binding, if backing != 0 { backing } else { record }, publication)?,
+            match &binding {
+                NativeBinding::Image { owner, .. } => owner,
+                NativeBinding::Buffer { owner, .. } => owner,
+            },
+        ));
+    }
+    ensure!(storage, "record {record:#x} has no native sampled image");
+    let backing = t.u64(Addr::Ptr(record + 8))?;
+    let input = super::cascade_storage::acquire(image, record as usize, backing as usize, device)
+        .with_context(|| format!("record {record:#x} has no native image"))?;
+    Ok((input, "row252"))
+}
+
+fn native_input(b: &NativeBinding, backing: u64, publication: NonZeroU64) -> Result<ImageInput> {
+    let NativeBinding::Image {
+        image,
+        view,
+        format,
+        extent,
+        usage,
+        range,
+        dimensions,
+        lease,
+        ..
+    } = b
+    else {
+        bail!("native binding is a buffer: {b:?}")
+    };
+    let input = ImageInput {
+        engine_backing: backing,
+        publication,
+        image: *image,
+        view: *view,
+        format: *format,
+        usage: *usage,
+        range: *range,
+        total_mips: dimensions.0,
+        total_layers: dimensions.1,
+        backing_extent: [extent.width, extent.height],
+        lease: lease.clone(),
+    };
+    input.validate()?;
+    Ok(input)
+}
+
+/// One resolved input of the clear.
+enum Source {
+    Image(ImageInput),
+    Ring(sv_prim::bind_tables::ring::RingSlice),
+    Root(crate::startup_reader_draws::BufferSlice),
+    Refused(String),
+}
+
+/// Reflected descriptors of CS121/CS122 joined by hash to their sources.
+/// `outputs` receives every written storage image. All failures together.
+fn init_packet(
+    kernel: ClassifierKernel,
+    lowered: &sv_shader::Lowered,
+    links: &std::collections::BTreeMap<String, (Table, u16, Option<u32>)>,
+    words: &std::collections::BTreeMap<u32, Result<u16, String>>,
+    sources: &std::collections::BTreeMap<u32, Source>,
+    owner: &shadow::ClassifierOwner,
+    outputs: &mut Vec<shadow::InitializationOutput>,
+) -> Result<BindingPacket> {
+    let write_only = shadow::write_only_storage_paths(lowered);
+    let mut bindings = Vec::new();
+    let mut uses = Vec::new();
+    let mut errors = Vec::new();
+    let mut joined = Vec::new();
+    for d in &lowered.descriptors {
+        if matches!(
+            d.kind,
+            DescKind::Sampler {
+                static_words: Some(_)
+            }
+        ) {
+            continue;
+        }
+        let key = d.source.key();
+        let link = links.get(&key).copied();
+        let result = (|| -> Result<()> {
+            let (_, slot, hash) = link.context("unlinked descriptor")?;
+            let hash = hash.context("descriptor semantic has no engine id")?;
+            let (role, _) = role(hash).with_context(|| format!("unexpected semantic {hash:08x}"))?;
+            if let Some(word) = words.get(&hash) {
+                let word = word.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+                ensure!(
+                    *word != 0,
+                    "{hash:08x} stock word is zero: stock keeps the previous slot value"
+                );
+                ensure!(
+                    word >> 2 == slot,
+                    "{hash:08x} stock word {word:#x} is not linked slot {slot}"
+                );
+            }
+            joined.push(format!("{key}={hash:08x}:{role:?}"));
+            if let Role::Owned(field) = role {
+                let buffer = owner.field(field)?;
+                bindings.push(buffer.binding(d.source.clone(), d.binding, &d.kind)?);
+                uses.push(buffer.input(d.source.clone(), d.writable, None));
+                return Ok(());
+            }
+            match sources.get(&hash).with_context(|| format!("{hash:08x} {role:?} not resolved"))? {
+                Source::Refused(why) => bail!("{hash:08x} {role:?}: {why}"),
+                Source::Ring(slice) => {
+                    ensure!(
+                        d.kind == DescKind::StorageBuffer && !d.writable,
+                        "{hash:08x} CPU row bound as {:?} writable={}",
+                        d.kind,
+                        d.writable
+                    );
+                    bindings.push(Binding {
+                        resource: Resource::Buffer(
+                            vk::DescriptorBufferInfo::default()
+                                .buffer(slice.buffer)
+                                .offset(slice.offset)
+                                .range(slice.range),
+                        ),
+                        lease: slice.lease.clone(),
+                        binding: d.binding,
+                        source: d.source.clone(),
+                    });
+                    uses.push(InputUse::Ring {
+                        path: d.source.clone(),
+                        slice: slice.clone(),
+                    });
+                }
+                Source::Root(buffer) => {
+                    ensure!(
+                        d.kind == DescKind::StorageBuffer && !d.writable,
+                        "{hash:08x} root bound as {:?} writable={}",
+                        d.kind,
+                        d.writable
+                    );
+                    bindings.push(Binding {
+                        resource: Resource::Buffer(
+                            vk::DescriptorBufferInfo::default()
+                                .buffer(buffer.buffer)
+                                .offset(buffer.offset)
+                                .range(buffer.range),
+                        ),
+                        lease: buffer.lease.clone(),
+                        binding: d.binding,
+                        source: d.source.clone(),
+                    });
+                    uses.push(InputUse::SceneBuffer {
+                        path: d.source.clone(),
+                        buffer: buffer.clone(),
+                        hash,
+                    });
+                }
+                Source::Image(input) => {
+                    let (resource, storage) = image_resource(input, &d.kind)?;
+                    ensure!(
+                        storage || !d.writable,
+                        "{hash:08x} sampled image reflected writable"
+                    );
+                    ensure!(
+                        storage == matches!(role, Role::Aux | Role::Composite),
+                        "{hash:08x} {role:?} reflected as {:?}",
+                        d.kind
+                    );
+                    let usage = if storage && d.writable && write_only.contains(&d.source) {
+                        InputUse::Image {
+                            path: d.source.clone(),
+                            image: input.clone(),
+                            dependency: None,
+                            storage: true,
+                            write: true,
+                        }
+                    } else {
+                        InputUse::SceneImage {
+                            path: d.source.clone(),
+                            image: input.clone(),
+                            hash,
+                            storage,
+                            write: d.writable,
+                        }
+                    };
+                    if storage && d.writable {
+                        outputs.push(shadow::InitializationOutput {
+                            hash,
+                            path: d.source.clone(),
+                            image: input.clone(),
+                        });
+                    }
+                    bindings.push(Binding {
+                        resource,
+                        lease: input.lease.clone(),
+                        binding: d.binding,
+                        source: d.source.clone(),
+                    });
+                    uses.push(usage);
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            errors.push(format!("{key} {link:?}: {e:#}"));
+        }
+    }
+    let push = vec![0; lowered.push.dwords as usize];
+    for f in &lowered.push.fields {
+        if f.name != "user" {
+            errors.push(format!("unsupported push field {f:?}"));
+        }
+    }
+    let ordinal = kernel.stage();
+    super::log_once(&format!("cascade-classifier-cs{ordinal}-joins"), || {
+        format!(
+            "MV-08 CS{ordinal} joins {joined:?} write-only={:?}",
+            write_only.iter().map(|p| p.key()).collect::<Vec<_>>()
+        )
+    });
+    ensure!(errors.is_empty(), "CS{ordinal} bindings {errors:?}");
+    Ok(BindingPacket {
+        bindings,
+        push,
+        uses,
+    })
+}
+
+/// Stock semantic words (`Word`) of every joined role, read once.
+fn semantic_words(
+    t: &dyn TitleRead,
+    owner: u64,
+    aux: u64,
+) -> std::collections::BTreeMap<u32, Result<u16, String>> {
+    let word = |addr| -> Result<u16> {
+        let mut b = [0; 2];
+        t.bytes(addr, &mut b)?;
+        Ok(u16::from_le_bytes(b))
+    };
+    ROLES
+        .iter()
+        .filter_map(|(hash, _, w)| {
+            let addr = match *w {
+                Word::Owner(off) => Addr::Ptr(owner + off),
+                Word::Global(va) => Addr::Global(va),
+                Word::Aux(off) if aux != 0 => Addr::Ptr(aux + off),
+                Word::Aux(_) => return Some((*hash, Err("aux root null".to_owned()))),
+                Word::Linked => return None,
+            };
+            Some((*hash, word(addr).map_err(|e| format!("{e:#}"))))
+        })
+        .collect()
+}
+
+/// The CPU rows of the clear in one ring pass: 482BFEAF, 3BA9CBF7, 668CBC76,
+/// 07487391, 314B8C17. A6D779F9 comes from the shared frame row.
+#[allow(clippy::too_many_arguments)]
+fn cpu_sources(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    key: FrameGeneration,
+    owner: u64,
+    s: &ClassifierSelect,
+    tls: u64,
+    sources: &mut std::collections::BTreeMap<u32, Source>,
+    resolved: &mut Vec<String>,
+) -> Result<()> {
+    use crate::native_geometry::depth_lists;
+    use crate::native_mainview::camera as view;
+    let m = ImageMemory::live()?;
+    let mut rows: Vec<(u32, Result<Vec<u8>>)> = Vec::new();
+    // 482BFEAF: owner+0xB8 after the ported 0298FF80 stores.
+    rows.push((
+        0x482B_FEAF,
+        super::shadow_quads::read_classifier_constants(t, owner, tls).map(|i| {
+            let block = super::shadow_quads::classifier_constants(&i);
+            resolved.push(format!(
+                "482BFEAF flags={:#x} tiles={:?} quads={} ray={}",
+                i.flags(),
+                i.extent.map(|v| v.wrapping_add(15) >> 4),
+                i.quad_count,
+                i.ray
+            ));
+            block.to_vec()
+        }),
+    ));
+    // 3BA9CBF7: aux+0x370 as the CPU last wrote it (decision 1).
+    rows.push((
+        0x3BA9_CBF7,
+        (|| -> Result<Vec<u8>> {
+            ensure!(s.aux != 0, "aux root null");
+            let mut b = vec![0; AUX_ROW_BYTES];
+            t.bytes(Addr::Ptr(s.aux + AUX_ROW), &mut b)?;
+            let head: [u8; 16] = b[..16].try_into().expect("fixed head");
+            sv_core::startup_guard_log::observe_once("cascade-aux-row-370", s.aux, || {
+                format!("MV-08 CS121/122 3BA9CBF7 aux+0x370={:#x} first16={head:02x?}", s.aux + AUX_ROW)
+            });
+            Ok(b)
+        })(),
+    ));
+    // 668CBC76: CPU contents of the 04238A8A buffer (decision 2).
+    rows.push((
+        0x668C_BC76,
+        (|| -> Result<Vec<u8>> {
+            let (record, base, bytes, w) = tail_buffer(t)?;
+            let mut b = vec![0; usize::try_from(bytes)?];
+            t.bytes(Addr::Ptr(base), &mut b)?;
+            super::log_once("cascade-tail-buffer", || {
+                // Contract 3.5 probe: whether 04238A8A went through a native factory.
+                let native = match crate::startup_reader_chokes::resolve_binding(image, record as usize) {
+                    Ok(Some(n)) => format!("native {n:?}"),
+                    Ok(None) => "stock".to_owned(),
+                    Err(e) => format!("unresolved {e:#}"),
+                };
+                format!(
+                    "MV-08 668CBC76 CPU-content binding record={record:#x} V#={w:08x?} base={base:#x} bytes={bytes:#x} probe={native} (no native SR/RT bin writer)"
+                )
+            });
+            Ok(b)
+        })(),
+    ));
+    // 07487391: camera P of the active game camera (TLS -0x20).
+    rows.push((
+        0x0748_7391,
+        (|| -> Result<Vec<u8>> {
+            let active = m.u64_at(tls as usize - 0x20)? as usize;
+            ensure!(active != 0, "missing active camera");
+            let mut bytes = [0; view::SNAPSHOT_BYTES];
+            m.read(active, &mut bytes)?;
+            let camera = view::CameraSnapshot::from_bytes(&bytes)?;
+            Ok(view::transform_and_projection(&camera).1.to_vec())
+        })(),
+    ));
+    rows.push((
+        0x314B_8C17,
+        depth_lists::projection_row(&m, tls as usize).map(|r| r.to_vec()),
+    ));
+    let (_, ring) = crate::native_mainview::job::services(ctx).context("MV-08 classifier ring")?;
+    ring.enter_frame(key);
+    for (hash, bytes) in rows {
+        let source = match bytes {
+            Ok(b) => Source::Ring(ring.ring.write(&b, b.len() as u64)?),
+            Err(e) => Source::Refused(format!("{e:#}")),
+        };
+        sources.insert(hash, source);
+    }
+    ring.flush()?;
+    Ok(())
+}
+
+/// 0643AC90 with owner+0x108 == 1, recorded natively (brief B6).
+fn classifier(
+    ctx: &mut JobCtx<'_>,
+    t: &dyn TitleRead,
+    image: usize,
+    base: u32,
+    parity: u32,
+    owner: u64,
+    frame_row: &mut Option<Result<sv_prim::bind_tables::ring::RingSlice, String>>,
+) -> Result<u32> {
+    let s = select_classifier(t, owner)?;
+    let key = active_frame()?;
+    let frame = frame_identity(parity, key)?;
+    let env = services::job_env()?;
+    let tls = env.tls as u64;
+    let publication = NonZeroU64::new(frame.publication).context("zero frame publication")?;
+    let device = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("cascade renderer")?
+        .device
+        .clone();
+    let mut sources = std::collections::BTreeMap::new();
+    let mut resolved = Vec::new();
+    // Read-only scene images (3.1, 3.2), in the stock binder order.
+    let depth = (|| -> Result<(u64, u64)> {
+        let reference = t.u64(Addr::Global(FRAME_DEPTH_SOURCE))?;
+        ensure!(reference != 0, "[0BF1A428] null: stock binds a null descriptor");
+        let object = t.u64(Addr::Ptr(reference + 8))?;
+        ensure!(object != 0, "[0BF1A428]+8 null: stock binds a null descriptor");
+        Ok((object, t.u64(Addr::Ptr(object + 0x28))?))
+    })();
+    let mut images: Vec<(u32, Result<(u64, u64), String>, bool)> =
+        vec![(0x4CE9_4B63, depth.map_err(|e| format!("{e:#}")), false)];
+    for (hash, pick) in water_picks(t)? {
+        let r = water_record(t, pick).map_err(|e| format!("{pick:x?}: {e:#}"));
+        resolved.push(format!("{hash:08x} pick={pick:x?}"));
+        images.push((hash, r, false));
+    }
+    // 3.3: BE85BF0 storage companion.
+    let companion = t.u64(Addr::Global(COMPOSITE_COMPANION));
+    images.push((
+        0xD21D_C24E,
+        match companion {
+            Ok(0) => Err("[0BE85BF0] null".to_owned()),
+            Ok(r) => Ok((r, r)),
+            Err(e) => Err(format!("{e:#}")),
+        },
+        true,
+    ));
+    // 3.6: aux views after the gate and the 1.d selection.
+    for (hash, record) in aux_records(t, &s)? {
+        images.push((hash, record.map(|r| (r, r)), true));
+    }
+    for (hash, record, storage) in images {
+        let source = match record {
+            Err(why) => Source::Refused(why),
+            Ok((object, record)) => match view_input(t, image, record, storage, &device, publication) {
+                Ok((input, owner_name)) => {
+                    resolved.push(format!(
+                        "{hash:08x} object={object:#x} record={record:#x} {owner_name} {:?} {:?} mips={}+{}",
+                        input.format, input.backing_extent, input.range.base_mip_level, input.range.level_count
+                    ));
+                    Source::Image(input)
+                }
+                Err(e) => Source::Refused(format!("object={object:#x} record={record:#x}: {e:#}")),
+            },
+        };
+        sources.insert(hash, source);
+    }
+    // 3.5 A146 root.
+    sources.insert(
+        0x6E87_25E4,
+        match crate::native_geometry::depth_lists::acquire_first_root(&ImageMemory::live()?) {
+            Ok(b) => Source::Root(b),
+            Err(e) => Source::Refused(format!("A146 {e:#}")),
+        },
+    );
+    // 3.4, 3.5 tail, 3.7, 3.8 CPU rows; A6D779F9 shared with processing.
+    cpu_sources(ctx, t, image, key, owner, &s, tls, &mut sources, &mut resolved)?;
+    let e = body::Env {
+        t,
+        image,
+        base,
+        key,
+        frame,
+    };
+    sources.insert(
+        0xA6D7_79F9,
+        match body::frame_row(ctx, &e, frame_row)? {
+            Ok(slice) => Source::Ring(slice),
+            Err(why) => Source::Refused(why),
+        },
+    );
+    let words = semantic_words(t, owner, s.aux);
+    let arm = t.u64(Addr::Global(BINDER_ARM)).unwrap_or(0);
+    let missing: Vec<String> = sources
+        .iter()
+        .filter_map(|(h, src)| match src {
+            Source::Refused(why) => Some(format!("{h:08x}: {why}")),
+            _ => None,
+        })
+        .collect();
+    super::log_once("cascade-classifier-inputs", || {
+        format!(
+            "MV-08 0643AC90 {:?} selector={} gate={} aux={:#x} count={} record={:#x} [BED0A60]={arm:#x} resolved={resolved:?} refused={missing:?}",
+            s.kernel, s.selector, s.gate, s.aux, s.count, s.record
+        )
+    });
+    // Join and admit: refusals of semantics the stage does not reflect are
+    // reported in the log only; reflected ones refuse the dispatch.
+    let extent = [
+        t.u32(Addr::Global(0x0D6F_ABB0))?,
+        t.u32(Addr::Global(0x0D6F_ABB4))?,
+    ];
+    let db = crate::startup_post_services::effect_readiness(CLASSIFY_EFFECT)?;
+    let variation = usize::from(s.kernel == ClassifierKernel::UnifiedClearRay);
+    let links = linked_stage_paths(&db, image, CLASSIFY_EFFECT, u16::from(s.selector), variation)?;
+    let mut outputs = Vec::new();
+    let (prepared, family) = {
+        let guard = crate::vk_device::lock_renderer_pool()?;
+        let pool = guard.as_ref().context("cascade renderer")?;
+        let memory = unsafe {
+            pool.owner
+                .instance
+                .get_physical_device_memory_properties(pool.physical)
+        };
+        let content = shadow::next_output_publication(publication)?.value();
+        // SAFETY: the renderer pool's device and memory properties; the
+        // recording retains the owner through completion.
+        let classifier =
+            unsafe { shadow::ClassifierOwner::allocate(&pool.device, &memory, extent, content, pool.family) }?;
+        let groups = shadow::classifier_groups(classifier.layout, s.kernel);
+        let inputs = DeviceInputs {
+            instance: &pool.owner.instance,
+            physical: pool.physical,
+            device: &pool.device,
+            features: &pool.core_features,
+            shader_features: pool.enabled_shader_features,
+        };
+        let pass = PreparedCompute::prepare(
+            inputs,
+            &db,
+            NonZeroU64::new(Arc::as_ptr(&db) as u64).context("mounted publication")?,
+            ShadowProgram::Classifier(s.kernel),
+            u16::from(s.selector),
+            groups,
+            &Default::default(),
+            |lowered| init_packet(s.kernel, lowered, &links, &words, &sources, &classifier, &mut outputs),
+        )
+        .with_context(|| format!("CS{} selector={} groups={groups:?}", s.kernel.stage(), s.selector))?;
+        (
+            shadow::PreparedInitialization::prepare(frame, classifier, pass, outputs)?,
+            pool.family,
+        )
+    };
+    let mut prepared = Some(prepared);
+    let mut result = None;
+    services::with_job_recording(&mut |rec| {
+        ensure!(rec.key == Some(key), "MV-08 recording changed before the classifier clear");
+        let init = prepared.take().context("classifier clear recorded twice")?;
+        // SAFETY: frame-owned range 70 primary outside rendering on the
+        // renderer family; every external input is resolved above.
+        result = Some(unsafe { init.record(rec, image, family) }?);
+        Ok(())
+    })?;
+    let initialized = result.context("classifier clear not recorded")?;
+    super::log_once("cascade-classifier-recorded", || {
+        format!(
+            "MV-08 CS{} recorded extent={extent:?} written={:?} key={key:?}",
+            s.kernel.stage(),
+            initialized
+                .written()
+                .iter()
+                .map(|w| (format!("{:08x}", w.hash), w.path.key(), w.image.format, w.image.publication))
+                .collect::<Vec<_>>()
+        )
+    });
+    publish(key, frame, |slot| slot.initialized = Some(initialized))?;
+    Ok(1)
 }
 
 /// Images this frame's recorded processing dispatches already wrote.
@@ -647,7 +1438,7 @@ pub(super) fn record(
     for step in steps(selection) {
         let result = match step {
             Step::MinMax => minmax(t, image, base, parity),
-            Step::Classifier => classifier(t, owner),
+            Step::Classifier => classifier(ctx, t, image, base, parity, owner, &mut frame_row),
             Step::Processing => {
                 processing(ctx, t, image, base, parity, owner, false, &mut frame_row)
             }
@@ -697,21 +1488,232 @@ mod tests {
         assert!(steps(s(false, false, false)).is_empty());
     }
 
-    #[test]
-    fn classifier_is_refused_by_name_with_its_selected_kernel() {
-        use super::super::title::fake::FakeTitle;
+    use super::super::title::fake::FakeTitle;
+
+    const OWNER: u64 = 0x10000;
+    const AUX: u64 = 0x20000;
+
+    fn aux_title(count: u32, record: u64) -> FakeTitle {
         let mut t = FakeTitle::default();
-        let owner = 0x10000;
-        let aux = 0x20000;
-        t.put_u8(Addr::Ptr(owner + 0x108), 1);
-        t.put_u8(Addr::Ptr(owner + 0x86), 0);
-        t.put_u8(Addr::Ptr(owner + 0x122), 1);
-        let e = classifier(&t, owner).unwrap_err().to_string();
-        assert!(e.contains("CS121"), "{e}");
-        t.put_u64(Addr::Global(AUX_RESOURCE_ROOT), aux);
-        t.put_u32(Addr::Ptr(aux + 8), 5);
-        t.put_u64(Addr::Ptr(aux + 0x248), 1);
-        let e = classifier(&t, owner).unwrap_err().to_string();
-        assert!(e.contains("CS122"), "{e}");
+        t.put_u8(Addr::Ptr(OWNER + 0x86), 3);
+        t.put_u64(Addr::Global(AUX_RESOURCE_ROOT), AUX);
+        t.put_u32(Addr::Ptr(AUX + 8), count);
+        t.put_u64(Addr::Ptr(AUX + 0x248), record);
+        t
+    }
+
+    #[test]
+    fn cs121_or_cs122_by_aux_count_and_record() -> Result<()> {
+        let mut t = FakeTitle::default();
+        t.put_u8(Addr::Ptr(OWNER + 0x86), 3);
+        let s = select_classifier(&t, OWNER)?;
+        assert_eq!(s.kernel, ClassifierKernel::UnifiedClearRaster);
+        assert!(!s.gate);
+        assert_eq!(s.selector, 3);
+        let s = select_classifier(&aux_title(5, 0x9000), OWNER)?;
+        assert_eq!(s.kernel, ClassifierKernel::UnifiedClearRay);
+        assert!(s.gate);
+        // count < 5 keeps CS121 but the aux views are still bound (gate is != 0).
+        let s = select_classifier(&aux_title(4, 0x9000), OWNER)?;
+        assert_eq!(s.kernel, ClassifierKernel::UnifiedClearRaster);
+        assert!(s.gate);
+        for (count, record) in [(5, 0), (0, 0x9000)] {
+            let s = select_classifier(&aux_title(count, record), OWNER)?;
+            assert_eq!(s.kernel, ClassifierKernel::UnifiedClearRaster);
+            assert!(!s.gate, "count={count} record={record:#x}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn aux_gate_false_refuses_every_aux_view_by_name() -> Result<()> {
+        let t = aux_title(0, 0x9000);
+        let s = select_classifier(&t, OWNER)?;
+        let records = aux_records(&t, &s)?;
+        let hashes: Vec<u32> = records.iter().map(|(h, _)| *h).collect();
+        assert_eq!(
+            hashes,
+            [0x58CD_9863, 0x0022_633C, 0xB6B5_539D, 0x8B20_5622, 0xF1B1_F44E]
+        );
+        for (h, r) in &records {
+            assert_eq!(r.as_ref().unwrap_err(), AUX_GATE_FALSE, "{h:08x}");
+            assert_eq!(role(*h).map(|r| r.0), Some(Role::Aux));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn aux_views_follow_the_0643ac90_slot_selection() -> Result<()> {
+        let mut t = aux_title(5, 0x9000);
+        t.put_u32(Addr::Global(AUX_SLOT_PARITY), 1);
+        for (off, record) in [
+            (0x260, 0xA260),
+            (0x2A8, 0xA2A8),
+            (0x2E0, 0xA2E0),
+            (0x270, 0xA270),
+            (0x290, 0),
+            (0x2C0, 0xA2C0),
+        ] {
+            t.put_u64(Addr::Ptr(AUX + off), record);
+        }
+        let narrow = |t: &FakeTitle| -> Result<Vec<(u32, Result<u64, String>)>> {
+            aux_records(t, &select_classifier(t, OWNER)?)
+        };
+        for (flag, half) in [(0, 1), (1, 0)] {
+            t.put_u8(Addr::Ptr(AUX + 0xF), flag);
+            t.put_u8(Addr::Ptr(AUX + 0x10), half);
+            t.put_u8(Addr::Ptr(AUX + 0x11), 0);
+            let r = narrow(&t)?;
+            assert_eq!(r[0], (0x58CD_9863, Ok(0xA260)), "flag={flag} half={half}");
+        }
+        t.put_u8(Addr::Ptr(AUX + 0xF), 1);
+        t.put_u8(Addr::Ptr(AUX + 0x10), 1);
+        let r = narrow(&t)?;
+        assert_eq!(r[0], (0x58CD_9863, Ok(0xA2A8)));
+        assert_eq!(r[1], (0x0022_633C, Ok(0xA2E0)));
+        assert_eq!(r[2], (0xB6B5_539D, Ok(0xA270)));
+        assert_eq!(r[3], (0x8B20_5622, Err("aux+0x290 record null".to_owned())));
+        assert_eq!(r[4], (0xF1B1_F44E, Ok(0xA2C0)));
+        // +0x11 == 1 needs the aux state +0x184 == 1.
+        let state = 0x30000;
+        t.put_u8(Addr::Ptr(AUX + 0x11), 1);
+        t.put_u64(Addr::Global(super::super::shadow_quads::AUX_STATE_ROOT), state);
+        t.put_u32(Addr::Ptr(state + 0x184), 2);
+        assert_eq!(narrow(&t)?[0].1, Ok(0xA260));
+        t.put_u32(Addr::Ptr(state + 0x184), 1);
+        assert_eq!(narrow(&t)?[0].1, Ok(0xA2A8));
+        // CS121 (count < 5) never takes +0x2a8.
+        t.put_u32(Addr::Ptr(AUX + 8), 4);
+        assert_eq!(narrow(&t)?[0].1, Ok(0xA260));
+        Ok(())
+    }
+
+    #[test]
+    fn water_inputs_use_the_stock_cells_and_defaults() -> Result<()> {
+        let mut t = FakeTitle::default();
+        let picks = water_picks(&t)?;
+        assert_eq!(picks[0], (0x0F0A_6594, WaterPick::Default(DEFAULT_BLACK_UINT_2D)));
+        assert_eq!(picks[1], (0xC3B7_B49C, WaterPick::Default(DEFAULT_BLACK_2D)));
+        // Default slot: [cell] object, record at +0x28.
+        t.put_u64(Addr::Global(DEFAULT_BLACK_2D), 0x40000);
+        t.put_u64(Addr::Ptr(0x40000 + 0x28), 0x41000);
+        assert_eq!(water_record(&t, picks[1].1)?, (0x40000, 0x41000));
+        t.put_u8(Addr::Global(WATER_MODE), 1);
+        t.put_u8(Addr::Global(WATER_ENABLE), 1);
+        t.put_f32(Addr::Global(WATER_THRESHOLD), 0.5);
+        let picks = water_picks(&t)?;
+        assert_eq!(picks[0].1, WaterPick::Default(DEFAULT_BLACK_2D));
+        assert_eq!(picks[1].1, WaterPick::Target(WATER_DEPTH));
+        t.put_u64(Addr::Global(WATER_CHILD), 0x50000);
+        t.put_u64(Addr::Ptr(0x50000 + 8), 0x51000);
+        t.put_u64(Addr::Ptr(0x51000 + 0x28), 0x52000);
+        let picks = water_picks(&t)?;
+        assert_eq!(picks[0].1, WaterPick::Target(WATER_CHILD));
+        assert_eq!(water_record(&t, picks[0].1)?, (0x51000, 0x52000));
+        // 1.0 > threshold is ordered: equal or NaN keeps the uint default.
+        for threshold in [1.0, f32::NAN] {
+            t.put_f32(Addr::Global(WATER_THRESHOLD), threshold);
+            assert_eq!(
+                water_picks(&t)?[0].1,
+                WaterPick::Default(DEFAULT_BLACK_UINT_2D)
+            );
+        }
+        // Depth tests whole bytes: mode 2 & enable 1 == 0.
+        t.put_f32(Addr::Global(WATER_THRESHOLD), 0.0);
+        t.put_u8(Addr::Global(WATER_MODE), 2);
+        let picks = water_picks(&t)?;
+        assert_eq!(picks[0].1, WaterPick::Target(WATER_CHILD));
+        assert_eq!(picks[1].1, WaterPick::Default(DEFAULT_BLACK_2D));
+        // A null target object is a named refusal, not a default.
+        t.put_u64(Addr::Ptr(0x50000 + 8), 0);
+        assert!(water_record(&t, WaterPick::Target(WATER_CHILD)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn tail_buffer_range_comes_from_its_record_vsharp() -> Result<()> {
+        let mut t = FakeTitle::default();
+        assert!(tail_buffer(&t).is_err());
+        let (buffer, record, vsharp) = (0x60000, 0x61000, 0x62000);
+        t.put_u64(Addr::Global(SCENE_TAIL_BUFFER), buffer);
+        t.put_u64(Addr::Ptr(buffer + 0x28), record);
+        t.put_u64(Addr::Ptr(record + 0x18), vsharp);
+        // 04238A8A: 0x7080 four-byte elements.
+        for (i, w) in [0x3456_7000u32, 0x0004_0012, 0x7080, 0x5204]
+            .into_iter()
+            .enumerate()
+        {
+            t.put_u32(Addr::Ptr(vsharp + 4 * i as u64), w);
+        }
+        let (r, base, bytes, _) = tail_buffer(&t)?;
+        assert_eq!((r, base, bytes), (record, 0x12_3456_7000, 115_200));
+        Ok(())
+    }
+
+    #[test]
+    fn every_contract_semantic_joins_one_role_per_stage() {
+        // B4 section 2, (stage, reflected path, hash).
+        let cs121 = [
+            ("USER[2][0x80]", 0x482B_FEAF),
+            ("USER[0]+0x630", 0xD539_CE53),
+            ("USER[2]+0x10", 0xDBF6_3774),
+            ("USER[2]+0x20", 0xC60D_A90E),
+            ("USER[0]+0x660", 0xD21D_C24E),
+            ("USER[0]+0x340", 0x4CE9_4B63),
+            ("USER[0][0x6c8]", 0x3BA9_CBF7),
+            ("USER[2]+0x30", 0x58CD_9863),
+            ("USER[2]+0x0", 0x314B_8C17),
+            ("USER[0]+0xa0", 0x6E87_25E4),
+            ("USER[0]+0x440", 0xC3B7_B49C),
+            ("USER[0]+0x420", 0x0F0A_6594),
+            ("USER[2][0x70]", 0xA6D7_79F9),
+            ("USER[2][0x78]", 0x0748_7391),
+            ("USER[0]+0x110", 0x668C_BC76),
+            ("USER[0]+0x620", 0x7BBD_A276),
+            ("USER[2]+0x50", 0x0022_633C),
+        ];
+        let cs122 = [
+            ("USER[2]+0x70", 0x58CD_9863),
+            ("USER[2]+0x90", 0xF1B1_F44E),
+            ("USER[2]+0x50", 0xB6B5_539D),
+            ("USER[2]+0x30", 0x8B20_5622),
+            ("USER[2]+0xb0", 0x0022_633C),
+        ];
+        for (path, hash) in cs121.iter().chain(&cs122) {
+            assert!(role(*hash).is_some(), "{path} {hash:08x}");
+        }
+        // The same offsets carry different semantics per stage: by hash.
+        let at = |set: &[(&str, u32)], p: &str| set.iter().find(|(q, _)| *q == p).map(|x| x.1);
+        assert_ne!(at(&cs121, "USER[2]+0x50"), at(&cs122, "USER[2]+0x50"));
+        assert_ne!(at(&cs121, "USER[2]+0x30"), at(&cs122, "USER[2]+0x30"));
+        for (i, (a, ..)) in ROLES.iter().enumerate() {
+            assert!(ROLES[i + 1..].iter().all(|(b, ..)| a != b), "{a:08x}");
+        }
+        let owned: Vec<_> = ROLES
+            .iter()
+            .filter_map(|(h, r, _)| matches!(r, Role::Owned(_)).then_some(*h))
+            .collect();
+        assert_eq!(owned, [0xD539_CE53, 0xDBF6_3774, 0xC60D_A90E, 0x7BBD_A276]);
+    }
+
+    #[test]
+    fn semantic_words_read_owner_global_and_aux_cells() {
+        let mut t = FakeTitle::default();
+        let mut put = |addr, w: u16| t.put(addr, &w.to_le_bytes());
+        put(Addr::Ptr(OWNER + 0xA2), 0x14);
+        for (_, _, w) in ROLES {
+            if let Word::Owner(off) = w {
+                if off != 0xA2 {
+                    put(Addr::Ptr(OWNER + off), 0x20);
+                }
+            }
+        }
+        put(Addr::Global(0x0C03_69D0), 0x30);
+        let words = semantic_words(&t, OWNER, 0);
+        assert_eq!(words[&0x482B_FEAF], Ok(0x14));
+        assert_eq!(words[&0x4CE9_4B63], Ok(0x30));
+        assert_eq!(words[&0x668C_BC76], Ok(0));
+        assert!(words[&0x3BA9_CBF7].is_err());
+        assert!(!words.contains_key(&0x0748_7391));
     }
 }
