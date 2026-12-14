@@ -788,7 +788,7 @@ fn tail_buffer(t: &dyn TitleRead) -> Result<(u64, u64, u64, [u32; 4])> {
         base != 0 && bytes != 0,
         "scene tail V# {w:08x?} names no bytes"
     );
-    Ok((record, base, bytes, w))
+    Ok((vsharp, base, bytes, w))
 }
 
 /// V# stride of the stock raw buffer view a ClassifierOwner field replaces:
