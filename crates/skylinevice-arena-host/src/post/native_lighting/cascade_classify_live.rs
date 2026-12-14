@@ -1188,7 +1188,9 @@ mod tests {
     fn e34dd70e_takes_bf0e628_when_wrapper_and_object_exist() -> Result<()> {
         let mut t = FakeTitle::default();
         assert_eq!(e34dd70e_pick(&t)?, ViewPick::Default(DefaultKind::BlackOpaque2d));
+        // Wrapper set, object [wrapper+8] null (stock reads it whenever the wrapper is nonzero).
         t.put_u64(Addr::Global(BF0E628_WRAPPER), 0x5000);
+        t.put_u64(Addr::Ptr(0x5008), 0);
         assert_eq!(e34dd70e_pick(&t)?, ViewPick::Default(DefaultKind::BlackOpaque2d));
         t.put_u64(Addr::Ptr(0x5008), 0x6000);
         assert_eq!(
@@ -1201,6 +1203,8 @@ mod tests {
     #[test]
     fn six_semantics_follow_the_p2c_owner_table() -> Result<()> {
         let mut t = FakeTitle::default();
+        // Stock reads owner[270] unconditionally (0643B3A0:305): map it.
+        t.put_u8(Addr::Ptr(OWNER + OWNER_A4C0_ENABLE), 0);
         // Gate false: A4C0 / A4D0 companion are not bound by stock.
         let p = picks(&t, OWNER)?;
         let hashes: Vec<u32> = p.iter().map(|(h, _)| *h).collect();
