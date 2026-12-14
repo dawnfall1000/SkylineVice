@@ -1,0 +1,10 @@
+va	name	kind	comment
+025CED50	InitializeRotatingGeometryOwner	function	Constructs dependency rows and the rotating structured lanes for 0E63EFC8. A dependency handle alone does not retain the contents.
+025CEE5D	CreateRotatingGeometryChildren	code	02F3FB60 receives 28000h records of stride 16 and flags 8. Success publishes the controller at 025CEE94.
+026044D0	BindRotatingGeometryForSceneHandle	function	Check full handle, enabled row and lane mask before binding the current primary view and companion view. Stale handles use the separate constant fallback.
+02604691	SelectCurrentSceneGeometryChild	code	After rotation and optional frame override, read the current child and its primary view at +28h. The result is r13, distinct from 01353AE0 in r14.
+02604762	BindCurrentSceneGeometryView	code	0E67604A selects the A table slot receiving r13. The companion at 0E67604C is independent.
+0299452B	ResolveRotatingGeometrySemantic	code	Class zero hash A1F59E16 resolved by 0299ADE0. The return is stored at 02994545.
+0E67604A	RotatingGeometryViewSemantic	data	Class zero A1F59E16 selects A609 in the mounted catalog. VS30 cascadeshadows pass 2 binding 5 reads this structured buffer.
+063F45EC	SelectGeometryPublicationLane	code	Read controller indexed by selected lane then load the child view at +28h. 063F5C51 handles the frame override.
+063F4689	PublishCurrentGeometryView	code	Use 0E67604A and the selected primary view for slot +D8h after the +2A0h resource declaration.

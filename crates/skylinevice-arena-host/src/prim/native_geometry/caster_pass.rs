@@ -8,6 +8,11 @@ use super::{
 };
 use anyhow::{Context, Result, ensure};
 
+fn skinned_model(m: &dyn TitleMemory, model: usize) -> Result<bool> {
+    Ok(u16::from_le_bytes(field(m, model, 0x14)?) != 0
+        || field::<1>(m, model, 0x35)?[0] & 1 != 0)
+}
+
 // 06345C18..CB6 excludes skinned lanes from input 32. The first
 // model in list zero advertises the capability, even for later lanes.
 pub(super) fn skinned_lane(
@@ -39,10 +44,7 @@ pub(super) fn skinned_lane(
     let count = u16::from_le_bytes(field(m, list, 8)?);
     for i in 0..usize::from(count) {
         let item = ptr(m, ptr(m, list, 0)?, 8 * i)?;
-        if item != 0
-            && (u16::from_le_bytes(field(m, item, 0x14)?) != 0
-                || field::<1>(m, item, 0x35)?[0] & 1 != 0)
-        {
+        if item != 0 && skinned_model(m, item)? {
             return Ok(true);
         }
     }
@@ -59,6 +61,32 @@ pub(super) fn select(
     selector: u32,
     spans: &[Span],
 ) -> Result<Vec<Item>> {
+    select_models(m, proxy, drawable, pass, view, selector, spans, false)
+}
+
+/// 0031FA89 calls 002D7A50 with R9=1 for the carried input-64 override.
+pub(super) fn select_carried(
+    m: &dyn TitleMemory,
+    proxy: usize,
+    drawable: usize,
+    pass: usize,
+    view: u32,
+    selector: u32,
+    spans: &[Span],
+) -> Result<Vec<Item>> {
+    select_models(m, proxy, drawable, pass, view, selector, spans, true)
+}
+
+fn select_models(
+    m: &dyn TitleMemory,
+    proxy: usize,
+    drawable: usize,
+    pass: usize,
+    view: u32,
+    selector: u32,
+    spans: &[Span],
+    skinned_only: bool,
+) -> Result<Vec<Item>> {
     let mut items = Vec::new();
     if !(1..=6).contains(&selector) {
         return Ok(items);
@@ -71,6 +99,10 @@ pub(super) fn select(
         );
         let total = span.end;
         ensure!(span.start == 0, "expected whole caster model span");
+        // 002D7D97..7DBA and 002D8700 exclude ordinary geometry on this route.
+        if skinned_only && !skinned_model(m, model)? {
+            continue;
+        }
         let selected = match selector {
             1 | 2 | 5 => {
                 let split = total
@@ -199,6 +231,37 @@ mod tests {
                 );
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn carried_override_keeps_both_skin_encodings_in_pass_order() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let spans = [
+            model(&mut m, MODEL + 0x2000)?,
+            model(&mut m, MODEL + 0x1000)?,
+            model(&mut m, MODEL)?,
+        ];
+        m.put_u8(MODEL + 0x2035, 1)?;
+        m.put_u8(MODEL + 0x1035, 2)?;
+        m.write(MODEL + 0x14, &0x100u16.to_le_bytes())?;
+        let items = select_carried(&m, 1, DRAW, PASS, u32::MAX, 2, &spans)?;
+        assert_eq!(
+            items.iter().map(|i| (i.model, i.source_index, i.material)).collect::<Vec<_>>(),
+            [(MODEL + 0x2000, 2, PASS), (MODEL, 2, PASS)]
+        );
+        assert_eq!(select(&m, 1, DRAW, PASS, u32::MAX, 2, &spans)?.len(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn carried_override_skips_invalid_geometry_of_rejected_model() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let spans = [model(&mut m, MODEL)?];
+        m.put_u64(MODEL + 8, u64::MAX)?;
+        assert!(select_carried(&m, 1, DRAW, PASS, u32::MAX, 3, &spans)?.is_empty());
+        m.put_u8(MODEL + 0x35, 1)?;
+        assert!(select_carried(&m, 1, DRAW, PASS, u32::MAX, 3, &spans).is_err());
         Ok(())
     }
 

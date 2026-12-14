@@ -112,6 +112,13 @@ impl List {
         }
     }
 
+    // Carried overrides can revisit the same column under another profile.
+    pub(super) fn capture_selected(&mut self, mem: &dyn TitleMemory, item: Item, selected: &SelectedTechnique) {
+        self.counts.kinds.insert(selected.kind());
+        self.counts.hit(selected.effect().address(), selected.selector(), selected.absolute_passes());
+        self.plans.capture(mem, item, selected);
+    }
+
     pub(super) fn complete_cascade(&self) -> bool {
         self.complete_caster() && self.counts.misses == 0
     }

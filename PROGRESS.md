@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - Carried shadow selection and A609 upload gap
+- [world72zcolumnsd](docs/engine/boundary-coverage/world62.md#profile-changes-and-the-first-missing-upload) recorded 191/105/509/240 draws. Staging, 185 focused tests, three mounted checks and the strict 241-log receipt passed using the world72zrotate mounted catalogs. Static coverage remains 2,716/5,116.
+- Seven carried proxies selected VS30 but A609 had zero native initialized bytes. Six alternate proxies also pending. MV-08 row 36 stopped before CS131 and world submission. Loading artwork in target/world72zcolumnsd-frame.png.
+
 ### 2026-12-14 - VS5146 indirect shadow draws recorded
 - [world72zshadow6c](docs/engine/boundary-coverage/world62.md#vs5146-six-view-bank-and-live-indirect-recording) recorded 11 ordinary and three indirect draws on list 7. Staging, 154 focused and eight mounted tests passed. Census retained 2,400 uncovered.
 - Five alternate and seven carried proxies pending in target/ps5-kyty-world72zshadow6c.log.err. MV-08 stopped before CS131 and world submission. Loading artwork in target/world72zshadow6c-frame.png.

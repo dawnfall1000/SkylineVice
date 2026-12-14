@@ -5330,6 +5330,10 @@ va	name	kind
 002D7773	call___stack_chk_fail_2d7773	code
 002D7A50	DrawDrawableModelPartsByLod	function
 002D7A68	reference___stack_chk_guard_2d7a68	code
+002D7D97	SelectSkinnedModelPartRoute	code
+002D8700	TestSkinnedPartMode	code
+002D8CCA	TestSkinnedPartCallback	code
+002D8D39	SelectSkinnedGeometryVariant	code
 002D9127	call_sceAgcCbSetShRegisterRangeDirect_2d9127	code
 002D9160	call_sceAgcCbSetShRegisterRangeDirect_2d9160	code
 002D9CC4	call_sceAgcCbSetShRegisterRangeDirect_2d9cc4	code
@@ -5352,6 +5356,7 @@ va	name	kind
 002DC7D9	call_sceKernelWaitSema_2dc7d9	code
 002DD270	DrawVisibilityBufferScheduledPart	function
 002DD288	reference___stack_chk_guard_2dd288	code
+002DD29A	CheckScheduledPartSetup	code
 002DDF08	call_sceAgcCbSetShRegisterRangeDirect_2ddf08	code
 002DDF50	call_sceAgcCbSetShRegisterRangeDirect_2ddf50	code
 002DE09B	call_sceAgcDcbSetBaseIndirectArgs_2de09b	code
@@ -5938,12 +5943,14 @@ va	name	kind
 0031E438	reference___stack_chk_guard_31e438	code
 0031E505	BindCarriedModelPoseTables	code
 0031E84E	LoadCarriedOwnerDrawable	code
+0031E99D	KeepCarriedTableForPassOverride	code
 0031EFB2	ReadCarriedModelPoseIndex	code
 0031F060	ComposeCarriedModelPose	code
 0031F5BE	PublishCarriedRawModelTransform	code
 0031F627	def_31F515	code
 0031F8DA	DrawCarriedModelPrefix	code
 0031F934	DrawCarriedModelTail	code
+0031FA89	DrawCarriedSkinnedPassParts	code
 00320F88	reference___stack_chk_guard_320f88	code
 00320FAB	call___stack_chk_fail_320fab	code
 00322D80	DrawDrawableModelLod	function
@@ -31206,6 +31213,7 @@ va	name	kind
 011EF4D1	LoadCascadeCasterViewNumber	code
 011EF6C6	BindFirstCascadeGeometryOverride	code
 011EF7F3	RunFirstCascadeCasterList	code
+011EF8F8	BindCascadeSkinnedOverride	code
 011EFF16	RunCascadeCasterListThirteen	code
 011EFF82	EnableCasterProxyLodGate	code
 011F01C9	RunCascadeCasterKindThree	code
@@ -63239,6 +63247,8 @@ va	name	kind
 025CE368	call_memset_25ce368	code
 025CE751	reference___stack_chk_guard_25ce751	code
 025CED40	call___stack_chk_fail_25ced40	code
+025CED50	InitializeRotatingGeometryOwner	function
+025CEE5D	CreateRotatingGeometryChildren	code
 025CEEEC	call_scePthreadSelf_25ceeec	code
 025CEF4D	reference___stack_chk_guard_25cef4d	code
 025CEFE4	call___stack_chk_fail_25cefe4	code
@@ -63691,6 +63701,9 @@ va	name	kind
 02601871	reference___stack_chk_guard_2601871	code
 02601C08	call___stack_chk_fail_2601c08	code
 02601CC5	BindTexelSlot1347View	code
+026044D0	BindRotatingGeometryForSceneHandle	function
+02604691	SelectCurrentSceneGeometryChild	code
+02604762	BindCurrentSceneGeometryView	code
 0260586B	reference___stack_chk_guard_260586b	code
 02605E81	reference___stack_chk_guard_2605e81	code
 0260619A	call___stack_chk_fail_260619a	code
@@ -69259,6 +69272,7 @@ va	name	kind
 029944C4	reference___stack_chk_guard_29944c4	code
 029944F8	call___stack_chk_fail_29944f8	code
 0299450E	reference___stack_chk_guard_299450e	code
+0299452B	ResolveRotatingGeometrySemantic	code
 029945FE	call___stack_chk_fail_29945fe	code
 02994610	InitPostfxAcesEffect	function
 02994630	BuildPostFxAcesLutRecipes	function
@@ -169978,6 +169992,8 @@ va	name	kind
 063F444A	call_memcpy_63f444a	code
 063F4480	RecordRendererAccelerationStructureBuilds	function
 063F449B	reference___stack_chk_guard_63f449b	code
+063F45EC	SelectGeometryPublicationLane	code
+063F4689	PublishCurrentGeometryView	code
 063F5038	def_63F4F5A	code
 063F5D4C	reference___stack_chk_guard_63f5d4c	code
 063F5E24	call___stack_chk_fail_63f5e24	code
@@ -219710,6 +219726,8 @@ va	name	kind
 07D1AAF4	reference___stack_chk_guard_7d1aaf4	code
 07D1AE85	reference___stack_chk_guard_7d1ae85	code
 07D1AFAB	call___stack_chk_fail_7d1afab	code
+07D1B230	PrepareAlternateMemberDraw	function
+07D1B332	PublishAlternateMemberBinding	code
 07D1C96B	reference___stack_chk_guard_7d1c96b	code
 07D1C9DD	call___stack_chk_fail_7d1c9dd	code
 07D1CBEB	reference___stack_chk_guard_7d1cbeb	code
@@ -270971,6 +270989,7 @@ va	name	kind
 0E63D958	RetailFacialTangentSpaceLutStore	data
 0E63DBD8	RetailFacialIdentityStore	data
 0E63EFC8	Row180PostDepthMode7Owner	data
+0E67604A	RotatingGeometryViewSemantic	data
 0E676050	Row180SemanticFallbackOwner	data
 0E676360	g_SmhAccessoryEffect	data
 0E676388	g_retailSmhStockInstancePool	data

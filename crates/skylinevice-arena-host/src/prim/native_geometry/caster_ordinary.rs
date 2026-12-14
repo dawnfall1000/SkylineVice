@@ -2,6 +2,8 @@
 //! Keep the 002E0F30 pass walk separate from 00322D80 material selection.
 #[path = "caster_spatial.rs"]
 pub(super) mod caster_spatial;
+#[path = "carried_pass.rs"]
+mod carried_pass;
 use super::*;
 use crate::{
     native_geometry::{
@@ -117,7 +119,7 @@ fn carried_draw(
             && hook == 0
             && bits & ((1 << 36) | 0x200) == 0
             && mode != 5
-            && p.input == 1
+            && matches!(p.input, 1 | 64)
             && p.kind == 0
             && p.flags & 32 == 0
             && bits & 0x44000 != 0x44000,
@@ -129,7 +131,7 @@ fn carried_draw(
     if m.u64_at(drawable + 0x50 + lane as usize * 8)? == 0 {
         return Ok(None);
     }
-    if shared && !needs_pose(m, outer)? {
+    if p.input == 1 && shared && !needs_pose(m, outer)? {
         // 0031EE2F uses the raw pair in 00322D80.
         count = 0;
     }
@@ -302,7 +304,7 @@ pub(crate) fn record(
 ) -> Result<Outcome> {
     let image = services::job_env()?.image;
     let state = sv_frame::thread_render_state::current().context("missing model state")?;
-    let profile = m.u8_at(state + 0x125d2)?;
+    let current_profile = m.u8_at(state + 0x125d2)?;
     let drawable = m.u64_at(obj + 8)? as usize;
     ensure!(drawable != 0, "missing drawable");
     let lane = (p.flags as u32 & 31).trailing_zeros();
@@ -331,9 +333,16 @@ pub(crate) fn record(
         (drawable, None)
     };
     let models = depth_models::capture(m, drawable, lane, p.view_kind)?;
-    let override_pass = p.input == 32 && p.kind == 0 && pass != 0;
+    // 0031E99D keeps the table path when an override is installed even
+    // without the pose semantic. 0031FA89 passes R9=1 to 002D7A50.
+    let carried_override = carried && p.input == 64;
+    ensure!(
+        !carried_override || pass != 0,
+        cascade_draw::MissingDraw("carried input 64 without pass override".into())
+    );
+    let override_pass = (p.input == 32 || carried_override) && p.kind == 0 && pass != 0;
     let prepare = stage == ListStage::Prepare && !carried && p.input == 1;
-    let profile = if override_pass { 0 } else { profile };
+    let profile = if override_pass { 0 } else { current_profile };
     let mut list = depth_techniques::List::cascade(image, profile);
     let shadow = callback != 0 && shadow_bounds(m, p.job)?;
     let mut materials = if shadow {
@@ -353,7 +362,28 @@ pub(crate) fn record(
             span.mode = 0;
         }
     }
-    if let Some(table) = table {
+    if carried_override {
+        let mut records = std::collections::HashMap::new();
+        let mut columns = None;
+        for span in &models.pass {
+            let items = caster_pass::select_carried(
+                m, obj, drawable, pass as usize, p.view_kind, selector, std::slice::from_ref(span),
+            )?;
+            if items.is_empty() {
+                continue;
+            }
+            ensure!(
+                carried_pass::admits_model(m, span.model)?,
+                cascade_draw::MissingDraw(format!("carried draw needs 002C7580 model={:x}", span.model))
+            );
+            // 002D8700 uses the original +40/+80 pair for these models.
+            // The per-geometry callback is TLS -A50h, checked below.
+            records.insert(span.model, 0);
+            carried_pass::capture_model(m, image, current_profile, &mut columns, &mut list, &items)
+                .map_err(|e| cascade_draw::MissingDraw(format!("carried model={:x} {e:#}", span.model)))?;
+        }
+        materials.carried = Some(records);
+    } else if let Some(table) = table {
         let mut records = std::collections::HashMap::new();
         for span in &spans {
             if let std::collections::hash_map::Entry::Vacant(slot) = records.entry(span.model) {
@@ -362,7 +392,7 @@ pub(crate) fn record(
         }
         materials.carried = Some(records);
     }
-    if override_pass {
+    if override_pass && !carried_override {
         let items = caster_pass::select(
             m,
             obj,
@@ -402,7 +432,7 @@ pub(crate) fn record(
             // 011F1A40(0,0,1) forces profile zero, column eight, first variation.
             list.capture_kind(m, item, 8);
         }
-    } else {
+    } else if !carried_override {
         materials.capture_with(
             m,
             obj,
@@ -544,6 +574,9 @@ pub(crate) fn record(
         }
     }
     if packets.is_empty() {
+        if carried_override {
+            observe_once("empty carried override", obj as u64, || format!("obj={obj:x} {detail}"));
+        }
         return Ok(Outcome::Empty);
     }
     let prefix = record_prepared(ctx, image, raw, fixed, target, &mut packets, 1, &detail);
@@ -571,10 +604,16 @@ pub(crate) fn record(
         return Ok(Outcome::Recorded(total));
     }
     let draws = prefix?;
+    if draws != packets.len() {
+        return Ok(Outcome::Partial {
+            draws,
+            reason: format!("recorded {draws}/{} model draws {detail}", packets.len()),
+        });
+    }
     if let Some(table) = table {
         eprintln!(
-            "SkylineVice carried caster obj={obj:x} drawable={drawable:x} poses={} draws={draws} recorded",
-            table.count
+            "SkylineVice carried caster obj={obj:x} drawable={drawable:x} poses={} draws={draws} recorded input={}",
+            if carried_override { 0 } else { table.count }, p.input
         );
     }
     Ok(Outcome::Recorded(draws))

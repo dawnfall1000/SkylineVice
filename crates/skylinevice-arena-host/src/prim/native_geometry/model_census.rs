@@ -412,6 +412,39 @@ fn validate_stage(code: &[u32]) -> Result<()> {
 
 #[test]
 #[ignore = "requires local retail shader archive"]
+fn mounted_carried_shadow_rotation() -> Result<()> {
+    use crate::startup_reader_draws::Table;
+    let ready = EffectReadiness::build(mounted_models()?, false).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let name = "cascadeshadows";
+    let effect = ready.effect(name).context("missing cascade effect")?;
+    let pass = effect.passes.get(2).context("missing skinned override")?;
+    let PassStages::Graphics { vertex, fragment: None, .. } = &pass.stages else {
+        anyhow::bail!("expected a mesh-only carried pass");
+    };
+    assert_eq!((vertex.family, vertex.ordinal), (0, 30));
+    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+    assert_eq!(sv_shader::fnv1a64(input.code), 0xf2f3_6754_076a_c8dc);
+    let mesh = mesh_draw::lower_pass_mesh(&ready, &pass.stages, EnabledShaderFeatures::default())?;
+    let [stage] = mesh.stages.as_slice() else { anyhow::bail!("unexpected carried stage count") };
+    let mut ids = std::collections::BTreeMap::new();
+    let link = link_graphics_pass(&ready, effect, name, pass.ordinal, &mut |class, hash| {
+        let next = (ids.len() + 1) as u16;
+        *ids.entry((class, hash)).or_insert(next << 2)
+    })?;
+    let user = PassUserData::from_link_bytes(link.user)?;
+    let plan = binder::plan_with_inline(&user, &link.keys(), &[stage.program()])?;
+    let linked = plan.stage(stage.flags)?;
+    let binding = linked.remap.iter().find(|(src, _)| *src == 5).context("VS30 b5")?.1;
+    let row = plan.bindings.iter().find(|b| b.binding == binding).context("missing rotation")?;
+    let slot = row.slot.context("missing rotation semantic")?;
+    assert_eq!((slot.stage, slot.table, slot.dword, slot.slot), (1, Table::A, 4, ids[&(0, 0xa1f5_9e16)] >> 2));
+    assert!(linked.strides.iter().any(|(s, _)| s == "buffer_stride_5"));
+    validate_stage(&binder::relocate(&stage.lowered.spirv, &linked.remap, linked.push_offset)?)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local retail shader archive"]
 fn mounted_shadow_tessellation_5146() -> Result<()> {
     use super::super::terrain_banks;
     use crate::startup_reader_draws::Table;

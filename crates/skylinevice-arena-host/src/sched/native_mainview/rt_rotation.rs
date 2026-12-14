@@ -18,11 +18,32 @@ pub(super) fn selected(m: &dyn TitleMemory, object: usize, tls: usize) -> Result
     if m.u32_at(row + 0xa0)? != handle || m.u8_at(row + 0xab)? & 1 == 0 {
         return Ok(false);
     }
-    let controller = m.u64_at(field(m.global(CONTROLLER), 0, 8)?)? as usize;
+    let controller = controller(m)?;
     if controller == 0 {
         // 064038A9 preserves the row's enable bit in r8b.
         return Ok(true);
     }
+    let lane = lane(m, controller, tls)?;
+    let mask = m.u16_at(row + 0xa6)?;
+    let pattern = u16::from(m.u8_at(row + 0xa9)?);
+    Ok(mask & (pattern << (4 * lane)) != 0)
+}
+
+fn controller(m: &dyn TitleMemory) -> Result<usize> {
+    Ok(m.u64_at(field(m.global(CONTROLLER), 0, 8)?)? as usize)
+}
+
+/// 063F457B..45F0 and 02604626..4695 select the same lane as RT placements.
+/// 063F5C51..76 applies the frame override before 063F45F0 reads the view.
+pub(crate) fn current_rotation_view(m: &dyn TitleMemory, tls: usize) -> Result<(usize, usize)> {
+    let controller = controller(m)?;
+    let lane = lane(m, controller, tls)?;
+    let object = m.u64_at(field(controller, lane * 8, 8)?)? as usize;
+    let record = m.u64_at(field(object, 0x28, 8)?)? as usize;
+    Ok((object, record))
+}
+
+fn lane(m: &dyn TitleMemory, controller: usize, tls: usize) -> Result<usize> {
     let flags = m.u32_at(field(controller, 0x18, 4)?)?;
     let worker = tls.checked_sub(0xf0).context("RT rotation TLS underflow")?;
     let source = if m.u8_at(field(worker, 0, 1)?)? & 6 != 0 {
@@ -39,9 +60,7 @@ pub(super) fn selected(m: &dyn TitleMemory, object: usize, tls: usize) -> Result
         let ahead = (pair >> 32) as u32 > frame;
         frame = (pair as u32).wrapping_add(if ahead { lanes - 1 } else { 0 });
     }
-    let mask = m.u16_at(row + 0xa6)?;
-    let pattern = u16::from(m.u8_at(row + 0xa9)?);
-    Ok(mask & (pattern << (4 * (frame % lanes))) != 0)
+    Ok((frame % lanes) as usize)
 }
 
 #[cfg(test)]
@@ -65,6 +84,35 @@ mod tests {
         m.put_u8(row + 0xa9, 0x80)?;
         m.write(row + 0xa6, &0x8000u16.to_le_bytes())?;
         Ok((m, row))
+    }
+
+    #[test]
+    fn rotation_view_tracks_frame_source_and_override() -> Result<()> {
+        let (mut m, _) = fixture()?;
+        m.put_u32(CONTROL + 0x18, 2)?;
+        m.put_u32(m.g(FRAME), 5)?;
+        m.put_u64(CONTROL + 16, 0x50000)?;
+        m.put_u64(0x50028, 0x51000)?;
+        assert_eq!(current_rotation_view(&m, TLS)?, (0x50000, 0x51000));
+        m.put_u8(TLS - 0xf0, 4)?;
+        m.put_u64(m.g(WORKER_FRAME), 0x40000)?;
+        m.put_u32(0x40000, 4)?;
+        m.put_u64(CONTROL + 8, 0x60000)?;
+        assert_eq!(current_rotation_view(&m, TLS)?, (0x60000, 0));
+        m.put_u32(CONTROL + 0x18, 3)?;
+        m.put_u64(CONTROL + 0x20, (5 << 32) | 1)?;
+        m.put_u64(CONTROL, 0x70000)?;
+        assert_eq!(current_rotation_view(&m, TLS)?, (0x70000, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn rotation_view_requires_controller_and_lane_object() -> Result<()> {
+        let (mut m, _) = fixture()?;
+        assert!(current_rotation_view(&m, TLS).is_err());
+        m.put_u64(m.g(CONTROLLER), 0)?;
+        assert!(current_rotation_view(&m, TLS).is_err());
+        Ok(())
     }
 
     #[test]

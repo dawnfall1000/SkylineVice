@@ -1,0 +1,11 @@
+va	name	kind	comment
+011EF8F8	BindCascadeSkinnedOverride	code	After dropping the prior override, 011F1A40(1,0,1) resets profile zero and binds column 9 before lists 3 through 5. TLS -E8h carries the selected material.
+0031E99D	KeepCarriedTableForPassOverride	code	A shared table lacking the pose semantic still sets the table route when TLS -E8h is non-null.
+0031FA89	DrawCarriedSkinnedPassParts	code	Input 40h with the active override and table passes R9=1 to 002D7A50 at 0031EE92. The second transform is proxy+80h.
+002D7D97	SelectSkinnedModelPartRoute	code	Model word +14h or bit zero at +35h routes to 002D8700. Other models require mode at least 2 and are skipped for carried input 40h.
+002D8700	TestSkinnedPartMode	code	Mode bit zero admits the skinned model using the uncomposed transform pair. Preserve the source geometry index.
+002D8CCA	TestSkinnedPartCallback	code	Optional TLS -A50h predicate receives the geometry index before the draw.
+002D8D39	SelectSkinnedGeometryVariant	code	When the active column low bits equal one, geometry+40h points to the wrapper. Add bit 39 of wrapper+8 to the column, or zero for a null wrapper.
+002DD29A	CheckScheduledPartSetup	code	Model+31h bit 7 and global 0E381C58 select optional 002C7580 setup at 002DF133 before resuming the same geometry.
+07D1B230	PrepareAlternateMemberDraw	function	Observed component slot +120h on range 54 list 13. Rechecks member eligibility, calls 07D15DC0 and can publish item+140h before returning true. Do not model this as only a predicate.
+07D1B332	PublishAlternateMemberBinding	code	When item+140h and the global semantic are nonzero, publish the local context record and call 009308D0 before clearing the slot count.

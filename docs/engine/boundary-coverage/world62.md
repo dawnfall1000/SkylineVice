@@ -4261,3 +4261,23 @@ archive passes still lack end-to-end proof under this audit. The
 census suite passed 195 tests. It now distinguishes a Bink frame
 diagnostic appended to a shallow prewarm row and verifies a total split
 by a Scaleform diagnostic without editing any recorded log.
+
+### Carried skinned shadow passes and rotating geometry
+
+[Carried branch evidence](r54carry-verify.tsv) and [rotating view evidence](r54rotate-verify.tsv) cover the PS5 retail ELF. Both batches were reopened, exported and synchronized to Zword through revision 101.
+
+For range 54, 0031E99D keeps the table route under the active override even when the shared pose semantic is absent. Input 40h reaches 002D7A50 with mode 1 at 0031FA89. Keep the source geometry index for the model+14h or +35h skinned parts and use the original proxy +40h/+80h transform pair. Ordinary table poses still apply to input 1. The optional 002C7580 setup remains pending. The separate list 13 member callback 07D1B230 can publish +140h and run 07D15DC0, so a predicate alone cannot replace it.
+
+In world72zcarry64, seven list 5 proxies selected cascadeshadows pass 2, VS 0-30, selector 2. Binding 5 was missing. The mounted stage links its structured read to class 0 hash A1F59E16, resolved at 0299452B into 0E67604A (A609). 02604691 and 063F45EC select the primary +28h view on the current child of 0E63EFC8. Keep the companion semantic separate. 025CEE5D requests 0x28000 records of 16 bytes. Share frame selection with RT placements and retain the selected native allocation only after checking generation, layout and initialized range.
+
+world72zrotate selected child 10144A6E00 and view 10144A6E40. All seven draws reached the structured lane check and failed there. The four input 1 proxies recorded two draws each. Slice counts were 188/103/524/237. Both normal boots showed loading art and stopped at MV-08 row 36 where CS131 requires the complete cascade depth writer receipt. No submission or completion is established for these draws.
+
+#### Profile changes and the first missing upload
+
+011EEE70 binds column 9 under profile zero, then sets +125D2 to the list profile (fallback 2). 002D7A50 uses that active profile when bit 39 of the geometry wrapper changes the requested column. Selector FF keeps the prior binding. Restore through the active profile at model exit. The native implementation carries state across models inside one proxy. Cross-proxy persistence, a live column 10 switch and optional model setup still need proof.
+
+The world72zcolumns build passed 185 focused tests and three mounted checks. Four census-gated boots used the same staged PE. Only world72zcolumnsd selected list 5. The final boot recorded 191/105/509/240 draws. Four ordinary carried objects recorded eight draws. Five alternate proxies on list 0xD and one on 0x10 remained pending, along with seven carried proxies on list 5. The MV-08 row 36 receipt remained absent and the capture showed loading art.
+
+For A609 child 10170F5C60 and view 10170F5CA0, the structured view matched stride 16, offset zero and root length 0x280000. No external mapping flags were set. The native owner reported initialized_bytes=0. That says nothing about the contents of the title CPU mapping. The first missing proof is the publication of the required intervals to this generation of the native buffer.
+
+Original ELF 08B48B09..70 reads the dependency index from R+90h, stores begin in R, forms [0E63EFD0] + 16 * begin and passes end - begin to 0899F500 only for a non-null mapping. See the [source lifetime](../native-world-source-splits/README.md) and [packing recipe](../native-world-smh-source-recipe/README.md). Follow successful writes through lane selection and retirement, including moved intervals and last use. Do not copy the full CPU allocation or advertise initialized bytes on reservation alone.

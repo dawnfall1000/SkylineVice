@@ -686,7 +686,15 @@ impl ViewOwner {
             && view.plan.stride == stride && view.plan.byte_offset == 0 && view.plan.byte_len == bytes
             && root.size == bytes && root.initialized_bytes == bytes
             && root.count_store.is_none() && root.rotating_prefix.is_none(),
-            "rotating lane layout or initialized range mismatch");
+            "rotating lane layout or initialized range mismatch: \
+             actual layout={:?} stride={} offset={:#x} len={:#x} root_size={:#x} \
+             initialized_bytes={:#x} unbacked={} count_store={} rotating_prefix={}; \
+             expected layout=Structured stride={stride} offset=0x0 len={bytes:#x} \
+             root_size={bytes:#x} initialized_bytes={bytes:#x} unbacked=false \
+             count_store=false rotating_prefix=false",
+            view.plan.layout, view.plan.stride, view.plan.byte_offset, view.plan.byte_len,
+            root.size, root.initialized_bytes, view.plan.unbacked,
+            root.count_store.is_some(), root.rotating_prefix.is_some());
         Ok(root.buffer.clone())
     }
 

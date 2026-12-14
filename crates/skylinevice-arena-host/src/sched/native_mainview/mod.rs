@@ -41,6 +41,7 @@ mod rt_level;
 pub(crate) use rt_level::resident_type_one;
 mod rt_instance_mask;
 mod rt_placements;
+pub(crate) use rt_placements::rotation::current_rotation_view;
 mod rt_pose;
 mod rt_transform;
 mod water_inputs;

@@ -28,6 +28,9 @@ pub(super) fn resolve(
     image: usize,
     key: SlotKey,
 ) -> Result<Option<NativeBinding>> {
+    if key.table == Table::A && key.slot == 609 && key.stage == 1 {
+        return rotating_geometry(mem, image, key).map(Some);
+    }
     let Some((object, record)) = source(mem, key)? else {
         return Ok(None);
     };
@@ -58,6 +61,36 @@ pub(super) fn resolve(
         return Ok(None);
     }
     crate::startup_reader_chokes::resolve_binding(image, record)
+}
+
+// 0299452B resolves A1F59E16 into E67604A. 02604691..4783 and
+// 063F45EC..4699 publish the current child, not the companion view.
+fn rotating_geometry(mem: &dyn TitleMemory, image: usize, key: SlotKey) -> Result<NativeBinding> {
+    let id = crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xa1f5_9e16);
+    ensure!(id >> 2 == key.slot, "rotating geometry semantic {id:#x}");
+    let tls = crate::native_geometry::title_mem::guest_tls().context("missing rotation TLS")?;
+    let (object, record) = crate::native_mainview::current_rotation_view(mem, tls)?;
+    ensure!(record != 0, "A609 child {object:#x} has no primary view");
+    // 025CEE44..5D creates 0x28000 structured elements per child.
+    // Resolve generation and pin the initialized allocation under one lock.
+    const STRIDE: u32 = 16;
+    const RANGE: u64 = 0x28000 * STRIDE as u64;
+    let lease = sv_prim::startup_prim_misc::with_owner(image, |owner| {
+        let desc = owner.descriptor(record)?;
+        owner.structured_lane(object, record, desc.generation, STRIDE, RANGE)
+    })
+    .with_context(|| format!("A609 child {object:#x} view {record:#x}"))?
+    .context("A609 rotating owner retired")?;
+    Ok(NativeBinding::Buffer {
+        owner: "cascade rotating geometry",
+        buffer: lease.handle(),
+        offset: 0,
+        range: RANGE,
+        shader_offset: 0,
+        element_stride: Some(STRIDE),
+        format: None,
+        lease,
+    })
 }
 
 // Resolve the same graphics publications as the water pass without replaying

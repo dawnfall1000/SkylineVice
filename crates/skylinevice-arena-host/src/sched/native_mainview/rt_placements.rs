@@ -123,7 +123,7 @@ pub(super) fn eligible(m: &dyn TitleMemory, object: usize) -> Result<bool> {
 }
 
 #[path = "rt_rotation.rs"]
-mod rotation;
+pub(super) mod rotation;
 #[path = "rt_placement_routes.rs"]
 pub(super) mod routes;
 
