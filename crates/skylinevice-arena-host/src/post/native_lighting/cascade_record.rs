@@ -997,6 +997,27 @@ pub enum InputUse {
         storage: bool,
         write: bool,
     },
+    /// CS121/CS122 initialization only: an image another native owner
+    /// published earlier in this frame (scene depth, water targets, engine
+    /// defaults) joined by engine semantic `hash`, or a read-write aux storage
+    /// view whose previous contents stock keeps. Admission is the image
+    /// tracker's contents over the whole bound range at record time; an
+    /// untracked range is refused by name, never UNDEFINED-discarded.
+    SceneImage {
+        path: ResourcePath,
+        image: ImageInput,
+        hash: u32,
+        storage: bool,
+        write: bool,
+    },
+    /// CS121/CS122 initialization only: read-only bytes of another native
+    /// owner (the A146 rotating root) behind a conservative all-prior-writes
+    /// to compute-read barrier.
+    SceneBuffer {
+        path: ResourcePath,
+        buffer: crate::startup_reader_draws::BufferSlice,
+        hash: u32,
+    },
 }
 impl InputUse {
     fn path(&self) -> &ResourcePath {
@@ -1004,6 +1025,8 @@ impl InputUse {
             Self::Buffer { path, .. }
             | Self::Image { path, .. }
             | Self::Tracked { path, .. }
+            | Self::SceneImage { path, .. }
+            | Self::SceneBuffer { path, .. }
             | Self::MountedSample { path, .. }
             | Self::Ring { path, .. }
             | Self::Planes { path, .. } => path,
@@ -1219,6 +1242,18 @@ impl PreparedCompute {
             matches!(program, ShadowProgram::Processing(_))
                 || !packet.uses.iter().any(|u| matches!(u, InputUse::Tracked { .. })),
             "tracked same-backing admission is limited to processing dispatches"
+        );
+        ensure!(
+            matches!(
+                program,
+                ShadowProgram::Classifier(
+                    ClassifierKernel::UnifiedClearRaster | ClassifierKernel::UnifiedClearRay
+                )
+            ) || !packet.uses.iter().any(|u| matches!(
+                u,
+                InputUse::SceneImage { .. } | InputUse::SceneBuffer { .. }
+            )),
+            "scene-input admission is limited to the CS121/CS122 initialization"
         );
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
@@ -1635,6 +1670,50 @@ fn validate_one(binding: &Binding, usage: &InputUse, write_only: &[ResourcePath]
             );
         }
         (
+            InputUse::SceneImage {
+                image,
+                storage,
+                write,
+                hash,
+                ..
+            },
+            Resource::Image {
+                info,
+                format,
+                storage: actual,
+                ..
+            },
+        ) => {
+            image.validate()?;
+            ensure!(
+                image.view == info.image_view
+                    && image.format == format
+                    && storage == &actual
+                    && (*storage || !*write)
+                    && Arc::ptr_eq(&image.lease, &binding.lease),
+                "scene image {hash:08x} binding/owner mismatch"
+            );
+            let expected = if *storage {
+                vk::ImageUsageFlags::STORAGE
+            } else {
+                vk::ImageUsageFlags::SAMPLED
+            };
+            ensure!(
+                image.usage.contains(expected),
+                "scene image {hash:08x} view lacks effective usage"
+            );
+        }
+        (InputUse::SceneBuffer { buffer, hash, .. }, Resource::Buffer(info)) => {
+            ensure!(
+                buffer.buffer == info.buffer
+                    && buffer.offset == info.offset
+                    && buffer.range == info.range
+                    && buffer.range != 0
+                    && Arc::ptr_eq(&buffer.lease, &binding.lease),
+                "scene buffer {hash:08x} binding/range/lease mismatch"
+            );
+        }
+        (
             InputUse::MountedSample { sample, .. },
             Resource::Image {
                 info,
@@ -1729,14 +1808,40 @@ pub struct PreparedInitialization {
     kernel: ClassifierKernel,
     owner: Arc<ClassifierOwner>,
     pass: PreparedCompute,
+    outputs: Vec<(InitializationOutput, OutputPublication)>,
+}
+/// One storage image 0643AC90 hands the clear for writing (aux record views,
+/// BE85BF0), joined to its reflected descriptor by engine semantic `hash`.
+#[derive(Clone)]
+pub struct InitializationOutput {
+    pub hash: u32,
+    pub path: ResourcePath,
+    pub image: ImageInput,
+}
+/// A storage image the recorded clear wrote: the publication CS123/CS124 and
+/// the reveal consume, with the receipt of this exact command segment.
+#[derive(Clone)]
+pub struct InitializedImage {
+    pub hash: u32,
+    pub path: ResourcePath,
+    pub image: ImageInput,
+    pub written: Arc<WrittenDependency>,
 }
 pub struct ArgumentsInitialized {
     frame: super::interface::FrameIdentity,
     kernel: ClassifierKernel,
     owner: Arc<ClassifierOwner>,
     dependency: WrittenDependency,
+    written: Vec<InitializedImage>,
 }
 impl ArgumentsInitialized {
+    /// Storage images written by the clear, in reflected descriptor order.
+    pub fn written(&self) -> &[InitializedImage] {
+        &self.written
+    }
+    pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
+        &self.owner
+    }
     pub(crate) fn try_retire(
         &mut self,
         owner: &mut sv_frame::startup_frame_commands::FrameCommands,
@@ -1755,10 +1860,14 @@ impl PreparedInitialization {
     pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
         &self.owner
     }
+    /// `outputs` are every storage image the selected stage writes besides the
+    /// owned buffers; each must be the exact bound view, and no reflected
+    /// written image may be left without its publication.
     pub fn prepare(
         frame: super::interface::FrameIdentity,
         owner: Arc<ClassifierOwner>,
         pass: PreparedCompute,
+        outputs: Vec<InitializationOutput>,
     ) -> Result<Self> {
         pass.preflight_frame(frame)?;
         let ShadowProgram::Classifier(
@@ -1776,11 +1885,45 @@ impl PreparedInitialization {
         for (path, field) in classifier_bindings(k) {
             require_owned_binding(&pass, path, owner.field(field)?)?;
         }
+        for o in &outputs {
+            o.image.validate()?;
+            ensure!(
+                pass.writable_paths.contains(&o.path)
+                    && pass.uses.iter().any(|u| written_image(u).is_some_and(|(p, i)| {
+                        p == &o.path
+                            && i.engine_backing == o.image.engine_backing
+                            && i.publication == o.image.publication
+                            && i.image == o.image.image
+                            && i.view == o.image.view
+                            && same_range(i.range, o.image.range)
+                            && Arc::ptr_eq(&i.lease, &o.image.lease)
+                    })),
+                "initialization output {:08x} {:?} is not the bound written view",
+                o.hash,
+                o.path
+            );
+        }
+        for u in &pass.uses {
+            if let Some((path, _)) = written_image(u) {
+                ensure!(
+                    outputs.iter().filter(|o| &o.path == path).count() == 1,
+                    "written initialization image {path:?} has no single publication"
+                );
+            }
+        }
+        let outputs = outputs
+            .into_iter()
+            .map(|o| {
+                let p = next_output_publication(o.image.publication)?;
+                Ok((o, p))
+            })
+            .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             frame,
             kernel: k,
             owner,
             pass,
+            outputs,
         })
     }
     /// # Safety
@@ -1821,12 +1964,56 @@ impl PreparedInitialization {
                 WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
             )
         }?;
+        let mut written = Vec::with_capacity(self.outputs.len());
+        for (o, publication) in self.outputs {
+            let mut image = o.image;
+            image.publication = publication.value();
+            // SAFETY: the dispatch above wrote this exact bound view on this
+            // segment; its lease is retained by retain_inputs.
+            let receipt = unsafe {
+                WrittenDependency::after_write(
+                    rec,
+                    image.publication,
+                    queue_family,
+                    image.written_resource(),
+                )
+            }?;
+            written.push(InitializedImage {
+                hash: o.hash,
+                path: o.path,
+                image,
+                written: Arc::new(receipt),
+            });
+        }
         Ok(ArgumentsInitialized {
             frame: self.frame,
             kernel: self.kernel,
             owner: self.owner,
             dependency,
+            written,
         })
+    }
+}
+
+/// A storage image use the dispatch writes (fresh write-only overwrite or a
+/// kept-contents scene view).
+fn written_image(u: &InputUse) -> Option<(&ResourcePath, &ImageInput)> {
+    match u {
+        InputUse::Image {
+            path,
+            image,
+            storage: true,
+            write: true,
+            ..
+        }
+        | InputUse::SceneImage {
+            path,
+            image,
+            storage: true,
+            write: true,
+            ..
+        } => Some((path, image)),
+        _ => None,
     }
 }
 
@@ -2710,6 +2897,20 @@ fn preflight_dependencies(
                     )
                 })?;
             }
+            // Another native owner's earlier publication: its tracked
+            // contents are the admission; never synthesize a first layout.
+            InputUse::SceneImage {
+                path, image, hash, ..
+            } => {
+                image.validate()?;
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                require_tracked_image_range(image.range, &runs)
+                    .with_context(|| format!("{path:?} scene semantic {hash:08x}"))?;
+            }
+            InputUse::SceneBuffer { buffer, hash, .. } => ensure!(
+                buffer.buffer != vk::Buffer::null() && buffer.range != 0,
+                "scene buffer {hash:08x} has no native allocation"
+            ),
             _ => bail!("shadow input has no producer completion"),
         }
     }
@@ -2891,7 +3092,10 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     for u in &p.uses {
         let l = match u {
             InputUse::Buffer { lease, .. } => lease,
-            InputUse::Image { image, .. } | InputUse::Tracked { image, .. } => &image.lease,
+            InputUse::Image { image, .. }
+            | InputUse::Tracked { image, .. }
+            | InputUse::SceneImage { image, .. } => &image.lease,
+            InputUse::SceneBuffer { buffer, .. } => &buffer.lease,
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
             InputUse::Planes { upload, .. } => {
@@ -2929,6 +3133,12 @@ fn transition_inputs(
                 storage,
                 write,
                 ..
+            }
+            | InputUse::SceneImage {
+                image,
+                storage,
+                write,
+                ..
             } => image.use_on(rec, image_base, *storage, *write)?,
             // FrameRing flushes non-coherent ranges before submit. Its lease pins
             // actual bytes; implicit host-write submission visibility applies.
@@ -2939,39 +3149,48 @@ fn transition_inputs(
                 buffer,
                 write,
                 ..
-            } => {
-                // Conservative source includes every actual previous queue use;
-                // destination is precise compute storage/read access, separately
-                // from the indirect-command read below. No host readback involved.
-                let barrier = vk::BufferMemoryBarrier2::default()
-                    .src_stage_mask(
-                        vk::PipelineStageFlags2::ALL_COMMANDS | vk::PipelineStageFlags2::HOST,
-                    )
-                    .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::HOST_WRITE)
-                    .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
-                    .dst_access_mask(
-                        vk::AccessFlags2::SHADER_READ
-                            | if *write {
-                                vk::AccessFlags2::SHADER_WRITE
-                            } else {
-                                vk::AccessFlags2::empty()
-                            },
-                    )
-                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                    .buffer(*buffer)
-                    .offset(span.offset)
-                    .size(span.bytes);
-                unsafe {
-                    rec.device.cmd_pipeline_barrier2(
-                        rec.command,
-                        &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
-                    )
-                };
+            } => buffer_barrier(rec, *buffer, span.offset, span.bytes, *write),
+            InputUse::SceneBuffer { buffer, .. } => {
+                buffer_barrier(rec, buffer.buffer, buffer.offset, buffer.range, false)
             }
         }
     }
     Ok(())
+}
+
+/// Conservative source includes every actual previous queue use and host
+/// writes; destination is the precise compute storage read (and write) of
+/// this dispatch, separate from any indirect-command read. No host readback.
+fn buffer_barrier(
+    rec: &mut Recording<'_>,
+    buffer: vk::Buffer,
+    offset: u64,
+    size: u64,
+    write: bool,
+) {
+    let barrier = vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS | vk::PipelineStageFlags2::HOST)
+        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::HOST_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+        .dst_access_mask(
+            vk::AccessFlags2::SHADER_READ
+                | if write {
+                    vk::AccessFlags2::SHADER_WRITE
+                } else {
+                    vk::AccessFlags2::empty()
+                },
+        )
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .buffer(buffer)
+        .offset(offset)
+        .size(size);
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(
+            rec.command,
+            &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+        )
+    };
 }
 
 #[cfg(test)]
