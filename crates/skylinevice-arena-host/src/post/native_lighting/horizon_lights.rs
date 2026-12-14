@@ -510,7 +510,8 @@ fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Forma
     let expect = |code: u8| sv_vkcore::vk_formats::engine_format_to_vk(code, 0).map(|m| m.format);
     let recipe_color = recipe.color_format.context("horizon recipe has no color format")?;
     ensure!(
-        expect(recipe_color) == Some(color_format) && expect(recipe.depth_format) == Some(depth_format),
+        expect(recipe_color) == Some(color_format)
+            && sv_vkcore::vk_formats::engine_format_to_vk(recipe.depth_format, 1).map(|m| m.format) == Some(depth_format),
         "horizon recipe formats {recipe_color:#x}/{:#x} do not match the range-81 targets {color_format:?}/{depth_format:?}",
         recipe.depth_format
     );

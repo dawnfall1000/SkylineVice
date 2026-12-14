@@ -405,7 +405,23 @@ fn build_pipeline(
         "raster state {raster_id} needs state the native pipeline does not carry: {raster:?}"
     );
     ensure!(color.opaque_head == 0 && !color.dual_source, "color state {color_id}: unsupported flags {color:?}");
-    ensure!(!depth.stencil_test && !depth.depth_bounds, "depth state {depth_id}: stencil/bounds have no native owner: {depth:?}");
+    ensure!(!depth.depth_bounds, "depth state {depth_id}: depth bounds have no native owner: {depth:?}");
+    // A stencil test that always passes and keeps every value has no observable effect (and
+    // writes nothing into the read-only range-81 depth/stencil): drop it. Anything else would
+    // test or write the read-only stencil and stays refused by name.
+    let effectless = |f: &sv_prim::startup_state_registry::StencilFace| {
+        f.compare == vk::CompareOp::ALWAYS
+            && [f.fail, f.pass, f.depth_fail].iter().all(|op| *op == vk::StencilOp::KEEP)
+    };
+    ensure!(
+        !depth.stencil_test || (effectless(&depth.front) && (!depth.two_sided || effectless(&depth.back))),
+        "depth state {depth_id}: stencil test on the read-only range-81 stencil has no native owner: {depth:?}"
+    );
+    let depth = {
+        let mut d = depth;
+        d.stencil_test = false;
+        d
+    };
     let blend = color.attachment(0);
     raster::check_blend(&blend, "im color state")?;
     let mut ds = depth.to_vk()?;
