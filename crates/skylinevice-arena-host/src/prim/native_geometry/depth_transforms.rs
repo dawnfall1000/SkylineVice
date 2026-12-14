@@ -26,6 +26,12 @@ impl Batch {
         })
     }
 
+    pub(super) fn capture_cascade(mem: &dyn TitleMemory, camera: usize, packets: &[Packet]) -> Self {
+        Self::collect(packets.iter().map(|p| p.item.proxy), |proxy| {
+            depth_transform::cascade_transform(mem, camera, proxy)
+        })
+    }
+
     fn collect(
         proxies: impl Iterator<Item = usize>,
         mut read: impl FnMut(usize) -> Result<[u8; 128]>,

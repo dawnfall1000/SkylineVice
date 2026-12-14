@@ -1,0 +1,5 @@
+va	name	kind	comment
+003E9BDC	SelectCascadeRawTransformPair	code	Job 1 mask at 003E8BBA selects proxy +160h via 003E86BE. RCX receives proxy +1E0h. 0637A2BA..2EF passes the pair to 05C4D420 and 05C4DE5A forwards it to the model transform path. Decode once in 002EB080.
+003287F0	SelectSkinnedModelModeThree	code	World72zbc observed selector 3 with model +14h values 2 and 5 and +35h bit 0 set. Jump table 09D4E814 sends selector 3 here. ECX zero through 00328931 gives mode 1 to 00312650 for prefix geometry.
+00328967	DispatchSkinnedModelTail	code	0031E2E0 receives ECX 1 from 00328951 for selector 3, 0 from 003287CD for selector 4. 0031E343 computes mode 5 or 1 for the tail. Check TLS -12D8h independently per nonempty span.
+00301389	SelectGeometryProfileColumn	code	003127CB forwards model and geometry index. Geometry +40h points to an optional subobject. Add bit 39 of its +8 qword to the mode, using zero if absent, then add eight if the signed result is at most seven. Profile from +125D2h.

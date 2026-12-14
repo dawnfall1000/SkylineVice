@@ -44,6 +44,7 @@ fn check_ordinal(range: Range<usize>, relative: u32, actual: usize) -> Result<()
 /// Return an owned plan to the eventual draw owner. The catalogue lookup can
 /// race republication, so join the exact effect and relative pass after planning.
 pub(crate) fn validated_plan(
+    cascade: bool,
     mem: &dyn TitleMemory,
     material: usize,
     technique: &SelectedTechnique,
@@ -55,6 +56,7 @@ pub(crate) fn validated_plan(
     })?;
     let effect = technique.effect();
     let (plan, payload) = world_material::plan_depth_material(
+        cascade,
         &Reader(mem),
         effect.image(),
         material,
@@ -172,6 +174,7 @@ pub(crate) fn upload<R>(
 
 #[derive(Default)]
 pub(super) struct Plans {
+    pub(super) cascade: bool,
     pub(super) packets: Vec<Packet>,
     mesh: MeshStats,
     records: usize,
@@ -189,7 +192,7 @@ impl Plans {
         technique: &SelectedTechnique,
     ) {
         for relative in 0..u32::from(technique.pass_count()) {
-            let result = validated_plan(mem, item.material, technique, relative);
+            let result = validated_plan(self.cascade, mem, item.material, technique, relative);
             if let Some(mut packet) = self.note(item, technique.selector(), relative, result) {
                 packet.mesh = self.mesh.acquire(mem, item, &packet.plan);
                 self.packets.push(packet);

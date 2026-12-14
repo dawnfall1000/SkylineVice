@@ -1694,7 +1694,13 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         }
                         view_dim = ImageDim::Cube;
                     }
-                    let supported_image_use = typed_view.is_some() || d1_read || cube_sample || grad_or_array_sample ||
+                    // PS 1-1418 +D0. Bias is an implicit-LOD operand. The SPIR-V
+                    // owner still checks lane uniformity or a single-trip waterfall.
+                    let biased_pixel = pixel && img.dim == ImageDim::D2 && storage.is_none()
+                        && img.kind == ImageKind::Sample(SampleMods { bias: true, adjust: true, ..Default::default() })
+                        && !img.unorm && !img.a16 && !img.d16 && !img.tfe && !img.lwe && img.dmask != 0
+                        && opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float);
+                    let supported_image_use = typed_view.is_some() || d1_read || cube_sample || grad_or_array_sample || biased_pixel ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -2520,6 +2526,11 @@ mod tests {
         };
         let mut opts = ReflectOptions::default();
         let (grad, regs) = (0xf088_0408, 0x0082_0b00); // image_sample_d, blue only
+        let bias = 0xf094_0109; // image_sample_b_a with contiguous address VGPRs
+        assert!(sample(Stage::Pixel, bias, regs, &opts).is_ok());
+        assert!(sample(Stage::Compute, bias, regs, &opts).is_err());
+        assert!(sample(Stage::Pixel, bias | 0x1000, regs, &opts).is_err());
+        assert!(sample(Stage::Pixel, bias, regs | 0x8000_0000, &opts).is_err());
         let descriptors = sample(Stage::Pixel, grad, regs, &opts).unwrap().descriptors();
         let [image, sampler, count] = descriptors.as_slice() else { panic!("expected image, sampler and count") };
         assert_eq!(image.kind, DescKind::SampledImage { dim: ApiDim::D2, arrayed: false, ms: false, comp: Comp::Float });

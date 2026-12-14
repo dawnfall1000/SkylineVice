@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zba](docs/engine/boundary-coverage/world62.md#world72zba-cascade-model-selection) recorded particle compute and the primary TLAS. MV-07 published its shared graphics bindings, selected all three lists and leased the 80-byte C3 uniform. The window still showed fading loading art.
-- **Next** - Carry slice 0 components 14 and 21 and the independent range selection through their engine material and geometry consumers. Record the cascade work with two color targets and depth, then verify the alternate particle arm and actual GPU completion.
+- **Last boot** - [world72zbe](docs/engine/boundary-coverage/world62.md#world72zbe-cascade-mesh-and-pixel-program) prepared and linked the skinned mesh and pixel pair for both slice-zero models, uploaded transforms and recorded 526 depth draws. The window showed loading art. MV-07 stopped before submission.
+- **Next** - Bind the 16-byte A150 record, texture and sampler tables and separate inline skin data for pass 57. Complete the cascade attachments and alternate particle work, then verify submission, GPU completion and display.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zbb through world72zbe
+
+* The first boot lost its last log message. Synchronous reporting exposed selector 3 with skinned models. The next boot selected profile 12, column 9, technique 43 and pass 57 for both components. The final boot prepared and linked both draws. Material bindings remain incomplete.
+* Extracted main FXDB stages 0-1482 and 1-1418. Both SPIR-V modules passed Vulkan 1.3 validation. [Evidence and remaining inputs](docs/engine/boundary-coverage/world62.md#world72zbe-cascade-mesh-and-pixel-program).
+* Build, attach, staged census and depth checks passed. Focused tests passed 373 with one ignored, plus 24 shader tests. Eight canonical sites verified across two batches, with affected pseudo-C, exports, query copies and Zword refreshed.
 
 ### 2026-12-14 world72zay through world72zba
 

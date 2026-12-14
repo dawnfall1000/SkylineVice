@@ -48,7 +48,8 @@ pub(crate) fn normalize_remaining(prog: &mut Program, code: &[u8]) -> anyhow::Re
         // Hoist the original EXEC save. Reuse remaining for the inner save,
         // so the planner's normal live-out check also covers this scratch pair.
         write(first.pc, 0xbe80_047e | saved << 16);
-        write(head, 0x7e00_0500 | first.sdst7() << 17 | key);
+        let result = prog.ins[h + 1].w[0] & 255;
+        write(head, 0x7e00_0500 | result << 17 | key);
         write(head + 4, crate::decode::S_NOP_0);
         let save = &prog.ins[h + 3];
         write(save.pc, 0xbe80_2400 | remaining << 16 | (save.w[0] & 255));
@@ -69,6 +70,7 @@ fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
     let [first, read, cmp, save, skip] = ins.get(h..h + 5)? else { return None };
     let remaining = first.w[0] & 255;
     let lane = first.sdst7();
+    let result = read.w[0] & 255;
     let key = read.w[1] & 255;
     let matched = (cmp.w[1] >> 8) & 127;
     let saved = save.sdst7();
@@ -76,8 +78,9 @@ fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
     if pairs.iter().any(|&r| r >= 104 || r % 2 != 0)
         || remaining == matched || remaining == saved || matched == saved
         || lane != 106
-        || read.w[0] != 0xd760_0000 | lane || read.w[1] != (lane << 9) | 256 | key
-        || cmp.w[0] != 0x7d84_00f9 | (key << 9) || cmp.w[1] != 0x0686_8000 | (matched << 8) | lane
+        || !matches!(result, 106 | 107)
+        || read.w[0] != 0xd760_0000 | result || read.w[1] != (lane << 9) | 256 | key
+        || cmp.w[0] != 0x7d84_00f9 | (key << 9) || cmp.w[1] != 0x0686_8000 | (matched << 8) | result
         || save.w[0] != 0xbe80_2400 | (saved << 16) | matched
         || skip.name != "s_cbranch_execz"
     {
@@ -104,16 +107,25 @@ fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
     {
         return None;
     }
+    let reserved = mask | 3u128 << saved | 3u128 << matched;
+    let diamond = if result != lane {
+        Some(descriptor_diamond(prog, h + 5, tail, key, reserved)?)
+    } else {
+        None
+    };
     for i in ins {
         if matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64") {
             return None;
         }
         if i.enc == Enc::SOPP && i.name.contains("branch") && i.pc != skip.pc && i.pc != back.pc {
             let inside = |pc| ins[init].pc < pc && pc <= back.pc;
-            if inside(i.pc) || inside(i.branch_target()) {
+            if !diamond.is_some_and(|edges| edges.contains(&i.pc)) && (inside(i.pc) || inside(i.branch_target())) {
                 return None;
             }
         }
+    }
+    if diamond.is_some() {
+        return Some((tail, key, saved, remaining));
     }
     // Only descriptor arithmetic and loads followed by a single sample.
     // Reject any scalar read before its first local definition if a later
@@ -126,7 +138,6 @@ fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
     )) {
         return None;
     }
-    let reserved = mask | 3u128 << saved | 3u128 << matched;
     let mut written = 1u128 << lane;
     let mut incoming = 0u128;
     for i in body {
@@ -144,6 +155,72 @@ fn remaining_shape(prog: &Program, h: usize) -> Option<(usize, u32, u32, u32)> {
         }
     }
     Some((tail, key, saved, remaining))
+}
+
+/// PS 1-1418 +0298. The first-set lane lives in VCC_LO, the selected
+/// descriptor key in VCC_HI. An invariant scalar selects one of two sample
+/// sequences. Only the two edges proved here may interrupt the body.
+fn descriptor_diamond(prog: &Program, start: usize, tail: usize, key: u32, reserved: u128) -> Option<[u32; 2]> {
+    let ins = &prog.ins;
+    let branch = (start..tail).find(|&j| ins[j].name == "s_cbranch_scc0")?;
+    let second = prog.index_of(ins[branch].branch_target())?;
+    if second <= branch + 2 || second >= tail {
+        return None;
+    }
+    let jump = second - 1;
+    if ins[jump].name != "s_branch" || ins[jump].branch_target() != ins[tail].pc
+        || ins[jump - 1].name != "image_sample_a" || ins[tail - 1].name != "image_sample_a"
+    {
+        return None;
+    }
+    // At the join, either arm could supply the last value of any SGPR.
+    // A read before definition on either path must survive *all* writes.
+    let mut incoming = 0u128;
+    let mut writes = 0u128;
+    let mut predicate = None;
+    let mut defined = 1u128 << 107;
+    let mut prefix = defined;
+    for (j, i) in ins.iter().enumerate().take(tail).skip(start) {
+        if j == branch {
+            // Removing FF1 is legal only if its result has already been
+            // killed. The retained definition makes exec::waterfall_once
+            // check VCC_LO for liveness after the loop as well.
+            if defined & (1u128 << 106) == 0 || predicate.is_none() {
+                return None;
+            }
+            prefix = defined;
+            continue;
+        }
+        if j == jump {
+            defined = prefix;
+            continue;
+        }
+        let a = access(i)?;
+        if a.scc_read || (a.sread | a.swrite) & reserved != 0
+            || a.swrite & (3u128 << 126) != 0 || i.dpp_sdwa().is_some()
+            || vgpr_writes(i)?.iter().any(|&(base, len)| (base..base + len).contains(&key))
+        {
+            return None;
+        }
+        match i.name {
+            "s_cmp_lg_u32" if j < branch && predicate.is_none() && i.w[0] & 255 == 128
+                && ((i.w[0] >> 8) & 255) < 104 => predicate = Some(a.sread),
+            "s_lshl4_add_u32" | "s_lshl_b32" | "s_buffer_load_dword" | "s_buffer_load_dwordx4"
+            | "s_buffer_load_dwordx8" | "s_waitcnt" | "image_sample_a" | "v_mul_f32" => {
+                if j < branch && predicate.is_some() && a.scc_write {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        incoming |= a.sread & !defined;
+        defined |= a.swrite;
+        writes |= a.swrite;
+    }
+    if (incoming | predicate?) & writes != 0 {
+        return None;
+    }
+    Some([ins[branch].pc, ins[jump].pc])
 }
 
 /// `v_readfirstlane_b32 sD, vS` at `idx` followed (before `sD` or `vS` changes) by an integer-equality compare of
@@ -482,6 +559,49 @@ mod tests {
         0xd400_0000, 0xbf8c_007f, 0xf080_0509, 0x0225_2b3f, 0x8acc_084c, 0xbefe_0448,
         0xbf85_ffe8, 0xbeea_0448, END,
     ];
+
+    // Synthetic diamond. VCC_LO carries the lane index, VCC_HI the key.
+    // Both paths redefine s20, then sample and reconverge at word 18.
+    const DIAMOND: &[u32] = &[
+        0xbe80_047e, 0xbeea_1400, 0xd760_006b, 0x0000_d51f, 0x7d84_3ef9, 0x0686_886b,
+        0xbed6_2408, 0xbf88_000a, 0x98ea_586b, 0xbf07_0a80, 0xbf84_0004,
+        0x8f14_846b, 0xf080_0109, 0x0225_030e, 0xbf82_0003,
+        0x8f14_856b, 0xf080_0109, 0x0225_030e,
+        0x8a80_0800, 0xbefe_0456, 0xbf85_ffec, END,
+    ];
+
+    #[test]
+    fn descriptor_arms_preserve_the_key_register_and_targets() {
+        let mut p = prog(DIAMOND);
+        let bytes = DIAMOND.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+        assert_eq!(normalize_remaining(&mut p, &bytes).unwrap(), [(8, 76)]);
+        let head = p.index_of(8).unwrap();
+        assert_eq!((p.ins[head].w[0] >> 17) & 255, 107);
+        assert_eq!(waterfall_compare(&p, head), p.index_of(16));
+        assert_eq!(p.ins[p.index_of(40).unwrap()].branch_target(), 60);
+        assert_eq!(p.ins[p.index_of(56).unwrap()].branch_target(), 72);
+        assert_eq!(p.ins[p.index_of(76).unwrap()].branch_target(), 8);
+    }
+
+    #[test]
+    fn descriptor_arms_reject_unproven_flows() {
+        for (index, word) in [
+            (5, 0x0686_886a), // compares the lane index
+            (8, 0x98ea_586a), // consumes FF1 before its overwrite
+            (8, 0x98eb_586b), // FF1 never killed
+            (9, 0xbf07_1480), // predicate depends on a written scalar
+            (10, 0xbf84_0003), // wrong arm entry
+            (11, 0x8f0a_846b), // first arm changes the predicate input
+            (14, 0xbf82_0004), // exits past the join
+            (15, 0x8f15_8514), // s20 defined on the other arm only
+            (17, 0x0225_1f0e), // sample clobbers the key
+            (21, 0xbf82_fff9), // external entry into second arm
+        ] {
+            let mut ws = DIAMOND.to_vec();
+            ws[index] = word;
+            assert!(remaining_shape(&prog(&ws), 1).is_none(), "{index} {word:#x}");
+        }
+    }
 
     #[test]
     fn remaining_mask_keeps_saved_exec_and_uses_a_checked_single_trip() {

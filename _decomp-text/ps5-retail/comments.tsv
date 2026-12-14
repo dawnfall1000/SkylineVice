@@ -21655,6 +21655,7 @@ va	kind	text
 00301338	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00301359	line_rpt	world66u [2968a7fcd692:2] | Save incoming geometry group in the aligned frame at RSP +130h. Item array at group +8h.
 00301365	line_rpt	world66u [2968a7fcd692:3] | Save the zero extended item index in the aligned frame at RSP +138h. 00301C3F reloads this index.
+00301389	line_rpt	world72zbd [0cda53b6c954:5] | 003127CB forwards model and geometry index. Geometry +40h points to an optional subobject. Add bit 39 of its +8 qword to the mode, using zero if absent, then add eight if the signed result is at most seven. Profile from +125D2h.
 003013CE	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Primary selector read after 003013B4 zero-extends the normalized low-byte kind; 003059D4 repeats on fallback row.
 00301480	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00301545	line_rpt	world66u [2968a7fcd692:4] | R13 binding set and R15D variation after stock technique selection. Inlined 002EBB00 family before shader register or descriptor preparation.
@@ -22031,13 +22032,16 @@ va	kind	text
 0032879E	line_rpt	jumptable 0000000000328769 case 4
 003287B2	line_rpt	jumptable 0000000000328769 case 5
 003287D4	line_rpt	jumptable 0000000000328692 case 5
-003287F0	line_rpt	jumptable 0000000000328769 case 3
+003287F0	line_rpt	jumptable 0000000000328769 case 3\nworld72zbd [0cda53b6c954:3] | World72zbc observed selector 3 with model +14h values 2 and 5 and +35h bit 0 set. Jump table 09D4E814 sends selector 3 here. ECX zero through 00328931 gives mode 1 to 00312650 for prefix geometry.
 00328802	line_rpt	jumptable 0000000000328692 case 3
 00328865	line_rpt	jumptable 0000000000328692 case 4
+003288C8	line_rpt	world72zbb [51f2abe0260c:3] | 00328120 ordinary model selector 4 calls 0031CB40 with mode 0 for prefix. 0009B2B3 takes the profile byte from thread render state +125D2h.
 00328903	line_rpt	jumptable 0000000000328692 case 2
 0032891F	line_rpt	jumptable 0000000000328769 case 6
 00328936	line_rpt	jumptable 0000000000328769 case 2
+00328967	line_rpt	world72zbd [0cda53b6c954:4] | 0031E2E0 receives ECX 1 from 00328951 for selector 3, 0 from 003287CD for selector 4. 0031E343 computes mode 5 or 1 for the tail. Check TLS -12D8h independently per nonempty span.
 0032896C	line_rpt	jumptable 0000000000328692 case 6
+00328A7C	line_rpt	world72zbb [51f2abe0260c:4] | 00328120 ordinary model selector 4 passes mode 0 to 0031CB40 for the tail as well. Other selectors can require separate setup.
 00328A97	line_rpt	jumptable 0000000000328692 default case\njumptable 0000000000328769 default case
 00328AF9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00328CD7	line_rpt	reconcile_20261211 [9de3a0fdf067] | Role alias/comment at exact original instruction. Writes full EDI dword to camera-basis row+0x18;07D0EF30 consumes its low byte. Preserve existing meaningful name. No installer window authorized.
@@ -23570,6 +23574,7 @@ va	kind	text
 003E8455	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 003E85E8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003E967D	line_rpt	world72zaz [9041fe0756d0:3] | Loads E676050 for E676048. World72zay native fallback guard fired for semantic 0205h. Context cache at 5540h is console state. Resolve using native semantic owner upstream.
+003E9BDC	line_rpt	world72zbd [0cda53b6c954:2] | Job 1 mask at 003E8BBA selects proxy +160h via 003E86BE. RCX receives proxy +1E0h. 0637A2BA..2EF passes the pair to 05C4D420 and 05C4DE5A forwards it to the model transform path. Decode once in 002EB080.
 003E9DF6	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003EA7EE	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 003EB676	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -105733,6 +105738,7 @@ va	kind	text
 02606293	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 026062C5	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02607984	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02607D96	line_rpt	world72zbb [51f2abe0260c:5] | 02607970 calls 002EB080 after 02607CC2..7D4A filters component masks using record byte +4Bh and optional flags +Ah. This call alone does not establish a draw.
 02607E9D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0260923A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0260925C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -220084,6 +220090,7 @@ va	kind	text
 05C4D434	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4D4F3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4DB81	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sets fallback=current and current=byte_A919BE0 on gated prior byte_A8822F2 profile. Exits disable fallback and restore current.
+05C4E0A8	line_rpt	world72zbb [51f2abe0260c:2] | 05C4D420 ordinary component arm calls 003235F0 with drawable, transform, view bits, selected LOD, zero and material group override. Worker and alternate flags also permit 00329180.
 05C4E30D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 05C4E521	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4E5DB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

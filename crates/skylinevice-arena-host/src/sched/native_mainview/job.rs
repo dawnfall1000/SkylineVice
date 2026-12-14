@@ -122,7 +122,7 @@ pub(crate) fn cascade_resources(ctx: &mut JobCtx<'_>) -> Result<()> {
     super::water_row::publish_rdp(&mut mem, env.tls, &mut binds.tables)
 }
 
-pub(crate) fn cascade_camera(ctx: &mut JobCtx<'_>, view: usize, camera: usize) -> Result<()> {
+pub(crate) fn cascade_camera(ctx: &mut JobCtx<'_>, view: usize, camera: usize) -> Result<Option<DepthProjection>> {
     let env = job_env()?;
     // The parent MainView job has already opened this frame and entered the ring.
     let recording = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?;
@@ -130,9 +130,19 @@ pub(crate) fn cascade_camera(ctx: &mut JobCtx<'_>, view: usize, camera: usize) -
         env, phase: view, ids: crate::native_renderer_context::camera_ids()?,
         publish: true, recording: recording.map(|r| r.key()), saved_camera: 0,
     };
-    run.activate_camera(ctx, camera)?;
-    run.frame_dirty(ctx);
-    services(ctx).context("cascade camera ring")?.1.flush()
+    let active = run.activate_camera(ctx, camera);
+    if active.is_ok() {
+        run.frame_dirty(ctx);
+    }
+    let (binds, ring) = services(ctx).context("cascade camera ring")?;
+    ring.flush()?;
+    let active = active?;
+    let (Some(frame), Some(_), 1) = (run.recording, active.tp, active.mode) else {
+        return Ok(None);
+    };
+    let key = ((frame.slot() as u64) << 56) | frame.generation();
+    let slice = binds.camera.depth_projection(&binds.tables, run.ids.p, key)?;
+    Ok(Some(DepthProjection { t_id: run.ids.t, p_id: run.ids.p, slice, frame }))
 }
 
 struct CameraActivation {

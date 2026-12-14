@@ -1,5 +1,6 @@
 //! 003E85D0 is the engine proxy selected at slot 6. Its stock material path
 //! would publish a native uniform into the legacy descriptor cache.
+use crate::native_geometry::depth_lists::cascade_material;
 use crate::native_geometry::title_mem::TitleMemory;
 use crate::native_mainview::{job, services};
 use crate::startup_reader_draws::BufferSlice;
@@ -82,15 +83,23 @@ fn select(m: &dyn TitleMemory, object: usize, params: [u8; 48]) -> Result<Option
 #[derive(Debug)]
 pub(super) enum Work {
     Instances(super::cascade_instances::Array),
-    Components(Vec<super::cascade_model::Model>),
+    Components(Vec<(super::cascade_model::Model, Result<cascade_material::Draws>)>),
     Ranges {
         object: usize,
         source: usize,
-        masks: [u32; 2],
+        item: usize,
+        entries: usize,
+        count: u16,
     },
 }
 
-fn components(m: &dyn TitleMemory, tls: usize, b: Batch) -> Result<Vec<Work>> {
+fn components(
+    ctx: &mut JobCtx<'_>,
+    projection: Option<&job::DepthProjection>,
+    m: &dyn TitleMemory,
+    tls: usize,
+    b: Batch,
+) -> Result<Vec<Work>> {
     let slot = crate::native_geometry::title_mem::LaneSlot::read(m, tls)?.slot();
     let lane = m.global(0xb10cd00) + slot * 0x500;
     let single = m.u8_at(lane + 0x4dd)? == 1;
@@ -117,7 +126,24 @@ fn components(m: &dyn TitleMemory, tls: usize, b: Batch) -> Result<Vec<Work>> {
                 }
                 let mask = m.u32_at(model.drawable + 0x80 + 4 * level)? & view;
                 if mask >= 0x100 && mask & 0xff != 0 {
-                    models.push(model)
+                    if m.u32_at(tls - 0xd74)? == 5 {
+                        let records = m.u64_at(b.source + 0x48)? as usize;
+                        if m.u8_at(records + item as usize * 96 + 0x4b)? & 8 == 0 {
+                            continue;
+                        }
+                    }
+                    let draws = cascade_material::prepare(
+                        ctx,
+                        projection,
+                        m,
+                        tls,
+                        b.object,
+                        model.drawable,
+                        model.lod,
+                        model.material,
+                        view,
+                    );
+                    models.push((model, draws))
                 }
             }
         }
@@ -128,11 +154,39 @@ fn components(m: &dyn TitleMemory, tls: usize, b: Batch) -> Result<Vec<Work>> {
     if !single && b.flags & 1 == 0 && b.params[12..16] == 1u32.to_le_bytes() {
         let masks = [m.u32_at(b.source + 0x384)?, m.u32_at(b.source + 0x388)?];
         if masks != [0, 0] {
-            work.push(Work::Ranges {
-                object: b.object,
-                source: b.source,
-                masks,
-            });
+            let alternate = view & 1 != 0
+                && m.u32_at(m.global(0xe676600))? != 0
+                && m.u8_at(m.global(0xbf032f6))? & 1 != 0
+                && m.u8_at(tls - 0x10a8)? != 0;
+            ensure!(!alternate, "02607B2A alternate range pass");
+            let active = [m.u32_at(b.source + 0x394)?, m.u32_at(b.source + 0x398)?];
+            if active != [0, 0] {
+                let camera = m.u64_at(tls - 0x20)? as usize;
+                let special = exclude
+                    && camera != 0
+                    && (m.f32_at(camera + 0x728)? != 0.0 || m.u8_at(tls - 0x10bb)? != 0);
+                let filtered = super::cascade_ranges::select(m, b.source, exclude, special)?;
+                for word in 0..2 {
+                    let mut bits = filtered[word] & active[word];
+                    while bits != 0 {
+                        let item = word * 32 + bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let base = m.u64_at(b.source + 0xe0)? as usize;
+                        ensure!(base != 0, "02608FB8 missing range array");
+                        let row = base + 16 * item;
+                        let count = m.u16_at(row + 8)?;
+                        if count != 0 || m.u8_at(m.global(0xa3e9db0))? != 0 {
+                            work.push(Work::Ranges {
+                                object: b.object,
+                                source: b.source,
+                                item,
+                                entries: m.u64_at(row)? as usize,
+                                count,
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
     super::log_once("cascade-model", || {
@@ -150,6 +204,7 @@ pub(super) fn prepare(
     func: usize,
     obj: usize,
     p: usize,
+    projection: Option<&job::DepthProjection>,
 ) -> Result<Vec<Work>> {
     let mut params = [0; 48];
     m.read(p, &mut params)?;
@@ -182,7 +237,7 @@ pub(super) fn prepare(
     }
     match selected? {
         None => Ok(Vec::new()),
-        Some(b) => components(m, tls, b),
+        Some(b) => components(ctx, projection, m, tls, b),
     }
 }
 

@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+003288C8	DrawModeFourModelPrefix	003288C8	ELF_BYTES_MATCH	PASS
+00328A7C	DrawSelectedModelTail	00328A7C	ELF_BYTES_MATCH	PASS
+02607D96	CallCompositeRangeTransformHelper	02607D96	ELF_BYTES_MATCH	PASS
+05C4E0A8	BindCascadeComponentLodRange	05C4E0A8	ELF_BYTES_MATCH	PASS

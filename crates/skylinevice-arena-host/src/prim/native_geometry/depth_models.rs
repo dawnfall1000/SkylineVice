@@ -35,7 +35,7 @@ fn admitted(view_kind: u32, mask: u32) -> bool {
     common >= 256 && common & 0xff != 0
 }
 
-fn tail_count(mem: &dyn TitleMemory, model: usize) -> Result<u16> {
+pub(super) fn tail_count(mem: &dyn TitleMemory, model: usize) -> Result<u16> {
     let explicit = mem.u16_at(model + 0x16)?;
     if explicit != 0 {
         return Ok(explicit);

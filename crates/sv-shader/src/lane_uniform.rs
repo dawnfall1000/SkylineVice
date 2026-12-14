@@ -110,7 +110,8 @@ fn may_write_vcc(i: &Inst) -> bool {
         Enc::VOP3 => !matches!((i.op, n),
             (0x360, "v_readlane_b32") | (0x361, "v_writelane_b32") | (0x141, "v_mad_f32") | (0x11f, "v_mac_f32") |
             (0x101, "v_cndmask_b32") | (0x342, "v_interp_p1ll_f16") |
-            (0x35a, "v_interp_p2_f16")),
+            // PS 1-1418 +113C computes a VGPR address while VCC_LO holds the texture index.
+            (0x346, "v_lshl_add_u32") | (0x35a, "v_interp_p2_f16")),
         // PS2383 PC 0x2ec..0x2fc uses V_FMA_MIX_F32 between the index
         // shift and the T# fetch. Its sole destination is a VGPR.
         Enc::VOP3P => !matches!((i.op, n), (0x20, "v_fma_f32")),
@@ -278,6 +279,11 @@ mod tests {
         assert!(!uniform_texture_offset(&[], &[0x7c08_38f9, 0x1606_ea19])); // explicit s[106:107]
         assert!(!uniform_texture_offset(&[], &[0x7c08_38f9, 0x1606_2219])); // SD clear, implicit VCC
         assert!(!uniform_texture_offset(&[0x7c08_38f9, 0x1606_8019], &[])); // s[0:1] kills shift input
+    }
+
+    #[test]
+    fn lane_uniform_material_offset_survives_vgpr_shift_add() {
+        assert!(uniform_texture_offset(&[], &[0xd746_0003, 0x0161_091e]));
     }
 
     #[test]

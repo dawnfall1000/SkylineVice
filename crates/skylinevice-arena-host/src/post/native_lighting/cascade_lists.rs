@@ -80,7 +80,7 @@ pub(super) fn record(
     let mut pending = Vec::new();
     for (slice, row) in rows.iter().enumerate() {
         let camera = usize::try_from(row.camera)?;
-        job::cascade_camera(ctx, view as usize, camera)?;
+        let projection = job::cascade_camera(ctx, view as usize, camera)?;
         viewport(&mut m, camera)?;
         // Both CPU functions run on the title thread under the native state scope.
         // 011E66E0 updates the slice fields. 011F1370 takes the zero in XMM0.
@@ -129,7 +129,14 @@ pub(super) fn record(
                 row.index,
                 slice as u32,
                 |m, func, obj, params| {
-                    let result = super::cascade_proxy::prepare(ctx, m, func, obj, params);
+                    let result = super::cascade_proxy::prepare(
+                        ctx,
+                        m,
+                        func,
+                        obj,
+                        params,
+                        projection.as_ref(),
+                    );
                     match result {
                         Ok(batch) if batch.is_empty() => (),
                         Ok(batch) => pending.push(format!("slice {slice} {batch:x?}")),
@@ -152,10 +159,12 @@ pub(super) fn record(
         m.put_u8(state + 0x1222c, 0)?;
     }
     drop(scope);
-    ensure!(
-        pending.is_empty(),
-        "cascade proxy operations require native recording {pending:?}"
-    );
+    if !pending.is_empty() {
+        let reason = format!("cascade proxy operations require native recording {pending:?}");
+        // The guest exits immediately on this refusal. Bypass the buffered relay.
+        sv_core::startup_guard_log::log_now(&reason);
+        anyhow::bail!(reason);
+    }
     if alternate {
         let mut count = 4i32;
         for off in [0x49e0, 0x49d8, 0x49dc] {

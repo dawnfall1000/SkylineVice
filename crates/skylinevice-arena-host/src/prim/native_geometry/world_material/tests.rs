@@ -523,7 +523,7 @@ fn depth_payload_copies_all_bytes_and_requires_a_depth_consumer() {
         w.mem.p64(PREBUILT + 40, 13);
         assert_eq!(w.plan().unwrap_err().reason, Refusal::PrebuiltScalarStorageRelative);
         let (plan, payload) = plan_with_scalar(&w.mem, &w.fake, IMAGE, SET, 0, 0, |pass, id, k3| {
-            (pass.param_dwords, id, k3) == (20, 1, 2)
+            if (pass.param_dwords, id, k3) == (20, 1, 2) { ScalarAction::Depth } else { ScalarAction::Reject }
         }).unwrap();
         w.mem.poke(ptr, &[0; 80]);
         assert_eq!(payload, Some(source));
@@ -543,11 +543,29 @@ fn depth_payload_copies_all_bytes_and_requires_a_depth_consumer() {
 }
 
 #[test]
+fn cascade_scalar_retains_exact_size_without_publishing_a_legacy_offset() {
+    let mut w = World::new(&[(0, 0)], &[], &[1, 0, 0, 0], 32);
+    let source = [0x5a; 128];
+    let ptr = w.data(0, &source);
+    w.prebuilt(1, ptr);
+    let (plan, payload) = plan_with_scalar(&w.mem, &w.fake, IMAGE, SET, 0, 0, |_, _, _| ScalarAction::Capture).unwrap();
+    w.mem.poke(ptr, &[0; 128]);
+    assert!(payload.is_none());
+    assert_eq!(plan.ops[0], MaterialOp::PendingScalar { id: 1, record: 1, bytes: source.to_vec() });
+    let mut state = seeded_state();
+    let mut tables = BindTables::new(false);
+    let (mut fr, _) = ring(1 << 16, usize::MAX);
+    assert!(apply_material(&plan, &mut w.mem, &mut tables, &mut fr, &mut state).is_err());
+    assert!(state.pass.is_none());
+    assert!(w.mem.writes.is_empty());
+}
+
+#[test]
 fn depth_payload_rejects_missing_or_overflowing_record() {
     let mut w = World::new(&[(0, 0), (0, 0)], &[], &[1, 0, 0, 0], 20);
     for (ptr, reason) in [(0, Refusal::NullPrebuiltRecord), (usize::MAX - 78, Refusal::UnreadableInput)] {
         w.prebuilt(2, ptr);
-        let err = plan_with_scalar(&w.mem, &w.fake, IMAGE, SET, 0, 0, |_, _, _| true).unwrap_err();
+        let err = plan_with_scalar(&w.mem, &w.fake, IMAGE, SET, 0, 0, |_, _, _| ScalarAction::Depth).unwrap_err();
         assert_eq!(err.reason, reason);
         assert!(w.mem.writes.is_empty());
     }

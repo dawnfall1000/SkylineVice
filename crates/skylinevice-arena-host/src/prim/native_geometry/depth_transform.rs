@@ -47,14 +47,37 @@ pub(super) fn model_transform(
     camera: usize,
     proxy: usize,
 ) -> Result<[u8; 128]> {
+    transform_pair(mem, camera, [0x40, 0x80], |offset| {
+        read_matrix(mem, proxy + offset)
+    })
+}
+
+/// Job 1 takes 003E86BE -> 003E9BDC. 0637A2BA..2EF and 05C4DE5A
+/// forward the raw pair to 003235F0, leaving the decode to 002EB080.
+pub(super) fn cascade_transform(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    proxy: usize,
+) -> Result<[u8; 128]> {
+    transform_pair(mem, camera, [0x160, 0x1e0], |offset| {
+        raw_matrix(mem, proxy + offset)
+    })
+}
+
+fn transform_pair(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    offsets: [usize; 2],
+    read: impl Fn(usize) -> Result<Matrix>,
+) -> Result<[u8; 128]> {
     let origin = camera + 0x400;
     let cx = mem.f32_at(origin)?;
     let cy = mem.f32_at(origin + 4)?;
     let cz = mem.f32_at(origin + 8)?;
     let sectors = mem.u32_at(origin + 12)?;
     let mut bytes = [0; 128];
-    for (out, offset) in bytes.chunks_exact_mut(64).zip([0x40, 0x80]) {
-        let mut rows = decode(read_matrix(mem, proxy + offset)?);
+    for (out, offset) in bytes.chunks_exact_mut(64).zip(offsets) {
+        let mut rows = decode(read(offset)?);
         for row in &mut rows[..3] {
             row[3] = 0.;
         }
@@ -428,6 +451,43 @@ mod tests {
             IDENTITY[1],
             IDENTITY[2],
             [-93.25, 100.5, 3.25, 1.],
+        ];
+        for (word, value) in result.chunks_exact(4).zip(expected.into_iter().flatten()) {
+            assert_eq!(word, value.to_le_bytes());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cascade_transform_uses_raw_job_one_pair_and_signed_sectors() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        let mut first = IDENTITY;
+        first[1][3] = 0.5;
+        first[2][3] = -0.75;
+        first[3] = [4., 7., 8., f32::from_bits(0x8000_7fff)];
+        let mut second = IDENTITY;
+        second[1][3] = -0.5;
+        second[2][3] = 2.;
+        second[3] = [6., 1., 0., f32::from_bits(0x7ffe_8001)];
+        for (addr, matrix) in [(0x10160, first), (0x101e0, second)] {
+            for (i, value) in matrix.into_iter().flatten().enumerate() {
+                mem.put_f32(addr + 4 * i, value)?;
+            }
+        }
+        for (i, value) in [1., 2., 3.].into_iter().enumerate() {
+            mem.put_f32(0x20400 + 4 * i, value)?;
+        }
+        mem.put_u32(0x2040c, 0x7fff_8000)?;
+        let result = cascade_transform(&mem, 0x20000, 0x10000)?;
+        let expected: [[f32; 4]; 8] = [
+            [1.5, 0., 0., 0.],
+            [0., 1.5, 0., 0.],
+            [0., 0., 0.25, 0.],
+            [-29., 37., 5., 1.],
+            [0.5, 0., 0., 0.],
+            [0., 0.5, 0., 0.],
+            [0., 0., 3., 0.],
+            [37., -33., -3., 1.],
         ];
         for (word, value) in result.chunks_exact(4).zip(expected.into_iter().flatten()) {
             assert_eq!(word, value.to_le_bytes());

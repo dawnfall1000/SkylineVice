@@ -4,6 +4,10 @@ use super::{opaque_list_jobs::list_address, title_mem::TitleMemory, world_list::
 use anyhow::{Result, ensure};
 use sv_core::startup_guard_log::observe_once;
 
+#[path = "cascade_items.rs"]
+mod cascade_items;
+#[path = "cascade_material.rs"]
+pub(crate) mod cascade_material;
 #[path = "depth_batch.rs"]
 mod depth_batch;
 #[path = "depth_bindings.rs"]

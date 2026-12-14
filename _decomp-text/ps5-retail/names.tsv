@@ -5691,6 +5691,7 @@ va	name	kind
 00301338	reference___stack_chk_guard_301338	code
 00301359	SaveRetailModelPassGroup	code
 00301365	SaveRetailModelPassIndex	code
+00301389	SelectGeometryProfileColumn	code
 003013CE	ReadWorldBiasedTechniqueSelector	code
 00301480	reference___stack_chk_guard_301480	code
 00301545	BindRetailSelectedModelVariation	code
@@ -5936,6 +5937,10 @@ va	name	kind
 00328134	reference___stack_chk_guard_328134	code
 00328665	reference___stack_chk_guard_328665	code
 00328743	reference___stack_chk_guard_328743	code
+003287F0	SelectSkinnedModelModeThree	code
+003288C8	DrawModeFourModelPrefix	code
+00328967	DispatchSkinnedModelTail	code
+00328A7C	DrawSelectedModelTail	code
 00328A97	def_328692	code
 00328AF9	call___stack_chk_fail_328af9	code
 00328B00	RefreshDrawableLodRenderState	function
@@ -7083,6 +7088,7 @@ va	name	kind
 003E85D0	ProxyDrawCompositeScopedResources	function
 003E85E8	reference___stack_chk_guard_3e85e8	code
 003E967D	BindSceneProxySemanticFallback	code
+003E9BDC	SelectCascadeRawTransformPair	code
 003E9DF6	reference___stack_chk_guard_3e9df6	code
 003EA7EE	call___stack_chk_fail_3ea7ee	code
 003EB676	call_sceKernelWaitSema_3eb676	code
@@ -63605,6 +63611,7 @@ va	name	kind
 026062C5	reference___stack_chk_guard_26062c5	code
 02607970	VisitCompositeDrawableRanges	function
 02607984	reference___stack_chk_guard_2607984	code
+02607D96	CallCompositeRangeTransformHelper	code
 02607E9D	reference___stack_chk_guard_2607e9d	code
 0260923A	reference___stack_chk_guard_260923a	code
 0260925C	call___stack_chk_fail_260925c	code
@@ -157084,6 +157091,7 @@ va	name	kind
 05C4D434	reference___stack_chk_guard_5c4d434	code
 05C4D4F3	reference___stack_chk_guard_5c4d4f3	code
 05C4DB81	PublishPhaseTechniqueProfileOverride	code
+05C4E0A8	BindCascadeComponentLodRange	code
 05C4E30D	call___stack_chk_fail_5c4e30d	code
 05C4E521	reference___stack_chk_guard_5c4e521	code
 05C4E5DB	reference___stack_chk_guard_5c4e5db	code

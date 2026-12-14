@@ -498,6 +498,9 @@ pub(crate) enum MaterialOp {
     /// VS 5136 needs the owned 80-byte payload returned by plan_depth_material.
     /// The generic publisher cannot provide this binding.
     DepthPayloadRequired,
+    /// Engine-selected parameter bytes. A native descriptor and offset still
+    /// have to be resolved before this operation can be consumed.
+    PendingScalar { id: u8, record: usize, bytes: Vec<u8> },
     /// Publish `bytes` (copied at plan time) as the transient constant of semantic id `slot`.
     Constant { slot: u16, bytes: Vec<u8> },
     /// Class-0 bind of the texture record at semantic id `slot`.
@@ -658,7 +661,7 @@ pub(crate) fn plan_material<M: TitleMemory, C: EffectCatalogue>(
     selector: u8,
     pass_index: u32,
 ) -> std::result::Result<MaterialPlan<C::Readiness>, Skip> {
-    plan_with_scalar(mem, catalogue, image, set, selector, pass_index, |_, _, _| false)
+    plan_with_scalar(mem, catalogue, image, set, selector, pass_index, |_, _, _| ScalarAction::Reject)
         .map(|(plan, _)| plan)
 }
 
@@ -704,6 +707,7 @@ fn depth_payload_proven(
 /// 002EBC6A: the active scalar selects prebuilt[k3]. Snapshot its contents for
 /// the depth consumer, never the guest pointer or its legacy-storage offset.
 pub(crate) fn plan_depth_material<M: TitleMemory>(
+    cascade: bool,
     mem: &M,
     image: usize,
     set: usize,
@@ -711,11 +715,24 @@ pub(crate) fn plan_depth_material<M: TitleMemory>(
     pass_index: u32,
 ) -> std::result::Result<(MaterialPlan<Arc<EffectReadiness>>, Option<[u8; 80]>), Skip> {
     plan_with_scalar(mem, &OwnedEffects, image, set, selector, pass_index, |resolved, id, k3| {
-        let Ok(Some(link)) = native_pass_link(image, resolved.pass) else { return false };
-        link.effect == resolved.name && link.ordinal == resolved.pass_ordinal
+        if cascade {
+            return ScalarAction::Capture;
+        }
+        let Ok(Some(link)) = native_pass_link(image, resolved.pass) else { return ScalarAction::Reject };
+        if link.effect == resolved.name && link.ordinal == resolved.pass_ordinal
             && depth_payload_proven(resolved, id, k3,
-                crate::startup_native_pass_slots::linked_scalar_window(&link.user))
+                crate::startup_native_pass_slots::linked_scalar_window(&link.user)) {
+            ScalarAction::Depth
+        } else {
+            ScalarAction::Reject
+        }
     })
+}
+
+enum ScalarAction {
+    Reject,
+    Depth,
+    Capture,
 }
 
 fn plan_with_scalar<M: TitleMemory, C: EffectCatalogue>(
@@ -725,7 +742,7 @@ fn plan_with_scalar<M: TitleMemory, C: EffectCatalogue>(
     set: usize,
     selector: u8,
     pass_index: u32,
-    allow_payload: impl FnOnce(&ResolvedPass<C::Readiness>, u8, usize) -> bool,
+    allow_payload: impl FnOnce(&ResolvedPass<C::Readiness>, u8, usize) -> ScalarAction,
 ) -> std::result::Result<(MaterialPlan<C::Readiness>, Option<[u8; 80]>), Skip> {
     let mut payload = None;
     let effect = mem.u64_at(set + SET_EFFECT).or_skip("binding set +0")? as usize;
@@ -788,7 +805,8 @@ fn plan_with_scalar<M: TitleMemory, C: EffectCatalogue>(
         }
     } else {
         if id != 0xFF && !catalogue.inactive_graphics_scalar(image, resolved.pass, id) {
-            if !allow_payload(&resolved, id, layout.k3) {
+            let action = allow_payload(&resolved, id, layout.k3);
+            if matches!(action, ScalarAction::Reject) {
                 return skip(
                     Refusal::PrebuiltScalarStorageRelative,
                     format!(
@@ -807,16 +825,24 @@ fn plan_with_scalar<M: TitleMemory, C: EffectCatalogue>(
             if src == 0 {
                 return skip(Refusal::NullPrebuiltRecord, "depth trailing record is null");
             }
-            let mut bytes = [0; 80];
-            if src.checked_add(bytes.len()).is_none() {
-                return skip(Refusal::UnreadableInput, "depth payload range overflow");
+            if param_bytes == 0 || src.checked_add(param_bytes).is_none() {
+                return skip(Refusal::UnreadableInput, "invalid prebuilt parameter range");
             }
-            mem.read(src, &mut bytes).map_err(|error| Skip {
-                reason: Refusal::UnreadableInput,
-                detail: format!("depth payload: {error:#}"),
-            })?;
-            payload = Some(bytes);
-            ops.push(MaterialOp::DepthPayloadRequired);
+            if matches!(action, ScalarAction::Capture) {
+                let bytes = copy_source(mem, src, param_bytes, "cascade material parameters")?;
+                ops.push(MaterialOp::PendingScalar { id, record: layout.k3, bytes });
+            } else {
+                let mut bytes = [0; 80];
+                if param_bytes != bytes.len() {
+                    return skip(Refusal::UnreadableInput, "wrong depth payload size");
+                }
+                mem.read(src, &mut bytes).map_err(|error| Skip {
+                    reason: Refusal::UnreadableInput,
+                    detail: format!("depth payload: {error:#}"),
+                })?;
+                payload = Some(bytes);
+                ops.push(MaterialOp::DepthPayloadRequired);
+            }
         }
         // 002EBC2F..002EBD3A: the scalar path joins the epoch store even
         // when no stage accepts the dword. Only FF publishes a constant.
@@ -958,6 +984,10 @@ pub(crate) fn apply_material<M: TitleMemory, R>(
     ring: &mut FrameRing,
     state: &mut MaterialState,
 ) -> Result<()> {
+    if plan.ops.iter().any(|op| matches!(op, MaterialOp::PendingScalar { .. })) {
+        state.invalidate();
+        anyhow::bail!("{} needs a native scalar binding", plan.name);
+    }
     if plan.ops.contains(&MaterialOp::DepthPayloadRequired) {
         state.invalidate();
         anyhow::bail!("{} requires a depth draw owner with the VS 5136 payload", plan.name);
@@ -968,7 +998,7 @@ pub(crate) fn apply_material<M: TitleMemory, R>(
         .filter_map(|op| match op {
             MaterialOp::Constant { slot, .. } => Some((SlotClass::C3, *slot)),
             MaterialOp::Texture { slot, .. } => Some((SlotClass::C0, *slot)),
-            MaterialOp::Stamp { .. } | MaterialOp::DepthPayloadRequired => None,
+            MaterialOp::Stamp { .. } | MaterialOp::DepthPayloadRequired | MaterialOp::PendingScalar { .. } => None,
         })
         .collect();
     let checkpoint = match tables.checkpoint(ROUTE, &touched) {

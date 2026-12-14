@@ -365,7 +365,16 @@ pub(super) fn prepare(
     let mut pushes = depth_push::Cache::default();
     for (index, packet) in packets.iter_mut().enumerate() {
         let result =
-            if packet.mesh.as_ref().is_some_and(|mesh| {
+            if let Some((id, record, size)) = packet.plan.ops.iter().find_map(|op| match op {
+                crate::native_geometry::world_material::MaterialOp::PendingScalar { id, record, bytes } =>
+                    Some((*id, *record, bytes.len())),
+                _ => None,
+            }) {
+                let window = crate::startup_native_pass_slots::native_pass_link(packet.plan.image, packet.plan.pass)
+                    .ok().flatten().map(|link| link.user);
+                Err(anyhow::anyhow!("{} pass {} pending scalar {id} prebuilt[{record}] bytes={size} user={window:?}",
+                    packet.plan.name, packet.plan.pass_ordinal))
+            } else if packet.mesh.as_ref().is_some_and(|mesh| {
                 (mesh.vertex_stage.family, mesh.vertex_stage.ordinal) == (0, 5136)
             }) {
                 let mut inputs = depth_material_inputs::prepare(

@@ -1,0 +1,5 @@
+va	name	kind	comment
+05C4E0A8	BindCascadeComponentLodRange	code	05C4D420 ordinary component arm calls 003235F0 with drawable, transform, view bits, selected LOD, zero and material group override. Worker and alternate flags also permit 00329180.
+003288C8	DrawModeFourModelPrefix	code	00328120 ordinary model selector 4 calls 0031CB40 with mode 0 for prefix. 0009B2B3 takes the profile byte from thread render state +125D2h.
+00328A7C	DrawSelectedModelTail	code	00328120 ordinary model selector 4 passes mode 0 to 0031CB40 for the tail as well. Other selectors can require separate setup.
+02607D96	CallCompositeRangeTransformHelper	code	02607970 calls 002EB080 after 02607CC2..7D4A filters component masks using record byte +4Bh and optional flags +Ah. This call alone does not establish a draw.

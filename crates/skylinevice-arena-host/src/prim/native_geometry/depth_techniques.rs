@@ -1,5 +1,5 @@
-//! Job 65 mode 0, 0009B2A4..0009B2C2. One profile snapshot and effect
-//! cache per list. Selection retains the mounted effect and its admitted keys.
+//! 0009B2A4..0009B2C2 and 003013CE share the active profile. Cache each
+//! mounted effect and normalized technique column independently per list.
 
 #[path = "depth_passes.rs"]
 mod depth_passes;
@@ -11,20 +11,21 @@ use crate::native_geometry::world_select::{
 };
 use crate::startup_output::startup_row180_passtables::owned_world_profiles;
 use anyhow::{Context, Result};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::ops::Range;
 
 pub(super) struct List {
     image: usize,
     profile: Result<u8>,
-    cache: HashMap<usize, Result<Option<SelectedTechnique>>>,
+    cache: HashMap<(usize, u8), Result<Option<SelectedTechnique>>>,
     counts: Counts,
     plans: depth_passes::Plans,
 }
 
 #[derive(Default)]
 struct Counts {
+    kinds: BTreeSet<u8>,
     selected: usize,
     passes: usize,
     misses: usize,
@@ -59,6 +60,12 @@ impl List {
         }
     }
 
+    pub(super) fn cascade(image: usize, profile: u8) -> Self {
+        let mut list = Self::new(image, Ok(profile));
+        list.plans.cascade = true;
+        list
+    }
+
     pub(super) fn setup_profile(&self) -> Option<(usize, u8)> {
         self.profile
             .as_ref()
@@ -67,6 +74,12 @@ impl List {
     }
 
     pub(super) fn capture(&mut self, mem: &dyn TitleMemory, item: Item) {
+        self.capture_kind(mem, item, kind_0009b250(0));
+    }
+
+    /// The caller has already applied the mode and geometry bias at 00301389.
+    pub(super) fn capture_kind(&mut self, mem: &dyn TitleMemory, item: Item, kind: u8) {
+        self.counts.kinds.insert(kind);
         let material = item.material;
         let effect = match mem.u64_at(material) {
             Ok(value) => value as usize,
@@ -77,12 +90,12 @@ impl List {
             Err(error) => return self.counts.error(effect, "effect", error),
         };
         let image = self.image;
-        let result = self.cache.entry(effect).or_insert_with(|| {
+        let result = self.cache.entry((effect, kind)).or_insert_with(|| {
             let keys = owned_world_profiles(image, effect).context("depth effect profiles")?;
             Ok(keys.select(
                 keys.effect(),
                 TechniqueProfiles::current_only(ProfileId(profile)),
-                kind_0009b250(0),
+                kind,
             )?)
         });
         match result {
@@ -109,20 +122,33 @@ impl List {
 
     /// The exact retained technique for downstream relative-pass selection.
     pub(super) fn selected(&self, effect: usize) -> Option<&SelectedTechnique> {
-        self.cache.get(&effect)?.as_ref().ok()?.as_ref()
+        self.cache
+            .get(&(effect, kind_0009b250(0)))?
+            .as_ref()
+            .ok()?
+            .as_ref()
     }
 
     pub(super) fn describe(&self, line: &mut String) {
         let c = &self.counts;
+        if c.kinds.iter().all(|&kind| kind == kind_0009b250(0)) {
+            let _ = write!(
+                line,
+                " mode0_techniques profile={:?} kind={}",
+                self.profile,
+                kind_0009b250(0),
+            );
+        } else {
+            let _ = write!(
+                line,
+                " techniques profile={:?} kinds={:?}",
+                self.profile, c.kinds
+            );
+        }
         let _ = write!(
             line,
-            " mode0_techniques profile={:?} kind={} selections={} passes={} misses={} errors={}",
-            self.profile,
-            kind_0009b250(0),
-            c.selected,
-            c.passes,
-            c.misses,
-            c.errors,
+            " selections={} passes={} misses={} errors={}",
+            c.selected, c.passes, c.misses, c.errors,
         );
         if let Some((effect, selector, range)) = &c.first {
             let _ = write!(
@@ -164,9 +190,11 @@ mod tests {
         list.counts.hit(0x20000, 0, 2..5);
         list.counts.hit(0x20000, 0, 2..5);
         assert_eq!((list.counts.selected, list.counts.passes), (2, 6));
-        list.cache.insert(0x30000, Ok(None));
-        list.cache
-            .insert(0x40000, Err(anyhow::anyhow!("fixture unavailable")));
+        list.cache.insert((0x30000, kind_0009b250(0)), Ok(None));
+        list.cache.insert(
+            (0x40000, kind_0009b250(0)),
+            Err(anyhow::anyhow!("fixture unavailable")),
+        );
         for effect in [0x30000, 0x40000, 0x30000, 0x40000] {
             mem.put_u64(0x50000, effect)?;
             list.capture(&mem, item(0x50000));
@@ -176,9 +204,31 @@ mod tests {
         assert!(list.selected(0x30000).is_none());
         let mut line = String::new();
         list.describe(&mut line);
+        assert!(line.contains("mode0_techniques profile=Ok(9) kind=8"));
         assert!(line.contains("first_effect=0x20000 selector=0 range=2..5"));
         assert!(line.contains("first_ff_effect=0x30000"));
         assert!(line.contains("effect=0x40000 fixture unavailable"));
+        Ok(())
+    }
+
+    #[test]
+    fn same_effect_keeps_distinct_geometry_columns() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(0x50000, 0x30000)?;
+        let mut list = List::new(0x10000, Ok(2));
+        list.cache.insert((0x30000, 9), Ok(None));
+        list.cache
+            .insert((0x30000, 10), Err(anyhow::anyhow!("biased column")));
+        for kind in [9, 10, 9] {
+            list.capture_kind(&mem, item(0x50000), kind);
+        }
+        assert_eq!((list.counts.misses, list.counts.errors), (2, 1));
+        assert_eq!(list.cache.len(), 2);
+        let mut line = String::new();
+        list.describe(&mut line);
+        assert!(line.contains("techniques profile=Ok(2) kinds={9, 10}"));
+        assert!(line.contains("effect=0x30000 biased column"));
+        assert!(!line.contains("mode0_techniques"));
         Ok(())
     }
 

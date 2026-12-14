@@ -1,0 +1,5 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00301389	SelectGeometryProfileColumn	00301389	ELF_BYTES_MATCH	PASS
+003287F0	SelectSkinnedModelModeThree	003287F0	ELF_BYTES_MATCH	PASS
+00328967	DispatchSkinnedModelTail	00328967	ELF_BYTES_MATCH	PASS
+003E9BDC	SelectCascadeRawTransformPair	003E9BDC	ELF_BYTES_MATCH	PASS
