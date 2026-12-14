@@ -1,0 +1,5 @@
+va	name	kind	comment
+002C7580	SetFrameContextModelIndex	function	u32 frame-context setter: store a1 at RetailFrameBitZeroConstantSource row+0x5C. sel=byte[fs:-0x3F8]: sel==0 -> five rows, all RetailFrameDirtyPhaseMasks words ORed per row; sel==1 -> bit 0 of thread row (tid+sel) of the three mask rows; other nonzero sel -> all words; then row (tid+sel). No equality early-return. Context dirty bits [fs:-0x28]+0x20 / [[fs:0]-0x3F0]+0x20 null-checked. Native: native_renderer_context::set_frame_context_u32. Name is a role inference from the store.
+0E381C58	ModelAlternateDrawGate	global	Non-null with model+0x31&0x80 gates the 002C7580(itemIndex) pre-call at 000AA639 (0009B250), 002DF133 (002DD270), 002E4CE7, 00308CF9; stock then continues to the normal geometry selection (000AA649 jmp 0009BB22; 002DF13E jmp 002DD2B5). Role inference.
+000AA639	ModelPrecallSite_9B250	site	mov edi,[rbp-264h] (itemIndex from 0009B26B); call 002C7580; jmp 0009BB22 normal geometry selection.
+002DF12B	ModelPrecallSite_2DD270	site	mov edi,esi (geometry index); call 002C7580; jmp 002DD2B5 ([model+8][esi]) carried path.

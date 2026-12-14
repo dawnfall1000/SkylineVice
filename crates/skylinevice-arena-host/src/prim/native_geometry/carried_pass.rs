@@ -1,8 +1,6 @@
 use super::*;
 use crate::native_geometry::world_select::{ProfileId, SelectedTechnique, TechniqueProfiles};
 
-const ALTERNATE_DRAW: u32 = 0x0E38_1C58;
-
 pub(super) struct Columns<T> {
     requested: u8,
     selected: T,
@@ -35,6 +33,7 @@ impl<T> Columns<T> {
 pub(super) fn capture_model(
     m: &dyn TitleMemory,
     image: usize,
+    tls: Option<usize>,
     profile: u8,
     columns: &mut Option<Columns<SelectedTechnique>>,
     list: &mut depth_techniques::List,
@@ -85,6 +84,9 @@ pub(super) fn capture_model(
         state.selected.kind()
     );
     for &item in items {
+        // 002DD29A..AF: the gated 002C7580(index) pre-call, then 002DD2B5 selects
+        // `[model+8][index]` as for every other model.
+        depth_mesh::model_precall(m, image, item.model, item.output_index, tls)?;
         state.change(kind(m, item.source_geometry)?, lookup)?;
         list.capture_selected(m, item, &state.selected);
     }
@@ -108,10 +110,6 @@ pub(super) fn kind(m: &dyn TitleMemory, geometry: usize) -> Result<u8> {
     Ok(9 + ((flags >> 39) & 1) as u8)
 }
 
-/// 002DD29A..2AF only consults the alternate draw global for flagged models.
-pub(super) fn admits_model(m: &dyn TitleMemory, model: usize) -> Result<bool> {
-    Ok(m.u8_at(field(model, 0x31, 1)?)? & 0x80 == 0 || m.global_ptr(ALTERNATE_DRAW)? == 0)
-}
 
 #[cfg(test)]
 mod tests {
@@ -165,15 +163,19 @@ mod tests {
     }
 
     #[test]
-    fn alternate_draw_requires_both_model_flag_and_global() -> Result<()> {
+    fn carried_precall_gate_requires_both_model_flag_and_global() -> Result<()> {
+        use depth_mesh::{ALTERNATE_DRAW, model_precall, needs_model_precall};
         let mut m = FakeMemory::default();
         m.put_u8(0x10031, 0x80)?;
-        assert!(admits_model(&m, 0x10000)?);
+        assert!(!needs_model_precall(&m, 0x10000)?);
         m.put_u64(m.g(ALTERNATE_DRAW), 1 << 40)?;
-        assert!(!admits_model(&m, 0x10000)?);
+        assert!(needs_model_precall(&m, 0x10000)?);
+        // The gated carried draw is not refused for the gate; only missing TLS refuses it.
+        assert!(model_precall(&m, 0, 0x10000, 3, None).unwrap_err().to_string().contains("002C7580"));
         m.put_u8(0x10031, 0x7F)?;
-        assert!(admits_model(&m, 0x10000)?);
-        assert!(admits_model(&m, usize::MAX).is_err());
+        assert!(!needs_model_precall(&m, 0x10000)?);
+        assert!(!model_precall(&m, 0, 0x10000, 3, None)?);
+        assert!(needs_model_precall(&m, usize::MAX).is_err());
         Ok(())
     }
 }

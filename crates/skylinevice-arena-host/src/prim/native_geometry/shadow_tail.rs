@@ -2,7 +2,7 @@
 //! selection owns the state change, while each bin owns its indirect call.
 use super::{
     TitleMemory, depth_bindings::ShadowBins, depth_fixed, depth_materials::ExecutionPlan,
-    depth_pipeline, draw_break, shadow_draw, shadow_roots,
+    depth_mesh, depth_pipeline, draw_break, shadow_draw, shadow_roots,
 };
 use crate::native_geometry::{mesh_route, world_material::FixedState};
 use crate::startup_reader_chokes::NativeBinding;
@@ -83,6 +83,16 @@ pub(super) fn record(
             all_recorded = false;
             continue;
         };
+        // 000AA639: the gated 002C7580 pre-call runs once per item, in draw order, before
+        // 0009BB22 selects the geometry the passes below draw.
+        let tls = crate::native_geometry::title_mem::guest_tls();
+        if let Err(error) = depth_mesh::model_precall(mem, image, hit.item.model, hit.item.output_index, tls) {
+            draw_break::skipped("cascade refused model pre-call", (hit.item.model, hit.item.source_index), || {
+                format!("proxy={:#x} first={} count={} {error:#}", hit.item.proxy, hit.first, hit.blocks)
+            });
+            all_recorded = false;
+            continue;
+        }
         let mut progress = HitProgress { blocks: hit.blocks, ..Default::default() };
         for pass in &exec.passes {
             let Ok((material, _)) = &pass.material else {

@@ -248,6 +248,65 @@ pub unsafe fn set_frame_context_float(cells: &CameraCells, tls: usize, offset: u
     }
 }
 
+/// Offset of the u32 that `SetFrameContextModelIndex` 002C7580 writes in each 0x80-byte row
+/// (dword 23 of `RetailFrameBitZeroConstantSource`).
+pub const MODEL_INDEX_OFFSET: usize = 0x5C;
+
+/// CPU half of the u32 frame-context setter `SetFrameContextModelIndex(u32 a1)` 002C7580, the
+/// model pre-call of the draw walkers (000AA63F in 0009B250, 002DF133 in 002DD270, 002E4CE7,
+/// 00308CF9) when `model+0x31 & 0x80 && [0E381C58] != 0`. ELF 002C7580..002C7B71, decoded:
+///
+/// - no equality early-return on any path (unlike the float setters);
+/// - `sel == 0` (002C75B6 `cmp byte [fs:-0x3F8], 0; je 002C76EE`): five rows `k`
+///   (r15 = 0x5C..0x2DC step 0x80): the two context dirty bits, every
+///   `RetailFrameDirtyPhaseMasks` word (the `sel == 1` test inside the loop cannot hold),
+///   `F[k*0x80 + off] = a1`;
+/// - `sel != 0`: the two context dirty bits; `sel == 1` (002C762F) ORs bit 0 of the thread row
+///   `tid + sel` of the three mask rows (002C7670..80); any other non-zero `sel`, even or odd,
+///   ORs every word (002C79AF); then `F[(tid+sel)*0x80 + off] = a1` (002C76CD).
+///
+/// The context dirty bits (`[fs:-0x28]+0x20`, `[[fs:0]-0x3F0]+0x20`, null-checked by stock)
+/// are the renderer's, as in [`set_frame_context_float`].
+///
+/// # Safety
+/// `tls` is this thread's guest TLS base; `cells` address mapped title memory.
+pub unsafe fn set_frame_context_u32(cells: &CameraCells, tls: usize, offset: usize, value: u32, function: &'static str) {
+    unsafe {
+        weak_hooks(cells, function);
+        let tid = u32::from(rd::<u8>(tls - TLS_THREAD_INDEX));
+        let sel = u32::from(rd::<u8>(tls - TLS_FRAME_SELECT));
+        if rd::<usize>(tls - TLS_SECOND_CONTEXT) != 0 {
+            note("second-context", || {
+                format!("{function}: [fs:0]-0x3F0 context is set; its dirty bit 40 is not written natively")
+            });
+        }
+        if sel == 0 {
+            for k in 0..5 {
+                or_all_masks(cells);
+                wr::<u32>(cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * k + offset, value);
+            }
+            return;
+        }
+        if sel == 1 {
+            let row = cells.dirty_masks + 4 * (tid + sel) as usize;
+            for mask in [0, 0x14, 0x28] {
+                wr::<u8>(row + mask, rd::<u8>(row + mask) | 1);
+            }
+        } else {
+            or_all_masks(cells);
+        }
+        wr::<u32>(cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * (tid + sel) as usize + offset, value);
+    }
+}
+
+/// `SetFrameContextModelIndex(index)` 002C7580: [`set_frame_context_u32`] at +0x5C.
+///
+/// # Safety
+/// As [`set_frame_context_u32`].
+pub unsafe fn set_frame_context_model_index(cells: &CameraCells, tls: usize, index: u32) {
+    unsafe { set_frame_context_u32(cells, tls, MODEL_INDEX_OFFSET, index, "SetFrameContextModelIndex 002C7580") }
+}
+
 // ------------------------------------------------------------------ UpdateCameraConstantBinding
 
 /// CPU half of `UpdateCameraConstantBinding(C)` 0196D630: the K decision and the LABEL_8 mirror
@@ -566,6 +625,62 @@ mod tests {
         rig.put(FBZ + 0x80, f32::NAN);
         rig.reset();
         assert_eq!(rig.fbz(1), 1.0);
+    }
+
+    fn model_index(rig: &Rig, row: usize) -> u32 {
+        rig.get(FBZ + 0x80 * row + MODEL_INDEX_OFFSET)
+    }
+
+    #[test]
+    fn model_index_selector_zero_stores_five_rows_and_every_mask() {
+        let mut rig = Rig::new(3, 0);
+        rig.put(MASKS + 4 * 2, 0x40u32);
+        unsafe { set_frame_context_model_index(&rig.cells, rig.tls, 7) };
+        let masks = rig.masks();
+        assert_eq!(masks[2], 0x41);
+        assert!(masks.iter().all(|m| m & 1 == 1), "{masks:x?}");
+        for k in 0..5 {
+            assert_eq!(model_index(&rig, k), 7, "row {k} +0x5C");
+            assert_eq!(rig.fbz(k), 0.0, "row {k} +0 untouched");
+        }
+        assert_eq!(model_index(&rig, 5), 0);
+        // No equality early-return: the same value stores and ORs again.
+        rig.put(MASKS + 4 * 2, 0u32);
+        unsafe { set_frame_context_model_index(&rig.cells, rig.tls, 7) };
+        assert_eq!(rig.get::<u32>(MASKS + 4 * 2), 1);
+    }
+
+    #[test]
+    fn model_index_selector_one_marks_the_thread_row_and_stores_once() {
+        let rig = Rig::new(2, 1);
+        unsafe { set_frame_context_model_index(&rig.cells, rig.tls, 0x1234) };
+        let mut want = [0u32; 15];
+        for row in [0, 5, 10] {
+            want[row + 3] = 1;
+        }
+        assert_eq!(rig.masks(), want);
+        assert_eq!(model_index(&rig, 3), 0x1234);
+        for k in [0, 1, 2, 4] {
+            assert_eq!(model_index(&rig, k), 0);
+        }
+        // Same value again still writes (no skip): masks unchanged because already set.
+        unsafe { set_frame_context_model_index(&rig.cells, rig.tls, 0x1234) };
+        assert_eq!(rig.masks(), want);
+    }
+
+    #[test]
+    fn model_index_other_nonzero_selectors_or_all_and_store_one_row() {
+        // 002C79AF: every non-zero selector other than one, even included, ORs all words.
+        for sel in [2u8, 3] {
+            let rig = Rig::new(1, sel);
+            unsafe { set_frame_context_model_index(&rig.cells, rig.tls, 9) };
+            let masks = rig.masks();
+            assert!(masks.iter().all(|m| *m == 1), "sel={sel} {masks:x?}");
+            let row = 1 + usize::from(sel);
+            for k in 0..5 {
+                assert_eq!(model_index(&rig, k), if k == row { 9 } else { 0 }, "sel={sel} row {k}");
+            }
+        }
     }
 
     #[test]
