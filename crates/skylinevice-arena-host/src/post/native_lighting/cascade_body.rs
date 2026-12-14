@@ -482,7 +482,7 @@ fn dispatch(
     frame_row: &Result<RingSlice, String>,
     produced: &[Produced],
 ) -> Result<ProcessingResult> {
-    let ordinal = 131 + u32::from(selector);
+    let ordinal = 130 + u32::from(selector); // selector 1 = CS131 ComputeMinMax ... 6 = CS136 GenerateMipMaps
     let db = crate::startup_post_services::effect_readiness(PROCESSING_EFFECT)?;
     let links = super::cascade_live::linked_paths(&db, e.image, u16::from(selector))?;
     let (pass, family) = {
@@ -606,7 +606,7 @@ pub(super) fn cascades(
                 publish(site, result)?;
                 recorded += 1;
             }
-            Err(err) => failures.push(format!("cascade {i} CS{}: {err:#}", 131 + u32::from(s))),
+            Err(err) => failures.push(format!("cascade {i} CS{}: {err:#}", 130 + u32::from(s))),
         }
     }
     ensure!(
