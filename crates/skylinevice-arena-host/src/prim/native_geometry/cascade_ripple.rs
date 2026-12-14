@@ -23,6 +23,17 @@ const COMPONENT: Layout = Layout {
     count: 31,
 };
 
+// Trees_standard pass 22, VS6441. PC07D4 loads the plane,
+// PC07F4 and PC0870 load the shared constants and records. PC0A64
+// selects a 90h row and PC0A84 reads its image index at +8Ch.
+const TREE_LIST: Layout = Layout {
+    constants: 6,
+    records: 10,
+    plane: 8,
+    array: 11,
+    count: 19,
+};
+
 const WIND: Layout = Layout {
     constants: 18,
     records: 30,
@@ -76,7 +87,12 @@ pub(in crate::native_geometry::depth_lists) fn wind(
     writes: &mut Vec<DescriptorWrite>,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<()> {
-    bind(mem, packet, plan, writes, limits, WIND)
+    let layout = if packet.plan.name == "trees_standard" && packet.plan.pass_ordinal == 22 {
+        TREE_LIST
+    } else {
+        WIND
+    };
+    bind(mem, packet, plan, writes, limits, layout)
 }
 
 fn bind(
@@ -192,6 +208,7 @@ mod tests {
         for (layout, rows, plane, array, count) in [
             (COMPONENT, [12, 21], 20, 22, 31),
             (WIND, [18, 30], 29, 13, 39),
+            (TREE_LIST, [6, 10], 8, 11, 19),
         ] {
             assert_eq!([layout.constants, layout.records], rows);
             assert_eq!(layout.plane, plane);

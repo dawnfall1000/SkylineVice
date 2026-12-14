@@ -1,0 +1,8 @@
+va	name	kind	comment
+01A17840	OrderParticleModelRows	function	08D37FB2 supplies emitter and output pointer array. Reads signed current bank count at +380h, first index at +378h and B0h particle records. World72zeg selected four rows.
+08D22370	DispatchBankedParticleRenderModules	function	Emitter slot +20h observed in world72zec and world72zeg. Positive bank count required before rule flags minus the disabled mask.
+08D231B0	DispatchLaneParticleRenderModules	function	Alternate emitter +20h target in 08D28B9A. Select bits 27 through 29 after removing disabled flags from rule+1B0h.
+08D386CC	SelectParticleRowDrawable	code	Clamp row+7Ch to count minus one and match drawable pointer for the current model group. Bit 26 may provide an alternate array.
+08D38704	LimitParticleModelBatch	code	Up to 256 matching pointers per group. Emit count at offset 800h following the pointer list.
+08D387CD	SelectParticleInstanceWriter	code	Instanced arm selects 08D39390 with 80h bytes per model instance. E383E9E provides the binding key.
+08D39390	WriteParticleModelInstanceRows	function	Reads pointer array and signed count at +800h, render module, and two position vectors. Produces 80h bytes per instance. CPU producer only, Vulkan consumption is outstanding.

@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01A17840	OrderParticleModelRows	01A17840	ELF_BYTES_MATCH	PASS
+08D22370	DispatchBankedParticleRenderModules	08D22370	ELF_BYTES_MATCH	PASS
+08D231B0	DispatchLaneParticleRenderModules	08D231B0	ELF_BYTES_MATCH	PASS
+08D386CC	SelectParticleRowDrawable	08D386CC	ELF_BYTES_MATCH	PASS
+08D38704	LimitParticleModelBatch	08D38704	ELF_BYTES_MATCH	PASS
+08D387CD	SelectParticleInstanceWriter	08D387CD	ELF_BYTES_MATCH	PASS
+08D39390	WriteParticleModelInstanceRows	08D39390	ELF_BYTES_MATCH	PASS

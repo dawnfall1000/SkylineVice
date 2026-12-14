@@ -43904,6 +43904,7 @@ va	name	kind
 01A173D8	reference___stack_chk_guard_1a173d8	code
 01A174B0	reference___stack_chk_guard_1a174b0	code
 01A17516	call___stack_chk_fail_1a17516	code
+01A17840	OrderParticleModelRows	function
 01A1785B	reference___stack_chk_guard_1a1785b	code
 01A1795F	def_1A179A5	code
 01A179C5	reference___stack_chk_guard_1a179c5	code
@@ -251890,6 +251891,7 @@ va	name	kind
 08D21BC0	reference___stack_chk_guard_8d21bc0	code
 08D21D2F	reference___stack_chk_guard_8d21d2f	code
 08D21E39	call___stack_chk_fail_8d21e39	code
+08D22370	DispatchBankedParticleRenderModules	function
 08D22400	SelectRotatingParticleEmitterViews	function
 08D22C0B	reference___stack_chk_guard_8d22c0b	code
 08D22D5C	call_memset_8d22d5c	code
@@ -251897,6 +251899,7 @@ va	name	kind
 08D23068	call___stack_chk_fail_8d23068	code
 08D230AD	reference___stack_chk_guard_8d230ad	code
 08D23191	call___stack_chk_fail_8d23191	code
+08D231B0	DispatchLaneParticleRenderModules	function
 08D23511	reference___stack_chk_guard_8d23511	code
 08D238FD	def_8D237F0	code
 08D23975	call___stack_chk_fail_8d23975	code
@@ -251999,10 +252002,14 @@ va	name	kind
 08D37F3E	CheckParticleModulePhaseEnable	code
 08D37F50	reference___stack_chk_guard_8d37f50	code
 08D38555	CaptureParticleModuleDrawable	code
+08D386CC	SelectParticleRowDrawable	code
+08D38704	LimitParticleModelBatch	code
+08D387CD	SelectParticleInstanceWriter	code
 08D38F3C	DrawParticleModelWithOverride	code
 08D38F64	DrawParticleModelWithMaterials	code
 08D390C8	reference___stack_chk_guard_8d390c8	code
 08D390F7	call___stack_chk_fail_8d390f7	code
+08D39390	WriteParticleModelInstanceRows	function
 08D39F90	DrawRetailMeshBatchWithCameraFlush	function
 08D39FA1	reference___stack_chk_guard_8d39fa1	code
 08D3A0E7	reference___stack_chk_guard_8d3a0e7	code

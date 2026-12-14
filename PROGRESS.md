@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zed](docs/engine/boundary-coverage/world62.md#particle-emitter-selection) recorded 190 shadow draws, including 31 override models, two regular model draws and 18 indexed indirect billboards. Job 23 stopped on one particle model before submission of slice zero. The window showed loading art.
-- **Next** - Preserve 08D37E60 model selection, transforms and callbacks. Route its 002E0F30 and 00322D80 operations into the native model recorder. Confirm the first atlas submission, completion and consumer. Check intermittent carried models at 0634FFD0 separately.
+- **Furthest boot** - [world72zeh](docs/engine/boundary-coverage/world62.md#second-shadow-slice) cleared job 23 and recorded 189 + 103 commands across slices zero and one. Job 24 stopped on trees_standard pass 22 before world submission. Loading art remained visible.
+- **Latest** - world72zei2 recorded 192 on slice zero. The selected particle model supplied four 128-byte instance rows for semantic 1009h. Preserve the drawable and material callbacks and bind these rows through the instanced 003292E0 operation. Verify the compact tree ripple layout on slice one, atlas consumption and GPU completion.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Second shadow slice and instanced particle records
+- [world72zee through world72zei2](docs/engine/boundary-coverage/world62.md#second-shadow-slice) reached job 24. Prop pass 39 cleared. Tree pass 22 lowered and linked. Its final ripple binding awaits a live replay.
+- The latest boots selected an instanced particle model on job 23. The engine produced three and four rows. Vulkan draw and world submission remain pending.
+- Staged checks passed, 1,048 focused tests passed and 17 were ignored. Updated canonical IDA and named pseudo-C, then synchronized Zword revision 93.
 
 ### 2026-12-14 — Ordinary model shadows and particle selection
 - [world72zdv through world72zed](docs/engine/boundary-coverage/world62.md#model-selection-and-recording) recorded both model routes with the mounted PS5 programs and native transforms, resources and pipelines.

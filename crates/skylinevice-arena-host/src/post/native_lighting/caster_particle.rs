@@ -294,10 +294,19 @@ pub(super) fn emitters(
                         continue;
                     }
                     if render == 0x08d37e60 {
-                        let batches = models::select(m, tls, emitter, definition)?;
+                        let batches = models::select(m, tls, emitter, definition, module)?;
                         let spans: Vec<_> = batches
                             .iter()
-                            .map(|b| (b.drawable, b.rows.len(), b.instanced))
+                            .map(|b| {
+                                (
+                                    b.drawable,
+                                    b.rows.len(),
+                                    b.instanced,
+                                    b.instances
+                                        .as_ref()
+                                        .map(|v| (v.semantic, v.records.len() * 128)),
+                                )
+                            })
                             .collect();
                         modules.push((bit, render, spans));
                     } else {

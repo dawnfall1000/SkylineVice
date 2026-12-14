@@ -7,6 +7,52 @@ pub(super) struct Batch {
     pub drawable: usize,
     pub rows: Vec<usize>,
     pub instanced: bool,
+    pub instances: Option<Instances>,
+}
+
+pub(super) struct Instances {
+    pub semantic: u16,
+    pub records: Vec<[u8; 128]>,
+}
+
+#[repr(C)]
+struct Pointers {
+    rows: [usize; 256],
+    count: i32,
+}
+const _: () = assert!(std::mem::offset_of!(Pointers, count) == 0x800);
+
+fn encode(
+    batch: &Batch,
+    module: usize,
+    position: usize,
+    semantic: u16,
+    writer: usize,
+) -> Result<Instances> {
+    let count = batch.rows.len();
+    ensure!((1..=256).contains(&count), "particle instance span");
+    let mut pointers = Pointers {
+        rows: [0; 256],
+        count: count as i32,
+    };
+    pointers.rows[..count].copy_from_slice(&batch.rows);
+    // 08D38290..2A0 initializes both position inputs from the active
+    // shadow thread. The writer only reads these values.
+    let args = [
+        std::ptr::addr_of!(pointers) as usize,
+        module,
+        position,
+        position,
+    ];
+    let mut records = vec![[0u8; 128]; count];
+    // SAFETY: the live title job owns the module and sorted rows.
+    // 08D39390 walks exactly count pointers and writes bytes 0..7Fh
+    // with unaligned stores before advancing by 80h at 08D39A21.
+    unsafe {
+        let write: extern "sysv64" fn(*const usize, *mut [u8; 128]) = std::mem::transmute(writer);
+        write(args.as_ptr(), records.as_mut_ptr());
+    }
+    Ok(Instances { semantic, records })
 }
 
 pub(super) fn select(
@@ -14,6 +60,7 @@ pub(super) fn select(
     tls: usize,
     emitter: usize,
     rule: usize,
+    module: usize,
 ) -> Result<Vec<Batch>> {
     let mut image = ImageMemory::live()?;
     ensure!(
@@ -37,8 +84,25 @@ pub(super) fn select(
             std::mem::transmute(image.global(0x01a17840));
         sort(emitter, ordered.as_mut_ptr());
     }
+    let result = (|| -> Result<Vec<Batch>> {
+        let mut batches = group(m, rule, &ordered)?;
+        let semantic = image.u16_at(image.global(0xe383e9e))?;
+        if semantic != 0 {
+            let position = image.global(0xe7908b0) + 16 * (marker - image.global(0xe7908a0));
+            for batch in batches.iter_mut().filter(|b| b.instanced) {
+                batch.instances = Some(encode(
+                    batch,
+                    module,
+                    position,
+                    semantic,
+                    image.global(0x08d39390),
+                )?);
+            }
+        }
+        Ok(batches)
+    })();
     image.put_u8(marker, saved)?;
-    group(m, rule, &ordered)
+    result
 }
 
 fn group(m: &dyn TitleMemory, rule: usize, ordered: &[usize]) -> Result<Vec<Batch>> {
@@ -82,6 +146,7 @@ fn group(m: &dyn TitleMemory, rule: usize, ordered: &[usize]) -> Result<Vec<Batc
                 drawable,
                 rows: chunk.to_vec(),
                 instanced,
+                instances: None,
             });
         }
     }
@@ -92,6 +157,35 @@ fn group(m: &dyn TitleMemory, rule: usize, ordered: &[usize]) -> Result<Vec<Batc
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn writer_receives_count_after_256_pointers_and_both_positions() -> Result<()> {
+        extern "sysv64" fn probe(args: *const usize, out: *mut [u8; 128]) {
+            // SAFETY: the test supplies two rows and the four-word writer context.
+            unsafe {
+                let rows = &*(*args as *const Pointers);
+                (*out)[0] = rows.count as u8;
+                (*out)[127] = rows.rows[0] as u8;
+                (*out.add(1))[0] = rows.rows[1] as u8;
+                (*out.add(1))[1] = *args.add(1) as u8;
+                (*out.add(1))[2] = *args.add(2) as u8;
+                (*out.add(1))[127] = *args.add(3) as u8;
+            }
+        }
+        let batch = Batch {
+            drawable: 1,
+            rows: vec![13, 9],
+            instanced: true,
+            instances: None,
+        };
+        let v = encode(&batch, 22, 33, 44, probe as *const () as usize)?;
+        assert_eq!(v.semantic, 44);
+        assert_eq!(v.records.len(), 2);
+        assert_eq!((v.records[0][0], v.records[0][127]), (2, 13));
+        assert_eq!(v.records[1][..3], [9, 22, 33]);
+        assert_eq!(v.records[1][127], 33);
+        Ok(())
+    }
 
     #[test]
     fn model_batches_preserve_sorted_rows_and_slot_order() -> Result<()> {

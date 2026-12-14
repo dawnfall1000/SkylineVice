@@ -274,8 +274,8 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         lowered.key.ordinal,
         fragment.map(|s| s.lowered.key.ordinal),
     );
-    // VS6441 uses the wide selector and typed queue, but has no wind
-    // ripple bank. In particular b13 is a live storage buffer.
+    // VS6441 uses a compact ripple layout alongside the typed queue.
+    // In particular b13 remains a live storage buffer.
     let tree_list = tree && lowered.key.ordinal == 6441;
     let wind = (tree && !tree_list) || caster_wind::selected(packet)?;
     let wide = wind || tree_list;
@@ -388,7 +388,10 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
     let mut pair = None;
     for b in &plan.bindings {
-        if b.immutable.is_some() || (wind && matches!(b.binding, 13 | 18 | 30 | 39)) {
+        if b.immutable.is_some()
+            || (wind && matches!(b.binding, 13 | 18 | 30 | 39))
+            || (tree_list && matches!(b.binding, 6 | 10 | 11 | 19))
+        {
             continue;
         }
         if private.contains(&b.binding) || writes.iter().any(|w| w.binding == b.binding) {
@@ -487,7 +490,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             Err(e) => errors.push(format!("binding {} {:?}: {e:#}", b.binding, b.slot)),
         }
     }
-    if wind {
+    if wide {
         if let Err(e) =
             cascade_inputs::cascade_ripple::wind(m, packet, &mut plan, &mut writes, &limits)
         {
