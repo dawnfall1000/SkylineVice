@@ -459,6 +459,14 @@ unsafe fn build_gpu(device: &Device, route: &Route, plan: &BindPlan) -> Result<G
     let (_, words) = code.first().context("missing relocated compute module")?;
     let layouts = unsafe { binder::create_layouts(device, plan)? };
     let module = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(words), None)? };
+    if lowered.required_subgroup_size.is_some() {
+        let enabled = crate::vk_device::try_shader_device()
+            .map(|(_, enabled)| enabled)
+            .context("renderer pool busy while checking subgroupSizeControl")?;
+        enabled
+            .check_subgroup_size_control()
+            .with_context(|| format!("{} CS {}", route.name, route.id.ordinal))?;
+    }
     let mut subgroup = lowered
         .required_subgroup_size
         .map(|size| vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo::default().required_subgroup_size(size));

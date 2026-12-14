@@ -402,6 +402,7 @@ pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFe
             break;
         }
         match words[1] {
+            35 => enabled.check_sample_rate_shading().with_context(|| lowered.key.to_string())?,
             42 => ensure!(enabled.shader_resource_min_lod(), "{} needs enabled shaderResourceMinLod", lowered.key),
             5302 => ensure!(enabled.runtime_descriptor_array(), "{} needs enabled runtimeDescriptorArray", lowered.key),
             // MeshShadingEXT: the fast-launch NGG mesh stage (`sv_shader::ngg::lower_mesh_stage`).

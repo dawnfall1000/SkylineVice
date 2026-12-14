@@ -108,6 +108,9 @@ pub struct EnabledShaderFeatures {
     ray_tracing: RayTracingSupport,
     clip_distance: bool,
     resource_min_lod: bool,
+    sample_rate_shading: bool,
+    subgroup_size_control: bool,
+    compute_full_subgroups: bool,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -394,7 +397,45 @@ impl EnabledShaderFeatures {
         self.independent_blend = enabled.independent_blend == vk::TRUE;
         self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
         self.resource_min_lod = enabled.shader_resource_min_lod == vk::TRUE;
+        self.sample_rate_shading = enabled.sample_rate_shading == vk::TRUE;
         self
+    }
+
+    /// Use the exact Vulkan 1.3 feature mask supplied at device creation.
+    pub fn with_enabled_vulkan13(mut self, enabled: &vk::PhysicalDeviceVulkan13Features<'_>) -> Self {
+        self.subgroup_size_control = enabled.subgroup_size_control == vk::TRUE;
+        self.compute_full_subgroups = enabled.compute_full_subgroups == vk::TRUE;
+        self
+    }
+
+    /// `subgroupSizeControl` is enabled (required to chain a required subgroup size).
+    pub fn subgroup_size_control(self) -> bool {
+        self.subgroup_size_control
+    }
+
+    pub fn compute_full_subgroups(self) -> bool {
+        self.compute_full_subgroups
+    }
+
+    /// SPIR-V `SampleRateShading` (capability 35) needs `sampleRateShading`.
+    pub fn sample_rate_shading(self) -> bool {
+        self.sample_rate_shading
+    }
+
+    pub fn check_subgroup_size_control(self) -> Result<()> {
+        ensure!(
+            self.subgroup_size_control,
+            "a required subgroup size needs subgroupSizeControl (VUID-VkPipelineShaderStageCreateInfo-pNext-02755)"
+        );
+        Ok(())
+    }
+
+    pub fn check_sample_rate_shading(self) -> Result<()> {
+        ensure!(
+            self.sample_rate_shading,
+            "SPIR-V SampleRateShading needs sampleRateShading (VUID-VkShaderModuleCreateInfo-pCode-08740)"
+        );
+        Ok(())
     }
 
     pub fn check_explicit_gather_lod(self) -> Result<()> {
@@ -1103,6 +1144,7 @@ fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::Physic
             available.shader_storage_image_write_without_format == vk::TRUE,
         )
         .sampler_anisotropy(available.sampler_anisotropy == vk::TRUE)
+        .sample_rate_shading(available.sample_rate_shading == vk::TRUE)
         // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
         .shader_storage_image_array_dynamic_indexing(
             available.shader_storage_image_array_dynamic_indexing == vk::TRUE,
@@ -1363,7 +1405,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             );
         let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
             .synchronization2(true)
-            .dynamic_rendering(true);
+            .dynamic_rendering(true)
+            .subgroup_size_control(v13.subgroup_size_control == vk::TRUE)
+            .compute_full_subgroups(
+                v13.subgroup_size_control == vk::TRUE && v13.compute_full_subgroups == vk::TRUE,
+            );
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
         let mut enable_robustness2 =
             null_descriptor_request(robustness2_candidate, robustness2.null_descriptor);
@@ -1407,7 +1453,8 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
         let mut enabled_shader_features = enabled_shader_features
             .with_enabled_core_features(&core_features)
-            .with_enabled_vulkan12(&enabled12);
+            .with_enabled_vulkan12(&enabled12)
+            .with_enabled_vulkan13(&enabled13);
         if ray_enabled {
             device_extensions.extend(accel_extensions.iter().map(|name| name.as_ptr()));
             device_extensions.push(khr::ray_query::NAME.as_ptr());

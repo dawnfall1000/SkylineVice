@@ -386,6 +386,10 @@ fn check_device(
             continue;
         }
         match stage.spirv[i + 1] {
+            35 => ensure!(
+                enabled.sample_rate_shading != 0,
+                "tiled stage needs sampleRateShading (VUID-VkShaderModuleCreateInfo-pCode-08740)"
+            ),
             1 | 43 | 46 | 47 | 50 => {} // Shader, SampledBuffer, ImageBuffer, ImageQuery.
             55 => ensure!(
                 enabled.shader_storage_image_read_without_format != 0,
