@@ -11,9 +11,91 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
+use std::sync::Mutex;
 
+use sv_frame::FrameGeneration;
 use sv_frame::frame_graph::{JobCtx, NativeJob};
 use sv_prim::bind_tables::{Bound, Route, SlotClass};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Atlas {
+    image: usize,
+    frame: FrameGeneration,
+    wrapper: usize,
+    backing: usize,
+    handle: vk::Image,
+}
+
+// The job dispatcher serializes range 54. A clear starts a fresh set even
+// when an allocation is reused. Keep identity only, never a borrowed view.
+#[derive(Default)]
+struct Writes {
+    cleared: Option<Atlas>,
+    slices: u8,
+}
+
+impl Writes {
+    fn begin_clear(&mut self, atlas: Atlas) {
+        self.cleared = Some(atlas);
+        self.slices = 0;
+    }
+
+    fn recorded(&mut self, atlas: Atlas, slice: u32) -> Result<()> {
+        ensure!(
+            self.cleared == Some(atlas),
+            "caster slice {slice} without matching clear {atlas:?}"
+        );
+        ensure!(slice < 4, "invalid cascade atlas slice {slice}");
+        let bit = 1u8 << slice;
+        ensure!(
+            self.slices & bit == 0,
+            "duplicate cascade atlas slice {slice}"
+        );
+        self.slices |= bit;
+        Ok(())
+    }
+
+    fn require(&self, atlas: Atlas) -> Result<()> {
+        ensure!(
+            self.cleared == Some(atlas) && self.slices == 0xf,
+            "CS131 needs range 54 writes to {atlas:?}, cleared={:?} recorded mask={:#x}",
+            self.cleared,
+            self.slices
+        );
+        Ok(())
+    }
+}
+
+static WRITES: Mutex<Writes> = Mutex::new(Writes {
+    cleared: None,
+    slices: 0,
+});
+
+fn writes() -> Result<std::sync::MutexGuard<'static, Writes>> {
+    WRITES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cascade atlas writes poisoned"))
+}
+
+/// The full clear and all four list closures were recorded with no pending
+/// proxies. This does not prove pipeline completeness, submission or readiness.
+/// The consumer must still transition the depth image and order its read
+/// after the attachment writes on the frame queue.
+pub(super) fn require_atlas(
+    image: usize,
+    frame: FrameGeneration,
+    wrapper: usize,
+    backing: usize,
+    handle: vk::Image,
+) -> Result<()> {
+    writes()?.require(Atlas {
+        image,
+        frame,
+        wrapper,
+        backing,
+        handle,
+    })
+}
 
 pub(crate) struct Job;
 impl NativeJob for Job {
@@ -113,15 +195,24 @@ fn record(
         "unexpected caster target {target:?}"
     );
     let command = *ctx.segment().context("caster segment")?;
+    let handle = *handle;
+    let mut atlas = None;
     // 011F0524..05AD selects a whole depth clear only on slice zero
     // with all bits set. The keyed seed at 02F2DBE9 is depth 1.0.
-    if rows.all && slice == 0 {
-        services::with_job_recording(&mut |rec| {
-            ensure!(
-                rec.command == command && rec.dynamic_rendering && rec.key.is_some(),
-                "caster recording"
-            );
-            chokes::drain_first_init_of(rec, image, *handle)?;
+    services::with_job_recording(&mut |rec| {
+        ensure!(
+            rec.command == command && rec.dynamic_rendering,
+            "caster recording"
+        );
+        let key = Atlas {
+            image,
+            frame: rec.key.context("caster frame generation")?,
+            wrapper,
+            backing,
+            handle,
+        };
+        if rows.all && slice == 0 {
+            chokes::drain_first_init_of(rec, image, handle)?;
             chokes::prepare_attachment(rec, image, &target)?;
             let depth = vk::RenderingAttachmentInfo::default()
                 .image_view(*view)
@@ -145,8 +236,90 @@ fn record(
                 rec.device.cmd_begin_rendering(command, &pass);
                 rec.device.cmd_end_rendering(command);
             }
-            Ok(())
-        })?;
+            writes()?.begin_clear(key);
+        }
+        atlas = Some(key);
+        Ok(())
+    })?;
+    let atlas = atlas.context("missing caster recording")?;
+    let no_pending = super::caster_lists::record(ctx, m, slice, &rows, (wrapper as u64, target))?;
+    services::with_job_recording(&mut |rec| {
+        ensure!(
+            rec.command == command && rec.key == Some(atlas.frame),
+            "caster recording changed during slice {slice}"
+        );
+        if rows.all && no_pending {
+            writes()?.recorded(atlas, slice)?;
+        }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    fn atlas() -> Atlas {
+        Atlas {
+            image: 1,
+            frame: FrameGeneration::synthetic(1, 7),
+            wrapper: 2,
+            backing: 3,
+            handle: vk::Image::from_raw(4),
+        }
     }
-    super::caster_lists::record(ctx, m, slice, &rows, (wrapper as u64, target))
+
+    #[test]
+    fn clear_and_each_distinct_slice_are_required() -> Result<()> {
+        let a = atlas();
+        let mut writes = Writes::default();
+        assert!(writes.recorded(a, 0).is_err());
+        writes.begin_clear(a);
+        assert!(writes.recorded(a, 4).is_err());
+        for slice in [0, 3, 1, 2] {
+            assert!(writes.require(a).is_err());
+            writes.recorded(a, slice)?;
+            assert!(writes.recorded(a, slice).is_err());
+        }
+        writes.require(a)?;
+        writes.begin_clear(a);
+        assert!(writes.require(a).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn atlas_identity_cannot_cross_allocations_or_frames() -> Result<()> {
+        let a = atlas();
+        let mut writes = Writes::default();
+        writes.begin_clear(a);
+        let others = [
+            Atlas { image: 2, ..a },
+            Atlas {
+                frame: FrameGeneration::synthetic(2, 7),
+                ..a
+            },
+            Atlas {
+                frame: FrameGeneration::synthetic(1, 8),
+                ..a
+            },
+            Atlas { wrapper: 5, ..a },
+            Atlas { backing: 6, ..a },
+            Atlas {
+                handle: vk::Image::from_raw(7),
+                ..a
+            },
+        ];
+        for other in others {
+            assert!(writes.recorded(other, 0).is_err());
+        }
+        for slice in 0..4 {
+            writes.recorded(a, slice)?;
+        }
+        writes.require(a)?;
+        for other in others {
+            assert!(writes.require(other).is_err());
+        }
+        Ok(())
+    }
 }
