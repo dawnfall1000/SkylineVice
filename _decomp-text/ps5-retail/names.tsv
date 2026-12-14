@@ -3551,8 +3551,10 @@ va	name	kind
 001A8C69	call___stack_chk_fail_1a8c69	code
 001A8C70	BindAndDrawProxyInstanceArrays	function
 001A8C88	reference___stack_chk_guard_1a8c88	code
+001A8C9F	SaveCasterArraySlice	code
 001A8D3B	CheckFirstCasterArrayRecord	code
 001A94C2	DispatchCasterArrayModel	code
+001A94F3	AdvanceCasterLaneModelBase	code
 001A950A	TestCasterArrayLodBit	code
 001A9560	SelectProxyInstanceResource64	code
 001A95AD	LoadProxyPrimaryResourceView64	code
@@ -3580,6 +3582,7 @@ va	name	kind
 001AD969	LoadProxyMaterialBindingSet	code
 001AD970	ApplyProxyMaterialPass	code
 001AD9D2	LoadProxyDrawArrayCount	code
+001AD9E5	LocateCasterSliceIndices	code
 001AD9F9	LoadProxyDrawArraySemantic	code
 001ADA25	PublishProxyDrawDwordArray	code
 001ADA36	EncodeProxyDrawDwordArrayCount	code
@@ -3591,6 +3594,7 @@ va	name	kind
 001ADD09	LoadProxySegmentGroupIndex	code
 001ADD15	ScaleProxySegmentByGroupWidth	code
 001ADD19	LoadProxyMeshSelectionTable	code
+001ADD28	AddCasterLaneModelBase	code
 001ADD34	CheckProxyMeshHeaderMode	code
 001ADD80	BranchShiftedSharedProxyList	code
 001AE127	CheckProxyPrivateArguments	code
@@ -3615,6 +3619,7 @@ va	name	kind
 001AE1E2	EmitProxyMeshListIndirectDraw	code
 001AE23D	ResumeProxyAfterIndirectDraw	code
 001AE255	ContinueProxyPacketAfterDraw	code
+001AE911	AdvanceCasterGeometryOrdinal	code
 001AE9F6	call_fmodf_1ae9f6	code
 001AEB5F	call_fmodf_1aeb5f	code
 001AF09E	call_fmodf_1af09e	code
@@ -113881,6 +113886,7 @@ va	name	kind
 0411B89A	reference___stack_chk_guard_411b89a	code
 0411BA05	call___stack_chk_fail_411ba05	code
 0411BBE0	PrepareRetailVisibilityOuterSemantics	function
+0411BBF7	RegisterVisibilityIndexSemantic	code
 0411BC0F	SelectWorldMeshletBufferSemanticHash	code
 0411BC1B	PublishWorldMeshletBufferSemantic	code
 0411BC30	SelectRetailVisibilityBufferTechnique	function
@@ -168859,7 +168865,9 @@ va	name	kind
 063487E4	reference___stack_chk_guard_63487e4	code
 063487F2	CheckCasterArrayProxyEnabled	code
 06348889	reference___stack_chk_guard_6348889	code
+06348E40	TestCasterVisibilityStreams	code
 06348ECB	TestCasterPrimaryArrayMask	code
+06348F54	LoadCasterListSliceArgument	code
 06348F7A	SelectProxyInstanceArrayForSlice	code
 06348FF3	TestCasterAlternateArrayMask	code
 06349232	TestBillboardPassKindThree	code
@@ -168874,6 +168882,9 @@ va	name	kind
 0634B020	call_sceKernelWaitSema_634b020	code
 0634B0A6	call_sceKernelWaitSema_634b0a6	code
 0634B147	call_sceKernelWaitSema_634b147	code
+0634B1D3	LoadCasterVisibilityIndices	code
+0634B1EB	BindCasterVisibilityIndices	code
+0634B22D	BindCasterVisibilityCompanion	code
 0634B48E	reference___stack_chk_guard_634b48e	code
 0634B4F3	call___stack_chk_fail_634b4f3	code
 0634B780	SubmitRetailDrawItemVariants	function
@@ -172122,9 +172133,12 @@ va	name	kind
 0653FBE6	call___cxa_guard_release_653fbe6	code
 0653FCAB	call_memcpy_653fcab	code
 06540230	BindProxyThreadBitsetOrDefault	function
+06540245	LoadCasterThreadBitset	code
 0654027D	LoadSynthesized256ViewForC0_0654027D	code
 06540284	CompareProxyDefaultBitsetView	code
 065402B9	ReturnProxyBitsetDefault	code
+065402C4	ReadCasterBitCount	code
+06540324	PublishCasterThreadBitset	code
 065403D4	reference___stack_chk_guard_65403d4	code
 06541A22	reference___stack_chk_guard_6541a22	code
 06542165	reference___stack_chk_guard_6542165	code
@@ -270653,6 +270667,8 @@ va	name	kind
 0E3D03A8	CameraTrailingRecordInitializationCount	data
 0E3D03E0	RetailCameraProjectionCallbackPublication	data
 0E3D03E8	CameraConstantSemanticId	data
+0E3D03EA	g_CasterVisibilityIndexSemantic	data
+0E3D03EC	g_CasterVisibilityCompanionSemantic	data
 0E3D03F0	RendererPerContextCameraState	data
 0E3D0420	RendererPerContextCameraGenerationState	data
 0E3D1BE0	RetailFrameDirtyTailTable	data

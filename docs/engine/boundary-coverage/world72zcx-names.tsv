@@ -1,0 +1,8 @@
+va	name	kind	comment
+06348E40	TestCasterVisibilityStreams	code	063487D0 tests bit 10 of object+334 before the list at 06348F7A. Set branches to 0634B1AE and rejoins at 06348E4A.
+0634B1D3	LoadCasterVisibilityIndices	code	Object+308 supplies the dword stream for class zero 9A931722. Count is object+228. Mounted prop_batch_dirt pass 36 side 1 qword 8 and trunk_wind pass 37 qword 12.
+0634B1EB	BindCasterVisibilityIndices	code	00933580 receives the live semantic from 0E3D03EA, length count times four and stride four. Observed A1331. Distinct from secondary array A1333.
+0634B22D	BindCasterVisibilityCompanion	code	Second 00933580 receives object+310, same length and stride, semantic at 0E3D03EC. Both writes precede caster selection.
+0411BBF7	RegisterVisibilityIndexSemantic	code	Publish lookup of hash 9A931722 in class zero to 0E3D03EA for 0634B1CC.
+0E3D03EA	g_CasterVisibilityIndexSemantic	data	Class zero 9A931722, live ID shifted right two gives table A slot. Used at 0634B1CC when object+334 bit 10 is set.
+0E3D03EC	g_CasterVisibilityCompanionSemantic	data	Class zero 4ADAF522, published at 0411BC03 and consumed at 0634B20E for the second object stream.

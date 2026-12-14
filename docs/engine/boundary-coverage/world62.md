@@ -3621,3 +3621,35 @@ Normal startup epoch 1241 recorded 902 depth draws and 16,748 groups before the 
 For prop_batch_lod pass 30 the actual plan uses USER[8], meshlet A[614], A[150], A[144], a UINT list bank and count at bindings 3 and 9, inline vertex dword 6, A[736], F[17], A[733] and A[1266]. Strides belong to bindings 5, 7 and 8. Reuse proxy_bank::claim_model for the queue layout and check the queue and count leases before binding. Compare the [primary proxy](../ps5-instance-culling-contract.md#scene-attachments-used-by-the-primary-proxy) on world65y. The older USER[10] packing cannot supply USER[8] by default. VS1852 also needs strides from A[1331] and A[143]. The two tree samples need image bank and material owners. Components, ordinary models, alternate arrays and billboards remain pending in caster_lists. Retain the pending state until cascade_draw records the complete work.
 
 Three canonical PS5 batches verified 32 sites on reopen, refreshed the export, regenerated nine pseudo-C functions across the batches and synchronized Zword. Local boot artifacts are target/ps5-kyty-world72zcs.log.err and target/world72zcs-frame.png.
+
+## world72zct through world72zcz shadow array draws
+
+The earlier A1331 attribution was wrong. The shared instance view was logged in hexadecimal at A2DD and A535, decimal 733 and **1333**. The mounted prop_batch_dirt pass 36 and trunk_wind pass 37 independently resolve A1331 to semantic 9A931722 at side 1 qwords 8 and 12. At 06348E40, object+334 bit 10 selects object+308 and +310, each with object+228 dwords. The two 00933580 calls precede 001A8C70. See the [verified sites](world72zcx-verify.tsv) and [role notes](world72zcx-names.tsv). The conditional bit matters. The streams cannot be inherited by matching stride alone.
+
+The [array draw sites](world72zct-verify.tsv) and [role notes](world72zct-names.tsv) cover the list slice, segment index and optional bitset. Keep the cumulative geometry offset across earlier masked items. Use each active lane's slice of the index array. Preserve private direct counts and shared GPU argument rows separately. The D16 caster path retains descriptor sets, source leases and pipeline state and prepares reads before rendering. For prop_batch pass 35, VS1850 and PS1984 both use USER[2]+3A0h. Split the pixel material record from the mesh selection descriptor, remap only the first scalar to its one-image array, retain sampler 67 and preserve the mesh selector at USER[8].
+
+The first verification boot world72zct reached job 65 with 847 depth draws and 15,275 groups recorded. The next boot reached the zero-capacity shadow cull with 1,672 simple triples. World72zcv recorded all five dispatches and CS671. World72zcw showed bank 2 had no output allocation. World72zcx recorded 8,397 native phase 22 argument rows and 6,252 phase 35 rows. The typed bank still needed to register its allocation with the texel view owner. See the [zero-capacity contract](../ps5-instance-culling-contract.md). Command recording alone does not establish world submission or presentation.
+
+World72zcy recorded two packets after the visibility stream fix. World72zcz used the registered, frame-owned empty bank with the correct Vulkan buffer usage. The pinned Windows boot passed the staged boundary and depth gates. At epoch 1199 the primary command buffer recorded 403 depth draws for 8,143 groups. Phase 35 recorded eight dispatches, two flushes and 6,114 argument rows. Phase 22 recorded five dispatches, zero charged flushes and 8,371 rows. Job 23 recorded **72 shadow mesh draws** on D16 slice 0 before reporting pending work at 011EEE70. The window capture still showed loading art. No world submission, retirement or visible 3D result has been established.
+
+| Pending callback | List offsets in decimal | Invocations | First evidence |
+|---|---|---:|---|
+| 0634FD60 | 0, 16 | 12 | Ordinary model transform and material selection |
+| 003E85D0 | 13, 16 | 2 | Component path |
+| 063487D0 | 14 | 12 | trunk_wind pass 37 now binds A1331 at stride four. A101, A286, wind images and material resources remain. |
+| 0637BE10 | 16 | 6 | Billboard pool |
+| 063487D0 | 18 | 18 | trees_standard_wind pass 26 VS6471 and PS6423 share A150. Separate their actual uses before claiming the mesh list. |
+| 063487D0 | 19 | 18 | Alternate loop at 06349000 |
+
+Counts in the pending map use hexadecimal. The recorded count is decimal and counts mesh commands, so the two totals measure different things. Local evidence is in target/ps5-kyty-world72zcz.log.err, target/world72zcz-frame.png and target/world72zcy/input-tests.log. The five focused release suites passed 838, 30, 48, 20 and 16 tests, with 17 ignored. Both canonical batches were saved and reopened. The first refreshed four pseudo-C functions and the second refreshed six.
+
+### Wind pass inputs still pending
+
+In the mounted full FXDB, trunk_wind pass 37 selects side records 3, 24 and 7. trees_standard_wind pass 26 selects 2, 18 and 6. Both have the same A, B and F fields on sides 1 and 2. Compare the shared producers before implementing separate binders. On world72zcz the trunk mesh stage 6682 lacked these inputs in addition to its runtime image array, samplers and count. The following join uses the live table key and the uncooked semantic at that exact side and qword. A matching semantic alone does not establish that the current resource is ready.
+
+| Side | Live keys and semantic hashes | Existing owners to check |
+|---|---|---|
+| 1 | A286 314B8C17, A611 1948E9AA, B612 569D8396 | depth_frame_rows includes the projection. startup_particle_effects registers the A611 semantic. Verify the associated buffer and image pair. |
+| 2 | F84 9666C6BD | Match the current material and its record size. |
+| 0 | A101 922C726E, A241 1039F333, A2 06AD2A7A, A227 D108AEFF, A146 6E8725E4 | Trace A101 at qword 96. Check the existing A2/A227 record rings and A146 material row. |
+| 0 | B228 F7387DD4, B229 E062C39C, B230 DAD2FAE4, B231 C544DEA7, B232 C5774A20, B234 1A594EFF, B236 684D8D30, B237 9B033D40, B239 9F89B68B, B24 9970316D | mesh_shared_texture has a B228 resolver. Check view dimensions, current generation and read barriers for every image. |

@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zcs](docs/engine/boundary-coverage/world62.md#world72zcs-live-prop-linkage) recorded 902 depth draws and the main shadow atlas clear. The first shadow slice stopped on outstanding caster resources and callbacks. The window showed loading art.
-- **Next** - Bind the job 23 prop list and count, per-slice indices, instance streams, camera and typed strides. Complete the other selected casters before handing the written atlas to CS131. Verify world submission, completion and presentation.
+- **Last boot** - [world72zcz](docs/engine/boundary-coverage/world62.md#world72zct-through-world72zcz-shadow-array-draws) recorded 403 job 65 depth draws and 72 Vulkan mesh draws for shadow slice 0. Job 23 stopped with 68 pending callback invocations. The window showed loading art. World submission and GPU completion remain unverified.
+- **Next** - Complete job 23 ordinary models, components, billboards, the alternate array loop and both wind materials. Check each caster against its actual atlas slice, then verify CS131, world submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Phase 22 and Vulkan shadow casters
+- [world72zct through world72zcz](docs/engine/boundary-coverage/world62.md#world72zct-through-world72zcz-shadow-array-draws) added zero-capacity shadow culling, GPU indirect commands, visibility streams and the alpha-tested prop material. The last staged PE passed the boundary and depth checks.
+- Normal boot world72zcz epoch 1199 recorded 8,371 phase 22 argument rows and 72 shadow draws. Job 23 stopped at 011EEE70 before the first slice could finish. Capture and log are local under target.
+- Focused release tests passed 952 with 17 ignored. Two canonical batches verified 16 labels and comments and regenerated 10 pseudo-C bodies.
 
 ### 2026-12-14 — Main shadow atlas and prop shaders
 - 9b2449745 installed the 011EEE70 writer, depth-only D16 target, range 54 selection and prop shader lowering. [Evidence and remaining work](docs/engine/boundary-coverage/world62.md#world72zcm-main-cascade-depth).
