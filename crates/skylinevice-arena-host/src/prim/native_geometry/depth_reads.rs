@@ -16,6 +16,15 @@ struct Roots {
 }
 
 impl Roots {
+    fn shadow(selected: &[(usize, vk::Buffer)]) -> Result<Self> {
+        ensure!(!selected.is_empty(), "missing shadow geometry read roots");
+        let mut roots = Self::default();
+        for &(root, buffer) in selected {
+            roots.add(root, buffer)?;
+        }
+        Ok(roots)
+    }
+
     fn add(&mut self, root: usize, buffer: vk::Buffer) -> Result<()> {
         ensure!(root != 0 && buffer != vk::Buffer::null(), "missing depth read root or buffer");
         let key = root as u64;
@@ -43,6 +52,29 @@ impl Roots {
         }
         Ok(())
     }
+
+    fn replay(&self, image: usize, rec: &mut Recording<'_>) -> Result<()> {
+        self.validate(|key| access::resolve(image, key))?;
+        let lane = u8::try_from(sv_frame::renderer_context::thread_context_id())?;
+        for op in mesh_draw::read_declares(lane, &self.keys) {
+            let result = access::replay(rec, image, &op)?;
+            ensure!(
+                matches!(result, Declared::Recorded { .. }),
+                "depth read {:#x} was not recorded: {result:?}", op.key
+            );
+        }
+        Ok(())
+    }
+}
+
+/// VS5146 reads the selected Execute geometry. The caller separately prepares
+/// the complete descriptor set through prepare_mesh_reads.
+pub(super) fn shadow_roots(
+    image: usize,
+    rec: &mut Recording<'_>,
+    roots: &[(usize, vk::Buffer)],
+) -> Result<()> {
+    Roots::shadow(roots)?.replay(image, rec)
 }
 
 pub(super) fn prepare(
@@ -91,15 +123,7 @@ fn prepare_selected(
     if roots.keys.is_empty() {
         return Ok(0);
     }
-    roots.validate(|key| access::resolve(image, key))?;
-    let lane = u8::try_from(sv_frame::renderer_context::thread_context_id())?;
-    for op in mesh_draw::read_declares(lane, &roots.keys) {
-        let result = access::replay(rec, image, &op)?;
-        ensure!(
-            matches!(result, Declared::Recorded { .. }),
-            "depth read {:#x} was not recorded: {result:?}", op.key
-        );
-    }
+    roots.replay(image, rec)?;
     for (index, writes) in image_writes {
         prepare_mesh_images(rec, image, writes).with_context(|| {
             format!("depth packet {index} material {:#x}", packets[index].item.material)
@@ -113,6 +137,22 @@ mod tests {
     use super::*;
     use ash::vk::Handle;
     use std::sync::Arc;
+
+    #[test]
+    fn shadow_reads_require_nonempty_consistent_output_roots() -> Result<()> {
+        let meshlets = vk::Buffer::from_raw(1);
+        let vertices = vk::Buffer::from_raw(2);
+        assert!(Roots::shadow(&[]).is_err());
+        assert!(Roots::shadow(&[(0, meshlets)]).is_err());
+        assert!(Roots::shadow(&[(30, meshlets), (10, vk::Buffer::null())]).is_err());
+        assert!(Roots::shadow(&[(30, meshlets), (30, vertices)]).is_err());
+        let roots = Roots::shadow(&[(30, meshlets), (10, vertices), (30, meshlets)])?;
+        assert_eq!(roots.keys, [30, 10]);
+        assert!(roots.validate(|_| Some(Resolved::Buffer {
+            owner: "fixture", buffer: meshlets, lease: Arc::new(()),
+        })).is_err());
+        Ok(())
+    }
 
     #[test]
     fn depth_reads_deduplicate_in_first_use_order_and_reject_rebinding() -> Result<()> {

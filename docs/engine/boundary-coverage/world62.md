@@ -4187,3 +4187,27 @@ the 174h bytes. Bindings 10 and 12 use the selected worker rows,
 second rotating root. The four images resolve through the same
 graphics publications as ordinary cascades. This boot stopped before
 recording the indirect tail.
+
+### VS5146 indirect shadow recording
+
+List 7 retains the ordinary prefix and carries its fixed state into the
+selected mode 4 passes. The title loop at 0xAEA35..0xAEA6B selects a
+32-byte bin. The word constructed near 0xAE95C carries the local index
+shifted by 21 and six times the absolute bin. The native CS674 bank
+stores the three mesh dispatch dimensions at byte 16 of each bin.
+The recorder verifies each push and range before entering rendering.
+
+Before recording, recheck the CS674 receipt on the same primary, frame,
+interval and allocation. Its compute-write barrier covers indirect and
+mesh reads. Match the retained geometry ranges to the live output roots,
+reject atlas feedback and retain the descriptor resources and indirect
+bank through command retirement. Each ready bin issues one indirect
+mesh draw. Missing resources or pipelines keep the list partial.
+Whole-atlas completion remains a separate requirement for CS131.
+
+The r54draw stage passed 131 focused and two mounted tests. Normal
+boots r54draw through r54drawh did not select list 7. The earlier
+r54rowse input evidence predates this recorder. Live recording, GPU
+submission and completion of these indirect draws remain unverified.
+The alternate caster at 0x0638A010 remained pending and some runs also
+reported the carried caster at 0x0634FFD0. All stopped at MV-08 row 36.

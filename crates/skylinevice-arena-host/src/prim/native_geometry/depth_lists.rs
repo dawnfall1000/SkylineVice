@@ -76,6 +76,12 @@ pub(super) fn opaque_scissor(
 
 #[path = "depth_reads.rs"]
 mod depth_reads;
+#[path = "shadow_draw.rs"]
+mod shadow_draw;
+#[path = "shadow_roots.rs"]
+mod shadow_roots;
+#[path = "shadow_tail.rs"]
+mod shadow_tail;
 #[path = "depth_record.rs"]
 mod depth_record;
 #[path = "depth_sets.rs"]

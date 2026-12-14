@@ -107,8 +107,9 @@ fn link(packet: &Packet, program: &mesh_route::Program, slot: u16) -> Result<Arc
 }
 
 /// VS5146 consumes two UINT bank views plus CS674's indirect records.
-/// The remaining slots and push fields still belong to the material owner.
+/// The selected output geometry is rechecked before declaring vertex reads.
 pub(super) struct ShadowBins {
+    pub(super) geometry: Option<usize>,
     pub(super) program: Arc<mesh_route::Program>,
     pub(super) link: Arc<NativePassLink>,
     pub(super) plan: BindPlan,
@@ -220,6 +221,7 @@ pub(super) fn shadow_bins(
     let (link, mut plan) = linked_plan(pass, &program)?;
     let user = PassUserData::from_link_bytes(link.user)?;
     let (mut writes, strides) = terrain_banks::claim_shadow(pass.image, &mut plan, &program.pass)?;
+    let selected_geometry = geometry.as_ref().ok().copied();
     let mut inputs = shadow_inputs::resolve(pass.image, geometry, &mut plan, &user);
     writes.extend(inputs.writes);
     // Claim removes the owner entries before registry publication is checked.
@@ -272,6 +274,7 @@ pub(super) fn shadow_bins(
         None => Vec::new(),
     };
     Ok(ShadowBins {
+        geometry: selected_geometry,
         program, link, plan, writes, input_errors: inputs.errors,
         frame, command, indirect, commands, material_offset, pushes,
     })

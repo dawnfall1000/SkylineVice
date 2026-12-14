@@ -546,15 +546,33 @@ pub(crate) fn record(
     if packets.is_empty() {
         return Ok(Outcome::Empty);
     }
-    let draws = record_prepared(ctx, image, raw, fixed, target, &mut packets, 1, &detail)?;
+    let prefix = record_prepared(ctx, image, raw, fixed, target, &mut packets, 1, &detail);
     if let Some((count, plan)) = tail {
-        return Ok(Outcome::Partial {
-            draws,
-            reason: format!(
-                "mode4 tail pending 00312A10 execution for {count} materials, mode0 draws={draws} recorded {plan}"
-            ),
+        let draws = match prefix {
+            Ok(n) => n,
+            Err(error) if error.is::<cascade_draw::MissingDraw>() => 0,
+            Err(error) => return Err(error),
+        };
+        let command = *ctx.segment().context("missing shadow tail segment")?;
+        let tail = shadow_tail::record(m, image, command, target, raw, fixed, &plan)?;
+        let total = draws + tail;
+        if draws != packets.len() || tail != plan.hits.iter().map(|h| h.blocks as usize).sum::<usize>()
+            || plan.hits.len() != count || plan.hits.iter().any(|h| h.blocks == 0)
+        {
+            return Ok(Outcome::Partial {
+                draws: total,
+                reason: format!(
+                    "mode4 incomplete materials={count} mode0={draws}/{} indirect={tail} {plan}",
+                    packets.len()
+                ),
+            });
+        }
+        observe_once("cascade VS5146 tail recorded", obj as u64, || {
+            format!("proxy={obj:#x} job={} mode0={draws} indirect={tail} {plan}", p.job)
         });
+        return Ok(Outcome::Recorded(total));
     }
+    let draws = prefix?;
     if let Some(table) = table {
         eprintln!(
             "SkylineVice carried caster obj={obj:x} drawable={drawable:x} poses={} draws={draws} recorded",
