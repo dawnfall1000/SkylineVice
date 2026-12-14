@@ -2,6 +2,32 @@
 
 Use the [current coverage workflow](../../howto/shader-coverage.md) before verification boots. Uncovered sites guide investigation. Dispatcher interception alone earns no coverage. The historical results below used earlier rules.
 
+## December 14 checkpoint
+
+**54.65% static coverage** on PS5 retail 1.00. The world72zwide census covered 2,796 of 5,116 sites. The 2,320 remaining sites reach 416 entry points. The executable was unchanged from world72zmember. Seven verified native replacements accounted for the additional 80 sites. Another 26 previously covered sites changed attribution to the caller.
+
+| Static evidence | Sites |
+| --- | ---: |
+| Whole callee entry | 1,148 |
+| Whole caller entry | 62 |
+| Direct site arm | 116 |
+| Verified internal cuts | 1,425 |
+| Reviewed stock CPU or guarded paths | 45 |
+| Uncovered | 2,320 |
+
+The [site review](r54wide-sites.tsv) contains the original 2,400 gaps, partitioned into 509 MainView, 453 temporal and 1,438 other sites. Owner candidates and review classifications are static leads. Use the final census column for coverage. The [inline slot scan](r54wide-slots.tsv) records the 283 remaining release sites. Blank fields mean unresolved. The [engine notes](world62.md#alternate-transforms-and-renderer-entry-audit) explain the slot analysis, transform selection and outstanding cascade work.
+
+The last normal boot recorded 191, 107, 507 and 247 shadow draws. Five skipped slice 2 proxies prevented a complete depth receipt for MV-08 row 36. No GPU completion or visible world frame was established. The later parent and inline transform paths have focused test coverage only. The strict archive and contract checks used the existing boot window. The historical observer fixture was absent. The current PE retains the original 05309A50 prologue and the census awards it no whole-caller credit.
+
+The PS5 [annotation table](r54wide-names.tsv) and [fresh IDA readback](r54wide-verify.tsv) cover 23 addresses. Nineteen names changed. Four entries keep existing names or use comments, including the slot inside the data item at 0D42B1B8. The private and canonical database files differed in binary hash. Their annotation reports matched byte for byte, and all 23 reopened names and comment pairs passed. No Scarlett findings changed.
+
+| Input | SHA-256 |
+| --- | --- |
+| Original PS5 ELF | `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a` |
+| Staged PE | `1470de42d4304ba06b886f92830e52cc755ad138a582cb188af36bbc83c5d3d7` |
+| Prior PS5 IDA | `8984b41957c0f475decb79c1da377863ddac6302a47646d16519a2cf8bce0f33` |
+| Reopened PS5 IDA | `a67dc8c78d1facdd389de748613ff461c950eef59b806f7707e3750bf903e009` |
+
 ## Historical baseline (2026-12-10)
 
 ## Inputs and tool

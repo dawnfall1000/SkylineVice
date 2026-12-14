@@ -8,8 +8,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Furthest boot** - [world72zfc](docs/engine/boundary-coverage/world62.md#independent-world-draw-submission) recorded 1,036 shadow draws over four slices and 959 job 65 depth draws. Fourteen unresolved proxies were skipped. Loading artwork remains visible.
-- **Latest** - MV-08 row 36 resolves its depth source and four storage views. Implement CS131 min/max recording and the early classifier with verified dependencies. World submission remains unverified.
+- **Renderer paused at 54.65%** on December 14. The [entry audit](docs/engine/boundary-coverage/README.md#december-14-checkpoint) covers 2,796 of 5,116 static sites. The remaining 2,320 sites reach 416 entries.
+- **Latest normal boot** [world72zmember](docs/engine/boundary-coverage/world62.md#alternate-transforms-and-renderer-entry-audit) recorded 1,052 shadow draws. Five skipped proxies left cascade slice 2 incomplete. MV-08 row 36 stopped before CS131. Loading artwork was visible. World submission and visible 3D remain unverified.
+- **Resume** with the alternate child callbacks, materials and depth writer receipt. Parent and inline child transforms have focused tests only. Trace the full producer paths statically before a combined verification boot.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 - Paused renderer checkpoint and PS5 IDA closeout
+- [December 14 handoff](docs/engine/boundary-coverage/world62.md#december-14-closeout) records 54.65% static coverage and the incomplete slice 2 depth receipt. No new boot during closeout.
+- Verified 23 PS5 annotations after reopening, refreshed eight replicas and synced Zword revision 102. Hex-Rays regenerated 19 bodies and two header-only fallbacks.
 
 ### 2026-12-14 - Renderer entry audit and alternate transforms
 - [world72zwide](docs/engine/boundary-coverage/world62.md#alternate-transforms-and-renderer-entry-audit) covered 2,796/5,116 sites (54.65%), with 2,320 remaining. The 80-site increase comes from seven verified existing native entries on the world72zmember PE. Same-image archive audit and contract receipt passed.

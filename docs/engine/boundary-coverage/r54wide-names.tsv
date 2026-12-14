@@ -1,0 +1,24 @@
+va	name	kind	comment
+00330780	BuildAlternateMemberTransformPair	function	Item+5D bit 3 and member+38 equal to -1 preserve the incoming pair. Bit 1 selects a separate special route. The ordinary route reads member+58 for current and previous transforms.
+00330901	LoadOrdinaryMemberTransformPair	code	List at item+70 selects the indexed member. A null transform source supplies identity matrices. Otherwise two 48-byte records supply basis rows and translation. XY sector conversion truncates and packs signed words.
+003324B0	DispatchAlternateChildModels	function	Input 1 cascade path. Bit 15 selects the full model walk. Otherwise indices at shifts 0, 3 and 6 are dispatched in order. The transform arguments are current then previous.
+00332C09	DispatchFirstAlternatePackedModel	code	First of three calls to 00316860. The packed selector is distinct from the LOD lane.
+00332C49	DispatchSecondAlternatePackedModel	code	Second 3-bit index in the alternate child packed selector.
+00332C83	DispatchThirdAlternatePackedModel	code	Third 3-bit index in the alternate child packed selector.
+00332CB8	WalkAllAlternateChildModels	code	Full-model arm to 00309B60. Ordinary member callbacks use FFFF.
+003168B4	CheckAlternatePackedIndexSentinel	code	Index seven skips the model. The subsequent lane count and null model checks also precede range selection.
+03749675	BuildSelectedShadowMemberPair	code	After the virtual member predicate, 00330780 receives item, current and previous outputs and the member index.
+037496D1	DispatchSelectedShadowMember	code	Dispatches the selected drawable with the member transform pair and full model selector. A candidate alone does not establish material or depth output.
+0638B319	SelectAlternateParentCurrentTransform	code	Cascade jobs 23 through 26 select parent+150h when TLS-1304h is nonzero and parent+1A0h bit 0 is set. Otherwise use parent+40h.
+0638B35F	SelectAlternateParentPreviousTransform	code	Parent+374h bit 7 uses raw +80h. Otherwise call slot +C0h. 0634FF60 decodes the scale fields for the verified method only.
+0638B474	DispatchScopedAlternateShadowChildren	code	Passes the current and previous matrices in RDX and RCX to 0638B780 inside the state scope.
+0638B517	DispatchAlternateShadowChildrenDirect	code	Second call to 0638B780 passes the same ordered pair from the parent stack.
+0638B780	DispatchAlternateShadowChildGroups	function	Walks parent groups and eligible components. Calls +D8h gate before +40h with the two parent matrices forwarded in RCX and R8.
+07D14AB0	DrawFirstAlternateShadowBlock	code	07D12840 receives parent+1A8h separately from the two matrix pointers passed on the stack.
+07D129A9	SelectAlternateChildInlineMatrices	code	Child+29Ch bit 0 replaces both inherited transforms with +140h and +180h. Pack XY sectors independently and clear the fourth component of basis rows one and two.
+07D12FBF	DispatchAlternateShadowBlockModels	code	003324B0 receives the current matrix at rbp-70h and previous at rbp-B0h.
+07D130B0	DispatchAlternateShadowIndexedModels	code	This alternate dispatch also passes current then previous, with the flag argument set to one.
+0369EE5F	ReleasePriorMainViewTextureSlot	code	Texture slot word 0D42B1D0. Compare 0369EE3A, publish 0369EE41, dirty 0369EE5B then 0092E0D0. The pending word clears at 0369EE64. A leaf-only replacement leaves caller context accesses.
+03838E9D	ReleasePriorTemporalConstantSlot	code	Constant slot word 0B3D181A. Compare 03838E6C, publish 03838E87, dirty 03838E99 then 009308D0. Pending clear at 03838EA2. Preserve any newly published binding.
+0D42B1D0	MainViewTextureSlotWord_0369EE27	data	Observed word load at 0369EE27. Upper bits select the texture index and low two bits select the dirty lane. Resource identity is unresolved.
+0B3D181A	TemporalConstantSlotWord_03838E4F	data	Observed word load at 03838E4F. The shifted index selects the constant table and the low two bits select the dirty lane. No inferred resource name.

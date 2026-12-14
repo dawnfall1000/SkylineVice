@@ -193,8 +193,9 @@ va	kind	text
 00329DB0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.shader: renderer grcore.shader function (placeholder name: role not decompiled) (evidence: graph-neighbour renderer seeds 00329E30 | inside renderer run (HMM over address order; local signal R, score 4.89, global 0.192))\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Quote-aware base name hash accumulator passed to 00329E30; no finalization before the call.
 00329E30	func_rpt	rmap r63: rmap[globals|inferred] grcore.shader: Writes or atomically updates g_RetailTechniqueGroupCount (evidence: 0032AC9A W/rip 0E3F2080)\nrmap[scarlett-match|inferred] render.scene: existing PS5 name; Scarlett counterpart 5523FD0 (evidence: Scarlett RVA 5523FD0 match seed(w=10.0); callgraph agree/disagree 0/0; shared strings: preskinnedtessellatedmeshlets | preskinnedtessellatedsetup | skinnedtessellatedrigid | skinnedtessellatedrigidmeshlets)\nrmap[sweep-00|verified] grcore.shader: existing analyst name kept (evidence: existing name LookupOrRegisterRetailTechniqueGroup; refs g_RetailTechniqueGroupCount@0E3F2080; refs g_RetailTechniqueGroupRows@0E3F2090 | called by ConfigureRetailCascadeLightingFromSettings@02F2F9A0; called by Initializ)\nreconcile_20261211 [5f708383fb04] | Preserve existing meaningful name; EDI unfinished u32 name accumulator, EAX first matching/append row; 20 hashes precede plain count store0032AC9A, no lock. Source: profile-closure.md.\nreconcile_20261211 [049819f1f632; 6693dea0fab0] | Existing name. EDI unfinished name hash; first row matching finalized slot-0 hash wins. On miss writes 20 finalized base-plus-suffix hashes and publishes row count; returns profile index.
 0032AF00	func_rpt	world72zey [462e639bf11d:9] | Requires child+11Ch bit zero. Child+70h list. Test member+8Ch low three bits for two before dispatch through child vtable+130h.
+00330780	func_rpt	r54wide [de2942295d85:2] | Item+5D bit 3 and member+38 equal to -1 preserve the incoming pair. Bit 1 selects a separate special route. The ordinary route reads member+58 for current and previous transforms.
 00331EB0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x1221C,+0x1228C,+0x123B0 (evidence: accesses renderer-context fields +0x1221C,+0x1228C,+0x123B0)
-003324B0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x125D0,+0x125D1,+0x125D2 (evidence: accesses renderer-context fields +0x125D0,+0x125D1,+0x125D2 | graph-neighbour renderer seeds 00329E30)\nworld72zey [462e639bf11d:8] | Check LOD and model list. Three packed indices through 00316860 or negative selector through 00309B60. Job 25 bypasses technique override.
+003324B0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x125D0,+0x125D1,+0x125D2 (evidence: accesses renderer-context fields +0x125D0,+0x125D1,+0x125D2 | graph-neighbour renderer seeds 00329E30)\nworld72zey [462e639bf11d:8] | Check LOD and model list. Three packed indices through 00316860 or negative selector through 00309B60. Job 25 bypasses technique override.\nr54wide [de2942295d85:4] | Input 1 cascade path. Bit 15 selects the full model walk. Otherwise indices at shifts 0, 3 and 6 are dispatched in order. The transform arguments are current then previous.
 00333060	func_rpt	reconcile_20261211 [8c62022f45f6] | Static role/alias: AppendOuterKeyMaskChildRow. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
 00341DE0	func_rpt	rmap r63: rmap[sweep-00|inferred] render.ui: renderer render.ui function (placeholder name: role not decompiled) (evidence: called by BuildRetailUiMovieLayerWrappedRecord@051E2B80 | graph-neighbour renderer seeds 051E2B80)
 00346280	func_rpt	rmap r63: rmap[phases|inferred] render.phase: RenderPhaseType60 vslot 12 of 0A1BB0A0 (evidence: slot12 (+0x60): base impl 06447AB0 memcpy(this+32, owner+16, 1840) = per-phase viewport sync; called directly by scheduler tasks 06216150/06221170/0622EE90/062341C0)\nrmap[sweep-00|inferred] render.post: renderer render.post function; refs TemporalReconstructionInputReference08@0BF1A428 (evidence: refs TemporalReconstructionInputReference08@0BF1A428 | vtable/table member @0A1BB0A0)
@@ -4113,6 +4114,7 @@ va	kind	text
 0637DDB0	func_rpt	rmap r63: rmap[environment|verified] render.scene: existing; trailmaprender (snow/mud trail map) (evidence: string trailmaprender; caller 064D2A90)\nrmap[effects|inferred] render.particles: Compares drawable/material shader-effect name hashes: trailmapCompute(CF1931CA); selects techniques TrailMapDeepSurfaceExplosionCircle,TrailMapBlit,TrailMapDeepSurfaceMudCircle,TrailMapDeepSurfaceCircle,TrailMapPathSegment,TrailMapGrassBitmapShape,TrailMapTrianglesMaxDepthAndType,deepsurface_pxm_uav_draw (evidence: imm hash at 0637E4C9, 0637E7E1, 0637E49E, 0637E473, 0637E51F, 0637E81F)\nrmap[globals|inferred] unknown-renderer: Writes or atomically updates ThreadResourcePathScratch, ThreadResourcePathScratchInitialized (evidence: 06380651 W/tls -0xCE0; 06380659 W/tls -0xCD8)\nrmap[scarlett-match|inferred] grcore.shader: existing PS5 name; Scarlett counterpart 0CCB860 (evidence: Scarlett RVA 0CCB860 match seed(w=43.11); callgraph agree/disagree 3/5; shared strings: trailmaprender)
 0638A010	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | alternate scene with early job filter; retail RELA slot +0x30 at 0A38BEA8; ELF 0638A01D-0638A050; preserve meaningful existing name as appropriate\nworld72zeo [de4c7d1eb8e5:8] | 0023CC20 current resource declarations precede the draw gate. Jobs 23 through 26 enter 0638A060. World72zeo observed kind 0 and 3 with proxy LOD disabled.
 0638A060	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | shared alternate model/material driver; retail RELA slot +0x30 at 0A38C068; :396-415,596-664,732-1050; ELF 0638A223/0638A30E/0638B474/0638B55D; preserve meaningful existing name as appropriate
+0638B780	func_rpt	r54wide [de2942295d85:16] | Walks parent groups and eligible components. Calls +D8h gate before +40h with the two parent matrices forwarded in RCX and R8.
 0638C450	func_rpt	reconcile_20261211 [8c62022f45f6] | Static role/alias: MutateAlternateProxyWrapper. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
 0638CCD0	func_rpt	reconcile_20261211 [8c62022f45f6] | Static role/alias: RebuildAlternateProxyChildren. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
 0638F950	func_rpt	reconcile_20261211 [6693dea0fab0; d2bf1efcb167] | companion geometry/material and explicit draw; retail RELA slot +0x30 at 0A1B90B8; :104-118; ELF 0638F9A3/0638F9B7/0638FEB5/063900DF; preserve meaningful existing name as appropriate
@@ -21946,7 +21948,7 @@ va	kind	text
 0031629F	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003162E0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00316882	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
-003168B4	line_rpt	world72zey [462e639bf11d:11] | Skip sentinel seven, reject out-of-range index and null model before querying the child.
+003168B4	line_rpt	world72zey [462e639bf11d:11] | Skip sentinel seven, reject out-of-range index and null model before querying the child.\nr54wide [de2942295d85:9] Role/alias: CheckAlternatePackedIndexSentinel. | Index seven skips the model. The subsequent lane count and null model checks also precede range selection.
 00316AC2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00316AEE	line_rpt	jumptable 00000000003170EC default case\njumptable 0000000000317196 default case
 00316B21	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -22161,6 +22163,7 @@ va	kind	text
 0032E55D	line_rpt	r54alt [b591b65e3d80:3] | Null or stale primary at 0032B363..3D7 still continues to 0032B4F0 with state 3 and a null primary. Preserve member eligibility.
 0032F64F	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
 00330634	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+00330901	line_rpt	r54wide [de2942295d85:3] | List at item+70 selects the indexed member. A null transform source supplies identity matrices. Otherwise two 48-byte records supply basis rows and translation. XY sector conversion truncates and packs signed words.
 00330BAB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003310A0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00331410	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -22176,6 +22179,10 @@ va	kind	text
 00332746	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003328C8	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Scope alternate profile and old-current fallback; exit at 00332CEE clears enable and restores previous current.
 00332B8D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+00332C09	line_rpt	r54wide [de2942295d85:5] | First of three calls to 00316860. The packed selector is distinct from the LOD lane.
+00332C49	line_rpt	r54wide [de2942295d85:6] | Second 3-bit index in the alternate child packed selector.
+00332C83	line_rpt	r54wide [de2942295d85:7] | Third 3-bit index in the alternate child packed selector.
+00332CB8	line_rpt	r54wide [de2942295d85:8] | Full-model arm to 00309B60. Ordinary member callbacks use FFFF.
 00332EDD	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 00332EF9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 00333002	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -140867,6 +140874,7 @@ va	kind	text
 0369EA0F	line_rpt	world66y [99c0aba52ca4:10] | Use view +8h as resource, low six bytes at +12h as range, kind 83h. Rejoin 0369EA14 with or without a declaration.
 0369EA14	line_rpt	world66x [199465fd600f:3] | 0369E9F0 branches to this call. Both sides invoke 06511AC0 before the next range.
 0369ED2C	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
+0369EE5F	line_rpt	r54wide [de2942295d85:21] | Texture slot word 0D42B1D0. Compare 0369EE3A, publish 0369EE41, dirty 0369EE5B then 0092E0D0. The pending word clears at 0369EE64. A leaf-only replacement leaves caller context accesses.
 0369F155	line_rpt	load_published_render_configuration_for_draw_context. Reads 0x0D42B1F8 and passes it with technique data and context to 0x0197A7F0. Exact startup key hits remain unobserved.
 0369F4D3	line_rpt	world72p [cd95294084aa:5] | Range 68. Calls 0195B800 mode 3 with BF69330 view cell and 062C8590. Snap origin floor(4*xy-128)/4 from [BF69318]+90h. Scale 1/64, depth endpoints -10 and 100.
 0369F553	line_rpt	world72p [cd95294084aa:6] | Whole registered backing of BF69330 with access 83h when BF5F4DC equals one, BF5F4DE bit zero set and BF5F4F0 ordered below one.
@@ -142354,6 +142362,8 @@ va	kind	text
 03748A9D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03748BF5	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 037492BB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+03749675	line_rpt	r54wide [de2942295d85:10] | After the virtual member predicate, 00330780 receives item, current and previous outputs and the member index.
+037496D1	line_rpt	r54wide [de2942295d85:11] Role/alias: DispatchSelectedShadowMember. | Dispatches the selected drawable with the member transform pair and full model selector. A candidate alone does not establish material or depth output.
 037497B0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 037499C2	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 03749B02	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -144377,6 +144387,7 @@ va	kind	text
 03837EA9	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40
 03838852	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 038389B7	line_rpt	GuardRetailSceneDependentRecordRead. Stage guard before a stock record read. No execution observed in pass 4.
+03838E9D	line_rpt	r54wide [de2942295d85:22] | Constant slot word 0B3D181A. Compare 03838E6C, publish 03838E87, dirty 03838E99 then 009308D0. Pending clear at 03838EA2. Preserve any newly published binding.
 0383902B	line_rpt	GuardRetailTaaUtilitiesRecording. Static later shader binding guard. No TAA utilities dispatch was captured.
 03839CEC	line_rpt	track_motion_for_taa_utilities. Records motion input resource access before the TAA utilities dispatch.
 03839DBF	line_rpt	track_scene_depth_for_taa_utilities. Records scene-depth input resource access on the same compute path.
@@ -234578,7 +234589,11 @@ va	kind	text
 0638A50E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0638ABA4	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0638B152	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0638B319	line_rpt	r54wide [de2942295d85:12] | Cascade jobs 23 through 26 select parent+150h when TLS-1304h is nonzero and parent+1A0h bit 0 is set. Otherwise use parent+40h.
+0638B35F	line_rpt	r54wide [de2942295d85:13] | Parent+374h bit 7 uses raw +80h. Otherwise call slot +C0h. 0634FF60 decodes the scale fields for the verified method only.
+0638B474	line_rpt	r54wide [de2942295d85:14] | Passes the current and previous matrices in RDX and RCX to 0638B780 inside the state scope.
 0638B4A6	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0638B517	line_rpt	r54wide [de2942295d85:15] | Second call to 0638B780 passes the same ordered pair from the parent stack.
 0638B5F7	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0638B741	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0638B794	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -300550,9 +300565,12 @@ va	kind	text
 07D11E49	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 07D11FC0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 07D12854	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+07D129A9	line_rpt	r54wide [de2942295d85:18] | Child+29Ch bit 0 replaces both inherited transforms with +140h and +180h. Pack XY sectors independently and clear the fourth component of basis rows one and two.
 07D12DBD	line_rpt	r54alt [b591b65e3d80:5] | Positive root radius. Child+29Ch bit 10 OR stack record byte +24h equals one selects owner+D8h index with FFFF mapped to zero. Drawable stride 110h.
 07D12EC7	line_rpt	r54alt [b591b65e3d80:6] | Signed count owner+34h. Unless parent+B06h bit 5, set bits at parent+298h skip individual members.
 07D12F22	line_rpt	r54alt [b591b65e3d80:7] | Parent+218h bit i chooses one of two u16 indices at owner member table+22h+i*70h. FFFF skips. Root+index*110h reaches 003324B0 with signed lane.
+07D12FBF	line_rpt	r54wide [de2942295d85:19] | 003324B0 receives the current matrix at rbp-70h and previous at rbp-B0h.
+07D130B0	line_rpt	r54wide [de2942295d85:20] | This alternate dispatch also passes current then previous, with the flag argument set to one.
 07D130C0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 07D13437	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 07D13494	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -300570,6 +300588,7 @@ va	kind	text
 07D14750	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 07D148A4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 07D148ED	line_rpt	world72zet [2a48a0078b71:9] | Parent +374h bit six must be set before the child selects its per-pass data.
+07D14AB0	line_rpt	r54wide [de2942295d85:17] | 07D12840 receives parent+1A8h separately from the two matrix pointers passed on the stack.
 07D14F40	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 07D152E1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 07D15662	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -360170,6 +360189,7 @@ va	kind	text
 0B3D13F8	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/post/startup_postfx_splines.rs:37 (GUEST_PHASE_RVA)
 0B3D1810	line_rpt	TaaUtilitiesShaderSet. Named shader set published here and used on the earlier depth/motion compute branch.\nrmap r63: rmap[effects|verified] render.post: Effect object pointer for "taa_utilities" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 029A20ED; 9 code readers)\nrmap[sweep-90|verified] render.post: Named shader set published here and used on the earlier depth/motion compute branch. (evidence: ELF RIP xref 029A20F2; IDA refs 029A20F2, 029A2106, 0383902B (RenderFrameWithTemporalReconstruction), 03839684 (RenderFrameWithTemporalReconstruction))
 0B3D1818	line_rpt	TaaUtilitiesTechniqueIndex. Byte technique index for hash 0xE3981F81.\nrmap r63: rmap[sweep-90|verified] render.post: Byte technique index for hash 0xE3981F81. (evidence: ELF RIP xref 029A2141; IDA refs 029A2141, 0383903E (RenderFrameWithTemporalReconstruction), 03839697 (RenderFrameWithTemporalReconstruction), 0383A145 (RenderFrameWithTemporalReconstruction))
+0B3D181A	line_rpt	r54wide [de2942295d85:24] | Observed word load at 03838E4F. The shifted index selects the constant table and the low two bits select the dirty lane. No inferred resource name.
 0B3D2128	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte_B3D2128; read by 029934D0 and 9 inline copies: with E3BDD41==0 selects B3D2130 as mode. BSS; no writer found in 03837D00 (comments.tsv r66 note). Evidence 029934D0.c:14-17\nreconcile_20261211 [f378ae3340f9]
 0B3D212C	line_rpt	rmap r63: rmap[post|verified] render.post: cached capability bits (0x10 PSML, 0x20 TAA2) (evidence: written in RetailRendererColdInit/2AFC120 from 2AFC290)\nr340 [renderer-decomp/names-queue.tsv] Role/alias: ReconstructionCapabilityFlagsCache. | cache written by QueryTemporalReconstructionCapabilityFlags 02AFC290; bit 0x10 = PSML usable (top-post, observed) [rdecomp top-post]
 0B3D2130	line_rpt	SelectedTemporalReconstructionMode. Mode publication after hardware-gated selection. Verified non-Trinity arm seeds 6. Live selection is unobserved.\nrmap r63: rmap[sweep-90|verified] render.post: Mode publication after hardware-gated selection. Verified non-Trinity arm seeds 6. Live selection is unobserved. (evidence: ELF RIP xref 064B09E9; IDA refs 000F2B6A (EmitRetailComputeDispatchStateFlush_F22A0), 000F304E (EmitRetailComputeDispatchStateFlush_F22A0), 000F39AE (EmitRetailComputeDispatchStateFlush_F22A0), 000F3FD3 (EmitRetailComput)
@@ -360942,6 +360962,7 @@ va	kind	text
 0D3F8E10	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_decal_standard_new" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C6AE41; 17 code readers)
 0D41F8D8	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "vfx_trail" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C655F1; 12 code readers)
 0D42B030	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "weatherparticle" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C5585E; 36 code readers)\nr340 [renderer-decomp/names-queue.tsv] | effect pointer; 11 sites in 0014D220 [rdecomp top-water-sky-particles]
+0D42B1B8	line_rpt	r54wide [de2942295d85:23] 0D42B1D0 (+0x18) Role/alias: MainViewTextureSlotWord_0369EE27. | Observed word load at 0369EE27. Upper bits select the texture index and low two bits select the dirty lane. Resource identity is unresolved.
 0D42B1F8	line_rpt	PublishedRenderConfigurationForDrawContext. Returned identity published by 0x02523049 and consumed at 0x0369F155.\nrmap r63: rmap[sweep-90|verified] grcore.state: Returned identity published by 0x02523049 and consumed at 0x0369F155. (evidence: ELF RIP xref 02523049; IDA refs 02523049, 0369F155, 081CC2F8)
 0D42BEC0	line_rpt	rmap r63: rmap[grmodel|verified] render.particles: Previous/new texture pointer for the per-source curve table (evidence: 03C58472 loads previous object argument and 03C58482 stores result of 01BCBCD0.)
 0D42C070	line_rpt	rmap r63: rmap[effects|verified] render.particles: Effect object pointer for "PlaneTrails" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03C618CF; 3 code readers)

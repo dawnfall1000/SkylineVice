@@ -6026,6 +6026,8 @@ va	name	kind
 0032E55D	ContinueAlternateMemberWithoutPrimary	code
 0032F64F	PublishWorldBatchTechniqueProfileOverrideThird	code
 00330634	call_sceKernelWaitSema_330634	code
+00330780	BuildAlternateMemberTransformPair	function
+00330901	LoadOrdinaryMemberTransformPair	code
 00330BAB	reference___stack_chk_guard_330bab	code
 003310A0	reference___stack_chk_guard_3310a0	code
 00331410	call___stack_chk_fail_331410	code
@@ -6042,6 +6044,10 @@ va	name	kind
 00332746	reference___stack_chk_guard_332746	code
 003328C8	PublishSiblingWorldBatchTechniqueProfileOverride	code
 00332B8D	reference___stack_chk_guard_332b8d	code
+00332C09	DispatchFirstAlternatePackedModel	code
+00332C49	DispatchSecondAlternatePackedModel	code
+00332C83	DispatchThirdAlternatePackedModel	code
+00332CB8	WalkAllAlternateChildModels	code
 00332EDD	call___stack_chk_fail_332edd	code
 00332EF9	reference___stack_chk_guard_332ef9	code
 00333002	reference___stack_chk_guard_333002	code
@@ -90077,6 +90083,7 @@ va	name	kind
 0369EA0F	DeclareMainViewWaterCallerRange	code
 0369EA14	CallMainViewWaterTargetSubpasses	code
 0369ED2C	call_sceAgcCbReleaseMem_369ed2c	code
+0369EE5F	ReleasePriorMainViewTextureSlot	code
 0369F155	load_published_render_configuration_for_draw_context	code
 0369F4D3	RenderMainViewWaterGridViewport	code
 0369F553	DeclareMainViewWaterGridResult	code
@@ -91413,6 +91420,7 @@ va	name	kind
 03748BF5	call___stack_chk_fail_3748bf5	code
 037492A0	DrawAlternateMemberWithPrimaryFallback	function
 037492BB	reference___stack_chk_guard_37492bb	code
+03749675	BuildSelectedShadowMemberPair	code
 037497B0	reference___stack_chk_guard_37497b0	code
 037499C2	reference___stack_chk_guard_37499c2	code
 03749B02	call___stack_chk_fail_3749b02	code
@@ -93197,6 +93205,7 @@ va	name	kind
 03837EA9	call_sceAgcCbReleaseMem_3837ea9	code
 03838852	call_memset_3838852	code
 038389B7	GuardRetailSceneDependentRecordRead	code
+03838E9D	ReleasePriorTemporalConstantSlot	code
 0383902B	GuardRetailTaaUtilitiesRecording	code
 03839CEC	track_motion_for_taa_utilities	code
 03839DBF	track_scene_depth_for_taa_utilities	code
@@ -169318,9 +169327,14 @@ va	name	kind
 0638A488	reference___stack_chk_guard_638a488	code
 0638A4A2	reference___stack_chk_guard_638a4a2	code
 0638A50E	reference___stack_chk_guard_638a50e	code
+0638B319	SelectAlternateParentCurrentTransform	code
+0638B35F	SelectAlternateParentPreviousTransform	code
+0638B474	DispatchScopedAlternateShadowChildren	code
 0638B4A6	reference___stack_chk_guard_638b4a6	code
+0638B517	DispatchAlternateShadowChildrenDirect	code
 0638B5F7	call___stack_chk_fail_638b5f7	code
 0638B741	reference___stack_chk_guard_638b741	code
+0638B780	DispatchAlternateShadowChildGroups	function
 0638B794	reference___stack_chk_guard_638b794	code
 0638B820	call_memcpy_638b820	code
 0638B88A	call_memcpy_638b88a	code
@@ -219680,9 +219694,12 @@ va	name	kind
 07D12110	IsPrimaryDeferredProxyChildEligible	function
 07D12840	DrawAlternateShadowOwner	function
 07D12854	reference___stack_chk_guard_7d12854	code
+07D129A9	SelectAlternateChildInlineMatrices	code
 07D12DBD	SelectAlternatePositiveRadiusDrawable	code
 07D12EC7	BeginAlternateIndexedDrawables	code
 07D12F22	SelectAlternateIndexedDrawable	code
+07D12FBF	DispatchAlternateShadowBlockModels	code
+07D130B0	DispatchAlternateShadowIndexedModels	code
 07D130C0	reference___stack_chk_guard_7d130c0	code
 07D13437	call___stack_chk_fail_7d13437	code
 07D13494	reference___stack_chk_guard_7d13494	code
@@ -219693,6 +219710,7 @@ va	name	kind
 07D14890	DrawAlternateShadowChildBlocks	function
 07D148A4	reference___stack_chk_guard_7d148a4	code
 07D148ED	TestAlternateParentDrawEnable	code
+07D14AB0	DrawFirstAlternateShadowBlock	code
 07D14F40	call___stack_chk_fail_7d14f40	code
 07D151E0	HasDeferredProxyChildTypeTwoRecord	function
 07D152E1	reference___stack_chk_guard_7d152e1	code
@@ -269741,6 +269759,7 @@ va	name	kind
 0B3D13F8	PostfxSplinesGuestPhaseRva	data
 0B3D1810	TaaUtilitiesShaderSet	data
 0B3D1818	TaaUtilitiesTechniqueIndex	data
+0B3D181A	TemporalConstantSlotWord_03838E4F	data
 0B3D2128	TemporalReconstructionOverrideEnableByte	data
 0B3D212C	g_TemporalReconstructionCapabilityFlags	data
 0B3D2130	SelectedTemporalReconstructionMode	data
