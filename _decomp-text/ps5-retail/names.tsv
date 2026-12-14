@@ -5882,6 +5882,7 @@ va	name	kind
 00316600	UpdateModelGeometryContextState	function
 00316860	ProcessSceneModelRenderBatches	function
 00316882	reference___stack_chk_guard_316882	code
+003168B4	TestPackedChildModelIndex	code
 00316AC2	reference___stack_chk_guard_316ac2	code
 00316AEE	def_3170EC	code
 00316B21	reference___stack_chk_guard_316b21	code
@@ -5926,7 +5927,14 @@ va	name	kind
 0031E413	call___stack_chk_fail_31e413	code
 0031E420	DrawSceneCarriedModelCandidates	function
 0031E438	reference___stack_chk_guard_31e438	code
+0031E505	BindCarriedModelPoseTables	code
+0031E84E	LoadCarriedOwnerDrawable	code
+0031EFB2	ReadCarriedModelPoseIndex	code
+0031F060	ComposeCarriedModelPose	code
+0031F5BE	PublishCarriedRawModelTransform	code
 0031F627	def_31F515	code
+0031F8DA	DrawCarriedModelPrefix	code
+0031F934	DrawCarriedModelTail	code
 00320F88	reference___stack_chk_guard_320f88	code
 00320FAB	call___stack_chk_fail_320fab	code
 00322D80	DrawDrawableModelLod	function
@@ -5985,7 +5993,10 @@ va	name	kind
 0032AC9A	PublishTechniqueProfileCountAfterRow	code
 0032ACC1	reference___stack_chk_guard_32acc1	code
 0032AEEC	call___stack_chk_fail_32aeec	code
+0032AF00	DrawAlternateChildMembers	function
 0032AF14	reference___stack_chk_guard_32af14	code
+0032AF5A	TestAlternateMemberDrawEnable	code
+0032B311	SelectAlternateChildMember	code
 0032BD34	reference___stack_chk_guard_32bd34	code
 0032D8CC	PublishWorldBatchTechniqueProfileOverride	code
 0032DFA7	PublishWorldBatchTechniqueProfileOverrideSecond	code
@@ -6000,6 +6011,7 @@ va	name	kind
 00331594	reference___stack_chk_guard_331594	code
 00331AFF	reference___stack_chk_guard_331aff	code
 00331D72	call___stack_chk_fail_331d72	code
+003324B0	DispatchAlternateChildModels	function
 003324C4	reference___stack_chk_guard_3324c4	code
 0033260F	reference___stack_chk_guard_33260f	code
 0033263C	reference___stack_chk_guard_33263c	code
@@ -52406,9 +52418,12 @@ va	name	kind
 01F1E17F	reference___stack_chk_guard_1f1e17f	code
 01F1E194	reference___stack_chk_guard_1f1e194	code
 01F1E21A	call___stack_chk_fail_1f1e21a	code
+01F1E950	SelectSpatialProxyDrawMode	function
 01F1EC5B	call_memcpy_1f1ec5b	code
+01F1ED91	SelectSpatialPrefixAndTailModeZero	code
 01F1EE52	call___cxa_guard_acquire_1f1ee52	code
 01F1EE96	call___cxa_guard_release_1f1ee96	code
+01F1EFDC	SkipSpatialProxyDraw	code
 01F1F4A0	call_memcpy_1f1f4a0	code
 01F1F8C1	reference___stack_chk_guard_1f1f8c1	code
 01F1FE3E	call___stack_chk_fail_1f1fe3e	code
@@ -67685,6 +67700,7 @@ va	name	kind
 028AC683	call___stack_chk_fail_28ac683	code
 028AC9A0	ProxyPublishPreDrawState	function
 028AC9B4	reference___stack_chk_guard_28ac9b4	code
+028ACBB0	PrepareProxyCullBindingsBeforeDraw	code
 028ACC8F	reference___stack_chk_guard_28acc8f	code
 028ACE35	BindResolvedTerrainItemInputs	code
 028ACE3E	BindMissingTerrainItemDefaults	code
@@ -148486,6 +148502,7 @@ va	name	kind
 0572E5EC	call___cxa_guard_release_572e5ec	code
 0572E611	reference___stack_chk_guard_572e611	code
 0572E872	call___stack_chk_fail_572e872	code
+0572EA20	GetSpatialShadowComponentType	function
 0572EAD0	GetWorldRegistryExtensionType13	function
 05731224	call_memcpy_5731224	code
 05731404	call_memcpy_5731404	code
@@ -168833,8 +168850,12 @@ va	name	kind
 0633FC71	reference___stack_chk_guard_633fc71	code
 0633FF6C	call___stack_chk_fail_633ff6c	code
 0633FF90	PrepareConditionalCullBindings	function
+06340025	SelectSingleInstanceIndexView	code
 06340048	LoadSynthesized8192ViewForC0_06340048	code
+06340092	SelectSingleInstanceBitsetView	code
 063400B5	LoadSynthesized256ViewForC0_063400B5	code
+06340101	BindProxyPrimaryInstanceRecord	code
+06340144	BindProxySecondaryInstanceRecord	code
 06340217	call_sceAgcDcbJump_6340217	code
 06340379	call_sceKernelUsleep_6340379	code
 0634045C	call_sceAgcCbNopGetSize_634045c	code
@@ -168907,6 +168928,8 @@ va	name	kind
 06347B00	ClassifyCascadeProxyBounds	function
 06347BE2	LoadCascadeAdditionalPlaneGroupCount	code
 06347C11	LocateCascadeAdditionalPlaneGroups	code
+06347DB0	SelectSpatialShadowGeometry	function
+06348110	SelectFarSpatialShadowGeometry	function
 06348141	reference___stack_chk_guard_6348141	code
 063483C0	reference___stack_chk_guard_63483c0	code
 06348470	call___stack_chk_fail_6348470	code
@@ -176156,6 +176179,8 @@ va	name	kind
 066FF0A4	call_memset_66ff0a4	code
 066FF185	reference___stack_chk_guard_66ff185	code
 066FF806	call___stack_chk_fail_66ff806	code
+066FF840	BindPrimaryInstanceStream	function
+066FF9E0	BindSecondaryInstanceStream	function
 066FFB80	ChoosePhaseCullImageBankOrDefault	function
 066FFBA9	ReturnPhaseCullBankZero	code
 066FFC24	LoadPhaseCullRouteSettings	code
@@ -219617,7 +219642,9 @@ va	name	kind
 07D11E38	call___stack_chk_fail_7d11e38	code
 07D11E49	reference___stack_chk_guard_7d11e49	code
 07D11FC0	call___stack_chk_fail_7d11fc0	code
+07D11FD0	UseAlternateShadowChildBlock	function
 07D12110	IsPrimaryDeferredProxyChildEligible	function
+07D12840	DrawAlternateShadowOwner	function
 07D12854	reference___stack_chk_guard_7d12854	code
 07D130C0	reference___stack_chk_guard_7d130c0	code
 07D13437	call___stack_chk_fail_7d13437	code
@@ -219626,7 +219653,9 @@ va	name	kind
 07D13BD0	PublishReplacementChildShaderRow	code
 07D13EBE	reference___stack_chk_guard_7d13ebe	code
 07D14750	call___stack_chk_fail_7d14750	code
+07D14890	DrawAlternateShadowChildBlocks	function
 07D148A4	reference___stack_chk_guard_7d148a4	code
+07D148ED	TestAlternateParentDrawEnable	code
 07D14F40	call___stack_chk_fail_7d14f40	code
 07D151E0	HasDeferredProxyChildTypeTwoRecord	function
 07D152E1	reference___stack_chk_guard_7d152e1	code

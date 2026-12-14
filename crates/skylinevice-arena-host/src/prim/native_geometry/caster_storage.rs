@@ -33,6 +33,42 @@ fn view(image: usize, record: usize) -> Result<NativeBinding> {
         .with_context(|| format!("unresolved caster view {record:x}"))
 }
 
+// 028ACBB0 enters 0633FF90 before the carried draw. Bits 11 and 12
+// select the two synthesized views and single 64-byte instance records.
+pub(super) fn carried_stream(
+    m: &dyn TitleMemory, image: usize, proxy: usize, slot: u16,
+) -> Result<Option<NativeBinding>> {
+    ensure!(proxy != 0, "missing carried proxy");
+    if m.u64_at(proxy + 0x123)? & 0x1800 != 0x1800 {
+        return Ok(None);
+    }
+    let matches = |va| -> Result<bool> {
+        let id = m.u16_at(m.global(va))?;
+        Ok(id != 0 && id >> 2 == slot)
+    };
+    for (va, offset) in [(0xc08bba0, 0xd0), (0xc08bba2, 0xd8)] {
+        if matches(va)? {
+            let base = m.u64_at(proxy + offset)? as usize;
+            return cpu(image, base, 1, 64).map(Some);
+        }
+    }
+    for (va, cell, index) in [(0xbf6ec40, 0xc08baf8, 1), (0xbf6ec42, 0xc08bb08, 3)] {
+        if matches(va)? {
+            let record = m.global_ptr(cell)?;
+            if record != 0 {
+                return view(image, record).map(Some);
+            }
+            use crate::startup_row180_synthesized_buffers as row180;
+            let record = row180::skylinevice_row180_synthesized_view_record(image, index);
+            ensure!(record != 0, "missing carried stream alias {index}");
+            let native = row180::resolve_view_record(image, record)?
+                .context("unresolved carried stream alias")?;
+            return Ok(Some(native));
+        }
+    }
+    Ok(None)
+}
+
 fn optional(m: &dyn TitleMemory, image: usize, tls: usize) -> Result<NativeBinding> {
     // 06540230 uses the synthesized dword view only when no bitset exists.
     let bits = m.u64_at(tls - 0x1098)? as usize;

@@ -97,7 +97,7 @@ fn lower_direct(
     let prog = crate::decode(input.code)?;
     let mut code = input.code.to_vec();
     let mut required_zero_user_bits = vec![];
-    if let Some(sel) = direct_selector(&prog, input.user_sgprs) {
+    if let Some(sel) = direct_group_selector(&prog, input.user_sgprs, super::user_sgpr_base(input)) {
         let at = sel.branch_pc as usize;
         let w = u32::from_le_bytes(code[at..at + 4].try_into()?);
         // s_cbranch_scc0 (SOPP 4) -> s_branch (SOPP 2): the list-lookup arm is the fall-through and becomes dead.
@@ -852,6 +852,17 @@ pub fn direct_material_selector(input: &StageInput<'_>) -> Result<Option<Indirec
     Ok(direct_selector(&prog, input.user_sgprs).filter(|sel| *sel == expected))
 }
 
+// A direct dispatch supplies the group ID. In the nested form only the
+// outer branch bypasses both typed queue reads. Preserve the shift and
+// instance calculations on either side of the join (e.g. VS1849 at 0x228).
+// List-backed dispatches still use list_selector and the native UINT table.
+fn direct_group_selector(prog: &Program, user: u16, base: u32) -> Option<IndirectSelection> {
+    if let Some(sel) = nested_list_selection(prog) {
+        return (base == USER_BASE && sel.user_dword < u32::from(user)).then_some(sel);
+    }
+    direct_selector(prog, user)
+}
+
 fn direct_selector(prog: &Program, user: u16) -> Option<IndirectSelection> {
     // A nested selector's inner branch chooses between two lists, never the group ID.
     if nested_list_selection(prog).is_some() {
@@ -1400,6 +1411,10 @@ mod tests {
     fn nested_list_requires_outer_user_bit_and_runtime_type() {
         let prog = decode(&nested_list_words());
         assert_eq!(indirect_selection(&prog), None);
+        assert_eq!(direct_group_selector(&prog, 11, USER_BASE),
+            Some(IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 8 }));
+        assert_eq!(direct_group_selector(&prog, 10, USER_BASE), None);
+        assert_eq!(direct_group_selector(&prog, 11, USER_BASE + 1), None);
         let mut reflection = crate::reflect::ReflectOptions::default();
         assert!(list_selector(&prog, 11, &reflection).is_err());
         reflection.runtime_typed_vsharp.insert(LIST_TABLE.into(), crate::api::Comp::Uint);
@@ -1491,7 +1506,7 @@ mod tests {
             MountedMember { expected_path: path, opened_path: path, logical_len: bytes.len(), extended_stages: false },
             bytes,
         ).map_err(|e| anyhow::anyhow!("decode: {e:?}"))?;
-        for ordinal in [165, 552, 2715, 2937, 3320, 3500, 3829, 4832, 5108, 5136, 6294, 6303] {
+        for ordinal in [165, 552, 1849, 2715, 2937, 3320, 3500, 3829, 4832, 5108, 5136, 6294, 6303] {
             let program = catalog.stages[0][ordinal as usize].program.as_ref().context("missing program")?;
             let mut input = crate::fxdb::extracted_stage_input(
                 StageKey { family: 0, ordinal },
@@ -1500,6 +1515,15 @@ mod tests {
                 None,
             )?;
             let expected = IndirectSelection { user_dword: 10, mask: 1 << 28, branch_pc: 0x7c };
+            if ordinal == 1849 {
+                let outer = IndirectSelection { user_dword: 8, mask: 1 << 28, branch_pc: 0x138 };
+                assert_eq!(mesh_list_selector(&input)?, Some(outer));
+                assert_eq!(direct_selector_only(&input)?, None);
+                let direct = MeshSelection::Direct.lower_stage(&input, &Options::default())?;
+                assert_eq!(direct.required_zero_user_bits, [(8, 1 << 28)]);
+                assert!(MeshSelection::Proxy(&Default::default()).lower_stage(&input, &Options::default()).is_err());
+                continue;
+            }
             if ordinal == 5136 {
                 assert_eq!(direct_selector_only(&input)?, None);
                 assert_eq!(direct_material_selector(&input)?, Some(expected));

@@ -57,16 +57,22 @@ impl Draws {
         &mut self,
         fixed: &mut FixedState,
         targets: &[(u64, NativeBinding)],
-    ) {
+    ) -> Result<()> {
         let mut state = SliceState {
             fixed: *fixed,
             override_ids: None,
         };
-        self.pipelines(&mut state, targets);
+        self.pipelines(&mut state, targets)?;
         *fixed = state.fixed;
+        Ok(())
     }
 
-    pub(crate) fn pipelines(&mut self, state: &mut SliceState, targets: &[(u64, NativeBinding)]) {
+    pub(crate) fn pipelines(
+        &mut self,
+        state: &mut SliceState,
+        targets: &[(u64, NativeBinding)],
+    ) -> Result<()> {
+        let (device, enabled) = super::depth_pipeline::renderer()?;
         for (packet, input) in self.packets.iter_mut().zip(&self.inputs) {
             super::depth_fixed::advance(&mut state.fixed, &packet.plan.fixed);
             let mut fixed = state.fixed;
@@ -80,7 +86,6 @@ impl Draws {
             let result = (|| -> Result<_> {
                 let storage = input.storage(packet)?;
                 let program = packet.program.as_ref().context("missing cascade program")?;
-                let (device, enabled) = super::depth_pipeline::renderer()?;
                 // SAFETY: live mounted image, checked IDs. 0644FF01 broadcasts
                 // 1.0 at 09C7A2DC and 0644FF7C restores the full write mask.
                 let interned = unsafe {
@@ -107,9 +112,15 @@ impl Draws {
                 packet.pipeline = Some(pipeline);
                 Ok(handle)
             })();
+            if let Err(e) = &result {
+                if e.is::<ash::vk::Result>() {
+                    return result.map(|_| ());
+                }
+            }
             self.summary
                 .push_str(&format!(" cascade fixed={fixed:?} pipeline={result:#?}"));
         }
+        Ok(())
     }
 }
 
@@ -175,7 +186,10 @@ pub(crate) fn prepare_component(
         list.capture_kind(m, item, kind);
     }
     list.describe(&mut summary);
-    ensure!(list.complete_cascade(), "incomplete cascade selection {summary}");
+    ensure!(
+        list.complete_cascade(),
+        "incomplete cascade selection {summary}"
+    );
     let mut packets = Vec::new();
     list.append_packets(&mut packets);
     if packets.is_empty() {
@@ -196,7 +210,9 @@ pub(crate) fn prepare_component(
     summary.push_str(&depth_bindings::prepare(m, &mut packets).describe());
     let inputs = packets
         .iter()
-        .map(|packet| cascade_inputs::prepare(ctx, m, projection, packet, proxy, component, requested_lod))
+        .map(|packet| {
+            cascade_inputs::prepare(ctx, m, projection, packet, proxy, component, requested_lod)
+        })
         .collect();
     Ok(Draws {
         packets,

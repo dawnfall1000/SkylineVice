@@ -9,6 +9,7 @@ use sv_prim::bind_tables::ring::RingSlice;
 #[derive(Default)]
 pub(super) struct Batch {
     // Failed proxies also occupy an entry so repeated passes cannot resample them.
+    per_model: bool,
     indices: HashMap<usize, Option<usize>>,
     records: Vec<[u8; 128]>,
     first_error: Option<String>,
@@ -26,7 +27,27 @@ impl Batch {
         })
     }
 
-    pub(super) fn capture_cascade(mem: &dyn TitleMemory, camera: usize, packets: &[Packet]) -> Self {
+    // A carried draw owns one proxy, with potentially distinct poses per model.
+    pub(super) fn capture_carried(
+        mem: &dyn TitleMemory,
+        camera: usize,
+        proxy: usize,
+        packets: &[Packet],
+        records: &HashMap<usize, usize>,
+    ) -> Self {
+        let mut batch = Self::collect(packets.iter().map(|p| p.item.model), |model| {
+            let record = *records.get(&model).context("missing carried pose")?;
+            depth_transform::carried_transform::pair(mem, camera, proxy, record, record)
+        });
+        batch.per_model = true;
+        batch
+    }
+
+    pub(super) fn capture_cascade(
+        mem: &dyn TitleMemory,
+        camera: usize,
+        packets: &[Packet],
+    ) -> Self {
         Self::capture_component(mem, camera, packets, 0x160)
     }
 
@@ -118,7 +139,12 @@ impl Batch {
         summary.uploaded = slices.len();
         for packet in packets {
             let proxy = packet.item.proxy;
-            if let Some(slice) = self.lookup(proxy, &slices) {
+            let key = if self.per_model {
+                packet.item.model
+            } else {
+                proxy
+            };
+            if let Some(slice) = self.lookup(key, &slices) {
                 summary.attached += 1;
                 summary
                     .first

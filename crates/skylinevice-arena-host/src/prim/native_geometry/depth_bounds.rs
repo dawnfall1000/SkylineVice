@@ -12,6 +12,7 @@ type Planes = [[f32; 4]; 4];
 pub(super) struct ProxyPlanes {
     proxy: usize,
     pub(super) shadow: bool,
+    pub(super) carried: Option<usize>,
     cached: Option<(usize, Planes)>,
 }
 
@@ -19,6 +20,7 @@ impl ProxyPlanes {
     pub(super) fn new(proxy: usize) -> Self {
         Self {
             proxy,
+            carried: None,
             cached: None,
             shadow: false,
         }
@@ -32,7 +34,11 @@ impl ProxyPlanes {
         }
         field(camera, 0x5c0, 64)?;
         field(self.proxy, 0x40, 64)?;
-        let planes = super::super::depth_transform::model_planes(mem, camera, self.proxy)?;
+        use super::super::depth_transform;
+        let planes = match self.carried {
+            Some(record) => depth_transform::carried_planes(mem, camera, self.proxy, record)?,
+            None => depth_transform::model_planes(mem, camera, self.proxy)?,
+        };
         self.cached = Some((camera, planes));
         Ok(planes)
     }

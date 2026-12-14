@@ -122,6 +122,7 @@ pub(crate) fn record(
                 projection,
                 packet,
                 Some((semantic, records)),
+                false,
             )
             .with_context(|| format!("particle material {detail}"))?,
         );

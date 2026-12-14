@@ -65,8 +65,10 @@ pub(crate) fn prepare(
     summary.push_str(&depth_bindings::prepare(m, &mut packets).describe());
     let (device, enabled) = depth_pipeline::renderer()?;
     let mut built = 0;
+    let mut ready = 0;
     let mut commands = Vec::new();
-    for (packet, (lane, base)) in packets.iter_mut().zip(lanes) {
+    for (index, (lane, base)) in lanes.into_iter().enumerate() {
+        let packet = &mut packets[index];
         depth_fixed::advance(fixed, &packet.plan.fixed);
         let result = (|| -> Result<_> {
             let program = packet.program.as_ref().context("caster shader")?;
@@ -123,7 +125,12 @@ pub(crate) fn prepare(
                 packet.fixed = Some(*fixed);
                 packet.pipeline = Some(pipeline);
                 built += 1;
+                if commands.len() > ready {
+                    packets.swap(ready, index);
+                    ready += 1;
+                }
             }
+            Err(e) if e.is::<ash::vk::Result>() => return Err(e),
             Err(e) => {
                 write!(summary, " pipeline={e:#}")?;
             }
@@ -134,10 +141,15 @@ pub(crate) fn prepare(
         " built={built}/{} complete={complete}",
         packets.len()
     )?;
-    if complete && !packets.is_empty() && commands.len() == packets.len() {
+    if complete && ready != 0 {
+        if ready != packets.len() {
+            super::draw_break::skipped("cascade skipped array draws", slice as u64, || {
+                format!("slice={slice} skipped={} {summary}", packets.len() - ready)
+            });
+        }
         let n = super::caster_draw::record(
             image,
-            &mut packets,
+            &mut packets[..ready],
             std::slice::from_ref(target),
             raw,
             &commands,

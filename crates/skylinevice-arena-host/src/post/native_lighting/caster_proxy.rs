@@ -36,9 +36,85 @@ fn enabled(m: &dyn TitleMemory, item: usize, gate: usize) -> Result<Option<bool>
     }
 }
 
+// 07D11FD0, shadow jobs only. Select the same bank as the child draw.
+fn child_block(m: &dyn TitleMemory, obj: usize, job: u32, tls: usize) -> Result<usize> {
+    ensure!((23..=26).contains(&job), "child outside cascade");
+    if m.u32_at(m.global(0xc62c498))? == 0 || m.f32_at(obj + 0x82c)? == 0. {
+        return Ok(0x60);
+    }
+    let bank = m.u32_at(m.global(0xbed0a50))? as i32 ^ i32::from(m.u8_at(tls - 0xf0)? & 6 != 0);
+    let at = m
+        .global(0xbe85980 + 0x5df0 + 4 * (job - 23))
+        .checked_add_signed(bank as isize * 0x3360)
+        .context("child shadow bank")?;
+    let threshold = if m.u8_at(m.global(0xa919af0))? == 0 {
+        0.
+    } else {
+        m.f32_at(m.global(0x9c7d078))?
+    };
+    Ok(if m.f32_at(at)? > threshold {
+        0xa8
+    } else {
+        0x60
+    })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ChildDraw {
+    owner: usize,
+    lane: u8,
+    packed: u16,
+    drawable: usize,
+    members: u16,
+}
+
+fn child_draws(m: &dyn TitleMemory, item: usize, block: usize) -> Result<Vec<ChildDraw>> {
+    let mut draws = Vec::new();
+    if m.u32_at(item + 0x58)? > 0xfffe {
+        return Ok(draws);
+    }
+    for i in 0..2 {
+        let owner = m.u64_at(item + block + 0x30 + 8 * i)? as usize;
+        if owner == 0 {
+            continue;
+        }
+        let lane = m.u8_at(item + block + 0x44 + i)?;
+        if lane > 3 {
+            continue;
+        } // 003324DA, including signed -1
+        let drawable = m.u64_at(owner + 0x18)? as usize;
+        let members = m.u16_at(owner + 0x34)?;
+        let packed = m.u16_at(item + block + 0x40 + 2 * i)?;
+        draws.push(ChildDraw {
+            owner,
+            lane,
+            packed,
+            drawable,
+            members,
+        });
+    }
+    Ok(draws)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PendingChildren {
+    count: usize,
+    first: usize,
+    draws: Vec<ChildDraw>,
+    member_method: Option<usize>,
+    ptr18: Option<u64>,
+    ptr60: Option<u64>,
+    ptr70: Option<u64>,
+}
+
 // 0638B82F snapshots the group pointer list before optional sorting.
-// Gather candidate methods only. The D8h result still controls each 40h call.
-fn alternate_methods(m: &dyn TitleMemory, obj: usize) -> Result<BTreeMap<(usize, usize), usize>> {
+// The first item here is in snapshot order, independent of draw order.
+fn alternate_methods(
+    m: &dyn TitleMemory,
+    obj: usize,
+    job: u32,
+    tls: usize,
+) -> Result<BTreeMap<(usize, usize), PendingChildren>> {
     let count = m.u32_at(obj + 0x844)? as usize;
     let groups = m.u64_at(obj + 0x848)? as usize;
     ensure!(groups != 0 || count == 0, "missing alternate group vector");
@@ -60,15 +136,57 @@ fn alternate_methods(m: &dyn TitleMemory, obj: usize) -> Result<BTreeMap<(usize,
             ensure!(vt != 0, "missing alternate component vtable");
             let gate = (m.u64_at(vt + 0xd8)? as usize).wrapping_sub(m.global(0));
             let draw = (m.u64_at(vt + 0x40)? as usize).wrapping_sub(m.global(0));
-            if enabled(m, item, gate)? != Some(false) {
-                *methods.entry((gate, draw)).or_default() += 1;
+            let mut draws = Vec::new();
+            let mut member_method = None;
+            match enabled(m, item, gate)? {
+                Some(false) => continue,
+                // 07D148ED tests the parent, 0032AF5A tests the child.
+                Some(true) if draw == 0x07d14890 && m.u8_at(obj + 0x374)? & 0x40 == 0 => continue,
+                Some(true) if draw == 0x0032af00 && m.u8_at(item + 0x11c)? & 1 == 0 => continue,
+                Some(true) if draw == 0x07d14890 => {
+                    draws = child_draws(m, item, child_block(m, obj, job, tls)?)?;
+                    if draws.is_empty() {
+                        continue;
+                    }
+                }
+                Some(true) if draw == 0x0032af00 => {
+                    member_method =
+                        Some((m.u64_at(vt + 0x130)? as usize).wrapping_sub(m.global(0)));
+                }
+                _ => {}
             }
+            // Both verified gate layouts reach beyond +70h. Unknown
+            // components may end at the common header.
+            let field = |offset: usize| {
+                if matches!(gate, 0x07d12110 | 0x07d151e0) {
+                    m.u64_at(item + offset).ok()
+                } else {
+                    None
+                }
+            };
+            let pending = methods
+                .entry((gate, draw))
+                .or_insert_with(|| PendingChildren {
+                    count: 0,
+                    first: item,
+                    draws,
+                    member_method,
+                    ptr18: field(0x18),
+                    ptr60: field(0x60),
+                    ptr70: field(0x70),
+                });
+            pending.count += 1;
         }
     }
     Ok(methods)
 }
 
-pub(super) fn alternate(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Result<Option<String>> {
+pub(super) fn alternate(
+    m: &dyn TitleMemory,
+    obj: usize,
+    p: DrawParams,
+    tls: usize,
+) -> Result<Option<String>> {
     // 0638A01D precedes even the early returns of 0638A060.
     let image = services::job_env()?.image;
     let state = thread_render_state::current().context("missing alternate render state")?;
@@ -89,8 +207,12 @@ pub(super) fn alternate(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Resul
     let Some(lod) = alternate_lod(p.input, use_proxy, m.u8_at(obj + 0x121)?) else {
         return Ok(None);
     };
+    let methods = alternate_methods(m, obj, p.job, tls)?;
+    if methods.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(format!(
-        "alternate obj={obj:x} drawable={:x} input={:x} kind={} flags={:x} lane={:x} lod={lod} proxy_lod={use_proxy} count844={} bits={:x} methods={:x?}",
+        "alternate obj={obj:x} drawable={:x} input={:x} kind={} flags={:x} lane={:x} lod={lod} proxy_lod={use_proxy} count844={} bits={:x} parent374={:x} parentB07={:x} methods={methods:x?}",
         m.u64_at(obj + 8)?,
         p.input,
         p.kind,
@@ -98,7 +220,8 @@ pub(super) fn alternate(m: &dyn TitleMemory, obj: usize, p: DrawParams) -> Resul
         p.lane,
         m.u32_at(obj + 0x844)?,
         m.u64_at(obj + 0x123)?,
-        alternate_methods(m, obj)
+        m.u8_at(obj + 0x374)?,
+        m.u8_at(obj + 0xb07)?
     )))
 }
 
@@ -147,10 +270,51 @@ mod tests {
         m.put_u64(0x40000, 0x50000)?;
         m.put_u64(0x500d8, m.g(0x1234) as u64)?;
         m.put_u64(0x50040, m.g(0x5678) as u64)?;
-        assert_eq!(
-            alternate_methods(&m, 0x10000)?,
-            BTreeMap::from([((0x1234, 0x5678), 2)])
-        );
+        let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+        assert_eq!(methods.len(), 1);
+        assert_eq!(methods[&(0x1234, 0x5678)].count, 2);
+        assert_eq!(methods[&(0x1234, 0x5678)].first, 0x40000);
+        // An unknown gate must stay pending even with a known draw method.
+        m.put_u64(0x50040, m.g(0x07d14890) as u64)?;
+        assert_eq!(alternate_methods(&m, 0x10000, 25, 0x90000)?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn alternate_draw_predicates_distinguish_parent_and_child() -> Result<()> {
+        let mut m = crate::native_geometry::title_mem::FakeMemory::default();
+        m.put_u32(0x10844, 1)?;
+        m.put_u64(0x10848, 0x20000)?;
+        m.put_u64(0x20000, 0x30000)?;
+        m.put_u32(0x30014, 2)?;
+        for (i, gate, draw) in [(0, 0x07d12110, 0x07d14890), (1, 0x07d151e0, 0x0032af00)] {
+            let item = 0x40000 + i * 0x1000;
+            let vt = 0x50000 + i * 0x1000;
+            m.put_u64(0x30018 + i * 8, item as u64)?;
+            m.put_u8(item + 0x5e, 0x10)?;
+            m.put_u64(item + 0x18, 1)?;
+            m.put_u64(item, vt as u64)?;
+            m.put_u64(vt + 0xd8, m.g(gate) as u64)?;
+            m.put_u64(vt + 0x40, m.g(draw) as u64)?;
+        }
+        m.put_u64(0x41070, 0x60000)?;
+        m.put_u32(0x60004, 1)?;
+        m.put_u64(0x60008, 0x70000)?;
+        m.put_u8(0x7008c, 2)?;
+        assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
+        m.put_u8(0x10374, 0x40)?;
+        assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
+        m.put_u64(0x40090, 0x80000)?;
+        m.put_u8(0x400a4, 0xff)?;
+        assert!(alternate_methods(&m, 0x10000, 25, 0x90000)?.is_empty());
+        m.put_u8(0x400a4, 3)?;
+        let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+        assert_eq!(methods.len(), 1);
+        assert_eq!(methods[&(0x07d12110, 0x07d14890)].first, 0x40000);
+        m.put_u8(0x4111c, 1)?;
+        let methods = alternate_methods(&m, 0x10000, 25, 0x90000)?;
+        assert_eq!(methods.len(), 2);
+        assert_eq!(methods[&(0x07d151e0, 0x0032af00)].ptr70, Some(0x60000));
         Ok(())
     }
 

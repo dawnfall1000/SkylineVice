@@ -1,0 +1,11 @@
+va	name	kind	comment
+028ACBB0	PrepareProxyCullBindingsBeforeDraw	code	Calls 0633FF90 with proxy and active flag before 0634FFD0 hands the carried draw to 06344070.
+06340025	SelectSingleInstanceIndexView	code	Proxy flags bits 11 and 12 select BF6EC40 with row 180 alias C08BAF8 in 0633FF90.
+06340092	SelectSingleInstanceBitsetView	code	Second row 180 alias C08BB08 for BF6EC42. This direct path does not inspect the array caster bitset.
+06340101	BindProxyPrimaryInstanceRecord	code	Proxy+D0h supplies one 64-byte record to 066FF840 before shadow model traversal.
+06340144	BindProxySecondaryInstanceRecord	code	Proxy+D8h supplies one 64-byte record to 066FF9E0. Keep distinct from D0h.
+066FF840	BindPrimaryInstanceStream	function	Publish a structured stream to C08BBA0 using pointer, byte count and element stride. 06340101 supplies 64 and 64.
+066FF9E0	BindSecondaryInstanceStream	function	Publish a structured stream to C08BBA2. 06340144 supplies one 64-byte element.
+01F1E950	SelectSpatialProxyDrawMode	function	06345EB6 passes spatial owner, transform and skip byte for bit 19. Returns incoming selector. Component flags determine distance threshold and geometry callback.
+01F1ED91	SelectSpatialPrefixAndTailModeZero	code	Stores selector four in TLS. 003230A0 and 00323254 use mode zero for both ranges.
+01F1EFDC	SkipSpatialProxyDraw	code	TLS -10D3h equals one on the far path. Set caller skip byte before returning the original selector.

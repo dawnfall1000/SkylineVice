@@ -1,5 +1,7 @@
 //! Job 65 selected proxy inputs. These three retail vtables share 0634FD60,
 //! 028A9980 and 0634FF60 at +30h/+B8h/+C0h respectively. Never call the slots.
+#[path = "carried_transform.rs"]
+pub(super) mod carried_transform;
 use super::{DrawParams, ListStage, ProxyInvocation, TitleMemory};
 use anyhow::Result;
 use std::collections::BTreeMap;
@@ -116,6 +118,23 @@ pub(super) fn model_planes(
 ) -> Result<[[f32; 4]; 4]> {
     // The second decode at 002EB1D0 sees zero scale deltas in rows 1 and 2.
     let rows = decode(read_matrix(mem, proxy + 0x40)?);
+    local_planes(mem, camera, rows)
+}
+
+pub(super) fn carried_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    proxy: usize,
+    record: usize,
+) -> Result<Matrix> {
+    local_planes(
+        mem,
+        camera,
+        decode(carried_transform::composed(mem, proxy, 0x40, record)?),
+    )
+}
+
+fn local_planes(mem: &dyn TitleMemory, camera: usize, rows: Matrix) -> Result<Matrix> {
     let [x, y, z, w] = raw_matrix(mem, camera + 0x5c0)?;
     // 09C959A8 selects the two signed sector words from translation.w.
     let [dx, dy, dz, packed] = rows[3];

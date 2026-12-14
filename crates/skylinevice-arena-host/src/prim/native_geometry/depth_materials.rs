@@ -23,6 +23,7 @@ struct Candidate {
 
 #[derive(Default)]
 struct Mode {
+    near: Option<super::caster_ordinary::caster_spatial::Near>,
     survived: usize,
     first: Option<Candidate>,
     model_skips: usize,
@@ -39,6 +40,7 @@ pub(super) struct Summary {
     tail: Mode,
     tail_setup: depth_setup::Setup,
     forwarded_mode4: usize,
+    pub(super) carried: Option<std::collections::HashMap<usize, usize>>,
     shadow: bool,
 }
 
@@ -75,6 +77,10 @@ fn pointer(mem: &dyn TitleMemory, base: usize, offset: usize) -> Result<usize> {
 }
 
 impl Summary {
+    pub(super) fn set_spatial(&mut self, near: Option<super::caster_ordinary::caster_spatial::Near>) {
+        self.tail.near = near;
+    }
+
     #[cfg(test)]
     pub(super) fn capture(
         &mut self,
@@ -105,13 +111,27 @@ impl Summary {
         let mut local = depth_bounds::ProxyPlanes::new(proxy);
         local.shadow = self.shadow;
         for span in spans {
+            if let Some(records) = &self.carried {
+                let record = records[&span.model];
+                if local.carried != Some(record) {
+                    local = depth_bounds::ProxyPlanes::new(proxy);
+                    local.shadow = self.shadow;
+                    local.carried = Some(record);
+                }
+            }
             let mode = if span.mode == 4 {
                 &mut self.tail
             } else {
                 &mut self.prefix
             };
-            let mut visit = |item: Item| match span.mode {
+            let mut visit = |item: Item, force_zero: bool| match span.mode {
                 0 => select(item),
+                // 0031297E -> 00312A10 with mode zero returns zero at
+                // 00312DEA on the spatial path with TLS -10D3h clear.
+                4 if force_zero => {
+                    self.forwarded_mode4 += 1;
+                    select(item);
+                }
                 4 => {
                     if let Some((image, profile)) = setup_profile {
                         let decision = self.tail_setup.capture(
@@ -182,7 +202,7 @@ impl Mode {
         span: &Span,
         tls: Option<usize>,
         local: &mut depth_bounds::ProxyPlanes,
-        visit: &mut impl FnMut(Item),
+        visit: &mut impl FnMut(Item, bool),
     ) -> Result<()> {
         let model = span.model;
         let model_mask = mem.u8_at(field(model, 0x34, 1)?)?;
@@ -232,7 +252,12 @@ impl Mode {
 
             // 0031299B advances only the multi-geometry prefix. The mode 4
             // setup-miss path at 003129C0 retains the original index.
-            let advance = total > 1 && span.mode != 4 && flags & 0xc0 == 0x80;
+            let (force_zero, advance_flagged) = if let Some(near) = &self.near {
+                near.geometry(mem, material_index, model, index, material)?
+            } else {
+                (false, span.mode != 4)
+            };
+            let advance = total > 1 && advance_flagged && flags & 0xc0 == 0x80;
             let item = Item {
                 proxy,
                 drawable,
@@ -243,7 +268,7 @@ impl Mode {
                 output_index: u32::from(index) + u32::from(advance),
             };
             self.survived += 1;
-            visit(item);
+            visit(item, force_zero);
             self.first.get_or_insert(Candidate {
                 item,
                 material_index,
@@ -333,7 +358,7 @@ mod tests {
                 m.put_f32(BOUNDS + 32 * i + 16, -2.0)?;
             }
             let mut mode = Mode::default();
-            mode.scan(&m, PROXY, DRAW, 0x201, &span(0, total, 0), Some(TLS), &mut local, &mut |_| {})?;
+            mode.scan(&m, PROXY, DRAW, 0x201, &span(0, total, 0), Some(TLS), &mut local, &mut |_, _| {})?;
             assert_eq!(mode.bounds.models, [0, 1, 0]);
             assert_eq!(mode.survived, 1);
             if total == 1 {
@@ -346,7 +371,7 @@ mod tests {
             // Fully inside disables every per-index test.
             m.put_f32(BOUNDS, 0.0)?;
             let mut inside = Mode::default();
-            inside.scan(&m, PROXY, DRAW, 0x201, &span(0, total, 0), Some(TLS), &mut local, &mut |_| {})?;
+            inside.scan(&m, PROXY, DRAW, 0x201, &span(0, total, 0), Some(TLS), &mut local, &mut |_, _| {})?;
             assert_eq!(inside.bounds.models, [0, 0, 1]);
             assert_eq!(inside.bounds.indices, [0; 3]);
             // Rejection precedes all geometry and material reads.
@@ -354,7 +379,7 @@ mod tests {
             m.put_f32(BOUNDS + 16, -1.0)?;
             m.put_u64(MODEL + 8, 0)?;
             let mut outside = Mode::default();
-            outside.scan(&m, PROXY, DRAW, 0x201, &span(0, total, 0), Some(TLS), &mut local, &mut |_| {})?;
+            outside.scan(&m, PROXY, DRAW, 0x201, &span(0, total, 0), Some(TLS), &mut local, &mut |_, _| {})?;
             assert_eq!(outside.bounds.models, [1, 0, 0]);
             assert_eq!(outside.survived, 0);
         }
@@ -380,7 +405,7 @@ mod tests {
                 &span(index, total, 4),
                 None,
                 &mut depth_bounds::ProxyPlanes::new(0x90000),
-                &mut |item| {
+                &mut |item, _| {
                     for decision in [
                         None,
                         Some(NoWrapper(4)),

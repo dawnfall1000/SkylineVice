@@ -15,7 +15,10 @@ pub(super) struct Recorded {
     pub(super) omitted: usize,
 }
 
-fn omitted(stage: Option<StageId>) -> Result<()> {
+fn omitted(stage: Option<StageId>, has_pipeline: bool) -> Result<&'static str> {
+    if !has_pipeline {
+        return Ok("missing pipeline");
+    }
     ensure!(
         matches!(
             stage,
@@ -24,9 +27,9 @@ fn omitted(stage: Option<StageId>) -> Result<()> {
                 ordinal: 5136
             })
         ),
-        "unplanned depth packet has unsupported omission {stage:?}"
+        "ready depth pipeline lost its descriptor set {stage:?}"
     );
-    Ok(())
+    Ok("missing 0-5136 material descriptors")
 }
 
 fn preflight(packets: &[Packet], batch: &Batch) -> Result<usize> {
@@ -40,12 +43,20 @@ fn preflight(packets: &[Packet], batch: &Batch) -> Result<usize> {
     let mut draws = 0;
     for (index, packet) in packets.iter().enumerate() {
         let Some(set) = batch.sets.set(index) else {
-            omitted(packet.mesh.as_ref().map(|mesh| mesh.vertex_stage)).with_context(|| {
+            let stage = packet.mesh.as_ref().map(|mesh| mesh.vertex_stage);
+            let reason = omitted(stage, packet.pipeline.is_some()).with_context(|| {
                 format!(
                     "packet {index} {} pass {}",
                     packet.plan.name, packet.plan.pass_ordinal
                 )
             })?;
+            let key = (stage, &packet.plan.name, packet.plan.pass_ordinal, reason);
+            super::draw_break::skipped("job65 depth skipped", key, || {
+                format!(
+                    "packet={index} stage={stage:?} name={} pass={} reason={reason}",
+                    packet.plan.name, packet.plan.pass_ordinal
+                )
+            });
             skipped += 1;
             continue;
         };
@@ -75,10 +86,7 @@ fn preflight(packets: &[Packet], batch: &Batch) -> Result<usize> {
         next.next().is_none() && skipped == batch.missing,
         "unmatched depth plans"
     );
-    ensure!(
-        draws != 0,
-        "no ordinary mesh draws, omitted_0_5136={skipped}"
-    );
+    ensure!(draws != 0, "no ordinary mesh draws, omitted={skipped}");
     Ok(draws)
 }
 
@@ -163,27 +171,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_verified_mesh_stage_0_5136_may_be_omitted() {
+    fn missing_pipeline_can_be_skipped_even_before_stage_resolution() {
+        assert!(omitted(None, false).is_ok());
+        let stage = StageId {
+            family: 1,
+            ordinal: 5136,
+        };
+        assert!(omitted(Some(stage), false).is_ok());
+    }
+
+    #[test]
+    fn ready_pipeline_requires_a_set_except_for_verified_stage_0_5136() {
         assert!(
-            omitted(Some(StageId {
-                family: 0,
-                ordinal: 5136
-            }))
+            omitted(
+                Some(StageId {
+                    family: 0,
+                    ordinal: 5136
+                }),
+                true
+            )
             .is_ok()
         );
-        assert!(omitted(None).is_err());
+        assert!(omitted(None, true).is_err());
         assert!(
-            omitted(Some(StageId {
-                family: 1,
-                ordinal: 5136
-            }))
+            omitted(
+                Some(StageId {
+                    family: 1,
+                    ordinal: 5136
+                }),
+                true
+            )
             .is_err()
         );
         assert!(
-            omitted(Some(StageId {
-                family: 0,
-                ordinal: 5135
-            }))
+            omitted(
+                Some(StageId {
+                    family: 0,
+                    ordinal: 5135
+                }),
+                true
+            )
             .is_err()
         );
     }

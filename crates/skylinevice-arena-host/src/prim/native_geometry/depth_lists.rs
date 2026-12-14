@@ -4,6 +4,8 @@ use super::{opaque_list_jobs::list_address, title_mem::TitleMemory, world_list::
 use anyhow::{Result, ensure};
 use sv_core::startup_guard_log::observe_once;
 
+#[path = "draw_break.rs"]
+pub(crate) mod draw_break;
 #[path = "caster_draw.rs"]
 mod caster_draw;
 #[path = "caster_indices.rs"]
@@ -438,7 +440,7 @@ pub(crate) fn observe(
                     let frame = projection.as_ref().map(|p| p.frame);
                     match outcome {
                         Ok(receipt) => format!(
-                            "phase={phase:#x} frame={frame:?} roots={} draws={} groups={} omitted_0_5136={} recorded on primary, submission pending",
+                            "phase={phase:#x} frame={frame:?} roots={} draws={} groups={} omitted={} recorded on primary, submission pending",
                             receipt.roots, receipt.draws, receipt.groups, receipt.omitted
                         ),
                         Err(error) => format!("phase={phase:#x} frame={frame:?} recording incomplete {error:#}"),

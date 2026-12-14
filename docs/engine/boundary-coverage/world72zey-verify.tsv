@@ -1,0 +1,11 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+003168B4	TestPackedChildModelIndex	003168B4	ELF_BYTES_MATCH	PASS
+0032AF00	DrawAlternateChildMembers	0032AF00	ELF_BYTES_MATCH	PASS
+0032B311	SelectAlternateChildMember	0032B311	ELF_BYTES_MATCH	PASS
+003324B0	DispatchAlternateChildModels	003324B0	ELF_BYTES_MATCH	PASS
+0572EA20	GetSpatialShadowComponentType	0572EA20	ELF_BYTES_MATCH	PASS
+06347DB0	SelectSpatialShadowGeometry	06347DB0	ELF_BYTES_MATCH	PASS
+06348110	SelectFarSpatialShadowGeometry	06348110	ELF_BYTES_MATCH	PASS
+07D11FD0	UseAlternateShadowChildBlock	07D11FD0	ELF_BYTES_MATCH	PASS
+07D12840	DrawAlternateShadowOwner	07D12840	ELF_BYTES_MATCH	PASS
+07D14890	DrawAlternateShadowChildBlocks	07D14890	ELF_BYTES_MATCH	PASS

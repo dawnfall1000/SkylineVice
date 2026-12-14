@@ -331,8 +331,20 @@ if ($Survey) {
     return
 }
 
-# 3b. Plain launch.
-$process = Start-Process -FilePath $Kyty -ArgumentList $arguments -WorkingDirectory $RunDir -PassThru -NoNewWindow `
+# 3b. Plain launch. Never reuse command files across boots of the same prefix.
+$drawLaunch = @{}
+if ($env:SV_DRAW_BREAK) {
+    if ($Prefix -cnotmatch '\A[A-Za-z0-9_.-]+\z' -or $Prefix -in '.', '..') { throw 'Invalid draw break prefix' }
+    $id = [Guid]::NewGuid().ToString('N')
+    $root = Join-Path $repo "target/draw-breaks/$Prefix"
+    $dir = [IO.Directory]::CreateDirectory((Join-Path $root $id))
+    $temp = Join-Path $root "$id.tmp"
+    [IO.File]::WriteAllText($temp, $id)
+    [IO.File]::Move($temp, (Join-Path $root 'current.txt'), $true)
+    $drawLaunch.Environment = @{ SV_DRAW_BREAK_DIR = $dir.FullName }
+    Write-Host "Draw break session $id filter $env:SV_DRAW_BREAK"
+}
+$process = Start-Process @drawLaunch -FilePath $Kyty -ArgumentList $arguments -WorkingDirectory $RunDir -PassThru -NoNewWindow `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 $exited = if ($TimeoutSeconds -gt 0) { $process.WaitForExit($TimeoutSeconds * 1000) } else { $process.WaitForExit(); $true }
 if (-not $exited) {

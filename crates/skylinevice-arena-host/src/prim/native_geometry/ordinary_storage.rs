@@ -10,6 +10,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     camera: &DepthProjection,
     packet: &Packet,
     instances: Option<(u16, &[[u8; 128]])>,
+    carried: bool,
 ) -> Result<Storage> {
     let program = packet.program.as_ref().context("missing shadow program")?;
     let mesh = packet.mesh.as_ref().context("missing model mesh")?;
@@ -96,6 +97,13 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
             if let Ok(role) = slots.role(&user, &b.source, key) {
                 return common(packet, camera, role, b, &limits);
             }
+            if carried && key.table == Table::A && key.stage == 1
+                && let Some(stream) = caster_storage::carried_stream(
+                    m, packet.plan.image, packet.item.proxy, key.slot,
+                )?
+            {
+                return cascade_inputs::native_write(b, stream, &mut strides, &limits);
+            }
             if key.table == Table::A && key.slot == 283 {
                 let rows = super::super::depth_frame_rows::Snapshot::capture(m)?
                     .upload(ctx, camera.frame)?;
@@ -132,11 +140,6 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         }
     }
     ensure!(errors.is_empty(), "ordinary resources {errors:?}");
-    ensure!(
-        plan.owner_claims.is_empty() && linked.link.misses.is_empty(),
-        "unclaimed model resources {:?}",
-        plan.owner_claims
-    );
     for b in &plan.bindings {
         ensure!(
             writes
@@ -169,6 +172,13 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         );
         (caster_push::wind(&mut plan, 0, &strides)?, 10)
     };
+    // The push owner consumes each stride claim after validating the
+    // relocated binding against the native buffer supplied above.
+    ensure!(
+        plan.owner_claims.is_empty() && linked.link.misses.is_empty(),
+        "unclaimed model resources {:?}",
+        plan.owner_claims
+    );
     Ok(Storage {
         plan,
         frame: camera.frame,

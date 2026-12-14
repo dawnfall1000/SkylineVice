@@ -1,0 +1,11 @@
+va	name	kind	comment
+0572EA20	GetSpatialShadowComponentType	function	Returns global C14FFFC. Runtime world72zew tag 41. Component flags at +8 select thresholds and material type array at +18h with count +14h.
+06347DB0	SelectSpatialShadowGeometry	function	Near callback installed at 01F1EBEC. Compare transformed model or geometry bounds with material threshold, effect override and lane value. Can change mode and advance output index.
+06348110	SelectFarSpatialShadowGeometry	function	Callback selected by 01F1EDCC for component flag bit one. Force mode zero and increment index for geometry flags C0h equal to 80h.
+07D11FD0	UseAlternateShadowChildBlock	function	Cascade jobs test parent+82Ch and selected shadow bank threshold before using child+A8h instead of +60h.
+07D14890	DrawAlternateShadowChildBlocks	function	Parent+374h bit six. Two owners at selected block +30h and +38h, packed model selectors and LODs. Optional extra draw for bit five and child+58h zero.
+07D12840	DrawAlternateShadowOwner	function	Child+58h above FFFEh or null owner yields no draw. Positive-radius drawable or a member walk leads to 003324B0.
+003324B0	DispatchAlternateChildModels	function	Check LOD and model list. Three packed indices through 00316860 or negative selector through 00309B60. Job 25 bypasses technique override.
+0032AF00	DrawAlternateChildMembers	function	Requires child+11Ch bit zero. Child+70h list. Test member+8Ch low three bits for two before dispatch through child vtable+130h.
+0032B311	SelectAlternateChildMember	code	Member eligibility before virtual slot 130h. Keep both specializations 037492A0 and 00330B90 distinct.
+003168B4	TestPackedChildModelIndex	code	Skip sentinel seven, reject out-of-range index and null model before querying the child.

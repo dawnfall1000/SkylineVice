@@ -7,6 +7,21 @@ use crate::startup_reader_draws::{self as draws, DescriptorResource, DrawCall, N
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 
+pub(crate) fn validate_targets(views: &[(u64, NativeBinding)]) -> Result<()> {
+    mesh_route::cascade_extent(&mesh_route::cascade_targets(views)?)?;
+    Ok(())
+}
+
+#[derive(Debug)]
+pub(crate) struct MissingDraw(pub String);
+
+impl std::fmt::Display for MissingDraw {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for MissingDraw {}
+
 struct Rendering<'a>(&'a ash::Device, vk::CommandBuffer);
 impl Drop for Rendering<'_> {
     fn drop(&mut self) {

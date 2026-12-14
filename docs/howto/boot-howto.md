@@ -2,6 +2,44 @@
 
 The title runs as the original ELF under the vendored KytyPS5 (`third_party/KytyPS5` + `tools/kyty/patches`). The Rust arena DLL is attached through a plan exported from the attached stock PE. Boots are unattended: input comes from `SV_INPUT_SCRIPT`, evidence from logs, a window PNG and svtrace probes. Who boots: the orchestrator, once per integrated batch. Workers do not build the shared tree, run tests or boot.
 
+## Pause on skipped world draws
+
+Normal boots log omissions and continue. To inspect a live skip, set
+`SV_DRAW_BREAK` to a case-sensitive substring such as `range54 proxy`,
+`method=638a010`, `MV-07 pass`, or `job65 depth skipped`. Use `*` for all
+instrumented sites. Run the normal staged plan with a fresh prefix in
+PowerShell 7.4 or newer. For example, with an already verified plan named
+`world` and its normal environment set, run
+
+```powershell
+$env:SV_DRAW_BREAK = 'range54 proxy'
+$env:SV_DRAW_BREAK_SECONDS = '45'
+$env:BOOT_SECS = '320'
+& 'C:/Program Files/Git/bin/bash.exe' tools/boot/boot-only.sh inspect01 world
+Remove-Item Env:SV_DRAW_BREAK, Env:SV_DRAW_BREAK_SECONDS
+```
+
+From another PowerShell terminal in the repo, run the commands individually.
+Use the ticket printed by each wait in place of the example value.
+
+```powershell
+pwsh tools/boot/draw-break.ps1 -Prefix inspect01 -Action wait -TimeoutSeconds 180
+pwsh tools/boot/draw-break.ps1 -Prefix inspect01 -Action status
+pwsh tools/boot/draw-break.ps1 -Prefix inspect01 -Action step -Ticket 1234-1
+pwsh tools/boot/draw-break.ps1 -Prefix inspect01 -Action wait
+pwsh tools/boot/draw-break.ps1 -Prefix inspect01 -Action continue -Ticket 1234-2
+```
+
+Step resumes to the next distinct matching omission. Continue disarms
+the session. The drawing worker waits at the omission while its stack is
+live. Other threads, watchdogs and the launcher timeout keep running.
+The default 30-second pause limit is clamped to 1 through 300 seconds.
+A timeout or control I/O failure disarms further pauses. The observations
+are rate limited to the first occurrence of up to 64 keys per site. Details
+and acknowledgements live in `target/draw-breaks/<prefix>/<session>/`.
+The controller signals a single live ticket. It cannot change a failed job
+to success, retry GPU commands, reload code or restart an exited process.
+
 ## Inputs
 
 | Input | Where | Note |

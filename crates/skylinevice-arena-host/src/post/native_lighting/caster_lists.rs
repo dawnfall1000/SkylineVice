@@ -2,16 +2,17 @@
 //! object or camera pointer outlives the selected phase.
 #[path = "caster_billboard_constants.rs"]
 mod caster_billboard_constants;
-#[path = "caster_transient.rs"]
-mod caster_transient;
-#[path = "caster_proxy.rs"]
-mod caster_proxy;
 #[path = "caster_particle.rs"]
 mod caster_particle;
+#[path = "caster_proxy.rs"]
+mod caster_proxy;
+#[path = "caster_transient.rs"]
+mod caster_transient;
 use super::{
     caster_array, caster_billboard,
     caster_rows::{List, Rows},
 };
+use crate::native_geometry::depth_lists::cascade_draw::{self, MissingDraw};
 use crate::{
     native_geometry::{title_mem::TitleMemory, world_list::*},
     native_mainview::{job, services},
@@ -75,41 +76,50 @@ impl Sink<'_, '_> {
         );
         let state = thread_render_state::current().context("missing component state")?;
         let profile = self.mem.u8_at(state + 0x125d2)?;
-        let mut work =
+        let work =
             cascade_proxy::caster(self.ctx, self.mem, obj, p.to_bytes(), self.camera, profile)?;
         let targets = std::slice::from_ref(self.target);
         // Each 0637A2EF iteration is an independent component draw. Retain
-        // every pass of a model together. The slice still fails on any gap.
+        // fixed-state changes even when a pass has no usable pipeline.
         let mut packets = Vec::new();
         let mut pending = Vec::new();
-        for batch in &mut work {
+        for batch in work {
             let Work::Components(models) = batch else {
                 pending.push(format!("{batch:x?}"));
                 continue;
             };
             for (model, result) in models {
                 match result {
-                    Ok(draws) => {
-                        draws.caster_pipelines(self.fixed, targets);
-                        if draws
-                            .packets
-                            .iter()
-                            .all(|p| p.storage.is_some() && p.pipeline.is_some())
-                        {
-                            packets.append(&mut draws.packets);
-                        } else {
-                            pending.push(format!("item={} {draws:x?}", model.item));
+                    Ok(mut draws) => {
+                        draws.caster_pipelines(self.fixed, targets)?;
+                        for packet in draws.packets.drain(..) {
+                            if packet.program.is_some()
+                                && packet.storage.is_some()
+                                && packet.pipeline.is_some()
+                            {
+                                packets.push(packet);
+                            } else {
+                                pending.push(format!(
+                                    "item={} {} pass={} program={} storage={} pipeline={}",
+                                    model.item,
+                                    packet.plan.name,
+                                    packet.plan.pass_ordinal,
+                                    packet.program.is_some(),
+                                    packet.storage.is_some(),
+                                    packet.pipeline.is_some()
+                                ));
+                            }
                         }
                     }
+                    Err(e) if e.is::<ash::vk::Result>() => return Err(e),
                     Err(e) => pending.push(format!("item={} {e:#}", model.item)),
                 }
             }
         }
         if packets.is_empty() {
-            ensure!(
-                pending.is_empty(),
-                "incomplete caster components {pending:?}"
-            );
+            if !pending.is_empty() {
+                return Err(MissingDraw(format!("skipped components {pending:?}")).into());
+            }
             return Ok(0);
         }
         let command = *self
@@ -132,10 +142,20 @@ impl Sink<'_, '_> {
                 pending.len()
             )
         });
-        ensure!(
-            pending.is_empty(),
-            "incomplete caster components {pending:?}"
-        );
+        if !pending.is_empty() {
+            crate::native_geometry::depth_lists::draw_break::skipped(
+                "range54 component",
+                self.slice,
+                || {
+                    format!(
+                        "slice={} skipped components={} first={}",
+                        self.slice,
+                        pending.len(),
+                        pending[0]
+                    )
+                },
+            );
+        }
         Ok(draws)
     }
 }
@@ -173,122 +193,124 @@ impl NativeListSink for Sink<'_, '_> {
             0x003e85d0 => match self.components(obj, p) {
                 Ok(0) => None,
                 Ok(_) => return Ok(ProxyOutcome::Recorded),
-                Err(error) => Some(format!("{error:#}")),
+                Err(error) if error.is::<MissingDraw>() => Some(format!("{error:#}")),
+                Err(error) => return Err(error),
             },
-            0x063487d0 => {
-                match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
-                    None => None,
-                    Some(s) => {
-                        use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
-                        let before = self.recorded;
-                        let array = if let Some(source) = s.array {
-                            match caster_mesh::prepare(
-                                self.ctx,
-                                self.camera,
-                                self.raw,
-                                self.slice,
-                                m,
-                                self.tls,
-                                obj,
-                                source,
-                                p.view_kind,
-                                caster_mesh::Layout::Array,
-                                self.fixed,
-                                self.target,
-                            ) {
-                                Ok(Outcome::Recorded(n)) => {
-                                    self.recorded += n;
-                                    if s.alternate.is_none() {
+            0x063487d0 => match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
+                None => None,
+                Some(s) => {
+                    use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
+                    let before = self.recorded;
+                    let array = if let Some(source) = s.array {
+                        match caster_mesh::prepare(
+                            self.ctx,
+                            self.camera,
+                            self.raw,
+                            self.slice,
+                            m,
+                            self.tls,
+                            obj,
+                            source,
+                            p.view_kind,
+                            caster_mesh::Layout::Array,
+                            self.fixed,
+                            self.target,
+                        ) {
+                            Ok(Outcome::Recorded(n)) => {
+                                self.recorded += n;
+                                if s.alternate.is_none() {
+                                    return Ok(ProxyOutcome::Recorded);
+                                }
+                                None
+                            }
+                            Ok(Outcome::Pending(detail)) => Some(detail),
+                            Ok(Outcome::Empty) => None,
+                            Err(e) => return Err(e),
+                        }
+                    } else {
+                        None
+                    };
+                    let alternate = s
+                        .alternate
+                        .map(|source| caster_array::billboard(m, obj, source))
+                        .transpose();
+                    match alternate {
+                        Ok(Some(Some(b))) => {
+                            let constants =
+                                caster_billboard_constants::capture(m, b.record, b.textures);
+                            let prepared =
+                                crate::native_geometry::mesh_route::billboard_cascade::prepare(
+                                    self.ctx,
+                                    self.camera,
+                                    b.wind_key,
+                                    services::job_env()?.image,
+                                    b.technique,
+                                    *self.fixed,
+                                    self.target,
+                                    m,
+                                    self.tls,
+                                    b.source,
+                                    b.variant,
+                                    self.slice,
+                                    b.textures[0],
+                                    constants.as_ref().ok().copied(),
+                                );
+                            let prepared = match prepared {
+                                Ok(draw) => {
+                                    if draw.errors.is_empty() && b.indirect {
+                                        crate::native_geometry::mesh_route::billboard_cascade::record(
+                                       services::job_env()?.image,m,b.source,b.variant,p.job,p.slice,self.target,self.raw,&draw)?;
+                                        Ok(None)
+                                    } else {
+                                        Ok(Some(draw))
+                                    }
+                                }
+                                Err(e) if e.is::<ash::vk::Result>() => return Err(e),
+                                Err(e) => Err(e),
+                            };
+                            let status = match prepared {
+                                Ok(None) => {
+                                    self.recorded += 1;
+                                    self.billboards += 1;
+                                    if array.is_none() {
                                         return Ok(ProxyOutcome::Recorded);
                                     }
-                                    None
+                                    "recorded".to_owned()
                                 }
-                                Ok(Outcome::Pending(detail)) => Some(detail),
-                                Ok(Outcome::Empty) => None,
-                                Err(e) => Some(format!("{e:#}")),
-                            }
-                        } else {
-                            None
-                        };
-                        let alternate = s
-                            .alternate
-                            .map(|source| caster_array::billboard(m, obj, source))
-                            .transpose();
-                        match alternate {
-                            Ok(Some(Some(b))) => {
-                                let constants =
-                                    caster_billboard_constants::capture(m, b.record, b.textures);
-                                let prepared =
-                                    crate::native_geometry::mesh_route::billboard_cascade::prepare(
-                                        self.ctx,
-                                        self.camera,
-                                        b.wind_key,
-                                        services::job_env()?.image,
-                                        b.technique,
-                                        *self.fixed,
-                                        self.target,
-                                        m,
-                                        self.tls,
-                                        b.source,
-                                        b.variant,
-                                        self.slice,
-                                        b.textures[0],
-                                        constants.as_ref().ok().copied(),
-                                    );
-                                let prepared=prepared.and_then(|draw|{
-                                if draw.errors.is_empty() && b.indirect {
-                                    crate::native_geometry::mesh_route::billboard_cascade::record(
-                                       services::job_env()?.image,m,b.source,b.variant,p.job,p.slice,self.target,self.raw,&draw)?;
-                                    Ok(None)
-                                } else {Ok(Some(draw))}
-                            });
-                                let status = match prepared {
-                                    Ok(None) => {
-                                        self.recorded += 1;
-                                        self.billboards += 1;
-                                        if array.is_none() {
-                                            return Ok(ProxyOutcome::Recorded);
-                                        }
-                                        "recorded".to_owned()
-                                    }
-                                    Ok(Some(draw)) => format!(
-                                        "pipeline={:?} pushes={} writes={} errors={:?} remaining={:?}",
-                                        draw.pipeline.pipeline,
-                                        draw.push.len(),
-                                        draw.writes.len(),
-                                        draw.errors,
-                                        draw.plan
-                                            .bindings
-                                            .iter()
-                                            .filter(|v| v.immutable.is_none()
-                                                && !draw
-                                                    .writes
-                                                    .iter()
-                                                    .any(|w| w.binding == v.binding))
-                                            .map(|v| (v.binding, v.slot))
-                                            .collect::<Vec<_>>(),
-                                    ),
-                                    Err(e) => format!("prepare={e:#}"),
-                                };
-                                Some(format!(
-                                    "billboard technique={} textures={:x?} wind={:x} indirect={} instances={} constants={:?} {status} array={array:?}",
-                                    b.technique,
-                                    b.textures,
-                                    b.wind_key,
-                                    b.indirect,
-                                    b.instances,
-                                    constants.as_ref().map(|row| row.len())
-                                ))
-                            }
-                            Err(e) => Some(format!("billboard={e:#} array={array:?}")),
-                            _ if array.is_none() && self.recorded > before => {
-                                return Ok(ProxyOutcome::Recorded);
-                            }
-                            _ => array,
+                                Ok(Some(draw)) => format!(
+                                    "pipeline={:?} pushes={} writes={} errors={:?} remaining={:?}",
+                                    draw.pipeline.pipeline,
+                                    draw.push.len(),
+                                    draw.writes.len(),
+                                    draw.errors,
+                                    draw.plan
+                                        .bindings
+                                        .iter()
+                                        .filter(|v| v.immutable.is_none()
+                                            && !draw.writes.iter().any(|w| w.binding == v.binding))
+                                        .map(|v| (v.binding, v.slot))
+                                        .collect::<Vec<_>>(),
+                                ),
+                                Err(e) => format!("prepare={e:#}"),
+                            };
+                            Some(format!(
+                                "billboard technique={} textures={:x?} wind={:x} indirect={} instances={} constants={:?} {status} array={array:?}",
+                                b.technique,
+                                b.textures,
+                                b.wind_key,
+                                b.indirect,
+                                b.instances,
+                                constants.as_ref().map(|row| row.len())
+                            ))
                         }
+                        Err(e) => Some(format!("billboard={e:#} array={array:?}")),
+                        _ if array.is_none() && self.recorded > before => {
+                            return Ok(ProxyOutcome::Recorded);
+                        }
+                        _ => array,
                     }
                 }
-            }
+            },
             0x0637be10 => {
                 match caster_billboard::select(m, self.tls, obj, p.kind, p.input)? {
                     None => None,
@@ -320,7 +342,10 @@ impl NativeListSink for Sink<'_, '_> {
                                     return Ok(ProxyOutcome::Recorded);
                                 }
                                 Ok(value) => value,
-                                Err(e) => Some(format!("particle system={entry:x} {e:#}")),
+                                Err(e) if e.is::<MissingDraw>() => {
+                                    Some(format!("particle system={entry:x} {e:#}"))
+                                }
+                                Err(e) => return Err(e),
                             }
                         }
                         Err(e) => Some(format!("particle system={entry:x} {e:#}")),
@@ -330,26 +355,39 @@ impl NativeListSink for Sink<'_, '_> {
             0x063509e0 => {
                 use crate::native_geometry::depth_lists::caster_mesh::{self, Outcome};
                 let prepared = caster_transient::select(m, self.tls, obj, p).and_then(|source| {
-                    let Some(source) = source else { return Ok(Outcome::Empty) };
+                    let Some(source) = source else {
+                        return Ok(Outcome::Empty);
+                    };
                     caster_mesh::prepare(
-                        self.ctx, self.camera, self.raw, self.slice, m, self.tls,
-                        obj, source, p.view_kind, caster_mesh::Layout::Transient, self.fixed, self.target,
+                        self.ctx,
+                        self.camera,
+                        self.raw,
+                        self.slice,
+                        m,
+                        self.tls,
+                        obj,
+                        source,
+                        p.view_kind,
+                        caster_mesh::Layout::Transient,
+                        self.fixed,
+                        self.target,
                     )
                 });
                 match prepared {
                     Ok(Outcome::Empty) => None,
                     Ok(Outcome::Recorded(n)) => {
                         self.recorded += n;
-                        eprintln!("SkylineVice native lighting: transient caster obj={obj:x} draws={n} recorded");
+                        eprintln!(
+                            "SkylineVice native lighting: transient caster obj={obj:x} draws={n} recorded"
+                        );
                         return Ok(ProxyOutcome::Recorded);
                     }
                     Ok(Outcome::Pending(detail)) => Some(format!("transient obj={obj:x} {detail}")),
-                    Err(e) => Some(format!("transient obj={obj:x} {e:#}")),
+                    Err(e) => return Err(e),
                 }
             }
-            0x0638a010 => caster_proxy::alternate(m, obj, p)?,
-            0x0634ffd0 => Some(caster_proxy::carried(m, obj, p)?),
-            0x0634fd60 => {
+            0x0638a010 => caster_proxy::alternate(m, obj, p, self.tls)?,
+            0x0634ffd0 | 0x0634fd60 => {
                 use crate::native_geometry::depth_lists::caster_ordinary;
                 match caster_ordinary::record(
                     self.ctx,
@@ -359,6 +397,7 @@ impl NativeListSink for Sink<'_, '_> {
                     self.tls,
                     obj,
                     p,
+                    f == 0x0634ffd0,
                     self.fixed,
                     self.target,
                 ) {
@@ -367,6 +406,10 @@ impl NativeListSink for Sink<'_, '_> {
                         self.recorded += n;
                         self.models[usize::from(p.input != 32)] += n;
                         return Ok(ProxyOutcome::Recorded);
+                    }
+                    Err(e) if !e.is::<MissingDraw>() => return Err(e),
+                    Err(e) if f == 0x0634ffd0 => {
+                        Some(format!("{} {e:#}", caster_proxy::carried(m, obj, p)?))
                     }
                     Err(e) => Some(format!("obj={obj:x} view={:x} {e:#}", p.view_kind)),
                 }
@@ -379,6 +422,16 @@ impl NativeListSink for Sink<'_, '_> {
             )),
         };
         if let Some(detail) = selected {
+            crate::native_geometry::depth_lists::draw_break::skipped(
+                "range54 proxy",
+                (self.slice, self.offset, f),
+                || {
+                    format!(
+                        "slice={} list={:x} method={f:x} obj={obj:x} skipped {detail}",
+                        self.slice, self.offset
+                    )
+                },
+            );
             self.pending
                 .entry((self.offset, f))
                 .or_insert((0, detail))
@@ -444,6 +497,7 @@ pub(super) fn record(
         for (i, d) in raw.iter_mut().enumerate() {
             *d = m.f32_at(camera + 0x718 + 4 * i)?;
         }
+        cascade_draw::validate_targets(std::slice::from_ref(&target))?;
         let mut recorded = 0;
         let mut billboards = 0;
         let mut models = [0; 2];
@@ -522,8 +576,15 @@ pub(super) fn record(
             rows.all,
             "partial caster update requires 011EEB60 for slice {slice}"
         );
+        for ((offset, method), (count, first)) in &pending {
+            super::log_once(&format!("caster-skip-{slice}-{offset}-{method}"), || {
+                format!(
+                    "range54 slice={slice} list={offset:x} method={method:x} skipped_proxies={count} recorded_draws={recorded} first={first}"
+                )
+            });
+        }
         ensure!(
-            errors.is_empty() && pending.is_empty(),
+            errors.is_empty(),
             "caster slice {slice} depth draws pending {pending:x?} errors={errors:?}"
         );
         Ok(())

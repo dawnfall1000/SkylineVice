@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Furthest boot** - [world72zes](docs/engine/boundary-coverage/world62.md#transient-shadow-array-handoff) recorded a transient grass draw in job 25. The three shadow slices recorded 787 commands before the stop. World submission is pending and loading art is visible.
-- **Latest** - Four 0638A010 alternate proxies and four 0634FFD0 carried proxies remain on this run. Preserve child gates and pre/post state. Other runs selected the ordinary bit 19 path and a billboard with no +68h view.
+- **Furthest boot** - [world72zfc](docs/engine/boundary-coverage/world62.md#independent-world-draw-submission) recorded 1,036 shadow draws over four slices and 959 job 65 depth draws. Fourteen unresolved proxies were skipped. Loading artwork remains visible.
+- **Latest** - MV-08 row 36 resolves its depth source and four storage views. Implement CS131 min/max recording and the early classifier with verified dependencies. World submission remains unverified.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,16 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 - Resumable draw omissions and MV-08
+- [world72zez through zfc](docs/engine/boundary-coverage/world62.md#independent-world-draw-submission) passed jobs 25 and 26. Verified [step and continue](docs/howto/boot-howto.md#pause-on-skipped-world-draws) on separate normal boots. Both reached the same CS131 stop.
+- Staged checks passed, 1,103 focused tests passed and 18 were ignored. Verified 29 canonical entries in three batches and refreshed pseudo-C and Zword.
+
+### 2026-12-14 - Alternate and spatial shadow selection
+- [world72zey](docs/engine/boundary-coverage/world62.md#carried-shadow-models) added the tag 41 spatial test and near geometry callback, and resolved alternate child LOD and owner selection. Staged checks passed, 1,094 focused tests passed and 18 were ignored. The mounted direct shader test also passed separately. The spatial branch was covered by tests. This run did not confirm its live selection.
+
+### 2026-12-14 - Carried model shadows
+- [world72zet through zex](docs/engine/boundary-coverage/world62.md#carried-shadow-models) connected 0634FFD0 to Vulkan. Verified mounted shader 0-1849, the direct branch over both queue loads, row 180 leases and one-record instance streams. The shared-table branch recorded four pairs of draws. No gameplay image yet.
 
 ### 2026-12-14 - Transient grass shadows
 - [world72zeo through zes](docs/engine/boundary-coverage/world62.md#transient-shadow-array-handoff) connected 063509E0 to Vulkan through 001A8C70. Resolved the grass stream, texel view, LOD frame and image bindings. Verified eight canonical sites, ten pseudo-C bodies and Zword revision 96. Staged checks passed, 1,063 focused tests passed and 17 were ignored.

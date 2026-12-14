@@ -3843,3 +3843,153 @@ The first alternate group list on world72zer retained one 07D14890 and one 0032A
 Canonical world72zeo verified eight sites after fresh reopen, refreshed ten pseudo-C bodies with no header fallbacks and updated all eight query slots. Zword revision 96 verified 16,245 names.
 
 World72zes passed the stage gates, ABI and PE checks. Normal startup played 450 intro frames. Slice two logged one recorded transient draw at 10346CD9A0 with no transient refusal. Across the three slices 188 + 102 + 497 commands were recorded. Four 0638A010 and four 0634FFD0 callbacks remained pending on job 25. Loading art was visible. Neither the world submission nor the resulting shadow content is verified.
+
+#### Carried shadow models
+
+Job 25 calls 0634FFD0 through the range 54 list. The outer proxy supplies
+the visibility mask. 0031E420 uses the owner at +140h and its drawable at
++18h. The positive-radius path keeps ascending model order, prefix and tail
+ranges and the selected material group. For the shared table at E639E08,
+0031E8FB checks the material declarations for A18FB8B8. With no pass override
+and no enabled entry, 0031EE2F takes the raw pair through 00322D80.
+Otherwise model byte +33h selects a 48-byte pose from +190h, subject to the
++14h and +35h exclusions and the count. The current pose feeds culling.
+The current and previous transforms feed A282, indexed by model within
+the proxy. Member traversal and alternate origins remain unsupported.
+
+The world72zet normal boot reached the shared table. On world72zeu both
+passes on the first carried model received the same uploaded A282 slice.
+The next failure was the indexed buffer load at PC 1E8 of main 0-1849,
+used by prop_batch_dirt and prop_batch_standard_fabric_dirt pass 32.
+The local extract from F:/GTAVIPS5/shaders.rpf has SHA-256
+`f600fcc6330e35594159871377877256d28a26d11a56ad261d98f4b3e733e412`.
+PC 130 tests USER[8] bit 28. The outer branch at 138 jumps to 228
+over both typed loads at 1E8 and 220 on direct draws. Bit 27 chooses
+between two queues. Keep both reads for list dispatches. Direct lowering
+requires the outer bit clear and preserves the group and instance math.
+
+Alternate children still need their own material path after the parent
++374h bit 6 and child +11Ch bit 0 tests. Ordinary bit 19 uses 01F1E950.
+Without a matching spatial component the threshold is zero. TLS -10D3h
+selects a skip when equal to one, otherwise selector 4 calls 0031CB40
+with mode zero for both ranges. Tagged components require separate handling.
+
+[Canonical labels](world72zet-names.tsv) and [fresh reopen](world72zet-verify.tsv)
+cover nine instruction sites. The three containing functions were regenerated
+locally with Hex-Rays. Zword lookup confirms ReadCarriedModelPoseIndex.
+
+On world72zev the direct program built. The first missing inputs were
+A[736], A[733] and A[1266] on both passes. 028ACBB0 invokes 0633FF90
+with the proxy before the draw. Flags +123h bits 11 and 12 select the
+single-instance path. The row 180 native aliases C08BAF8 and C08BB08
+supply BF6EC40 and BF6EC42. The +D0h and +D8h pointers each name a
+single 64-byte row. 066FF840 and 066FF9E0 publish those rows to C08BBA0
+and C08BBA2. Match semantic IDs from the mounted engine at draw time.
+The two row 180 aliases own their leases separately from the inline rows.
+
+For the next alternate child, 07D14890 chooses the 70-byte block at
++60h or +A8h through 07D11FD0 on shadow jobs. Owner pointers are at
+block +30h and +38h, packed selectors at +40h and +42h, signed LODs
+at +44h and +45h. The +60h pointer alone cannot establish an empty
+draw. 07D12840 takes the owner drawable at +18h or traverses members.
+003324B0 checks LOD and list before splitting three 3-bit indices
+through 00316860 (7 means absent), or using 00309B60 for a negative
+packed selector. Job 25 bypasses the profile override at 003328F3.
+0032AF00 instead tests member +8Ch low three bits for 2 at 0032B311
+then dispatches through the child's +130h method. These are static
+edges. Preserve the separate pre/post scopes until verified.
+
+The world72zew run resolved all three missing buffers. The remaining
+stride claims were checked before the push owner could validate and
+consume them. The world72zex build moved that check after the typed
+push operation. It recorded two direct draws per carried object on four
+objects, each using the shared-table raw pair. Shadow slices recorded
+187, 101 and 508 commands. The four remaining 0638A010 invocations
+blocked submission. The non-default pose table is covered by tests,
+without a live composed-pose draw in this run.
+
+[Single-instance producers](world72zew-names.tsv) and the
+[reopen check](world72zew-verify.tsv) cover ten further sites.
+World72zew also selected spatial tag 41 with method 0572EA20,
+flags Bh, TLS -1323h equal to one and -10D3h clear. 01F1E950
+compares distance from the active camera to the transformed owner
+box against the maximum enabled threshold. For near objects the
+06347DB0 callback looks up the material type at component +18h,
+applies the effect and XY tests, and can force mode zero or advance
+a flagged output geometry. The direct path keeps source material and
+output index distinct. The Rust distance uses a square root and may
+round differently at the threshold from the retail reciprocal estimate.
+
+World72zey recorded 186, 101 and 510 commands. The four carried
+objects each recorded two draws. The five pending 0638A010 calls were
+in offset Dh. The first 07D14890 child had lane 0 and packed 7FF8h
+(model 0, then two absent indices). Its sibling 0032AF00 selected
+037492A0 at slot +130h. Job 25, input 1, proxy LOD flag clear and
+parent flags D2h lead to the normal snapshot walk at 0638BB24 when
+TLS -10BCh is zero. For the primary child, 025FE830 reads the current
+pose table at parent +1A8h, and uses the next 16-byte descriptor for
+the previous table when valid. Child +29Ch bit 0 can replace the matrix
+pair. Check C62C470 (12 bytes from child +280h) and C62C472 (84 bytes)
+against each selected pass before reusing a model binder. The secondary
+child checks availability for +18h, +20h and +28h separately. A pointer
+alone does not establish a live resource.
+
+The [world72zey name batch](world72zey-names.tsv) and
+[reopen checks](world72zey-verify.tsv) cover ten entries. The canonical
+export and the eight query copies were refreshed. Zword revision 98
+verified 16,256 names.
+
+#### Independent world draw submission
+
+Range 54 previously required every proxy to record before leaving the
+slice. A selected alternate proxy with no native draw now contributes a
+CPU-only outcome and a skip count by slice, list and method. An empty
+selection still has a separate count. The slice closes through normal
+state restoration and upload flushing. Failed list walks, incomplete
+slice updates and command recording errors still fail the operation.
+
+Ordinary, particle, array and component casters advance fixed state in
+pass order. Only ready packets enter recording. Array commands keep
+their corresponding packet indices after compaction. MV-07 no longer
+uses an earlier omission to suppress later batches. Job 65 logs missing
+pipelines by material and stage. A ready pipeline losing its set still
+fails preflight outside the existing 0-5136 exception. Partial depth
+does not publish the complete receipt used to build the depth pyramid.
+
+World72zez passed the staged checks. Slice 2 logged four alternate
+skips but list 7 still aborted on an ordinary selection with 11 prepared
+passes. Moving unsupported selections ahead of upload kept real memory
+and recording failures separate. World72zfa recorded 191, 105, 510 and
+239 draws across the four slices. Job 25 continued with four alternate
+skips. Job 26 stopped at list 5 on a carried selection with flags 2 and
+mode 1. This was a pre-draw selection refusal. Carried overrides, member
+walks and unsupported pass selections now return a typed missing draw.
+The actual member traversal remains to be implemented.
+
+The [draw break harness](../../howto/boot-howto.md#pause-on-skipped-world-draws)
+pauses inside a recoverable omission. The old status 2 gate at 08BD23B0
+is too late. At that point the job owner has already returned an error
+and its command recording scope has closed. No return status is patched.
+The canonical batches regenerated and verified 3, 10 and 40 pseudo-C
+functions respectively, with no header-only fallback.
+
+World72zfb and world72zfc used the same staged PE (3346fa4ccae0),
+each with a fresh boundary report. Build, attachment, ABI and publication
+checks passed. The six-crate focused suite passed 1,103 tests with 18
+ignored. The controller rejected stale and conflicting requests. In
+world72zfb ticket 22892-1 stepped past 0638A010 and no second matching
+site was reached. World72zfc continued ticket 24252-1 at 0634FD60.
+The other skips then logged without pausing. The four slices recorded
+187, 102, 507 and 240 draws with 2 ordinary, 5 alternate and 7 carried
+proxy omissions. Job 65 recorded 959 draws in 18,647 groups with zero
+omissions. Both captures show loading art.
+
+Both runs reached MV-08 row 36. In cascade_live::minmax all four outputs
+resolved (R16_UNORM mips 0, 1, 2 and R16G16_UNORM mip 0). The sampled
+1024 x 4096 depth atlas had tracked depth attachment writes. Selector 1
+requested [32, 128, 1]. The function currently ends in an unconditional
+refusal. It still needs the actual CS131 dispatch with a generation-matched
+writer, transition to sampled access, storage barriers and retained views.
+The tracked access alone cannot prove all slices completed. The selected
+early classifier at 0643AC90 also lacks its argument and quad outputs.
+No world GPU submission, completion or visible gameplay was verified.

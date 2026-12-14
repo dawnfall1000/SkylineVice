@@ -78,7 +78,7 @@ pub(super) fn record(
     };
     let state = thread_render_state::current().context("cascade render state")?;
     let lane = m.u8_at(tls - 0x144)? as usize;
-    let mut pending = Vec::new();
+    crate::native_geometry::depth_lists::cascade_draw::validate_targets(targets)?;
     for (slice, row) in rows.iter().enumerate() {
         let camera = usize::try_from(row.camera)?;
         let projection = job::cascade_camera(ctx, view as usize, camera)?;
@@ -137,68 +137,92 @@ pub(super) fn record(
                 row.index,
                 slice as u32,
                 |m, func, obj, params| {
-                    let result = super::cascade_proxy::prepare(
+                    let batch = super::cascade_proxy::prepare(
                         ctx,
                         m,
                         func,
                         obj,
                         params,
                         projection.as_ref(),
-                    );
-                    match result {
-                        Ok(batch) if batch.is_empty() => (),
-                        Ok(mut batch) => {
-                            for work in &mut batch {
-                                if let super::cascade_proxy::Work::Components(models) = work {
-                                    for (_, draws) in models {
-                                        if let Ok(draws) = draws {
-                                            draws.pipelines(&mut fixed, targets);
-                                        }
-                                    }
-                                }
-                            }
-                            let complete = batch.iter().all(|work| {
-                                let super::cascade_proxy::Work::Components(models) = work else {
-                                    return false;
-                                };
-                                models.iter().all(|(_, result)| {
-                                    result.as_ref().is_ok_and(|draws| {
-                                        draws
-                                            .packets
-                                            .iter()
-                                            .all(|p| p.pipeline.is_some() && p.storage.is_some())
-                                    })
-                                })
-                            });
-                            if !complete || !pending.is_empty() {
-                                pending.push(format!("slice {slice} {batch:x?}"));
-                            } else {
-                                let mut packets = Vec::new();
-                                for work in batch {
-                                    if let super::cascade_proxy::Work::Components(models) = work {
-                                        for (_, draws) in models {
-                                            packets.extend(draws?.packets);
-                                        }
-                                    }
-                                }
-                                if !packets.is_empty() {
-                                    let (draws, groups) =
-                                        crate::native_geometry::depth_lists::cascade_draw::record(
-                                            env.image,
-                                            command,
-                                            &mut packets,
-                                            targets,
-                                            raw,
-                                        )?;
-                                    super::log_once("cascade-components-recorded", || {
+                    )
+                    .with_context(|| format!("cascade proxy {obj:#x}"))?;
+                    let mut packets = Vec::new();
+                    for work in batch {
+                        let models = match work {
+                            super::cascade_proxy::Work::Components(models) => models,
+                            super::cascade_proxy::Work::Instances(array) => {
+                                crate::native_geometry::depth_lists::draw_break::skipped(
+                                    "MV-07 array",
+                                    slice,
+                                    || {
                                         format!(
-                                            "MV-07 cascade slice={slice} component draws={draws} groups={groups} recorded, submission pending"
+                                            "MV-07 slice={slice} skipped unimplemented instance draw {array:x?}"
                                         )
-                                    });
+                                    },
+                                );
+                                continue;
+                            }
+                            super::cascade_proxy::Work::Ranges { item, count, .. } => {
+                                crate::native_geometry::depth_lists::draw_break::skipped(
+                                    "MV-07 range",
+                                    slice,
+                                    || {
+                                        format!(
+                                            "MV-07 slice={slice} proxy={obj:#x} skipped unimplemented range item={item} count={count}"
+                                        )
+                                    },
+                                );
+                                continue;
+                            }
+                        };
+                        for (model, draws) in models {
+                            let mut draws = draws.with_context(|| {
+                                format!("cascade proxy {obj:#x} item {}", model.item)
+                            })?;
+                            // Every pass updates inherited controls, even if its own
+                            // pipeline is unavailable. Filter only after that update.
+                            draws.pipelines(&mut fixed, targets)?;
+                            for packet in draws.packets {
+                                if packet.program.is_some()
+                                    && packet.pipeline.is_some()
+                                    && packet.storage.is_some()
+                                {
+                                    packets.push(packet);
+                                } else {
+                                    let name = &packet.plan.name;
+                                    let pass = packet.plan.pass_ordinal;
+                                    let key = format!("cascade-skip-{slice}-{name}-{pass}");
+                                    crate::native_geometry::depth_lists::draw_break::skipped(
+                                        "MV-07 pass",
+                                        &key,
+                                        || {
+                                            format!(
+                                                "MV-07 slice={slice} proxy={obj:#x} item={} skipped draw {name} pass={pass} program={} pipeline={} storage={}",
+                                                model.item,
+                                                packet.program.is_some(),
+                                                packet.pipeline.is_some(),
+                                                packet.storage.is_some()
+                                            )
+                                        },
+                                    );
                                 }
                             }
                         }
-                        Err(e) => pending.push(format!("slice {slice} proxy {obj:#x} {e:#}")),
+                    }
+                    if !packets.is_empty() {
+                        let (draws, groups) =
+                            crate::native_geometry::depth_lists::cascade_draw::record(
+                                env.image,
+                                command,
+                                &mut packets,
+                                targets,
+                                raw,
+                            )?;
+                        super::log_once("cascade-components-recorded", || {
+                            format!(
+                                "MV-07 cascade slice={slice} component draws={draws} groups={groups} recorded, submission pending"
+                            )
+                        });
                     }
                     Ok(())
                 },
@@ -217,12 +241,6 @@ pub(super) fn record(
         m.put_u8(state + 0x1222c, 0)?;
     }
 
-    if !pending.is_empty() {
-        let reason = format!("cascade proxy operations require native recording {pending:?}");
-        // The guest exits immediately on this refusal. Bypass the buffered relay.
-        sv_core::startup_guard_log::log_now(&reason);
-        anyhow::bail!(reason);
-    }
     if alternate {
         let mut count = 4i32;
         for off in [0x49e0, 0x49d8, 0x49dc] {

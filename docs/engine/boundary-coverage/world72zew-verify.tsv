@@ -1,0 +1,11 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+01F1E950	SelectSpatialProxyDrawMode	01F1E950	ELF_BYTES_MATCH	PASS
+01F1ED91	SelectSpatialPrefixAndTailModeZero	01F1ED91	ELF_BYTES_MATCH	PASS
+01F1EFDC	SkipSpatialProxyDraw	01F1EFDC	ELF_BYTES_MATCH	PASS
+028ACBB0	PrepareProxyCullBindingsBeforeDraw	028ACBB0	ELF_BYTES_MATCH	PASS
+06340025	SelectSingleInstanceIndexView	06340025	ELF_BYTES_MATCH	PASS
+06340092	SelectSingleInstanceBitsetView	06340092	ELF_BYTES_MATCH	PASS
+06340101	BindProxyPrimaryInstanceRecord	06340101	ELF_BYTES_MATCH	PASS
+06340144	BindProxySecondaryInstanceRecord	06340144	ELF_BYTES_MATCH	PASS
+066FF840	BindPrimaryInstanceStream	066FF840	ELF_BYTES_MATCH	PASS
+066FF9E0	BindSecondaryInstanceStream	066FF9E0	ELF_BYTES_MATCH	PASS

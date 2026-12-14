@@ -1,0 +1,10 @@
+va	name	kind	comment
+0031E505	BindCarriedModelPoseTables	code	Publishes proxy+190h to both pose tables in TLS and count from +198h before the model walk.
+0031E84E	LoadCarriedOwnerDrawable	code	Owner from proxy+140h supplies drawable at +18h. Null or nonpositive radius selects member traversal at 00320EB0.
+0031EFB2	ReadCarriedModelPoseIndex	code	Model byte +33h selects a 48 byte pose. Word +14h or bit zero at +35h takes the raw transform route.
+0031F060	ComposeCarriedModelPose	code	Rigid in-range index. Compose 3x4 local pose with proxy rows before camera sector subtraction.
+0031F5BE	PublishCarriedRawModelTransform	code	Calls 002EB080 for models excluded from rigid table composition.
+0031F8DA	DrawCarriedModelPrefix	code	Mode zero prefix through 0031CB40 with the active model in TLS.
+0031F934	DrawCarriedModelTail	code	Mode four span starts at total minus explicit tail size. Uses the same active model and transform.
+07D148ED	TestAlternateParentDrawEnable	code	Parent +374h bit six must be set before the child selects its per-pass data.
+0032AF5A	TestAlternateMemberDrawEnable	code	Child +11Ch bit zero precedes TLS setup and publication of +60h.
