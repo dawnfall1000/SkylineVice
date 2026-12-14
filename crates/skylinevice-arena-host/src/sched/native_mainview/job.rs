@@ -20,7 +20,7 @@ use sv_prim::bind_tables::{Bound, FrameRing, Route, SlotClass};
 
 use super::camera::{self, CameraIds, CameraSnapshot, KBlock};
 use super::passlist::mv_row;
-use super::plan::{Step, T0Op, plan};
+use super::plan::{CameraSite, Step, T0Op, plan};
 use super::registry::PassRegistry;
 use super::services::{ArenaBindTables, ArenaConstantRing, JobEnv, job_env};
 use super::temporal_scalars::{Activation, RowSelector};
@@ -38,8 +38,28 @@ const CASCADE_CAMERA_OFFSET: usize = 0x7A0;
 const SCENE_PLANE_OBJECT_VA: usize = 0x0BED_1C68;
 const SCENE_PLANE_OFFSET: usize = 0x91F0;
 
+// Reach conditions of the `ActivateViewportCameraConstants` sites and rows 69/260 (L §3-4).
+/// `sub_63CE900` / inline 036B6D68: `[BF0BFC0]` when `([fs:0]-0xF0 & 6) != 0`, else `[BF0BFB8]`; `!= 1`.
+const DISTANT_SELECTOR_SECONDARY_VA: usize = 0x0BF0_BFC0;
+const DISTANT_SELECTOR_PRIMARY_VA: usize = 0x0BF0_BFB8;
+/// Row 240 enable byte (036B6D93).
+const ROW240_ENABLE_VA: usize = 0x0A91_2C54;
+/// DistantObjects list `[A912C58]`: count dword at +4, entries at +8, 0x48 bytes each (036B73E5..036B73FF).
+const DISTANT_LIST_VA: usize = 0x0A91_2C58;
+const DISTANT_ENTRY_BYTES: usize = 0x48;
+/// Im records: count `[BDAF814]` (036B7B6C, 036B7D2E), records `[BDAF818]` of 0x60 bytes, kind dword at +0x54.
+const IM_COUNT_VA: usize = 0x0BDA_F814;
+const IM_RECORDS_VA: usize = 0x0BDA_F818;
+const IM_RECORD_BYTES: usize = 0x60;
+const IM_KIND_OFFSET: usize = 0x54;
+/// Row 47 bracket byte (036A0F9D).
+const ROW47_BRACKET_VA: usize = 0x0BF0_C5F1;
+/// `ThirdFinishWeakCell` (01967A68): weak shim called by 019678A0 when non-null (null in stock).
+const PLACEMENT_SHIM_VA: usize = 0x0A3E_9CC8;
+
 // TLS (`fs:0` = guest TLS base).
 const TLS_ACTIVE_CAMERA: usize = 0x20;
+const TLS_RENDER_FLAGS: usize = 0xF0;
 const TLS_AXIS: usize = 0xA40;
 const TLS_MAIN_VIEW: usize = 0xA3C;
 
@@ -418,6 +438,156 @@ impl Run {
         });
         Ok(())
     }
+
+    /// Site guard of every `ActivateViewportCameraConstants` call (L §3.1): `C = [fs:0]-0x20`;
+    /// `if C+0x715 == 0 { 019678A0(C, identity) }; C+0x715 = 1`.
+    fn viewport_camera_constants(&mut self, ctx: &mut JobCtx<'_>, site: CameraSite) -> Result<()> {
+        let camera: usize = tls_read(self.env, TLS_ACTIVE_CAMERA);
+        // Stock reads `C+0x715` at once (036B75D2 etc.); a null camera would fault there.
+        ensure!(camera != 0, "{site:?}: ActivateViewportCameraConstants site without an active camera");
+        let flag = (camera + camera::MATRICES_VALID) as *mut u8;
+        // SAFETY: live title camera object (the TLS active camera).
+        let installed = unsafe { flag.read() } == 0;
+        let result = if installed { self.activate_viewport_camera_constants(ctx, camera) } else { Ok(()) };
+        // 036B75E1 / 036B879D / 036B4B15 / 036B6DD3, on both paths.
+        // SAFETY: as above.
+        unsafe { flag.write(1) };
+        log_once(format!("viewport-camera-{site:?}"), || {
+            format!("{site:?}: camera {camera:#x} valid flag was {}; identity placement {}",
+                u8::from(!installed), if installed { "installed" } else { "kept (already valid)" })
+        });
+        result
+    }
+
+    /// `ActivateViewportCameraConstants(C, identity)` 019678A0 without the 011E6BB0 activation
+    /// stores (no TLS active camera / axis writes, no temporal activation event).
+    fn activate_viewport_camera_constants(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<()> {
+        let image = self.env.image;
+        let read = |va: u32, out: &mut [u8]| {
+            // SAFETY: ELF constants of the mapped title image.
+            unsafe { std::ptr::copy_nonoverlapping((image + va as usize + PE_BIAS) as *const u8, out.as_mut_ptr(), out.len()) }
+        };
+        let constants = camera::PlacementConstants::read(read);
+        let record = camera::identity_record(read);
+        // SAFETY: live title camera object.
+        let mut snapshot = unsafe { CameraSnapshot::read(camera as *const u8) };
+        camera::activate_viewport_camera_stores(&mut snapshot.bytes[..], &record, &constants);
+        // SAFETY: as above; only the 019678A0 store ranges are written.
+        unsafe { camera::write_placement_stores(camera as *mut u8, &snapshot) };
+        if title::<usize>(image, PLACEMENT_SHIM_VA) != 0 {
+            log_once("viewport-camera-shim", || {
+                format!("019678A0: ThirdFinishWeakCell [{PLACEMENT_SHIM_VA:08X}] is non-null; the weak shim at 01967AE5 is not called natively")
+            });
+        }
+        // 01967AEB: the publication tail runs only for the active camera.
+        let result = if tls_read::<usize>(self.env, TLS_ACTIVE_CAMERA) == camera {
+            self.publish_viewport_camera(ctx, camera, &snapshot)
+        } else {
+            Ok(())
+        };
+        // 01967CAD: `C+0x715 = 0` on every path out of 019678A0.
+        // SAFETY: live title camera object.
+        unsafe { ((camera + camera::MATRICES_VALID) as *mut u8).write(0) };
+        result
+    }
+
+    /// 01967B01..01967CA7: T/P publication and the conditional K update of the active camera.
+    fn publish_viewport_camera(&mut self, ctx: &mut JobCtx<'_>, camera: usize, snapshot: &CameraSnapshot) -> Result<()> {
+        log_once("viewport-camera-context-cells", || {
+            "019678A0: the per-context camera generation cells (E3D03F0[ctx+0x12110]) and the console T/P slot \
+             copies are not reproduced; T/P go through the native camera publisher"
+                .into()
+        });
+        if snapshot.bytes[camera::MODE] == 1 {
+            if let Some((binds, ring)) = services(ctx).filter(|_| self.publish) {
+                let (t, p) = camera::transform_and_projection(snapshot);
+                if let Err(error) = binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, self.ids, &t, &p) {
+                    binds.camera.temporal.projection_failed();
+                    return Err(error.context("ActivateViewportCameraConstants T/P publication"));
+                }
+            }
+        } else {
+            log_once("viewport-camera-alternate-mode", || {
+                format!("019678A0: camera {camera:#x} mode {} is not the ordinary T/P packer; T/P not published", snapshot.bytes[camera::MODE])
+            });
+        }
+        // SAFETY: live title camera object (masks read after the stores, as 01967C8E does).
+        let current = unsafe { CameraSnapshot::read(camera as *const u8) };
+        if camera::k_update_due(&current) {
+            self.update_k(ctx, camera)?;
+        }
+        Ok(())
+    }
+}
+
+/// `sub_63CE900` (and its inline copy at 036B6D68): `[BF0BFC0]` if `([fs:0]-0xF0 & 6) != 0`, else
+/// `[BF0BFB8]`; true when that dword is not 1.
+fn distant_objects_selected(env: JobEnv) -> bool {
+    let secondary = tls_read::<u8>(env, TLS_RENDER_FLAGS) & 6 != 0;
+    let cell = if secondary { DISTANT_SELECTOR_SECONDARY_VA } else { DISTANT_SELECTOR_PRIMARY_VA };
+    title::<u32>(env.image, cell) != 1
+}
+
+/// Row 47's bracket (036A0E63 `test [fs:0]-0xF0, 6; jne`, 036A0F9D `cmp byte [BF0C5F1], 0; je`).
+fn row47_bracket_open(env: JobEnv) -> bool {
+    tls_read::<u8>(env, TLS_RENDER_FLAGS) & 6 != 0 && title::<u8>(env.image, ROW47_BRACKET_VA) != 0
+}
+
+/// Kinds (`rec+0x54`) of the im records `[BDAF818]`, `[BDAF814]` of them (036B7D2E..036B7DED).
+fn im_record_kinds(env: JobEnv) -> Vec<u32> {
+    let count = title::<u32>(env.image, IM_COUNT_VA) as usize;
+    let records = title::<usize>(env.image, IM_RECORDS_VA);
+    if count == 0 || records == 0 {
+        return Vec::new();
+    }
+    // SAFETY: the title's im record array, `count` records of 0x60 bytes.
+    (0..count).map(|i| unsafe { ((records + i * IM_RECORD_BYTES + IM_KIND_OFFSET) as *const u32).read_unaligned() }).collect()
+}
+
+/// Whether stock reaches the guard of `site` on this frame (see `CameraSite`).
+fn camera_site_reached(env: JobEnv, site: CameraSite) -> bool {
+    match site {
+        CameraSite::Range78 => distant_objects_selected(env),
+        CameraSite::Row240 => distant_objects_selected(env) && title::<u8>(env.image, ROW240_ENABLE_VA) != 0,
+        CameraSite::DistantObjects => {
+            if !distant_objects_selected(env) {
+                return false;
+            }
+            let list = title::<usize>(env.image, DISTANT_LIST_VA);
+            if list == 0 {
+                log_once("distant-objects-list-null", || format!("[{DISTANT_LIST_VA:08X}] is null at row 245; row 250 guard not reached"));
+                return false;
+            }
+            // SAFETY: the title's DistantObjects list header and its entries (036B73E5..036B7419).
+            unsafe {
+                let count = ((list + 4) as *const u32).read_unaligned() as usize;
+                let entries = ((list + 8) as *const usize).read_unaligned();
+                (0..count).any(|i| {
+                    let entry = entries + i * DISTANT_ENTRY_BYTES;
+                    (entry as *const usize).read_unaligned() != 0 && ((entry + 0x38) as *const u32).read_unaligned() != 0
+                })
+            }
+        }
+        CameraSite::ImRecords => im_record_kinds(env).iter().any(|&kind| kind <= 3),
+    }
+}
+
+/// Native `ActivateViewportCameraConstants` site guard for the passes that replay a call site
+/// inside their own record loop (row 242's `sub_63C7780`, the im records after each record).
+#[allow(dead_code)] // Callers arrive with the MV-15 draw wiring (brief O3).
+pub(crate) fn viewport_camera_constants(ctx: &mut JobCtx<'_>, phase: usize, site: CameraSite) -> Result<()> {
+    let env = job_env()?;
+    ensure!(env.tls != 0, "viewport camera constants without guest TLS");
+    // SAFETY: job_env supplies this active worker's mapped title image.
+    let recording = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?;
+    let mut run = Run {
+        env, phase, ids: crate::native_renderer_context::camera_ids()?,
+        publish: recording.is_some(), recording: recording.map(|r| r.key()), saved_camera: 0,
+    };
+    let result = run.viewport_camera_constants(ctx, site);
+    let flushed = services(ctx).map_or(Ok(()), |(_, ring)| ring.flush());
+    result?;
+    flushed
 }
 
 impl NativeJob for MainViewJob {
@@ -630,10 +800,52 @@ impl MainViewJob {
                     run.update_k(ctx, camera)?;
                 }
             }
-            T0Op::DefaultStateStackCamera | T0Op::ViewportCameraConstants | T0Op::UpdateKUnresolved => {
+            T0Op::DefaultStateBracketCamera => {
+                // `[rsp+0x380]` = `phase+0x770`, stored by row 47 only when its bracket opened.
+                // No native step runs between rows 47 and 69 (both cells are read here), so the
+                // condition is the one row 47 saw.
+                if row47_bracket_open(env) {
+                    run.default_state(ctx, run.phase + 0x770, seq)?;
+                } else {
+                    log_once("row69-bracket-closed", || {
+                        "row 69: row 47 bracket closed (([fs:0]-0xF0 & 6) == 0 or [0BF0C5F1] == 0); \
+                         [rsp+0x380] holds no camera, BindRenderPhaseDefaultState skipped"
+                            .into()
+                    });
+                }
+            }
+            T0Op::DefaultStateStackCamera => {
                 log_once(format!("t0-unresolved-{seq}"), || {
-                    format!("row {seq} ({op:?}): call arguments are computed inside 0369E590 and not recovered; skipped")
+                    format!("row {seq} ({op:?}): [rsp+0x380] argument not confirmed (phase+0x770 [I], L §4); skipped")
                 });
+            }
+            T0Op::ViewportCameraConstants(site) => {
+                // Rows 258 and 274a/274b/250 run once at their plan position; per-record
+                // replays inside pass loops use `viewport_camera_constants`.
+                if camera_site_reached(env, site) {
+                    run.viewport_camera_constants(ctx, site)?;
+                } else {
+                    log_once(format!("viewport-camera-unreached-{site:?}"), || {
+                        format!("row {seq} {site:?}: stock does not reach the guard on this frame; skipped")
+                    });
+                }
+            }
+            T0Op::UpdateKActiveCamera => {
+                // Row 260 runs in the kind-0 im record case (036B7E0E) only.
+                if im_record_kinds(env).contains(&0) {
+                    let camera: usize = tls_read(env, TLS_ACTIVE_CAMERA);
+                    ensure!(camera != 0, "row 260: UpdateCameraConstantBinding without an active camera");
+                    // SAFETY: live title camera object.
+                    let snapshot = unsafe { CameraSnapshot::read(camera as *const u8) };
+                    if camera::k_update_due(&snapshot) {
+                        run.update_k(ctx, camera)?;
+                    }
+                    log_once("row260-k", || {
+                        "row 260: K of the active camera only; the inlined world setter before it \
+                         (036B7E0E..036B82E5, incl. C+0x715 = 0) is not run here"
+                            .into()
+                    });
+                }
             }
             T0Op::TargetSubpasses => {
                 let mut mem = crate::native_geometry::title_mem::ImageMemory::live()?;

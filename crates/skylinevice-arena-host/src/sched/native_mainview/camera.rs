@@ -276,6 +276,176 @@ pub unsafe fn write_k_mirror(camera: *mut u8, snapshot: &CameraSnapshot) {
     }
 }
 
+// ---------------------------------------------------------------- ActivateViewportCameraConstants
+
+/// `C+0x715`: "camera matrices valid" byte. Every 019678A0 call site guards on it (`== 0` calls,
+/// then stores 1: 036B75E1, 036B879D, 036B4B15, 036B6DD3); 019678A0 itself clears it (01967CAD).
+pub const MATRICES_VALID: usize = 0x715;
+/// `C+0x716`: camera mode (1 = ordinary T/P packer, as in `activate_camera`).
+pub const MODE: usize = 0x716;
+/// Camera origin `C+0x400` (float xyz, packed int16 sector words in the w lane).
+pub const ORIGIN: usize = 0x400;
+/// View-projection rows `C+0x5C0..0x5FF`.
+pub const VIEWPROJ: usize = 0x5C0;
+
+/// ELF constants of the identity placement record the call sites build on the stack
+/// (036B79FE..036B7A40, 036BA873..036BA8A8, 036BA8B7..036BA8EC): `R+0x00 = (f32 [09C7A2DC],0,0,0)`
+/// (`vmovss`), `R+0x10 = (qword [09ABEEE0],0)` (`vmovsd`), `R+0x20 = [09AB6460]` (16 B), `R+0x30 = 0`.
+pub const IDENTITY_ROW0_VA: u32 = 0x09C7_A2DC;
+pub const IDENTITY_ROW1_VA: u32 = 0x09AB_EEE0;
+pub const IDENTITY_ROW2_VA: u32 = 0x09AB_6460;
+/// 019678A0 constants: `vbroadcastss [09C7A2DC]` (1.0), `vpbroadcastq [09C959A8]` (pshufb mask
+/// selecting the int16 sector words of the w lane), `vmovsd [09AABB80]` (sector scale, lanes 2-3 zero).
+pub const ONE_VA: u32 = 0x09C7_A2DC;
+pub const SECTOR_SHUFFLE_VA: u32 = 0x09C9_59A8;
+pub const SECTOR_SCALE_VA: u32 = 0x09AA_BB80;
+
+/// The ranges of `C` that 019678A0 stores (offset, bytes); no other byte of `C` changes before
+/// the publication tail.
+pub const PLACEMENT_STORES: [(usize, usize); 6] =
+    [(0x000, 0x40), (0x510, 0x40), (0x470, 0x10), (0x240, 0x40), (0x100, 0x40), (0x480, 0x10)];
+/// T copy `C+0x340..0x37F` (same function, 01967AB5..01967ADD).
+pub const PLACEMENT_T_COPY: (usize, usize) = (0x340, 0x40);
+
+/// Constants 019678A0 reads from the image.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacementConstants {
+    pub one: f32,
+    pub shuffle: [u8; 16],
+    pub scale: [f32; 4],
+}
+
+impl PlacementConstants {
+    /// `read(va, buf)` reads ELF VA `va` of the mapped image.
+    pub fn read(read: impl Fn(u32, &mut [u8])) -> Self {
+        let mut one = [0u8; 4];
+        read(ONE_VA, &mut one);
+        let mut half = [0u8; 8];
+        read(SECTOR_SHUFFLE_VA, &mut half);
+        let mut shuffle = [0u8; 16];
+        shuffle[..8].copy_from_slice(&half);
+        shuffle[8..].copy_from_slice(&half);
+        let mut scale = [0u8; 8];
+        read(SECTOR_SCALE_VA, &mut scale);
+        let f = |b: &[u8]| f32::from_le_bytes(b.try_into().unwrap());
+        Self { one: f32::from_le_bytes(one), shuffle, scale: [f(&scale[..4]), f(&scale[4..]), 0.0, 0.0] }
+    }
+}
+
+/// The 64-byte identity placement record of the call sites, from the image constants.
+pub fn identity_record(read: impl Fn(u32, &mut [u8])) -> [u8; 64] {
+    let mut record = [0u8; 64];
+    read(IDENTITY_ROW0_VA, &mut record[0x00..0x04]);
+    read(IDENTITY_ROW1_VA, &mut record[0x10..0x18]);
+    read(IDENTITY_ROW2_VA, &mut record[0x20..0x30]);
+    record
+}
+
+type Lanes = [f32; 4];
+
+fn lanes(bytes: &[u8], offset: usize) -> Lanes {
+    std::array::from_fn(|i| f32::from_le_bytes(bytes[offset + 4 * i..offset + 4 * i + 4].try_into().unwrap()))
+}
+
+fn store(bytes: &mut [u8], offset: usize, v: Lanes) {
+    for (i, x) in v.iter().enumerate() {
+        bytes[offset + 4 * i..offset + 4 * i + 4].copy_from_slice(&x.to_le_bytes());
+    }
+}
+
+fn lane_bytes(v: Lanes) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    store(&mut out, 0, v);
+    out
+}
+
+/// `vpshufb src, mask; vpsrad 16; vcvtdq2ps`: the signed int16 words the mask moves into the
+/// high halves of each dword, as floats.
+fn sector_words(src: &[u8; 16], mask: &[u8; 16]) -> Lanes {
+    let shuffled: [u8; 16] = std::array::from_fn(|i| if mask[i] & 0x80 != 0 { 0 } else { src[usize::from(mask[i] & 0x0F)] });
+    std::array::from_fn(|i| (i32::from_le_bytes(shuffled[4 * i..4 * i + 4].try_into().unwrap()) >> 16) as f32)
+}
+
+fn fma(a: Lanes, b: Lanes, c: Lanes) -> Lanes {
+    std::array::from_fn(|i| a[i].mul_add(b[i], c[i]))
+}
+
+fn splat(x: f32) -> Lanes {
+    [x; 4]
+}
+
+/// CPU stores of `ActivateViewportCameraConstants(C, R)` 019678A0..01967ADD, bit-exact (each
+/// `vmulps` / `vsubps` is one IEEE op, each `vfmadd` one fused `mul_add`). `camera` is a copy of
+/// `C` (at least `SNAPSHOT_BYTES`); the publication tail and the `C+0x715` clear are the caller's.
+pub fn activate_viewport_camera_stores(camera: &mut [u8], record: &[u8; 64], k: &PlacementConstants) {
+    let r0 = lanes(record, 0x00);
+    let r1 = lanes(record, 0x10);
+    let r2 = lanes(record, 0x20);
+    let r3_bytes: [u8; 16] = record[0x30..0x40].try_into().unwrap();
+    let r3 = lanes(record, 0x30);
+    // 019678E2..019678EC: s = (R1.w, R1.w, R2.w, R1.w) + 1.
+    let s = [r1[3] + k.one, r1[3] + k.one, r2[3] + k.one, r1[3] + k.one];
+    let a: Lanes = std::array::from_fn(|i| s[i] * r0[i]);
+    let b: Lanes = std::array::from_fn(|i| s[i] * r1[i]);
+    let c: Lanes = std::array::from_fn(|i| s[i] * r2[i]);
+    // 0196794A: t = scale * sector(R+0x30) + R+0x30.
+    let t = fma(k.scale, sector_words(&r3_bytes, &k.shuffle), r3);
+    store(camera, 0x00, [a[0], a[1], a[2], 0.0]);
+    store(camera, 0x10, [b[0], b[1], b[2], 0.0]);
+    store(camera, 0x20, [c[0], c[1], c[2], 0.0]);
+    store(camera, 0x30, [t[0], t[1], t[2], k.one]);
+    let m0 = lanes(camera, VIEWPROJ);
+    let m1 = lanes(camera, VIEWPROJ + 0x10);
+    let m2 = lanes(camera, VIEWPROJ + 0x20);
+    let m3 = lanes(camera, VIEWPROJ + 0x30);
+    let zero = splat(0.0);
+    let row = |v: Lanes| {
+        let x: Lanes = std::array::from_fn(|i| v[0] * m0[i]);
+        let x = fma(m2, splat(v[2]), x);
+        let x = fma(m1, splat(v[1]), x);
+        fma(m3, zero, x)
+    };
+    // 0196798E..01967A17 (translation row: M3 + t.y*M1 + t.x*M0 + t.z*M2).
+    let translation = fma(m2, splat(t[2]), fma(m0, splat(t[0]), fma(m1, splat(t[1]), m3)));
+    store(camera, 0x510, row(a));
+    store(camera, 0x520, row(b));
+    store(camera, 0x530, row(c));
+    store(camera, 0x540, translation);
+    // 01967A1F..01967A3D.
+    camera[0x470..0x480].copy_from_slice(&r3_bytes);
+    camera.copy_within(0x00..0x40, 0x240);
+    // 01967A45..01967A84: rel = R+0x30 - origin (float lanes 0-2, `vpsubw` words in lane 3).
+    let origin_bytes: [u8; 16] = camera[ORIGIN..ORIGIN + 0x10].try_into().unwrap();
+    let origin = lanes(camera, ORIGIN);
+    let mut diff = lane_bytes(std::array::from_fn(|i| r3[i] - origin[i]));
+    for w in 6..8 {
+        let x = u16::from_le_bytes([r3_bytes[2 * w], r3_bytes[2 * w + 1]]);
+        let y = u16::from_le_bytes([origin_bytes[2 * w], origin_bytes[2 * w + 1]]);
+        diff[2 * w..2 * w + 2].copy_from_slice(&x.wrapping_sub(y).to_le_bytes());
+    }
+    let rel = fma(k.scale, sector_words(&diff, &k.shuffle), lanes(&diff, 0));
+    store(camera, 0x270, [rel[0], rel[1], rel[2], k.one]);
+    // 01967A8C..01967ADD.
+    camera.copy_within(0x00..0x40, 0x100);
+    camera.copy_within(0x470..0x480, 0x480);
+    camera.copy_within(0x240..0x280, 0x340);
+}
+
+/// Writes the 019678A0 store ranges of `stored` back into the live camera.
+///
+/// # Safety
+/// `camera` is the live title camera object `stored` was read from and computed for.
+pub unsafe fn write_placement_stores(camera: *mut u8, stored: &CameraSnapshot) {
+    for (offset, bytes) in PLACEMENT_STORES.into_iter().chain([PLACEMENT_T_COPY]) {
+        unsafe { std::ptr::copy_nonoverlapping(stored.bytes.as_ptr().add(offset), camera.add(offset), bytes) };
+    }
+}
+
+/// 01967C8E / 036B82C3: `C+0x6C4 != 0 || C+0x6C0 != C+0x6C8` decides the `UpdateCameraConstantBinding` call.
+pub fn k_update_due(camera: &CameraSnapshot) -> bool {
+    camera.mask_dirty() != 0 || camera.mask_last() != camera.mask_enabled()
+}
+
 /// What a publish did (log lines and tests).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Published {

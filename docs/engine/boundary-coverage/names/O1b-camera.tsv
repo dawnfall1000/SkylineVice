@@ -1,0 +1,13 @@
+va	name	kind	comment
+09C959A8	DrawableSectorHalfwordShuffle	data	[R] 019678A0 vpbroadcastq pshufb mask 00 00 0C 0D 00 00 0E 0F: moves the int16 sector words of a placement w lane into the dword high halves (vpsrad 16).
+09AABB80	DrawableSectorScaleXY	data	[R] 019678A0 vmovsd (32.0, 32.0): sector-word scale for x/y; lanes 2-3 zero.
+09AB6460	IdentityPlacementRow2	data	[R] 16 B (0, 0, 1.0, 0): R+0x20 of the identity placement record built at 036B79FE / 036BA873 / 036BA8B7.
+09ABEEE0	IdentityPlacementRow1XY	data	[R] qword (0, 1.0): R+0x10 of the identity placement record (vmovsd, upper lanes zero).
+036B75C2	MainView_Row250_CameraConstantsGuard	site	[R] cmp byte [C+0x715],0 per DistantObjects entry between rows 245 and 246; cold call 036B7A49, resumes 036B75E1 (C+0x715 = 1).
+036B8788	MainView_Row258_CameraConstantsGuard	site	[R] im-record tail guard for record kinds 0..3 (switch rec+0x54 at 036B7DED, table 09D2F714); cold call 036B8A5F, resumes 036B879D.
+036B4B00	MainView_Range78_CameraConstantsGuard	site	[R] range-78 DistantObjects block (after row 216); cold call 036BA8AD (row 274a), resumes 036B4B15.
+036B6DB7	MainView_Row240_CameraConstantsGuard	site	[R] head of row 240 behind its gate; cold call 036BA8F1 (row 274b), resumes 036B6DCB.
+036B7E0E	MainView_ImRecordKind0_WorldSetter	site	[R] case 0 of the im-record switch: inlined camera world setter; K tail 036B82C3 -> row 260 (036B8CD9), C+0x715 = 0 at 036B82E5.
+0BDAF814	g_MainViewImRecordCount	data	[R] dword count of im records (036B7B6C gate, 036B7D2E); records at [0BDAF818], 0x60 bytes, kind dword at +0x54.
+0BDAF818	g_MainViewImRecords	data	[R] pointer to the im record array (036B7D4F).
+0A912C58	g_DistantObjectsDrawList	data	[R] DistantObjects list header: count dword +4, entries +8 (0x48 B each; entry [e]!=0 && [e+0x38]!=0 draws) (036B73E5..036B7419).
