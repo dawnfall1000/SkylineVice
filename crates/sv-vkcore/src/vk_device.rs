@@ -985,11 +985,16 @@ mod tests {
     fn clip_distance_absence_preserves_unrelated_feature_negotiation() {
         let available = vk::PhysicalDeviceFeatures::default()
             .depth_clamp(true)
+            .depth_bias_clamp(true)
             .sampler_anisotropy(true)
             .shader_storage_image_read_without_format(true);
         let core = negotiate_core_features(&available);
         assert_eq!(core.shader_clip_distance, vk::FALSE);
         assert_eq!(core.depth_clamp, vk::TRUE);
+        assert_eq!(core.depth_bias_clamp, vk::TRUE);
+        let depth_only = negotiate_core_features(&available.depth_bias_clamp(false));
+        assert_eq!(depth_only.depth_clamp, vk::TRUE);
+        assert_eq!(depth_only.depth_bias_clamp, vk::FALSE);
         assert_eq!(core.sampler_anisotropy, vk::TRUE);
         assert_eq!(core.shader_storage_image_read_without_format, vk::TRUE);
         // An optional missing ClipDistance feature must not reject device creation
@@ -1081,6 +1086,7 @@ fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::Physic
         .draw_indirect_first_instance(available.draw_indirect_first_instance == vk::TRUE)
         .independent_blend(available.independent_blend == vk::TRUE)
         .depth_clamp(available.depth_clamp != 0)
+        .depth_bias_clamp(available.depth_bias_clamp == vk::TRUE)
         .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
         .shader_resource_min_lod(available.shader_resource_min_lod == vk::TRUE)
         .image_cube_array(available.image_cube_array != 0)

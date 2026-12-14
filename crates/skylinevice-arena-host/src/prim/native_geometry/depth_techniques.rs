@@ -112,6 +112,11 @@ impl List {
         }
     }
 
+    pub(super) fn complete_cascade(&self) -> bool {
+        self.plans.cascade && self.counts.errors == 0 && self.counts.misses == 0
+            && self.counts.passes == self.plans.packets.len()
+    }
+
     pub(super) fn packets(&mut self) -> &mut [Packet] {
         &mut self.plans.packets
     }

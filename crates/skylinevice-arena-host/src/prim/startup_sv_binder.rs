@@ -1577,8 +1577,7 @@ pub(crate) struct FixedGraphics<'a> {
     pub vertex_bindings: &'a [vk::VertexInputBindingDescription],
     pub vertex_attributes: &'a [vk::VertexInputAttributeDescription],
     pub topology: vk::PrimitiveTopology,
-    pub cull: vk::CullModeFlags,
-    pub front_face: vk::FrontFace,
+    pub raster: vk::PipelineRasterizationStateCreateInfo<'static>,
     pub blend: &'a [vk::PipelineColorBlendAttachmentState],
     pub blend_constants: [f32; 4],
     pub depth: &'a vk::PipelineDepthStencilStateCreateInfo<'a>,
@@ -1658,6 +1657,16 @@ pub(crate) unsafe fn build_graphics(
     unsafe { build_graphics_with_limit(device, plan, stages, fixed, enabled, enabled_limit, None) }
 }
 
+impl FixedGraphics<'_> {
+    pub(crate) fn fill(cull: vk::CullModeFlags, face: vk::FrontFace) -> vk::PipelineRasterizationStateCreateInfo<'static> {
+        vk::PipelineRasterizationStateCreateInfo::default()
+            .polygon_mode(vk::PolygonMode::FILL)
+            .cull_mode(cull)
+            .front_face(face)
+            .line_width(1.0)
+    }
+}
+
 unsafe fn build_graphics_with_limit(
     device: &Device, plan: &BindPlan, stages: &[LoweredStage], fixed: &FixedGraphics<'_>,
     enabled: crate::vk_device::EnabledShaderFeatures, enabled_limit: Option<f32>, ui_vertex: Option<&[u32]>,
@@ -1718,11 +1727,7 @@ unsafe fn build_graphics_with_limit(
         .vertex_attribute_descriptions(fixed.vertex_attributes);
     let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(fixed.topology);
     let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
-    let raster = vk::PipelineRasterizationStateCreateInfo::default()
-        .polygon_mode(vk::PolygonMode::FILL)
-        .cull_mode(fixed.cull)
-        .front_face(fixed.front_face)
-        .line_width(1.0);
+    let raster = fixed.raster;
     let sample_mask = [u32::MAX];
     let multisample = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(fixed.samples).sample_mask(&sample_mask);
     let color_blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(fixed.blend).blend_constants(fixed.blend_constants);

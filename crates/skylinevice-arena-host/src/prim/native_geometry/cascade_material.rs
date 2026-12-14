@@ -5,10 +5,97 @@ use super::{depth_storage::cascade_inputs, depth_transforms};
 use crate::native_mainview::job;
 use anyhow::{Context, Result, ensure};
 
+use crate::native_geometry::{mesh_route, world_material::FixedState};
+use crate::startup_reader_chokes::NativeBinding;
+
+pub(crate) struct SliceState {
+    fixed: FixedState,
+    override_ids: Option<(u16, u16, u8)>,
+}
+
+impl SliceState {
+    pub(crate) fn read(mem: &dyn TitleMemory, state: usize) -> Result<Self> {
+        // 0644FEB5..FEDB sets the prepass color, leaving the other
+        // controls inherited until a pass row changes them.
+        let index = mem.u8_at(mem.global(0x0be8_5ddc))? as usize;
+        let fixed = FixedState {
+            color: Some(mem.u16_at(mem.global(0x0be8_5dcc) + index * 2)?),
+            depth: Some(mem.u16_at(state + 0x1221e)?),
+            raster: Some(mem.u8_at(state + 0x1221c)?),
+            stencil: Some(mem.u32_at(state + 0x12218)?),
+        };
+        let record = mem.u64_at(state + 0x121e0)? as usize;
+        let override_ids = if record == 0 {
+            None
+        } else {
+            record
+                .checked_add(0x1c)
+                .context("cascade state override overflow")?;
+            Some((
+                mem.u16_at(record + 0x18)?,
+                mem.u16_at(record + 0x1a)?,
+                mem.u8_at(record + 0x1c)?,
+            ))
+        };
+        Ok(Self {
+            fixed,
+            override_ids,
+        })
+    }
+}
+
 pub(crate) struct Draws {
     pub(crate) packets: Vec<depth_techniques::Packet>,
     inputs: Vec<Result<cascade_inputs::Inputs>>,
     summary: String,
+}
+
+impl Draws {
+    pub(crate) fn pipelines(&mut self, state: &mut SliceState, targets: &[(u64, NativeBinding)]) {
+        for (packet, input) in self.packets.iter_mut().zip(&self.inputs) {
+            super::depth_fixed::advance(&mut state.fixed, &packet.plan.fixed);
+            let mut fixed = state.fixed;
+            if let Some((c, d, r)) = state.override_ids {
+                fixed.color = Some(c);
+                fixed.depth = Some(d);
+                fixed.raster = Some(r);
+            }
+            packet.fixed = Some(fixed);
+            let Ok(input) = input else { continue };
+            let result = (|| -> Result<_> {
+                let storage = input.storage(packet)?;
+                let program = packet.program.as_ref().context("missing cascade program")?;
+                let (device, enabled) = super::depth_pipeline::renderer()?;
+                // SAFETY: live mounted image, checked IDs. 0644FF01 broadcasts
+                // 1.0 at 09C7A2DC and 0644FF7C restores the full write mask.
+                let interned = unsafe {
+                    crate::startup_reader_pipelines::interner_state_from_ids(
+                        packet.plan.image,
+                        fixed.color.context("color")?,
+                        fixed.depth.context("depth")?,
+                        fixed.raster.context("raster")?,
+                        u64::MAX,
+                        fixed.stencil.context("reference")?,
+                        [1f32.to_bits(); 4],
+                    )?
+                };
+                let pipeline = mesh_route::cascade_pipeline(
+                    &device,
+                    enabled,
+                    program,
+                    &storage.plan,
+                    interned,
+                    targets,
+                )?;
+                let handle = pipeline.pipeline;
+                packet.storage = Some(storage);
+                packet.pipeline = Some(pipeline);
+                Ok(handle)
+            })();
+            self.summary
+                .push_str(&format!(" cascade fixed={fixed:?} pipeline={result:#?}"));
+        }
+    }
 }
 
 impl std::fmt::Debug for Draws {
@@ -50,6 +137,7 @@ pub(crate) fn prepare(
         list.capture_kind(m, item, kind);
     }
     list.describe(&mut summary);
+    ensure!(list.complete_cascade(), "incomplete cascade selection {summary}");
     let mut packets = Vec::new();
     list.append_packets(&mut packets);
     if packets.is_empty() {

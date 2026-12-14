@@ -235669,6 +235669,9 @@ va	kind	text
 0644F7E3	line_rpt	world72w [7e8f0462c64f:6] | After combining both null tests the original path jumps to 06451F54 when either standalone color is missing.
 0644F7F1	line_rpt	world72w [7e8f0462c64f:7] | Depth cell 0BE85BE0 is reached only after the view enable predicate and both color tests.
 0644F8D1	line_rpt	world72zay [34621d5fc903:5] | Calls 0164DB80 after cascade attachment selection. The same shared graphics records are consumed on the active water route. Camera activation at 0644F96D follows on the primary arm.
+0644FEB5	line_rpt	world72zbp [92bb4e8f85dd:2] | Index the word table at 0BE85DCC with byte 0BE85DDC. Compare and publish the prepass color state at context +12228h through 0644FEDB.
+0644FF01	line_rpt	world72zbp [92bb4e8f85dd:3] | Broadcast the 1.0 at 09C7A2DC to four lanes for the cascade blend constant, compared against context +121C0h before the list.
+0644FF7C	line_rpt	world72zbp [92bb4e8f85dd:4] | Restore every bit of the context +12210h color write mask when different, before rotating frame row binds and traversal.
 0645006C	line_rpt	world72zay [34621d5fc903:3] | AF2A0 kind 1 view 2 pass 1. D4B61A8 + 548h times signed E6B6FEC + 24 times view id + 210h supplies the array. Forty byte records 20,43,66 advance with cameras at view + ED0h + 760h times slice.
 06451702	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06451F36	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

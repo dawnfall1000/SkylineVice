@@ -3485,3 +3485,21 @@ A1347 now takes the initialized typed allocation under the alias lock and checks
 ### World72zbn cascade pipeline state
 
 Zword returned a partial graph `a02a4474c3dc23093a4e5554fe4c079de9b6131212ad80e5c9b1d669db3bf1c0` for RenderCascadeShadowPrepass. ELF 0644FEB5..FEDB selects the color ID from BE85DCCh using byte BE85DDCh. 0644FF01 broadcasts the 1.0 at 09C7A2DC and 0644FF7C restores the full write mask. Inherit the active depth, raster and stencil reference, apply material row changes in order and respect context overrides. The live combination was raster 15, depth 0, color 54 and stencil reference 255. Building the paired mesh and pixel pipeline also requires three explicit mesh strides for bindings 4, 5 and 13 at push dwords 13 through 15. Use the typed view stride and the actual native element strides, then validate the remap using the shared proxy push code.
+
+### World72zbo cascade command recording
+
+The two component models in slice zero now use the same stride packing as the primary mesh route. The camera supplies the viewport and scissor. Validate every selected packet against the frame, command segment and attachment leases before entering dynamic rendering. Prepare the meshlet and vertex roots once per batch. Prepare descriptors, including image arrays and texel buffer barriers, through the mesh reader. The render scope loads and stores the selected pair of colors and the optional depth view. Keep the scope on the job segment for submission by the frame graph.
+
+World72zbo reached both pipeline requests at epoch 1188 after recording 417 depth draws (8,083 groups) and a 191-instance primary TLAS with 150 BLAS. The inherited stencil test had no corresponding stencil aspect. For a depth-only format with a single unconditional stencil comparison, both faces pass and no stencil value can be stored. Specialize that combination before pipeline lookup. Retain all depth fields, conditional stencil tests and combined depth/stencil keys. The focused release suite passed 525 tests, with 10 ignored, including the mounted CS280 test and conditional and combined-format regression cases.
+
+The [state selections](world72zbp-names.tsv) passed [canonical reopen verification](world72zbp-verify.tsv) against the original ELF. The PS5 database SHA-256 after verification was `368a33543ecced3835426c5b6b8b203455a41e84be61c7dd3dcd7c698bad15dc`.
+
+### World72zbp cascade raster state
+
+The first boot stayed in Scaleform after the scripted presses ended. The same staged plan with a longer input window reached the loading artwork and 450 Bink uploads. At epoch 1073 the job recorded 959 depth draws and 18,647 groups, plus 493 primary TLAS instances and 418 BLAS. Both cascade draws passed the stencil check and failed on raster ID 15. The binder accepted only culling and winding, so it could not represent the depth bias.
+
+Zword graph `7021b5cd6d49d4b38848e868bedf46a8c9bb89f6ad1c676ec74a96c36291c36f` for InternRasterState was partial. ELF 02F35A54..A7F reads the slope at +8 before scaling for console registers. 02F35AFA..B1B inverts +C for clip control. 02F35B65..B6A copies +4 to the final offset field. Use the existing RasterState interpretation of that field as the clamp. The live key uses a slope of 0.90625, clamp bits 3AC49BA6, zero constant offset, back culling and depth clamp. Carry the entire raster state into the binder, negotiate depthBiasClamp from device support and check both enabled clamp features before creating the pipeline. Other callers retain their existing fill state.
+
+### World72zbq primary cascade draws
+
+The normal boot displayed loading artwork after 450 Bink uploads. At epoch 1254 the native frame recorded 845 depth draws in 15,205 groups and a 388-instance TLAS with 326 BLAS. MV-07 then recorded two skinned component draws in two mesh groups on slice zero. The primary lists returned. The alternate branch at 06450485 selected four cameras and stopped at the missing particle visit. The frame remained unsubmitted. The release suite passed 528 tests with 11 ignored. All three prepass sites survived canonical reopen, the parent pseudo-C was regenerated, all eight query copies verified and Zword sync verified 16,197 names at revision 75.

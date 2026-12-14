@@ -53,6 +53,7 @@ pub(super) fn record(
     view: u64,
     cascades: u32,
     alternate: bool,
+    targets: &[(u64, crate::startup_reader_chokes::NativeBinding)],
 ) -> Result<()> {
     let env = services::job_env()?;
     let mut m = ImageMemory::live()?;
@@ -120,6 +121,13 @@ pub(super) fn record(
             m.read(m.global(0x09ab6910), &mut seed)?;
             list_run::init_record(&mut m, rec, 0, seed)?;
             m.put_u64(rec, m.global(0x06452660) as u64)?;
+            let command = *ctx.segment().context("missing cascade list segment")?;
+            let mut raw = [0f32; 6];
+            for (i, d) in raw.iter_mut().enumerate() {
+                *d = m.f32_at(camera + 0x718 + 4 * i)?;
+            }
+            let mut fixed =
+                crate::native_geometry::depth_lists::cascade_material::SliceState::read(&m, state)?;
             list_run::run_cascade(
                 &mut m,
                 tls,
@@ -139,7 +147,56 @@ pub(super) fn record(
                     );
                     match result {
                         Ok(batch) if batch.is_empty() => (),
-                        Ok(batch) => pending.push(format!("slice {slice} {batch:x?}")),
+                        Ok(mut batch) => {
+                            for work in &mut batch {
+                                if let super::cascade_proxy::Work::Components(models) = work {
+                                    for (_, draws) in models {
+                                        if let Ok(draws) = draws {
+                                            draws.pipelines(&mut fixed, targets);
+                                        }
+                                    }
+                                }
+                            }
+                            let complete = batch.iter().all(|work| {
+                                let super::cascade_proxy::Work::Components(models) = work else {
+                                    return false;
+                                };
+                                models.iter().all(|(_, result)| {
+                                    result.as_ref().is_ok_and(|draws| {
+                                        draws.packets.iter().all(|p| {
+                                            p.pipeline.is_some() && p.storage.is_some()
+                                        })
+                                    })
+                                })
+                            });
+                            if !complete || !pending.is_empty() {
+                                pending.push(format!("slice {slice} {batch:x?}"));
+                            } else {
+                                let mut packets = Vec::new();
+                                for work in batch {
+                                    if let super::cascade_proxy::Work::Components(models) = work {
+                                        for (_, draws) in models {
+                                            packets.extend(draws?.packets);
+                                        }
+                                    }
+                                }
+                                if !packets.is_empty() {
+                                    let (draws, groups) =
+                                        crate::native_geometry::depth_lists::cascade_draw::record(
+                                            env.image,
+                                            command,
+                                            &mut packets,
+                                            targets,
+                                            raw,
+                                        )?;
+                                    super::log_once("cascade-components-recorded", || {
+                                        format!(
+                                            "MV-07 cascade slice={slice} component draws={draws} groups={groups} recorded, submission pending"
+                                        )
+                                    });
+                                }
+                            }
+                        }
                         Err(e) => pending.push(format!("slice {slice} proxy {obj:#x} {e:#}")),
                     }
                     Ok(())

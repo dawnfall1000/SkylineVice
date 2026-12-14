@@ -1272,7 +1272,7 @@ impl TexturedSvRoute {
         let (depth_format, stencil_format) = depth_aspects(key.depth);
         let fixed = FixedGraphics {
             vertex_bindings: &bindings, vertex_attributes: &attributes, topology: key.topology,
-            cull: key.cull, front_face: vk::FrontFace::COUNTER_CLOCKWISE, blend: &blends,
+            raster: FixedGraphics::fill(key.cull, vk::FrontFace::COUNTER_CLOCKWISE), blend: &blends,
             blend_constants: key.blend_constants.map(f32::from_bits), depth,
             color_formats: &formats, depth_format, stencil_format, samples: vk::SampleCountFlags::TYPE_1,
         };
@@ -1468,8 +1468,7 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
             vertex_bindings: &bindings,
             vertex_attributes: &attributes,
             topology: key.topology,
-            cull: key.cull,
-            front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+            raster: FixedGraphics::fill(key.cull, vk::FrontFace::COUNTER_CLOCKWISE),
             blend: &blends,
             blend_constants: key.blend_constants.map(f32::from_bits),
             depth: &depth,

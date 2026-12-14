@@ -1,0 +1,4 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0644FEB5	SelectCascadeColorStateIndex	0644FEB5	ELF_BYTES_MATCH	PASS
+0644FF01	BroadcastCascadeBlendConstant	0644FF01	ELF_BYTES_MATCH	PASS
+0644FF7C	RestoreCascadeColorWriteMask	0644FF7C	ELF_BYTES_MATCH	PASS

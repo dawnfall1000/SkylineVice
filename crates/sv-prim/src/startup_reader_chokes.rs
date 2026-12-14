@@ -1072,6 +1072,21 @@ pub unsafe fn begin_mesh_rendering(rec: &mut Recording<'_>, image: usize, ctx: u
 unsafe fn begin_rendering_impl(rec: &mut Recording<'_>, image: usize, ctx: usize, attachment_aspects: bool) -> Result<vk::Extent2D> {
     ensure!(rec.dynamic_rendering, "dynamic rendering unavailable");
     let targets = unsafe { current_targets(image, ctx)? };
+    unsafe { begin_selected(rec, image, &targets, attachment_aspects, crate::startup_reader_draws::in_block_scope(ctx)) }
+}
+
+/// Begin rendering on engine-selected attachments without publishing them
+/// into a console context. The caller ends the scope on this same command.
+///
+/// # Safety
+/// All views must be retained for this recording, with a matching pipeline
+/// and no active rendering scope.
+pub unsafe fn begin_selected_mesh_rendering(rec: &mut Recording<'_>, image: usize, targets: &Targets) -> Result<vk::Extent2D> {
+    ensure!(rec.dynamic_rendering, "dynamic rendering unavailable");
+    unsafe { begin_selected(rec, image, targets, true, false) }
+}
+
+unsafe fn begin_selected(rec: &mut Recording<'_>, image: usize, targets: &Targets, attachment_aspects: bool, block: bool) -> Result<vk::Extent2D> {
     let mut colors = Vec::new();
     let mut extent: Option<vk::Extent2D> = None;
     let mut layers = 1;
@@ -1126,7 +1141,7 @@ unsafe fn begin_rendering_impl(rec: &mut Recording<'_>, image: usize, ctx: usize
     // (`depth_aspects`), and Vulkan requires the render pass's stencil attachment to match it.
     // Outside the scope the begin info stays as before.
     let stencil = match &targets.depth {
-        Some((_, binding)) if crate::startup_reader_draws::in_block_scope(ctx) && stencil_attachment_view(binding) => depth,
+        Some((_, binding)) if block && stencil_attachment_view(binding) => depth,
         _ => None,
     };
     let mut info = vk::RenderingInfo::default()

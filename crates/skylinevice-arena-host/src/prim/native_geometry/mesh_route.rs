@@ -458,6 +458,53 @@ pub(crate) fn depth_program(
     program(&key, ready, entry, enabled)
 }
 
+pub(super) fn cascade_push(plan: &mut BindPlan, strides: &std::collections::BTreeMap<u32,u32>)
+    -> Result<Vec<(vk::ShaderStageFlags,u32,Vec<u8>)>> {
+    let stage = plan.stage(vk::ShaderStageFlags::MESH_EXT)?;
+    let push = proxy_primary::pack(plan, 0, Some(0), |name, original| {
+        let (_, binding) = stage.remap.iter().find(|(src,_)| *src == original)
+            .context("missing cascade stride remap")?;
+        strides.get(binding).copied().with_context(|| format!(
+            "no stride for {name} binding {binding} slot {:?}, captured {strides:?}",
+            plan.bindings.get(*binding as usize).and_then(|b| b.slot)))
+    })?;
+    proxy_primary::finish_push(plan, push)
+}
+
+pub(super) fn cascade_targets(views: &[(u64, NativeBinding)]) -> Result<Targets> {
+    ensure!((2..=3).contains(&views.len()), "cascade attachment count {}", views.len());
+    Ok(Targets {
+        color: std::array::from_fn(|i| (i < 2).then(|| (views[i].0 as usize, views[i].1.clone()))),
+        depth: views.get(2).map(|(id, b)| (*id as usize, b.clone())),
+    })
+}
+
+// A depth-only cascade cannot store stencil writes. With an unconditional
+// stencil compare neither face can reject a fragment. Preserve the depth
+// test and keep the original key on every stencil-capable attachment.
+fn cascade_depth_key(mut key: [u8; 24], depth: vk::Format, stencil: vk::Format) -> [u8; 24] {
+    if matches!(depth, vk::Format::D32_SFLOAT | vk::Format::D16_UNORM | vk::Format::X8_D24_UNORM_PACK32)
+        && stencil == vk::Format::UNDEFINED && key[3] == 1 && key[14] == 0 && key[9] == 8
+    {
+        key[3] = 0;
+    }
+    key
+}
+
+/// MV-07 owns the two color views and optional depth for this slice.
+pub(super) fn cascade_pipeline(
+    device: &Device, enabled: EnabledShaderFeatures, program: &Program,
+    plan: &BindPlan, state: InternerState, views: &[(u64, NativeBinding)],
+) -> Result<Arc<SvPipeline>> {
+    ensure!(program.key.device == device.handle(), "foreign cascade mesh program");
+    let targets = cascade_targets(views)?;
+    let (attach, _, _) = attachment_info(&targets)?;
+    let mut state = state;
+    state.depth_key = cascade_depth_key(state.depth_key, attach.depth, attach.stencil);
+    let key = PipelineKey { program: program.key.clone(), state, attach, layout: binder::signature(plan) };
+    pipeline(device, enabled, key, &program.pass, plan)
+}
+
 /// Job 65 binds the combined depth/stencil view without colour attachments.
 pub(super) fn depth_pipeline(
     device: &Device,
@@ -476,6 +523,24 @@ pub(super) fn depth_pipeline(
         layout: binder::signature(plan),
     };
     pipeline(device, enabled, key, &program.pass, plan)
+}
+
+fn mesh_raster(device: &Device, key: [u8; 16]) -> Result<vk::PipelineRasterizationStateCreateInfo<'static>> {
+    let raster = sv_prim::startup_state_registry::RasterState::from_key(&key)?;
+    ensure!(key[0] == 3 && matches!(key[1], 1..=3) && key[2] <= 1 &&
+        key[12] <= 1 && key[13..] == [1, 0, 0], "unsupported mesh raster key {key:02x?}");
+    let info = raster.to_vk();
+    ensure!(info.depth_bias_clamp.is_finite() && info.depth_bias_slope_factor.is_finite(),
+        "nonfinite mesh depth bias");
+    if raster.depth_clamp || info.depth_bias_clamp != 0.0 {
+        let pool = crate::vk_device::lock_renderer_pool()?;
+        let pool = pool.as_ref().context("missing mesh raster device")?;
+        ensure!(pool.device.handle() == device.handle(), "mesh raster device changed");
+        ensure!(!raster.depth_clamp || pool.core_features.depth_clamp != 0, "depthClamp unavailable");
+        ensure!(info.depth_bias_clamp == 0.0 || pool.core_features.depth_bias_clamp != 0,
+            "depthBiasClamp unavailable");
+    }
+    Ok(info)
 }
 
 fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, pass: &MeshPass, plan: &BindPlan) -> Result<Arc<SvPipeline>> {
@@ -497,10 +562,10 @@ fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, p
     )?;
     ensure!(!(ds.depth_test_enable != 0 || ds.depth_write_enable != 0) || attach.depth != vk::Format::UNDEFINED,
         "depth state without a depth aspect");
-    ensure!(ds.stencil_test_enable == 0 || attach.stencil != vk::Format::UNDEFINED, "stencil state without a stencil aspect");
+    ensure!(ds.stencil_test_enable == 0 || attach.stencil != vk::Format::UNDEFINED, "stencil state without a stencil aspect: depth={:?} key={:?}", attach.depth, state.depth_key);
     let fixed = FixedGraphics {
         vertex_bindings: &[], vertex_attributes: &[], topology: vk::PrimitiveTopology::TRIANGLE_LIST,
-        cull: crate::startup_reader_pipelines::raster_cull(state.raster_key)?, front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+        raster: mesh_raster(device, state.raster_key)?,
         blend: &blends, blend_constants: state.blend_constants.map(f32::from_bits), depth: &ds,
         color_formats: &attach.colors, depth_format: attach.depth, stencil_format: attach.stencil,
         samples: vk::SampleCountFlags::TYPE_1,
@@ -961,6 +1026,34 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cascade_bias_uses_engine_units_and_disables_depth_clipping() {
+        let key = [3, 3, 1, 0, 0xa6, 0x9b, 0xc4, 0x3a, 0, 0, 0x68, 0x3f, 0, 1, 0, 0];
+        let info = sv_prim::startup_state_registry::RasterState::from_key(&key).unwrap().to_vk();
+        assert_eq!(info.cull_mode, ash::vk::CullModeFlags::BACK);
+        assert_eq!(info.front_face, ash::vk::FrontFace::COUNTER_CLOCKWISE);
+        assert_eq!(info.depth_bias_enable, ash::vk::TRUE);
+        assert_eq!(info.depth_clamp_enable, ash::vk::TRUE);
+        assert_eq!(info.depth_bias_constant_factor, 0.0);
+        assert_eq!(info.depth_bias_slope_factor, 0.90625);
+        assert_eq!(info.depth_bias_clamp.to_bits(), 0x3ac49ba6);
+    }
+
+    #[test]
+    fn cascade_stencil_requires_unconditional_compare_and_depth_only_format() {
+        use ash::vk::Format as F;
+        let mut key = [0; 24];
+        key[..10].copy_from_slice(&[1, 1, 7, 1, 255, 255, 1, 1, 3, 8]);
+        let mut expected = key;
+        expected[3] = 0;
+        assert_eq!(super::cascade_depth_key(key, F::D32_SFLOAT, F::UNDEFINED), expected);
+        for stencil in [F::UNDEFINED, F::D32_SFLOAT_S8_UINT] {
+            assert_eq!(super::cascade_depth_key(key, F::D32_SFLOAT_S8_UINT, stencil), key);
+        }
+        key[9] = 3;
+        assert_eq!(super::cascade_depth_key(key, F::D32_SFLOAT, F::UNDEFINED), key);
+    }
+
     use super::*;
 
     #[test]

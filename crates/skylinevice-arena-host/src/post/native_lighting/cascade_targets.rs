@@ -194,7 +194,7 @@ pub(super) fn record(
         }
         Ok(())
     })?;
-    super::cascade_lists::record(ctx, title, view, cascades, alternate)
+    super::cascade_lists::record(ctx, title, view, cascades, alternate, &targets)
 }
 
 #[cfg(test)]

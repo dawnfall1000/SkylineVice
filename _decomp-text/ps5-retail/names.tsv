@@ -170351,6 +170351,9 @@ va	name	kind
 0644F7E3	BranchIfCascadeColorsUnavailable	code
 0644F7F1	ReadCascadePrepassDepthTarget	code
 0644F8D1	BindCascadeSharedRenderResources	code
+0644FEB5	SelectCascadeColorStateIndex	code
+0644FF01	BroadcastCascadeBlendConstant	code
+0644FF7C	RestoreCascadeColorWriteMask	code
 0645006C	RunSelectedCascadePrepassList	code
 06451702	call_memcpy_6451702	code
 06451F36	reference___stack_chk_guard_6451f36	code

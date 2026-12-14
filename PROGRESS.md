@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zbe](docs/engine/boundary-coverage/world62.md#world72zbe-cascade-mesh-and-pixel-program) prepared and linked the skinned mesh and pixel pair for both slice-zero models, uploaded transforms and recorded 526 depth draws. The window showed loading art. MV-07 stopped before submission.
-- **Next** - Bind the 16-byte A150 record, texture and sampler tables and separate inline skin data for pass 57. Complete the cascade attachments and alternate particle work, then verify submission, GPU completion and display.
+- **Last boot** - [world72zbq](docs/engine/boundary-coverage/world62.md#world72zbq-primary-cascade-draws) recorded two skinned mesh draws in the cascade prepass and 845 depth draws. The window showed loading art. The alternate particle batch stopped MV-07 before frame submission.
+- **Next** - Resolve the particle systems selected by the alternate camera batch, preserve its frame state and verify submission, GPU completion and display.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zbf through world72zbq
+
+* Both pass 57 models now bind the actual skin workspaces, sampler and image arrays, typed view and mesh strides. The shared binder carries the full raster state. [Normal boot evidence](docs/engine/boundary-coverage/world62.md#world72zbq-primary-cascade-draws).
+* The normal boot recorded two cascade draws and a primary TLAS with 388 instances. Four alternate cameras selected the particle route. No submission of this frame yet.
+* Build, attach, staged census, depth and mip checks passed. Focused release tests passed 528 with 11 ignored. Refreshed canonical names, pseudo-C, exports, query copies and Zword.
 
 ### 2026-12-14 world72zbb through world72zbe
 

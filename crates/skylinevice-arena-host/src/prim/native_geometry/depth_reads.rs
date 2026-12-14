@@ -51,6 +51,26 @@ pub(super) fn prepare(
     packets: &[Packet],
     indices: impl Iterator<Item = usize>,
 ) -> Result<usize> {
+    prepare_selected(image, rec, packets, indices, true)
+}
+
+/// Cascade draws prepare the complete descriptor set through prepare_mesh_reads.
+pub(super) fn prepare_roots(
+    image: usize,
+    rec: &mut Recording<'_>,
+    packets: &[Packet],
+    indices: impl Iterator<Item = usize>,
+) -> Result<usize> {
+    prepare_selected(image, rec, packets, indices, false)
+}
+
+fn prepare_selected(
+    image: usize,
+    rec: &mut Recording<'_>,
+    packets: &[Packet],
+    indices: impl Iterator<Item = usize>,
+    include_images: bool,
+) -> Result<usize> {
     let mut roots = Roots::default();
     let mut image_writes = Vec::new();
     for index in indices {
@@ -62,7 +82,7 @@ pub(super) fn prepare(
         roots.add(mesh.meshlet_root, *buffer)?;
         roots.add(mesh.vertex_root, mesh.vertex.buffer)?;
         let storage = packet.storage.as_ref().context("missing depth storage writes")?;
-        if storage.writes.iter().any(|write| matches!(
+        if include_images && storage.writes.iter().any(|write| matches!(
             write.resource, DescriptorResource::Image { .. } | DescriptorResource::ImageArray(_)
         )) {
             image_writes.push((index, storage.writes.as_slice()));

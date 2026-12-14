@@ -17,7 +17,7 @@ fn ids(fixed: Option<FixedState>) -> std::result::Result<(u16, u16, u8, u32), &'
     ))
 }
 
-fn renderer() -> Result<(Device, EnabledShaderFeatures)> {
+pub(super) fn renderer() -> Result<(Device, EnabledShaderFeatures)> {
     let guard = vk_device::lock_renderer_pool()?;
     let pool = guard
         .as_ref()

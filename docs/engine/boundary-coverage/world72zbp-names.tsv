@@ -1,0 +1,4 @@
+va	name	kind	comment
+0644FEB5	SelectCascadeColorStateIndex	code	Index the word table at 0BE85DCC with byte 0BE85DDC. Compare and publish the prepass color state at context +12228h through 0644FEDB.
+0644FF01	BroadcastCascadeBlendConstant	code	Broadcast the 1.0 at 09C7A2DC to four lanes for the cascade blend constant, compared against context +121C0h before the list.
+0644FF7C	RestoreCascadeColorWriteMask	code	Restore every bit of the context +12210h color write mask when different, before rotating frame row binds and traversal.
