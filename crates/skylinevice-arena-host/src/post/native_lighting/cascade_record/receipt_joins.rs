@@ -508,9 +508,16 @@ pub unsafe fn record_processing_outputs(
     }
     pass.bound.validate_recording(rec, false)?;
     pass.bound.validate_grid(pass.groups)?;
-    preflight_dependencies(rec, image_base, &pass.uses, None, queue_family)?;
+    preflight_dependencies(
+        rec,
+        image_base,
+        &pass.uses,
+        &pass.write_only_paths,
+        None,
+        queue_family,
+    )?;
     retain_inputs(rec, &pass)?;
-    transition_inputs(rec, image_base, &pass.uses)?;
+    transition_inputs(rec, image_base, &pass.uses, &pass.write_only_paths)?;
     unsafe { pass.bound.dispatch(rec, pass.groups) }?;
     // Only the actual successful dispatch fulfills these exact reservations.
     // The tracker transition above retained the destination and wrote its state;

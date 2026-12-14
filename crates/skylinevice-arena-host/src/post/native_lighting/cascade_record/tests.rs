@@ -234,16 +234,16 @@ fn shadow_binding_range_and_lease_join_catches_reused_native_address() {
             write: true,
         }],
     };
-    assert!(validate_packet(&packet).is_err());
+    assert!(validate_packet(&packet, &[]).is_err());
     let mut good = packet;
     if let InputUse::Buffer { lease: actual, .. } = &mut good.uses[0] {
         *actual = lease;
     }
-    validate_packet(&good).unwrap();
+    validate_packet(&good, &[]).unwrap();
     if let InputUse::Buffer { span, .. } = &mut good.uses[0] {
         span.bytes = 65;
     }
-    assert!(validate_packet(&good).is_err());
+    assert!(validate_packet(&good, &[]).is_err());
 }
 
 #[test]
@@ -327,13 +327,13 @@ fn shadow_duplicate_resource_paths_require_each_actual_binding_range_and_lease()
             write: false,
         });
     }
-    validate_packet(&packet).unwrap();
+    validate_packet(&packet, &[]).unwrap();
     let second = packet.uses.pop().unwrap();
-    assert!(validate_packet(&packet).is_err());
+    assert!(validate_packet(&packet, &[]).is_err());
     packet.uses.push(second);
-    validate_packet(&packet).unwrap();
+    validate_packet(&packet, &[]).unwrap();
     packet.bindings.pop();
-    assert!(validate_packet(&packet).is_err());
+    assert!(validate_packet(&packet, &[]).is_err());
 }
 
 #[test]
@@ -476,4 +476,139 @@ fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role(
         *access = vk::AccessFlags2::SHADER_STORAGE_WRITE;
     }
     assert!(validate_mounted_access(&bad).is_err());
+}
+
+fn spirv(body: &[&[u32]]) -> Vec<u32> {
+    let mut words = vec![0x0723_0203, 0x0001_0600, 0, 100, 0];
+    for i in body {
+        words.push(((i.len() as u32) << 16) | i[0]);
+        words.extend_from_slice(&i[1..]);
+    }
+    words
+}
+
+// Ids: 7 = storage image variable (set 0, binding 4), 8/9 = loaded values.
+fn storage_module(extra: &[&[u32]]) -> Vec<u32> {
+    let mut body: Vec<&[u32]> = vec![
+        &[71, 7, 34, 0],
+        &[71, 7, 33, 4],
+        &[59, 6, 7, 0],
+        &[61, 5, 8, 7],
+    ];
+    body.extend_from_slice(extra);
+    spirv(&body)
+}
+
+#[test]
+fn shadow_write_only_storage_is_decided_from_lowered_spirv_uses() {
+    // OpImageWrite image coord texel, plus a size query of the same load.
+    let written = storage_module(&[&[99, 8, 10, 11], &[104, 12, 13, 8]]);
+    assert!(spirv_binding_write_only(&written, 0, 4));
+    // A different binding number or set is not this descriptor.
+    assert!(!spirv_binding_write_only(&written, 0, 3));
+    assert!(!spirv_binding_write_only(&written, 1, 4));
+    // OpImageRead of the loaded value: read-write, needs a producer.
+    let read = storage_module(&[&[99, 8, 10, 11], &[98, 12, 13, 8, 10]]);
+    assert!(!spirv_binding_write_only(&read, 0, 4));
+    // Texel pointer (atomics) and access chains count as reads.
+    let atomic = storage_module(&[&[99, 8, 10, 11], &[60, 12, 13, 7, 10, 14]]);
+    assert!(!spirv_binding_write_only(&atomic, 0, 4));
+    // A second load whose value is copied counts as a read.
+    let copied = storage_module(&[&[99, 8, 10, 11], &[61, 5, 9, 7], &[83, 5, 15, 9]]);
+    assert!(!spirv_binding_write_only(&copied, 0, 4));
+    // Never written: not an overwrite either.
+    let unused = storage_module(&[&[104, 12, 13, 8]]);
+    assert!(!spirv_binding_write_only(&unused, 0, 4));
+    // Truncated instruction stream is refused.
+    let mut broken = written.clone();
+    broken.push(0x0005_0000 | 99);
+    assert!(!spirv_binding_write_only(&broken, 0, 4));
+}
+
+fn storage_output(lease: &Lease) -> ImageInput {
+    ImageInput {
+        engine_backing: 0x40,
+        publication: NonZeroU64::new(3).unwrap(),
+        image: vk::Image::from_raw(31),
+        view: vk::ImageView::from_raw(32),
+        format: vk::Format::R16_UNORM,
+        usage: vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+        range: vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .level_count(1)
+            .layer_count(1),
+        total_mips: 3,
+        total_layers: 1,
+        backing_extent: [512, 2048],
+        lease: lease.clone(),
+    }
+}
+
+fn storage_packet(write: bool) -> BindingPacket {
+    let lease: Lease = Arc::new(5u8);
+    let path = ResourcePath::user(2, 0x60);
+    BindingPacket {
+        bindings: vec![Binding {
+            source: path.clone(),
+            binding: 0,
+            resource: Resource::Image {
+                info: vk::DescriptorImageInfo::default()
+                    .image_view(vk::ImageView::from_raw(32))
+                    .image_layout(vk::ImageLayout::GENERAL),
+                format: vk::Format::R16_UNORM,
+                comp: Comp::Float,
+                dim: sv_shader::ImageDim::D2,
+                arrayed: false,
+                multisampled: false,
+                storage: true,
+                mip_count: 1,
+            },
+            lease: lease.clone(),
+        }],
+        push: vec![],
+        uses: vec![InputUse::Image {
+            path,
+            image: storage_output(&lease),
+            dependency: None,
+            storage: true,
+            write,
+        }],
+    }
+}
+
+#[test]
+fn shadow_write_only_output_needs_no_producer_but_read_storage_does() {
+    let path = ResourcePath::user(2, 0x60);
+    // Without reflection proof every image still needs a producer.
+    assert!(validate_packet(&storage_packet(true), &[]).is_err());
+    validate_packet(&storage_packet(true), std::slice::from_ref(&path)).unwrap();
+    // A use not marked as a write is never admitted without a producer.
+    assert!(validate_packet(&storage_packet(false), std::slice::from_ref(&path)).is_err());
+    // Another reflected path's proof does not cover this one.
+    assert!(validate_packet(&storage_packet(true), &[ResourcePath::user(2, 0x40)]).is_err());
+    assert!(overwrites_without_producer(&path, true, true, std::slice::from_ref(&path)));
+    assert!(!overwrites_without_producer(&path, false, true, std::slice::from_ref(&path)));
+    assert!(!overwrites_without_producer(&path, true, false, std::slice::from_ref(&path)));
+}
+
+#[test]
+fn shadow_overwrite_discards_only_untracked_ranges() {
+    let mip0 = vk::ImageSubresourceRange::default()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .level_count(1)
+        .layer_count(1);
+    let mip1 = mip0.base_mip_level(1);
+    assert!(range_untracked(mip0, &[]));
+    assert!(range_untracked(mip0, &[(0, 3, 0, 1, None)]));
+    assert!(range_untracked(
+        mip0,
+        &[(0, 1, 0, 1, Some(vk::ImageLayout::UNDEFINED))]
+    ));
+    let general = [(1, 2, 0, 1, Some(vk::ImageLayout::GENERAL))];
+    assert!(range_untracked(mip0, &general));
+    assert!(!range_untracked(mip1, &general));
+    assert!(!range_untracked(
+        mip0,
+        &[(0, 3, 0, 1, Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))]
+    ));
 }
