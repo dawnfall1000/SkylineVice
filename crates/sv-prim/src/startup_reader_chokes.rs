@@ -1927,6 +1927,49 @@ pub fn apply_image_access(
     transition_range(rec, (image_base, vk::Handle::as_raw(vk_image)), vk_image, aspect, dims, range, false, want)
 }
 
+/// First write of a storage subresource range whose earlier contents the
+/// writer does not read (its reflected access is write-only). Discards only
+/// `range`: old layout UNDEFINED. A global MEMORY_WRITE dependency precedes the
+/// layout transition, so earlier writes through aliased memory or other
+/// VkImages are ordered before it (begin_aliased_write uses the same pair).
+/// The caller decides that the range has no tracked contents to preserve.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_image_discard(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    vk_image: vk::Image,
+    format: vk::Format,
+    dims: Option<(u32, u32)>,
+    range: SubRange,
+    destination: AccessState,
+    lease: &Lease,
+) -> Result<usize> {
+    let aspect = aspect_of(format);
+    let depth = aspect.intersects(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+    ensure!(
+        depth == (range.aspect == sv_frame::resource_access::AspectClass::DepthStencil),
+        "declared {:?} discard range on a {format:?} image",
+        range.aspect
+    );
+    ensure!(rec.command != vk::CommandBuffer::null(), "missing discard recording");
+    (rec.retain)(lease.clone())?;
+    // Validate the tracker before emitting either part of this dependency.
+    let planned = plan_transition(
+        (image_base, vk::Handle::as_raw(vk_image)), aspect, dims, Some(range), true,
+        Want::State(destination),
+    )?;
+    let memory = [vk::MemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&memory));
+    }
+    record_image_barriers(rec, vk_image, aspect, &planned);
+    Ok(1 + planned.len())
+}
+
 /// First-use initialisation of a registered fresh target (frame-begin queue entry), if any.
 pub fn drain_first_init_of(rec: &mut Recording<'_>, image_base: usize, vk_image: vk::Image) -> Result<bool> {
     drain_one(rec, (image_base, vk::Handle::as_raw(vk_image)))

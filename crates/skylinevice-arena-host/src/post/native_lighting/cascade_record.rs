@@ -702,6 +702,10 @@ impl WrittenDependency {
     pub(crate) fn is_produced(&self) -> bool {
         self.produced.load(Ordering::Acquire)
     }
+    /// Content publication a consumer's ImageInput/BufferSpan must carry.
+    pub fn publication(&self) -> NonZeroU64 {
+        self.publication
+    }
     pub(crate) fn mark_retired(
         &self,
         owner: &mut sv_frame::startup_frame_commands::FrameCommands,
@@ -847,6 +851,54 @@ impl ImageInput {
         )?;
         Ok(())
     }
+    /// Write-only storage use. An untracked range has no contents to keep, so
+    /// it is discarded (UNDEFINED -> GENERAL after all earlier memory writes,
+    /// covering aliased placements). A tracked range keeps its layout edge.
+    fn overwrite_on(&self, rec: &mut Recording<'_>, image_base: usize) -> Result<()> {
+        let state = AccessState {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        };
+        let range = SubRange {
+            mip0: self.range.base_mip_level,
+            mips: self.range.level_count,
+            layer0: self.range.base_array_layer,
+            layers: self.range.layer_count,
+            aspect: AspectClass::Color,
+        };
+        ensure!(
+            self.range.aspect_mask == vk::ImageAspectFlags::COLOR,
+            "write-only storage overwrite needs a color range, got {:?}",
+            self.range.aspect_mask
+        );
+        let dims = Some((self.total_mips, self.total_layers));
+        let runs = startup_reader_chokes::tracked_runs(image_base, self.image)?;
+        if range_untracked(self.range, &runs) {
+            startup_reader_chokes::apply_image_discard(
+                rec,
+                image_base,
+                self.image,
+                self.format,
+                dims,
+                range,
+                state,
+                &self.lease,
+            )?;
+        } else {
+            startup_reader_chokes::apply_image_access(
+                rec,
+                image_base,
+                self.image,
+                self.format,
+                dims,
+                Some(range),
+                Want::State(state),
+                &self.lease,
+            )?;
+        }
+        Ok(())
+    }
 }
 
 /// Immutable mounted texture publication. This preserves the existing upload
@@ -970,6 +1022,9 @@ pub struct PreparedCompute {
     groups: [u32; 3],
     mounted_publication: NonZeroU64,
     writable_paths: Vec<ResourcePath>,
+    /// Reflected storage images the lowered SPIR-V only writes (never reads).
+    /// Only these may be admitted without an earlier content producer.
+    write_only_paths: Vec<ResourcePath>,
     indirect_limits: [u32; 3],
     balance: Option<(Arc<super::interface::SelectedPass>, Arc<()>)>,
     frame: Option<super::interface::FrameIdentity>,
@@ -1145,11 +1200,12 @@ impl PreparedCompute {
             "selected shadow dispatch grid is empty; not a recorded output"
         );
         require_original_stage_without_arrays(&lowered)?;
+        let write_only_paths = write_only_storage_paths(&lowered);
         let mut packet = make(&lowered)?;
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }
-        validate_packet(&packet)?;
+        validate_packet(&packet, &write_only_paths)?;
         let writable_paths = lowered
             .descriptors
             .iter()
@@ -1184,6 +1240,7 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             writable_paths,
+            write_only_paths,
             indirect_limits,
             balance: None,
             frame: source.as_ref().map(|s| s.frame()),
@@ -1225,7 +1282,8 @@ impl PreparedCompute {
                 && selected.numeric_identity[0].source == selected.selection.stages[0],
             "CS124 selected source differs from its immutable transformed identity"
         );
-        validate_packet(&packet)?;
+        // The balance stage keeps its producer requirement for every image.
+        validate_packet(&packet, &[])?;
         let list = selected
             .descriptors(0)
             .iter()
@@ -1305,6 +1363,7 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             writable_paths,
+            write_only_paths: Vec::new(),
             indirect_limits,
             balance: Some((selected.selection.clone(), classifier.identity.clone())),
             frame: Some(frame),
@@ -1423,17 +1482,20 @@ fn validate_balance_selection(
     Ok(())
 }
 
-fn validate_packet(packet: &BindingPacket) -> Result<()> {
+fn validate_packet(packet: &BindingPacket, write_only: &[ResourcePath]) -> Result<()> {
     for binding in &packet.bindings {
         if matches!(binding.resource, Resource::Sampler(_)) {
             continue;
         }
+        let mut why = Vec::new();
+        let matched = packet.uses.iter().filter(|u| u.path() == &binding.source).any(|u| {
+            validate_one(binding, u, write_only)
+                .map_err(|e| why.push(format!("{e:#}")))
+                .is_ok()
+        });
         ensure!(
-            packet
-                .uses
-                .iter()
-                .any(|u| u.path() == &binding.source && validate_one(binding, u).is_ok()),
-            "shadow binding {:?} has no matching retained range/publication",
+            matched,
+            "shadow binding {:?} has no matching retained range/publication {why:?}",
             binding.source
         );
     }
@@ -1442,14 +1504,14 @@ fn validate_packet(packet: &BindingPacket) -> Result<()> {
             packet
                 .bindings
                 .iter()
-                .any(|b| usage.path() == &b.source && validate_one(b, usage).is_ok()),
+                .any(|b| usage.path() == &b.source && validate_one(b, usage, write_only).is_ok()),
             "shadow dependency {:?} is not an actually bound resource",
             usage.path()
         );
     }
     Ok(())
 }
-fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
+fn validate_one(binding: &Binding, usage: &InputUse, write_only: &[ResourcePath]) -> Result<()> {
     match (usage, binding.resource) {
         (
             InputUse::Buffer {
@@ -1492,10 +1554,11 @@ fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
         }
         (
             InputUse::Image {
+                path,
                 image,
                 dependency,
                 storage,
-                ..
+                write,
             },
             Resource::Image {
                 info,
@@ -1522,7 +1585,7 @@ fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
                 "shadow image view lacks effective usage"
             );
             ensure!(
-                dependency.is_some(),
+                dependency.is_some() || overwrites_without_producer(path, *storage, *write, write_only),
                 "shadow image input/output has no real initialization/producer dependency"
             );
         }
@@ -1695,13 +1758,14 @@ impl PreparedInitialization {
             rec,
             image_base,
             &self.pass.uses,
+            &self.pass.write_only_paths,
             Some(&self.owner),
             queue_family,
         )?;
         (rec.retain)(self.owner.clone())?;
         retain_inputs(rec, &self.pass)?;
         self.owner.recording.claim(0, 1)?;
-        transition_inputs(rec, image_base, &self.pass.uses)?;
+        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.write_only_paths)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
         self.owner.recording.publish(2);
         let dependency = unsafe {
@@ -1892,7 +1956,14 @@ impl PreparedClassification {
         for p in &self.passes {
             p.bound.validate_recording(rec, false)?;
             p.bound.validate_grid(p.groups)?;
-            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
+            preflight_dependencies(
+                rec,
+                image_base,
+                &p.uses,
+                &p.write_only_paths,
+                Some(&self.owner),
+                queue_family,
+            )?;
         }
         (rec.retain)(self.owner.clone())?;
         (rec.retain)(self.quads.clone())?;
@@ -1902,7 +1973,7 @@ impl PreparedClassification {
         self.owner.recording.claim(2, 3)?;
         let mut commands = 0;
         for p in &self.passes {
-            transition_inputs(rec, image_base, &p.uses)?;
+            transition_inputs(rec, image_base, &p.uses, &p.write_only_paths)?;
             unsafe { p.bound.dispatch(rec, p.groups) }?;
             commands += 1;
         }
@@ -2203,7 +2274,14 @@ impl PreparedReveal {
             self.owner.arguments.span.indirect_offset(slot)?;
             p.bound
                 .validate_indirect(rec, &argument_slice, argument_usage, slot.offset())?;
-            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
+            preflight_dependencies(
+                rec,
+                image_base,
+                &p.uses,
+                &p.write_only_paths,
+                Some(&self.owner),
+                queue_family,
+            )?;
         }
         (rec.retain)(self.owner.clone())?;
         if let Some(upload) = &self.plane_upload {
@@ -2214,7 +2292,7 @@ impl PreparedReveal {
         }
         self.owner.recording.claim(4, 5)?;
         for (i, p) in self.passes.iter().enumerate() {
-            transition_inputs(rec, image_base, &p.uses)?;
+            transition_inputs(rec, image_base, &p.uses, &p.write_only_paths)?;
             let slot = RevealSlot::new(i as u32)?;
             // The shared prepared owner retains both descriptor and argument
             // leases and emits the precise COMPUTE storage-write -> DRAW_INDIRECT
@@ -2358,9 +2436,16 @@ impl PreparedDirectional {
         require_recording(rec)?;
         self.pass.bound.validate_recording(rec, false)?;
         self.pass.bound.validate_grid(self.pass.groups)?;
-        preflight_dependencies(rec, image_base, &self.pass.uses, None, queue_family)?;
+        preflight_dependencies(
+            rec,
+            image_base,
+            &self.pass.uses,
+            &self.pass.write_only_paths,
+            None,
+            queue_family,
+        )?;
         retain_inputs(rec, &self.pass)?;
-        transition_inputs(rec, image_base, &self.pass.uses)?;
+        transition_inputs(rec, image_base, &self.pass.uses, &self.pass.write_only_paths)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
         let mut primary = self.destination;
         primary.publication = self.output_publication.0;
@@ -2487,6 +2572,7 @@ fn preflight_dependencies(
     rec: &Recording<'_>,
     image_base: usize,
     uses: &[InputUse],
+    write_only: &[ResourcePath],
     internal: Option<&Arc<ClassifierOwner>>,
     queue_family: u32,
 ) -> Result<()> {
@@ -2550,12 +2636,160 @@ fn preflight_dependencies(
                 let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
                 require_tracked_image_range(image.range, &runs)?;
             }
-
+            // Reflected write-only storage: the dispatch overwrites the bound
+            // range and never reads it, so no earlier content producer exists.
+            // transition_inputs discards an untracked range (UNDEFINED -> GENERAL).
+            InputUse::Image {
+                path,
+                image,
+                dependency: None,
+                storage,
+                write,
+            } if overwrites_without_producer(path, *storage, *write, write_only) => {
+                image.validate()?;
+            }
             _ => bail!("shadow input has no producer completion"),
         }
     }
     Ok(())
 }
+/// A storage image use may lack an earlier producer only when the lowered
+/// stage writes it and never reads it.
+fn overwrites_without_producer(
+    path: &ResourcePath,
+    storage: bool,
+    write: bool,
+    write_only: &[ResourcePath],
+) -> bool {
+    storage && write && write_only.contains(path)
+}
+
+/// No cell of `range` carries tracked contents (absent or UNDEFINED).
+fn range_untracked(
+    range: vk::ImageSubresourceRange,
+    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+) -> bool {
+    let mip_end = range.base_mip_level.saturating_add(range.level_count);
+    let layer_end = range.base_array_layer.saturating_add(range.layer_count);
+    !runs.iter().any(|(m, mc, l, lc, state)| {
+        state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)
+            && *m < mip_end
+            && range.base_mip_level < m.saturating_add(*mc)
+            && *l < layer_end
+            && range.base_array_layer < l.saturating_add(*lc)
+    })
+}
+
+/// Reflected writable storage images whose lowered SPIR-V variable is only
+/// loaded into OpImageWrite or a size query. Any other use (OpImageRead,
+/// texel pointers/atomics, access chains, copies, calls) counts as a read.
+fn write_only_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
+    lowered
+        .descriptors
+        .iter()
+        .filter(|d| d.writable && matches!(d.kind, DescKind::StorageImage { .. }))
+        .filter(|d| spirv_binding_write_only(&lowered.spirv, d.set, d.binding))
+        .map(|d| d.source.clone())
+        .collect()
+}
+
+fn spirv_binding_write_only(words: &[u32], set: u32, binding: u32) -> bool {
+    const OP_NAME: u32 = 5;
+    const OP_MEMBER_NAME: u32 = 6;
+    const OP_ENTRY_POINT: u32 = 15;
+    const OP_DECORATE: u32 = 71;
+    const OP_MEMBER_DECORATE: u32 = 72;
+    const OP_VARIABLE: u32 = 59;
+    const OP_LOAD: u32 = 61;
+    const OP_IMAGE_WRITE: u32 = 99;
+    const OP_IMAGE_QUERY_SIZE_LOD: u32 = 103;
+    const OP_IMAGE_QUERY_SIZE: u32 = 104;
+    const DESCRIPTOR_SET: u32 = 34;
+    const BINDING: u32 = 33;
+    let Some(body) = words.get(5..) else {
+        return false;
+    };
+    let mut insts = Vec::new();
+    let mut at = 0;
+    while at < body.len() {
+        let count = (body[at] >> 16) as usize;
+        if count == 0 || at + count > body.len() {
+            return false;
+        }
+        insts.push(&body[at..at + count]);
+        at += count;
+    }
+    let mut sets = std::collections::BTreeMap::new();
+    let mut bindings = std::collections::BTreeMap::new();
+    for i in &insts {
+        if i[0] & 0xffff == OP_DECORATE && i.len() >= 4 {
+            match i[2] {
+                DESCRIPTOR_SET => {
+                    sets.insert(i[1], i[3]);
+                }
+                BINDING => {
+                    bindings.insert(i[1], i[3]);
+                }
+                _ => {}
+            }
+        }
+    }
+    let vars: Vec<u32> = bindings
+        .iter()
+        .filter(|(id, b)| **b == binding && sets.get(*id) == Some(&set))
+        .map(|(id, _)| *id)
+        .collect();
+    let [var] = vars.as_slice() else {
+        return false;
+    };
+    let var = *var;
+    let mut images = std::collections::BTreeSet::new();
+    for i in &insts {
+        if i[0] & 0xffff == OP_LOAD && i.len() >= 4 && i[3] == var {
+            images.insert(i[2]);
+        }
+    }
+    let mut written = false;
+    for i in &insts {
+        let op = i[0] & 0xffff;
+        // Debug/annotation records name ids without accessing them; type and
+        // constant declarations cannot reference a variable or loaded value.
+        if matches!(
+            op,
+            OP_NAME | OP_MEMBER_NAME | OP_ENTRY_POINT | OP_DECORATE | OP_MEMBER_DECORATE
+        ) || (19..=46).contains(&op)
+            || (48..=50).contains(&op)
+        {
+            continue;
+        }
+        let allowed = match op {
+            OP_LOAD if i.len() >= 4 && i[3] == var => Some(3),
+            OP_VARIABLE if i.len() >= 3 && i[2] == var => Some(2),
+            OP_IMAGE_WRITE if i.len() >= 2 && images.contains(&i[1]) => {
+                written = true;
+                Some(1)
+            }
+            OP_IMAGE_QUERY_SIZE | OP_IMAGE_QUERY_SIZE_LOD
+                if i.len() >= 4 && images.contains(&i[3]) =>
+            {
+                Some(3)
+            }
+            _ => None,
+        };
+        // Result ids of OpLoad (word 2) are the tracked values themselves.
+        let skip_result = (op == OP_LOAD && allowed.is_some()).then_some(2);
+        for (k, w) in i.iter().enumerate().skip(1) {
+            if Some(k) == allowed || Some(k) == skip_result {
+                continue;
+            }
+            if *w == var || images.contains(w) {
+                return false;
+            }
+        }
+    }
+    written
+}
+
 fn require_tracked_image_range(
     range: vk::ImageSubresourceRange,
     runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
@@ -2607,9 +2841,21 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     }
     Ok(())
 }
-fn transition_inputs(rec: &mut Recording<'_>, image_base: usize, uses: &[InputUse]) -> Result<()> {
+fn transition_inputs(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    uses: &[InputUse],
+    write_only: &[ResourcePath],
+) -> Result<()> {
     for u in uses {
         match u {
+            InputUse::Image {
+                path,
+                image,
+                storage: true,
+                write: true,
+                ..
+            } if write_only.contains(path) => image.overwrite_on(rec, image_base)?,
             InputUse::Image {
                 image,
                 storage,

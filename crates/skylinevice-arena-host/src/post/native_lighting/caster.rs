@@ -9,9 +9,11 @@ use crate::{
     native_render_phase::{PhaseCells, begin_render_phase_job, end_render_phase_job},
     startup_reader_chokes::{self as chokes, NativeBinding},
 };
+use super::cascade_record::{WrittenDependency, WrittenResource, next_output_publication};
 use anyhow::{Context, Result, bail, ensure};
-use ash::vk;
-use std::sync::Mutex;
+use ash::vk::{self, Handle};
+use std::num::NonZeroU64;
+use std::sync::{Arc, Mutex};
 
 use sv_frame::FrameGeneration;
 use sv_frame::frame_graph::{JobCtx, NativeJob};
@@ -28,19 +30,32 @@ struct Atlas {
 
 // The job dispatcher serializes range 54. A clear starts a fresh set even
 // when an allocation is reused. Keep identity only, never a borrowed view.
-#[derive(Default)]
-struct Writes {
+// The content receipt is minted when the fourth slice completes the atlas.
+struct Writes<R = Arc<WrittenDependency>> {
     cleared: Option<Atlas>,
     slices: u8,
+    receipt: Option<R>,
 }
 
-impl Writes {
+impl<R> Default for Writes<R> {
+    fn default() -> Self {
+        Self {
+            cleared: None,
+            slices: 0,
+            receipt: None,
+        }
+    }
+}
+
+impl<R: Clone> Writes<R> {
     fn begin_clear(&mut self, atlas: Atlas) {
         self.cleared = Some(atlas);
         self.slices = 0;
+        self.receipt = None;
     }
 
-    fn recorded(&mut self, atlas: Atlas, slice: u32) -> Result<()> {
+    /// True when this slice completed all four.
+    fn recorded(&mut self, atlas: Atlas, slice: u32) -> Result<bool> {
         ensure!(
             self.cleared == Some(atlas),
             "caster slice {slice} without matching clear {atlas:?}"
@@ -52,23 +67,36 @@ impl Writes {
             "duplicate cascade atlas slice {slice}"
         );
         self.slices |= bit;
+        Ok(self.slices == 0xf)
+    }
+
+    fn complete(&mut self, atlas: Atlas, receipt: R) -> Result<()> {
+        ensure!(
+            self.cleared == Some(atlas) && self.slices == 0xf && self.receipt.is_none(),
+            "cascade atlas receipt for {atlas:?} without its four slices, mask={:#x}",
+            self.slices
+        );
+        self.receipt = Some(receipt);
         Ok(())
     }
 
-    fn require(&self, atlas: Atlas) -> Result<()> {
+    fn require(&self, atlas: Atlas) -> Result<R> {
         ensure!(
             self.cleared == Some(atlas) && self.slices == 0xf,
             "CS131 needs range 54 writes to {atlas:?}, cleared={:?} recorded mask={:#x}",
             self.cleared,
             self.slices
         );
-        Ok(())
+        self.receipt
+            .clone()
+            .with_context(|| format!("CS131 cascade atlas {atlas:?} has no write receipt"))
     }
 }
 
 static WRITES: Mutex<Writes> = Mutex::new(Writes {
     cleared: None,
     slices: 0,
+    receipt: None,
 });
 
 fn writes() -> Result<std::sync::MutexGuard<'static, Writes>> {
@@ -78,16 +106,17 @@ fn writes() -> Result<std::sync::MutexGuard<'static, Writes>> {
 }
 
 /// The full clear and all four list closures were recorded with no pending
-/// proxies. This does not prove pipeline completeness, submission or readiness.
-/// The consumer must still transition the depth image and order its read
-/// after the attachment writes on the frame queue.
-pub(super) fn require_atlas(
+/// proxies, on the returned receipt's command segment. This does not prove
+/// pipeline completeness, submission or readiness. The consumer must still
+/// transition the depth image and order its read after the attachment writes
+/// on the frame queue (WrittenDependency::require plus the image tracker).
+pub(super) fn atlas_receipt(
     image: usize,
     frame: FrameGeneration,
     wrapper: usize,
     backing: usize,
     handle: vk::Image,
-) -> Result<()> {
+) -> Result<Arc<WrittenDependency>> {
     writes()?.require(Atlas {
         image,
         frame,
@@ -196,6 +225,10 @@ fn record(
     );
     let command = *ctx.segment().context("caster segment")?;
     let handle = *handle;
+    let family = crate::vk_device::lock_renderer_pool()?
+        .as_ref()
+        .context("caster renderer")?
+        .family;
     let mut atlas = None;
     // 011F0524..05AD selects a whole depth clear only on slice zero
     // with all bits set. The keyed seed at 02F2DBE9 is depth 1.0.
@@ -248,8 +281,22 @@ fn record(
             rec.command == command && rec.key == Some(atlas.frame),
             "caster recording changed during slice {slice}"
         );
-        if rows.all && no_pending {
-            writes()?.recorded(atlas, slice)?;
+        if rows.all && no_pending && writes()?.recorded(atlas, slice)? {
+            // SAFETY: the clear and all four slices' depth writes to this
+            // backing/image were recorded on exactly this command segment
+            // (checked above and at the clear), with their leases retained.
+            let receipt = unsafe {
+                WrittenDependency::after_write(
+                    rec,
+                    next_output_publication(NonZeroU64::MIN)?.value(),
+                    family,
+                    WrittenResource::Image {
+                        backing: backing as u64,
+                        image: handle.as_raw(),
+                    },
+                )
+            }?;
+            writes()?.complete(atlas, Arc::new(receipt))?;
         }
         Ok(())
     })
@@ -273,25 +320,50 @@ mod tests {
     #[test]
     fn clear_and_each_distinct_slice_are_required() -> Result<()> {
         let a = atlas();
-        let mut writes = Writes::default();
+        let mut writes = Writes::<u32>::default();
         assert!(writes.recorded(a, 0).is_err());
         writes.begin_clear(a);
         assert!(writes.recorded(a, 4).is_err());
-        for slice in [0, 3, 1, 2] {
+        for (n, slice) in [0, 3, 1, 2].into_iter().enumerate() {
             assert!(writes.require(a).is_err());
-            writes.recorded(a, slice)?;
+            assert!(writes.complete(a, 9).is_err());
+            assert_eq!(writes.recorded(a, slice)?, n == 3);
             assert!(writes.recorded(a, slice).is_err());
         }
-        writes.require(a)?;
+        // Four slices without the minted receipt are still refused.
+        assert!(writes.require(a).is_err());
+        writes.complete(a, 9)?;
+        assert!(writes.complete(a, 10).is_err());
+        assert_eq!(writes.require(a)?, 9);
         writes.begin_clear(a);
         assert!(writes.require(a).is_err());
         Ok(())
     }
 
     #[test]
+    fn receipt_is_absent_until_the_fourth_slice_of_this_atlas() -> Result<()> {
+        let a = atlas();
+        let mut writes = Writes::<u32>::default();
+        writes.begin_clear(a);
+        for slice in 0..3 {
+            assert!(!writes.recorded(a, slice)?);
+        }
+        assert!(writes.require(a).is_err());
+        assert!(writes.recorded(a, 3)?);
+        writes.complete(a, 7)?;
+        let other = Atlas {
+            frame: FrameGeneration::synthetic(2, 7),
+            ..a
+        };
+        assert!(writes.require(other).is_err());
+        assert_eq!(writes.require(a)?, 7);
+        Ok(())
+    }
+
+    #[test]
     fn atlas_identity_cannot_cross_allocations_or_frames() -> Result<()> {
         let a = atlas();
-        let mut writes = Writes::default();
+        let mut writes = Writes::<u32>::default();
         writes.begin_clear(a);
         let others = [
             Atlas { image: 2, ..a },
@@ -316,6 +388,7 @@ mod tests {
         for slice in 0..4 {
             writes.recorded(a, slice)?;
         }
+        writes.complete(a, 1)?;
         writes.require(a)?;
         for other in others {
             assert!(writes.require(other).is_err());
