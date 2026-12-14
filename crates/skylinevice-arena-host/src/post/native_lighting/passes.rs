@@ -58,8 +58,19 @@ pub const IM_RECORDS_INTEGRATION_POINT: &str =
 /// The K2 entry, called once per frame for the whole `[0BDAF818]` array in stock order
 /// (per-record query begin, pass-93 select, shape switch 09D2F714, draw, camera restore, query
 /// end). Returns the number of draws recorded.
-pub(super) fn record_im_records(_ctx: &mut JobCtx<'_>, records: u32) -> Result<u32> {
-    bail!("{records} {IM_RECORDS_INTEGRATION_POINT}")
+pub(super) fn record_im_records(ctx: &mut JobCtx<'_>, records: u32) -> Result<u32> {
+    // Selected world draws whose native inputs are not owned yet are omitted and logged by
+    // name (AGENTS: record independent ready draws, log skipped draws with the reason); the
+    // stock continuation (036B8D8B) still runs. Nothing is reported as recorded.
+    match super::im_records::record_im_records(ctx, records) {
+        Ok(receipt) => Ok(u32::try_from(receipt.summary.draws.iter().sum::<usize>()).unwrap_or(u32::MAX)),
+        Err(error) => {
+            log_once("mv15-im-records-omitted", || {
+                format!("MV-15 im records: {records} selected records omitted (draws not recorded): {error:#}")
+            });
+            Ok(0)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -543,10 +554,7 @@ impl LightingPass for DeferredLightingContextBlock {
             ContextBlock::Off => steps.push(off("block", "dword [0BDAF814] == 0 (036B7B73)")),
             ContextBlock::On { records } => {
                 steps.push(native("timer begin", NativeStep::GpuTimerBegin));
-                steps.push(skip(
-                    "im records",
-                    format!("{records} records at [0BDAF818]: {IM_RECORDS_INTEGRATION_POINT}"),
-                ));
+                steps.push(native("im records", NativeStep::ImRecords { records }));
             }
         }
         steps

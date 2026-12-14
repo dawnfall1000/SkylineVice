@@ -332,13 +332,13 @@ fn pass_plans_follow_stock_order() {
     let lit = globals(&[(CONTEXT_RECORD_COUNT, 2), (HORIZON_DISABLE, 1)]);
     assert_eq!(
         actions(&DeferredLightingContextBlock.plan(&lit, &s)),
-        [("horizon lights", 'O'), ("timer begin", 'N'), ("im records", 'S')]
+        [("horizon lights", 'O'), ("timer begin", 'N'), ("im records", 'N')]
     );
     // The prelude runs in front of the im block; it is never a refusal of the block.
     let both = globals(&[(CONTEXT_RECORD_COUNT, 2), (HORIZON_LIGHT_COUNT, 5), (HORIZON_INDEX_CAPACITY, 8)]);
     let plan = DeferredLightingContextBlock.plan(&both, &s);
     assert_eq!(plan[0].action, Action::Native(NativeStep::HorizonPrelude));
-    assert_eq!(actions(&plan), [("horizon lights", 'N'), ("timer begin", 'N'), ("im records", 'S')]);
+    assert_eq!(actions(&plan), [("horizon lights", 'N'), ("timer begin", 'N'), ("im records", 'N')]);
     let prelude_only = globals(&[(HORIZON_LIGHT_COUNT, 5), (HORIZON_INDEX_CAPACITY, 8)]);
     let plan = DeferredLightingContextBlock.plan(&prelude_only, &s);
     assert_eq!(actions(&plan), [("horizon lights", 'N'), ("block", 'O')]);
