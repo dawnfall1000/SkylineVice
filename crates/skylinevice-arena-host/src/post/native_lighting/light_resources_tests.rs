@@ -294,7 +294,7 @@ fn resource2_gates_profile_and_last_matching_override_use_real_banks() {
             Resource2Slot::Profile80 => 2,
             Resource2Slot::LightOverride(n) => 3 + n as usize,
         };
-        s.slots.resize_with(i + 1, || None);
+        s.slots.resize_with(s.slots.len().max(i + 1), || None);
         s.slots[i] = Some(ResourceLease {
             engine_object: 23 + i as u64,
             publication: 77,

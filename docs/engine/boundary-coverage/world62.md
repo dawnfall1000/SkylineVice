@@ -3527,3 +3527,19 @@ World72zbu reached epoch 1242 via normal startup and 450 Bink uploads. The captu
 Start at the inline gather in 062F6D30. Follow the [CPU contract](../../../crates/skylinevice-arena-host/src/post/native_lighting/contracts/cpu.md) for reverse traversal, two source masks, engine slot assignment, texture leases and unstable tie order. 062FBA30 only sorts. The existing native worklist code starts with sorted inputs and its history needs the successful frame result before commit.
 
 The final focused release suite passed 546 tests with 11 ignored. Both canonical batches passed the eight-copy refresh. Pseudo-C refresh verified 21 and six functions respectively. Zword revision 77 verified 16,200 names.
+
+### World72zbv deferred light producer
+
+The live MV-08 entry now captures the camera, selected update bank, flag table, independent masks, override rows and numeric environment during the MainView job. The existing original CPU sort, residency predicate, engine cache slot and proxy helpers run on that generation. The CPU batch holds semantic identities. A selected scene slot awaiting a native build stays in a distinct CPU type, which cannot enter the GPU lighting payload. Do not bind a primary acceleration structure from a different scene. History is still uncommitted and must follow the actual successful publication.
+
+Zword returned a partial graph `7dd2bdb0407e767979984bb70ea739579825e3ce4be19fccb2d7ea48e0f1b02b` and decompilation `074845162191225e45930537c1ef293928b2c48219c45dabb59ea120bafd0e2d`. Checked [seven sites](world72zbv-names.tsv) against the original ELF and [verified the canonical reopen](world72zbv-verify.tsv). Database SHA-256 `4334ac688b6af19261c8107f04d1b6f76f347e635b3e84ee9f296ce754139127`. Regenerated 40 pseudo-C functions and refreshed eight query copies. Zword revision 78 verified 16,202 names.
+
+World72zbv reached bank zero with 61 source lights. BE779F8 published 90BDB4B80h and an active base slot. World72zbw got through CPU scene selection with 59 source lights and then stopped at object 103271F880h because its sampled view was absent from the ordinary record table. Streamed textures require the embedded record and retained image generation. The expanded lighting suite also exposed a fixture that truncated its override slots when adding an earlier profile slot. The corrected fixture preserves the earlier entries and now exercises the last-match rule.
+
+### World72zbx live light worklists
+
+Normal startup reached 450 Bink uploads and displayed loading artwork. Epoch 1284 recorded 845 depth draws, 15,205 groups, 395 primary TLAS instances with 337 BLAS and both cascade mesh draws. Lane zero selected no particle systems from 36 handles. MainView row 36 restored camera 102DD0DFB0h. Update bank zero supplied 54 indices. The native producer returned 54 sorted records, four proxy counts of 6, 2, 0 and 46, 4,098 bytes of depth bins and footer and a maximum depth of 248.61064.
+
+The selected acceleration pair was scene 90BDB4B80h and auxiliary 102E75DF80h. The RT producer reported scene zero with 995 queue entries and four layers. Scene one had one layer, empty lists and zero nested or entity entries. The original 03232D1F..D46 skips the producer on this empty branch. Establish the initial publication and reuse rules before treating that branch as a build. The primary lease belongs to another scene. No scene handle was substituted, no light history committed, and no deferred dispatch or frame submission occurred. The current CPU preparation runs before the pass owner checks its remaining GPU steps. Keep the payload through GPU admission when connecting those consumers.
+
+The focused release run passed 711 tests with 16 ignored, including the live adapter fixtures, override ordering, shader contracts and frame graph checks. Only the CPU preparation and prior command recording were exercised in the title.

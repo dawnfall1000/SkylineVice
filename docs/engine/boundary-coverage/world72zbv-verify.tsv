@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+00697B90	LookupResidentLightResourceKey	00697B90	ELF_BYTES_MATCH	PASS
+01FA93A0	ComputeLightProxyRadius	01FA93A0	ELF_BYTES_MATCH	PASS
+062F6EB8	ReadDeferredLightUpdateBank	062F6EB8	ELF_BYTES_MATCH	PASS
+062F6F92	TestDeferredLightFlagTable	062F6F92	ELF_BYTES_MATCH	PASS
+062F6FEB	SelectDeferredLightCacheSlot	062F6FEB	ELF_BYTES_MATCH	PASS
+062F72D2	SortDeferredLightSnapshots	062F72D2	ELF_BYTES_MATCH	PASS
+062F9A8D	BlendPointLightProxyTail	062F9A8D	ELF_BYTES_MATCH	PASS

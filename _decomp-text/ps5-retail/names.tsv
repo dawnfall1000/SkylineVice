@@ -11245,6 +11245,7 @@ va	name	kind
 00697A5D	call_memcpy_s_697a5d	code
 00697ACB	call___cxa_guard_acquire_697acb	code
 00697B13	call___cxa_guard_release_697b13	code
+00697B90	LookupResidentLightResourceKey	function
 00697CD8	call___cxa_guard_acquire_697cd8	code
 00697CF2	call___cxa_guard_release_697cf2	code
 00697D14	reference___stack_chk_guard_697d14	code
@@ -53527,6 +53528,7 @@ va	name	kind
 01FA9288	call_memcpy_1fa9288	code
 01FA92AB	call_memcpy_1fa92ab	code
 01FA933B	call___stack_chk_fail_1fa933b	code
+01FA93A0	ComputeLightProxyRadius	function
 01FA992B	reference___stack_chk_guard_1fa992b	code
 01FA9C86	reference___stack_chk_guard_1fa9c86	code
 01FA9CB1	call_memcpy_1fa9cb1	code
@@ -168435,6 +168437,10 @@ va	name	kind
 062F6D4B	reference___stack_chk_guard_62f6d4b	code
 062F6DAF	TrackDeferredTiledPostdrainShellIfIndexed	code
 062F6DDF	ReadDeferredLightingFrameRangeRoot0	code
+062F6EB8	ReadDeferredLightUpdateBank	code
+062F6F92	TestDeferredLightFlagTable	code
+062F6FEB	SelectDeferredLightCacheSlot	code
+062F72D2	SortDeferredLightSnapshots	code
 062F72EC	call_memset_62f72ec	code
 062F79B6	call_memcpy_62f79b6	code
 062F838F	TrackDeferredTiledStructuredRangeSecondPhase	code
@@ -168452,6 +168458,7 @@ va	name	kind
 062F91B4	SelectRetailDeferredTiledPortalPso	code
 062F91F2	BindPortalVolumePositionDeclaration	code
 062F9925	call_sincosf_62f9925	code
+062F9A8D	BlendPointLightProxyTail	code
 062F9B83	SelectRetailTiledResetShadowMaskScreenBounds	code
 062F9B8A	ReadDeferredTiledClassificationSelectorForBoundsReset	code
 062F9CF6	BindDeferredTiledBoundsResetStorageView	code

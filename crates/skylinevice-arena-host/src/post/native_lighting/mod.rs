@@ -41,6 +41,8 @@ mod legacy_live;
 mod legacy_link;
 mod legacy_raster;
 mod legacy_uniforms;
+mod light_live;
+mod light_environment;
 pub mod light_numeric;
 pub mod light_resources;
 pub(crate) mod record;

@@ -1,0 +1,8 @@
+va	name	kind	comment
+062F6EB8	ReadDeferredLightUpdateBank	code	Use the signed high dword at 0E6B6FEC. Select the count at 0B536D20, reverse u16 indices at 0B536720 with bank stride 300h and two independent masks at 0B536D90 and 0B536D30 with stride 30h.
+062F6F92	TestDeferredLightFlagTable	code	The dword at bank record +4 gates the pointer at +8. For bit zero set, reject only if 0B9AAEA0 equals one and mask 0FFC0000h is clear. See 062F70A4.
+062F6FEB	SelectDeferredLightCacheSlot	code	Pass original light and source bit from 0B536D90 to 00E414F0. The return is an engine slot, independent of the descriptor heap.
+062F72D2	SortDeferredLightSnapshots	code	By-value 48-byte closure carries negated camera axis, origin and pointer to running maximum. Sort 32-byte rows on original title indices. Native snapshot ordinals travel with rows.
+00697B90	LookupResidentLightResourceKey	function	The deferred light caller at 062F70D8 passes the key at light +2C0h and tree +2A0h. It tests the return for presence before consuming the independently selected +2B0h object. Other uses may be broader.
+01FA93A0	ComputeLightProxyRadius	function	062F971F passes the original light. Returns the scalar radius in XMM0 before the separate proxy clamp at 062F9724. Reads original CPU configuration including the worker selection.
+062F9A8D	BlendPointLightProxyTail	code	Type one proxy takes lane one of the default vector at 09ABEEE0. Preserve the float bits alongside the computed radius.

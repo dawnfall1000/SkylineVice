@@ -94,6 +94,9 @@ pub trait LightingPass: Send + Sync {
     fn gate(&self, _globals: &EngineGlobals) -> Gate {
         Gate::Run
     }
+    fn prepare_inputs(&self, _image: usize, _s: &LightingSnapshot) -> Result<()> {
+        Ok(())
+    }
     fn plan(&self, globals: &EngineGlobals, snapshot: &LightingSnapshot) -> Vec<StepPlan>;
     /// Renderer domain of the stock work the pass replaces (recording scope, t_9035cb1c).
     /// `Unspecified` only for a genuinely mixed pass, with the mixed branches named at the impl.
@@ -223,6 +226,7 @@ impl<P: LightingPass> NativePass for Native<P> {
         let snapshot = LightingSnapshot::capture(&title)
             .with_context(|| format!("{}: required lighting snapshot unreadable", self.0.name()))?;
         let plan = self.0.plan(ctx.gates, &snapshot);
+        self.0.prepare_inputs(image, &snapshot).with_context(|| format!("{} inputs", self.0.name()))?;
         if self.0.id() == PassId("MV-06") {
             log_once("weathering-inputs", || {
                 format!("MV-06 weathering preflight {}", super::weathering_inputs::inspect(&title))
@@ -333,6 +337,9 @@ impl LightingPass for CascadeShadowPrepass {
 pub struct DeferredTiledFrameLighting;
 
 impl LightingPass for DeferredTiledFrameLighting {
+    fn prepare_inputs(&self, image: usize, s: &LightingSnapshot) -> Result<()> {
+        super::light_live::prepare(image, s.scene_parity)
+    }
     fn id(&self) -> PassId {
         PassId("MV-08")
     }
@@ -367,8 +374,7 @@ impl LightingPass for DeferredTiledFrameLighting {
         vec![
             skip(
                 "worklists",
-                "inline 062F6D30 gathers; 062FBA30 only sorts. Sorted-input bins/flags/history kernels \
-                 exist but gather/sort/proxy and C90510 shader ABI are not installed",
+                "pending native light record uploads and selected tiled shader bindings",
             ),
             skip(
                 "copies",

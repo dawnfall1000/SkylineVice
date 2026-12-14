@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zbu](docs/engine/boundary-coverage/world62.md#world72zbu-deferred-lighting-entry) finished MV-07 with 959 depth draws and two skinned cascade draws recorded. MV-08 stopped at the deferred light worklists before submission. The window showed loading artwork.
-- **Next** - Connect the inline 062F6D30 light gather to the existing native worklists, resources and tiled lighting kernels. Verify the actual frame submission, completion and presentation.
+- **Last boot** - [world72zbx](docs/engine/boundary-coverage/world62.md#world72zbx-live-light-worklists) finished the CPU light worklists for 54 selected lights. The GPU frame stopped before submission. The window showed loading artwork.
+- **Next** - Resolve the light acceleration slot on scene 1 with its exact lifetime and consumer contract. Connect the selected tiled shaders, uploads and history commit, then check frame completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 world72zbv through world72zbx
+
+* Connected the live light gather, title sort, numeric kernel, depth bins, masks and proxy records. The latest boot prepared 54 lights and 4,098 bin bytes. [Evidence and remaining work](docs/engine/boundary-coverage/world62.md#world72zbx-live-light-worklists).
+* The selected scene 1 slot lacks a matching acceleration lease. Scene 0 recorded 395 instances. No tiled lighting dispatch or world presentation yet.
+* Build, attach, staged census, depth and mip checks passed. Focused release tests passed 711 with 16 ignored. Seven canonical sites, 40 pseudo-C functions, exports, query copies and Zword refreshed.
 
 ### 2026-12-14 world72zbr through world72zbu
 
