@@ -227,7 +227,7 @@ pub(crate) mod startup_effect_params;
 #[path = "effects/startup_shader_instance.rs"]
 pub(crate) mod startup_shader_instance;
 #[path = "sched/startup_row180_tail.rs"]
-mod startup_row180_tail;
+pub(crate) mod startup_row180_tail;
 #[path = "abi/startup_unlit_publication.rs"]
 mod startup_unlit_publication;
 #[path = "sched/startup_row180_weathering.rs"]

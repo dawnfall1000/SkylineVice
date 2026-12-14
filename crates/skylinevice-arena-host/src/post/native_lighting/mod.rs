@@ -67,6 +67,8 @@ mod light_environment;
 pub mod light_numeric;
 pub mod light_resources;
 pub(crate) mod record;
+/// MV-15 im records (K2): entry `im_records::record_im_records`.
+pub(crate) mod im_records;
 pub mod shadow_arguments;
 pub mod shadow_quads;
 pub(crate) mod stage_transform;
