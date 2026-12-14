@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+003292E0	DrawInstancedDrawableModels	003292E0	ELF_BYTES_MATCH	PASS
+003293E4	DrawInstancedModelPrefix	003293E4	ELF_BYTES_MATCH	PASS
+00329589	DrawInstancedModelTail	00329589	ELF_BYTES_MATCH	PASS
+02644A82	PublishParticleManagerViewKind	02644A82	ELF_BYTES_MATCH	PASS
+02644E06	PublishParticleManagerListKind	02644E06	ELF_BYTES_MATCH	PASS
+08D3887C	CallParticleInstancedDrawable	08D3887C	ELF_BYTES_MATCH	PASS

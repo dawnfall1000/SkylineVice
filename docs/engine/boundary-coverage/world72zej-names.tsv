@@ -1,0 +1,7 @@
+va	name	kind	comment
+003292E0	DrawInstancedDrawableModels	function	08D3887C supplies drawable, view_kind from manager+295F8h, lane zero and count. Checks both mask portions and visits nonnull models in ascending order with TLS selector and optional per-model callback.
+003293E4	DrawInstancedModelPrefix	code	Selector three calls 00313920 with the instance count in ECX before processing the tail. For an empty prefix the callee returns at 0031398C.
+00329589	DrawInstancedModelTail	code	Selector three uses mode four, selector four uses mode zero. The first stack argument holds instance count.
+02644A82	PublishParticleManagerViewKind	code	Saves DrawParams+18h into manager+295F8h indexed by thread byte TLS -144h. Source for instanced model mask.
+02644E06	PublishParticleManagerListKind	code	Saves DrawParams+10h into manager+295E8h indexed by TLS -144h. Emitter callback at 08D1AA6E consumes this field.
+08D3887C	CallParticleInstancedDrawable	code	Instanced alternative after the 80h row writer. Supplies drawable, manager view, lane zero and batch count. Preserve camera byte +715h.

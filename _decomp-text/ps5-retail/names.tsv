@@ -5962,7 +5962,10 @@ va	name	kind
 00329197	reference___stack_chk_guard_329197	code
 003291F5	reference___stack_chk_guard_3291f5	code
 003292D6	call___stack_chk_fail_3292d6	code
+003292E0	DrawInstancedDrawableModels	function
+003293E4	DrawInstancedModelPrefix	code
 00329430	def_32945B	code
+00329589	DrawInstancedModelTail	code
 003299A2	reference___stack_chk_guard_3299a2	code
 00329ADD	call___stack_chk_fail_329add	code
 00329C50	RegisterDrawTechniqueProfileFromName	function
@@ -64079,10 +64082,12 @@ va	name	kind
 02644878	reference___stack_chk_guard_2644878	code
 02644912	MarkCascadeParticleThreadActive	code
 0264495A	SelectParticleCascadePhaseBit	code
+02644A82	PublishParticleManagerViewKind	code
 02644B15	LoadProxyParticlePhaseMask	code
 02644C42	reference___stack_chk_guard_2644c42	code
 02644D04	TestProxyParticleViewMask	code
 02644D24	TestProxyParticleLaneDisabled	code
+02644E06	PublishParticleManagerListKind	code
 02644FC1	SelectParticleShadowUpdateBank	code
 0264551A	call___stack_chk_fail_264551a	code
 02645DF1	reference___stack_chk_guard_2645df1	code
@@ -252005,6 +252010,7 @@ va	name	kind
 08D386CC	SelectParticleRowDrawable	code
 08D38704	LimitParticleModelBatch	code
 08D387CD	SelectParticleInstanceWriter	code
+08D3887C	CallParticleInstancedDrawable	code
 08D38F3C	DrawParticleModelWithOverride	code
 08D38F64	DrawParticleModelWithMaterials	code
 08D390C8	reference___stack_chk_guard_8d390c8	code

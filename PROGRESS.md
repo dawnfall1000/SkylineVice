@@ -9,7 +9,7 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
 - **Furthest boot** - [world72zeh](docs/engine/boundary-coverage/world62.md#second-shadow-slice) cleared job 23 and recorded 189 + 103 commands across slices zero and one. Job 24 stopped on trees_standard pass 22 before world submission. Loading art remained visible.
-- **Latest** - world72zei2 recorded 192 on slice zero. The selected particle model supplied four 128-byte instance rows for semantic 1009h. Preserve the drawable and material callbacks and bind these rows through the instanced 003292E0 operation. Verify the compact tree ripple layout on slice one, atlas consumption and GPU completion.
+- **Latest** - [world72zej](docs/engine/boundary-coverage/world62.md#instanced-model-draw-contract) recorded 189 commands on slice zero. The emitter passed the corrected manager predicate and produced four rows for C0 semantic 1009h. The next consumer is 003292E0 through 08D3887C. Preserve the material callbacks and camera state, then verify slice one and GPU completion.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Instanced particle manager state
+- [world72zej](docs/engine/boundary-coverage/world62.md#instanced-model-draw-contract) published the thread's list kind and view mask during the original predicate. Staged checks passed, 1,049 tests passed and 17 were ignored.
+- Job 23 still needs the Vulkan instanced draw. The timed screenshot was black. Movie playback and world scheduling followed.
+- Verified six sites on IDA reopen, regenerated 13 named pseudo-C bodies, refreshed eight query copies and checked DrawInstancedDrawableModels in Zword revision 94.
 
 ### 2026-12-14 — Second shadow slice and instanced particle records
 - [world72zee through world72zei2](docs/engine/boundary-coverage/world62.md#second-shadow-slice) reached job 24. Prop pass 39 cleared. Tree pass 22 lowered and linked. Its final ripple binding awaits a live replay.

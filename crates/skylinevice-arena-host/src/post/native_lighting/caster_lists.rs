@@ -288,7 +288,7 @@ impl NativeListSink for Sink<'_, '_> {
                 None => None,
                 Some(entry) => match caster_particle::selected(m, self.tls, entry, p.job) {
                     Ok(false) => None,
-                    Ok(true) => caster_particle::emitters(m, self.tls, entry, p.kind)
+                    Ok(true) => caster_particle::emitters(m, self.tls, entry, p.kind, p.view_kind)
                         .unwrap_or_else(|e| Some(format!("particle system={entry:x} {e:#}"))),
                     Err(e) => Some(format!("particle system={entry:x} {e:#}")),
                 },

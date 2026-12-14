@@ -173,27 +173,64 @@ fn module_active(m: &dyn TitleMemory, emitter: usize, module: usize) -> Result<b
 
 // The remaining camera, optional module and alternate view tests are
 // CPU-only. Keep the title implementation for the installed callback.
-// Only the phase and slice are read from the temporary TLS published by
-// 02644860. The stock predicate never invokes the render slot.
-fn live_predicate(m: &dyn TitleMemory, tls: usize, emitter: usize, kind: u32) -> Result<bool> {
+// The stock predicate never invokes the render slot.
+fn live_predicate(
+    m: &dyn TitleMemory,
+    tls: usize,
+    emitter: usize,
+    kind: u32,
+    view_kind: u32,
+) -> Result<bool> {
     use crate::native_geometry::title_mem::ImageMemory;
     let mut image = ImageMemory::live()?;
     ensure!(m.global(0) == image.global(0), "particle image mismatch");
-    let phase = tls.checked_sub(0xd44).context("particle phase")?;
-    let mask = tls.checked_sub(0x1308).context("particle slice")?;
-    let saved = (image.u32_at(phase)?, image.u8_at(mask)?);
-    let shift = image.u8_at(tls - 0x1304)?.wrapping_add(1);
-    image.put_u32(phase, 6 + u32::from(kind == 3))?;
-    let result = (|| -> Result<bool> {
-        image.put_u8(mask, 1u32.wrapping_shl(u32::from(shift)) as u8)?;
+    with_predicate_state(&mut image, tls, kind, view_kind, |image| {
         // SAFETY: 026450DF and 026452C1 both call the validated live
         // emitter slot +48h with ESI zero and consume AL. The emitter
         // belongs to this job and has passed the pool generation test.
         let test: unsafe extern "sysv64" fn(usize, u32) -> u8 =
             unsafe { std::mem::transmute(image.global(0x08d1a750)) };
         Ok(unsafe { test(emitter, 0) } != 0)
+    })
+}
+
+// 02644E06 and 02644A82 publish the two draw parameters in the current
+// thread's manager slots. 08D1AA6E reads kind before accepting an emitter.
+// Restore the outer scope, including the normal idle values of u32::MAX.
+fn with_predicate_state(
+    image: &mut dyn TitleMemory,
+    tls: usize,
+    kind: u32,
+    view_kind: u32,
+    predicate: impl FnOnce(&dyn TitleMemory) -> Result<bool>,
+) -> Result<bool> {
+    let phase = tls.checked_sub(0xd44).context("particle phase")?;
+    let mask = tls.checked_sub(0x1308).context("particle slice")?;
+    let manager = image.global_ptr(0x0e7996f8)?;
+    ensure!(manager != 0, "missing particle manager");
+    let thread = usize::from(image.u8_at(tls - 0x144)?);
+    let kind_at = manager
+        .checked_add(0x295e8 + 4 * thread)
+        .context("particle thread kind")?;
+    let view_at = kind_at.checked_add(0x10).context("particle thread view")?;
+    let saved_phase = image.u32_at(phase)?;
+    let saved_mask = image.u8_at(mask)?;
+    let saved_kind = image.u32_at(kind_at)?;
+    let saved_view = image.u32_at(view_at)?;
+    let shift = image.u8_at(tls - 0x1304)?.wrapping_add(1);
+    let result = (|| {
+        image.put_u32(phase, 6 + u32::from(kind == 3))?;
+        image.put_u8(mask, 1u32.wrapping_shl(u32::from(shift)) as u8)?;
+        image.put_u32(kind_at, kind)?;
+        image.put_u32(view_at, view_kind)?;
+        predicate(image)
     })();
-    let restored = [image.put_u8(mask, saved.1), image.put_u32(phase, saved.0)];
+    let restored = [
+        image.put_u32(view_at, saved_view),
+        image.put_u32(kind_at, saved_kind),
+        image.put_u8(mask, saved_mask),
+        image.put_u32(phase, saved_phase),
+    ];
     let accepted = result?;
     for field in restored {
         field?;
@@ -209,6 +246,7 @@ pub(super) fn emitters(
     tls: usize,
     system: usize,
     kind: u32,
+    view_kind: u32,
 ) -> Result<Option<String>> {
     use crate::startup_output::startup_ptx_prerender::startup_ptx_mask::cascade_emitter;
     let ptr = |base: usize, off: usize| -> Result<usize> {
@@ -261,7 +299,7 @@ pub(super) fn emitters(
                         if !shadow_phase_possible(m, tls, emitter, kind)? {
                             continue;
                         }
-                        if !live_predicate(m, tls, emitter, kind)? {
+                        if !live_predicate(m, tls, emitter, kind, view_kind)? {
                             continue;
                         }
                         known_phase = true;
@@ -344,6 +382,44 @@ mod tests {
         m.put_u8(ROW + 0xe39, 8)?;
         m.put_u8(ROW + 0xe3a, 0x60)?;
         Ok(m)
+    }
+
+    #[test]
+    fn predicate_publishes_only_current_thread_and_restores_after_errors() -> Result<()> {
+        let mut m = fixture()?;
+        let manager = 0x50000;
+        m.put_u64(m.g(0x0e7996f8), manager as u64)?;
+        m.put_u8(TLS - 0x144, 2)?;
+        m.put_u32(TLS - 0xd44, 5)?;
+        m.put_u8(TLS - 0x1308, 0x1e)?;
+        let kind = manager + 0x295e8;
+        let view = manager + 0x295f8;
+        m.put_u32(kind, 17)?;
+        m.put_u32(view, 18)?;
+        m.put_u32(kind + 8, u32::MAX)?;
+        m.put_u32(view + 8, 0x101)?;
+        for fail in [false, true] {
+            let result = with_predicate_state(&mut m, TLS, 3, 0x201, |image| {
+                assert_eq!(image.u32_at(kind + 8)?, 3);
+                assert_eq!(image.u32_at(view + 8)?, 0x201);
+                assert_eq!(image.u32_at(kind)?, 17);
+                assert_eq!(image.u32_at(view)?, 18);
+                assert_eq!(image.u32_at(TLS - 0xd44)?, 7);
+                assert_eq!(image.u8_at(TLS - 0x1308)?, 8);
+                ensure!(!fail, "predicate error");
+                Ok(true)
+            });
+            if fail {
+                assert_eq!(result.unwrap_err().to_string(), "predicate error");
+            } else {
+                assert!(result?);
+            }
+            assert_eq!(m.u32_at(kind + 8)?, u32::MAX);
+            assert_eq!(m.u32_at(view + 8)?, 0x101);
+            assert_eq!(m.u32_at(TLS - 0xd44)?, 5);
+            assert_eq!(m.u8_at(TLS - 0x1308)?, 0x1e);
+        }
+        Ok(())
     }
 
     #[test]
@@ -449,18 +525,22 @@ mod tests {
         m.put_u64(SYSTEM, 0x50000)?;
         m.put_u32(0x50040, 0)?;
         m.put_u8(0x50054, 0)?;
-        assert!(emitters(&m, TLS, SYSTEM, 3)?.is_none());
+        assert!(emitters(&m, TLS, SYSTEM, 3, 0x201)?.is_none());
         m.put_u32(0x50040, 1)?;
         m.put_u64(0x50038, 0x51000)?;
         m.put_u64(0x51000, 0x52000)?;
         m.put_u32(0x5200c, 1)?;
         for sorted in [0, 1] {
             m.put_u8(0x50054, sorted)?;
-            assert!(emitters(&m, TLS, SYSTEM, 3)?.is_none());
+            assert!(emitters(&m, TLS, SYSTEM, 3, 0x201)?.is_none());
         }
         m.put_u64(m.g(0x0e7905e0), 1)?;
         m.put_u64(m.g(0x0e7905e0) + 24, m.g(INVOKE) as u64)?;
-        assert!(emitters(&m, TLS, SYSTEM, 3)?.unwrap().contains("81d37e0"));
+        assert!(
+            emitters(&m, TLS, SYSTEM, 3, 0x201)?
+                .unwrap()
+                .contains("81d37e0")
+        );
         Ok(())
     }
 
