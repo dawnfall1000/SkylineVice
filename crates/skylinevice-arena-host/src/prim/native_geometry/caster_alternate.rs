@@ -28,6 +28,38 @@ pub(crate) struct Draw {
     pub(crate) pair: depth_transform::AlternatePair,
     /// 00316860 calls in order, including repeated packed indices.
     pub(crate) spans: Vec<AlternateSpan>,
+    /// 0032B052 special route: the 003324B0 instance count and the item's
+    /// 128-byte records. None for child and ordinary member calls.
+    pub(crate) special: Option<Special>,
+}
+
+/// The instanced form of 003324B0 (item+5Dh bit 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Special {
+    /// `a19`: item+90h (037B0A20) or entry+12 (037B1660), passed to every
+    /// DrawModelGeometryRanges as the instance count.
+    pub(crate) count: u32,
+    /// `(word_E383E9E, item+88h, item+90h)` as 00330780 bound them, for the
+    /// instanced material whose storage owner consumes the rows directly.
+    pub(crate) records: Option<(u16, usize, u32)>,
+}
+
+impl Special {
+    /// Verbatim `count << 7` bytes from title memory (no layout decode).
+    fn rows(&self, m: &dyn TitleMemory) -> Result<Option<(u16, Vec<[u8; 128]>)>> {
+        let Some((semantic, address, count)) = self.records else {
+            return Ok(None);
+        };
+        let mut rows = vec![[0u8; 128]; count as usize];
+        m.read_gpu_input(address, rows.as_flattened_mut())?;
+        Ok(Some((semantic, rows)))
+    }
+}
+
+/// The ordinary storage owner binds the instance rows itself only for the
+/// instanced dynamic-tint pass; other programs read the bind-table slot.
+fn instanced(packet: &depth_techniques::Packet) -> bool {
+    packet.plan.name == "standard_inst_dynamictint" && packet.plan.pass_ordinal == 19
 }
 
 pub(crate) enum Outcome {
@@ -172,6 +204,7 @@ pub(crate) fn record(
         m.u64_at(state + 0x121e0)?,
     );
     let (spans, tails) = split_modes(&draw.spans);
+    let special = draw.special;
     let mut detail = format!(
         "alternate item={:x} drawable={:x} view={:x} input={} kind={} selector={selector} profile={profile} pass={pass:x} instances={} bounds={route:x?} spans={}/{} ",
         draw.item,
@@ -183,6 +216,13 @@ pub(crate) fn record(
         spans.len(),
         draw.spans.len()
     );
+    if let Some(special) = special {
+        detail.push_str(&format!("special count={} records={:x?} ", special.count, special.records));
+        // DrawModelGeometryRanges with no instances issues nothing.
+        if special.count == 0 {
+            return Ok(Outcome::Empty);
+        }
+    }
     let supported = p.input == 1
         && matches!(p.kind, 0 | 3)
         && (23..=26).contains(&p.job)
@@ -208,7 +248,13 @@ pub(crate) fn record(
         ))
         .into());
     }
-    let models = instance_pairs(m, camera, instances, &draw.pair, &spans)?;
+    // The special route keeps the incoming pair for culling and planes; the
+    // TLS-A28h rows belong to 00316860 only (A4).
+    let models = match special {
+        Some(_) => None,
+        None => instance_pairs(m, camera, instances, &draw.pair, &spans)?,
+    };
+
     let mut list = depth_techniques::List::cascade(image, profile);
     let mut materials = depth_materials::Summary::default();
     materials.set_planes(draw.pair.planes);
@@ -246,6 +292,8 @@ pub(crate) fn record(
             None => Outcome::Empty,
         });
     }
+    // The special route draws every packet with its `a19` instance count.
+    let count = special.map_or(1, |s| s.count);
     let batch = match &pairs {
         Some(pairs) => depth_transforms::Batch::per_model(pairs, &packets),
         None => depth_transforms::Batch::fixed(draw.pair.relative, &packets),
@@ -255,13 +303,25 @@ pub(crate) fn record(
     detail.push_str(&transforms.describe());
     detail.push_str(&depth_programs::prepare(&mut packets).describe());
     detail.push_str(&depth_bindings::prepare(m, &mut packets).describe());
+    let mut rows = None;
     for packet in &mut packets {
+        let instances = match special {
+            Some(special) if instanced(packet) => {
+                if rows.is_none() {
+                    rows = Some(special.rows(m).map_err(|e| {
+                        cascade_draw::MissingDraw(format!("special instance rows {e:#} {detail}"))
+                    })?);
+                }
+                rows.as_ref().and_then(Option::as_ref).map(|(id, r)| (*id, r.as_slice()))
+            }
+            _ => None,
+        };
         match depth_storage::ordinary_storage::prepare(
             ctx,
             m,
             projection.context("missing projection")?,
             packet,
-            None,
+            instances,
             false,
         ) {
             Ok(storage) => packet.storage = Some(storage),
@@ -272,7 +332,7 @@ pub(crate) fn record(
         }
     }
     let draws =
-        caster_ordinary::record_prepared(ctx, image, raw, fixed, target, &mut packets, 1, &detail)?;
+        caster_ordinary::record_prepared(ctx, image, raw, fixed, target, &mut packets, count, &detail)?;
     if draws != packets.len() {
         return Ok(Outcome::Partial {
             draws,
@@ -399,6 +459,20 @@ mod tests {
         m.put_u32(TLS - 0xa28, 0)?;
         let spans = [AlternateSpan { model: 0x40000, start: 0, end: 1, mode: 0 }];
         assert!(instance_pairs(&m, CAMERA, Instances::read(&m, TLS)?, &pair, &spans)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn special_rows_are_the_verbatim_item_records() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let bytes: Vec<u8> = (0..=255u8).collect();
+        m.write(0x50000, &bytes)?;
+        let none = Special { count: 2, records: None };
+        assert!(none.rows(&m)?.is_none());
+        let special = Special { count: 2, records: Some((0x1234, 0x50000, 2)) };
+        let (semantic, rows) = special.rows(&m)?.unwrap();
+        assert_eq!(semantic, 0x1234);
+        assert_eq!(rows.as_flattened(), bytes.as_slice());
         Ok(())
     }
 

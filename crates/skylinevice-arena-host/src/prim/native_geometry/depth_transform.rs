@@ -103,6 +103,18 @@ pub(crate) fn alternate_child_pair_planes(
     AlternatePair::new(mem, camera, alternate_child_matrices(mem, obj, tls, item)?)
 }
 
+/// 0032AF00's own incoming pair (0638B474/517 -> 0638B780 -> +40h), without
+/// the 07D129A9 child override that only 07D12840 applies (A3 route E/G).
+/// The 0032B052 special route keeps it through 00330780.
+pub(crate) fn alternate_parent_pair_planes(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    obj: usize,
+    tls: usize,
+) -> Result<AlternatePair> {
+    AlternatePair::new(mem, camera, alternate_parent::pair(mem, obj, tls)?)
+}
+
 /// The pair 003324B0 receives: camera-relative 0469 records, the classifier
 /// planes 002EB080 derives from its current matrix, and the raw (still
 /// encoded) matrices for the 00316860 instance composition.
