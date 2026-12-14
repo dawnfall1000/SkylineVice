@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0260C740	SetParticleCascadeFrameFlag	0260C740	ELF_BYTES_MATCH	PASS
+0260D412	SelectCascadeParticleSystemLane	0260D412	ELF_BYTES_MATCH	PASS
+06450485	SelectAlternateCascadeCameras	06450485	ELF_BYTES_MATCH	PASS
+0645173F	ActivateAlternateCascadeCamera	0645173F	ELF_BYTES_MATCH	PASS
+06451B46	LoadAlternateCascadeParticleManager	06451B46	ELF_BYTES_MATCH	PASS
+06451D36	DeclareAlternateCascadeParticleRead	06451D36	ELF_BYTES_MATCH	PASS

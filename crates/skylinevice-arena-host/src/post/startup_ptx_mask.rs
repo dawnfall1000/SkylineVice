@@ -71,6 +71,30 @@ fn resolve(m: &dyn TitleMemory, handle: u32, worker: bool, kind: Kind) -> Result
     Ok(Some(record))
 }
 
+// 06451B46 supplies the manager to 0260D3F0. The lane holds packed u32
+// system handles, with no paired emitter or mask predicate on this walk.
+pub(crate) fn cascade_systems(
+    m: &dyn TitleMemory,
+    tls: usize,
+) -> Result<(u8, u32, Vec<usize>)> {
+    let manager = pointer(m, 0x0E79_96F8)?;
+    let lane = read::<1>(m, pointer(m, LANE_OWNER)?, 1)?[0];
+    let offset = usize::from(lane) * 16;
+    let count = u32::from_le_bytes(read(m, manager, 0x2974c + offset)?);
+    let mut systems = Vec::new();
+    if count != 0 {
+        let entries = usize::from_le_bytes(read(m, manager, 0x29750 + offset)?);
+        let worker = is_worker(m, tls)?;
+        for i in 0..count as usize {
+            let handle = u32::from_le_bytes(read(m, entries, i * 4)?);
+            if let Some(record) = resolve(m, handle, worker, Kind::System)? {
+                systems.push(record);
+            }
+        }
+    }
+    Ok((lane, count, systems))
+}
+
 // 08210F27..35 reloads the lane before tint. The branch at 082110E2 is signed.
 pub(super) fn loop_count(m: &dyn TitleMemory) -> Result<i32> {
     let lane = usize::from(read::<1>(m, pointer(m, LANE_OWNER)?, 1)?[0]);
@@ -290,6 +314,39 @@ mod tests {
         }
         m.put_u64(RECORD + 0x80, DEF as u64)?;
         Ok(m)
+    }
+
+    #[test]
+    fn cascade_systems_empty_lane_needs_no_tls_or_entries() -> Result<()> {
+        let mut m = list(&[])?;
+        m.put_u64(m.g(0x0E79_96F8), 0x200000)?;
+        m.put_u32(0x22974c, 1)?;
+        m.put_u32(0x22975c, 0)?;
+        assert_eq!(cascade_systems(&m, 0)?, (1, 0, vec![]));
+        m.put_u32(0x22975c, 1)?;
+        assert!(cascade_systems(&m, TLS).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn cascade_systems_preserve_handle_order_and_worker_visibility() -> Result<()> {
+        let mut m = pairs(&[])?;
+        m.put_u64(m.g(0x0E79_96F8), 0x200000)?;
+        m.put_u32(0x22975c, 4)?;
+        m.put_u64(0x229760, 0x12000)?;
+        for (i, handle) in [0x30002, 0x40002, 0x30001, 0x30002].into_iter().enumerate() {
+            m.put_u32(0x12000 + i * 4, handle)?;
+        }
+        m.write(0x90002, &3u16.to_le_bytes())?;
+        m.put_u64(0x90440, 6)?;
+        m.put_u64(0x90480, 2)?;
+        assert_eq!(cascade_systems(&m, TLS)?, (1, 4, vec![SYSTEM, SYSTEM]));
+        m.put_u8(TLS - tls::THREAD_FLAGS, 2)?;
+        assert_eq!(
+            cascade_systems(&m, TLS)?,
+            (1, 4, vec![SYSTEM, SYSTEMS + 0x10a0, SYSTEM])
+        );
+        Ok(())
     }
 
     #[test]

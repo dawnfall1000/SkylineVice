@@ -3503,3 +3503,11 @@ Zword graph `7021b5cd6d49d4b38848e868bedf46a8c9bb89f6ad1c676ec74a96c36291c36f` f
 ### World72zbq primary cascade draws
 
 The normal boot displayed loading artwork after 450 Bink uploads. At epoch 1254 the native frame recorded 845 depth draws in 15,205 groups and a 388-instance TLAS with 326 BLAS. MV-07 then recorded two skinned component draws in two mesh groups on slice zero. The primary lists returned. The alternate branch at 06450485 selected four cameras and stopped at the missing particle visit. The frame remained unsubmitted. The release suite passed 528 tests with 11 ignored. All three prepass sites survived canonical reopen, the parent pseudo-C was regenerated, all eight query copies verified and Zword sync verified 16,197 names at revision 75.
+
+### World72zbr alternate camera selection
+
+The [six new sites](world72zbr-names.tsv) passed [canonical reopen verification](world72zbr-verify.tsv) with SHA-256 `f3b41c143edaf1604aa5e7e0743748d69eb9b3c45b0a3140770eaae60e97526f`. At epoch 1155 both primary cascade meshes recorded again. Four alternate cameras led to 30 handles on lane one, all resolving through the generation and visibility checks. The SRV failed the stock capacity test, which skips the declaration. No particle draws were issued. The focused release suite passed 531 tests with 11 ignored.
+
+The partial Zword graph for 0260C740 was `8d9dca80b980a9e6f5752ce516e22886bac3093b03e8bd1697388ee26fa5f076`. ELF 0260C79F..7C8 selects 0.0 or 1.0 at 0C032430 with 44h stride. Invoke the original CPU setter under the renderer state scope. The native frame context float owner handles 0260E610 at offset Ch. The read declaration at 06451D36 uses range FFFFFFFFFFFFh unless resource class 980h selects the low 48 bits at SRV +12h.
+
+The observed predicate pointer was 9081D36A0. Zword graph `9faa28ee04d98a738bc3a1a8542a0856366a4e278dcec15d4541521050782b92` was partial. ELF 02F3954B..577 registers the adapter 081D37E0, which checks for 081D36A0 and otherwise tail calls its target. The original visitor copies the 32-byte callable and invokes its +18h field. Keep the title predicate, including phase 5 and mask 1Eh, then check lane +E37h and +E36h bit 3 on the camera packet branch. Any accepted system still needs the pre/post callbacks and emitter draw path. A fully rejected list has no camera packet consumer.

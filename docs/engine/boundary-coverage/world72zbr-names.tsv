@@ -1,0 +1,7 @@
+va	name	kind	comment
+06450485	SelectAlternateCascadeCameras	code	Test view +49F7h before taking the signed minimum of +49E0h, +49D8h, +49DCh and four. Zero skips the camera batch. This is not a count of particle systems.
+0645173F	ActivateAlternateCascadeCamera	code	Pass view +ED0h to 011E6BB0 after copying the selected 730h camera prefixes and 10h rectangles from the 760h stride array.
+06451B46	LoadAlternateCascadeParticleManager	code	Load the manager from 0E7996F8 for the call to 0260D3F0 at 06451D3E. A nonzero camera count does not establish a draw.
+06451D36	DeclareAlternateCascadeParticleRead	code	Lane zero kind 83h. Resolve wrapper 0E77CC00 through +28h then +8. Require unsigned resource ID minus one below word 0E7BBC50. For class 980h select the low 48 bits from the view at +12h, else whole.
+0260D412	SelectCascadeParticleSystemLane	code	Select byte +1 from 0E791228. Index manager +2974Ch count and +29750h handle pointer by lane times 16. Zero returns via 0260DADB. Walk u32 handles, generation and presence before the optional filter.
+0260C740	SetParticleCascadeFrameFlag	function	Cascade call 06451CAF passes the ordered comparison of 09C7C28C against 0C16087C. Select 0.0 or 1.0 at 0C032430 with thread and frame selector stride 44h and maintain dirty masks. Other clients not established.
