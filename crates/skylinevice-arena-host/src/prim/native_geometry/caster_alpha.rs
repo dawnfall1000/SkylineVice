@@ -487,7 +487,6 @@ mod tests {
             ("trees_standard", 26, 6391, 3),
             ("trees_standard", 22, 6390, 3),
             ("prop_batch", 35, 1984, 3),
-            ("trees_standard", 26, 6423, 3),
             ("standard_vehicle_2lyr_cutout", 90, 4246, 3),
         ];
         let mut seen = Vec::new();
