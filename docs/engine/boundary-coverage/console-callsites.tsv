@@ -1,0 +1,2963 @@
+site	kind	wrapper	import	module
+00001394	direct		sceAgcCreateShader	libSceAgc.prx
+000013C4	direct		sceAgcCreateShader	libSceAgc.prx
+00001405	direct		sceAgcCreateShader	libSceAgc.prx
+0000142E	direct		sceAgcCreateShader	libSceAgc.prx
+0000145B	direct		sceAgcCreateShader	libSceAgc.prx
+0000148C	direct		sceAgcCreateShader	libSceAgc.prx
+000014BD	direct		sceAgcCreateShader	libSceAgc.prx
+000014EE	direct		sceAgcCreateShader	libSceAgc.prx
+0000151F	direct		sceAgcCreateShader	libSceAgc.prx
+00001550	direct		sceAgcCreateShader	libSceAgc.prx
+00001581	direct		sceAgcCreateShader	libSceAgc.prx
+000015B2	direct		sceAgcCreateShader	libSceAgc.prx
+000015E3	direct		sceAgcCreateShader	libSceAgc.prx
+00001614	direct		sceAgcCreateShader	libSceAgc.prx
+00001645	direct		sceAgcCreateShader	libSceAgc.prx
+00001676	direct		sceAgcCreateShader	libSceAgc.prx
+000016A7	direct		sceAgcCreateShader	libSceAgc.prx
+000016D8	direct		sceAgcCreateShader	libSceAgc.prx
+00001709	direct		sceAgcCreateShader	libSceAgc.prx
+0000173A	direct		sceAgcCreateShader	libSceAgc.prx
+0000176B	direct		sceAgcCreateShader	libSceAgc.prx
+0000179C	direct		sceAgcCreateShader	libSceAgc.prx
+000017CD	direct		sceAgcCreateShader	libSceAgc.prx
+000017FE	direct		sceAgcCreateShader	libSceAgc.prx
+0000182F	direct		sceAgcCreateShader	libSceAgc.prx
+00001860	direct		sceAgcCreateShader	libSceAgc.prx
+00001891	direct		sceAgcCreateShader	libSceAgc.prx
+000018C2	direct		sceAgcCreateShader	libSceAgc.prx
+000018F3	direct		sceAgcCreateShader	libSceAgc.prx
+00001924	direct		sceAgcCreateShader	libSceAgc.prx
+00001955	direct		sceAgcCreateShader	libSceAgc.prx
+00001986	direct		sceAgcCreateShader	libSceAgc.prx
+000019B7	direct		sceAgcCreateShader	libSceAgc.prx
+000019E8	direct		sceAgcCreateShader	libSceAgc.prx
+00001A19	direct		sceAgcCreateShader	libSceAgc.prx
+00001A4A	direct		sceAgcCreateShader	libSceAgc.prx
+00001A7B	direct		sceAgcCreateShader	libSceAgc.prx
+00001AAC	direct		sceAgcCreateShader	libSceAgc.prx
+00001ADD	direct		sceAgcCreateShader	libSceAgc.prx
+00001B0E	direct		sceAgcCreateShader	libSceAgc.prx
+00001B3F	direct		sceAgcCreateShader	libSceAgc.prx
+00001B70	direct		sceAgcCreateShader	libSceAgc.prx
+00001BA1	direct		sceAgcCreateShader	libSceAgc.prx
+00001BD2	direct		sceAgcCreateShader	libSceAgc.prx
+00001C03	direct		sceAgcCreateShader	libSceAgc.prx
+00001C34	direct		sceAgcCreateShader	libSceAgc.prx
+00001C65	direct		sceAgcCreateShader	libSceAgc.prx
+00001C96	direct		sceAgcCreateShader	libSceAgc.prx
+00001CC7	direct		sceAgcCreateShader	libSceAgc.prx
+00001CF8	direct		sceAgcCreateShader	libSceAgc.prx
+00001D29	direct		sceAgcCreateShader	libSceAgc.prx
+00001D5A	direct		sceAgcCreateShader	libSceAgc.prx
+00001D8B	direct		sceAgcCreateShader	libSceAgc.prx
+00001DBC	direct		sceAgcCreateShader	libSceAgc.prx
+00001DED	direct		sceAgcCreateShader	libSceAgc.prx
+00001E1E	direct		sceAgcCreateShader	libSceAgc.prx
+00001E4F	direct		sceAgcCreateShader	libSceAgc.prx
+00001E80	direct		sceAgcCreateShader	libSceAgc.prx
+00001EB1	direct		sceAgcCreateShader	libSceAgc.prx
+00001EE2	direct		sceAgcCreateShader	libSceAgc.prx
+00001F13	direct		sceAgcCreateShader	libSceAgc.prx
+00001F49	direct		sceAgcCreateShader	libSceAgc.prx
+00001F76	direct		sceAgcDriverRegisterOwner	libSceAgcDriver.prx
+00001FAF	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00001FD9	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002003	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000202D	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002057	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002081	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000020AB	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000020D5	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000020FF	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002129	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002153	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000217D	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000021A7	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000021D1	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000021FB	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002225	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000224F	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002279	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000022A3	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000022CD	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000022F7	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002321	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000234B	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002375	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000239F	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000023C9	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000023F3	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000241D	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002447	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002471	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000249B	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000024C5	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000024EF	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002519	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002543	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000256D	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002597	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000025C1	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000025EB	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002615	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000263F	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002669	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002693	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000026BD	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000026E7	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002711	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000273B	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002765	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000278F	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000027B9	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000027E3	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000280D	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002837	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002861	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000288B	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000028B5	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000028DF	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002909	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002933	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0000295D	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00002987	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+000029B1	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+00011705	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+00011722	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+00011DF0	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00011EB1	direct		sceAgcDcbCondExec	libSceAgc.prx
+00011F37	direct		sceAgcDcbJump	libSceAgc.prx
+00011FE6	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0001245C	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00012526	direct		sceAgcDcbCondExec	libSceAgc.prx
+000125A0	direct		sceAgcDcbJump	libSceAgc.prx
+00012650	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000128C5	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00012989	direct		sceAgcDcbCondExec	libSceAgc.prx
+000129FC	direct		sceAgcDcbJump	libSceAgc.prx
+00012D6E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00012E8C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00012F5E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0001307C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00013155	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00013421	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000134DB	direct		sceAgcDcbCondExec	libSceAgc.prx
+00013641	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000136FB	direct		sceAgcDcbCondExec	libSceAgc.prx
+0001376F	direct		sceAgcDcbJump	libSceAgc.prx
+0001382D	direct		sceAgcDcbJump	libSceAgc.prx
+000138F9	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0001396E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0001397F	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000139F6	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00013A07	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00013A7E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00013A8F	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00013C94	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00013CA6	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000142D4	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000142F8	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00014306	direct		sceAgcSetNop	libSceAgc.prx
+0001430D	direct		sceAgcSetNop	libSceAgc.prx
+0001432A	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00014338	direct		sceAgcSetNop	libSceAgc.prx
+00014355	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00014379	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00014387	direct		sceAgcSetNop	libSceAgc.prx
+0001438E	direct		sceAgcSetNop	libSceAgc.prx
+00014774	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0001478D	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+00014E50	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00014F13	direct		sceAgcDcbCondExec	libSceAgc.prx
+00014F97	direct		sceAgcDcbJump	libSceAgc.prx
+00015046	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000154BC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00015585	direct		sceAgcDcbCondExec	libSceAgc.prx
+000155FF	direct		sceAgcDcbJump	libSceAgc.prx
+000156B4	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0001591F	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000159E1	direct		sceAgcDcbCondExec	libSceAgc.prx
+00015A55	direct		sceAgcDcbJump	libSceAgc.prx
+00015DE7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00015F06	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00015FDD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000160FC	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000161D5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000164B3	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0001657A	direct		sceAgcDcbCondExec	libSceAgc.prx
+000166E3	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000167AA	direct		sceAgcDcbCondExec	libSceAgc.prx
+00016824	direct		sceAgcDcbJump	libSceAgc.prx
+000168EC	direct		sceAgcDcbJump	libSceAgc.prx
+000169C2	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00016A34	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00016A45	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00016AC0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00016AD1	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00016B4C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00016B5D	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00016D66	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00016D78	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000173AF	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000173D3	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000173E1	direct		sceAgcSetNop	libSceAgc.prx
+000173E8	direct		sceAgcSetNop	libSceAgc.prx
+00017405	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00017413	direct		sceAgcSetNop	libSceAgc.prx
+00017431	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00017456	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00017464	direct		sceAgcSetNop	libSceAgc.prx
+0001746B	direct		sceAgcSetNop	libSceAgc.prx
+0001F3E7	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+0001F57B	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0001FAEC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0001FBB5	direct		sceAgcDcbCondExec	libSceAgc.prx
+0001FC38	direct		sceAgcDcbJump	libSceAgc.prx
+0001FCED	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0001FEE3	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0001FFA2	direct		sceAgcDcbCondExec	libSceAgc.prx
+00020440	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00020503	direct		sceAgcDcbCondExec	libSceAgc.prx
+0002057E	direct		sceAgcDcbJump	libSceAgc.prx
+0002062D	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000206E2	direct		sceAgcDcbJump	libSceAgc.prx
+00020A67	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00020B87	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00020C4D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00020D6D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00020E35	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00021132	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000211ED	direct		sceAgcDcbCondExec	libSceAgc.prx
+00021352	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0002140D	direct		sceAgcDcbCondExec	libSceAgc.prx
+0002147D	direct		sceAgcDcbJump	libSceAgc.prx
+00021548	direct		sceAgcDcbJump	libSceAgc.prx
+00021621	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00021693	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000216A4	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0002171F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00021730	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000217AB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000217BC	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000219C5	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000219D7	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00022087	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000220AB	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000220B9	direct		sceAgcSetNop	libSceAgc.prx
+000220C0	direct		sceAgcSetNop	libSceAgc.prx
+000220DD	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000220EB	direct		sceAgcSetNop	libSceAgc.prx
+00022108	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0002212C	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0002213A	direct		sceAgcSetNop	libSceAgc.prx
+00022141	direct		sceAgcSetNop	libSceAgc.prx
+00022F2F	direct		sceAgcDcbWaitUntilSafeForRendering	libSceAgc.prx
+00022F50	direct		sceAgcDcbEventWrite	libSceAgc.prx
+00022F93	direct		sceAgcDcbEventWrite	libSceAgc.prx
+00022FD5	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00022FFD	direct		sceAgcDcbWaitRegMem	libSceAgc.prx
+00023127	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0002326B	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+000232A0	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0002331B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00023343	direct		sceAgcDcbWaitRegMem	libSceAgc.prx
+0002358A	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0002364A	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+00023739	direct		sceAgcAcquireMemSetEngine	libSceAgc.prx
+00023FDF	direct		sceAgcDcbStallCommandBufferParser	libSceAgc.prx
+0002739F	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+00027619	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+00027628	direct		sceAgcDcbEventWrite	libSceAgc.prx
+00028214	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+000284C2	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002857F	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+000288A0	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+000288D9	direct		sceAgcCreateInterpolantMapping_10000	libSceAgc.prx
+00028902	direct		sceAgcCreatePrimState	libSceAgc.prx
+00028928	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+00028948	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+00028984	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+00028A0E	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+00028A5E	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+00028AAB	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+00028AD1	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+00028B8F	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+00028BE6	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+00028C20	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+00028CA7	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+00028CF0	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+00028CFF	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+00028D28	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+00028D55	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+00028DC2	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+00028E25	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+00028EB7	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+00028EF2	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+00028F2A	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+00028F5F	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+00028F93	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002B255	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+0002B5D7	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+0002B5E6	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0002B8E5	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002B9AB	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002BCA2	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002BD4C	direct		sceAgcCreateInterpolantMapping_10000	libSceAgc.prx
+0002BD75	direct		sceAgcCreatePrimState	libSceAgc.prx
+0002BD9B	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0002BDBB	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002BDE6	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0002BE08	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002BE47	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002BEEC	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002BF0D	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0002BFB8	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002C002	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+0002C04E	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0002C106	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002C134	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002C17A	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002C1B3	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002C21C	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002C252	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002C2A7	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+0002C300	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0002C356	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+0002C362	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0002C387	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+0002C3B0	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0002C442	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002C461	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002C481	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002E3C6	direct		sceAgcDcbCondExec	libSceAgc.prx
+0002E6DD	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+0002E6EC	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0002E9DB	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002EA9C	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002ED99	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002EE3C	direct		sceAgcCreateInterpolantMapping_10000	libSceAgc.prx
+0002EE65	direct		sceAgcCreatePrimState	libSceAgc.prx
+0002EE8B	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0002EEAB	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002EED6	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0002EEF8	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002EF66	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002EF8E	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0002F049	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002F092	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+0002F0CF	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0002F136	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002F1D9	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002F238	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002F295	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0002F2D5	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+0002F302	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002F34F	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+0002F39D	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0002F3EF	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+0002F3FB	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0002F420	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+0002F449	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0002F4D8	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002F508	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+0002F529	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002F54A	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+0002F765	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+0002F859	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0002F954	direct		sceAgcDcbDmaData	libSceAgc.prx
+0002F9AC	direct		sceAgcDcbDmaData	libSceAgc.prx
+00031959	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+000381BB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+000382B7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000382E7	direct		sceAgcCbDispatch	libSceAgc.prx
+00038414	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00038443	direct		sceAgcCbDispatch	libSceAgc.prx
+000408F8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00040911	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+00040933	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0004098A	direct		sceAgcCbDispatch	libSceAgc.prx
+000457A2	direct		sceAgcSetNop	libSceAgc.prx
+0005119F	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0005125D	direct		sceAgcDcbCondExec	libSceAgc.prx
+0005170A	direct		sceAgcDcbJump	libSceAgc.prx
+000520F6	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+00052A1E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00052AED	direct		sceAgcDcbCondExec	libSceAgc.prx
+00052B5D	direct		sceAgcDcbJump	libSceAgc.prx
+00052C1C	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00053096	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0005316A	direct		sceAgcDcbCondExec	libSceAgc.prx
+000531F0	direct		sceAgcDcbJump	libSceAgc.prx
+000532AF	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0005352F	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000535F4	direct		sceAgcDcbCondExec	libSceAgc.prx
+00053674	direct		sceAgcDcbJump	libSceAgc.prx
+00053A4E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00053AA9	direct		sceAgcCbDispatch	libSceAgc.prx
+00053ABB	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00054031	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00054052	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00054067	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000556FB	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00055728	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0005579D	direct		sceAgcSetNop	libSceAgc.prx
+000557A7	direct		sceAgcSetNop	libSceAgc.prx
+00055852	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000559CA	direct		sceAgcSetNop	libSceAgc.prx
+00055A37	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00055AA6	direct		sceAgcSetNop	libSceAgc.prx
+0006B933	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0006B950	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+0006BAF1	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+0006C040	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006C101	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006C187	direct		sceAgcDcbJump	libSceAgc.prx
+0006C236	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006C6AC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006C776	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006C7F0	direct		sceAgcDcbJump	libSceAgc.prx
+0006C8A0	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006CB15	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006CBD9	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006CC4C	direct		sceAgcDcbJump	libSceAgc.prx
+0006CFBE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006D0DB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006D1AE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006D2CB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006D3A5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006D6A1	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006D75B	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006D8C1	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006D97B	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006D9EF	direct		sceAgcDcbJump	libSceAgc.prx
+0006DAAD	direct		sceAgcDcbJump	libSceAgc.prx
+0006DB79	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006DBEE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006DBFF	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0006DC76	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006DC87	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0006DCFE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0006DD0F	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0006DF14	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006DF26	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006E534	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0006E558	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0006E566	direct		sceAgcSetNop	libSceAgc.prx
+0006E56D	direct		sceAgcSetNop	libSceAgc.prx
+0006E58A	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0006E598	direct		sceAgcSetNop	libSceAgc.prx
+0006E5B5	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0006E5D9	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0006E5E7	direct		sceAgcSetNop	libSceAgc.prx
+0006E5EE	direct		sceAgcSetNop	libSceAgc.prx
+0006E9BB	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+0006EB50	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0006EB7B	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+0006EBB2	direct		sceAgcDcbDrawIndex	libSceAgc.prx
+0006F105	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006F1D5	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006F251	direct		sceAgcDcbJump	libSceAgc.prx
+0006F300	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006F763	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006F828	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006F8A2	direct		sceAgcDcbJump	libSceAgc.prx
+0006F951	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0006FBBF	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0006FC81	direct		sceAgcDcbCondExec	libSceAgc.prx
+0006FCF4	direct		sceAgcDcbJump	libSceAgc.prx
+00070071	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00070190	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0007025D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0007037B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00070455	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00070751	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0007080B	direct		sceAgcDcbCondExec	libSceAgc.prx
+00070971	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00070A2B	direct		sceAgcDcbCondExec	libSceAgc.prx
+00070A9F	direct		sceAgcDcbJump	libSceAgc.prx
+00070B5D	direct		sceAgcDcbJump	libSceAgc.prx
+00070C29	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00070C9E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00070CAF	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00070D2A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00070D3B	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00070DB6	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00070DC7	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00071000	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00071012	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00071692	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000716B6	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000716C4	direct		sceAgcSetNop	libSceAgc.prx
+000716CB	direct		sceAgcSetNop	libSceAgc.prx
+000716E8	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000716F6	direct		sceAgcSetNop	libSceAgc.prx
+00071713	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00071737	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00071745	direct		sceAgcSetNop	libSceAgc.prx
+0007174C	direct		sceAgcSetNop	libSceAgc.prx
+00071AE1	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+00071AF4	direct		sceAgcDcbSetIndexBuffer	libSceAgc.prx
+00071AFF	direct		sceAgcDcbSetIndexCount	libSceAgc.prx
+00071B18	direct		sceAgcDcbDrawIndexIndirect	libSceAgc.prx
+00071CB7	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+000721F0	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000722B3	direct		sceAgcDcbCondExec	libSceAgc.prx
+00072337	direct		sceAgcDcbJump	libSceAgc.prx
+000723E6	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0007285C	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00072925	direct		sceAgcDcbCondExec	libSceAgc.prx
+0007299F	direct		sceAgcDcbJump	libSceAgc.prx
+00072A54	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00072CBF	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00072D81	direct		sceAgcDcbCondExec	libSceAgc.prx
+00072DF5	direct		sceAgcDcbJump	libSceAgc.prx
+00073187	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000732A5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0007337D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0007349B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00073575	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00073883	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0007394A	direct		sceAgcDcbCondExec	libSceAgc.prx
+00073AB3	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00073B7A	direct		sceAgcDcbCondExec	libSceAgc.prx
+00073BF4	direct		sceAgcDcbJump	libSceAgc.prx
+00073CBC	direct		sceAgcDcbJump	libSceAgc.prx
+00073D92	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00073E04	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00073E15	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00073E90	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00073EA1	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00073F1C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00073F2D	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00074136	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00074148	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0007475F	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00074783	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00074791	direct		sceAgcSetNop	libSceAgc.prx
+00074798	direct		sceAgcSetNop	libSceAgc.prx
+000747B5	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000747C3	direct		sceAgcSetNop	libSceAgc.prx
+000747E1	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00074806	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00074814	direct		sceAgcSetNop	libSceAgc.prx
+0007481B	direct		sceAgcSetNop	libSceAgc.prx
+00074BB5	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+00074C00	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+00074DAB	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+00074DDB	direct		sceAgcDcbDrawIndex	libSceAgc.prx
+00075332	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00075404	direct		sceAgcDcbCondExec	libSceAgc.prx
+0007548E	direct		sceAgcDcbJump	libSceAgc.prx
+0007554B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000759BA	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00075A90	direct		sceAgcDcbCondExec	libSceAgc.prx
+00075B0A	direct		sceAgcDcbJump	libSceAgc.prx
+00075BC7	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00075E53	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00075F11	direct		sceAgcDcbCondExec	libSceAgc.prx
+00075F92	direct		sceAgcDcbJump	libSceAgc.prx
+000762FD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0007641C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000764E3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000765FE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000766DF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000769D4	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00076A96	direct		sceAgcDcbCondExec	libSceAgc.prx
+00076BF4	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00076CB6	direct		sceAgcDcbCondExec	libSceAgc.prx
+00076D2E	direct		sceAgcDcbJump	libSceAgc.prx
+00076DF1	direct		sceAgcDcbJump	libSceAgc.prx
+00076EC6	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00076F41	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00076F52	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00076FCA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00076FDB	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00077052	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00077063	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00077297	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000772A9	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00077939	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0007795E	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0007796C	direct		sceAgcSetNop	libSceAgc.prx
+00077973	direct		sceAgcSetNop	libSceAgc.prx
+00077991	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0007799F	direct		sceAgcSetNop	libSceAgc.prx
+000779BC	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000779E0	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000779EE	direct		sceAgcSetNop	libSceAgc.prx
+000779F5	direct		sceAgcSetNop	libSceAgc.prx
+0008E0CD	direct		sceAgcDcbDrawIndex	libSceAgc.prx
+0008E277	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0008E2A1	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+0008E7F2	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0008E8C1	direct		sceAgcDcbCondExec	libSceAgc.prx
+0008E94B	direct		sceAgcDcbJump	libSceAgc.prx
+0008EA0B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0008EE72	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0008EF41	direct		sceAgcDcbCondExec	libSceAgc.prx
+0008EFC2	direct		sceAgcDcbJump	libSceAgc.prx
+0008F082	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0008F2FA	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0008F3BF	direct		sceAgcDcbCondExec	libSceAgc.prx
+0008F43D	direct		sceAgcDcbJump	libSceAgc.prx
+0008F7AD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008F8CA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008F983	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008FAA0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008FB5B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008FBF7	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0008FC72	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008FC83	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0008FCFB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008FD0C	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0008FD84	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0008FD95	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+0009026C	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00090291	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0009029F	direct		sceAgcSetNop	libSceAgc.prx
+000902A6	direct		sceAgcSetNop	libSceAgc.prx
+000902C4	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000902D2	direct		sceAgcSetNop	libSceAgc.prx
+00090804	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000908C4	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009091D	direct		sceAgcDcbJump	libSceAgc.prx
+000909C5	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00090B38	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00090B42	direct		sceAgcSetNop	libSceAgc.prx
+00090F59	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0009101B	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009109F	direct		sceAgcDcbJump	libSceAgc.prx
+0009116A	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000914E1	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000914EB	direct		sceAgcSetNop	libSceAgc.prx
+0009B616	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009B64E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009BEE4	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009BF1F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009C5D3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009C60E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009D44A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009D479	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009D602	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0009D62D	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+0009DE0F	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0009DED9	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009DF5F	direct		sceAgcDcbJump	libSceAgc.prx
+0009E014	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0009E4A6	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0009E575	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009E5F2	direct		sceAgcDcbJump	libSceAgc.prx
+0009E6AD	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0009E931	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0009E9F8	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009EA77	direct		sceAgcDcbJump	libSceAgc.prx
+0009EE1A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009EF59	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009F027	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009F166	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009F236	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0009F5C2	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0009F68D	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009F785	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0009F850	direct		sceAgcDcbCondExec	libSceAgc.prx
+0009F8D3	direct		sceAgcDcbJump	libSceAgc.prx
+0009F9A5	direct		sceAgcDcbJump	libSceAgc.prx
+0009FA82	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A0B62	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A0C3B	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A0CA6	direct		sceAgcDcbJump	libSceAgc.prx
+000A0D68	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A1222	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A12F4	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A1378	direct		sceAgcDcbJump	libSceAgc.prx
+000A143A	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A16DE	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A17B5	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A1842	direct		sceAgcDcbJump	libSceAgc.prx
+000A2C6E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A2D45	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A2DAF	direct		sceAgcDcbJump	libSceAgc.prx
+000A2E70	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A330E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A33D7	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A3461	direct		sceAgcDcbJump	libSceAgc.prx
+000A3522	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A37BC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A3893	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A3922	direct		sceAgcDcbJump	libSceAgc.prx
+000A3F13	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A3FE7	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A4043	direct		sceAgcDcbJump	libSceAgc.prx
+000A40FC	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A42EA	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A43B1	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A4844	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A490A	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A4991	direct		sceAgcDcbJump	libSceAgc.prx
+000A4A4A	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A4B52	direct		sceAgcDcbJump	libSceAgc.prx
+000A591C	direct		sceAgcDcbCondExec	libSceAgc.prx
+000A62AC	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A62F1	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A665E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A66C0	direct		sceAgcCbDispatch	libSceAgc.prx
+000A6DBE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A6FD7	direct		sceAgcAcbCondExec	libSceAgc.prx
+000A738D	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A7596	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+000A75BE	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+000A79AD	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+000A7BF3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A7D22	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A85DF	direct		sceAgcCbReleaseMem	libSceAgc.prx
+000A8613	direct		sceAgcCbNop	libSceAgc.prx
+000A861D	direct		sceAgcDcbRewind	libSceAgc.prx
+000A863F	direct		sceAgcDcbJump	libSceAgc.prx
+000A8704	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000A878A	direct		sceAgcQueueEndOfPipeActionPatchAddress	libSceAgc.prx
+000A8799	direct		sceAgcQueueEndOfPipeActionPatchData	libSceAgc.prx
+000A87F0	direct		sceAgcDriverSubmitAcb	libSceAgcDriver.prx
+000A8D2C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+000A8F44	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9076	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9148	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A954F	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A9A2C	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000A9AA3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9AB3	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000A9AFD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9B0D	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000A9B57	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9B6B	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000A9BC0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9BD4	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000A9D3F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9D84	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000A9EDD	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+000A9EFE	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+000AA5B0	direct		sceAgcCbDispatch	libSceAgc.prx
+000AA71B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000AA731	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000AA8DE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AABA2	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000AAC76	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+000AADE2	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AADF6	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000AAE87	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AAE9B	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000AAF27	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AAF3B	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000AB779	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000ACEFC	direct		sceAgcCbReleaseMem	libSceAgc.prx
+000AD120	direct		sceAgcDcbJump	libSceAgc.prx
+000AD16F	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000AD656	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000AD681	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000AD6AC	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000AD6DE	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000AD7E2	direct		sceAgcSetNop	libSceAgc.prx
+000AD7EC	direct		sceAgcSetNop	libSceAgc.prx
+000AD804	direct		sceAgcSetNop	libSceAgc.prx
+000AD80E	direct		sceAgcSetNop	libSceAgc.prx
+000AD832	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000AD86B	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000AD957	direct		sceAgcSetNop	libSceAgc.prx
+000AD961	direct		sceAgcSetNop	libSceAgc.prx
+000AD985	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADA62	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADC1E	direct		sceAgcSetNop	libSceAgc.prx
+000ADC28	direct		sceAgcSetNop	libSceAgc.prx
+000ADC4C	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADCF1	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000ADD39	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADD61	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADD94	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADDBB	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADDCC	direct		sceAgcSetNop	libSceAgc.prx
+000ADDD6	direct		sceAgcSetNop	libSceAgc.prx
+000ADDE0	direct		sceAgcSetNop	libSceAgc.prx
+000ADDEA	direct		sceAgcSetNop	libSceAgc.prx
+000ADDF1	direct		sceAgcSetNop	libSceAgc.prx
+000ADE2B	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000ADE3C	direct		sceAgcSetNop	libSceAgc.prx
+000AE9DD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AEA16	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AF115	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000AF265	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000AFCA6	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000AFECB	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+000B0643	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B071B	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B078C	direct		sceAgcDcbJump	libSceAgc.prx
+000B084F	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B0CD3	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B0DA4	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B0E32	direct		sceAgcDcbJump	libSceAgc.prx
+000B0EF5	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B118E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B1260	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B12E8	direct		sceAgcDcbJump	libSceAgc.prx
+000B169B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000B16EF	direct		sceAgcCbDispatch	libSceAgc.prx
+000B1AC1	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B1B3C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000B1B4D	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000B1FA7	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B1FCF	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B1FFC	direct		sceAgcSetNop	libSceAgc.prx
+000B2003	direct		sceAgcSetNop	libSceAgc.prx
+000B2021	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B2032	direct		sceAgcSetNop	libSceAgc.prx
+000B2C10	direct		sceAgcCbReleaseMem	libSceAgc.prx
+000B2E17	direct		sceAgcCbReleaseMem	libSceAgc.prx
+000B2E4E	direct		sceAgcCbNop	libSceAgc.prx
+000B2E5E	direct		sceAgcDcbRewind	libSceAgc.prx
+000B2E80	direct		sceAgcDcbJump	libSceAgc.prx
+000B32EA	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B388F	direct		sceAgcDcbJump	libSceAgc.prx
+000B3A14	direct		sceAgcAcbCondExec	libSceAgc.prx
+000B3B23	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B3BED	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B3C90	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B3D36	direct		sceAgcCbReleaseMem	libSceAgc.prx
+000B3E09	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B4759	direct		sceAgcQueueEndOfPipeActionPatchAddress	libSceAgc.prx
+000B4764	direct		sceAgcQueueEndOfPipeActionPatchData	libSceAgc.prx
+000B4841	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B484E	direct		sceAgcRewindPatchSetRewindState	libSceAgc.prx
+000B4911	direct		sceAgcDriverSubmitDcb	libSceAgcDriver.prx
+000B513D	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B51FF	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B52F1	direct		sceAgcDcbJump	libSceAgc.prx
+000B5399	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B5508	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B5512	direct		sceAgcSetNop	libSceAgc.prx
+000B5C06	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000B5E2C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+000B6598	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B6663	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B66DC	direct		sceAgcDcbJump	libSceAgc.prx
+000B67A2	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B6C18	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B6CE3	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B6D6F	direct		sceAgcDcbJump	libSceAgc.prx
+000B6E35	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B70CA	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000B719A	direct		sceAgcDcbCondExec	libSceAgc.prx
+000B7224	direct		sceAgcDcbJump	libSceAgc.prx
+000B75EE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000B7645	direct		sceAgcCbDispatch	libSceAgc.prx
+000B77CA	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000B783D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000B7851	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000B89D6	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B8A04	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B8A1C	direct		sceAgcSetNop	libSceAgc.prx
+000B8A23	direct		sceAgcSetNop	libSceAgc.prx
+000B8A40	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000B8A51	direct		sceAgcSetNop	libSceAgc.prx
+000E740D	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000E74CF	direct		sceAgcAcbCondExec	libSceAgc.prx
+000E75DD	direct		sceAgcAcbJump	libSceAgc.prx
+000E7758	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000E780A	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+000E7818	direct		sceAgcSetNop	libSceAgc.prx
+000F37EF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000F45CC	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+000F4CFC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000F4DD0	direct		sceAgcDcbCondExec	libSceAgc.prx
+000F4E48	direct		sceAgcDcbJump	libSceAgc.prx
+000F4F0B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000F537C	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000F5457	direct		sceAgcDcbCondExec	libSceAgc.prx
+000F54E4	direct		sceAgcDcbJump	libSceAgc.prx
+000F55A7	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000F583C	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000F5918	direct		sceAgcDcbCondExec	libSceAgc.prx
+000F599D	direct		sceAgcDcbJump	libSceAgc.prx
+000F5D37	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000F5D9D	direct		sceAgcCbDispatch	libSceAgc.prx
+000F6050	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000F60CB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000F60DC	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000F72F0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000F7881	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000F7E62	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000F8430	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000F89EA	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000F9138	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+000F981D	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000F98E1	direct		sceAgcDcbCondExec	libSceAgc.prx
+000F9953	direct		sceAgcDcbJump	libSceAgc.prx
+000F9A12	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000F9C25	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000F9CEE	direct		sceAgcDcbCondExec	libSceAgc.prx
+000FA1BD	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000FA28E	direct		sceAgcDcbCondExec	libSceAgc.prx
+000FA30C	direct		sceAgcDcbJump	libSceAgc.prx
+000FA3CB	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000FA486	direct		sceAgcDcbJump	libSceAgc.prx
+000FA81E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000FA886	direct		sceAgcCbDispatch	libSceAgc.prx
+000FA981	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000FA9F6	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+000FAA07	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+000FB068	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+000FBB63	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FBB92	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FBBB9	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FBBE7	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FBBF8	direct		sceAgcSetNop	libSceAgc.prx
+000FBC02	direct		sceAgcSetNop	libSceAgc.prx
+000FBC09	direct		sceAgcSetNop	libSceAgc.prx
+000FBC10	direct		sceAgcSetNop	libSceAgc.prx
+000FBC2E	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FBC5C	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FBC6D	direct		sceAgcSetNop	libSceAgc.prx
+000FBC74	direct		sceAgcSetNop	libSceAgc.prx
+000FC666	direct		sceAgcCbNopGetSize	libSceAgc.prx
+000FC722	direct		sceAgcDcbCondExec	libSceAgc.prx
+000FC7A3	direct		sceAgcDcbJump	libSceAgc.prx
+000FC84F	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+000FCA7F	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+000FCA89	direct		sceAgcSetNop	libSceAgc.prx
+00123B69	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00123D58	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+00124450	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0012451D	direct		sceAgcDcbCondExec	libSceAgc.prx
+00124589	direct		sceAgcDcbJump	libSceAgc.prx
+00124642	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00124855	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00124928	direct		sceAgcDcbCondExec	libSceAgc.prx
+00124E00	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00124EC6	direct		sceAgcDcbCondExec	libSceAgc.prx
+00124F4D	direct		sceAgcDcbJump	libSceAgc.prx
+00125006	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+001250CA	direct		sceAgcDcbJump	libSceAgc.prx
+00125475	direct		sceAgcCbDispatch	libSceAgc.prx
+001254F2	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0012726B	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00127292	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001272A3	direct		sceAgcSetNop	libSceAgc.prx
+001272AA	direct		sceAgcSetNop	libSceAgc.prx
+001272F3	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00127304	direct		sceAgcSetNop	libSceAgc.prx
+00127538	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00127B03	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+00127B16	direct		sceAgcDcbSetIndexBuffer	libSceAgc.prx
+00127B21	direct		sceAgcDcbSetIndexCount	libSceAgc.prx
+00127B3E	direct		sceAgcDcbDrawIndexIndirect	libSceAgc.prx
+00127CB8	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+00128200	direct		sceAgcCbNopGetSize	libSceAgc.prx
+001282BF	direct		sceAgcDcbCondExec	libSceAgc.prx
+0012833F	direct		sceAgcDcbJump	libSceAgc.prx
+001283EE	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00128840	direct		sceAgcCbNopGetSize	libSceAgc.prx
+001288FF	direct		sceAgcDcbCondExec	libSceAgc.prx
+00128976	direct		sceAgcDcbJump	libSceAgc.prx
+00128A25	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00128C97	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00128D57	direct		sceAgcDcbCondExec	libSceAgc.prx
+00128DCB	direct		sceAgcDcbJump	libSceAgc.prx
+00129196	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00129588	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001295AC	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001295BA	direct		sceAgcSetNop	libSceAgc.prx
+001295C1	direct		sceAgcSetNop	libSceAgc.prx
+001295DE	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001295EC	direct		sceAgcSetNop	libSceAgc.prx
+00129898	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+001298DA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+001298EB	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00129B0F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00129ED5	direct		sceAgcDcbSetIndexSize_0600	libSceAgc.prx
+00129F30	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012A077	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012A4E5	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012A551	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012A5C7	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012A7BA	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012AB56	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012AD10	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012ADD3	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012AE03	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+0012AE5C	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012AE7C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0012AED8	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012AEF8	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0012AF56	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012AF76	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0012AF90	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+0012BFA9	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+001341AC	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+001341F0	direct		sceAgcDcbDrawIndex	libSceAgc.prx
+0013453E	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+00134B82	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00134C4A	direct		sceAgcDcbCondExec	libSceAgc.prx
+00134CC1	direct		sceAgcDcbJump	libSceAgc.prx
+00134D86	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00135202	direct		sceAgcCbNopGetSize	libSceAgc.prx
+001352C8	direct		sceAgcDcbCondExec	libSceAgc.prx
+00135353	direct		sceAgcDcbJump	libSceAgc.prx
+00135418	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00135691	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00135776	direct		sceAgcDcbCondExec	libSceAgc.prx
+001357F3	direct		sceAgcDcbJump	libSceAgc.prx
+00135BB3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00135CEF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00135DC4	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00135F00	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00135FE0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00136090	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0013610C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00136121	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00136170	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00136185	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+001361D4	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+001361E9	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00136744	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00136770	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001367C2	direct		sceAgcSetNop	libSceAgc.prx
+001367C9	direct		sceAgcSetNop	libSceAgc.prx
+00136806	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0013681C	direct		sceAgcSetNop	libSceAgc.prx
+00139B76	direct		sceAgcDcbCondExec	libSceAgc.prx
+00139BD8	direct		sceAgcDcbJump	libSceAgc.prx
+00139D15	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00139D3B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00139EFC	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00139F0E	direct		sceAgcSetNop	libSceAgc.prx
+0013AC74	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0013AD32	direct		sceAgcDcbCondExec	libSceAgc.prx
+0013ADA5	direct		sceAgcDcbJump	libSceAgc.prx
+0013AE4B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0013AF6A	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0013AF78	direct		sceAgcSetNop	libSceAgc.prx
+001482DF	direct		sceAgcCbNopGetSize	libSceAgc.prx
+001483A9	direct		sceAgcDcbCondExec	libSceAgc.prx
+001486DC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0014879C	direct		sceAgcDcbCondExec	libSceAgc.prx
+0014887B	direct		sceAgcDcbJump	libSceAgc.prx
+00148958	direct		sceAgcDcbJump	libSceAgc.prx
+00148A09	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00148A3A	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00149615	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00149646	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00149650	direct		sceAgcSetNop	libSceAgc.prx
+00149A68	direct		sceAgcSetNop	libSceAgc.prx
+0014D5D8	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0014DEF4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0014E961	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0014FB28	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0014FE7D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00150275	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00150676	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00150D74	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+001514AC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00151580	direct		sceAgcDcbCondExec	libSceAgc.prx
+001515F8	direct		sceAgcDcbJump	libSceAgc.prx
+001516BB	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00151B2C	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00151C07	direct		sceAgcDcbCondExec	libSceAgc.prx
+00151C94	direct		sceAgcDcbJump	libSceAgc.prx
+00151D57	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00151FEC	direct		sceAgcCbNopGetSize	libSceAgc.prx
+001520BB	direct		sceAgcDcbCondExec	libSceAgc.prx
+0015213E	direct		sceAgcDcbJump	libSceAgc.prx
+001524F9	direct		sceAgcCbDispatch	libSceAgc.prx
+0015257B	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00152B87	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00152F4A	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+00153591	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001535C0	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+001535DE	direct		sceAgcSetNop	libSceAgc.prx
+001535E5	direct		sceAgcSetNop	libSceAgc.prx
+0015360F	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00153627	direct		sceAgcSetNop	libSceAgc.prx
+00153891	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00195A04	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+00195A84	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00195ACC	direct		sceAgcCbDispatch	libSceAgc.prx
+001AE0C7	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+001FD070	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00226EE2	direct		sceAgcCbDispatch	libSceAgc.prx
+002272F9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00253BA5	direct		sceAgcAcbEventWrite	libSceAgc.prx
+00253BC0	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+002546CB	direct		sceAgcDebugRaiseException	libSceAgc.prx
+00254F79	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00255436	direct		sceAgcDcbJump	libSceAgc.prx
+00255507	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00255621	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0025565B	direct		sceAgcCbNop	libSceAgc.prx
+0025566C	direct		sceAgcDcbRewind	libSceAgc.prx
+0025568E	direct		sceAgcDcbJump	libSceAgc.prx
+0025584E	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00257909	direct		sceAgcCbNopGetSize	libSceAgc.prx
+002579CF	direct		sceAgcDcbCondExec	libSceAgc.prx
+00257A2C	direct		sceAgcDcbJump	libSceAgc.prx
+0025816C	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00258DC7	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00258DD1	direct		sceAgcSetNop	libSceAgc.prx
+00259F55	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0025CA13	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00265D2C	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+0026AAB2	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0026ACD5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0026AD0B	direct		sceAgcCbDispatch	libSceAgc.prx
+0026AF83	direct		sceAgcDcbDmaData	libSceAgc.prx
+0026B09D	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0026B0C8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0026B0F6	direct		sceAgcCbDispatch	libSceAgc.prx
+0026B7BF	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0026BE3E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0026BE6D	direct		sceAgcCbDispatch	libSceAgc.prx
+0026BFCE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0026BFFE	direct		sceAgcCbDispatch	libSceAgc.prx
+002C74F2	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002C750B	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002C7567	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+002D9127	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002D9160	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002D9CC4	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002D9CF7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002DAC54	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002DAC84	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002DDF08	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002DDF50	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002DE09B	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002DE0BA	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002DE4BD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002DE5E2	direct		sceAgcCbDispatch	libSceAgc.prx
+002DFD50	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002DFD6E	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002DFEAC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+002E0A09	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+002E2CF9	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E2D38	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E2E98	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002E2EB7	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002E30E8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E3117	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E3528	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E44B2	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+002E4722	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E4752	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E5533	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E5566	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E5994	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E59C7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E608A	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002E60A8	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002E6287	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+002E6C81	direct		sceAgcCbNopGetSize	libSceAgc.prx
+002E6D59	direct		sceAgcDcbCondExec	libSceAgc.prx
+002E6DCD	direct		sceAgcDcbJump	libSceAgc.prx
+002E6E91	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+002E7311	direct		sceAgcCbNopGetSize	libSceAgc.prx
+002E73E2	direct		sceAgcDcbCondExec	libSceAgc.prx
+002E7474	direct		sceAgcDcbJump	libSceAgc.prx
+002E7538	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+002E77BF	direct		sceAgcCbNopGetSize	libSceAgc.prx
+002E7892	direct		sceAgcDcbCondExec	libSceAgc.prx
+002E7917	direct		sceAgcDcbJump	libSceAgc.prx
+002E7CD3	direct		sceAgcCbDispatch	libSceAgc.prx
+002E7D72	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+002E81D0	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+002E81F6	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+002E8205	direct		sceAgcSetNop	libSceAgc.prx
+002E820C	direct		sceAgcSetNop	libSceAgc.prx
+002E822A	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+002E8239	direct		sceAgcSetNop	libSceAgc.prx
+002E9C78	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002E9CB5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002EBD07	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002EBD3A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002ECF22	via-wrapper	002ED3A0	sceAmprAmmCommandBufferUnmapToPrt	libSceAmpr.prx
+002ED08E	via-wrapper	002ED3B0	sceAmprAmmCommandBufferMapAsPrt	libSceAmpr.prx
+002ED195	via-wrapper	002ED3B0	sceAmprAmmCommandBufferMapAsPrt	libSceAmpr.prx
+002ED1B3	via-wrapper	002ED3A0	sceAmprAmmCommandBufferUnmapToPrt	libSceAmpr.prx
+002F1116	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002F1160	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002F15EC	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002F1635	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002F7A6D	direct		sceAgcCbReleaseMem	libSceAgc.prx
+002F7E93	direct		sceAgcDcbJump	libSceAgc.prx
+002F7FEF	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+002F864F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+002F8686	direct		sceAgcCbNop	libSceAgc.prx
+002F8696	direct		sceAgcDcbRewind	libSceAgc.prx
+002F86B8	direct		sceAgcDcbJump	libSceAgc.prx
+002F8B06	direct		sceAgcDcbCondExec	libSceAgc.prx
+002F90D5	direct		sceAgcAcbCondExec	libSceAgc.prx
+002F9230	direct		sceAgcCbNopGetSize	libSceAgc.prx
+002F9385	direct		sceAgcCbNopGetSize	libSceAgc.prx
+002F942B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+002F94F5	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+002FAD21	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002FAD40	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002FB0F6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+002FC138	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+002FC1FC	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002FC21A	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002FC981	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002FC9B0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+002FF418	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+002FF437	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+002FF58D	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+002FF7E6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+003002B1	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+00300305	direct		sceAgcDcbDrawIndex	libSceAgc.prx
+00300368	direct		sceAgcDcbSetUcRegisterDirect	libSceAgc.prx
+0030170F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00301742	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00301FA6	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00301FD9	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00302412	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00302445	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00302E16	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00302E45	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00303F8E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0030405C	direct		sceAgcDcbCondExec	libSceAgc.prx
+003040CB	direct		sceAgcDcbJump	libSceAgc.prx
+0030418E	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0030460E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+003046CF	direct		sceAgcDcbCondExec	libSceAgc.prx
+0030475F	direct		sceAgcDcbJump	libSceAgc.prx
+00304822	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00304AA7	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00304B71	direct		sceAgcDcbCondExec	libSceAgc.prx
+00304BF3	direct		sceAgcDcbJump	libSceAgc.prx
+003065BC	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00306604	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0030678A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+003067E3	direct		sceAgcCbDispatch	libSceAgc.prx
+00306AD4	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00307027	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0030704B	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+003070DB	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+003073F3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00307423	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+003075F2	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00307917	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0030792C	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00307B0C	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+00307B2A	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+00307EB3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00309161	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00309191	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+00309267	direct		sceAgcSetNop	libSceAgc.prx
+00309271	direct		sceAgcSetNop	libSceAgc.prx
+003092AC	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+003092CA	direct		sceAgcSetNop	libSceAgc.prx
+00312FB1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+003133A2	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00313792	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00313DFA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00313E2D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00315249	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+00315268	direct		sceAgcDcbDrawIndirect	libSceAgc.prx
+003154B4	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+003156CB	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+003EDCF2	direct		sceAgcCbNopGetSize	libSceAgc.prx
+003EDDB4	direct		sceAgcAcbCondExec	libSceAgc.prx
+003EDE02	direct		sceAgcAcbJump	libSceAgc.prx
+003EDF7D	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+003EDFD5	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+003EDFE3	direct		sceAgcSetNop	libSceAgc.prx
+008228A1	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0082296A	direct		sceAgcAcbCondExec	libSceAgc.prx
+008234CB	direct		sceAgcAcbJump	libSceAgc.prx
+0082393C	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00824916	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+00824928	direct		sceAgcSetNop	libSceAgc.prx
+008551E1	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0091C267	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0091C68F	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0091CB2D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0091FB25	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0091FF0A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00920C94	direct		sceAgcCbDispatch	libSceAgc.prx
+00920F40	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00920F81	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+009219BB	direct		sceAgcCbReleaseMem	libSceAgc.prx
+00921BEC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+00922B63	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0092306F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+009233D2	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+009236C2	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+00923BAF	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+00923D92	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+00923DC5	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+00B733FF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00B734F1	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+00B739F0	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00B73ABC	direct		sceAgcAcbCondExec	libSceAgc.prx
+00B74ADB	direct		sceAgcAcbJump	libSceAgc.prx
+00B75064	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00B76033	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+00B7603D	direct		sceAgcSetNop	libSceAgc.prx
+00B76937	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+00B76EB3	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00B76F81	direct		sceAgcAcbCondExec	libSceAgc.prx
+00B770CA	direct		sceAgcAcbJump	libSceAgc.prx
+00B77309	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00B773EB	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+00B773F2	direct		sceAgcSetNop	libSceAgc.prx
+00B77A56	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00B77AA7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+00B77AB8	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+00B8023B	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+00B80421	direct		sceAgcCbDispatch	libSceAgc.prx
+00B806D2	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00B80795	direct		sceAgcAcbCondExec	libSceAgc.prx
+00B80E25	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00B80EFB	direct		sceAgcAcbCondExec	libSceAgc.prx
+00B81E5F	direct		sceAgcAcbJump	libSceAgc.prx
+00B8216E	direct		sceAgcAcbJump	libSceAgc.prx
+00B8274E	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00B8284A	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00B84744	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+00B84793	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+00B84E1D	direct		sceAgcSetNop	libSceAgc.prx
+00B84E27	direct		sceAgcSetNop	libSceAgc.prx
+00BD80A1	direct		sceAgcCbNopGetSize	libSceAgc.prx
+00BD8167	direct		sceAgcAcbCondExec	libSceAgc.prx
+00BD8F67	direct		sceAgcAcbJump	libSceAgc.prx
+00BD940F	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+00BDA6EC	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+00BDA76B	direct		sceAgcSetNop	libSceAgc.prx
+011E1493	direct		sceAgcCbNop	libSceAgc.prx
+011E149D	direct		sceAgcDcbRewind	libSceAgc.prx
+011E14B8	direct		sceAgcDcbJump	libSceAgc.prx
+011E14ED	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+011E15D7	direct		sceAgcDcbCondExec	libSceAgc.prx
+011E2454	direct		sceAgcDcbCondExec	libSceAgc.prx
+011EF0FF	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011F1EA8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+011F1EDB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+011F2E8D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+011F3307	direct		sceAgcDcbWaitRegMem	libSceAgc.prx
+011F52A4	direct		sceAgcCbNop	libSceAgc.prx
+011F52AE	direct		sceAgcDcbRewind	libSceAgc.prx
+011F52C9	direct		sceAgcDcbJump	libSceAgc.prx
+011F52F7	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+011F53D1	direct		sceAgcDcbCondExec	libSceAgc.prx
+011F59E3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+011F7320	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011F73E8	direct		sceAgcDcbJump	libSceAgc.prx
+011F75DC	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011F7613	direct		sceAgcCbNop	libSceAgc.prx
+011F7624	direct		sceAgcDcbRewind	libSceAgc.prx
+011F7646	direct		sceAgcDcbJump	libSceAgc.prx
+011F7A14	direct		sceAgcDcbCondExec	libSceAgc.prx
+011F7BA7	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+011FA00E	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011FC450	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011FCBF3	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011FD4C0	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011FDB10	direct		sceAgcCbReleaseMem	libSceAgc.prx
+011FE5A3	direct		sceAgcCbReleaseMem	libSceAgc.prx
+012010F0	direct		sceAgcCbReleaseMem	libSceAgc.prx
+01201F93	direct		sceAgcCbReleaseMem	libSceAgc.prx
+01205AC2	direct		sceAgcCbReleaseMem	libSceAgc.prx
+01205D0D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+012063B0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0120FAFC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+013161AF	direct		sceAgcCbReleaseMem	libSceAgc.prx
+013163B4	direct		sceAgcCbReleaseMem	libSceAgc.prx
+013163EB	direct		sceAgcCbNop	libSceAgc.prx
+013163FB	direct		sceAgcDcbRewind	libSceAgc.prx
+0131641D	direct		sceAgcDcbJump	libSceAgc.prx
+01316872	direct		sceAgcDcbCondExec	libSceAgc.prx
+01316AD8	direct		sceAgcDcbJump	libSceAgc.prx
+01316BF9	direct		sceAgcCbNopGetSize	libSceAgc.prx
+01316C35	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+01317224	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0131734D	direct		sceAgcAcbCondExec	libSceAgc.prx
+013173B2	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+01317ADF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0131874C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0131A217	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0131ACFC	via-wrapper	08535A00	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0131AFBC	via-wrapper	08535A00	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0131B268	via-wrapper	08535A00	sceAgcDcbDispatchIndirect	libSceAgc.prx
+01339E45	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0133A152	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0133A594	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0134F3C6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0134F5C4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0134FBBE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0135009F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01351FDA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0135200D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+01352B80	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+013530E0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0135EF0D	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0135EFCB	direct		sceAgcDcbCondExec	libSceAgc.prx
+0135F0E0	direct		sceAgcDcbJump	libSceAgc.prx
+0135F1A3	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0135F320	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0135F32E	direct		sceAgcSetNop	libSceAgc.prx
+0135F7E9	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0135F8A7	direct		sceAgcAcbCondExec	libSceAgc.prx
+0135FA0C	direct		sceAgcAcbJump	libSceAgc.prx
+0135FB90	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0135FC88	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+0135FC96	direct		sceAgcSetNop	libSceAgc.prx
+01369428	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0136968C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01369962	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+01369D39	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0136CD59	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0136CFC7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0136D378	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+01371804	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01371A68	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01371D3D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+01372153	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+013728CB	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01372B20	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01372FDB	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+01373340	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+013739CD	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01375271	direct		sceAgcCbNopGetSize	libSceAgc.prx
+01375303	direct		sceAgcAcbCondExec	libSceAgc.prx
+01375412	direct		sceAgcAcbJump	libSceAgc.prx
+01375598	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+01375667	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+01375671	direct		sceAgcSetNop	libSceAgc.prx
+01670E3F	direct		sceAgcCbNopGetSize	libSceAgc.prx
+01670F0A	direct		sceAgcDcbCondExec	libSceAgc.prx
+01670F64	direct		sceAgcDcbJump	libSceAgc.prx
+016716A3	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+01672316	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+01672320	direct		sceAgcSetNop	libSceAgc.prx
+0195D3C3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0195D511	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0197A2A3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01985018	direct		sceAgcDcbEventWrite	libSceAgc.prx
+01985048	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+01986AD9	via-wrapper	01984EA0	sceAgcDcbEventWrite	libSceAgc.prx
+01986D4A	direct		sceAgcCbReleaseMem	libSceAgc.prx
+01986EAE	direct		sceAgcDcbEventWrite	libSceAgc.prx
+01986ECA	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+0198896F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+01988992	direct		sceAgcDcbEventWrite	libSceAgc.prx
+019889AE	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+019891D6	direct		sceAgcDcbJump	libSceAgc.prx
+019892A0	direct		sceAgcCbReleaseMem	libSceAgc.prx
+019893AD	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+01989853	direct		sceAgcDcbDmaData	libSceAgc.prx
+019898C5	direct		sceAgcDcbDmaData	libSceAgc.prx
+01A1B2B7	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+01A1DAB9	direct		sceAgcCbReleaseMem	libSceAgc.prx
+01A1DAD9	direct		sceAgcDcbEventWrite	libSceAgc.prx
+01A1DAF1	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+01A20FA0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+01A20FEC	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+01FEDB2D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+01FEE74F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0208405D	direct		sceAgcCbReleaseMem	libSceAgc.prx
+020844EB	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0249A3D9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0249A9C1	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+0249AFB2	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0249FF86	direct		sceAgcCbReleaseMem	libSceAgc.prx
+024A01BA	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+024A037D	direct		sceAgcCbReleaseMem	libSceAgc.prx
+024A0E6E	direct		sceAgcCbDispatch	libSceAgc.prx
+024A2C95	direct		sceAgcCbDispatch	libSceAgc.prx
+024A332A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+024A35C6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0286E909	via-wrapper	08F25170	sceAgcAcbAcquireMem	libSceAgc.prx
+0286EF0E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F127	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0286F14E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F1A8	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F328	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0286F353	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F3B9	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F4F9	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0286F520	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F57A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F5AA	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+0286F618	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0286F62F	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0286F796	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0286F7BD	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F81B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286F845	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+0286FB97	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0286FBBE	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286FC1C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286FC4A	direct		sceAgcCbDispatch	libSceAgc.prx
+0286FC75	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0286FC8C	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0286FE8B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0286FEB2	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0286FF10	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02870088	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+028700B3	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0287011D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0287015C	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+028702C0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+028702E7	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02870341	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02870374	direct		sceAgcCbDispatch	libSceAgc.prx
+028703A7	direct		sceAgcAcbEventWrite	libSceAgc.prx
+028703BE	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02870516	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0287053D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0287059B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+028705C5	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+028705EC	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02870603	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02870643	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02871761	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+028A940E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02ADF29C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02B904C7	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B9068A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B906B1	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90710	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90740	direct		sceAgcCbDispatch	libSceAgc.prx
+02B90766	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B9077D	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B9088F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B908B6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90910	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90939	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B9095F	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B90976	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B90A92	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B90AB9	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90B10	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90B40	direct		sceAgcCbDispatch	libSceAgc.prx
+02B90B66	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B90B7D	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B90C8F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B90CB6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90D10	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90D36	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B90D5C	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B90D73	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B90E85	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B90EAC	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90F06	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B90F2F	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B90F55	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B90F6C	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B91088	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B910AF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91106	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91136	direct		sceAgcCbDispatch	libSceAgc.prx
+02B91301	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B91328	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91387	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B913B7	direct		sceAgcCbDispatch	libSceAgc.prx
+02B913DD	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B913F4	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B91506	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B9152D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91587	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B915B0	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B915D6	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B915ED	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B916FF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B91726	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91780	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B917A9	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B917CF	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B917E6	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B918F8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B9191F	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91979	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B919A2	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B91AC4	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B91AEB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91B45	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91B6E	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B91B94	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B91BAB	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B91CBD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B91CE4	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91D3E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91D64	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+02B91D8A	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B91DA1	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B91EBD	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02B91EE4	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91F3B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02B91F6B	direct		sceAgcCbDispatch	libSceAgc.prx
+02B91F8E	direct		sceAgcAcbEventWrite	libSceAgc.prx
+02B91FA5	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+02B91FF0	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+02BB3C82	direct		sceAgcCbReleaseMem	libSceAgc.prx
+02BB71F7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02D48028	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02D74D84	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02D7536B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02D757A1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02D76EE7	direct		sceAgcCbReleaseMem	libSceAgc.prx
+02DA5052	direct		sceAgcCbReleaseMem	libSceAgc.prx
+02E33938	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+02E33C54	direct		sceAgcDcbJump	libSceAgc.prx
+02E33EB6	direct		sceAgcCbNopGetSize	libSceAgc.prx
+02E33F9C	direct		sceAgcDcbCondExec	libSceAgc.prx
+02E340FB	direct		sceAgcDcbJump	libSceAgc.prx
+02E3438A	direct		sceAgcCbNopGetSize	libSceAgc.prx
+02E3446B	direct		sceAgcDcbCondExec	libSceAgc.prx
+02E34578	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+02E347B0	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+02E347B7	direct		sceAgcSetNop	libSceAgc.prx
+02E34989	direct		sceAgcDcbJump	libSceAgc.prx
+02E34C05	direct		sceAgcCbNopGetSize	libSceAgc.prx
+02E34CDF	direct		sceAgcDcbCondExec	libSceAgc.prx
+02E34E20	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+02E3506D	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+02E35074	direct		sceAgcSetNop	libSceAgc.prx
+02E3517E	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+02E35399	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+02E353A0	direct		sceAgcSetNop	libSceAgc.prx
+02E35657	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02E356B5	direct		sceAgcCbDispatch	libSceAgc.prx
+02E357AA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+02E357BB	direct		sceAgcGetDataPacketPayloadAddress_0090	libSceAgc.prx
+02E3A94E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02E3AB95	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02E3AD5C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02E52778	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02E52A66	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02E52E0D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02E53DAA	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+02E54D38	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02F90E53	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02F9193D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+02F91D6A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02F91F7F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02F935FE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02F93914	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+02F93C29	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+02F93E6E	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+02F946EF	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+02F94943	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0307468C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03074A13	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03075311	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03075678	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03075A18	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03075E86	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03076518	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+030F2AEC	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+030F2BC3	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+030F5ED2	direct		sceAgcCbReleaseMem	libSceAgc.prx
+030F6185	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+03141EC0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031428AE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03142AC4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03142D02	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03142F90	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0315D802	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0315D971	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0315DED9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0315EA73	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0315EEC3	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0315F053	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+0315F798	direct		sceAgcCbDispatch	libSceAgc.prx
+0315F99E	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0315FDA9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03160092	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031621CA	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+031637DF	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0318079D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03180DDF	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03181B5B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0318202B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031823E0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031825F4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03182C2E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031831FF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03183670	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031839A6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03183D66	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03184023	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031843F2	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03185083	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031851C1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03187188	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03187AE8	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+03187C8C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0318C99C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0318CA69	direct		sceAgcCbReleaseMem	libSceAgc.prx
+031D9049	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031D9385	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+031D9DE2	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+031DA05D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+031DA98F	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+031DAC26	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+031DD8C8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+031DD8FB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+031DD930	direct		sceAgcCbDispatch	libSceAgc.prx
+031DDA05	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+031DDA19	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+031DDA40	direct		sceAgcCbDispatch	libSceAgc.prx
+031DDA86	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+031DDA9A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+031DDAC1	direct		sceAgcCbDispatch	libSceAgc.prx
+031DDB5C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+031DDB71	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+031DDB98	direct		sceAgcCbDispatch	libSceAgc.prx
+031DDC27	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+031DDC3E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+031DDC66	direct		sceAgcCbDispatch	libSceAgc.prx
+032365AE	direct		sceAgcCbReleaseMem	libSceAgc.prx
+032366E1	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+032368AB	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03256DD3	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03256EC8	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03258D2E	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0325E24D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0325F64F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354A781	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354AB6F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354AE19	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354D615	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354DB7B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354DE05	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354DFAD	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0354E54F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+035BB324	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+035C1CED	via-wrapper	002ED3B0	sceAmprAmmCommandBufferMapAsPrt	libSceAmpr.prx
+035C1D0A	via-wrapper	002ED3A0	sceAmprAmmCommandBufferUnmapToPrt	libSceAmpr.prx
+0369ED2C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A18BF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A1A80	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A1AF2	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A2074	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A285B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A2D5D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036A2EA6	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A305F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A337A	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A3DE0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A3E63	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036A4296	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A50AE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A5F03	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036A699A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A70FE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A7605	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A7AA6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A80EA	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A862C	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036A8A16	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A8D2F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036A8EA7	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A92B6	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036A93AD	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A96A3	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036A97DC	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036A9D3B	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AA608	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AAA4C	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AC24D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036AC76D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036AD1E3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036AD4B7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036AD98A	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036ADD2B	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036ADEE9	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AE0A9	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AE789	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036AEBF1	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AEFAF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036AF2CE	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036AF6C2	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AF779	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AF9C0	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036AFD72	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036AFE29	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036B0089	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036B13C3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B1912	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B1C37	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B1DBB	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B2070	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B25C3	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+036B2A8F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B2F9B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B33AE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B37BD	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B4234	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B4578	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B4E59	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+036B561E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036B663F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B7871	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+036B7D29	via-wrapper	01984EA0	sceAgcDcbEventWrite	libSceAgc.prx
+036B7DB3	via-wrapper	01984EA0	sceAgcDcbEventWrite	libSceAgc.prx
+036B897C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B899C	direct		sceAgcDcbEventWrite	libSceAgc.prx
+036B89B4	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+036B8E27	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B8EBE	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036B8EE1	direct		sceAgcDcbEventWrite	libSceAgc.prx
+036B8EF9	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+036B8F56	direct		sceAgcDcbEventWrite	libSceAgc.prx
+036B8F6E	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+036BA246	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036BA669	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036BA99B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036BB129	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+036BEDB5	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+036BEFD4	direct		sceAgcCbReleaseMem	libSceAgc.prx
+036BFAB9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03746167	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03837E2C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03837EA9	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03838647	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+038391C1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03839817	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0383A412	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0383A776	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0383AA50	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03843505	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03844393	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03844E44	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03848B30	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0384AB89	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0384B53D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+038561D8	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0385624A	direct		sceAgcCbReleaseMem	libSceAgc.prx
+038565E4	direct		sceAgcCbReleaseMem	libSceAgc.prx
+03857016	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03858E4E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+03E47C1E	direct		sceAgcDcbEventWriteGetSize	libSceAgc.prx
+03E47C2F	direct		sceAgcDcbEventWriteGetSize	libSceAgc.prx
+03E47C40	direct		sceAgcDcbEventWriteGetSize	libSceAgc.prx
+03E47C4C	direct		sceAgcDcbStallCommandBufferParserGetSize	libSceAgc.prx
+03E47C64	direct		sceAgcDcbAtomicMemGetSize	libSceAgc.prx
+03E47C69	direct		sceAgcDcbAcquireMemGetSize	libSceAgc.prx
+03E47C75	direct		sceAgcDcbCondExecGetSize	libSceAgc.prx
+03E47C81	direct		sceAgcDcbJumpGetSize	libSceAgc.prx
+03E47C8D	direct		sceAgcCbQueueEndOfPipeActionGetSize	libSceAgc.prx
+03E47C99	direct		sceAgcDcbRewindGetSize	libSceAgc.prx
+0411B3A9	direct		sceVideoOutLatencyControlWaitBeforeInput	libSceVideoOut.prx
+0411B3BD	direct		sceVideoOutLatencyMeasureSetStartPoint	libSceVideoOut.prx
+0417C050	direct		sceVideoOutOpen	libSceVideoOut.prx
+0417C090	direct		sceVideoOutGetOutputStatus	libSceVideoOut.prx
+0417C785	direct		sceVideoOutClose	libSceVideoOut.prx
+043876F7	direct		sceAmprCommandBufferWaitOnCounter_04_00	libSceAmpr.prx
+04387712	direct		sceAmprCommandBufferWriteAddress_04_00	libSceAmpr.prx
+0438772D	direct		sceAmprCommandBufferWriteCounter_04_00	libSceAmpr.prx
+04387749	direct		sceAmprCommandBufferConstructor	libSceAmpr.prx
+0438775F	direct		sceAmprAprCommandBufferConstructor	libSceAmpr.prx
+04387781	direct		sceAmprAprCommandBufferDestructor	libSceAmpr.prx
+0438778F	direct		sceAmprCommandBufferDestructor	libSceAmpr.prx
+043877BF	direct		sceAmprAprCommandBufferReadFile	libSceAmpr.prx
+04387919	via-wrapper	04387680	sceAmprCommandBufferConstructor	libSceAmpr.prx
+04387927	direct		sceAmprAmmCommandBufferConstructor	libSceAmpr.prx
+04387939	direct		sceAmprAmmCommandBufferDestructor	libSceAmpr.prx
+04387947	via-wrapper	04387690	sceAmprCommandBufferDestructor	libSceAmpr.prx
+0438796C	direct		sceAmprAmmGetVirtualAddressRanges	libSceAmpr.prx
+043879A4	via-wrapper	043876C0	sceAmprCommandBufferGetBufferBaseAddress	libSceAmpr.prx
+043879AF	via-wrapper	043876D0	sceAmprCommandBufferGetCurrentOffset	libSceAmpr.prx
+043879C5	direct		sceAmprAmmSubmitCommandBuffer	libSceAmpr.prx
+044A2ED0	direct		sceVideoOutSubmitFlip	libSceVideoOut.prx
+044A2EFA	direct		sceVideoOutSubmitFlip	libSceVideoOut.prx
+044A2F30	direct		sceVideoOutGetFlipStatus	libSceVideoOut.prx
+044A2F47	direct		sceVideoOutUnregisterBuffers	libSceVideoOut.prx
+044A308F	direct		sceVideoOutUnregisterBuffers	libSceVideoOut.prx
+044A309A	direct		sceVideoOutClearFlipMaster	libSceVideoOut.prx
+044A30A5	direct		sceVideoOutClose	libSceVideoOut.prx
+044A330C	direct		sceVideoOutSetFlipRate	libSceVideoOut.prx
+044A3331	direct		sceVideoOutClose	libSceVideoOut.prx
+053C3EFF	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+053C42A8	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0629FAAB	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062A7C3F	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062A7E41	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062A9DAB	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062B0A0B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062B0C22	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062B1981	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062BB518	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062CE124	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062CE751	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062CEA4D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062CF9AA	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062D166E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062D1CAF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062D1E34	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062D23C1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062D2F71	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062D336A	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062D8A22	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062D8D0E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062D8FD2	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062DE541	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+062EBA61	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062EC649	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062ECA4E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062F822A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062F87B1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062F88F7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062F8DE5	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062F9083	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062F9D39	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062FA7FC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062FABC6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+062FD152	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+062FE3C2	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630506E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063052C8	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063054AC	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063059D0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06305C8B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06305F61	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06306085	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06306297	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06306763	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06306841	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063073D9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630758B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06307AF6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06307CBA	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06308055	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063082A4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063085C5	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06308DFC	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063095BA	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06309884	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06309A00	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630A23F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630A357	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630AD6B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630AF3E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630B084	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630B853	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630B93F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630BCC6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630BE8E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630C18B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630C4BA	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630C85E	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630CF02	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0630D0B7	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0630D566	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630D6FC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0630D7D9	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0630E7FB	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06312FCC	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063133C4	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631353D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631386D	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06314066	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06314405	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06314639	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06314A09	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06314CD6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06315042	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06315197	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06316079	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06316358	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06316484	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063167A4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063168B1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06316DC7	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06317132	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06317222	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631755A	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06317832	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06317F11	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063181D4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063184C5	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631876F	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06318CCB	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063190C4	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06319240	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063196AD	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06319DE4	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631A017	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631A42D	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631AAC2	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631AC90	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631AEA4	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631B066	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631B31B	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631B646	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0631B9FA	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631BCCE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0631C0D0	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631C32C	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631C718	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631C8CD	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631CA82	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631CE96	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631D295	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631D63F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0631D905	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0631E2C8	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631E665	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0631EA2F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0631FBC9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0631FCE2	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0631FEAC	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063200BC	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063203ED	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0632070A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06320AF1	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06320DC1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063211AF	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063219CF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06321B19	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06321DF8	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0632206C	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063223F0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063226BA	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06322A26	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06322B7B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06323920	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06323BFF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06323D2B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0632404B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06324158	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06324666	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063249C3	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06324AB3	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06324DDD	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063250B5	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0632D86E	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0632DD8B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0632DE46	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0632EA09	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0632F078	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0632FB3D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0633089E	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06330BD8	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0633127A	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06331703	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06331989	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06331E00	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06332717	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06332BC4	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06332D11	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06333390	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0633358F	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06333846	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06333E95	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06334963	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06334C17	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06334E48	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06335742	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06335B41	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0633602E	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0633715E	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06337D7B	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063383B6	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063385B5	direct		sceAgcCbReleaseMem	libSceAgc.prx
+063387AB	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06338AC7	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06339154	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+063398A0	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0633B0F3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0633B2D1	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0633C15A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0633CA6A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06340217	direct		sceAgcDcbJump	libSceAgc.prx
+0634045C	direct		sceAgcCbNopGetSize	libSceAgc.prx
+06340521	direct		sceAgcDcbCondExec	libSceAgc.prx
+06340740	direct		sceAgcDcbJump	libSceAgc.prx
+06340985	direct		sceAgcCbNopGetSize	libSceAgc.prx
+06340A4A	direct		sceAgcDcbCondExec	libSceAgc.prx
+06340C3E	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+06340C50	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+0634113C	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+0634115C	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+06341166	direct		sceAgcSetNop	libSceAgc.prx
+06341170	direct		sceAgcSetNop	libSceAgc.prx
+0634EB5A	direct		sceAgcCbDispatch	libSceAgc.prx
+0634EF6D	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+0634F521	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0634F84F	via-wrapper	08535A00	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06383057	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06383746	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063C5052	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063C7B34	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+063D342E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063D478C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063EE70D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+063EE9FE	direct		sceAgcCbDispatch	libSceAgc.prx
+063EF17B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+063EF1AA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+063EF35A	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+063EF389	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+06413E7B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0641418E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06424558	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06424C25	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+0642564E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06426FD6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064279EE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06427D75	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06427FB9	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0642834B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0642A2E3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0642A799	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0642B475	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0642B6AA	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0642BCA3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06439866	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643B1C4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643B304	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643BDF2	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643C552	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643C7F7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643CAEF	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643CE25	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643D13E	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0643D656	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+06446126	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0644BB71	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0644C3C4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0644C939	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064606BC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06463823	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06466F9A	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+0646906E	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+06476D0D	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06478677	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0647BA1B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0647BC39	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06493827	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064AB63B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064ABAD1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064AC2A5	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064ACAFF	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+064ACF3B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+064AD364	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0650859C	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06511B94	direct		sceAgcCbReleaseMem	libSceAgc.prx
+06517FB9	direct		sceAgcAcbWaitRegMem	libSceAgc.prx
+06519757	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0651A0F1	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0651A2BB	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0651A914	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0651B275	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0651B96F	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0651C993	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06F6EDCE	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06F6FCBC	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+06F701D1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08157CA1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08158048	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0815855B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+081588F4	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08158C7E	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+081590F7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+081593B1	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08159CBB	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08159E3A	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0815A0D5	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0815A352	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+0816641F	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+0816CF75	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+082045C6	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+082171E3	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+082176B7	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+083F974D	via-wrapper	043876B0	sceAmprCommandBufferSetBuffer	libSceAmpr.prx
+083F9755	via-wrapper	043876A0	sceAmprCommandBufferReset	libSceAmpr.prx
+083F97D0	via-wrapper	04387710	sceAmprCommandBufferWriteAddress_04_00	libSceAmpr.prx
+083F98B2	via-wrapper	04387740	sceAmprAprCommandBufferConstructor	libSceAmpr.prx
+083FA1AF	via-wrapper	04387740	sceAmprAprCommandBufferConstructor	libSceAmpr.prx
+083FA1BE	via-wrapper	04387910	sceAmprAmmCommandBufferConstructor	libSceAmpr.prx
+083FA1F8	via-wrapper	043876B0	sceAmprCommandBufferSetBuffer	libSceAmpr.prx
+083FA207	via-wrapper	043876B0	sceAmprCommandBufferSetBuffer	libSceAmpr.prx
+083FA240	via-wrapper	043876B0	sceAmprCommandBufferSetBuffer	libSceAmpr.prx
+083FA3D2	via-wrapper	043876C0	sceAmprCommandBufferGetBufferBaseAddress	libSceAmpr.prx
+083FA416	via-wrapper	04387930	sceAmprCommandBufferDestructor	libSceAmpr.prx
+083FA41E	via-wrapper	04387770	sceAmprCommandBufferDestructor	libSceAmpr.prx
+083FA564	via-wrapper	043876D0	sceAmprCommandBufferGetCurrentOffset	libSceAmpr.prx
+083FA57C	via-wrapper	04387720	sceAmprCommandBufferWriteCounter_04_00	libSceAmpr.prx
+083FA5B1	via-wrapper	04387710	sceAmprCommandBufferWriteAddress_04_00	libSceAmpr.prx
+083FA5BF	via-wrapper	043876D0	sceAmprCommandBufferGetCurrentOffset	libSceAmpr.prx
+083FA5CE	via-wrapper	04387990	sceAmprAmmSubmitCommandBuffer	libSceAmpr.prx
+083FA6CD	via-wrapper	04387720	sceAmprCommandBufferWriteCounter_04_00	libSceAmpr.prx
+083FA6EF	via-wrapper	04387720	sceAmprCommandBufferWriteCounter_04_00	libSceAmpr.prx
+083FA745	via-wrapper	043876A0	sceAmprCommandBufferReset	libSceAmpr.prx
+083FA74E	via-wrapper	043876A0	sceAmprCommandBufferReset	libSceAmpr.prx
+083FABD3	via-wrapper	04387740	sceAmprAprCommandBufferConstructor	libSceAmpr.prx
+083FAC3D	via-wrapper	043876B0	sceAmprCommandBufferSetBuffer	libSceAmpr.prx
+083FADC2	via-wrapper	043876A0	sceAmprCommandBufferReset	libSceAmpr.prx
+083FB3A6	via-wrapper	04387770	sceAmprCommandBufferDestructor	libSceAmpr.prx
+083FF470	via-wrapper	04387910	sceAmprAmmCommandBufferConstructor	libSceAmpr.prx
+083FF6EE	via-wrapper	04387930	sceAmprCommandBufferDestructor	libSceAmpr.prx
+08480CC7	via-wrapper	002ED3B0	sceAmprAmmCommandBufferMapAsPrt	libSceAmpr.prx
+08480CFD	via-wrapper	04387950	sceAmprAmmCommandBufferAllocatePaForPrt	libSceAmpr.prx
+08480D0D	via-wrapper	002ED3A0	sceAmprAmmCommandBufferUnmapToPrt	libSceAmpr.prx
+0848134C	via-wrapper	002ED3B0	sceAmprAmmCommandBufferMapAsPrt	libSceAmpr.prx
+08481375	via-wrapper	04387950	sceAmprAmmCommandBufferAllocatePaForPrt	libSceAmpr.prx
+084814CE	via-wrapper	002ED3B0	sceAmprAmmCommandBufferMapAsPrt	libSceAmpr.prx
+084814F5	via-wrapper	04387950	sceAmprAmmCommandBufferAllocatePaForPrt	libSceAmpr.prx
+084E28D1	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+08506180	direct		sceAgcCreateShader	libSceAgc.prx
+0850F595	direct		sceAgcCreateShader	libSceAgc.prx
+085105C4	direct		sceAgcCreateShader	libSceAgc.prx
+0851135F	direct		sceAgcCreateShader	libSceAgc.prx
+0851234F	direct		sceAgcCreateShader	libSceAgc.prx
+085133A0	direct		sceAgcCreateShader	libSceAgc.prx
+085154BB	direct		sceAgcGetFusedShaderSize_0080	libSceAgc.prx
+0851551A	direct		sceAgcFuseShaderHalves_0200	libSceAgc.prx
+0851556F	direct		sceAgcGetFusedShaderSize_0080	libSceAgc.prx
+085155CE	direct		sceAgcFuseShaderHalves_0200	libSceAgc.prx
+08516025	direct		sceAgcCreateInterpolantMapping_10000	libSceAgc.prx
+0851604F	direct		sceAgcCreatePrimState	libSceAgc.prx
+08517D4A	direct		sceAgcInit_0090	libSceAgc.prx
+08517D5C	direct		sceAgcGetRegisterDefaults2	libSceAgc.prx
+085195F9	direct		sceAgcGetRegisterDefaults2Internal	libSceAgc.prx
+08519860	direct		sceAgcGetIsTrinityMode	libSceAgc.prx
+0851987A	via-wrapper	0851D9B0	sceAgcAcbRewindGetSize	libSceAgc.prx
+0851987F	direct		sceAgcAcbEventWriteGetSize	libSceAgc.prx
+0851A27C	direct		sceAgcDriverSetTFRing	libSceAgcDriver.prx
+0851A2FC	direct		sceAgcDriverSetHsOffchipParam	libSceAgcDriver.prx
+0851C681	direct		sceVideoOutOpen	libSceVideoOut.prx
+0851C6D8	direct		sceVideoOutSetGlobalBlendSpace	libSceVideoOut.prx
+0851C722	direct		sceVideoOutSetBufferAttribute2	libSceVideoOut.prx
+0851C738	direct		sceVideoOutSubmitChangeBufferAttribute2	libSceVideoOut.prx
+0851C7A0	direct		sceVideoOutSetBufferAttribute2	libSceVideoOut.prx
+0851C7B6	direct		sceVideoOutSubmitChangeBufferAttribute2	libSceVideoOut.prx
+0851C8B4	direct		sceVideoOutSetFlipRate	libSceVideoOut.prx
+0851C9A1	direct		sceAgcDriverRegisterOwner	libSceAgcDriver.prx
+0851C9FA	direct		sceAgcCreateShader	libSceAgc.prx
+0851CA3F	direct		sceAgcDriverRegisterResource	libSceAgcDriver.prx
+0851CB11	direct		sceVideoOutAddFlipEvent	libSceVideoOut.prx
+0851CB24	direct		sceVideoOutClose	libSceVideoOut.prx
+0851D9B4	direct		sceAgcAcbAtomicMemGetSize	libSceAgc.prx
+0851D9B9	direct		sceAgcAcbAcquireMemGetSize	libSceAgc.prx
+0851D9C5	direct		sceAgcAcbCondExecGetSize	libSceAgc.prx
+0851D9D1	direct		sceAgcAcbJumpGetSize	libSceAgc.prx
+0851D9DD	direct		sceAgcCbQueueEndOfPipeActionGetSize	libSceAgc.prx
+0851D9EA	direct		sceAgcAcbRewindGetSize	libSceAgc.prx
+0851DBFE	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0851DC54	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0851DCC9	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0851DCE3	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0851DD0A	direct		sceAgcCbNop	libSceAgc.prx
+0851DD5F	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0851DD6E	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0851DD7D	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0851DD85	direct		sceAgcDcbStallCommandBufferParser	libSceAgc.prx
+0851DDA6	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0851DDD6	direct		sceAgcCbNop	libSceAgc.prx
+0851E0AA	direct		sceVideoOutSetBufferAttribute2	libSceVideoOut.prx
+0851E0D5	direct		sceVideoOutRegisterBuffers2	libSceVideoOut.prx
+0851E0FD	direct		sceVideoOutOpen	libSceVideoOut.prx
+0851E114	direct		sceVideoOutSetFlipMaster	libSceVideoOut.prx
+0851E19A	direct		sceVideoOutSetBufferAttribute2	libSceVideoOut.prx
+0851E1C8	direct		sceVideoOutRegisterBuffers2	libSceVideoOut.prx
+0851E287	direct		sceVideoOutGetFlipStatus	libSceVideoOut.prx
+0851E2EC	direct		sceVideoOutDeleteFlipEvent	libSceVideoOut.prx
+08521D23	direct		sceAgcCbReleaseMem	libSceAgc.prx
+08521DD3	direct		sceAgcCbReleaseMem	libSceAgc.prx
+08521DF6	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08521E0F	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+08521E9C	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08521EB5	direct		sceAgcDcbSetCxRegisterDirect	libSceAgc.prx
+0852210E	direct		sceAgcDcbSetFlip	libSceAgc.prx
+0852213B	direct		sceAgcDcbSetFlip	libSceAgc.prx
+0852232E	direct		sceVideoOutSetFlipRate	libSceVideoOut.prx
+08522355	direct		sceVideoOutClose	libSceVideoOut.prx
+08522362	direct		sceAgcSuspendPoint	libSceAgc.prx
+08524656	direct		sceAgcAcbCondExec	libSceAgc.prx
+08524719	direct		sceAgcCbNopGetSize	libSceAgc.prx
+08524762	direct		sceAgcAcbJump	libSceAgc.prx
+08524915	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+085249DB	direct		sceAgcAsyncCondExecPatchSetEnd	libSceAgc.prx
+085249ED	direct		sceAgcSetNop	libSceAgc.prx
+08524E2C	direct		sceAgcQueueEndOfPipeActionPatchAddress	libSceAgc.prx
+08524E37	direct		sceAgcQueueEndOfPipeActionPatchData	libSceAgc.prx
+08524E7B	direct		sceAgcDriverSubmitAcb	libSceAgcDriver.prx
+08524F57	direct		sceAgcCbNopGetSize	libSceAgc.prx
+08526D7E	direct		sceAgcCbNopGetSize	libSceAgc.prx
+08526E21	direct		sceAgcDcbCondExec	libSceAgc.prx
+08526E67	direct		sceAgcDcbJump	libSceAgc.prx
+08526EF0	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+08527057	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+08527061	direct		sceAgcSetNop	libSceAgc.prx
+085273D2	direct		sceAgcCbNopGetSize	libSceAgc.prx
+0852746F	direct		sceAgcDcbCondExec	libSceAgc.prx
+085274D4	direct		sceAgcDcbJump	libSceAgc.prx
+0852755D	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+085276D4	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+085276DE	direct		sceAgcSetNop	libSceAgc.prx
+08532065	direct		sceVideoOutClose	libSceVideoOut.prx
+08532070	direct		sceVideoOutClose	libSceVideoOut.prx
+08535342	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+085356BD	direct		sceAgcCreateInterpolantMapping_10000	libSceAgc.prx
+085356E3	direct		sceAgcCreatePrimState	libSceAgc.prx
+0853570C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853572F	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+085357F8	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0853581C	direct		sceAgcDcbDrawIndexAuto	libSceAgc.prx
+08535829	direct		sceAgcDcbSetNumInstances	libSceAgc.prx
+0853587D	direct		sceAgcDcbContextStateOp_0100	libSceAgc.prx
+08535AE1	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08535B14	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08535E8F	direct		sceAgcCbNopGetSize	libSceAgc.prx
+08535F33	direct		sceAgcDcbCondExec	libSceAgc.prx
+08535FA3	direct		sceAgcDcbJump	libSceAgc.prx
+0853604F	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+085364A0	direct		sceAgcCondExecPatchSetEnd	libSceAgc.prx
+085364AE	direct		sceAgcSetNop	libSceAgc.prx
+08536D8A	direct		sceAgcCbReleaseMem	libSceAgc.prx
+08537C84	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08537E9D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08537EC4	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08537F2D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08537F5B	direct		sceAgcCbDispatch	libSceAgc.prx
+08537F85	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08537FB3	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+085382E0	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+085384E7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853850E	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853856C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+085385C6	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08538750	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853877B	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+085387E5	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853883F	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853886F	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+085389F3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08538A1A	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08538A74	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08538AAA	direct		sceAgcCbDispatch	libSceAgc.prx
+08538AE0	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08538B0E	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08538DDE	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08538FFE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08539025	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853907F	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+085390C1	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08539242	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08539271	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+085392D7	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08539319	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08539455	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853947C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+085394D6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08539518	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08539544	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+085395BC	direct		sceAgcDcbEventWrite	libSceAgc.prx
+085395E3	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853975C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08539783	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+085397E1	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853982B	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08539857	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08539B53	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08539CB0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08539CD7	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08539D35	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08539D7F	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08539DAB	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08539DD3	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08539DFA	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08539E3E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853A451	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853A732	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0853A749	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0853A785	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0853A79C	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0853A916	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0853A92D	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0853A98F	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0853A9A6	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0853A9FA	direct		sceAgcAcbEventWrite	libSceAgc.prx
+0853AA11	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+0853AABD	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853B05D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853B474	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853B5D9	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853B600	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853B65B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853B68F	direct		sceAgcCbDispatch	libSceAgc.prx
+0853B6B5	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853B6DC	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853B7F5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853B81C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853B876	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853B8BF	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853B8EB	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853B90F	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853B936	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853BA61	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853BA88	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853BADF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853BB0F	direct		sceAgcCbDispatch	libSceAgc.prx
+0853BB35	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853BB5C	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853BC75	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853BC9C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853BCF6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853BD3C	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853BD68	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853BD8F	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853BDB6	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853BECF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853BEF6	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853BF50	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853BF99	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853BFC5	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853BFE9	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853C010	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853C138	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853C15F	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853C1B6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853C1E6	direct		sceAgcCbDispatch	libSceAgc.prx
+0853C4AF	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853C615	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853C63C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853C697	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853C6CB	direct		sceAgcCbDispatch	libSceAgc.prx
+0853C6F1	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853C718	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853C82E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853C855	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853C8AF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853C8F8	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853C924	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853C94B	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853C972	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853CA84	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853CAAB	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853CB05	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853CB4E	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853CB7A	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853CBA1	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853CBC8	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853CCDA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853CD01	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853CD5B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853CDA4	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853CDD0	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853CEEF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853CF16	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853CF70	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853CFB9	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853CFE5	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853D00C	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853D033	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853D145	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853D16C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853D1C6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853D20C	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+0853D238	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+0853D25C	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853D287	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853D3AB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0853D3D2	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+0853D429	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853D459	direct		sceAgcCbDispatch	libSceAgc.prx
+0853D47D	direct		sceAgcDcbEventWrite	libSceAgc.prx
+0853D4A4	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+0853D4EF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853D665	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+0853D6EF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0854290B	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08543148	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+08544382	via-wrapper	04387960	sceAmprAmmGetVirtualAddressRanges	libSceAmpr.prx
+085443C3	via-wrapper	04387980	sceAmprAmmGiveDirectMemory	libSceAmpr.prx
+0854F863	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+0854F998	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+085504CB	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+08550F08	direct		sceAgcCbReleaseMem	libSceAgc.prx
+0855145E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08551F49	via-wrapper	00923CB0	sceAgcDcbDispatchIndirect	libSceAgc.prx
+0855271F	direct		sceAgcDcbWaitRegMem	libSceAgc.prx
+0855352B	direct		sceAgcCbReleaseMem	libSceAgc.prx
+08553580	direct		sceAgcDcbEventWrite	libSceAgc.prx
+085535A5	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08BC0FA2	direct		sceAgcQueueEndOfPipeActionPatchAddress	libSceAgc.prx
+08BC0FB5	direct		sceAgcQueueEndOfPipeActionPatchData	libSceAgc.prx
+08BC0FF7	direct		sceAgcDriverSubmitAcb	libSceAgcDriver.prx
+08BC12EF	direct		sceAgcCbNopGetSize	libSceAgc.prx
+08BC1F28	direct		sceAgcCbReleaseMem	libSceAgc.prx
+08BC1FBD	direct		sceAgcJumpPatchSetTarget_0300	libSceAgc.prx
+08C82584	via-wrapper	00920B80	sceAgcCbDispatch	libSceAgc.prx
+08CF819D	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+08D2D903	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08D2D9F7	direct		sceAgcCbDispatch	libSceAgc.prx
+08D31C27	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08D31D23	direct		sceAgcCbDispatch	libSceAgc.prx
+08D3AD52	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+08D3AE30	via-wrapper	00300190	sceAgcDcbDrawIndex	libSceAgc.prx
+08F24F00	direct		sceAgcDcbSetCxRegistersIndirect	libSceAgc.prx
+08F24FBD	direct		sceAgcSetCxRegIndirectPatchSetAddress	libSceAgc.prx
+08F24FF4	direct		sceAgcSetCxRegIndirectPatchAddRegisters	libSceAgc.prx
+08F25060	direct		sceAgcDcbSetUcRegistersIndirect	libSceAgc.prx
+08F2511D	direct		sceAgcSetUcRegIndirectPatchSetAddress	libSceAgc.prx
+08F25154	direct		sceAgcSetUcRegIndirectPatchAddRegisters	libSceAgc.prx
+08F25184	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F251C4	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F26B58	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F26D04	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F26D43	direct		sceAgcCbDispatch	libSceAgc.prx
+08F2F70B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F2F728	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F2F76A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F2F796	direct		sceAgcCbDispatch	libSceAgc.prx
+08F2F93B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F2F958	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F2F99A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F2F9C6	direct		sceAgcCbDispatch	libSceAgc.prx
+08F2FC7C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F2FCB1	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F2FD19	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F2FE45	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F2FE78	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F2FEDB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F2FF25	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F2FF55	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08F2FFEF	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F30025	direct		sceAgcCbDispatch	libSceAgc.prx
+08F30580	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F305EC	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F306EB	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F30727	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F30B9C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F30BCB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F30C30	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F30D51	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F30D80	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F30DE5	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F30E77	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F30EB1	direct		sceAgcCbDispatch	libSceAgc.prx
+08F30EE7	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+08F31414	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F31472	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F3156B	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F31595	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F37070	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F373E1	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F37410	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F3743C	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F37EF3	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F3809F	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F380EC	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F3814A	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F383DD	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F385E6	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F38658	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F389D9	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F38E90	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F38EB7	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F39AB8	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F39B05	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F39B62	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F39DDD	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F39FE0	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F3A03D	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F3A483	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F3A4AA	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F3A6D1	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F3A6F8	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F3A7EB	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F3A812	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F3AA1C	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F3AA43	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F3AAD2	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F3AAF9	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F3AB5B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F3ACF0	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F3B055	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3B080	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3B0A8	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3BB6A	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3BD02	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3BD61	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3BDC5	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3C058	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3C261	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3C610	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F3CAC7	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3CAEE	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3D6EF	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3D73C	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3D799	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3DA14	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3DC17	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F3E07D	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F3E094	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F3E2B7	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F3E2CE	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F3E3BD	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F3E3D4	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F3E5DA	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F3E5F1	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F3E67C	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F3E693	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F3E6F1	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4502B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4573D	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F45776	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F45859	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F46612	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F4695A	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F4698F	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F469FF	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F46AC2	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F46E24	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F46E89	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F46EDA	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F4735D	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F4738D	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F473B5	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F47419	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F4745F	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F47726	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F47757	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F477CF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F47999	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F479BF	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F47A22	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F47BF6	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F47C27	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F47C92	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F47CC5	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4800E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4804C	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F480E0	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4834D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F48387	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F483FE	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4845A	direct		sceAgcCbDispatch	libSceAgc.prx
+08F48508	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F48532	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F48553	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F48577	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4858D	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F485B1	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F485F1	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F48618	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F48655	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F4867C	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4898B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F489B6	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F48A35	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F48BDF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F48C0E	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F48C78	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F48CB2	direct		sceAgcCbDispatch	libSceAgc.prx
+08F48FC8	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F48FF7	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F49061	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F49098	direct		sceAgcCbDispatch	libSceAgc.prx
+08F492A3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F492E5	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4954F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4971D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F49759	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F497C4	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F497FB	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4983A	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F49861	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F49DBF	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F49E00	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F49E27	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4A00B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4A034	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4A097	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4A0C8	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4A1A9	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F4A1FD	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F4A224	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4A71F	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F4A762	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F4A789	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4AAD0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4AB03	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4AB93	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4AD8C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4ADC0	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4AE2A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4AE65	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4B03E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4B07F	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4B0FF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4B15A	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F4B32D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4B366	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4B3EE	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4B5A5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4B5FC	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4B671	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4B6D2	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F4B715	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08F4B7E2	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4B833	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F4B85A	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4B8A8	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F4B8CF	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F4B917	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4E4A3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4E4CC	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4E53C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4E6A2	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4E6C3	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4E718	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4E742	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4E925	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4E950	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4E9B6	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4E9FE	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F4EA30	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08F4EC8E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4ECBB	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4ED1B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4EDF2	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4EE12	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4EFF2	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4F021	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4F079	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4F0A7	direct		sceAgcCbDispatch	libSceAgc.prx
+08F4F26B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4F296	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4F2EF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4F337	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F4F361	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08F4F5C3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F4F600	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F4F65C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F4F68A	direct		sceAgcCbDispatch	libSceAgc.prx
+08F51681	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F51D9B	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F51DD3	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F51EAF	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F52C06	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F52F3D	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F52F71	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F52FF1	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F530B8	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F53403	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F53465	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F534B4	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5391B	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5394B	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F53973	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F539D5	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F53A0E	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F53CDA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F53D0B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F53D83	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F53F56	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F53F7C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F53FDF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F541B3	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F541E4	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5424F	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F54282	direct		sceAgcCbDispatch	libSceAgc.prx
+08F545CB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5460B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F546A2	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5492C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F54968	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F549DF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F54A3E	direct		sceAgcCbDispatch	libSceAgc.prx
+08F54ACF	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F54AE6	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F54AFF	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F54B16	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F54B28	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F54B3F	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F54B7F	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F54BA0	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F54BD1	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F54BE8	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F54EF5	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F54F20	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F54F9F	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5514C	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5517B	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F551E5	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F55222	direct		sceAgcCbDispatch	libSceAgc.prx
+08F55539	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5556A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F555D5	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5560B	direct		sceAgcCbDispatch	libSceAgc.prx
+08F55810	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F55852	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F55ABB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F55C89	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F55CC3	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F55D2D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F55D67	direct		sceAgcCbDispatch	libSceAgc.prx
+08F55DA6	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F55DBD	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F55EA9	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F55EC0	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F560A2	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F560CB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5612E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5615F	direct		sceAgcCbDispatch	libSceAgc.prx
+08F56246	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F56291	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F562A8	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F5632E	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F56345	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F56682	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F566B3	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F568DB	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5690D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F56977	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F569AF	direct		sceAgcCbDispatch	libSceAgc.prx
+08F56B86	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F56BC5	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F56DA2	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F56DDB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F56E60	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57015	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5705E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F570D8	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57131	direct		sceAgcCbDispatch	libSceAgc.prx
+08F57185	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+08F5722F	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F57246	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F57290	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F572A7	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F572EB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F575E2	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5760E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57680	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F577EA	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5780E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57866	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57893	direct		sceAgcCbDispatch	libSceAgc.prx
+08F57A83	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F57AAD	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57B23	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57D27	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F57D4F	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57DA8	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F57E70	direct		sceAgcCbDispatch	libSceAgc.prx
+08F57EB4	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+08F57F2E	direct		sceAgcCbDispatch	libSceAgc.prx
+08F5810F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5813D	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5819A	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F581D0	direct		sceAgcCbDispatch	libSceAgc.prx
+08F58391	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F583BF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5841C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F58452	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+08F586BE	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F586FB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F58759	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F58786	direct		sceAgcCbDispatch	libSceAgc.prx
+08F588D2	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F58BF0	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F58C09	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F58C2E	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F58C6A	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F58C8F	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F58E0D	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F58E32	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F58E97	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F58EBC	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F58F0C	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F58F31	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F58FDB	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F590E7	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5928B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F592B4	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F59315	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59346	direct		sceAgcCbDispatch	libSceAgc.prx
+08F59371	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F59396	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F59787	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F5983B	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F59864	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F598CA	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59912	direct		sceAgcDcbSetBaseIndirectArgs	libSceAgc.prx
+08F59940	direct		sceAgcDcbDispatchIndirect	libSceAgc.prx
+08F59976	direct		sceAgcDcbEventWrite	libSceAgc.prx
+08F5999B	direct		sceAgcDcbAcquireMem	libSceAgc.prx
+08F599DF	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59A8E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59C15	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F59C38	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59C93	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59CC1	direct		sceAgcCbDispatch	libSceAgc.prx
+08F59CE9	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F59D00	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F59DB0	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F59DD3	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59E2E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F59E55	direct		sceAgcAcbDispatchIndirect	libSceAgc.prx
+08F59E81	direct		sceAgcAcbEventWrite	libSceAgc.prx
+08F59E98	direct		sceAgcAcbAcquireMem	libSceAgc.prx
+08F59EE7	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5A311	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5A361	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5A398	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5B04C	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5B082	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5B322	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5B356	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5B540	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5B5A2	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5BA1A	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5BA45	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5BA67	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5BA99	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5BB1E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5BB3E	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F5BB8C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5BBBC	direct		sceAgcCbDispatch	libSceAgc.prx
+08F5BBFF	direct		sceAgcDcbWriteData	libSceAgc.prx
+08F5C091	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5C0E1	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5C118	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5CDCC	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5CE02	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D0A2	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D0D6	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D2C0	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D322	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D79A	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D7C5	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D7E7	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D819	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5D89E	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5D8BE	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5D90C	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5D93C	direct		sceAgcCbDispatch	libSceAgc.prx
+08F5D97F	direct		sceAgcAcbWriteData	libSceAgc.prx
+08F5DBE7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5DC10	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F5DD54	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5DD7E	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F5DDD8	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5DE0B	direct		sceAgcCbDispatch	libSceAgc.prx
+08F5DF8D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5DFB6	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F5E180	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5E32F	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F5E358	direct		sceAgcDcbSetShRegistersIndirect	libSceAgc.prx
+08F5E3AE	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F5E3DF	direct		sceAgcCbDispatch	libSceAgc.prx
+08F63AB7	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F63AE0	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F63C24	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F63C4E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F63CA8	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F63CDB	direct		sceAgcCbDispatch	libSceAgc.prx
+08F63E5D	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F63E86	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F64050	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F641FF	direct		sceAgcCbSetShRegisterRangeDirect	libSceAgc.prx
+08F64228	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F6427E	direct		sceAgcCbSetShRegistersDirect	libSceAgc.prx
+08F642AF	direct		sceAgcCbDispatch	libSceAgc.prx

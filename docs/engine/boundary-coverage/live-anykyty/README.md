@@ -24,3 +24,7 @@ Two traces, both from the patched AnyPS5 libc call tracer:
 [run5-console-sites.tsv](run5-console-sites.tsv): 950 live import call sites in 248 functions. 345 of them in 128 functions are not in `target/rdecomp/agc-callsites.tsv`, because they call small wrappers that tail-jump to the PLT (for example `RetailComputeContextDispatch 002272E0` to `sceAgcCbDispatch`). The largest: `MainViewRenderPhase_ExecuteJob 0369E590` (41 such sites; it is also the caller of 538 uncovered r54 sites and executes in the city), the indirect probe and SR trace compute recorders (`0631A4D0`, `06321EC0`, `063144E0`, `0631E720`, `0632F110`, `063051F0`, `06308CA0`), `RenderFrameWithTemporalReconstruction 03837D00` (caller of 453 uncovered sites) and `DeferredTiled_FrameLighting 062F6D30`. The static census must follow these wrappers.
 
 Reproduce: `py -3.12 -I tools/census/live_uncovered.py <run>.calls.stack <prefix>` and `py -3.12 -I tools/census/live_agc_sites.py <run>.calls.sites <out.tsv>`.
+
+## Census follow-up
+
+[tools/census/console_callsites.py](../../../../tools/census/console_callsites.py) rescans the ELF for console calls including functions that reach a PLT entry by a tail jump anywhere in their body (transitively). Result [console-callsites.tsv](../console-callsites.tsv): 2,457 direct sites and 505 sites through 25 tail-jump wrappers (for example `RecordScheduledItemComputeDispatch 00920B80`, whose tail at `00920C94` jumps to `sceAgcCbDispatch`). Every live console site of run5 is now in the static census.
