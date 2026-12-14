@@ -1,0 +1,347 @@
+//! Resolve the skinned cascade draw while the slice camera and graphics table
+//! are active. A partial set remains private and cannot become a recorded draw.
+#[path = "cascade_ped.rs"]
+mod cascade_ped;
+#[path = "cascade_roots.rs"]
+mod cascade_roots;
+use super::super::depth_frame_rows;
+use super::*;
+use crate::native_geometry::mesh_route::mesh_frame_row;
+use crate::native_geometry::world_raster::NativeSlots;
+use crate::native_mainview::job;
+use crate::startup_effect_readiness::PassStages;
+use crate::startup_reader_draws::SlotView;
+use crate::startup_sv_pixel_binding::binder;
+use sv_frame::frame_graph::JobCtx;
+use sv_prim::bind_tables::{self, Resolution};
+
+pub(in crate::native_geometry::depth_lists) struct Inputs {
+    plan: BindPlan,
+    frame: sv_frame::FrameGeneration,
+    writes: Vec<DescriptorWrite>,
+    scalar: Option<(u16, u32)>,
+    images: [Option<NativeBinding>; 2],
+    errors: Vec<String>,
+}
+
+impl std::fmt::Debug for Inputs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut writes: Vec<_> = self.writes.iter().map(|w| w.binding).collect();
+        writes.sort_unstable();
+        let pending: Vec<_> = self
+            .plan
+            .bindings
+            .iter()
+            .filter(|b| !writes.contains(&b.binding) && b.immutable.is_none())
+            .map(|b| b.binding)
+            .collect();
+        write!(
+            f,
+            "cascade frame={:?} writes={writes:?} scalar={:?} textures={:?} pending={pending:?} errors={:?}",
+            self.frame,
+            self.scalar,
+            self.images.each_ref().map(Option::is_some),
+            self.errors
+        )
+    }
+}
+
+fn verify(packet: &Packet) -> Result<()> {
+    let plan = &packet.plan;
+    let ready = &plan.readiness;
+    let entry = ready
+        .effect(plan.name)
+        .context("missing mounted cascade effect")?;
+    let pass = entry
+        .pass(packet.selector as usize, packet.relative as usize)
+        .context("missing cascade pass")?;
+    ensure!(
+        entry.ordinal == plan.effect_ordinal && pass.ordinal == plan.pass_ordinal,
+        "cascade publication changed"
+    );
+    let PassStages::Graphics {
+        vertex,
+        fragment: Some(pixel),
+        ..
+    } = &pass.stages
+    else {
+        bail!("cascade needs mesh and pixel stages")
+    };
+    for (stage, expected) in [
+        (*vertex, (0, 1482, 0x4787_b9f8_8b22_8481u64)),
+        (*pixel, (1, 1418, 0x06ab_3b70_f703_37bb)),
+    ] {
+        let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, stage)?;
+        let actual = (stage.family, stage.ordinal, sv_shader::fnv1a64(input.code));
+        ensure!(actual == expected, "unserved cascade program {actual:x?}");
+    }
+    Ok(())
+}
+
+fn buffer(
+    b: &PlannedBinding,
+    slice: BufferSlice,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<DescriptorWrite> {
+    ensure!(
+        b.ty == vk::DescriptorType::STORAGE_BUFFER,
+        "expected storage, got {:?}",
+        b.ty
+    );
+    check(&slice, limits)?;
+    Ok(DescriptorWrite {
+        set: 0,
+        binding: b.binding,
+        ty: b.ty,
+        sampler: vk::Sampler::null(),
+        resource: DescriptorResource::Buffer(slice),
+    })
+}
+
+fn bound(
+    mem: &dyn TitleMemory,
+    frame: sv_frame::FrameGeneration,
+    ctx: &mut JobCtx<'_>,
+    packet: &Packet,
+    proxy: usize,
+    component: u32,
+    b: &PlannedBinding,
+    key: SlotKey,
+    limits: &vk::PhysicalDeviceLimits,
+) -> Result<DescriptorWrite> {
+    let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
+    let entry = binds.tables.gfx.entry(key);
+    let native = match bind_tables::resolve(
+        &NativeSlots {
+            image: packet.plan.image,
+        },
+        key,
+        entry.as_ref(),
+    ) {
+        Resolution::Native(n) => n,
+        empty @ (Resolution::Null | Resolution::DefaultAddress)
+            if matches!(key.table, Table::A | Table::F | Table::B) =>
+        {
+            let program = packet.program.as_ref().context("missing cascade program")?;
+            let programs: Vec<_> = program
+                .pass
+                .stages
+                .iter()
+                .map(|stage| stage.program())
+                .collect();
+            let linked = packet.linked.as_ref().context("missing cascade link")?;
+            let image = packet.plan.image;
+            ensure!(
+                binder::read_only_storage_buffer(&linked.plan, &programs, key),
+                "no read-only storage contract for {empty:?}"
+            );
+            if key.table == Table::F && key.slot == 249 {
+                ensure!(
+                    mem.u16_at(mem.global(0x0BF6_DD30))? >> 2 == key.slot,
+                    "ped semantic changed"
+                );
+                let row = cascade_ped::capture(mem, proxy, component)?;
+                let uploads = job::upload_depth_material_rows(ctx, frame, &[row])?;
+                let [receipt] = uploads.as_slice() else {
+                    bail!("missing ped row upload")
+                };
+                ensure!(
+                    receipt.generation != 0 && receipt.range >= 48,
+                    "invalid ped row upload"
+                );
+                return buffer(b, receipt.buffer_slice(), limits);
+            }
+            if let Some(native) = cascade_roots::resolve(mem, image, key)? {
+                native
+            } else if key.table == Table::A
+                && key.slot == 143
+                && crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0x63d6_79ff) >> 2
+                    == key.slot
+            {
+                let device = crate::vk_device::lock_renderer_pool()?
+                    .as_ref()
+                    .context("missing instance records device")?
+                    .device
+                    .handle();
+                crate::startup_mode2_geometry::instance_records(image, device)?
+            } else if let Some(SlotView::Cpu { ptr, len }) =
+                mesh_frame_row::resolve(mem, crate::native_mainview::services::job_env()?.tls, key)?
+            {
+                fn upload<const N: usize>(
+                    ctx: &mut JobCtx<'_>,
+                    mem: &dyn TitleMemory,
+                    frame: sv_frame::FrameGeneration,
+                    ptr: usize,
+                ) -> Result<BufferSlice> {
+                    let mut row = [0; N];
+                    mem.read(ptr, &mut row)?;
+                    let uploaded = job::upload_depth_material_rows(ctx, frame, &[row])?;
+                    let [receipt] = uploaded.as_slice() else {
+                        bail!("missing cascade frame row receipt")
+                    };
+                    ensure!(
+                        receipt.generation != 0 && receipt.range >= N as u64,
+                        "invalid cascade frame row receipt"
+                    );
+                    Ok(receipt.buffer_slice())
+                }
+                let slice = match len {
+                    0x44 => upload::<0x44>(ctx, mem, frame, ptr)?,
+                    0x290 => upload::<0x290>(ctx, mem, frame, ptr)?,
+                    0x154 => upload::<0x154>(ctx, mem, frame, ptr)?,
+                    0x120 => upload::<0x120>(ctx, mem, frame, ptr)?,
+                    _ => bail!("unsupported frame row length {len:#x}"),
+                };
+                return buffer(b, slice, limits);
+            } else {
+                bail!("graphics table {empty:?}")
+            }
+        }
+        other => bail!("graphics table {other:?}"),
+    };
+    binder::check_native(b, &native)?;
+    match native {
+        NativeBinding::Buffer {
+            buffer: handle,
+            offset,
+            range,
+            shader_offset,
+            lease,
+            ..
+        } => {
+            ensure!(
+                shader_offset == 0,
+                "binding needs byte bias {shader_offset}"
+            );
+            buffer(
+                b,
+                BufferSlice {
+                    buffer: handle,
+                    offset,
+                    range,
+                    lease,
+                },
+                limits,
+            )
+        }
+        NativeBinding::Image { .. } => {
+            ensure!(
+                b.ty == vk::DescriptorType::SAMPLED_IMAGE,
+                "unexpected cascade image usage"
+            );
+            Ok(DescriptorWrite {
+                set: 0,
+                binding: b.binding,
+                ty: b.ty,
+                sampler: vk::Sampler::null(),
+                resource: DescriptorResource::Image {
+                    binding: native,
+                    layout_use: crate::startup_reader_chokes::ImageUse::Sampled,
+                },
+            })
+        }
+    }
+}
+
+pub(in crate::native_geometry::depth_lists) fn prepare(
+    ctx: &mut JobCtx<'_>,
+    mem: &dyn TitleMemory,
+    projection: Option<&DepthProjection>,
+    packet: &Packet,
+    proxy: usize,
+    component: u32,
+) -> Result<Inputs> {
+    verify(packet)?;
+    let camera = projection.context("missing cascade projection")?;
+    let linked = packet
+        .linked
+        .as_ref()
+        .context("missing linked cascade program")?;
+    let user = PassUserData::from_link_bytes(linked.link.user)?;
+    let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
+    let limits = crate::vk_device::with_startup_device(|instance, physical, _| {
+        // SAFETY: the live device owner supplies the associated physical handle.
+        Ok(unsafe { instance.get_physical_device_properties(physical) }.limits)
+    })?;
+    let mut out = Inputs {
+        plan: linked.plan.clone(),
+        frame: camera.frame,
+        writes: Vec::new(),
+        scalar: None,
+        images: [None, None],
+        errors: Vec::new(),
+    };
+    if !linked.link.misses.is_empty() {
+        out.errors
+            .push(format!("link misses {:?}", linked.link.misses));
+    }
+    match cascade_scalar::prepare(ctx, camera.frame, packet, &mut out.plan, &limits, mem) {
+        Ok(s) => {
+            out.writes.push(s.write);
+            match s.mesh_bank {
+                Ok(writes) => out.writes.extend(writes),
+                Err(e) => out.errors.push(format!("mesh bank: {e:#}")),
+            }
+            out.scalar = Some(s.user);
+            for (dest, image) in s.images.into_iter().enumerate() {
+                match image {
+                    Ok(n) => out.images[dest] = Some(n),
+                    Err(e) => out.errors.push(format!("image {dest}: {e:#}")),
+                }
+            }
+        }
+        Err(e) => out.errors.push(format!("A150: {e:#}")),
+    }
+    for (label, result) in [
+        ("inline", inline(packet, &mut out.plan, &user, &limits)),
+        ("samplers", cascade_samplers::prepare(packet, &mut out.plan)),
+    ] {
+        match result {
+            Ok(writes) => out.writes.extend(writes),
+            Err(e) => out.errors.push(format!("{label}: {e:#}")),
+        }
+    }
+    let rows = depth_frame_rows::Snapshot::capture(mem).and_then(|s| s.upload(ctx, camera.frame));
+    for b in &out.plan.bindings {
+        let Some(key) = b.slot else { continue };
+        if key.table == Table::A && key.slot == 150 {
+            continue;
+        }
+        let result = (|| -> Result<_> {
+            if let Ok(role) = slots.role(&user, &b.source, key) {
+                if role == Role::Projection
+                    && b.stages == (vk::ShaderStageFlags::FRAGMENT | vk::ShaderStageFlags::MESH_EXT)
+                {
+                    return buffer(b, camera.slice.buffer_slice(), &limits);
+                }
+                return common(packet, camera, role, b, &limits);
+            }
+            if key.table == Table::A && matches!(key.slot, 283 | 144) {
+                let rows = rows.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+                let (_, slice) = rows
+                    .iter()
+                    .find(|(slot, _)| *slot == key.slot)
+                    .context("missing selected frame row")?;
+                return buffer(b, slice.clone(), &limits);
+            }
+            bound(
+                mem,
+                camera.frame,
+                ctx,
+                packet,
+                proxy,
+                component,
+                b,
+                key,
+                &limits,
+            )
+        })();
+        match result {
+            Ok(w) => out.writes.push(w),
+            Err(e) => out
+                .errors
+                .push(format!("b{} {:?}{}: {e:#}", b.binding, key.table, key.slot)),
+        }
+    }
+    Ok(out)
+}

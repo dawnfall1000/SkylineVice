@@ -67,7 +67,7 @@ fn destination(
     Ok((binding, index))
 }
 
-pub(super) fn claim(
+pub(in crate::native_geometry) fn claim(
     user: &PassUserData,
     plan: &mut BindPlan,
     programs: &[StageProgram<'_>],
@@ -119,7 +119,7 @@ pub(super) fn claim(
     Ok(claims)
 }
 
-pub(super) fn writes(
+pub(in crate::native_geometry) fn writes(
     image: usize,
     device: &Device,
     claims: &[(u32, u32, bool)],

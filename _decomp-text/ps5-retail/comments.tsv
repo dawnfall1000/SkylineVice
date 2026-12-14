@@ -113338,6 +113338,7 @@ va	kind	text
 02992BD9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02992DB1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 02992DCD	line_rpt	CallRequireEffectIm_Row180. Static inference from stock code. Row-180 chain 064D68BD -> 02992DC0. Effect 'im'; scan result to 0A91C11A (+ semantic cell 0BF0BFB0); pointer cell 0BF0BFA0. Taint proof: pointer dereferenced only at +0xC80 (u32 technique-hash array) and +0xCF8 (u16 count). Source: target/handoff-row180-next.md.
+02992EA0	line_rpt	world72zbh [5ff1a5acf9ed:5] | Hash 0D29BC56 class 0 to 0299ADE0. Stores AX into 0B9C274A. Mounted pass 57 binding 4 requires a texel view. Lookup does not establish backing readiness.
 02992F09	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 02993094	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 029930A9	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -113639,6 +113640,7 @@ va	kind	text
 029A3605	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 029A3630	line_rpt	r53: r52-u9: called at 05B9A335 (PED late setup); its only console edge is call 01BCBCD0 at 029A36D9; return word 029A36DE is not in texfamily EXISTING_ARM_RETURNS so the native texfamily owner serves it. | [ida-queue-r52-u9.json]
 029A3639	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+029A3651	line_rpt	world72zbh [5ff1a5acf9ed:2] | Ped texture setup passes F6C3FF80 class 3 to 0299ADE0. Stores AX at 0BF6DD30. Mounted pass 57 pixel stage 1-1418 uses F249 at USER4+68h. Distinct from class 0 slot 249.
 029A36D9	line_rpt	r53: Fresh 1x1 fmt1C flag8, authored seed dword 007E0000 and tight cfg span 4; existing shared texfamily primitive. | [ida-queue-r50-r2.json]
 029A36F9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 029A37D4	line_rpt	call libc/libc __cxa_guard_acquire, NID 3GPpjQdAMTw, target ELF VA 0x8f66530
@@ -133063,11 +133065,13 @@ va	kind	text
 03305210	line_rpt	jumptable 0000000003305180 case 3
 03305220	line_rpt	jumptable 0000000003305180 default case
 03305262	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+033052D4	line_rpt	world72zbh [5ff1a5acf9ed:3] | Hash 88218418 class 0 to 0299ADE0. Result stored at 0B9AD9D8 before 12C000h allocation. Mounted pass 57 pixel shader reads A49 including dynamic texture selectors.
 03305365	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0330544C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 03305564	line_rpt	tail_jump libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 033055E2	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 03305692	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+03305704	line_rpt	world72zbh [5ff1a5acf9ed:4] | Hash E0495228 class 0 to 0299ADE0. Result stored at 0B9AD750 before 6A4h allocation. Pass 57 binding 22 requires A35.
 03305734	line_rpt	r66 [r62-w2-15] w2-15: 1700x4 raw structured child (flags 0x108); embedded view owned by the 014C9BB4 factory cut.
 03305795	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0330587C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -145630,6 +145634,7 @@ va	kind	text
 038E6EF0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038E6F6C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 038E7215	line_rpt	world65p [afdcec3f5b1f:3] | Class zero ID. InstanceCulling CS624 binding 8 is side zero A offset 90h.
+038E72AD	line_rpt	world72zbh [5ff1a5acf9ed:6] | Hash BCC5888E class 0 to 0299ADE0. Stores AX into 0BF6E8A4. Pass 57 consumes slot 66 via B table. Verify live table publication separately.
 038E8364	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038E8B15	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 038E8D5E	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850

@@ -29,7 +29,7 @@ use super::vk_record::{self, OpResources};
 #[path = "mesh_prewarm.rs"]
 pub(crate) mod mesh_prewarm;
 #[path = "mesh_samplers.rs"]
-mod mesh_samplers;
+pub(super) mod mesh_samplers;
 #[path = "mesh_frame_row.rs"]
 pub(super) mod mesh_frame_row;
 #[path = "mesh_shared_buffer.rs"]

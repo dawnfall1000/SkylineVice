@@ -13,6 +13,12 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
 
+#[path = "cascade_samplers.rs"]
+mod cascade_samplers;
+#[path = "cascade_scalar.rs"]
+mod cascade_scalar;
+#[path = "cascade_inputs.rs"]
+pub(super) mod cascade_inputs;
 #[path = "depth_bank.rs"]
 mod depth_bank;
 pub(in crate::native_geometry) use depth_bank::{material_image, material_gradient_image, TerrainTextures};

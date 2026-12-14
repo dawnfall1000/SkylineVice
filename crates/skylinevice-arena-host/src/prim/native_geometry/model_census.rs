@@ -93,6 +93,21 @@ fn mounted_model_shared_fields() -> Result<()> {
     let full = FullEffectCatalog::<()>::prepare(
         Arc::new(initial), db, initial_ids, false,
     )?;
+    // MV-07 skinned cascade, world72zbe. Preserve the mounted slot IDs
+    // and record the semantics of the other live inputs on the same pair.
+    let cascade = "ped_standard_lod_muv_alpha";
+    let selected = ready.effect(cascade).context("missing skinned cascade effect")?;
+    let link = link_graphics_pass(&ready, selected, cascade, 57, &mut |class, hash| {
+        let id = full.semantics().lookup(class, hash).map_or(0, |id| id.value());
+        if matches!(id >> 2, 35 | 49 | 66 | 84 | 143 | 150 | 249 | 284 | 1347) {
+            eprintln!("cascade slot {} class {class} hash {hash:08X}", id >> 2);
+        }
+        id
+    })?;
+    let keys = link.keys();
+    for (stage, slot, dword) in [(0, 143, 4), (0, 150, 116), (1, 284, 4), (1, 1347, 2)] {
+        ensure!(keys.contains(&SlotKey { stage, table: A, slot, dword }), "missing A{slot} at field {dword}");
+    }
     let name = "structure_lod_wetness";
     let effect = ready.effect(name).context("missing wetness effect")?;
     let link = link_graphics_pass(&ready, effect, name, 0, &mut |class, hash| {

@@ -556,6 +556,7 @@ fn descriptor_sources(
             binder::Source::GlobalSamplers => ResourceSource::Bank,
             binder::Source::GlobalSamplerCount => ResourceSource::Count,
             binder::Source::CaptureImageBank => bail!("meshlet capture is a compute-only material owner"),
+            binder::Source::CascadeMeshImage => bail!("cascade image belongs to the skinned mesh pass"),
             binder::Source::MaterialImageBank => bail!("world raster cannot supply the depth material image bank"),
             binder::Source::FourLayerImageBank { .. } => bail!("world raster cannot supply the four-layer terrain image banks"),
             binder::Source::TerrainIndirection | binder::Source::TerrainFeedback =>

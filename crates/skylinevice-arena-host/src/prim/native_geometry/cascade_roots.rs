@@ -1,0 +1,102 @@
+//! Pass 57 publications shared with the engine graphics table at context +40h.
+use super::*;
+use sv_prim::startup_reader_draws::copy_transfer::buffer_root;
+
+fn source(mem: &dyn TitleMemory, key: SlotKey) -> Result<Option<(usize, usize)>> {
+    let (semantic, cell) = match (key.table, key.slot) {
+        (Table::A, 49) => (0x0B9A_D9D8, 0x0B9A_D9E0), // 0093422F
+        (Table::A, 35) => (0x0B9A_D750, 0x0B9A_D758), // 00934323
+        (Table::B, 66) => (0x0BF6_E8A4, 0x0BF6_E8B0), // 0093439D
+        _ => return Ok(None),
+    };
+    let id = mem.u16_at(mem.global(semantic))?;
+    if id == 0 || id >> 2 != key.slot {
+        return Ok(None);
+    }
+    let object = mem.global_ptr(cell)?;
+    if object == 0 {
+        return Ok(None);
+    }
+    object
+        .checked_add(0x2f)
+        .context("cascade view address overflow")?;
+    Ok(Some((object, mem.u64_at(object + 0x28)? as usize)))
+}
+
+pub(super) fn resolve(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+) -> Result<Option<NativeBinding>> {
+    let Some((object, record)) = source(mem, key)? else {
+        return Ok(None);
+    };
+    // startup_prim_grid_roots::root_record can publish an inline auxiliary
+    // with an empty descriptor. Use the same lease and window as the skin
+    // flush. A separate view owns its own range and must resolve as written.
+    if key.table == Table::A
+        && (record == 0 || object.checked_add(0x40) == Some(record))
+        && let Some(root) = buffer_root(image, object)?
+    {
+        return Ok(Some(NativeBinding::Buffer {
+            owner: "cascade skin workspace",
+            buffer: root.buffer,
+            offset: root.base,
+            range: root.size,
+            shader_offset: 0,
+            element_stride: None,
+            format: None,
+            lease: root.lease,
+        }));
+    }
+    if record == 0 {
+        return Ok(None);
+    }
+    crate::startup_reader_chokes::resolve_binding(image, record)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn cascade_views_follow_live_semantics_and_table() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        for (table, slot, semantic, cell) in [
+            (Table::A, 49u16, 0x0B9A_D9D8, 0x0B9A_D9E0),
+            (Table::A, 35, 0x0B9A_D750, 0x0B9A_D758),
+            (Table::B, 66, 0x0BF6_E8A4, 0x0BF6_E8B0),
+        ] {
+            let key = SlotKey {
+                stage: 1,
+                table,
+                slot,
+                dword: 0,
+            };
+            let object = usize::from(slot) << 12;
+            mem.put_u64(mem.g(cell), object as u64)?;
+            mem.put_u64(object + 0x28, 0x0910)?;
+            mem.write(mem.g(semantic), &((slot + 1) << 2).to_le_bytes())?;
+            assert_eq!(source(&mem, key)?, None);
+            mem.write(mem.g(semantic), &((slot << 2) | 3).to_le_bytes())?;
+            assert_eq!(source(&mem, key)?, Some((object, 0x0910)));
+            let other = if table == Table::A {
+                Table::B
+            } else {
+                Table::A
+            };
+            assert_eq!(
+                source(
+                    &mem,
+                    SlotKey {
+                        table: other,
+                        ..key
+                    }
+                )?,
+                None
+            );
+        }
+        Ok(())
+    }
+}

@@ -138,6 +138,7 @@ fn components(
                         m,
                         tls,
                         b.object,
+                        item,
                         model.drawable,
                         model.lod,
                         model.material,

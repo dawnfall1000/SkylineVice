@@ -69092,6 +69092,7 @@ va	name	kind
 02992BD9	reference___stack_chk_guard_2992bd9	code
 02992DB1	call___stack_chk_fail_2992db1	code
 02992DCD	CallRequireEffectIm_Row180	code
+02992EA0	LookupTexelSlot1347	code
 02992EB0	RegisterDeferredDrawTechniqueProfiles	function
 02992F00	InitHeatHazeEffect	function
 02992F09	reference___stack_chk_guard_2992f09	code
@@ -69432,6 +69433,7 @@ va	name	kind
 029A3605	call_memcpy_29a3605	code
 029A3630	PedTextureBackingCreateCaller	function
 029A3639	reference___stack_chk_guard_29a3639	code
+029A3651	LookupPedClassThreeSlot249	code
 029A36D9	CreatePedFallbackSeedTexture	code
 029A36F9	call___stack_chk_fail_29a36f9	code
 029A37D4	call___cxa_guard_acquire_29a37d4	code
@@ -84394,11 +84396,13 @@ va	name	kind
 03305220	def_3305180	code
 03305250	InitializeStructuredStorageAndFxdbBindingCandidate	function
 03305262	reference___stack_chk_guard_3305262	code
+033052D4	LookupStructuredSlot49	code
 03305365	call_memcpy_3305365	code
 0330544C	call___stack_chk_fail_330544c	code
 03305564	tail_jump_memcpy_3305564	code
 033055E2	call_memcpy_33055e2	code
 03305692	reference___stack_chk_guard_3305692	code
+03305704	LookupStructuredSlot35	code
 03305795	call_memcpy_3305795	code
 0330587C	call___stack_chk_fail_330587c	code
 033058ED	tail_jump_memcpy_33058ed	code
@@ -94279,6 +94283,7 @@ va	name	kind
 038E6F6C	call___stack_chk_fail_38e6f6c	code
 038E7200	InitializeBillboardStructuredRing44	function
 038E7215	PublishBillboardStructuredRingSemantic	code
+038E72AD	LookupStructuredSlot66	code
 038E73C0	LoadCurlNoiseSettings	function
 038E74A0	InitVisualSettingSemanticIds	function
 038E8364	reference___stack_chk_guard_38e8364	code

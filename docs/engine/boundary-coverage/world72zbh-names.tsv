@@ -1,0 +1,6 @@
+va	name	kind	comment
+029A3651	LookupPedClassThreeSlot249	code	Ped texture setup passes F6C3FF80 class 3 to 0299ADE0. Stores AX at 0BF6DD30. Mounted pass 57 pixel stage 1-1418 uses F249 at USER4+68h. Distinct from class 0 slot 249.
+033052D4	LookupStructuredSlot49	code	Hash 88218418 class 0 to 0299ADE0. Result stored at 0B9AD9D8 before 12C000h allocation. Mounted pass 57 pixel shader reads A49 including dynamic texture selectors.
+03305704	LookupStructuredSlot35	code	Hash E0495228 class 0 to 0299ADE0. Result stored at 0B9AD750 before 6A4h allocation. Pass 57 binding 22 requires A35.
+02992EA0	LookupTexelSlot1347	code	Hash 0D29BC56 class 0 to 0299ADE0. Stores AX into 0B9C274A. Mounted pass 57 binding 4 requires a texel view. Lookup does not establish backing readiness.
+038E72AD	LookupStructuredSlot66	code	Hash BCC5888E class 0 to 0299ADE0. Stores AX into 0BF6E8A4. Pass 57 consumes slot 66 via B table. Verify live table publication separately.
