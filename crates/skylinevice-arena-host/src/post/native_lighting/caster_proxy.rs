@@ -295,6 +295,7 @@ pub(super) fn alternate(
     obj: usize,
     p: DrawParams,
     tls: usize,
+    camera: usize,
 ) -> Result<Option<String>> {
     // 0638A01D precedes even the early returns of 0638A060.
     let image = services::job_env()?.image;
@@ -322,7 +323,7 @@ pub(super) fn alternate(
     }
     if p.input == 1 {
         let batches = m.u32_at(tls - 0x12d0).and_then(|selector| {
-            caster_batches::candidates(m, obj, p.view_kind, selector, &methods)
+            caster_batches::candidates(m, obj, p.view_kind, selector, &methods, camera, tls)
         });
         sv_core::startup_guard_log::observe_once("alternate model ranges", obj as u64, || {
             match batches {

@@ -2,6 +2,12 @@
 //! 028A9980 and 0634FF60 at +30h/+B8h/+C0h respectively. Never call the slots.
 #[path = "carried_transform.rs"]
 pub(super) mod carried_transform;
+#[path = "alternate_parent.rs"]
+mod alternate_parent;
+#[path = "alternate_override.rs"]
+mod alternate_override;
+#[path = "member_transform.rs"]
+mod member_transform;
 use super::{DrawParams, ListStage, ProxyInvocation, TitleMemory};
 use anyhow::Result;
 use std::collections::BTreeMap;
@@ -52,6 +58,42 @@ pub(super) fn model_transform(
     transform_pair(mem, camera, [0x40, 0x80], |offset| {
         read_matrix(mem, proxy + offset)
     })
+}
+
+/// 00330780 produces the ordinary member pair before 002EB080 makes it camera-relative.
+pub(crate) fn ordinary_member_pair(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    member: usize,
+) -> Result<[u8; 128]> {
+    let pair = member_transform::ordinary(mem, member)?;
+    relative_alternate_pair(mem, camera, pair)
+}
+
+/// 0638B474/517 pass the parent pair through 0638B780 to +40h.
+/// 07D129A9 substitutes both matrices only for the inline child override.
+pub(crate) fn alternate_child_pair(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    obj: usize,
+    tls: usize,
+    item: usize,
+) -> Result<[u8; 128]> {
+    let flags = item.checked_add(0x29c).ok_or_else(|| anyhow::anyhow!("child flags overflow"))?;
+    let pair = if mem.u8_at(flags)? & 1 != 0 {
+        alternate_override::pair(mem, item)?
+    } else {
+        alternate_parent::pair(mem, obj, tls)?
+    };
+    relative_alternate_pair(mem, camera, pair)
+}
+
+fn relative_alternate_pair(
+    mem: &dyn TitleMemory,
+    camera: usize,
+    pair: [Matrix; 2],
+) -> Result<[u8; 128]> {
+    transform_pair(mem, camera, [0, 1], |index| Ok(pair[index]))
 }
 
 /// 003E8680..86BE and 003E8B98..8BAC select the first component matrix.
@@ -446,6 +488,26 @@ mod tests {
         [0., 0., 1., 0.],
         [0., 0., 0., 0.],
     ];
+
+    #[test]
+    fn member_pair_preserves_order_across_camera_sector_boundary() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_f32(0x20400, 1.)?;
+        mem.put_f32(0x20404, 2.)?;
+        mem.put_f32(0x20408, 3.)?;
+        mem.put_u32(0x2040c, 0x8000_7fff)?;
+        let mut pair = [IDENTITY; 2];
+        pair[0][3] = [4., 5., 6., f32::from_bits(0x7fff_8000)];
+        pair[1][3] = [7., 8., 9., f32::from_bits(0x8001_7ffe)];
+        let result = relative_alternate_pair(&mem, 0x20000, pair)?;
+        let expected: [[f32; 4]; 2] = [[35., -29., 3., 1.], [-26., 38., 6., 1.]];
+        for (matrix, translation) in result.chunks_exact(64).zip(expected) {
+            for (word, value) in matrix[48..].chunks_exact(4).zip(translation) {
+                assert_eq!(word, value.to_le_bytes());
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn model_transform_keeps_pair_order_scales_once_and_wraps_sectors() -> Result<()> {

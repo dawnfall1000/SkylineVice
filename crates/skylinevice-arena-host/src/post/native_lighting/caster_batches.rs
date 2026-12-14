@@ -13,6 +13,7 @@ pub(super) struct Batch {
     view: u32,
     mask: u32,
     flags: u8,
+    transform: Option<[u8; 128]>,
     models: Vec<(u16, Vec<AlternateSpan>)>,
 }
 
@@ -48,6 +49,7 @@ impl Batch {
             view,
             mask,
             flags,
+            transform: None,
             models: Vec::new(),
         };
         // 00316860 and 00309B60 both require the two mask intersections.
@@ -97,7 +99,22 @@ impl std::fmt::Display for Batch {
             self.mask,
             self.flags,
             self.models
-        )
+        )?;
+        if let Some(pair) = &self.transform {
+            let translation = |start: usize| -> [f32; 3] {
+                std::array::from_fn(|i| {
+                    let at = start + i * 4;
+                    f32::from_le_bytes(pair[at..at + 4].try_into().unwrap())
+                })
+            };
+            write!(
+                out,
+                " transform_xyz={:?}/{:?}",
+                translation(48),
+                translation(112)
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -107,13 +124,15 @@ pub(super) fn candidates(
     view: u32,
     selector: u32,
     methods: &[PendingChild],
+    camera: usize,
+    tls: usize,
 ) -> Result<Vec<Batch>> {
     let view = caster_view::selected(m, obj, view)?;
     let mut batches = Vec::new();
     for child in methods {
         for draw in &child.draws {
             let mut add = |drawable, member| -> Result<()> {
-                if let Some(batch) = Batch::select(
+                if let Some(mut batch) = Batch::select(
                     m,
                     child.item,
                     member,
@@ -123,6 +142,11 @@ pub(super) fn candidates(
                     view,
                     selector,
                 )? {
+                    batch.transform = Some(
+                        crate::native_geometry::depth_lists::depth_transform::alternate_child_pair(
+                            m, camera, obj, tls, child.item,
+                        )?,
+                    );
                     batches.push(batch);
                 }
                 Ok(())
@@ -143,7 +167,7 @@ pub(super) fn candidates(
             && route.predicate == Some(0x07d1b230)
         {
             for &member in members {
-                if let Some(batch) = Batch::select(
+                if let Some(mut batch) = Batch::select(
                     m,
                     child.item,
                     Some(member),
@@ -153,6 +177,15 @@ pub(super) fn candidates(
                     view,
                     selector,
                 )? {
+                    // 0033078F preserves the incoming pair for the sentinel.
+                    // Only the ordinary callback reads the member's +58h pair.
+                    if batch.flags & 8 == 0 || m.u32_at(member.1 + 0x38)? != u32::MAX {
+                        batch.transform = Some(
+                            crate::native_geometry::depth_lists::depth_transform::ordinary_member_pair(
+                                m, camera, member.1,
+                            )?,
+                        );
+                    }
                     batches.push(batch);
                 }
             }

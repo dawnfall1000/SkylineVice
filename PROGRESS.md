@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - Renderer entry audit and alternate transforms
+- [world72zwide](docs/engine/boundary-coverage/world62.md#alternate-transforms-and-renderer-entry-audit) covered 2,796/5,116 sites (54.65%), with 2,320 remaining. The 80-site increase comes from seven verified existing native entries on the world72zmember PE. Same-image archive audit and contract receipt passed.
+- The normal boot reached MV-08 row 36 without a complete cascade writer receipt. Six ordinary pairs selected. Parent and inline child conversion followed in the static batch. 227 focused Rust tests and 38 Python tests passed. The old observer fixture was unavailable.
+
 ### 2026-12-14 - Alternate shadow model ranges
 - [world72zaltmodel](docs/engine/boundary-coverage/world62.md#alternate-shadow-model-ranges) selected 18 ranges and 32 candidate geometries across five slice 2 proxies. Member transforms and callback state remain pending. MV-08 row 36 still requires complete cascade depth.
 - 197 focused tests passed. The staged census covered 2,716 of 5,116 sites. Strict archive accounting and the contract receipt passed across 245 logs under %TEMP%/sv-world72zaltmodel-1214.

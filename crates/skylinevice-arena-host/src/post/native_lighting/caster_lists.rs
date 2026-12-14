@@ -54,6 +54,7 @@ fn call(row: List, job: u32, index: u32, slice: u32, selector: u32) -> WorldList
 struct Sink<'a, 'ctx> {
     ctx: &'a mut JobCtx<'ctx>,
     camera: Option<&'a job::DepthProjection>,
+    camera_address: usize,
     raw: [f32; 6],
     slice: i32,
     recorded: usize,
@@ -392,7 +393,7 @@ impl NativeListSink for Sink<'_, '_> {
                     Err(e) => return Err(e),
                 }
             }
-            0x0638a010 => caster_proxy::alternate(m, obj, p, self.tls)?,
+            0x0638a010 => caster_proxy::alternate(m, obj, p, self.tls, self.camera_address)?,
             0x0634ffd0 | 0x0634fd60 => {
                 use caster_ordinary::Outcome;
                 match caster_ordinary::record(
@@ -559,6 +560,7 @@ pub(super) fn record(
             let mut sink = Sink {
                 ctx,
                 camera: projection.as_ref(),
+                camera_address: camera,
                 raw,
                 slice: slice as i32,
                 recorded,

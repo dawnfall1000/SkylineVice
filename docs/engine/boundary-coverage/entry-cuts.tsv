@@ -22,3 +22,14 @@ entry	scope	stock_prefix	reason	evidence
 01209E40	whole	554889e541574156415541545350488b	skylinevice_rotating_rows_bind_1209e40 returns directly or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
 0120ACB0	whole	554889e5415741564155415453504189	skylinevice_rotating_rows_bind_120acb0 returns directly after optional CPU phase clear or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
 0249F9E0	whole	554889e5415741564155415453504189	skylinevice_rotating_rows_bind_249f9e0 returns directly after optional CPU phase clear or refuses. No entry replay.	tools/title-startup/installers/sched/attach_ps5_rotating_rows_cut.py:CUTS/emit_thunk
+02BB3BA0	whole	554889e54157	Native decoration scene lists keep the caller lock and unlock	tools/title-startup/installers/post/attach_ps5_regular_decoration.py
+011F6070	whole	554889e54157	Begin phase tail-calls the shared native phase owner	tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py
+011F61E0	whole	554889e54157	End phase tail-calls the shared native phase owner	tools/title-startup/installers/sched/attach_ps5_render_phase_cuts.py
+0196D630	whole	554889e54157	Update camera constants through the native binding owner	tools/title-startup/installers/sched/attach_ps5_renderer_context_cuts.py
+011E0630	whole	554889e54157	Reset camera and default constants through the native binding owner	tools/title-startup/installers/sched/attach_ps5_renderer_context_cuts.py
+000B55E0	whole	554889e54157	C25 frame owner returns or refuses without replay	tools/title-startup/installers/sched/attach_ps5_c25_frame.py
+040A7040	whole	554889e54157	Context-only camera cache entry returns after native cache touch	tools/title-startup/installers/frame/attach_ps5_camera_cache_cuts.py
+03837D00	partial	554889e54157	Unclaimed views resume at 03837D06	tools/title-startup/installers/post/attach_ps5_native_post.py
+011F7180	partial	554889e54157	Device-owned spans replay at 011F7186	tools/title-startup/installers/frame/attach_ps5_cmd_recorders.py
+00920B80	partial	554889e54157	Unclaimed scheduled dispatch resumes at 00920B88	tools/title-startup/installers/prim/attach_ps5_menu_emitters.py
+0197A7F0	partial	554157415653	Unclaimed configuration resumes at 0197A7F6	tools/title-startup/installers/sched/attach_ps5_row180_passtables.py
