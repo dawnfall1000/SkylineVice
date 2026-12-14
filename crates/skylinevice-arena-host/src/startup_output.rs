@@ -127,7 +127,7 @@ mod startup_map_warmup;
 #[path = "post/startup_lod_lights_effect.rs"]
 pub(crate) mod startup_lod_lights_effect;
 #[path = "post/startup_lod_lights_configs.rs"]
-mod startup_lod_lights_configs;
+pub(crate) mod startup_lod_lights_configs;
 #[path = "sched/startup_trail_intersect.rs"]
 mod startup_trail_intersect;
 #[path = "effects/startup_output/startup_trail_geometry.rs"]

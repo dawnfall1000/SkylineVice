@@ -63,7 +63,19 @@ pub(super) fn record_im_records(ctx: &mut JobCtx<'_>, records: u32) -> Result<u3
     // name (AGENTS: record independent ready draws, log skipped draws with the reason); the
     // stock continuation (036B8D8B) still runs. Nothing is reported as recorded.
     match super::im_records::record_im_records(ctx, records) {
-        Ok(receipt) => Ok(u32::try_from(receipt.summary.draws.iter().sum::<usize>()).unwrap_or(u32::MAX)),
+        Ok(receipt) => {
+            if !receipt.skipped.is_empty() {
+                log_once("mv15-im-records-skipped", || {
+                    format!(
+                        "MV-15 im records: {} of {} draws not recorded (CPU camera stores and row 258 ran in stock order): {}",
+                        receipt.skipped.len(),
+                        receipt.summary.records,
+                        receipt.skipped.join("; ")
+                    )
+                });
+            }
+            Ok(receipt.recorded)
+        }
         Err(error) => {
             log_once("mv15-im-records-omitted", || {
                 format!("MV-15 im records: {records} selected records omitted (draws not recorded): {error:#}")
@@ -114,10 +126,12 @@ pub trait LightingBackend {
     /// MV-15 horizon prelude recorder (`horizon_lights::LiveRecorder` live).
     fn horizon_lights(
         &mut self,
+        ctx: &mut JobCtx<'_>,
+        image: usize,
         request: &HorizonRequest,
         ops: &[horizon_lights::HorizonOp],
     ) -> Result<HorizonOutcome> {
-        horizon_lights::LiveRecorder.record(request, ops)
+        horizon_lights::LiveRecorder.record(ctx, image, request, ops)
     }
 }
 
@@ -227,7 +241,7 @@ pub fn execute(
                         horizon_lights::describe(&request)
                     )
                 });
-                match backend.horizon_lights(&request, &ops)? {
+                match backend.horizon_lights(ctx, image, &request, &ops)? {
                     HorizonOutcome::Recorded { dispatches, draws } => {
                         anyhow::ensure!(
                             dispatches == 1 && draws == 1,

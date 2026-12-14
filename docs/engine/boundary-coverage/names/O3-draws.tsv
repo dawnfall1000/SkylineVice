@@ -1,0 +1,7 @@
+va	name	kind	comment
+036B6C7B	MV15_ScissorInsetFromFraction	code	O3: inset of the range-81 scissor when [0BF6DF1D]==1: t=clamp01(f + [09C7C534]/H) (0 when f==[09C7A2DC]), y=round_half_away(t*H), x=trunc((float(W)&[rsp+0xD0])+0.5), rect=(x,y,W-2x,H-2y); native range81_targets::inset_rect
+0BF6DF14	g_MainViewScissorInsetFraction	data	O3: float read at 036B6C87 by the range-81 scissor inset [I role: vertical inset fraction]
+09C7BE20	k_SignMaskF32_0x80000000	data	O3: dword 0x80000000 broadcast into [rsp+0xD0] at 036A65ED/036A65FE; masks float(W) at 036B6CC6 (x inset is then trunc(+-0+0.5)=0)
+036B7E0E	MV15_ImBoxInlineWorldSetter	code	O3: shape-0 inline copy of 011DE310 (036B7E0E..036B82E5): same stores incl. w forcing, T publish, row-260 K tail, C+0x715=0; native set_camera_world with im_records::world_matrix
+036B8498	MV15_ImShape2WorldMatrix	code	O3: shape 2 builds rows basis_i*extent_i (+0 fma terms) and centre into rsp+0x380, then 011DE310 (036B8564) and 01987310 BF00F40 (036B858D)
+036B877F	MV15_ImRow258Guard	code	O3: row 258 guard for shapes 0..3: if C[0x715]==0 ActivateViewportCameraConstants(C, identity) (036B8A5F); C[0x715]=1 (036B879D); kind>3 enters at 036B87A5

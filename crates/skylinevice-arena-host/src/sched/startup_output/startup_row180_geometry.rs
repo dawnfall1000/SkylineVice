@@ -72,6 +72,11 @@ impl Row180Geometry {
         self.index.handle()
     }
 
+    /// The two buffer leases, for a job recording's `retain` (through its fence).
+    pub(crate) fn leases(&self) -> [crate::startup_reader_chokes::Lease; 2] {
+        [self.vertex.clone(), self.index.clone()]
+    }
+
     /// Binding uses 24-byte vertex records and UINT16 indices. Keep these
     /// references through the submission fence, including across teardown.
     pub(crate) fn retain_for_recording(

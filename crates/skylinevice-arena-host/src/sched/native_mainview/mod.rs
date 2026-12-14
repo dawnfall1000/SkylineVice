@@ -143,7 +143,7 @@ mod water_raster;
 pub(crate) mod water_raster_sets;
 pub(crate) mod water_raster_draw;
 pub(crate) mod water_raster_fixed;
-mod water_raster_access;
+pub(crate) mod water_raster_access;
 pub(crate) mod water_raster_resources;
 mod water_raster_bank;
 mod water_raster_inputs;
