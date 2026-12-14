@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - VS5146 fixed samplers
+- Linked the [pass 23 sampler requests](docs/engine/boundary-coverage/world62.md#alternate-cascade-child-selection) to the mesh registry. Restore all claims on publication failure. Staging, 99 focused tests and both mounted tessellation tests passed. Zword revision 99 follows six regenerated functions and eight refreshed query slots.
+- r54sam through r54samd retained 2,400 uncovered sites. Slice 2 recorded 508, 508, 509 and 505 draws. No list 7 selection, so live sampler writes remain unverified. Loading artwork in target/r54samd-frame.png. MV-08 stopped before CS131 and world submission in target/ps5-kyty-r54samd.log.err.
+
 ### 2026-12-14 - Alternate shadow child selection
 - [Range 54](docs/engine/boundary-coverage/world62.md#alternate-cascade-child-selection) now preserves individual children and selected model lists. Staging and 95 focused tests passed. Seven sites verified in canonical IDA. Both censuses retained 2,400 uncovered sites.
 - r54alt hit the frame watchdog at 08BD3A40. r54altb reached the positive-radius and ordinary member paths and resolved six VS5146 bindings per bin. See target/ps5-kyty-r54altb.log.err. Loading stars visible. Alternate draws remain pending and MV-08 stopped before CS131 and world submission.

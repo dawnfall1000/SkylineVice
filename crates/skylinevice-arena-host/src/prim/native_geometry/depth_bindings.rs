@@ -183,8 +183,24 @@ pub(super) fn shadow_bins(
     let program = mesh_route::depth_program(device.handle(), enabled, pass, selector, relative, false)?;
     let (link, mut plan) = linked_plan(pass, &program)?;
     let mut writes = terrain_banks::claim_shadow(pass.image, &mut plan, &program.pass)?;
-    let inputs = shadow_inputs::resolve(pass.image, geometry, &plan);
+    let mut inputs = shadow_inputs::resolve(pass.image, geometry, &plan);
     writes.extend(inputs.writes);
+    // Claim removes the owner entries before registry publication is checked.
+    // Commit those removals only with the complete set of sampler writes.
+    let original_claims = plan.owner_claims.clone();
+    let samplers = (|| -> Result<_> {
+        let user = PassUserData::from_link_bytes(link.user)?;
+        let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
+        let fixed = mesh_route::mesh_samplers::claim(&user, &mut plan, &programs)?;
+        mesh_route::mesh_samplers::writes(pass.image, &device, &fixed)
+    })();
+    match samplers {
+        Ok(verified) => writes.extend(verified),
+        Err(error) => {
+            plan.owner_claims = original_claims;
+            inputs.errors.push(format!("shadow fixed global samplers: {error:#}"));
+        }
+    }
     let mut lease = None;
     crate::native_mainview::services::with_job_recording(&mut |rec| {
         let frame = rec.key.context("missing shadow frame generation")?;

@@ -435,7 +435,8 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
         *ids.entry((class, hash)).or_insert(next << 2)
     })?;
     let user = PassUserData::from_link_bytes(link.user)?;
-    let plan = binder::plan_with_inline(&user, &link.keys(), &[stage.program()])?;
+    let programs = [stage.program()];
+    let mut plan = binder::plan_with_inline(&user, &link.keys(), &programs)?;
     let linked = plan.stage(stage.flags)?;
     let code = binder::relocate(&stage.lowered.spirv, &linked.remap, linked.push_offset)?;
     validate_stage(&code).context("VS5146 linked")?;
@@ -454,6 +455,36 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
         assert_eq!((slot.stage, slot.table, slot.dword, slot.slot), (0, table, byte / 8, id >> 2));
     }
     assert!(terrain_banks::shadow_destinations(&plan, &mesh, |_, _| 0).is_err());
+    // The global sampler owner consumes three fixed slots. The runtime
+    // image array, its count and both immutable samplers keep their owners.
+    let relocated = |original| {
+        linked.remap.iter().find(|(src, _)| *src == original).unwrap().1
+    };
+    let mut expected = [(20, 64), (21, 67), (24, 66)].map(|(src, slot)| {
+        let desc = stage.lowered.descriptors.iter().find(|d| d.binding == src).unwrap();
+        (relocated(src), slot, desc.detail == sv_shader::BindingDetail::ComparisonSampler)
+    });
+    for src in [22, 23] {
+        let binding = relocated(src);
+        let row = plan.bindings.iter().find(|b| b.binding == binding).unwrap();
+        assert!(row.immutable.is_some());
+    }
+    let bindings = plan.bindings.clone();
+    let mut remaining = plan.owner_claims.clone();
+    remaining.retain(|(flags, claim)| {
+        *flags != stage.flags || ![20, 21, 24].iter().any(|src| claim.starts_with(&format!("binding {src}: ")))
+    });
+    let mut claimed = super::mesh_samplers::claim(&user, &mut plan, &programs)?;
+    claimed.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(claimed, expected);
+    assert_eq!(plan.bindings, bindings);
+    assert_eq!(plan.owner_claims, remaining);
+    for (src, kind) in [(9, "RuntimeSampledImageArray"), (25, "RuntimeSampledImageCount")] {
+        assert!(plan.owner_claims.iter().any(|(flags, claim)| {
+            *flags == stage.flags && claim.starts_with(&format!("binding {src}: ")) && claim.contains(kind)
+        }), "missing VS5146 {kind} claim");
+    }
     Ok(())
 }
 
