@@ -3653,3 +3653,25 @@ In the mounted full FXDB, trunk_wind pass 37 selects side records 3, 24 and 7. t
 | 2 | F84 9666C6BD | Match the current material and its record size. |
 | 0 | A101 922C726E, A241 1039F333, A2 06AD2A7A, A227 D108AEFF, A146 6E8725E4 | Trace A101 at qword 96. Check the existing A2/A227 record rings and A146 material row. |
 | 0 | B228 F7387DD4, B229 E062C39C, B230 DAD2FAE4, B231 C544DEA7, B232 C5774A20, B234 1A594EFF, B236 684D8D30, B237 9B033D40, B239 9F89B68B, B24 9970316D | mesh_shared_texture has a B228 resolver. Check view dimensions, current generation and read barriers for every image. |
+
+## world72zdc component shadow draws
+
+Job 23 reaches 003E85D0 at list offsets 13 and 16. The slot at vtable +1A8 resolves to 063798F0. The shadow route shares the component model walk and native D16 recorder with the earlier prepass. Preserve the active list profile and fixed state, including changes by previous passes. Each iteration at 0637A2EF owns one component. Record a component only when every selected pass has complete inputs and a pipeline. Any pending component still prevents the slice from being delivered to the consumer.
+
+The [component selection sites](world72zda-verify.tsv) and [comments](world72zda-names.tsv) distinguish two switches. Job 23 reads TLS minus 1304h, the slice number. A nonzero value and mode bit 4 select the first raw matrix at +1A0h. Otherwise use +160h. The second matrix stays at +1E0h. Both mode bits 1 and 3 select state +8F8h instead of +220h. Read the minimum LOD at state+CC and the skinned texel view at state+20h. Slice zero verifies only the +160h matrix route.
+
+On world72zda the first selected batch resolved 13 models but the old binder demanded a pixel shader. The full mounted archive shows five mesh-only variants of pass 67. Each has no scalar user value, a meshlet base at word 10 and three relocated stride fields starting at 11. The paired prepass retains its pixel and material bindings.
+
+| Mesh ordinal | Code hash | Pass 67 effects |
+|---|---|---|
+| 1317 | 574709bbec37b858 | ped_standard_lod_muv |
+| 1523 | a125bf6dfdb85755 | ped_standard_lod_skin |
+| 1423 | 2bfe595eeb23acb7 | ped_standard_lod_head |
+| 1631 | a89b52b3945abec8 | ped_standard_muv_anisotropy_sheen |
+| 1228 | 9dcbf3a82c5350d6 | ped_standard_muv and ped_standard_muv_blendshape |
+
+World72zdb showed the only unresolved descriptor for 11 packets was A87. The [pool sites](world72zdc-verify.tsv) and [role notes](world72zdc-names.tsv) show how 00925400 binds class-zero C77B9D70. The pool owner points at the aligned data at +10h. Its qword stride at +28h must match 0C02EFA0. Keep the exact live count from 0C02EF98, validate the entire span against the mode-two allocation and share the captured storage only for the same frame, device, arena generation and source. IDA represents 0C02EFA0 inside the item at 0C02EF98, so the stride role is annotated on that head.
+
+World72zdc passed the stage and depth gates and reached epoch 1275. The host retained 1,344,000 bytes for 1,050 component records at stride 1,280. It recorded **11 component draws** in the **85 total shadow draws** on slice 0. Job 65 recorded 959 depth draws and 18,647 groups. Culling produced 6,260 phase 35 and 8,385 phase 22 indirect rows. Job 23 at 011EEE70 still refused the incomplete slice before world submission. The capture showed loading art. The focused release suites passed 958 tests with 17 ignored. Logs and capture are local under target/ps5-kyty-world72zdc.log.err, target/world72zdc/input-tests.log and target/world72zdc-frame.png.
+
+Four component models remained pending. Item 2 needs F130, A833 and A832. Follow 05C4DE11 into 06037580, including the absent entry case. Items 9, 10 and 13 need their shared rotating A146, A2/A227 ripple rows, paired runtime image array and count, A241 and fixed images. Match these against the wind pass above. The other pending callbacks were 9 ordinary model calls, 7 billboard calls and 42 array calls. These counts vary by frame. Submission, GPU completion and visible world pixels remain unverified.

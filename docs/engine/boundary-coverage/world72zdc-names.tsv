@@ -1,0 +1,15 @@
+va	name	kind	comment
+00925400	BindComponentRecordPool	function	Load class-zero C77B9D70 and bind owner+10 with count times stride from 0C02EF98 and 0C02EFA0. Pass 67 mesh stages read this semantic at global qword 76.
+037C9790	InitializeComponentRecordPool	function	Place the free list at the aligned cursor from BF8F5D8 plus BF6EC18. Store record size at owner+28. Related allocation at 037C9857.
+037C9857	PublishComponentRecordPool	code	Publish owner to 0C02EF88. Consumers use owner+10 as the start of the selected storage range.
+038D758E	RegisterComponentPoolSemantic	code	Store the class zero lookup of C77B9D70. Live slot A87 in world72zdb.
+0653C425	ResolveComponentRecordIndex	code	Compute index relative to owner+10 using owner+28 as stride. Store at object+BC and copy 500h bytes from object+22C.
+0C02EF88	g_ComponentRecordPoolOwner	data	Owner installed at 037C9857, read by 00925400 and 0653C425.
+0C02EF90	g_ComponentRecordAlignedBase	data	Absolute aligned address stored at 037C97E9, used to initialize the free list.
+0C02EF98	g_ComponentRecordCapacity	data	Qword count for the C77B9D70 storage range.
+0C02EFA0	g_ComponentRecordStride	data	Qword 500h at 038D7678, supplied to 009252B0 by 00925400.
+0C02C040	g_ComponentRecordSemantic	data	Class zero C77B9D70 published at 038D758E.
+05C4DE11	BindSelectedComponentAuxiliaryViews	code	Pass optional resource from the 22-bit index at component+0C8 plus lane times four. 3FFFFFh means absent. See 06037580.
+06037580	SelectComponentAuxiliaryViews	function	Conditional publication of class-zero C5F7466B and 53D2BD29. For the latter, the fallback at 060376B3 follows second argument +10 then +28 or null. Exact resource semantics pending.
+02997223	RegisterComponentAuxiliarySemantic	code	Class zero C5F7466B from 02997209. Pass 67 mesh 1423 side 1 qword 4 resolves to A833.
+0299724C	RegisterComponentViewSemantic	code	Class zero 53D2BD29 from 0299722F. Pass 67 mesh 1423 side 1 qword 12 resolves to A832.

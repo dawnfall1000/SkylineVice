@@ -18,6 +18,12 @@ const LOD_TABLE_BYTES: u64 = 125 * 16;
 const EXTRA: u32 = 0x0E63_9E18;
 const EXTRA_BYTES: u32 = 0x0E63_9E20;
 const EXTRA_SEMANTIC: u32 = 0x0E63_9EB8;
+const SKIN_ID: u32 = 0x0C02_C040;
+const SKIN_OWNER: u32 = 0x0C02_EF88;
+const SKIN_DATA: u32 = 0x0C02_EF90;
+const SKIN_COUNT: u32 = 0x0C02_EF98;
+const SKIN_STRIDE: u32 = 0x0C02_EFA0;
+const SKIN_BYTES: u32 = 0x500;
 const ROW_OWNERS: u32 = 0x0BF8_F478 + 8;
 const ROW_READ_IDS: u32 = 0x0BF8_F608 + 8;
 const ROW_COUNT: usize = 24;
@@ -85,6 +91,7 @@ struct SnapshotReceipt {
 
 // CS624 b3 and VS6257 PC50C read the same 48-byte snapshot.
 static EXTRA_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
+static SKIN_RECEIPTS: Mutex<Vec<SnapshotReceipt>> = Mutex::new(Vec::new());
 
 // Both draw paths read the same free lists. PS2208 reads two rows in one
 // pass, so keep receipts per ordinal. Unused rows allocate no storage.
@@ -212,14 +219,70 @@ pub(crate) fn model_geometry_row(
     draw_row(image, rec, slot, &mem, &source, memory, limits).map(Some)
 }
 
-pub(crate) fn caster_row(image:usize, rec:&Recording<'_>, slot:u16)->Result<Option<(BufferSlice,u32)>> {
-    if let Some(extra)=model_extra(image,rec,slot)? {
-        return Ok(Some((extra,48)))
+// 038D757B..758E publishes the live class-zero ID of C77B9D70.
+// 00925400 reads the same owner +10h and qword count/stride that
+// 037C9790..9857 initializes. 0653C425..457 fills a full 0x500-byte record.
+fn skin_span(mem: &dyn TitleMemory, slot: u16) -> Result<Option<Span>> {
+    if !matches_slot(mem, SKIN_ID, slot)? {
+        return Ok(None);
     }
-    let mem=title(image)?;
-    let Some(source)=geometry_row(&mem,slot)? else{return Ok(None)};
-    let stride=source.layout.stride;
-    Ok(proxy_geometry_row(image,rec,slot)?.map(|row|(row,stride)))
+    let owner = mem.global_ptr(SKIN_OWNER)?;
+    ensure!(
+        owner >= 0x10000 && owner.checked_add(0x30).is_some(),
+        "invalid C77B9D70 owner {owner:#x}"
+    );
+    let address = usize::try_from(mem.u64_at(owner + 0x10)?)?;
+    let aligned = mem.global_ptr(SKIN_DATA)?;
+    let stride = mem.u64_at(mem.global(SKIN_STRIDE))?;
+    let owner_stride = mem.u64_at(owner + 0x28)?;
+    let count = mem.u64_at(mem.global(SKIN_COUNT))?;
+    ensure!(
+        address != 0 && address == aligned && count != 0
+            && stride == u64::from(SKIN_BYTES) && owner_stride == stride,
+        "C77B9D70 owner={owner:#x} data={address:#x} published={aligned:#x} count={count} stride={stride} owner_stride={owner_stride}"
+    );
+    let bytes = count.checked_mul(stride).context("C77B9D70 capacity overflow")?;
+    address.checked_add(usize::try_from(bytes)?).context("C77B9D70 address overflow")?;
+    Ok(Some(Span { owner, address, bytes, stride: SKIN_BYTES }))
+}
+
+pub(crate) fn caster_row(
+    image: usize,
+    rec: &Recording<'_>,
+    slot: u16,
+) -> Result<Option<(BufferSlice, u32)>> {
+    if let Some(extra) = model_extra(image, rec, slot)? {
+        return Ok(Some((extra, 48)));
+    }
+    let mem = title(image)?;
+    if let Some(span) = skin_span(&mem, slot)? {
+        let key = SnapshotKey {
+            image,
+            device: rec.device.handle(),
+            frame: rec.key.context("missing caster C77B9D70 frame")?,
+        };
+        let arena = mode2_geometry(image).context("missing caster mode-two arena")?;
+        // Check the whole pool against one bank before reusing a frame receipt.
+        arena.resolve(span.address, span.bytes)
+            .with_context(|| format!("caster C77B9D70 outside mode-two arena {span:?}"))?;
+        let (memory, limits) = recording_properties(rec)?;
+        let mut receipts = SKIN_RECEIPTS.lock().unwrap_or_else(|e| e.into_inner());
+        let buffer = row_snapshot(&mut receipts, key, span, arena.generation(), || {
+            let buffer = upload(&arena, rec.device, &memory, &limits, &span)
+                .with_context(|| format!("caster C77B9D70 A{slot} {span:?}"))?;
+            let handle = buffer.handle();
+            sv_core::startup_guard_log::observe_once("caster skin snapshot", 0xC77B_9D70, || {
+                format!("C77B9D70 A{slot} {span:?} mode2 generation={} buffer={handle:?} frame={:?}",
+                    arena.generation(), key.frame)
+            });
+            Ok((handle, Arc::new(buffer)))
+        })?;
+        return Ok(Some((buffer, span.stride)));
+    }
+    let Some(source) = geometry_row(&mem, slot)? else { return Ok(None) };
+    let (memory, limits) = recording_properties(rec)?;
+    let buffer = draw_row(image, rec, slot, &mem, &source, &memory, &limits)?;
+    Ok(Some((buffer, source.layout.stride)))
 }
 
 pub(crate) fn proxy_geometry_row(
@@ -229,8 +292,15 @@ pub(crate) fn proxy_geometry_row(
 ) -> Result<Option<BufferSlice>> {
     let mem = title(image)?;
     let Some(source) = geometry_row(&mem, slot)? else { return Ok(None) };
-    let (memory, limits) = crate::vk_device::with_startup_device(|instance, physical, device| {
-        ensure!(device.handle() == rec.device.handle(), "proxy geometry recording device mismatch");
+    let (memory, limits) = recording_properties(rec)?;
+    draw_row(image, rec, slot, &mem, &source, &memory, &limits).map(Some)
+}
+
+fn recording_properties(
+    rec: &Recording<'_>,
+) -> Result<(vk::PhysicalDeviceMemoryProperties, vk::PhysicalDeviceLimits)> {
+    crate::vk_device::with_startup_device(|instance, physical, device| {
+        ensure!(device.handle() == rec.device.handle(), "geometry recording device mismatch");
         // SAFETY: this physical device belongs to the active recording device.
         Ok(unsafe {
             (
@@ -238,8 +308,7 @@ pub(crate) fn proxy_geometry_row(
                 instance.get_physical_device_properties(physical).limits,
             )
         })
-    })?;
-    draw_row(image, rec, slot, &mem, &source, &memory, &limits).map(Some)
+    })
 }
 
 fn draw_row(
@@ -532,6 +601,53 @@ mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
     use ash::vk::Handle;
+
+    fn skin_pool() -> Result<FakeMemory> {
+        let mut mem = FakeMemory::default();
+        mem.write(mem.g(SKIN_ID), &(87u16 << 2).to_le_bytes())?;
+        mem.put_u64(mem.g(SKIN_OWNER), 0x20000)?;
+        mem.put_u64(mem.g(SKIN_DATA), 0x40000)?;
+        mem.put_u64(mem.g(SKIN_COUNT), 3)?;
+        mem.put_u64(mem.g(SKIN_STRIDE), 0x500)?;
+        mem.put_u64(0x20010, 0x40000)?;
+        mem.put_u64(0x20028, 0x500)?;
+        Ok(mem)
+    }
+
+    #[test]
+    fn caster_skin_pool_uses_the_live_id_and_absolute_data_pointer() -> Result<()> {
+        let mut mem = skin_pool()?;
+        let span = Span { owner: 0x20000, address: 0x40000, bytes: 0xf00, stride: 0x500 };
+        assert_eq!(skin_span(&mem, 87)?, Some(span));
+        mem.write(mem.g(SKIN_ID), &(88u16 << 2).to_le_bytes())?;
+        assert_eq!(skin_span(&mem, 87)?, None);
+        assert_eq!(skin_span(&mem, 88)?, Some(span));
+        mem.put_u64(0x20010, 0x40100)?;
+        assert!(skin_span(&mem, 88).is_err());
+        mem.write(mem.g(SKIN_ID), &[0, 0])?;
+        assert_eq!(skin_span(&mem, 0)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn caster_skin_pool_checks_qword_strides_and_capacity_before_upload() -> Result<()> {
+        let globals = FakeMemory::default();
+        for (address, value) in [
+            (0x20028, 0x1_0000_0500),
+            (globals.g(SKIN_STRIDE), 0x1_0000_0500),
+            (globals.g(SKIN_COUNT), 0),
+            (globals.g(SKIN_COUNT), u64::MAX),
+        ] {
+            let mut mem = skin_pool()?;
+            mem.put_u64(address, value)?;
+            assert!(skin_span(&mem, 87).is_err());
+        }
+        let mut mem = skin_pool()?;
+        mem.put_u64(mem.g(SKIN_DATA), u64::MAX - 0xeff)?;
+        mem.put_u64(0x20010, u64::MAX - 0xeff)?;
+        assert!(skin_span(&mem, 87).is_err());
+        Ok(())
+    }
 
     fn draw_rows() -> Result<FakeMemory> {
         let mut mem = FakeMemory::default();

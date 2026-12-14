@@ -370,6 +370,7 @@ va	kind	text
 00924760	func_rpt	rmap r63: rmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 009249E1 RW/pointee_indexed 0E3BED98)\nrmap[sweep-00|inferred] grcore.memory: renderer grcore.memory function; refs RendererLegacyStorageSize0@0E63A770 (evidence: refs RendererLegacyStorageSize0@0E63A770; refs RendererLegacyStorageSize1@0E63A778; accesses renderer-context fields +0x12118,+0x12138,+0x1213C,+0x12140 | vtable/table member @09ED2AE0)\nworld67g [23deaddba3b3:2] | Shared context setup includes free-list rows, E9DA8713 at 00924A0F and 63D679FF at 00924D63. Each 48-byte instance source has a distinct allocation.
 009252B0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function (placeholder name: role not decompiled) (evidence: called by AcbDispatchScheduledComputeBatch@0634E710 | graph-neighbour renderer seeds 0634E710)\nworld65q [ad752b7e6335:9] | Nonzero ID selects 01342DE0 with address, byte length, stride and zero format then releases the prior slot reference.
 009252F0	func_rpt	rmap r63: rmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x1E3E0 (evidence: accesses renderer-context fields +0x1E3E0)
+00925400	func_rpt	world72zdc [164099541526:2] | Load class-zero C77B9D70 and bind owner+10 with count times stride from 0C02EF98 and 0C02EFA0. Pass 67 mesh stages read this semantic at global qword 76.
 00925A50	func_rpt	world65v [308903cea18a:2] | Class zero reads include hash 4F7B90DF backing 0BF8F380 and E836D48C ring 0BF71C20. Mounted InstanceCulling CS629 and CS639 bindings 7 and 5.
 00925FE0	func_rpt	world70k [17f3cd0c5c50:6] | 02349EDC. Rotating BF69CD8 texture, optional BF68D88 triplet, then 0616FA20, 025E9DE0(false), active water view callback and graphics B3F3DD0 raw record.
 00926570	func_rpt	rmap r63: rmap[sweep-00|inferred] render.post: renderer render.post function; refs TemporalReconstructionInputReference08@0BF1A428 (evidence: refs TemporalReconstructionInputReference08@0BF1A428 | graph-neighbour renderer seeds 0369E590)
@@ -2952,6 +2953,7 @@ va	kind	text
 03745390	func_rpt	rmap r63: rmap[agc-device|verified] render.scene: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 0026A900 RendererCopyRegion, 01989580 PrepareSelectedRenderTargets; 1 callers)\nrmap[sweep-34|verified] render.streaming-gpu: Prepares terrain warmup and invokes the mip-zero compression compute path (evidence: ELF FDE 0967074C; 0354A300 calls 03745390; 03745536 calls 03745CE0 RunTextureCompressionMipComputeJob; immediate adjacency before the compute body)
 03745CE0	func_rpt	rmap r63: rmap[agc-device|verified] grcore.texture: depth-1 caller of AGC-calling layer (evidence: calls direct AGC caller(s) 00090520 PublishTransientShaderConstantRecord, 0026A900 RendererCopyRegion, 00920B80 RecordScheduledItemComputeDispatch; 3 callers)\nrmap[sweep-34|inferred] render.streaming-gpu: RunTextureCompressionMipComputeJob (evidence: ELF FDE 09A67640; analyst label RunTextureCompressionMipComputeJob at function entry 03745CE0)
 0374D1C0	func_rpt	rmap r63: rmap[sweep-34|inferred] grcore.texture: PopulateTextureAndSamplerCpuBlock (evidence: ELF FDE 0966A640; analyst label PopulateTextureAndSamplerCpuBlock at function entry 0374D1C0)
+037C9790	func_rpt	world72zdc [164099541526:3] | Place the free list at the aligned cursor from BF8F5D8 plus BF6EC18. Store record size at owner+28. Related allocation at 037C9857.
 037D4110	func_rpt	rmap r63: rmap[effects|inferred] render.scene: Compares drawable/material shader-effect name hashes: decoration(8AEC7A02) (evidence: imm hash at 037D4F32)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09192B28; call 037D5130 at 037D4131 (RegisterRetailKeyedShutdownEntry))
 037E7400	func_rpt	rmap r63: rmap[phases|verified] render.phase: TopDownCascadeRenderPhase vslot 14 of 0A1BAD20 (evidence: slot14 (+0x70): called last per phase in SchedulerRegistryLoop 0627E283; impls enqueue a 48-byte job {viewport,callback,this,typeId<<32,seq} on ring qword_E6B70A0)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09672810; 81 decoded instructions; push rbp, mov rbp rsp, push r14, push rbx)\nr340 [renderer-decomp/names-queue.tsv] Role/alias: PhaseSlot_EnqueueJobType41_00. | vtable-slot function enqueuing render job type 41 (fn 0198D4A0) onto RenderJobQueue; vtable slot cell A1BAD90 (static, observed via RELA) [rdecomp top-phase]
 03817A40	func_rpt	rmap r63: rmap[vtables|verified] not-renderer: existing slot method ParseRetailMountedTtpfCpuData (evidence: R_X86_64_RELATIVE 0A1CAF20 (vptr 0A1CAF10+10); 1 slot occurrences)\nrmap[sweep-34|inferred] not-renderer: ParseRetailMountedTtpfCpuData (evidence: ELF FDE 096E255C; analyst label ParseRetailMountedTtpfCpuData at function entry 03817A40)
@@ -3794,6 +3796,7 @@ va	kind	text
 05C84440	func_rpt	r340 [renderer-decomp/names-queue.tsv] | Tail-jumps to 002F9C70 after sub_920E20(ctx,&fs:-0x126C,1,0); vtable slots 0F3EC070/0F3EC088. chunk10 [rdecomp chunk10]
 05D459A0	func_rpt	rmap r63: rmap[sweep-3e|verified] render.ui: virtual method; slot +0x40 of vtable 0A154EC0 (+3 more vtables) (evidence: slot +10 of vtable 0A3E5E80 sweep-70:; slot +10 of vtable 0A3E5EC0 sweep-70:; size 9; 0 callers)
 05E20430	func_rpt	rmap r63: rmap[sweep-3e|inferred] render.present: existing analyst name (evidence: name HdrFlagListener_064B1A73; size 15; 0 callers)
+06037580	func_rpt	world72zdc [164099541526:13] | Conditional publication of class-zero C5F7466B and 53D2BD29. For the latter, the fallback at 060376B3 follows second argument +10 then +28 or null. Exact resource semantics pending.
 06047E50	func_rpt	reconcile_20261211 [8c62022f45f6] | Static role/alias: RebuildEntityProxySource. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified
 06089790	func_rpt	rmap r63: rmap[sweep-60|inferred] grcore.shader: Prepare breakable-glass shader effect variants (evidence: Direct refs 09C53AEA glass_breakable_crack, 09C53B00 glass_breakable, 09C5855E standard_glass_breakable; direct 0608983E>08F67840 plt_memcpy_8f67840, 06089876>005D0100 RetailTlsAllocatorAllocate, 060898D9>003A4CA0 Retail)
 0608F250	func_rpt	rmap r63: rmap[sweep-60|inferred] render.water: Publish water settings mode flags (evidence: Existing IDA PublishWaterSettingsModeFlags; 0x25-byte body; data 0608F259>0E545A8C, 0608F260>0E546050; ELF FDE 09637D58, IDA end 0608F275; [0608F250,0608F275); 9 decoded instructions)
@@ -113477,6 +113480,8 @@ va	kind	text
 02996EC6	line_rpt	r28: Stores class-1 semantic lookup (0xA3014370) to 0C142738; adjacency to InstanceCulling declaration does not prove selected effect. [ida-queue-r28-u4.json]
 02996EE2	line_rpt	CallRequireEffectInstanceCulling_Row180. Static inference from stock code. Effect 'InstanceCulling'; scan to 0BF6EC50..54 bytes, pointer cell 0BF6EC48; chain 064D7FC1 -> 02996CE0. Source: target/handoff-row180-next.md.\nr108 [symtab] Role/alias: Row180NextInstanceCulling. symtab: sched/attach_ps5_row180_next.py:44 (0x02996EE2 ELF VA)
 0299701D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+02997223	line_rpt	world72zdc [164099541526:14] | Class zero C5F7466B from 02997209. Pass 67 mesh 1423 side 1 qword 4 resolves to A833.
+0299724C	line_rpt	world72zdc [164099541526:15] | Class zero 53D2BD29 from 0299722F. Pass 67 mesh 1423 side 1 qword 12 resolves to A832.
 0299733D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0299736D	line_rpt	RequireRetailDistantObjectsEffect. Stock required lookup and singleton producer. Mounted key 0x26A26F2B and ordinal 51, seven techniques and eight passes.
 02997372	line_rpt	PublishRetailLegacyDistantObjectsEffect. Static stock pointer store. The live native declaration did not populate this legacy cell.
@@ -143475,6 +143480,7 @@ va	kind	text
 037C958A	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 037C95C0	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 037C95F6	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+037C9857	line_rpt	world72zdc [164099541526:4] | Publish owner to 0C02EF88. Consumers use owner+10 as the start of the selected storage range.
 037C989A	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 037C98D0	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 037C9906	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -145523,6 +145529,7 @@ va	kind	text
 038D747B	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 038D74AE	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 038D7552	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+038D758E	line_rpt	world72zdc [164099541526:5] | Store the class zero lookup of C77B9D70. Live slot A87 in world72zdb.
 038D7667	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 038D77A0	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038D7848	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -220148,6 +220155,7 @@ va	kind	text
 05C4DB81	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sets fallback=current and current=byte_A919BE0 on gated prior byte_A8822F2 profile. Exits disable fallback and restore current.
 05C4DBF0	line_rpt	world72zbl [e87bd0ac2613:3] | Pass the skin block at rbp +10h to 02601C90 after the component flag path through 065534C0. A1347 consumes the +20h view.
 05C4DC13	line_rpt	world72zbl [e87bd0ac2613:4] | Second arm after clearing the flag via 065534C0. Pass the same block as 05C4DBF0. Resolve the texel view at proxy +240h.
+05C4DE11	line_rpt	world72zdc [164099541526:12] | Pass optional resource from the 22-bit index at component+0C8 plus lane times four. 3FFFFFh means absent. See 06037580.
 05C4DE3F	line_rpt	world72zbi [0c55540d0d48:3] | Call 00147360 with object, drawable, saved RDX, component index and source flags bit 3. Component row is object +5C0h pointer indexed at stride 80h.
 05C4E0A8	line_rpt	world72zbb [51f2abe0260c:2] | 05C4D420 ordinary component arm calls 003235F0 with drawable, transform, view bits, selected LOD, zero and material group override. Worker and alternate flags also permit 00329180.
 05C4E30D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -237754,6 +237762,7 @@ va	kind	text
 0653C218	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0653C407	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0653C40F	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
+0653C425	line_rpt	world72zdc [164099541526:6] | Compute index relative to owner+10 using owner+28 as stride. Store at object+BC and copy 500h bytes from object+22C.
 0653C45A	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0653C829	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0653C928	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
@@ -360558,6 +360567,10 @@ va	kind	text
 0BF8F396	line_rpt	world65v [308903cea18a:25] | 4F7B90DF read by 00925BDE.
 0BF8F398	line_rpt	world65v [308903cea18a:26] | E836D48C read by 00925D31.
 0BF8F608	line_rpt	world65p [afdcec3f5b1f:15] | Count at plus four. Read by 009248CF when publishing class zero views.
+0C02C040	line_rpt	world72zdc [164099541526:11] | Class zero C77B9D70 published at 038D758E.
+0C02EF88	line_rpt	world72zdc [164099541526:7] | Owner installed at 037C9857, read by 00925400 and 0653C425.
+0C02EF90	line_rpt	world72zdc [164099541526:8] | Absolute aligned address stored at 037C97E9, used to initialize the free list.
+0C02EF98	line_rpt	world72zdc [164099541526:9] | Qword count for the C77B9D70 storage range.\nworld72zdc [164099541526:10] 0C02EFA0 (+0x8) Role/alias: g_ComponentRecordStride. | Qword 500h at 038D7678, supplied to 009252B0 by 00925400.
 0C02F010	line_rpt	RetailRow180StructuredDefaultBufferLegacySlot. Original result slot for one 576-byte initialized element. The native producer keeps the legacy slot nullable.\nrmap r63: rmap[sweep-90|verified] grcore.buffer: Original result slot for one 576-byte initialized element. The native producer keeps the legacy slot nullable. (evidence: ELF RIP xref 00147BBF; IDA refs 00147BBF, 0092F1A2, 038D789C, 05B9BF26)
 0C02F0F0	line_rpt	world65p [afdcec3f5b1f:4] | 9FC191E6 looked up at 038E7210 and read at 0092C8A8.
 0C02F0F8	line_rpt	world65p [afdcec3f5b1f:5] | Structured wrapper created at 038E7236. Count one, stride 44. Generation and data visibility require runtime verification.

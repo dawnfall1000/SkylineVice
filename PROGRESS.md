@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zcz](docs/engine/boundary-coverage/world62.md#world72zct-through-world72zcz-shadow-array-draws) recorded 403 job 65 depth draws and 72 Vulkan mesh draws for shadow slice 0. Job 23 stopped with 68 pending callback invocations. The window showed loading art. World submission and GPU completion remain unverified.
-- **Next** - Complete job 23 ordinary models, components, billboards, the alternate array loop and both wind materials. Check each caster against its actual atlas slice, then verify CS131, world submission, completion and presentation.
+- **Last boot** - [world72zdc](docs/engine/boundary-coverage/world62.md#world72zdc-component-shadow-draws) recorded 959 depth draws and 85 shadow draws including 11 component draws. Job 23 stopped on the incomplete first atlas slice. The capture showed loading art.
+- **Next** - Resolve the image banks and rotating rows shared by the remaining three detailed components and wind passes. Follow 06037580 for the head component. Complete ordinary models, billboards and the alternate list, then verify the atlas consumer, world submission, completion and presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Component shadow rendering
+- [world72zda through world72zdc](docs/engine/boundary-coverage/world62.md#world72zdc-component-shadow-draws) connected 003E85D0 to the shadow recorder and resolved the A87 component pool for mesh-only pass 67.
+- Normal boot world72zdc epoch 1275 recorded 11 component draws. Four component models and other callbacks remain pending at 011EEE70. No world submission was verified.
+- Focused release tests passed 958 with 17 ignored. Canonical reopen verified 20 sites across two batches. All 19 affected pseudo-C bodies regenerated.
 
 ### 2026-12-14 — Phase 22 and Vulkan shadow casters
 - [world72zct through world72zcz](docs/engine/boundary-coverage/world62.md#world72zct-through-world72zcz-shadow-array-draws) added zero-capacity shadow culling, GPU indirect commands, visibility streams and the alpha-tested prop material. The last staged PE passed the boundary and depth checks.

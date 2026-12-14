@@ -15394,6 +15394,7 @@ va	name	kind
 009252B0	BindRendererBufferSpanAndReleasePriorSlot	function
 009252FF	reference___stack_chk_guard_9252ff	code
 009253EF	call___stack_chk_fail_9253ef	code
+00925400	BindComponentRecordPool	function
 00925A50	BindGeometryClassTablesAndLodFrame	function
 00925BF1	ReadLodTableBase	code
 00925BF8	SelectLodTableRecordCount	code
@@ -69246,6 +69247,8 @@ va	name	kind
 02996EE2	CallRequireEffectInstanceCulling_Row180	code
 02997010	InitPedStandardHeadCsEffect	function
 0299701D	reference___stack_chk_guard_299701d	code
+02997223	RegisterComponentAuxiliarySemantic	code
+0299724C	RegisterComponentViewSemantic	code
 0299733D	call___stack_chk_fail_299733d	code
 02997360	InitDistantObjectsEffect	function
 0299736D	RequireRetailDistantObjectsEffect	code
@@ -92389,6 +92392,9 @@ va	name	kind
 037C958A	call_memset_37c958a	code
 037C95C0	call_memset_37c95c0	code
 037C95F6	call_memset_37c95f6	code
+037C9780	j_InitializeComponentRecordPool	function
+037C9790	InitializeComponentRecordPool	function
+037C9857	PublishComponentRecordPool	code
 037C989A	call_memset_37c989a	code
 037C98D0	call_memset_37c98d0	code
 037C9906	call_memset_37c9906	code
@@ -94203,6 +94209,7 @@ va	name	kind
 038D73F7	call_memcpy_38d73f7	code
 038D747B	call_memcpy_38d747b	code
 038D74AE	call_memcpy_38d74ae	code
+038D758E	RegisterComponentPoolSemantic	code
 038D7667	call_memset_38d7667	code
 038D77A0	reference___stack_chk_guard_38d77a0	code
 038D7848	call_memset_38d7848	code
@@ -157150,6 +157157,7 @@ va	name	kind
 05C4DB81	PublishPhaseTechniqueProfileOverride	code
 05C4DBF0	BindComponentSkinViewWithFlag	code
 05C4DC13	BindComponentSkinViewWithoutFlag	code
+05C4DE11	BindSelectedComponentAuxiliaryViews	code
 05C4DE3F	ApplyCompositeComponentDrawSlots	code
 05C4E0A8	BindCascadeComponentLodRange	code
 05C4E30D	call___stack_chk_fail_5c4e30d	code
@@ -162846,6 +162854,7 @@ va	name	kind
 0603717C	reference___stack_chk_guard_603717c	code
 06037478	call___stack_chk_fail_6037478	code
 060374F8	call_memcpy_60374f8	code
+06037580	SelectComponentAuxiliaryViews	function
 06037B92	reference___stack_chk_guard_6037b92	code
 06037C8F	call___stack_chk_fail_6037c8f	code
 06037CC4	reference___stack_chk_guard_6037cc4	code
@@ -172101,6 +172110,7 @@ va	name	kind
 0653BF97	ReadGeometryFreeListSemanticHash	code
 0653BFB9	AppendGeometryFreeListReadId	code
 0653C218	call_memset_653c218	code
+0653C425	ResolveComponentRecordIndex	code
 0653C45A	call_memcpy_653c45a	code
 0653C490	QueueType18ReserveRowsAfterFramePacketCopy	function
 0653C670	BindReservePacketOrIndependentDefault	function
@@ -270131,6 +270141,10 @@ va	name	kind
 0BF8F398	LodFrameReadId	data
 0BF8F478	GeometryFreeListOwners	data
 0BF8F608	GeometryFreeListReadIds	data
+0C02C040	g_ComponentRecordSemantic	data
+0C02EF88	g_ComponentRecordPoolOwner	data
+0C02EF90	g_ComponentRecordAlignedBase	data
+0C02EF98	g_ComponentRecordCapacity	data
 0C02F010	RetailRow180StructuredDefaultBufferLegacySlot	data
 0C02F0F0	BillboardStructuredRingSemanticId	data
 0C02F0F8	BillboardStructuredRing44	data
