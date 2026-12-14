@@ -23,7 +23,7 @@ pub use constants::{ConstToken, FrameRows, SlotRefFinal, finalize_slot_ref, publ
 pub use context::{ContextKey, NativeRendererContext};
 pub use resolve::{Resolution, SlotResolver, resolve};
 pub use ring::{FrameRing, RingLimits, RingSlice, SharedRing, VkRingMemory};
-pub use table::{BindTables, Bound, Domain, Route, SlotClass, SlotEntry, Snapshot};
+pub use table::{BindTables, Bound, Domain, NativeStorage, Route, SlotClass, SlotEntry, Snapshot, StorageAccess};
 pub use vertex::{VertexReservation, VertexStreams};
 
 #[cfg(test)]

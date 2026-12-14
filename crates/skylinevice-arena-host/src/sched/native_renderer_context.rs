@@ -60,6 +60,12 @@ const DIRTY_MASKS_VA: usize = 0x0C03_6A00;
 const MASK_CONSTANT_VA: usize = 0x09C7_C770;
 /// Weak hook cells the stock body tests before each `call 0` (011E0645.., 011E07D0).
 const WEAK_CELLS_VA: [usize; 6] = [0x0A3E_9CC0, 0x0A3E_9CC8, 0x0A3E_9CD0, 0x0A3E_9CD8, 0x0A3E_9D68, 0x0A3E_9DA8];
+/// `dword_9C7E004`: sector cell size the world setter 011DE310 broadcasts (retail 32.0).
+const CELL_SIZE_VA: usize = 0x09C7_E004;
+/// `CameraProjectionOriginScaleVector` 09AABB80: binary32 (32,32,0,0) of the origin fma.
+const ORIGIN_SCALE_VA: usize = 0x09AA_BB80;
+/// Weak hook cell 011DE310 tests before its head `call 0` (`qword_A3E9CC8`).
+const WORLD_WEAK_CELL_VA: usize = 0x0A3E_9CC8;
 
 // TLS (`[fs:0] - N`).
 const TLS_THREAD_INDEX: usize = 0x144;
@@ -76,6 +82,12 @@ pub struct CameraCells {
     pub vector_count: usize,
     pub semantic_id: usize,
     pub weak: [usize; 6],
+    /// `dword_9C7E004` (f32 cell size of 011DE310).
+    pub cell_size: usize,
+    /// `CameraProjectionOriginScaleVector` (4 x f32).
+    pub origin_scale: usize,
+    /// `qword_A3E9CC8` (011DE310 head weak hook).
+    pub world_weak: usize,
 }
 
 impl CameraCells {
@@ -88,6 +100,9 @@ impl CameraCells {
             vector_count: at(camera::VECTOR_COUNT_VA as usize),
             semantic_id: at(sv_core::sym!("CameraConstantSemanticId")),
             weak: WEAK_CELLS_VA.map(at),
+            cell_size: at(CELL_SIZE_VA),
+            origin_scale: at(ORIGIN_SCALE_VA),
+            world_weak: at(WORLD_WEAK_CELL_VA),
         }
     }
 }
@@ -335,6 +350,231 @@ pub unsafe fn update_camera_constant_binding(cells: &CameraCells, camera: usize)
     }
 }
 
+// ------------------------------------------------------------------ camera world-matrix setter 011DE310
+
+/// `C+0x715`: cleared on every 011DE310 exit ("T/P/K derived from a caller matrix"); MV-15 row
+/// 258 tests it before restoring the viewport camera constants.
+pub const WORLD_FROM_VIEWPORT: usize = 0x715;
+
+/// The camera ranges `sub_11DE310` rewrites, taken before its first store (contract M 6.1). The
+/// restore (MV-15 row 258, M 6.3) writes them back verbatim.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedCameraWorld {
+    pub camera: usize,
+    pub c00: [u8; 0x40],
+    pub c100: [u8; 0x40],
+    pub c240: [u8; 0x40],
+    pub c340: [u8; 0x40],
+    /// `+0x470` and `+0x480`.
+    pub c470: [u8; 0x20],
+    pub c510: [u8; 0x40],
+    /// `+0x715` at entry (the restore leaves 0, as the stock Activate does).
+    pub b715: u8,
+}
+
+unsafe fn lanes(addr: usize) -> [f32; 4] {
+    unsafe { rd::<[u32; 4]>(addr) }.map(f32::from_bits)
+}
+
+unsafe fn put_lanes(addr: usize, v: [f32; 4]) {
+    unsafe { wr::<[u32; 4]>(addr, v.map(f32::to_bits)) }
+}
+
+/// One lane of `vrcpps` on this CPU: the stock instruction runs on the host under the executing
+/// base, so the host approximation is the stock value.
+#[allow(unused_unsafe)]
+fn rcpps(v: f32) -> f32 {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::x86_64::{_mm_cvtss_f32, _mm_rcp_ps, _mm_set1_ps};
+        // SAFETY: SSE is baseline on x86_64.
+        unsafe { _mm_cvtss_f32(_mm_rcp_ps(_mm_set1_ps(v))) }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        1.0 / v
+    }
+}
+
+/// One lane of `vcvttps2dq`: NaN and out-of-range give the integer indefinite `0x80000000`.
+fn cvttps2dq(v: f32) -> i32 {
+    if v.is_nan() || v >= 2_147_483_648.0 || v < -2_147_483_648.0 { i32::MIN } else { v as i32 }
+}
+
+/// One lane of `vpackssdw` (signed saturation).
+fn packssdw(v: i32) -> i16 {
+    v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+}
+
+/// CPU half of `sub_11DE310(C, M)` (011DE310..011DE919): every title-visible store, in stock
+/// order, bit-exact (fused chains as the `vfmadd*ps` sequence, `vrcpps` + one Newton step for
+/// `1/S`, `vroundps 3`, `cvttps2dq` + `packssdw`, word-wise `vpsubw`, origin shuffle 09AAAED0).
+/// `S` = f32 `[09C7E004]` and the origin scale `[09AABB80]` are read live. Unconditional: the
+/// TLS active-camera test only gates the publication ([`camera_world_publication`]).
+///
+/// | C offset | value |
+/// |---|---|
+/// | `+0x00,+0x10,+0x20` | `r0,r1,r2` with w = 0 |
+/// | `+0x30` | `P = (r3.x, r3.y, r3.z, 1.0)` |
+/// | `+0x510..+0x540` | `r_i.y*V1 (+ V3*0 | + V3) + r_i.x*V0 + r_i.z*V2`, `V = C+0x5C0..0x5FF` |
+/// | `+0x470` | `(P.x - S*q.x, P.y - S*q.y, r3.z, cx \| cy<<16)`, `q = trunc(P * 1/S)` |
+/// | `+0x240..+0x26F` | `C+0x00..0x2F` |
+/// | `+0x270` | `(d.x*32 + fx-ox, d.y*32 + fy-oy, d.x*0 + z-oz, 1.0)`, `d = cells - o.cells` (i16) |
+/// | `+0x100..+0x13F` | `C+0x00..0x3F` |
+/// | `+0x480` | `C+0x470` |
+/// | `+0x340..+0x37F` | `C+0x240..0x27F` |
+/// | `+0x715` | 0 |
+///
+/// # Safety
+/// `camera` is a live title camera object (at least `0x718` bytes); `cells` address mapped title
+/// memory.
+pub unsafe fn set_camera_world_matrix(cells: &CameraCells, camera: usize, m: &[[f32; 4]; 4]) -> SavedCameraWorld {
+    unsafe {
+        let c = camera;
+        let saved = SavedCameraWorld {
+            camera,
+            c00: rd(c),
+            c100: rd(c + 0x100),
+            c240: rd(c + 0x240),
+            c340: rd(c + 0x340),
+            c470: rd(c + 0x470),
+            c510: rd(c + 0x510),
+            b715: rd(c + WORLD_FROM_VIEWPORT),
+        };
+        let [r0, r1, r2, r3] = *m;
+        // vblendps xmm9=0, imm 7: w forced to 0; vinsertps 0x30 of 1.0 into r3.
+        for (i, r) in [r0, r1, r2].iter().enumerate() {
+            put_lanes(c + 0x10 * i, [r[0], r[1], r[2], 0.0]);
+        }
+        let p = [r3[0], r3[1], r3[2], 1.0];
+        put_lanes(c + 0x30, p);
+        // Clip rows: t = r.y*V1; t = V3*0 + t; t = V0*r.x + t; t = V2*r.z + t (row 3: r.y*V1 + V3).
+        let v: [[f32; 4]; 4] = std::array::from_fn(|k| lanes(c + 0x5C0 + 0x10 * k));
+        let row = |r: &[f32; 4]| -> [f32; 4] {
+            std::array::from_fn(|l| {
+                let t = r[1] * v[1][l];
+                let t = v[3][l].mul_add(0.0, t);
+                let t = v[0][l].mul_add(r[0], t);
+                v[2][l].mul_add(r[2], t)
+            })
+        };
+        let row3: [f32; 4] = std::array::from_fn(|l| {
+            let t = r3[1].mul_add(v[1][l], v[3][l]);
+            let t = v[0][l].mul_add(r3[0], t);
+            v[2][l].mul_add(r3[2], t)
+        });
+        put_lanes(c + 0x510, row(&r0));
+        put_lanes(c + 0x520, row(&r1));
+        put_lanes(c + 0x530, row(&r2));
+        put_lanes(c + 0x540, row3);
+        // Sector cell and in-cell offset.
+        let s = f32::from_bits(rd::<u32>(cells.cell_size));
+        let approx = rcpps(s);
+        let e = (-approx).mul_add(s, 1.0); // vfnmadd231ps: 1 - rcp*S
+        let inv = e.mul_add(approx, approx); // vfmadd132ps: e*rcp + rcp
+        let q: [f32; 4] = std::array::from_fn(|l| (p[l] * inv).trunc());
+        let frac: [f32; 4] = std::array::from_fn(|l| (-q[l]).mul_add(s, p[l])); // vfnmadd213ps
+        let (cx, cy) = (packssdw(cvttps2dq(q[0])), packssdw(cvttps2dq(q[1])));
+        let packed = u32::from(cx as u16) | (u32::from(cy as u16) << 16);
+        // vblendps xmm4(raw r3), frac, 3; lane 3 then replaced by the packed cells.
+        let w470 = [frac[0].to_bits(), frac[1].to_bits(), r3[2].to_bits(), packed];
+        wr::<[u32; 4]>(c + 0x470, w470);
+        wr::<[u8; 0x40]>(c + 0x240, rd(c));
+        // Camera-origin-relative translation.
+        let o: [u32; 4] = rd(c + 0x400);
+        let of = o.map(f32::from_bits);
+        let (ocx, ocy) = (o[3] as u16 as i16, (o[3] >> 16) as u16 as i16);
+        let (dx, dy) = (f32::from(cx.wrapping_sub(ocx)), f32::from(cy.wrapping_sub(ocy)));
+        let scale = lanes(cells.origin_scale);
+        // pshufb 09AAAED0 picks halfwords 12,14,12,14 into dwords 0..3 (vpsrad 16 sign-extends).
+        let trel = [
+            dx.mul_add(scale[0], frac[0] - of[0]),
+            dy.mul_add(scale[1], frac[1] - of[1]),
+            dx.mul_add(scale[2], r3[2] - of[2]),
+            1.0,
+        ];
+        put_lanes(c + 0x270, trel);
+        wr::<[u8; 0x40]>(c + 0x100, rd(c));
+        wr::<[u32; 4]>(c + 0x480, w470);
+        wr::<[u8; 0x40]>(c + 0x340, rd(c + 0x240));
+        if rd::<usize>(cells.world_weak) != 0 {
+            note("world-weak", || "011DE310: weak hook qword_A3E9CC8 is set (stock `call 0`); not called natively".into());
+        }
+        wr::<u8>(c + WORLD_FROM_VIEWPORT, 0);
+        saved
+    }
+}
+
+/// CPU half of the restore after a world-matrix record (MV-15 row 258, contract M 6.3): the
+/// ranges [`set_camera_world_matrix`] rewrote, verbatim, then `+0x715 = 0`.
+///
+/// # Safety
+/// `saved.camera` is still the live title camera object it was taken from.
+pub unsafe fn restore_camera_world(saved: &SavedCameraWorld) {
+    unsafe {
+        let c = saved.camera;
+        wr(c, saved.c00);
+        wr(c + 0x510, saved.c510);
+        wr(c + 0x470, saved.c470);
+        wr(c + 0x240, saved.c240);
+        wr(c + 0x100, saved.c100);
+        wr(c + 0x340, saved.c340);
+        wr::<u8>(c + WORLD_FROM_VIEWPORT, 0);
+    }
+}
+
+/// What the world setter (and its restore) publishes for the TLS active camera (M section 3):
+/// T and the unchanged P through `publish_tp` (its change filter republishes P only when its
+/// slot was rebound), and the `UpdateCameraConstantBinding` K tail when
+/// `C+0x6C4 != 0 || C+0x6C0 != C+0x6C8`. Both are `None` when `[fs:0]-0x20 != C`.
+///
+/// # Safety
+/// `tls` is this thread's guest TLS base; `camera` a live title camera object.
+pub unsafe fn camera_world_publication(cells: &CameraCells, tls: usize, camera: usize) -> CameraPublication {
+    let mut publication = CameraPublication { frame_dirty: false, tp: None, k: None };
+    unsafe {
+        if camera == 0 || rd::<usize>(tls - TLS_ACTIVE_CAMERA) != camera {
+            return publication;
+        }
+        let snapshot = CameraSnapshot::read(camera as *const u8);
+        publication.tp = Some(Box::new(camera::transform_and_projection(&snapshot)));
+        if snapshot.mask_dirty() != 0 || snapshot.mask_last() != snapshot.mask_enabled() {
+            match update_camera_constant_binding(cells, camera) {
+                Ok(KBlock::Unchanged) => {}
+                Ok(block) => publication.k = Some(block),
+                Err(error) => note("world-k-error", || format!("011DE310 K tail: K vectors not computed ({error:#}); mirror written")),
+            }
+        }
+    }
+    publication
+}
+
+/// `sub_11DE310(C, M)` from a cut or stock-run body: the CPU stores, then the T/P/K publication
+/// queued on the native job running on this thread (CPU only outside a job).
+///
+/// # Safety
+/// As [`set_camera_world_matrix`] and [`camera_world_publication`].
+#[allow(dead_code)] // Consumed by the MV-15 draw wiring (O3) and the 011DE310 caller cuts.
+pub unsafe fn set_camera_world(image: usize, tls: usize, camera: usize, m: &[[f32; 4]; 4]) -> SavedCameraWorld {
+    let cells = CameraCells::from_image(image);
+    let saved = unsafe { set_camera_world_matrix(&cells, camera, m) };
+    let publication = unsafe { camera_world_publication(&cells, tls, camera) };
+    publish_from_cut(image, publication, "CameraWorldSetter 011DE310");
+    saved
+}
+
+/// Restore counterpart of [`set_camera_world`]: CPU stores, then the same publication tail.
+///
+/// # Safety
+/// As [`restore_camera_world`]; `tls` is this thread's guest TLS base.
+#[allow(dead_code)] // Consumed by the MV-15 draw wiring (O3).
+pub unsafe fn restore_camera_world_published(image: usize, tls: usize, saved: &SavedCameraWorld) {
+    let cells = CameraCells::from_image(image);
+    unsafe { restore_camera_world(saved) };
+    let publication = unsafe { camera_world_publication(&cells, tls, saved.camera) };
+    publish_from_cut(image, publication, "CameraWorldRestore row 258");
+}
+
 // ------------------------------------------------------------------ publication
 
 static CAMERA_IDS: std::sync::OnceLock<CameraIds> = std::sync::OnceLock::new();
@@ -353,14 +593,29 @@ pub fn camera_ids() -> Result<CameraIds> {
 pub struct CameraPublication {
     /// Stock state-id / dirty-bit reset of the context (011E0630): the binder re-applies all.
     pub frame_dirty: bool,
+    /// T and P of the TLS active camera (011DE310 / its restore): through `publish_tp`, whose
+    /// change filter publishes T and re-publishes the unchanged P only if its slot was rebound.
+    /// Never a temporal (camera activation) source event.
+    pub tp: Option<Box<([u8; camera::T_BYTES], [u8; camera::P_BYTES])>>,
     pub k: Option<KBlock>,
 }
 
+impl CameraPublication {
+    fn is_empty(&self) -> bool {
+        !self.frame_dirty && self.tp.is_none() && self.k.is_none()
+    }
+}
+
 /// Publishes `publication` on the job's services (the MainView owner, and deferred ops of the
-/// entry cuts). `recording` = frame-generation key of the job's recording.
+/// entry cuts). `recording` = frame-generation key of the job's recording. Stock order: T/P,
+/// then the K tail.
 pub fn publish_on_services(binds: &mut ArenaBindTables, ring: &mut ArenaConstantRing, ids: CameraIds, publication: &CameraPublication) -> Result<()> {
     if publication.frame_dirty {
         binds.tables.mark_frame_dirty();
+    }
+    if let Some(tp) = &publication.tp {
+        let (t, p) = &**tp;
+        binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, ids, t, p)?;
     }
     if let Some(block) = &publication.k {
         binds.camera.publish_k(&mut binds.tables, &mut ring.ring, ids.k, block)?;
@@ -394,7 +649,7 @@ fn deferred_publish(image: usize, publication: CameraPublication) -> impl for<'s
 
 /// Hands `publication` to the native job running on this thread; CPU-only outside a job.
 fn publish_from_cut(image: usize, publication: CameraPublication, function: &'static str) {
-    if publication == (CameraPublication { frame_dirty: false, k: None }) {
+    if publication.is_empty() {
         return;
     }
     if !job_running_on_thread() {
@@ -444,7 +699,7 @@ pub unsafe extern "sysv64" fn skylinevice_reset_camera_and_default_constant_bind
     let Some(tls) = guest_tls(image, "ResetCameraAndDefaultConstantBinding") else { return 0 };
     let cells = CameraCells::from_image(image);
     let outcome = unsafe { reset_camera_and_default_constant_binding(&cells, tls) };
-    let publication = CameraPublication { frame_dirty: true, k: outcome.bind_zero_k.then_some(KBlock::Zero) };
+    let publication = CameraPublication { frame_dirty: true, tp: None, k: outcome.bind_zero_k.then_some(KBlock::Zero) };
     publish_from_cut(image, publication, "ResetCameraAndDefaultConstantBinding");
     0
 }
@@ -462,7 +717,7 @@ pub unsafe extern "sysv64" fn skylinevice_update_camera_constant_binding(camera:
     let cells = CameraCells::from_image(image);
     match unsafe { update_camera_constant_binding(&cells, camera) } {
         Ok(KBlock::Unchanged) => {}
-        Ok(block) => publish_from_cut(image, CameraPublication { frame_dirty: false, k: Some(block) }, "UpdateCameraConstantBinding"),
+        Ok(block) => publish_from_cut(image, CameraPublication { frame_dirty: false, tp: None, k: Some(block) }, "UpdateCameraConstantBinding"),
         Err(error) => note("update-k-error", || format!("UpdateCameraConstantBinding: K vectors not computed ({error:#}); mirror written")),
     }
     0
@@ -479,6 +734,9 @@ mod tests {
     const COUNT: usize = 0x1444;
     const SEMANTIC: usize = 0x1448;
     const WEAK: usize = 0x1450;
+    const CELL: usize = 0x1480;
+    const SCALE: usize = 0x1490;
+    const WORLD_WEAK: usize = 0x14A0;
     const CAMERA: usize = 0x1800;
     const BLOCK: usize = 0x2000;
 
@@ -500,6 +758,9 @@ mod tests {
                     vector_count: base + COUNT,
                     semantic_id: base + SEMANTIC,
                     weak: std::array::from_fn(|i| base + WEAK + 8 * i),
+                    cell_size: base + CELL,
+                    origin_scale: base + SCALE,
+                    world_weak: base + WORLD_WEAK,
                 },
                 tls: base + TLS_AT,
                 mem,
@@ -770,6 +1031,115 @@ mod tests {
         rig.put(CAMERA + camera::MASK_DIRTY, 1u32);
         assert!(update(&rig).is_err(), "zero matrices are singular");
         assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_LAST), 1);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0);
+    }
+
+    fn world_rig() -> Rig {
+        let mut rig = Rig::new(0, 0);
+        rig.put(CELL, 32.0f32);
+        rig.put(SCALE, [32.0f32, 32.0, 0.0, 0.0]);
+        // V0..V3 (C+0x5C0..): small integers so every fused chain is exact.
+        for (k, row) in [[1.0f32, 0.0, 0.0, 2.0], [0.0, 1.0, 0.0, 3.0], [0.0, 0.0, 1.0, 4.0], [5.0, 6.0, 7.0, 1.0]].iter().enumerate() {
+            rig.put(CAMERA + 0x5C0 + 0x10 * k, *row);
+        }
+        // Origin: (1, 2, 3) in cell (2, -3).
+        rig.put(CAMERA + 0x400, [1.0f32, 2.0, 3.0]);
+        rig.put(CAMERA + 0x40C, 2i16);
+        rig.put(CAMERA + 0x40E, -3i16);
+        for off in [0x40usize, 0x80, 0xC0, 0x280, 0x2C0, 0x300, 0x380, 0x3C0] {
+            rig.put(CAMERA + off, [0x5Au8; 0x40]);
+        }
+        rig.put(CAMERA + WORLD_FROM_VIEWPORT, 1u8);
+        rig
+    }
+
+    const WORLD: [[f32; 4]; 4] = [[2.0, 0.0, 0.0, 9.0], [0.0, 3.0, 0.0, 9.0], [0.0, 0.0, 4.0, 9.0], [100.5, -40.25, 7.0, 9.0]];
+
+    #[test]
+    fn world_setter_writes_every_stock_store() {
+        let rig = world_rig();
+        let camera = rig.base() + CAMERA;
+        let before: [u8; 0x718] = rig.get(CAMERA);
+        let saved = unsafe { set_camera_world_matrix(&rig.cells, camera, &WORLD) };
+        assert_eq!(saved.camera, camera);
+        assert_eq!(saved.b715, 1);
+        assert_eq!(saved.c00[..], before[..0x40]);
+        let f = |off: usize| rig.get::<[f32; 4]>(CAMERA + off);
+        assert_eq!(f(0x00), [2.0, 0.0, 0.0, 0.0], "w forced to 0");
+        assert_eq!(f(0x10), [0.0, 3.0, 0.0, 0.0]);
+        assert_eq!(f(0x20), [0.0, 0.0, 4.0, 0.0]);
+        assert_eq!(f(0x30), [100.5, -40.25, 7.0, 1.0], "w forced to 1");
+        // Row vector x V: rows i<3 have no V3 term, row 3 adds V3.
+        assert_eq!(f(0x510), [2.0, 0.0, 0.0, 4.0]);
+        assert_eq!(f(0x520), [0.0, 3.0, 0.0, 9.0]);
+        assert_eq!(f(0x530), [0.0, 0.0, 4.0, 16.0]);
+        assert_eq!(f(0x540), [105.5, -34.25, 14.0, 201.0 - 120.75 + 28.0 + 1.0]);
+        // q = trunc(P/32) = (3, -1): frac = (4.5, -8.25); z raw; cells packed in lane 3.
+        let w470: [u32; 4] = rig.get(CAMERA + 0x470);
+        assert_eq!(w470, [4.5f32.to_bits(), (-8.25f32).to_bits(), 7.0f32.to_bits(), 0xFFFF_0003]);
+        assert_eq!(rig.get::<[u32; 4]>(CAMERA + 0x480), w470);
+        // d = (3-2, -1+3) = (1, 2): Trel = (4.5-1+32, -8.25-2+64, 7-3, 1).
+        assert_eq!(f(0x270), [35.5, 53.75, 4.0, 1.0]);
+        let now: [u8; 0x718] = rig.get(CAMERA);
+        assert_eq!(now[0x240..0x270], now[0x00..0x30]);
+        assert_eq!(now[0x100..0x140], now[0x00..0x40]);
+        assert_eq!(now[0x340..0x380], now[0x240..0x280]);
+        assert_eq!(now[WORLD_FROM_VIEWPORT], 0);
+        // Not written: view/projection sources, origin, V rows.
+        for (a, b) in [(0x40, 0x100), (0x140, 0x240), (0x280, 0x340), (0x380, 0x470), (0x490, 0x510), (0x550, 0x715), (0x716, 0x718)] {
+            assert_eq!(now[a..b], before[a..b], "{a:#x}..{b:#x}");
+        }
+    }
+
+    #[test]
+    fn world_setter_cell_size_is_read_live_and_cells_saturate() {
+        let mut rig = world_rig();
+        rig.put(CELL, 64.0f32);
+        let camera = rig.base() + CAMERA;
+        unsafe { set_camera_world_matrix(&rig.cells, camera, &WORLD) };
+        let w470: [u32; 4] = rig.get(CAMERA + 0x470);
+        // q = (1, 0) (trunc(-0.63) = -0): frac = (36.5, -40.25).
+        assert_eq!(w470, [36.5f32.to_bits(), (-40.25f32).to_bits(), 7.0f32.to_bits(), 0x0000_0001]);
+        let mut far = WORLD;
+        far[3][0] = 1.0e7;
+        far[3][1] = f32::NAN;
+        unsafe { set_camera_world_matrix(&rig.cells, camera, &far) };
+        let cells: u32 = rig.get(CAMERA + 0x47C);
+        assert_eq!(cells, 0x8000_7FFF, "packssdw saturation; cvttps2dq NaN = 0x80000000");
+    }
+
+    #[test]
+    fn world_restore_returns_the_entry_bytes() {
+        let rig = world_rig();
+        let camera = rig.base() + CAMERA;
+        let mut before: [u8; 0x718] = rig.get(CAMERA);
+        let saved = unsafe { set_camera_world_matrix(&rig.cells, camera, &WORLD) };
+        let mut second = WORLD;
+        second[3][0] = -77.0;
+        unsafe { set_camera_world_matrix(&rig.cells, camera, &second) };
+        unsafe { restore_camera_world(&saved) };
+        before[WORLD_FROM_VIEWPORT] = 0;
+        assert_eq!(rig.get::<[u8; 0x718]>(CAMERA), before);
+    }
+
+    #[test]
+    fn world_publication_only_for_the_tls_active_camera() {
+        let mut rig = world_rig();
+        let camera = rig.base() + CAMERA;
+        unsafe { set_camera_world_matrix(&rig.cells, camera, &WORLD) };
+        let none = unsafe { camera_world_publication(&rig.cells, rig.tls, camera) };
+        assert!(none.is_empty(), "TLS camera differs: CPU stores only");
+        rig.set_camera();
+        let published = unsafe { camera_world_publication(&rig.cells, rig.tls, camera) };
+        let (t, _) = &**published.tp.as_ref().expect("T/P for the active camera");
+        let now: [u8; 0x718] = rig.get(CAMERA);
+        assert_eq!(t[..0x40], now[0x240..0x280]);
+        assert_eq!(t[0x40..], now[0x340..0x380]);
+        assert_eq!(published.k, None, "no dirty bits and an unchanged mask: no K tail");
+        // K tail: dirty bits set -> UpdateCameraConstantBinding (mask 0: zero record) + mirror.
+        rig.put(CAMERA + camera::MASK_DIRTY, 1u32);
+        let published = unsafe { camera_world_publication(&rig.cells, rig.tls, camera) };
+        assert_eq!(published.k, Some(KBlock::Zero));
         assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0);
     }
 

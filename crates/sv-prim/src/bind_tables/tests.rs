@@ -257,6 +257,37 @@ fn native_buffer_owner_failures_and_images_never_fall_back() -> Result<()> {
 }
 
 #[test]
+fn native_storage_resolves_only_class_one_table_c() -> Result<()> {
+    use ash::vk::Handle;
+    let r = FakeResolver::default();
+    let mut d = Domain::new();
+    let consumer = (vk::PipelineStageFlags2::DRAW_INDIRECT, vk::AccessFlags2::INDIRECT_COMMAND_READ);
+    let storage = Arc::new(NativeStorage::new(
+        "horizon args", vk::Buffer::from_raw(7), 0x40, 16, Some(16), StorageAccess::ReadWrite, consumer, Arc::new(()),
+    )?);
+    let bound = Bound::NativeStorage(storage.clone());
+    assert!(bound.same(&Bound::NativeStorage(storage.clone())));
+    assert_eq!(bound.word(), 0);
+    assert!(d.bind(SlotClass::C12, id(22, 1), bound.clone())?);
+    assert!(!d.bind(SlotClass::C12, id(22, 1), bound)?, "same range: change filter");
+    assert_eq!(d.dirty & SlotClass::C12.dirty_bit(id(22, 1)), 0x20);
+    let k = key(Table::C, 22);
+    let Resolution::Native(NativeBinding::Buffer { owner, buffer, offset, range, element_stride, .. }) = resolve(&r, k, d.entry(k).as_ref()) else {
+        panic!("native storage must resolve to its buffer range");
+    };
+    assert_eq!((owner, buffer, offset, range, element_stride), ("horizon args", vk::Buffer::from_raw(7), 0x40, 16, Some(16)));
+    // Table D shares the class-1 slots but holds T#s: never a buffer range.
+    let k = key(Table::D, 22);
+    assert!(matches!(resolve(&r, k, d.entry(k).as_ref()), Resolution::Unresolved(w) if w.contains("table C")));
+    // A class-0 slot holding a storage range (wrong table) refuses too.
+    d.bind(SlotClass::C0, id(22, 0), Bound::NativeStorage(storage))?;
+    let k = key(Table::A, 22);
+    assert!(matches!(resolve(&r, k, d.entry(k).as_ref()), Resolution::Unresolved(w) if w.contains("table C")));
+    assert!(r.calls.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
 fn native_sampled_image_resolves_only_table_b_and_retains_each_generation() -> Result<()> {
     use crate::startup_reader_chokes::ImageRole;
     use std::sync::atomic::{AtomicUsize, Ordering};

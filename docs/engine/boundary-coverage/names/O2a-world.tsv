@@ -1,0 +1,5 @@
+va	name	kind	comment
+011DE310	SetCameraWorldMatrixConstants	function	sub_11DE310(C=rdi camera, M=rsi 4x4): C+0x00..0x3F = M rows (w 0, row3 w 1.0); C+0x510..0x54F = rows x C+0x5C0..0x5FF; C+0x470/0x480 = sector cell + in-cell offset (S=[09C7E004]); C+0x240..0x27F (+0x270 origin-relative), C+0x100, C+0x340 copies; T republish + K tail only when [fs:0]-0x20 == C; C+0x715 = 0. Native port: native_renderer_context::set_camera_world_matrix (contract batch-live1/M-camera-world-setter.md).
+09C7E004	CameraWorldSectorCellSize	data	f32 32.0 (ELF bytes 00 00 00 42); broadcast by 011DE310 as the sector cell size S (rcpps + one Newton step for 1/S).
+09AAAED0	CameraProjectionOriginHalfwordShuffle	data	alias role: also the PSHUFB control of 011DE310's C+0x270 origin-relative translation (bytes 00 00 0c 0d 00 00 0e 0f x2: halfwords 12,14,12,14 into dword high halves, vpsrad 16 sign-extends).
+09AABB80	CameraProjectionOriginScaleVector	data	alias role: also the fmadd132ps scale (32,32,0,0) of 011DE310's C+0x270 cell delta.

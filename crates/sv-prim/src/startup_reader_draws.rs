@@ -1633,6 +1633,51 @@ pub struct ComputeBinds {
     /// them until its fence (t_47b44aa2 finding 1), so a binding's bytes outlive the item that
     /// published them for as long as the recording that consumed them.
     pub leases: Vec<Lease>,
+    /// Class-1 native storage ranges the dispatch reads or writes, with their declared access
+    /// (`Bound::NativeStorage`): the recorder barriers each range by that access.
+    pub storage: Vec<StorageUse>,
+}
+
+/// One class-1 native storage range served to a planned compute descriptor.
+#[derive(Clone, Debug)]
+pub struct StorageUse {
+    pub key: SlotKey,
+    pub binding: u32,
+    pub ty: vk::DescriptorType,
+    pub storage: Arc<bind_tables::NativeStorage>,
+}
+
+/// The native storage range behind `entry` (`None` for every other binding).
+fn native_storage(entry: Option<&bind_tables::SlotEntry>) -> Option<Arc<bind_tables::NativeStorage>> {
+    match entry.map(|e| &e.bound) {
+        Some(bind_tables::Bound::NativeStorage(storage)) => Some(Arc::clone(storage)),
+        _ => None,
+    }
+}
+
+/// Join the storage ranges the classification saw with the descriptors the program reads. A
+/// written range behind a descriptor the shader cannot write (uniform / sampled) would bind the
+/// wrong thing: a refusal naming the slot.
+fn storage_uses(out: &ComputeBinds, seen: Vec<(SlotKey, Arc<bind_tables::NativeStorage>)>) -> Result<Vec<StorageUse>> {
+    let mut uses = Vec::new();
+    for (key, storage) in seen {
+        // A key the program does not read (`SlotTarget::Unused`) has no descriptor.
+        let Some(&(_, binding, _)) = out.natives.iter().find(|(k, _, _)| *k == key) else { continue };
+        let ty = out
+            .writes
+            .iter()
+            .find(|w| w.binding == binding)
+            .map(|w| w.ty)
+            .with_context(|| format!("{key:?}: native storage binding {binding} has no descriptor write"))?;
+        ensure!(
+            !storage.access.writes()
+                || matches!(ty, vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER),
+            "{key:?}: {:?} range {storage:?} behind a non-storage descriptor {ty:?}",
+            storage.access
+        );
+        uses.push(StorageUse { key, binding, ty, storage });
+    }
+    Ok(uses)
 }
 
 /// The lease of an owned CPU copy behind `entry` (`None` for every other binding).
@@ -1678,12 +1723,15 @@ pub fn compute_descriptors_native(
     targets: &[(SlotKey, SlotTarget)],
 ) -> Result<ComputeBinds> {
     let mut leases = Vec::new();
+    let mut storage = Vec::new();
     let mut out = compute_descriptors_with(image, keys, targets, &mut |key| {
         let entry = native_compute_entry(tables, key);
         leases.extend(owned_cpu_lease(entry.as_ref()));
+        storage.extend(native_storage(entry.as_ref()).map(|s| (key, s)));
         classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
     })?;
     out.leases = leases;
+    out.storage = storage_uses(&out, storage)?;
     Ok(out)
 }
 
@@ -1696,12 +1744,15 @@ pub fn compute_descriptors_in(
     targets: &[(SlotKey, SlotTarget)],
 ) -> Result<ComputeBinds> {
     let mut leases = Vec::new();
+    let mut storage = Vec::new();
     let mut out = compute_descriptors_with(image, keys, targets, &mut |key| {
         let entry = compute_entry_in(tables, key);
         leases.extend(owned_cpu_lease(entry.as_ref()));
+        storage.extend(native_storage(entry.as_ref()).map(|s| (key, s)));
         classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
     })?;
     out.leases = leases;
+    out.storage = storage_uses(&out, storage)?;
     Ok(out)
 }
 
