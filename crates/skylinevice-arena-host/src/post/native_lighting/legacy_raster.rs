@@ -217,6 +217,7 @@ fn prepare(
         depth_format: vk::Format::UNDEFINED,
         stencil_format: vk::Format::UNDEFINED,
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: false,
     };
     let device = vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
     // The acquired device, linked shader pair and selected attachment share the frame owner.

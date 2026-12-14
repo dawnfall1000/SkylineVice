@@ -305,6 +305,7 @@ impl ImRectRoute {
             depth_format: vk::Format::UNDEFINED,
             stencil_format: vk::Format::UNDEFINED,
             samples: vk::SampleCountFlags::TYPE_1,
+            overestimate: false,
         };
         let vertex = upload(vertices, vk::BufferUsageFlags::VERTEX_BUFFER)?;
         let requested = self.route.identity().clone();

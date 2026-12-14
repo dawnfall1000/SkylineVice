@@ -626,6 +626,7 @@ impl Pass {
             depth_format,
             stencil_format: vk::Format::UNDEFINED,
             samples: vk::SampleCountFlags::TYPE_1,
+            overestimate: false,
         };
         let identity = self.route.identity().clone();
         let p = self.route.finish_pipeline(

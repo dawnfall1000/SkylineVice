@@ -1275,6 +1275,7 @@ impl TexturedSvRoute {
             raster: FixedGraphics::fill(key.cull, vk::FrontFace::COUNTER_CLOCKWISE), blend: &blends,
             blend_constants: key.blend_constants.map(f32::from_bits), depth,
             color_formats: &formats, depth_format, stencil_format, samples: vk::SampleCountFlags::TYPE_1,
+            overestimate: false,
         };
         let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
         self.route.finish_pipeline(device, &self.claimed, key, &fixed, viewport, scissor, vec![(0, vertices)], plan,
@@ -1476,6 +1477,7 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
             depth_format,
             stencil_format,
             samples: vk::SampleCountFlags::TYPE_1,
+            overestimate: false,
         };
         let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
         let mut pipeline = route.finish_pipeline(device, claimed, &key, &fixed, viewport, scissor,

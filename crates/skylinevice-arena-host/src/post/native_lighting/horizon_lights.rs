@@ -520,7 +520,7 @@ fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Forma
     let key = recipe.raster_key.context("horizon recipe [0B4234D8] carries a default raster preset, not the registered key")?;
     let state = sv_prim::startup_state_registry::RasterState::from_key(&key)?;
     ensure!(
-        state.polygon_mode == vk::PolygonMode::FILL && !state.bias_enabled() && !state.depth_clamp && !state.conservative && !state.overestimate,
+        state.polygon_mode == vk::PolygonMode::FILL && !state.bias_enabled() && !state.depth_clamp && !state.conservative,
         "horizon raster key {key:?} needs state the native pipeline does not carry: {state:?}"
     );
     if recipe.depth.write {
@@ -545,6 +545,7 @@ fn draw_pipeline(image: usize, request: &HorizonRequest, color_format: vk::Forma
         depth_format,
         stencil_format: if raster::has_stencil(depth_format) { depth_format } else { vk::Format::UNDEFINED },
         samples: vk::SampleCountFlags::TYPE_1,
+        overestimate: state.overestimate,
     };
     binder::check_vertex_inputs(&program.stages, &[])?;
     let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
