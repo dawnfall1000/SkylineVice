@@ -985,12 +985,25 @@ pub enum InputUse {
         path: ResourcePath,
         upload: Arc<QuadUpload>,
     },
+    /// Contents written earlier in this frame's recording by `producer`, an
+    /// earlier processing dispatch whose output is the same backing image
+    /// through a different wrapper (so neither its view, lease nor receipt is
+    /// this binding's). Admission is the image tracker's tracked contents over
+    /// the whole bound range at record time; only processing programs use it.
+    Tracked {
+        path: ResourcePath,
+        image: ImageInput,
+        producer: ProcessingSite,
+        storage: bool,
+        write: bool,
+    },
 }
 impl InputUse {
     fn path(&self) -> &ResourcePath {
         match self {
             Self::Buffer { path, .. }
             | Self::Image { path, .. }
+            | Self::Tracked { path, .. }
             | Self::MountedSample { path, .. }
             | Self::Ring { path, .. }
             | Self::Planes { path, .. } => path,
@@ -1202,6 +1215,11 @@ impl PreparedCompute {
         require_original_stage_without_arrays(&lowered)?;
         let write_only_paths = write_only_storage_paths(&lowered);
         let mut packet = make(&lowered)?;
+        ensure!(
+            matches!(program, ShadowProgram::Processing(_))
+                || !packet.uses.iter().any(|u| matches!(u, InputUse::Tracked { .. })),
+            "tracked same-backing admission is limited to processing dispatches"
+        );
         if let Some(s) = &source {
             s.bind(&lowered, &mut packet)?;
         }
@@ -1587,6 +1605,33 @@ fn validate_one(binding: &Binding, usage: &InputUse, write_only: &[ResourcePath]
             ensure!(
                 dependency.is_some() || overwrites_without_producer(path, *storage, *write, write_only),
                 "shadow image input/output has no real initialization/producer dependency"
+            );
+        }
+        (
+            InputUse::Tracked { image, storage, .. },
+            Resource::Image {
+                info,
+                format,
+                storage: actual,
+                ..
+            },
+        ) => {
+            image.validate()?;
+            ensure!(
+                image.view == info.image_view
+                    && image.format == format
+                    && storage == &actual
+                    && Arc::ptr_eq(&image.lease, &binding.lease),
+                "tracked shadow image binding/owner mismatch"
+            );
+            let expected = if *storage {
+                vk::ImageUsageFlags::STORAGE
+            } else {
+                vk::ImageUsageFlags::SAMPLED
+            };
+            ensure!(
+                image.usage.contains(expected),
+                "tracked shadow image view lacks effective usage"
             );
         }
         (
@@ -2648,6 +2693,23 @@ fn preflight_dependencies(
             } if overwrites_without_producer(path, *storage, *write, write_only) => {
                 image.validate()?;
             }
+            // Same backing written by an earlier dispatch of this frame: the
+            // tracker must hold contents for every bound cell; never UNDEFINED.
+            InputUse::Tracked {
+                path,
+                image,
+                producer,
+                ..
+            } => {
+                image.validate()?;
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                require_tracked_image_range(image.range, &runs).with_context(|| {
+                    format!(
+                        "{path:?} producer {:#x}#{}",
+                        producer.source_va, producer.invocation
+                    )
+                })?;
+            }
             _ => bail!("shadow input has no producer completion"),
         }
     }
@@ -2683,7 +2745,7 @@ fn range_untracked(
 /// Reflected writable storage images whose lowered SPIR-V variable is only
 /// loaded into OpImageWrite or a size query. Any other use (OpImageRead,
 /// texel pointers/atomics, access chains, copies, calls) counts as a read.
-fn write_only_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
+pub(super) fn write_only_storage_paths(lowered: &Lowered) -> Vec<ResourcePath> {
     lowered
         .descriptors
         .iter()
@@ -2829,7 +2891,7 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     for u in &p.uses {
         let l = match u {
             InputUse::Buffer { lease, .. } => lease,
-            InputUse::Image { image, .. } => &image.lease,
+            InputUse::Image { image, .. } | InputUse::Tracked { image, .. } => &image.lease,
             InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
             InputUse::Planes { upload, .. } => {
@@ -2857,6 +2919,12 @@ fn transition_inputs(
                 ..
             } if write_only.contains(path) => image.overwrite_on(rec, image_base)?,
             InputUse::Image {
+                image,
+                storage,
+                write,
+                ..
+            }
+            | InputUse::Tracked {
                 image,
                 storage,
                 write,

@@ -1,0 +1,9 @@
+va	name	kind	comment
+0x0644BB71	CascadeProcessing_RecordPerCascadeDispatch	site	RecordScheduledItemComputeDispatch call of the 0644AFF0 per-cascade loop (CS132/133/134 by selectors [B83,B82,B81,B81]); native owner cascade_body::cascades
+0x0644C3C4	CascadeProcessing_RecordMipDispatch	site	post-loop CS136 minMaxGenerateMipMaps dispatch of 0644AFF0, gated owner!=0 && owner+0x108==1 && byte[0BE85B85]!=0xFF; native owner cascade_body::mips
+0x0BE85B81	CascadeShadowDilate1x1Selector	global	minMaxDilate1x1Compute technique index (u8), written by 02F2F9A0; low byte of word read at 0644B8DC
+0x0BE85B82	CascadeShadowDilate3x3Selector	global	minMaxDilate3x3Compute technique index (u8), written by 02F2F9A0
+0x0BE85B83	CascadeShadowDilate5x5Selector	global	minMaxDilate5x5Compute technique index (u8), cascade 0 selector
+0x0BE85B84	CascadeShadowMinMaxCopySelector	global	minMaxCopyCompute technique index (u8); not referenced by 0644AFF0
+0x0BE85B85	CascadeShadowGenerateMipMapsSelector	global	minMaxGenerateMipMaps technique index (u8); 0xFF disables the 0644AFF0 tail dispatch
+0x0BE85BA2	CascadeShadowProcessingBandConstantSemanticId	global	class 3 semantic id (hash C69BD429) of the per-cascade 16-byte band constant [i*W', (H'>>2)*(i+1)-1, byte[0BE86BF0]^1, pad]
