@@ -46,6 +46,26 @@ fn complete(bins: &ShadowBins, count: u32) -> Result<()> {
     Ok(())
 }
 
+// Count full passes within one hit. Draws from another material cannot
+// satisfy this hit, even when both spans cover the same number of bins.
+#[derive(Default)]
+struct HitProgress {
+    blocks: u32,
+    recorded_passes: usize,
+}
+
+impl HitProgress {
+    fn recorded(&mut self, draws: usize) {
+        if self.blocks != 0 && draws == self.blocks as usize {
+            self.recorded_passes += 1;
+        }
+    }
+
+    fn complete(&self, selected: usize, planned: usize) -> bool {
+        selected != 0 && selected == planned && self.recorded_passes == selected
+    }
+}
+
 pub(super) fn record(
     mem: &dyn TitleMemory,
     image: usize,
@@ -54,11 +74,16 @@ pub(super) fn record(
     raw: [f32; 6],
     fixed: &mut FixedState,
     plan: &ExecutionPlan,
-) -> Result<usize> {
+) -> Result<(usize, bool)> {
     let (device, enabled) = depth_pipeline::renderer()?;
     let mut draws = 0;
+    let mut all_recorded = !plan.hits.is_empty();
     for hit in &plan.hits {
-        let Some(exec) = &hit.execution else { continue };
+        let Some(exec) = &hit.execution else {
+            all_recorded = false;
+            continue;
+        };
+        let mut progress = HitProgress { blocks: hit.blocks, ..Default::default() };
         for pass in &exec.passes {
             let Ok((material, _)) = &pass.material else {
                 continue;
@@ -121,8 +146,49 @@ pub(super) fn record(
                 Arc::ptr_eq(&current, &bins.indirect),
                 "shadow indirect bank changed"
             );
-            draws += shadow_draw::record(image, command, target, raw, bins, pipeline, &roots)?;
+            let recorded = shadow_draw::record(image, command, target, raw, bins, pipeline, &roots)?;
+            draws += recorded;
+            progress.recorded(recorded);
         }
+        let selected = match &exec.selection {
+            Ok(Some(technique)) => usize::from(technique.pass_count()),
+            _ => 0,
+        };
+        all_recorded &= progress.complete(selected, exec.passes.len());
     }
-    Ok(draws)
+    Ok((draws, all_recorded))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn second_pass_cannot_cover_a_skipped_sibling_hit() {
+        let mut first = HitProgress { blocks: 1, ..Default::default() };
+        let second = HitProgress { blocks: 1, ..Default::default() };
+        first.recorded(1);
+        first.recorded(1);
+        assert!(first.complete(2, 2));
+        assert!(!second.complete(1, 1));
+        assert!(!first.complete(1, 2));
+    }
+
+    #[test]
+    fn each_selected_pass_needs_its_own_nonempty_full_range() {
+        let mut empty = HitProgress::default();
+        empty.recorded(0);
+        assert!(!empty.complete(0, 0));
+        assert!(!empty.complete(1, 1));
+        let mut hit = HitProgress { blocks: 3, ..Default::default() };
+        hit.recorded(2);
+        hit.recorded(4);
+        assert!(!hit.complete(2, 2));
+        let mut hit = HitProgress { blocks: 3, ..Default::default() };
+        hit.recorded(3);
+        assert!(!hit.complete(2, 1));
+        assert!(!hit.complete(2, 2));
+        hit.recorded(3);
+        assert!(hit.complete(2, 2));
+    }
 }

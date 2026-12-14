@@ -558,6 +558,7 @@ fn descriptor_sources(
             binder::Source::CaptureImageBank => bail!("meshlet capture is a compute-only material owner"),
             binder::Source::CascadeRippleImages(_) | binder::Source::CascadePixelImages(_) | binder::Source::CascadePixelSamplers(_) | binder::Source::CascadeMeshImage => bail!("cascade image belongs to the skinned mesh pass"),
             binder::Source::MaterialImageBank => bail!("world raster cannot supply the depth material image bank"),
+            binder::Source::ShadowMeshImages => bail!("VS5146 requires the cascade mesh recorder"),
             binder::Source::FourLayerImageBank { .. } => bail!("world raster cannot supply the four-layer terrain image banks"),
             binder::Source::TerrainIndirection | binder::Source::TerrainFeedback =>
                 bail!("world raster cannot supply terrain indirection or feedback views"),

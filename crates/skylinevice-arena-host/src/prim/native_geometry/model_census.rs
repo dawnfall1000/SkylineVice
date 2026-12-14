@@ -509,6 +509,9 @@ fn mounted_shadow_tessellation_5146() -> Result<()> {
     let semantic = ids[&(0, 0x7b09_bd38)];
     let material = shadow_material::claim(&mut plan, &programs[0], semantic)?;
     assert_eq!(material.destinations(), material_destinations);
+    let images = plan.bindings.iter().find(|b| b.binding == material_destinations[1]).unwrap();
+    assert_eq!(images.source, binder::Source::ShadowMeshImages);
+    assert_eq!(plan.descriptor_count(images), 6);
     assert_eq!(user.inline_element(8), Some((0, 0)));
     let mesh = plan.stage(stage.flags)?;
     assert_eq!(mesh.meshlet_base, Some(12));

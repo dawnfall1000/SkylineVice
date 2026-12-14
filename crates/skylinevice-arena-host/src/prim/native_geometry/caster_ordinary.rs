@@ -554,11 +554,9 @@ pub(crate) fn record(
             Err(error) => return Err(error),
         };
         let command = *ctx.segment().context("missing shadow tail segment")?;
-        let tail = shadow_tail::record(m, image, command, target, raw, fixed, &plan)?;
+        let (tail, complete) = shadow_tail::record(m, image, command, target, raw, fixed, &plan)?;
         let total = draws + tail;
-        if draws != packets.len() || tail != plan.hits.iter().map(|h| h.blocks as usize).sum::<usize>()
-            || plan.hits.len() != count || plan.hits.iter().any(|h| h.blocks == 0)
-        {
+        if draws != packets.len() || !complete || plan.hits.len() != count {
             return Ok(Outcome::Partial {
                 draws: total,
                 reason: format!(

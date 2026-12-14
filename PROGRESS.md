@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - VS5146 indirect shadow draws recorded
+- [world72zshadow6c](docs/engine/boundary-coverage/world62.md#vs5146-six-view-bank-and-live-indirect-recording) recorded 11 ordinary and three indirect draws on list 7. Staging, 154 focused and eight mounted tests passed. Census retained 2,400 uncovered.
+- Five alternate and seven carried proxies pending in target/ps5-kyty-world72zshadow6c.log.err. MV-08 stopped before CS131 and world submission. Loading artwork in target/world72zshadow6c-frame.png.
+
 ### 2026-12-14 - Alternate caster residency and bias
 - [r54member](docs/engine/boundary-coverage/world62.md#alternate-member-residency-and-cascade-bias) passed staging, 149 focused and two mounted tests. Census retained 2,400 uncovered. Job 25 selected predicate 07D1B230.
 - Loading artwork in target/r54member-frame.png. List 7 recorded 11 ordinary draws and skipped three indirect draws on binding 9. CS131 still pending in target/ps5-kyty-r54member.log.err.

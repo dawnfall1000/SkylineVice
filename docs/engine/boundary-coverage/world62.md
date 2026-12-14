@@ -4229,3 +4229,35 @@ List 7 selected VS5146 in epoch 1153 and recorded 11/11 ordinary draws.
 The three indirect bins all reached descriptor layout validation. Binding
 9 incorrectly inherited the 17-view minimum for MS5142 and MS5160.
 MV-08 row 36 stopped before CS131 and world submission.
+
+### VS5146 six-view bank and live indirect recording
+
+The mesh-only shadow pass uses exactly six flat D2 views and a count
+buffer. Its mounted record, runtime array and count map from bindings
+7, 9 and 25. The dedicated source survives the material write and sets
+the layout count to six. Keep the 17-entry minimum on the seeded MS5142
+and MS5160 banks. Completion checks every selected pass of every hit
+against its own nonzero block range, including skipped siblings.
+
+The world72zshadow6 stage passed 154 focused, two mounted shader and
+six archive and family tests. Three staged censuses retained 2,400
+uncovered sites. The first two boots skipped list 7. On the third,
+world72zshadow6c, job 25 selected proxy 1035244B30 in epoch 1324.
+CS674 prepared and flushed three bins. The recorder issued the 11
+ordinary draws once and all three indirect draws for effect 684 pass 23.
+The word and byte-offset pairs were (0, 16), (6, 48) and (12, 80).
+No link misses or errors remained in those bins.
+
+Slice totals were 188, 102, 523 and 237. Five alternate proxies at
+0638A010 and seven carried proxies at 0634FFD0 remained pending.
+MV-08 row 36 stopped before CS131 and world submission. Loading
+artwork was visible. The recorded draws have no GPU completion evidence.
+
+The strict archive and boundary audit through world72zshadow6c passed
+the contract receipt check for 235 logs. Both mounted routes checked
+20,749 fast-launch passes. The model route planned 4,150 and the proxy
+route accepted 516, leaving 16,083 with neither route. All 29,912
+archive passes still lack end-to-end proof under this audit. The
+census suite passed 195 tests. It now distinguishes a Bink frame
+diagnostic appended to a shallow prewarm row and verifies a total split
+by a Scaleform diagnostic without editing any recorded log.

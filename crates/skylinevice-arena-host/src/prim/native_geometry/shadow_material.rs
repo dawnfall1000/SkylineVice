@@ -34,6 +34,10 @@ pub(in crate::native_geometry) fn claim(
         "VS5146 class 0 semantic 7B09BD38 id={semantic:#x} does not match {key:?}"
     );
     let (array, count) = claim_bank(plan, MESH, array, count, ImageDim::D2, false)?;
+    // VS5146 indexes six local views directly. MS5142 and MS5160 use
+    // a separate seeded table with at least seventeen entries.
+    plan.bindings.iter_mut().find(|b| b.binding == array)
+        .context("missing VS5146 material array")?.source = Source::ShadowMeshImages;
     Ok(Layout(Material {
         record,
         arrays: [array],
@@ -62,16 +66,14 @@ impl Layout {
         );
         let array = plan
             .bindings
-            .iter_mut()
+            .iter()
             .find(|b| b.binding == self.0.arrays[0])
             .context("missing VS5146 material array")?;
         for view in &images {
             binder::check_native(array, view)?;
         }
-        array.source = Source::FourLayerImageBank {
-            count: IMAGES as u32,
-            arrayed: false,
-        };
+        ensure!(array.source == Source::ShadowMeshImages && plan.descriptor_count(array) == IMAGES as u32,
+            "VS5146 image layout changed");
         self.0.writes(image, plan, limits, record, [images])
     }
 }

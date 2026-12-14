@@ -923,6 +923,8 @@ impl<const N: usize> Material<N> {
                 .find(|b| b.binding == binding)
                 .context("model material array")?;
             b.source = match (i, elements.len()) {
+                (0, 6) if N == 1 && b.source == Source::ShadowMeshImages => Source::ShadowMeshImages,
+                _ if b.source == Source::ShadowMeshImages => bail!("invalid VS5146 image bank"),
                 (_, n) if matches!(b.source, Source::FourLayerImageBank { .. }) =>
                     Source::FourLayerImageBank { count: u32::try_from(n)?, arrayed: i == 1 },
                 (0, 1) if N == 1 && b.source == Source::CaptureImageBank => Source::CaptureImageBank,
