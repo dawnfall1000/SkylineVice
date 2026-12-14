@@ -6,9 +6,9 @@ use ash::vk;
 
 use crate::startup_geometry_arena::{
     CpuGeometryAccess, GeometryArena, GeometryGpuUse, GeometrySlice, GeometrySlot,
-    GeometrySlotGeneration, RangeBank,
+    GeometrySlotGeneration, RangeBank, SlotBlocker,
 };
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use crate::startup_frame_commands::{FrameCommands, FrameGeneration, SubmissionState};
 use crate::startup_mode2_geometry::mode2_geometry_rotation;
 use crate::startup_guard_log::effect_bridge_result;
 use sv_stream_bridge::startup_stream_nodes::startup_class_zero::verify_class_zero;
@@ -39,6 +39,116 @@ const BANKS: [RangeBank; 5] = [
     RangeBank::First,
     RangeBank::First,
 ];
+
+/// Bound on the CPU wait for a submitted holder (Z2 decision 4).
+const HOLDER_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The completion-ledger primitives the rotation waits through.
+pub(crate) trait CompletionWait {
+    /// Release every handed-off owner whose stamp completed (any thread).
+    fn refresh(&self) -> Result<()>;
+    /// Wait for `stamp` (the native `sub_255CC0` equivalent); false on timeout.
+    fn wait(&self, stamp: u64, timeout: std::time::Duration) -> Result<bool>;
+}
+
+struct LedgerWait;
+
+impl CompletionWait for LedgerWait {
+    fn refresh(&self) -> Result<()> {
+        sv_frame::startup_frame_completion::refresh_completion()
+    }
+    fn wait(&self, stamp: u64, timeout: std::time::Duration) -> Result<bool> {
+        sv_frame::startup_frame_completion::wait_for_stamp(stamp, timeout)
+    }
+}
+
+/// Z2 decision 4. Stock rotates without a CPU wait because the replica count
+/// bounds the GPU lag; natively a target replica's lease lives until the
+/// completion stamp of the submission that retained it. Refresh, and if a
+/// target is still leased by submitted work wait (bounded) for its holder
+/// stamps, refresh and retry once. A holder that is still recording on the
+/// worker is a real replica-count violation and is refused by name.
+fn acquire_after_holders<T>(
+    waiter: &dyn CompletionWait,
+    next: [usize; 6],
+    mut attempt: impl FnMut() -> Result<Option<T>>,
+    mut blockers: impl FnMut() -> Result<Vec<SlotBlocker>>,
+) -> Result<T> {
+    waiter.refresh()?;
+    if let Some(acquired) = attempt()? {
+        return Ok(acquired);
+    }
+    let mut blocked = blockers()?;
+    // An engine-lane submission names its stamp under the ledger lock; a
+    // refresh serializes behind that hand-off before the holders are reread.
+    if blocked.iter().flat_map(|b| &b.holders).any(|h| h.state == SubmissionState::Submitted(None)) {
+        waiter.refresh()?;
+        if let Some(acquired) = attempt()? {
+            return Ok(acquired);
+        }
+        blocked = blockers()?;
+    }
+    if let Some(cpu) = blocked.iter().find(|b| b.cpu_active) {
+        anyhow::bail!(
+            "geometry rotation {next:?}: target replica {:#x} is still in a CPU write phase",
+            cpu.base
+        );
+    }
+    for blocker in &blocked {
+        if let Some(holder) = blocker.holders.iter().find(|h| h.state == SubmissionState::Recording) {
+            anyhow::bail!(
+                "geometry rotation {next:?}: target replica {:#x} is leased by recording {:?} \
+                 (frame generation {}, epoch {}) that is not submitted: the frame lags the replica count",
+                blocker.base, holder.frame, holder.frame.generation(), holder.frame.epoch()
+            );
+        }
+    }
+    let mut stamps: Vec<(u64, FrameGeneration)> = blocked
+        .iter()
+        .flat_map(|b| &b.holders)
+        .filter_map(|h| match h.state {
+            SubmissionState::Submitted(Some(stamp)) => Some((stamp, h.frame)),
+            _ => None,
+        })
+        .collect();
+    stamps.sort_unstable_by_key(|&(stamp, frame)| (stamp, frame.generation()));
+    stamps.dedup_by_key(|&mut (stamp, _)| stamp);
+    if stamps.is_empty() {
+        anyhow::bail!(
+            "geometry rotation {next:?}: target replicas are leased with no completion stamp to wait for: {blocked:x?}"
+        );
+    }
+    let started = std::time::Instant::now();
+    for &(stamp, frame) in &stamps {
+        let left = HOLDER_WAIT.saturating_sub(started.elapsed());
+        if !waiter.wait(stamp, left)? {
+            anyhow::bail!(
+                "geometry rotation {next:?}: holder stamp {stamp:#x} of frame {frame:?} (generation {}) \
+                 did not complete within {HOLDER_WAIT:?}",
+                frame.generation()
+            );
+        }
+    }
+    waiter.refresh()?;
+    let waited = started.elapsed();
+    match attempt()? {
+        Some(acquired) => {
+            sv_core::startup_guard_log::observe_once("geometry rotation holder wait", 0, || {
+                format!(
+                    "SkylineVice geometry rotation {next:?} waited {:.3} ms for holder stamps {:x?}",
+                    waited.as_secs_f64() * 1e3,
+                    stamps.iter().map(|&(stamp, _)| stamp).collect::<Vec<_>>()
+                )
+            });
+            Ok(acquired)
+        }
+        None => anyhow::bail!(
+            "geometry rotation {next:?}: replicas still leased after their holder stamps {:x?} completed: {:x?}",
+            stamps.iter().map(|&(stamp, _)| stamp).collect::<Vec<_>>(),
+            blockers()?
+        ),
+    }
+}
 
 unsafe fn title<T: Copy>(image: usize, elf: usize) -> T {
     unsafe {
@@ -225,9 +335,15 @@ impl GeometryRotation {
             .skip(1)
             .filter_map(|(class, index)| class.replicas[index].slot.clone())
             .collect();
-        let writes = GeometrySlot::try_begin_cpu_batch(&targets)?.with_context(|| {
-            format!("geometry rotation needs native recording retirement before reuse {next:?}")
-        })?;
+        // The rotation lock stays held across the bounded wait: the holder's
+        // GPU work is already queued and depends on no CPU progress, and the
+        // worker's binding captures must not interleave with the rotation.
+        let writes = acquire_after_holders(
+            &LedgerWait,
+            next,
+            || GeometrySlot::try_begin_cpu_batch(&targets),
+            || targets.iter().filter_map(|slot| slot.blocker().transpose()).collect(),
+        )?;
         state.pending = Some(Pending {
             increment,
             epoch_after: unsafe { title::<u32>(image, *EPOCH) }.wrapping_add(increment),
@@ -450,4 +566,125 @@ pub extern "sysv64" fn skylinevice_check_geometry_row_producer(
         )
     })
     .is_some()
+}
+
+#[cfg(test)]
+mod geometry_rotation_tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    struct FakeWait {
+        complete: bool,
+        waits: RefCell<Vec<u64>>,
+        refreshes: Cell<u32>,
+        released: Cell<bool>,
+    }
+
+    impl CompletionWait for FakeWait {
+        fn refresh(&self) -> Result<()> {
+            self.refreshes.set(self.refreshes.get() + 1);
+            if self.complete && !self.waits.borrow().is_empty() {
+                self.released.set(true);
+            }
+            Ok(())
+        }
+        fn wait(&self, stamp: u64, timeout: std::time::Duration) -> Result<bool> {
+            assert!(timeout <= HOLDER_WAIT);
+            self.waits.borrow_mut().push(stamp);
+            Ok(self.complete)
+        }
+    }
+
+    fn fake(complete: bool) -> FakeWait {
+        FakeWait { complete, waits: RefCell::default(), refreshes: Cell::new(0), released: Cell::new(false) }
+    }
+
+    fn leased(state: SubmissionState) -> Vec<SlotBlocker> {
+        vec![SlotBlocker {
+            base: 0x1_2000_0000,
+            cpu_active: false,
+            holders: vec![crate::startup_geometry_arena::LeaseHolder {
+                frame: FrameGeneration::synthetic(4, 77),
+                state,
+            }],
+        }]
+    }
+
+    const NEXT: [usize; 6] = [0, 0, 2, 2, 0, 0];
+    const STAMP: u64 = 0x0d00_0000_0000_0005;
+
+    #[test]
+    fn geometry_rotation_waits_on_a_submitted_holder_then_proceeds() {
+        let waiter = fake(true);
+        let acquired = acquire_after_holders(
+            &waiter,
+            NEXT,
+            || Ok(waiter.released.get().then_some("writes")),
+            || Ok(leased(SubmissionState::Submitted(Some(STAMP)))),
+        )
+        .unwrap();
+        assert_eq!(acquired, "writes");
+        assert_eq!(*waiter.waits.borrow(), vec![STAMP]);
+        assert_eq!(waiter.refreshes.get(), 2, "refresh before the attempt and after the wait");
+    }
+
+    #[test]
+    fn geometry_rotation_free_targets_never_wait() {
+        let waiter = fake(true);
+        let acquired = acquire_after_holders(&waiter, NEXT, || Ok(Some(1u8)), || panic!("no blockers")).unwrap();
+        assert_eq!(acquired, 1);
+        assert!(waiter.waits.borrow().is_empty());
+    }
+
+    #[test]
+    fn geometry_rotation_refuses_a_holder_that_never_completes() {
+        let waiter = fake(false);
+        let error = acquire_after_holders(
+            &waiter,
+            NEXT,
+            || Ok(None::<()>),
+            || Ok(leased(SubmissionState::Submitted(Some(STAMP)))),
+        )
+        .unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.contains("holder stamp 0xd00000000000005") && text.contains("generation 77"), "{text}");
+        assert_eq!(*waiter.waits.borrow(), vec![STAMP]);
+    }
+
+    #[test]
+    fn geometry_rotation_refuses_an_unsubmitted_holder_by_name() {
+        let waiter = fake(true);
+        let error = acquire_after_holders(
+            &waiter,
+            NEXT,
+            || Ok(None::<()>),
+            || Ok(leased(SubmissionState::Recording)),
+        )
+        .unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.contains("not submitted") && text.contains("frame generation 77"), "{text}");
+        assert!(waiter.waits.borrow().is_empty(), "an unsubmitted holder is never waited on");
+    }
+
+    #[test]
+    fn geometry_rotation_rereads_a_submission_whose_stamp_is_being_named() {
+        let waiter = fake(true);
+        let reads = Cell::new(0);
+        let acquired = acquire_after_holders(
+            &waiter,
+            NEXT,
+            || Ok(waiter.released.get().then_some(())),
+            || {
+                reads.set(reads.get() + 1);
+                Ok(leased(if reads.get() == 1 {
+                    SubmissionState::Submitted(None)
+                } else {
+                    SubmissionState::Submitted(Some(STAMP))
+                }))
+            },
+        );
+        assert!(acquired.is_ok());
+        assert_eq!(reads.get(), 2);
+        assert_eq!(*waiter.waits.borrow(), vec![STAMP]);
+    }
 }

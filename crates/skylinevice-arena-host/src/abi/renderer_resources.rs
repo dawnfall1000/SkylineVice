@@ -301,6 +301,10 @@ pub(crate) fn create_startup_frame_commands() -> Result<crate::startup_frame_com
         frames.enable_recording_labels(&properties)?;
         let limits = pool.owner.instance.get_physical_device_properties(pool.physical).limits;
         frames.enable_c3_uploads(properties, limits)?;
+        // Z2: final submissions hand their owners to completion-ledger stamps
+        // (lane 0 for the regular and world presents, FRAME_COMPLETION_LANE
+        // otherwise), released by `refresh_completion` on any thread.
+        frames.enable_completion_stamps()?;
         Ok(frames)
     }
 }

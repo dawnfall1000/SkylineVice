@@ -191,9 +191,14 @@ pub unsafe fn submit_engine_lane(
     ensure!(address.is_aligned(), "misaligned engine stamp");
     let publication = unsafe { AtomicU64::from_ptr(address) };
     with_ledger(|ledger| {
-        submit_published_lane(ledger, publication, lane, sync, |info| unsafe {
-            commands.submit(frame, info)
-        })
+        let submitted = submit_published_lane(ledger, publication, lane, sync, |info| unsafe {
+            commands.submit_unstamped(frame, info)
+        })?;
+        // Z2: the lane stamp signalled by this same submission is the frame's
+        // completion stamp; its retained owners move to the ledger under the
+        // same lock, before any other thread can observe the submission.
+        commands.hand_off(ledger, frame, publication.load(Ordering::Acquire));
+        Ok(submitted)
     })
 }
 
