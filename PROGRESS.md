@@ -24,6 +24,10 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - Seven carried shadow draws recorded
+- [world72ztagb](docs/engine/boundary-coverage/world62.md#vs30-carried-draws-recorded) recorded 189/103/508/247, including all seven list 5 carried casters. Five alternate proxies at 0638A010 on list D still blocked MV-08 row 36 before CS131 and world submission. Loading art in target/world72ztagb-frame.png.
+- 185 focused host, ten range and vertex, one offscreen Vulkan and three mounted checks passed. Verified 244-log receipt under %TEMP%/sv-world72ztag-1214 with prior mounted catalogs. Static coverage 2,716/5,116. Tagged VS30 reads remain unverified.
+
 ### 2026-12-14 - Mode 7 sparse uploads reached A609
 - [world72zpack](docs/engine/boundary-coverage/world62.md#mode-7-writes-reaching-native-memory) reached both map and successful pack. Selected A609 child generation 27 tracked two spans totaling 1,353 bytes. Seven carried and four alternate casters pending before MV-08 row 36. No world submission.
 - 185 host, seven owner and buffer, two disassembly, three installer and three mounted checks passed. Verified 242-log strict receipt in %TEMP%/sv-world72zpack-verified-1214 using prior mounted catalog inputs. Staged census still 2,400 uncovered.

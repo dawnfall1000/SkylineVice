@@ -125,6 +125,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 &mut strides,
                 &limits,
                 None,
+                carried.then_some(packet),
                 || {
                     Ok(
                         crate::startup_sv_pixel_binding::binder::read_only_storage_buffer(

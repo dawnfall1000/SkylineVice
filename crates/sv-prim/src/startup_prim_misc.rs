@@ -395,7 +395,16 @@ pub fn patch_work_words(
         .for_draw(frame, count)
 }
 
+mod vertex_tag;
+
+struct VertexProof {
+    generation: u64,
+    revision: u64,
+    bytes: u64,
+}
+
 struct Root {
+    vertex_proof: Option<VertexProof>,
     mode7: Option<mode7::Lane>,
     patch_words: Option<PatchWords>,
     generation: u64,
@@ -523,6 +532,51 @@ fn alias_root_usage() -> vk::BufferUsageFlags {
 }
 
 impl ViewOwner {
+    /// Only the pool opts in, immediately after uploading these bytes. A new
+    /// alias of an existing root has its own generation and uploads nothing.
+    pub(crate) fn note_vertex_upload(&mut self, object: usize, placement: Option<u64>, data: &[u8]) {
+        let Some(root) = self.roots.get_mut(&object) else { return };
+        if placement.is_some_and(|generation| generation != root.generation) {
+            return;
+        }
+        root.vertex_proof = (root.size == data.len() as u64
+            && root.initialized_bytes == root.size
+            && root.count_store.is_none() && root.rotating_prefix.is_none()
+            && vertex_tag::excludes_rotation(data))
+            .then_some(VertexProof {
+                generation: root.generation,
+                revision: root.content_revision,
+                bytes: root.size,
+            });
+    }
+
+    pub(crate) fn vertex_excludes_rotation(
+        &self, object: usize, backing: &crate::startup_prim_rawview::RootBacking, bytes: u64,
+    ) -> bool {
+        let Some(root) = self.roots.get(&object) else { return false };
+        let Some(proof) = &root.vertex_proof else { return false };
+        // owned_backing uses the address of the live allocation as its generation.
+        let allocation = Arc::as_ptr(&root.buffer);
+        proof.generation == root.generation && proof.revision == root.content_revision
+            && proof.bytes == bytes && root.size == bytes && root.initialized_bytes == bytes
+            && backing.size == bytes && backing.base == 0 && backing.buffer == root.buffer.handle()
+            && backing.generation == allocation.addr() as u64
+            && std::ptr::addr_eq(allocation, Arc::as_ptr(&backing.lease))
+    }
+
+    pub(crate) fn invalidate_vertex_upload(&mut self, object: Option<usize>, buffer: vk::Buffer) {
+        // The CPU copy entry carries only a backing. The ordinary copy path has
+        // the destination object and can look up the allocation directly.
+        let root = match object {
+            Some(object) => self.roots.get_mut(&object).filter(|r| r.buffer.handle() == buffer),
+            None => self.roots.values_mut().find(|r| r.buffer.handle() == buffer),
+        };
+        if let Some(root) = root {
+            root.vertex_proof = None;
+            root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub fn new(image: usize) -> Self {
         Self { image, roots: BTreeMap::new(), views: BTreeMap::new() }
     }
@@ -632,7 +686,7 @@ impl ViewOwner {
                 }
                 self.roots.insert(
                     obj_addr,
-                    Root { mode7: None, patch_words: None, generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
+                    Root { vertex_proof: None, mode7: None, patch_words: None, generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
                 );
             }
             self.roots.get_mut(&obj_addr).context("root")?.aliases += 1;
@@ -1259,6 +1313,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, fr
             ensure!(owner.image == image && !owner.roots.contains_key(&object), "count/stride root already owned");
             let generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
             owner.roots.insert(object, Root {
+                vertex_proof: None,
                 mode7: None,
                 patch_words: None,
                 generation, buffer: Arc::new(buffer), size: bytes, initialized_bytes: bytes, content_revision: generation, aliases: 0,
@@ -1918,6 +1973,39 @@ mod tests {
                 self.instance.destroy_instance(None);
             }
         }
+    }
+
+    #[test]
+    #[ignore = "offscreen Vulkan allocation; integration owner runs explicitly"]
+    fn vertex_proof_matches_only_the_complete_unchanged_pool_upload() {
+        let d = Device0::new();
+        let gpu = d.gpu();
+        let bytes = [0u8; 64];
+        let obj = object(16, 4, 4, bytes.as_ptr() as usize);
+        let plan = Plan { layout: Layout::Raw, stride: 4, byte_offset: 0, byte_len: 64, unbacked: false };
+        let mut owner = ViewOwner::new(1);
+        let desc = unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.unwrap();
+        let (buffer, size) = owner.root_buffer(0x2000).unwrap();
+        let mut backing = crate::startup_prim_rawview::RootBacking {
+            buffer: buffer.handle(), base: 0, size,
+            generation: Arc::as_ptr(&buffer).addr() as u64, lease: buffer,
+        };
+        assert!(!owner.vertex_excludes_rotation(0x2000, &backing, size));
+        owner.note_vertex_upload(0x2000, Some(desc.generation + 1), &bytes);
+        assert!(!owner.vertex_excludes_rotation(0x2000, &backing, size));
+        owner.note_vertex_upload(0x2000, Some(desc.generation), &bytes);
+        assert!(owner.vertex_excludes_rotation(0x2000, &backing, size));
+        assert!(!owner.vertex_excludes_rotation(0x2000, &backing, size - 4));
+        backing.base = 4;
+        assert!(!owner.vertex_excludes_rotation(0x2000, &backing, size));
+        backing.base = 0;
+        let lease = std::mem::replace(&mut backing.lease, Arc::new(()));
+        assert!(!owner.vertex_excludes_rotation(0x2000, &backing, size));
+        backing.lease = lease;
+        owner.invalidate_vertex_upload(Some(0x2000), backing.buffer);
+        assert!(!owner.vertex_excludes_rotation(0x2000, &backing, size));
+        drop(backing);
+        unsafe { owner.retire(Some(&gpu), 0x1000) }.unwrap();
     }
 
     #[test]

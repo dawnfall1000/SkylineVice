@@ -374,7 +374,8 @@ fn publish(
             pool.owner
                 .bind(&gpu, aux.addr(), obj.addr(), &object, plan, backing)
         } {
-            Ok(_) => {
+            Ok(descriptor) => {
+                pool.owner.note_vertex_upload(obj.addr(), Some(descriptor.generation), backing);
                 pool.prefixes.insert(aux.addr(), ViewPrefix {
                     root: obj.addr(), plan, bytes: view_prefix(plan, backing),
                 });
@@ -705,6 +706,22 @@ pub fn texel_view(
     .flatten())
 }
 
+pub fn vertex_excludes_rotation(
+    image: usize, root: usize, backing: &crate::startup_prim_rawview::RootBacking, bytes: u64,
+) -> Result<bool> {
+    Ok(with_pool(image, |pool| {
+        Ok(pool.owner.vertex_excludes_rotation(root, backing, bytes))
+    })?.unwrap_or(false))
+}
+
+pub(crate) fn note_recorded_copy(image: usize, object: Option<usize>, buffer: vk::Buffer) -> Result<()> {
+    with_pool(image, |pool| {
+        pool.owner.invalidate_vertex_upload(object, buffer);
+        Ok(())
+    })?;
+    Ok(())
+}
+
 /// Run `work` on the owner (retain/release a lease, refresh a root).
 pub fn with_owner<T>(
     image: usize,
@@ -731,6 +748,7 @@ pub unsafe fn refresh(image: usize, obj: *const u8) -> Result<bool> {
     let backing = backing_slice(&object)?;
     Ok(with_pool(image, |pool| {
         unsafe { pool.owner.refresh(obj.addr(), backing) }?;
+        pool.owner.note_vertex_upload(obj.addr(), None, backing);
         for prefix in pool.prefixes.values_mut().filter(|p| p.root == obj.addr()) {
             prefix.bytes = view_prefix(prefix.plan, backing);
         }

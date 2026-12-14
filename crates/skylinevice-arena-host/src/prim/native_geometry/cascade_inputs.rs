@@ -232,6 +232,7 @@ pub(super) fn bound(
         strides,
         limits,
         Some((proxy, component, packet.plan.pass_ordinal == 67)),
+        None,
         || {
             let program = packet.program.as_ref().context("missing cascade program")?;
             let programs: Vec<_> = program
@@ -261,6 +262,7 @@ pub(super) fn shared_bound(
     strides: &mut BTreeMap<u32, u32>,
     limits: &vk::PhysicalDeviceLimits,
     ped: Option<(usize, u32, bool)>,
+    carried: Option<&Packet>,
     read_only: impl FnOnce() -> Result<bool>,
 ) -> Result<DescriptorWrite> {
     let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
@@ -351,7 +353,7 @@ pub(super) fn shared_bound(
                     return misc_texel(b, image, view, &binding, strides);
                 }
                 binding
-            } else if let Some(native) = cascade_roots::resolve(mem, image, key)? {
+            } else if let Some(native) = cascade_roots::resolve(mem, image, key, carried)? {
                 native
             } else if let Some(native) = cascade_roots::shadow(mem, image, key, b, pair)? {
                 native

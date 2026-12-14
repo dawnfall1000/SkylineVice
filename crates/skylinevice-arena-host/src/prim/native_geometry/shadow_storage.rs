@@ -89,6 +89,7 @@ fn resolve(
                         &mut strides,
                         &limits,
                         None,
+                        None,
                         || Ok(false),
                     );
                 }

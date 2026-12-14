@@ -27,9 +27,10 @@ pub(super) fn resolve(
     mem: &dyn TitleMemory,
     image: usize,
     key: SlotKey,
+    carried: Option<&Packet>,
 ) -> Result<Option<NativeBinding>> {
     if key.table == Table::A && key.slot == 609 && key.stage == 1 {
-        return rotating_geometry(mem, image, key).map(Some);
+        return rotating_geometry(mem, image, key, carried).map(Some);
     }
     let Some((object, record)) = source(mem, key)? else {
         return Ok(None);
@@ -63,9 +64,33 @@ pub(super) fn resolve(
     crate::startup_reader_chokes::resolve_binding(image, record)
 }
 
+// VS30 PCs 4F8..5A4 set the lane mask before either A609 read.
+// The inline vertex descriptor is exactly the leased root in depth_storage.
+fn excludes_rotation(packet: &Packet) -> Result<bool> {
+    let plan = &packet.plan;
+    let mesh = packet.mesh.as_ref().context("missing carried mesh")?;
+    let id = mesh.vertex_stage;
+    if plan.name != "cascadeshadows" || plan.pass_ordinal != 2
+        || (id.family, id.ordinal) != (0, 30) || mesh.fragment_stage.is_some()
+    {
+        return Ok(false);
+    }
+    let effect = plan.readiness.effect(plan.name).context("missing carried effect")?;
+    let pass = effect.passes.get(2).context("missing carried pass")?;
+    let input = sv_shader::fxdb::pass_stage_input(&plan.readiness, &pass.stages, id)?;
+    if sv_shader::fnv1a64(input.code) != 0xf2f3_6754_076a_c8dc {
+        return Ok(false);
+    }
+    sv_prim::startup_rawview_pool::vertex_excludes_rotation(
+        plan.image, mesh.vertex_root, &mesh.vertex, mesh.vertex_bytes,
+    )
+}
+
 // 0299452B resolves A1F59E16 into E67604A. 02604691..4783 and
 // 063F45EC..4699 publish the current child, not the companion view.
-fn rotating_geometry(mem: &dyn TitleMemory, image: usize, key: SlotKey) -> Result<NativeBinding> {
+fn rotating_geometry(
+    mem: &dyn TitleMemory, image: usize, key: SlotKey, carried: Option<&Packet>,
+) -> Result<NativeBinding> {
     let id = crate::startup_native_pass_slots::engine_semantic_id(image, 0, 0xa1f5_9e16);
     ensure!(id >> 2 == key.slot, "rotating geometry semantic {id:#x}");
     let tls = crate::native_geometry::title_mem::guest_tls().context("missing rotation TLS")?;
@@ -75,8 +100,22 @@ fn rotating_geometry(mem: &dyn TitleMemory, image: usize, key: SlotKey) -> Resul
     // Resolve generation and pin the initialized allocation under one lock.
     const STRIDE: u32 = 16;
     const RANGE: u64 = 0x28000 * STRIDE as u64;
+    let unused = match carried {
+        Some(packet) if key.dword == 4 => excludes_rotation(packet)?,
+        _ => false,
+    };
     let lease = sv_prim::startup_prim_misc::with_owner(image, |owner| {
         let desc = owner.descriptor(record)?;
+        if unused {
+            // The shader declares the descriptor but cannot execute an indexed
+            // read for this vertex allocation. Pin the real selected alias
+            // without promoting any unwritten bytes to initialized state.
+            let (buffer, bytes) = owner.root_buffer(object).context("A609 root retired")?;
+            ensure!(desc.buffer == Some(buffer.handle()) && bytes == RANGE
+                && desc.element_stride == Some(STRIDE) && desc.range == RANGE
+                && desc.offset == 0, "A609 unused alias mismatch");
+            return Ok(buffer);
+        }
         owner.structured_lane(object, record, desc.generation, STRIDE, RANGE)
     })
     .with_context(|| format!("A609 child {object:#x} view {record:#x}"))?

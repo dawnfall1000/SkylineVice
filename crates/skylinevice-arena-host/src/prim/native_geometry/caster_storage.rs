@@ -264,6 +264,7 @@ pub(in crate::native_geometry) fn billboard_inputs(
                 &mut strides,
                 limits,
                 None,
+                None,
                 || Ok(binder::read_only_storage_buffer(plan, programs, key)),
             )
         })();

@@ -102,7 +102,8 @@ pub fn record_cpu_buffer_copy(
 ) -> Result<()> {
     record_cpu_buffer_copy_with(root, offset, bytes, rec, |bytes| {
         upload(image, bytes, vk::BufferUsageFlags::TRANSFER_SRC)
-    })
+    })?;
+    crate::startup_rawview_pool::note_recorded_copy(image, None, root.buffer)
 }
 
 fn record_cpu_buffer_copy_with(
@@ -422,6 +423,8 @@ pub(super) unsafe fn try_copy(
     let target = validate_buffer_copy(&to, dst_offset, &source, size)?;
     record_on_owner(image, ctx, active, &mut |rec| {
         record_buffer_copy(rec, &source, &target, size, &source_lease, &to.lease)?;
+        // Release the raw-view pool lock before taking the misc owner lock.
+        crate::startup_rawview_pool::note_recorded_copy(image, Some(d.object), to.buffer)?;
         startup_prim_misc::note_recorded_copy(image, d.object, to.buffer, rec.key, patch_words.clone())
     })?;
     Ok(true)
