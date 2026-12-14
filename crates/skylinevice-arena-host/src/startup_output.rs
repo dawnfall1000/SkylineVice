@@ -6324,8 +6324,14 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         // No native composite consumes camera bindings this frame: each
         // operation does what the retargeted stock instruction did.
+        // The native-primary arm serves the regular UI route (its camera bindings feed the
+        // native composite). A world frame (job 62 begin, U2) also holds a primary lease but
+        // no native consumer of these camera bindings: it takes the stock-equivalent arm.
         let has_primary = WORKER_CONTEXT.with_borrow(|context| {
-            context.first_frame.as_ref().is_some_and(|frame| frame.primary.is_some())
+            context
+                .first_frame
+                .as_ref()
+                .is_some_and(|frame| frame.primary.is_some() && frame.world_frame.is_none())
         });
         if !has_primary {
             let activate = unsafe {
