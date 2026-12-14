@@ -1046,10 +1046,13 @@ unsafe fn record(
                         }
                         _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     };
+                    // AA2: storage writes need an identity-swizzle view of the same image.
+                    let view = sv_prim::startup_storage_views::descriptor_image_view(write.ty, *view)
+                        .with_context(|| format!("compute image binding {}", write.binding))?;
                     images.push((
                         write.binding,
                         write.ty,
-                        vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout },
+                        vk::DescriptorImageInfo { sampler: write.sampler, image_view: view, image_layout: layout },
                     ));
                 }
                 DescriptorResource::Sampler(lease) => {
