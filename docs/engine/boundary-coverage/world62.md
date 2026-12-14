@@ -3993,3 +3993,71 @@ writer, transition to sampled access, storage barriers and retained views.
 The tracked access alone cannot prove all slices completed. The selected
 early classifier at 0643AC90 also lacks its argument and quad outputs.
 No world GPU submission, completion or visible gameplay was verified.
+
+### Range 54 ordered shadow materials
+
+In world72zfc the ordinary 0634FD60 proxy on slice 2, list 7, selected
+11 ready mode 0 passes followed by three mode 4 setup hits. The all-material
+check discarded the ready passes. The native material scan now preserves
+those earlier packets when all surviving tail items require setup and none
+were forwarded. Interleaved spans, scan errors and mixed decisions cannot
+use this route. The list records the actual draw count and keeps the proxy
+pending. Pending lists cannot credit their slice to the atlas tracker.
+
+The original call at 003129AF (E8 5C 00 00 00) and the compare against 16
+at 003129B7 follow the no-callback mode 4 selection at 003129A4. The staged
+entry 00312A10 remains stock. Its interior hooks at 00312B1C and 003130C2
+use the stock setup frame and TLS accounting. The original r54prefix run
+had no corresponding Prepare operation in the ordinary proxy.
+
+Normal boot r54prefix recorded 11 draws for object 103603C9E0 before
+reporting the three missing setup operations. Slice totals 191, 105, 532
+and 239 vary with the workload. Only the per-object log isolates the change.
+Slices 2 and 3 had pending proxies. MV-08 row 36 still refused CS131 before
+four storage writes. The early PNG was black. No world submission or
+completion was observed.
+
+### Range 54 split meshlet lists
+
+The two visits to an ordinary proxy have different duties. In 000AF2A0
+selectors 2, 3 and 6 start Prepare with an empty reservation and set the
+capture byte (000AF328 and 000AF332). A column 16 hit can reserve through
+bin 4095. Each block at 003130C2 uses the global cursor modulo 16 and
+the local block number times 32. The native list passes the material,
+geometry, wrapper and selector to the same recorder as the interior hook.
+It initializes the table once, flushes full groups during recording and
+uses the existing CS674 list-tail route at the Prepare barrier. Failed
+capture cannot authorize the subsequent indirect reads.
+
+Execute starts at 000B1904 with a fresh first bin and previous count.
+00312E39 advances first by the previous count. 00312E5A requires the new
+end to be strictly below 4096, otherwise it clears count and returns 16.
+For mode 4 the consumer at 003129DB uses column 12 (0009B284). The
+ordinary shadow path checks the selected passes and same-frame, same-command
+CS674 range independently. It still withholds the indirect graphics draw.
+The bank receipt proves recorded writes to a range, not which material
+produced them. Keep 00312A10 uncovered for the other callers.
+
+Zword reported partial output for 000AF2A0 (graph
+`7e759984f9b3720bbfb8a10a78379b3707d71da4013b4a4ebc1709dc8231cbda`,
+artifact `0b90739b0b9c62061649f229a19847605c0fba40740c64ffd92cc3684ad8e3f4`).
+The 00312A10 IDs match world67a. All six [instruction sites](r54bins-names.tsv)
+matched the ELF, baseline and staged PE and passed [fresh IDA verification](r54bins-verify.tsv).
+
+Normal boots r54bins and r54binsb did not select list 7. In r54binsc,
+slice 2 list 7 selected object 1034FB0550. Prepare recorded material
+10843A57D60 (standard_uber_4lyr_dpm_dfm_dm_hbb, CS2319 pass 24,
+first block seven groups) and flushed three bins. Execute observed
+CS674 receipts for bins 0, 1 and 2 at geometry indices 54, 56 and 58.
+Profile 10 column 12 selected effect 684, selector 19, pass 23 for all
+three. The mounted scan in target/world73scan/archive/coverage.tsv maps
+that pass to wdcascade_drawtessellatedmeshlets, VS 0-5146, no pixel
+stage (FNV-1a e2e084eba232af10 in model.tsv). The scan lacks a proven
+model list selector. Join the per-item capture identity to that graphics
+consumer before recording the three indirect draws.
+
+The mode 0 prefix recorded eleven draws once. The previous two pending
+visits were Prepare and Execute, so those counts cannot be added as two
+independent batches. Slice totals were 188, 104, 518 and 238. The PNG
+shows loading artwork. MV-08 stopped at CS131 with four views resolved.
+No world submission, completion or visible gameplay was verified.

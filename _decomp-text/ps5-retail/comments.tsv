@@ -14142,6 +14142,8 @@ va	kind	text
 000AF265	line_rpt	call libSceAgc/libSceAgc sceAgcCbNopGetSize, NID t7PlZ9nt5Lc, target ELF VA 0x8f68f80
 000AF2A0	line_rpt	r21-r24: EmitRetailComputeDispatchStateFlush_AF2A0: r23-p7 inference (static, FDE bounds from .eh_frame_hdr; AGC packet stubs called: AcbCondExec=1,CbDispatch=1,DcbCondExec=4,DcbSetShRegistersIndirect=1). Role (alias, keep existing name): compute-dispatch. Holds F-table slot descriptor-flush clone(s) at 000B0968 (load [ctx+idx*8+0x5540]; +0x18). Not witnessed in menu-x1 except the hooked draw entries. [ida-queue-r21-p7.json]
 000AF2B4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+000AF328	line_rpt	r54bins [6776f910d1cf:2] | Zero TLS -10D8h before the first traversal of a split world list. This is the reservation count used by 00312ADD.
+000AF332	line_rpt	r54bins [6776f910d1cf:3] | Store 0100h at TLS -10D4h. Clear the setup latch and set the capture byte at -10D3h. The Prepare traversal uses the additional pass mask bit 8.
 000AF39C	line	switch 8 cases
 000AF3D2	line	switch jump
 000AF3D4	line_rpt	jumptable 00000000000AF3D2 case 0
@@ -14160,6 +14162,7 @@ va	kind	text
 000AF562	line_rpt	jumptable 00000000000AF493 case 3
 000AF568	line_rpt	jumptable 00000000000AF493 case 6
 000AF56C	line_rpt	jumptable 00000000000AF493 default case, cases 4,5
+000AF89D	line_rpt	r54bins [6776f910d1cf:4] | Check TLS -10D4h before the partial CS674 flush for the final group of up to 15 reserved bins. Full groups are handled by 00312A10.
 000AF8B3	line_rpt	world70h [c97fc599395b:6] | Capture latch at TLS-10D4. Low four bits of TLS-10D8 select remaining bins. Zero remainder branches to 000B1771 and closes the list without a second dispatch.
 000AFC15	line_rpt	world70h [c97fc599395b:7] | Pass 1 at 000AFA89, compute scalar base at program+F6. Write 100000 OR count, cursor minus count, 1134F and 32. Same CS674 as 00313792.
 000AFCA6	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
@@ -14183,6 +14186,8 @@ va	kind	text
 000B12E8	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 000B169B	line_rpt	call libSceAgc/libSceAgc sceAgcCbSetShRegisterRangeDirect, NID n2fD4A+pb+g, target ELF VA 0x8f68f60
 000B16EF	line_rpt	call libSceAgc/libSceAgc sceAgcCbDispatch, NID k3GhuSNmBLU, target ELF VA 0x8f68f30\nworld70h [c97fc599395b:8] Role/alias: DispatchPartialTessellationFlush. | One group after list capture. Access records for metadata, indirect and geometry follow. 000B18B6 clears latch before deferred list traversal.
+000B18CD	line_rpt	r54bins [6776f910d1cf:5] | Clear TLS -10D3h after the Prepare phase. The following execution uses 00312E39 for a mode 4 or 5 setup hit.
+000B1904	line_rpt	r54bins [6776f910d1cf:6] | Clear both first bin and previous count at TLS -10D0h and -10CCh for the Execute traversal.
 000B1985	line	switch 8 cases
 000B198C	line	switch jump
 000B198E	line_rpt	jumptable 00000000000B198C case 0
@@ -21894,6 +21899,7 @@ va	kind	text
 00312E22	line_rpt	world64q [6de0a1ac20f0:10] | FF setup selector returns TLS byte -10D3h shifted left by four. Execute with zero returns mode zero.
 00312E39	line_rpt	world64q [6de0a1ac20f0:11] | Execution after setup technique hit. Advance TLS -10D0h by previous -10CCh before accounting for EDX blocks.
 00312E44	line_rpt	world70zt [b81fc4228075:8] | Advance -10D0 by previous -10CC and select the next count with the unsigned 1000h limit before 312E6C. No CPU readback of command contents.
+00312E5A	line_rpt	r54bins [6776f910d1cf:7] | Compare the wrapping sum of advanced first bin and new count against 1000h unsigned. Below it keep mode and blocks. Otherwise return mode 16 with count zero. Capture at 00312AE5 permits equality.
 00312F38	line_rpt	world67a [8dbfbc5242a1:7] | Two compute scalars, 16 bins and 1134Fh encoding shifts 15,13,17. Per-bin ranges occupy 2A0000h words total.
 00312FB1	line_rpt	world67a [8dbfbc5242a1:8] | CS673, one 32-lane group. First 16 lanes write six R32_UINT values each into the first startup tessellation buffer.
 00313098	line_rpt	world67a [8dbfbc5242a1:9] | Reads guest TLS minus 10D8h after the setup join, before testing the geometry meshlet count.

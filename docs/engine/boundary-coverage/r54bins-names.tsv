@@ -1,0 +1,7 @@
+va	name	kind	comment
+000AF328	ResetWorldListCaptureBinCount	code	Zero TLS -10D8h before the first traversal of a split world list. This is the reservation count used by 00312ADD.
+000AF332	BeginWorldListMeshletCapture	code	Store 0100h at TLS -10D4h. Clear the setup latch and set the capture byte at -10D3h. The Prepare traversal uses the additional pass mask bit 8.
+000AF89D	TestWorldListMeshletFlushLatch	code	Check TLS -10D4h before the partial CS674 flush for the final group of up to 15 reserved bins. Full groups are handled by 00312A10.
+000B18CD	EndWorldListMeshletCapture	code	Clear TLS -10D3h after the Prepare phase. The following execution uses 00312E39 for a mode 4 or 5 setup hit.
+000B1904	ResetWorldListExecutionBinSpan	code	Clear both first bin and previous count at TLS -10D0h and -10CCh for the Execute traversal.
+00312E5A	CheckMeshletExecutionBinLimit	code	Compare the wrapping sum of advanced first bin and new count against 1000h unsigned. Below it keep mode and blocks. Otherwise return mode 16 with count zero. Capture at 00312AE5 permits equality.

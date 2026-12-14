@@ -1,6 +1,7 @@
 //! Job 65 mode 4 at 003129A4 and 0031CD7E -> 00312A10. Observe the
-//! setup decision only. No TLS reservation, meshlet work or draw is issued.
+//! execution and reservation decisions without modifying TLS or issuing draws.
 
+use super::Item;
 use crate::native_geometry::title_mem::{self, TitleMemory};
 use crate::native_geometry::world_select::ProfileId;
 use crate::startup_output::startup_row180_passtables::owned_world_profiles;
@@ -17,7 +18,7 @@ enum Probe {
 pub(super) enum Decision {
     NoWrapper(u32),
     Miss(u32),
-    SetupRequired(u32),
+    ExecutionRequired(u32),
     ReservationRequired(u32),
     Suppressed(u32),
 }
@@ -30,7 +31,7 @@ fn decide(probe: Probe, flag: u8) -> Decision {
         Probe::Hit { word, reserved } => {
             let blocks = ((word & 0x7fff) + 31) >> 5;
             if flag == 0 {
-                Decision::SetupRequired(blocks) // 00312E39
+                Decision::ExecutionRequired(blocks) // 00312E39
             } else if reserved.wrapping_add(blocks) > 0x1000 {
                 Decision::Suppressed(blocks)
             } else {
@@ -83,7 +84,7 @@ pub(super) struct Setup {
     miss_zero: usize,
     miss_sixteen: usize,
     miss_other: usize,
-    setup: usize,
+    pub(super) execution: Vec<(Item, u32)>,
     reservation: usize,
     over_limit: usize,
     blocks: u64,
@@ -92,14 +93,19 @@ pub(super) struct Setup {
 }
 
 impl Setup {
+    pub(super) fn resolved_for_capture(&self) -> bool {
+        self.unresolved == 0 && self.reservation == 0 && self.over_limit == 0
+    }
+
     pub(super) fn capture(
         &mut self,
         mem: &dyn TitleMemory,
         image: usize,
         profile: u8,
-        material: usize,
-        geometry: usize,
+        item: Item,
     ) -> Option<Decision> {
+        let material = item.material;
+        let geometry = item.source_geometry;
         let decision = match classify(mem, image, profile, material, geometry) {
             Ok(decision) => decision,
             Err(error) => {
@@ -112,14 +118,19 @@ impl Setup {
                 return None;
             }
         };
-        match decision {
+        self.observe(item, &decision);
+        Some(decision)
+    }
+
+    pub(super) fn observe(&mut self, item: Item, decision: &Decision) {
+        match *decision {
             Decision::NoWrapper(4) => self.mode4 += 1,
             Decision::NoWrapper(_) => self.no_wrapper_suppressed += 1,
             Decision::Miss(0) => self.miss_zero += 1,
             Decision::Miss(16) => self.miss_sixteen += 1,
             Decision::Miss(_) => self.miss_other += 1,
-            Decision::SetupRequired(blocks) => {
-                self.setup += 1;
+            Decision::ExecutionRequired(blocks) => {
+                self.execution.push((item, blocks));
                 self.blocks += u64::from(blocks);
             }
             Decision::ReservationRequired(blocks) => {
@@ -131,19 +142,18 @@ impl Setup {
                 self.blocks += u64::from(blocks);
             }
         }
-        Some(decision)
     }
 
     pub(super) fn describe(&self, line: &mut String) {
         let _ = write!(
             line,
-            " mode4_setup no_wrapper_4/16={}/{} miss_0/16/other={}/{}/{} setup_required={} reservation_required={} over_limit={} total_blocks={} unresolved={}",
+            " mode4_setup no_wrapper_4/16={}/{} miss_0/16/other={}/{}/{} execution_required={} reservation_required={} over_limit={} total_blocks={} unresolved={}",
             self.mode4,
             self.no_wrapper_suppressed,
             self.miss_zero,
             self.miss_sixteen,
             self.miss_other,
-            self.setup,
+            self.execution.len(),
             self.reservation,
             self.over_limit,
             self.blocks,
@@ -169,13 +179,13 @@ mod tests {
     }
 
     #[test]
-    fn direct_setup_masks_the_count_and_rounds_up_by_32() {
+    fn execution_masks_the_count_and_rounds_up_by_32() {
         for (word, blocks) in [(0, 0), (1, 1), (32, 1), (0xffff_8021, 2), (0x7fff, 1024)] {
             let probe = Probe::Hit {
                 word,
                 reserved: 0x2000,
             };
-            assert_eq!(decide(probe, 0), Decision::SetupRequired(blocks));
+            assert_eq!(decide(probe, 0), Decision::ExecutionRequired(blocks));
         }
     }
 

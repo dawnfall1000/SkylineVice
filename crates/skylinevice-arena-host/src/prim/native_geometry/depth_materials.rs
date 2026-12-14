@@ -10,8 +10,11 @@ mod depth_setup;
 use super::depth_item::Item;
 use super::depth_models::Span;
 use crate::native_geometry::title_mem::TitleMemory;
+use crate::native_geometry::world_select::{ProfileId, TechniqueProfiles, kind_0009b250};
+use crate::startup_output::startup_row180_passtables::owned_world_profiles;
 use anyhow::{Context, Result, ensure};
 use std::fmt::Write;
+use std::ops::Range;
 
 #[derive(Debug)]
 struct Candidate {
@@ -32,6 +35,74 @@ struct Mode {
     flag_skips: usize,
     errors: usize,
     first_error: Option<String>,
+}
+
+// 00312E39..75 advances the execution cursor even when the new span is
+// suppressed. This local copy never reserves bins or changes title TLS.
+#[derive(Default)]
+pub(super) struct Cursor {
+    first: u32,
+    previous: u32,
+}
+
+impl Cursor {
+    fn advance(&mut self, blocks: u32) -> bool {
+        self.first = self.first.wrapping_add(self.previous);
+        let admitted = self.first.wrapping_add(blocks) < 0x1000;
+        self.previous = if admitted { blocks } else { 0 };
+        admitted
+    }
+}
+
+struct Execution {
+    effect_ordinal: Option<usize>,
+    selection: Result<Option<(u8, Range<usize>)>>,
+    // CS674 recording coverage alone cannot establish material identity.
+    bank: Option<Result<()>>,
+}
+
+struct TailHit {
+    item: Item,
+    first: u32,
+    blocks: u32,
+    execution: Option<Execution>,
+}
+
+pub(super) struct ExecutionPlan {
+    profile: u8,
+    hits: Vec<TailHit>,
+}
+
+impl std::fmt::Display for ExecutionPlan {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "profile={} kind={} bins=[", self.profile, kind_0009b250(4))?;
+        for hit in &self.hits {
+            let item = hit.item;
+            write!(
+                out,
+                " material={:x} index={} geometry={:x} first={} blocks={}",
+                item.material, item.source_index, item.source_geometry, hit.first, hit.blocks
+            )?;
+            if let Some(exec) = &hit.execution {
+                if let Some(ordinal) = exec.effect_ordinal {
+                    write!(out, " effect={ordinal}")?;
+                }
+                match &exec.selection {
+                    Ok(Some((selector, passes))) => write!(out, " selector={selector} passes={passes:?}")?,
+                    Ok(None) => out.write_str(" selector=miss")?,
+                    Err(e) => write!(out, " selection_error={e:#}")?,
+                }
+                match &exec.bank {
+                    Some(Ok(())) => out.write_str(" CS674=recorded")?,
+                    Some(Err(e)) => write!(out, " CS674_error={e:#}")?,
+                    None => out.write_str(" CS674=empty")?,
+                }
+            } else {
+                out.write_str(" suppressed=16")?;
+            }
+        }
+        out.write_str(" ]")
+    }
 }
 
 #[derive(Default)]
@@ -134,9 +205,7 @@ impl Summary {
                 }
                 4 => {
                     if let Some((image, profile)) = setup_profile {
-                        let decision = self.tail_setup.capture(
-                            mem, image, profile, item.material, item.source_geometry,
-                        );
+                        let decision = self.tail_setup.capture(mem, image, profile, item);
                         forward_mode4(decision, item, &mut self.forwarded_mode4, &mut select);
                     }
                 }
@@ -153,6 +222,59 @@ impl Summary {
     pub(super) fn complete_caster(&self) -> bool {
         self.prefix.errors == 0 && self.tail.errors == 0
             && self.tail.survived == self.forwarded_mode4
+    }
+
+    // The native list owns the Prepare flag and reservation count. With title
+    // TLS untouched, execution hits identify the same column-16 candidates.
+    pub(super) fn capture_hits(&self) -> Option<&[(Item, u32)]> {
+        (self.prefix.errors == 0 && self.tail.errors == 0 && self.tail_setup.resolved_for_capture())
+            .then_some(&self.tail_setup.execution)
+    }
+
+    // At 003129A4 the tail enters 00312A10 before selecting its draw mode.
+    // Only earlier packets are independent of that missing execution. Each surviving
+    // tail item contributes at most one decision, or was forwarded directly.
+    pub(super) fn pending_execution_tail(&self, spans: &[Span]) -> Option<usize> {
+        let split = spans.iter().position(|s| s.mode != 0)?;
+        (split > 0
+            && spans[split..].iter().all(|s| s.mode == 4)
+            && self.prefix.survived > 0
+            && self.prefix.errors == 0
+            && self.tail.errors == 0
+            && self.forwarded_mode4 == 0
+            && self.tail.survived > 0
+            && self.tail.survived == self.tail_setup.execution.len())
+            .then_some(self.tail.survived)
+    }
+
+    pub(super) fn execution_plan(
+        &self,
+        mem: &dyn TitleMemory,
+        cursor: &mut Cursor,
+        image: usize,
+        profile: u8,
+        mut check_bank: impl FnMut(u32, u32) -> Result<()>,
+    ) -> ExecutionPlan {
+        let mut hits = Vec::with_capacity(self.tail_setup.execution.len());
+        for &(item, blocks) in &self.tail_setup.execution {
+            let execution = cursor.advance(blocks).then(|| {
+                // 003129DB -> 0009B284 adds eight to mode four. No fallback.
+                let keys = pointer(mem, item.material, 0)
+                    .and_then(|effect| owned_world_profiles(image, effect));
+                let effect_ordinal = keys.as_ref().ok().map(|k| k.effect().effect_ordinal());
+                let selection = keys.and_then(|k| {
+                    Ok(k.select(
+                        k.effect(),
+                        TechniqueProfiles::current_only(ProfileId(profile)),
+                        kind_0009b250(4),
+                    )?.map(|s| (s.selector(), s.absolute_passes())))
+                });
+                let bank = (blocks != 0).then(|| check_bank(cursor.first, blocks));
+                Execution { effect_ordinal, selection, bank }
+            });
+            hits.push(TailHit { item, first: cursor.first, blocks, execution });
+        }
+        ExecutionPlan { profile, hits }
     }
 
     pub(super) fn describe(&self, line: &mut String) {
@@ -412,7 +534,7 @@ mod tests {
                         Some(NoWrapper(16)),
                         Some(Miss(16)),
                         Some(Miss(32)),
-                        Some(SetupRequired(0)),
+                        Some(ExecutionRequired(0)),
                         Some(ReservationRequired(0)),
                         Some(Suppressed(1)),
                         Some(Miss(0)),
@@ -428,6 +550,85 @@ mod tests {
             assert_eq!(mode.first.unwrap().item.output_index, u32::from(index));
         }
         Ok(())
+    }
+
+    #[test]
+    fn execution_tail_preserves_only_an_independent_prefix() {
+        use depth_setup::Decision;
+        let mut summary = Summary::default();
+        let spans = [span(0, 11, 0), span(11, 14, 4)];
+        summary.prefix.survived = 11;
+        summary.tail.survived = 3;
+        for i in 11..14 {
+            summary.tail_setup.observe(expected_item(i, i.into()), &Decision::ExecutionRequired(1));
+        }
+        assert_eq!(summary.pending_execution_tail(&spans), Some(3));
+        assert!(!summary.complete_caster());
+        assert_eq!(summary.pending_execution_tail(&[span(0, 1, 4), span(1, 2, 0)]), None);
+        assert_eq!(summary.pending_execution_tail(&[span(0, 1, 0), span(1, 2, 4), span(2, 3, 0)]), None);
+        summary.prefix.errors = 1;
+        assert_eq!(summary.pending_execution_tail(&spans), None);
+        summary.prefix.errors = 0;
+        summary.tail.errors = 1;
+        assert_eq!(summary.pending_execution_tail(&spans), None);
+        summary.tail.errors = 0;
+        summary.prefix.survived = 0;
+        assert_eq!(summary.pending_execution_tail(&spans), None);
+        summary.prefix.survived = 11;
+        summary.tail.survived += 1;
+        summary.tail_setup.observe(expected_item(14, 14), &Decision::ReservationRequired(1));
+        assert_eq!(summary.pending_execution_tail(&spans), None);
+    }
+
+    #[test]
+    fn execution_cursor_wraps_both_additions() {
+        let mut cursor = Cursor { first: u32::MAX, previous: 2 };
+        assert!(cursor.advance(4094));
+        assert_eq!(cursor.first, 1);
+        let mut cursor = Cursor { first: u32::MAX, previous: 0 };
+        assert!(cursor.advance(2));
+        assert_eq!(cursor.first, u32::MAX);
+        assert!(cursor.advance(1));
+        assert_eq!(cursor.first, 1);
+    }
+
+    #[test]
+    fn execution_plan_checks_every_admitted_bank_despite_material_errors() {
+        let mem = FakeMemory::default();
+        let mut cursor = Cursor { first: 4089, previous: 2 };
+        let mut summary = Summary::default();
+        for (i, blocks) in [(7, 2), (8, 3), (9, 2), (10, 0)] {
+            summary.tail_setup.observe(expected_item(i, i.into()), &depth_setup::Decision::ExecutionRequired(blocks));
+        }
+        let mut checked = Vec::new();
+        let plan = summary.execution_plan(&mem, &mut cursor, 0, 10, |first, blocks| {
+            checked.push((first, blocks));
+            ensure!(first != 4091, "missing receipt");
+            Ok(())
+        });
+        assert_eq!(checked, [(4091, 2), (4093, 2)]);
+        assert_eq!(plan.hits[1].first, 4093);
+        assert!(plan.hits[1].execution.is_none()); // 4096 suppressed and previous count reset
+        assert_eq!(plan.hits[2].first, 4093);
+        assert_eq!(plan.hits[2].item.source_index, 9);
+        let first = plan.hits[0].execution.as_ref().unwrap();
+        assert!(first.selection.is_err() && first.bank.as_ref().unwrap().is_err());
+        assert!(plan.hits[2].execution.as_ref().unwrap().bank.as_ref().unwrap().is_ok());
+        assert_eq!(plan.hits[3].first, 4095);
+        assert!(plan.hits[3].execution.as_ref().unwrap().bank.is_none());
+        assert_eq!((cursor.first, cursor.previous), (4095, 0));
+    }
+
+    #[test]
+    fn execution_cursor_is_shared_by_proxies_but_not_lists() {
+        let mem = FakeMemory::default();
+        let mut cursor = Cursor::default();
+        let mut summary = Summary::default();
+        summary.tail_setup.observe(expected_item(1, 1), &depth_setup::Decision::ExecutionRequired(3));
+        let plan = |cursor: &mut Cursor| summary.execution_plan(&mem, cursor, 0, 10, |_, _| Ok(()));
+        assert_eq!(plan(&mut cursor).hits[0].first, 0);
+        assert_eq!(plan(&mut cursor).hits[0].first, 3);
+        assert_eq!(plan(&mut Cursor::default()).hits[0].first, 0);
     }
 
     #[test]

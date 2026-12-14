@@ -52,6 +52,23 @@ class RuleTests(unittest.TestCase):
         missing = lambda rva, n: b""
         self.assertIsNone(bc.rule_status(rule, missing, rs))
 
+    def test_phase_jobs_require_every_reviewed_guard_span(self):
+        rules = bc.load_rules(bc.ROOT / "docs/engine/boundary-coverage/covered.tsv")
+        for entry, count in ((0x0260EEA0, 27), (0x02611150, 17), (0x02611960, 202)):
+            rule = rules[entry]
+            original = dict(rule.stock_spans)
+            self.assertEqual(len(original), count)
+            staged = original.copy()
+            _, rb = self.readers(original)
+            _, rs = self.readers(staged)
+            self.assertEqual(bc.rule_status(rule, rb, rs), "callee-stock-guard")
+            for site, data in original.items():
+                with self.subTest(entry=hex(entry), site=hex(site)):
+                    staged[site] = bytes([data[0] ^ 1]) + data[1:]
+                    self.assertIsNone(bc.rule_status(rule, rb, rs))
+                    self.assertIsNone(bc.rule_status(rule, rs, rb))
+                    staged[site] = data
+
     def test_stock_ok_and_pending(self):
         rb, rs = self.readers({})
         self.assertEqual(bc.rule_status(self.rule("stock-ok", ()), rb, rs), "callee-stock-ok")

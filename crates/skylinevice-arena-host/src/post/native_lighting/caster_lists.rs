@@ -13,6 +13,7 @@ use super::{
     caster_rows::{List, Rows},
 };
 use crate::native_geometry::depth_lists::cascade_draw::{self, MissingDraw};
+use crate::native_geometry::depth_lists::caster_ordinary::{self, ListCapture};
 use crate::{
     native_geometry::{title_mem::TitleMemory, world_list::*},
     native_mainview::{job, services},
@@ -58,6 +59,7 @@ struct Sink<'a, 'ctx> {
     recorded: usize,
     billboards: usize,
     models: [usize; 2],
+    capture: ListCapture,
     mem: &'a dyn TitleMemory,
     tls: usize,
     offset: u32,
@@ -164,14 +166,17 @@ impl NativeListSink for Sink<'_, '_> {
     fn begin_stage(&mut self, _: &WorldListCall, _: StageContext) -> Result<()> {
         Ok(())
     }
-    fn end_stage(&mut self, _: ListStage, _: StageExit) -> Result<()> {
+    fn end_stage(&mut self, stage: ListStage, exit: StageExit) -> Result<()> {
+        if stage == ListStage::Prepare && exit == StageExit::Failed {
+            self.capture.fail();
+        }
         Ok(())
     }
     fn abort_list(&mut self, _: &WorldListCall) -> Result<()> {
         Ok(())
     }
     fn stage_barrier(&mut self, _: &WorldListCall) -> Result<()> {
-        Ok(())
+        self.capture.barrier(services::job_env()?.image, self.slice, self.offset)
     }
     fn predicate(&mut self, _: &PredicateQuery<'_>) -> Result<bool> {
         bail!("unexpected caster predicate")
@@ -189,6 +194,7 @@ impl NativeListSink for Sink<'_, '_> {
             .wrapping_sub(m.global(0));
         let p = inv.params;
         let obj = inv.proxy as usize;
+        let mut pending_outcome = ProxyOutcome::CpuOnly;
         let selected = match f {
             0x003e85d0 => match self.components(obj, p) {
                 Ok(0) => None,
@@ -388,7 +394,7 @@ impl NativeListSink for Sink<'_, '_> {
             }
             0x0638a010 => caster_proxy::alternate(m, obj, p, self.tls)?,
             0x0634ffd0 | 0x0634fd60 => {
-                use crate::native_geometry::depth_lists::caster_ordinary;
+                use caster_ordinary::Outcome;
                 match caster_ordinary::record(
                     self.ctx,
                     self.camera,
@@ -398,20 +404,34 @@ impl NativeListSink for Sink<'_, '_> {
                     obj,
                     p,
                     f == 0x0634ffd0,
+                    inv.stage,
+                    &mut self.capture,
                     self.fixed,
                     self.target,
                 ) {
-                    Ok(0) => None,
-                    Ok(n) => {
+                    Ok(Outcome::Empty) => None,
+                    Ok(Outcome::Prepared) => return Ok(ProxyOutcome::Recorded),
+                    Ok(Outcome::Recorded(n)) => {
                         self.recorded += n;
                         self.models[usize::from(p.input != 32)] += n;
                         return Ok(ProxyOutcome::Recorded);
+                    }
+                    Ok(Outcome::Partial { draws, reason }) => {
+                        self.recorded += draws;
+                        self.models[usize::from(p.input != 32)] += draws;
+                        pending_outcome = ProxyOutcome::Recorded;
+                        Some(format!("obj={obj:x} view={:x} {reason}", p.view_kind))
                     }
                     Err(e) if !e.is::<MissingDraw>() => return Err(e),
                     Err(e) if f == 0x0634ffd0 => {
                         Some(format!("{} {e:#}", caster_proxy::carried(m, obj, p)?))
                     }
-                    Err(e) => Some(format!("obj={obj:x} view={:x} {e:#}", p.view_kind)),
+                    Err(e) => {
+                        if inv.stage == ListStage::Prepare && p.input == 1 {
+                            self.capture.fail();
+                        }
+                        Some(format!("obj={obj:x} view={:x} {e:#}", p.view_kind))
+                    }
                 }
             }
             _ => Some(format!(
@@ -436,7 +456,7 @@ impl NativeListSink for Sink<'_, '_> {
                 .entry((self.offset, f))
                 .or_insert((0, detail))
                 .0 += 1;
-            Ok(ProxyOutcome::CpuOnly)
+            Ok(pending_outcome)
         } else {
             self.empty += 1;
             Ok(ProxyOutcome::ExplicitEmpty)
@@ -450,7 +470,7 @@ pub(super) fn record(
     slice: u32,
     rows: &Rows,
     target: (u64, NativeBinding),
-) -> Result<()> {
+) -> Result<bool> {
     let env = services::job_env()?;
     let tls = env.tls;
     let phase = ctx.job.argument as usize;
@@ -477,7 +497,7 @@ pub(super) fn record(
     let lane = m.u8_at(tls - 0x144)? as usize;
     let profile = m.u32_at(m.global(0xbe85dd0))? as i32;
     let tier = m.u8_at(state + 0x125d2)?;
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<bool> {
         let projection = job::cascade_camera(ctx, phase, camera)?;
         super::cascade_lists::viewport(m, camera)?;
         unsafe {
@@ -544,6 +564,7 @@ pub(super) fn record(
                 recorded,
                 billboards,
                 models,
+                capture: ListCapture::default(),
                 mem: m,
                 tls,
                 offset: row.offset,
@@ -587,7 +608,7 @@ pub(super) fn record(
             errors.is_empty(),
             "caster slice {slice} depth draws pending {pending:x?} errors={errors:?}"
         );
-        Ok(())
+        Ok(pending.is_empty())
     })();
     let cleanup = [
         m.put_u8(state + 0x125d1, 0),
@@ -599,11 +620,12 @@ pub(super) fn record(
         m.put_u8(m.global(0xbe85b68) + 4 * lane, 0),
     ];
     let flushed = job::services(ctx).context("caster frame close")?.1.flush();
-    result?;
+    let no_pending = result?;
     for field in cleanup {
         field?;
     }
-    flushed
+    flushed?;
+    Ok(no_pending)
 }
 
 #[cfg(test)]

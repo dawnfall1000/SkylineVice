@@ -57,7 +57,7 @@ fn dependency(buffer: vk::Buffer, before: bool) -> vk::BufferMemoryBarrier2<'sta
         .size((WORDS * 4) as u64)
 }
 
-fn initialize(image: usize) -> Result<()> {
+pub(crate) fn initialize(image: usize) -> Result<()> {
     verify_tessellation_setup(image)?;
     let bank = tessellation_buffers(image)?;
     let table = &bank[0];
@@ -98,17 +98,79 @@ fn initialize(image: usize) -> Result<()> {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CaptureItem {
+    pub material: usize,
+    pub geometry: usize,
+    pub wrapper: usize,
+    pub selector: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Block {
+    cursor: u32,
+    first: u32,
+    count: u32,
+}
+
+fn capture_blocks(cursor: u32, blocks: u32, word: u32) -> Result<impl Iterator<Item = Block>> {
+    let meshlets = word & 0x7fff;
+    ensure!(
+        meshlets.div_ceil(32) == blocks,
+        "meshlet reservation {blocks} blocks for {meshlets} meshlets"
+    );
+    ensure!(
+        cursor.checked_add(blocks).is_some_and(|end| end <= 4096),
+        "meshlet reservation exceeds capacity at {cursor}+{blocks}"
+    );
+    Ok((0..blocks).map(move |local| Block {
+        cursor: cursor + local,
+        first: local * 32,
+        count: (meshlets - local * 32).min(32),
+    }))
+}
+
+/// The list owner publishes the reservation only after all blocks succeed.
+pub(crate) fn record_item(
+    image: usize,
+    item: CaptureItem,
+    cursor: u32,
+    blocks: u32,
+) -> Result<()> {
+    let mut mem = ImageMemory::live()?;
+    let field = item.geometry.checked_add(0x40).context("meshlet geometry field")?;
+    ensure!(
+        item.geometry != 0 && item.wrapper != 0 && mem.u64_at(field)? as usize == item.wrapper,
+        "meshlet capture wrapper changed for geometry {:#x}", item.geometry
+    );
+    let word = mem.u32_at(item.wrapper.checked_add(8).context("meshlet count field")?)?;
+    for block in capture_blocks(cursor, blocks, word)? {
+        record_block(&mut mem, image, item, block)?;
+    }
+    Ok(())
+}
+
 // At 003130C2 the engine has already selected the technique and block.
-// Do not dereference a console shader or let the loop claim an unrecorded block.
 fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()> {
     let mut mem = ImageMemory::live()?;
-    let material = mem.u64_at(frame - 0x68)? as usize;
-    let geometry = mem.u64_at(frame - 0x70)?;
-    let wrapper = mem.u64_at(frame - 0x58)? as usize;
-    let count = (mem.u32_at(wrapper + 8)? & 0x7fff)
+    let item = CaptureItem {
+        material: mem.u64_at(frame - 0x68)? as usize,
+        geometry: mem.u64_at(frame - 0x70)? as usize,
+        wrapper: mem.u64_at(frame - 0x58)? as usize,
+        selector: mem.u64_at(frame - 0x60)? as usize,
+    };
+    let count = (mem.u32_at(item.wrapper + 8)? & 0x7fff)
         .saturating_sub(first)
         .min(32);
-    let selector = mem.u64_at(frame - 0x60)? as usize;
+    let cursor = mem.u32_at(frame - 0x50)?;
+    ensure!(cursor & 15 == bin, "meshlet reservation cursor mismatch");
+    record_block(&mut mem, image, item, Block { cursor, first, count })
+}
+
+fn record_block(mem: &mut ImageMemory, image: usize, item: CaptureItem, block: Block) -> Result<()> {
+    let CaptureItem { material, geometry, wrapper, selector } = item;
+    let Block { cursor, first, count } = block;
+    let bin = cursor & 15;
     let effect = mem.u64_at(material)? as usize;
     let (name, ready) = owned_effect_readiness(image, effect).with_context(|| {
         format!("unresolved tessellation material {material:#x} effect {effect:#x}")
@@ -133,17 +195,15 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
     let hash = sv_shader::fnv1a64(input.code);
     // Resolve the independent flush route even if this material needs a
     // producer the generic compute-item binder does not own.
-    let cursor = mem.u32_at(frame - 0x50)?;
-    ensure!(cursor & 15 == bin, "meshlet reservation cursor mismatch");
     let flush = crate::startup_compute_items::CaptureFlush::prepare(image, cursor);
     let output = crate::startup_sv_pixel_binding::tessellation_material_output(*id, hash);
     let material_plan = output.context("unmapped tessellation setup program").and_then(|_| {
-        let vertex = super::meshlet_inputs::vertex(&mem, geometry as usize)
+        let vertex = super::meshlet_inputs::vertex(mem, geometry)
             .and_then(|(root, bytes)| super::inline_vertex::acquire(image, root, bytes));
-        let payload = super::meshlet_inputs::material(&mem, material, effect, pass);
+        let payload = super::meshlet_inputs::material(mem, material, effect, pass);
         crate::startup_compute_items::prepare_capture(
-            image, name, &ready, *id, &mem, material, effect, vertex, payload,
-            super::meshlet_slots::Inputs { image, mem: &mem, wrapper, material, pass, first, count },
+            image, name, &ready, *id, mem, material, effect, vertex, payload,
+            super::meshlet_slots::Inputs { image, mem, wrapper, material, pass, first, count },
         )
     });
     let binds = material_plan.with_context(|| format!(
@@ -151,7 +211,7 @@ fn material_block(image: usize, frame: usize, bin: u32, first: u32) -> Result<()
         id.ordinal, flush.as_ref().err()
     ))?;
     let flush = flush?;
-    let stamps = super::meshlet_constants::epoch_targets(&mem, material, pass)?;
+    let stamps = super::meshlet_constants::epoch_targets(mem, material, pass)?;
     let epoch = mem.u32_at(mem.global(0x0E7B_B964))?;
     crate::startup_compute_items::record_capture(image, name, &ready, *id, binds, bin, first, count)
         .with_context(|| format!("003133A2 {name} CS{} bin={bin} first={first} groups={count}", id.ordinal))?;
@@ -196,6 +256,26 @@ pub unsafe extern "sysv64" fn skylinevice_meshlet_capture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_crosses_flush_boundary_without_resetting_local_index() -> Result<()> {
+        let commands: Vec<_> = capture_blocks(15, 3, 0xffff_8041)?
+            .map(|b| (b.cursor, b.cursor & 15, b.first, b.count))
+            .collect();
+        assert_eq!(commands, [(15, 15, 0, 32), (16, 0, 32, 32), (17, 1, 64, 1)]);
+        Ok(())
+    }
+
+    #[test]
+    fn reservation_checks_all_blocks_before_recording() -> Result<()> {
+        assert_eq!(capture_blocks(4095, 1, 32)?.count(), 1);
+        assert_eq!(capture_blocks(4096, 0, 0x8000)?.count(), 0);
+        assert!(capture_blocks(4095, 2, 33).is_err());
+        assert!(capture_blocks(u32::MAX, 1, 1).is_err());
+        assert!(capture_blocks(0, 1, 33).is_err());
+        assert!(capture_blocks(0, 2, 32).is_err());
+        Ok(())
+    }
 
     #[test]
     fn setup_spans_the_third_startup_buffer_exactly() {

@@ -24,6 +24,20 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 ## Log
 
+### 2026-12-14 - Ordinary shadow meshlet capture
+- [r54bins through r54binsc](docs/engine/boundary-coverage/world62.md#range-54-split-meshlet-lists) separated Prepare from Execute. The third boot recorded CS2319 and flushed three bins. The 11 mode 0 draws recorded once. VS5146 pass 23 indirect draws still need their per-material handoff.
+- Stage checks, 70 focused release tests and the mounted tessellation family passed. Each census retained 2,400 uncovered sites. Six IDA sites verified, two pseudo-C bodies and eight query slots refreshed, Zword synced.
+- Loading artwork visible in target/r54binsc-frame.png. MV-08 row 36 stopped before CS131 and world submission. See target/ps5-kyty-r54binsc.log.err.
+
+### 2026-12-14 - Preserve ready shadow materials
+- [r54prefix](docs/engine/boundary-coverage/world62.md#range-54-ordered-shadow-materials) recorded 11 previously discarded mode 0 draws on slice 2, list 7. Three mode 4 setups remain pending. Pending proxies now withhold the slice receipt.
+- Stage r54receipt passed, 63 focused release tests passed and the census held at 2,400 uncovered. Normal startup recorded 1,067 shadow draws and stopped at MV-08 row 36 before CS131. No world submission verified. Logs under target/r54prefix* and target/ps5-kyty-r54prefix.log.err.
+
+### 2026-12-14 - Main-view phase job guard coverage
+- Rechecked world72zfc on world72zfb-stage (SHA-256 3346fa4c…c111). Only 13 of 5,116 edges changed, all to stock-guard. 2,400 remain uncovered across 425 entries. See target/world72zfc-guards and [rules](docs/engine/boundary-coverage/covered.tsv).
+- Zword 0.2.1 revision 98 was partial. ELF checks at 0260EEA0, 02611150 and 02611960 found 8, 2 and 66 dirty writes respectively. Both TLS slots (-0x28 and -0x3F0) have null bypasses. 02613D46 branches back to the write at 02613BAC, with the null path jumping past it. 02611180 selects configured extent at 026114A0 on null.
+- The rules require zero weak cells and unchanged guard spans in both PEs. All 27 boundary tests passed including per-span mutations. Static isolation only. No runtime change or new boot.
+
 ### 2026-12-14 - Resumable draw omissions and MV-08
 - [world72zez through zfc](docs/engine/boundary-coverage/world62.md#independent-world-draw-submission) passed jobs 25 and 26. Verified [step and continue](docs/howto/boot-howto.md#pause-on-skipped-world-draws) on separate normal boots. Both reached the same CS131 stop.
 - Staged checks passed, 1,103 focused tests passed and 18 were ignored. Verified 29 canonical entries in three batches and refreshed pseudo-C and Zword.

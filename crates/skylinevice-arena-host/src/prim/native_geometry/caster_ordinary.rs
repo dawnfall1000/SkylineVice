@@ -4,8 +4,9 @@
 pub(super) mod caster_spatial;
 use super::*;
 use crate::{
-    native_geometry::{mesh_route, world_material::FixedState},
+    native_geometry::{mesh_route, meshlet_capture, world_material::FixedState},
     native_mainview::{job, services},
+    startup_output::startup_row180_passtables::owned_world_profiles,
     startup_reader_chokes::NativeBinding,
 };
 use anyhow::Context;
@@ -135,6 +136,89 @@ fn carried_draw(
     )))
 }
 
+pub(crate) enum Outcome {
+    Empty,
+    Prepared,
+    Recorded(usize),
+    Partial { draws: usize, reason: String },
+}
+
+// 000AF328/332 start a fresh capture for this list. The corresponding
+// Execute cursor starts at zero (000B18CD/1904), independently of capture.
+#[derive(Default)]
+pub(crate) struct ListCapture {
+    initialized: bool,
+    failed: bool,
+    prepared: u32,
+    execution: depth_materials::Cursor,
+}
+
+impl ListCapture {
+    pub(crate) fn fail(&mut self) {
+        self.failed = true;
+    }
+
+    fn admit(&self, blocks: u32) -> Option<u32> {
+        self.prepared.checked_add(blocks).filter(|&end| end <= 4096)
+    }
+
+    fn prepare(
+        &mut self,
+        m: &dyn TitleMemory,
+        image: usize,
+        profile: u8,
+        hits: &[(depth_item::Item, u32)],
+    ) -> Result<Outcome> {
+        let before = (self.initialized, self.prepared);
+        for &(item, blocks) in hits {
+            let Some(end) = self.admit(blocks) else { continue };
+            if self.failed {
+                return Err(cascade_draw::MissingDraw("incomplete caster capture".into()).into());
+            }
+            let geometry = item.source_geometry;
+            let material = item.material;
+            let input = (|| -> Result<_> {
+                let wrapper = m.u64_at(geometry.checked_add(0x40).context("meshlet wrapper field")?)? as usize;
+                ensure!(wrapper != 0, "missing meshlet wrapper");
+                let effect = m.u64_at(material)? as usize;
+                let keys = owned_world_profiles(image, effect)?;
+                let table = keys.selector_bytes()?;
+                let selector = table.get(usize::from(profile)).context("capture profile")?[16];
+                ensure!(selector != 0xff, "missing column 16 selector");
+                Ok(meshlet_capture::CaptureItem {
+                    material, geometry, wrapper, selector: usize::from(selector),
+                })
+            })().map_err(|e| cascade_draw::MissingDraw(format!(
+                "capture material={material:x} geometry={geometry:x} profile={profile} {e:#}"
+            )))?;
+            // 0031309F tests the block count after initialization.
+            if !self.initialized {
+                meshlet_capture::initialize(image)?;
+                self.initialized = true;
+            }
+            meshlet_capture::record_item(image, input, self.prepared, blocks)?;
+            self.prepared = end;
+        }
+        Ok(if (self.initialized, self.prepared) != before {
+            Outcome::Prepared
+        } else {
+            Outcome::Empty
+        })
+    }
+
+    pub(crate) fn barrier(&self, image: usize, slice: i32, offset: u32) -> Result<()> {
+        if self.initialized && !self.failed {
+            // 000AF89D sees only the remainder. Full groups flushed in record_item.
+            crate::startup_compute_items::CaptureFlush::list_tail(image, self.prepared)?;
+            eprintln!(
+                "SkylineVice range54 slice={slice} list={offset:x} capture prepared={} flushed={} tail={}",
+                self.prepared, self.prepared, self.prepared & 15
+            );
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn record(
     ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
     projection: Option<&job::DepthProjection>,
@@ -144,9 +228,11 @@ pub(crate) fn record(
     obj: usize,
     p: DrawParams,
     carried: bool,
+    stage: ListStage,
+    capture: &mut ListCapture,
     fixed: &mut FixedState,
     target: &(u64, NativeBinding),
-) -> Result<usize> {
+) -> Result<Outcome> {
     let image = services::job_env()?.image;
     let state = sv_frame::thread_render_state::current().context("missing model state")?;
     let profile = m.u8_at(state + 0x125d2)?;
@@ -158,12 +244,12 @@ pub(crate) fn record(
     let callback = m.u64_at(tls - 0x12c8)?;
     let pass = m.u64_at(tls - 0xe8)?;
     if p.input == 32 && caster_pass::skinned_lane(m, obj, drawable, lane)? {
-        return Ok(0);
+        return Ok(Outcome::Empty);
     }
     let spatial = !carried && bits & 0x80000 != 0;
     let (selector, near) = if spatial {
         let Some(selected) = caster_spatial::select(m, tls, obj)? else {
-            return Ok(0);
+            return Ok(Outcome::Empty);
         };
         (selected.selector, selected.near)
     } else {
@@ -171,7 +257,7 @@ pub(crate) fn record(
     };
     let (drawable, table) = if carried {
         let Some((inner, table)) = carried_draw(m, tls, obj, drawable, lane, p, bits)? else {
-            return Ok(0);
+            return Ok(Outcome::Empty);
         };
         (inner, Some(table))
     } else {
@@ -179,6 +265,7 @@ pub(crate) fn record(
     };
     let models = depth_models::capture(m, drawable, lane, p.view_kind)?;
     let override_pass = p.input == 32 && p.kind == 0 && pass != 0;
+    let prepare = stage == ListStage::Prepare && !carried && p.input == 1;
     let profile = if override_pass { 0 } else { profile };
     let mut list = depth_techniques::List::cascade(image, profile);
     let shadow = callback != 0 && shadow_bounds(m, p.job)?;
@@ -256,7 +343,11 @@ pub(crate) fn record(
             p.view_kind,
             &spans,
             list.setup_profile(),
-            |item| list.capture(m, item),
+            |item| {
+                if !prepare {
+                    list.capture(m, item);
+                }
+            },
         );
     }
     let mut detail = format!(
@@ -272,14 +363,19 @@ pub(crate) fn record(
     if !materials.complete_caster() {
         materials.describe(&mut detail)
     }
-    let complete = materials.complete_caster()
-        && if override_pass {
-            list.complete_cascade()
-        } else {
-            list.complete_caster()
-        };
+    let list_ready = if override_pass {
+        list.complete_cascade()
+    } else {
+        list.complete_caster()
+    };
+    let complete = materials.complete_caster() && list_ready;
     let mut packets = Vec::new();
     list.append_packets(&mut packets);
+    let pending = if !carried && !override_pass && list_ready && !packets.is_empty() {
+        materials.pending_execution_tail(&spans)
+    } else {
+        None
+    };
     let overrides = [m.u32_at(tls - 4820)?, m.u32_at(tls - 4824)?];
     let hooks = [
         m.u64_at(tls - 2760)?,
@@ -293,7 +389,12 @@ pub(crate) fn record(
         m.u8_at(tls - 4286)?,
         m.u64_at(state + 0x121e0)?,
     );
-    let supported = complete
+    let ready = if prepare {
+        materials.capture_hits().is_some()
+    } else {
+        complete || pending.is_some()
+    };
+    let supported = ready
         && (override_pass || (p.input == 1 && matches!(p.kind, 0 | 3) && pass == 0))
         && (23..=26).contains(&p.job)
         && (callback == 0 || callback == m.global(0x002e1f30) as u64)
@@ -309,13 +410,31 @@ pub(crate) fn record(
         && lane < 4
         && (!override_pass || packets.iter().all(|p| p.relative == 0));
     if !supported {
-        for packet in &packets {
-            depth_fixed::advance(fixed, &packet.plan.fixed);
+        if !prepare {
+            for packet in &packets {
+                depth_fixed::advance(fixed, &packet.plan.fixed);
+            }
         }
         return Err(cascade_draw::MissingDraw(format!(
             "unsupported ordinary selection complete={complete} controls={controls:x?} overrides={overrides:x?} hooks={hooks:x?} {detail}"
         )).into());
     }
+    if prepare {
+        return capture.prepare(m, image, profile, materials.capture_hits().context("capture inputs")?);
+    }
+    let tail = pending.map(|count| {
+        let plan = materials.execution_plan(m, &mut capture.execution, image, profile, |first, blocks| {
+            ensure!(!capture.failed && capture.initialized, "no complete capture for this list");
+            services::with_job_recording(&mut |rec| {
+                let frame = rec.key.context("missing caster execution frame")?;
+                crate::startup_compute_items::tessellation_indirect(
+                    image, frame, rec.command, first, blocks,
+                )
+                .map(drop)
+            })
+        });
+        (count, plan)
+    });
     if !packets.is_empty() {
         let batch = match &materials.carried {
             Some(records) => {
@@ -348,16 +467,24 @@ pub(crate) fn record(
         }
     }
     if packets.is_empty() {
-        return Ok(0);
+        return Ok(Outcome::Empty);
     }
     let draws = record_prepared(ctx, image, raw, fixed, target, &mut packets, 1, &detail)?;
+    if let Some((count, plan)) = tail {
+        return Ok(Outcome::Partial {
+            draws,
+            reason: format!(
+                "mode4 tail pending 00312A10 execution for {count} materials, mode0 draws={draws} recorded {plan}"
+            ),
+        });
+    }
     if let Some(table) = table {
         eprintln!(
             "SkylineVice carried caster obj={obj:x} drawable={drawable:x} poses={} draws={draws} recorded",
             table.count
         );
     }
-    Ok(draws)
+    Ok(Outcome::Recorded(draws))
 }
 
 pub(super) fn record_prepared(
@@ -445,6 +572,14 @@ pub(super) fn record_prepared(
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+    #[test]
+    fn preparation_can_fill_the_last_bin_without_overflow() {
+        let list = ListCapture { prepared: 4095, ..Default::default() };
+        assert_eq!(list.admit(1), Some(4096));
+        assert_eq!(list.admit(2), None);
+        assert_eq!(list.admit(u32::MAX), None);
+        assert_eq!(list.prepared, 4095);
+    }
     #[test]
     fn shared_pose_requires_an_enabled_parameter_in_any_material() -> Result<()> {
         let mut m = FakeMemory::default();

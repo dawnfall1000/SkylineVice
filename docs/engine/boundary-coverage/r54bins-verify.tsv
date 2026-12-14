@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+000AF328	ResetWorldListCaptureBinCount	000AF328	ELF_BYTES_MATCH	PASS
+000AF332	BeginWorldListMeshletCapture	000AF332	ELF_BYTES_MATCH	PASS
+000AF89D	TestWorldListMeshletFlushLatch	000AF89D	ELF_BYTES_MATCH	PASS
+000B18CD	EndWorldListMeshletCapture	000B18CD	ELF_BYTES_MATCH	PASS
+000B1904	ResetWorldListExecutionBinSpan	000B1904	ELF_BYTES_MATCH	PASS
+00312E5A	CheckMeshletExecutionBinLimit	00312E5A	ELF_BYTES_MATCH	PASS
