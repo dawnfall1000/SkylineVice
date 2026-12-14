@@ -18,9 +18,16 @@ pub(super) struct Batch {
     sets: Vec<Option<vk::DescriptorSet>>,
     pipelines: Vec<Arc<SvPipeline>>,
     leases: Vec<Lease>,
+    /// Packets refused before any descriptor write, by packet index.
+    refusals: std::collections::BTreeMap<usize, String>,
 }
 
 impl Batch {
+    /// Why packet `index` was refused (buffer creation usage), if it was.
+    pub(super) fn refusal(&self, index: usize) -> Option<&str> {
+        self.refusals.get(&index).map(String::as_str)
+    }
+
     pub(super) fn set(&self, index: usize) -> Option<vk::DescriptorSet> {
         self.sets.get(index).copied().flatten()
     }
@@ -115,6 +122,17 @@ fn image_info(binding: &NativeBinding) -> Result<(vk::DescriptorImageInfo, Lease
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
         lease.clone(),
     ))
+}
+
+/// The first storage buffer whose creation usage cannot back its descriptor
+/// type, named with the creating owner. Never writes the descriptor.
+fn usage_refusal(writes: &[DescriptorWrite]) -> Option<String> {
+    writes.iter().find_map(|w| match &w.resource {
+        DescriptorResource::Buffer(slice) => sv_vkcore::vk_buffers::check_descriptor_usage(slice.buffer, w.ty)
+            .err()
+            .map(|why| format!("binding {}: {why}", w.binding)),
+        _ => None,
+    })
 }
 
 // Store indices only until every packet has appended its buffer/image infos.
@@ -269,9 +287,26 @@ pub(super) fn allocate(
     frame: FrameGeneration,
     packets: &[Packet],
 ) -> Result<Batch> {
+    let mut refusals = std::collections::BTreeMap::new();
+    for (index, packet) in packets.iter().enumerate() {
+        let (Some(_), Some(storage)) = (&packet.pipeline, &packet.storage) else {
+            continue;
+        };
+        if let Some(why) = usage_refusal(&storage.writes) {
+            sv_core::startup_guard_log::observe_once("depth descriptor buffer usage refusal", {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                why.hash(&mut h);
+                h.finish()
+            }, || format!("depth packet {index} refused: {why}"));
+            refusals.insert(index, why);
+        }
+    }
     let (ordinary, material) = packets
         .iter()
-        .filter_map(|p| p.pipeline.as_ref().and(p.storage.as_ref()))
+        .enumerate()
+        .filter(|(i, _)| !refusals.contains_key(i))
+        .filter_map(|(_, p)| p.pipeline.as_ref().and(p.storage.as_ref()))
         .fold((0, 0), |(o, m), storage| {
             if storage.plan.bindings.len() == MATERIAL {
                 (o, m + 1)
@@ -287,6 +322,7 @@ pub(super) fn allocate(
         sets: vec![None; packets.len()],
         pipelines: Vec::with_capacity(eligible),
         leases: Vec::new(),
+        refusals,
     };
     if eligible == 0 {
         return Ok(batch);
@@ -303,6 +339,9 @@ pub(super) fn allocate(
         let (Some(pipeline), Some(storage)) = (&packet.pipeline, &packet.storage) else {
             continue;
         };
+        if batch.refusals.contains_key(&index) {
+            continue;
+        }
         let sets = pipeline.set_layouts();
         ensure!(
             sets.len() == 1
