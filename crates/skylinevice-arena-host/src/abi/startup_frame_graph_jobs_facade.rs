@@ -173,6 +173,12 @@ static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
     if let Err(error) = registry.register(fn_va, owner) {
         eprintln!("SkylineVice frame graph: decoration job owner {fn_va:#010x} not registered: {error:#}");
     }
+    // U3 W0: job 30 (RecordRetailOrderedUiCompositePass_Phase30Job) under its body VA 02DA4F70;
+    // the dispatcher resolves the record's thunk 02DA4F60 to it.
+    let (fn_va, owner) = crate::native_post::job30::owner();
+    if let Err(error) = registry.register(fn_va, owner) {
+        eprintln!("SkylineVice frame graph: job 30 owner {fn_va:#010x} not registered: {error:#}");
+    }
     for (fn_va, owner) in crate::native_geometry::native_jobs() {
         if let Err(error) = registry.register(fn_va, owner) {
             eprintln!("SkylineVice frame graph: geometry job owner {fn_va:#010x} not registered: {error:#}");

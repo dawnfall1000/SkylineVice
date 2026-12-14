@@ -83,6 +83,10 @@ pub(crate) struct RendererOutput {
     windowed: bool,
     offscreen_memory: Vec<vk::DeviceMemory>,
     presenter: Option<WindowPresenter>,
+    /// Usage every image in `images` was created with (offscreen `VkImageCreateInfo::usage` or
+    /// swapchain `imageUsage`, including the title-PNG TRANSFER_SRC chain). The colour views in
+    /// `views` carry no usage restriction, so this is also their effective view usage.
+    image_usage: vk::ImageUsageFlags,
 }
 
 impl RendererOutput {
@@ -427,6 +431,76 @@ impl RendererOutput {
 
     fn primary_attachment(&self, primary: &RecordedPrimary) -> ClearAttachment {
         self.regular_target_view().primary_attachment(primary)
+    }
+
+    /// W0 (U3 section 4): the creation parameters of the primary image and colour view a recorded
+    /// lease of this output names, minted by this owner for the native post frame record
+    /// (`native_post::frame_contract::TargetRef`). `allocation_generation` is the output
+    /// generation: the images and views live exactly as long as this output generation.
+    pub(crate) fn primary_image_facts(
+        &self,
+        primary: &RecordedPrimary,
+    ) -> Result<crate::native_post::compute::Attested<crate::native_post::compute::ImageFacts>> {
+        let index = primary.lease.image_index() as usize;
+        ensure!(
+            primary.lease.generation() == self.generation,
+            "primary lease of output generation {} is not this output's generation {}",
+            primary.lease.generation(),
+            self.generation
+        );
+        ensure!(
+            self.images.get(index) == Some(&primary.image) && self.views.get(index) == Some(&primary.view),
+            "primary lease image {index} ({:?}, {:?}) is not this output's image/view",
+            primary.image,
+            primary.view
+        );
+        let color = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .level_count(1)
+            .layer_count(1);
+        ensure!(
+            (
+                primary.range.aspect_mask,
+                primary.range.base_mip_level,
+                primary.range.level_count,
+                primary.range.base_array_layer,
+                primary.range.layer_count,
+            ) == (color.aspect_mask, 0, 1, 0, 1),
+            "primary lease range {:?} is not the created colour view range",
+            primary.range
+        );
+        ensure!(!self.image_usage.is_empty(), "primary output usage was not recorded at creation");
+        let extent = self._primary.extent();
+        let facts = crate::native_post::compute::ImageFacts {
+            image: primary.image,
+            view: primary.view,
+            image_type: vk::ImageType::TYPE_2D,
+            view_type: vk::ImageViewType::TYPE_2D,
+            view_format: self._primary.image_format(),
+            extent: vk::Extent3D { width: extent.width, height: extent.height, depth: 1 },
+            mips: 1,
+            layers: 1,
+            samples: vk::SampleCountFlags::TYPE_1,
+            tiling: vk::ImageTiling::OPTIMAL,
+            usage: self.image_usage,
+            view_usage: self.image_usage,
+            components: vk::ComponentMapping::default(),
+            view_range: color,
+            allocation_generation: self.generation,
+        };
+        // SAFETY: this owner created `images[index]` (2D, `extent`, 1 mip, 1 layer, 1 sample,
+        // optimal tiling, `image_usage`: offscreen create info or swapchain imageUsage) and
+        // `views[index]` (2D, the primary format, identity swizzle, colour mip 0 / layer 0, no
+        // usage restriction) in `create_output`; both live until this output generation retires,
+        // which the caller's lease on the shared output prevents.
+        Ok(unsafe { facts.attest() })
+    }
+
+    /// Identity of this output's logical device (the `VkDevice` handle): the device epoch of the
+    /// native post frame record.
+    pub(crate) fn device_identity(&self) -> u64 {
+        use ash::vk::Handle;
+        self.device.handle().as_raw()
     }
 
     fn primary_frame(&self, commands: &FrameCommands, primary: &RecordedPrimary) -> Result<RecordingFrame> {
@@ -795,6 +869,7 @@ pub(crate) fn create_output(
             windowed: style == WindowStyle::Windowed,
             offscreen_memory: Vec::new(),
             presenter: None,
+            image_usage: vk::ImageUsageFlags::empty(),
         };
         ensure!(
             output.loader.get_physical_device_surface_support(
@@ -867,6 +942,7 @@ pub(crate) fn create_output(
             output._primary.image_usage()
         } | startup_debug_view::primary_usage();
         let storage_companion = usage.contains(vk::ImageUsageFlags::STORAGE);
+        output.image_usage = usage;
         let mut features = vk::FormatFeatureFlags::COLOR_ATTACHMENT;
         if storage_companion {
             features |= vk::FormatFeatureFlags::STORAGE_IMAGE;
@@ -1039,6 +1115,7 @@ pub(crate) fn create_output(
                     Ok((capture, chain)) => {
                         output.title_png = Some(capture);
                         output.swapchain = chain;
+                        output.image_usage = capture_usage;
                     }
                     Err(error) => eprintln!("SkylineVice title PNG unavailable: {error:#}"),
                 }

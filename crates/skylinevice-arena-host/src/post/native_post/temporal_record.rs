@@ -851,7 +851,7 @@ impl TemporalCall {
     ) -> Result<DispatchReceipt> {
         frame.check_recording(rec)?;
         ensure!(
-            frame.temporal.native_mode == 6
+            frame.temporal()?.native_mode == 6
                 && frame.frame.device_epoch == self.owner_event.key.device_epoch
                 && frame.frame.view_identity == self.owner_event.key.view_identity
                 && frame.frame.segment.recording == self.owner_event.key.segment.recording
@@ -861,7 +861,7 @@ impl TemporalCall {
         self.state.validate()?;
         self.nested.validate(frame.frame.device_epoch)?;
         ensure!(
-            frame.temporal.native_mode == 6,
+            frame.temporal()?.native_mode == 6,
             "SelectedShaderUnavailable: native temporal policy is not mode6"
         );
         ensure!(
@@ -1014,7 +1014,7 @@ impl TemporalCall {
         );
         frame.check_recording(rec)?;
         ensure!(
-            frame.temporal.native_mode == 6
+            frame.temporal()?.native_mode == 6
                 && frame.frame.device_epoch == self.owner_event.key.device_epoch
                 && frame.frame.view_identity == self.owner_event.key.view_identity
                 && frame.frame.segment.recording == self.owner_event.key.segment.recording
@@ -1200,7 +1200,7 @@ impl TemporalCall {
         frame.check_recording(rec)?;
         ensure!(
             owner9c == self.owner_event.owner9c
-                && frame.temporal.native_mode == 6
+                && frame.temporal()?.native_mode == 6
                 && frame.frame.device_epoch == self.owner_event.key.device_epoch
                 && frame.frame.view_identity == self.owner_event.key.view_identity
                 && frame.frame.segment.recording == self.owner_event.key.segment.recording

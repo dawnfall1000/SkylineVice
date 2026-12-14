@@ -95,7 +95,7 @@ mod startup_prim_agcdirect;
 #[path = "abi/startup_default_cells_host.rs"]
 pub(crate) mod default_cells;
 #[path = "abi/startup_arena_regular_composition.rs"]
-mod startup_arena_regular_composition;
+pub(crate) mod startup_arena_regular_composition;
 #[path = "abi/startup_app_listeners.rs"]
 pub(crate) mod startup_app_listeners;
 #[path = "abi/startup_legacy_descriptor_pools.rs"]

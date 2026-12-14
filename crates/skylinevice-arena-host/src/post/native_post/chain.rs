@@ -14,6 +14,11 @@
 //! reproduced yet: each sits behind a renderer-context or per-pass branch that
 //! is not decoded, and the output passes refuse before a frame completes
 //! natively (handoff: open items).
+//!
+//! W0 (U3 section 6): every run carries one [`FrameRecord`], the `frame_contract::PostFrame`
+//! leased from the existing owners for this call (selected output = the frame's primary lease),
+//! or the reason it could not be acquired. Without a record no recorder runs: each pass then
+//! follows its missing-recorder policy, so nothing records without its leases.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -22,24 +27,22 @@ use anyhow::{Result, bail};
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
 use sv_frame::recording_scope::{self as scope, BindOwner, Domain, Producer, ScopeRequest};
 
+pub(crate) use super::frame_contract::PostFrame;
 use super::table::{Missing, PASSES, PoDef, TEMPORAL_POINTS, pass_index, segments};
 use super::temporal::{self, Selection, TemporalTitle};
 
 /// Native GPU recorder for one pass (one owner per `PO-xx`).
 pub(crate) trait PostRecorder: Send + Sync {
     /// Records the pass segment `[first, last]` (tsv seq) into the selected
-    /// range. `frame` carries the per-frame native post state.
-    fn record(&self, ctx: &mut JobCtx<'_>, frame: &PostFrame, first: u16, last: u16) -> Result<()>;
+    /// range. `frame` is the leased per-call post frame record (selected output lease, temporal
+    /// selection, receipts); a write onto the selected output is reported with
+    /// `PostFrame::note_output_write`.
+    fn record(&self, ctx: &mut JobCtx<'_>, frame: &mut PostFrame, first: u16, last: u16) -> Result<()>;
 }
 
-/// Per-frame native post state handed to recorders.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct PostFrame {
-    /// Argument of 03837D00: -1 main view, else the secondary/UI view index.
-    pub view: i32,
-    /// Latest temporal selection (after PSML -> TAA2U forcing).
-    pub temporal: Option<Selection>,
-}
+/// The post frame record of one chain run, or why the owners could not lease one (named; every
+/// recorder is then treated as absent for this run).
+pub(crate) type FrameRecord = std::result::Result<PostFrame, String>;
 
 static RECORDERS: OnceLock<RwLock<Vec<Option<Arc<dyn PostRecorder>>>>> = OnceLock::new();
 
@@ -91,11 +94,11 @@ fn record_segment(
     recorder: Option<Arc<dyn PostRecorder>>,
     def: &PoDef,
     ctx: &mut JobCtx<'_>,
-    frame: &PostFrame,
+    frame: Option<&mut PostFrame>,
     first: u16,
     last: u16,
 ) -> Result<bool> {
-    if let Some(recorder) = recorder {
+    if let (Some(recorder), Some(frame)) = (recorder, frame) {
         // t_47b44aa2 finding 5: the segment records inside the pass's own child scope, which
         // declares its `po_domain` (an unknown id stays a mixed body).
         let domain = po_domain(def.id).unwrap_or(Domain::Unspecified);
@@ -150,10 +153,16 @@ impl NativePass for PostPass {
     }
 
     fn record(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
+        // The registry export has no leased post frame record (only `PostChain::run` acquires
+        // one), so the pass follows its missing-recorder policy here.
         let def = &PASSES[self.index];
-        let frame = PostFrame { view: -1, temporal: None };
+        log_once("registry-export-no-record", || {
+            "a PO pass ran through the frame-graph PostPass export, which carries no leased post frame \
+             record; its recorder is not called (PostChain::run drives the post passes)"
+                .into()
+        });
         for &(first, last) in def.spans {
-            record_segment(recorder(self.index), def, ctx, &frame, first, last)?;
+            record_segment(None, def, ctx, None, first, last)?;
         }
         Ok(())
     }
@@ -265,8 +274,29 @@ pub(crate) struct PostChain;
 impl PostChain {
     /// `PostChain::run(view)`: every PO segment in code order: gate, select its
     /// ranges, stock CPU effects of the pass, record.
-    pub(crate) fn run(image: usize, view: i32, ctx: &mut JobCtx<'_>, title: &mut dyn TemporalTitle) -> Result<PostRunReport> {
-        Self::run_scoped(image, view, ctx, title, &recorder)
+    pub(crate) fn run(
+        image: usize,
+        view: i32,
+        record: &mut FrameRecord,
+        ctx: &mut JobCtx<'_>,
+        title: &mut dyn TemporalTitle,
+    ) -> Result<PostRunReport> {
+        Self::run_scoped(image, view, record, ctx, title, &recorder)
+    }
+
+    /// The chain inside a native job (job 30 `02DA4F70`, call `02DA50E4`): a child scope of the
+    /// job's recording scope declaring [`POST_CHAIN_DOMAIN`] (same frame and bind owner).
+    pub(crate) fn run_in_job(
+        view: i32,
+        record: &mut FrameRecord,
+        ctx: &mut JobCtx<'_>,
+        title: &mut dyn TemporalTitle,
+    ) -> Result<PostRunReport> {
+        scope::with_child(
+            POST_CHAIN_DOMAIN,
+            Producer::Region(super::entry::RENDER_FRAME_WITH_TEMPORAL_RECONSTRUCTION),
+            || Self::run_with(view, record, ctx, title, &recorder),
+        )?
     }
 
     /// [`Self::run_with`] inside the post chain's own owner recording scope (t_47b44aa2 finding
@@ -276,6 +306,7 @@ impl PostChain {
     pub(crate) fn run_scoped(
         image: usize,
         view: i32,
+        record: &mut FrameRecord,
         ctx: &mut JobCtx<'_>,
         title: &mut dyn TemporalTitle,
         lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
@@ -287,19 +318,43 @@ impl PostChain {
             bind_owner: BindOwner::ActiveFrame,
             producer: Producer::Region(super::entry::RENDER_FRAME_WITH_TEMPORAL_RECONSTRUCTION),
         };
-        scope::with_native_recording(request, || Self::run_with(view, ctx, title, lookup))
+        scope::with_native_recording(request, || Self::run_with(view, record, ctx, title, lookup))
     }
 
-    /// `run` over an explicit recorder lookup (tests use a local table).
+    /// `run` over an explicit recorder lookup (tests use a local table). Without a leased
+    /// `record` every recorder is masked (logged once with the reason).
     pub(crate) fn run_with(
         view: i32,
+        record: &mut FrameRecord,
         ctx: &mut JobCtx<'_>,
         title: &mut dyn TemporalTitle,
         lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
     ) -> Result<PostRunReport> {
+        let leased = match &*record {
+            Ok(frame) => {
+                anyhow::ensure!(
+                    frame.view == view,
+                    "post frame record of view {} handed to the 03837D00 call of view {view}",
+                    frame.view
+                );
+                true
+            }
+            Err(why) => {
+                if (0..PASSES.len()).any(|index| lookup(index).is_some()) {
+                    log_once("frame-record-missing", || {
+                        format!(
+                            "no leased post frame record for view {view} ({why}): registered PO recorders are \
+                             not called; each pass follows its missing-recorder policy"
+                        )
+                    });
+                }
+                false
+            }
+        };
+        let masked = |index: usize| if leased { lookup(index) } else { None };
+        let lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>> = &masked;
         Self::preflight(ctx.gates, lookup)?;
         let mut report = PostRunReport::default();
-        let mut frame = PostFrame { view, temporal: None };
         for segment in segments() {
             let def = &PASSES[segment.pass];
             if def.gate(ctx.gates) == Gate::Skip {
@@ -316,8 +371,8 @@ impl PostChain {
                 ctx.select_range(range)?;
                 report.ranges.push(range);
             }
-            Self::cpu_effects(def.id, title, &mut frame, &mut report);
-            if record_segment(lookup(segment.pass), def, ctx, &frame, segment.first, segment.last)? {
+            Self::cpu_effects(def.id, title, record, &mut report);
+            if record_segment(lookup(segment.pass), def, ctx, record.as_mut().ok(), segment.first, segment.last)? {
                 report.recorded.push(def.id);
             }
         }
@@ -351,7 +406,7 @@ impl PostChain {
         .into())
     }
 
-    fn cpu_effects(id: &'static str, title: &mut dyn TemporalTitle, frame: &mut PostFrame, report: &mut PostRunReport) {
+    fn cpu_effects(id: &'static str, title: &mut dyn TemporalTitle, record: &mut FrameRecord, report: &mut PostRunReport) {
         for &(origin, block, owner) in &TEMPORAL_POINTS {
             if owner != id {
                 continue;
@@ -366,7 +421,9 @@ impl PostChain {
                     )
                 });
             }
-            frame.temporal = Some(selection);
+            if let Ok(frame) = record {
+                frame.temporal = Some(selection);
+            }
             report.temporal.push(selection);
         }
     }
