@@ -122,7 +122,9 @@ pub(super) fn prepare(
                 entry_bytes: 32,
                 dim: ImageDim::D2
             })
-            && b[27].detail == (BindingDetail::RuntimeSampledImageCount { array_binding: 18 })
+            // The binder relocates GlobalSamplerCount. Owner-provided
+            // image counts still reference their stage-local array.
+            && b[27].detail == (BindingDetail::RuntimeSampledImageCount { array_binding: 3 })
             && b[25].source == Source::GlobalSamplers
             && b[28].source == Source::GlobalSamplerCount
             && b[25].detail == (BindingDetail::RuntimeSamplerArray { entry_bytes: 16 })

@@ -710,6 +710,15 @@ impl ViewOwner {
         })
     }
 
+    /// Resolve a typed descriptor that the engine handed out as an auxiliary
+    /// alone. Recover the root from the same locked alias generation.
+    pub fn initialized_texel_alias(&self, aux: usize) -> Result<InitializedView> {
+        let view = self.views.get(&aux).context("texel alias is no longer live")?;
+        ensure!(matches!(view.plan.layout, Layout::Typed { .. }) && view.format.is_some(),
+            "texel alias lacks a typed format");
+        self.lease_initialized_view(view.obj, aux)
+    }
+
     /// Pin only the host-initialized span, excluding mutable mapped lanes.
     pub fn initialized_root(&self, object: usize, bytes: u64) -> Result<Option<InitializedView>> {
         let Some(root) = self.roots.get(&object) else { return Ok(None) };

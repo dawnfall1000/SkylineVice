@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0008EB28	SelectNullClassThreeBacking	0008EB28	ELF_BYTES_MATCH	PASS
+038E731E	PublishSlot66DictionaryTexture	038E731E	ELF_BYTES_MATCH	PASS
+038E73F0	FindTextureInDictionaryChainWithDefault	038E73F0	ELF_BYTES_MATCH	PASS
+05C4DBF0	BindComponentSkinViewWithFlag	05C4DBF0	ELF_BYTES_MATCH	PASS
+05C4DC13	BindComponentSkinViewWithoutFlag	05C4DC13	ELF_BYTES_MATCH	PASS
+06379A37	SelectComponentSkinViewBlock	06379A37	ELF_BYTES_MATCH	PASS

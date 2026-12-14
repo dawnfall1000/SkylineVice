@@ -3028,6 +3028,7 @@ va	kind	text
 038DC060	func_rpt	rmap r63: rmap[streaming-gpu|verified] render.streaming-gpu: init-mode-2 handler: installs placement delegates for Fragment(00AA60E0), Dwd(00AA6E40), Drawable(00AA66A0), BvhDrawable/BvhFragment(00AB5C50), BvhDwd(00AAD260) (evidence: writes 0E6BDDB8/0E6BDC48/0E6BDC30/0E6C4CC0/0E6C4E50/0E6C4D90 (+8) at 038DC198..038DC20F)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 0975C618; call 038DC900 at 038DC07C; call 038DC3E0 at 038DC0B3)
 038E7200	func_rpt	world65p [afdcec3f5b1f:2] | 03507B72 calls this before the billboard instance bank. One 44-byte entry for class zero hash 9FC191E6.
 038E73C0	func_rpt	rmap r63: rmap[environment|verified] render.particles: curlNoise visual settings (evidence: string 'curlNoise'; caller 02F389C0)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09A65538; literal 09C5F14E at 038E73C4: 'curlNoise')
+038E73F0	func_rpt	world72zbl [e87bd0ac2613:7] | Lookup ESI in sorted hash arrays at dictionary +20h using count +28h and entries +30h. Follow +10h then search the default dictionary at 0E799740. Return null on a miss. Used for slot 66 at 038E7311.
 038E74A0	func_rpt	rmap r63: rmap[environment|inferred] unknown-renderer: fxdb semantic ids + ped detail settings (evidence: callees LookupClassedFxdbSemanticId,038ECC70; caller 03C5E790)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 09682A74; call 038ECC70 at 038E74AD; call 038ED9F0 at 038E74D3)
 038E8350	func_rpt	rmap r63: rmap[scarlett-match|inferred] render.lighting: references 'ped.light%d.direction.basedaxis'; role unassigned (evidence: Scarlett RVA 5788EE0 match seed(w=36.0); callgraph agree/disagree 2/0; shared strings: ped.light%d.direction.basedaxis)\nrmap[sweep-34|inferred] render.lighting: Builds a ped light direction configuration key (evidence: ELF FDE 09667AD8; 09C5E007='ped.light%d.direction.basedaxis' referenced in body)
 038EA400	func_rpt	rmap r63: rmap[environment|inferred] render.sky: sky-related settings group incl. stars (038EA510) (evidence: callees 038EA510,038E8B20,038E9B50,038EDFD0; caller 038EBDA0)\nrmap[sweep-34|inferred] unknown-renderer: Function inventoried; renderer ownership and role not established (evidence: ELF FDE 098EEF2C; call 038E9B50 at 038EA414; call 038E8B20 at 038EA419)
@@ -13612,6 +13613,7 @@ va	kind	text
 0008E8C1	line_rpt	call libSceAgc/libSceAgc sceAgcDcbCondExec, NID BIPexNBSGog, target ELF VA 0x8f69090
 0008E94B	line_rpt	call libSceAgc/libSceAgc sceAgcDcbJump, NID xSAR0LTcRKM, target ELF VA 0x8f690a0
 0008EA0B	line_rpt	call libSceAgc/libSceAgc Ikfdt-rIqCE, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0\ncall libSceAgc/libSceAgc sceAgcJumpPatchSetTarget_0300, NID Ikfdt-rIqCE, target ELF VA 0x8f68dc0
+0008EB28	line_rpt	world72zbl [e87bd0ac2613:5] | Use the 0E3BF158 pointer when RDX is null, otherwise record +18h. 0851C939..96A allocates and clears 4000h bytes. PS 1-1418 reads F84 +54h.
 0008EB34	line_rpt	r21-r24: f_table_slot_descriptor_read_0008EB34: F-table reader clone: add rdx,0x18 of the slot shell (stage-3 uniform shell 0CC56588 when native). Guarded by attach_ps5_seeded_uniform(_guards) op 2: native shell in an unlowered emitter stops (UD2), non-owner replays stock. Enclosing function 0008DF30 (draw-indexed). [ida-queue-r21-p7.json]
 0008EC01	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 0008ED6A	line_rpt	call libkernel/libkernel sceKernelUsleep, NID 1jfXLRVzisc, target ELF VA 0x8f670e0
@@ -145640,6 +145642,7 @@ va	kind	text
 038E6F6C	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 038E7215	line_rpt	world65p [afdcec3f5b1f:3] | Class zero ID. InstanceCulling CS624 binding 8 is side zero A offset 90h.
 038E72AD	line_rpt	world72zbh [5ff1a5acf9ed:6] | Hash BCC5888E class 0 to 0299ADE0. Stores AX into 0BF6E8A4. Pass 57 consumes slot 66 via B table. Verify live table publication separately.
+038E731E	line_rpt	world72zbl [e87bd0ac2613:6] | Store the texture returned by 038E73F0 with key 778EFFD4 into 0BF6E8B0. 0093439D consumes its +28h view via the BCC5888E semantic. PS 1-1418 samples at +11F0.
 038E8364	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 038E8B15	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 038E8D5E	line_rpt	call libc/libc cosf, NID -P6FNMzk2Kc, target ELF VA 0x8f68850
@@ -220100,6 +220103,8 @@ va	kind	text
 05C4D434	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4D4F3	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 05C4DB81	line_rpt	reconcile_20261211 [049819f1f632; 6693dea0fab0] | Sets fallback=current and current=byte_A919BE0 on gated prior byte_A8822F2 profile. Exits disable fallback and restore current.
+05C4DBF0	line_rpt	world72zbl [e87bd0ac2613:3] | Pass the skin block at rbp +10h to 02601C90 after the component flag path through 065534C0. A1347 consumes the +20h view.
+05C4DC13	line_rpt	world72zbl [e87bd0ac2613:4] | Second arm after clearing the flag via 065534C0. Pass the same block as 05C4DBF0. Resolve the texel view at proxy +240h.
 05C4DE3F	line_rpt	world72zbi [0c55540d0d48:3] | Call 00147360 with object, drawable, saved RDX, component index and source flags bit 3. Component row is object +5C0h pointer indexed at stride 80h.
 05C4E0A8	line_rpt	world72zbb [51f2abe0260c:2] | 05C4D420 ordinary component arm calls 003235F0 with drawable, transform, view bits, selected LOD, zero and material group override. Worker and alternate flags also permit 00329180.
 05C4E30D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -234237,6 +234242,7 @@ va	kind	text
 06379271	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06379736	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063798DF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+06379A37	line_rpt	world72zbl [e87bd0ac2613:2] | R15 is the scene proxy. Save proxy +220h at rbp -B8h via 06379A54. 0637A259 restores R13 and 0637A2E1 pushes it as the first stack argument to 05C4D420.
 0637A894	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0637A9F9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0637B161	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

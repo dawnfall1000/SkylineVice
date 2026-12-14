@@ -993,6 +993,7 @@ va	name	kind
 0008E8C1	call_sceAgcDcbCondExec_8e8c1	code
 0008E94B	call_sceAgcDcbJump_8e94b	code
 0008EA0B	call_sceAgcJumpPatchSetTarget_0300_8ea0b	code
+0008EB28	SelectNullClassThreeBacking	code
 0008EB34	f_table_slot_descriptor_read_0008EB34	code
 0008EC01	call_memcpy_8ec01	code
 0008ED6A	call_sceKernelUsleep_8ed6a	code
@@ -94289,7 +94290,9 @@ va	name	kind
 038E7200	InitializeBillboardStructuredRing44	function
 038E7215	PublishBillboardStructuredRingSemantic	code
 038E72AD	LookupStructuredSlot66	code
+038E731E	PublishSlot66DictionaryTexture	code
 038E73C0	LoadCurlNoiseSettings	function
+038E73F0	FindTextureInDictionaryChainWithDefault	function
 038E74A0	InitVisualSettingSemanticIds	function
 038E8364	reference___stack_chk_guard_38e8364	code
 038E8B15	call___stack_chk_fail_38e8b15	code
@@ -157101,6 +157104,8 @@ va	name	kind
 05C4D434	reference___stack_chk_guard_5c4d434	code
 05C4D4F3	reference___stack_chk_guard_5c4d4f3	code
 05C4DB81	PublishPhaseTechniqueProfileOverride	code
+05C4DBF0	BindComponentSkinViewWithFlag	code
+05C4DC13	BindComponentSkinViewWithoutFlag	code
 05C4DE3F	ApplyCompositeComponentDrawSlots	code
 05C4E0A8	BindCascadeComponentLodRange	code
 05C4E30D	call___stack_chk_fail_5c4e30d	code
@@ -169008,6 +169013,7 @@ va	name	kind
 06379736	reference___stack_chk_guard_6379736	code
 063798DF	call___stack_chk_fail_63798df	code
 063798F0	SelectCascadeSceneProxyLod	function
+06379A37	SelectComponentSkinViewBlock	code
 0637A894	reference___stack_chk_guard_637a894	code
 0637A9F9	call___stack_chk_fail_637a9f9	code
 0637B0F0	DropCompositeSourceReference	function

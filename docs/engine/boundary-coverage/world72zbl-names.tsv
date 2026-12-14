@@ -1,0 +1,7 @@
+va	name	kind	comment
+06379A37	SelectComponentSkinViewBlock	code	R15 is the scene proxy. Save proxy +220h at rbp -B8h via 06379A54. 0637A259 restores R13 and 0637A2E1 pushes it as the first stack argument to 05C4D420.
+05C4DBF0	BindComponentSkinViewWithFlag	code	Pass the skin block at rbp +10h to 02601C90 after the component flag path through 065534C0. A1347 consumes the +20h view.
+05C4DC13	BindComponentSkinViewWithoutFlag	code	Second arm after clearing the flag via 065534C0. Pass the same block as 05C4DBF0. Resolve the texel view at proxy +240h.
+0008EB28	SelectNullClassThreeBacking	code	Use the 0E3BF158 pointer when RDX is null, otherwise record +18h. 0851C939..96A allocates and clears 4000h bytes. PS 1-1418 reads F84 +54h.
+038E731E	PublishSlot66DictionaryTexture	code	Store the texture returned by 038E73F0 with key 778EFFD4 into 0BF6E8B0. 0093439D consumes its +28h view via the BCC5888E semantic. PS 1-1418 samples at +11F0.
+038E73F0	FindTextureInDictionaryChainWithDefault	function	Lookup ESI in sorted hash arrays at dictionary +20h using count +28h and entries +30h. Follow +10h then search the default dictionary at 0E799740. Return null on a miss. Used for slot 66 at 038E7311.

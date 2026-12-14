@@ -18,12 +18,65 @@ use sv_frame::frame_graph::JobCtx;
 use sv_prim::bind_tables::{self, Resolution};
 
 pub(in crate::native_geometry::depth_lists) struct Inputs {
-    plan: BindPlan,
+    pub(in crate::native_geometry::depth_lists) plan: BindPlan,
     frame: sv_frame::FrameGeneration,
     writes: Vec<DescriptorWrite>,
     scalar: Option<(u16, u32)>,
     images: [Option<NativeBinding>; 2],
+    strides: BTreeMap<u32, u32>,
     errors: Vec<String>,
+}
+
+impl Inputs {
+    pub(in crate::native_geometry::depth_lists) fn storage(
+        &self,
+        packet: &Packet,
+    ) -> Result<Storage> {
+        ensure!(
+            self.errors.is_empty() && self.scalar == Some((11, 0)),
+            "incomplete cascade inputs"
+        );
+        let program = packet.program.as_ref().context("missing cascade program")?;
+        ensure!(
+            packet
+                .mesh
+                .as_ref()
+                .is_some_and(|mesh| mesh.visibility == 0),
+            "cascade needs direct geometry"
+        );
+        let mut plan = self.plan.clone();
+        for b in &plan.bindings {
+            let count = self
+                .writes
+                .iter()
+                .filter(|w| w.binding == b.binding && w.ty == b.ty && w.set == 0)
+                .count();
+            ensure!(
+                count == usize::from(b.immutable.is_none()),
+                "cascade writes {count} at {}",
+                b.binding
+            );
+        }
+        // A150 is relative to each private descriptor. Use the same
+        // direct selector and reflected stride packing as the proxy path.
+        ensure!(
+            program
+                .pass
+                .required_zero_user_bits
+                .iter()
+                .all(|&(i, b)| i == 10 && b == (1 << 28)),
+            "unexpected selector {:?}",
+            program.pass.required_zero_user_bits
+        );
+        let push = crate::native_geometry::mesh_route::cascade_push(&mut plan, &self.strides)?;
+        Ok(Storage {
+            plan,
+            frame: self.frame,
+            push,
+            selector_dword: 10,
+            writes: self.writes.clone(),
+        })
+    }
 }
 
 impl std::fmt::Debug for Inputs {
@@ -109,6 +162,7 @@ fn bound(
     component: u32,
     b: &PlannedBinding,
     key: SlotKey,
+    strides: &mut BTreeMap<u32, u32>,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<DescriptorWrite> {
     let (binds, _) = job::services(ctx).context("missing cascade graphics services")?;
@@ -203,8 +257,33 @@ fn bound(
                         .context("ped texel offset overflow")?,
                 )? as usize;
                 ensure!(view != 0, "missing ped texel view");
-                crate::startup_reader_chokes::resolve_binding(image, view)?
-                    .with_context(|| format!("unresolved ped texel view {view:#x}"))?
+                let binding = crate::startup_reader_chokes::resolve_binding(image, view)?
+                    .with_context(|| format!("unresolved ped texel view {view:#x}"))?;
+                if matches!(&binding, NativeBinding::Buffer { owner: "misc", .. }) {
+                    binder::check_native(b, &binding)?;
+                    // The retained alias pins the object. Validate both the
+                    // initialized range and actual owner usage before caching.
+                    let alias = sv_prim::startup_prim_misc::with_owner(image, |owner| {
+                        owner.initialized_texel_alias(view)
+                    })?
+                    .context("missing skin texel owner")?;
+                    ensure!(
+                        matches!(&binding,NativeBinding::Buffer {offset,range,shader_offset:0,..}
+                        if *offset==alias.plan.byte_offset && *range==alias.plan.byte_len),
+                        "skin texel window changed"
+                    );
+                    strides.insert(b.binding, alias.plan.stride);
+                    let texel =
+                        crate::startup_texel_views::provide_owned(&binding, b.ty, &alias.buffer)?;
+                    return Ok(DescriptorWrite {
+                        set: 0,
+                        binding: b.binding,
+                        ty: b.ty,
+                        sampler: vk::Sampler::null(),
+                        resource: DescriptorResource::Texel(texel),
+                    });
+                }
+                binding
             } else if let Some(native) = cascade_roots::resolve(mem, image, key)? {
                 native
             } else if key.table == Table::A
@@ -254,6 +333,13 @@ fn bound(
         other => bail!("graphics table {other:?}"),
     };
     binder::check_native(b, &native)?;
+    if let NativeBinding::Buffer { element_stride, .. } = &native {
+        if let Some(stride) =
+            element_stride.or_else(|| sv_prim::startup_ctx_inline_buffer::inline_stride(&native))
+        {
+            strides.insert(b.binding, stride);
+        }
+    }
     if b.ty == vk::DescriptorType::UNIFORM_TEXEL_BUFFER {
         let view = crate::startup_reader_draws::texel_binding(&native, b.ty)
             .with_context(|| format!("cascade texel source {native:?}"))?;
@@ -334,6 +420,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         writes: Vec::new(),
         scalar: None,
         images: [None, None],
+        strides: BTreeMap::new(),
         errors: Vec::new(),
     };
     if !linked.link.misses.is_empty() {
@@ -398,6 +485,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 component,
                 b,
                 key,
+                &mut out.strides,
                 &limits,
             )
         })();
