@@ -113,7 +113,13 @@ impl List {
     }
 
     pub(super) fn complete_cascade(&self) -> bool {
-        self.plans.cascade && self.counts.errors == 0 && self.counts.misses == 0
+        self.complete_caster() && self.counts.misses == 0
+    }
+
+    /// 011EFEEF clears +125D1. With fallback disabled, 001AD845 calls
+    /// 001AE852 and 001AD8B6 skips a caster material on selector 0xff.
+    pub(super) fn complete_caster(&self) -> bool {
+        self.plans.cascade && self.counts.errors == 0
             && self.counts.passes == self.plans.packets.len()
     }
 
@@ -213,6 +219,27 @@ mod tests {
         assert!(line.contains("first_effect=0x20000 selector=0 range=2..5"));
         assert!(line.contains("first_ff_effect=0x30000"));
         assert!(line.contains("effect=0x40000 fixture unavailable"));
+        Ok(())
+    }
+
+    #[test]
+    fn caster_accepts_selector_misses_only() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(0x50000, 0x30000)?;
+        assert!(!List::new(0x10000, Ok(2)).complete_caster());
+        let mut list = List::cascade(0x10000, 2);
+        list.cache.insert((0x30000, 9), Ok(None));
+        list.capture_kind(&mem, item(0x50000), 9);
+        assert!(list.complete_caster());
+        assert!(!list.complete_cascade());
+        list.cache
+            .insert((0x30000, 10), Err(anyhow::anyhow!("effect unavailable")));
+        list.capture_kind(&mem, item(0x50000), 10);
+        assert!(!list.complete_caster());
+
+        let mut incomplete = List::cascade(0x10000, 2);
+        incomplete.counts.hit(0x30000, 1, 0..1);
+        assert!(!incomplete.complete_caster());
         Ok(())
     }
 

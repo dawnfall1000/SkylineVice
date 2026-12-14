@@ -1,0 +1,167 @@
+//! 063487D0, jobs 23..26. 001A8C70 and the inline loop at 06349000. When both
+//! run they share selector zero but apply different tests to that row.
+use crate::native_geometry::title_mem::{TitleMemory, tls};
+use anyhow::{Context, Result, ensure};
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Selection {
+    pub(super) array: Option<usize>,
+    pub(super) alternate: Option<usize>,
+}
+
+pub(super) fn select(
+    m: &dyn TitleMemory,
+    tls: usize,
+    obj: usize,
+    kind: u32,
+    offset: u32,
+) -> Result<Option<Selection>> {
+    if m.u8_at(obj + 0x335)? & 2 != 0 || m.u32_at(obj + 0x228)? == 0 {
+        return Ok(None);
+    }
+    let flags = m.u8_at(obj + 0x2d0)?;
+    if flags & 8 != 0 && kind != 3 {
+        return Ok(None);
+    }
+    let worker = m.u8_at(tls.checked_sub(0xd47).context("caster worker flag")?)? != 0
+        || m.u32_at(tls.checked_sub(0xd74).context("caster worker kind")?)? == 5;
+    // 06348ECB and 06348FF3 consume the job's +29 and +2A masks.
+    let array = flags & 8 == 0 && offset != 19;
+    let alternate = kind == 3
+        && offset != 18
+        && (flags & 8 != 0 || (flags & 4 != 0 && !worker))
+        && m.u8_at(obj + 0x123)? & 16 != 0;
+    if !array && !alternate {
+        return Ok(None);
+    }
+    let selector = if array && worker { 2 } else { 0 };
+    let lane = m.u8_at(tls.checked_sub(tls::LANE).context("caster lane")?)?;
+    let owner = m.u32_at(m.global(0x0e6b_4650) + 4 * usize::from(lane))?;
+    for i in 0..m.u32_at(obj + 0x2b0)? {
+        let source = m.u64_at(obj + 0x160 + 8 * i as usize)? as usize;
+        if source == 0 {
+            continue;
+        }
+        let bits = m.u32_at(source.checked_add(0xa0).context("caster flags address")?)?;
+        if bits >> 25 != owner || (bits >> 23) & 3 != selector {
+            continue;
+        }
+        // 001A8D3B checks only the first matching record. Its rejection
+        // ends this lookup even if later rows have the same owner.
+        let record = m.u64_at(source)? as usize;
+        ensure!(record != 0, "null 001A8D3B record at {source:#x}");
+        if m.u8_at(record.checked_add(0x88).context("caster record address")?)? & 2 == 0 {
+            return Ok(None);
+        }
+        let array = (array && m.u64_at(obj + 8)? != 0).then_some(source);
+        let alternate = (alternate && bits & (1 << 22) != 0).then_some(source);
+        return Ok(
+            (array.is_some() || alternate.is_some()).then_some(Selection { array, alternate })
+        );
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    const TLS: usize = 0x10000;
+    const OBJ: usize = 0x20000;
+    const SRC: usize = 0x30000;
+    const SECOND: usize = SRC + 0x100;
+
+    fn setup() -> Result<FakeMemory> {
+        let mut m = FakeMemory::default();
+        m.put_u8(TLS - tls::LANE, 1)?;
+        m.put_u32(m.g(0x0e6b_4650) + 4, 7)?;
+        m.put_u32(OBJ + 0x228, 1)?;
+        m.put_u64(OBJ + 8, 0x50000)?;
+        m.put_u8(OBJ + 0x123, 16)?;
+        m.put_u8(OBJ + 0x2d0, 4)?;
+        m.put_u32(OBJ + 0x2b0, 3)?;
+        for (i, source) in [SRC, SECOND].into_iter().enumerate() {
+            m.put_u64(OBJ + 0x168 + 8 * i, source as u64)?;
+            m.put_u64(source, (source + 0x1000) as u64)?;
+            m.put_u8(source + 0x1088, 2)?;
+            m.put_u32(source + 0xa0, (7 << 25) | (1 << 22))?;
+        }
+        Ok(m)
+    }
+
+    #[test]
+    fn masks_and_drawable_are_independent() -> Result<()> {
+        let mut m = setup()?;
+        for (offset, array, alternate) in [(17, true, true), (18, true, false), (19, false, true)] {
+            assert_eq!(
+                select(&m, TLS, OBJ, 3, offset)?,
+                Some(Selection {
+                    array: array.then_some(SRC),
+                    alternate: alternate.then_some(SRC),
+                })
+            );
+        }
+        m.put_u64(OBJ + 8, 0)?;
+        assert_eq!(
+            select(&m, TLS, OBJ, 3, 17)?,
+            Some(Selection {
+                array: None,
+                alternate: Some(SRC)
+            })
+        );
+        m.put_u32(SRC + 0xa0, 7 << 25)?;
+        assert!(select(&m, TLS, OBJ, 3, 17)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn worker_selector_only_applies_to_the_normal_arm() -> Result<()> {
+        for (flag, kind) in [(1, 0), (0, 5)] {
+            let mut m = setup()?;
+            m.put_u8(TLS - 0xd47, flag)?;
+            m.put_u32(TLS - 0xd74, kind)?;
+            m.put_u32(SECOND + 0xa0, (7 << 25) | (2 << 23))?;
+            assert_eq!(
+                select(&m, TLS, OBJ, 3, 17)?,
+                Some(Selection {
+                    array: Some(SECOND),
+                    alternate: None
+                })
+            );
+            m.put_u8(OBJ + 0x2d0, 8)?;
+            assert!(select(&m, TLS, OBJ, 1, 17)?.is_none());
+            assert_eq!(
+                select(&m, TLS, OBJ, 3, 17)?,
+                Some(Selection {
+                    array: None,
+                    alternate: Some(SRC)
+                })
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn first_matching_record_controls_both_arms() -> Result<()> {
+        let mut m = setup()?;
+        m.put_u8(SRC + 0x1088, 0)?;
+        assert!(select(&m, TLS, OBJ, 3, 17)?.is_none());
+        m.put_u64(SRC, 0)?;
+        assert!(select(&m, TLS, OBJ, 3, 17).is_err());
+        m.put_u32(SRC + 0xa0, 6 << 25)?;
+        assert_eq!(
+            select(&m, TLS, OBJ, 3, 17)?,
+            Some(Selection {
+                array: Some(SECOND),
+                alternate: Some(SECOND)
+            })
+        );
+        m.put_u8(OBJ + 0x335, 2)?;
+        assert!(select(&m, TLS, OBJ, 3, 17)?.is_none());
+        m.put_u8(OBJ + 0x335, 0)?;
+        m.put_u32(OBJ + 0x228, 0)?;
+        assert!(select(&m, TLS, OBJ, 3, 17)?.is_none());
+        Ok(())
+    }
+}

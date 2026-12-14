@@ -4,6 +4,12 @@ use super::{opaque_list_jobs::list_address, title_mem::TitleMemory, world_list::
 use anyhow::{Result, ensure};
 use sv_core::startup_guard_log::observe_once;
 
+#[path = "caster_sources.rs"]
+mod caster_sources;
+#[path = "caster_items.rs"]
+mod caster_items;
+#[path = "caster_mesh.rs"]
+pub(crate) mod caster_mesh;
 #[path = "cascade_draw.rs"]
 pub(crate) mod cascade_draw;
 #[path = "cascade_items.rs"]

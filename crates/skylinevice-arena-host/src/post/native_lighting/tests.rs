@@ -316,7 +316,7 @@ fn pass_plans_follow_stock_order() {
     }));
     assert_eq!(
         actions(&CascadeShadowTileClassification.plan(&g, &s)),
-        [("classify/minmax/dilate", 'S')]
+        [("classify/minmax/dilate", 'N')]
     );
     assert_eq!(
         actions(&CascadeShadowComposite.plan(&g, &s)),

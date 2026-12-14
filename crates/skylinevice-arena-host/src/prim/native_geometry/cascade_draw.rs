@@ -1,4 +1,4 @@
-//! MV-07 component draw. The caller selected the attachments and camera
+//! Range 54 and MV-07 component draws. The caller selected the attachments and camera
 //! before entering the list. Retain all sets and plan every packet first.
 use super::{depth_commands, depth_reads, depth_techniques::Packet};
 use crate::native_geometry::{mesh_route, vk_record, world_scissor::ScissorRect};
@@ -24,13 +24,7 @@ pub(crate) fn record(
 ) -> Result<(usize, u64)> {
     ensure!(!packets.is_empty(), "no cascade packets");
     let targets = mesh_route::cascade_targets(views)?;
-    let NativeBinding::Image { extent, .. } = &views[0].1 else {
-        bail!("missing primary color")
-    };
-    let size = vk::Extent2D {
-        width: extent.width,
-        height: extent.height,
-    };
+    let size = mesh_route::cascade_extent(&targets)?;
     let [x, y, width, height] = [raw[0], raw[1], raw[2], raw[3]].map(|f| f as i32);
     let (viewport, scissor) =
         crate::startup_reader_pipelines::rectangles(raw, [x, y, width, height], size)?;
@@ -130,8 +124,8 @@ pub(crate) fn record(
             unsafe { draws::prepare_mesh_reads(rec, image, draw)? };
         }
         let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
-        // SAFETY: cascade_targets checked the single mip and layer and
-        // prepared each view. No other scope is open on this job segment.
+        // SAFETY: the same targets supplied the pipeline formats and extent.
+        // No other scope is open on this job segment.
         unsafe { chokes::begin_selected_mesh_rendering(rec, image, &targets)? };
         let _scope = Rendering(rec.device, command);
         for (draw, plan) in plans {

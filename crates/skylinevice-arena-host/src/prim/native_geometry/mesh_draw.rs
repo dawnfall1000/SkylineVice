@@ -284,6 +284,8 @@ pub(crate) fn lower_pass_mesh(
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Selection {
     Direct,
+    /// Array casters preserve both list lookups and their outer selector.
+    CasterList,
     Proxy,
     Cleared,
     Model,
@@ -305,7 +307,7 @@ pub(crate) fn lower_mesh_variant(
     let material = match selection {
         Selection::Proxy => proxy_contract::material_code(&input, false),
         Selection::Cleared => proxy_contract::material_code(&input, true),
-        Selection::Direct | Selection::Model | Selection::ModelBaseCube => None,
+        Selection::Direct | Selection::CasterList | Selection::Model | Selection::ModelBaseCube => None,
     };
     if let Some(code) = material.as_deref() {
         input.code = code;
@@ -336,7 +338,7 @@ pub(crate) fn lower_mesh_variant(
     }
     use sv_shader::ngg::mesh_lower::{MeshSelection, needs_mesh_link, lower_mesh_pair_with_pixel_reflection};
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
-    if matches!(selection, Selection::Proxy | Selection::Model | Selection::ModelBaseCube) {
+    if matches!(selection, Selection::Proxy | Selection::CasterList | Selection::Model | Selection::ModelBaseCube) {
         reflection.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), sv_shader::Comp::Uint);
     }
     // Both halves of a packed varying and P0 mirrors must agree before
@@ -376,7 +378,7 @@ pub(crate) fn lower_mesh_variant(
     }
     let route = match selection {
         Selection::Model | Selection::ModelBaseCube => MeshSelection::Model(&reflection),
-        Selection::Proxy => MeshSelection::Proxy(&reflection),
+        Selection::Proxy | Selection::CasterList => MeshSelection::Proxy(&reflection),
         Selection::Direct if !reflection.comp_hints.is_empty() => MeshSelection::DirectWithReflection(&reflection),
         Selection::Direct | Selection::Cleared => MeshSelection::Direct,
     };

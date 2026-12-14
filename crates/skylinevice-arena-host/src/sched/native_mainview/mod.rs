@@ -179,5 +179,6 @@ pub fn install(registry: &mut JobRegistry) -> anyhow::Result<()> {
     );
     let owner = Arc::new(job::MainViewJob::new(passes));
     registry.register(job::MAIN_VIEW_JOB_FN, owner.clone())?;
+    registry.register(0x011E_EE70, Arc::new(crate::native_lighting::caster::Job))?;
     registry.register(queued_entry, owner)
 }

@@ -1,0 +1,8 @@
+va	name	kind	comment
+0644B025	TestCascadeProcessingScale	code	Ordered positive scalar at 0D79AF38 enables the opposite scene mode test. Unordered and zero disable processing, but allow tail classification.
+0644B050	CheckCascadeProcessingModeRange	code	Unsigned (mode-13) >= 0xFFFFFFFA accepts exactly 7 through 12 at opposite row +62A0 before checking bit 1 of +61B0.
+0644B354	BranchCascadeProcessingEnabled	code	After access declarations, r13b zero goes to 0644C41E. Processing always issues one min/max before the main stage.
+0644B36F	TestEarlyCascadeClassifierOrder	code	Active owner +122 equal to one selects min/max at 0644C4DB then classifier before processing. Other bytes choose 0644B40F.
+0644C41E	SelectTailCascadeClassifier	code	Owner +108 must equal one. Without processing always classify here. With processing only +122 zero selects the tail.
+0644C49C	TailDispatchCascadeClassifier	code	Tail jump to 0643AC90 with owner and worker context. Shares the classifier with early calls 0644C506 and 0644C527.
+0644C79B	ChooseCascadeMinMaxStorageView	code	When byte 0BE8777C is zero, use opposite row +6220 in place of +61D0 for the 0BE85B86 semantic.

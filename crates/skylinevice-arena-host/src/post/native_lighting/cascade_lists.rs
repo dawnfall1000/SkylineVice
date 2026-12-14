@@ -14,7 +14,7 @@ use sv_frame::{frame_graph::JobCtx, renderer_context, thread_render_state};
 
 // 0644F972 loads the slice rectangle before the full-target setup. The
 // second publication at 0644FB62 replaces that setup before the list runs.
-fn viewport(m: &mut dyn TitleMemory, camera: usize) -> Result<()> {
+pub(super) fn viewport(m: &mut dyn TitleMemory, camera: usize) -> Result<()> {
     let mut rect = [0i32; 4];
     for (i, v) in rect.iter_mut().enumerate() {
         let f = m.f32_at(camera + 0x750 + 4 * i)?;

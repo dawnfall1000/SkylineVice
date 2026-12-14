@@ -1,4 +1,4 @@
-//! Correlate repeated tests of the entry USER[10] shift field for the
+//! Correlate repeated tests of one entry USER shift field for the
 //! scalar definedness proof only. No shader instruction or emitted edge
 //! is rewritten, and both outcomes must independently be safe.
 use super::{dead_sgprs, selector_origin};
@@ -26,7 +26,7 @@ fn neutral(i: &Inst) -> bool {
 
 // Return successors indexed by the unsigned comparison result [false, true].
 // Stop at the first unproved instruction and never search past the block entry.
-fn successors(prog: &Program, block: &Block) -> Option<[usize; 2]> {
+fn successors(prog: &Program, block: &Block) -> Option<(u32, [usize; 2])> {
     let Term::Cond { kind, taken, fall } = block.term else {
         return None;
     };
@@ -52,22 +52,26 @@ fn successors(prog: &Program, block: &Block) -> Option<[usize; 2]> {
     // A copy in a predecessor is valid only if every reaching definition
     // traces to the same entry word, including across conditional joins.
     let origin = selector_origin(prog, test, prog.ins[block.last].pc, src)?;
-    (origin == 10).then_some(edges)
+    Some((origin, edges))
 }
 
 pub(super) fn prove(prog: &Program, cfg: &Cfg, user: u32) -> bool {
-    if user <= 10 {
-        return false;
+    // Prop batches test USER[8], while ordinary models test USER[10].
+    // Only tests of the same proven entry value may share a truth value.
+    let mut groups = std::collections::BTreeMap::<u32, Vec<_>>::new();
+    for (idx, block) in cfg.blocks.iter().enumerate() {
+        if let Some((origin, pair)) = successors(prog, block)
+            && origin < user
+        {
+            groups.entry(origin).or_default().push((idx, pair));
+        }
     }
-    let edges: Vec<_> = cfg
-        .blocks
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, block)| successors(prog, block).map(|pair| (idx, pair)))
-        .collect();
-    if edges.len() < 2 {
-        return false;
-    }
+    groups
+        .values()
+        .any(|edges| edges.len() >= 2 && prove_group(prog, cfg, user, edges))
+}
+
+fn prove_group(prog: &Program, cfg: &Cfg, user: u32, edges: &[(usize, [usize; 2])]) -> bool {
     // prove_defined follows only Term. Preserve the full graph's indexing
     // and instruction ranges, including every read before each branch.
     let mut proof = Cfg {
@@ -78,7 +82,7 @@ pub(super) fn prove(prog: &Program, cfg: &Cfg, user: u32) -> bool {
         end_index: cfg.end_index,
     };
     for outcome in [0, 1] {
-        for &(idx, pair) in &edges {
+        for &(idx, pair) in edges {
             proof.blocks[idx].term = Term::Jump(pair[outcome]);
         }
         if !matches!(
@@ -134,6 +138,77 @@ mod tests {
                 assert!(!prove(&p, &cfg, 10));
             }
         }
+    }
+
+    #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
+    #[test]
+    #[ignore = "requires a local retail shaders.rpf via SKYLINEVICE_SHADERS_RPF"]
+    fn mounted_prop_shadow_shift() -> anyhow::Result<()> {
+        use crate::StageKey;
+        use anyhow::Context;
+        use std::io::{Read, Seek, SeekFrom};
+        use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+        let mut file = std::fs::File::open(std::env::var("SKYLINEVICE_SHADERS_RPF")?)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0e90_0dbf];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let catalog = decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )
+        .map_err(|e| anyhow::anyhow!("decode: {e:?}"))?;
+        for ordinal in [1849, 1850, 1852] {
+            let program = catalog.stages[0][ordinal as usize]
+                .program
+                .as_ref()
+                .context("missing program")?;
+            let input = crate::fxdb::extracted_stage_input(
+                StageKey { family: 0, ordinal },
+                &catalog.bytes()[program.header.clone()],
+                &catalog.bytes()[program.code.clone()],
+                None,
+            )?;
+            let prog = crate::decode(input.code)?;
+            let cfg = crate::cfg::build(&prog)?;
+            assert!(
+                prove(&prog, &cfg, u32::from(input.user_sgprs)),
+                "prop stage {ordinal}"
+            );
+            if matches!(ordinal, 1849 | 1850) {
+                let sel =
+                    super::super::mesh_list_selector(&input)?.context("missing outer selector")?;
+                assert_eq!((sel.user_dword, sel.mask), (8, 1 << 28));
+                let mut reflection = crate::reflect::ReflectOptions::default();
+                reflection
+                    .runtime_typed_vsharp
+                    .insert(super::super::LIST_TABLE.into(), crate::Comp::Uint);
+                let lowered = super::super::lower_mesh_list_stage(
+                    &input,
+                    &crate::Options::default(),
+                    &reflection,
+                )?;
+                assert!(lowered.required_zero_user_bits.is_empty());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn prop_batch_shift_uses_user_eight_only_when_declared() {
+        let mut words = fixture(16, 0xbf84_0001);
+        words[0] = 0xbea6_0310;
+        let (p, cfg) = program(&words);
+        assert!(prove(&p, &cfg, 9));
+        assert!(!prove(&p, &cfg, 8));
+        words[7] = 0xbf08_ff12;
+        let (p, cfg) = program(&words);
+        assert!(!prove(&p, &cfg, 11));
     }
 
     #[test]

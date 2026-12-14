@@ -30,6 +30,7 @@ pub enum NativeStep {
     TiledFrame { parity: u32, laser: super::title::LaserManager },
     CascadeFrame { view: u64, cascades: u32, alternate: bool, wait: bool },
     CascadeWait,
+    CascadeTiles { parity: u32, flags: u32, owner: u64, asynchronous: u8 },
     /// `deferred_tiled` variation 2 through `startup_deferred_tiled_masks`.
     TileMaskReset,
     /// `PrepareDeferredLightingContextWork` 01984EA0: GPU timer begin
@@ -147,6 +148,10 @@ pub fn execute(
             Action::Native(NativeStep::TiledFrame { parity, laser }) => {
                 recorded += super::light_live::record(ctx, image, *parity, *laser, backend, title)
                     .context("DeferredTiled_FrameLighting")?;
+            }
+            Action::Native(NativeStep::CascadeTiles { parity, flags, owner, asynchronous }) => {
+                recorded += super::cascade_live::record(ctx, title, image, *parity, *flags, *owner, *asynchronous)
+                    .context("MV-08 cascade tiles")?;
             }
             Action::Native(NativeStep::CascadeWait) => super::cascade_access::record(title)?,
             Action::Native(NativeStep::CascadeFrame { view, cascades, alternate, wait }) => {
@@ -372,17 +377,16 @@ impl LightingPass for CascadeShadowTileClassification {
     fn range(&self) -> RangeId {
         70
     }
-    /// DispatchCascadeShadowClassifierWork x3 + DispatchCascadeShadowMinMax x2: compute only.
+    /// The early and tail branches share one classifier.
     fn domain(&self) -> Domain {
         Domain::Compute
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         if LightingPlan::select(g, s).classification {
-            vec![skip(
-                "classify/minmax/dilate",
-                "DispatchCascadeShadowClassifierWork x3 + DispatchCascadeShadowMinMax x2 \
-                 (cascadeshadows_processing 0BE85B78): no native pipelines",
-            )]
+            vec![native("classify/minmax/dilate", NativeStep::CascadeTiles {
+                parity: s.scene_parity, flags: s.scene_flags,
+                owner: s.classifier_owner, asynchronous: s.classifier_async,
+            })]
         } else {
             vec![off(
                 "classify/minmax/dilate",

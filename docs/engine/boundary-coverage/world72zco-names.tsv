@@ -1,0 +1,13 @@
+va	name	kind	comment
+011EEEA1	BeginCascadeCasterSlicePhase	code	011EEE70 receives the slice in esi. BeginRenderPhaseJob uses type 23+slice and waits on slice zero. Observed type 23 flags zero on world72zcm.
+011EEEDB	LoadCascadeCasterSliceMask	code	Phase+49F4 bitmap indexed by slice. Unselected slices tail-call end phase without range selection. Selected slices enter range 54.
+011EEF67	TestAllCascadeCasterSlices	code	AND each selected bit below signed count phase+49D8. Full update lets slice zero prepare the entire atlas. Partial updates use 011EEB60.
+011EEF99	LoadCascadeCasterDepthRoot	code	Nonzero slice reads opposite scene row +61B8 for depth. Same wrapper used for sizing 0644C660, distinct from the 011E5B70 auxiliary target.
+011EF116	SelectCascadeCasterCamera	code	Opposite row +3F50 + 760h times slice. Activate before setting the viewport and phase selection.
+011EF4D1	LoadCascadeCasterViewNumber	code	Phase+0C selects the 24-byte view header with bank stride 548h at 0D4B61A8+208h. The index comes from [0E6B70A0]+520 then +58.
+011EF7F3	RunFirstCascadeCasterList	code	AF2A0 kind zero, view 2, pass 32. List base plus 40 times 23 times slice, followed by offsets 1 and 2. Next three use pass 64.
+011EFF16	RunCascadeCasterListThirteen	code	Run offset 13 before offset 12 at 011EFF46. Both pass one, kind zero.
+011F01C9	RunCascadeCasterKindThree	code	The final four lists at offsets 16 through 19 switch to kind 3. MV-07 subsequently consumes offset 20 with a separate camera.
+011F04CB	ClearCascadeCasterPhaseTLS	code	Clear -410, -40C and -408 after camera and rotating state cleanup before ending a selected phase.
+011F05AD	PrepareWholeCascadeDepthAtlas	code	Slice zero and all selected. PrepareSelectedRenderTargets with depth enabled and no colors on the +61B8 factory wrapper. Depth seed 1.0 at 02F2DBE9.
+064527F9	PublishCascadeDepthBankWrapper	code	Select 0BE85980+228h+8*bank for scene +61B8, +240h for companion +61C0. Copy 216 bytes of bank views at +61C8.

@@ -17919,6 +17919,9 @@ va	kind	text
 001A8704	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 001A8C69	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 001A8C88	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+001A8D3B	line_rpt	world72zcp [afd32259d337:5] | First matching owner bits 25..31 and selector bits 23..24 win. Return if record+88 bit 1 is clear or proxy drawable +8 is absent.
+001A94C2	line_rpt	world72zcp [afd32259d337:8] | Range 54 model with the selected source, LOD, job, slice, material group, view-kind and optional skin bit. Iterate nonnull models in ascending order.
+001A950A	line_rpt	world72zcp [afd32259d337:6] | For the normal four-lane loop test source+ A0 bits 15 through 18. Bit 22 also requires the corresponding nonnull source+28 array member.
 001A9560	line_rpt	world63n [c4e31e5dc0d1:2] | Source +68h precedes direct +78h. Count +8. Matches 024A16AB. Mounted CS619,621,624,625 direct addresses shift lane by six.
 001A95AD	line_rpt	world63n [c4e31e5dc0d1:3] | Engine resource +28h used for primary semantic instead of inline 64-byte array.
 001A9737	line_rpt	world62mt [e82ec9fb8005:8] | Source +78h into R13. Count dword +8 into R10D. 64 byte stride.
@@ -17927,6 +17930,7 @@ va	kind	text
 001A97A8	line_rpt	world62mt [e82ec9fb8005:11] | Low semantic bits select dirty bit. Legacy release and pending size clear follow.\nworld63a [b0d3b5f220db:2] | world63a reached with context 10D885A3100 slot 2DDh count 27. Upload and consumption unverified.
 001A9832	line_rpt	world62mt [e82ec9fb8005:12] | Optional +80h source, R10D count, semantic 0C08BBA2. Dirty tail at 001A9866.
 001A9866	line_rpt	world63a [b0d3b5f220db:3] | world63a reached with same context slot 535h count 27.
+001A989C	line_rpt	world72zcp [afd32259d337:7] | Load original lane list at drawable+50 plus lane*8. Fallback search advances the mask only. Require both view and class overlap.
 001A9C98	line_rpt	world63n [c4e31e5dc0d1:4] | Source +68h precedes direct +78h. Mounted CS629,634,639 direct addresses shift lane by four.
 001A9CF1	line_rpt	world63n [c4e31e5dc0d1:5] | Engine resource +28h used for primary semantic instead of inline 16-byte array.
 001A9E9D	line_rpt	world63n [c4e31e5dc0d1:6] | Source +78h and count at +8 when +68h absent. 001A9EFF selects stride 16.
@@ -17938,6 +17942,8 @@ va	kind	text
 001ACAEC	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 001AD117	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 001AD171	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
+001AD6E4	line_rpt	world72zcp [afd32259d337:9] | Intersect the material +3C mask or active TLS override with the view-kind, checking high and low portions separately.
+001AD83C	line_rpt	world72zcp [afd32259d337:10] | Index the active effect profile in rows of twenty bytes. Add eight on the zero-selector arm. FF skips the geometry, otherwise the technique high byte counts passes.
 001AD969	line_rpt	world63c [46341ee60e30:5] | world63cr2 context 10D3A017100 set 10853249BA0 effect 10C455A3360 pass zero. Prebuilt array 10347644C0 and trailing pointer 10AA8AE7C90.
 001AD970	line_rpt	world63c [46341ee60e30:6] | Calls 002EBB00. Native material binder refused prop_batch_slod_regiontint_cpv id 01h on world63cr2 and invalidated the pass.
 001AD9D2	line_rpt	world63a [b0d3b5f220db:5] | R15D from object +8. R13 pointer computed from indexed table plus four times count times row index.
@@ -58366,9 +58372,22 @@ va	kind	text
 011EEB72	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011EEE68	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011EEE84	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+011EEEA1	line_rpt	world72zco [997d0ed2928b:2] | 011EEE70 receives the slice in esi. BeginRenderPhaseJob uses type 23+slice and waits on slice zero. Observed type 23 flags zero on world72zcm.
+011EEEDB	line_rpt	world72zco [997d0ed2928b:3] | Phase+49F4 bitmap indexed by slice. Unselected slices tail-call end phase without range selection. Selected slices enter range 54.
 011EEF11	line_rpt	r340 [renderer-decomp/names-queue.tsv] | call to SwitchRetailLegacyCommandRange(ctx,54) [rdecomp chunk14]
+011EEF67	line_rpt	world72zco [997d0ed2928b:4] | AND each selected bit below signed count phase+49D8. Full update lets slice zero prepare the entire atlas. Partial updates use 011EEB60.
+011EEF99	line_rpt	world72zco [997d0ed2928b:5] | Nonzero slice reads opposite scene row +61B8 for depth. Same wrapper used for sizing 0644C660, distinct from the 011E5B70 auxiliary target.
 011EF0FF	line_rpt	call libSceAgc/libSceAgc sceAgcCbReleaseMem, NID wr23dPKyWc0, target ELF VA 0x8f68f40\nr340 [renderer-decomp/names-queue.tsv] Role/alias: RenderPhaseType22_ReleaseMemFrameMarker. | CbReleaseMem EOP label write of progress marker [rdecomp chunk14]
+011EF116	line_rpt	world72zco [997d0ed2928b:6] | Opposite row +3F50 + 760h times slice. Activate before setting the viewport and phase selection.
+011EF4D1	line_rpt	world72zco [997d0ed2928b:7] | Phase+0C selects the 24-byte view header with bank stride 548h at 0D4B61A8+208h. The index comes from [0E6B70A0]+520 then +58.
+011EF7F3	line_rpt	world72zco [997d0ed2928b:8] | AF2A0 kind zero, view 2, pass 32. List base plus 40 times 23 times slice, followed by offsets 1 and 2. Next three use pass 64.
+011EFF16	line_rpt	world72zco [997d0ed2928b:9] | Run offset 13 before offset 12 at 011EFF46. Both pass one, kind zero.
+011EFF82	line_rpt	world72zcp [afd32259d337:13] | List 15 and 17 set record +4C for the AF2A0 proxy +121 threshold. Reset before list 18.
+011F01C9	line_rpt	world72zco [997d0ed2928b:10] | The final four lists at offsets 16 through 19 switch to kind 3. MV-07 subsequently consumes offset 20 with a separate camera.
+011F0226	line_rpt	world72zcp [afd32259d337:14] | List 18 sets parameter bytes +29/+2A to one and zero. List 19 reverses those masks at 011F025F.
 011F044E	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+011F04CB	line_rpt	world72zco [997d0ed2928b:11] | Clear -410, -40C and -408 after camera and rotating state cleanup before ending a selected phase.
+011F05AD	line_rpt	world72zco [997d0ed2928b:12] | Slice zero and all selected. PrepareSelectedRenderTargets with depth enabled and no colors on the +61B8 factory wrapper. Depth seed 1.0 at 02F2DBE9.
 011F0761	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 011F09B4	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 011F1A51	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -234076,8 +234095,11 @@ va	kind	text
 063487C0	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 063487D0	line_rpt	TranslateBillboardDrawRecord. Candidate role (inference). Inference of role. Source: target/handoff-billboard-readers.md.
 063487E4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+063487F2	line_rpt	world72zcp [afd32259d337:2] | Range 54 slot 6. Skip on +335 bit 1 or zero count at +228. Flags +2D0 and list kind gate the primary and alternate arrays separately.
 06348889	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+06348ECB	line_rpt	world72zcp [afd32259d337:3] | Parameters +29 must equal one. On the job 23..26 path choose selector zero or worker two before the 001A8C70 call at 06348F7A.
 06348F7A	line_rpt	world72zba [7ed82f31b79b:4] | Job 1 kind 1 uses the 001A8C70 instance array selector on the +29h path. Lane owner at E6B4650 and selector bits 23..24 of source +A0h select a row. Do not infer the later billboard pass from this proxy alone.
+06348FF3	line_rpt	world72zcp [afd32259d337:4] | When alternate enabled require proxy+123 bit 4 and parameters +2A equal one. Reject a first matching source lacking bit 22 or its record bit 1.
 06349232	line_rpt	world72zba [7ed82f31b79b:5] | The 06349DF5 billboard lookup needs params +10h equal to 3. Observed world72zaz slots 0A34D958 +30h used kind 1 on cascade slices 1 and 2. That route cannot use the kind 3 pass lookup.
 0634A102	line_rpt	world63b [2bef9717936b:16] | Reads 0C08BAF8 into RCX for comparison with the C0 slot. Static edge.
 0634A1DB	line_rpt	world63b [2bef9717936b:17] | Reads 0C08BB08 into RAX for comparison with the C0 slot. Static edge.
@@ -234289,6 +234311,8 @@ va	kind	text
 0637BD6E	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0637BD7D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0637BE24	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0637BFAF	line_rpt	world72zcp [afd32259d337:11] | For jobs 23..26 require input one with kind 0,1,3 or input 32 with kind 0,3. Validate generation from proxy +13C before pool access.
+0637C051	line_rpt	world72zcp [afd32259d337:12] | Pool 0E77DFB8 needs a live bit in the +440 table and either worker TLS or a clear bit in +480. Stride 10A0 per low-16 index.
 0637C270	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0637C46B	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0637C588	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -235688,9 +235712,16 @@ va	kind	text
 0644A4E1	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0644A9D7	line_rpt	SelectRetailTintedShadowDrawVariant. Static effect in R15, selector in R14D, variation in EBX. Tinted selectors 1/5/7/9 map to stock pass ranges 17-33/85-101/103/105.
 0644B001	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0644B025	line_rpt	world72zcm [435225fca504:2] | Ordered positive scalar at 0D79AF38 enables the opposite scene mode test. Unordered and zero disable processing, but allow tail classification.
+0644B050	line_rpt	world72zcm [435225fca504:3] | Unsigned (mode-13) >= 0xFFFFFFFA accepts exactly 7 through 12 at opposite row +62A0 before checking bit 1 of +61B0.
+0644B354	line_rpt	world72zcm [435225fca504:4] | After access declarations, r13b zero goes to 0644C41E. Processing always issues one min/max before the main stage.
+0644B36F	line_rpt	world72zcm [435225fca504:5] | Active owner +122 equal to one selects min/max at 0644C4DB then classifier before processing. Other bytes choose 0644B40F.
 0644BBF8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0644C41E	line_rpt	world72zcm [435225fca504:6] | Owner +108 must equal one. Without processing always classify here. With processing only +122 zero selects the tail.
+0644C49C	line_rpt	world72zcm [435225fca504:7] | Tail jump to 0643AC90 with owner and worker context. Shares the classifier with early calls 0644C506 and 0644C527.
 0644C55B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0644C567	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0644C79B	line_rpt	world72zcm [435225fca504:8] | When byte 0BE8777C is zero, use opposite row +6220 in place of +61D0 for the 0BE85B86 semantic.
 0644C9D4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0644CA85	line_rpt	call libc/libc sincosf, NID pztV4AF18iI, target ELF VA 0x8f68980
 0644D448	line_rpt	call libc/libc sincosf, NID pztV4AF18iI, target ELF VA 0x8f68980
@@ -235723,7 +235754,7 @@ va	kind	text
 064527C6	line_rpt	world66t [17d466869b90:13] | Refresh the opposite-parity row when its wrapper at +61B8h or related bank at +61C8h is absent.
 064527E1	line_rpt	world66t [17d466869b90:14] | Read unsigned byte 0BE869C1 to select the factory wrapper and its companion.
 064527EF	line_rpt	world66t [17d466869b90:15] | Load a wrapper from 0BE85BA8 plus eight times the bank index. See 02F2DC2D and 02F2DCDE.
-064527F9	line_rpt	world66t [17d466869b90:16] | Row +61B8h receives the factory wrapper. 00930E30 reads its backing for semantic 78262FB4. This CPU store does not establish a GPU write.
+064527F9	line_rpt	world66t [17d466869b90:16] | Row +61B8h receives the factory wrapper. 00930E30 reads its backing for semantic 78262FB4. This CPU store does not establish a GPU write.\nworld72zco [997d0ed2928b:13] Role/alias: PublishCascadeDepthBankWrapper. | Select 0BE85980+228h+8*bank for scene +61B8, +240h for companion +61C0. Copy 216 bytes of bank views at +61C8.
 06452800	line_rpt	world66t [17d466869b90:17] | Load companion from 0BE85BC0 plus eight times the bank index.
 0645281A	line_rpt	world66t [17d466869b90:18] | Row +61C0h receives the companion before the D8h byte copy at +61C8h.
 06452826	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840

@@ -79,6 +79,14 @@ fn renderer() -> Result<(vk::Device, EnabledShaderFeatures)> {
 }
 
 pub(super) fn prepare(packets: &mut [Packet]) -> Summary {
+    prepare_mesh(packets, false)
+}
+
+pub(super) fn prepare_casters(packets: &mut [Packet]) -> Summary {
+    prepare_mesh(packets, true)
+}
+
+fn prepare_mesh(packets: &mut [Packet], caster: bool) -> Summary {
     let mut stats = Summary::default();
     let mut device = None;
     for packet in packets {
@@ -87,7 +95,7 @@ pub(super) fn prepare(packets: &mut [Packet]) -> Summary {
         let plan = &packet.plan;
         let result = match device.get_or_insert_with(renderer) {
             Ok((handle, enabled)) => {
-                mesh_route::depth_program(*handle, *enabled, plan, packet.selector, packet.relative)
+                mesh_route::depth_program(*handle, *enabled, plan, packet.selector, packet.relative, caster)
             }
             Err(error) => Err(anyhow::anyhow!("{error:#}")),
         };

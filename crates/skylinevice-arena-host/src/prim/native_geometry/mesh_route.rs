@@ -440,10 +440,24 @@ pub(crate) fn depth_program(
     plan: &super::world_material::MaterialPlan<Arc<EffectReadiness>>,
     selector: u8,
     relative: u32,
+    caster: bool,
 ) -> Result<Arc<Program>> {
     let ready = &plan.readiness;
     let entry = ready.effect(plan.name).context("missing mounted depth effect")?;
     ensure!(entry.ordinal == plan.effect_ordinal, "depth effect ordinal changed");
+    let pass = entry.pass(usize::from(selector), relative as usize).context("missing selected depth variation")?;
+    ensure!(pass.ordinal == plan.pass_ordinal, "depth pass {} differs from selected {}", plan.pass_ordinal, pass.ordinal);
+    let mut selection = mesh_draw::Selection::Direct;
+    if caster && let PassStages::Graphics { vertex, .. } = &pass.stages {
+        // 001AD5D0 array draws can select either integer list. The outer
+        // bit 28 skips both, while bit 27 selects a list, never a direct ID.
+        let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, *vertex)?;
+        if let Some(sel) = sv_shader::ngg::mesh_list_selector(&input)?
+            && sel.user_dword == 8 && sel.mask == 1 << 28
+        {
+            selection = mesh_draw::Selection::CasterList;
+        }
+    }
     let key = ProgramKey {
         image: plan.image,
         device,
@@ -451,10 +465,8 @@ pub(crate) fn depth_program(
         effect: entry.ordinal,
         technique: usize::from(selector),
         variation: relative as usize,
-        selection: mesh_draw::Selection::Direct,
+        selection,
     };
-    let pass = entry.pass(key.technique, key.variation).context("missing selected depth variation")?;
-    ensure!(pass.ordinal == plan.pass_ordinal, "depth pass {} differs from selected {}", plan.pass_ordinal, pass.ordinal);
     program(&key, ready, entry, enabled)
 }
 
@@ -472,11 +484,34 @@ pub(super) fn cascade_push(plan: &mut BindPlan, strides: &std::collections::BTre
 }
 
 pub(super) fn cascade_targets(views: &[(u64, NativeBinding)]) -> Result<Targets> {
+    // 011F0577 binds only the selected +61B8 depth atlas. Its four vertical
+    // bands share a single depth plane. The caller owns the clear and slice.
+    if let [(id, depth)] = views {
+        let NativeBinding::Image {
+            role: chokes::ImageRole::Depth, format: vk::Format::D16_UNORM,
+            image, view, extent, usage, range, dimensions: (1, 1), ..
+        } = depth else { bail!("cascade caster requires a single D16 depth atlas") };
+        ensure!(image != &vk::Image::null() && view != &vk::ImageView::null()
+            && extent.width != 0 && extent.height != 0 && extent.depth == 1
+            && usage.contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+            && range.aspect_mask == vk::ImageAspectFlags::DEPTH
+            && range.base_mip_level == 0 && range.level_count == 1
+            && range.base_array_layer == 0 && range.layer_count == 1,
+            "invalid cascade caster depth attachment {depth:?}");
+        return Ok(Targets {
+            color: std::array::from_fn(|_| None),
+            depth: Some((*id as usize, depth.clone())),
+        });
+    }
     ensure!((2..=3).contains(&views.len()), "cascade attachment count {}", views.len());
     Ok(Targets {
         color: std::array::from_fn(|i| (i < 2).then(|| (views[i].0 as usize, views[i].1.clone()))),
         depth: views.get(2).map(|(id, b)| (*id as usize, b.clone())),
     })
+}
+
+pub(super) fn cascade_extent(targets: &Targets) -> Result<vk::Extent2D> {
+    Ok(attachment_info(targets)?.1)
 }
 
 // A depth-only cascade cannot store stencil writes. With an unconditional
@@ -491,7 +526,7 @@ fn cascade_depth_key(mut key: [u8; 24], depth: vk::Format, stencil: vk::Format) 
     key
 }
 
-/// MV-07 owns the two color views and optional depth for this slice.
+/// Range 54 uses depth alone. MV-07 owns two colors and optional depth.
 pub(super) fn cascade_pipeline(
     device: &Device, enabled: EnabledShaderFeatures, program: &Program,
     plan: &BindPlan, state: InternerState, views: &[(u64, NativeBinding)],
@@ -1026,6 +1061,52 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel, primary: 
 
 #[cfg(test)]
 mod tests {
+    fn caster_atlas() -> NativeBinding {
+        use ash::vk::Handle;
+        NativeBinding::Image {
+            owner: "keyedtarget", role: chokes::ImageRole::Depth,
+            image: vk::Image::from_raw(1), view: vk::ImageView::from_raw(2),
+            format: vk::Format::D16_UNORM,
+            extent: vk::Extent3D { width: 1024, height: 4096, depth: 1 },
+            usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::DEPTH)
+                .level_count(1).layer_count(1),
+            dimensions: (1, 1), clear: None, lease: Arc::new(()),
+        }
+    }
+
+    #[test]
+    fn caster_has_no_color_or_stencil_and_uses_the_whole_atlas() -> Result<()> {
+        let targets = cascade_targets(&[(17, caster_atlas())])?;
+        assert!(targets.color.iter().all(Option::is_none));
+        assert_eq!(targets.depth.as_ref().unwrap().0, 17);
+        let (formats, extent, images) = attachment_info(&targets)?;
+        assert!(formats.colors.is_empty());
+        assert_eq!(formats.depth, vk::Format::D16_UNORM);
+        assert_eq!(formats.stencil, vk::Format::UNDEFINED);
+        assert_eq!(images.len(), 1);
+        assert_eq!(extent, vk::Extent2D { width: 1024, height: 4096 });
+        assert_eq!(cascade_extent(&targets)?, extent);
+        Ok(())
+    }
+
+    #[test]
+    fn single_cascade_target_requires_the_depth_view() {
+        for case in 0..6 {
+            let mut atlas = caster_atlas();
+            let NativeBinding::Image { role, format, usage, range, .. } = &mut atlas else { unreachable!() };
+            match case {
+                0 => *role = chokes::ImageRole::Sampled,
+                1 => *format = vk::Format::D32_SFLOAT,
+                2 => *usage = vk::ImageUsageFlags::SAMPLED,
+                3 => range.aspect_mask = vk::ImageAspectFlags::COLOR,
+                4 => range.level_count = 2,
+                _ => range.layer_count = 4,
+            }
+            assert!(cascade_targets(&[(17, atlas)]).is_err());
+        }
+    }
+
     #[test]
     fn cascade_bias_uses_engine_units_and_disables_depth_clipping() {
         let key = [3, 3, 1, 0, 0xa6, 0x9b, 0xc4, 0x3a, 0, 0, 0x68, 0x3f, 0, 1, 0, 0];

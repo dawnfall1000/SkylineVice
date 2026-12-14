@@ -1,0 +1,8 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+0644B025	TestCascadeProcessingScale	0644B025	ELF_BYTES_MATCH	PASS
+0644B050	CheckCascadeProcessingModeRange	0644B050	ELF_BYTES_MATCH	PASS
+0644B354	BranchCascadeProcessingEnabled	0644B354	ELF_BYTES_MATCH	PASS
+0644B36F	TestEarlyCascadeClassifierOrder	0644B36F	ELF_BYTES_MATCH	PASS
+0644C41E	SelectTailCascadeClassifier	0644C41E	ELF_BYTES_MATCH	PASS
+0644C49C	TailDispatchCascadeClassifier	0644C49C	ELF_BYTES_MATCH	PASS
+0644C79B	ChooseCascadeMinMaxStorageView	0644C79B	ELF_BYTES_MATCH	PASS

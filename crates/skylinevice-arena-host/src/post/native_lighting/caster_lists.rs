@@ -1,0 +1,285 @@
+//! Range 54. Re-read the job's lists at each AF2A0 stage. No title
+//! object or camera pointer outlives the selected phase.
+use super::{
+    caster_array, caster_billboard,
+    caster_rows::{List, Rows},
+};
+use crate::{
+    native_geometry::{title_mem::TitleMemory, world_list::*},
+    native_mainview::{job, services},
+    startup_reader_chokes::NativeBinding,
+};
+use anyhow::{Context, Result, bail, ensure};
+use std::collections::BTreeMap;
+use sv_frame::{frame_graph::JobCtx, renderer_context, thread_render_state};
+
+fn call(row: List, job: u32, index: u32, slice: u32, selector: u32) -> WorldListCall {
+    let mut record = RunRecord::default();
+    match row.offset {
+        18 => record.preserved = [0, 1, 0],
+        19 => record.preserved = [0, 0, 1],
+        _ => (),
+    }
+    WorldListCall {
+        job,
+        list: ListSnapshot {
+            header: row.address as usize,
+            ..Default::default()
+        },
+        kind: row.kind,
+        view: 2,
+        queue_view: index,
+        input: row.pass,
+        slice: slice as i32,
+        extra: 0,
+        masks: ListMasks::default(),
+        lod_gate: matches!(row.offset, 15 | 17),
+        selection: ListSelection::from_selector(selector),
+        has_predicate: false,
+        has_batch_transitions: false,
+        record,
+    }
+}
+
+struct Sink<'a> {
+    mem: &'a dyn TitleMemory,
+    tls: usize,
+    offset: u32,
+    target: &'a (u64, NativeBinding),
+    fixed: &'a mut crate::native_geometry::world_material::FixedState,
+    pending: BTreeMap<(u32, usize), (usize, String)>,
+    empty: usize,
+}
+impl NativeListSink for Sink<'_> {
+    fn begin_stage(&mut self, _: &WorldListCall, _: StageContext) -> Result<()> {
+        Ok(())
+    }
+    fn end_stage(&mut self, _: ListStage, _: StageExit) -> Result<()> {
+        Ok(())
+    }
+    fn abort_list(&mut self, _: &WorldListCall) -> Result<()> {
+        Ok(())
+    }
+    fn stage_barrier(&mut self, _: &WorldListCall) -> Result<()> {
+        Ok(())
+    }
+    fn predicate(&mut self, _: &PredicateQuery<'_>) -> Result<bool> {
+        bail!("unexpected caster predicate")
+    }
+    fn batch_transition(&mut self, _: BatchTransition) -> Result<()> {
+        bail!("unexpected caster batch")
+    }
+    fn proxy(&mut self, inv: &ProxyInvocation<'_>) -> Result<ProxyOutcome> {
+        let m = self.mem;
+        let f = (m.u64_at(
+            (inv.vptr as usize)
+                .checked_add(0x30)
+                .context("caster vtable")?,
+        )? as usize)
+            .wrapping_sub(m.global(0));
+        let p = inv.params;
+        let obj = inv.proxy as usize;
+        let selected = match f {
+            0x063487d0 => match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
+                None => None,
+                Some(s) => {
+                    let array = s.array.and_then(|source| {
+                        crate::native_geometry::depth_lists::caster_mesh::prepare(
+                            m,
+                            self.tls,
+                            obj,
+                            source,
+                            p.view_kind,
+                            self.fixed,
+                            self.target,
+                        )
+                        .unwrap_or_else(|e| Some(format!("{e:#}")))
+                    });
+                    match s.alternate {
+                        Some(a) => Some(format!("alternate={a:x} array={array:?}")),
+                        None => array,
+                    }
+                }
+            },
+            0x0637be10 => caster_billboard::select(m, self.tls, obj, p.kind, p.input)?
+                .map(|entry| format!("pool={entry:x}")),
+            _ => Some(format!(
+                "vt={:x} obj={obj:x} lane={} view={:x}",
+                (inv.vptr as usize).wrapping_sub(m.global(0)),
+                inv.entry.lane_tzcnt(),
+                p.view_kind
+            )),
+        };
+        if let Some(detail) = selected {
+            self.pending
+                .entry((self.offset, f))
+                .or_insert((0, detail))
+                .0 += 1;
+            Ok(ProxyOutcome::CpuOnly)
+        } else {
+            self.empty += 1;
+            Ok(ProxyOutcome::ExplicitEmpty)
+        }
+    }
+}
+
+pub(super) fn record(
+    ctx: &mut JobCtx<'_>,
+    m: &mut dyn TitleMemory,
+    slice: u32,
+    rows: &Rows,
+    target: (u64, NativeBinding),
+) -> Result<()> {
+    let env = services::job_env()?;
+    let tls = env.tls;
+    let phase = ctx.job.argument as usize;
+    let camera = m.global(rows.camera_va);
+    let frame = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?
+        .context("caster frame")?
+        .key();
+    let (binds, ring) = job::services(ctx).context("caster frame services")?;
+    ring.enter_frame(frame);
+    binds
+        .camera
+        .begin_frame(((frame.slot() as u64) << 56) | frame.generation());
+    let _scope = if thread_render_state::current().is_none() {
+        Some(thread_render_state::enter(
+            env.image,
+            tls,
+            renderer_context::thread_context_id(),
+        )?)
+    } else {
+        None
+    };
+    let state = thread_render_state::current().context("caster state")?;
+    let saved = m.u32_at(tls - 0xa3c)?;
+    let lane = m.u8_at(tls - 0x144)? as usize;
+    let profile = m.u32_at(m.global(0xbe85dd0))? as i32;
+    let tier = m.u8_at(state + 0x125d2)?;
+    let result = (|| -> Result<()> {
+        let projection = job::cascade_camera(ctx, phase, camera)?;
+        super::cascade_lists::viewport(m, camera)?;
+        unsafe {
+            let select: extern "sysv64" fn(usize, u32) = std::mem::transmute(m.global(0x11e66e0));
+            select(phase, slice);
+        }
+        m.put_u32(tls - 0x1304, slice)?;
+        if slice >= 3 && m.u32_at(m.global(0xbe86bf4))? == 0 {
+            m.put_u8(tls - 0x10c4, 1)?;
+        }
+        let dynamic = m.u8_at(m.global(0xbf143bc))? & 1 != 0;
+        if dynamic {
+            m.put_u32(tls - 0x12d0, 1)?;
+        }
+        m.put_u32(tls - 0xa3c, 1)?;
+        let mut pending = BTreeMap::new();
+        let mut empty = 0;
+        let mut errors = Vec::new();
+        let mut modes = Vec::new();
+        let late = m.u32_at(m.global(0xbe85dd8))? as i32;
+        let mut fixed = crate::native_geometry::world_material::FixedState {
+            color: None,
+            depth: Some(m.u16_at(state + 0x1221e)?),
+            raster: Some(m.u8_at(state + 0x1221c)?),
+            stencil: Some(m.u32_at(state + 0x12218)?),
+        };
+        for row in rows.lists {
+            if matches!(row.offset, 0 | 16) {
+                fixed.color = Some(m.u16_at(m.global(0xe392a56))?);
+                let id = if row.offset == 0 { profile } else { late };
+                m.put_u8(state + 0x125d1, 0)?;
+                m.put_u8(state + 0x125d2, if id < 0 { 2 } else { id as u8 })?;
+            }
+            if row.offset == 6 {
+                m.put_u64(tls - 0xe8, 0)?;
+                let mode = if !dynamic {
+                    1
+                } else if m.u8_at(tls - 0x1323)? & 1 != 0 {
+                    3
+                } else {
+                    4
+                };
+                m.put_u32(tls - 0x12d0, mode)?;
+            }
+            if row.count <= 0 {
+                continue;
+            }
+            let selector = m.u32_at(tls - 0x12d0)?;
+            modes.push((row.offset, selector));
+            let call = call(row, ctx.key.job_type, rows.index, slice, selector);
+            let mut sink = Sink {
+                mem: m,
+                tls,
+                offset: row.offset,
+                target: &target,
+                fixed: &mut fixed,
+                pending,
+                empty,
+            };
+            if let Err(e) = run_title_world_list(&call, m, &mut sink) {
+                errors.push(format!(
+                    "list {} entries={:#x} {e:#}",
+                    row.offset, row.entries
+                ));
+            }
+            pending = sink.pending;
+            empty = sink.empty;
+        }
+        super::log_once(&format!("caster-{slice}"), || {
+            format!(
+                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} empty={empty} pending={pending:x?} errors={errors:?}",
+                rows.all,
+                projection.is_some(),
+                target.0
+            )
+        });
+        ensure!(
+            rows.all,
+            "partial caster update requires 011EEB60 for slice {slice}"
+        );
+        ensure!(
+            errors.is_empty() && pending.is_empty(),
+            "caster slice {slice} depth draws pending {pending:x?} errors={errors:?}"
+        );
+        Ok(())
+    })();
+    let cleanup = [
+        m.put_u8(state + 0x125d1, 0),
+        m.put_u8(state + 0x125d2, tier),
+        m.put_u8(tls - 0x10c4, 0),
+        m.put_u32(tls - 0x1304, u32::MAX),
+        m.put_u32(tls - 0xa3c, saved),
+        m.put_u64(tls - 0xe8, 0),
+        m.put_u8(m.global(0xbe85b68) + 4 * lane, 0),
+    ];
+    let flushed = job::services(ctx).context("caster frame close")?.1.flush();
+    result?;
+    for field in cleanup {
+        field?;
+    }
+    flushed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn list_local_flags_do_not_leak() {
+        for offset in 0..20 {
+            let row = List {
+                offset,
+                address: 1,
+                count: 0,
+                entries: 0,
+                kind: 3,
+                pass: 1,
+            };
+            let c = call(row, 23, 3, 0, 3);
+            assert_eq!(c.lod_gate, offset == 15 || offset == 17);
+            assert_eq!(
+                c.record.preserved,
+                [0, u8::from(offset != 19), u8::from(offset != 18)]
+            );
+        }
+    }
+}

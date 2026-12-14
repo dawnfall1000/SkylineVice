@@ -1,5 +1,7 @@
 # Cascade shadow minimum (retail, static)
 
+**Correction from normal startup on December 14.** The active CS131 depth input comes from job 23, range 54, at 011EEE70. The earlier range 53 attribution below cannot be used to satisfy its writer dependency. The auxiliary atlas at 0BE85BB8 is separate. See [the verified bank and draw selection](../boundary-coverage/world62.md#world72zcm-main-cascade-depth).
+
 Runtime pin `984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2`; docs pin `38c22329403a4bb743425815d5c5bee0ede1e1bf`. Below, `P` means `D:/SkylineVice/target/pseudoc/<AA>/<VA>.c`; line numbers refer to the read-only export. `R` is the runtime pin and `D` the docs pin. Effect labels are working names unless a selector/record expression is given; selector identity does not establish a shader entrypoint, digest or specialization.
 
 ## Admission and ordering

@@ -1,0 +1,14 @@
+va	name	kind	comment
+063487F2	CheckCasterArrayProxyEnabled	code	Range 54 slot 6. Skip on +335 bit 1 or zero count at +228. Flags +2D0 and list kind gate the primary and alternate arrays separately.
+06348ECB	TestCasterPrimaryArrayMask	code	Parameters +29 must equal one. On the job 23..26 path choose selector zero or worker two before the 001A8C70 call at 06348F7A.
+06348FF3	TestCasterAlternateArrayMask	code	When alternate enabled require proxy+123 bit 4 and parameters +2A equal one. Reject a first matching source lacking bit 22 or its record bit 1.
+001A8D3B	CheckFirstCasterArrayRecord	code	First matching owner bits 25..31 and selector bits 23..24 win. Return if record+88 bit 1 is clear or proxy drawable +8 is absent.
+001A950A	TestCasterArrayLodBit	code	For the normal four-lane loop test source+ A0 bits 15 through 18. Bit 22 also requires the corresponding nonnull source+28 array member.
+001A989C	LoadCasterArrayDrawableLod	code	Load original lane list at drawable+50 plus lane*8. Fallback search advances the mask only. Require both view and class overlap.
+001A94C2	DispatchCasterArrayModel	code	Range 54 model with the selected source, LOD, job, slice, material group, view-kind and optional skin bit. Iterate nonnull models in ascending order.
+001AD6E4	TestCasterArrayMaterialMask	code	Intersect the material +3C mask or active TLS override with the view-kind, checking high and low portions separately.
+001AD83C	SelectCasterArrayTechniqueColumn	code	Index the active effect profile in rows of twenty bytes. Add eight on the zero-selector arm. FF skips the geometry, otherwise the technique high byte counts passes.
+0637BFAF	TestCasterBillboardList	code	For jobs 23..26 require input one with kind 0,1,3 or input 32 with kind 0,3. Validate generation from proxy +13C before pool access.
+0637C051	TestCasterBillboardVisibility	code	Pool 0E77DFB8 needs a live bit in the +440 table and either worker TLS or a clear bit in +480. Stride 10A0 per low-16 index.
+011EFF82	EnableCasterProxyLodGate	code	List 15 and 17 set record +4C for the AF2A0 proxy +121 threshold. Reset before list 18.
+011F0226	SetCasterArrayPrimaryOnly	code	List 18 sets parameter bytes +29/+2A to one and zero. List 19 reverses those masks at 011F025F.
