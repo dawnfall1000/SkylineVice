@@ -71,12 +71,18 @@ fn resolve(m: &dyn TitleMemory, handle: u32, worker: bool, kind: Kind) -> Result
     Ok(Some(record))
 }
 
-// 06451B46 supplies the manager to 0260D3F0. The lane holds packed u32
-// system handles, with no paired emitter or mask predicate on this walk.
-pub(crate) fn cascade_systems(
+// Both emitter walks at 02645011 and 026451F1 share these registries.
+pub(crate) fn cascade_emitter(
     m: &dyn TitleMemory,
     tls: usize,
-) -> Result<(u8, u32, Vec<usize>)> {
+    handle: u32,
+) -> Result<Option<usize>> {
+    resolve(m, handle, is_worker(m, tls)?, Kind::Emitter)
+}
+
+// 06451B46 supplies the manager to 0260D3F0. The lane holds packed u32
+// system handles, with no paired emitter or mask predicate on this walk.
+pub(crate) fn cascade_systems(m: &dyn TitleMemory, tls: usize) -> Result<(u8, u32, Vec<usize>)> {
     let manager = pointer(m, 0x0E79_96F8)?;
     let lane = read::<1>(m, pointer(m, LANE_OWNER)?, 1)?[0];
     let offset = usize::from(lane) * 16;

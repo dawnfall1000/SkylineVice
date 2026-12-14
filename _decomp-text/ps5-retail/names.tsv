@@ -251845,9 +251845,14 @@ va	name	kind
 08D19D5D	call_memcpy_8d19d5d	code
 08D19D83	call_memcpy_8d19d83	code
 08D1A6A2	call___stack_chk_fail_8d1a6a2	code
+08D1A750	TestPhaseParticleEmitter	function
 08D1A764	reference___stack_chk_guard_8d1a764	code
+08D1A7A6	CheckParticleEmitterRenderFlags	code
+08D1A7CF	CheckParticleEmitterPhaseCallback	code
 08D1AA85	def_8D1AE07	code
 08D1AF41	call___stack_chk_fail_8d1af41	code
+08D1B060	ReadParticleEmitterBankCount	function
+08D1B070	ReadParticleEmitterLaneCount	function
 08D1B0A4	reference___stack_chk_guard_8d1b0a4	code
 08D1B218	reference___stack_chk_guard_8d1b218	code
 08D1B486	call_memset_8d1b486	code
@@ -251905,6 +251910,9 @@ va	name	kind
 08D28738	reference___stack_chk_guard_8d28738	code
 08D28769	call___stack_chk_fail_8d28769	code
 08D28770	call_sceKernelGetTscFrequency_8d28770	code
+08D28980	DispatchParticleRuleRenderModules	function
+08D28B8D	InvokeParticleRenderModule	code
+08D28BF6	InvokeFilteredParticleRenderModule	code
 08D28C78	reference___stack_chk_guard_8d28c78	code
 08D29966	call_memcpy_8d29966	code
 08D29E14	call_memcpy_8d29e14	code

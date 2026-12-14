@@ -7033,6 +7033,9 @@ va	kind	text
 08D13F80	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D13F70(grcore.context); opposite anchor none; [08D13F80,08D13FAD) 18 insns)
 08D13FB0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D13F70(grcore.context); opposite anchor none; [08D13FB0,08D13FBE) 5 insns)
 08D13FC0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D13F70(grcore.context); opposite anchor none; [08D13FC0,08D13FC8) 2 insns)
+08D1A750	func_rpt	world72zdy [0eea7f55a6cf:2] | World72zdy system walk 02644860 calls emitter slot +48h with second argument zero. Requires live count, rule flags and an enabled lane before the optional E790700 callback.
+08D1B060	func_rpt	world72zdy [0eea7f55a6cf:3] | Reads emitter+380h indexed by signed ABC77F8. Inlined at 08D1A789.
+08D1B070	func_rpt	world72zdy [0eea7f55a6cf:4] | Reads emitter+6094h indexed by the lane byte at [E791228]+1. Inlined at 08D1AACF.
 08D20CD0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D21E60(grcore.context); opposite anchor none; [08D20CD0,08D2194F) 588 insns)
 08D21950	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D21E60(grcore.context); opposite anchor none; [08D21950,08D21E40) 226 insns)
 08D21E40	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.context: grcore.context code (evidence: adjacent (<=3 funcs) to renderer anchor 08D21E60(grcore.context); opposite anchor none; [08D21E40,08D21E54) 6 insns)
@@ -7091,7 +7094,7 @@ va	kind	text
 08D28200	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28200,08D28472) 131 insns)
 08D28480	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28480,08D28826) 185 insns)
 08D28830	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28830,08D28973) 79 insns)
-08D28980	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28980,08D28C3A) 152 insns)
+08D28980	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28980,08D28C3A) 152 insns)\nworld72zdy [0eea7f55a6cf:7] | World72zdy live rule slot +50h in 02644860. Resolves the record handle then walks selected module bits. A selected system alone does not establish a draw.
 08D28C40	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28C40,08D28C5C) 11 insns)
 08D28C60	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D28C60,08D29F9C) 1154 insns)
 08D29FA0	func_rpt	rmap r63: rmap[sweep-70|inferred] grcore.texture: grcore.texture code (evidence: linker run: between 08D24430(render.particles) and 08D2A470(grcore.texture); [08D29FA0,08D2A470) 274 insns)
@@ -342098,6 +342101,8 @@ va	kind	text
 08D19D83	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 08D1A6A2	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D1A764	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+08D1A7A6	line_rpt	world72zdy [0eea7f55a6cf:5] | Require at least one of bits 27 through 29 at rule+180h before testing the disabled byte at emitter+2E2h+80h*lane.
+08D1A7CF	line_rpt	world72zdy [0eea7f55a6cf:6] | Optional callback E790700. Inlined path checks adapter 081D42B0 and target 081D3AF0.
 08D1AA85	line_rpt	jumptable 0000000008D1AE07 default case, cases 3,4,8-11
 08D1AAE9	line_rpt	jumptable 0000000008D1AE07 case 5
 08D1ADE6	line	switch 14 cases
@@ -342170,6 +342175,8 @@ va	kind	text
 08D28738	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D28769	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08D28770	line_rpt	call libkernel/libkernel sceKernelGetTscFrequency, NID 1j3S3n-tTW4, target ELF VA 0x8f67540
+08D28B8D	line_rpt	world72zdy [0eea7f55a6cf:8] | Rank from popcount below selected bit in rule+180h indexes the packed pointer array at +188h. Calls module slot +80h with system and emitter.
+08D28BF6	line_rpt	world72zdy [0eea7f55a6cf:9] | Second module walk selects bits 27 through 29 after removing the +1B0h mask. Calls module slot +80h.
 08D28C78	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 08D29966	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 08D29E14	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840

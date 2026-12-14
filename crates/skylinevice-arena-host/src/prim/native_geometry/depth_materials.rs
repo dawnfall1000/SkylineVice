@@ -3,7 +3,7 @@
 //! Mode 0 includes the 00312E22 setup miss returning zero. No draws are issued.
 
 #[path = "depth_bounds.rs"]
-mod depth_bounds;
+pub(super) mod depth_bounds;
 #[path = "depth_setup.rs"]
 mod depth_setup;
 
@@ -39,6 +39,7 @@ pub(super) struct Summary {
     tail: Mode,
     tail_setup: depth_setup::Setup,
     forwarded_mode4: usize,
+    shadow: bool,
 }
 
 // 003129B7..003129C0 and 0031CD86..0031CD8E pass the returned mode on
@@ -86,6 +87,10 @@ impl Summary {
         self.capture_with(mem, proxy, drawable, view, spans, None, |_| {});
     }
 
+    pub(super) fn shadow() -> Self {
+        Self { shadow: true, ..Default::default() }
+    }
+
     pub(super) fn capture_with(
         &mut self,
         mem: &dyn TitleMemory,
@@ -98,6 +103,7 @@ impl Summary {
     ) {
         let tls = crate::native_geometry::title_mem::guest_tls();
         let mut local = depth_bounds::ProxyPlanes::new(proxy);
+        local.shadow = self.shadow;
         for span in spans {
             let mode = if span.mode == 4 {
                 &mut self.tail
@@ -122,6 +128,11 @@ impl Summary {
                     .get_or_insert_with(|| format!("model={:#x} {error:#}", span.model));
             }
         }
+    }
+
+    pub(super) fn complete_caster(&self) -> bool {
+        self.prefix.errors == 0 && self.tail.errors == 0
+            && self.tail.survived == self.forwarded_mode4
     }
 
     pub(super) fn describe(&self, line: &mut String) {

@@ -2,6 +2,8 @@
 //! object or camera pointer outlives the selected phase.
 #[path = "caster_billboard_constants.rs"]
 mod caster_billboard_constants;
+#[path = "caster_particle.rs"]
+mod caster_particle;
 use super::{
     caster_array, caster_billboard,
     caster_rows::{List, Rows},
@@ -50,6 +52,7 @@ struct Sink<'a, 'ctx> {
     slice: i32,
     recorded: usize,
     billboards: usize,
+    models: [usize; 2],
     mem: &'a dyn TitleMemory,
     tls: usize,
     offset: u32,
@@ -281,8 +284,37 @@ impl NativeListSink for Sink<'_, '_> {
                     }
                 }
             }
-            0x0637be10 => caster_billboard::select(m, self.tls, obj, p.kind, p.input)?
-                .map(|entry| format!("pool={entry:x}")),
+            0x0637be10 => match caster_billboard::select(m, self.tls, obj, p.kind, p.input)? {
+                None => None,
+                Some(entry) => match caster_particle::selected(m, self.tls, entry, p.job) {
+                    Ok(false) => None,
+                    Ok(true) => caster_particle::emitters(m, self.tls, entry, p.kind)
+                        .unwrap_or_else(|e| Some(format!("particle system={entry:x} {e:#}"))),
+                    Err(e) => Some(format!("particle system={entry:x} {e:#}")),
+                },
+            },
+            0x0634fd60 => {
+                use crate::native_geometry::depth_lists::caster_ordinary;
+                match caster_ordinary::record(
+                    self.ctx,
+                    self.camera,
+                    self.raw,
+                    m,
+                    self.tls,
+                    obj,
+                    p,
+                    self.fixed,
+                    self.target,
+                ) {
+                    Ok(0) => None,
+                    Ok(n) => {
+                        self.recorded += n;
+                        self.models[usize::from(p.input != 32)] += n;
+                        return Ok(ProxyOutcome::Recorded);
+                    }
+                    Err(e) => Some(format!("obj={obj:x} view={:x} {e:#}", p.view_kind)),
+                }
+            }
             _ => Some(format!(
                 "vt={:x} obj={obj:x} lane={} view={:x}",
                 (inv.vptr as usize).wrapping_sub(m.global(0)),
@@ -358,6 +390,7 @@ pub(super) fn record(
         }
         let mut recorded = 0;
         let mut billboards = 0;
+        let mut models = [0; 2];
         let mut pending = BTreeMap::new();
         let mut empty = 0;
         let mut errors = Vec::new();
@@ -400,6 +433,7 @@ pub(super) fn record(
                 slice: slice as i32,
                 recorded,
                 billboards,
+                models,
                 mem: m,
                 tls,
                 offset: row.offset,
@@ -416,12 +450,13 @@ pub(super) fn record(
             }
             recorded = sink.recorded;
             billboards = sink.billboards;
+            models = sink.models;
             pending = sink.pending;
             empty = sink.empty;
         }
         super::log_once(&format!("caster-{slice}"), || {
             format!(
-                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} recorded={recorded} empty={empty} billboards={billboards} pending={pending:x?} errors={errors:?}",
+                "range54 slice={slice} all={} profile={profile} projection={} target={:x} modes={modes:?} recorded={recorded} empty={empty} billboards={billboards} models={models:?} pending={pending:x?} errors={errors:?}",
                 rows.all,
                 projection.is_some(),
                 target.0

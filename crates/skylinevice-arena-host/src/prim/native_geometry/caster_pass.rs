@@ -1,0 +1,234 @@
+//! 063460C5/06346C76 enter 002E0F30 with the override selected by
+//! 011E66E0 and bound at 011F1A40. Source materials still filter the view.
+use super::{
+    TitleMemory,
+    caster_items::{field, ptr},
+    depth_item::Item,
+    depth_models::{Span, tail_count},
+};
+use anyhow::{Context, Result, ensure};
+
+// 06345C18..CB6 excludes skinned lanes from input 32. The first
+// model in list zero advertises the capability, even for later lanes.
+pub(super) fn skinned_lane(
+    m: &dyn TitleMemory,
+    proxy: usize,
+    drawable: usize,
+    lane: u32,
+) -> Result<bool> {
+    let vt = ptr(m, proxy, 0)?;
+    let method = ptr(m, vt, 0xe8)?;
+    if method != m.global(0x01914620)
+        && (method == m.global(0x11550)
+            || m.u8_at(vt.checked_sub(0x11).context("proxy type")?)? & 1 == 0)
+    {
+        return Ok(false);
+    }
+    let first = ptr(m, drawable, 0x50)?;
+    if first == 0 || lane > 3 {
+        return Ok(false);
+    }
+    let model = ptr(m, ptr(m, first, 0)?, 0)?;
+    if model == 0 || field::<1>(m, model, 0x31)?[0] & 1 == 0 {
+        return Ok(false);
+    }
+    let list = ptr(m, drawable, 0x50 + 8 * lane as usize)?;
+    if list == 0 {
+        return Ok(false);
+    }
+    let count = u16::from_le_bytes(field(m, list, 8)?);
+    for i in 0..usize::from(count) {
+        let item = ptr(m, ptr(m, list, 0)?, 8 * i)?;
+        if item != 0
+            && (u16::from_le_bytes(field(m, item, 0x14)?) != 0
+                || field::<1>(m, item, 0x35)?[0] & 1 != 0)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The caller supplies the mask-filtered, reverse-order pass spans.
+pub(super) fn select(
+    m: &dyn TitleMemory,
+    proxy: usize,
+    drawable: usize,
+    pass: usize,
+    view: u32,
+    selector: u32,
+    spans: &[Span],
+) -> Result<Vec<Item>> {
+    let mut items = Vec::new();
+    if !(1..=6).contains(&selector) {
+        return Ok(items);
+    }
+    for span in spans {
+        let model = span.model;
+        ensure!(
+            model != 0 && model.checked_add(0x38).is_some(),
+            "invalid caster model {model:#x}"
+        );
+        let total = span.end;
+        ensure!(span.start == 0, "expected whole caster model span");
+        let selected = match selector {
+            1 | 2 | 5 => {
+                let split = total
+                    .checked_sub(tail_count(m, model)?)
+                    .context("caster tail exceeds geometry count")?;
+                if selector == 1 {
+                    0..split
+                } else {
+                    split..total
+                }
+            }
+            _ => 0..total,
+        };
+        if selected.is_empty() {
+            continue;
+        }
+        let mapping = if view == u32::MAX {
+            None
+        } else {
+            let group = ptr(m, drawable, 0x10)?;
+            Some((ptr(m, model, 0x20)?, ptr(m, group, 0x10)?))
+        };
+        for index in selected {
+            let i = usize::from(index);
+            if let Some((indices, materials)) = mapping {
+                let slot = u16::from_le_bytes(field(m, indices, 2 * i)?);
+                let material = ptr(m, materials, 8 * usize::from(slot))?;
+                let common = view & u32::from_le_bytes(field(m, material, 0x3c)?);
+                if common < 0x100 || common & 0xff == 0 {
+                    continue;
+                }
+            }
+            let source_geometry = ptr(m, ptr(m, model, 8)?, 8 * i)?;
+            ensure!(
+                pass != 0 && source_geometry != 0,
+                "missing caster override or geometry at model {model:#x} index {index}"
+            );
+            items.push(Item {
+                proxy,
+                drawable,
+                model,
+                material: pass,
+                source_geometry,
+                source_index: index,
+                output_index: u32::from(index),
+            });
+        }
+    }
+    Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_geometry::title_mem::FakeMemory;
+
+    const DRAW: usize = 0x10000;
+    const PASS: usize = 0x20000;
+    const MODEL: usize = 0x30000;
+
+    #[test]
+    fn override_uses_lane_zero_capability_then_requested_skin() -> Result<()> {
+        let mut m = FakeMemory::default();
+        m.put_u64(0x50000, 0x60000)?;
+        m.put_u64(0x600e8, m.g(0x01914620) as u64)?;
+        m.put_u64(DRAW + 0x50, 0x70000)?;
+        m.put_u64(0x70000, 0x70100)?;
+        m.put_u64(0x70100, MODEL as u64)?;
+        m.put_u8(MODEL + 0x31, 1)?;
+        m.put_u64(DRAW + 0x58, 0x71000)?;
+        m.put_u64(0x71000, 0x71100)?;
+        m.write(0x71008, &1u16.to_le_bytes())?;
+        m.put_u64(0x71100, 0x72000)?;
+        m.write(0x72014, &0u16.to_le_bytes())?;
+        m.put_u8(0x72035, 1)?;
+        assert!(skinned_lane(&m, 0x50000, DRAW, 1)?);
+        m.put_u8(MODEL + 0x31, 0)?;
+        assert!(!skinned_lane(&m, 0x50000, DRAW, 1)?);
+        Ok(())
+    }
+
+    fn model(m: &mut FakeMemory, base: usize) -> Result<Span> {
+        m.put_u64(base + 8, (base + 0x100) as u64)?;
+        m.write(base + 0x16, &1u16.to_le_bytes())?;
+        for i in 0..3 {
+            let geometry = base + 0x200 + i * 0x80;
+            m.put_u64(base + 0x100 + i * 8, geometry as u64)?;
+            m.put_u32(geometry + 0x30, 0x80)?;
+        }
+        Ok(Span {
+            model: base,
+            start: 0,
+            end: 3,
+            mode: 0,
+        })
+    }
+
+    #[test]
+    fn selector_keeps_model_order_and_original_geometry_indices() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let spans = [model(&mut m, MODEL + 0x1000)?, model(&mut m, MODEL)?];
+        for selector in 0..=7 {
+            let indices: &[u16] = match selector {
+                1 => &[0, 1],
+                2 | 5 => &[2],
+                3 | 4 | 6 => &[0, 1, 2],
+                _ => &[],
+            };
+            let items = select(&m, 1, DRAW, PASS, u32::MAX, selector, &spans)?;
+            let expected: Vec<_> = spans
+                .iter()
+                .flat_map(|s| indices.iter().map(move |&i| (s.model, i)))
+                .collect();
+            assert_eq!(
+                items
+                    .iter()
+                    .map(|v| (v.model, v.source_index))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            for item in items {
+                assert_eq!(item.output_index, u32::from(item.source_index));
+                assert_eq!(
+                    item.source_geometry,
+                    item.model + 0x200 + usize::from(item.source_index) * 0x80
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn source_mask_filters_both_halves_before_binding_override() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let spans = [model(&mut m, MODEL)?];
+        m.put_u64(DRAW + 0x10, 0x40000)?;
+        m.put_u64(0x40010, 0x50000)?;
+        m.put_u64(MODEL + 0x20, 0x60000)?;
+        for (i, mask) in [0x202, 0x201, 0x101].into_iter().enumerate() {
+            m.write(0x60000 + 2 * i, &(i as u16).to_le_bytes())?;
+            let material = 0x70000 + 0x100 * i;
+            m.put_u64(0x50000 + i * 8, material as u64)?;
+            m.put_u32(material + 0x3c, mask)?;
+        }
+        let items = select(&m, 1, DRAW, PASS, 0x201, 3, &spans)?;
+        assert_eq!(items.len(), 1);
+        assert_eq!((items[0].material, items[0].source_index), (PASS, 1));
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_invalid_tail_and_overflowing_pointer() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let spans = [model(&mut m, MODEL)?];
+        m.write(MODEL + 0x16, &4u16.to_le_bytes())?;
+        assert!(select(&m, 1, DRAW, PASS, u32::MAX, 2, &spans).is_err());
+        m.put_u64(MODEL + 8, u64::MAX)?;
+        assert!(select(&m, 1, DRAW, PASS, u32::MAX, 3, &spans).is_err());
+        Ok(())
+    }
+}

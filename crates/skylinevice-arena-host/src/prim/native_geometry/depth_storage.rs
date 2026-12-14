@@ -13,6 +13,8 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
 
+#[path = "ordinary_storage.rs"]
+pub(super) mod ordinary_storage;
 #[path = "caster_alpha.rs"]
 mod caster_alpha;
 #[path = "caster_storage.rs"]

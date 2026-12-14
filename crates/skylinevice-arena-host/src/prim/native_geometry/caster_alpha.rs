@@ -44,6 +44,11 @@ fn verify(packet: &Packet) -> Result<PassUserData> {
         bail!("missing caster alpha mesh or pixel stage")
     };
     let (mesh_key, pixel_key, scalar) = match (plan.name, plan.pass_ordinal) {
+        ("standard", 35) => (
+            (0, 2679, 0x718c_64d0_e8ec_d9b3u64),
+            (1, 2971, 0x98e3_25c3_d0d0_50aeu64),
+            10,
+        ),
         ("prop_batch", 35) => (
             (0, 1850, 0x758f_5572_d4d6_10e1u64),
             (1, 1984, 0x6548_1def_4090_dcf1u64),
@@ -126,8 +131,10 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     );
 
     let mut next = plan.clone();
+    // PS2971 uses local bindings 4..6 after the extra F84 read.
+    let first = if packet.plan.name == "standard" && packet.plan.pass_ordinal == 35 { 4 } else { 3 };
     let (array, count) =
-        model_material::claim_bank(&mut next, PIXEL, 3, 5, sv_shader::ImageDim::D2, false)?;
+        model_material::claim_bank(&mut next, PIXEL, first, first + 2, sv_shader::ImageDim::D2, false)?;
     next.bindings
         .iter_mut()
         .find(|b| b.binding == array)

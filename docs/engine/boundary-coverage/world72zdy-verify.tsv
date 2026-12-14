@@ -1,0 +1,9 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+08D1A750	TestPhaseParticleEmitter	08D1A750	ELF_BYTES_MATCH	PASS
+08D1A7A6	CheckParticleEmitterRenderFlags	08D1A7A6	ELF_BYTES_MATCH	PASS
+08D1A7CF	CheckParticleEmitterPhaseCallback	08D1A7CF	ELF_BYTES_MATCH	PASS
+08D1B060	ReadParticleEmitterBankCount	08D1B060	ELF_BYTES_MATCH	PASS
+08D1B070	ReadParticleEmitterLaneCount	08D1B070	ELF_BYTES_MATCH	PASS
+08D28980	DispatchParticleRuleRenderModules	08D28980	ELF_BYTES_MATCH	PASS
+08D28B8D	InvokeParticleRenderModule	08D28B8D	ELF_BYTES_MATCH	PASS
+08D28BF6	InvokeFilteredParticleRenderModule	08D28BF6	ELF_BYTES_MATCH	PASS

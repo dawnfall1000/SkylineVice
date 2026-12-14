@@ -11,12 +11,17 @@ type Planes = [[f32; 4]; 4];
 /// transform, but the next invocation must decode again even at the same address.
 pub(super) struct ProxyPlanes {
     proxy: usize,
+    pub(super) shadow: bool,
     cached: Option<(usize, Planes)>,
 }
 
 impl ProxyPlanes {
     pub(super) fn new(proxy: usize) -> Self {
-        Self { proxy, cached: None }
+        Self {
+            proxy,
+            cached: None,
+            shadow: false,
+        }
     }
 
     fn resolve(&mut self, mem: &dyn TitleMemory, camera: usize) -> Result<Planes> {
@@ -46,7 +51,11 @@ pub(super) struct Stats {
 pub(super) enum Selection {
     Pass,
     Reject,
-    Partial { base: usize, planes: Planes },
+    Partial {
+        base: usize,
+        planes: Planes,
+        shadow: Option<usize>,
+    },
 }
 
 impl Stats {
@@ -94,12 +103,17 @@ impl Stats {
             return Ok(Selection::Pass);
         }
         let planes = local.resolve(mem, owner)?;
-        let count = classify(&planes, corners(mem, base, 0)?);
+        let shadow = local.shadow.then_some(local.proxy);
+        let count = test_box(mem, shadow, &planes, corners(mem, base, 0)?)?;
         self.models[count] += 1;
         // 0031CBB3 skips this span for zero and suppresses further checks for two.
         Ok(match count {
             0 => Selection::Reject,
-            1 => Selection::Partial { base, planes },
+            1 => Selection::Partial {
+                base,
+                planes,
+                shadow,
+            },
             _ => Selection::Pass,
         })
     }
@@ -115,8 +129,12 @@ impl Selection {
         match self {
             Self::Pass => Ok(true),
             Self::Reject => Ok(false),
-            Self::Partial { base, planes } => {
-                let count = classify(planes, corners(mem, *base, index + 1)?);
+            Self::Partial {
+                base,
+                planes,
+                shadow,
+            } => {
+                let count = test_box(mem, *shadow, planes, corners(mem, *base, index + 1)?)?;
                 stats.indices[count] += 1;
                 Ok(count != 0)
             }
@@ -124,14 +142,33 @@ impl Selection {
     }
 }
 
-fn corners(mem: &dyn TitleMemory, base: usize, row: usize) -> Result<[[f32; 3]; 2]> {
+fn test_box(
+    mem: &dyn TitleMemory,
+    shadow: Option<usize>,
+    planes: &Planes,
+    bounds: [[f32; 3]; 2],
+) -> Result<usize> {
+    match shadow {
+        Some(proxy) => super::super::caster_bounds::classify(mem, proxy, planes, bounds),
+        None => Ok(classify(planes, bounds)),
+    }
+}
+
+pub(in crate::native_geometry::depth_lists) fn corners(
+    mem: &dyn TitleMemory,
+    base: usize,
+    row: usize,
+) -> Result<[[f32; 3]; 2]> {
     // Row zero is the whole model. Each geometry follows in two float4s.
     let start = field(base, row * 32, 32)?;
     let xyz = |a| -> Result<_> { Ok([mem.f32_at(a)?, mem.f32_at(a + 4)?, mem.f32_at(a + 8)?]) };
     Ok([xyz(start)?, xyz(start + 16)?])
 }
 
-fn classify(planes: &Planes, corners: [[f32; 3]; 2]) -> usize {
+pub(in crate::native_geometry::depth_lists) fn classify(
+    planes: &Planes,
+    corners: [[f32; 3]; 2],
+) -> usize {
     let mut inside = [true; 2];
     for lane in 0..4 {
         for (side, accepted) in inside.iter_mut().enumerate() {
@@ -176,7 +213,10 @@ mod tests {
         let tls = 0x60000;
         let model = 0x10000;
         mem.put_u64(tls - 32, u64::MAX)?;
-        assert!(matches!(stats.model(&mem, None, model, &mut local)?, Selection::Pass));
+        assert!(matches!(
+            stats.model(&mem, None, model, &mut local)?,
+            Selection::Pass
+        ));
         assert!(matches!(
             stats.model(&mem, Some(tls), usize::MAX, &mut local)?,
             Selection::Pass

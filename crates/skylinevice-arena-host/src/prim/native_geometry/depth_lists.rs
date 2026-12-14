@@ -14,6 +14,12 @@ mod caster_segment;
 mod caster_sources;
 #[path = "caster_items.rs"]
 mod caster_items;
+#[path = "caster_bounds.rs"]
+mod caster_bounds;
+#[path = "caster_pass.rs"]
+mod caster_pass;
+#[path = "caster_ordinary.rs"]
+pub(crate) mod caster_ordinary;
 #[path = "caster_mesh.rs"]
 pub(crate) mod caster_mesh;
 #[path = "cascade_draw.rs"]

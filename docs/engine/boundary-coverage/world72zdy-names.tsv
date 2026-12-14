@@ -1,0 +1,9 @@
+va	name	kind	comment
+08D1A750	TestPhaseParticleEmitter	function	World72zdy system walk 02644860 calls emitter slot +48h with second argument zero. Requires live count, rule flags and an enabled lane before the optional E790700 callback.
+08D1B060	ReadParticleEmitterBankCount	function	Reads emitter+380h indexed by signed ABC77F8. Inlined at 08D1A789.
+08D1B070	ReadParticleEmitterLaneCount	function	Reads emitter+6094h indexed by the lane byte at [E791228]+1. Inlined at 08D1AACF.
+08D1A7A6	CheckParticleEmitterRenderFlags	code	Require at least one of bits 27 through 29 at rule+180h before testing the disabled byte at emitter+2E2h+80h*lane.
+08D1A7CF	CheckParticleEmitterPhaseCallback	code	Optional callback E790700. Inlined path checks adapter 081D42B0 and target 081D3AF0.
+08D28980	DispatchParticleRuleRenderModules	function	World72zdy live rule slot +50h in 02644860. Resolves the record handle then walks selected module bits. A selected system alone does not establish a draw.
+08D28B8D	InvokeParticleRenderModule	code	Rank from popcount below selected bit in rule+180h indexes the packed pointer array at +188h. Calls module slot +80h with system and emitter.
+08D28BF6	InvokeFilteredParticleRenderModule	code	Second module walk selects bits 27 through 29 after removing the +1B0h mask. Calls module slot +80h.
