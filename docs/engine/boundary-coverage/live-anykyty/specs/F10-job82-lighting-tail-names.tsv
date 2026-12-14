@@ -1,0 +1,8 @@
+va	name	kind	comment
+0315CB80	RenderFrameLightingAndWeatheringTail	func	job 82 body; phases A probe grid, B post-drain weathering compute, C depth pyramid, F studio-shot chain, G water epoch, H RT prep+RowPassBindBlock tail
+0315CB70	RenderJobPhase82_JobThunk	func	thunk to 0315CB80
+06321410	PrepareTemporalGridBankResources	func	per-bank resource access + slot bind for indirect probe grid
+065082A0	StudioShotDeferredCompute_Candidate	func	inference: g_DeferredStudioShotEffect compute (w+15)>>4,(h+15)>>4,1 under g_bf1f6a0==2; Hex-Rays checked
+06508F40	StudioShotLightingGroupTail_Candidate	func	inference: calls 064ABF40/064ACBD0/064AD440 with BF1FB80/78/48; under g_bf1f6a0==2
+01352640	BuildSceneDepthPyramid	func	called from 0315CB80 when (u16[job+5e00]^0xff)&0x28==0; per-mip dispatch
+0315CB80	RenderFrameLightingAndWeatheringTail	call-site	BuildSceneDepthPyramid call site (wave-1 03160113)

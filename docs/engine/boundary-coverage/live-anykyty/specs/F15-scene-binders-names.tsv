@@ -1,0 +1,11 @@
+va	name	kind	comment
+009296F0	PublishPerViewSceneBindings	function	inferred; stubs 9296D0(edi=10),9296B0(edi=18); vtable slots 09ED2B38/B40; reads ctx fs:0-0x28
+009296D0	PerViewSceneBindingsStub10	function	verified body: sub_9296F0(10);return 1; reloc-only, vtable slot 09ED2B38
+009296B0	PerViewSceneBindingsStub18	function	verified body: sub_9296F0(18);return 1; vtable slot 09ED2B40
+0092B880	SceneViewResourcesBlockStub	function	verified body: sub_92B890();return 1; vtable slots 09ED2C38 and 09ED2C48
+0092B890	BindSceneViewResourcesBlock	function	inferred sequence binder
+00931AD0	RenderPhaseSceneResourcesThunkA	function	vtable slot 09ED2B00
+00931AF0	RenderPhaseSceneResourcesThunkB	function	vtable slot 09ED2AE8
+0092C0D0	FrameSceneBindingThunkB_92C0D0	function	vtable slot 09ED2C80
+0092C0B0	FrameSceneBindingThunkA_92C0B0	function	vtable slot 09ED2C88
+0E7C54F0	reloc_table	note	rela table at ELF file 0xABE54F0; slots 09ED2AE0..09ED2C98 hold phase vtable entries (no symbol)

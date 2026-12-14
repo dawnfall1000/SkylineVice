@@ -1,0 +1,8 @@
+va	name	kind	comment
+012DE850	PostStepSelectTargetsAndMenuPostfx	function	Selects color/depth phase targets then BuildMenuPostfxConstantsAndBindings; PO-14/19/21 of post pass list (inferred)
+08C827E0	SetupRetailImRectangleDraw	function	Resolves technique/recipe, binds texture, calls BuildRetailImTransientRectangle; called from SelectRetailImRectangleFallback (inferred)
+0091DCB0	BindFrameTextureAuxVariant	function	Sibling of BindIndexedFrameTexture; calls RecordResourceAccessBookkeeping (inferred)
+011DE310	BuildCameraConstantBlock	function	Fills camera constant block, calls UpdateCameraConstantBinding (inferred)
+00C94A80	RetireRetailBufferFamilyObject	function	Destroys typed-grid root via vtable, frees storage; inlined texfamily retire body (inferred)
+0196EFE0	MarkViewportDirtyPhaseMasks	function	Sets RetailFrameDirtyPhaseMasks bits 0x20 per phase; from ActivateViewportForRender (inferred)
+00C94940	RetireRetailBufferFamilyCaller	function	Live caller of 00C94A80 (inferred)

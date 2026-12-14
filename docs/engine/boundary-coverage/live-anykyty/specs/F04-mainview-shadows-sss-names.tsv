@@ -1,0 +1,13 @@
+0644AFF0	RunCascadeShadowTileClassification	function	MV-08 (036A518B): min/max then classifier then processing compute; order via owner+0x122
+0644C660	DispatchCascadeShadowMinMax	function	CS131: samples scene row +0x61B8 depth, stores B8A/B8C/B8E/B86 (+0x6278/+0x6280/+0x6288/+0x6220|+0x61D0); groups (W>>5, ((W>>2)&~1)*(4-mode3)>>3, 1)
+0643AC90	DispatchCascadeShadowClassifierWork	function	classifier dispatches ceil(w/16) x ceil(h/16); 80-byte constants from owner+0xB8
+0644C9C0	RenderCascadeShadowComposite	function	MV-09 composite: 0643AA30, 0643B3A0 (CS123), 0643BEE0 (CS124)
+0643D350	DispatchShadowRevealTiles	function	MV-16 reveal: 18 indirect dispatches, arg offset 32*i
+0643B3A0	CascadeCompositeStage123	function	inference: one compute (w+7)>>3 x (h+5)/6; Hex-Rays only
+0643BEE0	CascadeCompositeStage124	function	inference: five dispatches; Hex-Rays only
+064AB0F0	SubsurfaceScatterComputeA	function	inference: dims (a1[10]+8 + 63)>>6; effect g_SubsurfacescatterEffect selector byte BF1FD89
+064AB6C0	SubsurfaceScatterComputeB	function	inference: pairs with 064AB0F0
+064ABF40	SubsurfaceScatterLightingHelperA	function	inference: (1,1,1) dispatch then indirect stage under word BF1FD8A
+064ACBD0	SubsurfaceScatterLightingHelperB	function	inference: sibling of 064ABF40
+064241B0	ScatteringTransmittanceCompute	function	inference: effect g_ScatteringTransmittanceSystemEffect selector BE45378
+0BE8BB38	CascadeDepthWrapperBank0	global	scene row +0x61B8 for bank 0; bank stride 0x3360, bank = parity^1

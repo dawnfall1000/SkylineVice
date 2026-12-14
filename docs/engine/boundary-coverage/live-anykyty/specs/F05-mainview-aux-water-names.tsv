@@ -1,0 +1,22 @@
+va	name	kind	comment
+06519FF0	RecordMainViewConditionalAuxiliaryPasses	function	MV-04 seq 11 range 66; gate 0BF5F4DC==1 && 0BF5F4DE&1 inside callee; sections: tile mask dispatches, indirect aux passes, graphics part (F05 spec 1.2)
+062D1250	WaterUnderwaterMaskTileComputeJob	function	inference: per rect 1-D RSCD((w*h+31)>>5) with g_WaterUnderwaterMaskEffect technique f+0x1D+(i!=0); callers 06519FF0 x2 (Hex-Rays read)
+062D1EC0	WaterUnderwaterMaskTile2DComputeJob	function	inference: per 16x16 tile rect RSCD(xcount,ycount,1), technique f+2*a2+31+(i!=0); callers 06519FF0 x2 (Hex-Rays read)
+062D2C90	WaterUnderwaterMaskIndirectComputeJob	function	inference: 2x DcbDispatchIndirectWithStateFlush from g_bf69580 at (a2<<6)|(32*i), technique f+i+a1+(a4?4*a3+2:2*a3); callers 06519FF0 x3
+0BF5F4DC	MainViewWaterModeByte	data	existing name; gate byte for 06511AC0 and 06519FF0 (==1)
+0BF5F4DE	MainViewWaterEnableFlags	data	existing name; bit0 required
+0B3D39F0	g_WaterUnderwaterMaskEffect	data	existing name; effect object, technique table [+0xC70] stride 24, pass table [+0xC60], selector words [+0xC68]; hashes 4A536606/738C9838 (outside-selected.tsv:632)
+0B3D3958	g_WaterMicroGeomRendererEffect	data	existing name; used by 062CDE90 (selector 0B3D3960), 062CE1B0 (selector 0B3D3961), 062CF3B0 (selector 0B3D3962)
+0B3EDC00	g_WaterMicroGeomDistanceTextureEffect	data	existing name; 062D79C0 tile passes, selector g_a90de8c
+0BF69278	WaterUnderwaterMaskSourceImageRecord	data	inference: image record read by 06519FF0 section A (+8 resource, +0x12 mip byte, +0x18/+0x1C view id)
+0BF695C8	WaterUnderwaterMaskSourceImageRecord2	data	inference: image record for section B / 062D1EC0
+0BF69580	WaterUnderwaterMaskIndirectArgBuffer	data	inference: indirect-argument buffer resource read by 062D2C90 via DIDF; declared access 0x86 at 06519FF0
+0BF69340	WaterUnderwaterMaskConstantsBlockB	data	inference: 0x40-byte constants block published via PTSCR in section B and passed as a1 to 062D1250
+0BF68FF0	WaterUnderwaterMaskConstantsBlockA	data	inference: 0x40-byte constants block for section A and final 062D1250 call
+0BF63EE0	RetailWaterViewSystem	data	existing name; vtable 0A34E100; slot +0x50 -> 062D79C0, +0x88 -> 062D9FD0, +0x90 -> 062DC700 (world62.md:1376-1380)
+0091B310	MainViewLightHistoryRayScenePass	function	MV-14 seq 222/224; gate dword_B3EFB14 (inference, Hex-Rays read)
+02E39BA0	MainViewRayScenePassCompute	function	MV-14; 3 RSCD (site 02E3AD5C, 02E3AB95) + call 02D47B30 at 02E3AEC0 (Hex-Rays read)
+02D47B30	MainViewComputeItemGroup	function	MV-14 and MV-09/lighting (036ABCC6/F3); WriteComputeScalarArguments + RSCD(1,1,1) at 02D48028
+0B9AAA38	MainViewRaySceneComputeEffect	data	inference: effect object for 02D47B30/02E39BA0/0091B310 (technique table +3184, pass table +3168, selector byte B9AAAFD)
+0B9AADE8	MainViewRayIndirectArgBufferA	data	inference: DIDF argument buffer in 0091B310 loop (stride 0x20)
+0B9AADC8	MainViewRayIndirectArgBufferB	data	inference: DIDF argument buffer in 0091B310 (offset 0)

@@ -1,0 +1,1 @@
+002E8490	SelectEffectTechniqueSlotAndApplyBindings	function	Inferred role: applies pending shadow state then selects technique slot a2 and applies effect bindings; called from 002EA2F2 in ProcessDrawableModelVirtualOperation

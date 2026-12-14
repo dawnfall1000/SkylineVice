@@ -1,0 +1,15 @@
+va	name	kind	comment
+011F9F10	RunVisibilityComputePhaseJob_67	function	Job type 67 lane 0 magic 0x7D7134F2; world proxy list + five AF2A0 flushes at rec0+0/40/80/120/160; no job_table row (F06)
+011FD3C0	RunVisibilityComputePhaseJob_69	function	Job 69 lane 8 magic 0x265BD524; one AF2A0 on effect record +280; gate rec0+308
+01200FF0	RunVisibilityComputePhaseJob_70	function	Job 70 lane 4 magic 0x47D250E2; one AF2A0 on effect record +320; gate +348
+011FC350	RunVisibilityComputePhaseJob_71	function	Job 71 lane 6 magic 0x6E1D6E96; AF2A0 on +360; gate +388
+011FCAF0	RunVisibilityComputePhaseJob_75	function	Job 75 lane 7 magic 0xD45947AB; AF2A0 mode0 then mode3 on +840; gate +868
+011FDA10	RunVisibilityComputePhaseJob_76	function	Job 76 lane 2 magic 0x7ED12BEA; AF2A0 on +1040 mode0, then +1040/+1080/+1120 mode3 flag32; gate +1068/1108/1148
+011FE4A0	RunVisibilityComputePhaseJob_77	function	Job 77 lane 3 magic 0xD6A800AF; AF2A0 on +1160 mode0 then mode3; gate +1188
+011FEB10	PrepareRenderPhaseComputeInputs	function	CPU light feed prep: tables at B5C2720/B5C4B28/B5C6F30, SelectLightCpuCacheSlot 00E414F0
+012039F0	FlushDeferredProxyCompositeLists	function	inferred role: walks 47 buckets + tail list calling ProxyDrawCompositeScopedResources 003E85D0; arg &B10CD00[160*tid+..]
+01200E10	BindWorldListDrawState	function	existing name; sets WorldList blend/depth/raster ids, stencil 255
+011FE220	BindPhaseAuxStateIds	function	inferred role: same as BindWorldListDrawState but state ids from BED0B8A/8E (types 76, 77)
+0B3F4EB0	g_RetailVisibilityPhaseBypass	global	byte; 0 -> lane + BeginRetailVisibilityPhaseTwo executed (role inferred)
+0B10CD00	g_PhaseCompositeScratch	global	per-thread 160*8 byte scratch; +1244/+1176 enable bytes, +1164 tail count (role inferred)
+0C58F290	g_RawOuterChildBuckets	global	per-thread 1708*8 byte buckets, flag at +13660/+4+1707*8 (role inferred)

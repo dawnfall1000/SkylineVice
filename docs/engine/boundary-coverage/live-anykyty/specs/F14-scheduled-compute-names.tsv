@@ -1,0 +1,11 @@
+va	name	kind	comment
+024A0070	RunScheduledComputeItemJob	function	F14: job brackets 024A0420 with ACB epoch wait/release; verified decompile
+024A0420	BuildScheduledComputeItemBatches	function	F14: per-phase culling batch builder, work offset [rdi+0x150]; dispatch groups (n>>4+63)>>6
+0634E710	AcbDispatchScheduledComputeBatch	function	F14: ACB encoder, gate [ctx+0x1E240]&1
+063EE7A0	DispatchScheduledComputeFollowup	function	F14: CbDispatch(1,1,1) followup, MeshletCullDispatchSetupSlot
+08542770	SelectAndDispatchComputeItem	function	F14: verified decompile
+00855100	SetAcbShUserDataRangeShadowed	function	F14
+00253390	FlushScheduledComputeDeferredRecords_Acb	function	F14
+00265CF0	EmitScheduledComputeJobWait_Acb	function	F14
+00265D70	ScheduledComputeJobEmitter_Candidate	function	F14 inference: unnamed in Zword; ACB job emitter
+02BDBEB0	ScheduledComputeResourceAccessAndSubmit_Candidate	function	F14 inference from wave-1 L31

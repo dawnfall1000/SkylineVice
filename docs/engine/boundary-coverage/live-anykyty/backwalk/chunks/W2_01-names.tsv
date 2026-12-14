@@ -1,0 +1,3 @@
+va	name	kind	comment
+0023E560	ApplyRendererResourceBackingBatch_23E560	function	inference: batches ApplyRendererBackingOperation per registry entry; called from MV-01 and shadow phase
+0021C160	DeclareRendererResourceReadState_21C160	function	inference: vtable+608 dispatch, stock body sets read state for registry entry

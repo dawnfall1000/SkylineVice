@@ -1,0 +1,10 @@
+va	name	kind	comment
+013397C0	PostDofAndTemporalComputeStage	function	called PO seq13 @0383992A, seq68 @03843055; 3 compute items (Hex-Rays only; absent from Zword store)
+06427780	ScatteringTransmittanceComputeA	function	6 dispatches, effect g_ScatteringTransmittanceSystemEffect, caller 03256CB0
+0642B830	ScatteringTransmittanceComputeB	function	one dispatch (x,y>>3,1), caller 03256CB0
+06429F00	RecordScatteringTransmittanceComputeStageA	function	PO seq25/27; 2 dispatches; Zword-verified effect use
+0642A860	RecordScatteringTransmittanceComputeStageB	function	PO seq26/28; indirect dispatch, capability-flag gate
+01FED3A0	RecordPostFxLut33BakeCompute	function	PO seq93; name RecordExposureAdaptationCompute misleading; calls RecordEmbeddedPostFxLutBakeCompute(rdi+0x9d28)
+0816D650	RecordCoronasRectanglePass	function	uses g_CoronasEffect; Hex-Rays only
+0BF0E798	g_lensFlaresEnable	global	byte, ==1 required by 062AAAC0 entry
+0B3CF66D	g_lensFlaresComputeEnable	global	byte gate of compute section in 062AAAC0

@@ -1,0 +1,19 @@
+va	name	kind	comment
+0B3EFE0C	g_indirectDiffuseEnableWord	data	low byte ==1 gates MV-08/10/11 and 06304050/0630C720/0630D1D0 bodies; word store 0x0101 at 062FE61A in InitIndirectDiffuseLightingEffect (installer attach_ps5_sr_enable.py INDIRECT_DIFFUSE patches that imm); verified by Hex-Rays + ELF cmp at 036A277E/036B26DE
+0B3EFEC0	g_indirectDiffuseFrameActive	data	byte ==1 second gate; written at 0149AF40 (LABEL_342 byte_B3EFEC0=v274; forced 0 when dword_BF0BFB8==1); verified cmp at 036A2787/036B26E7
+0B3EFEC1	g_indirectDiffuseWarmFlag	data	byte; = byte_A90E2BC^1 when not byte_B3EFE08/(D826A14&0xC); selects extra history/ping-pong branches in 063051F0 (L1788) and 06308CA0 (L2098); inference for role
+0B3EFE5C	g_indirectDiffuseHistoryParity	data	flipped 1-x per frame at 0149AF40 when [MainViewRenderPhaseInstance+1875]==1; indexes 0B3F00E0 pair (8*(1-parity)) in 063051F0/06308CA0
+0B3EFE90	g_indirectDiffuseProbeGridDims	data	qword (cellsX | cellsY<<32) = ceil(extent/tile) written at 062FEDB0 tail (L1580)
+0B3EFE98	g_indirectDiffuseScreenDims	data	qword written 062FEDB0 L1574 ((v321<<32)|v333); v333 = ceil(w/min(A90E24C,tile)), v321 = ceil(h/..); 06308CA0 v553 = hi*A90E2A0*lo
+0A90E2A0	g_indirectDiffusePerTileCount	data	dword = [9DCA910 + level*0x100 + 4] (quality row field), set at 062FEDB0 L1578ff
+0A90E24C	g_indirectDiffuseTileClamp	data	dword = min(old,tile) from 062FEDB0 L628
+09DCA910	g_indirectDiffuseQualityTable	data	0x100-byte rows indexed by clamp(settings+0x54 /a1[21],0..2): +0 tile size, +4 per-tile count, +0xC float (->A90E2B8), +0x10 byte; inferred role from 062FEDB0 L541-648
+0B3F0440	g_indirectDiffuseFrameConstants34x16	data	embedded count/stride object 34 x 16 B; 0x220 B RendererCopyRegion upload at 06304DEC; retire 06301DF5; bound as legacy slot word_B3F0480 (063051F0, 0630C720)
+0B3F0400	g_indirectDiffuseFinalGatherArgsBuf	data	CreateRetailTypedDisplayGridBuffer(16,4,...) at 062FEDB0 L1321; indirect dispatch args at +0 and +32 consumed by 0630C720 (DcbDispatchIndirectWithStateFlush); raw view 0B3F0408 is the UAV written by 06304050 variation 52
+0B3F0408	g_indirectDiffuseFinalGatherArgsRawView	data	raw view of 0B3F0400; bound by 06304050 at word_B3F04FE
+0B3F03C0	g_indirectDiffuseScreenProbeArgsBuf	data	(8*n+8) x4 B dispatch args; 06308CA0 indirect dispatches at 32*index; raw view 0B3F03C8
+0B3F0390	g_indirectDiffuseRayBinCountBuf	data	8*n x 4 B; 063051F0 group count = (dword[B3F0390+8]+63)>>6 (L1484)
+0B3F0360	g_indirectDiffuseListBuf	data	8*n x4B; 063051F0 group count ((dword[+8]>>3)+63)>>6
+0B3F0438	IndirectDiffuseLightingTechniqueSelector	data	existing name; technique base index=(dword[effect+0xC68+sel*4]>>15)&0x1FF
+0B3F0439	IndirectDiffuseFinalGatherTechniqueSelector	data	existing name; used by 0630C720 with +0/+8 and +2/+4 (B3F0020/B3EFFF0)
+0149AF40	PerFrameRetailSettingsAndRendererGates	func	INFERENCE: writes byte_B3EFEC0/EC1/EC4, dword_B3EFEC8/E5C; large per-frame settings owner (existing sub_149AF40)

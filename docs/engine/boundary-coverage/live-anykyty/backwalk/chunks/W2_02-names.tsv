@@ -1,0 +1,6 @@
+va	name	kind	comment
+0197B560	UpdateViewportProjectionCore	function	inferred: atan2f/tanf viewport/projection update, calls ActivateViewportCore 0196C4A0; called by ShadowMapRenderPhase_UpdateViewport
+02F98FD0	UpdateRetailViewportCameraProjection	function	inferred: ActivateRetailCameraConstants + UpdatePreparedCamera + tanf; caller 045C7A30
+01360850	EmitRowPassStateWithSpanRollover	function	inferred from rmap r63 comment on 01360270; shared pass state emitter, 12 callers
+08C827E0	DrawRetailUiMapEffectRectangle	function	inferred: uiMap effect consumer, calls BuildRetailImTransientRectangle (live)
+045C7A30	RetailCameraUpdateCaller	function	inferred: only caller of 02F98FD0 (sites 045C7F71, 045C802E)

@@ -1,0 +1,18 @@
+va	name	kind	comment
+03256CB0	AlternateViewPhaseType11_ExecuteJob	function	Alias of FirstPersonWeaponRedDotRenderPhase_ExecuteJob. Role inferred from the body (scatter boxes, water, SR, sky dome, particle prep), not from the enqueue vslot. F09 spec.
+03256CA0	AlternateViewPhaseType11_ExecuteJobThunk	function	Thunk enqueued by 01917080 (inferred).
+06424640	ScatteringTransmittance_DrawBoxes	function	Verified: effect scattering_transmittance_system, technique g_be45378, pass 0x40, draw count g_be45c60, instances = box count at BDCB2A4 + idx*368E0.
+065153B0	RecordAlternateViewWaterAndSrPasses	function	Verified single caller 03256CB0 at 03258012. Water gate MainViewWaterModeByte/MainViewWaterEnableFlags.
+06427780	ScatteringTransmittance_RecordVolumeComputeA	function	Inferred name. Two calls from 03256CB0 (0325979B, 032597FE). Uses g_ScatteringTransmittanceSystemEffect, byte_BE45378.
+0642B830	ScatteringTransmittance_RecordSingleSrCompanion	function	Inferred name. Calls from 0325F73C, 0325F767. Followed by RecordRetailSrSingleComputePass.
+06428460	ScatteringTransmittance_BindVolumeSlotsAndSr	function	Inferred name. Calls from 0325A995, 0325A9C9. Followed by the SR sequence.
+019784F0	DrawSkyDomeWithConfiguration	function	Inferred name (g_SkyDomeEffect). Called at 0325BA3D with (0, 0x1000100). Callers also 02D744A6, 06473D79, 0647737C.
+0197A7F0	BindRenderConfigurationToContext	function	Existing name. Native owner prim/startup_config_bind.rs:246.
+0325BA3D	site_skydome_call	site	Call to 019784F0 (live 15 samples).
+032579EF	site_scatter_drawboxes_call	site	Call to 06424640 (live 9 samples).
+03258012	site_alt_water_sr_call	site	Call to 065153B0.
+03258D2E	site_indirect_dispatch_g_cdc6a60	site	CtB+A9-VxO0 x121 (inferred association).
+0325E24D	site_dispatch_1d_lane_count	site	RecordScheduledItemComputeDispatch (n+63)>>6 (74 of 121 frames, inferred association).
+0325F64F	site_dispatch_8x8_g_b9ab658	site	RecordScheduledItemComputeDispatch 8x8 groups from g_b9ab658 (x121).
+0325C7EF	site_63c7780_call	site	Instanced draw MV-15 callee, arg 1.
+0120E540	BeginRenderPhaseStage	function	Inferred name. Stage marker (job, stage), calls 011F6070, 011E0630. Used by jobs 11/13/14.

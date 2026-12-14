@@ -1,0 +1,13 @@
+va	name	kind	comment
+011F2AD0	RecordPuddleDetectCompute	function	Zword/Hex-Rays: g_PuddleDetectCSEffect gate, reads BE84908 (access 131), writes double-buffered BE84920 (access 133), RecordScheduledItemComputeDispatch(ctx,8,8,1), stores BE84920+80 epoch word. Called twice from 011F3EE0 (011F474C, 011F4ABF verified by site bytes)
+0BE84920	PuddleDetectResultBufferRecord	global	inferred role: double-buffered result record; +80 epoch/ready word (v&0xF idx, <<4 epoch, bit31)
+0BE84908	PuddleDetectInputViewRecord	global	inferred role: input view read at access mode 131
+063D2C30	RecordDecalHitDetectionCompute	function	Hex-Rays: decal records, sincosf, 7 access records, 2 RendererCopyRegion, one RecordScheduledItemComputeDispatch; called from 03180380 (:993) as sub_63D2C30(0)
+06426CB0	RecordAmbientShellScalarDispatch	function	inferred role: helper of 064252B0, WriteComputeScalarArguments + one dispatch (06426FD6)
+08216ED0	RecordParticleAmbientShellDispatches	function	inferred role: two RecordScheduledItemComputeDispatch (082171E3, 082176B7); called from 064252B0 at 06425AE3/06425B07
+0CDA4390	DecalHitListRecords	global	inferred: 0x110-byte records, count at 0CDA4394, flag byte at +0xC
+0CDA4180	ProjDecalTrailRecords	global	inferred: 0x38-byte records, count at 0CDA417C, dim at +0x1C; written by UpdateProjDecalTrails 081571D0
+03073BE0	RecordFirstPersonAlphaResolveAndMipCompute	function	inferred role: g_AlphaResolveEffect full-screen draw plus compute mip chain; called by 0120B340 at 0120B7AF
+0120F290	RecordFirstPersonResolveHelperCompute	function	inferred role: double-buffered resource resolve and one dispatch (a2, h>>3, w>>3); called twice by 0120B340
+0B10CB60	PedSkinningWorkListsByClass	global	verified shape: qword[13*class+i] per class stride 0x68 read by 000500F0; record +0x8C ordinal selector, +0x8D pass offset, +0x88 scalar
+0B10CB18	PedSkinningTechniqueOrdinalTable	global	verified use: byte table indexed by record+0x8C, then effect +0xC68 technique index

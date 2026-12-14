@@ -1,0 +1,17 @@
+va	name	kind	comment
+02588A20	ScaleformHalComplexEmitFilterPush	function	mask/filter push for complex mesh (kind 0xC); reads [HAL+9BA0] ctx; returns if (HAL[0x17]&8)==0; verified Zword
+02588A00	EmitScaleformMaskFromRingItem	function	thunk: if [item+0x30]==0 tail ScaleformHalComplexEmitFilterPush(*item, rdi-0x10); verified Zword
+01A1FDF0	DrawRetailScaleformComplexMeshRuns	function	walks mesh list, kind>=0xC drives mask state 0/1/2 (push at ==0xC, end at >0xC), calls 01A1FFA0 per item; pop at end
+01A1E140	EndScaleformMaskSubmissionAndRestoreState	function	HAL vslot+0x118 flush, restores RT stack entry via PopRetailRenderTargetEntry and ctx state bytes +0x1221c/1e/12228
+009210C0	PackAndPublishUiStageConstantsAndRegisterDrawState	function	two buckets (a1+0x1320/+0x1328) PublishTransientShaderConstantRecord then WaterScalarRangeWriter 00920E20
+0113D9D4	RegularCallbackCompositeAlternateArmCall	callsite	call 02F5F0C0 with source sub_5308BB0(); bytes e8e716e201 verified by site
+0113D213	RegularCallbackCompositeMainArmCall	callsite	call 02F5F0C0 (selected,0) when secondary output disabled (decompile line 1127; VA from wave-1 live-edges)
+0113D11D	RegularCallbackOrderedUiCall	callsite	call 031B6BA0 (bytes e8fe190000 verified by site)
+031B6BA0	RenderRetailOrderedUiOrMovie	function	g_menuSlideshowActiveByte!=1 -> DrawOrderedUiRecordBanks(1); else timeline path with bank priority split 0x1387/0x1388
+018E4600	DrawOrderedUiRecordBanks	function	bank records [0xafaa0c0+idx*8] count [0xafaa0d8+idx*4]; pass1 priority<=0x270F, 018E4F80, pass2 >=0x2710
+018E4F80	CompositeRetailOrderedUiHdrOutput	function	blur pyramid, mosaic, tonemap overlay, turbulent displace, PostFx composite on UI output
+01A1AB30	QueueScaleformTextureShell	function	locks texture mgr, calls MaterializeRetailScaleformTextureBacking
+01A1AFD0	MaterializeRetailScaleformTextureBacking	function	CreateRetailTextureBacking/CreateColorTargetBacking planes + AcquireMem at 01A1B2B7
+01A1E520	FinishRetailRegularFrameAndRunCpuTail	function	camera select, cmd range 0xc0, FinishRetailFrameEnd(RendererStartupOwner), tail ProcessRetailDeferredStreamingReleases
+01A1D7F0	FinishRetailFrameEnd	function	TSC filter, GPU timer end, CbReleaseMem 01A1DAB9, tail jmp 08521F70
+08521F70	FinalizeRetailPrimaryOutputFrame	function	pacing release, RetireFrameStampRing, FinalizeRendererContextPendingWork, DcbSetFlip, SuspendPoint (wave-1 + partial)

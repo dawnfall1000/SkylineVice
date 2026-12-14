@@ -1,0 +1,14 @@
+va	name	kind	comment
+0A3DC5E8	ConsoleCtxInterfaceVtable_Dcb	table	DCB (graphics) wrapper vtable; slots via RELATIVE relocs (RELA 0x0E7D14C8); vptr stored = table base by 58 ctor fns
+0A3DC2C8	ConsoleCtxInterfaceVtable_Acb	table	ACB (compute) wrapper vtable
+0195D300	DcbIf_SetShUserData4	function	DCB table +0x90; writes DCB span ctx+0x12610 shadow ctx+0x1e6a8 (was ComputeLaneSetFourShaderUserWords, name inverted)
+0195D440	AcbIf_SetShUserData4	function	ACB table +0x90; writes ACB span ctx+0x121b0 shadow ctx+0x1e248 (was ...SetShUserData4_Graphics, name inverted); 33625 live calls
+002272E0	DcbIf_Dispatch	function	DCB table +0x168; tail via RecordScheduledItemComputeDispatch 00920B80 -> sceAgcCbDispatch (inference: x,y,z forwarded)
+00226E30	AcbIf_Dispatch	function	ACB table +0x168; sceAgcCbDispatch(ctx+0x121b0,x,y,z)
+08550E80	AcbIf_WriteFrameRecordingLabel	function	ACB table +0x2E0 (already named); no live calls in run5
+085534D0	DcbIf_WriteFrameRecordingLabel	function	DCB table +0x2E0 (already named)
+08551F30	DcbIf_DispatchIndirect	function	DCB table +0x170 (already named); args VA rsi[3]
+08550420	AcbIf_DispatchIndirect	function	ACB table +0x170 (already named); args VA rdx+rsi[3]
+085513A0	DcbIf_SetShUserDataDwordPair	function	DCB table +0x80 (already named)
+0854F7D0	AcbIf_SetShUserDataDword	function	ACB table +0x78 (already named)
+0854F8E0	AcbIf_SetShUserDataDwordPair	function	ACB table +0x80 (already named)

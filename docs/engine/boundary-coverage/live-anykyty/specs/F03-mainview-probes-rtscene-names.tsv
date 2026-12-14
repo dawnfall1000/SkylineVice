@@ -1,0 +1,7 @@
+va	name	kind	comment
+0B3F2368	IndirectProbeDispatchArgumentBuffer	data	768 B typed grid buffer created 04248F00:1085; raw UAV view B3F2370; GPU-written dispatch args, slots 0x00..0x2C0 stride 0x20
+0B3F2370	IndirectProbeDispatchArgumentRawView	data	CreateOrReplaceRetailRawBufferView of 0B3F2368 (04248F00:1095) used by writer kernels
+06317AD0	RecordProbeScenePrepCompute_6317AD0	function	MV-09 seq144/150 prep before 06318370; binds 2388/2390/2370/29F8/2920/2928 (inferred role)
+0631DBA0	RecordLaserProbeIndirectTail	function	MV-10 seq159/166; indirect dispatch arg offsets 0x120 and 0x2A0
+0B3F2358	g_IndirectLightProbesEffect	data	effect for all probe passes; pass = +0xC70 + 24*bits15..23(+0xC68[sel*4])
+0149BEC4	IndirectProbeComputeEnabled_setter	instr	stores [[0BF04DF8]+0x753] into 0B3F2F53 (comment r57)

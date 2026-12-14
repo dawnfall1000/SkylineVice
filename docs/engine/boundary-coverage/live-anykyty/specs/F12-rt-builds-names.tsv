@@ -1,0 +1,6 @@
+va	name	kind	comment
+0286E8C0	RecordPsrComputeContextBuildBatch	function	vslot 0x2E8 (93); wait-idle prelude if RetailFxdbExtendedStageGate==1 then tail jump 0286E940
+02B90360	FinalizePsrComputeContextHeaders	function	vslot 0x2F8 (95); tail call 02B90380 with rdi[1]+0x121B0
+024635D0	RecordPsrAcbCompactRows	function	compact rows; early out if count==0; ctx=rdi-0x121B0
+063F4480	RecordRendererAccelerationStructureBuilds	function	calls ctx vtable +0x2E8 build, +0x2F8 finalize, +0x2E8 second build
+032325E0	RunRetailRendererFrameWithRtUpdate	function	calls 063F6350 at 03232D4F; 063F4480 at 03235DA5 and 0323677C

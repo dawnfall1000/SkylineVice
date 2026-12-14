@@ -1,0 +1,4 @@
+va	name	kind	comment
+011E2EE0	RenderPhaseBeginFenceGate	function	gate on C08BB1E/BF6DD20/BF6DD24/RendererPostDeviceFlag; calls DcbWaitFrameEpochAndTicket or 00265D70; callers 011E1259 and 011F6161 (verified callers, role inferred)
+053C3D40	RenderPhaseContextEndAndPublishTicket	function	signals CbReleaseMem(label rec+0x50, RendererFrameEpoch) and publishes frame constant rows; matches wait in 011F3230 (inferred pairing)
+011F3230	DcbWaitFrameEpochAndTicket	function	DcbWaitRegMem on rec+0x50 == RendererFrameEpoch plus CPU CAS wait on RendererAggregateTicketRing slot ((ticket&0x3f)<<5)
