@@ -566,6 +566,49 @@ pub fn reveal_scalars(ring: &mut FrameRing, quad_count: u32) -> Result<Vec<RingS
         })
         .collect()
 }
+/// A typed texel view created over one immutable ring publication. Only this
+/// owner destroys the view; recordings retain it through completion.
+pub struct RingTexelView {
+    device: Device,
+    pub slice: RingSlice,
+    pub view: vk::BufferView,
+    pub format: vk::Format,
+}
+impl RingTexelView {
+    /// # Safety
+    /// `slice` belongs to `device`'s ring (created with UNIFORM_TEXEL_BUFFER
+    /// usage), its bytes stay immutable through every use, and the caller checked
+    /// `format`'s UNIFORM_TEXEL_BUFFER buffer feature on the physical device.
+    pub unsafe fn create(device: &Device, slice: RingSlice, format: vk::Format, texel_bytes: u64) -> Result<Arc<Self>> {
+        ensure!(
+            slice.buffer != vk::Buffer::null() && texel_bytes != 0 && slice.range != 0
+                && slice.range % texel_bytes == 0,
+            "ring texel view range {:#x} is not a multiple of the {texel_bytes}-byte texel",
+            slice.range
+        );
+        let view = unsafe {
+            device.create_buffer_view(
+                &vk::BufferViewCreateInfo::default()
+                    .buffer(slice.buffer)
+                    .format(format)
+                    .offset(slice.offset)
+                    .range(slice.range),
+                None,
+            )
+        }?;
+        Ok(Arc::new(Self {
+            device: device.clone(),
+            slice,
+            view,
+            format,
+        }))
+    }
+}
+impl Drop for RingTexelView {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_buffer_view(self.view, None) }
+    }
+}
 impl Drop for QuadUpload {
     fn drop(&mut self) {
         if let Some(device) = &self.device {
@@ -1125,6 +1168,13 @@ pub enum InputUse {
         path: ResourcePath,
         upload: Arc<QuadUpload>,
     },
+    /// A typed texel view of immutable host-written ring bytes (the CS123 light
+    /// arrays 7DB0A16B / 8360B569, 0643B3A0 `UploadAndBindTransientBufferViewDcb`).
+    /// Host visibility as [`InputUse::Ring`]; the view is owned by `texel`.
+    RingTexel {
+        path: ResourcePath,
+        texel: Arc<RingTexelView>,
+    },
     /// Contents written earlier in this frame's recording by `producer`, an
     /// earlier processing dispatch whose output is the same backing image
     /// through a different wrapper (so neither its view, lease nor receipt is
@@ -1191,6 +1241,7 @@ impl InputUse {
             | Self::SceneBuffer { path, .. }
             | Self::MountedSample { path, .. }
             | Self::Ring { path, .. }
+            | Self::RingTexel { path, .. }
             | Self::Planes { path, .. } => path,
         }
     }
@@ -1915,6 +1966,23 @@ fn validate_one(binding: &Binding, usage: &InputUse, writes: &StorageWrites) -> 
                     && info.range == slice.range
                     && Arc::ptr_eq(&slice.lease, &binding.lease),
                 "shadow ring bytes do not match bound publication"
+            );
+        }
+        (
+            InputUse::RingTexel { texel, .. },
+            Resource::Texel {
+                view,
+                format,
+                storage: false,
+                ..
+            },
+        ) => {
+            ensure!(
+                view == texel.view && format == texel.format && {
+                    let expected: Lease = texel.clone();
+                    Arc::ptr_eq(&expected, &binding.lease)
+                },
+                "ring texel binding is not this exact typed view publication"
             );
         }
         (InputUse::Planes { upload, .. }, resource) => {
@@ -3011,7 +3079,7 @@ fn preflight_dependencies(
                     "immutable mounted sample requires its real upload graphics family"
                 );
             }
-            InputUse::Ring { .. } | InputUse::Planes { .. } => {}
+            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
             InputUse::Image {
                 image,
                 dependency: Some(d),
@@ -3442,6 +3510,11 @@ fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
                 (rec.retain)(upload.clone())?;
                 continue;
             }
+            // The view owner also holds the ring slice (and its page lease).
+            InputUse::RingTexel { texel, .. } => {
+                (rec.retain)(texel.clone())?;
+                continue;
+            }
         };
         (rec.retain)(l.clone())?;
     }
@@ -3490,7 +3563,7 @@ fn transition_inputs(
             // FrameRing flushes non-coherent ranges before submit. Its lease pins
             // actual bytes; implicit host-write submission visibility applies.
             InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
-            InputUse::Ring { .. } | InputUse::Planes { .. } => {}
+            InputUse::Ring { .. } | InputUse::RingTexel { .. } | InputUse::Planes { .. } => {}
             InputUse::Buffer {
                 span,
                 buffer,

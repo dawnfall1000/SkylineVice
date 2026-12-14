@@ -403,7 +403,7 @@ fn packet(
     })
 }
 
-fn frame_identity(parity: u32, key: FrameGeneration) -> Result<FrameIdentity> {
+pub(super) fn frame_identity(parity: u32, key: FrameGeneration) -> Result<FrameIdentity> {
     let m = ImageMemory::live()?;
     Ok(FrameIdentity {
         view: sv_frame::renderer_context::thread_context_id(),
@@ -413,7 +413,7 @@ fn frame_identity(parity: u32, key: FrameGeneration) -> Result<FrameIdentity> {
     })
 }
 
-fn active_frame() -> Result<FrameGeneration> {
+pub(super) fn active_frame() -> Result<FrameGeneration> {
     let mut key = None;
     services::with_job_recording(&mut |rec| {
         key = rec.key;
@@ -887,12 +887,24 @@ fn buffer_strides(
     out
 }
 
+/// [`buffer_strides`] with the live native raw-view shapes (row 99, `cascade_classify_live`).
+pub(super) fn buffer_strides_of(
+    t: &dyn TitleRead,
+    image: usize,
+    owner: u64,
+) -> std::collections::BTreeMap<u32, Result<u32, String>> {
+    let native_shape = |view: u64| -> Result<Option<sv_prim::startup_prim_rawview::ViewShape>> {
+        Ok(sv_prim::startup_prim_rawview::acquire(image, view as usize)?.map(|v| v.shape))
+    };
+    buffer_strides(t, owner, &native_shape)
+}
+
 /// Fill each `buffer_stride_<local>` push dword with the byte stride of the
 /// buffer bound at that local descriptor. PreparedCompute binds the lowered
 /// bindings unchanged (no planner remap), so the local index is `d.binding`
 /// (the identity case of `startup_compute_items::stride_binding`). `bound`
 /// maps binding -> joined semantic hash. Returns every failure by name.
-fn fill_strides(
+pub(super) fn fill_strides(
     push: &mut [u32],
     layout: &sv_shader::PushLayout,
     bound: &std::collections::BTreeMap<u32, u32>,
@@ -1633,6 +1645,37 @@ pub(super) struct FrameCascade {
 
 static FRAME: Mutex<Option<FrameCascade>> = Mutex::new(None);
 
+/// Read this frame's CS121/CS122 clear receipt (row 99 needs its owner and primary first).
+pub(super) fn with_initialized<R>(
+    key: FrameGeneration,
+    frame: FrameIdentity,
+    f: impl FnOnce(&shadow::ArgumentsInitialized) -> Result<R>,
+) -> Result<R> {
+    let slot = FRAME
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cascade frame slot poisoned"))?;
+    let init = slot
+        .as_ref()
+        .filter(|s| s.key == key && s.frame == frame)
+        .and_then(|s| s.initialized.as_ref())
+        .context("no CS121/CS122 clear recorded this frame")?;
+    f(init)
+}
+
+/// Hand this frame's clear receipt to `PreparedClassification::record`, which consumes it.
+pub(super) fn take_initialized(
+    key: FrameGeneration,
+    frame: FrameIdentity,
+) -> Result<shadow::ArgumentsInitialized> {
+    let mut slot = FRAME
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cascade frame slot poisoned"))?;
+    slot.as_mut()
+        .filter(|s| s.key == key && s.frame == frame)
+        .and_then(|s| s.initialized.take())
+        .context("no CS121/CS122 clear recorded this frame")
+}
+
 fn publish(
     key: FrameGeneration,
     frame: FrameIdentity,
@@ -1690,6 +1733,19 @@ pub(super) fn record(
             Ok(n) => recorded += n,
             Err(e) => failures.push(format!("{step:?}: {e:#}")),
         }
+    }
+    // Rows 88 (036A51C6), 89 (036A51D5) and 99 (036A7BC9) follow 0644AFF0 on the stock
+    // branch `[0BE846A8] != 0 && owner+0x108 == 1` (036A5190..036A51A3, 036A7BA2): their CPU
+    // state is captured in stock order and CS123..CS130 recorded at the row-99 position.
+    match super::classifier_lights::selected_owner(t) {
+        Ok(Some(selected)) if selected == owner => {
+            match super::cascade_classify_live::record(ctx, t, image, parity, base, owner) {
+                Ok(n) => recorded += n,
+                Err(e) => failures.push(format!("rows 88/89/99: {e:#}")),
+            }
+        }
+        Ok(_) => {}
+        Err(e) => failures.push(format!("rows 88/89/99 owner selection: {e:#}")),
     }
     ensure!(
         failures.is_empty(),

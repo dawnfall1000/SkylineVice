@@ -33,6 +33,7 @@ mod cascade_access;
 pub(crate) mod classifier_lights;
 mod cascade_processing;
 mod cascade_live;
+mod cascade_classify_live;
 pub(crate) mod cascade_reveal_live;
 mod cascade_body;
 mod caster_rows;

@@ -116,6 +116,10 @@ impl ClassifierN1 {
             textures,
         })
     }
+    /// The sorted 738C9838 numeric publication CS124 binds at `USER[2]+0xB0`.
+    pub(crate) fn numeric(&self) -> &RingSlice {
+        &self.numeric
+    }
     pub(crate) fn array_proof(&self, binding: u32) -> SampledArrayProof {
         SampledArrayProof {
             stage: 0,
