@@ -211,6 +211,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         ));
     }
     let slots = Slots::new(linked.slot, camera.t_id, camera.p_id)?;
+    let mut pair = None;
     for b in &plan.bindings {
         if private.contains(&b.binding) || writes.iter().any(|w| w.binding == b.binding) {
             continue;
@@ -281,8 +282,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 }
             }
             ensure!(
-                (key.table == Table::F && key.slot == 17)
-                    || (key.table == Table::A && matches!(key.slot, 143 | 284)),
+                matches!(key.table, Table::A | Table::B | Table::F),
                 "unhandled caster slot {key:?}"
             );
             cascade_inputs::bound(
@@ -294,6 +294,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 0,
                 b,
                 key,
+                &mut pair,
                 &mut strides,
                 &limits,
             )

@@ -60,6 +60,61 @@ pub(super) fn resolve(
     crate::startup_reader_chokes::resolve_binding(image, record)
 }
 
+// Resolve the same graphics publications as the water pass without replaying
+// its writes or advancing the surface selector from inside a shadow callback.
+pub(super) fn shadow(
+    mem: &dyn TitleMemory,
+    image: usize,
+    key: SlotKey,
+    b: &PlannedBinding,
+    pair: &mut Option<crate::native_geometry::mesh_route::ShadowPair>,
+) -> Result<Option<NativeBinding>> {
+    use sv_shader::{DescKind, ImageDim};
+    if key.table == Table::B
+        && let Some(SlotView::Native(view)) =
+            crate::native_geometry::mesh_route::shared_sampled_image(
+                mem, image, key, &b.kind, pair,
+            )?
+    {
+        return Ok(Some(view));
+    }
+    let Some(object) = crate::native_mainview::shadow_source(mem, key.table, key.slot)? else {
+        return Ok(None);
+    };
+    ensure!(object != 0, "missing ripple object");
+    let field = object.checked_add(0x28).context("ripple object overflow")?;
+    let record = mem.u64_at(field)? as usize;
+    ensure!(record != 0, "ripple object {object:#x} has no view");
+    if key.table == Table::A {
+        return crate::startup_reader_chokes::resolve_binding(image, record)
+            .with_context(|| format!("ripple buffer {object:#x} view {record:#x}"));
+    }
+    let expected = match b.kind {
+        DescKind::SampledImage {
+            dim: ImageDim::D2,
+            arrayed: false,
+            ms: false,
+            ..
+        } => vk::ImageViewType::TYPE_2D,
+        DescKind::SampledImage {
+            dim: ImageDim::D2,
+            arrayed: true,
+            ms: false,
+            ..
+        } => vk::ImageViewType::TYPE_2D_ARRAY,
+        DescKind::SampledImage {
+            dim: ImageDim::D3,
+            arrayed: false,
+            ms: false,
+            ..
+        } => vk::ImageViewType::TYPE_3D,
+        _ => bail!("unsupported ripple image {:?}", b.kind),
+    };
+    fixed_sampled_as(mem, image, object, record, expected)
+        .map(Some)
+        .with_context(|| format!("ripple {object:#x} view {record:#x} {expected:?}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

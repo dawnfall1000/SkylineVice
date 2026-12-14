@@ -1,9 +1,13 @@
 //! Resolve the skinned cascade draw while the slice camera and graphics table
 //! are active. A partial set remains private and cannot become a recorded draw.
+#[path = "cascade_frame_root.rs"]
+mod cascade_frame_root;
 #[path = "cascade_ped.rs"]
 mod cascade_ped;
 #[path = "cascade_pixel.rs"]
 mod cascade_pixel;
+#[path = "cascade_ripple.rs"]
+mod cascade_ripple;
 #[path = "cascade_roots.rs"]
 mod cascade_roots;
 use super::super::depth_frame_rows;
@@ -211,6 +215,7 @@ pub(super) fn bound(
     component: u32,
     b: &PlannedBinding,
     key: SlotKey,
+    pair: &mut Option<crate::native_geometry::mesh_route::ShadowPair>,
     strides: &mut BTreeMap<u32, u32>,
     limits: &vk::PhysicalDeviceLimits,
 ) -> Result<DescriptorWrite> {
@@ -241,9 +246,7 @@ pub(super) fn bound(
             // The common check_native below validates the actual view.
             if key.table == Table::B {
                 ensure!(
-                    key.slot == 66
-                        && b.ty == vk::DescriptorType::SAMPLED_IMAGE
-                        && b.stages == vk::ShaderStageFlags::FRAGMENT,
+                    b.ty == vk::DescriptorType::SAMPLED_IMAGE,
                     "no sampled image contract for {empty:?}"
                 );
             } else if key.table == Table::A && key.slot == 1347 {
@@ -258,8 +261,12 @@ pub(super) fn bound(
                     "no read-only storage contract for {empty:?}"
                 );
             }
+            if key.table == Table::A && b.ty == vk::DescriptorType::STORAGE_BUFFER
+                && let Some(slice) = cascade_frame_root::resolve(mem, key)?
+            {
+                return buffer(b, slice, limits);
+            }
             if key.table == Table::F
-                && key.slot == 84
                 && matches!(empty, Resolution::DefaultAddress)
             {
                 // 0008EB28..49 selects [0E3BF158] for an unbound class-3
@@ -340,6 +347,8 @@ pub(super) fn bound(
                 }
                 binding
             } else if let Some(native) = cascade_roots::resolve(mem, image, key)? {
+                native
+            } else if let Some(native) = cascade_roots::shadow(mem, image, key, b, pair)? {
                 native
             } else if key.table == Table::A
                 && key.slot == 143
@@ -519,8 +528,14 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         }
     }
     let rows = depth_frame_rows::Snapshot::capture(mem).and_then(|s| s.upload(ctx, camera.frame));
+    let ripple = mesh_only && matches!(packet.program.as_ref().context("cascade program")?
+        .pass.mesh().lowered.key.ordinal, 1631 | 1228);
+    let mut pair = None;
     for b in &out.plan.bindings {
         let Some(key) = b.slot else { continue };
+        if ripple && matches!(b.binding, 12 | 21) {
+            continue;
+        }
         if key.table == Table::A && key.slot == 150 {
             continue;
         }
@@ -569,6 +584,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 component,
                 b,
                 key,
+                &mut pair,
                 &mut out.strides,
                 &limits,
             )
@@ -579,6 +595,9 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 .errors
                 .push(format!("b{} {:?}{}: {e:#}", b.binding, key.table, key.slot)),
         }
+    }
+    if ripple && let Err(e) = cascade_ripple::prepare(mem, packet, &mut out, &limits) {
+        out.errors.push(format!("component ripple bank: {e:#}"));
     }
     if !mesh_only
         && let Err(e) =

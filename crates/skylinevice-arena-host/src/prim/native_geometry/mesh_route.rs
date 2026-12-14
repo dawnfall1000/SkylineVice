@@ -37,6 +37,7 @@ mod mesh_shared_buffer;
 #[path = "mesh_shared_texture.rs"]
 mod mesh_shared_texture;
 pub(crate) use mesh_shared_texture::publish_top_down_frame;
+pub(super) use mesh_shared_texture::{ShadowPair, resolve as shared_sampled_image};
 #[path = "mesh_ripple.rs"]
 mod mesh_ripple;
 #[path = "four_layer.rs"]
@@ -200,7 +201,7 @@ fn instance_field(key: draws::SlotKey, semantic: impl FnOnce() -> u16) -> bool {
 
 // Proxy passes 18/19 read the same rotating root as model and depth. Its
 // table-A field varies by pass, so match the current semantic's slot.
-fn first_frame_slot(mem: &dyn TitleMemory, model: bool, proxy: bool) -> Result<Option<u16>> {
+pub(crate) fn first_frame_slot(mem: &dyn TitleMemory, model: bool, proxy: bool) -> Result<Option<u16>> {
     if !model && !proxy { return Ok(None); }
     let first = mem.u16_at(mem.global(0x0C03_6A94))?;
     Ok((first != 0).then_some(first >> 2))

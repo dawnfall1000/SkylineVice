@@ -154,8 +154,11 @@ fn check_as(binding: &NativeBinding, ty: Option<vk::ImageViewType>, expected: vk
             && usage.contains(vk::ImageUsageFlags::SAMPLED)
             && extent.width != 0
             && extent.height != 0
-            && extent.depth == 1
+            && extent.depth != 0
+            && (extent.depth == 1 || expected == vk::ImageViewType::TYPE_3D)
             && match expected {
+                vk::ImageViewType::TYPE_3D => ty == Some(expected)
+                    && dimensions.1 == 1 && range.base_array_layer == 0,
                 vk::ImageViewType::TYPE_2D => ty.is_none_or(|t| t == expected),
                 vk::ImageViewType::TYPE_1D => ty == Some(expected) && extent.height == 1,
                 vk::ImageViewType::CUBE => ty == Some(expected)
@@ -459,6 +462,20 @@ mod tests {
         let mut binding = sampled_fixture();
         check(&binding, Some(vk::ImageViewType::TYPE_2D)).unwrap();
         assert!(check(&binding, Some(vk::ImageViewType::TYPE_2D_ARRAY)).is_err());
+        let volume = vk::ImageViewType::TYPE_3D;
+        let mut ripple = binding.clone();
+        if let NativeBinding::Image { extent, dimensions, .. } = &mut ripple {
+            dimensions.1 = 1;
+            extent.depth = 1;
+        }
+        check_as(&ripple, Some(volume), volume).unwrap();
+        assert!(check_as(&ripple, None, volume).is_err());
+        assert!(check_as(&ripple, Some(vk::ImageViewType::TYPE_2D), volume).is_err());
+        if let NativeBinding::Image { extent, .. } = &mut ripple { extent.depth = 64; }
+        check_as(&ripple, Some(volume), volume).unwrap();
+        assert!(check(&ripple, Some(vk::ImageViewType::TYPE_2D)).is_err());
+        if let NativeBinding::Image { extent, .. } = &mut ripple { extent.depth = 0; }
+        assert!(check_as(&ripple, Some(volume), volume).is_err());
         let array = vk::ImageViewType::TYPE_2D_ARRAY;
         let mut layered = binding.clone();
         if let NativeBinding::Image { range, dimensions, .. } = &mut layered {

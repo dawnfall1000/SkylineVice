@@ -36049,8 +36049,15 @@ va	kind	text
 00938CA8	line_rpt	world67o [6d6d4de46751:9] | Publish selected backing +28h to the context qword at +40h plus eight times the slot when changed. This does not establish a native view or live draw.
 00938EC5	line_rpt	world67v [583f8bc67de8:7] | Check 0D06865C before binding 0C161A20. World67t B228 missing for PS6064. PS6063 uses a different field at +1020h.
 00938ED7	line_rpt	world67v [583f8bc67de8:8] | Select direct texture in 0C161A20 then load its +28h record. This texture and the D108AEFF per-record T32 images have separate owners.
+00938F2C	line_rpt	world72zde [6d800f6e938e:2] | Read the live semantic at D068662. The selected owner at D068630 supplies its +28 view to B231 on the observed pass 67 mesh stages.
+00938F9D	line_rpt	world72zde [6d800f6e938e:3] | Read D06865E and select the D068640 owner +28. VS1631 and VS1228 consume this B229 image at USER2+860h.
+0093900E	line_rpt	world72zde [6d800f6e938e:4] | Read D068660 and select the D068648 owner +28. VS1631 and VS1228 consume this B230 image at USER2+AE0h.
+0093909A	line_rpt	world72zde [6d800f6e938e:5] | Right surface branch of the B232 publication. Select +D0 + 8 times the byte at +1F9. The left branch uses 009390C6.
+009393BF	line_rpt	world72zde [6d800f6e938e:6] | Read AFD68EA and default E3D1C50 for the first left pair. B237 in pass 67. Keep the final pair selection independent.
+00939620	line_rpt	world72zde [6d800f6e938e:7] | Read AFD68EE and select the current left surface at +D0 + 8 times byte +1F9. B239 in pass 67.
 009396D2	line_rpt	world67u [df44f4436162:5] | If mode bit zero is set, use the low stamp plus count minus one only when the high stamp exceeds the worker serial. Addition wraps to 32 bits before the remainder.
 009396FC	line_rpt	world67u [df44f4436162:6] | Select the record replica from its own wrapper, whose mode and stamp are independent of the constant wrapper. The late adjustment is one or two according to replica count.
+0093996A	line_rpt	world72zde [6d800f6e938e:8] | Read AFD68EE and default E3D1C50 for the final pair when the right surface is absent.
 0093AA56	line_rpt	world67d [9e2046b150e1:4] | 0093AA46 clears EDI. Enabled top-down wrapper can supply B257. B258 has a separate weathering availability gate.\nworld70d [cd496e4d915b:9] Role/alias: TailBindTopDownAfterFrameUpdate. | 00939FE0 writes frame rows, restores registers and tail jumps to 0093C190 with EDI zero. Preserve CPU row updates.
 0093C1BF	line_rpt	world67d [9e2046b150e1:5] | Reads 0C036AA0 before 0093C1CF. Mounted prop_batch_slod_regiontint_cpv passes 18 and 19 use dword 466. PS2489 PC1C0 reads USER2+E90h for Dref at PC1CC.
 0093C1CC	line_rpt	world70h [c97fc599395b:9] | Test DIL and CL, live wrapper in RAX when taken. 0093CDEB and 0093CE3A preserve default and live CPU frame constants respectively.

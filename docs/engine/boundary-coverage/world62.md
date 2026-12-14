@@ -3675,3 +3675,20 @@ World72zdb showed the only unresolved descriptor for 11 packets was A87. The [po
 World72zdc passed the stage and depth gates and reached epoch 1275. The host retained 1,344,000 bytes for 1,050 component records at stride 1,280. It recorded **11 component draws** in the **85 total shadow draws** on slice 0. Job 65 recorded 959 depth draws and 18,647 groups. Culling produced 6,260 phase 35 and 8,385 phase 22 indirect rows. Job 23 at 011EEE70 still refused the incomplete slice before world submission. The capture showed loading art. The focused release suites passed 958 tests with 17 ignored. Logs and capture are local under target/ps5-kyty-world72zdc.log.err, target/world72zdc/input-tests.log and target/world72zdc-frame.png.
 
 Four component models remained pending. Item 2 needs F130, A833 and A832. Follow 05C4DE11 into 06037580, including the absent entry case. Items 9, 10 and 13 need their shared rotating A146, A2/A227 ripple rows, paired runtime image array and count, A241 and fixed images. Match these against the wind pass above. The other pending callbacks were 9 ordinary model calls, 7 billboard calls and 42 array calls. These counts vary by frame. Submission, GPU completion and visible world pixels remain unverified.
+
+## world72zde component ripple rendering
+
+The two normal Kyty boots used the staged retail PE with the boundary census, scene depth checks and verified plan. The captures still show loading art. Shadow slice zero stopped in job 23 at 011EEE70 before the atlas consumer.
+
+- world72zdd recorded 91 shadow draws including 11 components. The same class-3 default address path at 0008EB28 served F130. The calling worker selected the A146 child, A241 and fixed images. B232 and B239 were sampled RGBA16F volumes of 64×64×64 and 64×64×32. B237 was a one-voxel RGBA8 volume. The old view check rejected all three.
+- world72zde epoch 1059 recorded 88 shadow draws including 14 components. The detailed models now record with typed 3D views, 1360 bytes of ripple constants and two 144-byte records. The total varies with list population. Item 2 still lacks A833 and A832 at VS1423. The other pending calls include 9 ordinary models, 8 billboards and 48 arrays across offsets 14, 18 and 19. No partial slice was submitted.
+
+### Mesh and surface ownership
+
+Decoded the mounted pass 67 VS1631 and VS1228 programs locally. They agree through the ripple loop. PC12F0 and PC1868 load USER2+110h and +370h. PC19CC..1A38 multiplies by 90h, reads +8Ch, scales the T32 index by 32 and samples the selected image. Mesh bindings 12 and 21 use the existing material snapshot and a private copy of the active records. Binding 22 starts with the shared B228 plane, followed by the validated source textures. Binding 31 carries the resulting array length. The active loop count remains in the engine constants.
+
+The water publisher and shadow reader share the 00938B10 selection logic. Shadow reads leave the context, serial and surface history unchanged. The fixed view check requires explicit TYPE_3D, nonzero depth and one array layer for volumes. A 2D request still requires depth one. [Canonical names](world72zde-names.tsv) and [reopen verification](world72zde-verify.tsv) cover seven sites. The named 00938B10 pseudo-C body was regenerated.
+
+### Remaining wind work
+
+The mounted VS6682 and VS6471 wind loops also read 90h rows at +8Ch. Check both sample sites at PC14A8/2CB8 and PC16F8/2EA4 respectively. These passes use a different mesh relocation and USER10 selector. VS6682 still needs A101, A611, B612, B24, the ripple array and sampler handling. Keep the paired tree material and queue word distinct from the mesh-only trunk. Resolve the 06037580 head branch separately.

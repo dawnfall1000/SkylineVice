@@ -1,0 +1,8 @@
+va	name	kind	comment
+00938F2C	SelectRipplePlaneC544DEA7	code	Read the live semantic at D068662. The selected owner at D068630 supplies its +28 view to B231 on the observed pass 67 mesh stages.
+00938F9D	SelectRipplePlaneE062C39C	code	Read D06865E and select the D068640 owner +28. VS1631 and VS1228 consume this B229 image at USER2+860h.
+0093900E	SelectRipplePlaneDAD2FAE4	code	Read D068660 and select the D068648 owner +28. VS1631 and VS1228 consume this B230 image at USER2+AE0h.
+0093909A	SelectPrimaryRippleSurfaceC5774A20	code	Right surface branch of the B232 publication. Select +D0 + 8 times the byte at +1F9. The left branch uses 009390C6.
+009393BF	SelectRippleSurfaceDefault9B033D40	code	Read AFD68EA and default E3D1C50 for the first left pair. B237 in pass 67. Keep the final pair selection independent.
+00939620	SelectRippleSurface9F89B68B	code	Read AFD68EE and select the current left surface at +D0 + 8 times byte +1F9. B239 in pass 67.
+0093996A	SelectRippleSurfaceDefault9F89B68B	code	Read AFD68EE and default E3D1C50 for the final pair when the right surface is absent.

@@ -66,6 +66,7 @@ mod water_row_frame;
 mod water_row_tail;
 mod water_row_temporal;
 mod water_row_ripple;
+pub(crate) use water_row_ripple::shadow_source;
 mod water_row_history;
 mod water_row_grid;
 mod water_view_constants;

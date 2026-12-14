@@ -8,8 +8,8 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
 - **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
-- **Last boot** - [world72zdc](docs/engine/boundary-coverage/world62.md#world72zdc-component-shadow-draws) recorded 959 depth draws and 85 shadow draws including 11 component draws. Job 23 stopped on the incomplete first atlas slice. The capture showed loading art.
-- **Next** - Resolve the image banks and rotating rows shared by the remaining three detailed components and wind passes. Follow 06037580 for the head component. Complete ordinary models, billboards and the alternate list, then verify the atlas consumer, world submission, completion and presentation.
+- **Last boot** - [world72zde](docs/engine/boundary-coverage/world62.md#world72zde-component-ripple-rendering) recorded 88 Vulkan shadow draws including 14 of 15 component models. Job 23 stopped on the incomplete first atlas slice. The capture showed loading art.
+- **Next** - Resolve head views A833 and A832 at 06037580. Reuse the ripple bank for the two wind passes with their own selector and material layouts. Ordinary models, billboards and the alternate list also remain before atlas consumption and world presentation.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
@@ -23,6 +23,11 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-14 — Component ripple rendering
+- [world72zdd and world72zde](docs/engine/boundary-coverage/world62.md#world72zde-component-ripple-rendering) connected the shared water surfaces, volume views and rotating ripple rows to pass 67. The three detailed component models now record.
+- Epoch 1059 still stopped before submission. One component model and the ordinary, billboard and array callbacks remain pending.
+- Focused release tests passed 971 with 17 ignored. Canonical reopen verified seven sites and regenerated the 00938B10 pseudo-C body.
 
 ### 2026-12-14 — Component shadow rendering
 - [world72zda through world72zdc](docs/engine/boundary-coverage/world62.md#world72zdc-component-shadow-draws) connected 003E85D0 to the shadow recorder and resolved the A87 component pool for mesh-only pass 67.

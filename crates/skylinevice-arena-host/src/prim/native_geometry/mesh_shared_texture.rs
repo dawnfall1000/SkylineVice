@@ -117,7 +117,9 @@ fn source(mem: &dyn TitleMemory, key: draws::SlotKey, kind: &DescKind) -> Result
     }))
 }
 
-pub(super) fn resolve(
+pub(in crate::native_geometry) use top_down::Pair as ShadowPair;
+
+pub(in crate::native_geometry) fn resolve(
     mem: &dyn TitleMemory,
     image: usize,
     key: draws::SlotKey,

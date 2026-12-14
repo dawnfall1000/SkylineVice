@@ -282,6 +282,8 @@ pub(crate) enum Source {
     MaterialImageBank,
     /// Single 2D view selected by the skinned cascade mesh stage.
     CascadeMeshImage,
+    /// MS1631 PC19CC..1A38 indexes the texture at +8C in each 90h ripple row.
+    CascadeRippleImages(u32),
     CascadePixelImages(u32),
     CascadePixelSamplers(u32),
     /// One mesh 1D view or four fragment 2D views (PS5996, PS2007/2008).
@@ -427,7 +429,8 @@ impl PlannedBinding {
     }
 
     fn explicit_image_bank(&self) -> bool {
-        matches!(self.source, Source::CascadePixelImages(_) | Source::CascadeMeshImage | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
+        matches!(self.source, Source::CascadeRippleImages(_) | Source::CascadePixelImages(_) | Source::CascadeMeshImage
+            | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_)
             | Source::ProxyImageBank | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_)
             | Source::FourLayerImageBank { .. } | Source::CaptureImageBank
             | Source::TerrainIndirection | Source::TerrainFeedback)
@@ -436,7 +439,7 @@ impl PlannedBinding {
     fn descriptor_count(&self) -> u32 {
         match self.source {
             Source::GlobalSamplers => state::SAMPLER_SLOTS,
-            Source::CascadePixelImages(count) | Source::CascadePixelSamplers(count) => count,
+            Source::CascadeRippleImages(count) | Source::CascadePixelImages(count) | Source::CascadePixelSamplers(count) => count,
             Source::MaterialImageBank => 5,
             Source::ModelCubeImageBank(count) => count,
             Source::ModelImageBank if self.stages == vk::ShaderStageFlags::FRAGMENT => 4,
@@ -656,7 +659,8 @@ fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::CascadePixelImages(_) | Source::CascadePixelSamplers(_) | Source::CascadeMeshImage | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
+                Source::CascadeRippleImages(_) | Source::CascadePixelImages(_) | Source::CascadePixelSamplers(_) | Source::CascadeMeshImage
+                | Source::MaterialImageBank | Source::ModelImageBank | Source::ModelCubeImageBank(_) | Source::ProxyImageBank
                 | Source::ProxyFlatImageBank(_) | Source::GrassImageBank(_)
                 | Source::FourLayerImageBank { .. } | Source::CaptureImageBank
                 | Source::TerrainIndirection | Source::TerrainFeedback =>
@@ -1388,6 +1392,10 @@ fn check_material_image_limits(plan: &BindPlan, limits: &vk::PhysicalDeviceLimit
         let dim = match (&b.source, b.stages) {
             (Source::CaptureImageBank, vk::ShaderStageFlags::COMPUTE) => ImageDim::D2,
             (Source::MaterialImageBank | Source::CascadeMeshImage, vk::ShaderStageFlags::MESH_EXT) => ImageDim::D2,
+            (Source::CascadeRippleImages(count), vk::ShaderStageFlags::MESH_EXT) => {
+                ensure!(*count != 0, "empty cascade ripple image bank at binding {}", b.binding);
+                ImageDim::D2
+            }
             (Source::CascadePixelImages(count), vk::ShaderStageFlags::FRAGMENT) => {
                 ensure!((1..=44).contains(count), "cascade image count {count}");
                 ImageDim::D2
@@ -2272,6 +2280,43 @@ mod tests {
         assert!(check_material_image_limits(&plan, &limits).is_err());
         limits.max_descriptor_set_sampled_images = 5;
         limits.max_per_stage_descriptor_sampled_images = 4;
+        assert!(check_material_image_limits(&plan, &limits).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn cascade_ripple_images_use_the_mesh_bank_count_and_flat_t32_views() -> Result<()> {
+        use sv_shader::{Comp, ImageDim};
+        let mut mesh = sampler_bank_stage();
+        mesh.stage = sv_shader::Stage::Mesh;
+        let dim = ImageDim::D2;
+        let mut array = desc(22, DescKind::SampledImage {
+            dim, arrayed: false, ms: false, comp: Comp::Float,
+        }, 0, vec![(0x10, true)], 0);
+        array.detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+        array.source.dynamic = true;
+        mesh.descriptors = vec![array];
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        let flags = vk::ShaderStageFlags::MESH_EXT;
+        let mut plan = plan(&user, &[], &[StageProgram { flags, lowered: &mesh, vertex_tables: vec![], user_end: 2 }])?;
+        assert!(matches!(plan.bindings[0].source, Source::Owner(_)));
+        plan.owner_claims.clear();
+        let limits = vk::PhysicalDeviceLimits {
+            max_descriptor_set_sampled_images: 4, max_per_stage_descriptor_sampled_images: 3, ..Default::default()
+        };
+        for count in [0, 1, 3, 4] {
+            plan.bindings[0].source = Source::CascadeRippleImages(count);
+            assert_eq!(signature(&plan).0[0].2, count);
+            assert_eq!(check_material_image_limits(&plan, &limits).is_ok(), matches!(count, 1 | 3));
+        }
+        plan.bindings[0].source = Source::CascadeRippleImages(2);
+        plan.bindings[0].stages = vk::ShaderStageFlags::FRAGMENT;
+        assert!(check_material_image_limits(&plan, &limits).is_err());
+        plan.bindings[0].stages = flags;
+        plan.bindings[0].detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 16, dim };
+        assert!(check_material_image_limits(&plan, &limits).is_err());
+        plan.bindings[0].detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim };
+        plan.bindings[0].kind = DescKind::SampledImage { dim, arrayed: true, ms: false, comp: Comp::Float };
         assert!(check_material_image_limits(&plan, &limits).is_err());
         Ok(())
     }

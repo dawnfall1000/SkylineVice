@@ -696,9 +696,9 @@ fn append_ripples<T>(
     Ok(())
 }
 
-fn bind_ripples(
+pub(in crate::native_geometry) fn bind_ripples(
     image: usize,
-    mem: &ImageMemory,
+    mem: &dyn TitleMemory,
     limits: &vk::PhysicalDeviceLimits,
     fields: &[(u32, draws::SlotKey); 2],
     bank: &mut Vec<NativeBinding>,
@@ -725,7 +725,7 @@ fn bind_ripples(
     Ok(writes)
 }
 
-fn ripple_view(mem: &ImageMemory, image: usize, texture: usize, id: u32) -> Result<NativeBinding> {
+fn ripple_view(mem: &dyn TitleMemory, image: usize, texture: usize, id: u32) -> Result<NativeBinding> {
     use sv_prim::startup_default_cells::{HEAP_BASE, stock_heap_index};
     use sv_core::startup_title_memory::read_title_memory;
     let pointer = |base: usize, offset| -> Result<usize> {
