@@ -1,0 +1,109 @@
+va	name	kind	comment
+001FCD50	RecordRetailComputeDispatch257_BindSlots	function	Inference: sets 4-5 resource slots then RecordScheduledItemComputeDispatch(ctx,257,1,1)+CbDispatch@001FD070; MV-08 gated by 0B3F2F50==1
+00208620	ProcessRetailScheduledComputePhaseBoundary_Candidate	function	Inference: huge; calls ProcessRetailScheduledComputeDeferredWork@0020B201 (29 live samples); callers MV-16 x2, tail of frame lighting, decal pass, phase-context end
+0023CC20	DeclareCurrentRenderStateAccess	function	Matches installer skylinevice_render_state_declare_current_access; calls ApplyRendererBackingOperation@0023CCC3
+00265D70	ScheduledComputeItemEmitAcb_265D70	function	inferred: ACB job emitter called by RunScheduledComputeItemJob; calls 00253390 x12
+002EC680	BindRetailShaderResourceTables	func	alias StateFlushSiteShBind; callee 085267F0 live 114
+002ECBF0	ReleaseStreamingResidencyAndRanges	func	existing name; PRT unmap/map, called via 083FA800 release lane (inferred)
+003C10B0	SetupViewCameraTanfHelper_3C10B0	function	inference: camera/viewport math helper (tanf, UpdateCameraConstantBinding, reads AmbientLiveUploadSemantic); no console calls
+0091B310	MainViewLightHistoryRayScenePass_91B310	function	inference: MV-14 step gated on B3EFB14, dispatches via 920B80; called from MainViewRenderPhase_ExecuteJob 036B50F0/036B5142 | alt name MainViewPassListRunner_Candidate (L19-names.tsv) | alt name MainViewRenderPhaseSubphaseRunner_Candidate (L31-names.tsv)
+0091D500	RecordAmbientCameraConstantPoolPublish_Candidate	func	Inference: reads g_ambientCameraConstantPool@0C032C40, 6 unnamed callers; role unconfirmed (L06)
+00926570	BindHalfResDepthTemporalAndExposureRing	function	inferred; MV-15 lighting call from 0369E590
+009296B0	PublishPerViewSceneBindings_View18	function	stub: mov edi,12h; call 9296F0
+009296D0	PublishPerViewSceneBindings_View10	function	stub: mov edi,0Ah; call 9296F0
+009296F0	PublishPerViewSceneBindings	function	inferred; stubs 9296D0(edi=10), 9296B0(edi=18)
+0092B880	BindSceneViewResourcesBlock_Thunk	function	call 92B890; mov al,1
+0092B890	BindSceneViewResourcesBlock	function	inferred sequence binder
+0092C0B0	FrameSceneBindingThunkA_92C0B0	function	thunk to 0092C0E0
+0092C0D0	FrameSceneBindingThunkB_92C0D0	function	thunk to 0092C0E0
+0092C0E0	PublishFrameSceneBindingBundle_92C0E0	function	Per-frame scene-binding bundle (calls Bind* publishers); L08 inference
+0092E5C0	PublishSharedTextureAtC036AA8	function	Publishes a1 texture at C036AA8 both domains; L08
+009318B0	PublishFixedColorTargetBankSlot	function	Publishes FixedColorTargetBankD51B960 slot at C036AB8; L08
+00931AD0	RenderPhaseSceneResourcesThunkA	function	thunk to 00931B10
+00931AF0	RenderPhaseSceneResourcesThunkB	function	thunk to 00931B10
+009335C0	ClearLaserLightSlots_9335C0	function	Laser-light slot clears; inference L08
+009339C0	PhaseFrameSetupHelper_9339C0	function	inferred: called by ~14 phase job bodies
+0093C170	DepthStagePassCb83_93C170	function	wrapper id 83
+00A022B0	RenderWaterRowDispatch_Candidate	function	Inference: 120KB caller of 01170AE0, entered from 066A1930
+00C8C3A0	PerFrameCameraLightResourceUpdate_C8C3A0	function	inferred: CPU frame update; sole caller sub_625A420 (callback 042D05E8); calls ActivateViewportCore, ComputeDerivedCameraMatrices, PackLightCpuNumericAndLegacyResources
+01170AE0	RenderWaterRowBuilder_Candidate	function	Inference: water-row AVX builder called from A022B0; publishes via 011758B0
+011E2EE0	RenderPhaseBeginFenceGate	function	Calls DcbWaitFrameEpochAndTicket; called by BeginRetailEffectRenderPassJob (011E1259) and BeginRenderPhaseJob (011F6161). Inference.
+011F2AD0	PuddleDetectComputePrepAndDispatch	function	inference: uses g_PuddleDetectCSEffect, dispatches via 00920B80; called twice from RenderPhaseType42_ExecuteJob
+011F9F10	RunVisibilityComputePhaseJob_67	function	Job type 67; not in S5 job_table. Existing name RunVisibilityComputePhaseA_Job; alias.
+01203FF0	FlushRenderPhaseFrameConstants_1203FF0	function	inferred: weak-cell/dirty-mask frame constant tail; name from chunk15.md
+0120B340	RenderPhaseType14_ExecuteJob	func	already named; job_table.rs:34 family FIRSTPERSON-WEAPON (unverified)
+0120F290	RenderPhaseType14_HelperRetargetAndDispatch_120F290	function	inferred: helper of RenderPhaseType14_ExecuteJob 0120B340, CbDispatch @0120FAFC
+013397C0	PostDofAndTemporalComputeStage	function	Inference: called from RenderFrameWithTemporalReconstruction PO-06/PO-13, issues 3 compute items via 00920B80
+01367FE0	TransientBufferViewBinder_01367FE0	function	live caller of 00090C10 (9 samples); unnamed, inferred
+0164DB80	BindRetailStandardRdpSharedResources	function	existing
+01917610	EnqueueVisibilityPhase2Jobs_FGVIS	function	Enqueuer for job types 68-82 (job_table.rs enqueue_fn). Inference from table.
+019784F0	LiveConstantPublisher_019784F0	function	live caller of 00090520 (29 samples); unnamed, inferred | alt name RecordSkyDomePass (L36-names.tsv)
+0197DD10	StageRetailPedSkinningWorkspaceUpdates	function	name from retail-1.0-symbols.tsv; absent from names.tsv
+02077E80	RenderPhaseJob_2077E80	function	inferred phase job body; live executing | alt name ScheduledComputeSharedPass_2077E80 (L30-names.tsv)
+02080E80	DepthStagePassCb84_2080E80	function	wrapper id 84
+02080EC0	RenderPhaseJob_2080EC0	function	inferred phase job body; live executing | alt name PrepareRenderPhaseCameraStateThunkCaller (L15-names.tsv) | alt name DepthPyramidOrWaterHistoryStage_2080EC0 (L30-names.tsv)
+021E5EE0	VisibilityComputeJob_021E5EE0	function	live caller of 000AF2A0 (79 samples); unnamed, inferred
+023FD850	WeatheringStageById_23FD850	function	inferred; id 11/43
+02606350	DrawProxyEffectTemporalAAConsumer	function	inferred: proxy draw body consuming TemporalAA@0BF0E2D0 effect; low confidence
+02AB5370	RecordRectanglePassDraw_2AB5370	function	inference: live caller of ApplyRetailRectanglePassAndDrawState (5 samples)
+02BDBEB0	ScheduledComputeResourceAccessAndSubmit_Candidate	func	per-item access flags + ACB span submit; callers BuildScheduledComputeItemBatches/AcbDispatchScheduledComputeBatch (inferred)
+02D47B30	MainViewComputeItemGroup_Candidate	func	compute item group dispatch emitter called from MainViewRenderPhase_ExecuteJob MV-09 and 0091B310 (inferred)
+02D73FB0	RenderPhaseType18_ExecuteJobThunk	function	already named in comments; thunk to 02D73FC0
+02E39BA0	MainViewRayScenePassCompute_Candidate	func	pass body: targets+ray scene binds+3 scheduled dispatches (inferred from callees)
+02F902E0	DecalFamilyIndirectDispatchPass_Candidate	function	inference: dispatch at 02F9193D, caller 0091B310 in MainView
+03073BE0	RenderPhaseType14_ComputeAndTargetsBody	func	Proposed: sub_3073BE0 body called from RenderPhaseType14_ExecuteJob@0120B7AF; 7 live compute dispatch sites. Inference from callee mix.
+03141710	BillboardDepthHelper_Job79_Candidate	function	inference: sole live caller job 79 011E9820
+03256CA0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob_Thunk	function	inferred static thunk into 03256CB0 (low)
+034EC500	PooledObjectRelease_Candidate	function	Inference: pool bitmap clear, vtable 9FAA5C0, TLS frees
+038B0000	SceneModelDrawSubmit_38B0000	function	inferred: called from SelectProxyDrawableDrawPath and carried-model draws
+038B07D0	SceneModelDrawTail_38B07D0	function	inferred: draw tail of 038B0000
+04387910	AmprAmmCommandBufferConstructorThunk	function	already named
+0625A420	FrameCallback_CallsC8C3A0	function	thunk: calls sub_C8C3A0, returns 1; data ref 042D05E8
+0628CB60	CallStageRetailPedSkinningWorkspaceUpdatesThunk	function	13-byte thunk calling 0197DD10 at 0628CB76; indirect entry (inference)
+062D1250	MainViewAuxJob_62D1250	function	aux compute job body called from RecordMainViewConditionalAuxiliaryPasses 06519FF0; one scheduled compute dispatch (inference)
+062D1EC0	MainViewAuxJob_62D1EC0	function	aux compute job body of 06519FF0; compute dispatch 062D23C1 live
+062D2C90	MainViewAuxJob_62D2C90	function	aux indirect-compute job body of 06519FF0 via DcbDispatchIndirectWithStateFlush
+06317AD0	RecordProbeScenePrepCompute_6317AD0	function	MV-09 seq144/150 probe pre-dispatch compute stage before RecordIndirectProbeDispatch280; resources 0B3F2388/2390/2370/29F8/2920/2928; INFERRED role (low)
+0631DBA0	RecordLaserProbeIndirectTail	function	MV-10 seq159/166 closing indirect compute of probe block after RecordLaserProbeSceneIndirectDispatch; 2 DcbDispatchIndirectWithStateFlush; INFERRED role (low)
+0634F130	RecordIndirectComputeBatch_Candidate	function	inference: static caller of RecordContextIndirectComputeDispatch 0634F84F
+06382980	RecordRetailCameraDispatchPass_Candidate	function	L20: inference; sub_6382980 called from 01367FE0, issues CbDispatch x2 sites, 00920B80 dispatch record
+063C4670	RecordMainViewComputeDispatchPass_Candidate	function	L20: inference; MV-08/MV-10 passlist x4 each + ambient classifier phase18; 1 CbDispatch site 063C5052
+063C7780	RecordMainViewRetailInstancedDraw_Candidate	function	L20: inference; MV-15 x16; EmitRetailInstancedIndexedDraw site 063C7B34
+063D2C30	RecordDecalHitDetectionCompute_Candidate	function	L20: inference; sole caller ProcessDecalHitDetectionPass_Candidate 03180380
+063D4560	RecordMainViewLightingComputeDispatch_Candidate	function	L20: inference; MV-08 seq 97/98, CbDispatch site 063D478C
+063D4AF0	MainViewTiledDrawCaller_63D4AF0	function	inference: live caller of 0006B7D0 from MainViewRenderPhase_ExecuteJob
+063EF260	ClearTlsContextShUserDataWord	func	existing
+06413A30	RecordRetailRtSceneComputePrep	func	MV-10 RT bank compute prep (existing)
+064241B0	MainViewMv09ConstantRow11ComputeDispatch	func	inferred: binds constant row 11 + BE454xx slots, one dispatch; called twice from MainView 036A8A8C/AA8
+064252B0	RunParticleAmbientShellCompute	func	called from RenderPhase36 03180380 (static)
+06426CB0	ParticleAmbientShellComputeHelper	func	inferred: called from 064252B0, one scheduled dispatch
+06427780	ScatteringTransmittanceComputeA_RedDotJob	function	Inferred: scattering/transmittance system compute recorder, 6 dispatches, called from 03256CB0
+06429F00	RecordScatteringTransmittanceComputeStageA	function	Existing name RecordPostFxComputeStageA likely misleading: uses g_ScatteringTransmittanceSystemEffect
+0642A860	RecordScatteringTransmittanceComputeStageB	function	Existing name RecordPostFxComputeStageB likely misleading; indirect dispatch
+0642B830	ScatteringTransmittanceComputeB_RedDotJob	function	Inferred: scattering effect compute pass, called from 03256CB0
+06439800	DispatchTiledComputeGroupsAndRollover	function	Group-count wrapper over 00920B80 with ring wait; 7 callers in MainViewRenderPhase_ExecuteJob
+0643B3A0	RecordCascadeShadowCompositeStage123	function	Inferred: first of two sequential composite classification kernels (cascade_record.rs:1724)
+0643BEE0	RecordCascadeShadowCompositeStage124	function	Inferred: second kernel, 5 dispatches
+06445EB0	TerrainVT_ClearFeedbackImage	function	tail-jumped from UpdateTerrainVirtualTextureState 0354A323; inference
+0647AF00	MainViewLightingGroupPass_MV16	function	inference: large MainView lighting-group pass; role unresolved
+06490F70	WeatheringPassCb43_6490F70	function	wrapper id 43
+064912F0	PhaseType60PassCb_64912F0	function	wrapper
+064AB0F0	RecordSubsurfaceScatterCompute_A	function	uses g_SubsurfacescatterEffect; inference
+064AB6C0	RecordSubsurfaceScatterCompute_B	function	uses g_SubsurfacescatterEffect; inference
+064ABF40	RecordMainViewLightingGroupDispatchA	function	inference: MV-15/16 lighting helper, caller 0369E590
+064ACBD0	RecordMainViewLightingGroupDispatchB	function	inference: sibling of 064ABF40
+065082A0	RecordLightingWeatheringTailDispatch	function	inference: called by RenderFrameLightingAndWeatheringTail
+067A2A00	CameraUpdateCallback	function	inferred: data-ref root 04293AC5; calls 06ABC670
+069966C0	SetupCameraViewportBlock	function	inferred: fills viewport defaults/extent and calls UpdateRendererForActiveCamera; callers 040EC790, 06ABC670
+06ABC670	UpdateCameraViewFrameState	function	inferred: large per-camera CPU update, called by 067A2A00; no console calls
+07D12840	DrawAlternateShadowOwner	function	named in pseudoc/comments but sub_ in funcs.tsv
+0816D650	RecordRetailRectanglePassMainViewHelper_816D650	function	inferred: rectangle pass recorder; callers MainViewRenderPhase MV-15/16, RecordBloomPass, SecondaryTemporalReconstruction; callees ApplyRetailRectanglePassAndDrawState, ResolveRetailTechniquePassAndRecipe
+08216ED0	ParticleAmbientShellComputeRecord_8216ED0	function	called by RunParticleAmbientShellCompute
+084E2CB0	ApplyModelPassTechniqueBindings	function	inference: loops passes calling ApplyEffectTechniqueBindingsToContext
+084E4C80	RenderOwnerSetup_Candidate	function	live caller (27 samples) of RendererInitialize_Candidate 085434B0
+08517CA0	InitializeAgcDeviceState	function	already named; caller of 03E47C10, calls.tsv 085434B0 only
+0854F7D0	AcbIf_SetShUserDataDword	function	already named
+08BD10E0	FrameGraphSubmitJob_08BD10E0	function	calls SubmitRendererCommandSpan via 08BD24D2 (tests); inferred
+08D39F90	DrawRetailMeshBatchWithCameraFlush	function	kept; unique static caller of 0012B530 (calls.tsv)
+08F26700	DispatchAgcToolkitComputeKernel	function	already named in renderer-map chunk30; sub_ in funcs.tsv
+0F334398	WaterSceneReceiverVtable_Slot50_RenderWaterViewTilesAndScene	global	data pointer to 062D79C0; receiver vtable 0A34E100 slot +0x50 per world62.md:1380

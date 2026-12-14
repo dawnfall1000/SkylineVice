@@ -1,0 +1,2 @@
+va	name	kind	comment
+08517CA0	InitializeAgcDeviceState	function	already named; caller of 03E47C10, calls.tsv 085434B0 only

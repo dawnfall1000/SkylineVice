@@ -1,0 +1,3 @@
+va	name	kind	comment
+0628CB60	CallStageRetailPedSkinningWorkspaceUpdatesThunk	function	13-byte thunk calling 0197DD10 at 0628CB76; indirect entry (inference)
+0197DD10	StageRetailPedSkinningWorkspaceUpdates	function	name from retail-1.0-symbols.tsv; absent from names.tsv

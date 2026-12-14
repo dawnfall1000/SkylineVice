@@ -1,0 +1,9 @@
+va	name	kind	comment
+02077E80	ScheduledComputeSharedPass_2077E80	function	inferred: phase-type-60 scheduled compute
+02080EC0	DepthPyramidOrWaterHistoryStage_2080EC0	function	inferred; id 83/84
+023FD850	WeatheringStageById_23FD850	function	inferred; id 11/43
+08216ED0	ParticleAmbientShellComputeRecord_8216ED0	function	called by RunParticleAmbientShellCompute
+0093C170	DepthStagePassCb83_93C170	function	wrapper id 83
+02080E80	DepthStagePassCb84_2080E80	function	wrapper id 84
+064912F0	PhaseType60PassCb_64912F0	function	wrapper
+06490F70	WeatheringPassCb43_6490F70	function	wrapper id 43

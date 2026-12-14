@@ -1,0 +1,6 @@
+va	name	kind	comment
+06382980	RecordRetailCameraDispatchPass_Candidate	function	L20: inference; sub_6382980 called from 01367FE0, issues CbDispatch x2 sites, 00920B80 dispatch record
+063C4670	RecordMainViewComputeDispatchPass_Candidate	function	L20: inference; MV-08/MV-10 passlist x4 each + ambient classifier phase18; 1 CbDispatch site 063C5052
+063C7780	RecordMainViewRetailInstancedDraw_Candidate	function	L20: inference; MV-15 x16; EmitRetailInstancedIndexedDraw site 063C7B34
+063D2C30	RecordDecalHitDetectionCompute_Candidate	function	L20: inference; sole caller ProcessDecalHitDetectionPass_Candidate 03180380
+063D4560	RecordMainViewLightingComputeDispatch_Candidate	function	L20: inference; MV-08 seq 97/98, CbDispatch site 063D478C

@@ -1,0 +1,9 @@
+va	name	kind	comment
+0092C0E0	PublishFrameSceneBindingBundle_92C0E0	function	Per-frame scene-binding bundle (calls Bind* publishers); L08 inference
+0092E5C0	PublishSharedTextureAtC036AA8	function	Publishes a1 texture at C036AA8 both domains; L08
+009318B0	PublishFixedColorTargetBankSlot	function	Publishes FixedColorTargetBankD51B960 slot at C036AB8; L08
+009335C0	ClearLaserLightSlots_9335C0	function	Laser-light slot clears; inference L08
+0092C0B0	FrameSceneBindingThunkA_92C0B0	function	thunk to 0092C0E0
+0092C0D0	FrameSceneBindingThunkB_92C0D0	function	thunk to 0092C0E0
+00931AD0	RenderPhaseSceneResourcesThunkA	function	thunk to 00931B10
+00931AF0	RenderPhaseSceneResourcesThunkB	function	thunk to 00931B10

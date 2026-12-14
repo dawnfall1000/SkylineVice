@@ -1,0 +1,3 @@
+va	name	kind	comment
+03073BE0	RenderPhaseType14_ComputeAndTargetsBody	func	Proposed: sub_3073BE0 body called from RenderPhaseType14_ExecuteJob@0120B7AF; 7 live compute dispatch sites. Inference from callee mix.
+0120B340	RenderPhaseType14_ExecuteJob	func	already named; job_table.rs:34 family FIRSTPERSON-WEAPON (unverified)

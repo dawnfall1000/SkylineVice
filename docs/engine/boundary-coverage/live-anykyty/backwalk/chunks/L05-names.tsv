@@ -1,0 +1,3 @@
+va	name	kind	comment
+003C10B0	SetupViewCameraTanfHelper_3C10B0	function	inference: camera/viewport math helper (tanf, UpdateCameraConstantBinding, reads AmbientLiveUploadSemantic); no console calls
+0091B310	MainViewLightHistoryRayScenePass_91B310	function	inference: MV-14 step gated on B3EFB14, dispatches via 920B80; called from MainViewRenderPhase_ExecuteJob 036B50F0/036B5142

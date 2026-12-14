@@ -1,0 +1,3 @@
+va	name	kind	comment
+038B07D0	SceneModelDrawTail_38B07D0	function	inferred: draw tail of 038B0000
+038B0000	SceneModelDrawSubmit_38B0000	function	inferred: called from SelectProxyDrawableDrawPath and carried-model draws

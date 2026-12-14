@@ -1,0 +1,4 @@
+va	name	kind	comment
+069966C0	SetupCameraViewportBlock	function	inferred: fills viewport defaults/extent and calls UpdateRendererForActiveCamera; callers 040EC790, 06ABC670
+06ABC670	UpdateCameraViewFrameState	function	inferred: large per-camera CPU update, called by 067A2A00; no console calls
+067A2A00	CameraUpdateCallback	function	inferred: data-ref root 04293AC5; calls 06ABC670

@@ -1,0 +1,5 @@
+va	name	kind	comment
+009339C0	PhaseFrameSetupHelper_9339C0	function	inferred: called by ~14 phase job bodies
+0164DB80	BindRetailStandardRdpSharedResources	function	existing
+02080EC0	RenderPhaseJob_2080EC0	function	inferred phase job body; live executing
+02077E80	RenderPhaseJob_2077E80	function	inferred phase job body; live executing

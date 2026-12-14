@@ -1,0 +1,5 @@
+va	name	kind	comment
+06445EB0	TerrainVT_ClearFeedbackImage	function	tail-jumped from UpdateTerrainVirtualTextureState 0354A323; inference
+0647AF00	MainViewLightingGroupPass_MV16	function	inference: large MainView lighting-group pass; role unresolved
+064AB0F0	RecordSubsurfaceScatterCompute_A	function	uses g_SubsurfacescatterEffect; inference
+064AB6C0	RecordSubsurfaceScatterCompute_B	function	uses g_SubsurfacescatterEffect; inference

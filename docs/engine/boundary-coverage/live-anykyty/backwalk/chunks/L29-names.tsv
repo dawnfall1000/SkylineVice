@@ -1,0 +1,5 @@
+va	name	kind	comment
+0816D650	RecordRetailRectanglePassMainViewHelper_816D650	function	inferred: rectangle pass recorder; callers MainViewRenderPhase MV-15/16, RecordBloomPass, SecondaryTemporalReconstruction; callees ApplyRetailRectanglePassAndDrawState, ResolveRetailTechniquePassAndRecipe
+02D73FB0	RenderPhaseType18_ExecuteJobThunk	function	already named in comments; thunk to 02D73FC0
+08F26700	DispatchAgcToolkitComputeKernel	function	already named in renderer-map chunk30; sub_ in funcs.tsv
+07D12840	DrawAlternateShadowOwner	function	named in pseudoc/comments but sub_ in funcs.tsv

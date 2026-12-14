@@ -1,0 +1,3 @@
+va	name	kind	comment
+0634F130	RecordIndirectComputeBatch_Candidate	function	inference: static caller of RecordContextIndirectComputeDispatch 0634F84F
+0854F7D0	AcbIf_SetShUserDataDword	function	already named

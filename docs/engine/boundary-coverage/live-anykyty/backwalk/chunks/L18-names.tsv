@@ -1,0 +1,2 @@
+va	name	kind	comment
+013397C0	PostDofAndTemporalComputeStage	function	Inference: called from RenderFrameWithTemporalReconstruction PO-06/PO-13, issues 3 compute items via 00920B80

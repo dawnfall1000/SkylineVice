@@ -1,0 +1,5 @@
+va	name	kind	comment
+02BDBEB0	ScheduledComputeResourceAccessAndSubmit_Candidate	func	per-item access flags + ACB span submit; callers BuildScheduledComputeItemBatches/AcbDispatchScheduledComputeBatch (inferred)
+02D47B30	MainViewComputeItemGroup_Candidate	func	compute item group dispatch emitter called from MainViewRenderPhase_ExecuteJob MV-09 and 0091B310 (inferred)
+02E39BA0	MainViewRayScenePassCompute_Candidate	func	pass body: targets+ray scene binds+3 scheduled dispatches (inferred from callees)
+0091B310	MainViewRenderPhaseSubphaseRunner_Candidate	func	sole static caller 0369E590; calls 02D47B30, 02E39BA0, 02F902E0 (inferred)

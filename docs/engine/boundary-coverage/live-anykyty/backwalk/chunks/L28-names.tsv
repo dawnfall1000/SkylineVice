@@ -1,0 +1,3 @@
+va	name	kind	comment
+00C8C3A0	PerFrameCameraLightResourceUpdate_C8C3A0	function	inferred: CPU frame update; sole caller sub_625A420 (callback 042D05E8); calls ActivateViewportCore, ComputeDerivedCameraMatrices, PackLightCpuNumericAndLegacyResources
+0625A420	FrameCallback_CallsC8C3A0	function	thunk: calls sub_C8C3A0, returns 1; data ref 042D05E8

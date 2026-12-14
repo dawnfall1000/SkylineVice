@@ -1,0 +1,3 @@
+va	name	kind	comment
+01203FF0	FlushRenderPhaseFrameConstants_1203FF0	function	inferred: weak-cell/dirty-mask frame constant tail; name from chunk15.md
+0120F290	RenderPhaseType14_HelperRetargetAndDispatch_120F290	function	inferred: helper of RenderPhaseType14_ExecuteJob 0120B340, CbDispatch @0120FAFC

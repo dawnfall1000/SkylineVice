@@ -1,0 +1,4 @@
+va	name	kind	comment
+011E2EE0	RenderPhaseBeginFenceGate	function	Calls DcbWaitFrameEpochAndTicket; called by BeginRetailEffectRenderPassJob (011E1259) and BeginRenderPhaseJob (011F6161). Inference.
+01917610	EnqueueVisibilityPhase2Jobs_FGVIS	function	Enqueuer for job types 68-82 (job_table.rs enqueue_fn). Inference from table.
+011F9F10	RunVisibilityComputePhaseJob_67	function	Job type 67; not in S5 job_table. Existing name RunVisibilityComputePhaseA_Job; alias.

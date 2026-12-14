@@ -1,0 +1,5 @@
+va	name	kind	comment
+062D1250	MainViewAuxJob_62D1250	function	aux compute job body called from RecordMainViewConditionalAuxiliaryPasses 06519FF0; one scheduled compute dispatch (inference)
+062D1EC0	MainViewAuxJob_62D1EC0	function	aux compute job body of 06519FF0; compute dispatch 062D23C1 live
+062D2C90	MainViewAuxJob_62D2C90	function	aux indirect-compute job body of 06519FF0 via DcbDispatchIndirectWithStateFlush
+0F334398	WaterSceneReceiverVtable_Slot50_RenderWaterViewTilesAndScene	global	data pointer to 062D79C0; receiver vtable 0A34E100 slot +0x50 per world62.md:1380

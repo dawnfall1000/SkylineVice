@@ -1,0 +1,5 @@
+va	name	kind	comment
+064ABF40	RecordMainViewLightingGroupDispatchA	function	inference: MV-15/16 lighting helper, caller 0369E590
+064ACBD0	RecordMainViewLightingGroupDispatchB	function	inference: sibling of 064ABF40
+065082A0	RecordLightingWeatheringTailDispatch	function	inference: called by RenderFrameLightingAndWeatheringTail
+084E2CB0	ApplyModelPassTechniqueBindings	function	inference: loops passes calling ApplyEffectTechniqueBindingsToContext

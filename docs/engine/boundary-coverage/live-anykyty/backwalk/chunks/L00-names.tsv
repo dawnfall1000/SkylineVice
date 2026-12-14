@@ -1,0 +1,3 @@
+va	name	kind	comment
+02AB5370	RecordRectanglePassDraw_2AB5370	function	inference: live caller of ApplyRetailRectanglePassAndDrawState (5 samples)
+063D4AF0	MainViewTiledDrawCaller_63D4AF0	function	inference: live caller of 0006B7D0 from MainViewRenderPhase_ExecuteJob

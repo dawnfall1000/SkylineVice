@@ -1,0 +1,4 @@
+va	name	kind	comment
+001FCD50	RecordRetailComputeDispatch257_BindSlots	function	Inference: sets 4-5 resource slots then RecordScheduledItemComputeDispatch(ctx,257,1,1)+CbDispatch@001FD070; MV-08 gated by 0B3F2F50==1
+00208620	ProcessRetailScheduledComputePhaseBoundary_Candidate	function	Inference: huge; calls ProcessRetailScheduledComputeDeferredWork@0020B201 (29 live samples); callers MV-16 x2, tail of frame lighting, decal pass, phase-context end
+0023CC20	DeclareCurrentRenderStateAccess	function	Matches installer skylinevice_render_state_declare_current_access; calls ApplyRendererBackingOperation@0023CCC3

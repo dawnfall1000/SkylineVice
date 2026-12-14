@@ -1,0 +1,3 @@
+va	name	kind	comment
+06317AD0	RecordProbeScenePrepCompute_6317AD0	function	MV-09 seq144/150 probe pre-dispatch compute stage before RecordIndirectProbeDispatch280; resources 0B3F2388/2390/2370/29F8/2920/2928; INFERRED role (low)
+0631DBA0	RecordLaserProbeIndirectTail	function	MV-10 seq159/166 closing indirect compute of probe block after RecordLaserProbeSceneIndirectDispatch; 2 DcbDispatchIndirectWithStateFlush; INFERRED role (low)

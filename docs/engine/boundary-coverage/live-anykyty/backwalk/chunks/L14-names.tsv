@@ -1,0 +1,2 @@
+va	name	kind	comment
+08D39F90	DrawRetailMeshBatchWithCameraFlush	function	kept; unique static caller of 0012B530 (calls.tsv)

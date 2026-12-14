@@ -1,0 +1,4 @@
+va	name	kind	comment
+01170AE0	RenderWaterRowBuilder_Candidate	function	Inference: water-row AVX builder called from A022B0; publishes via 011758B0
+00A022B0	RenderWaterRowDispatch_Candidate	function	Inference: 120KB caller of 01170AE0, entered from 066A1930
+034EC500	PooledObjectRelease_Candidate	function	Inference: pool bitmap clear, vtable 9FAA5C0, TLS frees

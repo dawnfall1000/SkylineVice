@@ -1,0 +1,2 @@
+va	name	kind	comment
+0091D500	RecordAmbientCameraConstantPoolPublish_Candidate	func	Inference: reads g_ambientCameraConstantPool@0C032C40, 6 unnamed callers; role unconfirmed (L06)

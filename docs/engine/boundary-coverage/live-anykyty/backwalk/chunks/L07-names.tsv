@@ -1,0 +1,7 @@
+va	name	kind	comment
+926570	BindHalfResDepthTemporalAndExposureRing	function	inferred; MV-15 lighting call from 0369E590
+9296F0	PublishPerViewSceneBindings	function	inferred; stubs 9296D0(edi=10), 9296B0(edi=18)
+9296D0	PublishPerViewSceneBindings_View10	function	stub: mov edi,0Ah; call 9296F0
+9296B0	PublishPerViewSceneBindings_View18	function	stub: mov edi,12h; call 9296F0
+92B880	BindSceneViewResourcesBlock_Thunk	function	call 92B890; mov al,1
+92B890	BindSceneViewResourcesBlock	function	inferred sequence binder

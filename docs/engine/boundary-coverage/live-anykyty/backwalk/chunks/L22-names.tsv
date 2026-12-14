@@ -1,0 +1,8 @@
+va	name	kind	comment
+06427780	ScatteringTransmittanceComputeA_RedDotJob	function	Inferred: scattering/transmittance system compute recorder, 6 dispatches, called from 03256CB0
+0642B830	ScatteringTransmittanceComputeB_RedDotJob	function	Inferred: scattering effect compute pass, called from 03256CB0
+06439800	DispatchTiledComputeGroupsAndRollover	function	Group-count wrapper over 00920B80 with ring wait; 7 callers in MainViewRenderPhase_ExecuteJob
+0643B3A0	RecordCascadeShadowCompositeStage123	function	Inferred: first of two sequential composite classification kernels (cascade_record.rs:1724)
+0643BEE0	RecordCascadeShadowCompositeStage124	function	Inferred: second kernel, 5 dispatches
+06429F00	RecordScatteringTransmittanceComputeStageA	function	Existing name RecordPostFxComputeStageA likely misleading: uses g_ScatteringTransmittanceSystemEffect
+0642A860	RecordScatteringTransmittanceComputeStageB	function	Existing name RecordPostFxComputeStageB likely misleading; indirect dispatch

@@ -1,0 +1,5 @@
+va	name	kind	comment
+019784F0	LiveConstantPublisher_019784F0	function	live caller of 00090520 (29 samples); unnamed, inferred
+021E5EE0	VisibilityComputeJob_021E5EE0	function	live caller of 000AF2A0 (79 samples); unnamed, inferred
+01367FE0	TransientBufferViewBinder_01367FE0	function	live caller of 00090C10 (9 samples); unnamed, inferred
+08BD10E0	FrameGraphSubmitJob_08BD10E0	function	calls SubmitRendererCommandSpan via 08BD24D2 (tests); inferred

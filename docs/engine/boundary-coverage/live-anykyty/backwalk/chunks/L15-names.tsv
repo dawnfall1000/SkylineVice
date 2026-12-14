@@ -1,0 +1,3 @@
+va	name	kind	comment
+011F2AD0	PuddleDetectComputePrepAndDispatch	function	inference: uses g_PuddleDetectCSEffect, dispatches via 00920B80; called twice from RenderPhaseType42_ExecuteJob
+02080EC0	PrepareRenderPhaseCameraStateThunkCaller	function	inference: live caller of PrepareRenderPhaseCameraState (020810EF)

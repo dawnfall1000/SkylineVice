@@ -1,0 +1,6 @@
+va	name	kind	comment
+063EF260	ClearTlsContextShUserDataWord	func	existing
+06413A30	RecordRetailRtSceneComputePrep	func	MV-10 RT bank compute prep (existing)
+064241B0	MainViewMv09ConstantRow11ComputeDispatch	func	inferred: binds constant row 11 + BE454xx slots, one dispatch; called twice from MainView 036A8A8C/AA8
+064252B0	RunParticleAmbientShellCompute	func	called from RenderPhase36 03180380 (static)
+06426CB0	ParticleAmbientShellComputeHelper	func	inferred: called from 064252B0, one scheduled dispatch

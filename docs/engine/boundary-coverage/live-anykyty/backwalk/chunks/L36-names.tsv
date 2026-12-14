@@ -1,0 +1,3 @@
+va	name	kind	comment
+019784F0	RecordSkyDomePass	function	inferred: uses g_SkyDomeEffect+3176/3184, BindRenderConfigurationToContext, dispatch via 00920B80; callers 03256CB0, 02D73FC0, 064729A0, 06476E80
+03256CA0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob_Thunk	function	inferred static thunk into 03256CB0 (low)

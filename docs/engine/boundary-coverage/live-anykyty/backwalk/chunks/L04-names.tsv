@@ -1,0 +1,3 @@
+va	name	kind	comment
+002ECBF0	ReleaseStreamingResidencyAndRanges	func	existing name; PRT unmap/map, called via 083FA800 release lane (inferred)
+002EC680	BindRetailShaderResourceTables	func	alias StateFlushSiteShBind; callee 085267F0 live 114
