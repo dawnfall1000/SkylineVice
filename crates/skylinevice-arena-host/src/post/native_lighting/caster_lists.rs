@@ -55,6 +55,81 @@ struct Sink<'a, 'ctx> {
     pending: BTreeMap<(u32, usize), (usize, String)>,
     empty: usize,
 }
+impl Sink<'_, '_> {
+    fn components(&mut self, obj: usize, p: DrawParams) -> Result<usize> {
+        use super::cascade_proxy::{self, Work};
+        ensure!(
+            (23..=26).contains(&p.job),
+            "unsupported component job {}",
+            p.job
+        );
+        let state = thread_render_state::current().context("missing component state")?;
+        let profile = self.mem.u8_at(state + 0x125d2)?;
+        let mut work =
+            cascade_proxy::caster(self.ctx, self.mem, obj, p.to_bytes(), self.camera, profile)?;
+        let targets = std::slice::from_ref(self.target);
+        // Each 0637A2EF iteration is an independent component draw. Retain
+        // every pass of a model together. The slice still fails on any gap.
+        let mut packets = Vec::new();
+        let mut pending = Vec::new();
+        for batch in &mut work {
+            let Work::Components(models) = batch else {
+                pending.push(format!("{batch:x?}"));
+                continue;
+            };
+            for (model, result) in models {
+                match result {
+                    Ok(draws) => {
+                        draws.caster_pipelines(self.fixed, targets);
+                        if draws
+                            .packets
+                            .iter()
+                            .all(|p| p.storage.is_some() && p.pipeline.is_some())
+                        {
+                            packets.append(&mut draws.packets);
+                        } else {
+                            pending.push(format!("item={} {draws:x?}", model.item));
+                        }
+                    }
+                    Err(e) => pending.push(format!("item={} {e:#}", model.item)),
+                }
+            }
+        }
+        if packets.is_empty() {
+            ensure!(
+                pending.is_empty(),
+                "incomplete caster components {pending:?}"
+            );
+            return Ok(0);
+        }
+        let command = *self
+            .ctx
+            .segment()
+            .context("missing caster component segment")?;
+        let (draws, _) = crate::native_geometry::depth_lists::cascade_draw::record(
+            services::job_env()?.image,
+            command,
+            &mut packets,
+            targets,
+            self.raw,
+        )?;
+        self.recorded += draws;
+        super::log_once("caster-components", || {
+            format!(
+                "slice={} job={} profile={profile} component_draws={draws} pending_models={} recorded, submission pending",
+                self.slice,
+                p.job,
+                pending.len()
+            )
+        });
+        ensure!(
+            pending.is_empty(),
+            "incomplete caster components {pending:?}"
+        );
+        Ok(draws)
+    }
+}
+
 impl NativeListSink for Sink<'_, '_> {
     fn begin_stage(&mut self, _: &WorldListCall, _: StageContext) -> Result<()> {
         Ok(())
@@ -85,6 +160,11 @@ impl NativeListSink for Sink<'_, '_> {
         let p = inv.params;
         let obj = inv.proxy as usize;
         let selected = match f {
+            0x003e85d0 => match self.components(obj, p) {
+                Ok(0) => None,
+                Ok(_) => return Ok(ProxyOutcome::Recorded),
+                Err(error) => Some(format!("{error:#}")),
+            },
             0x063487d0 => match caster_array::select(m, self.tls, obj, p.kind, self.offset)? {
                 None => None,
                 Some(s) => {

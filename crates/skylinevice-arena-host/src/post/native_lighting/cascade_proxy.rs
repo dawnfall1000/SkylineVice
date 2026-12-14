@@ -68,14 +68,22 @@ fn select(m: &dyn TitleMemory, object: usize, params: [u8; 48]) -> Result<Option
         return Ok(None);
     }
     let lane = (u32::from(params[9]) & 31).trailing_zeros() as u8;
-    let lod = lane.max(m.u8_at(object + 0x2ec)?);
+    let mode = m.u16_at(object + 0xac0)?;
+    let job = u32::from_le_bytes(params[..4].try_into()?);
+    // 0637A02E selects the other component state for the shadow jobs.
+    let base = if (23..=26).contains(&job) && mode & 10 == 10 {
+        0x8f8
+    } else {
+        0x220
+    };
+    let lod = lane.max(m.u8_at(object + base + 0xcc)?);
     Ok(Some(Batch {
         object,
         source,
         lod,
         count: m.u32_at(source + 0x1c)? as i32,
         flags: m.u8_at(source + 0x54)?,
-        mode: m.u16_at(object + 0xac0)?,
+        mode,
         params,
     }))
 }
@@ -99,12 +107,15 @@ fn components(
     m: &dyn TitleMemory,
     tls: usize,
     b: Batch,
+    caster: Option<(usize, u8)>,
 ) -> Result<Vec<Work>> {
     let slot = crate::native_geometry::title_mem::LaneSlot::read(m, tls)?.slot();
     let lane = m.global(0xb10cd00) + slot * 0x500;
     let single = m.u8_at(lane + 0x4dd)? == 1;
     let ranges_only = !single && m.u8_at(lane + 0x4de)? == 1;
-    let exclude = b.mode & 2 != 0 && m.u8_at(m.global(0xbf0c5e0) + slot)? & 1 == 0;
+    // 06379911..9962 clears the low mask bit for job IDs 23..26.
+    let exclude =
+        caster.is_none() && b.mode & 2 != 0 && m.u8_at(m.global(0xbf0c5e0) + slot)? & 1 == 0;
     let view = u32::from_le_bytes(b.params[0x18..0x1c].try_into()?);
     let mut work = Vec::new();
     if !ranges_only && (single || b.params[0x2b] == 0) {
@@ -132,18 +143,35 @@ fn components(
                             continue;
                         }
                     }
-                    let draws = cascade_material::prepare(
-                        ctx,
-                        projection,
-                        m,
-                        tls,
-                        b.object,
-                        item,
-                        model.drawable,
-                        model.lod,
-                        model.material,
-                        view,
-                    );
+                    let draws = if let Some((first_offset, profile)) = caster {
+                        cascade_material::prepare_component(
+                            ctx,
+                            projection,
+                            m,
+                            tls,
+                            b.object,
+                            item,
+                            model.drawable,
+                            model.lod,
+                            model.material,
+                            view,
+                            first_offset,
+                            profile,
+                        )
+                    } else {
+                        cascade_material::prepare(
+                            ctx,
+                            projection,
+                            m,
+                            tls,
+                            b.object,
+                            item,
+                            model.drawable,
+                            model.lod,
+                            model.material,
+                            view,
+                        )
+                    };
                     models.push((model, draws))
                 }
             }
@@ -238,14 +266,69 @@ pub(super) fn prepare(
     }
     match selected? {
         None => Ok(Vec::new()),
-        Some(b) => components(ctx, projection, m, tls, b),
+        Some(b) => components(ctx, projection, m, tls, b, None),
     }
+}
+
+// 003E86A9..86BE and 003E8B98 select the first matrix independently
+// of the component LOD state. Both arms share the second matrix at +1E0.
+fn first_matrix(mode: u16, worker: u32) -> usize {
+    if worker != 0 && mode & 0x10 != 0 {
+        0x1a0
+    } else {
+        0x160
+    }
+}
+
+pub(super) fn caster(
+    ctx: &mut JobCtx<'_>,
+    m: &dyn TitleMemory,
+    obj: usize,
+    params: [u8; 48],
+    projection: Option<&job::DepthProjection>,
+    profile: u8,
+) -> Result<Vec<Work>> {
+    let tls = services::job_env()?.tls;
+    let vt = m.u64_at(obj)? as usize;
+    let target = (m.u64_at(vt + 0x1a8)? as usize).wrapping_sub(m.global(0));
+    ensure!(
+        target == 0x063798f0,
+        "unsupported caster component target {target:08X}"
+    );
+    let Some(b) = select(m, obj, params)? else {
+        return Ok(Vec::new());
+    };
+    let first = first_matrix(b.mode, m.u32_at(tls - 0x1304)?);
+    if let Some(id) = fallback(m, obj)? {
+        bind(ctx, m, id)?;
+    }
+    components(ctx, projection, m, tls, b, Some((first, profile)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::native_geometry::title_mem::FakeMemory;
+
+    #[test]
+    fn shadow_lod_and_matrix_switch_independently() -> Result<()> {
+        let mut m = FakeMemory::default();
+        let obj = 0x10000;
+        m.put_u64(obj + 0x158, 0x20000)?;
+        m.put_u8(obj + 0x2ec, 1)?;
+        m.put_u8(obj + 0x9c4, 3)?;
+        m.put_u32(obj + 0xac0, 10)?;
+        let mut params = [0; 48];
+        params[9] = 4;
+        params[0] = 23;
+        assert_eq!(select(&m, obj, params)?.unwrap().lod, 3);
+        params[0] = 1;
+        assert_eq!(select(&m, obj, params)?.unwrap().lod, 2);
+        assert_eq!(first_matrix(10, 1), 0x160);
+        assert_eq!(first_matrix(16, 0), 0x160);
+        assert_eq!(first_matrix(16, 1), 0x1a0);
+        Ok(())
+    }
 
     #[test]
     fn stale_keys_select_fallback_and_lod_uses_low_five_bits() -> Result<()> {

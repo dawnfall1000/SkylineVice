@@ -27,8 +27,17 @@ impl Batch {
     }
 
     pub(super) fn capture_cascade(mem: &dyn TitleMemory, camera: usize, packets: &[Packet]) -> Self {
+        Self::capture_component(mem, camera, packets, 0x160)
+    }
+
+    pub(super) fn capture_component(
+        mem: &dyn TitleMemory,
+        camera: usize,
+        packets: &[Packet],
+        first_offset: usize,
+    ) -> Self {
         Self::collect(packets.iter().map(|p| p.item.proxy), |proxy| {
-            depth_transform::cascade_transform(mem, camera, proxy)
+            depth_transform::component_transform(mem, camera, proxy, first_offset)
         })
     }
 

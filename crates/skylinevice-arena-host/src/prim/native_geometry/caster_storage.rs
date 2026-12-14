@@ -260,7 +260,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     &limits,
                 );
             }
-            if key.table == Table::A && matches!(key.slot, 283 | 144) {
+            if key.table == Table::A && matches!(key.slot, 283 | 286 | 144) {
                 let rows = depth_frame_rows::Snapshot::capture(m)?.upload(ctx, camera.frame)?;
                 let (_, row) = rows
                     .into_iter()

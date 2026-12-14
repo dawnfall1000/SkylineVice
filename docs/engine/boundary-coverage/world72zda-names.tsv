@@ -1,0 +1,7 @@
+va	name	kind	comment
+003E86A9	TestComponentShadowMatrixOverride	code	Job 23 passes through 003E8680. When TLS-1304 dword is zero choose object+160, otherwise check mode at 003E8B98.
+003E8B98	TestComponentAlternateTransform	code	Shadow jobs test object+AC0 bit 4 here. Clear keeps +160, set selects +1A0. Second matrix remains +1E0 at 003E9BDF.
+003E8BA7	SelectAlternateComponentMatrix	code	EDX=1A0 for 003E9BDC. Component proxy object in r12.
+0637A02E	SelectShadowComponentLodState	code	Job 23 selects component state at object+8F8 if both mode bits 1 and 3 set, otherwise +220. 06379A4B reads the low byte of state+CC and takes the maximum with the list lane.
+06379F92	ApplyComponentJobExclusionMask	code	And with 06379911 mask shifted by job minus 22 after 063799A0. Low bit clear for shadow jobs 23 through 26, unlike job 1.
+0637A2EF	InvokeSelectedCompositeComponent	code	Ascending signed count at source+1C. Forward selected state, LOD and object transform pair to 05C4D420. Regular worker continues through 05C4E0A8.

@@ -51,6 +51,21 @@ pub(crate) struct Draws {
 }
 
 impl Draws {
+    /// Range 54 inherits the preceding list's controls. The MV-07 override
+    /// belongs to the later prepass and must not affect these draws.
+    pub(crate) fn caster_pipelines(
+        &mut self,
+        fixed: &mut FixedState,
+        targets: &[(u64, NativeBinding)],
+    ) {
+        let mut state = SliceState {
+            fixed: *fixed,
+            override_ids: None,
+        };
+        self.pipelines(&mut state, targets);
+        *fixed = state.fixed;
+    }
+
     pub(crate) fn pipelines(&mut self, state: &mut SliceState, targets: &[(u64, NativeBinding)]) {
         for (packet, input) in self.packets.iter_mut().zip(&self.inputs) {
             super::depth_fixed::advance(&mut state.fixed, &packet.plan.fixed);
@@ -122,13 +137,35 @@ pub(crate) fn prepare(
     group: usize,
     view: u32,
 ) -> Result<Draws> {
+    let state = sv_frame::thread_render_state::current().context("cascade render state")?;
+    let profile = m.u8_at(state + 0x125d2)?;
+    prepare_component(
+        ctx, projection, m, tls, proxy, component, drawable, lod, group, view, 0x160, profile,
+    )
+}
+
+/// 0637A2EF reaches the same 05C4E0A8 component path as the prepass.
+/// 003E8B98 and 003E86BE select the first transform independently of
+/// the second transform at +1E0 (003E9BDC).
+pub(crate) fn prepare_component(
+    ctx: &mut sv_frame::frame_graph::JobCtx<'_>,
+    projection: Option<&job::DepthProjection>,
+    m: &dyn TitleMemory,
+    tls: usize,
+    proxy: usize,
+    component: u32,
+    drawable: usize,
+    lod: u8,
+    group: usize,
+    view: u32,
+    first_offset: usize,
+    profile: u8,
+) -> Result<Draws> {
     let worker = m.u32_at(tls - 0xd74)?;
     ensure!(
         worker != 5 && m.u8_at(tls - 0xd47)? == 0,
         "00329180 alternate component worker={worker}"
     );
-    let state = sv_frame::thread_render_state::current().context("cascade render state")?;
-    let profile = m.u8_at(state + 0x125d2)?;
     let image = crate::native_mainview::services::job_env()?.image;
     let items = cascade_items::select(m, tls, proxy, drawable, lod, group, view)?;
     let mut list = depth_techniques::List::cascade(image, profile);
@@ -149,7 +186,7 @@ pub(crate) fn prepare(
     }
     let camera = m.u64_at(tls - 0x20)? as usize;
     ensure!(camera != 0, "missing active cascade camera");
-    let transforms = depth_transforms::Batch::capture_cascade(m, camera, &packets);
+    let transforms = depth_transforms::Batch::capture_component(m, camera, &packets, first_offset);
     let uploaded = transforms.upload(&mut packets, |bytes| {
         job::upload_depth_transforms(ctx, bytes)
     });

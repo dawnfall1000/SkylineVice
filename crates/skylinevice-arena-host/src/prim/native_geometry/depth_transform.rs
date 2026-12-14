@@ -52,15 +52,23 @@ pub(super) fn model_transform(
     })
 }
 
-/// Job 1 takes 003E86BE -> 003E9BDC. 0637A2BA..2EF and 05C4DE5A
-/// forward the raw pair to 003235F0, leaving the decode to 002EB080.
-pub(super) fn cascade_transform(
+/// 003E8680..86BE and 003E8B98..8BAC select the first component matrix.
+/// 003E9BDC keeps the second at +1E0. Both reach 002EB080 as raw rows.
+pub(super) fn component_transform(
     mem: &dyn TitleMemory,
     camera: usize,
     proxy: usize,
+    first_offset: usize,
 ) -> Result<[u8; 128]> {
-    transform_pair(mem, camera, [0x160, 0x1e0], |offset| {
-        raw_matrix(mem, proxy + offset)
+    anyhow::ensure!(
+        matches!(first_offset, 0x160 | 0x1a0),
+        "invalid first component matrix offset {first_offset:#x}"
+    );
+    transform_pair(mem, camera, [first_offset, 0x1e0], |offset| {
+        let at = proxy
+            .checked_add(offset)
+            .ok_or_else(|| anyhow::anyhow!("component matrix address overflow"))?;
+        raw_matrix(mem, at)
     })
 }
 
@@ -478,7 +486,7 @@ mod tests {
             mem.put_f32(0x20400 + 4 * i, value)?;
         }
         mem.put_u32(0x2040c, 0x7fff_8000)?;
-        let result = cascade_transform(&mem, 0x20000, 0x10000)?;
+        let result = component_transform(&mem, 0x20000, 0x10000, 0x160)?;
         let expected: [[f32; 4]; 8] = [
             [1.5, 0., 0., 0.],
             [0., 1.5, 0., 0.],
@@ -492,6 +500,28 @@ mod tests {
         for (word, value) in result.chunks_exact(4).zip(expected.into_iter().flatten()) {
             assert_eq!(word, value.to_le_bytes());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn component_transform_selects_only_the_first_matrix() -> Result<()> {
+        let mut mem = FakeMemory::default();
+        mem.write(0x20400, &[0; 16])?;
+        for (addr, scale) in [(0x10160, 1.), (0x101a0, 2.), (0x101e0, 3.)] {
+            let mut rows = IDENTITY;
+            rows[1][3] = scale - 1.;
+            for (i, value) in rows.into_iter().flatten().enumerate() {
+                mem.put_f32(addr + 4 * i, value)?;
+            }
+        }
+        let read = |offset| component_transform(&mem, 0x20000, 0x10000, offset);
+        let regular = read(0x160)?;
+        let alternate = read(0x1a0)?;
+        assert_eq!(&regular[..4], &1f32.to_le_bytes());
+        assert_eq!(&alternate[..4], &2f32.to_le_bytes());
+        assert_eq!(&regular[64..68], &3f32.to_le_bytes());
+        assert_eq!(&regular[64..], &alternate[64..]);
+        assert!(read(0x1e0).is_err());
         Ok(())
     }
 

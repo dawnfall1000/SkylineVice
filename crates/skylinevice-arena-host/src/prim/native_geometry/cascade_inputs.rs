@@ -21,6 +21,7 @@ pub(in crate::native_geometry::depth_lists) struct Inputs {
     pub(in crate::native_geometry::depth_lists) plan: BindPlan,
     frame: sv_frame::FrameGeneration,
     writes: Vec<DescriptorWrite>,
+    mesh_only: bool,
     scalar: Option<(u16, u32)>,
     images: [Option<NativeBinding>; 2],
     strides: BTreeMap<u32, u32>,
@@ -33,7 +34,12 @@ impl Inputs {
         packet: &Packet,
     ) -> Result<Storage> {
         ensure!(
-            self.errors.is_empty() && self.scalar == Some((11, 0)),
+            self.errors.is_empty()
+                && if self.mesh_only {
+                    self.scalar.is_none()
+                } else {
+                    self.scalar == Some((11, 0))
+                },
             "incomplete cascade inputs"
         );
         let program = packet.program.as_ref().context("missing cascade program")?;
@@ -56,6 +62,23 @@ impl Inputs {
                 "cascade writes {count} at {}",
                 b.binding
             );
+        }
+        if self.mesh_only {
+            ensure!(
+                program.pass.required_zero_user_bits.is_empty(),
+                "unexpected component selector"
+            );
+            let push = crate::native_geometry::mesh_route::caster_push::component(
+                &mut plan,
+                &self.strides,
+            )?;
+            return Ok(Storage {
+                plan,
+                frame: self.frame,
+                push,
+                selector_dword: 0,
+                writes: self.writes.clone(),
+            });
         }
         // A150 is relative to each private descriptor. Use the same
         // direct selector and reflected stride packing as the proxy path.
@@ -101,7 +124,18 @@ impl std::fmt::Debug for Inputs {
     }
 }
 
-fn verify(packet: &Packet) -> Result<()> {
+fn component_hash(ordinal: u32) -> Option<u64> {
+    Some(match ordinal {
+        1423 => 0x2bfe_595e_eb23_acb7,
+        1317 => 0x5747_09bb_ec37_b858,
+        1523 => 0xa125_bf6d_fdb8_5755,
+        1631 => 0xa89b_52b3_945a_bec8,
+        1228 => 0x9dcb_f3a8_2c53_50d6,
+        _ => return None,
+    })
+}
+
+fn verify(packet: &Packet) -> Result<bool> {
     let plan = &packet.plan;
     let ready = &plan.readiness;
     let entry = ready
@@ -114,6 +148,21 @@ fn verify(packet: &Packet) -> Result<()> {
         entry.ordinal == plan.effect_ordinal && pass.ordinal == plan.pass_ordinal,
         "cascade publication changed"
     );
+    if let PassStages::Graphics {
+        vertex,
+        fragment: None,
+        ..
+    } = &pass.stages
+    {
+        let input = sv_shader::fxdb::pass_stage_input(ready, &pass.stages, *vertex)?;
+        ensure!(
+            pass.ordinal == 67
+                && vertex.family == 0
+                && component_hash(vertex.ordinal) == Some(sv_shader::fnv1a64(input.code)),
+            "unserved mesh-only component {vertex:?}"
+        );
+        return Ok(true);
+    }
     let PassStages::Graphics {
         vertex,
         fragment: Some(pixel),
@@ -130,7 +179,7 @@ fn verify(packet: &Packet) -> Result<()> {
         let actual = (stage.family, stage.ordinal, sv_shader::fnv1a64(input.code));
         ensure!(actual == expected, "unserved cascade program {actual:x?}");
     }
-    Ok(())
+    Ok(false)
 }
 
 pub(super) fn buffer(
@@ -249,11 +298,17 @@ pub(super) fn bound(
                 return buffer(b, receipt.buffer_slice(), limits);
             }
             if key.table == Table::A && key.slot == 1347 {
-                // 06379A37/54 saves object+220h. Both 05C4DBF0 and
-                // 05C4DC13 pass it to 02601C90, which loads the +20h view.
+                // 06379A37/0637A02E selects the state passed to 02601C90.
+                // Pass 67 is the shadow route. Job 1 uses the first state.
+                let state =
+                    if packet.plan.pass_ordinal == 67 && mem.u16_at(proxy + 0xac0)? & 10 == 10 {
+                        0x8f8
+                    } else {
+                        0x220
+                    };
                 let view = mem.u64_at(
                     proxy
-                        .checked_add(0x240)
+                        .checked_add(state + 0x20)
                         .context("ped texel offset overflow")?,
                 )? as usize;
                 ensure!(view != 0, "missing ped texel view");
@@ -402,7 +457,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
     proxy: usize,
     component: u32,
 ) -> Result<Inputs> {
-    verify(packet)?;
+    let mesh_only = verify(packet)?;
     let camera = projection.context("missing cascade projection")?;
     let linked = packet
         .linked
@@ -418,6 +473,7 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         plan: linked.plan.clone(),
         frame: camera.frame,
         writes: Vec::new(),
+        mesh_only,
         scalar: None,
         images: [None, None],
         strides: BTreeMap::new(),
@@ -427,26 +483,35 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
         out.errors
             .push(format!("link misses {:?}", linked.link.misses));
     }
-    match cascade_scalar::prepare(ctx, camera.frame, packet, &mut out.plan, &limits, mem) {
-        Ok(s) => {
-            out.writes.push(s.write);
-            match s.mesh_bank {
-                Ok(writes) => out.writes.extend(writes),
-                Err(e) => out.errors.push(format!("mesh bank: {e:#}")),
-            }
-            out.scalar = Some(s.user);
-            for (dest, image) in s.images.into_iter().enumerate() {
-                match image {
-                    Ok(n) => out.images[dest] = Some(n),
-                    Err(e) => out.errors.push(format!("image {dest}: {e:#}")),
+    if !mesh_only {
+        match cascade_scalar::prepare(ctx, camera.frame, packet, &mut out.plan, &limits, mem) {
+            Ok(s) => {
+                out.writes.push(s.write);
+                match s.mesh_bank {
+                    Ok(writes) => out.writes.extend(writes),
+                    Err(e) => out.errors.push(format!("mesh bank: {e:#}")),
+                }
+                out.scalar = Some(s.user);
+                for (dest, image) in s.images.into_iter().enumerate() {
+                    match image {
+                        Ok(n) => out.images[dest] = Some(n),
+                        Err(e) => out.errors.push(format!("image {dest}: {e:#}")),
+                    }
                 }
             }
+            Err(e) => out.errors.push(format!("A150: {e:#}")),
         }
-        Err(e) => out.errors.push(format!("A150: {e:#}")),
     }
     for (label, result) in [
         ("inline", inline(packet, &mut out.plan, &user, &limits)),
-        ("samplers", cascade_samplers::prepare(packet, &mut out.plan)),
+        (
+            "samplers",
+            if mesh_only {
+                Ok(Vec::new())
+            } else {
+                cascade_samplers::prepare(packet, &mut out.plan)
+            },
+        ),
     ] {
         match result {
             Ok(writes) => out.writes.extend(writes),
@@ -476,6 +541,25 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                     .context("missing selected frame row")?;
                 return buffer(b, slice.clone(), &limits);
             }
+            if mesh_only && key.table == Table::A && b.ty == vk::DescriptorType::STORAGE_BUFFER {
+                let mut row = None;
+                crate::native_mainview::services::with_job_recording(&mut |rec| {
+                    ensure!(
+                        rec.key == Some(camera.frame),
+                        "component geometry frame mismatch"
+                    );
+                    row = crate::sched::startup_instance_culling::caster_row(
+                        packet.plan.image,
+                        rec,
+                        key.slot,
+                    )?;
+                    Ok(())
+                })?;
+                if let Some((slice, stride)) = row {
+                    out.strides.insert(b.binding, stride);
+                    return buffer(b, slice, &limits);
+                }
+            }
             bound(
                 mem,
                 camera.frame,
@@ -496,7 +580,10 @@ pub(in crate::native_geometry::depth_lists) fn prepare(
                 .push(format!("b{} {:?}{}: {e:#}", b.binding, key.table, key.slot)),
         }
     }
-    if let Err(e) = cascade_pixel::prepare(ctx, mem, proxy, component, packet, &mut out, &limits) {
+    if !mesh_only
+        && let Err(e) =
+            cascade_pixel::prepare(ctx, mem, proxy, component, packet, &mut out, &limits)
+    {
         out.errors.push(format!("pixel bank: {e:#}"));
     }
     Ok(out)

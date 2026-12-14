@@ -1,0 +1,7 @@
+elf_va	final_name	comment_head	anchor	exact_name_and_comments
+003E86A9	TestComponentShadowMatrixOverride	003E86A9	ELF_BYTES_MATCH	PASS
+003E8B98	TestComponentAlternateTransform	003E8B98	ELF_BYTES_MATCH	PASS
+003E8BA7	SelectAlternateComponentMatrix	003E8BA7	ELF_BYTES_MATCH	PASS
+06379F92	ApplyComponentJobExclusionMask	06379F92	ELF_BYTES_MATCH	PASS
+0637A02E	SelectShadowComponentLodState	0637A02E	ELF_BYTES_MATCH	PASS
+0637A2EF	InvokeSelectedCompositeComponent	0637A2EF	ELF_BYTES_MATCH	PASS

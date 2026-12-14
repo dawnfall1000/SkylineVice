@@ -23590,6 +23590,9 @@ va	kind	text
 003E838D	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 003E8455	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 003E85E8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+003E86A9	line_rpt	world72zda [608c4c07c89d:2] | Job 23 passes through 003E8680. When TLS-1304 dword is zero choose object+160, otherwise check mode at 003E8B98.
+003E8B98	line_rpt	world72zda [608c4c07c89d:3] | Shadow jobs test object+AC0 bit 4 here. Clear keeps +160, set selects +1A0. Second matrix remains +1E0 at 003E9BDF.
+003E8BA7	line_rpt	world72zda [608c4c07c89d:4] | EDX=1A0 for 003E9BDC. Component proxy object in r12.
 003E967D	line_rpt	world72zaz [9041fe0756d0:3] | Loads E676050 for E676048. World72zay native fallback guard fired for semantic 0205h. Context cache at 5540h is console state. Resolve using native semantic owner upstream.
 003E9BDC	line_rpt	world72zbd [0cda53b6c954:2] | Job 1 mask at 003E8BBA selects proxy +160h via 003E86BE. RCX receives proxy +1E0h. 0637A2BA..2EF passes the pair to 05C4D420 and 05C4DE5A forwards it to the model transform path. Decode once in 002EB080.
 003E9DF6	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -234313,6 +234316,9 @@ va	kind	text
 06379736	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 063798DF	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 06379A37	line_rpt	world72zbl [e87bd0ac2613:2] | R15 is the scene proxy. Save proxy +220h at rbp -B8h via 06379A54. 0637A259 restores R13 and 0637A2E1 pushes it as the first stack argument to 05C4D420.
+06379F92	line_rpt	world72zda [608c4c07c89d:6] | And with 06379911 mask shifted by job minus 22 after 063799A0. Low bit clear for shadow jobs 23 through 26, unlike job 1.
+0637A02E	line_rpt	world72zda [608c4c07c89d:5] | Job 23 selects component state at object+8F8 if both mode bits 1 and 3 set, otherwise +220. 06379A4B reads the low byte of state+CC and takes the maximum with the list lane.
+0637A2EF	line_rpt	world72zda [608c4c07c89d:7] | Ascending signed count at source+1C. Forward selected state, LOD and object transform pair to 05C4D420. Regular worker continues through 05C4E0A8.
 0637A894	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0637A9F9	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0637B161	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8

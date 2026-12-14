@@ -7100,6 +7100,9 @@ va	name	kind
 003E8455	call___stack_chk_fail_3e8455	code
 003E85D0	ProxyDrawCompositeScopedResources	function
 003E85E8	reference___stack_chk_guard_3e85e8	code
+003E86A9	TestComponentShadowMatrixOverride	code
+003E8B98	TestComponentAlternateTransform	code
+003E8BA7	SelectAlternateComponentMatrix	code
 003E967D	BindSceneProxySemanticFallback	code
 003E9BDC	SelectCascadeRawTransformPair	code
 003E9DF6	reference___stack_chk_guard_3e9df6	code
@@ -169084,6 +169087,9 @@ va	name	kind
 063798DF	call___stack_chk_fail_63798df	code
 063798F0	SelectCascadeSceneProxyLod	function
 06379A37	SelectComponentSkinViewBlock	code
+06379F92	ApplyComponentJobExclusionMask	code
+0637A02E	SelectShadowComponentLodState	code
+0637A2EF	InvokeSelectedCompositeComponent	code
 0637A894	reference___stack_chk_guard_637a894	code
 0637A9F9	call___stack_chk_fail_637a9f9	code
 0637B0F0	DropCompositeSourceReference	function
