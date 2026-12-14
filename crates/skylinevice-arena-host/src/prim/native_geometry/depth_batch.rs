@@ -126,6 +126,10 @@ pub(super) fn prepare(
         };
         for (index, packet) in packets.iter().enumerate() {
             let Some(set) = batch.sets.set(index) else {
+                if let Some(why) = batch.sets.refusal(index).map(str::to_owned) {
+                    batch.failure(index, anyhow::anyhow!("depth descriptor refused: {why}"));
+                    continue;
+                }
                 batch.missing += 1;
                 continue;
             };

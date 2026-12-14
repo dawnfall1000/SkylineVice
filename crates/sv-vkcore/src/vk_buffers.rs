@@ -12,6 +12,62 @@ fn check_write_range(size: u64, offset: u64, len: usize) -> Result<()> {
     Ok(())
 }
 
+/// Creation usage and creating owner of every live `OwnedBuffer`, keyed by raw
+/// `VkBuffer` handle, so descriptor writers can check the usage the driver
+/// validates (`VUID-VkWriteDescriptorSet-descriptorType-00325/00326/00331`).
+static CREATED: std::sync::Mutex<Option<std::collections::HashMap<u64, (u32, &'static std::panic::Location<'static>)>>> =
+    std::sync::Mutex::new(None);
+
+fn register_created(buffer: vk::Buffer, usage: vk::BufferUsageFlags, at: &'static std::panic::Location<'static>) {
+    use ash::vk::Handle;
+    if let Ok(mut map) = CREATED.lock() {
+        map.get_or_insert_with(Default::default).insert(buffer.as_raw(), (usage.as_raw(), at));
+    }
+}
+
+fn unregister_created(buffer: vk::Buffer) {
+    use ash::vk::Handle;
+    if let Ok(mut map) = CREATED.lock() {
+        if let Some(map) = map.as_mut() {
+            map.remove(&buffer.as_raw());
+        }
+    }
+}
+
+/// Creation usage and `file:line` of the creating call for a live `OwnedBuffer`
+/// handle; `None` for buffers created by other owners.
+pub fn created_usage(buffer: vk::Buffer) -> Option<(vk::BufferUsageFlags, String)> {
+    use ash::vk::Handle;
+    let map = CREATED.lock().ok()?;
+    let (raw, at) = map.as_ref()?.get(&buffer.as_raw())?;
+    Some((vk::BufferUsageFlags::from_raw(*raw), format!("{}:{}", at.file(), at.line())))
+}
+
+/// Usage bit a buffer descriptor of type `ty` requires, if `ty` is a buffer type.
+pub fn required_buffer_usage(ty: vk::DescriptorType) -> Option<vk::BufferUsageFlags> {
+    match ty {
+        vk::DescriptorType::UNIFORM_BUFFER | vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC => {
+            Some(vk::BufferUsageFlags::UNIFORM_BUFFER)
+        }
+        vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::STORAGE_BUFFER_DYNAMIC => {
+            Some(vk::BufferUsageFlags::STORAGE_BUFFER)
+        }
+        _ => None,
+    }
+}
+
+/// Refusal text when the buffer's creation usage lacks what `ty` needs, naming
+/// the creating owner. `Ok` for unknown (foreign) buffers and non-buffer types.
+pub fn check_descriptor_usage(buffer: vk::Buffer, ty: vk::DescriptorType) -> std::result::Result<(), String> {
+    let Some(need) = required_buffer_usage(ty) else { return Ok(()) };
+    let Some((usage, owner)) = created_usage(buffer) else { return Ok(()) };
+    if usage.contains(need) {
+        Ok(())
+    } else {
+        Err(format!("buffer {buffer:?} created by {owner} with usage {usage:?} lacks {need:?} for {ty:?}"))
+    }
+}
+
 /// A buffer bound to a range of the device's shared sub-allocator
 /// (`vk_memory`). Host-visible buffers use the block's persistent mapping.
 pub struct OwnedBuffer {
@@ -24,6 +80,7 @@ pub struct OwnedBuffer {
 }
 
 impl OwnedBuffer {
+    #[track_caller]
     pub unsafe fn allocate(
         device: &Device,
         memory: &vk::PhysicalDeviceMemoryProperties,
@@ -40,6 +97,7 @@ impl OwnedBuffer {
     /// # Safety
     /// `memory` must describe the physical device of `device`; the device must
     /// stay alive until the returned buffer is dropped.
+    #[track_caller]
     pub unsafe fn allocate_limited(
         device: &Device,
         memory: &vk::PhysicalDeviceMemoryProperties,
@@ -48,6 +106,7 @@ impl OwnedBuffer {
         flags: vk::MemoryPropertyFlags,
         max_allocation: vk::DeviceSize,
     ) -> Result<Self> {
+        let created_at = std::panic::Location::caller();
         unsafe {
             let buffer = device
                 .create_buffer(
@@ -58,6 +117,7 @@ impl OwnedBuffer {
                     None,
                 )
                 .context("create renderer buffer")?;
+            register_created(buffer, usage, created_at);
             let mut resource = Self {
                 device: device.clone(),
                 buffer,
@@ -196,6 +256,7 @@ impl OwnedBuffer {
 
 impl Drop for OwnedBuffer {
     fn drop(&mut self) {
+        unregister_created(self.buffer);
         unsafe {
             self.device.destroy_buffer(self.buffer, None);
         }
@@ -233,6 +294,22 @@ pub fn memory_type(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn descriptor_usage_names_creator_and_refuses_missing_bit() {
+        use ash::vk::{self, Handle};
+        let buffer = vk::Buffer::from_raw(0xAA4_0001);
+        let at = std::panic::Location::caller();
+        super::register_created(buffer, vk::BufferUsageFlags::UNIFORM_BUFFER, at);
+        let why = super::check_descriptor_usage(buffer, vk::DescriptorType::STORAGE_BUFFER).unwrap_err();
+        assert!(why.contains("vk_buffers.rs"), "{why}");
+        assert!(why.contains("UNIFORM_BUFFER"), "{why}");
+        assert!(super::check_descriptor_usage(buffer, vk::DescriptorType::UNIFORM_BUFFER).is_ok());
+        assert!(super::check_descriptor_usage(buffer, vk::DescriptorType::SAMPLED_IMAGE).is_ok());
+        assert!(super::check_descriptor_usage(vk::Buffer::from_raw(0xAA4_0002), vk::DescriptorType::STORAGE_BUFFER).is_ok());
+        super::unregister_created(buffer);
+        assert!(super::check_descriptor_usage(buffer, vk::DescriptorType::STORAGE_BUFFER).is_ok());
+    }
+
     use super::check_write_range;
 
     #[test]
