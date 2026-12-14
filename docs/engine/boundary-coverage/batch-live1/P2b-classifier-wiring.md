@@ -1,0 +1,15 @@
+# Brief P2b: classifier CS123..CS130 wiring and cross-segment receipts
+
+Base `integ/live1` (contains X1 light inputs + CS124 pipeline, X2 `classifier_lights`, X3 reveal roles + CS280 receipts, P1 payloads, P3 reveal). Contracts N, R, Q; prior stop report of P2 (brief P section P2).
+
+## 1. Cross-segment receipts (decision)
+
+`WrittenDependency::require` (`post/native_lighting/cascade_record.rs`) accepts only a receipt of the same frame and command segment, or a retired one. CS280 records in job 82 (range 49) and the reveal in MainView range 82; the range-70 primary receipt crosses segments too. Vulkan: a pipeline barrier recorded in a later command buffer synchronizes with all commands earlier in **submission order on the same queue** (first synchronization scope). Decision: admit a receipt from an earlier segment of the **same frame**, **same queue**, submitted **before** the consumer's segment (the frame's segment order), provided the consumer records the barrier for that access (producer stage/access -> consumer stage/access) at its point of use; record the producer segment identity in the receipt to check this. Cross-queue or later-submitted producers stay refused by name. Verify the frame's segment submission order API exists (`sv_frame::frame_graph` segments / `FrameSegments`) and use it; do not infer order from creation time.
+
+## 2. P2 wiring (`cascade_live.rs`)
+
+Rows 88/89/99 inside `cascade_live::record` after the CS121/122 clear, in stock order: row 88 `classifier_lights::prepare_row88`; row 89 `capture_row89` (light arrays + `owner+0x100` store, after `0298FF80`'s payload and before the `owner+0xB8` constants publish) and CS123 with the 37F2F968 block from `shadow_payload::payloads`, the two light arrays (ring-uploaded; R32G32B32 uniform texel buffer if the device supports it, else refuse CS123 by name), F937ECB3 per brief P; row 99 CS124 via `prepare_balance(frame, publication, selector = owner+0x84 byte, &LiveLighting::classifier_selection, &ClassifierN1, groups, packet)` with X1's `balance_pipeline`, then CS125..CS130 through `PreparedClassification`, dimensions from the stock formulas; publish `cascade_reveal_live::publish_classified(Classified { key, frame, owner, quads, produced, primary })` taking `primary` (D21DC24E) from `ArgumentsInitialized::written()` before `PreparedClassification::record` consumes it. Failures collected per step (CS124 failure drops CS124 and its dependants only, logged).
+
+Worktree: `git -C D:/SkylineVice worktree add G:/sv-wt/P2b-classify -b w/P2b-classify integ/live1`. Rules: `docs/engine/boundary-coverage/WORKER-COMMON.md`; Vulkan per `.Vulkan-Encyclopedia`; read the real `cargo check --release -p skylinevice-arena-host --tests` exit code; touch `crates/*/src/lib.rs` first.
+
+Verify: `cargo test --release -p skylinevice-arena-host --lib -- cascade native_lighting classifier_lights` plus tests for the receipt rule (same-queue earlier segment admitted with barrier; later or cross-queue refused) and the row 88/89/99 order.
